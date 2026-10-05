@@ -76,7 +76,7 @@ class Trade(models.Model):
     snaptrade_order_id = models.CharField(max_length=100, blank=True)
     commission = models.DecimalField(max_digits=10, decimal_places=4, default=0)
     error_message = models.TextField(blank=True)
-    sumitted_at = models.DateTimeField(null=True, blank=True)
+    submitted_at = models.DateTimeField(null=True, blank=True)
     filled_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -89,7 +89,7 @@ class Trade(models.Model):
         ]
 
 
-class ProformanceMetric(models.Model):
+class PerformanceMetric(models.Model):
     portfolio = models.ForeignKey(
         Portfolio, on_delete=models.CASCADE, related_name="proformance_metrics"
     )
