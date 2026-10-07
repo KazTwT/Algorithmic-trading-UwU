@@ -1,4 +1,5 @@
 from django.db import models
+from decimal import Decimal
 
 
 class Portfolio(models.Model):
@@ -18,6 +19,15 @@ class Portfolio(models.Model):
         db_table = "portfolios"
         ordering = ["name"]
 
+    def calculate_total_value(self):
+        positions_value = sum(
+            position.current_value for position in self.positions.filter(quantity__gt=0)
+        )
+        self.total_value = self.current_cash + positions_value
+        return self.total_value
+
+    def get_current_positions(self):
+        return self.positions.filter(quantity__gt=0).select_related("stock")
 
 class Position(models.Model):
     portfolio = models.ForeignKey(
@@ -41,6 +51,58 @@ class Position(models.Model):
         db_table = "positions"
         unique_together = ("portfolio", "stock")
         ordering = ["-current_value"]
+
+    from decimal import Decimal
+
+
+    def update_current_value(self, current_price=None):
+        if current_price is not None:
+            self.current_price = Decimal(str(current_price))
+
+        if self.current_price and self.quantity > 0:
+            qty = Decimal(str(self.quantity))
+            self.current_value = qty * self.current_price
+            cost_basis = qty * self.average_cost
+            self.unrealized_pnl = self.current_value - cost_basis
+
+            if cost_basis > 0:
+                self.unrealized_pnl_percent = (self.unrealized_pnl / cost_basis) * Decimal('100')
+            else:
+                self.unrealized_pnl_percent = Decimal('0')
+        else:
+            self.current_value = Decimal('0')
+            self.unrealized_pnl = Decimal('0')
+            self.unrealized_pnl_percent = Decimal('0')
+
+
+    def add_shares(self, quantity, price):
+        qty = Decimal(str(quantity))
+        prc = Decimal(str(price))
+
+        if self.quantity > 0:
+            total_cost = (Decimal(str(self.quantity)) * self.average_cost) + (qty * prc)
+            total_shares = Decimal(str(self.quantity)) + qty
+            self.average_cost = total_cost / total_shares
+        else:
+            self.average_cost = prc
+
+        self.quantity = Decimal(str(self.quantity)) + qty
+        self.update_current_value(prc)
+
+
+    def remove_shares(self, quantity, price):
+        qty = Decimal(str(quantity))
+        prc = Decimal(str(price))
+
+        if qty >= self.quantity:
+            self.quantity = Decimal('0')
+            self.average_cost = Decimal('0')
+            self.current_value = Decimal('0')
+            self.unrealized_pnl = Decimal('0')
+            self.unrealized_pnl_percent = Decimal('0')
+        else:
+            self.quantity = Decimal(str(self.quantity)) - qty
+            self.update_current_value(prc)
 
 
 class Trade(models.Model):

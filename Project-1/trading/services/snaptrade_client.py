@@ -1,9 +1,10 @@
 from django.conf import settings
-from snaptrade_client import SnapTrade
+from snaptrade_client import SnapTrade, SnapTradeAuth
 from portfolio.models import Portfolio
 from typing import List
 from portfolio.models import Position
-from trading.models import Stock, Trade
+from trading.models import Stock
+from portfolio.models import Trade
 from decimal import Decimal
 from typing import Optional
 from datetime import datetime
@@ -15,8 +16,10 @@ logger = logging.getLogger(__name__)
 class TradingExecutor:
     def __init__(self):
         self.snaptrade = SnapTrade(
-            consumer_key=settings.SNAPTRADE_CLIENT_SECRET,
-            client_id=settings.SNAPTRADE_CLIENT_ID,
+            auth=SnapTradeAuth.commercial_api_key(
+                consumer_key=settings.SNAPTRADE_CLIENT_SECRET,
+                client_id=settings.SNAPTRADE_CLIENT_ID,
+            )
         )
 
     def sync_portfolio_positions(

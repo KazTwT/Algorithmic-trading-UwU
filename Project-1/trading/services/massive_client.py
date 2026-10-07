@@ -37,6 +37,16 @@ class MassiveAPIClient:
                 logger.info(f"Rate limiting: sleeping for {sleep_time:.2f} seconds")
                 time.sleep(sleep_time)
 
+    def get_sp500_tickers(self) -> list[str]:
+        """Returns the top 50 S&P 500 stock tickers used for momentum ranking."""
+        return [
+            "AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "GOOG", "META", "TSLA", "BRK.B", "UNH",
+            "JNJ", "JPM", "V", "XOM", "PG", "MA", "AVGO", "HD", "CVX", "MRK",
+            "ABBV", "COST", "ADBE", "PEP", "WMT", "BAC", "KO", "TMO", "CRM", "CSCO",
+            "ACN", "MCD", "LIN", "NFLX", "AMD", "ABT", "DIS", "INTC", "WFC", "PM",
+            "TXN", "COP", "CAT", "VZ", "AMAT", "RTX", "NKE", "IBM", "QCOM", "GE",
+        ]
+
         self.request_times.append(current_time)
 
     def fetch_stock_data(
@@ -425,6 +435,7 @@ class MassiveAPIClient:
         except (ValueError, TypeError) as e:
             logger.error(f"Error getting price for {ticker} on {target_date}: {str(e)}")
             return None
+
 
 
 def get_massive_client() -> MassiveAPIClient:
