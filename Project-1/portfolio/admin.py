@@ -49,7 +49,7 @@ class PerformanceMetricAdmin(admin.ModelAdmin):
         "date",
         "total_value",
         "daily_return",
-        "comulative_return",
+        "cumulative_return",
     )
     list_filter = ("portfolio", "date")
     search_fields = ("portfolio__name",)

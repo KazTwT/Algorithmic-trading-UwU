@@ -1,7 +1,6 @@
 from django.db import models
 from django.utils import timezone
 
-# Create your models here.
 
 class Stock(models.Model):
     ticker = models.CharField(max_length=10, unique=True, db_index=True)
@@ -11,6 +10,7 @@ class Stock(models.Model):
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+
 
 class PriceData(models.Model):
     stock = models.ForeignKey(
@@ -22,10 +22,11 @@ class PriceData(models.Model):
     low = models.DecimalField(max_digits=12, decimal_places=4)
     close = models.DecimalField(max_digits=12, decimal_places=4)
     volume = models.BigIntegerField()
-    adjust_close = models.DecimalField(
+    adjusted_close = models.DecimalField(
         max_digits=12, decimal_places=4, null=True, blank=True
     )
     created_at = models.DateTimeField(auto_now_add=True)
+
 
 class MomentumScore(models.Model):
     stock = models.ForeignKey(
@@ -64,6 +65,7 @@ class MomentumScore(models.Model):
             score.is_top_quintile = score.quintile == 1
             score.save(update_fields=["rank", "quintile", "is_top_quintile"])
 
+
 class TradingSignal(models.Model):
     SIGNAL_TYPES = [
         ("BUY", "Buy"),
@@ -93,8 +95,9 @@ class TradingSignal(models.Model):
         ordering = ["-signal_date", "-created_at"]
         indexes = [
             models.Index(fields=["signal_date", "signal_type"]),
-            models.Index(fields=["is_executed"])
+            models.Index(fields=["is_executed"]),
         ]
+
 
 class RebalanceEvent(models.Model):
     date = models.DateField(db_index=True)
@@ -112,7 +115,7 @@ class RebalanceEvent(models.Model):
             ("COMPLETED", "Completed"),
             ("FAILED", "Failed"),
         ],
-        default="PENDING", 
+        default="PENDING",
     )
     error_message = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
