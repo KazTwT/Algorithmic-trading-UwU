@@ -1,222 +1,170 @@
+{% extends 'trading/base.html' %}
 {% load static %}
-<!DOCTYPE html>
-<html lang="en" class="scroll-smooth">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Kaz &mdash; Personal Archive & Architecture</title>
-    
-    <!-- Editorial Typography: High-Contrast Serif & Modern Sans -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300;1,6..72,400&family=Plus+Jakarta+Sans:wght@300;400;500&display=swap" rel="stylesheet">
-    
-    <!-- Tailwind CSS -->
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        serif: ['Newsreader', 'serif'],
-                        sans: ['"Plus Jakarta Sans"', 'sans-serif'],
-                    },
-                    colors: {
-                        canvas: '#FAFAFA',
-                        charcoal: '#1A1A1A',
-                        slate: '#4A4A4A',
-                        subtle: '#8A8A8A',
-                        hairline: '#E5E5E5',
-                    }
-                }
-            }
-        }
-    </script>
-    <style>
-        ::selection {
-            background: #1A1A1A;
-            color: #FAFAFA;
-        }
-        body {
-            background-color: #FAFAFA;
-            color: #1A1A1A;
-            font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-            -webkit-font-smoothing: antialiased;
-        }
-    </style>
-</head>
-<body class="min-h-screen font-sans bg-canvas text-charcoal flex flex-col justify-between selection:bg-charcoal selection:text-white">
 
-    <!-- Modular Block 1: Header (Minimalist Navigation, No Buttons) -->
-    <header class="w-full sticky top-0 z-50 backdrop-blur-md bg-canvas/80 border-b border-hairline transition-all duration-500">
-        <div class="max-w-5xl mx-auto px-8 md:px-16 py-6 flex justify-between items-center">
-            <a href="{% url 'trading:home' %}" class="text-xs uppercase tracking-[0.28em] font-medium text-charcoal hover:opacity-60 transition-opacity duration-500">
-                Kaz <span class="text-subtle font-light mx-2">/</span> Systems
-            </a>
-            <nav class="flex items-center space-x-8 text-xs tracking-[0.2em] uppercase font-normal text-subtle">
-                <a href="#about" class="hover:text-charcoal transition-colors duration-500">Statement</a>
-                <a href="#work" class="hover:text-charcoal transition-colors duration-500">Archive</a>
-                <a href="{% url 'trading:dashboard' %}" class="hover:text-charcoal transition-colors duration-500" title="System Dashboard">Desk</a>
-                <a href="#contact" class="hover:text-charcoal transition-colors duration-500">Contact</a>
-            </nav>
+{% block title %}How It Works &mdash; Mega V4 Systematic Momentum Engine{% endblock %}
+
+{% block content %}
+<div class="py-2" style="max-width: 1200px; margin: 0 auto;">
+
+    <!-- Single-Focus Hero Section -->
+    <div class="mb-5 text-center pt-2 pb-1">
+        <span class="badge font-mono px-3 py-1 mb-3" style="background: #ECFDF5; border: 1px solid #D1FAE5; color: #065F46; font-size: 11.5px; font-weight: 500;">
+            <i class="bi bi-cpu me-1"></i> Quantitative Architecture
+        </span>
+        <h1 class="display-5 fw-bold mb-3" style="color: #111827; letter-spacing: -0.04em;">
+            Mega V4 Engine.
+        </h1>
+        <p class="lead mx-auto text-secondary" style="max-width: 620px; font-size: 1.1rem; font-weight: 400; line-height: 1.6;">
+            A systematic trend-following algorithm designed to capture explosive asymmetric upside while enforcing strict capital preservation.
+        </p>
+    </div>
+
+    <!-- Visual Algorithm Flowchart Pipeline -->
+    <div class="card p-4 mb-5 border" style="background: #FFFFFF !important; border: 1px solid #E4E7EB !important; border-radius: 14px !important; box-shadow: 0 1px 3px rgba(0,0,0,0.02), 0 1px 2px rgba(0,0,0,0.04) !important;">
+        <div class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom border-light-subtle">
+            <div>
+                <span class="text-uppercase small fw-semibold font-mono" style="font-size: 11px; letter-spacing: 0.08em; color: #6B7280;">Pipeline Flow</span>
+                <div class="fw-bold text-dark fs-6 mt-1">Autonomous Decision & Execution Engine</div>
+            </div>
+            <span class="badge font-mono" style="background: #F1F5F9; color: #475569; font-size: 11px;">
+                5-Stage Pipeline
+            </span>
         </div>
-    </header>
 
-    <!-- Main Vertical Column with Asymmetric Offsets & Sweeping Whitespace (8rem - 12rem) -->
-    <main class="w-full flex-1 max-w-5xl mx-auto px-8 md:px-16">
-
-        <!-- Modular Block 2: Statement / Bio (Sweeping Whitespace, 2 Typeset Paragraphs) -->
-        <section id="about" class="pt-32 pb-28 md:pt-48 md:pb-40 border-b border-hairline">
-            <div class="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-12 items-baseline">
-                <div class="md:col-span-3">
-                    <span class="text-[11px] uppercase tracking-[0.3em] font-medium text-subtle block">
-                        01 / Statement
-                    </span>
-                </div>
-                <div class="md:col-span-9 space-y-12">
-                    <p class="font-serif text-2xl sm:text-3xl md:text-[2.35rem] leading-[1.38] font-light text-charcoal tracking-tight">
-                        Designing autonomous quantitative systems and high-conviction algorithmic architectures operating at the intersection of <em class="italic font-normal">statistical momentum</em> and strict capital preservation.
-                    </p>
-                    <p class="text-sm sm:text-base md:text-[1.05rem] leading-[1.85] font-light text-slate max-w-2xl">
-                        Currently refining low-latency event reactors, asymmetric ratchet stop protocols, and adaptive mathematical regimes. Prioritizing deliberate restraint, compounding precision, and systems engineered to withstand market entropy without compromising long-term asymmetry.
-                    </p>
-                </div>
-            </div>
-        </section>
-
-        <!-- Modular Block 3: Work / Project List (Typographic List with Smooth Hover Detail Expansion) -->
-        <section id="work" class="pt-28 pb-36 md:pt-40 md:pb-48">
-            <div class="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-12 items-baseline mb-16">
-                <div class="md:col-span-3">
-                    <span class="text-[11px] uppercase tracking-[0.3em] font-medium text-subtle block">
-                        02 / Archive
-                    </span>
-                </div>
-                <div class="md:col-span-9">
-                    <p class="text-xs tracking-[0.25em] uppercase text-subtle font-normal">
-                        Selected Implementations & Architectural Models
-                    </p>
+        <!-- Flow Diagram Cards Connected with Arrows -->
+        <div class="row g-3 align-items-center text-center">
+            <!-- Stage 1 -->
+            <div class="col-md-2 col-6">
+                <div class="p-3 rounded-3 h-100" style="background: #F9FAFB; border: 1px solid #E5E7EB;">
+                    <div class="font-mono text-secondary mb-1" style="font-size: 10px; font-weight: 600;">STAGE 01</div>
+                    <i class="bi bi-shield-lock text-primary fs-4 d-block mb-2"></i>
+                    <div class="fw-semibold text-dark small mb-1">Macro Regime</div>
+                    <div class="text-secondary" style="font-size: 11px;">SPY > 200 SMA Bull Filter</div>
                 </div>
             </div>
 
-            <!-- Typographic List with Smooth 500ms Fade-in Hover Details -->
-            <div class="divide-y divide-hairline border-t border-b border-hairline md:ml-[25%]">
-
-                <!-- Entry 01: Mega V4 Reactor -->
-                <article class="group py-8 sm:py-10 transition-all duration-500 ease-out cursor-default">
-                    <div class="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
-                        <h3 class="font-serif text-xl sm:text-2xl text-charcoal font-light group-hover:translate-x-2 transition-transform duration-500 ease-out">
-                            Mega V4 Continuous Reactor
-                        </h3>
-                        <span class="text-xs tracking-[0.2em] uppercase text-subtle font-mono">
-                            2026 &mdash; Execution
-                        </span>
-                    </div>
-                    <div class="max-h-0 opacity-0 group-hover:max-h-36 group-hover:opacity-100 group-hover:mt-4 overflow-hidden transition-all duration-700 ease-out">
-                        <p class="text-xs sm:text-sm text-slate leading-relaxed font-light max-w-xl">
-                            Decoupled two-tier WebSocket tick streamer paired with asymmetric ratchet chandelier stops. Engineered with zero-lookahead verification and volume-confirmed entry gates.
-                        </p>
-                        <div class="mt-3 flex items-center gap-4 text-[11px] font-mono tracking-wider text-subtle">
-                            <span>+542.5% Alpha</span>
-                            <span>&bull;</span>
-                            <span>2.99 Sharpe</span>
-                            <span>&bull;</span>
-                            <a href="{% url 'trading:dashboard' %}" class="underline underline-offset-4 hover:text-charcoal transition-colors duration-300">Live Dashboard &rarr;</a>
-                        </div>
-                    </div>
-                </article>
-
-                <!-- Entry 02: Asymmetric Chandelier Protocols -->
-                <article class="group py-8 sm:py-10 transition-all duration-500 ease-out cursor-default">
-                    <div class="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
-                        <h3 class="font-serif text-xl sm:text-2xl text-charcoal font-light group-hover:translate-x-2 transition-transform duration-500 ease-out">
-                            Asymmetric Ratchet Volatility Protocols
-                        </h3>
-                        <span class="text-xs tracking-[0.2em] uppercase text-subtle font-mono">
-                            2026 &mdash; Risk Engine
-                        </span>
-                    </div>
-                    <div class="max-h-0 opacity-0 group-hover:max-h-36 group-hover:opacity-100 group-hover:mt-4 overflow-hidden transition-all duration-700 ease-out">
-                        <p class="text-xs sm:text-sm text-slate leading-relaxed font-light max-w-xl">
-                            Mathematical exit algorithms that progressively tighten as unrealized equity crosses compounding hurdles, eliminating runner profit-givebacks while allowing early noise tolerance.
-                        </p>
-                        <div class="mt-3 flex items-center gap-4 text-[11px] font-mono tracking-wider text-subtle">
-                            <span>Dynamic ATR Bands</span>
-                            <span>&bull;</span>
-                            <span>Catastrophic Circuit Breaker</span>
-                            <span>&bull;</span>
-                            <span>26.0% Max Drawdown</span>
-                        </div>
-                    </div>
-                </article>
-
-                <!-- Entry 03: Unified Broker Interface -->
-                <article class="group py-8 sm:py-10 transition-all duration-500 ease-out cursor-default">
-                    <div class="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
-                        <h3 class="font-serif text-xl sm:text-2xl text-charcoal font-light group-hover:translate-x-2 transition-transform duration-500 ease-out">
-                            Unified Broker Gateway
-                        </h3>
-                        <span class="text-xs tracking-[0.2em] uppercase text-subtle font-mono">
-                            2025 &mdash; Infrastructure
-                        </span>
-                    </div>
-                    <div class="max-h-0 opacity-0 group-hover:max-h-36 group-hover:opacity-100 group-hover:mt-4 overflow-hidden transition-all duration-700 ease-out">
-                        <p class="text-xs sm:text-sm text-slate leading-relaxed font-light max-w-xl">
-                            High-resilience execution gateway unifying SnapTrade OAuth broker syncing, low-bandwidth tick streaming, and real-time portfolio state auditing with live/paper isolation.
-                        </p>
-                        <div class="mt-3 flex items-center gap-4 text-[11px] font-mono tracking-wider text-subtle">
-                            <span>Zero-Leak Sync</span>
-                            <span>&bull;</span>
-                            <span>Automated Rebalance Loop</span>
-                        </div>
-                    </div>
-                </article>
-
-                <!-- Entry 04: Logarithmic Trend Persistence -->
-                <article class="group py-8 sm:py-10 transition-all duration-500 ease-out cursor-default">
-                    <div class="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
-                        <h3 class="font-serif text-xl sm:text-2xl text-charcoal font-light group-hover:translate-x-2 transition-transform duration-500 ease-out">
-                            Logarithmic Trend Persistence & ADX Regimes
-                        </h3>
-                        <span class="text-xs tracking-[0.2em] uppercase text-subtle font-mono">
-                            2025 &mdash; Research
-                        </span>
-                    </div>
-                    <div class="max-h-0 opacity-0 group-hover:max-h-36 group-hover:opacity-100 group-hover:mt-4 overflow-hidden transition-all duration-700 ease-out">
-                        <p class="text-xs sm:text-sm text-slate leading-relaxed font-light max-w-xl">
-                            Statistical estimation of trend linearity utilizing R-squared logarithmic regression curves and Wilder's directional index regime gating to prevent consolidation churn.
-                        </p>
-                        <div class="mt-3 flex items-center gap-4 text-[11px] font-mono tracking-wider text-subtle">
-                            <span>Wilder's ADX(14)</span>
-                            <span>&bull;</span>
-                            <span>Exponential Linearity</span>
-                        </div>
-                    </div>
-                </article>
-
+            <!-- Arrow -->
+            <div class="col-md-auto d-none d-md-block text-secondary">
+                <i class="bi bi-arrow-right fs-5"></i>
             </div>
-        </section>
 
-    </main>
-
-    <!-- Minimalist Footer / Contact -->
-    <footer id="contact" class="w-full border-t border-hairline py-16 transition-all duration-500">
-        <div class="max-w-5xl mx-auto px-8 md:px-16 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-6">
-            <div class="space-y-1">
-                <p class="text-xs uppercase tracking-[0.28em] font-medium text-charcoal">
-                    Kaz
-                </p>
-                <p class="text-[11px] tracking-[0.18em] font-light text-subtle font-mono">
-                    Autonomous Architecture &bull; 2026
-                </p>
+            <!-- Stage 2 -->
+            <div class="col-md-2 col-6">
+                <div class="p-3 rounded-3 h-100" style="background: #F9FAFB; border: 1px solid #E5E7EB;">
+                    <div class="font-mono text-secondary mb-1" style="font-size: 10px; font-weight: 600;">STAGE 02</div>
+                    <i class="bi bi-radar text-info fs-4 d-block mb-2"></i>
+                    <div class="fw-semibold text-dark small mb-1">Breakout Scan</div>
+                    <div class="text-secondary" style="font-size: 11px;">RVOL > 1.5x + 52-Wk Highs</div>
+                </div>
             </div>
-            <div class="flex items-center space-x-8 text-xs tracking-[0.2em] uppercase text-subtle">
-                <a href="https://github.com/KazTwT" target="_blank" rel="noopener noreferrer" class="hover:text-charcoal transition-colors duration-500">GitHub</a>
-                <a href="{% url 'trading:dashboard' %}" class="hover:text-charcoal transition-colors duration-500">Terminal</a>
-                <a href="mailto:contact@domain.local" class="hover:text-charcoal transition-colors duration-500">Dispatch</a>
+
+            <!-- Arrow -->
+            <div class="col-md-auto d-none d-md-block text-secondary">
+                <i class="bi bi-arrow-right fs-5"></i>
+            </div>
+
+            <!-- Stage 3 -->
+            <div class="col-md-2 col-6">
+                <div class="p-3 rounded-3 h-100" style="background: #F9FAFB; border: 1px solid #E5E7EB;">
+                    <div class="font-mono text-secondary mb-1" style="font-size: 10px; font-weight: 600;">STAGE 03</div>
+                    <i class="bi bi-speedometer text-warning fs-4 d-block mb-2"></i>
+                    <div class="fw-semibold text-dark small mb-1">Conviction Filter</div>
+                    <div class="text-secondary" style="font-size: 11px;">ADX(14) > 25 & Sharpe Q1</div>
+                </div>
+            </div>
+
+            <!-- Arrow -->
+            <div class="col-md-auto d-none d-md-block text-secondary">
+                <i class="bi bi-arrow-right fs-5"></i>
+            </div>
+
+            <!-- Stage 4 -->
+            <div class="col-md-2 col-6">
+                <div class="p-3 rounded-3 h-100" style="background: #F9FAFB; border: 1px solid #E5E7EB;">
+                    <div class="font-mono text-secondary mb-1" style="font-size: 10px; font-weight: 600;">STAGE 04</div>
+                    <i class="bi bi-lock text-success fs-4 d-block mb-2"></i>
+                    <div class="fw-semibold text-dark small mb-1">Ratchet Trailing</div>
+                    <div class="text-secondary" style="font-size: 11px;">3.5x &rarr; 2.0x Dynamic ATR</div>
+                </div>
+            </div>
+
+            <!-- Arrow -->
+            <div class="col-md-auto d-none d-md-block text-secondary">
+                <i class="bi bi-arrow-right fs-5"></i>
+            </div>
+
+            <!-- Stage 5 -->
+            <div class="col-md-2 col-12">
+                <div class="p-3 rounded-3 h-100" style="background: #ECFDF5; border: 1px solid #D1FAE5;">
+                    <div class="font-mono text-success mb-1" style="font-size: 10px; font-weight: 600;">STAGE 05</div>
+                    <i class="bi bi-lightning-charge-fill text-success fs-4 d-block mb-2"></i>
+                    <div class="fw-semibold text-dark small mb-1">Execution</div>
+                    <div class="text-secondary" style="font-size: 11px;">SnapTrade Order Routing</div>
+                </div>
             </div>
         </div>
-    </footer>
+    </div>
 
-</body>
-</html>
+    <!-- 3 Core Mechanism Cards -->
+    <div class="row g-4 mb-5">
+        <!-- Pillar 1 -->
+        <div class="col-md-4">
+            <div class="card p-4 h-100 border" style="background: #FFFFFF !important; border: 1px solid #E4E7EB !important; border-radius: 12px !important; box-shadow: 0 1px 3px rgba(0,0,0,0.02) !important;">
+                <div class="d-inline-flex align-items-center justify-content-center rounded-3 mb-3" style="width: 40px; height: 40px; background: #EEF2FF; color: #4F46E5;">
+                    <i class="bi bi-graph-up-arrow fs-5"></i>
+                </div>
+                <h5 class="fw-bold text-dark mb-2" style="font-size: 1.1rem;">1. Trend Strength (Q1)</h5>
+                <p class="text-secondary small mb-3" style="line-height: 1.6;">
+                    The universe is continuously evaluated across 12-Month, 6-Month, 3-Month, and 1-Month performance vectors. Only stocks scoring in the top 20% (Quintile 1) with confirmed Relative Volume are selected.
+                </p>
+                <div class="mt-auto pt-2 border-top border-light-subtle text-secondary font-mono" style="font-size: 11px;">
+                    Formula: (12M - 1M) Return / Volatility
+                </div>
+            </div>
+        </div>
+
+        <!-- Pillar 2 -->
+        <div class="col-md-4">
+            <div class="card p-4 h-100 border" style="background: #FFFFFF !important; border: 1px solid #E4E7EB !important; border-radius: 12px !important; box-shadow: 0 1px 3px rgba(0,0,0,0.02) !important;">
+                <div class="d-inline-flex align-items-center justify-content-center rounded-3 mb-3" style="width: 40px; height: 40px; background: #ECFDF5; color: #059669;">
+                    <i class="bi bi-shield-check fs-5"></i>
+                </div>
+                <h5 class="fw-bold text-dark mb-2" style="font-size: 1.1rem;">2. Asymmetric Ratchet Stops</h5>
+                <p class="text-secondary small mb-3" style="line-height: 1.6;">
+                    Trailing stops adapt dynamically based on unrealized gains. When a trade is new, it gives wide 3.5x ATR room to breathe. As gains exceed +20% and +50%, the stop progressively tightens down to 2.0x ATR to lock in multi-bagger profits.
+                </p>
+                <div class="mt-auto pt-2 border-top border-light-subtle text-secondary font-mono" style="font-size: 11px;">
+                    Chandelier Ratchet: Highest High - (ATR &times; M)
+                </div>
+            </div>
+        </div>
+
+        <!-- Pillar 3 -->
+        <div class="col-md-4">
+            <div class="card p-4 h-100 border" style="background: #FFFFFF !important; border: 1px solid #E4E7EB !important; border-radius: 12px !important; box-shadow: 0 1px 3px rgba(0,0,0,0.02) !important;">
+                <div class="d-inline-flex align-items-center justify-content-center rounded-3 mb-3" style="width: 40px; height: 40px; background: #FEF3C7; color: #D97706;">
+                    <i class="bi bi-safe fs-5"></i>
+                </div>
+                <h5 class="fw-bold text-dark mb-2" style="font-size: 1.1rem;">3. Position Risk Caps</h5>
+                <p class="text-secondary small mb-3" style="line-height: 1.6;">
+                    Capital is safeguarded by strict diversification limits. No single position is permitted to exceed the configured dollar cap (default: $300,000), preventing portfolio concentration risk while allowing compounding growth.
+                </p>
+                <div class="mt-auto pt-2 border-top border-light-subtle text-secondary font-mono" style="font-size: 11px;">
+                    Max Position Cap: $300,000 / ticker
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Quick Action Bar -->
+    <div class="text-center pt-2">
+        <a href="{% url 'trading:dashboard' %}" class="btn px-4 py-2 font-medium text-white me-2" style="background: #0F172A !important; border-radius: 8px !important; font-size: 13.5px;">
+            Open Dashboard &rarr;
+        </a>
+        <a href="{% url 'trading:trading_signals' %}" class="btn px-4 py-2 font-medium" style="background: #FFFFFF; border: 1px solid #D1D5DB; color: #111827; border-radius: 8px !important; font-size: 13.5px;">
+            View Active Signals
+        </a>
+    </div>
+
+</div>
+{% endblock %}

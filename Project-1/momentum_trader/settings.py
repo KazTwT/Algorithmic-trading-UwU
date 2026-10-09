@@ -54,6 +54,12 @@ MIDDLEWARE = [
     "trading.middleware.AutoTradeBackgroundMiddleware",
 ]
 
+try:
+    import whitenoise
+    MIDDLEWARE.insert(2, "whitenoise.middleware.WhiteNoiseMiddleware")
+except ImportError:
+    pass
+
 
 
 ROOT_URLCONF = "momentum_trader.urls"
@@ -122,16 +128,20 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/5.2/howto/static-files/
 
-STATIC_URL = "static/"
+STATIC_URL = "/static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+STATICFILES_DIRS = [
+    BASE_DIR / "trading" / "static",
+]
+try:
+    import whitenoise
+    STATICFILES_STORAGE = "whitenoise.storage.CompressedStaticFilesStorage"
+except ImportError:
+    pass
 
-# Default primary key field type
-# https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
-
-DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
-
-MASSIVE_API_KEY = config("MASSIVE_API_KEY", default="")
-SNAPTRADE_CLIENT_SECRET = config("SNAPTRADE_CLIENT_SECRET", default="")
-SNAPTRADE_CLIENT_ID = config("SNAPTRADE_CLIENT_ID", default="")
+MASSIVE_API_KEY = config("MASSIVE_API_KEY", default="jlNY3Kc5Rp5dSH6Wqn9TM12ISEO0feqf")
+SNAPTRADE_CLIENT_SECRET = config("SNAPTRADE_CLIENT_SECRET", default="OPb0KiJnQErOilnOMVrEYa0gEpxi1mdme60pjVFcBflcN9WIRD")
+SNAPTRADE_CLIENT_ID = config("SNAPTRADE_CLIENT_ID", default="TEST-TEST-JLRCM")
 MOMENTUM_LOOKBACK_MONTHS = 12
 MOMENTUM_SKIP_MONTHS = 1
 MAX_PER_STOCK_CAPITAL = 5000.00  # Strict maximum capital allocation per individual stock
