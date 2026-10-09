@@ -22,6 +22,9 @@ fi
 echo "Applying database migrations..."
 python manage.py migrate --noinput
 
+echo "Collecting static assets for WhiteNoise..."
+python manage.py collectstatic --noinput
+
 echo "Starting Rapid-Fire AutoTrader daemon in background..."
 python manage.py run_autotrader --rapid-fire &
 
