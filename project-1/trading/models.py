@@ -1,0 +1,321 @@
+from django.db import models
+from django.utils import timezone
+from decimal import Decimal
+
+
+class Stock(models.Model):
+    ticker = models.CharField(max_length=10, unique=True, db_index=True)
+    name = models.CharField(max_length=255, blank=True)
+    sector = models.CharField(max_length=100, blank=True)
+    market_cap = models.BigIntegerField(null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def __str__(self):
+        return f"{self.ticker} - {self.name or self.ticker}"
+
+    @property
+    def symbol(self) -> str:
+        """Alias for ticker for compatibility with SnapTrade/broker integrations."""
+        return self.ticker
+
+    @property
+    def company_name(self) -> str:
+        """Alias for name."""
+        return self.name or self.ticker
+
+    @property
+    def formatted_market_cap(self) -> str:
+        if self.market_cap and self.market_cap > 0:
+            mc = float(self.market_cap)
+            if mc >= 1e12:
+                return f"${mc / 1e12:.2f}T"
+            elif mc >= 1e9:
+                return f"${mc / 1e9:.2f}B"
+            elif mc >= 1e6:
+                return f"${mc / 1e6:.2f}M"
+            return f"${mc:,.0f}"
+        if self.ticker in ("SPY", "SPCX", "KORU", "QQQ", "IWM", "DIA", "VTI"):
+            return "ETF Fund"
+        return "Growth / Small Cap"
+
+
+    @property
+    def latest_close_price(self):
+        if hasattr(self, "_cached_latest_close"):
+            return self._cached_latest_close
+        latest = self.price_data.order_by("-date").first()
+        self._cached_latest_close = latest.close if latest else None
+        return self._cached_latest_close
+
+    @latest_close_price.setter
+    def latest_close_price(self, value):
+        self._cached_latest_close = value
+
+
+class PriceData(models.Model):
+    stock = models.ForeignKey(
+        Stock, on_delete=models.CASCADE, related_name="price_data"
+    )
+    date = models.DateField(db_index=True)
+    open_price = models.DecimalField(max_digits=12, decimal_places=4)
+    high = models.DecimalField(max_digits=12, decimal_places=4)
+    low = models.DecimalField(max_digits=12, decimal_places=4)
+    close = models.DecimalField(max_digits=12, decimal_places=4)
+    volume = models.BigIntegerField()
+    adjusted_close = models.DecimalField(
+        max_digits=12, decimal_places=4, null=True, blank=True
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class MomentumScore(models.Model):
+    stock = models.ForeignKey(
+        Stock, on_delete=models.CASCADE, related_name="momentum_scores"
+    )
+    calculation_date = models.DateField(db_index=True)
+    momentum_score = models.DecimalField(max_digits=10, decimal_places=6)
+    rank = models.IntegerField(null=True, blank=True)
+    quintile = models.IntegerField(null=True, blank=True)
+    is_top_quintile = models.BooleanField(default=False)
+    period_start = models.DateField()
+    period_end = models.DateField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    @classmethod
+    def calculate_quintiles_for_date(cls, calculation_date=None):
+        if calculation_date is None:
+            calculation_date = timezone.now().date()
+
+        # Get all momentum scores for the calculation date
+        scores = list(
+            cls.objects.filter(calculation_date=calculation_date).order_by(
+                "-momentum_score"
+            )
+        )
+
+        if not scores:
+            return
+
+        total_stocks = len(scores)
+        quintile_size = total_stocks // 5
+
+        # Update quintiles and rankings
+        for i, score in enumerate(scores):
+            score.rank = i + 1
+            quintile = min(5, (i // quintile_size) + 1) if quintile_size > 0 else 1
+            score.quintile = quintile
+            score.is_top_quintile = score.quintile == 1
+
+        cls.objects.bulk_update(scores, ["rank", "quintile", "is_top_quintile"])
+
+
+class TradingSignal(models.Model):
+    SIGNAL_TYPES = [
+        ("BUY", "Buy"),
+        ("SELL", "Sell"),
+        ("HOLD", "Hold"),
+    ]
+
+    stock = models.ForeignKey(
+        Stock, on_delete=models.CASCADE, related_name="trading_signals"
+    )
+    signal_date = models.DateField(db_index=True)
+    signal_type = models.CharField(max_length=4, choices=SIGNAL_TYPES)
+    momentum_score = models.ForeignKey(
+        MomentumScore, on_delete=models.CASCADE, null=True
+    )
+    target_quantity = models.IntegerField(null=True, blank=True)
+    target_value = models.DecimalField(
+        max_digits=12, decimal_places=2, null=True, blank=True
+    )
+    reason = models.TextField(blank=True)
+    is_executed = models.BooleanField(default=False)
+    executed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "trading_signals"
+        ordering = ["-signal_date", "-created_at"]
+        indexes = [
+            models.Index(fields=["signal_date", "signal_type"]),
+            models.Index(fields=["is_executed"]),
+        ]
+
+
+class RebalanceEvent(models.Model):
+    date = models.DateField(db_index=True)
+    total_stocks_analyzed = models.IntegerField()
+    buy_signals_generated = models.IntegerField()
+    sell_signals_generated = models.IntegerField()
+    total_portfolio_value = models.DecimalField(
+        max_digits=15, decimal_places=2, null=True, blank=True
+    )
+    execution_status = models.CharField(
+        max_length=20,
+        choices=[
+            ("PENDING", "Pending"),
+            ("IN_PROGRESS", "In Progress"),
+            ("COMPLETED", "Completed"),
+            ("FAILED", "Failed"),
+        ],
+        default="PENDING",
+    )
+    error_message = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+
+class SystemSettings(models.Model):
+    """Global system configuration for quant trading, position sizing, auto-execution, and risk rules."""
+    STRATEGY_CHOICES = [
+        ("mega", "Mega Strategy (All-Weather Alpha + Concentrated Breakouts)"),
+    ]
+
+    EXECUTION_MODE_CHOICES = [
+        ("paper", "Paper / Simulated Ledger (Zero-risk testing)"),
+        ("broker", "Live Brokerage (SnapTrade / Alpaca connected account)"),
+    ]
+
+    max_capital_per_stock = models.DecimalField(
+        max_digits=12, decimal_places=2, default=Decimal("300000.00"),
+        help_text="Hard dollar cap per single stock position to eliminate concentration risk."
+    )
+    max_signals = models.IntegerField(
+        default=1,
+        help_text="Maximum number of active buy signals to generate per cycle."
+    )
+    strategy = models.CharField(
+        max_length=50, choices=STRATEGY_CHOICES, default="mega",
+        help_text="The quantitative algorithm used for screening and signal generation."
+    )
+    developer_mode = models.BooleanField(
+        default=False,
+        help_text="Developer Mode enabled for experimental features and debugging."
+    )
+    auto_trading_enabled = models.BooleanField(
+        default=False,
+        help_text="Master switch to automatically generate and execute trades at periodic intervals."
+    )
+    execution_interval_minutes = models.IntegerField(
+        default=15,
+        help_text="Interval in minutes between automated signal refresh and trade executions."
+    )
+    rapid_fire_enabled = models.BooleanField(
+        default=False,
+        help_text="Continuous rapid-fire loop for real-time risk reactions."
+    )
+    rapid_fire_interval_seconds = models.IntegerField(
+        default=3,
+        help_text="Interval in seconds between rapid-fire risk checks."
+    )
+    rapid_fire_mode = models.CharField(
+        max_length=20,
+        default="hybrid",
+        choices=[
+            ("hybrid", "Hybrid (WebSockets with Async Polling fallback)"),
+            ("polling", "Async Polling Only"),
+            ("websocket", "WebSockets Streaming Only"),
+        ],
+        help_text="Real-time data transport for rapid-fire execution engine."
+    )
+    execution_mode = models.CharField(
+        max_length=20, choices=EXECUTION_MODE_CHOICES, default="broker",
+        help_text="Order destination: paper simulation ledger or live broker integration."
+    )
+    target_portfolio = models.ForeignKey(
+        "portfolio.Portfolio", on_delete=models.SET_NULL, null=True, blank=True, related_name="auto_trading_settings",
+        help_text="Selected portfolio account for automated trading execution."
+    )
+    stop_loss_pct = models.DecimalField(
+        max_digits=5, decimal_places=2, default=Decimal("4.50"),
+        help_text="Stop-loss percentage to exit losing positions immediately (e.g. 4.50%)."
+    )
+    profit_target_pct = models.DecimalField(
+        max_digits=5, decimal_places=2, default=Decimal("12.00"),
+        help_text="Take-profit percentage target to lock in gains on winning positions (e.g. 12.00%)."
+    )
+    trailing_stop_pct = models.DecimalField(
+        max_digits=5, decimal_places=2, default=Decimal("3.50"),
+        help_text="Trailing stop percentage below peak price to protect profits."
+    )
+    auto_unpend_signals = models.BooleanField(
+        default=True,
+        help_text="Automatically cancel/unpend pending signals if market conditions change."
+    )
+    low_bandwidth_mode = models.BooleanField(
+        default=True,
+        help_text="Aggressively prioritize local SQLite cached data to minimize internet and API consumption."
+    )
+    last_autotrade_at = models.DateTimeField(null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        verbose_name = "System Settings"
+        verbose_name_plural = "System Settings"
+
+    def __str__(self):
+        return f"Quant Settings (Cap: ${self.max_capital_per_stock:,.0f}, Auto: {'ON' if self.auto_trading_enabled else 'OFF'})"
+
+    @classmethod
+    def get_settings(cls):
+        obj = cls.objects.first()
+        if not obj:
+            obj = cls.objects.create()
+        return obj
+
+
+class AutomationLog(models.Model):
+    """Audit log of automated trading cycles, signals generated, and orders executed."""
+    ACTION_CHOICES = [
+        ("CYCLE_RUN", "Automation Cycle Run"),
+        ("SIGNAL_GEN", "Signal Generation"),
+        ("ORDER_EXEC", "Order Execution"),
+        ("STOP_LOSS", "Stop-Loss Triggered"),
+        ("TAKE_PROFIT", "Take-Profit Triggered"),
+        ("UNPEND", "Signals Unpended"),
+        ("ERROR", "Execution Error"),
+    ]
+
+    timestamp = models.DateTimeField(auto_now_add=True, db_index=True)
+    action = models.CharField(max_length=30, choices=ACTION_CHOICES)
+    status = models.CharField(max_length=20, default="SUCCESS")  # SUCCESS, WARNING, ERROR, INFO
+    details = models.TextField(blank=True)
+    signals_count = models.IntegerField(default=0)
+    trades_count = models.IntegerField(default=0)
+    total_value = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+
+    class Meta:
+        ordering = ["-timestamp"]
+
+    def __str__(self):
+        return f"[{self.timestamp:%Y-%m-%d %H:%M:%S}] {self.action} ({self.status})"
+
+
+class SimulationRun(models.Model):
+    """Saved historical simulation runs for strategy accuracy testing."""
+    name = models.CharField(max_length=120)
+    strategy = models.CharField(max_length=50)
+    start_date = models.DateField(db_index=True)
+    end_date = models.DateField()
+    duration_days = models.IntegerField(default=60)
+    initial_capital = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal("100000.00"))
+    final_equity = models.DecimalField(max_digits=14, decimal_places=2)
+    total_return_pct = models.DecimalField(max_digits=8, decimal_places=2)
+    benchmark_return_pct = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal("0.00"))
+    win_rate_pct = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal("0.00"))
+    total_trades = models.IntegerField(default=0)
+    winning_trades = models.IntegerField(default=0)
+    losing_trades = models.IntegerField(default=0)
+    max_drawdown_pct = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal("0.00"))
+    equity_curve_json = models.TextField(help_text="JSON serialized equity curve points")
+    trade_log_json = models.TextField(help_text="JSON serialized trade executions log")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"Sim {self.name}: {self.total_return_pct:+,.2f}% ({self.start_date} to {self.end_date})"
+

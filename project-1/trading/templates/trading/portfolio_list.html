@@ -1,0 +1,224 @@
+{% extends 'trading/base.html' %}
+
+{% block title %}Portfolios - QuantTrader{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pb-3 mb-3 border-bottom">
+    <div>
+        <div class="d-flex align-items-center gap-2">
+            <h1 class="h4 fw-bold mb-0 text-dark">Trading Portfolios</h1>
+            <span class="badge bg-light text-dark border font-mono">{{ portfolios|length }} Active</span>
+            <span class="badge bg-light text-dark border font-mono">Max $5,000 / Stock</span>
+        </div>
+        <div class="text-secondary small mt-1">Manage connected brokerage accounts, balances, and allocations.</div>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+        <button type="button" class="btn btn-sm btn-outline-secondary btn-modern dev-only" data-bs-toggle="modal" data-bs-target="#createPaperPortfolioModal" title="Create simulated paper ledger [DEV]">
+            <i class="bi bi-wallet2 me-1"></i> New Paper Portfolio <span class="badge bg-secondary font-mono ms-1" style="font-size: 0.6rem;">DEV</span>
+        </button>
+        <a href="{% url 'trading:create_portfolio' %}" class="btn btn-sm btn-primary btn-modern">
+            <i class="bi bi-link-45deg me-1"></i> Connect Live Account
+        </a>
+    </div>
+</div>
+
+<div class="row g-3">
+    {% if portfolios %}
+        {% for portfolio in portfolios %}
+        <div class="col-md-6 col-lg-4">
+            <div class="card shadow-sm h-100 mb-0">
+                <div class="card-body p-4 d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-start mb-2">
+                            <h5 class="fw-bold mb-0 text-dark" id="portfolio-title-{{ portfolio.id }}">{{ portfolio.name }}</h5>
+                            {% if portfolio.snaptrade_account_id %}
+                            <span class="badge-buy" style="font-size: 0.7rem;">
+                                <i class="bi bi-shield-check me-1"></i> Live Account
+                            </span>
+                            {% else %}
+                            <span class="badge bg-light text-secondary border font-mono" style="font-size: 0.7rem;">Simulated</span>
+                            {% endif %}
+                        </div>
+                        <p class="text-secondary small mb-3" id="portfolio-desc-{{ portfolio.id }}">
+                            {{ portfolio.description|default:"Quantitative momentum portfolio" }}
+                        </p>
+
+                        <div class="row g-2 text-center p-3 rounded mb-3 border bg-light">
+                            <div class="col-6 border-end">
+                                <div class="text-secondary small" style="font-size: 0.7rem; text-transform: uppercase;">Total Value</div>
+                                <div class="font-mono fw-bold fs-5 text-dark">${{ portfolio.total_value|floatformat:2 }}</div>
+                            </div>
+                            <div class="col-6">
+                                <div class="text-secondary small" style="font-size: 0.7rem; text-transform: uppercase;">Cash Balance</div>
+                                <div class="font-mono fw-bold fs-5 text-success">${{ portfolio.current_cash|floatformat:2 }}</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="d-grid gap-2">
+                            <a href="{% url 'trading:portfolio_detail' portfolio.id %}" class="btn btn-sm btn-outline-secondary btn-modern justify-content-center">
+                                View Holdings & Trades <i class="bi bi-arrow-right ms-1"></i>
+                            </a>
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-secondary btn-modern flex-grow-1 justify-content-center" 
+                                    onclick="openRenameModal('{{ portfolio.id }}', '{{ portfolio.name|escapejs }}', '{{ portfolio.description|escapejs }}')">
+                                    <i class="bi bi-pencil me-1"></i> Rename
+                                </button>
+                                <a href="{% url 'trading:delete_portfolio' portfolio.id %}" class="btn btn-sm btn-outline-danger btn-modern justify-content-center" title="Delete Portfolio">
+                                    <i class="bi bi-trash"></i>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="card-footer text-secondary small py-2 px-4 border-top" style="font-size: 0.73rem;">
+                    Created {{ portfolio.created_at|date:"M d, Y" }}
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    {% else %}
+        <div class="col-12">
+            <div class="card py-5 text-center shadow-sm">
+                <i class="bi bi-briefcase text-secondary opacity-50 display-3 mb-3"></i>
+                <h5 class="fw-bold text-dark">No Portfolios Connected</h5>
+                <p class="text-secondary" style="max-width: 480px; margin: 0 auto 1.5rem;">
+                    Link your live brokerage account via SnapTrade to automatically execute rank-weighted signals.
+                </p>
+                <div>
+                    <a href="{% url 'trading:create_portfolio' %}" class="btn btn-primary btn-modern">
+                        <i class="bi bi-link-45deg me-1"></i> Connect Live Account
+                    </a>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+</div>
+
+<!-- Rename Modal -->
+<div class="modal fade" id="renameModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow">
+            <div class="modal-header">
+                <h6 class="modal-title fw-bold text-dark"><i class="bi bi-pencil me-2 text-primary"></i>Rename Portfolio</h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form id="renameForm" onsubmit="submitRename(event)">
+                <div class="modal-body">
+                    <input type="hidden" id="renamePortfolioId">
+                    <div class="mb-3">
+                        <label class="form-label small text-secondary">Portfolio Name <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" id="renamePortfolioName" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small text-secondary">Description</label>
+                        <textarea class="form-control" id="renamePortfolioDesc" rows="2"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-sm btn-outline-secondary btn-modern" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-primary btn-modern" id="renameSubmitBtn">
+                        Save Changes
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Create Paper Portfolio Modal -->
+<div class="modal fade" id="createPaperPortfolioModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content shadow">
+            <div class="modal-header">
+                <h6 class="modal-title fw-bold text-dark d-flex align-items-center gap-2">
+                    <i class="bi bi-wallet2 text-primary"></i> Create Simulated Paper Portfolio <span class="badge bg-secondary font-mono ms-2" style="font-size: 0.65rem;">DEV MODE</span>
+                </h6>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" action="{% url 'trading:create_portfolio' %}">
+                {% csrf_token %}
+                <div class="modal-body">
+                    <p class="text-secondary small mb-3">
+                        Simulate institutional momentum strategy execution in a zero-risk paper trading ledger with custom starting cash.
+                    </p>
+                    <div class="mb-3">
+                        <label class="form-label small text-secondary fw-semibold">Portfolio Name <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" name="name" placeholder="e.g. Alpha Momentum 2026" required>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small text-secondary fw-semibold">Starting Cash Capital ($)</label>
+                        <div class="input-group">
+                            <span class="input-group-text">$</span>
+                            <input type="number" step="1000" min="1000" class="form-control font-mono fw-bold" name="initial_cash" value="100000" required>
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small text-secondary fw-semibold">Description</label>
+                        <textarea class="form-control" name="description" rows="2" placeholder="e.g. Automated momentum strategy with -2.5% stop loss and $5,000 position cap"></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-sm btn-outline-secondary btn-modern" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-primary btn-modern">
+                        <i class="bi bi-check-lg me-1"></i> Create Paper Portfolio
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function openRenameModal(id, name, desc) {
+    document.getElementById('renamePortfolioId').value = id;
+    document.getElementById('renamePortfolioName').value = name;
+    document.getElementById('renamePortfolioDesc').value = desc || '';
+    const modal = new bootstrap.Modal(document.getElementById('renameModal'));
+    modal.show();
+}
+
+function submitRename(e) {
+    e.preventDefault();
+    const id = document.getElementById('renamePortfolioId').value;
+    const name = document.getElementById('renamePortfolioName').value.trim();
+    const desc = document.getElementById('renamePortfolioDesc').value.trim();
+    const btn = document.getElementById('renameSubmitBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Saving...';
+
+    const formData = new FormData();
+    formData.append('name', name);
+    formData.append('description', desc);
+
+    fetch(`/portfolio/${id}/rename/`, {
+        method: 'POST',
+        headers: {
+            'X-CSRFToken': '{{ csrf_token }}',
+            'X-Requested-With': 'XMLHttpRequest'
+        },
+        body: formData
+    })
+    .then(res => res.json())
+    .then(data => {
+        btn.disabled = false;
+        btn.innerHTML = 'Save Changes';
+        if (data.success) {
+            bootstrap.Modal.getInstance(document.getElementById('renameModal')).hide();
+            showToast(data.message, true);
+            setTimeout(() => window.location.reload(), 800);
+        } else {
+            showToast(data.error || 'Failed to rename portfolio', false);
+        }
+    })
+    .catch(err => {
+        btn.disabled = false;
+        btn.innerHTML = 'Save Changes';
+        showToast('Error: ' + err.message, false);
+    });
+}
+</script>
+{% endblock %}

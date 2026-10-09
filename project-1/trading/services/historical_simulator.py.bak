@@ -1,0 +1,622 @@
+import math
+import random
+from datetime import datetime, timedelta, date
+from decimal import Decimal
+from typing import Dict, List, Optional, Tuple
+import pandas as pd
+import numpy as np
+import logging
+
+from trading.models import Stock, PriceData, SystemSettings, SimulationRun
+
+logger = logging.getLogger(__name__)
+
+
+class HistoricalSimulator:
+    """
+    Zero-Lookahead Local Historical Market Simulator.
+    MEGA STRATEGY: One unified strategy combining trend-following, dip-buying,
+    breakout detection, and momentum acceleration. Designed for maximum capital growth.
+    """
+
+    def __init__(
+        self,
+        initial_capital: float = 100000.0,
+        max_capital_per_stock: float = 5000.0,
+        stop_loss_pct: float = 4.5,
+        profit_target_pct: float = 12.0,
+        trailing_stop_pct: float = 3.5,
+        max_positions: int = 10,
+        strategy_type: str = "mega",
+        slippage_mode: bool = False,
+    ):
+        self.initial_capital = float(initial_capital)
+        self.max_capital_per_stock = float(max_capital_per_stock)
+        self.stop_loss_pct = float(stop_loss_pct) / 100.0
+        self.profit_target_pct = float(profit_target_pct) / 100.0
+        self.trailing_stop_pct = float(trailing_stop_pct) / 100.0
+        self.max_positions = 1
+        self.strategy_type = strategy_type
+        self.slippage_mode = slippage_mode
+        self.margin_multiplier = 3.0  # 3x Leverage for explosive growth
+
+    @classmethod
+    def get_simulation_date_bounds(cls) -> Dict[str, date]:
+        """Find the valid historical date range available in local PriceData."""
+        dates = list(PriceData.objects.values_list("date", flat=True).distinct().order_by("date"))
+        if not dates:
+            today = date.today()
+            return {"min_date": today - timedelta(days=365), "max_date": today, "total_trading_days": 0}
+        
+        min_start_idx = min(50, len(dates) - 1)
+        max_start_idx = max(0, len(dates) - 20)
+        return {
+            "min_date": dates[min_start_idx],
+            "max_date": dates[max_start_idx],
+            "total_trading_days": len(dates),
+        }
+
+    @classmethod
+    def pick_random_start_date(cls, test_duration_days: int = 60) -> date:
+        all_dates = list(PriceData.objects.values_list("date", flat=True).distinct().order_by("date"))
+        if len(all_dates) < 100:
+            return all_dates[len(all_dates) // 2] if all_dates else date.today()
+
+        min_idx = min(60, len(all_dates) // 4)
+        max_idx = max(min_idx + 10, len(all_dates) - test_duration_days - 1)
+        if min_idx >= max_idx:
+            return all_dates[len(all_dates) // 2]
+
+        random_idx = random.randint(min_idx, max_idx)
+        return all_dates[random_idx]
+
+    def run_simulation(
+        self,
+        start_date: date,
+        duration_days: int = 60,
+        rebalance_interval_days: int = 5,
+    ) -> Dict:
+        """
+        MEGA STRATEGY simulation engine.
+        
+        Core Philosophy:
+        1. CONCENTRATE capital on the absolute best momentum stocks (few big bets, not many small ones)
+        2. LET WINNERS RUN - no fixed profit target, use adaptive trailing stops instead
+        3. CUT LOSERS FAST - tight initial stop loss
+        4. NEVER BUY in a bear market - cash is a position too
+        5. BUY BREAKOUTS with volume confirmation
+        6. SCALE INTO WINNERS - add to positions that are working
+        """
+        # Validate
+        first_avail = PriceData.objects.order_by("date").first()
+        last_avail = PriceData.objects.order_by("-date").first()
+        if first_avail and start_date < first_avail.date:
+            raise ValueError(
+                f"Start date ({start_date}) before earliest data ({first_avail.date}). "
+                f"Choose between {first_avail.date + timedelta(days=60)} and {last_avail.date if last_avail else 'today'}."
+            )
+
+        # 1. Fetch trading dates
+        all_dates = list(
+            PriceData.objects.filter(date__gte=start_date)
+            .values_list("date", flat=True)
+            .distinct()
+            .order_by("date")[:duration_days]
+        )
+
+        if not all_dates:
+            raise ValueError(f"No price data found starting at {start_date}.")
+
+        sim_end_date = all_dates[-1]
+
+        # 2. Preload ALL price data into memory
+        stocks = list(Stock.objects.filter(is_active=True).exclude(ticker="SPY"))
+        spy_stock = Stock.objects.filter(ticker="SPY").first()
+        stock_ids = [s.id for s in stocks]
+        if spy_stock:
+            stock_ids.append(spy_stock.id)
+        stock_map = {s.id: s for s in stocks}
+
+        warmup_start = start_date - timedelta(days=400)
+        price_rows = PriceData.objects.filter(
+            stock_id__in=stock_ids,
+            date__gte=warmup_start,
+            date__lte=sim_end_date,
+        ).values("stock_id", "date", "open_price", "high", "low", "close", "volume")
+
+        stock_prices = {}
+        for row in price_rows:
+            sid = row["stock_id"]
+            d = row["date"]
+            if sid not in stock_prices:
+                stock_prices[sid] = {}
+            stock_prices[sid][d] = {
+                "close": float(row["close"]),
+                "open": float(row["open_price"]),
+                "high": float(row["high"]),
+                "low": float(row["low"]),
+                "volume": int(row["volume"]),
+            }
+
+        # SPY benchmark
+        spy_prices = stock_prices.get(spy_stock.id, {}) if spy_stock else {}
+        spy_start_price = None
+        for d in all_dates:
+            if d in spy_prices:
+                spy_start_price = spy_prices[d]["close"]
+                break
+
+        # State
+        cash = self.initial_capital
+        positions = {}  # stock_id -> {shares, avg_price, peak_price, last_price, entry_date, ticker, add_count}
+        trade_log = []
+        equity_curve = []
+        peak_equity = self.initial_capital
+        max_drawdown = 0.0
+        days_since_rebalance = rebalance_interval_days  # Force initial rebalance
+
+        for current_date in all_dates:
+            # ============================================================
+            # MACRO REGIME DETECTION (SPY trend)
+            # ============================================================
+            market_is_bullish = True
+            market_is_strong_bull = False
+            market_regime = "STRONG_BULL"
+            if spy_prices:
+                spy_history_items = [(d, bar["close"]) for d, bar in spy_prices.items() if d <= current_date]
+                spy_history_items.sort(key=lambda x: x[0])
+                spy_closes = [h[1] for h in spy_history_items]
+                if len(spy_closes) >= 50:
+                    spy_sma50 = sum(spy_closes[-50:]) / 50.0
+                    spy_sma20 = sum(spy_closes[-20:]) / 20.0 if len(spy_closes) >= 20 else spy_sma50
+                    spy_now = spy_closes[-1]
+                    market_is_bullish = spy_now >= spy_sma50
+                    market_is_strong_bull = spy_now >= spy_sma20 and spy_now >= spy_sma50
+                    
+                    if market_is_strong_bull:
+                        market_regime = "STRONG_BULL"
+                    elif market_is_bullish:
+                        market_regime = "CHOPPY_BULL"
+                    else:
+                        market_regime = "BEAR"
+                    
+                    # Bear market: SPY below 50-SMA AND falling
+                    if len(spy_closes) >= 21:
+                        spy_r1m = (spy_now - spy_closes[-21]) / spy_closes[-21]
+                        if spy_now < spy_sma50 and spy_r1m < -0.03:
+                            market_is_bullish = False
+                            market_regime = "BEAR"
+
+            # ============================================================
+            # STEP A: MANAGE EXISTING POSITIONS (Exits)
+            # ============================================================
+            positions_value = 0.0
+            stocks_to_exit = []
+
+            for sid, pos in positions.items():
+                day_bar = stock_prices.get(sid, {}).get(current_date)
+                if not day_bar:
+                    positions_value += pos["shares"] * pos["last_price"]
+                    continue
+
+                curr_close = day_bar["close"]
+                pos["last_price"] = curr_close
+                if curr_close > pos["peak_price"]:
+                    pos["peak_price"] = curr_close
+
+                pnl_pct = (curr_close - pos["avg_price"]) / pos["avg_price"]
+                drawdown_from_peak = (pos["peak_price"] - curr_close) / pos["peak_price"] if pos["peak_price"] > 0 else 0.0
+                
+                # Days held
+                days_held = (current_date - pos["entry_date"]).days
+
+                # Calculate ATR (Average True Range) for Smart Exits
+                stk_history = [(d, bar["close"], bar.get("high", bar["close"]), bar.get("low", bar["close"])) 
+                               for d, bar in stock_prices.get(sid, {}).items() if d <= current_date]
+                stk_history.sort(key=lambda x: x[0])
+                
+                atr_14 = curr_close * 0.05 # Default if not enough data
+                n_hist = len(stk_history)
+                if n_hist >= 15:
+                    trs = []
+                    for i in range(-14, 0):
+                        h, l, pc = stk_history[i][2], stk_history[i][3], stk_history[i-1][1]
+                        trs.append(max(h - l, abs(h - pc), abs(l - pc)))
+                    atr_14 = sum(trs) / 14.0
+                    
+                atr_pct = atr_14 / curr_close
+
+                # ==== SMART VOLATILITY EXITS (Chandelier Stop) ====
+                
+                # Dynamic ATR Multiplier
+                # If we are in massive profit, widen the leash so we don't get shaken out of multi-baggers
+                if pnl_pct >= 1.0:
+                    atr_mult = 5.0  # 100%+ gain, massive room
+                elif pnl_pct >= 0.30:
+                    atr_mult = 4.0  # 30% gain, wide room
+                elif pnl_pct >= 0.10:
+                    atr_mult = 3.0  # 10% gain, standard swing room
+                else:
+                    atr_mult = 2.5  # Base stop
+
+                dynamic_trail_pct = max(0.04, atr_pct * atr_mult) # Minimum 4% stop
+                
+                # EXIT 1: Chandelier Trailing Stop
+                if drawdown_from_peak >= dynamic_trail_pct:
+                    stocks_to_exit.append((sid, f"ATR Trailing Stop ({pnl_pct:+.2%}, Trail={dynamic_trail_pct:.1%})", curr_close))
+                    
+                # Stock's own 1-month momentum
+                stk_closes = [h[1] for h in stk_history]
+                stk_r1m = (curr_close - stk_closes[-21]) / stk_closes[-21] if len(stk_closes) >= 21 and stk_closes[-21] > 0 else 0.0
+                stk_sma20 = sum(stk_closes[-20:]) / 20.0 if len(stk_closes) >= 20 else curr_close
+                
+                # EXIT 3: Bear market panic - if market crashes and stock is underwater
+                if not market_is_bullish and pnl_pct < -0.01 and stk_r1m < -0.05:
+                    stocks_to_exit.append((sid, f"Bear Market Exit", curr_close))
+                
+                # EXIT 4: Momentum death - stock broke below 20-SMA while losing money
+                elif pnl_pct < 0 and curr_close < stk_sma20 * 0.97 and stk_r1m < -0.03:
+                    stocks_to_exit.append((sid, f"Momentum Death ({pnl_pct:+.2%})", curr_close))
+
+                positions_value += pos["shares"] * curr_close
+
+            # STEP B: Execute Sells
+            for sid, exit_reason, exit_price in stocks_to_exit:
+                if self.slippage_mode:
+                    exit_price = round(exit_price * (1.0 - random.uniform(0.001, 0.004)), 2)
+
+                pos = positions.pop(sid)
+                proceeds = pos["shares"] * exit_price
+                cash += proceeds
+                gain = proceeds - (pos["shares"] * pos["avg_price"])
+                gain_pct = (exit_price - pos["avg_price"]) / pos["avg_price"]
+
+                trade_log.append({
+                    "ticker": pos["ticker"],
+                    "action": "SELL",
+                    "entry_date": pos["entry_date"].strftime("%Y-%m-%d"),
+                    "exit_date": current_date.strftime("%Y-%m-%d"),
+                    "shares": pos["shares"],
+                    "buy_price": round(pos["avg_price"], 2),
+                    "sell_price": round(exit_price, 2),
+                    "total_value": round(proceeds, 2),
+                    "pnl": round(gain, 2),
+                    "pnl_pct": round(gain_pct * 100.0, 2),
+                    "reason": exit_reason,
+                    "is_win": gain > 0,
+                })
+
+            # ============================================================
+            # STEP C: FIND NEW ENTRIES (The MEGA Scanner)
+            # ============================================================
+            days_since_rebalance += 1
+            if days_since_rebalance >= rebalance_interval_days:
+                days_since_rebalance = 0
+
+                # Only buy in bullish markets
+                if market_is_bullish and len(positions) < self.max_positions and cash >= 500.0:
+                    candidate_scores = []
+                    
+                    for sid, s in stock_map.items():
+                        if sid in positions:
+                            continue
+
+                        # Get full price history up to current_date
+                        bars = stock_prices.get(sid, {})
+                        history = [(d, bar) for d, bar in bars.items() if d <= current_date]
+                        if len(history) < 30:
+                            continue
+
+                        history.sort(key=lambda x: x[0])
+                        closes = [h[1]["close"] for h in history]
+                        volumes = [h[1]["volume"] for h in history]
+                        highs = [h[1]["high"] for h in history]
+                        
+                        c_now = closes[-1]
+                        n = len(closes)
+                        
+                        # Price lookback points
+                        c_5d = closes[-5] if n >= 5 else closes[0]
+                        c_10d = closes[-10] if n >= 10 else closes[0]
+                        c_1m = closes[-21] if n >= 21 else closes[0]
+                        c_2m = closes[-42] if n >= 42 else closes[0]
+                        c_3m = closes[-63] if n >= 63 else closes[0]
+                        c_6m = closes[-126] if n >= 126 else closes[0]
+                        c_12m = closes[-252] if n >= 252 else closes[0]
+
+                        # Returns
+                        r_5d = (c_now - c_5d) / c_5d if c_5d > 0 else 0.0
+                        r_10d = (c_now - c_10d) / c_10d if c_10d > 0 else 0.0
+                        r_1m = (c_now - c_1m) / c_1m if c_1m > 0 else 0.0
+                        r_2m = (c_now - c_2m) / c_2m if c_2m > 0 else 0.0
+                        r_3m = (c_now - c_3m) / c_3m if c_3m > 0 else 0.0
+                        r_6m = (c_now - c_6m) / c_6m if c_6m > 0 else 0.0
+                        r_12_1m = (c_1m - c_12m) / c_12m if c_12m > 0 else 0.0
+                        
+                        # Moving Averages
+                        sma_10 = sum(closes[-10:]) / 10.0 if n >= 10 else c_now
+                        sma_20 = sum(closes[-20:]) / 20.0 if n >= 20 else c_now
+                        sma_50 = sum(closes[-50:]) / 50.0 if n >= 50 else sma_20
+
+                        # RSI(14)
+                        rsi = 50.0
+                        if n >= 15:
+                            diffs = [closes[i] - closes[i-1] for i in range(-14, 0)]
+                            gains_list = [d for d in diffs if d > 0]
+                            losses_list = [abs(d) for d in diffs if d < 0]
+                            avg_g = sum(gains_list) / 14.0 if gains_list else 0.0001
+                            avg_l = sum(losses_list) / 14.0 if losses_list else 0.0001
+                            rs = avg_g / avg_l
+                            rsi = 100.0 - (100.0 / (1.0 + rs))
+
+                        # Volume analysis
+                        vol_now = volumes[-1] if volumes else 0
+                        vol_5d_avg = sum(volumes[-5:]) / 5.0 if len(volumes) >= 5 else vol_now
+                        vol_20d_avg = sum(volumes[-20:]) / 20.0 if len(volumes) >= 20 else vol_now
+                        vol_ratio = vol_now / vol_20d_avg if vol_20d_avg > 0 else 1.0
+                        vol_5d_ratio = vol_5d_avg / vol_20d_avg if vol_20d_avg > 0 else 1.0
+
+                        # 20-day high breakout detection
+                        high_20d = max(highs[-20:]) if len(highs) >= 20 else max(highs)
+                        is_near_breakout = c_now >= high_20d * 0.98
+                        is_breakout = c_now >= high_20d
+                        # ============================================================
+                        # MEGA SCORING SYSTEM
+                        # Combines: Momentum + Trend + Volume + Mean Reversion + Breakout
+                        # ============================================================
+                        
+                        # HARD FILTERS (must pass ALL)
+                        if c_now < sma_50:
+                            continue  # Below 50-day = downtrend, skip
+                        if rsi > 80.0:
+                            continue  # Extremely overbought parabolic top
+                        if r_1m < -0.15:
+                            continue  # Crashing stock, falling knife
+                        if c_now < 1.0:
+                            continue  # Sub-$1 Penny stock filter
+                        
+                        # SCORING COMPONENTS (each 0-100 scale, then weighted)
+                        
+                        # 1. MOMENTUM SCORE (40% weight)
+                        mom_score = 0.0
+                        mom_score += min(50, max(-20, r_12_1m * 100))
+                        mom_score += min(30, max(-10, r_3m * 100))
+                        mom_score += min(20, max(-10, r_1m * 50))
+                        mom_score = max(0, mom_score)
+                        
+                        # 2. TREND ALIGNMENT SCORE (25% weight)
+                        trend_score = 0.0
+                        if c_now > sma_20: trend_score += 30
+                        if c_now > sma_50: trend_score += 25
+                        if sma_20 > sma_50: trend_score += 25
+                        if r_5d > 0: trend_score += 10
+                        if r_10d > 0: trend_score += 10
+                        
+                        # 3. VOLUME CONFIRMATION SCORE (15% weight)
+                        vol_score = 0.0
+                        if vol_ratio > 1.5: vol_score += 50
+                        elif vol_ratio > 1.2: vol_score += 30
+                        if vol_5d_ratio > 1.2: vol_score += 30
+                        if vol_now > vol_20d_avg: vol_score += 20
+                        vol_score = min(100, vol_score)
+                        
+                        # 4. ENTRY TIMING SCORE (20% weight)
+                        timing_score = 0.0
+                        pct_from_sma20 = (c_now - sma_20) / sma_20 if sma_20 > 0 else 0
+                        
+                        if is_breakout and vol_ratio > 1.3: timing_score += 60
+                        elif is_near_breakout: timing_score += 35
+                            
+                        if -0.03 <= pct_from_sma20 <= 0.01 and r_12_1m > 0.10: timing_score += 40
+                        if 35 <= rsi <= 55: timing_score += 20
+                        elif 55 < rsi <= 65: timing_score += 10
+                        if r_1m > 0 and r_1m > r_3m / 3: timing_score += 15
+                        timing_score = min(100, timing_score)
+                        
+                        # FINAL COMPOSITE SCORE (weighted blend)
+                        final_score = (
+                            0.40 * mom_score +
+                            0.25 * trend_score +
+                            0.15 * vol_score +
+                            0.20 * timing_score
+                        )
+                        
+                        # Strong bull market bonus
+                        if market_is_strong_bull:
+                            final_score *= 1.15
+                        
+                        if final_score < 25:
+                            continue
+                        
+                        candidate_scores.append((sid, s.ticker, final_score, c_now, "MEGA Strategy"))
+
+                    # Sort by score
+                    if self.slippage_mode:
+                        candidate_scores.sort(key=lambda x: x[2] + random.uniform(-2, 2), reverse=True)
+                    else:
+                        candidate_scores.sort(key=lambda x: x[2], reverse=True)
+
+                    # Calculate Dynamic Margin Buying Power
+                    dynamic_margin = 1.0
+                    if market_regime == "STRONG_BULL":
+                        dynamic_margin = 3.0
+                    elif market_regime == "CHOPPY_BULL":
+                        dynamic_margin = 2.0
+                    else:
+                        dynamic_margin = 1.0
+                        
+                    open_pos_val = sum(pos["shares"] * pos["last_price"] for pos in positions.values())
+                    total_equity = cash + open_pos_val
+                    buying_power = (total_equity * dynamic_margin) - open_pos_val
+
+                    # Buy top candidates with HYPER-CONCENTRATED MARGIN sizing
+                    open_slots = self.max_positions - len(positions)
+                    for sid, ticker, score, buy_price, strat_label in candidate_scores[:open_slots]:
+                        if buying_power < 500.0:
+                            break
+                            
+                        # Dynamic position sizing based on conviction (score)
+                        alloc = buying_power
+                        alloc = min(alloc, self.max_capital_per_stock)
+                        
+                        if alloc < 500.0:
+                            break
+
+                        if self.slippage_mode:
+                            buy_price = round(buy_price * (1.0 + random.uniform(0.001, 0.004)), 2)
+
+                        shares = int(math.floor(alloc / buy_price))
+                        if shares <= 0:
+                            continue
+
+                        cost = shares * buy_price
+                        cash -= cost  # Cash can go negative (margin debt)
+                        buying_power -= cost
+                        positions[sid] = {
+                            "shares": shares,
+                            "avg_price": buy_price,
+                            "peak_price": buy_price,
+                            "last_price": buy_price,
+                            "entry_date": current_date,
+                            "ticker": ticker,
+                            "add_count": 0,
+                        }
+
+                # ============================================================
+                # STEP D: SCALE INTO WINNERS (Add to winning positions)
+                # ============================================================
+                dynamic_margin = 1.0
+                if market_regime == "STRONG_BULL": dynamic_margin = 3.0
+                elif market_regime == "CHOPPY_BULL": dynamic_margin = 2.0
+                else: dynamic_margin = 1.0
+                
+                open_pos_val = sum(pos["shares"] * pos["last_price"] for pos in positions.values())
+                total_equity = cash + open_pos_val
+                buying_power = (total_equity * dynamic_margin) - open_pos_val
+                
+                if market_is_strong_bull and buying_power >= 2000.0:
+                    for sid, pos in list(positions.items()):
+                        if pos["add_count"] >= 2:
+                            continue  # Max 2 add-ons per position
+                        pnl_pct = (pos["last_price"] - pos["avg_price"]) / pos["avg_price"]
+                        
+                        # Only add to positions that are up 8%+ and still in uptrend
+                        if pnl_pct >= 0.08:
+                            stk_bars = stock_prices.get(sid, {})
+                            stk_hist = [(d, bar["close"]) for d, bar in stk_bars.items() if d <= current_date]
+                            if len(stk_hist) >= 20:
+                                stk_hist.sort(key=lambda x: x[0])
+                                stk_cls = [h[1] for h in stk_hist]
+                                stk_sma20 = sum(stk_cls[-20:]) / 20.0
+                                
+                                # Still above 20-SMA = still in uptrend, add more
+                                if pos["last_price"] > stk_sma20:
+                                    add_amount = min(self.max_capital_per_stock * 0.5, buying_power * 0.20)
+                                    if add_amount >= 500.0:
+                                        add_shares = int(math.floor(add_amount / pos["last_price"]))
+                                        if add_shares > 0:
+                                            add_cost = add_shares * pos["last_price"]
+                                            total_shares = pos["shares"] + add_shares
+                                            total_cost = (pos["shares"] * pos["avg_price"]) + add_cost
+                                            pos["avg_price"] = total_cost / total_shares
+                                            pos["shares"] = total_shares
+                                            pos["add_count"] += 1
+                                            cash -= add_cost
+                                            buying_power -= add_cost
+
+            # End of day equity calculation
+            open_pos_val = sum(
+                pos["shares"] * pos["last_price"] for pos in positions.values()
+            )
+            total_equity = cash + open_pos_val
+            peak_equity = max(peak_equity, total_equity)
+            dd = (peak_equity - total_equity) / peak_equity if peak_equity > 0 else 0.0
+            max_drawdown = max(max_drawdown, dd)
+
+            # SPY benchmark
+            spy_curr = spy_prices.get(current_date, {}).get("close")
+            spy_pct = ((spy_curr - spy_start_price) / spy_start_price * 100.0) if (spy_start_price and spy_curr) else 0.0
+            spy_equiv_val = self.initial_capital * (1.0 + (spy_pct / 100.0))
+
+            equity_curve.append({
+                "date": current_date.strftime("%Y-%m-%d"),
+                "equity": round(total_equity, 2),
+                "cash": round(cash, 2),
+                "open_positions": len(positions),
+                "benchmark": round(spy_equiv_val, 2),
+                "benchmark_pct": round(spy_pct, 2),
+                "return_pct": round(((total_equity - self.initial_capital) / self.initial_capital) * 100.0, 2),
+            })
+
+        # Final metrics
+        final_equity = equity_curve[-1]["equity"] if equity_curve else self.initial_capital
+        total_return_usd = final_equity - self.initial_capital
+        total_return_pct = (total_return_usd / self.initial_capital) * 100.0
+        final_spy_pct = equity_curve[-1]["benchmark_pct"] if equity_curve else 0.0
+
+        closed_trades = [t for t in trade_log if t["action"] == "SELL"]
+        winning_trades = [t for t in closed_trades if t["is_win"]]
+        losing_trades = [t for t in closed_trades if not t["is_win"]]
+        win_rate = (len(winning_trades) / len(closed_trades) * 100.0) if closed_trades else 0.0
+
+        gross_profit = sum(t["pnl"] for t in winning_trades)
+        gross_loss = abs(sum(t["pnl"] for t in losing_trades))
+        profit_factor = (gross_profit / gross_loss) if gross_loss > 0 else (99.0 if gross_profit > 0 else 1.0)
+
+        avg_win_pct = (sum(t["pnl_pct"] for t in winning_trades) / len(winning_trades)) if winning_trades else 0.0
+        avg_loss_pct = (sum(t["pnl_pct"] for t in losing_trades) / len(losing_trades)) if losing_trades else 0.0
+        avg_win_usd = (gross_profit / len(winning_trades)) if winning_trades else 0.0
+        avg_loss_usd = (gross_loss / len(losing_trades)) if losing_trades else 0.0
+
+        p_win = win_rate / 100.0
+        p_loss = 1.0 - p_win
+        expectancy_usd = (p_win * avg_win_usd) - (p_loss * avg_loss_usd)
+
+        daily_returns = []
+        for i in range(1, len(equity_curve)):
+            prev = equity_curve[i-1]["equity"]
+            curr = equity_curve[i]["equity"]
+            if prev > 0:
+                daily_returns.append((curr - prev) / prev)
+
+        sharpe_ratio = 0.0
+        sortino_ratio = 0.0
+        if len(daily_returns) > 5:
+            arr = np.array(daily_returns)
+            mean_ret = float(np.mean(arr))
+            std_ret = float(np.std(arr))
+            if std_ret > 0:
+                sharpe_ratio = float((mean_ret / std_ret) * np.sqrt(252))
+            downside_returns = arr[arr < 0]
+            if len(downside_returns) > 0:
+                downside_std = float(np.std(downside_returns))
+                if downside_std > 0:
+                    sortino_ratio = float((mean_ret / downside_std) * np.sqrt(252))
+
+        return {
+            "start_date": start_date.strftime("%Y-%m-%d"),
+            "end_date": sim_end_date.strftime("%Y-%m-%d"),
+            "duration_days": len(all_dates),
+            "strategy": self.strategy_type,
+            "initial_capital": self.initial_capital,
+            "final_equity": round(final_equity, 2),
+            "total_return_usd": round(total_return_usd, 2),
+            "total_return_pct": round(total_return_pct, 2),
+            "benchmark_return_pct": round(final_spy_pct, 2),
+            "alpha_pct": round(total_return_pct - final_spy_pct, 2),
+            "win_rate_pct": round(win_rate, 1),
+            "total_trades": len(closed_trades),
+            "winning_trades": len(winning_trades),
+            "losing_trades": len(losing_trades),
+            "profit_factor": round(profit_factor, 2),
+            "avg_win_pct": round(avg_win_pct, 2),
+            "avg_loss_pct": round(avg_loss_pct, 2),
+            "avg_win_usd": round(avg_win_usd, 2),
+            "avg_loss_usd": round(avg_loss_usd, 2),
+            "expectancy_usd": round(expectancy_usd, 2),
+            "sharpe_ratio": round(sharpe_ratio, 2),
+            "sortino_ratio": round(sortino_ratio, 2),
+            "max_drawdown_pct": round(max_drawdown * 100.0, 2),
+            "equity_curve": equity_curve,
+            "trade_log": trade_log,
+        }

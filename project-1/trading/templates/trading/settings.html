@@ -1,0 +1,569 @@
+{% extends "trading/base.html" %}
+{% load static %}
+
+{% block title %}System Settings & Automation Engine | QuantTrader{% endblock %}
+
+{% block content %}
+<div class="container-fluid px-0">
+    <!-- Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+        <div>
+            <h1 class="h3 fw-bold mb-1 text-dark">
+                <i class="bi bi-gear text-secondary me-2"></i>System Settings & Automation
+            </h1>
+            <p class="text-secondary small mb-0">
+                Configure automated trading schedules, position caps, and execution accounts.
+            </p>
+        </div>
+
+        <div class="d-flex gap-2 align-items-center">
+            <button type="button" class="btn btn-outline-primary btn-modern dev-only" id="runCycleNowBtn" onclick="runAutotradeCycleNow()" title="Execute an automated screening and rebalance cycle now [DEV]">
+                <i class="bi bi-play-fill"></i> Run Cycle Now
+            </button>
+            <button type="submit" form="settingsForm" class="btn btn-primary btn-modern">
+                <i class="bi bi-check-lg"></i> Save Settings
+            </button>
+        </div>
+    </div>
+
+    <!-- Master Settings Form -->
+    <form id="settingsForm" method="post" action="{% url 'trading:save_settings' %}" onsubmit="handleSettingsSubmit(event)">
+        {% csrf_token %}
+
+        <!-- Core quantitative algorithm locked to 'mega' (clean UI: no dropdowns or alternative choices) -->
+        <input type="hidden" id="strategy" name="strategy" value="mega">
+        <input type="hidden" id="developer_mode_field" name="developer_mode" value="{% if settings.developer_mode %}true{% else %}false{% endif %}">
+
+        <!-- Standard User Interface (Clean, uncluttered, focused) -->
+        <div class="row g-4">
+            <!-- Left Column: Autonomous Trading Engine -->
+            <div class="col-lg-6">
+                <div class="card border-0 shadow-sm rounded-3 mb-4">
+                    <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+                        <div class="fw-bold text-dark d-flex align-items-center gap-2">
+                            <i class="bi bi-robot text-primary fs-5"></i>
+                            <span>Autonomous Trading Engine</span>
+                        </div>
+                        <span class="badge {% if settings.auto_trading_enabled %}bg-success{% else %}bg-secondary{% endif %}" id="engineStatusBadge">
+                            {% if settings.auto_trading_enabled %}ACTIVE{% else %}STANDBY{% endif %}
+                        </span>
+                    </div>
+                    <div class="card-body p-4">
+                        <!-- Auto-Trading Master Switch -->
+                        <div class="form-check form-switch mb-4 p-3 bg-light rounded-3 d-flex align-items-center justify-content-between">
+                            <div>
+                                <label class="form-check-label fw-bold text-dark fs-6" for="auto_trading_enabled">
+                                    Trade Automatically
+                                </label>
+                                <div class="text-secondary small">
+                                    When enabled, the system autonomously screens momentum leaders and executes orders on schedule.
+                                </div>
+                            </div>
+                            <input class="form-check-input fs-4 ms-0" type="checkbox" role="switch" id="auto_trading_enabled" name="auto_trading_enabled" {% if settings.auto_trading_enabled %}checked{% endif %}>
+                        </div>
+
+                        <!-- Execution Interval -->
+                        <div class="mb-4">
+                            <label for="execution_interval_minutes" class="form-label fw-semibold text-dark small">
+                                <i class="bi bi-clock me-1 text-primary"></i> Execution Interval
+                            </label>
+                            <div class="input-group">
+                                <select class="form-select" id="execution_interval_minutes" name="execution_interval_minutes">
+                                    <option value="5" {% if settings.execution_interval_minutes == 5 %}selected{% endif %}>Every 5 minutes (Intraday Momentum)</option>
+                                    <option value="15" {% if settings.execution_interval_minutes == 15 %}selected{% endif %}>Every 15 minutes (Standard Rebalance)</option>
+                                    <option value="30" {% if settings.execution_interval_minutes == 30 %}selected{% endif %}>Every 30 minutes (Swing Trading)</option>
+                                    <option value="60" {% if settings.execution_interval_minutes == 60 %}selected{% endif %}>Every 1 hour (Hourly Screening)</option>
+                                    <option value="1440" {% if settings.execution_interval_minutes == 1440 %}selected{% endif %}>Daily at Market Close (End-of-Day Batch)</option>
+                                </select>
+                            </div>
+                            <div class="form-text text-muted">Defines how frequently the automated loop scans universe and evaluates rebalances.</div>
+                        </div>
+
+                        <!-- Auto-Trading Target Portfolio -->
+                        <div class="mb-2">
+                            <label for="target_portfolio_id" class="form-label fw-semibold text-dark small">
+                                <i class="bi bi-wallet2 text-primary me-1"></i> Auto-Trading Target Portfolio
+                            </label>
+                            <select class="form-select" id="target_portfolio_id" name="target_portfolio_id">
+                                {% for p in portfolios %}
+                                <option value="{{ p.id }}" {% if settings.target_portfolio_id == p.id or not settings.target_portfolio and forloop.first %}selected{% endif %}>
+                                    {{ p.name }} {% if p.snaptrade_account_id %}(Live Account Connected){% else %}(Simulated Ledger){% endif %} &mdash; ${{ p.total_value|floatformat:2 }}
+                                </option>
+                                {% endfor %}
+                            </select>
+                            <div class="form-text text-muted">Connected live accounts route orders directly. Simulated accounts execute locally.</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Column: Capital Caps & Position Sizing -->
+            <div class="col-lg-6">
+                <div class="card border-0 shadow-sm rounded-3 mb-4">
+                    <div class="card-header bg-white border-bottom py-3">
+                        <div class="fw-bold text-dark d-flex align-items-center gap-2">
+                            <i class="bi bi-shield-check text-success fs-5"></i>
+                            <span>Capital Caps & Position Sizing</span>
+                        </div>
+                    </div>
+                    <div class="card-body p-4">
+                        <!-- Max Capital Per Stock -->
+                        <div class="mb-4">
+                            <label for="max_capital_per_stock" class="form-label fw-semibold text-dark small">
+                                Maximum Dollar Allocation Per Stock ($)
+                            </label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light text-dark fw-bold">$</span>
+                                <input type="number" step="100" min="500" max="250000" class="form-control fw-bold" id="max_capital_per_stock" name="max_capital_per_stock" value="{{ settings.max_capital_per_stock|stringformat:'.2f' }}">
+                            </div>
+                            <div class="form-text text-muted">Hard dollar ceiling for any individual stock position to guarantee single-stock diversification.</div>
+                        </div>
+
+                        <!-- Max Signals Limit -->
+                        <div class="mb-4">
+                            <label for="max_signals" class="form-label fw-semibold text-dark small">
+                                Maximum Signals Generated Per Cycle
+                            </label>
+                            <div class="input-group">
+                                <input type="number" min="1" max="50" class="form-control" id="max_signals" name="max_signals" value="{{ settings.max_signals }}">
+                                <span class="input-group-text bg-light text-secondary">signals</span>
+                            </div>
+                            <div class="form-text text-muted">Limits the number of concurrent buy recommendations per screening cycle.</div>
+                        </div>
+
+                        <div class="pt-3 border-top d-flex justify-content-between align-items-center">
+                            <span class="text-muted small">
+                                <i class="bi bi-info-circle text-primary me-1"></i> Core strategy active: <strong>Mega Alpha</strong>
+                            </span>
+                            <button type="submit" class="btn btn-primary px-4 py-2 fw-semibold shadow-sm">
+                                <i class="bi bi-check2-circle me-1"></i> Save Quant Settings
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================================================================= -->
+        <!-- DEVELOPER MODE ACTIVATION (MINECRAFT BEDROCK "ENABLE CHEATS" STYLE)-->
+        <!-- EXCLUSIVELY AT THE BOTTOM OF THE SETTINGS PAGE                    -->
+        <!-- ================================================================= -->
+        <div class="card border-0 shadow-sm rounded-3 mt-4 mb-3" id="devModeActivationCard" style="background: linear-gradient(135deg, #f8fafc 0%, #f1f5f9 100%); border-left: 4px solid #6366f1 !important;">
+            <div class="card-body p-4 d-flex justify-content-between align-items-center flex-wrap gap-3">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="p-3 rounded-3 bg-white shadow-sm text-primary">
+                        <i class="bi bi-terminal fs-3"></i>
+                    </div>
+                    <div>
+                        <div class="d-flex align-items-center gap-2 mb-1">
+                            <h5 class="fw-bold text-dark mb-0">Developer Mode</h5>
+                            <span class="badge bg-secondary font-mono dev-badge" style="font-size: 0.72rem;" id="devModeStateBadge">DISABLED</span>
+                        </div>
+                        <p class="text-secondary small mb-0">
+                            Enable experimental tools, simulation sandbox, granular risk overrides, raw diagnostics, and audit logs.
+                        </p>
+                    </div>
+                </div>
+                <div class="form-check form-switch fs-3 mb-0">
+                    <input class="form-check-input dev-mode-toggle-input cursor-pointer" type="checkbox" role="switch" id="devSettingsToggle" onchange="toggleDevModeFromSettings(this.checked)" title="Toggle Developer Mode">
+                </div>
+            </div>
+        </div>
+
+        <!-- ================================================================= -->
+        <!-- DEVELOPER SETTINGS CONTROLS (ACCESSIBLE ONLY IN DEVELOPER MODE)   -->
+        <!-- ================================================================= -->
+        <div class="dev-only mt-2 mb-4">
+            <div class="d-flex align-items-center gap-2 mb-3 pb-2 border-bottom">
+                <i class="bi bi-code-square text-primary fs-5"></i>
+                <h5 class="fw-bold text-dark mb-0">Developer Mode & Advanced Diagnostics</h5>
+                <span class="badge bg-primary font-mono" style="font-size: 0.68rem;">UNLOCKED</span>
+            </div>
+
+            <div class="row g-4">
+                <!-- Granular Risk Controls & Manual Exit Rules Overrides -->
+                <div class="col-lg-6">
+                    <div class="card border-0 shadow-sm rounded-3 mb-4">
+                        <div class="card-header bg-white border-bottom py-3">
+                            <div class="fw-bold text-dark d-flex align-items-center gap-2">
+                                <i class="bi bi-shield-exclamation text-danger fs-5"></i>
+                                <span>Granular Risk Controls & Exit Overrides</span>
+                                <span class="badge bg-secondary font-mono" style="font-size: 0.65rem;">ADVANCED</span>
+                            </div>
+                        </div>
+                        <div class="card-body p-4">
+                            <!-- Stop-Loss % -->
+                            <div class="mb-3">
+                                <label for="stop_loss_pct" class="form-label fw-semibold text-dark small">
+                                    Hard Stop-Loss Threshold (%)
+                                </label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light text-danger fw-bold">-</span>
+                                    <input type="number" step="0.25" min="0.5" max="20" class="form-control text-danger fw-bold" id="stop_loss_pct" name="stop_loss_pct" value="{{ settings.stop_loss_pct|stringformat:'.2f' }}">
+                                    <span class="input-group-text bg-light">%</span>
+                                </div>
+                                <div class="form-text text-muted">Liquidates holdings when return falls below threshold.</div>
+                            </div>
+
+                            <!-- Profit Target % -->
+                            <div class="mb-3">
+                                <label for="profit_target_pct" class="form-label fw-semibold text-dark small">
+                                    Profit-Taking Target (%)
+                                </label>
+                                <div class="input-group">
+                                    <span class="input-group-text bg-light text-success fw-bold">+</span>
+                                    <input type="number" step="0.5" min="1" max="50" class="form-control text-success fw-bold" id="profit_target_pct" name="profit_target_pct" value="{{ settings.profit_target_pct|stringformat:'.2f' }}">
+                                    <span class="input-group-text bg-light">%</span>
+                                </div>
+                                <div class="form-text text-muted">Target return where profits are locked in and rotated.</div>
+                            </div>
+
+                            <!-- Trailing Stop % -->
+                            <div class="mb-4">
+                                <label for="trailing_stop_pct" class="form-label fw-semibold text-dark small">
+                                    Trailing Stop (%)
+                                </label>
+                                <div class="input-group">
+                                    <input type="number" step="0.25" min="0.5" max="15" class="form-control" id="trailing_stop_pct" name="trailing_stop_pct" value="{{ settings.trailing_stop_pct|stringformat:'.2f' }}">
+                                    <span class="input-group-text bg-light">% below high</span>
+                                </div>
+                                <div class="form-text text-muted">Protects unrealized gains on winning positions.</div>
+                            </div>
+
+                            <!-- Auto-Unpend Signals Toggle -->
+                            <div class="form-check mb-3">
+                                <input class="form-check-input" type="checkbox" id="auto_unpend_signals" name="auto_unpend_signals" {% if settings.auto_unpend_signals %}checked{% endif %}>
+                                <label class="form-check-label text-dark small" for="auto_unpend_signals">
+                                    <strong>Auto-Unpend Stale Signals:</strong> Cancel pending orders when ranking deteriorates.
+                                </label>
+                            </div>
+
+                            <!-- Low-Bandwidth Mode -->
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" id="low_bandwidth_mode" name="low_bandwidth_mode" {% if settings.low_bandwidth_mode %}checked{% endif %}>
+                                <label class="form-check-label text-dark small" for="low_bandwidth_mode">
+                                    <strong>Zero-Internet Priority (Low Bandwidth):</strong> Cache prices in SQLite and bypass external API calls.
+                                </label>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Testing & Simulation Utilities -->
+                <div class="col-lg-6">
+                    <div class="card border-0 shadow-sm rounded-3 mb-4">
+                        <div class="card-header bg-white border-bottom py-3">
+                            <div class="fw-bold text-dark d-flex align-items-center gap-2">
+                                <i class="bi bi-clock-history text-primary fs-5"></i>
+                                <span>Testing & Simulation Utilities</span>
+                                <span class="badge bg-secondary font-mono" style="font-size: 0.65rem;">SANDBOX</span>
+                            </div>
+                        </div>
+                        <div class="card-body p-4">
+                            <div class="p-3 bg-light rounded-3 mb-3 border">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <h6 class="fw-bold text-dark mb-0">Historical Time Machine Simulator</h6>
+                                    <a href="{% url 'trading:simulator' %}" class="btn btn-sm btn-outline-primary btn-modern">
+                                        Launch Simulator &rarr;
+                                    </a>
+                                </div>
+                                <p class="text-secondary small mb-0">
+                                    Test quantitative strategy execution on historical or randomized dates with accuracy and drawdown reporting.
+                                </p>
+                            </div>
+
+                            <div class="p-3 bg-light rounded-3 border">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <h6 class="fw-bold text-dark mb-0">Manual Cycle Execution Trigger</h6>
+                                    <button type="button" class="btn btn-sm btn-outline-primary btn-modern" onclick="runAutotradeCycleNow()">
+                                        <i class="bi bi-play-circle me-1"></i> Trigger Now
+                                    </button>
+                                </div>
+                                <p class="text-secondary small mb-0">
+                                    Immediately runs a momentum screening and signal execution pass on the selected target portfolio.
+                                </p>
+                            </div>
+
+                            <div class="mt-3 pt-3 border-top text-secondary small">
+                                <span class="badge bg-light text-dark border font-mono">Algorithm: mega (Hardcoded Alpha Engine)</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </form>
+
+    <!-- Simulated Paper Portfolio Creator (Developer Mode Exclusive) -->
+    <div class="card border-0 shadow-sm rounded-3 mb-4 dev-only" id="devPaperSection">
+        <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+            <div class="fw-bold text-dark d-flex align-items-center gap-2">
+                <i class="bi bi-wallet2 text-primary fs-5"></i>
+                <span>Simulated Paper Portfolio Creator</span>
+                <span class="badge bg-secondary font-mono" style="font-size: 0.65rem;">DEV ONLY</span>
+            </div>
+        </div>
+        <div class="card-body p-4">
+            <p class="text-secondary small mb-3">
+                Spawn an isolated, zero-risk paper trading ledger with custom starting virtual cash to test algorithmic execution without live brokerage capital.
+            </p>
+            <form method="post" action="{% url 'trading:create_portfolio' %}">
+                {% csrf_token %}
+                <div class="row g-3">
+                    <div class="col-md-5">
+                        <label class="form-label small fw-semibold text-dark">Portfolio Name <span class="text-danger">*</span></label>
+                        <input type="text" class="form-control" name="name" placeholder="e.g. Paper Alpha Sim 2026" required>
+                    </div>
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold text-dark">Starting Virtual Cash ($)</label>
+                        <div class="input-group">
+                            <span class="input-group-text">$</span>
+                            <input type="number" step="1000" min="1000" class="form-control font-mono fw-bold" name="initial_cash" value="100000" required>
+                        </div>
+                    </div>
+                    <div class="col-md-3 d-flex align-items-end">
+                        <button type="submit" class="btn btn-outline-primary w-100 btn-modern">
+                            <i class="bi bi-plus-circle me-1"></i> Create Paper Ledger
+                        </button>
+                    </div>
+                    <div class="col-12">
+                        <label class="form-label small fw-semibold text-dark">Strategy Description</label>
+                        <input type="text" class="form-control" name="description" placeholder="e.g. Paper testing of Mega Strategy with aggressive trailing stops">
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Deep-Dive Diagnostic Panels & Raw Payloads (Developer Mode Exclusive) -->
+    <div class="card border-0 shadow-sm rounded-3 mb-4 dev-only">
+        <div class="card-header bg-dark text-white py-3 d-flex justify-content-between align-items-center">
+            <div class="fw-bold d-flex align-items-center gap-2">
+                <i class="bi bi-cpu text-info fs-5"></i>
+                <span>Deep-Dive Diagnostics & Raw Payloads</span>
+                <span class="badge bg-secondary font-mono" style="font-size: 0.65rem;">DEBUG</span>
+            </div>
+            <div class="d-flex gap-2">
+                <button type="button" class="btn btn-sm btn-outline-light font-mono" onclick="copyDiagnosticPayload()">
+                    <i class="bi bi-clipboard me-1"></i> Copy Payload
+                </button>
+                <button class="btn btn-sm btn-outline-light font-mono" type="button" data-bs-toggle="collapse" data-bs-target="#rawPayloadCollapse">
+                    Toggle Raw JSON
+                </button>
+            </div>
+        </div>
+        <div class="card-body p-4 bg-light">
+            <div class="collapse show" id="rawPayloadCollapse">
+                <h6 class="fw-bold text-dark mb-2">System Diagnostics Payload Dump</h6>
+                <pre class="bg-dark text-light p-3 rounded-3 font-mono small mb-0" style="max-height: 280px; overflow-y: auto;" id="rawJsonPayloadContainer"><code>{{ diagnostics_payload_json }}</code></pre>
+            </div>
+        </div>
+    </div>
+
+    <!-- Automation Audit Log Table (Developer Mode Exclusive) -->
+    <div class="card border-0 shadow-sm rounded-3 mt-2 mb-4 dev-only">
+        <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
+            <div class="fw-bold text-dark d-flex align-items-center gap-2">
+                <i class="bi bi-card-checklist text-primary fs-5"></i>
+                <span>Automation Audit Trail Log</span>
+                <span class="badge bg-light text-secondary border ms-1">{{ automation_logs|length }} Events</span>
+            </div>
+            {% if automation_logs %}
+            <button type="button" class="btn btn-sm btn-outline-danger" onclick="clearAuditLogs()">
+                <i class="bi bi-trash"></i> Clear Logs
+            </button>
+            {% endif %}
+        </div>
+        <div class="table-responsive">
+            <table class="table table-hover align-middle mb-0 text-nowrap" style="font-size: 0.84rem;">
+                <thead class="table-light">
+                    <tr>
+                        <th class="ps-4">Timestamp</th>
+                        <th>Action</th>
+                        <th>Status</th>
+                        <th>Trades Executed</th>
+                        <th>Dollar Volume</th>
+                        <th class="pe-4">Details</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for log in automation_logs %}
+                    <tr>
+                        <td class="ps-4 text-muted">{{ log.timestamp|date:"M d, Y H:i:s" }}</td>
+                        <td><span class="badge bg-light text-dark border">{{ log.action }}</span></td>
+                        <td>
+                            {% if log.status == 'SUCCESS' %}
+                            <span class="badge bg-success-subtle text-success border border-success-subtle">SUCCESS</span>
+                            {% elif log.status == 'ERROR' %}
+                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle">ERROR</span>
+                            {% else %}
+                            <span class="badge bg-info-subtle text-info border border-info-subtle">INFO</span>
+                            {% endif %}
+                        </td>
+                        <td><strong>{{ log.trades_count }}</strong> trades ({{ log.signals_count }} signals)</td>
+                        <td>${{ log.total_value|floatformat:2 }}</td>
+                        <td class="pe-4 text-secondary text-truncate" style="max-width: 450px;" title="{{ log.details }}">
+                            {{ log.details|default:"-" }}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="6" class="text-center py-4 text-muted">
+                            No automation cycles executed yet. Click "Run Cycle Now" or toggle "Trade Automatically" to begin.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+async function handleSettingsSubmit(e) {
+    e.preventDefault();
+    const form = document.getElementById('settingsForm');
+    const formData = new FormData(form);
+
+    // Sync developer mode state to form
+    const devActive = isDeveloperModeActive();
+    formData.set('developer_mode', devActive ? 'true' : 'false');
+
+    try {
+        const response = await fetch(form.action, {
+            method: 'POST',
+            body: formData,
+            headers: {
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        });
+        const data = await response.json();
+        if (data.success) {
+            showToast(data.message || 'Settings saved successfully!', true);
+            setTimeout(() => window.location.reload(), 1200);
+        } else {
+            showToast(data.error || 'Failed to update settings.', false);
+        }
+    } catch (err) {
+        console.error(err);
+        showToast('Network error while saving settings.', false);
+    }
+}
+
+async function runAutotradeCycleNow() {
+    const btn = document.getElementById('runCycleNowBtn');
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Running Cycle...';
+    }
+
+    try {
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+        const response = await fetch('{% url "trading:trigger_autotrade_cycle" %}', {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': csrfToken,
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        });
+        const data = await response.json();
+        if (data.success) {
+            showToast(data.message || 'Auto-trading cycle executed successfully!', true);
+            setTimeout(() => window.location.reload(), 1500);
+        } else {
+            showToast(data.error || 'Auto-trade cycle reported an error.', false);
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = origHtml;
+            }
+        }
+    } catch (err) {
+        console.error(err);
+        showToast('Network error triggering auto-trade cycle.', false);
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = origHtml;
+        }
+    }
+}
+
+async function clearAuditLogs() {
+    if (!confirm('Are you sure you want to clear all automation audit trail logs?')) return;
+
+    try {
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+        const response = await fetch('{% url "trading:clear_automation_logs" %}', {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': csrfToken,
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        });
+        const data = await response.json();
+        if (data.success) {
+            showToast('Audit trail logs cleared.', true);
+            setTimeout(() => window.location.reload(), 800);
+        } else {
+            showToast('Failed to clear logs: ' + (data.error || 'Unknown error'), false);
+        }
+    } catch (err) {
+        console.error(err);
+        showToast('Network error clearing audit logs.', false);
+    }
+}
+
+function copyDiagnosticPayload() {
+    const code = document.querySelector('#rawJsonPayloadContainer code');
+    if (!code) return;
+    navigator.clipboard.writeText(code.innerText).then(() => {
+        showToast('Diagnostic JSON payload copied to clipboard!', true);
+    }).catch(() => {
+        showToast('Could not copy to clipboard', false);
+    });
+}
+
+function toggleDevModeFromSettings(checked) {
+    toggleDevModeFromUI(checked);
+    const hiddenField = document.getElementById('developer_mode_field');
+    if (hiddenField) {
+        hiddenField.value = checked ? 'true' : 'false';
+    }
+
+    // Persist developer mode to database asynchronously
+    const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value;
+    if (csrfToken) {
+        const data = new FormData();
+        data.append('developer_mode', checked ? 'true' : 'false');
+        fetch("{% url 'trading:save_settings' %}", {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': csrfToken,
+                'X-Requested-With': 'XMLHttpRequest'
+            },
+            body: data
+        }).catch(err => console.debug('Dev mode async sync error:', err));
+    }
+}
+
+// Sync dev toggle switch on page load
+document.addEventListener('DOMContentLoaded', () => {
+    const active = isDeveloperModeActive();
+    const devToggle = document.getElementById('devSettingsToggle');
+    if (devToggle) {
+        devToggle.checked = active;
+    }
+    const devModeBadge = document.getElementById('devModeStateBadge');
+    if (devModeBadge) {
+        devModeBadge.textContent = active ? 'ACTIVE' : 'DISABLED';
+        devModeBadge.className = active ? 'badge bg-primary font-mono dev-badge' : 'badge bg-secondary font-mono dev-badge';
+    }
+    const hiddenField = document.getElementById('developer_mode_field');
+    if (hiddenField) {
+        hiddenField.value = active ? 'true' : 'false';
+    }
+});
+</script>
+{% endblock %}
