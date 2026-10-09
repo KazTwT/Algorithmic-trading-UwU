@@ -1,9 +1,29 @@
 #!/usr/bin/env bash
 set -e
 echo "Starting Render deployment pipeline..."
-cd project-1
+
+# Ensure case-insensitive directory compatibility on Linux
+if [ -d "Project-1" ] && [ ! -e "project-1" ]; then
+    ln -s Project-1 project-1
+    echo "Linked project-1 -> Project-1"
+fi
+if [ -d "project-1" ] && [ ! -e "Project-1" ]; then
+    ln -s project-1 Project-1
+    echo "Linked Project-1 -> project-1"
+fi
+
+# Enter the django project directory
+if [ -d "Project-1" ]; then
+    cd Project-1
+elif [ -d "project-1" ]; then
+    cd project-1
+fi
+
+echo "Applying database migrations..."
 python manage.py migrate --noinput
+
 echo "Starting Rapid-Fire AutoTrader daemon in background..."
 python manage.py run_autotrader --rapid-fire &
-echo "Binding web server to port ${PORT:-8000}..."
-exec gunicorn momentum_trader.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 2 --threads 2
+
+echo "Binding Gunicorn web server to port ${PORT:-8000}..."
+exec gunicorn momentum_trader.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 1 --threads 2

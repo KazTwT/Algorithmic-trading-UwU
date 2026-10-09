@@ -4,3 +4,4 @@ python-decouple>=3.8
 snaptrade-python-sdk>=13.0.0
 pandas>=2.2.0
 numpy>=1.26.0
+gunicorn>=21.2.0

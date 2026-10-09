@@ -20,6 +20,11 @@ from portfolio.models import Portfolio, Position, Trade, PerformanceMetric
 logger = logging.getLogger(__name__)
 
 
+def home_portfolio(request):
+    """Render the ultra-minimalist personal portfolio and architecture index."""
+    return render(request, 'trading/personal_portfolio.html')
+
+
 def dashboard(request):
     """Render the main trading dashboard with momentum rankings, portfolio performance, and recent activity."""
     # Get latest momentum calculation date
