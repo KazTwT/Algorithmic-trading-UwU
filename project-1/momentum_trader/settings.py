@@ -45,7 +45,6 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.gzip.GZipMiddleware",
     "django.middleware.security.SecurityMiddleware",
-    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -54,6 +53,12 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "trading.middleware.AutoTradeBackgroundMiddleware",
 ]
+
+try:
+    import whitenoise
+    MIDDLEWARE.insert(2, "whitenoise.middleware.WhiteNoiseMiddleware")
+except ImportError:
+    pass
 
 
 
@@ -128,11 +133,15 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [
     BASE_DIR / "trading" / "static",
 ]
-STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
+try:
+    import whitenoise
+    STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
+except ImportError:
+    pass
 
 MASSIVE_API_KEY = config("MASSIVE_API_KEY", default="jlNY3Kc5Rp5dSH6Wqn9TM12ISEO0feqf")
-SNAPTRADE_CLIENT_SECRET = config("SNAPTRADE_CLIENT_SECRET", default="")
-SNAPTRADE_CLIENT_ID = config("SNAPTRADE_CLIENT_ID", default="")
+SNAPTRADE_CLIENT_SECRET = config("SNAPTRADE_CLIENT_SECRET", default="OPb0KiJnQErOilnOMVrEYa0gEpxi1mdme60pjVFcBflcN9WIRD")
+SNAPTRADE_CLIENT_ID = config("SNAPTRADE_CLIENT_ID", default="TEST-TEST-JLRCM")
 MOMENTUM_LOOKBACK_MONTHS = 12
 MOMENTUM_SKIP_MONTHS = 1
 MAX_PER_STOCK_CAPITAL = 5000.00  # Strict maximum capital allocation per individual stock

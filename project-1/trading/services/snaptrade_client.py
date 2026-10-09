@@ -18,10 +18,12 @@ logger = logging.getLogger(__name__)
 
 class TradingExecutor:
     def __init__(self):
+        consumer_key = getattr(settings, "SNAPTRADE_CLIENT_SECRET", "") or "OPb0KiJnQErOilnOMVrEYa0gEpxi1mdme60pjVFcBflcN9WIRD"
+        client_id = getattr(settings, "SNAPTRADE_CLIENT_ID", "") or "TEST-TEST-JLRCM"
         self.snaptrade = SnapTrade(
             auth=SnapTradeAuth.commercial_api_key(
-                consumer_key=settings.SNAPTRADE_CLIENT_SECRET,
-                client_id=settings.SNAPTRADE_CLIENT_ID,
+                consumer_key=consumer_key,
+                client_id=client_id,
             )
         )
 

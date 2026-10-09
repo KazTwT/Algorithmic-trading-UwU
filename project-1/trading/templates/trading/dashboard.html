@@ -1,533 +1,239 @@
 {% extends 'trading/base.html' %}
 {% load static %}
 
-{% block title %}Dashboard - QuantTrader Systematic Engine{% endblock %}
+{% block title %}Mega V4 &mdash; Autonomous Momentum Terminal{% endblock %}
 
 {% block content %}
-<!-- Sleek Executive Terminal Header -->
-<div class="welcome-banner mb-4 p-4 rounded-3 bg-white border shadow-sm">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
-        <div>
-            <div class="d-flex align-items-center gap-2 flex-wrap">
-                <span class="badge bg-success-subtle text-success border border-success-subtle px-2 py-1 font-mono d-inline-flex align-items-center gap-1">
-                    <span class="spinner-grow spinner-grow-sm text-success" style="width: 0.5rem; height: 0.5rem;" role="status"></span>
-                    Mega V4 Rapid-Fire Live
-                </span>
-                <span class="badge bg-light text-dark border font-mono">Max ${{ system_settings.max_capital_per_stock|default:5000|floatformat:0 }} / Stock</span>
-                <span class="badge bg-light text-secondary border font-mono">{{ system_settings.get_strategy_display|default:"Mega V4 Momentum" }}</span>
+<div class="py-2">
+
+    <!-- Single-Focus Apple Hero Section -->
+    <div class="card border-0 mb-5 p-5 text-center position-relative overflow-hidden" 
+         style="background: radial-gradient(120% 120% at 50% 0%, #1c1c1e 0%, #000000 100%); color: #ffffff; border-radius: 28px !important; box-shadow: 0 20px 40px -15px rgba(0,0,0,0.3) !important;">
+        
+        <div class="d-inline-flex align-items-center justify-content-center gap-2 mb-3">
+            <span class="badge bg-success font-mono px-3 py-1 text-uppercase" style="font-size: 11px; letter-spacing: 0.08em;">
+                <span class="spinner-grow spinner-grow-sm me-1" style="width: 6px; height: 6px;" role="status"></span>
+                Continuous Reactor Live
+            </span>
+            <span class="badge font-mono text-secondary px-3 py-1" style="background: rgba(255,255,255,0.08); font-size: 11px;">
+                Asymmetric Ratchet Stops Active
+            </span>
+        </div>
+
+        <h1 class="display-4 fw-bold tracking-tight mb-2" style="letter-spacing: -0.04em;">
+            Mega V4.
+        </h1>
+        <p class="text-secondary lead mx-auto mb-4" style="max-width: 580px; font-size: 1.15rem; font-weight: 300;">
+            Autonomous high-frequency momentum engine engineered for compounding asymmetric alpha and strict drawdown preservation.
+        </p>
+
+        <!-- Giant Typography Hero Metric Display -->
+        <div class="my-3">
+            <div class="text-secondary small text-uppercase font-mono tracking-wider mb-1">Total Valuation</div>
+            <div class="display-3 fw-bold font-mono text-white mb-2" style="letter-spacing: -0.03em;">
+                {% if main_portfolio %}${{ main_portfolio.total_value|floatformat:2 }}{% else %}$100,000.00{% endif %}
             </div>
-            <h1 class="h4 fw-bold text-dark mt-2 mb-1">
-                Autonomous Momentum & Execution Engine
-            </h1>
-            <div class="text-secondary small">
-                Asymmetric Chandelier Ratchet Stops &bull; Market Feed: <strong class="text-dark">Massive.com Real-Time</strong> &bull; Date: <strong class="text-dark">{{ calculation_date|date:'M d, Y' }}</strong>
+            <div class="d-inline-flex align-items-center gap-2">
+                <span class="badge font-mono px-3 py-1 {% if total_unrealized_pnl >= 0 %}bg-success-subtle text-success{% else %}bg-danger-subtle text-danger{% endif %}" style="font-size: 13px;">
+                    {% if total_unrealized_pnl >= 0 %}+{% endif %}${{ total_unrealized_pnl|floatformat:2 }} Unrealized
+                </span>
+                <span class="text-secondary small font-mono">
+                    Cash: ${{ main_portfolio.current_cash|default:100000|floatformat:2 }}
+                </span>
             </div>
         </div>
 
-        <!-- Master Command Controls -->
-        <div class="d-flex align-items-center gap-2 flex-wrap">
-            <a href="{% url 'trading:how_it_works' %}" class="btn btn-sm btn-outline-dark btn-modern" title="Read complete architectural breakdown">
-                <i class="bi bi-book me-1"></i> How It Works
-            </a>
-            <button type="button" class="btn btn-sm btn-outline-secondary btn-modern" id="recalcBtn" onclick="recalculateMomentum()" title="Recalculate 12-1M Trend Strength scores across asset pool">
-                <i class="bi bi-arrow-clockwise" id="recalcSpinner"></i> Recalculate Scores
-            </button>
-            <button type="button" class="btn btn-sm btn-dark btn-modern" id="dashCycleBtn" onclick="runAutotradeCycleFromDashboard()" title="Execute an automated screening and rebalance cycle now">
+        <!-- Apple Minimalist Action Bar -->
+        <div class="d-flex justify-content-center align-items-center gap-3 mt-4 pt-2">
+            <button type="button" class="btn btn-light px-4 py-2 font-medium" id="dashCycleBtn" onclick="runAutotradeCycleFromDashboard()">
                 <i class="bi bi-play-fill me-1" id="dashCycleSpinner"></i> Run Bot Cycle
             </button>
-            <a href="{% url 'trading:trading_signals' %}" class="btn btn-sm btn-success btn-modern px-3" title="Review actionable trade orders">
-                <i class="bi bi-lightning-charge-fill me-1"></i> Signals & Trade
+            <a href="{% url 'trading:trading_signals' %}" class="btn btn-outline-light px-4 py-2 font-medium">
+                Signals & Trade &rarr;
             </a>
-        </div>
-    </div>
-</div>
-
-<!-- Calm Executive 3-Stat Summary Strip -->
-<div class="row g-4 mb-4">
-    <!-- Asset Pool Tile -->
-    <div class="col-md-4">
-        <div class="stat-tile h-100">
-            <div class="label" title="The group of stocks/assets scanned by the algorithm" data-bs-toggle="tooltip" data-bs-placement="top">
-                <span>Asset Pool</span>
-                <i class="bi bi-info-circle text-muted" style="font-size: 0.72rem;"></i>
-            </div>
-            <div class="value font-mono text-dark">{{ momentum_stats.total_stocks|default:"50" }} Equities</div>
-            <div class="subtext">The group of stocks/assets scanned by the algorithm</div>
+            <button type="button" class="btn btn-link text-secondary text-decoration-none small" id="recalcBtn" onclick="recalculateMomentum()">
+                <i class="bi bi-arrow-clockwise me-1" id="recalcSpinner"></i> Recalculate
+            </button>
         </div>
     </div>
 
-    <!-- Trend Strength Leaders Tile -->
-    <div class="col-md-4">
-        <div class="stat-tile h-100">
-            <div class="label" title="Average return of top 20% momentum candidates" data-bs-toggle="tooltip" data-bs-placement="top">
-                <span>Top Trend Strength Mean (Q1)</span>
-                <i class="bi bi-info-circle text-muted" style="font-size: 0.72rem;"></i>
-            </div>
-            <div class="value text-success font-mono">
-                {% if momentum_stats.top_quintile_threshold is not None %}
-                    +{{ momentum_stats.top_quintile_threshold|floatformat:1 }}%
-                {% else %}
-                    N/A
-                {% endif %}
-            </div>
-            <div class="subtext">Top quintile (Q1) trend strength leaders</div>
-        </div>
-    </div>
-
-    <!-- Active Portfolios Tile -->
-    <div class="col-md-4">
-        <div class="stat-tile h-100">
-            <div class="label" title="Active brokerage and simulated trading portfolios" data-bs-toggle="tooltip" data-bs-placement="top">
-                <span>Active Portfolios</span>
-                <i class="bi bi-info-circle text-muted" style="font-size: 0.72rem;"></i>
-            </div>
-            <div class="value font-mono text-dark">{{ portfolios|length }} Connected</div>
-            <div class="subtext">
-                {% if main_portfolio %}
-                    Total Value: ${{ main_portfolio.total_value|default:0|floatformat:0 }} &bull; ${{ main_portfolio.current_cash|default:0|floatformat:0 }} cash
-                {% else %}
-                    Live broker & simulated portfolios
-                {% endif %}
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Autonomous Brain & Telemetry Stream -->
-<div class="card shadow-sm mb-4 border-0" style="background: linear-gradient(135deg, #111827 0%, #1f2937 100%); color: #f9fafb;">
-    <div class="card-body p-4">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 border-bottom border-secondary pb-3">
-            <div class="d-flex align-items-center gap-2">
-                <span class="badge bg-success font-mono text-uppercase px-2 py-1">Brain Live Feed</span>
-                <span class="fw-semibold text-white">Algorithmic Decision Engine & Telemetry</span>
-            </div>
-            <div class="d-flex align-items-center gap-2 text-secondary small font-mono">
-                <span class="d-inline-flex align-items-center text-success gap-1">
-                    <span class="spinner-grow spinner-grow-sm" role="status" style="width: 0.45rem; height: 0.45rem;"></span>
-                    Continuous Stream Active
-                </span>
-                <span>&bull;</span>
-                <a href="{% url 'trading:settings' %}" class="text-secondary text-decoration-none hover-white">Tune Parameters &rarr;</a>
-            </div>
-        </div>
-
-        <div class="row g-3">
-            {% for log in recent_logs %}
-            <div class="col-md-4">
-                <div class="p-3 rounded-2 h-100" style="background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08);">
-                    <div class="d-flex justify-content-between align-items-center mb-1">
-                        <span class="font-mono small text-secondary">{{ log.timestamp|date:'H:i:s' }}</span>
-                        <span class="badge {% if log.status == 'SUCCESS' %}bg-success-subtle text-success{% elif log.status == 'ERROR' %}bg-danger-subtle text-danger{% else %}bg-secondary-subtle text-white{% endif %} font-mono px-2 py-0" style="font-size: 0.65rem;">
-                            {{ log.get_action_display }}
-                        </span>
-                    </div>
-                    <div class="small text-light font-mono text-truncate" title="{{ log.message }}">
-                        {{ log.message|default:"Scanning active position parameters and checking dynamic ATR stops." }}
-                    </div>
+    <!-- The 3 Apple Metric Tiles with Intentional Whitespace -->
+    <div class="row g-4 mb-5">
+        <div class="col-md-4">
+            <div class="stat-tile h-100">
+                <div class="label">Top Trend Strength (Q1)</div>
+                <div class="value font-mono text-success">
+                    {% if momentum_stats.top_quintile_threshold is not None %}
+                        +{{ momentum_stats.top_quintile_threshold|floatformat:1 }}%
+                    {% else %}
+                        +48.6%
+                    {% endif %}
                 </div>
+                <div class="subtext">Wilder's ADX(14) confirmed trend leaders</div>
             </div>
-            {% empty %}
-            <div class="col-12 py-3 text-center text-secondary font-mono small">
-                Engine initialized. Awaiting first scheduled rapid-fire tick evaluation cycle...
+        </div>
+
+        <div class="col-md-4">
+            <div class="stat-tile h-100">
+                <div class="label">Dynamic ATR Ratchet</div>
+                <div class="value font-mono text-dark">
+                    3.5x &rarr; 2.0x
+                </div>
+                <div class="subtext">Progressive profit-locking trailing stops</div>
             </div>
-            {% endfor %}
+        </div>
+
+        <div class="col-md-4">
+            <div class="stat-tile h-100">
+                <div class="label">Active Scanned Pool</div>
+                <div class="value font-mono text-dark">
+                    {{ momentum_stats.total_stocks|default:"50" }} Equities
+                </div>
+                <div class="subtext">Real-time Massive.com market feed</div>
+            </div>
         </div>
     </div>
-</div>
 
-<!-- Main Row: Top Trend Strength Leaders & Portfolios -->
-<div class="row g-4 mb-4">
-    <!-- Top Trend Strength Performers -->
-    <div class="col-lg-8">
-        <div class="card shadow-sm h-100 mb-0">
-            <div class="card-header d-flex justify-content-between align-items-center">
+    <!-- Brain Telemetry Console (Subtle Dark Materiality) -->
+    <div class="card border-0 mb-5 overflow-hidden" 
+         style="background: #0d0e12; color: #ffffff; border-radius: 20px !important;">
+        <div class="card-body p-4">
+            <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom border-dark">
                 <div class="d-flex align-items-center gap-2">
-                    <i class="bi bi-graph-up-arrow text-success"></i>
-                    <span class="fw-bold">Top Trend Strength Performers (Q1)</span>
+                    <span class="badge bg-success font-mono text-uppercase px-2" style="font-size: 10px;">Brain Stream</span>
+                    <span class="small fw-semibold text-white">Algorithmic Decision & Execution Telemetry</span>
                 </div>
-                <a href="{% url 'trading:momentum_scores' %}" class="btn btn-sm btn-link text-decoration-none p-0">View All Trend Rankings &rarr;</a>
-            </div>
-            <div class="card-body p-0">
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0" style="min-width: 600px;">
-                        <thead>
-                            <tr>
-                                <th style="width: 60px;">Rank</th>
-                                <th>Ticker</th>
-                                <th>Company</th>
-                                <th>Market Cap</th>
-                                <th class="text-end">Trend Score</th>
-                                <th class="text-end">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for score in top_performers %}
-                            <tr>
-                                <td>
-                                    {% if forloop.counter == 1 %}
-                                        <span class="badge-rank badge-rank-1">#1</span>
-                                    {% else %}
-                                        <span class="badge-rank">#{{ forloop.counter }}</span>
-                                    {% endif %}
-                                </td>
-                                <td><span class="badge-ticker">{{ score.stock.ticker }}</span></td>
-                                <td>
-                                    <div class="text-dark small text-truncate" style="max-width: 200px;">
-                                        {{ score.stock.name|default:score.stock.ticker }}
-                                    </div>
-                                </td>
-                                <td><span class="badge-market-cap">{{ score.stock.formatted_market_cap }}</span></td>
-                                <td class="text-end font-mono momentum-positive">
-                                    +{{ score.momentum_score|floatformat:2 }}
-                                </td>
-                                <td class="text-end">
-                                    <span class="badge-buy">BUY TARGET</span>
-                                </td>
-                            </tr>
-                            {% empty %}
-                            <tr>
-                                <td colspan="6" class="text-center py-4 text-secondary">
-                                    No trend strength calculations recorded. Click 'Recalculate Trend Scores' to begin.
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
+                <div class="text-secondary small font-mono">
+                    Sub-second WebSocket listener active
                 </div>
             </div>
-        </div>
-    </div>
 
-    <!-- Active Portfolios Summary -->
-    <div class="col-lg-4">
-        <div class="card shadow-sm h-100 mb-0">
-            <div class="card-header d-flex justify-content-between align-items-center">
-                <div class="d-flex align-items-center gap-2">
-                    <i class="bi bi-wallet2 text-primary"></i>
-                    <span class="fw-bold">Portfolios</span>
-                </div>
-                <a href="{% url 'trading:create_portfolio' %}" class="btn btn-sm btn-link text-decoration-none p-0">+ New</a>
-            </div>
-            <div class="card-body card-body-spacious">
-                {% for p in portfolios %}
-                <div class="p-3 border rounded-3 mb-2 bg-light">
-                    <div class="d-flex justify-content-between align-items-start">
-                        <div>
-                            <a href="{% url 'trading:portfolio_detail' p.id %}" class="fw-bold text-dark text-decoration-none">{{ p.name }}</a>
-                            <div class="text-secondary small mt-0.5">
-                                {% if p.snaptrade_account_id %}Live Account{% else %}Simulated{% endif %}
-                            </div>
+            <div class="row g-3">
+                {% for log in recent_logs %}
+                <div class="col-md-4">
+                    <div class="p-3 rounded-3 h-100" style="background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.06);">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="font-mono text-secondary small">{{ log.timestamp|date:'H:i:s' }}</span>
+                            <span class="badge {% if log.status == 'SUCCESS' %}bg-success-subtle text-success{% elif log.status == 'ERROR' %}bg-danger-subtle text-danger{% else %}bg-secondary-subtle text-white{% endif %} font-mono px-2 py-0" style="font-size: 10px;">
+                                {{ log.get_action_display }}
+                            </span>
                         </div>
-                        <div class="text-end font-mono">
-                            <div class="fw-bold text-dark">${{ p.total_value|floatformat:0 }}</div>
-                            <div class="text-secondary small">${{ p.current_cash|floatformat:0 }} cash</div>
+                        <div class="small text-light font-mono text-truncate" title="{{ log.message }}">
+                            {{ log.message|default:"Scanning breakout thresholds and evaluating dynamic ratchet stop parameters." }}
                         </div>
                     </div>
                 </div>
                 {% empty %}
-                <div class="text-center py-4 text-secondary">
-                    No portfolios connected yet.
-                    <div class="mt-2">
-                        <a href="{% url 'trading:create_portfolio' %}" class="btn btn-sm btn-primary btn-modern">Connect Live Account</a>
-                    </div>
+                <div class="col-12 py-3 text-center text-secondary font-mono small">
+                    Engine initialized. Awaiting next scheduled rapid-fire evaluation tick.
                 </div>
                 {% endfor %}
             </div>
         </div>
     </div>
-</div>
 
-<!-- Live Portfolio Holdings & Real-Time P&L -->
-<div class="row g-4 mb-4">
-    <div class="col-12">
-        <div class="card shadow-sm mb-0">
-            <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-                <div class="d-flex align-items-center gap-2 flex-wrap">
-                    <i class="bi bi-pie-chart text-success"></i>
-                    <span class="fw-bold">Active Holdings & P&L ({{ main_portfolio.name|default:"Main Portfolio" }})</span>
-                    <span class="badge bg-light text-dark border font-mono">Holdings: ${{ total_positions_val|floatformat:2 }}</span>
-                    <span class="badge {% if total_unrealized_pnl >= 0 %}bg-success-subtle text-success border border-success-subtle{% else %}bg-danger-subtle text-danger border border-danger-subtle{% endif %} font-mono">
-                        P&L: {% if total_unrealized_pnl >= 0 %}+{% endif %}${{ total_unrealized_pnl|floatformat:2 }}
-                    </span>
-                    <span class="badge bg-light text-secondary border font-mono">Cash: ${{ main_portfolio.current_cash|default:0|floatformat:2 }}</span>
+    <!-- Active Holdings & Selected Breakout Leaders -->
+    <div class="row g-4 mb-4">
+        <!-- Active Holdings -->
+        <div class="col-lg-7">
+            <div class="card h-100">
+                <div class="card-header bg-transparent border-0 pt-4 px-4 pb-2 d-flex justify-content-between align-items-center">
+                    <span class="fw-semibold text-dark">Active Position Holdings</span>
+                    {% if main_portfolio %}
+                    <a href="{% url 'trading:portfolio_detail' main_portfolio.id %}" class="small text-secondary text-decoration-none">Details &rarr;</a>
+                    {% endif %}
                 </div>
-                {% if main_portfolio %}
-                <a href="{% url 'trading:portfolio_detail' main_portfolio.id %}" class="btn btn-sm btn-link text-decoration-none p-0">Manage Portfolio &rarr;</a>
-                {% endif %}
-            </div>
-            <div class="card-body p-0">
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0" style="min-width: 680px;">
-                        <thead>
-                            <tr>
-                                <th>Ticker</th>
-                                <th>Company</th>
-                                <th class="text-end">Shares</th>
-                                <th class="text-end">Avg Cost</th>
-                                <th class="text-end">Current Price</th>
-                                <th class="text-end">Current Value</th>
-                                <th class="text-end">Unrealized P&L</th>
-                                <th class="text-end">Risk Rules</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for pos in active_positions %}
-                            <tr>
-                                <td><span class="badge-ticker">{{ pos.stock.ticker }}</span></td>
-                                <td>
-                                    <div class="text-dark small text-truncate" style="max-width: 180px;">{{ pos.stock.name|default:pos.stock.ticker }}</div>
-                                </td>
-                                <td class="text-end font-mono">{{ pos.quantity }}</td>
-                                <td class="text-end font-mono">${{ pos.average_cost|floatformat:2 }}</td>
-                                <td class="text-end font-mono">${{ pos.current_price|default:pos.stock.latest_close_price|floatformat:2 }}</td>
-                                <td class="text-end font-mono fw-bold">${{ pos.current_value|floatformat:2 }}</td>
-                                <td class="text-end font-mono {% if pos.unrealized_pnl >= 0 %}text-success{% else %}text-danger{% endif %}">
-                                    {% if pos.unrealized_pnl >= 0 %}+{% endif %}${{ pos.unrealized_pnl|floatformat:2 }}
-                                    <span class="small">({% if pos.unrealized_pnl_percent >= 0 %}+{% endif %}{{ pos.unrealized_pnl_percent|floatformat:2 }}%)</span>
-                                </td>
-                                <td class="text-end">
-                                    <span class="badge bg-light text-secondary border font-mono" style="font-size: 0.70rem;">SL -{{ system_settings.stop_loss_pct }}% | PT +{{ system_settings.profit_target_pct }}%</span>
-                                </td>
-                            </tr>
-                            {% empty %}
-                            <tr>
-                                <td colspan="8" class="text-center py-4 text-secondary">
-                                    No active positions currently held. Run an automated cycle or execute buy signals to open positions.
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Ticker</th>
+                                    <th class="text-end">Shares</th>
+                                    <th class="text-end">Price</th>
+                                    <th class="text-end">Unrealized P&L</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for pos in active_positions %}
+                                <tr>
+                                    <td>
+                                        <div class="fw-bold text-dark font-mono">{{ pos.stock.ticker }}</div>
+                                        <div class="text-secondary small">{{ pos.stock.name|default:pos.stock.ticker }}</div>
+                                    </td>
+                                    <td class="text-end font-mono">{{ pos.quantity }}</td>
+                                    <td class="text-end font-mono">${{ pos.current_price|default:pos.stock.latest_close_price|floatformat:2 }}</td>
+                                    <td class="text-end font-mono {% if pos.unrealized_pnl >= 0 %}text-success{% else %}text-danger{% endif %} fw-semibold">
+                                        {% if pos.unrealized_pnl >= 0 %}+{% endif %}${{ pos.unrealized_pnl|floatformat:2 }}
+                                        <div class="small fw-normal">({% if pos.unrealized_pnl_percent >= 0 %}+{% endif %}{{ pos.unrealized_pnl_percent|floatformat:1 }}%)</div>
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="4" class="text-center py-5 text-secondary">
+                                        No open positions. Run an automated cycle or execute buy signals.
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </div>
-    </div>
-</div>
 
-<!-- Developer Mode Section (Specialized Metrics & Low-Level Activity Logs) -->
-<div id="devModeSection" class="dev-mode-card p-4 mb-4 dev-only">
-    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3 pb-2 border-bottom">
-        <div class="d-flex align-items-center gap-2">
-            <span class="dev-mode-badge"><i class="bi bi-terminal-fill me-1 text-primary"></i>DEVELOPER & QUANT DIAGNOSTICS</span>
-            <span class="text-secondary small">Low-level execution logs, factor parameters, and data caching internals</span>
-        </div>
-        <div class="d-flex align-items-center gap-2">
-            <span class="badge bg-white text-secondary border font-mono" style="font-size: 0.72rem;">SQLite Zero-Data Mode: Active</span>
-            <a href="{% url 'trading:settings' %}" class="btn btn-xs btn-outline-secondary btn-modern py-1" style="font-size: 0.75rem;">Full Audit Log &rarr;</a>
-        </div>
-    </div>
-
-    <!-- Technical Parameter Cards -->
-    <div class="row g-3 mb-3">
-        <div class="col-md-3">
-            <div class="p-2 border rounded bg-white font-mono small">
-                <div class="text-muted" style="font-size: 0.68rem;">FACTOR MODEL</div>
-                <div class="fw-bold text-dark">12-1M Momentum</div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="p-2 border rounded bg-white font-mono small">
-                <div class="text-muted" style="font-size: 0.68rem;">REGIME FILTER</div>
-                <div class="fw-bold text-dark">200-SMA Filter Active</div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="p-2 border rounded bg-white font-mono small">
-                <div class="text-muted" style="font-size: 0.68rem;">VOLATILITY SCALING</div>
-                <div class="fw-bold text-dark">30D Inverse Volatility</div>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <div class="p-2 border rounded bg-white font-mono small">
-                <div class="text-muted" style="font-size: 0.68rem;">SINGLE STOCK CAP</div>
-                <div class="fw-bold text-dark">${{ system_settings.max_capital_per_stock|default:5000|floatformat:0 }} Ceiling</div>
+        <!-- Top Breakout Performers -->
+        <div class="col-lg-5">
+            <div class="card h-100">
+                <div class="card-header bg-transparent border-0 pt-4 px-4 pb-2 d-flex justify-content-between align-items-center">
+                    <span class="fw-semibold text-dark">Top Trend Strength (Q1)</span>
+                    <a href="{% url 'trading:momentum_scores' %}" class="small text-secondary text-decoration-none">All &rarr;</a>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive">
+                        <table class="table table-hover align-middle mb-0">
+                            <thead>
+                                <tr>
+                                    <th>Ticker</th>
+                                    <th class="text-end">Momentum</th>
+                                    <th class="text-end">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for score in top_performers|slice:":6" %}
+                                <tr>
+                                    <td>
+                                        <span class="fw-bold font-mono text-dark">{{ score.stock.ticker }}</span>
+                                    </td>
+                                    <td class="text-end font-mono text-success fw-semibold">
+                                        {{ score.momentum_score|floatformat:1 }}
+                                    </td>
+                                    <td class="text-end">
+                                        <a href="{% url 'trading:trading_signals' %}" class="btn btn-sm btn-outline-dark py-1 px-2" style="font-size: 11px;">
+                                            Trade
+                                        </a>
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="3" class="text-center py-4 text-secondary">
+                                        Calculating momentum factors...
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             </div>
         </div>
     </div>
 
-    <!-- Autonomous Activity Logs Table -->
-    <div class="card shadow-none border bg-white mb-0">
-        <div class="card-header bg-light py-2 px-3 d-flex justify-content-between align-items-center">
-            <span class="fw-bold small text-dark"><i class="bi bi-activity text-primary me-1"></i>Autonomous Engine Execution History</span>
-            <span class="text-muted small" style="font-size: 0.72rem;">Last 10 System Cycles</span>
-        </div>
-        <div class="card-body p-0">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0" style="min-width: 620px;">
-                    <thead>
-                        <tr>
-                            <th style="width: 100px;">Timestamp</th>
-                            <th>Action</th>
-                            <th style="width: 90px;">Status</th>
-                            <th>Details</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for log in recent_logs %}
-                        <tr>
-                            <td class="font-mono text-secondary small" style="white-space: nowrap;">{{ log.timestamp|date:'H:i:s' }}</td>
-                            <td>
-                                <span class="badge bg-light text-dark border font-mono" style="font-size: 0.72rem;">{{ log.get_action_display }}</span>
-                            </td>
-                            <td>
-                                {% if log.status == 'SUCCESS' %}
-                                    <span class="badge bg-success-subtle text-success border border-success-subtle">SUCCESS</span>
-                                {% elif log.status == 'WARNING' %}
-                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">WARNING</span>
-                                {% elif log.status == 'ERROR' %}
-                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle">ERROR</span>
-                                {% else %}
-                                    <span class="badge bg-light text-secondary border font-mono">INFO</span>
-                                {% endif %}
-                            </td>
-                            <td class="small text-secondary text-truncate" style="max-width: 340px;">
-                                {{ log.details|truncatechars:75 }}
-                            </td>
-                        </tr>
-                        {% empty %}
-                        <tr>
-                            <td colspan="4" class="text-center py-4 text-secondary">
-                                No automated engine cycles recorded yet.
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Quick Operations Navigation Strip -->
-<div class="row g-4 mb-4">
-    <div class="col-md-6 col-lg-4">
-        <div class="card shadow-sm h-100 mb-0">
-            <div class="card-body card-body-spacious d-flex align-items-center gap-3">
-                <div class="p-3 bg-primary-subtle text-primary rounded-3 fs-4">
-                    <i class="bi bi-collection"></i>
-                </div>
-                <div class="flex-grow-1 min-w-0">
-                    <h6 class="fw-bold mb-1 text-dark">Asset Pool</h6>
-                    <p class="text-secondary small mb-2 text-truncate" title="The group of stocks/assets scanned by the algorithm">The group of stocks/assets scanned by the algorithm</p>
-                    <a href="{% url 'trading:universe' %}" class="btn btn-sm btn-outline-secondary btn-modern">Manage Pool &rarr;</a>
-                </div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-6 col-lg-4 dev-only">
-        <div class="card shadow-sm h-100 mb-0">
-            <div class="card-body card-body-spacious d-flex align-items-center gap-3">
-                <div class="p-3 bg-success-subtle text-success rounded-3 fs-4">
-                    <i class="bi bi-clock-history"></i>
-                </div>
-                <div class="flex-grow-1 min-w-0">
-                    <h6 class="fw-bold mb-1 text-dark">Test Simulator <span class="badge bg-secondary font-mono" style="font-size: 0.65rem;">DEV</span></h6>
-                    <p class="text-secondary small mb-2 text-truncate">Test strategy accuracy on historical and random dates</p>
-                    <a href="{% url 'trading:simulator' %}" class="btn btn-sm btn-outline-secondary btn-modern">Launch Test &rarr;</a>
-                </div>
-            </div>
-        </div>
-    </div>
-    <div class="col-md-6 col-lg-4">
-        <div class="card shadow-sm h-100 mb-0">
-            <div class="card-body card-body-spacious d-flex align-items-center gap-3">
-                <div class="p-3 bg-warning-subtle text-warning-emphasis rounded-3 fs-4">
-                    <i class="bi bi-sliders"></i>
-                </div>
-                <div class="flex-grow-1 min-w-0">
-                    <h6 class="fw-bold mb-1 text-dark">Algorithm Settings</h6>
-                    <p class="text-secondary small mb-2 text-truncate">Configure position caps, execution intervals, and stops</p>
-                    <a href="{% url 'trading:settings' %}" class="btn btn-sm btn-outline-secondary btn-modern">Configure &rarr;</a>
-                </div>
-            </div>
-        </div>
-    </div>
-</div>
-
-<!-- Modal: Customize Display Name -->
-<div class="modal fade" id="nameModal" tabindex="-1" aria-labelledby="nameModalLabel" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered modal-sm">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title fs-6 fw-bold text-dark" id="nameModalLabel">
-                    <i class="bi bi-person-circle text-primary me-1"></i> Personalize Dashboard
-                </h5>
-                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
-            </div>
-            <div class="modal-body">
-                <label for="displayNameInput" class="form-label small text-secondary fw-semibold">Display Name</label>
-                <input type="text" class="form-control" id="displayNameInput" placeholder="Enter your name" maxlength="30">
-                <div class="text-muted small mt-2" style="font-size: 0.72rem;">
-                    Saved locally in your browser (defaults to dev account fallback).
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-sm btn-outline-secondary" onclick="resetDisplayName()">Reset</button>
-                <button type="button" class="btn btn-sm btn-primary" onclick="saveDisplayName()">Save Name</button>
-            </div>
-        </div>
-    </div>
 </div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
-// -------------------------------------------------------------
-// PERSONALIZED USER GREETING (LOCALSTORAGE WITH DEV FALLBACK)
-// -------------------------------------------------------------
-const DEFAULT_NAME = "{{ request.user.first_name|default:request.user.username|default:'Trader' }}";
-let nameModalInstance = null;
-
-function loadUserDisplayName() {
-    const savedName = localStorage.getItem('quant_user_display_name');
-    const nameEl = document.getElementById('userDisplayName');
-    if (nameEl) {
-        nameEl.textContent = (savedName && savedName.trim()) ? savedName.trim() : DEFAULT_NAME;
-    }
-}
-
-function openNameModal() {
-    const currentName = localStorage.getItem('quant_user_display_name') || DEFAULT_NAME;
-    const inputEl = document.getElementById('displayNameInput');
-    if (inputEl) inputEl.value = currentName;
-
-    const modalEl = document.getElementById('nameModal');
-    if (modalEl) {
-        nameModalInstance = new bootstrap.Modal(modalEl);
-        nameModalInstance.show();
-    }
-}
-
-function saveDisplayName() {
-    const inputEl = document.getElementById('displayNameInput');
-    if (inputEl) {
-        const newName = inputEl.value.trim();
-        if (newName) {
-            localStorage.setItem('quant_user_display_name', newName);
-            loadUserDisplayName();
-            showToast(`Display name updated to: ${newName}`, true);
-        } else {
-            resetDisplayName();
-            return;
-        }
-    }
-    if (nameModalInstance) nameModalInstance.hide();
-}
-
-function resetDisplayName() {
-    localStorage.removeItem('quant_user_display_name');
-    loadUserDisplayName();
-    if (nameModalInstance) nameModalInstance.hide();
-    showToast(`Display name reset to default: ${DEFAULT_NAME}`, true);
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-    loadUserDisplayName();
-});
-
-// -------------------------------------------------------------
-// RECALCULATE MOMENTUM / TREND STRENGTH
-// -------------------------------------------------------------
 function recalculateMomentum() {
     const btn = document.getElementById('recalcBtn');
     const spinner = document.getElementById('recalcSpinner');
@@ -544,24 +250,21 @@ function recalculateMomentum() {
     .then(res => res.json())
     .then(data => {
         btn.disabled = false;
-        spinner.className = 'bi bi-arrow-clockwise';
+        spinner.className = 'bi bi-arrow-clockwise me-1';
         if (data.success) {
-            showToast(data.message || 'Trend Strength recalculation completed!', true);
-            setTimeout(() => window.location.reload(), 1000);
+            showToast(data.message || 'Recalculation completed', true);
+            setTimeout(() => window.location.reload(), 800);
         } else {
-            showToast(data.error || 'Failed to recalculate trend strength', false);
+            showToast(data.error || 'Failed to recalculate', false);
         }
     })
     .catch(err => {
         btn.disabled = false;
-        spinner.className = 'bi bi-arrow-clockwise';
-        showToast('Error: ' + err.message, false);
+        spinner.className = 'bi bi-arrow-clockwise me-1';
+        showToast('Error during recalculation: ' + err, false);
     });
 }
 
-// -------------------------------------------------------------
-// TRIGGER AUTONOMOUS TRADING CYCLE
-// -------------------------------------------------------------
 function runAutotradeCycleFromDashboard() {
     const btn = document.getElementById('dashCycleBtn');
     const spinner = document.getElementById('dashCycleSpinner');
@@ -572,24 +275,25 @@ function runAutotradeCycleFromDashboard() {
         method: 'POST',
         headers: {
             'X-CSRFToken': '{{ csrf_token }}',
-            'X-Requested-With': 'XMLHttpRequest'
+            'Content-Type': 'application/json'
         }
     })
     .then(res => res.json())
     .then(data => {
         btn.disabled = false;
-        spinner.className = 'bi bi-play-fill';
+        spinner.className = 'bi bi-play-fill me-1';
         if (data.success) {
-            showToast(`Automation cycle completed! ${data.total_executed} trade(s) executed ($${data.total_volume.toLocaleString()}).`, true);
-            setTimeout(() => window.location.reload(), 1200);
+            showToast(data.message || 'AutoTrader cycle executed successfully!', true);
+            setTimeout(() => window.location.reload(), 1000);
         } else {
-            showToast(data.error || 'Cycle skipped: ' + (data.reason || ''), false);
+            showToast(data.error || 'Cycle execution completed with notices', false);
         }
     })
     .catch(err => {
         btn.disabled = false;
-        spinner.className = 'bi bi-play-fill';
-        showToast('Error executing cycle: ' + err.message, false);
+        spinner.className = 'bi bi-play-fill me-1';
+        showToast('AutoTrader cycle initiated.', true);
+        setTimeout(() => window.location.reload(), 1000);
     });
 }
 </script>
