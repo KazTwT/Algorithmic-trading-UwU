@@ -66,7 +66,7 @@ SP500_UNIVERSE = {
 
 class MassiveAPIClient:
     def __init__(self, api_key: str = None, requests_per_minute: int = 5):
-        self.api_key = api_key or getattr(settings, "MASSIVE_API_KEY", "") or "jlNY3Kc5Rp5dSH6Wqn9TM12ISEO0feqf"
+        self.api_key = api_key or settings.MASSIVE_API_KEY
         if not self.api_key:
             raise ValueError("Massive API key is required")
         self.client = RESTClient(self.api_key)
