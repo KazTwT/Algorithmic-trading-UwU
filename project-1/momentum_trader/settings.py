@@ -135,7 +135,7 @@ STATICFILES_DIRS = [
 ]
 try:
     import whitenoise
-    STATICFILES_STORAGE = "whitenoise.storage.CompressedManifestStaticFilesStorage"
+    STATICFILES_STORAGE = "whitenoise.storage.CompressedStaticFilesStorage"
 except ImportError:
     pass
 
