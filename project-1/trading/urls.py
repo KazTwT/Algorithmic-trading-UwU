@@ -4,9 +4,9 @@ from . import views
 app_name = 'trading'
 
 urlpatterns = [
-    path('', views.home_portfolio, name='home'),
-    path('desk/', views.dashboard, name='dashboard'),
-    path('dashboard/', views.dashboard, name='dashboard_alt'),
+    path('', views.dashboard, name='dashboard'),
+    path('how-it-works/', views.home_portfolio, name='how_it_works'),
+    path('desk/', views.dashboard, name='dashboard_alt'),
     path('portfolio/<int:portfolio_id>/', views.portfolio_detail, name='portfolio_detail'),
     path('portfolio/<int:portfolio_id>/delete/', views.delete_portfolio, name='delete_portfolio'),
     path('portfolio/<int:portfolio_id>/rename/', views.rename_portfolio, name='rename_portfolio'),

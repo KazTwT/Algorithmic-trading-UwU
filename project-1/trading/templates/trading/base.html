@@ -73,6 +73,10 @@
                 <i class="bi bi-gear"></i>
                 <span class="sidebar-label">Settings</span>
             </a>
+            <a class="nav-item-app {% if request.resolver_match.url_name == 'how_it_works' %}active{% endif %}" href="{% url 'trading:how_it_works' %}" title="Mathematical Breakdown & How It Works">
+                <i class="bi bi-journal-text"></i>
+                <span class="sidebar-label">How It Works</span>
+            </a>
 
             <div class="nav-section-title sidebar-section-title">Portfolios</div>
             <a class="nav-item-app {% if request.resolver_match.url_name == 'portfolio_list' %}active{% endif %}" href="{% url 'trading:portfolio_list' %}" title="All Portfolios">
