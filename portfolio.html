@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kaz — Systems & Quantitative Architecture</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300;1,6..72,400&family=Plus+Jakarta+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['Newsreader', 'serif'],
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+          },
+          colors: {
+            canvas: '#FAFAFA',
+            charcoal: '#1A1A1A',
+            slate: '#4A4A4A',
+            subtle: '#8A8A8A',
+            hairline: '#E5E5E5',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    ::selection {
+      background: #1A1A1A;
+      color: #FAFAFA;
+    }
+    body {
+      background-color: #FAFAFA;
+      color: #1A1A1A;
+      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+      -webkit-font-smoothing: antialiased;
+    }
+  </style>
+</head>
+<body class="min-h-screen font-sans bg-canvas text-charcoal flex flex-col justify-between selection:bg-charcoal selection:text-white">
+
+  <!-- Minimalist Top Navigation -->
+  <header class="w-full sticky top-0 z-50 backdrop-blur-md bg-canvas/80 border-b border-hairline transition-all duration-500">
+    <div class="max-w-5xl mx-auto px-8 md:px-16 py-6 flex justify-between items-center">
+      <a href="#" class="text-xs uppercase tracking-[0.28em] font-medium text-charcoal hover:opacity-60 transition-opacity duration-500">
+        Kaz <span class="text-subtle font-light mx-2">/</span> Systems
+      </a>
+      <nav class="flex items-center space-x-8 text-xs tracking-[0.2em] uppercase font-normal text-subtle">
+        <a href="#about" class="hover:text-charcoal transition-colors duration-500">Statement</a>
+        <a href="#work" class="hover:text-charcoal transition-colors duration-500">Archive</a>
+        <a href="#contact" class="hover:text-charcoal transition-colors duration-500">Contact</a>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Single Vertical Column with Asymmetric Spacing -->
+  <main class="w-full flex-1 max-w-5xl mx-auto px-8 md:px-16">
+
+    <!-- Section 1: Statement / About -->
+    <section id="about" class="pt-32 pb-28 md:pt-48 md:pb-40 border-b border-hairline">
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-12 items-baseline">
+        <div class="md:col-span-3">
+          <span class="text-[11px] uppercase tracking-[0.3em] font-medium text-subtle block">
+            01 / Statement
+          </span>
+        </div>
+        <div class="md:col-span-9 space-y-12">
+          <p class="font-serif text-2xl sm:text-3xl md:text-[2.35rem] leading-[1.38] font-light text-charcoal tracking-tight">
+            Designing autonomous quantitative engines and high-conviction algorithmic architectures operating at the intersection of <em class="italic font-normal">statistical momentum</em> and strict capital preservation.
+          </p>
+          <p class="text-sm sm:text-base md:text-[1.05rem] leading-[1.85] font-light text-slate max-w-2xl">
+            Currently refining low-latency event reactors, asymmetric ratchet stop protocols, and adaptive mathematical regimes. Prioritizing deliberate restraint, compounding precision, and systems engineered to withstand market entropy without compromising long-term asymmetry.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: Selected Work & Repositories -->
+    <section id="work" class="pt-28 pb-36 md:pt-40 md:pb-48">
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-12 items-baseline mb-16">
+        <div class="md:col-span-3">
+          <span class="text-[11px] uppercase tracking-[0.3em] font-medium text-subtle block">
+            02 / Index
+          </span>
+        </div>
+        <div class="md:col-span-9">
+          <p class="text-xs tracking-[0.25em] uppercase text-subtle font-normal">
+            Selected Implementations & Architectural Models
+          </p>
+        </div>
+      </div>
+
+      <!-- Typographic List with Smooth Hover Detail Expansion -->
+      <div class="divide-y divide-hairline border-t border-b border-hairline md:ml-[25%]">
+
+        <!-- Entry 01 -->
+        <article class="group py-8 sm:py-10 transition-all duration-500 ease-out cursor-default">
+          <div class="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
+            <h3 class="font-serif text-xl sm:text-2xl text-charcoal font-light group-hover:translate-x-2 transition-transform duration-500 ease-out">
+              Mega V4 Reactor
+            </h3>
+            <span class="text-xs tracking-[0.2em] uppercase text-subtle font-mono">
+              2026 &mdash; Execution
+            </span>
+          </div>
+          <div class="max-h-0 opacity-0 group-hover:max-h-32 group-hover:opacity-100 group-hover:mt-4 overflow-hidden transition-all duration-700 ease-out">
+            <p class="text-xs sm:text-sm text-slate leading-relaxed font-light max-w-xl">
+              Decoupled two-tier WebSocket tick streamer paired with asymmetric ratchet chandelier stops. Engineered with zero-lookahead integrity and volume-confirmed entry gates.
+            </p>
+            <div class="mt-3 flex items-center gap-4 text-[11px] font-mono tracking-wider text-subtle">
+              <span>+542.5% Alpha</span>
+              <span>&bull;</span>
+              <span>2.99 Sharpe</span>
+              <span>&bull;</span>
+              <span>Sub-10ms Reactor</span>
+            </div>
+          </div>
+        </article>
+
+        <!-- Entry 02 -->
+        <article class="group py-8 sm:py-10 transition-all duration-500 ease-out cursor-default">
+          <div class="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
+            <h3 class="font-serif text-xl sm:text-2xl text-charcoal font-light group-hover:translate-x-2 transition-transform duration-500 ease-out">
+              Asymmetric Chandelier Protocols
+            </h3>
+            <span class="text-xs tracking-[0.2em] uppercase text-subtle font-mono">
+              2026 &mdash; Risk
+            </span>
+          </div>
+          <div class="max-h-0 opacity-0 group-hover:max-h-32 group-hover:opacity-100 group-hover:mt-4 overflow-hidden transition-all duration-700 ease-out">
+            <p class="text-xs sm:text-sm text-slate leading-relaxed font-light max-w-xl">
+              Mathematical stop-loss algorithms that adaptively tighten as unrealized equity crosses compounding thresholds, eliminating runner profit-givebacks.
+            </p>
+            <div class="mt-3 flex items-center gap-4 text-[11px] font-mono tracking-wider text-subtle">
+              <span>Dynamic Volatility Bands</span>
+              <span>&bull;</span>
+              <span>Catastrophic Circuit Breaker</span>
+            </div>
+          </div>
+        </article>
+
+        <!-- Entry 03 -->
+        <article class="group py-8 sm:py-10 transition-all duration-500 ease-out cursor-default">
+          <div class="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
+            <h3 class="font-serif text-xl sm:text-2xl text-charcoal font-light group-hover:translate-x-2 transition-transform duration-500 ease-out">
+              Unified Broker Interface
+            </h3>
+            <span class="text-xs tracking-[0.2em] uppercase text-subtle font-mono">
+              2025 &mdash; Infrastructure
+            </span>
+          </div>
+          <div class="max-h-0 opacity-0 group-hover:max-h-32 group-hover:opacity-100 group-hover:mt-4 overflow-hidden transition-all duration-700 ease-out">
+            <p class="text-xs sm:text-sm text-slate leading-relaxed font-light max-w-xl">
+              High-resilience execution gateway unifying SnapTrade OAuth broker syncing, low-bandwidth tick caching, and real-time portfolio state auditing.
+            </p>
+            <div class="mt-3 flex items-center gap-4 text-[11px] font-mono tracking-wider text-subtle">
+              <span>Zero-Leak Sync</span>
+              <span>&bull;</span>
+              <span>Paper & Live Isolation</span>
+            </div>
+          </div>
+        </article>
+
+        <!-- Entry 04 -->
+        <article class="group py-8 sm:py-10 transition-all duration-500 ease-out cursor-default">
+          <div class="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
+            <h3 class="font-serif text-xl sm:text-2xl text-charcoal font-light group-hover:translate-x-2 transition-transform duration-500 ease-out">
+              Logarithmic Trend Persistence
+            </h3>
+            <span class="text-xs tracking-[0.2em] uppercase text-subtle font-mono">
+              2025 &mdash; Research
+            </span>
+          </div>
+          <div class="max-h-0 opacity-0 group-hover:max-h-32 group-hover:opacity-100 group-hover:mt-4 overflow-hidden transition-all duration-700 ease-out">
+            <p class="text-xs sm:text-sm text-slate leading-relaxed font-light max-w-xl">
+              Statistical estimation of trend linearity utilizing $R^2$ logarithmic regression curves and Wilder's directional index regime gating.
+            </p>
+            <div class="mt-3 flex items-center gap-4 text-[11px] font-mono tracking-wider text-subtle">
+              <span>Wilder's ADX(14)</span>
+              <span>&bull;</span>
+              <span>Linearity Scoring</span>
+            </div>
+          </div>
+        </article>
+
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Minimalist Footer / Contact -->
+  <footer id="contact" class="w-full border-t border-hairline py-16 transition-all duration-500">
+    <div class="max-w-5xl mx-auto px-8 md:px-16 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-6">
+      <div class="space-y-1">
+        <p class="text-xs uppercase tracking-[0.28em] font-medium text-charcoal">
+          Kaz
+        </p>
+        <p class="text-[11px] tracking-[0.18em] font-light text-subtle font-mono">
+          Latitude / Autonomous Architecture &bull; 2026
+        </p>
+      </div>
+      <div class="flex items-center space-x-8 text-xs tracking-[0.2em] uppercase text-subtle">
+        <a href="https://github.com/KazTwT" target="_blank" rel="noopener noreferrer" class="hover:text-charcoal transition-colors duration-500">GitHub</a>
+        <a href="mailto:contact@domain.local" class="hover:text-charcoal transition-colors duration-500">Dispatch</a>
+      </div>
+    </div>
+  </footer>
+
+</body>
+</html>
