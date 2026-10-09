@@ -250,30 +250,20 @@ def trading_signals(request):
 
     total_to_invest = sum((s.target_value or Decimal('0')) for s in pending_buys)
 
-    # Market regime: check SPY 200 SMA if available, else majority of tracked stocks
-    market_regime = "Bullish (>200 SMA)"
-    spy = Stock.objects.filter(ticker='SPY').first()
-    if spy:
-        bars_200 = list(spy.price_data.order_by('-date')[:200].values_list('close', flat=True))
-        if len(bars_200) >= 200:
-            sma_200 = sum(bars_200) / len(bars_200)
-            if bars_200[0] < sma_200:
-                market_regime = "Defensive (<200 SMA)"
-    else:
-        # Fallback: check what % of active stocks are above their 200 SMA
-        from trading.services.momentum_calculator import get_momentum_calculator
-        calc = get_momentum_calculator()
-        active_stocks = Stock.objects.filter(is_active=True)[:20]
-        bullish_count = 0
-        total_checked = 0
-        for st in active_stocks:
-            info = calc.calculate_multi_strategy_momentum_for_stock(st)
-            if info:
-                total_checked += 1
-                if info.get('trend_bullish'):
-                    bullish_count += 1
-        if total_checked > 0 and (bullish_count / total_checked) < 0.5:
-            market_regime = "Caution (Market Downtrend)"
+    # Market regime: fast cached check (avoid any slow synchronous API calls)
+    market_regime = cache.get("market_regime_status")
+    if not market_regime:
+        market_regime = "Bullish (>200 SMA)"
+        spy = Stock.objects.filter(ticker='SPY').first()
+        if spy:
+            bars = list(spy.price_data.order_by('-date')[:200].values_list('close', flat=True))
+            if len(bars) >= 20:
+                sma = sum(bars) / len(bars)
+                if bars[0] < sma:
+                    market_regime = "Defensive (< SMA)"
+        else:
+            market_regime = "Normal (Systematic Momentum)"
+        cache.set("market_regime_status", market_regime, 300)
 
     settings_obj = SystemSettings.get_settings()
     stop_pct = float(settings_obj.stop_loss_pct) / 100.0
@@ -1709,13 +1699,14 @@ def universe_view(request):
         .order_by('-is_active', 'ticker')
     )
     
-    total_stocks = stocks.count()
-    active_stocks = sum(1 for s in stocks if s.is_active)
+    stocks_list = list(stocks)
+    total_stocks = len(stocks_list)
+    active_stocks = sum(1 for s in stocks_list if s.is_active)
     total_bars = PriceData.objects.count()
-    sectors_list = sorted(list({s.sector for s in stocks if s.sector}))
+    sectors_list = sorted(list({s.sector for s in stocks_list if s.sector}))
     
     context = {
-        'stocks': stocks,
+        'stocks': stocks_list,
         'total_stocks': total_stocks,
         'active_stocks': active_stocks,
         'total_bars': total_bars,
