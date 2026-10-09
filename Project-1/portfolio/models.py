@@ -19,15 +19,39 @@ class Portfolio(models.Model):
         db_table = "portfolios"
         ordering = ["name"]
 
-    def calculate_total_value(self):
-        positions_value = sum(
-            position.current_value for position in self.positions.filter(quantity__gt=0)
-        )
+    def calculate_total_value(self, positions=None):
+        if positions is not None:
+            positions_value = sum(
+                p.current_value for p in positions if p.quantity > 0
+            )
+        else:
+            positions_value = sum(
+                position.current_value for position in self.positions.filter(quantity__gt=0)
+            )
         self.total_value = self.current_cash + positions_value
         return self.total_value
 
     def get_current_positions(self):
         return self.positions.filter(quantity__gt=0).select_related("stock")
+
+    def delete(self, *args, **kwargs):
+        try:
+            from trading.models import TradingSignal
+            TradingSignal.objects.filter(is_executed=False).delete()
+        except Exception:
+            pass
+        return super().delete(*args, **kwargs)
+
+    def save(self, *args, **kwargs):
+        if self.pk:
+            old_inst = Portfolio.objects.filter(pk=self.pk).values("is_active").first()
+            if old_inst and old_inst["is_active"] and not self.is_active:
+                try:
+                    from trading.models import TradingSignal
+                    TradingSignal.objects.filter(is_executed=False).delete()
+                except Exception:
+                    pass
+        super().save(*args, **kwargs)
 
 class Position(models.Model):
     portfolio = models.ForeignKey(
@@ -86,7 +110,7 @@ class Position(models.Model):
         else:
             self.average_cost = prc
 
-        self.quantity = Decimal(str(self.quantity)) + qty
+        self.quantity = int(Decimal(str(self.quantity)) + qty)
         self.update_current_value(prc)
 
 
@@ -95,13 +119,13 @@ class Position(models.Model):
         prc = Decimal(str(price))
 
         if qty >= self.quantity:
-            self.quantity = Decimal('0')
+            self.quantity = 0
             self.average_cost = Decimal('0')
             self.current_value = Decimal('0')
             self.unrealized_pnl = Decimal('0')
             self.unrealized_pnl_percent = Decimal('0')
         else:
-            self.quantity = Decimal(str(self.quantity)) - qty
+            self.quantity = int(Decimal(str(self.quantity)) - qty)
             self.update_current_value(prc)
 
 
@@ -151,6 +175,34 @@ class Trade(models.Model):
             models.Index(fields=["status", "created_at"]),
         ]
 
+    def update_position(self):
+        """Update portfolio position and cash balances when a trade is filled."""
+        qty = self.filled_quantity or self.quantity
+        if qty <= 0:
+            return
+
+        price = self.filled_price or self.price or Decimal("0")
+        position, _ = Position.objects.get_or_create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            defaults={"quantity": 0, "average_cost": Decimal("0")},
+        )
+
+        trade_cost = Decimal(str(qty)) * Decimal(str(price))
+        comm = self.commission or Decimal("0")
+
+        if self.trade_type == "BUY":
+            position.add_shares(qty, price)
+            position.save()
+            self.portfolio.current_cash = max(Decimal("0"), self.portfolio.current_cash - (trade_cost + comm))
+        elif self.trade_type == "SELL":
+            position.remove_shares(qty, price)
+            position.save()
+            self.portfolio.current_cash += max(Decimal("0"), trade_cost - comm)
+
+        self.portfolio.calculate_total_value()
+        self.portfolio.save()
+
 
 class PerformanceMetric(models.Model):
     portfolio = models.ForeignKey(
@@ -178,3 +230,16 @@ class PerformanceMetric(models.Model):
         indexes = [
             models.Index(fields=["portfolio", "date"]),
         ]
+
+
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
+
+
+@receiver(post_delete, sender=Portfolio)
+def clear_signals_on_portfolio_delete(sender, instance, **kwargs):
+    try:
+        from trading.models import TradingSignal
+        TradingSignal.objects.filter(is_executed=False).delete()
+    except Exception:
+        pass

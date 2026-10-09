@@ -1,94 +1,514 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>{% block title %}Momentum Trading System{% endblock %}</title>
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/css/bootstrap.min.css" rel="stylesheet">
-    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.7.2/font/bootstrap-icons.css">
+    <title>{% block title %}QuantTrader - Systematic Trend Engine{% endblock %}</title>
+    
+    <!-- Bootstrap 5.3.3 & Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+    
+    <!-- App Clean Light Theme Stylesheet -->
+    <link rel="stylesheet" href="{% static 'trading/css/app.css' %}">
     <style>
-        .momentum-positive { color: #28a745; }
-        .momentum-negative { color: #dc3545; }
-        .pnl-positive { color: #28a745; }
-        .pnl-negative { color: #dc3545; }
-        .sidebar {
-            min-height: 100vh;
-            background-color: #f8f9fa;
+        .dev-only { display: none !important; }
+        body.dev-mode-enabled .dev-only { display: block !important; }
+        body.dev-mode-enabled a.dev-only,
+        body.dev-mode-enabled button.dev-only,
+        body.dev-mode-enabled .dev-only.d-inline-flex { display: inline-flex !important; }
+        body.dev-mode-enabled .dev-only.d-flex { display: flex !important; }
+        body.dev-mode-enabled .dev-only-inline { display: inline-block !important; }
+        @keyframes devRevealFade {
+            from { opacity: 0; transform: translateY(5px); }
+            to { opacity: 1; transform: translateY(0); }
         }
-        .card-metric {
-            text-align: center;
-            padding: 1.5rem;
-        }
-        .metric-value {
-            font-size: 2rem;
-            font-weight: bold;
-        }
-        .metric-label {
-            color: #6c757d;
-            font-size: 0.875rem;
-            text-transform: uppercase;
+        body.dev-mode-enabled .dev-only {
+            animation: devRevealFade 0.22s ease-out;
         }
     </style>
+    
     {% block extra_css %}{% endblock %}
 </head>
 <body>
-    <div class="container-fluid">
-        <div class="row">
-            <!-- Sidebar -->
-            <nav class="col-md-2 d-md-block sidebar">
-                <div class="sidebar-sticky pt-3">
-                    <h5 class="mb-3">Momentum Trader</h5>
-                    <ul class="nav flex-column">
-                        <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" 
-                               href="{% url 'trading:dashboard' %}">
-                                <i class="bi bi-speedometer2"></i> Dashboard
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match.url_name == 'momentum_scores' %}active{% endif %}" 
-                               href="{% url 'trading:momentum_scores' %}">
-                                <i class="bi bi-graph-up"></i> Momentum Scores
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match.url_name == 'trading_signals' %}active{% endif %}" 
-                               href="{% url 'trading:trading_signals' %}">
-                                <i class="bi bi-bell"></i> Trading Signals
-                            </a>
-                        </li>
-                        <li class="nav-item">
-                            <hr class="my-3">
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match.url_name == 'portfolio_list' %}active{% endif %}" 
-                               href="{% url 'trading:portfolio_list' %}">
-                                <i class="bi bi-briefcase"></i> Portfolios
-                            </a>
-                        </li>
-                        {% for portfolio in portfolios %}
-                        <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match.url_name == 'portfolio_detail' and request.resolver_match.kwargs.portfolio_id == portfolio.id %}active{% endif %}" 
-                               href="{% url 'trading:portfolio_detail' portfolio.id %}">
-                                <i class="bi bi-dot"></i> {{ portfolio.name }}
-                            </a>
-                        </li>
-                        {% endfor %}
-                    </ul>
-                </div>
-            </nav>
+    <!-- Mobile Backdrop Overlay -->
+    <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="closeMobileSidebar()"></div>
 
-            <!-- Main content -->
-            <main class="col-md-10 ml-sm-auto px-md-4">
-                <div class="pt-3">
-                    {% block content %}{% endblock %}
+    <div class="app-layout">
+        <!-- Collapsible Sidebar -->
+        <aside class="sidebar-app" id="appSidebar">
+            <div class="sidebar-header">
+                <a href="{% url 'trading:dashboard' %}" class="sidebar-brand">
+                    <div class="brand-icon">Q</div>
+                    <span class="sidebar-header-title">QuantTrader</span>
+                </a>
+                <button type="button" class="btn btn-sm btn-link text-secondary p-0 text-decoration-none sidebar-toggle-btn" onclick="toggleSidebar()" title="Toggle Sidebar">
+                    <i class="bi bi-chevron-left" id="sidebarChevron"></i>
+                </button>
+            </div>
+
+            <div class="nav-section-title sidebar-section-title">Trading Engine</div>
+            <a class="nav-item-app {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" href="{% url 'trading:dashboard' %}" title="Dashboard">
+                <i class="bi bi-grid-1x2"></i>
+                <span class="sidebar-label">Dashboard</span>
+            </a>
+            <a class="nav-item-app {% if request.resolver_match.url_name == 'trading_signals' %}active{% endif %}" href="{% url 'trading:trading_signals' %}" title="Signals">
+                <i class="bi bi-lightning-charge"></i>
+                <span class="sidebar-label">Signals</span>
+            </a>
+            <a class="nav-item-app {% if request.resolver_match.url_name == 'momentum_scores' %}active{% endif %}" href="{% url 'trading:momentum_scores' %}" title="Tracked 12-1M Trend Strength Rankings">
+                <i class="bi bi-bar-chart-line"></i>
+                <span class="sidebar-label">Trend Strength</span>
+            </a>
+            <a class="nav-item-app dev-only {% if request.resolver_match.url_name == 'simulator' or request.resolver_match.url_name == 'test_simulator' %}active{% endif %}" href="{% url 'trading:simulator' %}" title="Test / Historical Simulator [DEV]">
+                <i class="bi bi-clock-history"></i>
+                <span class="sidebar-label">Test Simulator</span>
+            </a>
+            <a class="nav-item-app {% if request.resolver_match.url_name == 'universe' %}active{% endif %}" href="{% url 'trading:universe' %}" title="The group of stocks/assets scanned by the algorithm" data-bs-toggle="tooltip" data-bs-placement="right">
+                <i class="bi bi-collection"></i>
+                <span class="sidebar-label">Asset Pool</span>
+            </a>
+            <a class="nav-item-app {% if request.resolver_match.url_name == 'settings' %}active{% endif %}" href="{% url 'trading:settings' %}" title="Engine Settings & Automation">
+                <i class="bi bi-gear"></i>
+                <span class="sidebar-label">Settings</span>
+            </a>
+
+            <div class="nav-section-title sidebar-section-title">Portfolios</div>
+            <a class="nav-item-app {% if request.resolver_match.url_name == 'portfolio_list' %}active{% endif %}" href="{% url 'trading:portfolio_list' %}" title="All Portfolios">
+                <i class="bi bi-wallet2"></i>
+                <span class="sidebar-label">Portfolios</span>
+            </a>
+            <a class="nav-item-app {% if request.resolver_match.url_name == 'create_portfolio' %}active{% endif %}" href="{% url 'trading:create_portfolio' %}" title="Connect Live Account">
+                <i class="bi bi-link-45deg"></i>
+                <span class="sidebar-label">Connect Live</span>
+            </a>
+
+            {% for p in sidebar_portfolios %}
+            <a class="nav-item-app {% if request.resolver_match.url_name == 'portfolio_detail' and request.resolver_match.kwargs.portfolio_id == p.id %}active{% endif %}" href="{% url 'trading:portfolio_detail' p.id %}" title="{{ p.name }}">
+                <i class="bi bi-briefcase"></i>
+                <span class="sidebar-label text-truncate">{{ p.name }}</span>
+            </a>
+            {% endfor %}
+
+            <div class="sidebar-footer">
+                <div class="safety-card sidebar-footer-box" title="Each stock allocation is capped at ${{ system_settings.max_capital_per_stock|default:5000|floatformat:0 }} maximum to limit single-position risk.">
+                    <i class="bi bi-shield-check fs-6"></i>
+                    <div>
+                        <div class="fw-bold" style="font-size: 0.72rem;">Max ${{ system_settings.max_capital_per_stock|default:5000|floatformat:0 }} / Stock</div>
+                        <div class="text-secondary" style="font-size: 0.65rem;">Position Cap Active</div>
+                    </div>
                 </div>
+                <div class="sidebar-footer-collapsed text-center py-1" title="Max ${{ system_settings.max_capital_per_stock|default:5000|floatformat:0 }} / Stock Position Cap">
+                    <i class="bi bi-shield-check fs-5 text-success"></i>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Main Content Area -->
+        <div class="content-area min-w-0">
+            <!-- Top Status Bar -->
+            <header class="top-bar">
+                <div class="d-flex align-items-center gap-2 flex-wrap min-w-0">
+                    <button class="btn btn-sm btn-link text-secondary p-0 me-1" onclick="toggleSidebar()" title="Toggle Sidebar">
+                        <i class="bi bi-layout-sidebar-inset fs-5"></i>
+                    </button>
+
+                    <!-- Real-Time Live Auto-Updating Clocks -->
+                    <div class="d-inline-flex align-items-center gap-1 flex-wrap">
+                        <span class="clock-pill" id="liveMarketClockPill" title="US Equity Market Time (Eastern Time) • Auto-Updating">
+                            <span class="badge {% if is_market_open %}bg-success{% else %}bg-secondary{% endif %}" id="marketStatusIndicator" style="font-size: 0.68rem;">
+                                <i class="bi bi-circle-fill" style="font-size: 0.45rem;"></i>
+                                <span id="marketStatusText">{% if is_market_open %}OPEN{% else %}CLOSED{% endif %}</span>
+                            </span>
+                            <span class="text-secondary small">ET:</span>
+                            <span class="clock-time text-dark" id="marketClockDisplay">--:--:-- ET</span>
+                        </span>
+
+                        <span class="clock-pill d-none d-sm-inline-flex" id="liveLocalClockPill" title="Your Local Browser Time • Auto-Updating">
+                            <span class="text-secondary small">Local:</span>
+                            <span class="clock-time text-secondary" id="localClockDisplay">--:--:--</span>
+                        </span>
+                    </div>
+
+                    <span class="status-pill d-none d-md-inline-flex" title="Position risk control ceiling">
+                        <i class="bi bi-shield-lock text-primary"></i> Cap: ${{ system_settings.max_capital_per_stock|default:5000|floatformat:0 }} / Stock
+                    </span>
+
+                    {% if system_settings.auto_trading_enabled %}
+                    <span class="status-pill open d-inline-flex align-items-center gap-1" title="Automated trading is active (interval: {{ system_settings.execution_interval_minutes }}m)">
+                        <i class="bi bi-robot text-success"></i> Auto-Trade: ON
+                        <span class="text-secondary small font-mono ms-1">Next: <span id="topAutoCountdown" class="text-dark fw-bold">--:--</span></span>
+                        <button type="button" class="btn btn-xs btn-link p-0 text-success ms-1" onclick="triggerTopBarAutoTrade(this)" title="Run Auto-Trade Cycle Now">
+                            <i class="bi bi-play-circle-fill"></i>
+                        </button>
+                    </span>
+                    {% else %}
+                    <a href="{% url 'trading:settings' %}" class="status-pill text-decoration-none d-none d-sm-inline-flex" title="Automated trading is paused. Click to configure settings.">
+                        <i class="bi bi-robot text-secondary"></i> Auto-Trade: OFF
+                    </a>
+                    {% endif %}
+
+                    {% if system_settings.low_bandwidth_mode %}
+                    <span class="status-pill d-none d-xl-inline-flex" title="Low bandwidth mode active - SQLite local caching prioritized">
+                        <i class="bi bi-reception-4 text-primary"></i> Zero-Data Mode
+                    </span>
+                    {% endif %}
+                </div>
+
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <a href="{% url 'trading:simulator' %}" class="btn btn-sm btn-outline-secondary btn-modern dev-only" title="Time Machine Simulator [DEV]">
+                        <i class="bi bi-clock-history text-primary"></i> Test
+                    </a>
+                    <a href="{% url 'trading:universe' %}" class="btn btn-sm btn-outline-secondary btn-modern" title="The group of stocks/assets scanned by the algorithm" data-bs-toggle="tooltip">
+                        <i class="bi bi-collection text-secondary"></i> Asset Pool
+                    </a>
+                    <a href="{% url 'trading:settings' %}" class="btn btn-sm btn-outline-secondary btn-modern">
+                        <i class="bi bi-gear text-secondary"></i> Settings
+                    </a>
+                    <a href="{% url 'trading:trading_signals' %}" class="btn btn-sm btn-outline-secondary btn-modern">
+                        <i class="bi bi-lightning-charge text-success"></i> Signals
+                    </a>
+                    <a href="{% url 'trading:create_portfolio' %}" class="btn btn-sm btn-primary btn-modern">
+                        <i class="bi bi-link-45deg"></i> Connect Live Account
+                    </a>
+                </div>
+            </header>
+
+            <!-- Page Body -->
+            <main class="p-3 p-md-4">
+                {% if not is_market_open %}
+                <div class="alert alert-light border d-flex align-items-center mb-3 rounded-2 shadow-sm" style="font-size: 0.82rem; background: #ffffff;" role="alert">
+                    <i class="bi bi-moon-stars-fill text-warning fs-5 me-3"></i>
+                    <div>
+                        <strong class="text-dark">US Stock Markets are Closed</strong> (Trading Hours: Mon-Fri 9:30 AM – 4:00 PM ET).<br>
+                        Market orders sent to your connected live account will queue until market open, or execute immediately in simulated ledger mode.
+                    </div>
+                </div>
+                {% endif %}
+
+                {% if messages %}
+                    {% for message in messages %}
+                    <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} alert-dismissible fade show rounded-2 mb-3 shadow-sm" style="font-size: 0.84rem;" role="alert">
+                        {{ message }}
+                        <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                    </div>
+                    {% endfor %}
+                {% endif %}
+
+                {% block content %}{% endblock %}
             </main>
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.1.3/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- Global Toast Notification Container -->
+    <div class="toast-container">
+        <div id="liveToast" class="toast align-items-center border shadow-sm text-white" role="alert" aria-live="assertive" aria-atomic="true">
+            <div class="d-flex">
+                <div class="toast-body" id="toastMessage"></div>
+                <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script>
+        function toggleSidebar() {
+            const sidebar = document.getElementById('appSidebar');
+            const chevron = document.getElementById('sidebarChevron');
+            const backdrop = document.getElementById('sidebarBackdrop');
+            if (!sidebar) return;
+
+            const isMobile = window.innerWidth < 992;
+            if (isMobile) {
+                sidebar.classList.toggle('mobile-open');
+                if (backdrop) {
+                    backdrop.classList.toggle('show', sidebar.classList.contains('mobile-open'));
+                }
+            } else {
+                sidebar.classList.toggle('collapsed');
+                const isCollapsed = sidebar.classList.contains('collapsed');
+                localStorage.setItem('quant_sidebar_collapsed', isCollapsed ? '1' : '0');
+                if (chevron) {
+                    chevron.className = isCollapsed ? 'bi bi-chevron-right' : 'bi bi-chevron-left';
+                }
+            }
+        }
+
+        function closeMobileSidebar() {
+            const sidebar = document.getElementById('appSidebar');
+            const backdrop = document.getElementById('sidebarBackdrop');
+            if (sidebar) sidebar.classList.remove('mobile-open');
+            if (backdrop) backdrop.classList.remove('show');
+        }
+
+        // Developer Settings Mode Manager
+        const DEV_MODE_KEY = 'quant_developer_mode';
+
+        function isDeveloperModeActive() {
+            const saved = localStorage.getItem(DEV_MODE_KEY);
+            if (saved !== null) {
+                return saved === 'true';
+            }
+            return {% if system_settings.developer_mode %}true{% else %}false{% endif %};
+        }
+
+        function setDeveloperModeState(active) {
+            localStorage.setItem(DEV_MODE_KEY, active ? 'true' : 'false');
+            if (active) {
+                document.body.classList.add('dev-mode-enabled');
+            } else {
+                document.body.classList.remove('dev-mode-enabled');
+            }
+            document.querySelectorAll('.dev-mode-toggle-input').forEach(el => {
+                el.checked = active;
+            });
+            const badge = document.getElementById('devModeStateBadge');
+            if (badge) {
+                badge.textContent = active ? 'ACTIVE' : 'DISABLED';
+                badge.className = active ? 'badge bg-primary font-mono dev-badge' : 'badge bg-secondary font-mono dev-badge';
+            }
+            window.dispatchEvent(new CustomEvent('devModeToggled', { detail: { active } }));
+        }
+
+        function toggleDevModeFromUI(checked) {
+            setDeveloperModeState(checked);
+            showToast(checked ? 'Developer Mode enabled (advanced controls unlocked)' : 'Developer Mode disabled', true);
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            // Initialize Developer Mode
+            const devActive = isDeveloperModeActive();
+            setDeveloperModeState(devActive);
+
+            // Restore sidebar collapsed preference on desktop
+            if (window.innerWidth >= 992 && localStorage.getItem('quant_sidebar_collapsed') === '1') {
+                const sidebar = document.getElementById('appSidebar');
+                const chevron = document.getElementById('sidebarChevron');
+                if (sidebar) sidebar.classList.add('collapsed');
+                if (chevron) chevron.className = 'bi bi-chevron-right';
+            }
+
+            // Initialize all Bootstrap tooltips
+            const tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
+            tooltipTriggerList.forEach(function (tooltipTriggerEl) {
+                new bootstrap.Tooltip(tooltipTriggerEl);
+            });
+        });
+
+        // -------------------------------------------------------------
+        // ZERO MEMORY LEAK LIVE AUTO-UPDATING CLOCK COMPONENT
+        // Market Timezone (US Eastern) + User Local Browser Time
+        // -------------------------------------------------------------
+        (function initMarketClocks() {
+            // Clear any lingering interval handle
+            if (window.__quantClockInterval) {
+                clearInterval(window.__quantClockInterval);
+                window.__quantClockInterval = null;
+            }
+
+            const marketEl = document.getElementById('marketClockDisplay');
+            const localEl = document.getElementById('localClockDisplay');
+            if (!marketEl && !localEl) return;
+
+            const etTimeFormatter = new Intl.DateTimeFormat('en-US', {
+                timeZone: 'America/New_York',
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: true
+            });
+
+            const localTimeFormatter = new Intl.DateTimeFormat('en-US', {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: true,
+                timeZoneName: 'short'
+            });
+
+            function getMarketState(now) {
+                const etParts = new Intl.DateTimeFormat('en-US', {
+                    timeZone: 'America/New_York',
+                    weekday: 'short',
+                    hour: 'numeric',
+                    minute: 'numeric',
+                    hour12: false
+                }).formatToParts(now);
+
+                let weekday = '', hour = 0, minute = 0;
+                for (const p of etParts) {
+                    if (p.type === 'weekday') weekday = p.value;
+                    if (p.type === 'hour') hour = parseInt(p.value, 10);
+                    if (p.type === 'minute') minute = parseInt(p.value, 10);
+                }
+
+                const isWeekend = weekday === 'Sat' || weekday === 'Sun';
+                const totalMinutes = hour * 60 + minute;
+                // Regular market hours: Mon-Fri 9:30 AM (570) to 4:00 PM (960) ET
+                if (isWeekend) return { label: 'CLOSED', open: false, state: 'closed' };
+                if (totalMinutes >= 570 && totalMinutes < 960) {
+                    return { label: 'OPEN', open: true, state: 'open' };
+                } else if (totalMinutes >= 240 && totalMinutes < 570) {
+                    return { label: 'PRE-MKT', open: false, state: 'pre' };
+                } else if (totalMinutes >= 960 && totalMinutes < 1200) {
+                    return { label: 'AFTER-HRS', open: false, state: 'post' };
+                } else {
+                    return { label: 'CLOSED', open: false, state: 'closed' };
+                }
+            }
+
+            function tickClock() {
+                const mDisplay = document.getElementById('marketClockDisplay');
+                const lDisplay = document.getElementById('localClockDisplay');
+                // If elements have unmounted from the DOM, stop timer to prevent memory leak
+                if (!mDisplay && !lDisplay) {
+                    if (window.__quantClockInterval) {
+                        clearInterval(window.__quantClockInterval);
+                        window.__quantClockInterval = null;
+                    }
+                    return;
+                }
+
+                const now = new Date();
+                if (mDisplay) mDisplay.textContent = etTimeFormatter.format(now) + ' ET';
+                if (lDisplay) lDisplay.textContent = localTimeFormatter.format(now);
+
+                const statusTxt = document.getElementById('marketStatusText');
+                const statusBadge = document.getElementById('marketStatusIndicator');
+                if (statusTxt && statusBadge) {
+                    const st = getMarketState(now);
+                    statusTxt.textContent = st.label;
+                    if (st.open) {
+                        statusBadge.className = 'badge bg-success';
+                    } else if (st.state === 'pre' || st.state === 'post') {
+                        statusBadge.className = 'badge bg-warning text-dark';
+                    } else {
+                        statusBadge.className = 'badge bg-secondary';
+                    }
+                }
+            }
+
+            // Immediate initial paint
+            tickClock();
+            // Start tick listener
+            window.__quantClockInterval = setInterval(tickClock, 1000);
+
+            // Guaranteed cleanup handlers on unload and pagehide to ensure ZERO memory leaks
+            const cleanupClockTimer = () => {
+                if (window.__quantClockInterval) {
+                    clearInterval(window.__quantClockInterval);
+                    window.__quantClockInterval = null;
+                }
+            };
+            window.addEventListener('beforeunload', cleanupClockTimer, { once: true });
+            window.addEventListener('pagehide', cleanupClockTimer, { once: true });
+        })();
+
+        function showToast(message, isSuccess = true) {
+            const toastEl = document.getElementById('liveToast');
+            const toastBody = document.getElementById('toastMessage');
+            if (!toastEl || !toastBody) return;
+            toastBody.textContent = message;
+            toastEl.className = 'toast align-items-center border-0 shadow-lg text-white ' + (isSuccess ? 'bg-success' : 'bg-danger');
+            const toast = new bootstrap.Toast(toastEl, { delay: 4500 });
+            toast.show();
+        }
+
+        {% if system_settings.auto_trading_enabled %}
+        (function initAutoTradingCountdown() {
+            // Clear any preexisting countdown interval to prevent memory leaks
+            if (window.__quantCountdownInterval) {
+                clearInterval(window.__quantCountdownInterval);
+                window.__quantCountdownInterval = null;
+            }
+
+            const intervalMinutes = {{ system_settings.execution_interval_minutes|default:15 }};
+            let remainingSeconds = intervalMinutes * 60;
+            
+            {% if system_settings.last_autotrade_at %}
+            const lastRunMs = new Date("{{ system_settings.last_autotrade_at|date:'c' }}").getTime();
+            const elapsedSec = Math.floor((Date.now() - lastRunMs) / 1000);
+            if (elapsedSec >= 0 && elapsedSec < intervalMinutes * 60) {
+                remainingSeconds = (intervalMinutes * 60) - elapsedSec;
+            } else if (elapsedSec >= intervalMinutes * 60) {
+                remainingSeconds = 10;
+            }
+            {% endif %}
+
+            function updateTimerDisplay() {
+                const timerEl = document.getElementById('topAutoCountdown');
+                if (!timerEl) return;
+                const m = Math.floor(remainingSeconds / 60);
+                const s = remainingSeconds % 60;
+                timerEl.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+            }
+
+            updateTimerDisplay();
+
+            window.__quantCountdownInterval = setInterval(() => {
+                const timerEl = document.getElementById('topAutoCountdown');
+                // Guard against memory leaks if element was removed from DOM
+                if (!timerEl) {
+                    if (window.__quantCountdownInterval) {
+                        clearInterval(window.__quantCountdownInterval);
+                        window.__quantCountdownInterval = null;
+                    }
+                    return;
+                }
+
+                remainingSeconds--;
+                if (remainingSeconds <= 0) {
+                    remainingSeconds = intervalMinutes * 60;
+                    triggerTopBarAutoTrade(null, true);
+                } else {
+                    updateTimerDisplay();
+                }
+            }, 1000);
+
+            const cleanupCountdownTimer = () => {
+                if (window.__quantCountdownInterval) {
+                    clearInterval(window.__quantCountdownInterval);
+                    window.__quantCountdownInterval = null;
+                }
+            };
+            window.addEventListener('beforeunload', cleanupCountdownTimer, { once: true });
+            window.addEventListener('pagehide', cleanupCountdownTimer, { once: true });
+        })();
+        {% endif %}
+
+        function triggerTopBarAutoTrade(btn, isAuto = false) {
+            if (btn) {
+                btn.innerHTML = '<span class="spinner-border spinner-border-sm" style="font-size: 0.6rem;"></span>';
+            }
+            if (!isAuto) showToast('Triggering autonomous trading cycle...', true);
+
+            fetch("{% url 'trading:trigger_autotrade_cycle' %}", {
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': '{{ csrf_token }}',
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (btn) btn.innerHTML = '<i class="bi bi-play-circle-fill"></i>';
+                if (data.success) {
+                    const msg = data.message || (data.total_executed !== undefined ? `Cycle complete. Executed ${data.total_executed} trades.` : 'Cycle completed successfully.');
+                    showToast(`Auto-Trader: ${msg}`, true);
+                } else {
+                    const errMsg = data.error || data.reason || data.message || 'Auto-Trader cycle in standby.';
+                    showToast(`Auto-Trader: ${errMsg}`, false);
+                }
+            })
+            .catch(err => {
+                if (btn) btn.innerHTML = '<i class="bi bi-play-circle-fill"></i>';
+                console.error('Auto-trade error:', err);
+            });
+        }
+    </script>
     {% block extra_js %}{% endblock %}
 </body>
 </html>

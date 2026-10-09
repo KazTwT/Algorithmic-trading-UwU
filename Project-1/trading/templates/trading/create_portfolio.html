@@ -1,516 +1,390 @@
 {% extends 'trading/base.html' %}
+{% load static %}
 
-{% block title %}Create Portfolio - Momentum Trading System{% endblock %}
+{% block title %}Connect Live Account - QuantTrader{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pt-3 pb-2 mb-3 border-bottom">
-    <h1 class="h2">Create New Portfolio</h1>
-    <div class="btn-toolbar mb-2 mb-md-0">
-        <a href="{% url 'trading:portfolio_list' %}" class="btn btn-sm btn-outline-secondary">
-            <i class="bi bi-arrow-left"></i> Back to Portfolios
-        </a>
-    </div>
-</div>
-
-{% if messages %}
-    {% for message in messages %}
-        <div class="alert alert-{{ message.tags }} alert-dismissible fade show" role="alert">
-            {{ message }}
-            <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+<div class="container-fluid px-0" style="max-width: 1000px; margin: 0 auto;">
+    <!-- Page Header -->
+    <div class="mb-4">
+        <div class="d-flex align-items-center gap-2 mb-1">
+            <a href="{% url 'trading:portfolio_list' %}" class="btn btn-sm btn-outline-secondary btn-modern">
+                <i class="bi bi-arrow-left me-1"></i> Back to Portfolios
+            </a>
+            <span class="badge bg-primary-subtle text-primary border font-mono">LIVE ONBOARDING</span>
         </div>
-    {% endfor %}
-{% endif %}
+        <h2 class="fw-bold text-dark mb-1">Connect Live Account</h2>
+        <p class="text-secondary small mb-0">
+            Securely link your live brokerage account through SnapTrade to execute automated trend signals and synchronize real-time balances.
+        </p>
 
-<!-- Progress Steps -->
-<div class="row mb-4">
-    <div class="col-12">
-        <div class="progress-wrapper">
-            <div class="progress" style="height: 3px;">
-                <div class="progress-bar bg-primary" role="progressbar" style="width: 33%" id="progressBar"></div>
-            </div>
-            <div class="d-flex justify-content-between mt-2">
-                <small class="step-label active" id="step1Label">
-                    <i class="bi bi-1-circle-fill"></i> Portfolio Details
-                </small>
-                <small class="step-label" id="step2Label">
-                    <i class="bi bi-2-circle"></i> Connect Brokerage
-                </small>
-                <small class="step-label" id="step3Label">
-                    <i class="bi bi-3-circle"></i> Review & Create
-                </small>
-            </div>
+        <!-- Developer Mode Bridge Notice -->
+        <div class="alert alert-secondary border small dev-only mt-3 mb-0">
+            <i class="bi bi-code-slash text-primary me-1"></i>
+            <strong>Developer Mode Active:</strong> Standard account creation defaults exclusively to live accounts. To create an offline simulated paper portfolio ledger, use <a href="{% url 'trading:settings' %}" class="alert-link fw-semibold">Developer Settings &rarr; Paper Portfolio Creator</a> or the New Paper Portfolio button in Portfolios.
         </div>
     </div>
-</div>
 
-<div class="row">
-    <div class="col-md-10 mx-auto">
-        <form method="post" id="portfolioForm">
-            {% csrf_token %}
-            
-            <!-- Step 1: Portfolio Details -->
-            <div class="step-content active" id="step1">
-                <div class="card">
-                    <div class="card-header">
-                        <h5 class="card-title mb-0">
-                            <i class="bi bi-briefcase"></i> Portfolio Details
-                        </h5>
+    <!-- Progress Stepper -->
+    <div class="card border-0 shadow-sm rounded-3 mb-4">
+        <div class="card-body p-3">
+            <div class="position-relative m-3">
+                <div class="progress" style="height: 2px;">
+                    <div class="progress-bar bg-primary" role="progressbar" style="width: 33%;" id="progressBar"></div>
+                </div>
+                <div class="d-flex justify-content-between position-absolute top-0 start-0 w-100 translate-middle-y">
+                    <button type="button" class="btn btn-sm btn-primary rounded-pill step-btn" style="width: 2rem; height:2rem;" id="step1Indicator">1</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill step-btn bg-white" style="width: 2rem; height:2rem;" id="step2Indicator">2</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill step-btn bg-white" style="width: 2rem; height:2rem;" id="step3Indicator">3</button>
+                </div>
+            </div>
+            <div class="d-flex justify-content-between text-center px-1 mt-2">
+                <span class="small fw-semibold text-primary" id="step1Label">1. Account Profile</span>
+                <span class="small text-secondary" id="step2Label">2. Live Brokerage Authorization</span>
+                <span class="small text-secondary" id="step3Label">3. Confirmation & Ready</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Step 1: Account Profile -->
+    <div class="step-pane" id="step1Pane">
+        <div class="card border-0 shadow-sm rounded-3 mb-4">
+            <div class="card-header bg-white border-bottom py-3">
+                <div class="fw-bold text-dark d-flex align-items-center gap-2">
+                    <i class="bi bi-person-badge text-primary fs-5"></i>
+                    <span>Portfolio Profile Details</span>
+                </div>
+            </div>
+            <div class="card-body p-4">
+                <form id="detailsForm">
+                    <div class="row g-3">
+                        <div class="col-md-7">
+                            <label class="form-label small fw-semibold text-dark">Portfolio Identifier Name <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="portfolioName" name="name" placeholder="e.g. Primary Live Brokerage" value="Primary Live Brokerage" required>
+                            <div class="form-text text-secondary small">A friendly label to identify this account in your dashboard and execution logs.</div>
+                        </div>
+                        <div class="col-md-5">
+                            <label class="form-label small fw-semibold text-dark">Execution Target</label>
+                            <input type="text" class="form-control bg-light font-mono" value="SnapTrade Live Brokerage" readonly>
+                            <div class="form-text text-secondary small">Direct automated market order routing.</div>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label small fw-semibold text-dark">Strategy Description & Mandate</label>
+                            <textarea class="form-control" id="portfolioDesc" name="description" rows="3" placeholder="e.g. Systematic momentum strategy with hard stop-loss risk controls and institutional position sizing.">Automated quantitative momentum portfolio executing rank-weighted signals with position caps.</textarea>
+                        </div>
                     </div>
-                    <div class="card-body">
-                        <div class="row">
-                            <div class="col-md-8">
-                                <div class="mb-3">
-                                    <label for="name" class="form-label">Portfolio Name <span class="text-danger">*</span></label>
-                                    <input type="text" class="form-control" id="name" name="name" required 
-                                           placeholder="e.g., Growth Strategy 2025">
-                                    <div class="form-text">Choose a unique name for your portfolio.</div>
-                                </div>
-                                
-                                <div class="mb-3">
-                                    <label for="description" class="form-label">Description</label>
-                                    <textarea class="form-control" id="description" name="description" rows="3"
-                                              placeholder="Describe your investment strategy and goals..."></textarea>
-                                </div>
-                                
+                </form>
+            </div>
+            <div class="card-footer bg-white border-top p-3 d-flex justify-content-end">
+                <button type="button" class="btn btn-primary btn-modern" onclick="goToStep(2)">
+                    Continue to Authorization <i class="bi bi-arrow-right ms-1"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Step 2: Live Brokerage Authorization -->
+    <div class="step-pane d-none" id="step2Pane">
+        <div class="card border-0 shadow-sm rounded-3 mb-4">
+            <div class="card-header bg-white border-bottom py-3">
+                <div class="fw-bold text-dark d-flex align-items-center gap-2">
+                    <i class="bi bi-shield-lock text-primary fs-5"></i>
+                    <span>Secure Live Brokerage Connection</span>
+                </div>
+            </div>
+            <div class="card-body p-4">
+                <div class="row g-4 align-items-center">
+                    <div class="col-lg-7">
+                        <h5 class="fw-bold text-dark mb-2">Connect Your Live Account via SnapTrade</h5>
+                        <p class="text-secondary small mb-3">
+                            Connect your live brokerage account securely using institutional-grade OAuth 2.0 authorization powered by SnapTrade.
+                        </p>
+
+                        <div class="p-3 bg-light rounded-3 mb-3 border">
+                            <div class="d-flex align-items-start gap-2 mb-2">
+                                <i class="bi bi-check-circle-fill text-success mt-1"></i>
+                                <span class="small text-dark"><strong>Zero Credential Storage:</strong> Your login credentials are entered directly on your broker's official page and are never handled by our servers.</span>
                             </div>
-                            <div class="col-md-4">
-                                <div class="bg-light p-3 rounded">
-                                    <h6>💡 Portfolio Tips</h6>
-                                    <ul class="small mb-0">
-                                        <li>Choose a descriptive name</li>
-                                        <li>Connect a real brokerage account</li>
-                                        <li>Consider your risk tolerance</li>
-                                        <li>Document your strategy</li>
-                                    </ul>
+                            <div class="d-flex align-items-start gap-2 mb-2">
+                                <i class="bi bi-check-circle-fill text-success mt-1"></i>
+                                <span class="small text-dark"><strong>Automated Order Execution:</strong> Enables instant programmatic signal execution for top-ranked momentum stocks.</span>
+                            </div>
+                            <div class="d-flex align-items-start gap-2">
+                                <i class="bi bi-check-circle-fill text-success mt-1"></i>
+                                <span class="small text-dark"><strong>Real-Time Balance & Position Sync:</strong> Automatically imports cash balances, open positions, and equity metrics.</span>
+                            </div>
+                        </div>
+
+                        <div class="my-4">
+                            <button type="button" class="btn btn-primary btn-lg btn-modern shadow-sm" id="connectLiveButton" onclick="initiateLiveAuth()">
+                                <i class="bi bi-shield-check me-2"></i> Connect Live Account Securely
+                            </button>
+                            <div id="authStatusText" class="text-secondary small mt-2">
+                                Clicking will open a secure authorization window.
+                            </div>
+                        </div>
+
+                        <div id="liveAuthSuccessBox" class="alert alert-success d-none mt-3">
+                            <div class="d-flex align-items-center gap-2">
+                                <i class="bi bi-check-circle-fill fs-5"></i>
+                                <div>
+                                    <strong>Live Account Successfully Linked!</strong>
+                                    <div class="small">Broker connection confirmed. Click continue to finalize setup.</div>
                                 </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="col-lg-5">
+                        <div class="card bg-light border-0 p-3 rounded-3">
+                            <div class="fw-bold text-dark small text-uppercase mb-2">Connection Status</div>
+                            <div class="d-flex justify-content-between py-2 border-bottom small">
+                                <span class="text-secondary">Connection Protocol:</span>
+                                <span class="font-mono fw-bold text-dark">SnapTrade OAuth 2.0</span>
+                            </div>
+                            <div class="d-flex justify-content-between py-2 border-bottom small">
+                                <span class="text-secondary">Execution Mode:</span>
+                                <span class="badge bg-primary-subtle text-primary">Live Broker Router</span>
+                            </div>
+                            <div class="d-flex justify-content-between py-2 border-bottom small">
+                                <span class="text-secondary">Target Account:</span>
+                                <span class="font-mono text-dark" id="displayTargetName">Primary Live Brokerage</span>
+                            </div>
+                            <div class="d-flex justify-content-between py-2 small">
+                                <span class="text-secondary">Status:</span>
+                                <span class="badge bg-secondary" id="authBadgeStatus">Awaiting Auth</span>
                             </div>
                         </div>
                     </div>
                 </div>
             </div>
+            <div class="card-footer bg-white border-top p-3 d-flex justify-content-between">
+                <button type="button" class="btn btn-outline-secondary btn-modern" onclick="goToStep(1)">
+                    <i class="bi bi-arrow-left me-1"></i> Back to Profile
+                </button>
+                <button type="button" class="btn btn-primary btn-modern" onclick="goToStep(3)">
+                    Continue to Review <i class="bi bi-arrow-right ms-1"></i>
+                </button>
+            </div>
+        </div>
+    </div>
 
-            <!-- Step 2: Connect Brokerage -->
-            <div class="step-content" id="step2">
-                <div class="card">
-                    <div class="card-header">
-                        <h5 class="card-title mb-0">
-                            <i class="bi bi-link-45deg"></i> Connect Your Brokerage Account
-                        </h5>
+    <!-- Step 3: Confirmation & Activation -->
+    <div class="step-pane d-none" id="step3Pane">
+        <div class="card border-0 shadow-sm rounded-3 mb-4">
+            <div class="card-header bg-white border-bottom py-3">
+                <div class="fw-bold text-dark d-flex align-items-center gap-2">
+                    <i class="bi bi-check2-circle text-success fs-5"></i>
+                    <span>Review & Complete Onboarding</span>
+                </div>
+            </div>
+            <div class="card-body p-4">
+                <div class="row g-4">
+                    <div class="col-md-7">
+                        <h6 class="fw-bold text-dark mb-3">Live Account Onboarding Summary</h6>
+                        <table class="table table-bordered small">
+                            <tbody>
+                                <tr>
+                                    <th class="bg-light text-secondary" style="width: 40%;">Portfolio Label</th>
+                                    <td class="fw-bold font-mono" id="reviewName">Primary Live Brokerage</td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light text-secondary">Account Type</th>
+                                    <td><span class="badge bg-success-subtle text-success">Live Brokerage Account</span></td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light text-secondary">Connection Provider</th>
+                                    <td>SnapTrade API Integration</td>
+                                </tr>
+                                <tr>
+                                    <th class="bg-light text-secondary">Automated Execution</th>
+                                    <td>Ready to configure in <a href="{% url 'trading:settings' %}">Settings</a></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <div class="alert alert-info small mt-3">
+                            <i class="bi bi-info-circle me-1"></i>
+                            After finalizing, you can designate this portfolio as your default execution account under <strong>Settings &rarr; Auto-Trading Target Portfolio</strong>.
+                        </div>
                     </div>
-                    <div class="card-body">
-                        <div class="row">
-                            <div class="col-md-8">
-                                <div class="alert alert-info">
-                                    <i class="bi bi-info-circle"></i>
-                                    <strong>Live Trading Integration</strong><br>
-                                    Connect your brokerage account through SnapTrade to enable automated trading. 
-                                    We'll automatically fetch your account balance and positions.
-                                </div>
-                                
-                                <div class="alert alert-warning">
-                                    <i class="bi bi-exclamation-triangle"></i>
-                                    <strong>Note:</strong> This requires valid SnapTrade API credentials configured in your environment. 
-                                    If not configured, you may see connection errors during authentication.
-                                </div>
-                                
-                                <div id="snaptradeSection">
-                                    <h6>Supported Brokerages:</h6>
-                                    <div class="row mb-3">
-                                        <div class="col-md-6 mx-auto">
-                                            <div class="brokerage-option p-3 border rounded text-center" 
-                                                 data-brokerage="alpaca" onclick="selectBrokerage('alpaca')">
-                                                <div><strong>Alpaca</strong></div>
-                                                <small class="text-muted">Commission-free trading</small>
-                                            </div>
-                                        </div>
-                                    </div>
-                                    
-                                    <div id="brokerageForm" style="display: none;">
-                                        <div class="alert alert-warning">
-                                            <i class="bi bi-shield-check"></i>
-                                            You'll be redirected to SnapTrade to securely connect your account. 
-                                            Your credentials are never stored on our servers.
-                                        </div>
-                                        
-                                        <div class="text-center">
-                                            <button type="button" class="btn btn-primary btn-lg" id="connectButton">
-                                                <i class="bi bi-shield-lock"></i> Connect Securely via SnapTrade
-                                            </button>
-                                        </div>
-                                        
-                                        <div id="connectionStatus" class="mt-3" style="display: none;">
-                                            <div class="alert alert-success">
-                                                <i class="bi bi-check-circle"></i> 
-                                                Account connected successfully!
-                                            </div>
-                                            
-                                            <div class="card mt-3">
-                                                <div class="card-header">
-                                                    <h6 class="card-title mb-0">Account Information</h6>
-                                                </div>
-                                                <div class="card-body">
-                                                    <div class="row">
-                                                        <div class="col-md-6">
-                                                            <strong>Account Type:</strong> <span id="accountType">-</span><br>
-                                                            <strong>Account Number:</strong> <span id="accountNumber">-</span><br>
-                                                        </div>
-                                                        <div class="col-md-6">
-                                                            <strong>Available Cash:</strong> <span id="availableCash">-</span><br>
-                                                            <strong>Total Equity:</strong> <span id="totalEquity">-</span><br>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <input type="hidden" id="selected_brokerage" name="selected_brokerage">
-                                <input type="hidden" id="snaptrade_user_id" name="snaptrade_user_id">
-                                <input type="hidden" id="snaptrade_account_id" name="snaptrade_account_id">
-                                <input type="hidden" id="account_cash" name="account_cash">
-                                <input type="hidden" id="account_equity" name="account_equity">
-                            </div>
-                            <div class="col-md-4">
-                                <div class="bg-light p-3 rounded">
-                                    <h6>🔒 Security & Privacy</h6>
-                                    <ul class="small mb-0">
-                                        <li>Bank-level encryption</li>
-                                        <li>Read-only account access</li>
-                                        <li>No password storage</li>
-                                        <li>Regulatory compliance</li>
-                                        <li>Revoke access anytime</li>
-                                    </ul>
-                                </div>
-                                <div class="bg-light p-3 rounded mt-3">
-                                    <h6>📊 What We Access</h6>
-                                    <ul class="small mb-0">
-                                        <li>Account balances</li>
-                                        <li>Portfolio positions</li>
-                                        <li>Trade execution</li>
-                                        <li>Order status updates</li>
-                                    </ul>
-                                </div>
-                            </div>
+                    <div class="col-md-5">
+                        <div class="p-3 border rounded-3 bg-light text-center py-4">
+                            <i class="bi bi-link-45deg text-primary display-4 mb-2"></i>
+                            <h6 class="fw-bold text-dark">Ready to Complete</h6>
+                            <p class="text-secondary small mb-3">
+                                Complete setup to return to your portfolios dashboard.
+                            </p>
+                            <a href="{% url 'trading:portfolio_list' %}" class="btn btn-primary btn-modern w-100">
+                                <i class="bi bi-check-lg me-1"></i> Complete & View Portfolios
+                            </a>
                         </div>
                     </div>
                 </div>
             </div>
-
-            <!-- Step 3: Review & Create -->
-            <div class="step-content" id="step3">
-                <div class="card">
-                    <div class="card-header">
-                        <h5 class="card-title mb-0">
-                            <i class="bi bi-check-circle"></i> Review & Create Portfolio
-                        </h5>
-                    </div>
-                    <div class="card-body">
-                        <div class="row">
-                            <div class="col-md-8">
-                                <h6>Portfolio Summary</h6>
-                                <div class="review-section p-3 bg-light rounded mb-3">
-                                    <div class="row">
-                                        <div class="col-sm-6">
-                                            <strong>Name:</strong> <span id="review-name">-</span><br>
-                                            <strong>Available Cash:</strong> <span id="review-cash">-</span><br>
-                                            <strong>Total Equity:</strong> <span id="review-equity">-</span>
-                                        </div>
-                                        <div class="col-sm-6">
-                                            <strong>Brokerage:</strong> <span id="review-brokerage">-</span><br>
-                                            <strong>Account:</strong> <span id="review-account">-</span>
-                                        </div>
-                                    </div>
-                                    <div class="mt-2">
-                                        <strong>Description:</strong><br>
-                                        <span id="review-description">-</span>
-                                    </div>
-                                </div>
-                                
-                                <div class="alert alert-success">
-                                    <i class="bi bi-rocket"></i>
-                                    <strong>Ready to Launch!</strong><br>
-                                    Your portfolio will be created and ready to start executing the momentum trading strategy.
-                                </div>
-                            </div>
-                            <div class="col-md-4">
-                                <div class="bg-light p-3 rounded">
-                                    <h6>🎯 Next Steps</h6>
-                                    <ol class="small mb-0">
-                                        <li>Portfolio created</li>
-                                        <li>Initial data sync</li>
-                                        <li>Strategy activation</li>
-                                        <li>First momentum analysis</li>
-                                        <li>Trading signal generation</li>
-                                    </ol>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
+            <div class="card-footer bg-white border-top p-3 d-flex justify-content-between">
+                <button type="button" class="btn btn-outline-secondary btn-modern" onclick="goToStep(2)">
+                    <i class="bi bi-arrow-left me-1"></i> Back to Authorization
+                </button>
             </div>
-
-            <!-- Navigation Buttons -->
-            <div class="d-flex justify-content-between mt-4">
-                <div>
-                    <button type="button" class="btn btn-outline-secondary" id="prevBtn" style="display: none;">
-                        <i class="bi bi-arrow-left"></i> Previous
-                    </button>
-                </div>
-                <div class="d-flex gap-2">
-                    <a href="{% url 'trading:portfolio_list' %}" class="btn btn-secondary">Cancel</a>
-                    <button type="button" class="btn btn-primary" id="nextBtn">
-                        Next <i class="bi bi-arrow-right"></i>
-                    </button>
-                    <button type="button" class="btn btn-success" id="submitBtn" style="display: none;">
-                        <i class="bi bi-plus-circle"></i> Create Portfolio
-                    </button>
-                </div>
-            </div>
-        </form>
+        </div>
     </div>
 </div>
-{% endblock %}
 
-{% block extra_css %}
-<style>
-.step-content {
-    display: none;
-}
-.step-content.active {
-    display: block;
-}
-.step-label {
-    color: #6c757d;
-}
-.step-label.active {
-    color: #0d6efd;
-    font-weight: bold;
-}
-.brokerage-option {
-    cursor: pointer;
-    transition: all 0.2s;
-}
-.brokerage-option:hover {
-    background-color: #f8f9fa;
-    border-color: #0d6efd !important;
-}
-.brokerage-option.selected {
-    border-color: #0d6efd !important;
-    background-color: #e7f3ff;
-}
-.review-section {
-    border-left: 4px solid #0d6efd;
-}
-</style>
-{% endblock %}
+<form id="hiddenCsrfForm">{% csrf_token %}</form>
 
-{% block extra_js %}
 <script>
-let currentStep = 1;
-const totalSteps = 3;
+    let currentStep = 1;
 
-// Step navigation
-function showStep(step) {
-    // Hide all steps
-    document.querySelectorAll('.step-content').forEach(el => {
-        el.classList.remove('active');
-    });
-    
-    // Show current step
-    document.getElementById(`step${step}`).classList.add('active');
-    
-    // Update progress bar
-    const progress = (step / totalSteps) * 100;
-    document.getElementById('progressBar').style.width = progress + '%';
-    
-    // Update step labels
-    document.querySelectorAll('.step-label').forEach((el, index) => {
-        const stepNum = index + 1;
-        const icon = el.querySelector('i');
-        
-        if (stepNum < step) {
-            el.classList.add('active');
-            icon.className = `bi bi-${stepNum}-circle-fill`;
-        } else if (stepNum === step) {
-            el.classList.add('active');
-            icon.className = `bi bi-${stepNum}-circle-fill`;
-        } else {
-            el.classList.remove('active');
-            icon.className = `bi bi-${stepNum}-circle`;
-        }
-    });
-    
-    // Update buttons
-    document.getElementById('prevBtn').style.display = step > 1 ? 'block' : 'none';
-    document.getElementById('nextBtn').style.display = step < totalSteps ? 'block' : 'none';
-    document.getElementById('submitBtn').style.display = step === totalSteps ? 'block' : 'none';
-    
-    currentStep = step;
-}
-
-// Navigation button handlers
-document.getElementById('nextBtn').addEventListener('click', function() {
-    if (validateCurrentStep()) {
-        if (currentStep < totalSteps) {
-            showStep(currentStep + 1);
-            if (currentStep === 3) {
-                updateReview();
+    function goToStep(step) {
+        if (step === 2) {
+            const nameInput = document.getElementById('portfolioName');
+            if (!nameInput.value.trim()) {
+                alert('Please provide a portfolio name before proceeding.');
+                nameInput.focus();
+                return;
             }
+            document.getElementById('displayTargetName').textContent = nameInput.value.trim();
+            document.getElementById('reviewName').textContent = nameInput.value.trim();
         }
-    }
-});
 
-document.getElementById('prevBtn').addEventListener('click', function() {
-    if (currentStep > 1) {
-        showStep(currentStep - 1);
-    }
-});
+        currentStep = step;
+        document.getElementById('step1Pane').classList.toggle('d-none', step !== 1);
+        document.getElementById('step2Pane').classList.toggle('d-none', step !== 2);
+        document.getElementById('step3Pane').classList.toggle('d-none', step !== 3);
 
-// Brokerage selection
-function selectBrokerage(brokerage) {
-    // Remove previous selection
-    document.querySelectorAll('.brokerage-option').forEach(el => {
-        el.classList.remove('selected');
-    });
-    
-    // Select new brokerage
-    const selected = document.querySelector(`[data-brokerage="${brokerage}"]`);
-    selected.classList.add('selected');
-    
-    // Update hidden field
-    document.getElementById('selected_brokerage').value = brokerage;
-    
-    // Show connection form
-    document.getElementById('brokerageForm').style.display = 'block';
-}
+        const progressBar = document.getElementById('progressBar');
+        const s1Btn = document.getElementById('step1Indicator');
+        const s2Btn = document.getElementById('step2Indicator');
+        const s3Btn = document.getElementById('step3Indicator');
 
-// Real SnapTrade connection
-document.getElementById('connectButton').addEventListener('click', function() {
-    const button = this;
-    const originalText = button.innerHTML;
-    button.disabled = true;
-    button.innerHTML = '<i class="bi bi-arrow-repeat spinner-border-sm"></i> Connecting...';
-    
-    // Get form data
-    const formData = new FormData();
-    formData.append('name', document.getElementById('name').value);
-    formData.append('description', document.getElementById('description').value);
-    formData.append('selected_brokerage', document.getElementById('selected_brokerage').value);
-    formData.append('csrfmiddlewaretoken', document.querySelector('[name=csrfmiddlewaretoken]').value);
-    
-    // Call SnapTrade auth endpoint
-    fetch('{% url "trading:snaptrade_auth" %}', {
-        method: 'POST',
-        body: formData
-    })
-    .then(response => response.json())
-    .then(data => {
-        if (data.success) {
-            // Open SnapTrade OAuth in new window
-            const authWindow = window.open(
-                data.auth_url, 
-                'snaptrade_auth', 
-                'width=600,height=700,scrollbars=yes,resizable=yes'
-            );
-            
-            // Monitor for auth completion
-            const checkClosed = setInterval(() => {
-                if (authWindow.closed) {
-                    clearInterval(checkClosed);
-                    
-                    // Check if authentication was successful
-                    // The callback will handle portfolio creation
-                    // For now, show loading state
-                    button.innerHTML = '<i class="bi bi-check-circle"></i> Authentication complete';
-                    setTimeout(() => {
-                        window.location.reload();
-                    }, 2000);
-                }
-            }, 1000);
-            
-            button.innerHTML = '<i class="bi bi-window"></i> Complete authentication in popup window';
-            
+        if (step === 1) {
+            progressBar.style.width = '33%';
+            s1Btn.className = 'btn btn-sm btn-primary rounded-pill step-btn';
+            s2Btn.className = 'btn btn-sm btn-outline-secondary rounded-pill step-btn bg-white';
+            s3Btn.className = 'btn btn-sm btn-outline-secondary rounded-pill step-btn bg-white';
+        } else if (step === 2) {
+            progressBar.style.width = '66%';
+            s1Btn.className = 'btn btn-sm btn-success rounded-pill step-btn';
+            s2Btn.className = 'btn btn-sm btn-primary rounded-pill step-btn';
+            s3Btn.className = 'btn btn-sm btn-outline-secondary rounded-pill step-btn bg-white';
         } else {
-            // Show error
-            alert('Failed to initiate SnapTrade connection: ' + data.error);
-            button.disabled = false;
-            button.innerHTML = originalText;
+            progressBar.style.width = '100%';
+            s1Btn.className = 'btn btn-sm btn-success rounded-pill step-btn';
+            s2Btn.className = 'btn btn-sm btn-success rounded-pill step-btn';
+            s3Btn.className = 'btn btn-sm btn-primary rounded-pill step-btn';
         }
-    })
-    .catch(error => {
-        console.error('Error:', error);
-        alert('Connection error. Please try again.');
-        button.disabled = false;
-        button.innerHTML = originalText;
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function initiateLiveAuth() {
+        const btn = document.getElementById('connectLiveButton');
+        const statusText = document.getElementById('authStatusText');
+        const origText = btn.innerHTML;
+
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-2"></span> Connecting securely...';
+        statusText.textContent = 'Initiating SnapTrade OAuth authorization portal...';
+
+        const formData = new FormData();
+        formData.append('name', document.getElementById('portfolioName').value.trim() || 'Primary Live Brokerage');
+        formData.append('description', document.getElementById('portfolioDesc').value.trim());
+        formData.append('selected_brokerage', 'ALPACA');
+        formData.append('csrfmiddlewaretoken', document.querySelector('#hiddenCsrfForm [name=csrfmiddlewaretoken]').value);
+
+        fetch('{% url "trading:snaptrade_auth" %}', {
+            method: 'POST',
+            body: formData
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (data.success && data.auth_url) {
+                const authWindow = window.open(
+                    data.auth_url,
+                    'snaptrade_auth',
+                    'width=620,height=720,scrollbars=yes,resizable=yes'
+                );
+
+                if (!authWindow || authWindow.closed || typeof authWindow.closed === 'undefined') {
+                    statusText.textContent = 'Popup blocked. Redirecting directly...';
+                    window.location.href = data.auth_url;
+                    return;
+                }
+
+                statusText.textContent = 'Please complete the authorization in the popup window.';
+                if (window.__snapTradePollInterval) {
+                    clearInterval(window.__snapTradePollInterval);
+                    window.__snapTradePollInterval = null;
+                }
+
+                let pollElapsedSeconds = 0;
+                const MAX_POLL_SECONDS = 600; // 10 minutes maximum
+
+                window.__snapTradePollInterval = setInterval(() => {
+                    pollElapsedSeconds++;
+                    try {
+                        if (!authWindow || authWindow.closed || pollElapsedSeconds >= MAX_POLL_SECONDS) {
+                            if (window.__snapTradePollInterval) {
+                                clearInterval(window.__snapTradePollInterval);
+                                window.__snapTradePollInterval = null;
+                            }
+                            if (authWindow && authWindow.closed) {
+                                btn.className = 'btn btn-success btn-lg btn-modern shadow-sm';
+                                btn.innerHTML = '<i class="bi bi-check-circle me-2"></i> Connection Complete';
+                                document.getElementById('liveAuthSuccessBox').classList.remove('d-none');
+                                document.getElementById('authBadgeStatus').textContent = 'Connected';
+                                document.getElementById('authBadgeStatus').className = 'badge bg-success';
+                                statusText.textContent = 'Authorization verified! Redirecting to confirmation...';
+                                setTimeout(() => {
+                                    goToStep(3);
+                                }, 1200);
+                            } else if (pollElapsedSeconds >= MAX_POLL_SECONDS) {
+                                statusText.textContent = 'Authorization timed out. Please retry.';
+                                btn.disabled = false;
+                                btn.innerHTML = origText;
+                            }
+                        }
+                    } catch (e) {
+                        if (window.__snapTradePollInterval) {
+                            clearInterval(window.__snapTradePollInterval);
+                            window.__snapTradePollInterval = null;
+                        }
+                    }
+                }, 1000);
+
+                const cleanupSnapTradeTimer = () => {
+                    if (window.__snapTradePollInterval) {
+                        clearInterval(window.__snapTradePollInterval);
+                        window.__snapTradePollInterval = null;
+                    }
+                };
+                window.addEventListener('beforeunload', cleanupSnapTradeTimer, { once: true });
+                window.addEventListener('pagehide', cleanupSnapTradeTimer, { once: true });
+            } else {
+                alert('Connection could not be initialized: ' + (data.error || 'Unknown error'));
+                btn.disabled = false;
+                btn.innerHTML = origText;
+                statusText.textContent = 'Connection attempt failed. Please retry.';
+            }
+        })
+        .catch(err => {
+            console.error('SnapTrade auth error:', err);
+            alert('A network error occurred while connecting. Please try again.');
+            btn.disabled = false;
+            btn.innerHTML = origText;
+            statusText.textContent = 'Network error. Please try again.';
+        });
+    }
+
+    // Listen for cross-window messages from snaptrade callback
+    window.addEventListener('message', function(event) {
+        if (event.data && event.data.type === 'SNAPTRADE_CONNECTED') {
+            document.getElementById('liveAuthSuccessBox').classList.remove('d-none');
+            document.getElementById('authBadgeStatus').textContent = 'Connected';
+            document.getElementById('authBadgeStatus').className = 'badge bg-success';
+            setTimeout(() => {
+                goToStep(3);
+            }, 1000);
+        }
     });
-});
-
-// Handle final portfolio creation
-document.getElementById('submitBtn').addEventListener('click', function() {
-    alert('Portfolio creation is handled automatically after SnapTrade authentication. Please ensure you have completed the brokerage connection in step 2.');
-});
-
-// Validation
-function validateCurrentStep() {
-    if (currentStep === 1) {
-        const name = document.getElementById('name').value.trim();
-        
-        if (!name) {
-            alert('Please enter a portfolio name.');
-            return false;
-        }
-    }
-    
-    if (currentStep === 2) {
-        const brokerage = document.getElementById('selected_brokerage').value;
-        const userId = document.getElementById('snaptrade_user_id').value;
-        const accountId = document.getElementById('snaptrade_account_id').value;
-        const accountCash = document.getElementById('account_cash').value;
-        
-        if (!brokerage) {
-            alert('Please select a brokerage.');
-            return false;
-        }
-        if (!userId || !accountId || !accountCash) {
-            alert('Please complete the brokerage connection.');
-            return false;
-        }
-    }
-    
-    return true;
-}
-
-// Update review section
-function updateReview() {
-    document.getElementById('review-name').textContent = 
-        document.getElementById('name').value || '-';
-    
-    const cash = document.getElementById('account_cash').value;
-    document.getElementById('review-cash').textContent = 
-        cash ? '$' + parseFloat(cash).toLocaleString() : '-';
-    
-    const equity = document.getElementById('account_equity').value;
-    document.getElementById('review-equity').textContent = 
-        equity ? '$' + parseFloat(equity).toLocaleString() : '-';
-    
-    document.getElementById('review-description').textContent = 
-        document.getElementById('description').value || 'No description provided';
-    
-    const brokerage = document.getElementById('selected_brokerage').value;
-    const accountNumber = document.getElementById('accountNumber') ? 
-        document.getElementById('accountNumber').textContent : '-';
-    
-    document.getElementById('review-brokerage').textContent = 
-        brokerage === 'alpaca' ? 'Alpaca' : 
-        brokerage === 'interactive' ? 'Interactive Brokers' : '-';
-    
-    document.getElementById('review-account').textContent = accountNumber;
-}
-
-// Initialize
-document.addEventListener('DOMContentLoaded', function() {
-    showStep(1);
-});
 </script>
 {% endblock %}

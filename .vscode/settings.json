@@ -1,0 +1,21 @@
+﻿{
+    "python.experiments.enabled":  false,
+    "extensions.autoCheckUpdates":  false,
+    "python.analysis.autoSearchPaths":  false,
+    "python.analysis.exclude":  [
+                                    "**/.venv",
+                                    "**/node_modules",
+                                    "**/scratch",
+                                    "**/.git",
+                                    "**/__pycache__"
+                                ],
+    "extensions.autoUpdate":  false,
+    "python.languageServer":  "None",
+    "pylance.telemetry.telemetryLevel":  "off",
+    "python.analysis.downloadTypeStubs":  false,
+    "telemetry.telemetryLevel":  "off",
+    "python.analysis.indexing":  false,
+    "python.analysis.diagnosticMode":  "openFilesOnly",
+    "update.mode":  "none",
+    "python.defaultInterpreterPath":  "${workspaceFolder}\\project-1\\.venv\\Scripts\\python.exe"
+}

@@ -169,5 +169,24 @@
         }
     `;
     document.head.appendChild(style);
+
+    // If opened inside popup window, signal parent window and redirect
+    {% if portfolio %}
+    try {
+        if (window.opener && !window.opener.closed) {
+            window.opener.postMessage({
+                type: 'SNAPTRADE_CONNECTED',
+                portfolioId: '{{ portfolio.id }}',
+                portfolioName: '{{ portfolio.name|escapejs }}'
+            }, '*');
+            setTimeout(() => {
+                window.opener.location.href = "{% url 'trading:portfolio_detail' portfolio.id %}";
+                window.close();
+            }, 1800);
+        }
+    } catch (e) {
+        console.error('Opener communication error', e);
+    }
+    {% endif %}
 </script>
 {% endblock %}

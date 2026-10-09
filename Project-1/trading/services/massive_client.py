@@ -10,6 +10,59 @@ from massive.exceptions import BadResponse
 
 logger = logging.getLogger(__name__)
 
+SP500_UNIVERSE = {
+    "AAPL": {"name": "Apple Inc.", "sector": "Technology", "market_cap": 3520000000000},
+    "MSFT": {"name": "Microsoft Corporation", "sector": "Technology", "market_cap": 3210000000000},
+    "NVDA": {"name": "NVIDIA Corporation", "sector": "Semiconductors", "market_cap": 3150000000000},
+    "AMZN": {"name": "Amazon.com Inc.", "sector": "Consumer Cyclical", "market_cap": 2080000000000},
+    "GOOG": {"name": "Alphabet Inc. (Class C)", "sector": "Communication Services", "market_cap": 2110000000000},
+    "GOOGL": {"name": "Alphabet Inc. (Class A)", "sector": "Communication Services", "market_cap": 2130000000000},
+    "META": {"name": "Meta Platforms Inc.", "sector": "Communication Services", "market_cap": 1490000000000},
+    "TSLA": {"name": "Tesla Inc.", "sector": "Automotive", "market_cap": 790000000000},
+    "BRK.B": {"name": "Berkshire Hathaway Inc.", "sector": "Financial Services", "market_cap": 980000000000},
+    "UNH": {"name": "UnitedHealth Group Inc.", "sector": "Healthcare", "market_cap": 540000000000},
+    "JNJ": {"name": "Johnson & Johnson", "sector": "Healthcare", "market_cap": 385000000000},
+    "JPM": {"name": "JPMorgan Chase & Co.", "sector": "Financial Services", "market_cap": 640000000000},
+    "V": {"name": "Visa Inc.", "sector": "Financial Services", "market_cap": 580000000000},
+    "XOM": {"name": "Exxon Mobil Corp.", "sector": "Energy", "market_cap": 475000000000},
+    "PG": {"name": "Procter & Gamble Co.", "sector": "Consumer Defensive", "market_cap": 395000000000},
+    "MA": {"name": "Mastercard Inc.", "sector": "Financial Services", "market_cap": 460000000000},
+    "AVGO": {"name": "Broadcom Inc.", "sector": "Semiconductors", "market_cap": 840000000000},
+    "HD": {"name": "Home Depot Inc.", "sector": "Consumer Cyclical", "market_cap": 395000000000},
+    "CVX": {"name": "Chevron Corp.", "sector": "Energy", "market_cap": 280000000000},
+    "MRK": {"name": "Merck & Co. Inc.", "sector": "Healthcare", "market_cap": 290000000000},
+    "ABBV": {"name": "AbbVie Inc.", "sector": "Healthcare", "market_cap": 340000000000},
+    "COST": {"name": "Costco Wholesale Corp.", "sector": "Consumer Defensive", "market_cap": 390000000000},
+    "ADBE": {"name": "Adobe Inc.", "sector": "Technology", "market_cap": 235000000000},
+    "PEP": {"name": "PepsiCo Inc.", "sector": "Consumer Defensive", "market_cap": 230000000000},
+    "WMT": {"name": "Walmart Inc.", "sector": "Consumer Defensive", "market_cap": 640000000000},
+    "BAC": {"name": "Bank of America Corp.", "sector": "Financial Services", "market_cap": 320000000000},
+    "KO": {"name": "Coca-Cola Co.", "sector": "Consumer Defensive", "market_cap": 290000000000},
+    "TMO": {"name": "Thermo Fisher Scientific", "sector": "Healthcare", "market_cap": 220000000000},
+    "CRM": {"name": "Salesforce Inc.", "sector": "Technology", "market_cap": 285000000000},
+    "CSCO": {"name": "Cisco Systems Inc.", "sector": "Technology", "market_cap": 215000000000},
+    "ACN": {"name": "Accenture plc", "sector": "Technology", "market_cap": 220000000000},
+    "MCD": {"name": "McDonald's Corp.", "sector": "Consumer Cyclical", "market_cap": 215000000000},
+    "LIN": {"name": "Linde plc", "sector": "Basic Materials", "market_cap": 215000000000},
+    "NFLX": {"name": "Netflix Inc.", "sector": "Communication Services", "market_cap": 310000000000},
+    "AMD": {"name": "Advanced Micro Devices", "sector": "Semiconductors", "market_cap": 250000000000},
+    "ABT": {"name": "Abbott Laboratories", "sector": "Healthcare", "market_cap": 200000000000},
+    "DIS": {"name": "Walt Disney Co.", "sector": "Communication Services", "market_cap": 175000000000},
+    "INTC": {"name": "Intel Corp.", "sector": "Semiconductors", "market_cap": 105000000000},
+    "WFC": {"name": "Wells Fargo & Co.", "sector": "Financial Services", "market_cap": 200000000000},
+    "PM": {"name": "Philip Morris International", "sector": "Consumer Defensive", "market_cap": 185000000000},
+    "TXN": {"name": "Texas Instruments", "sector": "Semiconductors", "market_cap": 190000000000},
+    "COP": {"name": "ConocoPhillips", "sector": "Energy", "market_cap": 130000000000},
+    "CAT": {"name": "Caterpillar Inc.", "sector": "Industrials", "market_cap": 195000000000},
+    "VZ": {"name": "Verizon Communications", "sector": "Communication Services", "market_cap": 185000000000},
+    "AMAT": {"name": "Applied Materials", "sector": "Semiconductors", "market_cap": 175000000000},
+    "RTX": {"name": "RTX Corporation", "sector": "Industrials", "market_cap": 160000000000},
+    "NKE": {"name": "Nike Inc.", "sector": "Consumer Cyclical", "market_cap": 130000000000},
+    "IBM": {"name": "International Business Machines", "sector": "Technology", "market_cap": 205000000000},
+    "QCOM": {"name": "Qualcomm Inc.", "sector": "Semiconductors", "market_cap": 195000000000},
+    "GE": {"name": "General Electric Co.", "sector": "Industrials", "market_cap": 200000000000},
+}
+
 
 class MassiveAPIClient:
     def __init__(self, api_key: str = None, requests_per_minute: int = 5):
@@ -26,28 +79,28 @@ class MassiveAPIClient:
         return f"{ticker}:{start_date}:{end_date}"
 
     def _rate_limit(self):
-        """Implement rate limiting to avoid hitting API limits"""
+        """Implement rate limiting to strictly respect Massive's 5 req/min limit"""
         current_time = time.time()
-        # Remove requests older than 1 minute
+        # Remove requests older than 60 seconds
         self.request_times = [t for t in self.request_times if current_time - t < 60]
 
         if len(self.request_times) >= self.requests_per_minute:
-            sleep_time = 60 - (current_time - self.request_times[0]) + 1
+            sleep_time = 60.0 - (current_time - self.request_times[0]) + 1.0
             if sleep_time > 0:
-                logger.info(f"Rate limiting: sleeping for {sleep_time:.2f} seconds")
+                logger.info(f"Rate limiting: sleeping for {sleep_time:.2f} seconds to respect 5 calls/min limit")
                 time.sleep(sleep_time)
+                current_time = time.time()
+                self.request_times = [t for t in self.request_times if current_time - t < 60]
+
+        self.request_times.append(time.time())
 
     def get_sp500_tickers(self) -> list[str]:
         """Returns the top 50 S&P 500 stock tickers used for momentum ranking."""
-        return [
-            "AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "GOOG", "META", "TSLA", "BRK.B", "UNH",
-            "JNJ", "JPM", "V", "XOM", "PG", "MA", "AVGO", "HD", "CVX", "MRK",
-            "ABBV", "COST", "ADBE", "PEP", "WMT", "BAC", "KO", "TMO", "CRM", "CSCO",
-            "ACN", "MCD", "LIN", "NFLX", "AMD", "ABT", "DIS", "INTC", "WFC", "PM",
-            "TXN", "COP", "CAT", "VZ", "AMAT", "RTX", "NKE", "IBM", "QCOM", "GE",
-        ]
+        return list(SP500_UNIVERSE.keys())
 
-        self.request_times.append(current_time)
+    def get_sp500_universe_details(self) -> dict:
+        """Returns metadata for the top 50 S&P 500 universe including market cap and sector."""
+        return SP500_UNIVERSE
 
     def fetch_stock_data(
         self,
@@ -220,7 +273,38 @@ class MassiveAPIClient:
             # Fallback to the old method if grouped daily fails
             return self._fetch_bulk_momentum_data_fallback(tickers, calculation_date)
 
-        return momentum_data
+    def _find_closest_price(self, df: pd.DataFrame, target_date: datetime) -> Optional[float]:
+        """Find the closest closing price to a target date within a 10-day tolerance."""
+        if df.empty or "date" not in df.columns or "close" not in df.columns:
+            return None
+        target = pd.to_datetime(target_date)
+        df_copy = df.copy()
+        df_copy["date"] = pd.to_datetime(df_copy["date"])
+        df_copy["diff"] = (df_copy["date"] - target).abs()
+        closest = df_copy.sort_values("diff").iloc[0]
+        if closest["diff"].days <= 10:
+            return float(closest["close"])
+        return None
+
+    def fetch_ticker_details(self, ticker: str) -> Optional[Dict]:
+        """Fetch ticker metadata including market cap and sector respecting 5 req/min."""
+        if ticker in SP500_UNIVERSE:
+            data = SP500_UNIVERSE[ticker].copy()
+            data["ticker"] = ticker
+            return data
+
+        self._rate_limit()
+        try:
+            details = self.client.get_ticker_details(ticker)
+            return {
+                "ticker": ticker,
+                "name": getattr(details, "name", ticker),
+                "market_cap": int(getattr(details, "market_cap", 0)) if getattr(details, "market_cap", None) else None,
+                "sector": getattr(details, "sic_description", "") or getattr(details, "sector", "") or "",
+            }
+        except Exception as e:
+            logger.warning(f"Could not fetch ticker details for {ticker}: {e}")
+            return None
 
     def _fetch_bulk_momentum_data_fallback(
         self, tickers: List[str], calculation_date: datetime

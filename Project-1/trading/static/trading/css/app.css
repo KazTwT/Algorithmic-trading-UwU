@@ -1,0 +1,681 @@
+/* ==========================================================================
+   QuantTrader - High Contrast Clean Light Theme
+   Matches design_preview.html specifications
+   ========================================================================== */
+
+:root {
+    --bg-canvas: #f6f7f9;
+    --bg-surface: #ffffff;
+    --bg-surface-2: #f1f3f6;
+    --border-color: #e3e6eb;
+    --border-subtle: #eaedf2;
+    --text-primary: #111827;
+    --text-secondary: #5b6472;
+    --text-muted: #8c95a6;
+    --brand-green: #0f9d6b;
+    --brand-green-soft: #e7f6ef;
+    --brand-red: #d23c4f;
+    --brand-red-soft: #fdecee;
+    --brand-amber: #b7791f;
+    --brand-amber-soft: #fdf4e3;
+    --brand-blue: #2563eb;
+    --brand-blue-soft: #eff6ff;
+    --sidebar-width: 210px;
+    --sidebar-collapsed-width: 58px;
+
+    /* Remap Bootstrap tokens */
+    --bs-body-bg: var(--bg-canvas);
+    --bs-body-color: var(--text-primary);
+    --bs-border-color: var(--border-color);
+    --bs-card-bg: var(--bg-surface);
+    --bs-primary: var(--brand-green);
+    --bs-primary-rgb: 15, 157, 107;
+}
+
+body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    min-height: 100vh;
+    margin: 0;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+}
+
+.font-mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    font-variant-numeric: tabular-nums;
+}
+
+/* ---------------- Layout & Sidebar ---------------- */
+.app-layout {
+    display: flex;
+    min-height: 100vh;
+    width: 100%;
+    position: relative;
+}
+
+.sidebar-app {
+    width: var(--sidebar-width);
+    min-width: var(--sidebar-width);
+    background-color: var(--bg-surface);
+    border-right: 1px solid var(--border-color);
+    display: flex;
+    flex-direction: column;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    z-index: 100;
+    overflow-x: hidden;
+    overflow-y: auto;
+    transition: width 0.2s cubic-bezier(0.4, 0, 0.2, 1), min-width 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.sidebar-app::-webkit-scrollbar {
+    width: 4px;
+}
+.sidebar-app::-webkit-scrollbar-thumb {
+    background: rgba(0, 0, 0, 0.08);
+    border-radius: 4px;
+}
+
+.sidebar-app.collapsed {
+    width: var(--sidebar-collapsed-width);
+    min-width: var(--sidebar-collapsed-width);
+}
+
+.sidebar-app.collapsed .sidebar-label,
+.sidebar-app.collapsed .sidebar-header-title,
+.sidebar-app.collapsed .sidebar-section-title,
+.sidebar-app.collapsed .sidebar-footer-box,
+.sidebar-app.collapsed .sidebar-toggle-btn {
+    display: none !important;
+}
+
+.sidebar-footer-collapsed {
+    display: none;
+}
+
+.sidebar-app.collapsed .sidebar-footer-collapsed {
+    display: flex !important;
+    justify-content: center;
+    align-items: center;
+}
+
+.sidebar-app.collapsed .sidebar-header {
+    justify-content: center;
+    padding: 0.85rem 0.25rem;
+}
+
+.sidebar-app.collapsed .nav-item-app {
+    justify-content: center;
+    padding: 0.6rem 0;
+    margin: 0.15rem 0.4rem;
+}
+
+.sidebar-app.collapsed .nav-item-app i {
+    font-size: 1.1rem;
+    margin: 0;
+}
+
+.sidebar-header {
+    padding: 0.85rem 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border-color);
+    min-height: 58px;
+    height: 58px;
+    flex-shrink: 0;
+}
+
+.sidebar-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    color: var(--text-primary);
+    font-weight: 700;
+    font-size: 0.95rem;
+    text-decoration: none;
+    letter-spacing: -0.01em;
+}
+
+.sidebar-brand:hover {
+    color: var(--text-primary);
+}
+
+.brand-icon {
+    width: 28px;
+    height: 28px;
+    background: var(--brand-green);
+    border-radius: 6px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #ffffff;
+    font-size: 0.82rem;
+    font-weight: 700;
+    flex-shrink: 0;
+}
+
+.nav-section-title {
+    color: var(--text-muted);
+    font-size: 0.68rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    padding: 0.85rem 0.9rem 0.25rem;
+}
+
+.nav-item-app {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.55rem 0.8rem;
+    margin: 0.15rem 0.5rem;
+    border-radius: 6px;
+    color: var(--text-secondary);
+    font-size: 0.84rem;
+    font-weight: 500;
+    text-decoration: none;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    transition: all 0.12s ease;
+}
+
+.nav-item-app:hover {
+    color: var(--text-primary);
+    background-color: var(--bg-surface-2);
+}
+
+.nav-item-app.active {
+    color: var(--brand-green);
+    background-color: var(--brand-green-soft);
+    font-weight: 600;
+}
+
+.nav-item-app i {
+    font-size: 1rem;
+    flex-shrink: 0;
+}
+
+.sidebar-footer {
+    margin-top: auto;
+    padding: 0.75rem 0.65rem;
+    border-top: 1px solid var(--border-color);
+}
+
+.safety-card {
+    background-color: var(--brand-green-soft);
+    border: 1px solid rgba(15, 157, 107, 0.2);
+    border-radius: 6px;
+    padding: 0.45rem 0.6rem;
+    font-size: 0.72rem;
+    color: var(--brand-green);
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+}
+
+/* ---------------- Content & Top Bar ---------------- */
+.content-area {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    overflow-x: hidden;
+    background-color: var(--bg-canvas);
+}
+
+.top-bar {
+    background-color: var(--bg-surface);
+    border-bottom: 1px solid var(--border-color);
+    padding: 0.65rem 1.5rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    min-height: 58px;
+    height: auto;
+    position: sticky;
+    top: 0;
+    z-index: 90;
+    flex-wrap: wrap;
+}
+
+.status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.3rem 0.65rem;
+    border-radius: 6px;
+    font-size: 0.74rem;
+    font-weight: 500;
+    border: 1px solid var(--border-color);
+    background: var(--bg-surface-2);
+    color: var(--text-secondary);
+}
+
+.status-pill.open {
+    color: var(--brand-green);
+    border-color: rgba(15, 157, 107, 0.3);
+    background: var(--brand-green-soft);
+}
+
+.status-pill.closed {
+    color: var(--brand-amber);
+    border-color: rgba(183, 121, 31, 0.3);
+    background: var(--brand-amber-soft);
+}
+
+/* ---------------- Cards & Stat Tiles ---------------- */
+.card {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    color: var(--text-primary);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03), 0 1px 2px rgba(0, 0, 0, 0.02);
+    margin-bottom: 1.5rem;
+    transition: box-shadow 0.2s ease;
+}
+
+.card:hover {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+}
+
+.card-header {
+    background-color: var(--bg-surface);
+    border-bottom: 1px solid var(--border-subtle);
+    padding: 0.9rem 1.3rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    font-size: 0.9rem;
+}
+
+.card-body-spacious {
+    padding: 1.35rem 1.4rem;
+}
+
+.stat-tile {
+    background: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    border-radius: 10px;
+    padding: 1.1rem 1.25rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+    min-width: 0;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.stat-tile:hover {
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.04);
+}
+
+.stat-tile .label {
+    font-size: 0.73rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-secondary);
+    margin-bottom: 0.35rem;
+    display: flex;
+    align-items: center;
+    gap: 0.35rem;
+}
+
+.stat-tile .value {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    line-height: 1.2;
+}
+
+.stat-tile .subtext {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    margin-top: 0.35rem;
+}
+
+/* ---------------- Clean Tables ---------------- */
+.table {
+    color: var(--text-primary);
+    border-color: var(--border-color);
+    margin-bottom: 0;
+}
+
+.table thead th {
+    background-color: var(--bg-surface-2);
+    color: var(--text-secondary);
+    font-size: 0.72rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    padding: 0.7rem 1rem;
+    border-bottom: 1px solid var(--border-color);
+    border-top: none;
+}
+
+.table tbody td {
+    padding: 0.75rem 1rem;
+    vertical-align: middle;
+    border-bottom: 1px solid var(--border-color);
+    color: var(--text-primary);
+}
+
+.table-hover tbody tr:hover td {
+    background-color: #fafbfd;
+}
+
+/* ---------------- Badges ---------------- */
+.badge-ticker {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-weight: 700;
+    font-size: 0.88rem;
+    color: var(--text-primary);
+}
+
+.badge-market-cap {
+    background-color: var(--bg-surface-2);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-color);
+    padding: 0.2em 0.5em;
+    border-radius: 4px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.73rem;
+}
+
+.badge-sector {
+    background-color: #f3f4f6;
+    color: #4b5563;
+    border: 1px solid #e5e7eb;
+    padding: 0.2em 0.5em;
+    border-radius: 4px;
+    font-size: 0.72rem;
+    font-weight: 500;
+}
+
+.badge-buy {
+    background-color: var(--brand-green-soft);
+    color: var(--brand-green);
+    border: 1px solid rgba(15, 157, 107, 0.3);
+    font-weight: 600;
+    padding: 0.25em 0.55em;
+    border-radius: 4px;
+    font-size: 0.73rem;
+}
+
+.badge-sell {
+    background-color: var(--brand-red-soft);
+    color: var(--brand-red);
+    border: 1px solid rgba(210, 60, 79, 0.3);
+    font-weight: 600;
+    padding: 0.25em 0.55em;
+    border-radius: 4px;
+    font-size: 0.73rem;
+}
+
+.badge-pending {
+    background-color: var(--bg-surface-2);
+    color: var(--text-primary);
+    border: 1px solid var(--border-color);
+    font-weight: 600;
+    padding: 0.25em 0.6em;
+    border-radius: 4px;
+    font-size: 0.73rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.3rem;
+}
+
+.badge-rank {
+    background-color: var(--bg-surface-2);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-color);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-weight: 700;
+    font-size: 0.74rem;
+    padding: 0.2em 0.5em;
+    border-radius: 4px;
+}
+
+.badge-rank-1 {
+    background-color: var(--brand-amber-soft);
+    color: var(--brand-amber);
+    border: 1px solid rgba(183, 121, 31, 0.35);
+}
+
+.momentum-positive {
+    color: var(--brand-green);
+    font-weight: 600;
+}
+
+.momentum-negative {
+    color: var(--brand-red);
+    font-weight: 600;
+}
+
+/* ---------------- Buttons & Inputs ---------------- */
+.btn-modern {
+    border-radius: 6px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    padding: 0.42rem 0.85rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    transition: all 0.12s ease;
+}
+
+.btn-action-buy {
+    background-color: var(--brand-green);
+    color: #ffffff;
+    border: 1px solid var(--brand-green);
+}
+
+.btn-action-buy:hover {
+    background-color: #0b8056;
+    color: #ffffff;
+}
+
+.btn-action-sell {
+    background-color: var(--brand-red);
+    color: #ffffff;
+    border: 1px solid var(--brand-red);
+}
+
+.btn-action-sell:hover {
+    background-color: #ba2b3e;
+    color: #ffffff;
+}
+
+.form-control, .form-select {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    font-size: 0.84rem;
+    border-radius: 6px;
+}
+
+.form-control:focus, .form-select:focus {
+    background-color: var(--bg-surface);
+    border-color: var(--brand-green);
+    color: var(--text-primary);
+    box-shadow: 0 0 0 2px rgba(15, 157, 107, 0.15);
+}
+
+/* ---------------- Modals & Toast ---------------- */
+.modal-content {
+    background-color: var(--bg-surface);
+    border: 1px solid var(--border-color);
+    color: var(--text-primary);
+    border-radius: 10px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08);
+}
+
+.modal-header {
+    border-bottom: 1px solid var(--border-color);
+    padding: 0.9rem 1.25rem;
+    background-color: var(--bg-surface-2);
+}
+
+.modal-footer {
+    border-top: 1px solid var(--border-color);
+    padding: 0.75rem 1.25rem;
+    background-color: var(--bg-surface-2);
+}
+
+.toast-container {
+    position: fixed;
+    bottom: 1.5rem;
+    right: 1.5rem;
+    z-index: 1090;
+}
+
+/* ---------------- Responsive Utility Classes ---------------- */
+.min-w-0 { min-width: 0 !important; }
+.min-w-100 { min-width: 100px !important; }
+.min-w-120 { min-width: 120px !important; }
+.min-w-150 { min-width: 150px !important; }
+.min-w-180 { min-width: 180px !important; }
+.min-w-200 { min-width: 200px !important; }
+.min-w-250 { min-width: 250px !important; }
+.min-w-300 { min-width: 300px !important; }
+.min-w-400 { min-width: 400px !important; }
+.min-w-500 { min-width: 500px !important; }
+.min-w-600 { min-width: 600px !important; }
+.min-w-700 { min-width: 700px !important; }
+.min-w-800 { min-width: 800px !important; }
+
+/* ---------------- Live Auto-Updating Clock Component ---------------- */
+.clock-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.3rem 0.65rem;
+    border-radius: 6px;
+    font-size: 0.74rem;
+    font-weight: 500;
+    border: 1px solid var(--border-color);
+    background: var(--bg-surface-2);
+    color: var(--text-primary);
+    white-space: nowrap;
+    line-height: 1.25;
+}
+
+.clock-pill .clock-time {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.clock-pill .clock-badge {
+    font-size: 0.68rem;
+    padding: 0.15em 0.4em;
+    border-radius: 3px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+}
+
+/* ---------------- Dashboard Redesign & Personalization ---------------- */
+.welcome-banner {
+    background: #ffffff;
+    border: 1px solid var(--border-color);
+    border-radius: 12px;
+    padding: 1.5rem 1.75rem;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+    position: relative;
+    overflow: hidden;
+}
+
+.welcome-banner::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 4px;
+    height: 100%;
+    background: linear-gradient(180deg, var(--brand-green), #2563eb);
+}
+
+.dev-mode-card {
+    border: 1px dashed var(--border-color);
+    background: #fafbfc;
+    border-radius: 10px;
+    transition: all 0.2s ease;
+}
+
+.dev-mode-badge {
+    background-color: #f1f5f9;
+    color: #475569;
+    border: 1px solid #cbd5e1;
+    font-size: 0.7rem;
+    font-family: ui-monospace, monospace;
+    padding: 0.2em 0.5em;
+    border-radius: 4px;
+}
+
+/* Tooltip custom styling */
+.tooltip-term {
+    cursor: help;
+    border-bottom: 1px dotted var(--text-muted);
+    text-decoration: none;
+}
+
+/* ---------------- Responsive Drawer & Mobile Breakpoints ---------------- */
+@media (max-width: 991.98px) {
+    .sidebar-app {
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        height: 100vh;
+        z-index: 1045;
+        transform: translateX(-100%);
+        transition: transform 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        box-shadow: 0 0 25px rgba(0, 0, 0, 0.15);
+        width: 250px !important;
+        min-width: 250px !important;
+    }
+    
+    .sidebar-app.mobile-open {
+        transform: translateX(0);
+    }
+    
+    .sidebar-app.collapsed {
+        width: 250px !important;
+        min-width: 250px !important;
+    }
+    
+    .sidebar-app.collapsed .sidebar-label,
+    .sidebar-app.collapsed .sidebar-header-title,
+    .sidebar-app.collapsed .sidebar-section-title,
+    .sidebar-app.collapsed .sidebar-footer-box {
+        display: block !important;
+    }
+    
+    .sidebar-app.collapsed .sidebar-footer-collapsed {
+        display: none !important;
+    }
+
+    .sidebar-backdrop {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(17, 24, 39, 0.4);
+        z-index: 1040;
+        display: none;
+        backdrop-filter: blur(2px);
+    }
+    
+    .sidebar-backdrop.show {
+        display: block;
+    }
+    
+    .top-bar {
+        padding: 0.6rem 1rem;
+    }
+}
+

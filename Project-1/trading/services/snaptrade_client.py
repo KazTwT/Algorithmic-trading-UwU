@@ -8,9 +8,12 @@ from portfolio.models import Trade
 from decimal import Decimal
 from typing import Optional
 from datetime import datetime
+from django.utils import timezone
 import logging
+import math
 
 logger = logging.getLogger(__name__)
+
 
 
 class TradingExecutor:
@@ -28,48 +31,80 @@ class TradingExecutor:
         if not portfolio.snaptrade_user_id or not portfolio.snaptrade_account_id:
             raise ValueError("Portfolio must have SnapTrade user and account IDs")
 
+        user_secret = user_secret or portfolio.snaptrade_user_secret
         if not user_secret:
             raise ValueError("SnapTrade user secret is required for API operations")
 
         try:
-            # Get positions from SnapTrade using SDK
-            positions_response = (
-                self.snaptrade.account_information.get_user_account_positions(
-                    user_id=portfolio.snaptrade_user_id,
-                    user_secret=user_secret,
-                    account_id=portfolio.snaptrade_account_id,
+            positions_data = []
+            try:
+                positions_response = (
+                    self.snaptrade.account_information.get_all_account_positions(
+                        user_id=portfolio.snaptrade_user_id,
+                        user_secret=user_secret,
+                        account_id=portfolio.snaptrade_account_id,
+                    )
                 )
-            )
+                body = positions_response.body
+                if isinstance(body, dict):
+                    positions_data = body.get("results", [])
+                elif isinstance(body, list):
+                    positions_data = body
+            except Exception as e:
+                logger.warning(f"get_all_account_positions error: {e}")
+                positions_data = []
 
-            # Access response body (SDK returns ApiResponseFor200 object)
-            positions_data = positions_response.body
             synced_positions = []
+            active_symbols = set()
 
             for pos_data in positions_data:
-                # SnapTrade has nested symbol structure: symbol -> symbol -> raw_symbol
-                symbol = (
-                    pos_data.get("symbol", {}).get("symbol", {}).get("raw_symbol", "")
-                )
-                quantity = float(pos_data.get("units", 0))
-                average_cost = float(pos_data.get("average_purchase_price", 0))
-                current_price = float(pos_data.get("price", 0))
+                # Extract instrument and symbol
+                instrument = pos_data.get("instrument") if isinstance(pos_data, dict) else getattr(pos_data, "instrument", None)
+                symbol = ""
+                company_name = ""
+                if isinstance(instrument, dict):
+                    symbol = instrument.get("raw_symbol") or instrument.get("symbol") or ""
+                    company_name = instrument.get("description") or ""
+                elif instrument:
+                    symbol = getattr(instrument, "raw_symbol", None) or getattr(instrument, "symbol", "") or ""
+                    company_name = getattr(instrument, "description", "") or ""
 
-                if not symbol or quantity <= 0:
+                if not symbol and isinstance(pos_data, dict):
+                    symbol = pos_data.get("symbol", {}).get("symbol", {}).get("raw_symbol", "")
+
+                symbol = str(symbol).strip().upper()
+                if not symbol:
                     continue
 
-                # Get or create stock
+                raw_units = float(pos_data.get("units", 0) if isinstance(pos_data, dict) else getattr(pos_data, "units", 0))
+                raw_cost = float(pos_data.get("cost_basis", 0) or pos_data.get("average_purchase_price", 0) if isinstance(pos_data, dict) else getattr(pos_data, "cost_basis", 0))
+                current_price = float(pos_data.get("price", 0) if isinstance(pos_data, dict) else getattr(pos_data, "price", 0))
+
+                if raw_units <= 0:
+                    continue
+
+                active_symbols.add(symbol)
+
+                # Get or create stock with description
                 stock, _ = Stock.objects.get_or_create(
-                    ticker=symbol, defaults={"name": symbol, "is_active": True}
+                    ticker=symbol, defaults={"name": company_name or symbol, "is_active": True}
                 )
+                if company_name and (not stock.name or stock.name == symbol):
+                    stock.name = company_name
+                    stock.save(update_fields=["name"])
+
+                qty = max(1, int(round(raw_units)))
+                avg_cost_val = Decimal(str(round(raw_cost, 4))) if raw_cost > 0 else Decimal(str(round(current_price, 4)))
+                curr_price_val = Decimal(str(round(current_price, 4))) if current_price > 0 else avg_cost_val
 
                 # Update or create position
                 position, created = Position.objects.update_or_create(
                     portfolio=portfolio,
                     stock=stock,
                     defaults={
-                        "quantity": quantity,
-                        "average_cost": Decimal(str(average_cost)),
-                        "current_price": Decimal(str(current_price)),
+                        "quantity": qty,
+                        "average_cost": avg_cost_val,
+                        "current_price": curr_price_val,
                     },
                 )
 
@@ -78,8 +113,15 @@ class TradingExecutor:
                 synced_positions.append(position)
 
                 logger.info(
-                    f"{'Created' if created else 'Updated'} position: {symbol} - {quantity} shares"
+                    f"{'Created' if created else 'Updated'} position: {symbol} - {qty} shares @ ${avg_cost_val}"
                 )
+
+            # Close out any local positions that were completely sold in SnapTrade
+            for old_pos in portfolio.positions.exclude(stock__ticker__in=active_symbols):
+                if old_pos.quantity > 0:
+                    old_pos.quantity = 0
+                    old_pos.current_value = Decimal("0.00")
+                    old_pos.save(update_fields=["quantity", "current_value"])
 
             # Update portfolio cash balance using SDK
             balance_response = (
@@ -97,15 +139,16 @@ class TradingExecutor:
                 and isinstance(balance_data, list)
                 and len(balance_data) > 0
             ):
-                # SnapTrade returns balance as a list, get the first USD account
                 balance_item = balance_data[0]
-                cash_balance = float(balance_item.get("cash", 0))
-                portfolio.current_cash = Decimal(str(cash_balance))
-                portfolio.calculate_total_value()
-                portfolio.save()
-                logger.info(f"Updated portfolio cash balance to ${cash_balance}")
+                cash_balance = float(balance_item.get("cash", 0) if isinstance(balance_item, dict) else getattr(balance_item, "cash", 0))
+                portfolio.current_cash = Decimal(str(round(cash_balance, 2)))
+
+            portfolio.calculate_total_value()
+            portfolio.save()
+            logger.info(f"Updated portfolio cash balance to ${portfolio.current_cash}, total: ${portfolio.total_value}")
 
             return synced_positions
+
 
         except (ValueError, TypeError, KeyError) as e:
             logger.error(f"Error syncing portfolio positions: {str(e)}")
@@ -115,28 +158,40 @@ class TradingExecutor:
         self,
         portfolio: Portfolio,
         buy_list: List[Stock],
-        total_value: Decimal,
+        total_value: Decimal = Decimal("0"),
         user_secret: str = None,
+        allocations_map: dict = None,
     ) -> List[Trade]:
         if not buy_list:
             return []
 
+        user_secret = user_secret or portfolio.snaptrade_user_secret
         if not user_secret:
             raise ValueError("SnapTrade user secret is required for trading operations")
 
-        # Calculate equal weight allocation
-        allocation_per_stock = total_value / len(buy_list)
+        # Calculate equal fallback if allocations_map not specified
+        equal_allocation = (total_value / len(buy_list)) if total_value > 0 else Decimal("100.00")
         executed_trades = []
 
         for stock in buy_list:
+            allocation_per_stock = (
+                allocations_map.get(stock.ticker, equal_allocation)
+                if allocations_map and stock.ticker in allocations_map
+                else equal_allocation
+            )
+            allocation_per_stock = max(Decimal("1.00"), allocation_per_stock)
+
             try:
-                # Create trade record (quantity will be determined by SnapTrade based on notional value)
+                # Create trade record with estimated share quantity and share price
+                latest_p = stock.latest_close_price or Decimal("100.00")
+                est_qty = max(1, int(allocation_per_stock / latest_p)) if latest_p > 0 else 1
                 trade = Trade.objects.create(
                     portfolio=portfolio,
                     stock=stock,
                     trade_type="BUY",
-                    quantity=0,  # Will be updated after execution with actual shares purchased
-                    price=allocation_per_stock,  # Store the dollar amount for reference
+                    quantity=est_qty,
+                    price=latest_p,
+                    order_value=allocation_per_stock,
                     status="PENDING",
                 )
 
@@ -170,7 +225,7 @@ class TradingExecutor:
                     order_result.get("id", "") if isinstance(order_result, dict) else ""
                 )
                 trade.status = "SUBMITTED"
-                trade.submitted_at = datetime.now()
+                trade.submitted_at = timezone.now()
                 trade.save()
 
                 executed_trades.append(trade)
@@ -191,6 +246,7 @@ class TradingExecutor:
         if not sell_list:
             return []
 
+        user_secret = user_secret or portfolio.snaptrade_user_secret
         if not user_secret:
             raise ValueError("SnapTrade user secret is required for trading operations")
 
@@ -199,12 +255,42 @@ class TradingExecutor:
             pos.stock.ticker: pos for pos in portfolio.get_current_positions()
         }
 
+        # Query live SnapTrade positions to get exact available units (including fractional shares)
+        live_units_map = {}
+        try:
+            pos_resp = self.snaptrade.account_information.get_all_account_positions(
+                account_id=portfolio.snaptrade_account_id,
+                user_id=portfolio.snaptrade_user_id,
+                user_secret=user_secret,
+            )
+            body = pos_resp.body
+            results = body.get("results", []) if isinstance(body, dict) else (body if isinstance(body, list) else [])
+            for r in results:
+                inst = r.get("instrument", {}) if isinstance(r, dict) else getattr(r, "instrument", None)
+                sym = inst.get("raw_symbol") or inst.get("symbol") if isinstance(inst, dict) else (getattr(inst, "raw_symbol", None) or getattr(inst, "symbol", ""))
+                if sym:
+                    raw_u = float(r.get("units", 0) if isinstance(r, dict) else getattr(r, "units", 0))
+                    live_units_map[str(sym).upper().strip()] = raw_u
+        except Exception as ex:
+            logger.warning(f"Could not fetch live units map: {ex}")
+
         for stock in sell_list:
-            if stock.ticker not in current_positions:
+            tk = stock.ticker.upper().strip()
+            if tk not in current_positions:
                 continue
 
-            position = current_positions[stock.ticker]
+            position = current_positions[tk]
             if position.quantity <= 0:
+                continue
+
+            # Determine exact units to sell without exceeding broker availability
+            avail_units = live_units_map.get(tk, float(position.quantity))
+            if avail_units <= 0:
+                continue
+
+            # Floor to 4 decimal places to prevent floating point overflow
+            units_to_sell = float(math.floor(avail_units * 10000.0) / 10000.0)
+            if units_to_sell <= 0:
                 continue
 
             try:
@@ -213,28 +299,24 @@ class TradingExecutor:
                     portfolio=portfolio,
                     stock=stock,
                     trade_type="SELL",
-                    quantity=position.quantity,
+                    quantity=max(1, int(round(units_to_sell))),
                     price=position.current_price,
                     status="PENDING",
                 )
 
-                # Place sell order via SnapTrade SDK using place_force_order
+                # Place sell order via SnapTrade SDK using kwargs
                 order_response = self.snaptrade.trading.place_force_order(
                     user_id=portfolio.snaptrade_user_id,
                     user_secret=user_secret,
-                    body={
-                        "account_id": portfolio.snaptrade_account_id,
-                        "action": "SELL",
-                        "order_type": "Market",
-                        "price": None,  # Market order
-                        "stop": None,
-                        "time_in_force": "Day",
-                        "units": int(position.quantity),
-                        "symbol": stock.ticker,
-                    },
+                    account_id=portfolio.snaptrade_account_id,
+                    action="SELL",
+                    order_type="Market",
+                    time_in_force="Day",
+                    symbol=stock.ticker,
+                    units=units_to_sell,
                 )
 
-                # Handle response body (SDK returns ApiResponseFor200 object)
+                # Handle response body
                 order_result = (
                     order_response.body
                     if hasattr(order_response, "body")
@@ -243,21 +325,23 @@ class TradingExecutor:
 
                 # Update trade with order details
                 trade.external_order_id = (
-                    order_result.get("id", "") if isinstance(order_result, dict) else ""
+                    order_result.get("brokerage_order_id") or order_result.get("id", "")
+                    if isinstance(order_result, dict)
+                    else ""
                 )
                 trade.status = "SUBMITTED"
-                trade.submitted_at = datetime.now()
+                trade.submitted_at = timezone.now()
                 trade.save()
 
                 executed_trades.append(trade)
                 logger.info(
-                    f"Submitted sell order: {position.quantity} shares of {stock.ticker}"
+                    f"Submitted sell order: {units_to_sell} shares of {stock.ticker}"
                 )
 
             except Exception as e:
                 logger.error(f"Error executing sell order for {stock.ticker}: {str(e)}")
-                # Re-raise the exception to surface SnapTrade errors to the UI
                 raise Exception(f"Sell order failed for {stock.ticker}: {str(e)}")
+
 
         return executed_trades
 
@@ -269,6 +353,7 @@ class TradingExecutor:
         ]:
             return False
 
+        user_secret = user_secret or trade.portfolio.snaptrade_user_secret
         if not user_secret:
             raise ValueError(
                 "SnapTrade user secret is required for trade status updates"

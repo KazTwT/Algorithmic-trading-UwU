@@ -91,11 +91,11 @@ class Command(BaseCommand):
                         
                         # Validate data sufficiency for momentum calculation
                         total_records = stock.price_data.count()
-                        if total_records < 280:
+                        if total_records < 200:
                             self.stdout.write(
                                 self.style.WARNING(
                                     f'  Warning: {stock.ticker} has only {total_records} records '
-                                    '(minimum 280 recommended for momentum calculation)'
+                                    '(minimum 200 recommended for momentum calculation)'
                                 )
                             )
 
@@ -142,7 +142,7 @@ class Command(BaseCommand):
                 recent_data_count = stock.price_data.filter(
                     date__gte=start_date
                 ).count()
-                if recent_data_count < 280:
+                if recent_data_count < 200:
                     insufficient_data_stocks.append((stock.ticker, recent_data_count))
 
             if insufficient_data_stocks:

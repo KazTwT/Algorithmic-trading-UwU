@@ -26,7 +26,7 @@ SECRET_KEY = "django-insecure-*nsq=xk-&1zu4h-y&lj@3!47o^wq8og+=+7#cp!e3%=$xedrl@
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = True
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = ["localhost", "127.0.0.1", "testserver", "*"]
 
 
 # Application definition
@@ -43,6 +43,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "django.middleware.gzip.GZipMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
@@ -50,7 +51,10 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "trading.middleware.AutoTradeBackgroundMiddleware",
 ]
+
+
 
 ROOT_URLCONF = "momentum_trader.urls"
 
@@ -64,6 +68,7 @@ TEMPLATES = [
                 "django.template.context_processors.request",
                 "django.contrib.auth.context_processors.auth",
                 "django.contrib.messages.context_processors.messages",
+                "trading.context_processors.market_status",
             ],
         },
     },
@@ -129,3 +134,5 @@ SNAPTRADE_CLIENT_SECRET = config("SNAPTRADE_CLIENT_SECRET", default="")
 SNAPTRADE_CLIENT_ID = config("SNAPTRADE_CLIENT_ID", default="")
 MOMENTUM_LOOKBACK_MONTHS = 12
 MOMENTUM_SKIP_MONTHS = 1
+MAX_PER_STOCK_CAPITAL = 5000.00  # Strict maximum capital allocation per individual stock
+MAX_ALGORITHM_CAPITAL = 5000.00  # Default per-stock cap ceiling

@@ -1,0 +1,16 @@
+﻿{
+    "ignore":  [
+                   "**/node_modules",
+                   "**/__pycache__",
+                   "**/.venv",
+                   "**/scratch"
+               ],
+    "useLibraryCodeForTypes":  false,
+    "exclude":  [
+                    "**/node_modules",
+                    "**/__pycache__",
+                    "**/.venv",
+                    "**/scratch",
+                    "**/.git"
+                ]
+}

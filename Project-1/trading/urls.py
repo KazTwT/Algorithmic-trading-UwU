@@ -7,6 +7,7 @@ urlpatterns = [
     path('', views.dashboard, name='dashboard'),
     path('portfolio/<int:portfolio_id>/', views.portfolio_detail, name='portfolio_detail'),
     path('portfolio/<int:portfolio_id>/delete/', views.delete_portfolio, name='delete_portfolio'),
+    path('portfolio/<int:portfolio_id>/rename/', views.rename_portfolio, name='rename_portfolio'),
     path('portfolios/', views.portfolio_list, name='portfolio_list'),
     path('portfolios/create/', views.create_portfolio, name='create_portfolio'),
     path('momentum/', views.momentum_scores, name='momentum_scores'),
@@ -19,13 +20,40 @@ urlpatterns = [
     # Trading endpoints
     path('portfolio/<int:portfolio_id>/trade/', views.execute_trade, name='execute_trade'),
     path('portfolio/<int:portfolio_id>/sync/', views.sync_portfolio, name='sync_portfolio'),
+    path('portfolio/<int:portfolio_id>/liquidate-all/', views.liquidate_all_positions, name='liquidate_all_positions'),
     path('signal/<int:signal_id>/execute/', views.execute_signal_trade, name='execute_signal_trade'),
+    path('signal/<int:signal_id>/unpend/', views.unpend_signal, name='unpend_signal'),
+    path('signals/execute-all/', views.execute_all_signals, name='execute_all_signals'),
+
+    path('signals/execute-all-sells/', views.execute_all_sells, name='execute_all_sells'),
     path('signals/generate/', views.generate_signals, name='generate_signals'),
     path('signals/delete-pending/', views.delete_pending_signals, name='delete_pending_signals'),
     path('momentum/recalculate/', views.recalculate_momentum, name='recalculate_momentum'),
+    
+    # Universe Management
+    path('universe/', views.universe_view, name='universe'),
+    path('universe/add/', views.add_custom_stock, name='add_custom_stock'),
+    path('universe/discover/', views.discover_market_momentum, name='discover_market_momentum'),
+    path('universe/<str:ticker>/toggle/', views.toggle_stock_status, name='toggle_stock_status'),
+    path('universe/<str:ticker>/delete/', views.delete_stock, name='delete_stock'),
+    path('universe/<str:ticker>/refresh/', views.refresh_stock, name='refresh_stock'),
     
     # API endpoints
     path('api/momentum-data/', views.api_momentum_data, name='api_momentum_data'),
     path('api/portfolio/<int:portfolio_id>/performance/', views.api_portfolio_performance, name='api_portfolio_performance'),
     path('api/portfolios/', views.api_portfolios, name='api_portfolios'),
-]
+
+    # Settings & Automation Engine
+    path('settings/', views.settings_view, name='settings'),
+    path('settings/save/', views.save_settings, name='save_settings'),
+    path('settings/trigger-cycle/', views.trigger_autotrade_cycle, name='trigger_autotrade_cycle'),
+    path('api/autotrade/cycle/', views.trigger_autotrade_cycle, name='api_trigger_autotrade_cycle'),
+    path('api/autotrade/rapid-fire/', views.trigger_rapid_fire_cycle, name='api_trigger_rapid_fire_cycle'),
+    path('settings/clear-logs/', views.clear_automation_logs, name='clear_automation_logs'),
+
+    # Time Machine / Testing Simulator
+    path('test/', views.simulator_view, name='test_simulator'),
+    path('simulator/', views.simulator_view, name='simulator'),
+    path('api/simulator/random-date/', views.api_random_simulation_date, name='api_random_simulation_date'),
+    path('api/simulator/run/', views.api_run_simulation, name='api_run_simulation'),
+]
