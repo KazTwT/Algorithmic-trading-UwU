@@ -67,7 +67,7 @@ ROOT_URLCONF = "momentum_trader.urls"
 TEMPLATES = [
     {
         "BACKEND": "django.template.backends.django.DjangoTemplates",
-        "DIRS": [],
+        "DIRS": [BASE_DIR / "trading" / "templates"],
         "APP_DIRS": True,
         "OPTIONS": {
             "context_processors": [

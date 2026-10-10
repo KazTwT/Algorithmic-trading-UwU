@@ -2,6 +2,10 @@
 set -e
 echo "Starting Render deployment pipeline..."
 
+# Clean any stale bytecode from previous builds to prevent circular importlib errors
+find . -name "*.pyc" -delete 2>/dev/null || true
+find . -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null || true
+
 # Ensure case-insensitive directory compatibility on Linux
 if [ -d "Project-1" ] && [ ! -e "project-1" ]; then
     ln -s Project-1 project-1

@@ -1,8 +1,18 @@
 #!/usr/bin/env bash
 set -e
 echo "Executing Render build script..."
+
+# Clean stale bytecode and pycache from previous builds
+find . -name "*.pyc" -delete 2>/dev/null || true
+find . -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null || true
+
 if [ -d "Project-1" ] && [ ! -e "project-1" ]; then
     ln -s Project-1 project-1
     echo "Created case-insensitive symlink: project-1 -> Project-1"
 fi
+if [ -d "project-1" ] && [ ! -e "Project-1" ]; then
+    ln -s project-1 Project-1
+    echo "Created case-insensitive symlink: Project-1 -> project-1"
+fi
+
 pip install -r requirements.txt
