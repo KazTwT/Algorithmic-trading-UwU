@@ -26,6 +26,9 @@ fi
 echo "Applying database migrations..."
 python manage.py migrate --noinput
 
+echo "Checking and restoring connected portfolio state..."
+python manage.py shell -c "from trading.services.portfolio_restorer import restore_connected_portfolio_if_missing; restore_connected_portfolio_if_missing()" 2>/dev/null || true
+
 echo "Collecting static assets for WhiteNoise..."
 python manage.py collectstatic --noinput
 

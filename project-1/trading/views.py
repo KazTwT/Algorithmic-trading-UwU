@@ -51,6 +51,11 @@ def dashboard(request):
     
     # Get active portfolios and main portfolio holdings
     portfolios = list(Portfolio.objects.filter(is_active=True))
+    if not portfolios:
+        from trading.services.portfolio_restorer import restore_connected_portfolio_if_missing
+        restored = restore_connected_portfolio_if_missing()
+        if restored:
+            portfolios = [restored]
     main_portfolio = portfolios[0] if portfolios else None
     active_positions = []
     total_positions_val = Decimal("0.00")
@@ -456,7 +461,12 @@ def create_portfolio(request):
 
 def portfolio_list(request):
     """Render list of all active user portfolios."""
-    portfolios = Portfolio.objects.filter(is_active=True).order_by('name')
+    portfolios = list(Portfolio.objects.filter(is_active=True).order_by('name'))
+    if not portfolios:
+        from trading.services.portfolio_restorer import restore_connected_portfolio_if_missing
+        restored = restore_connected_portfolio_if_missing()
+        if restored:
+            portfolios = [restored]
     
     context = {
         'portfolios': portfolios,
@@ -764,6 +774,8 @@ def snaptrade_callback(request):
             is_active=True
         )
         logger.info(f"Portfolio created successfully: {portfolio.id} - {portfolio.name}")
+        from trading.services.portfolio_restorer import save_portfolio_snapshot
+        save_portfolio_snapshot(portfolio)
 
         # Safety: Disable auto_trading_enabled globally upon new live account connection
         sys_settings = SystemSettings.get_settings()
