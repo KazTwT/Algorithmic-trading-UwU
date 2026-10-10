@@ -156,6 +156,79 @@
         </div>
     </div>
 
+    <!-- Deep Quantitative & Operational Specification Table -->
+    <div class="card p-4 mb-5 border" style="background: #FFFFFF !important; border: 1px solid #E4E7EB !important; border-radius: 14px !important; box-shadow: 0 1px 3px rgba(0,0,0,0.02) !important;">
+        <div class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom border-light-subtle">
+            <div>
+                <span class="text-uppercase small fw-semibold font-mono" style="font-size: 11px; letter-spacing: 0.08em; color: #6B7280;">Technical Specifications</span>
+                <div class="fw-bold text-dark fs-6 mt-1">Mathematical Mechanics & Execution Rules</div>
+            </div>
+            <span class="badge font-mono" style="background: #ECFDF5; border: 1px solid #D1FAE5; color: #065F46; font-size: 11px;">
+                Autonomous Engine Active
+            </span>
+        </div>
+
+        <div class="row g-4">
+            <!-- Col 1: Alpha Model -->
+            <div class="col-md-6">
+                <div class="p-3 rounded-3 h-100" style="background: #F9FAFB; border: 1px solid #E5E7EB;">
+                    <div class="fw-bold text-dark small mb-2 d-flex align-items-center gap-2">
+                        <i class="bi bi-calculator text-primary"></i> 1. Momentum Ranking & Signal Logic
+                    </div>
+                    <ul class="text-secondary small mb-0 ps-3" style="line-height: 1.8; font-size: 12.5px;">
+                        <li><strong>12M &minus; 1M Horizon:</strong> Evaluates intermediate momentum while deliberately skipping the most recent 30-day window to eliminate short-term mean-reversion noise.</li>
+                        <li><strong>Sharpe Volatility Normalization:</strong> Scores are divided by annualized historical standard deviation ($\sigma_{252}$) so calm, persistent trends rank higher than erratic spikes.</li>
+                        <li><strong>Relative Volume Filter (RVOL):</strong> Requires 5-day average volume to exceed 1.5&times; 20-day benchmark to confirm institutional accumulation.</li>
+                        <li><strong>Top Quintile (Q1) Selection:</strong> Only equities ranked in the top 20% of the active scanned pool generate BUY signals.</li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Col 2: Risk & Trailing Stops -->
+            <div class="col-md-6">
+                <div class="p-3 rounded-3 h-100" style="background: #F9FAFB; border: 1px solid #E5E7EB;">
+                    <div class="fw-bold text-dark small mb-2 d-flex align-items-center gap-2">
+                        <i class="bi bi-shield-shaded text-success"></i> 2. Dynamic Ratchet Trailing Protocol
+                    </div>
+                    <ul class="text-secondary small mb-0 ps-3" style="line-height: 1.8; font-size: 12.5px;">
+                        <li><strong>Chandelier Trail:</strong> $\text{Stop} = \text{Highest High} &minus; (\text{ATR}_{14} \times M)$. Tracks trailing highs daily.</li>
+                        <li><strong>Entry Buffer ($M = 3.5$):</strong> Fresh entries receive 3.5&times; ATR tolerance to prevent shakeouts during initial base accumulation.</li>
+                        <li><strong>Profit Ratchet ($M = 2.8$):</strong> When open gains exceed $+20\%$, the trail tightens to 2.8&times; ATR to protect capital.</li>
+                        <li><strong>Multi-Bagger Lock ($M = 2.0$):</strong> At $+50\%$ or higher, the trail tightens down to 2.0&times; ATR to lock in exponential gains.</li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Col 3: Macro Regime -->
+            <div class="col-md-6">
+                <div class="p-3 rounded-3 h-100" style="background: #F9FAFB; border: 1px solid #E5E7EB;">
+                    <div class="fw-bold text-dark small mb-2 d-flex align-items-center gap-2">
+                        <i class="bi bi-cpu text-info"></i> 3. Market Regime & Trend Strength Filters
+                    </div>
+                    <ul class="text-secondary small mb-0 ps-3" style="line-height: 1.8; font-size: 12.5px;">
+                        <li><strong>SPY 200-SMA Gate:</strong> When SPY drops below its 200-day simple moving average, new BUY signal generation pauses automatically to avoid bear market drawdowns.</li>
+                        <li><strong>Wilder's ADX(14):</strong> Requires trend strength index $\ge 25.0$. Flat, sideways, or consolidating stocks are strictly excluded.</li>
+                        <li><strong>52-Week Proximity:</strong> Favors stocks trading within 15% of their 52-week highs where resistance overhead is lowest.</li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Col 4: Execution Engine -->
+            <div class="col-md-6">
+                <div class="p-3 rounded-3 h-100" style="background: #F9FAFB; border: 1px solid #E5E7EB;">
+                    <div class="fw-bold text-dark small mb-2 d-flex align-items-center gap-2">
+                        <i class="bi bi-gear-wide-connected text-warning"></i> 4. Order Routing & Capital Management
+                    </div>
+                    <ul class="text-secondary small mb-0 ps-3" style="line-height: 1.8; font-size: 12.5px;">
+                        <li><strong>Position Dollar Cap:</strong> Configurable ceiling ($300,000 / stock default) limits exposure and enforces portfolio diversification.</li>
+                        <li><strong>SnapTrade OAuth Integration:</strong> Direct API connectivity synchronizes real-time portfolio holdings, cash balances, and dispatches live market orders.</li>
+                        <li><strong>Continuous Loop:</strong> Background daemon evaluates triggers based on your execution interval (Real-Time rapid fire or scheduled batches).</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Quick Action Bar -->
     <div class="text-center pt-2">
         <a href="{% url 'trading:dashboard' %}" class="btn px-4 py-2 font-medium text-white me-2" style="background: #0F172A !important; border-radius: 8px !important; font-size: 13.5px;">

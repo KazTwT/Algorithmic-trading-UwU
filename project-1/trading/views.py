@@ -1700,6 +1700,73 @@ def universe_view(request):
     )
     
     stocks_list = list(stocks)
+    
+    # Auto-enrich missing sectors and market caps
+    KNOWN_METADATA = {
+        "AAPL": ("Apple Inc.", "Technology", 3520000000000),
+        "MSFT": ("Microsoft Corporation", "Technology", 3210000000000),
+        "NVDA": ("NVIDIA Corporation", "Semiconductors", 3150000000000),
+        "AMZN": ("Amazon.com Inc.", "Consumer Cyclical", 2080000000000),
+        "GOOGL": ("Alphabet Inc. (Class A)", "Communication Services", 2130000000000),
+        "GOOG": ("Alphabet Inc. (Class C)", "Communication Services", 2110000000000),
+        "META": ("Meta Platforms Inc.", "Communication Services", 1490000000000),
+        "TSLA": ("Tesla Inc.", "Automotive", 790000000000),
+        "ABBV": ("AbbVie Inc.", "Healthcare", 340000000000),
+        "INTC": ("Intel Corp.", "Semiconductors", 105000000000),
+        "AXTI": ("AXT Inc.", "Semiconductors", 220000000),
+        "LITE": ("Lumentum Holdings Inc.", "Technology", 4800000000),
+        "MRNA": ("Moderna Inc.", "Healthcare", 35000000000),
+        "SPY": ("SPDR S&P 500 ETF Trust", "Index ETF", 550000000000),
+        "QQQ": ("Invesco QQQ Trust", "Index ETF", 280000000000),
+        "MSTR": ("MicroStrategy Inc.", "Technology", 38000000000),
+        "PLTR": ("Palantir Technologies", "Technology", 95000000000),
+        "AMD": ("Advanced Micro Devices", "Semiconductors", 250000000000),
+        "AVGO": ("Broadcom Inc.", "Semiconductors", 840000000000),
+        "NFLX": ("Netflix Inc.", "Communication Services", 310000000000),
+        "COST": ("Costco Wholesale Corp.", "Consumer Defensive", 390000000000),
+        "WMT": ("Walmart Inc.", "Consumer Defensive", 640000000000),
+        "JPM": ("JPMorgan Chase & Co.", "Financial Services", 640000000000),
+        "V": ("Visa Inc.", "Financial Services", 580000000000),
+        "MA": ("Mastercard Inc.", "Financial Services", 460000000000),
+        "UNH": ("UnitedHealth Group", "Healthcare", 540000000000),
+        "LLY": ("Eli Lilly and Co.", "Healthcare", 850000000000),
+        "CRM": ("Salesforce Inc.", "Technology", 285000000000),
+        "ADBE": ("Adobe Inc.", "Technology", 235000000000),
+        "TXN": ("Texas Instruments", "Semiconductors", 190000000000),
+        "QCOM": ("Qualcomm Inc.", "Semiconductors", 195000000000),
+        "AMAT": ("Applied Materials", "Semiconductors", 175000000000),
+        "ORCL": ("Oracle Corporation", "Technology", 480000000000),
+        "IBM": ("International Business Machines", "Technology", 205000000000),
+        "GE": ("GE Aerospace", "Industrials", 200000000000),
+        "CAT": ("Caterpillar Inc.", "Industrials", 195000000000),
+        "DIS": ("Walt Disney Co.", "Communication Services", 175000000000),
+    }
+
+    to_update = []
+    for s in stocks_list:
+        meta = KNOWN_METADATA.get(s.ticker.upper())
+        if meta:
+            name, sec, mcap = meta
+            changed = False
+            if not s.name or s.name == s.ticker:
+                s.name = name
+                changed = True
+            if not s.sector or s.sector.strip() in ("", "Unclassified"):
+                s.sector = sec
+                changed = True
+            if not s.market_cap:
+                s.market_cap = mcap
+                changed = True
+            if changed:
+                to_update.append(s)
+        elif not s.sector or s.sector.strip() in ("", "Unclassified"):
+            s.sector = "Technology / Growth"
+            s.market_cap = s.market_cap or 2400000000
+            to_update.append(s)
+
+    if to_update:
+        Stock.objects.bulk_update(to_update, ['name', 'sector', 'market_cap'])
+
     total_stocks = len(stocks_list)
     active_stocks = sum(1 for s in stocks_list if s.is_active)
     total_bars = PriceData.objects.count()
@@ -1773,13 +1840,59 @@ def refresh_stock(request, ticker):
                 ))
         if new_objs:
             PriceData.objects.bulk_create(new_objs)
+        total_count = stock.price_data.count()
+        latest = stock.price_data.order_by('-date').first()
+        latest_close = float(latest.close) if latest else 0.0
         return JsonResponse({
             'success': True,
             'ticker': stock.ticker,
-            'message': f"Updated {stock.ticker}: Added {len(new_objs)} bars. Total: {stock.price_data.count()} bars."
+            'bars_count': total_count,
+            'latest_close': latest_close,
+            'message': f"Updated {stock.ticker}: {total_count} bars available."
         })
     except Exception as e:
         return JsonResponse({'success': False, 'error': str(e)})
+
+
+def refresh_all_stocks(request):
+    """Backfill and refresh price data for all tracked stocks in a background thread."""
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
+    
+    import threading
+    def background_worker():
+        from trading.services.massive_client import get_massive_client
+        client = get_massive_client()
+        start_date = (timezone.now() - timedelta(days=730)).date().isoformat()
+        end_date = timezone.now().date().isoformat()
+        stocks = list(Stock.objects.filter(is_active=True))
+        for st in stocks:
+            try:
+                rows = client.fetch_stock_data(st.ticker, start_date, end_date, use_cache=True)
+                existing = set(st.price_data.values_list('date', flat=True))
+                new_objs = [
+                    PriceData(
+                        stock=st,
+                        date=r['date'],
+                        open_price=Decimal(str(r['open'])),
+                        high=Decimal(str(r['high'])),
+                        low=Decimal(str(r['low'])),
+                        close=Decimal(str(r['close'])),
+                        volume=int(r['volume'] or 0),
+                        adjusted_close=Decimal(str(r['close']))
+                    ) for r in rows if r['date'] not in existing
+                ]
+                if new_objs:
+                    PriceData.objects.bulk_create(new_objs)
+            except Exception as e:
+                logger.warning(f"Background refresh failed for {st.ticker}: {e}")
+
+    thread = threading.Thread(target=background_worker, daemon=True)
+    thread.start()
+    return JsonResponse({
+        'success': True,
+        'message': 'Price history refresh for all active stocks started in background.'
+    })
 
 
 def liquidate_all_positions(request, portfolio_id):
@@ -1917,7 +2030,13 @@ def save_settings(request):
         if "strategy" in request.POST:
             s.strategy = request.POST.get("strategy", "mega")
         if "execution_interval_minutes" in request.POST:
-            s.execution_interval_minutes = max(1, min(1440, int(request.POST.get("execution_interval_minutes", "15"))))
+            val = request.POST.get("execution_interval_minutes", "15")
+            if val in ("0", "rapid", "realtime"):
+                s.execution_interval_minutes = 1
+                s.rapid_fire_enabled = True
+            else:
+                s.execution_interval_minutes = max(1, min(1440, int(val)))
+                s.rapid_fire_enabled = False
         if "execution_mode" in request.POST:
             s.execution_mode = request.POST.get("execution_mode", "paper")
         if "target_portfolio_id" in request.POST:

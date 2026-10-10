@@ -40,6 +40,7 @@ urlpatterns = [
     path('universe/<str:ticker>/toggle/', views.toggle_stock_status, name='toggle_stock_status'),
     path('universe/<str:ticker>/delete/', views.delete_stock, name='delete_stock'),
     path('universe/<str:ticker>/refresh/', views.refresh_stock, name='refresh_stock'),
+    path('universe/refresh-all/', views.refresh_all_stocks, name='refresh_all_stocks'),
     
     # API endpoints
     path('api/momentum-data/', views.api_momentum_data, name='api_momentum_data'),

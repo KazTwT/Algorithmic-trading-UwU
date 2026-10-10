@@ -69,11 +69,12 @@
                             </label>
                             <div class="input-group">
                                 <select class="form-select" id="execution_interval_minutes" name="execution_interval_minutes">
-                                    <option value="5" {% if settings.execution_interval_minutes == 5 %}selected{% endif %}>Every 5 minutes (Intraday Momentum)</option>
-                                    <option value="15" {% if settings.execution_interval_minutes == 15 %}selected{% endif %}>Every 15 minutes (Standard Rebalance)</option>
-                                    <option value="30" {% if settings.execution_interval_minutes == 30 %}selected{% endif %}>Every 30 minutes (Swing Trading)</option>
-                                    <option value="60" {% if settings.execution_interval_minutes == 60 %}selected{% endif %}>Every 1 hour (Hourly Screening)</option>
-                                    <option value="1440" {% if settings.execution_interval_minutes == 1440 %}selected{% endif %}>Daily at Market Close (End-of-Day Batch)</option>
+                                    <option value="0" {% if settings.rapid_fire_enabled %}selected{% endif %}>⚡ Real-Time (Rapid Fire / Continuous Sub-Minute)</option>
+                                    <option value="5" {% if not settings.rapid_fire_enabled and settings.execution_interval_minutes == 5 %}selected{% endif %}>Every 5 minutes (Intraday Momentum)</option>
+                                    <option value="15" {% if not settings.rapid_fire_enabled and settings.execution_interval_minutes == 15 %}selected{% endif %}>Every 15 minutes (Standard Rebalance)</option>
+                                    <option value="30" {% if not settings.rapid_fire_enabled and settings.execution_interval_minutes == 30 %}selected{% endif %}>Every 30 minutes (Swing Trading)</option>
+                                    <option value="60" {% if not settings.rapid_fire_enabled and settings.execution_interval_minutes == 60 %}selected{% endif %}>Every 1 hour (Hourly Screening)</option>
+                                    <option value="1440" {% if not settings.rapid_fire_enabled and settings.execution_interval_minutes == 1440 %}selected{% endif %}>Daily at Market Close (End-of-Day Batch)</option>
                                 </select>
                             </div>
                             <div class="form-text text-muted">Defines how frequently the automated loop scans universe and evaluates rebalances.</div>

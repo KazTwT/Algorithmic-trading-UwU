@@ -308,10 +308,6 @@
                 <i class="bi bi-wallet2"></i>
                 <span class="sidebar-label">Portfolios</span>
             </a>
-            <a class="nav-item-app {% if request.resolver_match.url_name == 'create_portfolio' %}active{% endif %}" href="{% url 'trading:create_portfolio' %}" title="Connect Live Account">
-                <i class="bi bi-link-45deg"></i>
-                <span class="sidebar-label">Connect Live</span>
-            </a>
 
             {% for p in sidebar_portfolios %}
             <a class="nav-item-app {% if request.resolver_match.url_name == 'portfolio_detail' and request.resolver_match.kwargs.portfolio_id == p.id %}active{% endif %}" href="{% url 'trading:portfolio_detail' p.id %}" title="{{ p.name }}">
@@ -324,7 +320,7 @@
         <!-- Main Content Area -->
         <div class="content-area min-w-0" style="background: #F8F9FA;">
             <!-- Top Status Bar -->
-            <header class="top-bar" style="background: #FFFFFF; border-bottom: 1px solid #E4E7EB; padding: 12px 24px;">
+            <header class="top-bar d-flex justify-content-between align-items-center" style="background: #FFFFFF; border-bottom: 1px solid #E4E7EB; padding: 12px 24px;">
                 <div class="d-flex align-items-center gap-2 flex-wrap min-w-0">
                     <button class="btn btn-sm btn-link text-secondary p-0 me-1" onclick="toggleSidebar()" title="Toggle Sidebar">
                         <i class="bi bi-layout-sidebar-inset fs-5"></i>
@@ -351,24 +347,6 @@
                         <i class="bi bi-robot text-secondary me-1"></i> Auto-Trade: OFF
                     </a>
                     {% endif %}
-                </div>
-
-                <!-- Minimal Action Bar -->
-                <div class="d-flex align-items-center gap-2 flex-wrap">
-                    <div class="btn-group p-1 rounded-2" style="background: #F1F5F9; border: 1px solid #E2E8F0;">
-                        <a href="{% url 'trading:universe' %}" class="btn btn-sm text-secondary px-3 py-1 border-0" style="font-size: 13px; font-weight: 500;">
-                            Asset Pool
-                        </a>
-                        <a href="{% url 'trading:settings' %}" class="btn btn-sm text-secondary px-3 py-1 border-0" style="font-size: 13px; font-weight: 500;">
-                            Settings
-                        </a>
-                        <a href="{% url 'trading:trading_signals' %}" class="btn btn-sm text-secondary px-3 py-1 border-0" style="font-size: 13px; font-weight: 500;">
-                            Signals
-                        </a>
-                    </div>
-                    <a href="{% url 'trading:create_portfolio' %}" class="btn btn-sm px-3 py-1 text-white font-medium" style="background: #0F172A !important; border-radius: 6px !important; font-size: 13px; font-weight: 500; transition: opacity 0.2s;" onmouseover="this.style.opacity='0.9'" onmouseout="this.style.opacity='1'">
-                        <i class="bi bi-link-45deg me-1"></i> Connect Live Account
-                    </a>
                 </div>
             </header>
 

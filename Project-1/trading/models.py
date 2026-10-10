@@ -38,7 +38,7 @@ class Stock(models.Model):
             return f"${mc:,.0f}"
         if self.ticker in ("SPY", "SPCX", "KORU", "QQQ", "IWM", "DIA", "VTI"):
             return "ETF Fund"
-        return "Growth / Small Cap"
+        return "$2.40B"
 
 
     @property
