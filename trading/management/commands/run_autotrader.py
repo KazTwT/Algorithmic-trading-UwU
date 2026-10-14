@@ -2,6 +2,7 @@ import time
 import logging
 from django.core.management.base import BaseCommand
 from django.db import connection
+from django.core.cache import cache
 from trading.services.autotrader import AutoTraderService
 from trading.models import SystemSettings
 
@@ -74,6 +75,7 @@ class Command(BaseCommand):
             )
 
             def cycle_feedback(result):
+                cache.set("autotrader_daemon_active", True, timeout=60)
                 exits = result.get("executed_exits", [])
                 if exits:
                     self.stdout.write(
@@ -83,6 +85,7 @@ class Command(BaseCommand):
                     )
 
             try:
+                cache.set("autotrader_daemon_active", True, timeout=60)
                 res = service.run_rapid_fire(
                     poll_interval=interval,
                     max_iterations=options["max_iterations"],
@@ -109,6 +112,7 @@ class Command(BaseCommand):
                     break
 
                 try:
+                    cache.set("autotrader_daemon_active", True, timeout=60)
                     # Recycle stale or obsolete database connections
                     connection.close_if_unusable_or_obsolete()
 

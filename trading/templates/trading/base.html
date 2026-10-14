@@ -987,8 +987,11 @@
                 })
                 .catch(err => console.debug('Initial trade notification sync:', err));
 
-            window.__quantTradePollInterval = setInterval(() => {
-                if (!lastTradeId) return;
+            let isPollingTradeNotifications = false;
+
+            function pollTradeNotifications() {
+                if (document.hidden || isPollingTradeNotifications || !lastTradeId) return;
+                isPollingTradeNotifications = true;
 
                 fetch(`/api/notifications/recent/?since_id=${lastTradeId}`)
                     .then(r => r.json())
@@ -1000,8 +1003,19 @@
                             lastTradeId = data.latest_id;
                         }
                     })
-                    .catch(err => console.debug('Trade polling error:', err));
-            }, 4000);
+                    .catch(err => console.debug('Trade polling error:', err))
+                    .finally(() => {
+                        isPollingTradeNotifications = false;
+                    });
+            }
+
+            window.__quantTradePollInterval = setInterval(pollTradeNotifications, 5000);
+
+            document.addEventListener('visibilitychange', () => {
+                if (!document.hidden) {
+                    pollTradeNotifications();
+                }
+            });
 
             updatePreferenceUI();
 

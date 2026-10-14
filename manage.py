@@ -20,24 +20,43 @@ def main():
     # If running on Render (PORT is set) and run_autotrader was commanded:
     port = os.environ.get("PORT")
     if port and "run_autotrader" in sys.argv:
-        print(f"[Render Production] PORT={port} detected. Launching AutoTrader daemon + web server...")
+        print(f"[Render Production] PORT={port} detected. Synchronously pre-warming application...")
         import django
         django.setup()
-        
-        # Run migrations first
+
+        # Synchronously pre-warm WSGI app & template loaders on main thread to prevent circular importlib race condition
+        try:
+            import importlib
+            import importlib.readers
+            import importlib.resources
+            from importlib.readers import FileReader
+        except Exception:
+            pass
+
+        try:
+            from momentum_trader.wsgi import application
+            from django.template.loader import get_template
+            get_template("trading/base.html")
+            get_template("trading/dashboard.html")
+        except Exception as warmup_err:
+            print(f"[Render Warmup Warning] {warmup_err}")
+
+        # Run migrations cleanly
         try:
             execute_from_command_line(["manage.py", "migrate", "--noinput"])
         except Exception as e:
             print(f"[Render Migration Warning] {e}")
 
-        # Spawn autotrader in a daemon thread so it runs continuously in the background
+        # Spawn autotrader in a daemon thread after warmup with a short startup buffer
         def run_autotrader_worker():
+            import time
+            time.sleep(2.5)
             try:
                 execute_from_command_line(sys.argv)
             except Exception as e:
                 print(f"[AutoTrader Daemon Error] {e}")
 
-        t = threading.Thread(target=run_autotrader_worker, daemon=True)
+        t = threading.Thread(target=run_autotrader_worker, daemon=True, name="RenderAutoTraderWorker")
         t.start()
 
         # Bind web server to $PORT so Render port scan succeeds and UI is live!
