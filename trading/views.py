@@ -2371,4 +2371,52 @@ def api_run_simulation(request):
 
     except Exception as e:
         logger.error(f"Historical simulation failed: {e}", exc_info=True)
-        return JsonResponse({"success": False, "error": str(e)})
+        return JsonResponse({"success": False, "error": str(e)})
+
+
+def api_recent_trades(request):
+    """
+    API endpoint returning recently executed trades for real-time notifications.
+    Supports polling with ?since_id=<id> or returns the last 10 trades.
+    """
+    from django.utils.timesince import timesince
+
+    since_id = request.GET.get("since_id")
+    portfolio_id = request.GET.get("portfolio_id")
+
+    qs = Trade.objects.select_related("stock", "portfolio").order_by("-id")
+
+    if portfolio_id and portfolio_id.isdigit():
+        qs = qs.filter(portfolio_id=int(portfolio_id))
+
+    latest_id = Trade.objects.order_by("-id").values_list("id", flat=True).first() or 0
+
+    if since_id and since_id.isdigit() and int(since_id) > 0:
+        trades = list(qs.filter(id__gt=int(since_id)).order_by("id")[:25])
+    else:
+        # Initial call: return last 10 trades
+        trades = list(qs[:10])
+
+    trade_items = []
+    for t in trades:
+        trade_items.append({
+            "id": t.id,
+            "ticker": t.stock.ticker,
+            "company_name": t.stock.name or t.stock.ticker,
+            "trade_type": t.trade_type,  # 'BUY' or 'SELL'
+            "quantity": t.filled_quantity or t.quantity,
+            "price": float(t.filled_price or t.price or Decimal("0")),
+            "order_value": float(t.order_value or Decimal("0")),
+            "status": t.status,
+            "portfolio_name": t.portfolio.name,
+            "portfolio_id": t.portfolio.id,
+            "created_at": t.created_at.isoformat(),
+            "time_ago": timesince(t.created_at).split(",")[0] + " ago",
+        })
+
+    return JsonResponse({
+        "success": True,
+        "latest_id": latest_id,
+        "trades": trade_items,
+        "count": len(trade_items),
+    })

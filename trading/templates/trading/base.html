@@ -348,6 +348,50 @@
                     </a>
                     {% endif %}
                 </div>
+
+                <!-- Right Header Actions: Trade Notifications & Alerts -->
+                <div class="d-flex align-items-center gap-2">
+                    <div class="dropdown">
+                        <button class="btn btn-sm btn-light border position-relative d-inline-flex align-items-center gap-1 px-2 py-1 shadow-sm" 
+                                id="tradeNotificationBtn" data-bs-toggle="dropdown" aria-expanded="false" 
+                                style="border-radius: 980px; background: #FFFFFF;"
+                                title="Trade Notifications & Activity">
+                            <i class="bi bi-bell text-secondary fs-6" id="bellIcon"></i>
+                            <span class="small font-mono text-dark fw-medium d-none d-sm-inline" style="font-size: 11.5px;">Trades</span>
+                            <span class="badge rounded-pill bg-success font-mono d-none" 
+                                  id="tradeNotificationBadge" style="font-size: 0.62rem; padding: 2px 6px;">
+                                0
+                            </span>
+                        </button>
+                        <div class="dropdown-menu dropdown-menu-end shadow-lg border-0 p-0 rounded-3 mt-2" 
+                             style="width: 350px; max-width: 92vw; font-size: 13px; z-index: 1060;" 
+                             aria-labelledby="tradeNotificationBtn">
+                            <div class="p-3 border-bottom d-flex align-items-center justify-content-between bg-light rounded-top">
+                                <div class="fw-bold d-flex align-items-center gap-2 text-dark">
+                                    <i class="bi bi-activity text-primary"></i>
+                                    <span>Trade Notifications</span>
+                                </div>
+                                <div class="d-flex align-items-center gap-1">
+                                    <button type="button" class="btn btn-xs btn-outline-secondary font-mono" id="desktopAlertsBtn" onclick="toggleDesktopAlerts(event)" style="font-size: 10.5px; padding: 2px 7px;" title="Enable browser desktop push alerts">
+                                        <i class="bi bi-bell" id="desktopAlertsIcon"></i> Alerts
+                                    </button>
+                                    <button type="button" class="btn btn-xs btn-outline-secondary font-mono" id="soundToggleBtn" onclick="toggleSoundAlerts(event)" style="font-size: 10.5px; padding: 2px 7px;" title="Toggle audio chime on trades">
+                                        <i class="bi bi-volume-up" id="soundIcon"></i>
+                                    </button>
+                                </div>
+                            </div>
+                            <div class="overflow-auto" style="max-height: 330px;" id="tradeNotificationList">
+                                <div class="p-4 text-center text-muted small" id="noTradesPlaceholder">
+                                    <i class="bi bi-check2-circle fs-4 d-block mb-1 text-secondary opacity-50"></i>
+                                    Listening for new trades...
+                                </div>
+                            </div>
+                            <div class="p-2 border-top bg-light text-center rounded-bottom">
+                                <span class="small text-muted" style="font-size: 11px;">Real-time trade notifications active</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
             </header>
 
             <!-- Page Body -->
@@ -384,6 +428,9 @@
             </div>
         </div>
     </div>
+
+    <!-- Floating Real-Time Trade Popup Container (Apple-style sleek toasts) -->
+    <div id="tradeToastContainer" style="position: fixed; bottom: 24px; right: 24px; z-index: 1095; display: flex; flex-direction: column-reverse; gap: 10px; pointer-events: none; max-width: 360px; width: calc(100% - 48px);"></div>
 
     <!-- Scripts -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
@@ -682,6 +729,288 @@
                 console.error('Auto-trade error:', err);
             });
         }
+
+        // =========================================================================
+        // Real-Time Trade Notification Engine (In-App Toast + Desktop + Audio Chime)
+        // =========================================================================
+        (function initTradeNotificationEngine() {
+            let lastTradeId = 0;
+            let unreadCount = 0;
+            let soundEnabled = localStorage.getItem('quant_trade_sound') !== '0';
+            let desktopAlertsEnabled = localStorage.getItem('quant_desktop_alerts') === '1';
+
+            function updatePreferenceUI() {
+                const soundBtn = document.getElementById('soundToggleBtn');
+                const soundIcon = document.getElementById('soundIcon');
+                if (soundBtn && soundIcon) {
+                    soundBtn.className = soundEnabled ? 'btn btn-xs btn-primary font-mono' : 'btn btn-xs btn-outline-secondary font-mono';
+                    soundIcon.className = soundEnabled ? 'bi bi-volume-up-fill' : 'bi bi-volume-mute';
+                }
+
+                const alertsBtn = document.getElementById('desktopAlertsBtn');
+                const alertsIcon = document.getElementById('desktopAlertsIcon');
+                if (alertsBtn && alertsIcon) {
+                    const hasPermission = ("Notification" in window) && Notification.permission === "granted";
+                    if (hasPermission && desktopAlertsEnabled) {
+                        alertsBtn.className = 'btn btn-xs btn-success font-mono';
+                        alertsIcon.className = 'bi bi-bell-fill';
+                        alertsBtn.title = 'Desktop alerts active';
+                    } else {
+                        alertsBtn.className = 'btn btn-xs btn-outline-secondary font-mono';
+                        alertsIcon.className = 'bi bi-bell';
+                        alertsBtn.title = 'Click to enable desktop push alerts';
+                    }
+                }
+            }
+
+            window.toggleSoundAlerts = function(e) {
+                if (e) e.stopPropagation();
+                soundEnabled = !soundEnabled;
+                localStorage.setItem('quant_trade_sound', soundEnabled ? '1' : '0');
+                updatePreferenceUI();
+                if (soundEnabled) {
+                    playTradeSound(true);
+                    showToast('Trade chime sound enabled', true);
+                } else {
+                    showToast('Trade chime sound muted', false);
+                }
+            };
+
+            window.toggleDesktopAlerts = function(e) {
+                if (e) e.stopPropagation();
+                if (!("Notification" in window)) {
+                    showToast('Your browser does not support desktop notifications.', false);
+                    return;
+                }
+
+                if (Notification.permission === "granted") {
+                    desktopAlertsEnabled = !desktopAlertsEnabled;
+                    localStorage.setItem('quant_desktop_alerts', desktopAlertsEnabled ? '1' : '0');
+                    updatePreferenceUI();
+                    showToast(desktopAlertsEnabled ? 'Desktop alerts enabled!' : 'Desktop alerts disabled.', true);
+                } else if (Notification.permission !== "denied") {
+                    Notification.requestPermission().then(permission => {
+                        if (permission === "granted") {
+                            desktopAlertsEnabled = true;
+                            localStorage.setItem('quant_desktop_alerts', '1');
+                            updatePreferenceUI();
+                            try {
+                                new Notification("QuantTrader Alerts Enabled", {
+                                    body: "You will receive real-time notifications whenever a trade executes."
+                                });
+                            } catch (err) {}
+                            showToast('Desktop alerts enabled!', true);
+                        } else {
+                            showToast('Desktop alert permission was not granted.', false);
+                        }
+                    });
+                } else {
+                    showToast('Desktop notifications are blocked by your browser settings. Enable them in site settings.', false);
+                }
+            };
+
+            function playTradeSound(isBuy) {
+                if (!soundEnabled) return;
+                try {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (!AudioCtx) return;
+                    const ctx = new AudioCtx();
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+
+                    const now = ctx.currentTime;
+                    osc.type = 'sine';
+                    if (isBuy) {
+                        osc.frequency.setValueAtTime(587.33, now);
+                        osc.frequency.exponentialRampToValueAtTime(880.00, now + 0.12);
+                    } else {
+                        osc.frequency.setValueAtTime(783.99, now);
+                        osc.frequency.exponentialRampToValueAtTime(523.25, now + 0.15);
+                    }
+
+                    gain.gain.setValueAtTime(0.08, now);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
+                    osc.start(now);
+                    osc.stop(now + 0.28);
+                } catch (err) {}
+            }
+
+            function triggerDesktopAlert(trade) {
+                if (!desktopAlertsEnabled) return;
+                if (!("Notification" in window) || Notification.permission !== "granted") return;
+
+                try {
+                    const isBuy = trade.trade_type === 'BUY';
+                    const title = `${isBuy ? '🟢' : '🔴'} Trade Executed: ${trade.trade_type} ${trade.quantity} ${trade.ticker}`;
+                    const body = `${trade.portfolio_name}: ${trade.quantity} shares @ $${Number(trade.price).toFixed(2)} ($${Number(trade.order_value).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})})`;
+                    new Notification(title, {
+                        body: body,
+                        tag: 'trade-' + trade.id
+                    });
+                } catch (err) {
+                    console.warn('Desktop notification error:', err);
+                }
+            }
+
+            window.showTradeNotification = function(trade) {
+                const container = document.getElementById('tradeToastContainer');
+                if (!container) return;
+
+                const isBuy = trade.trade_type === 'BUY';
+                const card = document.createElement('div');
+                card.className = 'trade-popup shadow-lg border-0 p-3';
+                card.style.cssText = `
+                    pointer-events: auto;
+                    background: #ffffff;
+                    border-radius: 14px;
+                    border-left: 4px solid ${isBuy ? '#34c759' : '#ff3b30'} !important;
+                    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12), 0 1px 4px rgba(0, 0, 0, 0.06);
+                    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+                    transform: translateY(10px);
+                    opacity: 0;
+                `;
+
+                card.innerHTML = `
+                    <div class="d-flex align-items-center justify-content-between mb-1">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge ${isBuy ? 'bg-success' : 'bg-danger'} font-mono" style="font-size: 0.7rem; padding: 3px 7px;">${trade.trade_type}</span>
+                            <strong class="font-mono text-dark" style="font-size: 0.95rem;">${trade.ticker}</strong>
+                            <span class="text-secondary small font-mono">• ${trade.quantity} shs</span>
+                        </div>
+                        <div class="d-flex align-items-center gap-2">
+                            <small class="text-muted font-mono" style="font-size: 0.68rem;">Just now</small>
+                            <button type="button" class="btn-close" style="font-size: 0.6rem;" aria-label="Close"></button>
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-center justify-content-between mt-1 text-secondary" style="font-size: 0.8rem;">
+                        <span class="text-truncate" style="max-width: 170px;"><i class="bi bi-wallet2 me-1"></i>${trade.portfolio_name}</span>
+                        <span class="fw-bold font-mono text-dark">$${Number(trade.order_value).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span>
+                    </div>
+                `;
+
+                card.querySelector('.btn-close').onclick = () => {
+                    card.style.opacity = '0';
+                    card.style.transform = 'translateY(10px)';
+                    setTimeout(() => card.remove(), 250);
+                };
+
+                container.appendChild(card);
+
+                requestAnimationFrame(() => {
+                    card.style.opacity = '1';
+                    card.style.transform = 'translateY(0)';
+                });
+
+                setTimeout(() => {
+                    if (card.parentNode) {
+                        card.style.opacity = '0';
+                        card.style.transform = 'translateY(10px)';
+                        setTimeout(() => card.remove(), 250);
+                    }
+                }, 6500);
+
+                addTradeToDropdown(trade, true);
+                playTradeSound(isBuy);
+                triggerDesktopAlert(trade);
+
+                unreadCount++;
+                const badge = document.getElementById('tradeNotificationBadge');
+                if (badge) {
+                    badge.textContent = unreadCount > 9 ? '9+' : unreadCount;
+                    badge.classList.remove('d-none');
+                }
+
+                const bell = document.getElementById('bellIcon');
+                if (bell) {
+                    bell.className = 'bi bi-bell-fill text-success fs-6';
+                    setTimeout(() => {
+                        bell.className = 'bi bi-bell text-secondary fs-6';
+                    }, 3000);
+                }
+            };
+
+            function addTradeToDropdown(trade, prepend = true) {
+                const list = document.getElementById('tradeNotificationList');
+                const placeholder = document.getElementById('noTradesPlaceholder');
+                if (!list) return;
+
+                if (placeholder) placeholder.remove();
+
+                const isBuy = trade.trade_type === 'BUY';
+                const row = document.createElement('div');
+                row.className = 'p-3 border-bottom d-flex align-items-center justify-content-between';
+                row.style.fontSize = '12.5px';
+                row.innerHTML = `
+                    <div>
+                        <div class="d-flex align-items-center gap-2 mb-1">
+                            <span class="badge ${isBuy ? 'bg-success' : 'bg-danger'} font-mono" style="font-size: 0.65rem; padding: 2px 5px;">${trade.trade_type}</span>
+                            <strong class="font-mono text-dark">${trade.ticker}</strong>
+                            <span class="text-muted font-mono" style="font-size: 0.72rem;">${trade.quantity} @ $${Number(trade.price).toFixed(2)}</span>
+                        </div>
+                        <div class="text-secondary" style="font-size: 0.75rem;">
+                            <i class="bi bi-wallet2 me-1"></i>${trade.portfolio_name}
+                        </div>
+                    </div>
+                    <div class="text-end">
+                        <div class="fw-bold font-mono text-dark">$${Number(trade.order_value).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}</div>
+                        <div class="text-muted font-mono" style="font-size: 0.68rem;">${trade.time_ago || 'Just now'}</div>
+                    </div>
+                `;
+
+                if (prepend) {
+                    list.insertBefore(row, list.firstChild);
+                } else {
+                    list.appendChild(row);
+                }
+            }
+
+            const dropBtn = document.getElementById('tradeNotificationBtn');
+            if (dropBtn) {
+                dropBtn.addEventListener('show.bs.dropdown', () => {
+                    unreadCount = 0;
+                    const badge = document.getElementById('tradeNotificationBadge');
+                    if (badge) badge.classList.add('d-none');
+                });
+            }
+
+            fetch('/api/notifications/recent/')
+                .then(r => r.json())
+                .then(data => {
+                    if (data.success) {
+                        lastTradeId = data.latest_id || 0;
+                        if (data.trades && data.trades.length > 0) {
+                            data.trades.forEach(t => addTradeToDropdown(t, false));
+                        }
+                    }
+                })
+                .catch(err => console.debug('Initial trade notification sync:', err));
+
+            window.__quantTradePollInterval = setInterval(() => {
+                if (!lastTradeId) return;
+
+                fetch(`/api/notifications/recent/?since_id=${lastTradeId}`)
+                    .then(r => r.json())
+                    .then(data => {
+                        if (data.success && data.trades && data.trades.length > 0) {
+                            data.trades.forEach(trade => {
+                                window.showTradeNotification(trade);
+                            });
+                            lastTradeId = data.latest_id;
+                        }
+                    })
+                    .catch(err => console.debug('Trade polling error:', err));
+            }, 4000);
+
+            updatePreferenceUI();
+
+            window.addEventListener('beforeunload', () => {
+                if (window.__quantTradePollInterval) {
+                    clearInterval(window.__quantTradePollInterval);
+                }
+            }, { once: true });
+        })();
     </script>
     {% block extra_js %}{% endblock %}
 </body>

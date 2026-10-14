@@ -787,6 +787,40 @@ class AutomatedTradeCycleE2ETestCase(TestCase):
         self.assertFalse(data.get("success"))
         self.assertIn("Insufficient shares", data.get("error", ""))
 
+    def test_api_recent_trades_endpoint(self):
+        """Verify real-time notification API endpoint returns recent trades and filters by since_id."""
+        url = reverse("trading:api_recent_trades")
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data.get("success"))
+
+        new_trade = Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            quantity=10,
+            price=Decimal("150.00"),
+            order_value=Decimal("1500.00"),
+            filled_quantity=10,
+            filled_price=Decimal("150.00"),
+            status="FILLED",
+        )
+
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data.get("latest_id"), new_trade.id)
+        tickers = [t["ticker"] for t in data.get("trades", [])]
+        self.assertIn("NVDA", tickers)
+
+        response = self.client.get(f"{url}?since_id={new_trade.id}")
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertEqual(data.get("count"), 0)
+        self.assertEqual(len(data.get("trades")), 0)
+
+
 
 
 
