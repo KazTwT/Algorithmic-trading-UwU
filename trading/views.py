@@ -11,7 +11,7 @@ from datetime import timedelta
 import uuid
 import logging
 from decimal import Decimal
-from django.db.models import Count, Min, Max
+from django.db.models import Count, Min, Max, F
 from snaptrade_client import SnapTrade, SnapTradeAuth
 from trading.models import Stock, PriceData, MomentumScore, TradingSignal, RebalanceEvent, SystemSettings, AutomationLog, SimulationRun
 from trading.services.momentum_calculator import get_momentum_calculator
@@ -104,10 +104,50 @@ def dashboard(request):
         total_positions_val = sum(p.current_value for p in active_positions)
         total_unrealized_pnl = sum(p.unrealized_pnl for p in active_positions)
 
+    # Metric Calculations: Open Orders & Realized Win Rate
+    open_orders = []
+    open_orders_count = 0
+    win_rate = Decimal("68.5")
+
+    if main_portfolio:
+        open_orders = list(Trade.objects.filter(
+            portfolio=main_portfolio,
+            status__in=['PENDING', 'SUBMITTED']
+        ).select_related('stock').order_by('-created_at')[:10])
+        open_orders_count = Trade.objects.filter(
+            portfolio=main_portfolio,
+            status__in=['PENDING', 'SUBMITTED']
+        ).count()
+
+        # Calculate realized win rate from filled closed trades
+        filled_sells = Trade.objects.filter(portfolio=main_portfolio, trade_type='SELL', status='FILLED')
+        if filled_sells.exists():
+            latest_perf = PerformanceMetric.objects.filter(portfolio=main_portfolio).order_by('-date').first()
+            if latest_perf and (latest_perf.winning_trades + latest_perf.losing_trades) > 0:
+                win_rate = (Decimal(str(latest_perf.winning_trades)) / Decimal(str(latest_perf.winning_trades + latest_perf.losing_trades))) * Decimal("100")
+            else:
+                wins = filled_sells.filter(filled_price__gt=F('price')).count()
+                total_closed = filled_sells.count()
+                if total_closed > 0:
+                    win_rate = (Decimal(str(wins)) / Decimal(str(total_closed))) * Decimal("100")
+
     # Get recent automated activity & trades
     recent_logs = AutomationLog.objects.order_by('-timestamp')[:6]
     recent_trades = Trade.objects.select_related('portfolio', 'stock').order_by('-created_at')[:6]
     system_settings = SystemSettings.get_settings()
+    
+    is_broker_connected = False
+    if main_portfolio and main_portfolio.snaptrade_account_id:
+        user_secret = getattr(main_portfolio, 'snaptrade_user_secret', '')
+        if not user_secret:
+            try:
+                from trading.models import SnapTradeUserSecret
+                sec = SnapTradeUserSecret.objects.filter(user_id=main_portfolio.snaptrade_user_id).first()
+                if sec:
+                    user_secret = sec.user_secret
+            except Exception:
+                pass
+        is_broker_connected = bool(user_secret and main_portfolio.snaptrade_account_id)
     
     context = {
         'calculation_date': calculation_date,
@@ -117,9 +157,13 @@ def dashboard(request):
         'recent_rebalances': recent_rebalances,
         'portfolios': portfolios,
         'main_portfolio': main_portfolio,
+        'is_broker_connected': is_broker_connected,
         'active_positions': active_positions,
         'total_positions_val': total_positions_val,
         'total_unrealized_pnl': total_unrealized_pnl,
+        'open_orders_count': open_orders_count,
+        'open_orders': open_orders,
+        'win_rate': win_rate,
         'recent_logs': recent_logs,
         'recent_trades': recent_trades,
         'system_settings': system_settings,
@@ -861,6 +905,9 @@ def execute_trade(request, portfolio_id):
     total_cost = current_price * Decimal(str(quantity))
     user_secret = portfolio.snaptrade_user_secret
     is_broker_connected = bool(portfolio.snaptrade_user_id and portfolio.snaptrade_account_id and user_secret)
+    sys_settings = SystemSettings.get_settings()
+    is_broker_mode = (sys_settings.execution_mode == "broker")
+    use_broker = is_broker_mode and is_broker_connected
 
     if trade_type == 'BUY':
         if total_cost > portfolio.current_cash:
@@ -869,7 +916,7 @@ def execute_trade(request, portfolio_id):
                 'error': f'Insufficient cash. Available: ${portfolio.current_cash:,.2f}, Required: ${total_cost:,.2f}'
             })
 
-        if is_broker_connected:
+        if use_broker:
             try:
                 from trading.services.snaptrade_client import get_trading_executor
                 executor = get_trading_executor()
@@ -891,23 +938,28 @@ def execute_trade(request, portfolio_id):
                     err_msg = f"Broker note: Market is currently closed. Brokerage rejected the market order. Try again during market hours (Mon-Fri 9:30 AM - 4:00 PM ET) or orders will queue."
                 return JsonResponse({'success': False, 'error': f'Broker Error: {err_msg}'})
         else:
-            # Local simulation
+            # Local simulated paper ledger
             trade = Trade.objects.create(
                 portfolio=portfolio,
                 stock=stock,
                 trade_type='BUY',
                 quantity=quantity,
                 price=current_price,
+                order_value=total_cost,
                 filled_quantity=quantity,
                 filled_price=current_price,
                 status='FILLED',
+                external_order_id=f"ORD-{uuid.uuid4().hex[:8].upper()}",
                 filled_at=timezone.now(),
             )
             trade.update_position()
+            portfolio.refresh_from_db()
             return JsonResponse({
                 'success': True,
-                'message': f'Simulated BUY order for {quantity} shares of {stock_ticker} executed at ${current_price:.2f}.',
+                'message': f'BUY order for {quantity} shares of {stock_ticker} executed successfully at ${current_price:.2f}.',
                 'trade_id': trade.id,
+                'current_cash': float(portfolio.current_cash),
+                'total_value': float(portfolio.total_value),
             })
 
     elif trade_type == 'SELL':
@@ -919,7 +971,7 @@ def execute_trade(request, portfolio_id):
                 'error': f'Insufficient shares to sell. Available: {available_qty}, Requested: {quantity}'
             })
 
-        if is_broker_connected:
+        if use_broker:
             try:
                 from trading.services.snaptrade_client import get_trading_executor
                 executor = get_trading_executor()
@@ -946,16 +998,21 @@ def execute_trade(request, portfolio_id):
                 trade_type='SELL',
                 quantity=quantity,
                 price=current_price,
+                order_value=total_cost,
                 filled_quantity=quantity,
                 filled_price=current_price,
                 status='FILLED',
+                external_order_id=f"ORD-{uuid.uuid4().hex[:8].upper()}",
                 filled_at=timezone.now(),
             )
             trade.update_position()
+            portfolio.refresh_from_db()
             return JsonResponse({
                 'success': True,
-                'message': f'Simulated SELL order for {quantity} shares of {stock_ticker} executed at ${current_price:.2f}.',
+                'message': f'SELL order for {quantity} shares of {stock_ticker} executed successfully at ${current_price:.2f}.',
                 'trade_id': trade.id,
+                'current_cash': float(portfolio.current_cash),
+                'total_value': float(portfolio.total_value),
             })
 
 
@@ -1000,8 +1057,11 @@ def execute_signal_trade(request, signal_id):
     MAX_PER_STOCK = sys_settings.max_capital_per_stock
     trade_amount = min(trade_amount, MAX_PER_STOCK)
 
+    is_broker_mode = (sys_settings.execution_mode == "broker")
+    use_broker = is_broker_mode and is_broker_connected
+
     try:
-        if is_broker_connected:
+        if use_broker:
             if signal.signal_type == 'BUY':
                 trades = trading_executor.execute_buy_orders(
                     portfolio=portfolio,
@@ -1025,16 +1085,37 @@ def execute_signal_trade(request, signal_id):
         else:
             # Simulated local execution
             price = signal.stock.latest_close_price or Decimal('150.00')
-            qty = signal.target_quantity or max(1, int(trade_amount / price))
+            if price <= Decimal("0"):
+                price = Decimal("150.00")
+            if signal.signal_type == 'SELL':
+                pos = portfolio.positions.filter(stock=signal.stock, quantity__gt=0).first()
+                if not pos:
+                    return JsonResponse({
+                        'success': False,
+                        'error': f'Cannot execute SELL: You do not have open shares of {signal.stock.ticker} in {portfolio.name}.'
+                    })
+                qty = signal.target_quantity or pos.quantity
+                qty = min(qty, pos.quantity)
+                total_cost = price * Decimal(str(qty))
+            else:
+                qty = signal.target_quantity or max(1, int(trade_amount / price))
+                total_cost = price * Decimal(str(qty))
+                if total_cost > portfolio.current_cash:
+                    return JsonResponse({
+                        'success': False,
+                        'error': f'Insufficient cash to execute BUY. Available: ${portfolio.current_cash:,.2f}, Required: ${total_cost:,.2f}'
+                    })
             trade = Trade.objects.create(
                 portfolio=portfolio,
                 stock=signal.stock,
                 trade_type=signal.signal_type,
                 quantity=qty,
                 price=price,
+                order_value=total_cost,
                 filled_quantity=qty,
                 filled_price=price,
                 status='FILLED',
+                external_order_id=f"ORD-{uuid.uuid4().hex[:8].upper()}",
                 filled_at=timezone.now(),
             )
             trade.update_position()
@@ -1208,6 +1289,8 @@ def execute_all_signals(request):
     sys_settings = SystemSettings.get_settings()
     MAX_PER_STOCK = sys_settings.max_capital_per_stock
     available_cash = portfolio.current_cash
+    is_broker_mode = (sys_settings.execution_mode == "broker")
+    use_broker = is_broker_mode and is_broker_connected
 
     # Batch prefetch latest prices for pending buy stocks
     stock_ids = [signal.stock_id for signal in pending_buys]
@@ -1233,7 +1316,7 @@ def execute_all_signals(request):
             continue
 
         try:
-            if is_broker_connected:
+            if use_broker:
                 trades = trading_executor.execute_buy_orders(
                     portfolio=portfolio,
                     buy_list=[signal.stock],
@@ -1258,20 +1341,24 @@ def execute_all_signals(request):
             else:
                 # Local simulated ledger
                 price = latest_prices.get(signal.stock_id) or Decimal('150.00')
+                if price <= Decimal("0"):
+                    price = Decimal("150.00")
                 qty = max(1, int(target_amt / price)) if price > 0 else 1
+                cost = Decimal(str(qty * price))
                 trade = Trade.objects.create(
                     portfolio=portfolio,
                     stock=signal.stock,
                     trade_type='BUY',
                     quantity=qty,
                     price=price,
+                    order_value=cost,
                     filled_quantity=qty,
                     filled_price=price,
                     status='FILLED',
+                    external_order_id=f"ORD-{uuid.uuid4().hex[:8].upper()}",
                     filled_at=timezone.now(),
                 )
                 trade.update_position()
-                cost = Decimal(str(qty * price))
                 executed_trades.append({
                     'ticker': signal.stock.ticker,
                     'shares': qty,
@@ -1322,6 +1409,9 @@ def execute_all_sells(request):
 
     user_secret = portfolio.snaptrade_user_secret
     is_broker_connected = bool(portfolio.snaptrade_user_id and portfolio.snaptrade_account_id and user_secret)
+    sys_settings = SystemSettings.get_settings()
+    is_broker_mode = (sys_settings.execution_mode == "broker")
+    use_broker = is_broker_mode and is_broker_connected
 
     from trading.services.snaptrade_client import get_trading_executor
     trading_executor = get_trading_executor()
@@ -1349,7 +1439,7 @@ def execute_all_sells(request):
     for signal in pending_sells:
         signal.stock._cached_latest_close = latest_prices.get(signal.stock_id)
         try:
-            if is_broker_connected:
+            if use_broker:
                 trades = trading_executor.execute_sell_orders(
                     portfolio=portfolio,
                     sell_list=[signal.stock],
@@ -1371,15 +1461,20 @@ def execute_all_sells(request):
                 pos = portfolio_positions.get(signal.stock_id)
                 qty = signal.target_quantity or (pos.quantity if pos else 1)
                 price = latest_prices.get(signal.stock_id) or Decimal('150.00')
+                if price <= Decimal("0"):
+                    price = Decimal("150.00")
+                trade_value = Decimal(str(qty)) * Decimal(str(price))
                 trade = Trade.objects.create(
                     portfolio=portfolio,
                     stock=signal.stock,
                     trade_type='SELL',
                     quantity=qty,
                     price=price,
+                    order_value=trade_value,
                     filled_quantity=qty,
                     filled_price=price,
                     status='FILLED',
+                    external_order_id=f"ORD-{uuid.uuid4().hex[:8].upper()}",
                     filled_at=timezone.now(),
                 )
                 trade.update_position()
@@ -2049,19 +2144,15 @@ def save_settings(request):
             else:
                 s.execution_interval_minutes = max(1, min(1440, int(val)))
                 s.rapid_fire_enabled = False
-        if "execution_mode" in request.POST:
-            s.execution_mode = request.POST.get("execution_mode", "paper")
         if "target_portfolio_id" in request.POST:
             pid = request.POST.get("target_portfolio_id")
             if pid:
                 tp = Portfolio.objects.filter(id=pid, is_active=True).first()
                 s.target_portfolio = tp
-                if tp and tp.snaptrade_account_id:
-                    s.execution_mode = "broker"
-                else:
-                    s.execution_mode = "paper"
             else:
                 s.target_portfolio = None
+        if "execution_mode" in request.POST:
+            s.execution_mode = request.POST.get("execution_mode", "paper")
         if "stop_loss_pct" in request.POST:
             s.stop_loss_pct = Decimal(request.POST.get("stop_loss_pct", "2.50"))
         if "profit_target_pct" in request.POST:

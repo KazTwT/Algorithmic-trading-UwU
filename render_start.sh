@@ -17,9 +17,11 @@ if [ -d "project-1" ] && [ ! -e "Project-1" ]; then
 fi
 
 # Enter the django project directory
-if [ -d "Project-1" ]; then
+if [ -f "manage.py" ]; then
+    echo "Running Django from repository root..."
+elif [ -d "Project-1" ] && [ -f "Project-1/manage.py" ]; then
     cd Project-1
-elif [ -d "project-1" ]; then
+elif [ -d "project-1" ] && [ -f "project-1/manage.py" ]; then
     cd project-1
 fi
 

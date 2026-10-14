@@ -1,6 +1,7 @@
 import time
 import logging
 from django.core.management.base import BaseCommand
+from django.db import connection
 from trading.services.autotrader import AutoTraderService
 from trading.models import SystemSettings
 
@@ -107,13 +108,24 @@ class Command(BaseCommand):
                 if options["max_iterations"] and iteration > options["max_iterations"]:
                     break
 
-                # Reload settings in case user toggled or changed interval in UI
-                service.settings = SystemSettings.get_settings()
-                if service.settings.auto_trading_enabled:
-                    if service.should_run():
-                        self.stdout.write(self.style.NOTICE("Automation interval reached. Executing cycle..."))
-                        res = service.run_cycle()
-                        self.stdout.write(self.style.SUCCESS(f"Cycle completed: {res}"))
-                time.sleep(30)
+                try:
+                    # Recycle stale or obsolete database connections
+                    connection.close_if_unusable_or_obsolete()
+
+                    # Reload settings in case user toggled or changed interval in UI
+                    service.settings = SystemSettings.get_settings()
+                    if service.settings.auto_trading_enabled:
+                        if service.should_run():
+                            self.stdout.write(self.style.NOTICE("Automation interval reached. Executing cycle..."))
+                            res = service.run_cycle()
+                            self.stdout.write(self.style.SUCCESS(f"Cycle completed: {res}"))
+                    time.sleep(30)
+                except KeyboardInterrupt:
+                    raise
+                except Exception as e:
+                    logger.error(f"Error during autotrader polling cycle: {e}", exc_info=True)
+                    self.stdout.write(self.style.ERROR(f"Error in cycle (retrying in 5s): {e}"))
+                    time.sleep(5)
         except KeyboardInterrupt:
             self.stdout.write(self.style.WARNING("QuantTrader Automation Engine stopped."))
+

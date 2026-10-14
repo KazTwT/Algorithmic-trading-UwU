@@ -1,213 +1,1278 @@
 <!DOCTYPE html>
-<html lang="en" class="scroll-smooth">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Kaz — Systems & Quantitative Architecture</title>
+  <title>Mega V4 &mdash; Autonomous Momentum Terminal Preview</title>
+  <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,300;0,6..72,400;1,6..72,300;1,6..72,400&family=Plus+Jakarta+Sans:wght@300;400;500&display=swap" rel="stylesheet">
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          fontFamily: {
-            serif: ['Newsreader', 'serif'],
-            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
-          },
-          colors: {
-            canvas: '#FAFAFA',
-            charcoal: '#1A1A1A',
-            slate: '#4A4A4A',
-            subtle: '#8A8A8A',
-            hairline: '#E5E5E5',
-          }
-        }
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- Chart.js for Intraday Equity Visualizer -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+  <style>
+    :root {
+      --bg-canvas: #F8FAFC;
+      --bg-surface: #FFFFFF;
+      --border-subtle: #E2E8F0;
+      --border-hover: #CBD5E1;
+      --text-primary: #0F172A;
+      --text-secondary: #64748B;
+      --text-muted: #94A3B8;
+      --brand-green: #10B981;
+      --brand-green-bg: #ECFDF5;
+      --brand-green-border: #A7F3D0;
+      --brand-red: #EF4444;
+      --brand-red-bg: #FEF2F2;
+      --brand-red-border: #FECACA;
+      --brand-blue: #3B82F6;
+      --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
+      --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
+      --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.04);
+      --radius-sm: 8px;
+      --radius-md: 12px;
+      --radius-lg: 16px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .font-mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
+
+    /* Container */
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* Top Header */
+    header {
+      background: rgba(255, 255, 255, 0.85);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border-subtle);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .nav-inner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      height: 64px;
+    }
+
+    .logo-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      text-decoration: none;
+      color: var(--text-primary);
+    }
+
+    .logo-badge {
+      background: #0F172A;
+      color: #FFFFFF;
+      font-weight: 700;
+      font-size: 13px;
+      padding: 6px 10px;
+      border-radius: var(--radius-sm);
+      letter-spacing: -0.02em;
+    }
+
+    .logo-title {
+      font-weight: 700;
+      font-size: 16px;
+      letter-spacing: -0.02em;
+    }
+
+    .logo-subtitle {
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-weight: 400;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 12px;
+      background: var(--brand-green-bg);
+      border: 1px solid var(--brand-green-border);
+      border-radius: 9999px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #065F46;
+    }
+
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      background-color: var(--brand-green);
+      border-radius: 50%;
+      box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+      animation: pulse-green 2s infinite;
+    }
+
+    @keyframes pulse-green {
+      0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+      70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+
+    .clock-display {
+      font-size: 12px;
+      color: var(--text-secondary);
+      font-weight: 500;
+    }
+
+    .btn-terminal {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: #0F172A;
+      color: #FFFFFF;
+      text-decoration: none;
+      padding: 8px 14px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-weight: 600;
+      transition: background 0.2s ease;
+    }
+
+    .btn-terminal:hover {
+      background: #1E293B;
+    }
+
+    /* Main Grid Layout */
+    main {
+      padding: 32px 0 64px 0;
+    }
+
+    /* 5-Stat Executive Strip */
+    .metric-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+
+    .metric-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 18px 20px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .metric-card:hover {
+      border-color: var(--border-hover);
+      box-shadow: var(--shadow-md);
+    }
+
+    .metric-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 6px;
+    }
+
+    .metric-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-secondary);
+      font-weight: 600;
+    }
+
+    .metric-val {
+      font-size: 24px;
+      font-weight: 700;
+      color: var(--text-primary);
+      letter-spacing: -0.03em;
+      margin-bottom: 4px;
+    }
+
+    .metric-sub {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    /* Badge styles */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 9999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .badge-success {
+      background: var(--brand-green-bg);
+      color: #065F46;
+      border: 1px solid var(--brand-green-border);
+    }
+
+    .badge-danger {
+      background: var(--brand-red-bg);
+      color: #991B1B;
+      border: 1px solid var(--brand-red-border);
+    }
+
+    .badge-neutral {
+      background: #F1F5F9;
+      color: var(--text-secondary);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .badge-ticker {
+      background: #0F172A;
+      color: #FFFFFF;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 12px;
+    }
+
+    /* Mid Grid: Chart & Quick Trade */
+    .mid-grid {
+      display: grid;
+      grid-template-columns: 7fr 5fr;
+      gap: 24px;
+      margin-bottom: 28px;
+    }
+
+    @media (max-width: 960px) {
+      .mid-grid {
+        grid-template-columns: 1fr;
       }
     }
-  </script>
-  <style>
-    ::selection {
-      background: #1A1A1A;
-      color: #FAFAFA;
+
+    .panel-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 24px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
     }
-    body {
-      background-color: #FAFAFA;
-      color: #1A1A1A;
-      font-feature-settings: "cv02", "cv03", "cv04", "cv11";
-      -webkit-font-smoothing: antialiased;
+
+    .panel-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+
+    .panel-title {
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    /* Quick Trade Form */
+    .trade-form-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .form-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .form-control {
+      width: 100%;
+      height: 40px;
+      padding: 0 12px;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      font-size: 14px;
+      background: #FFFFFF;
+      color: var(--text-primary);
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .form-control:focus {
+      outline: none;
+      border-color: #0F172A;
+      box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.08);
+    }
+
+    .action-toggle {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      background: #F1F5F9;
+      padding: 4px;
+      border-radius: var(--radius-sm);
+      height: 40px;
+    }
+
+    .action-btn {
+      border: none;
+      background: transparent;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      cursor: pointer;
+      color: var(--text-secondary);
+      transition: all 0.2s ease;
+    }
+
+    .action-btn.active-buy {
+      background: var(--brand-green);
+      color: #FFFFFF;
+      box-shadow: 0 1px 3px rgba(16, 185, 129, 0.3);
+    }
+
+    .action-btn.active-sell {
+      background: var(--brand-red);
+      color: #FFFFFF;
+      box-shadow: 0 1px 3px rgba(239, 68, 68, 0.3);
+    }
+
+    .estimate-box {
+      background: #F8FAFC;
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+      font-size: 12px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .estimate-line {
+      display: flex;
+      justify-content: space-between;
+      color: var(--text-secondary);
+    }
+
+    .estimate-val {
+      font-weight: 700;
+      color: var(--text-primary);
+    }
+
+    .btn-submit-order {
+      width: 100%;
+      height: 42px;
+      background: #0F172A;
+      color: #FFFFFF;
+      border: none;
+      border-radius: var(--radius-sm);
+      font-size: 13.5px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      transition: background 0.2s, transform 0.1s;
+    }
+
+    .btn-submit-order:hover {
+      background: #1E293B;
+    }
+
+    .btn-submit-order:active {
+      transform: scale(0.99);
+    }
+
+    .btn-submit-order:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+
+    /* Position Cards Grid */
+    .section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+
+    .section-title {
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+
+    .positions-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 16px;
+      margin-bottom: 32px;
+    }
+
+    .pos-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 18px;
+      box-shadow: var(--shadow-sm);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: all 0.2s ease;
+    }
+
+    .pos-card:hover {
+      border-color: var(--border-hover);
+      box-shadow: var(--shadow-md);
+      transform: translateY(-1px);
+    }
+
+    .pos-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 12px;
+    }
+
+    .pos-company {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 150px;
+    }
+
+    .pos-stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      padding: 10px 0;
+      border-top: 1px solid #F1F5F9;
+      border-bottom: 1px solid #F1F5F9;
+      margin-bottom: 14px;
+      font-size: 12px;
+    }
+
+    .pos-stat-label {
+      color: var(--text-secondary);
+    }
+
+    .pos-stat-val {
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .pos-actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .btn-pos-action {
+      height: 32px;
+      border: 1px solid var(--border-subtle);
+      background: #FFFFFF;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      justify-content: center;
+      align-items: center;
+      gap: 4px;
+      transition: all 0.2s;
+    }
+
+    .btn-pos-sell {
+      color: var(--brand-red);
+      border-color: var(--brand-red-border);
+    }
+
+    .btn-pos-sell:hover {
+      background: var(--brand-red-bg);
+    }
+
+    .btn-pos-add {
+      color: var(--text-primary);
+    }
+
+    .btn-pos-add:hover {
+      background: #F1F5F9;
+      border-color: var(--border-hover);
+    }
+
+    /* Ledger Table */
+    .ledger-table-wrap {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 20px;
+      box-shadow: var(--shadow-sm);
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      text-align: left;
+    }
+
+    th {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-secondary);
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border-subtle);
+      font-weight: 600;
+    }
+
+    td {
+      padding: 12px 14px;
+      border-bottom: 1px solid #F8FAFC;
+      font-size: 13px;
+      vertical-align: middle;
+    }
+
+    tr:hover td {
+      background: #F8FAFC;
+    }
+
+    /* Floating Toast */
+    #toastContainer {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .toast {
+      pointer-events: auto;
+      min-width: 280px;
+      max-width: 400px;
+      background: #0F172A;
+      color: #FFFFFF;
+      border-radius: var(--radius-sm);
+      padding: 12px 16px;
+      box-shadow: var(--shadow-lg);
+      font-size: 13px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      animation: slideInRight 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+      border-left: 4px solid var(--brand-green);
+    }
+
+    @keyframes slideInRight {
+      from { transform: translateX(100%); opacity: 0; }
+      to { transform: translateX(0); opacity: 1; }
+    }
+
+    .spinner {
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(255, 255, 255, 0.3);
+      border-top-color: #FFFFFF;
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
     }
   </style>
 </head>
-<body class="min-h-screen font-sans bg-canvas text-charcoal flex flex-col justify-between selection:bg-charcoal selection:text-white">
+<body>
 
-  <!-- Minimalist Top Navigation -->
-  <header class="w-full sticky top-0 z-50 backdrop-blur-md bg-canvas/80 border-b border-hairline transition-all duration-500">
-    <div class="max-w-5xl mx-auto px-8 md:px-16 py-6 flex justify-between items-center">
-      <a href="#" class="text-xs uppercase tracking-[0.28em] font-medium text-charcoal hover:opacity-60 transition-opacity duration-500">
-        Kaz <span class="text-subtle font-light mx-2">/</span> Systems
-      </a>
-      <nav class="flex items-center space-x-8 text-xs tracking-[0.2em] uppercase font-normal text-subtle">
-        <a href="#about" class="hover:text-charcoal transition-colors duration-500">Statement</a>
-        <a href="#work" class="hover:text-charcoal transition-colors duration-500">Archive</a>
-        <a href="#contact" class="hover:text-charcoal transition-colors duration-500">Contact</a>
-      </nav>
+  <!-- Top Navigation -->
+  <header>
+    <div class="container">
+      <div class="nav-inner">
+        <a href="#" class="logo-group">
+          <div class="logo-badge">MEGA V4</div>
+          <div>
+            <div class="logo-title">Autonomous Momentum Terminal</div>
+            <div class="logo-subtitle">Continuous Reactor &bull; Asymmetric Chandelier Protocols</div>
+          </div>
+        </a>
+
+        <div class="header-actions">
+          <div class="status-pill font-mono">
+            <span class="status-dot"></span>
+            Continuous Reactor: Live
+          </div>
+          <div class="clock-display font-mono" id="liveClock">14:28:10 UTC</div>
+          <a href="/dashboard/" class="btn-terminal font-mono">
+            <span>&rarr; Open Full Terminal</span>
+          </a>
+        </div>
+      </div>
     </div>
   </header>
 
-  <!-- Main Single Vertical Column with Asymmetric Spacing -->
-  <main class="w-full flex-1 max-w-5xl mx-auto px-8 md:px-16">
+  <!-- Main Container -->
+  <main class="container">
 
-    <!-- Section 1: Statement / About -->
-    <section id="about" class="pt-32 pb-28 md:pt-48 md:pb-40 border-b border-hairline">
-      <div class="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-12 items-baseline">
-        <div class="md:col-span-3">
-          <span class="text-[11px] uppercase tracking-[0.3em] font-medium text-subtle block">
-            01 / Statement
-          </span>
+    <!-- 5-Stat Executive Metric Strip -->
+    <div class="metric-strip">
+      <!-- 1. Total Equity -->
+      <div class="metric-card">
+        <div class="metric-header">
+          <span class="metric-label">Total Equity</span>
+          <span class="badge badge-success font-mono">+5.30%</span>
         </div>
-        <div class="md:col-span-9 space-y-12">
-          <p class="font-serif text-2xl sm:text-3xl md:text-[2.35rem] leading-[1.38] font-light text-charcoal tracking-tight">
-            Designing autonomous quantitative engines and high-conviction algorithmic architectures operating at the intersection of <em class="italic font-normal">statistical momentum</em> and strict capital preservation.
-          </p>
-          <p class="text-sm sm:text-base md:text-[1.05rem] leading-[1.85] font-light text-slate max-w-2xl">
-            Currently refining low-latency event reactors, asymmetric ratchet stop protocols, and adaptive mathematical regimes. Prioritizing deliberate restraint, compounding precision, and systems engineered to withstand market entropy without compromising long-term asymmetry.
-          </p>
-        </div>
-      </div>
-    </section>
-
-    <!-- Section 2: Selected Work & Repositories -->
-    <section id="work" class="pt-28 pb-36 md:pt-40 md:pb-48">
-      <div class="grid grid-cols-1 md:grid-cols-12 gap-8 md:gap-12 items-baseline mb-16">
-        <div class="md:col-span-3">
-          <span class="text-[11px] uppercase tracking-[0.3em] font-medium text-subtle block">
-            02 / Index
-          </span>
-        </div>
-        <div class="md:col-span-9">
-          <p class="text-xs tracking-[0.25em] uppercase text-subtle font-normal">
-            Selected Implementations & Architectural Models
-          </p>
-        </div>
+        <div class="metric-val font-mono" id="statEquity">$105,728.95</div>
+        <div class="metric-sub font-mono">Holdings: <span id="statHoldings">$13,278.95</span></div>
       </div>
 
-      <!-- Typographic List with Smooth Hover Detail Expansion -->
-      <div class="divide-y divide-hairline border-t border-b border-hairline md:ml-[25%]">
-
-        <!-- Entry 01 -->
-        <article class="group py-8 sm:py-10 transition-all duration-500 ease-out cursor-default">
-          <div class="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
-            <h3 class="font-serif text-xl sm:text-2xl text-charcoal font-light group-hover:translate-x-2 transition-transform duration-500 ease-out">
-              Mega V4 Reactor
-            </h3>
-            <span class="text-xs tracking-[0.2em] uppercase text-subtle font-mono">
-              2026 &mdash; Execution
-            </span>
-          </div>
-          <div class="max-h-0 opacity-0 group-hover:max-h-32 group-hover:opacity-100 group-hover:mt-4 overflow-hidden transition-all duration-700 ease-out">
-            <p class="text-xs sm:text-sm text-slate leading-relaxed font-light max-w-xl">
-              Decoupled two-tier WebSocket tick streamer paired with asymmetric ratchet chandelier stops. Engineered with zero-lookahead integrity and volume-confirmed entry gates.
-            </p>
-            <div class="mt-3 flex items-center gap-4 text-[11px] font-mono tracking-wider text-subtle">
-              <span>+542.5% Alpha</span>
-              <span>&bull;</span>
-              <span>2.99 Sharpe</span>
-              <span>&bull;</span>
-              <span>Sub-10ms Reactor</span>
-            </div>
-          </div>
-        </article>
-
-        <!-- Entry 02 -->
-        <article class="group py-8 sm:py-10 transition-all duration-500 ease-out cursor-default">
-          <div class="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
-            <h3 class="font-serif text-xl sm:text-2xl text-charcoal font-light group-hover:translate-x-2 transition-transform duration-500 ease-out">
-              Asymmetric Chandelier Protocols
-            </h3>
-            <span class="text-xs tracking-[0.2em] uppercase text-subtle font-mono">
-              2026 &mdash; Risk
-            </span>
-          </div>
-          <div class="max-h-0 opacity-0 group-hover:max-h-32 group-hover:opacity-100 group-hover:mt-4 overflow-hidden transition-all duration-700 ease-out">
-            <p class="text-xs sm:text-sm text-slate leading-relaxed font-light max-w-xl">
-              Mathematical stop-loss algorithms that adaptively tighten as unrealized equity crosses compounding thresholds, eliminating runner profit-givebacks.
-            </p>
-            <div class="mt-3 flex items-center gap-4 text-[11px] font-mono tracking-wider text-subtle">
-              <span>Dynamic Volatility Bands</span>
-              <span>&bull;</span>
-              <span>Catastrophic Circuit Breaker</span>
-            </div>
-          </div>
-        </article>
-
-        <!-- Entry 03 -->
-        <article class="group py-8 sm:py-10 transition-all duration-500 ease-out cursor-default">
-          <div class="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
-            <h3 class="font-serif text-xl sm:text-2xl text-charcoal font-light group-hover:translate-x-2 transition-transform duration-500 ease-out">
-              Unified Broker Interface
-            </h3>
-            <span class="text-xs tracking-[0.2em] uppercase text-subtle font-mono">
-              2025 &mdash; Infrastructure
-            </span>
-          </div>
-          <div class="max-h-0 opacity-0 group-hover:max-h-32 group-hover:opacity-100 group-hover:mt-4 overflow-hidden transition-all duration-700 ease-out">
-            <p class="text-xs sm:text-sm text-slate leading-relaxed font-light max-w-xl">
-              High-resilience execution gateway unifying SnapTrade OAuth broker syncing, low-bandwidth tick caching, and real-time portfolio state auditing.
-            </p>
-            <div class="mt-3 flex items-center gap-4 text-[11px] font-mono tracking-wider text-subtle">
-              <span>Zero-Leak Sync</span>
-              <span>&bull;</span>
-              <span>Paper & Live Isolation</span>
-            </div>
-          </div>
-        </article>
-
-        <!-- Entry 04 -->
-        <article class="group py-8 sm:py-10 transition-all duration-500 ease-out cursor-default">
-          <div class="flex flex-col sm:flex-row sm:items-baseline justify-between gap-2">
-            <h3 class="font-serif text-xl sm:text-2xl text-charcoal font-light group-hover:translate-x-2 transition-transform duration-500 ease-out">
-              Logarithmic Trend Persistence
-            </h3>
-            <span class="text-xs tracking-[0.2em] uppercase text-subtle font-mono">
-              2025 &mdash; Research
-            </span>
-          </div>
-          <div class="max-h-0 opacity-0 group-hover:max-h-32 group-hover:opacity-100 group-hover:mt-4 overflow-hidden transition-all duration-700 ease-out">
-            <p class="text-xs sm:text-sm text-slate leading-relaxed font-light max-w-xl">
-              Statistical estimation of trend linearity utilizing $R^2$ logarithmic regression curves and Wilder's directional index regime gating.
-            </p>
-            <div class="mt-3 flex items-center gap-4 text-[11px] font-mono tracking-wider text-subtle">
-              <span>Wilder's ADX(14)</span>
-              <span>&bull;</span>
-              <span>Linearity Scoring</span>
-            </div>
-          </div>
-        </article>
-
+      <!-- 2. Unrealized P&L -->
+      <div class="metric-card">
+        <div class="metric-header">
+          <span class="metric-label">Unrealized P&L</span>
+          <span class="badge badge-success font-mono">Session</span>
+        </div>
+        <div class="metric-val font-mono text-success" id="statPnl" style="color: var(--brand-green);">+$5,605.12</div>
+        <div class="metric-sub font-mono">Dynamic Ratchet Lock: 3.5x &rarr; 2.0x</div>
       </div>
-    </section>
+
+      <!-- 3. Available Cash -->
+      <div class="metric-card">
+        <div class="metric-header">
+          <span class="metric-label">Available Cash</span>
+          <span class="badge badge-neutral font-mono">Simulated</span>
+        </div>
+        <div class="metric-val font-mono" id="statCash">$92,450.00</div>
+        <div class="metric-sub font-mono">Buying Power Available</div>
+      </div>
+
+      <!-- 4. Open Orders -->
+      <div class="metric-card">
+        <div class="metric-header">
+          <span class="metric-label">Open Orders</span>
+          <span class="badge badge-neutral font-mono">Queue</span>
+        </div>
+        <div class="metric-val font-mono" id="statOrders">2 Active</div>
+        <div class="metric-sub font-mono">Pending Execution</div>
+      </div>
+
+      <!-- 5. Win Rate -->
+      <div class="metric-card">
+        <div class="metric-header">
+          <span class="metric-label">Realized Win Rate</span>
+          <span class="badge badge-success font-mono">Target</span>
+        </div>
+        <div class="metric-val font-mono" style="color: var(--brand-green);" id="statWinRate">68.5%</div>
+        <div class="metric-sub font-mono">Institutional Benchmark</div>
+      </div>
+    </div>
+
+    <!-- Middle Grid: Intraday Equity Visualizer & Quick Trade Placement Card -->
+    <div class="mid-grid">
+      <!-- Intraday Performance Visualizer -->
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <div class="metric-label">Intraday Performance</div>
+            <div class="panel-title">Equity Growth & Volatility Curve</div>
+          </div>
+          <div style="display: flex; gap: 8px; align-items: center;">
+            <span class="badge badge-success font-mono" id="chartAlphaBadge">+5.30% Session Alpha</span>
+            <span class="status-pill font-mono" style="padding: 4px 8px; font-size: 11px;">
+              <span class="status-dot"></span> Live Tick
+            </span>
+          </div>
+        </div>
+
+        <div style="flex: 1; min-height: 200px; position: relative;">
+          <canvas id="previewEquityCanvas"></canvas>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--border-subtle); padding-top: 12px; margin-top: 12px; font-size: 12px; color: var(--text-secondary);">
+          <span>Dynamic ATR Ratchet Stop Protection</span>
+          <span class="font-mono">Max $300,000 / Stock Ceiling</span>
+        </div>
+      </div>
+
+      <!-- Interactive Quick Trade Placement Card -->
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <div class="metric-label">Interactive Console</div>
+            <div class="panel-title">Quick Trade Placement</div>
+          </div>
+          <span class="badge badge-neutral font-mono">Simulated Ledger</span>
+        </div>
+
+        <form id="standaloneTradeForm" onsubmit="handleTradeSubmit(event)">
+          <div class="trade-form-row">
+            <div class="form-group">
+              <label class="form-label" for="tradeTicker">Asset Ticker</label>
+              <input type="text" id="tradeTicker" class="form-control font-mono" value="NVDA" required style="font-weight: 700; text-transform: uppercase;" oninput="updateEstimate()">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Order Action</label>
+              <div class="action-toggle">
+                <button type="button" class="action-btn active-buy" id="btnActionBuy" onclick="setAction('BUY')">BUY</button>
+                <button type="button" class="action-btn" id="btnActionSell" onclick="setAction('SELL')">SELL</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="trade-form-row">
+            <div class="form-group">
+              <label class="form-label" for="tradeQty">Shares Quantity</label>
+              <input type="number" id="tradeQty" class="form-control font-mono" value="10" min="1" step="1" required oninput="updateEstimate()">
+            </div>
+
+            <div class="form-group">
+              <label class="form-label">Execution Type</label>
+              <input type="text" class="form-control font-mono" value="Immediate (Paper)" disabled style="background: #F8FAFC; color: var(--text-secondary); font-size: 12px;">
+            </div>
+          </div>
+
+          <!-- Live Dynamic Estimate Strip -->
+          <div class="estimate-box font-mono">
+            <div class="estimate-line">
+              <span>Est. Unit Price:</span>
+              <span class="estimate-val" id="estPrice">$128.50</span>
+            </div>
+            <div class="estimate-line">
+              <span>Est. Order Value:</span>
+              <span class="estimate-val" id="estTotal">$1,285.00</span>
+            </div>
+            <div class="estimate-line" style="border-top: 1px solid var(--border-subtle); padding-top: 4px; margin-top: 2px;">
+              <span>Available Cash:</span>
+              <span class="estimate-val" id="estCash" style="color: var(--brand-green);">$92,450.00</span>
+            </div>
+          </div>
+
+          <button type="submit" class="btn-submit-order font-mono" id="btnSubmitOrder">
+            <span>&rarr; Submit Trade Order</span>
+          </button>
+        </form>
+
+        <div style="margin-top: 12px; font-size: 11.5px; color: var(--text-secondary); text-align: center;" class="font-mono">
+          Trades execute instantly on local paper ledger and update balances.
+        </div>
+      </div>
+    </div>
+
+    <!-- Active Position Cards Grid -->
+    <div class="section-header">
+      <div>
+        <h2 class="section-title">Active Position Cards</h2>
+        <div style="font-size: 13px; color: var(--text-secondary);">Real-time valuation with asymmetric ratchet stop targets</div>
+      </div>
+      <span class="badge badge-neutral font-mono" id="activeCountBadge">3 Active Positions</span>
+    </div>
+
+    <div class="positions-grid" id="positionsGrid">
+      <!-- Cards populated dynamically via state -->
+    </div>
+
+    <!-- Order History Ledger Table -->
+    <div class="section-header" style="margin-top: 36px;">
+      <div>
+        <h2 class="section-title">Order History & Executed Trades</h2>
+        <div style="font-size: 13px; color: var(--text-secondary);">Audited ledger of simulated paper executions and broker confirmations</div>
+      </div>
+      <span class="badge badge-neutral font-mono">Real-Time Ledger</span>
+    </div>
+
+    <div class="ledger-table-wrap">
+      <table>
+        <thead>
+          <tr class="font-mono">
+            <th>Timestamp</th>
+            <th>Type</th>
+            <th>Ticker</th>
+            <th style="text-align: right;">Shares</th>
+            <th style="text-align: right;">Price</th>
+            <th>Status</th>
+            <th>Order Ref</th>
+          </tr>
+        </thead>
+        <tbody id="ledgerTbody">
+          <!-- Populated dynamically via state -->
+        </tbody>
+      </table>
+    </div>
 
   </main>
 
-  <!-- Minimalist Footer / Contact -->
-  <footer id="contact" class="w-full border-t border-hairline py-16 transition-all duration-500">
-    <div class="max-w-5xl mx-auto px-8 md:px-16 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-6">
-      <div class="space-y-1">
-        <p class="text-xs uppercase tracking-[0.28em] font-medium text-charcoal">
-          Kaz
-        </p>
-        <p class="text-[11px] tracking-[0.18em] font-light text-subtle font-mono">
-          Latitude / Autonomous Architecture &bull; 2026
-        </p>
-      </div>
-      <div class="flex items-center space-x-8 text-xs tracking-[0.2em] uppercase text-subtle">
-        <a href="https://github.com/KazTwT" target="_blank" rel="noopener noreferrer" class="hover:text-charcoal transition-colors duration-500">GitHub</a>
-        <a href="mailto:contact@domain.local" class="hover:text-charcoal transition-colors duration-500">Dispatch</a>
-      </div>
-    </div>
-  </footer>
+  <!-- Floating Toast Container -->
+  <div id="toastContainer"></div>
 
+  <script>
+    // In-memory state for standalone reactive simulation
+    let currentAction = 'BUY';
+    let availableCash = 92450.00;
+    let openOrdersCount = 2;
+    let winRate = 68.5;
+
+    // Default holdings
+    let positions = [
+      { ticker: 'NVDA', name: 'NVIDIA Corporation', shares: 50, price: 128.50, costBasis: 118.20 },
+      { ticker: 'AAPL', name: 'Apple Inc.', shares: 25, price: 224.25, costBasis: 215.10 },
+      { ticker: 'MSFT', name: 'Microsoft Corporation', shares: 15, price: 428.10, costBasis: 412.50 }
+    ];
+
+    // Default order history
+    let orderHistory = [
+      { time: '14:22:15', type: 'BUY', ticker: 'NVDA', shares: 50, price: 118.20, status: 'FILLED', ref: 'SIM-89104' },
+      { time: '13:45:00', type: 'BUY', ticker: 'AAPL', shares: 25, price: 215.10, status: 'FILLED', ref: 'SIM-89021' },
+      { time: '11:15:30', type: 'BUY', ticker: 'MSFT', shares: 15, price: 412.50, status: 'FILLED', ref: 'SIM-88942' },
+      { time: '09:35:10', type: 'SELL', ticker: 'GOOGL', shares: 30, price: 172.40, status: 'FILLED', ref: 'SIM-88801' }
+    ];
+
+    const KNOWN_PRICES = {
+      'NVDA': 128.50,
+      'AAPL': 224.25,
+      'MSFT': 428.10,
+      'AMZN': 186.40,
+      'GOOGL': 165.70,
+      'META': 505.30,
+      'TSLA': 245.80,
+      'AMD': 156.20,
+      'SPY': 560.10,
+      'QQQ': 480.20
+    };
+
+    function setAction(action) {
+      currentAction = action;
+      const btnBuy = document.getElementById('btnActionBuy');
+      const btnSell = document.getElementById('btnActionSell');
+      if (action === 'BUY') {
+        btnBuy.className = 'action-btn active-buy';
+        btnSell.className = 'action-btn';
+      } else {
+        btnBuy.className = 'action-btn';
+        btnSell.className = 'action-btn active-sell';
+      }
+      updateEstimate();
+    }
+
+    function getTickerPrice(ticker) {
+      return KNOWN_PRICES[ticker.toUpperCase()] || 150.00;
+    }
+
+    function updateEstimate() {
+      const ticker = (document.getElementById('tradeTicker').value || 'NVDA').trim().toUpperCase();
+      const qty = parseInt(document.getElementById('tradeQty').value, 10) || 0;
+      const price = getTickerPrice(ticker);
+      const total = price * qty;
+
+      document.getElementById('estPrice').textContent = '$' + price.toFixed(2);
+      document.getElementById('estTotal').textContent = '$' + total.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+      document.getElementById('estCash').textContent = '$' + availableCash.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    }
+
+    function renderPositions() {
+      const grid = document.getElementById('positionsGrid');
+      const countBadge = document.getElementById('activeCountBadge');
+      if (!grid) return;
+
+      countBadge.textContent = `${positions.length} Active Positions`;
+      grid.innerHTML = '';
+
+      if (positions.length === 0) {
+        grid.innerHTML = `
+          <div style="grid-column: 1 / -1; padding: 36px; text-align: center; background: #FFFFFF; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); color: var(--text-secondary);">
+            No open positions held. Submit a BUY order to allocate momentum capital.
+          </div>
+        `;
+        return;
+      }
+
+      positions.forEach(pos => {
+        const val = pos.shares * pos.price;
+        const cost = pos.shares * pos.costBasis;
+        const pnl = val - cost;
+        const pnlPct = cost > 0 ? (pnl / cost) * 100 : 0;
+        const isPos = pnl >= 0;
+
+        const card = document.createElement('div');
+        card.className = 'pos-card';
+        card.innerHTML = `
+          <div>
+            <div class="pos-top">
+              <div>
+                <span class="badge-ticker font-mono">${pos.ticker}</span>
+                <div class="pos-company">${pos.name || pos.ticker}</div>
+              </div>
+              <span class="badge ${isPos ? 'badge-success' : 'badge-danger'} font-mono">
+                ${isPos ? '+' : ''}${pnlPct.toFixed(1)}%
+              </span>
+            </div>
+
+            <div class="pos-stats font-mono">
+              <div>
+                <span class="pos-stat-label">Shares:</span>
+                <span class="pos-stat-val">${pos.shares}</span>
+              </div>
+              <div style="text-align: right;">
+                <span class="pos-stat-label">Price:</span>
+                <span class="pos-stat-val">$${pos.price.toFixed(2)}</span>
+              </div>
+              <div>
+                <span class="pos-stat-label">Value:</span>
+                <span class="pos-stat-val">$${val.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})}</span>
+              </div>
+              <div style="text-align: right;">
+                <span class="pos-stat-label">P&L:</span>
+                <span class="pos-stat-val" style="color: ${isPos ? 'var(--brand-green)' : 'var(--brand-red)'};">
+                  ${isPos ? '+' : ''}$${pnl.toFixed(2)}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <div class="pos-actions font-mono">
+            <button type="button" class="btn-pos-action btn-pos-sell" onclick="quickLiquidate('${pos.ticker}', ${pos.shares})">
+              &times; Sell
+            </button>
+            <button type="button" class="btn-pos-action btn-pos-add" onclick="quickAdd('${pos.ticker}')">
+              + Add
+            </button>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    function renderLedger() {
+      const tbody = document.getElementById('ledgerTbody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      orderHistory.forEach(order => {
+        const isBuy = order.type === 'BUY';
+        const tr = document.createElement('tr');
+        tr.className = 'font-mono';
+        tr.innerHTML = `
+          <td style="color: var(--text-secondary);">${order.time}</td>
+          <td>
+            <span class="badge ${isBuy ? 'badge-success' : 'badge-danger'} font-mono">${order.type}</span>
+          </td>
+          <td><span class="badge-ticker">${order.ticker}</span></td>
+          <td style="text-align: right; font-weight: 600;">${order.shares}</td>
+          <td style="text-align: right;">$${order.price.toFixed(2)}</td>
+          <td>
+            <span class="badge badge-success font-mono" style="font-size: 10px;">${order.status}</span>
+          </td>
+          <td style="color: var(--text-secondary);">${order.ref}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function recalculateTotals() {
+      let holdingsTotal = 0;
+      let unrealizedPnlTotal = 0;
+
+      positions.forEach(p => {
+        const currentVal = p.shares * p.price;
+        const costVal = p.shares * p.costBasis;
+        holdingsTotal += currentVal;
+        unrealizedPnlTotal += (currentVal - costVal);
+      });
+
+      const totalEquity = availableCash + holdingsTotal;
+
+      document.getElementById('statEquity').textContent = '$' + totalEquity.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+      document.getElementById('statHoldings').textContent = '$' + holdingsTotal.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+      document.getElementById('statCash').textContent = '$' + availableCash.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+      
+      const pnlEl = document.getElementById('statPnl');
+      const isPos = unrealizedPnlTotal >= 0;
+      pnlEl.textContent = (isPos ? '+' : '') + '$' + unrealizedPnlTotal.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+      pnlEl.style.color = isPos ? 'var(--brand-green)' : 'var(--brand-red)';
+
+      updateEstimate();
+    }
+
+    function showToast(message, isSuccess = true) {
+      const container = document.getElementById('toastContainer');
+      const toast = document.createElement('div');
+      toast.className = 'toast';
+      toast.style.borderLeftColor = isSuccess ? 'var(--brand-green)' : 'var(--brand-red)';
+      toast.innerHTML = `
+        <span style="color: ${isSuccess ? 'var(--brand-green)' : 'var(--brand-red)'}; font-weight: 700;">${isSuccess ? '&#10003;' : '&#9888;'}</span>
+        <span>${message}</span>
+      `;
+      container.appendChild(toast);
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateX(100%)';
+        toast.style.transition = 'all 0.3s ease';
+        setTimeout(() => toast.remove(), 300);
+      }, 3500);
+    }
+
+    function handleTradeSubmit(e) {
+      e.preventDefault();
+      const btn = document.getElementById('btnSubmitOrder');
+      btn.disabled = true;
+      btn.innerHTML = `<span class="spinner"></span> Executing Order...`;
+
+      const ticker = (document.getElementById('tradeTicker').value || '').trim().toUpperCase();
+      const qty = parseInt(document.getElementById('tradeQty').value, 10);
+      const price = getTickerPrice(ticker);
+      const totalCost = price * qty;
+
+      setTimeout(() => {
+        btn.disabled = false;
+        btn.innerHTML = `<span>&rarr; Submit Trade Order</span>`;
+
+        if (currentAction === 'BUY') {
+          if (totalCost > availableCash) {
+            showToast(`Insufficient Buying Power. Required: $${totalCost.toFixed(2)}, Available: $${availableCash.toFixed(2)}`, false);
+            return;
+          }
+
+          availableCash -= totalCost;
+          const existing = positions.find(p => p.ticker === ticker);
+          if (existing) {
+            const oldCost = existing.shares * existing.costBasis;
+            existing.shares += qty;
+            existing.costBasis = (oldCost + totalCost) / existing.shares;
+            existing.price = price;
+          } else {
+            positions.push({
+              ticker: ticker,
+              name: ticker + ' Equities',
+              shares: qty,
+              price: price,
+              costBasis: price
+            });
+          }
+
+          orderHistory.unshift({
+            time: new Date().toTimeString().split(' ')[0],
+            type: 'BUY',
+            ticker: ticker,
+            shares: qty,
+            price: price,
+            status: 'FILLED',
+            ref: 'SIM-' + Math.floor(10000 + Math.random() * 90000)
+          });
+
+          showToast(`Order Confirmed: BUY ${qty} ${ticker} at $${price.toFixed(2)} ($${totalCost.toFixed(2)})`, true);
+        } else {
+          // SELL action
+          const existing = positions.find(p => p.ticker === ticker);
+          if (!existing || existing.shares < qty) {
+            showToast(`Insufficient shares. You hold ${existing ? existing.shares : 0} shares of ${ticker}.`, false);
+            return;
+          }
+
+          availableCash += totalCost;
+          existing.shares -= qty;
+          if (existing.shares <= 0) {
+            positions = positions.filter(p => p.ticker !== ticker);
+          }
+
+          orderHistory.unshift({
+            time: new Date().toTimeString().split(' ')[0],
+            type: 'SELL',
+            ticker: ticker,
+            shares: qty,
+            price: price,
+            status: 'FILLED',
+            ref: 'SIM-' + Math.floor(10000 + Math.random() * 90000)
+          });
+
+          showToast(`Order Confirmed: SELL ${qty} ${ticker} at $${price.toFixed(2)} (+$${totalCost.toFixed(2)})`, true);
+        }
+
+        renderPositions();
+        renderLedger();
+        recalculateTotals();
+      }, 400);
+    }
+
+    function quickLiquidate(ticker, qty) {
+      if (!confirm(`Liquidate full position of ${qty} shares of ${ticker}?`)) return;
+      const price = getTickerPrice(ticker);
+      const totalProceeds = price * qty;
+
+      availableCash += totalProceeds;
+      positions = positions.filter(p => p.ticker !== ticker);
+
+      orderHistory.unshift({
+        time: new Date().toTimeString().split(' ')[0],
+        type: 'SELL',
+        ticker: ticker,
+        shares: qty,
+        price: price,
+        status: 'FILLED',
+        ref: 'SIM-' + Math.floor(10000 + Math.random() * 90000)
+      });
+
+      renderPositions();
+      renderLedger();
+      recalculateTotals();
+      showToast(`Position Liquidated: SOLD ${qty} ${ticker} for $${totalProceeds.toFixed(2)}`, true);
+    }
+
+    function quickAdd(ticker) {
+      document.getElementById('tradeTicker').value = ticker;
+      setAction('BUY');
+      document.getElementById('tradeQty').value = 10;
+      updateEstimate();
+      document.getElementById('tradeTicker').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      document.getElementById('tradeQty').focus();
+    }
+
+    // Chart initialization
+    function initChart() {
+      const canvas = document.getElementById('previewEquityCanvas');
+      if (!canvas || typeof Chart === 'undefined') return;
+
+      const labels = ['09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30', '13:00', '13:30', '14:00', 'Now'];
+      const data = [100500, 101200, 102400, 101900, 103200, 103900, 104500, 104900, 105200, 105500, 105728.95];
+
+      const ctx = canvas.getContext('2d');
+      const gradient = ctx.createLinearGradient(0, 0, 0, 180);
+      gradient.addColorStop(0, 'rgba(16, 185, 129, 0.25)');
+      gradient.addColorStop(1, 'rgba(16, 185, 129, 0.00)');
+
+      const chart = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: labels,
+          datasets: [{
+            label: 'Total Valuation ($)',
+            data: data,
+            borderColor: '#10B981',
+            borderWidth: 2.2,
+            backgroundColor: gradient,
+            fill: true,
+            tension: 0.35,
+            pointRadius: (c) => (c.dataIndex === c.dataset.data.length - 1 ? 5 : 0),
+            pointBackgroundColor: '#10B981',
+            pointBorderColor: '#FFFFFF',
+            pointBorderWidth: 2,
+          }]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              backgroundColor: '#0F172A',
+              titleFont: { family: 'JetBrains Mono, monospace', size: 11 },
+              bodyFont: { family: 'JetBrains Mono, monospace', size: 12, weight: 'bold' },
+              padding: 10,
+              cornerRadius: 8,
+              callbacks: {
+                label: (c) => ' Equity: $' + Number(c.parsed.y).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})
+              }
+            }
+          },
+          scales: {
+            x: {
+              grid: { display: false },
+              ticks: {
+                font: { family: 'JetBrains Mono, monospace', size: 10 },
+                color: '#94A3B8',
+                maxTicksLimit: 7
+              }
+            },
+            y: {
+              grid: { color: 'rgba(226, 232, 240, 0.6)' },
+              ticks: {
+                font: { family: 'JetBrains Mono, monospace', size: 10 },
+                color: '#94A3B8',
+                callback: (v) => '$' + (v / 1000).toFixed(1) + 'k'
+              }
+            }
+          }
+        }
+      });
+
+      // Realistic price ticks on positions
+      setInterval(() => {
+        if (positions.length > 0) {
+          const randPos = positions[Math.floor(Math.random() * positions.length)];
+          const delta = (Math.random() - 0.48) * 0.45;
+          randPos.price = Math.max(1.0, randPos.price + delta);
+          renderPositions();
+          recalculateTotals();
+        }
+
+        // Pulse chart tail
+        if (chart) {
+          const lastIdx = chart.data.datasets[0].data.length - 1;
+          const jitter = (Math.random() - 0.42) * 15.0;
+          chart.data.datasets[0].data[lastIdx] = Math.max(104000, chart.data.datasets[0].data[lastIdx] + jitter);
+          chart.update('none');
+        }
+      }, 3500);
+    }
+
+    // Live clock update
+    function updateClock() {
+      const clock = document.getElementById('liveClock');
+      if (clock) {
+        const d = new Date();
+        clock.textContent = d.toTimeString().split(' ')[0] + ' UTC';
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      renderPositions();
+      renderLedger();
+      recalculateTotals();
+      initChart();
+      updateClock();
+      setInterval(updateClock, 1000);
+    });
+  </script>
 </body>
 </html>

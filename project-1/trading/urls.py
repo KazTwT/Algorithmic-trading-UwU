@@ -5,6 +5,8 @@ app_name = 'trading'
 
 urlpatterns = [
     path('', views.dashboard, name='dashboard'),
+    path('dashboard/', views.dashboard, name='dashboard_direct'),
+    path('portfolio/', views.dashboard, name='portfolio_direct'),
     path('home/', views.dashboard, name='home'),
     path('how-it-works/', views.home_portfolio, name='how_it_works'),
     path('desk/', views.dashboard, name='dashboard_alt'),

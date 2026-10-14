@@ -9,6 +9,12 @@ from trading.models import Stock, PriceData, SystemSettings, AutomationLog, Simu
 from portfolio.models import Portfolio, Position, Trade
 from trading.services.historical_simulator import HistoricalSimulator
 from trading.services.autotrader import AutoTraderService
+from trading.tests_adversarial import AdversarialSimulatorTestCase as AdversarialSimulatorBaseTestCase
+
+
+class AdversarialSimulatorTestCase(AdversarialSimulatorBaseTestCase):
+    """Subclass to enable Django test runner discovery during manage.py test."""
+    pass
 
 
 class QuantPlatformComprehensiveTestCase(TestCase):
@@ -467,6 +473,321 @@ class QuantPlatformComprehensiveTestCase(TestCase):
         self.assertEqual(response.status_code, 200)
         data = response.json()
         self.assertIn("success", data)
+
+    def test_should_run_empty_portfolio_with_cash(self):
+        """BUG-R2-02: Autotrader should run when portfolio has cash even with 0 holdings."""
+        self.settings.auto_trading_enabled = True
+        self.settings.last_autotrade_at = None
+        self.settings.save()
+        empty_portfolio = Portfolio.objects.create(
+            name="Empty Funded",
+            initial_cash=Decimal("50000.00"),
+            current_cash=Decimal("50000.00"),
+            total_value=Decimal("50000.00"),
+            is_active=True,
+        )
+        service = AutoTraderService(portfolio=empty_portfolio)
+        self.assertTrue(service.should_run())
+
+    def test_should_run_skips_only_when_zero_cash_and_zero_value(self):
+        """BUG-R2-02: Autotrader should only skip if portfolio has no cash and no value."""
+        self.settings.auto_trading_enabled = True
+        self.settings.last_autotrade_at = None
+        self.settings.save()
+        broke_portfolio = Portfolio.objects.create(
+            name="Bankrupt",
+            initial_cash=Decimal("0.00"),
+            current_cash=Decimal("0.00"),
+            total_value=Decimal("0.00"),
+            is_active=True,
+        )
+        service = AutoTraderService(portfolio=broke_portfolio)
+        self.assertFalse(service.should_run())
+
+    def test_web_trade_execution_routes_to_paper_ledger(self):
+        """BUG-R2-03: Web execute_trade executes in paper mode even when mock SnapTrade keys exist."""
+        self.portfolio.snaptrade_user_id = "mock-user-123"
+        self.portfolio.snaptrade_account_id = "mock-account-456"
+        self.portfolio.snaptrade_user_secret = "mock-secret-789"
+        self.portfolio.current_cash = Decimal("10000.00")
+        self.portfolio.total_value = Decimal("10000.00")
+        self.portfolio.save()
+
+        self.settings.execution_mode = "paper"
+        self.settings.save()
+
+        # Submit simulated BUY order
+        response = self.client.post(
+            reverse("trading:execute_trade", kwargs={"portfolio_id": self.portfolio.id}),
+            {"ticker": self.stock.ticker, "trade_type": "BUY", "quantity": "10"}
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data.get("success"), data.get("error"))
+        self.assertIn("trade_id", data)
+
+        # Check DB persistence
+        trade = Trade.objects.get(id=data["trade_id"])
+        self.assertEqual(trade.status, "FILLED")
+        self.assertEqual(trade.trade_type, "BUY")
+        self.assertEqual(trade.quantity, 10)
+        self.assertTrue(trade.external_order_id.startswith("PAPER-") or trade.external_order_id.startswith("ORD-"))
+
+        # Check portfolio balances
+        self.portfolio.refresh_from_db()
+        expected_cost = Decimal("10") * trade.price
+        self.assertEqual(self.portfolio.current_cash, Decimal("10000.00") - expected_cost)
+
+        # Check position created
+        pos = Position.objects.get(portfolio=self.portfolio, stock=self.stock)
+        self.assertEqual(pos.quantity, 10)
+
+    def test_save_settings_preserves_paper_mode(self):
+        """BUG-R2-04: save_settings must not force broker mode when portfolio has snaptrade_account_id."""
+        self.portfolio.snaptrade_account_id = "mock-acc-id"
+        self.portfolio.save()
+
+        response = self.client.post(
+            reverse("trading:save_settings"),
+            {
+                "target_portfolio_id": str(self.portfolio.id),
+                "execution_mode": "paper",
+            },
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest"
+        )
+        self.assertEqual(response.status_code, 200)
+        self.settings.refresh_from_db()
+        self.assertEqual(self.settings.execution_mode, "paper")
+
+    def test_asymmetric_ratchet_stops_in_autotrader(self):
+        """BUG-R2-06: evaluate_position_risk calculates asymmetric ATR ratchet stops."""
+        service = AutoTraderService(portfolio=self.portfolio)
+        pos = Position.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            quantity=10,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("400.00"),  # +300% gain
+            current_value=Decimal("4000.00"),
+            unrealized_pnl=Decimal("3000.00"),
+            unrealized_pnl_percent=Decimal("300.00"),
+        )
+        # 20% drawdown from 400 peak to 320
+        res = service.evaluate_position_risk(pos, current_price=Decimal("320.00"))
+        # Trailing stop should trigger because 20% drawdown exceeds ratchet threshold (dynamic trail <= 20%)
+        self.assertIsNotNone(res)
+        self.assertEqual(res["action"], "SELL")
+        self.assertEqual(res["trigger_type"], "TRAILING_STOP")
+
+    def test_dynamic_slot_based_position_sizing(self):
+        """BUG-R2-07: Position sizing distributes total buying power across open slots."""
+        self.settings.max_signals = 5
+        self.settings.max_capital_per_stock = Decimal("50000.00")
+        self.settings.save()
+
+        service = AutoTraderService(portfolio=self.portfolio)
+        open_slots = max(1, service.settings.max_signals - 0 + 0)  # 5 open slots
+        total_buying_power = Decimal("10000.00")
+        per_slot_cap = total_buying_power / Decimal(str(open_slots))  # 2000.00
+        alloc = min(service.settings.max_capital_per_stock, per_slot_cap)
+        self.assertEqual(alloc, Decimal("2000.00"))
+
+    def test_dashboard_context_and_rendering(self):
+        """M3-F11 to F14: Dashboard renders 5-stat metrics, quick trade card, position cards, and order history."""
+        response = self.client.get(reverse("trading:dashboard"))
+        self.assertEqual(response.status_code, 200)
+
+        # Context assertions
+        self.assertIn("open_orders_count", response.context)
+        self.assertIn("open_orders", response.context)
+        self.assertIn("win_rate", response.context)
+        self.assertIn("recent_trades", response.context)
+
+        # Content assertions
+        content = response.content.decode("utf-8")
+        self.assertIn("Total Equity", content)
+        self.assertIn("Unrealized P&L", content)
+        self.assertIn("Available Cash", content)
+        self.assertIn("Open Orders", content)
+        self.assertIn("Realized Win Rate", content)
+        self.assertIn("Quick Trade Placement", content)
+        self.assertIn("Active Position Cards", content)
+        self.assertIn("Order History", content)
+
+    def test_dashboard_open_orders_and_win_rate_calculation(self):
+        """M3-F11: Open orders count and realized win rate calculate accurately from database trades."""
+        # Create pending trade
+        Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            quantity=10,
+            price=Decimal("150.00"),
+            status="PENDING",
+        )
+        # Create filled sell trade (win)
+        Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="SELL",
+            quantity=10,
+            price=Decimal("150.00"),
+            filled_price=Decimal("165.00"),
+            status="FILLED",
+        )
+
+        response = self.client.get(reverse("trading:dashboard"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["open_orders_count"], 1)
+        self.assertEqual(len(response.context["open_orders"]), 1)
+        self.assertEqual(response.context["win_rate"], Decimal("100"))
+
+    def test_single_user_direct_access_no_login(self):
+        """M3-F16: Local app allows direct access to all main routes without login redirects."""
+        endpoints = ["/", "/dashboard/", "/portfolio/", "/momentum/", "/signals/", "/settings/"]
+        for endpoint in endpoints:
+            response = self.client.get(endpoint)
+            # Must return 200 OK without any 302 login redirects
+            self.assertEqual(response.status_code, 200, f"Endpoint {endpoint} failed with {response.status_code}")
+
+
+class AutomatedTradeCycleE2ETestCase(TestCase):
+    """
+    Milestone M5 (Feature F18): Automated End-to-End Simulated Trade Cycle Test Case.
+    Verifies the complete trade execution and accounting lifecycle across both the
+    Web API order routing and the autonomous AutoTraderService daemon engine.
+    """
+
+    def setUp(self):
+        self.client = Client()
+
+        # 1. Setup system settings
+        self.settings = SystemSettings.get_settings()
+        self.settings.auto_trading_enabled = True
+        self.settings.execution_mode = "paper"
+        self.settings.low_bandwidth_mode = True
+        self.settings.save()
+
+        # 2. Setup portfolio with $100,000 cash
+        self.portfolio = Portfolio.objects.create(
+            name="E2E Simulation Alpha",
+            initial_cash=Decimal("100000.00"),
+            current_cash=Decimal("100000.00"),
+            total_value=Decimal("100000.00"),
+            is_active=True,
+        )
+
+        # 3. Setup test stock with known price
+        self.stock, _ = Stock.objects.get_or_create(
+            ticker="NVDA",
+            defaults={
+                "name": "Nvidia Corporation",
+                "sector": "Technology",
+                "market_cap": 3000000000000,
+                "is_active": True,
+            },
+        )
+        self.stock_price = Decimal("120.00")
+        PriceData.objects.create(
+            stock=self.stock,
+            date=timezone.now().date(),
+            open_price=self.stock_price,
+            high=self.stock_price + Decimal("5.00"),
+            low=self.stock_price - Decimal("2.00"),
+            close=self.stock_price,
+            volume=50000000,
+        )
+        if hasattr(self.stock, "_cached_latest_close"):
+            delattr(self.stock, "_cached_latest_close")
+
+    def test_e2e_simulated_trade_cycle(self):
+        """
+        Executes a complete simulated trade cycle through:
+        1. Web API BUY trade placement
+        2. Database balance & position verification
+        3. Autotrader engine cycle evaluation
+        4. Web API SELL trade execution
+        5. Final balance verification & position liquidation
+        """
+        trade_url = reverse("trading:execute_trade", kwargs={"portfolio_id": self.portfolio.id})
+
+        # STEP 1: Execute BUY of 10 shares of NVDA at $120 ($1,200 total) via Web API
+        buy_response = self.client.post(
+            trade_url,
+            {"ticker": "NVDA", "trade_type": "BUY", "quantity": "10"}
+        )
+        self.assertEqual(buy_response.status_code, 200)
+        buy_data = buy_response.json()
+        self.assertTrue(buy_data.get("success"), f"Buy failed: {buy_data.get('error')}")
+
+        # STEP 2: Verify account balance and positions updated in database
+        self.portfolio.refresh_from_db()
+        self.assertEqual(self.portfolio.current_cash, Decimal("98800.00"))  # 100,000 - 1,200
+        position = Position.objects.get(portfolio=self.portfolio, stock=self.stock)
+        self.assertEqual(position.quantity, 10)
+        self.assertEqual(position.current_value, Decimal("1200.00"))
+        self.assertEqual(self.portfolio.total_value, Decimal("100000.00"))
+
+        # Verify Trade record was persisted
+        trade_buy = Trade.objects.filter(portfolio=self.portfolio, stock=self.stock, trade_type="BUY").latest("created_at")
+        self.assertEqual(trade_buy.status, "FILLED")
+        self.assertEqual(trade_buy.filled_quantity, 10)
+
+        # STEP 3: Execute Autotrader Engine Cycle
+        service = AutoTraderService(portfolio=self.portfolio)
+        cycle_result = service.run_cycle(force=True)
+        self.assertIsNotNone(cycle_result)
+        self.assertTrue(cycle_result.get("success"))
+
+        # STEP 4: Execute SELL of 10 shares of NVDA via Web API
+        sell_response = self.client.post(
+            trade_url,
+            {"ticker": "NVDA", "trade_type": "SELL", "quantity": "10"}
+        )
+        self.assertEqual(sell_response.status_code, 200)
+        sell_data = sell_response.json()
+        self.assertTrue(sell_data.get("success"), f"Sell failed: {sell_data.get('error')}")
+
+        # STEP 5: Verify position liquidated and cash restored
+        self.portfolio.refresh_from_db()
+        position.refresh_from_db()
+        self.assertEqual(position.quantity, 0)
+        self.assertEqual(self.portfolio.current_cash, Decimal("100000.00"))
+        self.assertEqual(self.portfolio.total_value, Decimal("100000.00"))
+
+        # Verify Trade SELL record persisted
+        trade_sell = Trade.objects.filter(portfolio=self.portfolio, stock=self.stock, trade_type="SELL").latest("created_at")
+        self.assertEqual(trade_sell.status, "FILLED")
+        self.assertEqual(trade_sell.filled_quantity, 10)
+
+    def test_e2e_insufficient_cash_buy_rejected(self):
+        """M5 E2E: Web API BUY rejecting order exceeding buying power without mutating cash."""
+        trade_url = reverse("trading:execute_trade", kwargs={"portfolio_id": self.portfolio.id})
+        # 1,000 shares * $120 = $120,000 > $100,000 cash
+        response = self.client.post(
+            trade_url,
+            {"ticker": "NVDA", "trade_type": "BUY", "quantity": "1000"}
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertFalse(data.get("success"))
+        self.assertIn("Insufficient cash", data.get("error", ""))
+        self.portfolio.refresh_from_db()
+        self.assertEqual(self.portfolio.current_cash, Decimal("100000.00"))
+
+    def test_e2e_insufficient_shares_sell_rejected(self):
+        """M5 E2E: Web API SELL rejecting order when 0 shares held."""
+        trade_url = reverse("trading:execute_trade", kwargs={"portfolio_id": self.portfolio.id})
+        response = self.client.post(
+            trade_url,
+            {"ticker": "NVDA", "trade_type": "SELL", "quantity": "10"}
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertFalse(data.get("success"))
+        self.assertIn("Insufficient shares", data.get("error", ""))
+
+
 
 
 

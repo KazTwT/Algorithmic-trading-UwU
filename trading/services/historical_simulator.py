@@ -508,6 +508,10 @@ class HistoricalSimulator:
                     buying_power = (total_equity * dynamic_margin) - open_pos_val
 
                     # Buy top candidates with dynamic slot-based sizing
+                    if market_regime == "BEAR":
+                        # Capital preservation in confirmed bear regime: preserve cash, skip new entries
+                        candidate_scores = []
+
                     open_slots = max(1, self.max_positions - len(positions))
                     current_max_cap = total_equity / float(self.max_positions)
                     for sid, ticker, score, buy_price, strat_label in candidate_scores[:open_slots]:

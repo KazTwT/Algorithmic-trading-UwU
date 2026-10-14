@@ -1,6 +1,7 @@
 import logging
 import math
 import time
+import uuid
 from decimal import Decimal
 from datetime import datetime, timedelta, date
 from typing import Dict, List, Optional, Any
@@ -144,8 +145,8 @@ class AutoTraderService:
             return False
         if not self.portfolio:
             return False
-        # Do not run background automated trading on empty portfolios without explicit user trigger
-        if self.portfolio.positions.filter(quantity__gt=0).count() == 0:
+        # Only skip if portfolio has neither cash nor value
+        if self.portfolio.total_value <= Decimal("0") and self.portfolio.current_cash <= Decimal("0"):
             return False
 
         if not self.settings.last_autotrade_at:
@@ -282,6 +283,7 @@ class AutoTraderService:
         if cur_p <= Decimal("0"):
             cur_p = Decimal("100.00")
 
+        prior_price = pos.current_price
         # Update position valuation if price changed
         if pos.current_price != cur_p or pos.current_value == Decimal("0"):
             pos.update_current_value(cur_p)
@@ -298,13 +300,16 @@ class AutoTraderService:
             .order_by("-close")
             .values_list("close", flat=True)[:1]
         )
-        peak_price = price_highs[0] if (price_highs and price_highs[0] is not None) else (pos.current_price or pos.average_cost or cur_p)
+        peak_price = price_highs[0] if (price_highs and price_highs[0] is not None) else (prior_price or pos.current_price or cur_p)
         if peak_price is None or peak_price <= Decimal("0"):
             peak_price = cur_p
         if cur_p > peak_price:
             peak_price = cur_p
+        if prior_price and prior_price > peak_price:
+            peak_price = prior_price
 
         drawdown_from_peak = ((Decimal(str(peak_price)) - Decimal(str(cur_p))) / Decimal(str(peak_price))) * Decimal("100") if peak_price > Decimal("0") else Decimal("0")
+        peak_pnl_pct = ((Decimal(str(peak_price)) - Decimal(str(pos.average_cost))) / Decimal(str(pos.average_cost))) if pos.average_cost > Decimal("0") else Decimal("0")
 
         # Calculate 14-period daily ATR
         price_history = list(
@@ -336,17 +341,16 @@ class AutoTraderService:
         take_profit_threshold = abs(Decimal(str(self.settings.profit_target_pct)))
         trailing_stop_threshold = abs(Decimal(str(self.settings.trailing_stop_pct)))
 
-        # Dynamic ATR Multiplier
-        if pnl_pct >= Decimal("100.0"):
-            atr_mult = Decimal("5.0")
-        elif pnl_pct >= Decimal("30.0"):
-            atr_mult = Decimal("4.0")
-        elif pnl_pct >= Decimal("10.0"):
-            atr_mult = Decimal("3.0")
+        # Dynamic Asymmetric Chandelier Ratchet Trailing Stop
+        # Multi-bagger runners ratchet stops strictly tighter to lock in compounding gains
+        if peak_pnl_pct >= Decimal("3.00"):
+            dynamic_trail_pct = min(Decimal("20.0"), max(Decimal("6.0"), atr_pct * Decimal("1.8") * Decimal("100")))
+        elif peak_pnl_pct >= Decimal("1.00"):
+            dynamic_trail_pct = min(Decimal("25.0"), max(Decimal("6.0"), atr_pct * Decimal("2.2") * Decimal("100")))
+        elif peak_pnl_pct >= Decimal("0.30"):
+            dynamic_trail_pct = min(Decimal("30.0"), max(Decimal("5.0"), atr_pct * Decimal("2.8") * Decimal("100")))
         else:
-            atr_mult = Decimal("2.5")
-
-        dynamic_trail_pct = max(Decimal("4.0"), max(trailing_stop_threshold, atr_pct * atr_mult * Decimal("100")))
+            dynamic_trail_pct = min(Decimal("32.0"), max(Decimal("4.0"), atr_pct * Decimal("3.0") * Decimal("100")))
 
         r_1m_val = float(strat_info.get("r_1m") or 0.0)
         sma_20_val = Decimal(str(strat_info.get("sma_20") or "0.0"))
@@ -355,8 +359,13 @@ class AutoTraderService:
         sell_reason = None
         trigger_type = "HOLD"
 
-        # EXIT 1: Take Profit Target
-        if pnl_pct >= take_profit_threshold:
+        # EXIT 1: Take Profit Target (Optional / Conditional)
+        # Momentum runners in Mega mode compound with trailing ratchet stops rather than getting prematurely liquidated
+        score_val = float(strat_info.get("score") or 0.0)
+        is_mega = (getattr(self.settings, "strategy", "mega") == "mega")
+        is_momentum_runner = is_mega and ((score_val >= 25.0 and r_1m_val > 0.0) or peak_pnl_pct >= Decimal("0.30"))
+
+        if not is_momentum_runner and take_profit_threshold > Decimal("0") and pnl_pct >= take_profit_threshold:
             sell_reason = f"[Take Profit Target] Locked {pnl_pct:.2f}% gain (reached {take_profit_threshold:.2f}% profit target). Liquidating."
             trigger_type = "TAKE_PROFIT"
 
@@ -418,15 +427,19 @@ class AutoTraderService:
             sell_price = price or pos.current_price or signal.stock.latest_close_price or Decimal("100.00")
             if sell_price <= Decimal("0"):
                 sell_price = Decimal("100.00")
+            sell_qty = pos.quantity or signal.target_quantity or 1
+            total_sell_val = Decimal(str(sell_qty)) * Decimal(str(sell_price))
             trade = Trade.objects.create(
                 portfolio=self.portfolio,
                 stock=signal.stock,
                 trade_type="SELL",
-                quantity=pos.quantity or signal.target_quantity or 1,
+                quantity=sell_qty,
                 price=sell_price,
-                filled_quantity=pos.quantity or signal.target_quantity or 1,
+                order_value=total_sell_val,
+                filled_quantity=sell_qty,
                 filled_price=sell_price,
                 status="FILLED",
+                external_order_id=f"ORD-{uuid.uuid4().hex[:8].upper()}",
                 filled_at=timezone.now(),
             )
             trade.update_position()
@@ -464,9 +477,9 @@ class AutoTraderService:
             except Exception as e:
                 logger.debug(f"[AutoTrader] Broker quote fetch note: {e}")
 
-        # 2. For any remaining tickers, check Massive client if low_bandwidth_mode is False
+        # 2. For any remaining tickers, check Massive client if in broker mode and low_bandwidth_mode is False
         remaining = [t for t in tickers if t not in prices]
-        if remaining and not getattr(self.settings, "low_bandwidth_mode", True):
+        if remaining and self.settings.execution_mode == "broker" and not getattr(self.settings, "low_bandwidth_mode", True):
             try:
                 from trading.services.massive_client import get_massive_client
                 m_client = get_massive_client()
@@ -546,27 +559,32 @@ class AutoTraderService:
         sell_signals = []
 
         # Empty Portfolio Protection:
-        # Automated background cycles must never auto-buy or dump cash into brand new positions
-        # on an empty portfolio without an explicit user trigger (e.g., force=True or explicit rebalance).
+        # Automated background cycles allow auto-buys when portfolio has sufficient cash (>= $500.00)
         if not force and len(positions) == 0:
-            msg = (
-                f"Portfolio '{self.portfolio.name}' is empty (0 positions). "
-                "Automated background cycle skipped auto-buys to prevent unintended slippage and market orders. "
-                "Explicit user trigger or manual rebalance required to establish initial positions."
-            )
-            logger.info(f"[AutoTrader] {msg}")
-            AutomationLog.objects.create(action="CYCLE_RUN", status="INFO", details=msg)
-            self.settings.last_autotrade_at = timezone.now()
-            self.settings.save(update_fields=["last_autotrade_at"])
-            return {
-                "success": True,
-                "message": msg,
-                "portfolio": self.portfolio.name,
-                "mode": self.settings.execution_mode,
-                "sold": [],
-                "bought": [],
-                "unpended_count": unpended_count,
-            }
+            if self.portfolio.current_cash < Decimal("500.00"):
+                msg = (
+                    f"Portfolio '{self.portfolio.name}' is empty (0 positions) and has insufficient cash "
+                    f"(${self.portfolio.current_cash:,.2f} < $500.00) for initial allocation. "
+                    "Cycle skipped auto-buys."
+                )
+                logger.info(f"[AutoTrader] {msg}")
+                AutomationLog.objects.create(action="CYCLE_RUN", status="INFO", details=msg)
+                self.settings.last_autotrade_at = timezone.now()
+                self.settings.save(update_fields=["last_autotrade_at"])
+                return {
+                    "success": True,
+                    "message": msg,
+                    "portfolio": self.portfolio.name,
+                    "mode": self.settings.execution_mode,
+                    "sold": [],
+                    "bought": [],
+                    "unpended_count": unpended_count,
+                }
+            else:
+                logger.info(
+                    f"[AutoTrader] Portfolio '{self.portfolio.name}' is empty (0 positions) but has ${self.portfolio.current_cash:,.2f} cash. "
+                    "Proceeding with candidate screening to establish initial positions."
+                )
 
         for pos in positions:
             risk_res = self.evaluate_position_risk(pos, calculation_date=calculation_date)
@@ -658,11 +676,15 @@ class AutoTraderService:
                 logger.info(f"[AutoTrader] Insufficient buying power (${total_buying_power:,.2f}) for new entries.")
                 candidate_list = []
 
+            open_slots = max(1, self.settings.max_signals - len(positions) + len(sell_signals))
+            per_slot_cap = total_buying_power / Decimal(str(open_slots))
+
             for stock, strat_info, score, tag in candidate_list[:max_buys]:
                 if total_buying_power < Decimal("500.00"):
                     break
                     
-                alloc = min(max_cap, total_buying_power)
+                alloc = min(max_cap, per_slot_cap)
+                alloc = min(alloc, total_buying_power)
                 total_buying_power -= alloc
 
                 price = stock.latest_close_price or Decimal("100.00")
@@ -717,20 +739,23 @@ class AutoTraderService:
                     if price <= Decimal("0"):
                         price = Decimal("100.00")
                     qty = signal.target_quantity or max(1, int(amt / price))
+                    total_buy_cost = Decimal(str(qty)) * Decimal(str(price))
                     trade = Trade.objects.create(
                         portfolio=self.portfolio,
                         stock=signal.stock,
                         trade_type="BUY",
                         quantity=qty,
                         price=price,
+                        order_value=total_buy_cost,
                         filled_quantity=qty,
                         filled_price=price,
                         status="FILLED",
+                        external_order_id=f"ORD-{uuid.uuid4().hex[:8].upper()}",
                         filled_at=timezone.now(),
                     )
                     trade.update_position()
                     executed_buys.append(signal.stock.ticker)
-                    total_trade_volume += Decimal(str(qty * price))
+                    total_trade_volume += total_buy_cost
 
                 signal.is_executed = True
                 signal.executed_at = timezone.now()
@@ -975,32 +1000,38 @@ class AutoTraderService:
                     logger.info(f"[RapidFire] Max iterations ({max_iterations}) reached. Exiting loop.")
                     break
 
-                # Reload settings to react to UI changes
-                self.settings = SystemSettings.get_settings()
-                if not self.settings.auto_trading_enabled:
+                try:
+                    # Reload settings to react to UI changes
+                    self.settings = SystemSettings.get_settings()
+                    if not self.settings.auto_trading_enabled:
+                        time.sleep(interval)
+                        continue
+
+                    # Ensure DB connection is healthy across long-running iterations
+                    connection.close_if_unusable_or_obsolete()
+
+                    # Step 1: Rapid-Fire Risk Cycle (Fast Loop)
+                    rf_res = self.run_rapid_fire_cycle()
+                    exits = rf_res.get("executed_exits", [])
+                    if exits:
+                        total_exits += len(exits)
+                        logger.info(f"[RapidFire] Executed {len(exits)} instant exits: {[x['ticker'] for x in exits]}")
+
+                    # Step 2: Periodic Macro Momentum Rebalance (Slow Loop: 15min)
+                    if self.should_run():
+                        logger.info("[RapidFire] Macro execution interval elapsed. Executing full momentum rebalance...")
+                        macro_res = self.run_cycle()
+                        logger.info(f"[RapidFire] Macro cycle completed: {macro_res.get('message')}")
+
+                    if on_cycle_callback:
+                        on_cycle_callback(rf_res)
+
                     time.sleep(interval)
-                    continue
-
-                # Ensure DB connection is healthy across long-running iterations
-                connection.close_if_unusable_or_obsolete()
-
-                # Step 1: Rapid-Fire Risk Cycle (Fast Loop)
-                rf_res = self.run_rapid_fire_cycle()
-                exits = rf_res.get("executed_exits", [])
-                if exits:
-                    total_exits += len(exits)
-                    logger.info(f"[RapidFire] Executed {len(exits)} instant exits: {[x['ticker'] for x in exits]}")
-
-                # Step 2: Periodic Macro Momentum Rebalance (Slow Loop: 15min)
-                if self.should_run():
-                    logger.info("[RapidFire] Macro execution interval elapsed. Executing full momentum rebalance...")
-                    macro_res = self.run_cycle()
-                    logger.info(f"[RapidFire] Macro cycle completed: {macro_res.get('message')}")
-
-                if on_cycle_callback:
-                    on_cycle_callback(rf_res)
-
-                time.sleep(interval)
+                except KeyboardInterrupt:
+                    raise
+                except Exception as e:
+                    logger.error(f"[RapidFire] Error in iteration {iteration}: {e}", exc_info=True)
+                    time.sleep(min(interval, 5.0))
 
         except KeyboardInterrupt:
             logger.info("[RapidFire] Continuous execution engine stopped by user.")

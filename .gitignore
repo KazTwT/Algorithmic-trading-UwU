@@ -20,6 +20,7 @@ wheels/
 *.egg
 .env
 .venv/
+.venv_local/
 env/
 venv/
 ENV/
@@ -28,3 +29,6 @@ venv.bak/
 db.sqlite3
 staticfiles/
 *.bak
+.agents/
+.agignore
+.vscode/

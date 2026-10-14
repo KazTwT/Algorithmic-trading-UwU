@@ -1,4 +1,4 @@
-﻿{
+{
     "python.experiments.enabled":  false,
     "extensions.autoCheckUpdates":  false,
     "python.analysis.autoSearchPaths":  false,
@@ -17,5 +17,6 @@
     "python.analysis.indexing":  false,
     "python.analysis.diagnosticMode":  "openFilesOnly",
     "update.mode":  "none",
-    "python.defaultInterpreterPath":  "${workspaceFolder}\\project-1\\.venv\\Scripts\\python.exe"
+    "python.defaultInterpreterPath":  "${workspaceFolder}\\.venv\\Scripts\\python.exe"
 }
+
