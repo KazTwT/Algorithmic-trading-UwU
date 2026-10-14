@@ -6,24 +6,12 @@ echo "Starting Render deployment pipeline..."
 find . -name "*.pyc" -delete 2>/dev/null || true
 find . -name "__pycache__" -type d -exec rm -rf {} + 2>/dev/null || true
 
-# Ensure case-insensitive directory compatibility on Linux
-if [ -d "Project-1" ] && [ ! -e "project-1" ]; then
-    ln -s Project-1 project-1
-    echo "Linked project-1 -> Project-1"
+# Verify manage.py exists in root
+if [ ! -f "manage.py" ]; then
+    echo "Error: manage.py not found in working directory $(pwd)!"
+    exit 1
 fi
-if [ -d "project-1" ] && [ ! -e "Project-1" ]; then
-    ln -s project-1 Project-1
-    echo "Linked Project-1 -> project-1"
-fi
-
-# Enter the django project directory
-if [ -f "manage.py" ]; then
-    echo "Running Django from repository root..."
-elif [ -d "Project-1" ] && [ -f "Project-1/manage.py" ]; then
-    cd Project-1
-elif [ -d "project-1" ] && [ -f "project-1/manage.py" ]; then
-    cd project-1
-fi
+echo "Running Django from repository root..."
 
 echo "Applying database migrations..."
 python manage.py migrate --noinput

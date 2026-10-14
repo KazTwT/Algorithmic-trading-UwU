@@ -616,8 +616,12 @@ class MomentumCalculator:
     def rank_stocks_by_momentum(
         self, calculation_date: datetime = None
     ) -> List[MomentumScore]:
-        if calculation_date is None:
-            calculation_date = timezone.now().date()
+        if calculation_date is None or not MomentumScore.objects.filter(calculation_date=calculation_date).exists():
+            latest_date = MomentumScore.objects.order_by("-calculation_date").values_list("calculation_date", flat=True).first()
+            if latest_date:
+                calculation_date = latest_date
+            elif calculation_date is None:
+                calculation_date = timezone.now().date()
 
         # Calculate quintiles for the date
         MomentumScore.calculate_quintiles_for_date(calculation_date)
@@ -628,8 +632,12 @@ class MomentumCalculator:
         )
 
     def get_top_quintile_stocks(self, calculation_date: datetime = None) -> List[Stock]:
-        if calculation_date is None:
-            calculation_date = timezone.now().date()
+        if calculation_date is None or not MomentumScore.objects.filter(calculation_date=calculation_date, is_top_quintile=True).exists():
+            latest_date = MomentumScore.objects.filter(is_top_quintile=True).order_by("-calculation_date").values_list("calculation_date", flat=True).first()
+            if latest_date:
+                calculation_date = latest_date
+            elif calculation_date is None:
+                calculation_date = timezone.now().date()
 
         momentum_scores = (
             MomentumScore.objects.filter(
@@ -644,8 +652,12 @@ class MomentumCalculator:
     def get_bottom_quintile_stocks(
         self, calculation_date: datetime = None
     ) -> List[Stock]:
-        if calculation_date is None:
-            calculation_date = timezone.now().date()
+        if calculation_date is None or not MomentumScore.objects.filter(calculation_date=calculation_date, quintile=5).exists():
+            latest_date = MomentumScore.objects.filter(quintile=5).order_by("-calculation_date").values_list("calculation_date", flat=True).first()
+            if latest_date:
+                calculation_date = latest_date
+            elif calculation_date is None:
+                calculation_date = timezone.now().date()
 
         momentum_scores = (
             MomentumScore.objects.filter(calculation_date=calculation_date, quintile=5)

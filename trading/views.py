@@ -1077,9 +1077,15 @@ def execute_signal_trade(request, signal_id):
                 )
 
             if not trades:
+                pos = portfolio.positions.filter(stock=signal.stock, quantity__gt=0).first()
+                if signal.signal_type == 'SELL' and not pos:
+                    return JsonResponse({
+                        'success': False,
+                        'error': f"Cannot execute SELL: Portfolio '{portfolio.name}' does not own open shares of {signal.stock.ticker}."
+                    })
                 return JsonResponse({
                     'success': False,
-                    'error': f'Failed to execute {signal.signal_type} order for {signal.stock.ticker}. No trades were created.'
+                    'error': f'Failed to execute {signal.signal_type} order for {signal.stock.ticker}. Brokerage did not return an executed trade. Please check market hours and settled shares.'
                 })
             trade = trades[0]
         else:
@@ -1436,7 +1442,19 @@ def execute_all_sells(request):
         for pos in portfolio.positions.filter(quantity__gt=0).select_related('stock')
     }
 
-    for signal in pending_sells:
+    # Only process sell signals for stocks actually owned by this portfolio
+    owned_pending_sells = [s for s in pending_sells if s.stock_id in portfolio_positions]
+    if not owned_pending_sells:
+        return JsonResponse({
+            'success': False,
+            'error': f"Portfolio '{portfolio.name}' does not own shares for any of the pending SELL signals. Switch to the portfolio holding these stocks, or dismiss them.",
+            'message': f"Portfolio '{portfolio.name}' does not own shares for any of the pending SELL signals.",
+            'executed_count': 0,
+            'trades': [],
+            'failed': [{'ticker': s.stock.ticker, 'error': f"Not held in '{portfolio.name}'"} for s in pending_sells]
+        })
+
+    for signal in owned_pending_sells:
         signal.stock._cached_latest_close = latest_prices.get(signal.stock_id)
         try:
             if use_broker:
@@ -1455,11 +1473,16 @@ def execute_all_sells(request):
                     signal.executed_at = timezone.now()
                     signal.save(update_fields=['is_executed', 'executed_at'])
                 else:
-                    failed_orders.append({'ticker': signal.stock.ticker, 'error': 'No trade returned by broker'})
+                    failed_orders.append({'ticker': signal.stock.ticker, 'error': f'Broker returned 0 trades for {signal.stock.ticker}. Check brokerage settled share balance.'})
             else:
                 # Simulated local execution
                 pos = portfolio_positions.get(signal.stock_id)
-                qty = signal.target_quantity or (pos.quantity if pos else 1)
+                if not pos or pos.quantity <= 0:
+                    failed_orders.append({'ticker': signal.stock.ticker, 'error': f"No open shares in '{portfolio.name}'"})
+                    continue
+                qty = min(signal.target_quantity or pos.quantity, pos.quantity)
+                if qty <= 0:
+                    continue
                 price = latest_prices.get(signal.stock_id) or Decimal('150.00')
                 if price <= Decimal("0"):
                     price = Decimal("150.00")
@@ -1490,16 +1513,18 @@ def execute_all_sells(request):
         except Exception as e:
             err_msg = str(e)
             if "closed" in err_msg.lower():
-                err_msg = "Market is closed. Brokerage rejects market orders outside regular trading hours."
+                err_msg = "Market is closed. Brokerage rejects market orders outside regular trading hours (Mon-Fri 9:30 AM - 4:00 PM ET)."
             failed_orders.append({'ticker': signal.stock.ticker, 'error': err_msg})
 
     if executed_trades:
         portfolio.calculate_total_value()
         portfolio.save()
 
+    err_text = failed_orders[0]['error'] if failed_orders else 'No sell orders could be executed.'
     return JsonResponse({
         'success': True if executed_trades else False,
         'message': f'Executed {len(executed_trades)} SELL/Stop-Loss orders.' if executed_trades else 'No sell orders could be executed.',
+        'error': None if executed_trades else err_text,
         'executed_count': len(executed_trades),
         'trades': executed_trades,
         'failed': failed_orders

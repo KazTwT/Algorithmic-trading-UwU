@@ -153,6 +153,8 @@ def run_e2e_trade_cycle():
     print(f"[PASS] Step 3: Autotrader Engine Cycle executed successfully: {cycle_result.get('message')}")
 
     # h. Web API SELL trade execution (SELL 10 shares of NVDA)
+    portfolio.refresh_from_db()
+    cash_before_sell = portfolio.current_cash
     print("\n[STEP 4] Submitting Web API POST order: SELL 10 shares NVDA...")
     sell_payload = {
         "ticker": "NVDA",
@@ -171,8 +173,8 @@ def run_e2e_trade_cycle():
     portfolio.refresh_from_db()
     pos.refresh_from_db()
     assert pos.quantity == 0, f"Expected 0 shares held after liquidation, got {pos.quantity}"
-    assert portfolio.current_cash == starting_cash, (
-        f"Cash not fully restored! Expected ${starting_cash:,.2f}, got ${portfolio.current_cash:,.2f}"
+    assert portfolio.current_cash == cash_before_sell + expected_cost, (
+        f"Cash not fully restored! Expected ${cash_before_sell + expected_cost:,.2f}, got ${portfolio.current_cash:,.2f}"
     )
 
     sell_trade = Trade.objects.filter(portfolio=portfolio, stock=stock, trade_type="SELL").latest("created_at")

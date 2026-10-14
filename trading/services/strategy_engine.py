@@ -94,8 +94,12 @@ class MomentumTradingStrategy:
     def generate_trading_signals(
         self, calculation_date: datetime = None
     ) -> Tuple[List[TradingSignal], List[TradingSignal]]:
-        if calculation_date is None:
-            calculation_date = timezone.now().date()
+        if calculation_date is None or not MomentumScore.objects.filter(calculation_date=calculation_date).exists():
+            latest_date = MomentumScore.objects.order_by("-calculation_date").values_list("calculation_date", flat=True).first()
+            if latest_date:
+                calculation_date = latest_date
+            elif calculation_date is None:
+                calculation_date = timezone.now().date()
 
         # Get current portfolio positions
         current_positions = {
