@@ -167,7 +167,40 @@ class AutoTraderService:
         self._live_price_cache = {}
         self._strat_info_cache = {}
 
+    def sync_and_evaluate_pending_orders(
+        self, ticks: Optional[Dict[str, Decimal]] = None
+    ) -> List[Trade]:
+        """
+        Polls prices for all open pending orders and active holdings,
+        evaluating LIMIT, STOP, STOP_LIMIT, and TRAILING_STOP executions.
+        Fills orders whose conditions are satisfied, synchronously updating positions and cash.
+        """
+        if not self.portfolio:
+            return []
+
+        pending_trades = list(
+            Trade.objects.filter(
+                portfolio=self.portfolio,
+                status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
+                is_settled=False,
+            ).select_related("stock")
+        )
+
+        active_positions = list(self.portfolio.positions.exclude(quantity=0).select_related("stock"))
+        if not pending_trades and not active_positions:
+            return []
+
+        if ticks is None:
+            relevant_tickers = set(t.stock.ticker for t in pending_trades)
+            for pos in active_positions:
+                relevant_tickers.add(pos.stock.ticker)
+
+            ticks = self.poll_live_prices(list(relevant_tickers)) if relevant_tickers else {}
+
+        return self.order_router.evaluate_pending_orders(self.portfolio, ticks)
+
     def should_run(self, force: bool = False) -> bool:
+
         """Determines if an automated cycle is due based on settings and time elapsed."""
         if force:
             return True
@@ -571,8 +604,19 @@ class AutoTraderService:
                     signal.save(update_fields=["is_executed", "executed_at", "reason"])
                     return None
 
+            avail_qty = pos_db.quantity if pos_db else 0
+            if avail_qty > 0 and not is_short_authorized:
+                sell_qty = min(avail_qty, signal.target_quantity or avail_qty)
+            else:
+                sell_qty = signal.target_quantity or max(1, pos.quantity if pos.quantity > 0 else 1)
+
+            ot = getattr(signal, "order_type", "MARKET") or "MARKET"
+            sell_price = price or getattr(pos_db, "current_price", None) or pos.current_price or signal.stock.latest_close_price or Decimal("100.00")
+            if sell_price <= Decimal("0"):
+                sell_price = Decimal("100.00")
+
             trade = None
-            if is_broker_mode and is_broker_connected:
+            if is_broker_mode and is_broker_connected and ot == "MARKET":
                 trades = self.trading_executor.execute_sell_orders(
                     portfolio=self.portfolio,
                     sell_list=[signal.stock],
@@ -580,18 +624,6 @@ class AutoTraderService:
                 )
                 trade = trades[0] if trades else None
             else:
-                # Paper mode
-                sell_price = price or getattr(pos_db, "current_price", None) or pos.current_price or signal.stock.latest_close_price or Decimal("100.00")
-                if sell_price <= Decimal("0"):
-                    sell_price = Decimal("100.00")
-
-                avail_qty = pos_db.quantity if pos_db else 0
-                if avail_qty > 0 and not is_short_authorized:
-                    sell_qty = min(avail_qty, signal.target_quantity or avail_qty)
-                else:
-                    sell_qty = signal.target_quantity or max(1, pos.quantity if pos.quantity > 0 else 1)
-
-                ot = getattr(signal, "order_type", "MARKET") or "MARKET"
                 trade = self.order_router.route_order(
                     portfolio=self.portfolio,
                     stock=signal.stock,
@@ -781,12 +813,29 @@ class AutoTraderService:
             except Exception as e:
                 logger.warning(f"[AutoTrader] Pending trades sync warning: {e}")
 
+        # Step 0: Always evaluate pending orders against current market ticks
+        try:
+            filled_pending = self.sync_and_evaluate_pending_orders()
+            if filled_pending:
+                logger.info(f"[AutoTrader] Filled {len(filled_pending)} pending orders prior to cycle run.")
+        except Exception as pend_e:
+            logger.debug(f"[AutoTrader] Pending orders pre-evaluation note: {pend_e}")
+
         # Step 2: Unpend previous unexecuted signals
         unpended_count = 0
         if self.settings.auto_unpend_signals:
             unpended_count = TradingSignal.objects.filter(is_executed=False).delete()[0]
             if unpended_count > 0:
                 logger.info(f"[AutoTrader] Unpended {unpended_count} outdated pending signals.")
+
+        # Strategy Dispatch: Strategy V5 (Institutional Multi-Horizon Alpha + Advanced Orders)
+        if getattr(self.settings, "strategy", "mega") == "v5":
+            from trading.services.strategy_v5 import StrategyV5Engine
+            logger.info(f"[AutoTrader] Strategy is V5. Executing Strategy V5 cycle for '{self.portfolio.name}'...")
+            v5_res = StrategyV5Engine(self.portfolio).execute_v5_cycle(calculation_date=calculation_date)
+            self.settings.last_autotrade_at = timezone.now()
+            self.settings.save(update_fields=["last_autotrade_at"])
+            return v5_res
 
         # Strategy Dispatch: Short Alpha Strategy
         if getattr(self.settings, "strategy", "mega") == "short_alpha":
@@ -798,6 +847,7 @@ class AutoTraderService:
                 ticks = self.poll_live_prices(active_tkrs)
                 self.order_router.evaluate_pending_orders(self.portfolio, ticks)
             return short_res
+
 
         # Step 3: Risk Evaluation on Current Holdings (Stop-Loss, Take-Profit, Trailing-Stop Lock)
         positions = list(self.portfolio.positions.exclude(quantity=0).select_related("stock"))
@@ -881,24 +931,14 @@ class AutoTraderService:
             candidate_list = []
             buy_signals = []
         else:
-            # Macro Market Regime Filter: Check SPY 50-day SMA
-            spy = Stock.objects.filter(ticker="SPY").first()
-            market_is_bullish = True
-            market_is_strong_bull = False
-            if spy and spy.price_data.count() >= 50:
-                spy_bars = list(spy.price_data.filter(date__lte=calculation_date).order_by("-date")[:50].values_list("close", flat=True))
-                if len(spy_bars) >= 50:
-                    spy_sma50 = sum(spy_bars) / Decimal("50.0")
-                    spy_sma20 = sum(spy_bars[:20]) / Decimal("20.0")
-                    market_is_bullish = (spy_bars[0] >= spy_sma50)
-                    market_is_strong_bull = (spy_bars[0] >= spy_sma20) and (spy_bars[0] >= spy_sma50)
-                    
-                    # Bear market filter: below 50-SMA and falling
-                    spy_r1m = ((spy_bars[0] - spy_bars[20]) / spy_bars[20]) if (len(spy_bars) > 20 and spy_bars[20] > Decimal("0")) else Decimal("0")
-                    if spy_bars[0] < spy_sma50 and spy_r1m < Decimal("-0.03"):
-                        market_is_bullish = False
+            # Macro Market Regime Filter: Evaluated via MarketRegimeService
+            from trading.services.market_regime import get_market_regime, MacroRegime
+            regime_res = get_market_regime(calculation_date=calculation_date)
+            market_is_bullish = regime_res.allow_long_buys
+            market_is_strong_bull = (regime_res.regime == MacroRegime.STRONG_BULL)
 
             candidate_list = []
+
             if not market_is_bullish:
                 logger.info("[AutoTrader] Macro Warning: Bear market regime. Cash preservation mode: skipping new BUY entries.")
             elif max_buys <= 0:
@@ -1019,7 +1059,8 @@ class AutoTraderService:
         for signal in buy_signals:
             try:
                 amt = min(signal.target_value or Decimal("500.00"), max_cap)
-                if is_broker_mode and is_broker_connected:
+                ot = getattr(signal, "order_type", "MARKET") or "MARKET"
+                if is_broker_mode and is_broker_connected and ot == "MARKET":
                     trades = self.trading_executor.execute_buy_orders(
                         portfolio=self.portfolio,
                         buy_list=[signal.stock],
@@ -1040,7 +1081,7 @@ class AutoTraderService:
                         qty = signal.target_quantity or max(1, int(amt / price))
                         total_buy_cost = Decimal(str(qty)) * Decimal(str(price))
 
-                        if port.current_cash < total_buy_cost:
+                        if not (is_broker_mode and is_broker_connected) and port.current_cash < total_buy_cost:
                             logger.warning(
                                 f"[AutoTrader] Insufficient cash to buy {signal.stock.ticker} "
                                 f"(Required: ${total_buy_cost:,.2f}, Available: ${port.current_cash:,.2f}). Skipping order."
@@ -1053,14 +1094,14 @@ class AutoTraderService:
                         risk_res = risk_mgr.validate_order(
                             portfolio=port,
                             stock=signal.stock,
-                            order_type="BUY",
+                            order_type=ot,
                             quantity=qty,
                             price=price,
                             total_value=total_buy_cost,
                         )
                         if not risk_res.is_approved:
                             logger.warning(
-                                f"[AutoTrader] Risk gatekeeper REJECTED paper BUY {signal.stock.ticker}: {risk_res.rejection_reason} [{risk_res.risk_code}]"
+                                f"[AutoTrader] Risk gatekeeper REJECTED {ot} BUY {signal.stock.ticker}: {risk_res.rejection_reason} [{risk_res.risk_code}]"
                             )
                             continue
 
@@ -1087,16 +1128,18 @@ class AutoTraderService:
                         self.portfolio.current_cash = port.current_cash
                         self.portfolio.total_value = port.total_value
 
-                if trade and trade.status == "FILLED":
+                if trade and trade.status in ("FILLED", "PENDING", "SUBMITTED"):
                     signal.is_executed = True
                     signal.executed_at = timezone.now()
                     signal.save(update_fields=["is_executed", "executed_at"])
 
-                    try:
-                        from trading.services.notification_queue import broadcast_trade
-                        broadcast_trade(trade)
-                    except Exception as be:
-                        logger.debug(f"[AutoTrader] Broadcast buy trade note: {be}")
+                    if trade.status == "FILLED":
+                        try:
+                            from trading.services.notification_queue import broadcast_trade
+                            broadcast_trade(trade)
+                        except Exception as be:
+                            logger.debug(f"[AutoTrader] Broadcast buy trade note: {be}")
+
             except Exception as e:
                 logger.error(f"[AutoTrader] Buy order failed for {signal.stock.ticker}: {e}")
 

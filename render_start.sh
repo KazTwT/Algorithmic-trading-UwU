@@ -25,5 +25,5 @@ python manage.py collectstatic --noinput
 echo "Starting AutoTrader daemon in background (respects UI rapid-fire toggle)..."
 AUTOTRADER_STANDALONE=1 python manage.py run_autotrader --rapid-fire --standalone &
 
-echo "Binding Gunicorn web server to port ${PORT:-8000}..."
-exec gunicorn momentum_trader.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 1 --threads 2
+echo "Binding Gunicorn web server to port ${PORT:-8000} with high concurrency..."
+exec gunicorn momentum_trader.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 2 --threads 4 --timeout 60 --keep-alive 5

@@ -118,9 +118,18 @@ def dashboard(request):
                     win_rate = (Decimal(str(wins)) / Decimal(str(total_closed))) * Decimal("100")
 
     # Get recent automated activity & trades
-    recent_logs = AutomationLog.objects.order_by('-timestamp')[:6]
-    recent_trades = Trade.objects.select_related('portfolio', 'stock').order_by('-created_at')[:6]
+    recent_logs = AutomationLog.objects.order_by('-timestamp')[:15]
+    recent_trades = Trade.objects.select_related('portfolio', 'stock').order_by('-created_at')[:8]
     system_settings = SystemSettings.get_settings()
+
+    # Dynamic Macro Market Regime
+    from trading.services.market_regime import get_market_regime_service
+    market_regime_data = get_market_regime_service().get_current_regime(calculation_date=calculation_date)
+
+    # Dynamic Session Alpha
+    session_alpha = Decimal("0.00")
+    if main_portfolio and main_portfolio.initial_cash and main_portfolio.initial_cash > Decimal("0"):
+        session_alpha = ((main_portfolio.total_value - main_portfolio.initial_cash) / main_portfolio.initial_cash) * Decimal("100.00")
     
     is_broker_connected = False
     if main_portfolio and main_portfolio.snaptrade_account_id:
@@ -147,6 +156,8 @@ def dashboard(request):
         'active_positions': active_positions,
         'total_positions_val': total_positions_val,
         'total_unrealized_pnl': total_unrealized_pnl,
+        'session_alpha': session_alpha,
+        'market_regime_data': market_regime_data,
         'open_orders_count': open_orders_count,
         'open_orders': open_orders,
         'win_rate': win_rate,
@@ -277,20 +288,10 @@ def trading_signals(request):
 
     total_to_invest = sum((s.target_value or Decimal('0')) for s in pending_buys)
 
-    # Market regime: fast cached check (avoid any slow synchronous API calls)
-    market_regime = cache.get("market_regime_status")
-    if not market_regime:
-        market_regime = "Bullish (>200 SMA)"
-        spy = Stock.objects.filter(ticker='SPY').first()
-        if spy:
-            bars = list(spy.price_data.order_by('-date')[:200].values_list('close', flat=True))
-            if len(bars) >= 20:
-                sma = sum(bars) / len(bars)
-                if bars[0] < sma:
-                    market_regime = "Defensive (< SMA)"
-        else:
-            market_regime = "Normal (Systematic Momentum)"
-        cache.set("market_regime_status", market_regime, 300)
+    # Market regime: dynamic quantitative check via MarketRegimeService
+    from trading.services.market_regime import get_market_regime_service
+    market_regime_data = get_market_regime_service().get_current_regime()
+    market_regime = market_regime_data["label"]
 
     settings_obj = SystemSettings.get_settings()
     stop_pct = float(settings_obj.stop_loss_pct) / 100.0
@@ -322,6 +323,7 @@ def trading_signals(request):
         'pending_sells_count': len(pending_sells),
         'total_to_invest': total_to_invest,
         'market_regime': market_regime,
+        'market_regime_data': market_regime_data,
         'system_settings': settings_obj,
         'max_stock_capital': getattr(settings, 'MAX_PER_STOCK_CAPITAL', 5000.00),
     }
@@ -1642,14 +1644,19 @@ def sync_portfolio(request, portfolio_id):
         
         # Count active positions
         active_positions = len([p for p in synced_positions if p.quantity > 0])
+        holdings_val = sum((p.current_value for p in synced_positions if p.quantity > 0), Decimal("0.00"))
         
         return JsonResponse({
             'success': True,
-            'message': f'Successfully synced portfolio with SnapTrade. Updated {len(synced_positions)} positions.',
+            'message': f'Successfully synced with broker. Updated {len(synced_positions)} positions.',
             'positions_synced': len(synced_positions),
             'active_positions': active_positions,
             'current_cash': float(portfolio.current_cash),
-            'total_value': float(portfolio.total_value)
+            'total_value': float(portfolio.total_value),
+            'holdings_value': float(holdings_val),
+            'buying_power': float(portfolio.broker_buying_power or 0),
+            'last_synced_at': portfolio.last_synced_at.strftime("%I:%M:%S %p ET") if portfolio.last_synced_at else "Just now",
+            'sync_status': portfolio.sync_status or "OK",
         })
         
     except ValueError as e:
@@ -2614,9 +2621,14 @@ def api_notification_stream(request):
                 for ev in missed:
                     yield ev.to_sse()
 
-            # 3. Stream real-time events as they occur
+            # 3. Stream real-time events as they occur (bounded to 25s to prevent WSGI Gunicorn thread starvation)
             last_heartbeat = time.time()
+            stream_start = time.time()
             while True:
+                if time.time() - stream_start >= 25.0:
+                    # Graceful completion allows EventSource to cleanly reconnect while yielding thread
+                    break
+
                 # Sync any trades executed out-of-process (e.g. run_autotrader daemon)
                 bus.sync_unbroadcasted_trades(limit=10)
 
@@ -2626,7 +2638,7 @@ def api_notification_stream(request):
                 if event is not None:
                     yield event.to_sse()
                     last_heartbeat = now
-                elif now - last_heartbeat >= 15.0:
+                elif now - last_heartbeat >= 10.0:
                     yield ": ping\n\n"
                     last_heartbeat = now
 
@@ -2690,5 +2702,43 @@ def api_watchdog_status(request):
         "success": True,
         "watchdog": status,
     })
+
+
+def api_bot_activity(request):
+    """API endpoint providing the latest bot audit logs for the dashboard live console."""
+    limit = min(50, int(request.GET.get('limit', 20)))
+    action_filter = request.GET.get('action')
+    qs = AutomationLog.objects.all()
+    if action_filter:
+        qs = qs.filter(action=action_filter)
+    logs = list(qs.order_by('-timestamp')[:limit])
+    data = [
+        {
+            "id": l.id,
+            "timestamp": l.timestamp.strftime("%H:%M:%S"),
+            "action": l.action,
+            "status": l.status,
+            "details": l.details,
+            "signals_count": l.signals_count,
+            "trades_count": l.trades_count,
+            "total_value": float(l.total_value),
+        }
+        for l in logs
+    ]
+    return JsonResponse({"success": True, "logs": data})
+
+
+def api_market_regime(request):
+    """API endpoint for current quantitative macro regime data."""
+    from trading.services.market_regime import get_market_regime_service
+    force = request.GET.get('refresh') == '1'
+    data = get_market_regime_service().get_current_regime(force_refresh=force)
+    out = {}
+    for k, v in data.items():
+        if isinstance(v, Decimal):
+            out[k] = float(v)
+        else:
+            out[k] = v
+    return JsonResponse({"success": True, "regime": out})
 
 

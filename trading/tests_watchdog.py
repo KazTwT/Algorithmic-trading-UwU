@@ -21,12 +21,14 @@ from trading.services.watchdog import (
     check_system_health,
     TradingWatchdogThread,
     HEARTBEAT_FILE,
+    reset_watchdog_state,
 )
 from trading.services.autotrader import AutoTraderService
 
 
 class WatchdogAndHealthcheckTestCase(TransactionTestCase):
     def setUp(self):
+        reset_watchdog_state()
         self.client = Client()
         self.settings = SystemSettings.get_settings()
         self.settings.auto_trading_enabled = True
@@ -49,12 +51,8 @@ class WatchdogAndHealthcheckTestCase(TransactionTestCase):
     def tearDown(self):
         from trading.services.watchdog import stop_watchdog
         stop_watchdog(timeout=2.0)
-        # Clean up any test heartbeat files
-        if HEARTBEAT_FILE.exists():
-            try:
-                os.remove(HEARTBEAT_FILE)
-            except Exception:
-                pass
+        reset_watchdog_state()
+
 
 
 

@@ -61,6 +61,8 @@ class TradingExecutor:
 
             # Fetch live balance before opening database transaction to minimize lock holding time
             cash_balance = None
+            total_equity = None
+            buying_power = None
             try:
                 balance_response = (
                     self.snaptrade.account_information.get_user_account_balance(
@@ -72,9 +74,55 @@ class TradingExecutor:
                 balance_data = balance_response.body if hasattr(balance_response, "body") else balance_response
                 if balance_data and isinstance(balance_data, list) and len(balance_data) > 0:
                     balance_item = balance_data[0]
-                    cash_balance = float(balance_item.get("cash", 0) if isinstance(balance_item, dict) else getattr(balance_item, "cash", 0))
+                    if isinstance(balance_item, dict):
+                        cash_balance = float(balance_item.get("cash", 0) or 0)
+                        tot = balance_item.get("total") or balance_item.get("equity")
+                        if tot is not None:
+                            total_equity = float(tot.get("amount") if isinstance(tot, dict) else tot)
+                        bp = balance_item.get("buying_power")
+                        if bp is not None:
+                            buying_power = float(bp.get("amount") if isinstance(bp, dict) else bp)
+                    else:
+                        cash_balance = float(getattr(balance_item, "cash", 0) or 0)
+                        tot = getattr(balance_item, "total", getattr(balance_item, "equity", None))
+                        if tot is not None:
+                            total_equity = float(getattr(tot, "amount", tot) if hasattr(tot, "amount") else tot)
+                        bp = getattr(balance_item, "buying_power", None)
+                        if bp is not None:
+                            buying_power = float(getattr(bp, "amount", bp) if hasattr(bp, "amount") else bp)
+                elif balance_data and isinstance(balance_data, dict):
+                    cash_balance = float(balance_data.get("cash", 0) or 0)
+                    tot = balance_data.get("total") or balance_data.get("equity")
+                    if tot is not None:
+                        total_equity = float(tot.get("amount") if isinstance(tot, dict) else tot)
+                    bp = balance_data.get("buying_power")
+                    if bp is not None:
+                        buying_power = float(bp.get("amount") if isinstance(bp, dict) else bp)
             except Exception as bex:
                 logger.warning(f"Could not fetch account cash balance: {bex}")
+
+            # Fallback balance lookup via list_user_accounts if total equity not directly present
+            if not total_equity or total_equity <= 0:
+                try:
+                    accts_resp = self.snaptrade.account_information.list_user_accounts(
+                        user_id=portfolio.snaptrade_user_id,
+                        user_secret=user_secret,
+                    )
+                    accts = accts_resp.body if hasattr(accts_resp, "body") else accts_resp
+                    if isinstance(accts, list):
+                        for acc in accts:
+                            acc_id = acc.get("id") if isinstance(acc, dict) else getattr(acc, "id", "")
+                            if str(acc_id) == str(portfolio.snaptrade_account_id):
+                                bal = acc.get("balance", {}) if isinstance(acc, dict) else getattr(acc, "balance", {})
+                                if isinstance(bal, dict):
+                                    tot = bal.get("total")
+                                    if isinstance(tot, dict) and tot.get("amount"):
+                                        total_equity = float(tot["amount"])
+                                    elif tot and isinstance(tot, (int, float)):
+                                        total_equity = float(tot)
+                                break
+                except Exception as acc_ex:
+                    logger.debug(f"Account list balance inspection note: {acc_ex}")
 
             synced_positions = []
             active_symbols = set()
@@ -133,7 +181,7 @@ class TradingExecutor:
                         },
                     )
 
-                    position.update_current_value()
+                    position.update_current_value(curr_price_val)
                     position.save()
                     synced_positions.append(position)
 
@@ -153,16 +201,38 @@ class TradingExecutor:
 
                 if cash_balance is not None:
                     port.current_cash = Decimal(str(round(cash_balance, 2)))
+                if total_equity is not None and total_equity > 0:
+                    port.broker_total_equity = Decimal(str(round(total_equity, 2)))
+                if buying_power is not None and buying_power > 0:
+                    port.broker_buying_power = Decimal(str(round(buying_power, 2)))
 
+                port.last_synced_at = timezone.now()
+                port.sync_status = "OK"
                 port.calculate_total_value()
-                port.save(update_fields=["current_cash", "total_value", "updated_at"])
+                port.save(update_fields=["current_cash", "total_value", "broker_total_equity", "broker_buying_power", "last_synced_at", "sync_status", "updated_at"])
 
                 portfolio.current_cash = port.current_cash
                 portfolio.total_value = port.total_value
-                logger.info(f"Updated portfolio cash balance to ${portfolio.current_cash}, total: ${portfolio.total_value}")
+                portfolio.last_synced_at = port.last_synced_at
+                portfolio.broker_total_equity = port.broker_total_equity
+                portfolio.broker_buying_power = port.broker_buying_power
+                portfolio.sync_status = port.sync_status
+
+                try:
+                    from trading.models import AutomationLog
+                    AutomationLog.objects.create(
+                        action="BROKER_SYNC",
+                        status="SUCCESS",
+                        details=f"Synced with broker: Net Equity ${port.total_value:,.2f}, Cash ${port.current_cash:,.2f}, {len(synced_positions)} active positions updated.",
+                        trades_count=len(synced_positions),
+                        total_value=port.total_value,
+                    )
+                except Exception:
+                    pass
+
+                logger.info(f"Updated portfolio cash to ${portfolio.current_cash}, total: ${portfolio.total_value}")
 
             return synced_positions
-
 
         except (ValueError, TypeError, KeyError) as e:
             logger.error(f"Error syncing portfolio positions: {str(e)}")

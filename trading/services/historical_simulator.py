@@ -273,10 +273,16 @@ class HistoricalSimulator:
                     stocks_to_exit.append((sid, f"Hard Stop Loss ({actual_pnl:+.2%})", actual_exit))
                     exited = True
                 
+                # V5 Exit Enhancement: Break-Even Stop Lock (+0.5% profit buffer once position gains >= 8.0%)
+                elif self.strategy_type == "v5" and peak_pnl_pct >= 0.08 and pnl_pct <= 0.005:
+                    stocks_to_exit.append((sid, f"V5 Break-Even Stop Lock ({pnl_pct:+.2%})", curr_close))
+                    exited = True
+
                 # EXIT 2: ATR Chandelier Trailing Stop
                 elif drawdown_from_peak >= dynamic_trail_pct:
                     stocks_to_exit.append((sid, f"ATR Trailing Stop ({pnl_pct:+.2%}, Trail={dynamic_trail_pct:.1%})", curr_close))
                     exited = True
+
                     
                 # EXIT 3: Bear market panic - if market crashes and stock is underwater
                 elif not market_is_bullish and pnl_pct < -0.01 and stk_r1m < -0.05:
@@ -493,7 +499,8 @@ class HistoricalSimulator:
                         if math.isnan(final_score) or math.isinf(final_score) or final_score < 25.0:
                             continue
                         
-                        candidate_scores.append((sid, s.ticker, final_score, c_now, "MEGA Strategy"))
+                        strat_title = "Strategy V5" if self.strategy_type == "v5" else "MEGA Strategy"
+                        candidate_scores.append((sid, s.ticker, final_score, c_now, strat_title))
 
                     # Sort by score
                     if self.slippage_mode:
@@ -501,8 +508,21 @@ class HistoricalSimulator:
                     else:
                         candidate_scores.sort(key=lambda x: x[2], reverse=True)
 
-                    # Calculate Dynamic Margin Buying Power (Controlled 1.3x in Strong Bull)
-                    dynamic_margin = 1.3 if market_regime == "STRONG_BULL" else 1.0
+                    # Calculate Dynamic Margin Buying Power (Controlled 1.25x in Strong Bull for V5)
+                    if self.strategy_type == "v5":
+                        if market_regime == "STRONG_BULL":
+                            dynamic_margin = 1.25
+                        elif market_regime == "BULL":
+                            dynamic_margin = 1.0
+                        elif market_regime == "SIDEWAYS_CHOP":
+                            dynamic_margin = 0.50
+                        elif market_regime == "HIGH_VOLATILITY":
+                            dynamic_margin = 0.35
+                        else:
+                            dynamic_margin = 0.0
+                    else:
+                        dynamic_margin = 1.3 if market_regime == "STRONG_BULL" else 1.0
+
                     open_pos_val = sum(pos["shares"] * pos["last_price"] for pos in positions.values())
                     total_equity = cash + open_pos_val
                     buying_power = (total_equity * dynamic_margin) - open_pos_val

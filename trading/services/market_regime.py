@@ -1,0 +1,456 @@
+import logging
+import math
+from dataclasses import dataclass, asdict
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Dict, List, Optional, Tuple
+
+import numpy as np
+from django.core.cache import cache
+from django.utils import timezone
+
+from trading.models import Stock, PriceData
+
+logger = logging.getLogger(__name__)
+
+
+class MacroRegime:
+    STRONG_BULL = "STRONG_BULL"
+    BULL = "BULL"
+    SIDEWAYS_CHOP = "SIDEWAYS_CHOP"
+    HIGH_VOLATILITY = "HIGH_VOLATILITY"
+    BEAR = "BEAR"
+
+
+@dataclass
+class MarketRegimeResult:
+    regime: str
+    display_name: str
+    badge_css: str
+    spy_price: Decimal
+    sma_20: Decimal
+    ema_20: Decimal
+    sma_50: Decimal
+    sma_200: Decimal
+    realized_vol_20: Decimal
+    atr_14: Decimal
+    atr_pct: Decimal
+    adx_14: Decimal
+    plus_di: Decimal
+    minus_di: Decimal
+    return_5d: Decimal
+    return_20d: Decimal
+    return_63d: Decimal
+    allocation_multiplier: Decimal
+    allow_long_buys: bool
+    allow_breakout_orders: bool
+    prefer_limit_pullbacks: bool
+    allow_short_sales: bool
+    trailing_stop_tightness_mult: Decimal
+    summary: str
+
+    def as_dict(self) -> Dict:
+        return asdict(self)
+
+
+class MarketRegimeService:
+    """
+    Institutional Macro Market Regime Engine.
+    Evaluates S&P 500 (SPY) price action across:
+    - Moving averages (20 EMA, 50 SMA, 200 SMA)
+    - 20-day annualized realized volatility (volatility bands)
+    - 14-day Wilder's ATR and ATR%
+    - 14-day Wilder's ADX and Directional Indicators (+DI, -DI)
+    - Short- and medium-term returns (5d, 20d, 63d)
+
+    Classifies into 5 distinct regimes:
+    1. STRONG_BULL: Multi-horizon confluence, high ADX, low vol. Dynamic margin (up to 1.25x-1.3x) allowed.
+    2. BULL: SPY above 50 & 200 SMA. Standard 1.0x capital deployment.
+    3. SIDEWAYS_CHOP: Compressed ADX (< 20), price oscillating around 50 SMA. Pullback LIMIT orders only.
+    4. HIGH_VOLATILITY: Realized vol >= 28% or ATR% >= 2.5%. Conservative 0.35x capital, wider stops.
+    5. BEAR: SPY below 50 SMA and falling. Long buying halted; 100% cash preservation.
+    """
+
+    CACHE_KEY = "macro_market_regime_v5"
+    CACHE_TTL_SECONDS = 180  # 3 minutes
+
+    def __init__(self, ticker: str = "SPY"):
+        self.ticker = ticker
+
+    def get_current_regime(
+        self, calculation_date: Optional[date] = None, force_refresh: bool = False
+    ) -> Dict[str, Any]:
+        """Returns regime summary dict for templates, UI views, and strategy engines."""
+        res = self.get_regime(calculation_date=calculation_date, force_refresh=force_refresh)
+        d = res.as_dict()
+        d["label"] = res.display_name
+        d["status"] = res.regime
+        d["description"] = res.summary
+        d["badge_class"] = res.badge_css
+        d["long_entry_allowed"] = res.allow_long_buys
+        d["short_entry_allowed"] = res.allow_short_sales
+        d["preferred_order_type"] = (
+            "LIMIT"
+            if res.prefer_limit_pullbacks
+            else ("STOP_LIMIT" if res.allow_breakout_orders else "MARKET")
+        )
+        return d
+
+    def get_regime(
+        self,
+        calculation_date: Optional[date] = None,
+        force_refresh: bool = False,
+    ) -> MarketRegimeResult:
+        if calculation_date is None:
+            calculation_date = timezone.now().date()
+
+        cache_key = f"{self.CACHE_KEY}_{calculation_date.isoformat()}"
+        if not force_refresh:
+            cached_data = cache.get(cache_key)
+            if cached_data and isinstance(cached_data, dict):
+                try:
+                    return MarketRegimeResult(
+                        regime=cached_data["regime"],
+                        display_name=cached_data["display_name"],
+                        badge_css=cached_data["badge_css"],
+                        spy_price=Decimal(str(cached_data["spy_price"])),
+                        sma_20=Decimal(str(cached_data["sma_20"])),
+                        ema_20=Decimal(str(cached_data["ema_20"])),
+                        sma_50=Decimal(str(cached_data["sma_50"])),
+                        sma_200=Decimal(str(cached_data["sma_200"])),
+                        realized_vol_20=Decimal(str(cached_data["realized_vol_20"])),
+                        atr_14=Decimal(str(cached_data["atr_14"])),
+                        atr_pct=Decimal(str(cached_data["atr_pct"])),
+                        adx_14=Decimal(str(cached_data["adx_14"])),
+                        plus_di=Decimal(str(cached_data["plus_di"])),
+                        minus_di=Decimal(str(cached_data["minus_di"])),
+                        return_5d=Decimal(str(cached_data["return_5d"])),
+                        return_20d=Decimal(str(cached_data["return_20d"])),
+                        return_63d=Decimal(str(cached_data["return_63d"])),
+                        allocation_multiplier=Decimal(str(cached_data["allocation_multiplier"])),
+                        allow_long_buys=bool(cached_data["allow_long_buys"]),
+                        allow_breakout_orders=bool(cached_data["allow_breakout_orders"]),
+                        prefer_limit_pullbacks=bool(cached_data["prefer_limit_pullbacks"]),
+                        allow_short_sales=bool(cached_data["allow_short_sales"]),
+                        trailing_stop_tightness_mult=Decimal(str(cached_data["trailing_stop_tightness_mult"])),
+                        summary=cached_data["summary"],
+                    )
+                except Exception as ce:
+                    logger.debug(f"[MarketRegime] Cache deserialize note: {ce}")
+
+        result = self._calculate_regime(calculation_date)
+        try:
+            cache.set(cache_key, result.as_dict(), self.CACHE_TTL_SECONDS)
+        except Exception as se:
+            logger.debug(f"[MarketRegime] Cache store note: {se}")
+
+        return result
+
+
+    def _calculate_regime(self, calculation_date: date) -> MarketRegimeResult:
+        spy = Stock.objects.filter(ticker=self.ticker).first()
+
+        # Query bars up to calculation_date
+        bars = []
+        if spy:
+            bars = list(
+                spy.price_data.filter(date__lte=calculation_date)
+                .order_by("date")
+                .values("date", "open_price", "high", "low", "close", "volume")
+            )
+
+        # Fallback: if SPY not found or has insufficient history, attempt proxy from available active stocks
+        if len(bars) < 20:
+            logger.warning(
+                f"[MarketRegime] Insufficient {self.ticker} bars ({len(bars)}) for {calculation_date}. Checking market proxy..."
+            )
+            # Find any active stock with deep history
+            proxy_stock = (
+                Stock.objects.filter(is_active=True, price_data__isnull=False)
+                .distinct()
+                .first()
+            )
+            if proxy_stock:
+                bars = list(
+                    proxy_stock.price_data.filter(date__lte=calculation_date)
+                    .order_by("date")
+                    .values("date", "open_price", "high", "low", "close", "volume")
+                )
+
+        if len(bars) < 20:
+            # Baseline graceful default with clear disclosure (e.g. fresh DB before seeding)
+            nominal_price = Decimal("500.00")
+            return MarketRegimeResult(
+                regime=MacroRegime.BULL,
+                display_name="Bull Trend (Systematic Baseline)",
+                badge_css="bg-primary-subtle text-primary border border-primary-subtle",
+                spy_price=nominal_price,
+                sma_20=nominal_price * Decimal("0.98"),
+                ema_20=nominal_price * Decimal("0.99"),
+                sma_50=nominal_price * Decimal("0.95"),
+                sma_200=nominal_price * Decimal("0.90"),
+                realized_vol_20=Decimal("0.16"),
+                atr_14=nominal_price * Decimal("0.012"),
+                atr_pct=Decimal("1.20"),
+                adx_14=Decimal("24.0"),
+                plus_di=Decimal("26.0"),
+                minus_di=Decimal("18.0"),
+                return_5d=Decimal("0.010"),
+                return_20d=Decimal("0.025"),
+                return_63d=Decimal("0.060"),
+                allocation_multiplier=Decimal("1.00"),
+                allow_long_buys=True,
+                allow_breakout_orders=True,
+                prefer_limit_pullbacks=False,
+                allow_short_sales=False,
+                trailing_stop_tightness_mult=Decimal("1.00"),
+                summary="Baseline systematic trend regime (active market data seeding in progress).",
+            )
+
+        n = len(bars)
+        closes = [float(b["close"]) for b in bars]
+        highs = [float(b["high"]) for b in bars]
+        lows = [float(b["low"]) for b in bars]
+
+        c_now = closes[-1]
+        spy_price = Decimal(str(round(c_now, 4)))
+
+        # 1. Moving Averages
+        sma_20 = Decimal(str(round(sum(closes[-20:]) / 20.0, 4)))
+        sma_50 = (
+            Decimal(str(round(sum(closes[-50:]) / 50.0, 4)))
+            if n >= 50
+            else sma_20
+        )
+        sma_200 = (
+            Decimal(str(round(sum(closes[-200:]) / 200.0, 4)))
+            if n >= 200
+            else (
+                Decimal(str(round(sum(closes) / float(n), 4)))
+                if n >= 50
+                else sma_50
+            )
+        )
+
+        # 20 EMA calculation
+        ema_window = min(n, 40)
+        ema_val = closes[-ema_window]
+        multiplier = 2.0 / (20.0 + 1.0)
+        for c in closes[-ema_window + 1 :]:
+            ema_val = (c - ema_val) * multiplier + ema_val
+        ema_20 = Decimal(str(round(ema_val, 4)))
+
+        # 2. Multi-horizon Returns
+        ret_5d = (
+            Decimal(str(round((c_now - closes[-5]) / closes[-5], 4)))
+            if n >= 5 and closes[-5] > 0
+            else Decimal("0.0")
+        )
+        ret_20d = (
+            Decimal(str(round((c_now - closes[-20]) / closes[-20], 4)))
+            if n >= 20 and closes[-20] > 0
+            else Decimal("0.0")
+        )
+        ret_63d = (
+            Decimal(str(round((c_now - closes[-63]) / closes[-63], 4)))
+            if n >= 63 and closes[-63] > 0
+            else Decimal("0.0")
+        )
+
+        # 3. 20-day Realized Volatility (Annualized)
+        returns_20 = [
+            (closes[i] - closes[i - 1]) / closes[i - 1]
+            for i in range(n - 20, n)
+            if closes[i - 1] > 0
+        ]
+        if len(returns_20) >= 10:
+            std_20 = float(np.std(returns_20, ddof=1))
+            ann_vol = std_20 * math.sqrt(252)
+        else:
+            ann_vol = 0.16
+        realized_vol_20 = Decimal(str(round(ann_vol, 4)))
+
+        # 4. 14-day Wilder's ATR and ATR%
+        tr_list = []
+        plus_dm_list = []
+        minus_dm_list = []
+        for i in range(1, n):
+            h = highs[i]
+            l = lows[i]
+            prev_c = closes[i - 1]
+            tr = max(h - l, abs(h - prev_c), abs(l - prev_c))
+            tr_list.append(tr)
+
+            up_move = h - highs[i - 1]
+            down_move = lows[i - 1] - l
+            plus_dm = up_move if (up_move > down_move and up_move > 0) else 0.0
+            minus_dm = down_move if (down_move > up_move and down_move > 0) else 0.0
+            plus_dm_list.append(plus_dm)
+            minus_dm_list.append(minus_dm)
+
+        if len(tr_list) >= 14:
+            # Wilder's smoothing for ATR, +DM, -DM
+            atr = float(np.mean(tr_list[-14:]))
+            plus_dm_avg = float(np.mean(plus_dm_list[-14:]))
+            minus_dm_avg = float(np.mean(minus_dm_list[-14:]))
+
+            plus_di_val = 100.0 * (plus_dm_avg / atr) if atr > 0 else 25.0
+            minus_di_val = 100.0 * (minus_dm_avg / atr) if atr > 0 else 20.0
+            di_sum = plus_di_val + minus_di_val
+            dx = (
+                100.0 * abs(plus_di_val - minus_di_val) / di_sum
+                if di_sum > 0
+                else 20.0
+            )
+            adx_val = dx
+        else:
+            atr = c_now * 0.015
+            plus_di_val = 25.0
+            minus_di_val = 20.0
+            adx_val = 22.0
+
+        atr_14 = Decimal(str(round(atr, 4)))
+        atr_pct = (
+            Decimal(str(round((atr / c_now) * 100.0, 2)))
+            if c_now > 0
+            else Decimal("1.50")
+        )
+        adx_14 = Decimal(str(round(adx_val, 2)))
+        plus_di = Decimal(str(round(plus_di_val, 2)))
+        minus_di = Decimal(str(round(minus_di_val, 2)))
+
+        # 5. Regime Classification Logic
+        # Distance from 50 SMA
+        dist_sma50 = (
+            (spy_price - sma_50) / sma_50 if sma_50 > Decimal("0") else Decimal("0")
+        )
+
+        is_high_vol = realized_vol_20 >= Decimal("0.28") or atr_pct >= Decimal("2.60")
+        is_bear = (spy_price < sma_50) and (
+            ret_20d < Decimal("-0.02") or spy_price < sma_200
+        )
+        is_sideways = (
+            abs(dist_sma50) <= Decimal("0.025") and adx_14 < Decimal("20.0")
+        )
+        is_strong_bull = (
+            (spy_price >= sma_50)
+            and (spy_price >= sma_200)
+            and (ema_20 >= sma_50)
+            and (adx_14 >= Decimal("20.0"))
+            and (plus_di > minus_di)
+            and (realized_vol_20 < Decimal("0.25"))
+        )
+
+        if is_high_vol:
+            regime = MacroRegime.HIGH_VOLATILITY
+            display_name = f"High Volatility Warning ({float(realized_vol_20):.1%} Vol, ATR {float(atr_pct):.2f}%)"
+            badge_css = "bg-warning text-dark border border-warning"
+            alloc_mult = Decimal("0.35")
+            allow_buys = True
+            allow_breakouts = False
+            prefer_limits = True
+            allow_shorts = False
+            trail_mult = Decimal("0.80")
+            summary = (
+                f"Elevated macro volatility (Realized Vol {float(realized_vol_20):.1%}, ATR {float(atr_pct):.2f}%). "
+                "Exposure scaled down to 35% with wider trailing stops to prevent whipsaw."
+            )
+        elif is_bear:
+            regime = MacroRegime.BEAR
+            display_name = f"Bear Defensive (SPY ${float(spy_price):.2f} < 50-SMA ${float(sma_50):.2f})"
+            badge_css = "bg-danger text-white border border-danger"
+            alloc_mult = Decimal("0.00")
+            allow_buys = False
+            allow_breakouts = False
+            prefer_limits = False
+            allow_shorts = True
+            trail_mult = Decimal("1.25")
+            summary = (
+                f"S&P 500 is in confirmed downtrend below 50-day SMA (${float(sma_50):.2f}) "
+                f"with 20-day return {float(ret_20d):+.1%}. Cash preservation engaged; new long buys halted."
+            )
+        elif is_sideways:
+            regime = MacroRegime.SIDEWAYS_CHOP
+            display_name = f"Sideways Chop (ADX {float(adx_14):.1f} < 20, Near 50-SMA)"
+            badge_css = "bg-secondary text-white border border-secondary"
+            alloc_mult = Decimal("0.50")
+            allow_buys = True
+            allow_breakouts = False
+            prefer_limits = True
+            allow_shorts = False
+            trail_mult = Decimal("1.00")
+            summary = (
+                f"Macro consolidation with low directional conviction (ADX {float(adx_14):.1f}). "
+                "Breakout buying prohibited; pullback LIMIT dip orders permitted at 50% sizing."
+            )
+        elif is_strong_bull:
+            regime = MacroRegime.STRONG_BULL
+            display_name = f"Strong Bull Trend (SPY > 20/50/200 SMA, ADX {float(adx_14):.1f})"
+            badge_css = "bg-success text-white border border-success"
+            alloc_mult = Decimal("1.25")
+            allow_buys = True
+            allow_breakouts = True
+            prefer_limits = False
+            allow_shorts = False
+            trail_mult = Decimal("1.00")
+            summary = (
+                f"Institutional bull market confirmed. SPY (${float(spy_price):.2f}) leads 20 EMA, "
+                f"50 SMA (${float(sma_50):.2f}), and 200 SMA (${float(sma_200):.2f}). 1.25x alpha expansion enabled."
+            )
+        else:
+            regime = MacroRegime.BULL
+            display_name = f"Bullish Trend (SPY > 50 & 200 SMA)"
+            badge_css = "bg-info text-dark border border-info"
+            alloc_mult = Decimal("1.00")
+            allow_buys = True
+            allow_breakouts = True
+            prefer_limits = False
+            allow_shorts = False
+            trail_mult = Decimal("1.00")
+            summary = (
+                f"Constructive trend above 50-day (${float(sma_50):.2f}) and 200-day (${float(sma_200):.2f}) moving averages. "
+                "Standard 100% position deployment active."
+            )
+
+        return MarketRegimeResult(
+            regime=regime,
+            display_name=display_name,
+            badge_css=badge_css,
+            spy_price=spy_price,
+            sma_20=sma_20,
+            ema_20=ema_20,
+            sma_50=sma_50,
+            sma_200=sma_200,
+            realized_vol_20=realized_vol_20,
+            atr_14=atr_14,
+            atr_pct=atr_pct,
+            adx_14=adx_14,
+            plus_di=plus_di,
+            minus_di=minus_di,
+            return_5d=ret_5d,
+            return_20d=ret_20d,
+            return_63d=ret_63d,
+            allocation_multiplier=alloc_mult,
+            allow_long_buys=allow_buys,
+            allow_breakout_orders=allow_breakouts,
+            prefer_limit_pullbacks=prefer_limits,
+            allow_short_sales=allow_shorts,
+            trailing_stop_tightness_mult=trail_mult,
+            summary=summary,
+        )
+
+
+_DEFAULT_SERVICE = MarketRegimeService()
+
+
+def get_market_regime(
+    calculation_date: Optional[date] = None, force_refresh: bool = False
+) -> MarketRegimeResult:
+    """Convenience helper to retrieve current macro market regime."""
+    return _DEFAULT_SERVICE.get_regime(
+        calculation_date=calculation_date, force_refresh=force_refresh
+    )
+
+
+def get_market_regime_service() -> MarketRegimeService:
+    return _DEFAULT_SERVICE

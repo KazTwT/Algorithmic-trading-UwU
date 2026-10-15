@@ -17,6 +17,10 @@ class Portfolio(models.Model):
     snaptrade_user_id = models.CharField(max_length=100, blank=True)
     snaptrade_account_id = models.CharField(max_length=100, blank=True)
     snaptrade_user_secret = models.CharField(max_length=200, blank=True)
+    last_synced_at = models.DateTimeField(null=True, blank=True)
+    broker_total_equity = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
+    broker_buying_power = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
+    sync_status = models.CharField(max_length=50, default="OK")
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -34,8 +38,16 @@ class Portfolio(models.Model):
             positions_value = sum(
                 position.current_value for position in self.positions.exclude(quantity=0)
             )
-        self.total_value = self.current_cash + positions_value
+        # If live broker total equity is synced, prioritize it to ensure 100% parity with Alpaca
+        if self.snaptrade_account_id and self.broker_total_equity is not None and self.broker_total_equity > Decimal("0"):
+            self.total_value = self.broker_total_equity
+        else:
+            self.total_value = self.current_cash + positions_value
         return self.total_value
+
+    @property
+    def total_holdings_value(self) -> Decimal:
+        return sum((p.current_value for p in self.positions.filter(quantity__gt=0)), Decimal("0.00"))
 
     def get_current_positions(self):
         return self.positions.exclude(quantity=0).select_related("stock")

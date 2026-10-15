@@ -196,10 +196,24 @@ class Command(BaseCommand):
                 # Reload settings in case user toggled or changed interval in UI
                 service.settings = SystemSettings.get_settings()
                 if service.settings.auto_trading_enabled:
+                    # High-Frequency Trigger: Evaluate open pending orders (LIMIT, STOP, STOP_LIMIT, TRAILING_STOP) on every 30s tick
+                    try:
+                        filled = service.sync_and_evaluate_pending_orders()
+                        if filled:
+                            self.stdout.write(
+                                self.style.SUCCESS(
+                                    f"[Order Execution] Triggered & filled {len(filled)} pending orders: "
+                                    f"{', '.join([f'{t.order_type} {t.trade_type} {t.stock.ticker}' for t in filled])}"
+                                )
+                            )
+                    except Exception as pend_err:
+                        logger.debug(f"[AutoTrader Polling] Pending order check note: {pend_err}")
+
                     if service.should_run():
                         self.stdout.write(self.style.NOTICE("Automation interval reached. Executing cycle..."))
                         res = service.run_cycle()
                         self.stdout.write(self.style.SUCCESS(f"Cycle completed: {res}"))
+
 
                 consecutive_polling_crashes = 0
                 time.sleep(30)

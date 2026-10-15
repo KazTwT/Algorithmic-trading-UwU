@@ -948,7 +948,7 @@
         (function initTradeNotificationEngine() {
             let lastTradeId = 0;
             let unreadCount = 0;
-            let soundEnabled = localStorage.getItem('quant_trade_sound') !== '0';
+            let soundEnabled = localStorage.getItem('quant_trade_sound') === '1';
             let desktopAlertsEnabled = localStorage.getItem('quant_desktop_alerts') === '1';
 
             function updatePreferenceUI() {

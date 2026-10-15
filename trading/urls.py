@@ -52,6 +52,8 @@ urlpatterns = [
     path('api/notifications/recent/', views.api_recent_trades, name='api_recent_trades'),
     path('api/notifications/stream/', views.api_notification_stream, name='api_notification_stream'),
     path('api/notifications/stats/', views.api_notification_stats, name='api_notification_stats'),
+    path('api/bot-activity/', views.api_bot_activity, name='api_bot_activity'),
+    path('api/market-regime/', views.api_market_regime, name='api_market_regime'),
 
     # Settings & Automation Engine
     path('settings/', views.settings_view, name='settings'),

@@ -82,6 +82,24 @@ class WatchdogState:
 _GLOBAL_STATE = WatchdogState()
 
 
+def reset_watchdog_state():
+    """Resets the global in-memory and persistent watchdog state (used for testing and full supervisor reset)."""
+    global _GLOBAL_STATE
+    with _GLOBAL_STATE.lock:
+        _GLOBAL_STATE = WatchdogState()
+    if HEARTBEAT_FILE.exists():
+        try:
+            os.remove(HEARTBEAT_FILE)
+        except Exception:
+            pass
+    try:
+        cache.delete(CACHE_KEY_ACTIVE)
+        cache.delete(CACHE_KEY_STATE)
+    except Exception:
+        pass
+
+
+
 def write_heartbeat_file(state_dict: Dict[str, Any]) -> bool:
     """
     Atomically writes state dictionary to the heartbeat JSON file.

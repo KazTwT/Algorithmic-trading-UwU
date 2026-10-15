@@ -69,6 +69,14 @@ class PriceData(models.Model):
     )
     created_at = models.DateTimeField(auto_now_add=True)
 
+    class Meta:
+        db_table = "trading_pricedata"
+        indexes = [
+            models.Index(fields=["stock", "-date"]),
+            models.Index(fields=["stock", "date"]),
+        ]
+        unique_together = ("stock", "date")
+
 
 class MomentumScore(models.Model):
     stock = models.ForeignKey(
@@ -185,6 +193,7 @@ class RebalanceEvent(models.Model):
 class SystemSettings(models.Model):
     """Global system configuration for quant trading, position sizing, auto-execution, and risk rules."""
     STRATEGY_CHOICES = [
+        ("v5", "Strategy V5 (Macro Regime Adaptive + Advanced Orders + Multi-Tier Momentum)"),
         ("mega", "Mega Strategy (All-Weather Alpha + Concentrated Breakouts)"),
         ("short_alpha", "Short Alpha (Bear Breakdown with Hard Risk Guardrails)"),
     ]
@@ -362,6 +371,9 @@ class AutomationLog(models.Model):
         ("CIRCUIT_BREAKER", "Circuit Breaker Tripped"),
         ("KILL_SWITCH", "Kill-Switch Engaged"),
         ("RISK_REJECTION", "Risk Guardrail Rejection"),
+        ("BROKER_SYNC", "Broker Balance & Positions Sync"),
+        ("STRATEGY_V5", "Strategy V5 Execution"),
+        ("ADVANCED_ORDER", "Advanced Order Placed/Triggered"),
     ]
 
     timestamp = models.DateTimeField(auto_now_add=True, db_index=True)

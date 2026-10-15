@@ -1,15 +1,48 @@
 {% extends 'trading/base.html' %}
 {% load static %}
 
-{% block title %}Mega V4 &mdash; Autonomous Momentum Terminal{% endblock %}
+{% block title %}Strategy V5 &mdash; Autonomous Momentum Terminal{% endblock %}
 
 {% block content %}
 <div class="py-2">
 
-    <!-- 5-Stat Executive Metric Strip -->
+    <!-- Dashboard Executive Bar with Live Broker Sync -->
+    <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pb-2 mb-3 border-bottom">
+        <div>
+            <div class="d-flex align-items-center gap-2">
+                <h1 class="h4 fw-bold mb-0 text-dark">Quantitative Trading Terminal</h1>
+                <span class="badge bg-dark font-mono text-uppercase px-2" style="font-size: 11px;">Strategy V5 Active</span>
+                {% if is_broker_connected %}
+                <span class="badge bg-success-subtle text-success border border-success-subtle font-mono" style="font-size: 11px;">
+                    <i class="bi bi-shield-check me-1"></i> Alpaca Live Synced
+                </span>
+                {% else %}
+                <span class="badge bg-light text-secondary border font-mono" style="font-size: 11px;">Paper Ledger</span>
+                {% endif %}
+            </div>
+            <div class="text-secondary small mt-1 font-mono" style="font-size: 11.5px;">
+                Institutional Regime-Adaptive Multi-Horizon Momentum • Order Router OMS Active
+            </div>
+        </div>
+        <div class="d-flex align-items-center gap-2 mt-2 mt-md-0">
+            {% if main_portfolio %}
+            <div class="text-secondary small font-mono me-1" style="font-size: 11.5px;">
+                <span class="text-muted">Last Synced:</span> <strong id="brokerSyncTimestamp" class="text-dark">{{ main_portfolio.last_synced_at|date:"H:i:s"|default:"Just now" }}</strong>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-secondary px-3 py-1 font-mono" id="dashSyncBtn" onclick="syncBrokerDashboard()" style="border-radius: 8px; font-size: 12px; font-weight: 500;">
+                <i class="bi bi-arrow-repeat me-1" id="dashSyncSpinner"></i> Sync Broker
+            </button>
+            {% endif %}
+            <button type="button" class="btn btn-sm btn-dark px-3 py-1 font-mono" id="dashCycleBtnTop" onclick="runAutotradeCycleFromDashboard()" style="border-radius: 8px; font-size: 12px; font-weight: 500;">
+                <i class="bi bi-play-fill me-1"></i> Run V5 Cycle
+            </button>
+        </div>
+    </div>
+
+    <!-- 6-Stat Executive Metric Strip -->
     <div class="row g-3 mb-4">
         <!-- 1. Total Equity -->
-        <div class="col-xl col-md-4 col-sm-6">
+        <div class="col-xl-2 col-md-4 col-sm-6">
             <div class="card h-100 p-3 border" style="background: #FFFFFF !important; border: 1px solid #E4E7EB !important; border-radius: 12px !important; box-shadow: 0 1px 3px rgba(0,0,0,0.02) !important;">
                 <div class="d-flex justify-content-between align-items-center mb-1">
                     <span class="text-uppercase small fw-semibold" style="font-size: 11px; letter-spacing: 0.05em; color: #6B7280;">Total Equity</span>
@@ -18,37 +51,37 @@
                 <div class="fs-4 fw-bold font-mono mb-1 text-dark" style="letter-spacing: -0.02em;">
                     {% if main_portfolio %}${{ main_portfolio.total_value|floatformat:2 }}{% else %}$105,728.95{% endif %}
                 </div>
-                <div class="text-secondary small font-mono" style="font-size: 11.5px;">
-                    Holdings: ${{ total_positions_val|default:"13278.95"|floatformat:2 }}
+                <div class="text-secondary small font-mono" style="font-size: 11px;">
+                    Holdings: ${{ total_positions_val|default:"0.00"|floatformat:2 }}
                 </div>
             </div>
         </div>
 
         <!-- 2. Unrealized P&L -->
-        <div class="col-xl col-md-4 col-sm-6">
+        <div class="col-xl-2 col-md-4 col-sm-6">
             <div class="card h-100 p-3 border" style="background: #FFFFFF !important; border: 1px solid #E4E7EB !important; border-radius: 12px !important; box-shadow: 0 1px 3px rgba(0,0,0,0.02) !important;">
                 <div class="d-flex justify-content-between align-items-center mb-1">
                     <span class="text-uppercase small fw-semibold" style="font-size: 11px; letter-spacing: 0.05em; color: #6B7280;">Unrealized P&L</span>
-                    <span class="badge {% if total_unrealized_pnl >= 0 %}bg-success-subtle text-success border border-success-subtle{% else %}bg-danger-subtle text-danger border border-danger-subtle{% endif %} font-mono" style="font-size: 10.5px;">
-                        {% if total_unrealized_pnl >= 0 %}+{% endif %}{{ total_unrealized_pnl|default:"5605.12"|floatformat:2 }}
+                    <span class="badge {% if total_unrealized_pnl >= 0 %}bg-success-subtle text-success border border-success-subtle{% else %}bg-danger-subtle text-danger border border-danger-subtle{% endif %} font-mono" style="font-size: 10px;">
+                        {% if total_unrealized_pnl >= 0 %}+{% endif %}{{ total_unrealized_pnl|default:"0.00"|floatformat:2 }}
                     </span>
                 </div>
                 <div class="fs-4 fw-bold font-mono mb-1 {% if total_unrealized_pnl >= 0 %}text-success{% else %}text-danger{% endif %}">
-                    {% if total_unrealized_pnl >= 0 %}+{% endif %}${{ total_unrealized_pnl|default:"5605.12"|floatformat:2 }}
+                    {% if total_unrealized_pnl >= 0 %}+{% endif %}${{ total_unrealized_pnl|default:"0.00"|floatformat:2 }}
                 </div>
-                <div class="text-secondary small font-mono" style="font-size: 11.5px;">
-                    Session Alpha: {% if total_unrealized_pnl >= 0 %}+5.30%{% else %}-0.00%{% endif %}
+                <div class="text-secondary small font-mono" style="font-size: 11px;">
+                    Session: {% if session_alpha >= 0 %}+{% endif %}{{ session_alpha|default:"0.00"|floatformat:2 }}%
                 </div>
             </div>
         </div>
 
         <!-- 3. Available Cash -->
-        <div class="col-xl col-md-4 col-sm-6">
+        <div class="col-xl-2 col-md-4 col-sm-6">
             <div class="card h-100 p-3 border" style="background: #FFFFFF !important; border: 1px solid #E4E7EB !important; border-radius: 12px !important; box-shadow: 0 1px 3px rgba(0,0,0,0.02) !important;">
                 <div class="d-flex justify-content-between align-items-center mb-1">
                     <span class="text-uppercase small fw-semibold" style="font-size: 11px; letter-spacing: 0.05em; color: #6B7280;">Available Cash</span>
                     {% if is_broker_connected %}
-                    <span class="badge bg-success-subtle text-success border border-success-subtle font-mono" style="font-size: 10px;">Broker Connected</span>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle font-mono" style="font-size: 10px;">Alpaca</span>
                     {% else %}
                     <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">Buying Power</span>
                     {% endif %}
@@ -56,14 +89,32 @@
                 <div class="fs-4 fw-bold font-mono mb-1 text-dark">
                     ${{ main_portfolio.current_cash|default:"100000.00"|floatformat:2 }}
                 </div>
-                <div class="text-secondary small font-mono" style="font-size: 11.5px;">
+                <div class="text-secondary small font-mono" style="font-size: 11px;">
                     Buying Power Available
                 </div>
             </div>
         </div>
 
-        <!-- 4. Open Orders -->
-        <div class="col-xl col-md-6 col-sm-6">
+        <!-- 4. Market Regime -->
+        <div class="col-xl-2 col-md-4 col-sm-6">
+            <div class="card h-100 p-3 border" style="background: #FFFFFF !important; border: 1px solid #E4E7EB !important; border-radius: 12px !important; box-shadow: 0 1px 3px rgba(0,0,0,0.02) !important;">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="text-uppercase small fw-semibold" style="font-size: 11px; letter-spacing: 0.05em; color: #6B7280;">Market Regime</span>
+                    <span class="badge {% if market_regime_data.regime == 'STRONG_BULL' or market_regime_data.regime == 'BULL' %}bg-success-subtle text-success border border-success-subtle{% elif market_regime_data.regime == 'BEAR' %}bg-danger-subtle text-danger border border-danger-subtle{% else %}bg-warning-subtle text-warning border border-warning-subtle{% endif %} font-mono" style="font-size: 10px;">
+                        {{ market_regime_data.regime|default:"BULL" }}
+                    </span>
+                </div>
+                <div class="fs-4 fw-bold font-mono mb-1 text-dark">
+                    ${{ market_regime_data.spy_price|default:"560.00"|floatformat:2 }}
+                </div>
+                <div class="text-secondary small font-mono" style="font-size: 11px;">
+                    SPY SMA: {{ market_regime_data.sma_50|floatformat:0 }} / {{ market_regime_data.sma_200|floatformat:0 }}
+                </div>
+            </div>
+        </div>
+
+        <!-- 5. Open Orders -->
+        <div class="col-xl-2 col-md-4 col-sm-6">
             <div class="card h-100 p-3 border" style="background: #FFFFFF !important; border: 1px solid #E4E7EB !important; border-radius: 12px !important; box-shadow: 0 1px 3px rgba(0,0,0,0.02) !important;">
                 <div class="d-flex justify-content-between align-items-center mb-1">
                     <span class="text-uppercase small fw-semibold" style="font-size: 11px; letter-spacing: 0.05em; color: #6B7280;">Open Orders</span>
@@ -74,28 +125,29 @@
                 <div class="fs-4 fw-bold font-mono mb-1 text-dark">
                     {{ open_orders_count }} Orders
                 </div>
-                <div class="text-secondary small font-mono" style="font-size: 11.5px;">
+                <div class="text-secondary small font-mono" style="font-size: 11px;">
                     Pending Execution
                 </div>
             </div>
         </div>
 
-        <!-- 5. Realized Win Rate -->
-        <div class="col-xl col-md-6 col-sm-12">
+        <!-- 6. Realized Win Rate -->
+        <div class="col-xl-2 col-md-4 col-sm-6">
             <div class="card h-100 p-3 border" style="background: #FFFFFF !important; border: 1px solid #E4E7EB !important; border-radius: 12px !important; box-shadow: 0 1px 3px rgba(0,0,0,0.02) !important;">
                 <div class="d-flex justify-content-between align-items-center mb-1">
                     <span class="text-uppercase small fw-semibold" style="font-size: 11px; letter-spacing: 0.05em; color: #6B7280;">Realized Win Rate</span>
-                    <span class="badge bg-success-subtle text-success border border-success-subtle font-mono" style="font-size: 10px;">Closed Trades</span>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle font-mono" style="font-size: 10px;">Closed</span>
                 </div>
                 <div class="fs-4 fw-bold font-mono mb-1 text-success">
                     {{ win_rate|floatformat:1 }}%
                 </div>
-                <div class="text-secondary small font-mono" style="font-size: 11.5px;">
+                <div class="text-secondary small font-mono" style="font-size: 11px;">
                     Institutional Ratchet Target
                 </div>
             </div>
         </div>
     </div>
+
 
     <!-- Live Performance Visualizer & Interactive Quick Trade Placement -->
     <div class="row g-4 mb-4">
@@ -148,7 +200,7 @@
 
                 <form id="dashboardTradeForm" onsubmit="submitDashboardTrade(event)">
                     {% csrf_token %}
-                    <div class="row g-2 mb-3">
+                    <div class="row g-2 mb-2">
                         <div class="col-sm-6">
                             <label class="form-label small text-secondary mb-1">Asset Ticker</label>
                             <input type="text" class="form-control font-mono fw-bold text-uppercase" id="dashTradeTicker" placeholder="e.g. NVDA, AAPL" value="NVDA" required oninput="updateTradeEstimate()">
@@ -163,14 +215,41 @@
                             </div>
                         </div>
                         <div class="col-sm-6">
+                            <label class="form-label small text-secondary mb-1">Order Type</label>
+                            <select class="form-select font-mono fw-bold" id="dashTradeOrderType" onchange="toggleDashOrderType(); updateTradeEstimate();" style="font-size: 12px;">
+                                <option value="MARKET" selected>MARKET</option>
+                                <option value="LIMIT">LIMIT</option>
+                                <option value="STOP">STOP</option>
+                                <option value="STOP_LIMIT">STOP_LIMIT</option>
+                                <option value="TRAILING_STOP">TRAILING_STOP</option>
+                            </select>
+                        </div>
+                        <div class="col-sm-6">
                             <label class="form-label small text-secondary mb-1">Shares</label>
                             <input type="number" min="1" step="1" class="form-control font-mono" id="dashTradeQty" placeholder="Quantity" value="10" required oninput="updateTradeEstimate()">
                         </div>
-                        <div class="col-sm-6 d-flex align-items-end">
-                            <button type="submit" class="btn btn-dark w-100 justify-content-center fw-semibold py-2" id="dashTradeSubmitBtn" style="border-radius: 8px; font-size: 13px;">
-                                <i class="bi bi-send me-1"></i> Submit Order
-                            </button>
+                    </div>
+
+                    <!-- Dynamic Advanced Inputs for Limit, Stop, StopLimit, TrailingStop -->
+                    <div class="row g-2 mb-2" id="dashAdvancedInputsRow" style="display: none;">
+                        <div class="col-sm-6" id="dashLimitGroup" style="display: none;">
+                            <label class="form-label small text-secondary mb-1">Limit Price ($)</label>
+                            <input type="number" step="0.01" min="0.01" class="form-control font-mono form-control-sm" id="dashTradeLimitPrice" placeholder="0.00" oninput="updateTradeEstimate()">
                         </div>
+                        <div class="col-sm-6" id="dashStopGroup" style="display: none;">
+                            <label class="form-label small text-secondary mb-1">Stop Price ($)</label>
+                            <input type="number" step="0.01" min="0.01" class="form-control font-mono form-control-sm" id="dashTradeStopPrice" placeholder="0.00">
+                        </div>
+                        <div class="col-sm-6" id="dashTrailGroup" style="display: none;">
+                            <label class="form-label small text-secondary mb-1">Trail % (e.g. 3.5)</label>
+                            <input type="number" step="0.1" min="0.1" max="50" class="form-control font-mono form-control-sm" id="dashTradeTrailPct" placeholder="3.5">
+                        </div>
+                    </div>
+
+                    <div class="mb-2">
+                        <button type="submit" class="btn btn-dark w-100 justify-content-center fw-semibold py-2" id="dashTradeSubmitBtn" style="border-radius: 8px; font-size: 13px;">
+                            <i class="bi bi-send me-1"></i> Submit Order
+                        </button>
                     </div>
 
                     <!-- Live Dynamic Estimate Strip -->
@@ -314,32 +393,36 @@
 
     <!-- Brain Telemetry Console & Breakout Leaders -->
     <div class="row g-4 mb-4">
-        <!-- Brain Telemetry Console (Subtle Dark Materiality) -->
+        <!-- Bot Activity Live Console (Institutional Telemetry Card) -->
         <div class="col-lg-7">
             <div class="card border-0 h-100 overflow-hidden" style="background: #0d0e12; color: #ffffff; border-radius: 12px !important;">
                 <div class="card-body p-4">
                     <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom border-dark">
                         <div class="d-flex align-items-center gap-2">
-                            <span class="badge bg-success font-mono text-uppercase px-2" style="font-size: 10px;">Brain Stream</span>
-                            <span class="small fw-semibold text-white">Algorithmic Decision & Execution Telemetry</span>
+                            <span class="badge bg-success font-mono text-uppercase px-2" style="font-size: 10px;">Bot Activity</span>
+                            <span class="small fw-semibold text-white">Live Execution & Signal Stream</span>
                         </div>
-                        <div class="text-secondary small font-mono">
-                            Sub-second listener active
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="spinner-grow spinner-grow-sm text-success" style="width: 6px; height: 6px;" role="status"></span>
+                            <span class="text-secondary small font-mono" id="botActivityStatus" style="font-size: 11px;">Live auto-refresh</span>
+                            <button type="button" class="btn btn-sm btn-link text-secondary p-0 ms-1" onclick="pollBotActivity()" title="Refresh Logs">
+                                <i class="bi bi-arrow-clockwise"></i>
+                            </button>
                         </div>
                     </div>
 
-                    <div class="row g-2">
+                    <div class="row g-2" id="botActivityContainer" style="max-height: 280px; overflow-y: auto;">
                         {% for log in recent_logs %}
                         <div class="col-12">
                             <div class="p-2 px-3 rounded-2" style="background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.06);">
                                 <div class="d-flex justify-content-between align-items-center mb-1">
                                     <span class="font-mono text-secondary small" style="font-size: 11px;">{{ log.timestamp|date:'H:i:s' }}</span>
-                                    <span class="badge {% if log.status == 'SUCCESS' %}bg-success-subtle text-success{% elif log.status == 'ERROR' %}bg-danger-subtle text-danger{% else %}bg-secondary-subtle text-white{% endif %} font-mono px-2 py-0" style="font-size: 10px;">
-                                        {{ log.get_action_display }}
+                                    <span class="badge {% if log.status == 'SUCCESS' %}bg-success-subtle text-success{% elif log.status == 'ERROR' %}bg-danger-subtle text-danger{% elif log.status == 'WARNING' %}bg-warning-subtle text-warning{% else %}bg-secondary-subtle text-white{% endif %} font-mono px-2 py-0" style="font-size: 10px;">
+                                        {{ log.get_action_display|default:log.action }}
                                     </span>
                                 </div>
-                                <div class="small text-light font-mono text-truncate" title="{{ log.message }}" style="font-size: 12px;">
-                                    {{ log.message|default:"Scanning breakout thresholds and evaluating dynamic ratchet stop parameters." }}
+                                <div class="small text-light font-mono text-truncate" title="{{ log.details }}" style="font-size: 12px;">
+                                    {{ log.details|default:"Scanning breakout thresholds and evaluating dynamic ratchet stop parameters." }}
                                 </div>
                             </div>
                         </div>
@@ -445,7 +528,12 @@ function updateTradeEstimate() {
     const qty = parseInt(qtyInput.value, 10) || 0;
     
     // Look up known price or fallback
-    const price = KNOWN_PRICES[ticker] || 150.00;
+    let price = KNOWN_PRICES[ticker] || 150.00;
+    const limInp = document.getElementById('dashTradeLimitPrice');
+    const otEl = document.getElementById('dashTradeOrderType');
+    if (otEl && (otEl.value === 'LIMIT' || otEl.value === 'STOP_LIMIT') && limInp && parseFloat(limInp.value) > 0) {
+        price = parseFloat(limInp.value);
+    }
     const total = price * qty;
 
     estPriceEl.textContent = '$' + price.toFixed(2);
@@ -503,6 +591,118 @@ function quickLiquidate(ticker, quantity) {
     });
 }
 
+function toggleDashOrderType() {
+    const otEl = document.getElementById('dashTradeOrderType');
+    if (!otEl) return;
+    const ot = otEl.value;
+    const advRow = document.getElementById('dashAdvancedInputsRow');
+    const limGrp = document.getElementById('dashLimitGroup');
+    const stpGrp = document.getElementById('dashStopGroup');
+    const trlGrp = document.getElementById('dashTrailGroup');
+
+    if (!advRow) return;
+
+    if (ot === 'MARKET') {
+        advRow.style.display = 'none';
+        limGrp.style.display = 'none';
+        stpGrp.style.display = 'none';
+        trlGrp.style.display = 'none';
+    } else if (ot === 'LIMIT') {
+        advRow.style.display = 'flex';
+        limGrp.style.display = 'block';
+        stpGrp.style.display = 'none';
+        trlGrp.style.display = 'none';
+    } else if (ot === 'STOP') {
+        advRow.style.display = 'flex';
+        limGrp.style.display = 'none';
+        stpGrp.style.display = 'block';
+        trlGrp.style.display = 'none';
+    } else if (ot === 'STOP_LIMIT') {
+        advRow.style.display = 'flex';
+        limGrp.style.display = 'block';
+        stpGrp.style.display = 'block';
+        trlGrp.style.display = 'none';
+    } else if (ot === 'TRAILING_STOP') {
+        advRow.style.display = 'flex';
+        limGrp.style.display = 'none';
+        stpGrp.style.display = 'none';
+        trlGrp.style.display = 'block';
+    }
+}
+
+function syncBrokerDashboard() {
+    const btn = document.getElementById('dashSyncBtn');
+    const spinner = document.getElementById('dashSyncSpinner');
+    const timeEl = document.getElementById('brokerSyncTimestamp');
+    if (btn) btn.disabled = true;
+    if (spinner) spinner.className = 'spinner-border spinner-border-sm me-1';
+
+    const portfolioId = "{{ main_portfolio.id|default:'1' }}";
+    const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value || getCookie('csrftoken') || '{{ csrf_token }}';
+
+    fetch(`/portfolio/${portfolioId}/sync/`, {
+        method: 'POST',
+        headers: {
+            'X-CSRFToken': csrfToken,
+            'Content-Type': 'application/json'
+        }
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (btn) btn.disabled = false;
+        if (spinner) spinner.className = 'bi bi-arrow-repeat me-1';
+        if (data.success) {
+            showToast(data.message || 'Broker successfully synced!', true);
+            const now = new Date();
+            if (timeEl) timeEl.textContent = now.toTimeString().split(' ')[0];
+            setTimeout(() => window.location.reload(), 800);
+        } else {
+            showToast(data.error || 'Failed to sync broker', false);
+        }
+    })
+    .catch(err => {
+        if (btn) btn.disabled = false;
+        if (spinner) spinner.className = 'bi bi-arrow-repeat me-1';
+        showToast('Error syncing broker: ' + err.message, false);
+    });
+}
+
+function pollBotActivity() {
+    fetch('/api/bot-activity/?limit=8')
+    .then(r => r.json())
+    .then(data => {
+        if (!data.success || !data.logs) return;
+        const container = document.getElementById('botActivityContainer');
+        if (!container) return;
+
+        let html = '';
+        data.logs.forEach(l => {
+            let statusBadge = 'bg-secondary-subtle text-white';
+            if (l.status === 'SUCCESS') statusBadge = 'bg-success-subtle text-success';
+            else if (l.status === 'ERROR') statusBadge = 'bg-danger-subtle text-danger';
+            else if (l.status === 'WARNING') statusBadge = 'bg-warning-subtle text-warning';
+
+            html += `
+            <div class="col-12">
+                <div class="p-2 px-3 rounded-2" style="background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.06);">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="font-mono text-secondary small" style="font-size: 11px;">${l.timestamp}</span>
+                        <span class="badge ${statusBadge} font-mono px-2 py-0" style="font-size: 10px;">${l.action}</span>
+                    </div>
+                    <div class="small text-light font-mono text-truncate" title="${l.details || ''}" style="font-size: 12px;">
+                        ${l.details || 'Autotrader cycle step completed.'}
+                    </div>
+                </div>
+            </div>`;
+        });
+        container.innerHTML = html;
+    })
+    .catch(() => {});
+}
+
+// Start bot activity polling every 6 seconds
+setInterval(pollBotActivity, 6000);
+
 function submitDashboardTrade(e) {
     e.preventDefault();
     const btn = document.getElementById('dashTradeSubmitBtn');
@@ -513,12 +713,27 @@ function submitDashboardTrade(e) {
     const actionEl = document.querySelector('input[name="dashTradeAction"]:checked');
     const action = actionEl ? actionEl.value : 'BUY';
     const qty = document.getElementById('dashTradeQty').value;
+    const orderType = document.getElementById('dashTradeOrderType')?.value || 'MARKET';
     const portfolioId = "{{ main_portfolio.id|default:'1' }}";
 
     const formData = new FormData();
     formData.append('ticker', ticker);
     formData.append('trade_type', action);
     formData.append('quantity', qty);
+    formData.append('order_type', orderType);
+
+    if (orderType === 'LIMIT' || orderType === 'STOP_LIMIT') {
+        const limP = document.getElementById('dashTradeLimitPrice')?.value;
+        if (limP) formData.append('limit_price', limP);
+    }
+    if (orderType === 'STOP' || orderType === 'STOP_LIMIT') {
+        const stpP = document.getElementById('dashTradeStopPrice')?.value;
+        if (stpP) formData.append('stop_price', stpP);
+    }
+    if (orderType === 'TRAILING_STOP') {
+        const trlP = document.getElementById('dashTradeTrailPct')?.value;
+        if (trlP) formData.append('trail_percent', trlP);
+    }
 
     const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value || getCookie('csrftoken') || '{{ csrf_token }}';
 
@@ -544,6 +759,7 @@ function submitDashboardTrade(e) {
         showToast(`Network error: ${err.message}`, false);
     });
 }
+
 
 function recalculateMomentum() {
     const btn = document.getElementById('recalcBtn');
