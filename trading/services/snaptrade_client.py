@@ -1,12 +1,9 @@
 from django.conf import settings
 from snaptrade_client import SnapTrade, SnapTradeAuth
-from portfolio.models import Portfolio
-from typing import List
-from portfolio.models import Position
+from portfolio.models import Portfolio, Position, Trade
 from trading.models import Stock
-from portfolio.models import Trade
+from typing import Any, Dict, List, Optional, Tuple, Union
 from decimal import Decimal
-from typing import Optional
 from datetime import datetime, timedelta
 from django.utils import timezone
 import logging

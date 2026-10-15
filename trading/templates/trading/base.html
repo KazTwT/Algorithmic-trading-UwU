@@ -465,13 +465,9 @@
                 <i class="bi bi-gear"></i>
                 <span class="sidebar-label">Settings</span>
             </a>
-            <a class="nav-item-app {% if request.resolver_match.url_name == 'how_it_works' %}active{% endif %}" href="{% url 'trading:how_it_works' %}" title="How It Works (Simple Guide)">
+            <a class="nav-item-app {% if request.resolver_match.url_name == 'how_it_works' or request.resolver_match.url_name == 'how_it_works_math' %}active{% endif %}" href="{% url 'trading:how_it_works' %}" title="How It Works & Quantitative Guide">
                 <i class="bi bi-book"></i>
                 <span class="sidebar-label">How It Works</span>
-            </a>
-            <a class="nav-item-app {% if request.resolver_match.url_name == 'how_it_works_math' %}active{% endif %}" href="{% url 'trading:how_it_works_math' %}" title="Quantitative Math & Formulas">
-                <i class="bi bi-calculator"></i>
-                <span class="sidebar-label">Math & Formulas</span>
             </a>
 
             <div class="nav-section-title sidebar-section-title">Portfolios</div>

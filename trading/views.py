@@ -26,8 +26,8 @@ def home_portfolio(request):
 
 
 def how_it_works_math(request):
-    """Render deep-dive mathematical and quantitative specifications for Strategy V5."""
-    return render(request, 'trading/how_it_works_math.html')
+    """Redirect to the unified How It Works guide with Math & Formulas tab opened."""
+    return redirect('/how-it-works/?tab=math#math-spec')
 
 
 def dashboard(request):

@@ -1,9 +1,11 @@
 {% extends 'trading/base.html' %}
 {% load static %}
 
-{% block title %}How It Works &mdash; Simple Guide to Systematic Trading{% endblock %}
+{% block title %}How It Works &mdash; Strategy V5 Algorithmic Engine{% endblock %}
 
 {% block extra_css %}
+<!-- KaTeX Typography for mathematical formulas -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
 <style>
     .concept-card {
         background: #FFFFFF !important;
@@ -26,12 +28,6 @@
         font-family: var(--font-mono, monospace);
         font-size: 1.1rem;
     }
-    .callout-box {
-        border-left: 4px solid #10B981;
-        background: #F0FDF4;
-        border-radius: 0 10px 10px 0;
-        padding: 1rem 1.25rem;
-    }
     .ladder-step {
         background: #F8FAFC;
         border: 1px solid #E2E8F0;
@@ -43,270 +39,518 @@
         background: #F0FDF4;
         border-color: #86EFAC;
     }
+    .math-formula-box {
+        background: #F8FAFC;
+        border: 1px solid #E2E8F0;
+        border-left: 4px solid #0284C7;
+        border-radius: 8px;
+        padding: 1.25rem;
+        margin: 1.25rem 0;
+        overflow-x: auto;
+    }
+    .math-table th {
+        background: #F1F5F9;
+        font-family: var(--font-mono, monospace);
+        font-size: 0.78rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #475569;
+    }
+    .math-table td {
+        font-size: 0.85rem;
+        vertical-align: middle;
+    }
+    .variable-pill {
+        display: inline-block;
+        padding: 0.15rem 0.5rem;
+        border-radius: 4px;
+        background: #EEF2F6;
+        font-family: var(--font-mono, monospace);
+        font-size: 0.82rem;
+        font-weight: 600;
+        color: #1E293B;
+    }
+    .nav-pill-modern {
+        border-radius: 30px;
+        padding: 0.5rem 1.4rem;
+        font-weight: 600;
+        font-size: 0.9rem;
+        border: 1px solid #E2E8F0;
+        color: #475569;
+        background: #FFFFFF;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+    .nav-pill-modern.active {
+        background: #0F172A;
+        color: #FFFFFF;
+        border-color: #0F172A;
+        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.15);
+    }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="py-3" style="max-width: 1100px; margin: 0 auto;">
+<div class="py-3 mx-auto" style="max-width: 1100px;">
 
-    <!-- Hero Header: Normal People Introduction -->
-    <div class="text-center pt-2 pb-4 mb-4">
+    <!-- Centered Header Section -->
+    <div class="text-center pt-2 pb-3 mb-4">
         <span class="badge font-mono px-3 py-1 mb-3" style="background: #ECFDF5; border: 1px solid #D1FAE5; color: #065F46; font-size: 12px; font-weight: 600;">
-            <i class="bi bi-compass me-1"></i> Plain English Guide &mdash; No Math Degree Needed
+            <i class="bi bi-cpu me-1"></i> Strategy V5 Quantitative Architecture
         </span>
         <h1 class="display-5 fw-bold mb-3 text-dark" style="letter-spacing: -0.04em;">
-            How the Trading Bot Works
+            How the System Works
         </h1>
         <p class="lead mx-auto text-secondary" style="max-width: 680px; font-size: 1.15rem; font-weight: 400; line-height: 1.6;">
-            Think of this software as an <strong>autopilot system for your stock investments</strong>. It watches the market 24/7, picks high-momentum winning stocks, cuts losses immediately when trades go wrong, and automatically locks in profits.
+            An automated, systematic stock trading engine designed to scan high-momentum market leaders, enforce exchange-hosted stop-loss protection, and compound profits through multi-tranche risk scaling.
         </p>
 
-        <!-- Direct Link to Detailed Math Page -->
-        <div class="mt-4 p-3 rounded-3 border d-inline-flex align-items-center gap-3 flex-wrap justify-content-center" style="background: #F8FAFC; border-color: #E2E8F0 !important;">
-            <div class="text-start">
-                <span class="fw-semibold text-dark small d-block">Are you an engineer, quant, or mathematician?</span>
-                <span class="text-secondary small" style="font-size: 0.8rem;">View the full KaTeX equations, OLS regressions, and ATR true range formulas.</span>
-            </div>
-            <a href="{% url 'trading:how_it_works_math' %}" class="btn btn-sm btn-dark btn-modern px-3 font-mono">
-                <i class="bi bi-calculator me-1"></i> View Math & Formulas &rarr;
-            </a>
+        <!-- Toggle Button between Simple Guide & Quantitative Math -->
+        <div class="d-flex justify-content-center align-items-center gap-2 mt-4 flex-wrap">
+            <button type="button" class="nav-pill-modern active" id="btnTabSimple" onclick="switchViewMode('simple')">
+                <i class="bi bi-book me-1"></i> Simple Guide (Plain English)
+            </button>
+            <button type="button" class="nav-pill-modern" id="btnTabMath" onclick="switchViewMode('math')">
+                <i class="bi bi-calculator me-1"></i> Quantitative Mathematics &amp; Formulas
+            </button>
         </div>
     </div>
 
-    <!-- The Big Picture: Why We Built This -->
-    <div class="card p-4 mb-5 concept-card">
-        <h3 class="h5 fw-bold text-dark mb-3">
-            <i class="bi bi-lightbulb text-warning me-2"></i>The Core Problem: Human Emotion Destroys Profits
-        </h3>
-        <p class="text-secondary" style="line-height: 1.7; font-size: 0.95rem;">
-            When everyday investors trade by hand, they almost always fall into two psychological traps:
-        </p>
-        <div class="row g-3 mb-3">
+    <!-- ========================================== -->
+    <!-- VIEW 1: SIMPLE GUIDE (PLAIN ENGLISH)       -->
+    <!-- ========================================== -->
+    <div id="simpleGuideSection">
+
+        <!-- Engineering Architecture & Advantage -->
+        <div class="card p-4 mb-5 concept-card">
+            <h3 class="h5 fw-bold text-dark mb-3">
+                <i class="bi bi-layers-fill text-primary me-2"></i>Engineering Architecture: The 3 Systematic Advantages
+            </h3>
+            <p class="text-secondary" style="line-height: 1.7; font-size: 0.95rem;">
+                Strategy V5 operates like commercial aviation fly-by-wire autopilot: continuous automated telemetry evaluation, deterministic execution rules, and strict risk guardrails.
+            </p>
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <div class="p-3 rounded-3 h-100 border bg-light">
+                        <div class="fw-bold text-primary mb-1"><i class="bi bi-speedometer2 me-1"></i> 1. Speed &amp; Continuous Scanning</div>
+                        <div class="text-secondary small" style="line-height: 1.6;">
+                            Evaluates multi-horizon Sharpe ratios, relative strength, and moving averages across dozens of stocks in real-time, instantly surfacing institutional accumulation.
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="p-3 rounded-3 h-100 border bg-light">
+                        <div class="fw-bold text-success mb-1"><i class="bi bi-shield-check me-1"></i> 2. Exchange-Hosted Stops</div>
+                        <div class="text-secondary small" style="line-height: 1.6;">
+                            Every order is protected by hardware bracket stops residing directly at the broker. Losses are strictly bounded to ~4.5% regardless of network connectivity.
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-4">
+                    <div class="p-3 rounded-3 h-100 border bg-light">
+                        <div class="fw-bold text-info mb-1"><i class="bi bi-graph-up-arrow me-1"></i> 3. Asymmetric Compounding</div>
+                        <div class="text-secondary small" style="line-height: 1.6;">
+                            Banks profits in stages (+6% and +25%), ratchets to guaranteed break-even at +12%, and lets a 60% Moonbag runner ride multi-bagger trends.
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 4 Main Pillars in Plain English -->
+        <div class="row g-4 mb-5">
+
+            <!-- Pillar 1: The Momentum Radar -->
             <div class="col-md-6">
-                <div class="p-3 rounded-3 h-100 border" style="background: #FFF1F2; border-color: #FECDD3 !important;">
-                    <div class="fw-bold text-danger mb-1"><i class="bi bi-x-circle me-1"></i> 1. The "Hope and Pray" Trap</div>
-                    <div class="text-secondary small" style="line-height: 1.6;">
-                        A stock drops -5%. Instead of cutting the loss, the investor says <em>"It will come back soon."</em> It drops to -20%, then -40%, wiping out months of hard-earned gains.
+                <div class="card p-4 h-100 concept-card">
+                    <div class="d-flex align-items-center gap-3 mb-3">
+                        <div class="step-number bg-primary text-white">1</div>
+                        <div>
+                            <h4 class="h6 fw-bold text-dark mb-0">The Momentum Radar</h4>
+                            <span class="text-secondary small">Finding the fastest runners</span>
+                        </div>
+                    </div>
+                    <p class="text-secondary small" style="line-height: 1.7;">
+                        In the stock market, multi-billion-dollar Wall Street institutions (hedge funds and pension funds) take days to accumulate shares. When big money enters a stock, it creates persistent upward momentum.
+                    </p>
+                    <p class="text-secondary small" style="line-height: 1.7;">
+                        Our radar continuously scans the universe and identifies the top 20% strongest performers that are climbing steadily with heavy volume sponsorship.
+                    </p>
+                    <div class="p-2 px-3 rounded bg-light border font-mono small text-dark mt-auto" style="font-size: 0.8rem;">
+                        <i class="bi bi-search text-primary me-1"></i> <strong>Criteria:</strong> Top quintile trend strength, high relative volume, and clean 45-degree price trends.
                     </div>
                 </div>
             </div>
+
+            <!-- Pillar 2: The Safety Airbag -->
             <div class="col-md-6">
-                <div class="p-3 rounded-3 h-100 border" style="background: #FFF1F2; border-color: #FECDD3 !important;">
-                    <div class="fw-bold text-danger mb-1"><i class="bi bi-x-circle me-1"></i> 2. The "Fear of Missing Gain" Trap</div>
-                    <div class="text-secondary small" style="line-height: 1.6;">
-                        A winning stock climbs +5%. The investor gets terrified of losing the tiny profit and sells immediately &mdash; only to watch the stock soar +150% over the next six months.
+                <div class="card p-4 h-100 concept-card">
+                    <div class="d-flex align-items-center gap-3 mb-3">
+                        <div class="step-number bg-danger text-white">2</div>
+                        <div>
+                            <h4 class="h6 fw-bold text-dark mb-0">The Safety Airbag</h4>
+                            <span class="text-secondary small">Hardware Stop-Loss protection</span>
+                        </div>
+                    </div>
+                    <p class="text-secondary small" style="line-height: 1.7;">
+                        The moment an order fills, an automatic emergency stop-loss order is placed directly on the stock exchange.
+                    </p>
+                    <p class="text-secondary small" style="line-height: 1.7;">
+                        If the market turns against the trade, the broker automatically closes the position at roughly ~4.5% below entry. Small cuts keep total capital safe for the next winning trade.
+                    </p>
+                    <div class="p-2 px-3 rounded bg-light border font-mono small text-dark mt-auto" style="font-size: 0.8rem;">
+                        <i class="bi bi-shield-check text-success me-1"></i> <strong>Key Principle:</strong> Small losses protect capital. Avoiding large drawdowns is how portfolios compound safely.
                     </div>
                 </div>
             </div>
-        </div>
-        <div class="callout-box">
-            <strong>How Strategy V5 Fixes This:</strong> It executes with ice-cold robotic discipline. It keeps losses tiny (averaging around -2% to -4.5%), automatically banks cash profits as prices rise, and holds onto monster winners for as long as they keep climbing.
-        </div>
-    </div>
 
-    <!-- 4 Main Pillars in Plain English -->
-    <div class="row g-4 mb-5">
-
-        <!-- Pillar 1: The Momentum Radar -->
-        <div class="col-md-6">
-            <div class="card p-4 h-100 concept-card">
-                <div class="d-flex align-items-center gap-3 mb-3">
-                    <div class="step-number bg-primary text-white">1</div>
-                    <div>
-                        <h4 class="h6 fw-bold text-dark mb-0">The Momentum Radar</h4>
-                        <span class="text-secondary small">Finding the fastest runners</span>
-                    </div>
-                </div>
-                <p class="text-secondary small" style="line-height: 1.7;">
-                    Imagine a sports tournament. Rather than betting on an underdog team that has lost 10 games in a row, you bet on the top team that is dominating every match.
-                </p>
-                <p class="text-secondary small" style="line-height: 1.7;">
-                    In the stock market, multi-billion-dollar Wall Street institutions (hedge funds and pension funds) take weeks to accumulate shares. When they buy, they push the stock higher in a smooth, steady trend.
-                </p>
-                <div class="p-2 px-3 rounded bg-light border font-mono small text-dark mt-auto" style="font-size: 0.8rem;">
-                    <i class="bi bi-search text-primary me-1"></i> <strong>What we look for:</strong> Stocks rising faster than 80% of the entire market, backed by strong trading volume and smooth price trends.
-                </div>
-            </div>
-        </div>
-
-        <!-- Pillar 2: The Safety Airbag -->
-        <div class="col-md-6">
-            <div class="card p-4 h-100 concept-card">
-                <div class="d-flex align-items-center gap-3 mb-3">
-                    <div class="step-number bg-danger text-white">2</div>
-                    <div>
-                        <h4 class="h6 fw-bold text-dark mb-0">The Safety Airbag</h4>
-                        <span class="text-secondary small">Hardware Stop-Loss protection</span>
-                    </div>
-                </div>
-                <p class="text-secondary small" style="line-height: 1.7;">
-                    The moment we buy a stock, an automatic emergency brake order (a <em>Stop-Loss</em>) is placed directly on the stock exchange.
-                </p>
-                <p class="text-secondary small" style="line-height: 1.7;">
-                    If unexpected bad news breaks or the market plunges, the exchange automatically sells our shares at roughly ~4.5% below our entry. We never sit in a losing position hoping it bounces.
-                </p>
-                <div class="p-2 px-3 rounded bg-light border font-mono small text-dark mt-auto" style="font-size: 0.8rem;">
-                    <i class="bi bi-shield-check text-success me-1"></i> <strong>Why it matters:</strong> A 4% loss is a tiny scratch that is easily recovered. Avoiding 50% wipeouts is how accounts grow year after year.
-                </div>
-            </div>
-        </div>
-
-        <!-- Pillar 3: The 3-Step Profit Escalator -->
-        <div class="col-12">
-            <div class="card p-4 concept-card">
-                <div class="d-flex align-items-center gap-3 mb-3">
-                    <div class="step-number bg-success text-white">3</div>
-                    <div>
-                        <h4 class="h6 fw-bold text-dark mb-0">The 3-Step Profit Escalator (Tri-Tranche)</h4>
-                        <span class="text-secondary small">How we lock in cash while letting big winners run</span>
-                    </div>
-                </div>
-                <p class="text-secondary small mb-4" style="line-height: 1.7;">
-                    Most people ask: <em>"When do you sell a winning stock?"</em> If you sell too early, you miss huge gains. If you sell too late, the profit disappears. Strategy V5 solves this by splitting every trade into <strong>three distinct stages</strong>:
-                </p>
-
-                <!-- Visual Steps Ladder -->
-                <div class="row g-3">
-                    <!-- Step A -->
-                    <div class="col-md-3 col-sm-6">
-                        <div class="ladder-step h-100">
-                            <span class="badge bg-primary-subtle text-primary font-mono mb-2" style="font-size: 10px;">STAGE 1 (+6% GAIN)</span>
-                            <div class="fw-bold text-dark small mb-1">Lock First Profit</div>
-                            <div class="text-secondary small" style="font-size: 0.8rem; line-height: 1.5;">
-                                We sell <strong>20% of our shares</strong>. Real cash is banked in your portfolio immediately. We tighten our stop loss so risk is reduced to almost zero.
-                            </div>
+            <!-- Pillar 3: The 3-Step Profit Escalator -->
+            <div class="col-12">
+                <div class="card p-4 concept-card">
+                    <div class="d-flex align-items-center gap-3 mb-3">
+                        <div class="step-number bg-success text-white">3</div>
+                        <div>
+                            <h4 class="h6 fw-bold text-dark mb-0">The 3-Step Profit Escalator (Tri-Tranche)</h4>
+                            <span class="text-secondary small">Locking in cash while riding big runners</span>
                         </div>
                     </div>
+                    <p class="text-secondary small mb-4" style="line-height: 1.7;">
+                        Rather than selling entire positions prematurely or giving back gains, every trade is split into <strong>three functional stages</strong>:
+                    </p>
 
-                    <!-- Step B -->
-                    <div class="col-md-3 col-sm-6">
-                        <div class="ladder-step active-ladder h-100">
-                            <span class="badge bg-success text-white font-mono mb-2" style="font-size: 10px;">STAGE 2 (+12% GAIN)</span>
-                            <div class="fw-bold text-success small mb-1">The "Risk-Free" Milestone</div>
-                            <div class="text-secondary small" style="font-size: 0.8rem; line-height: 1.5;">
-                                The stop-loss is moved <strong>above our buy price</strong> (+0.25%). From this second on, it is mathematically impossible to lose money on this trade!
+                    <!-- Visual Steps Ladder -->
+                    <div class="row g-3">
+                        <!-- Step A -->
+                        <div class="col-md-3 col-sm-6">
+                            <div class="ladder-step h-100">
+                                <span class="badge bg-primary-subtle text-primary font-mono mb-2" style="font-size: 10px;">STAGE 1 (+6% GAIN)</span>
+                                <div class="fw-bold text-dark small mb-1">Lock First Profit</div>
+                                <div class="text-secondary small" style="font-size: 0.8rem; line-height: 1.5;">
+                                    Sell <strong>20% of shares</strong> to bank real cash profit immediately. Stop-loss is tightened to -1.5%, minimizing remaining risk.
+                                </div>
                             </div>
                         </div>
-                    </div>
 
-                    <!-- Step C -->
-                    <div class="col-md-3 col-sm-6">
-                        <div class="ladder-step h-100">
-                            <span class="badge bg-info-subtle text-info font-mono mb-2" style="font-size: 10px;">STAGE 3 (+25% GAIN)</span>
-                            <div class="fw-bold text-dark small mb-1">Bank Second Profit</div>
-                            <div class="text-secondary small" style="font-size: 0.8rem; line-height: 1.5;">
-                                We sell another <strong>20% of our shares</strong>. The stop-loss is ratcheted up to +10%, guaranteeing a minimum double-digit gain on the trade.
+                        <!-- Step B -->
+                        <div class="col-md-3 col-sm-6">
+                            <div class="ladder-step active-ladder h-100">
+                                <span class="badge bg-success text-white font-mono mb-2" style="font-size: 10px;">STAGE 2 (+12% GAIN)</span>
+                                <div class="fw-bold text-success small mb-1">Risk-Free Break-Even</div>
+                                <div class="text-secondary small" style="font-size: 0.8rem; line-height: 1.5;">
+                                    Stop-loss moves <strong>above buy price</strong> (+0.25%). The trade is now mathematically risk-free with guaranteed capital return.
+                                </div>
                             </div>
                         </div>
-                    </div>
 
-                    <!-- Step D: The Moonbag -->
-                    <div class="col-md-3 col-sm-6">
-                        <div class="ladder-step h-100 border-success" style="background: #F0FDF4;">
-                            <span class="badge bg-success font-mono mb-2" style="font-size: 10px;">THE MOONBAG (60% SHARES)</span>
-                            <div class="fw-bold text-success small mb-1">Ride Multi-Baggers</div>
-                            <div class="text-secondary small" style="font-size: 0.8rem; line-height: 1.5;">
-                                The remaining 60% of shares are left to climb as high as they want &mdash; 50%, 100%, or 200%+. The bot trails behind like a shadow, selling only when the big trend finally ends.
+                        <!-- Step C -->
+                        <div class="col-md-3 col-sm-6">
+                            <div class="ladder-step h-100">
+                                <span class="badge bg-info-subtle text-info font-mono mb-2" style="font-size: 10px;">STAGE 3 (+25% GAIN)</span>
+                                <div class="fw-bold text-dark small mb-1">Bank Second Profit</div>
+                                <div class="text-secondary small" style="font-size: 0.8rem; line-height: 1.5;">
+                                    Sell another <strong>20% of shares</strong>. Stop-loss ratchets to +10%, locking in double-digit minimum gains on the trade.
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Step D: The Moonbag -->
+                        <div class="col-md-3 col-sm-6">
+                            <div class="ladder-step h-100 border-success" style="background: #F0FDF4;">
+                                <span class="badge bg-success font-mono mb-2" style="font-size: 10px;">THE MOONBAG (60% SHARES)</span>
+                                <div class="fw-bold text-success small mb-1">Ride Multi-Baggers</div>
+                                <div class="text-secondary small" style="font-size: 0.8rem; line-height: 1.5;">
+                                    Remaining 60% of shares ride high-momentum runners (50%, 100%, 200%+). An asymmetric trailing stop protects profits as the stock climbs.
+                                </div>
                             </div>
                         </div>
                     </div>
                 </div>
             </div>
-        </div>
 
-        <!-- Pillar 4: The Market Weather Station -->
-        <div class="col-12">
-            <div class="card p-4 concept-card">
-                <div class="d-flex align-items-center gap-3 mb-3">
-                    <div class="step-number bg-warning text-dark">4</div>
-                    <div>
-                        <h4 class="h6 fw-bold text-dark mb-0">The Market Weather Station (5 Regimes)</h4>
-                        <span class="text-secondary small">Knowing when to step on the gas vs when to hit the brakes</span>
+            <!-- Pillar 4: The Market Weather Station -->
+            <div class="col-12">
+                <div class="card p-4 concept-card">
+                    <div class="d-flex align-items-center gap-3 mb-3">
+                        <div class="step-number bg-warning text-dark">4</div>
+                        <div>
+                            <h4 class="h6 fw-bold text-dark mb-0">The Market Weather Station (5 Regimes)</h4>
+                            <span class="text-secondary small">Adaptive macro risk positioning</span>
+                        </div>
+                    </div>
+                    <p class="text-secondary small" style="line-height: 1.7;">
+                        Before deploying capital, the engine evaluates broad market health (S&amp;P 500 trend and market breadth):
+                    </p>
+
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered align-middle mb-0 font-mono small">
+                            <thead>
+                                <tr class="table-light">
+                                    <th>Market Regime</th>
+                                    <th>Market Environment</th>
+                                    <th>System Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr class="table-success">
+                                    <td><strong><i class="bi bi-sun-fill text-warning me-1"></i> Strong Bull</strong></td>
+                                    <td>S&amp;P 500 above 50 &amp; 200 SMA, breadth > 60%</td>
+                                    <td><strong>Full Allocation:</strong> Up to 8 concurrent trades, maximum capital deployed</td>
+                                </tr>
+                                <tr>
+                                    <td><strong><i class="bi bi-cloud-sun text-secondary me-1"></i> Mild Bull</strong></td>
+                                    <td>S&amp;P 500 above 200 SMA with normal pullbacks</td>
+                                    <td><strong>Selective Growth:</strong> Up to 6 positions, highest-quality setups</td>
+                                </tr>
+                                <tr class="table-warning">
+                                    <td><strong><i class="bi bi-cloud text-secondary me-1"></i> Choppy / Neutral</strong></td>
+                                    <td>Market range-bound between moving averages</td>
+                                    <td><strong>Reduced Sizing:</strong> Allocations cut by 40% to prevent churn</td>
+                                </tr>
+                                <tr class="table-danger">
+                                    <td><strong><i class="bi bi-lightning-charge text-danger me-1"></i> Bear / Crash</strong></td>
+                                    <td>Market falling below major moving averages</td>
+                                    <td><strong>Capital Preservation:</strong> 100% Cash or hedged. Zero new long buys.</td>
+                                </tr>
+                            </tbody>
+                        </table>
                     </div>
                 </div>
-                <p class="text-secondary small" style="line-height: 1.7;">
-                    Just like an airplane pilot checks the weather before taking off, our bot checks the broad S&P 500 market weather every morning before buying anything:
-                </p>
+            </div>
 
-                <div class="table-responsive">
-                    <table class="table table-sm table-bordered align-middle mb-0 font-mono small">
-                        <thead>
-                            <tr class="table-light">
-                                <th>Market Weather</th>
-                                <th>What the Market Looks Like</th>
-                                <th>How the Bot Reacts</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            <tr class="table-success">
-                                <td><strong><i class="bi bi-sun-fill text-warning me-1"></i> Strong Bull</strong></td>
-                                <td>Market rising strongly, majority of stocks participating</td>
-                                <td><strong>Full Throttle:</strong> Up to 8 concurrent trades, maximum capital invested</td>
-                            </tr>
-                            <tr>
-                                <td><strong><i class="bi bi-cloud-sun text-secondary me-1"></i> Mild Bull</strong></td>
-                                <td>Market in upward trend but with normal minor pullbacks</td>
-                                <td><strong>Cautious Growth:</strong> Up to 6 positions, selective high-quality setups</td>
-                            </tr>
-                            <tr class="table-warning">
-                                <td><strong><i class="bi bi-cloud text-secondary me-1"></i> Choppy / Neutral</strong></td>
-                                <td>Market bouncing up and down with no clear direction</td>
-                                <td><strong>Half Size:</strong> Position sizes cut by 40% to prevent churn</td>
-                            </tr>
-                            <tr class="table-danger">
-                                <td><strong><i class="bi bi-lightning-charge text-danger me-1"></i> Bear / Crash</strong></td>
-                                <td>Market falling below major moving averages; panics</td>
-                                <td><strong>Full Defense:</strong> 100% Cash or hedged. Zero new long trades allowed!</td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
+        </div>
+
+        <!-- In-Page Button to Unfold Math -->
+        <div class="card p-4 text-center border-0 mb-4" style="background: #F8FAFC; border: 1px solid #E2E8F0 !important; border-radius: 14px;">
+            <h4 class="h6 fw-bold text-dark mb-2">Want to inspect the exact quantitative mathematics and formulas?</h4>
+            <p class="text-secondary small mx-auto mb-3" style="max-width: 600px;">
+                View the closed-form OLS regressions, Kaufman Efficiency ratios, Wilder's True Range equations, and backtested performance benchmarks right here.
+            </p>
+            <div>
+                <button type="button" class="btn btn-dark btn-modern px-4 font-mono" onclick="switchViewMode('math')">
+                    <i class="bi bi-calculator me-1"></i> View Quantitative Mathematics &amp; Formulas &darr;
+                </button>
             </div>
         </div>
 
     </div>
 
-    <!-- Side-by-Side Comparison -->
-    <div class="card p-4 mb-5 border-0" style="background: #0F172A; color: #FFFFFF; border-radius: 14px;">
-        <h3 class="h5 fw-bold text-white mb-3 text-center">
-            How Strategy V5 Compares to Typical Trading
-        </h3>
-        <div class="row g-4 mt-1">
-            <div class="col-md-6 border-end border-secondary border-opacity-25 pe-md-4">
-                <div class="fw-bold text-danger mb-2 font-mono"><i class="bi bi-person-x me-1"></i> The Emotional Amateur Trader</div>
-                <ul class="small font-mono text-light" style="line-height: 1.9; opacity: 0.85;">
-                    <li>Buys popular hype stocks after they've already surged 300%.</li>
-                    <li>Has no stop-loss; holds losing stocks down -40% hoping they recover.</li>
-                    <li>Sells winning trades at +4% out of fear of losing the gain.</li>
-                    <li>Trades during severe market crashes and gets wiped out.</li>
-                    <li>Subject to constant stress, sleepless nights, and second-guessing.</li>
-                </ul>
-            </div>
-            <div class="col-md-6 ps-md-4">
-                <div class="fw-bold text-success mb-2 font-mono"><i class="bi bi-robot me-1"></i> Strategy V5 Automated Engine</div>
-                <ul class="small font-mono text-light" style="line-height: 1.9; opacity: 0.95;">
-                    <li>Scans top quintile momentum leaders before the crowd arrives.</li>
-                    <li>Automatic hardware stop-loss placed on the exchange instantly (~4.5% max risk).</li>
-                    <li>Locks in 20% profits at +6%, makes the trade risk-free at +12%, and rides moonbags.</li>
-                    <li>Steps off the tracks into 100% cash during bear markets and crashes.</li>
-                    <li>Completely hands-off, automated execution with zero emotional interference.</li>
-                </ul>
-            </div>
-        </div>
-    </div>
 
-    <!-- Bottom Callout to Technical Math Page -->
-    <div class="card p-4 text-center border-0" style="background: #F8FAFC; border: 1px solid #E2E8F0 !important; border-radius: 14px;">
-        <h4 class="h6 fw-bold text-dark mb-2">Want to see the actual math, code, and formulas?</h4>
-        <p class="text-secondary small mx-auto mb-3" style="max-width: 600px;">
-            Our complete technical specification details the multi-horizon Sharpe weighting, Kaufman Efficiency Ratio (KER-21), Wilder's True Range equations, and backtested performance benchmarks.
-        </p>
-        <div>
-            <a href="{% url 'trading:how_it_works_math' %}" class="btn btn-dark btn-modern px-4 font-mono">
-                <i class="bi bi-calculator me-1"></i> Explore Quantitative Math & Formulas &rarr;
-            </a>
+    <!-- ========================================== -->
+    <!-- VIEW 2: QUANTITATIVE MATHEMATICS & FORMULAS -->
+    <!-- ========================================== -->
+    <div id="mathFormulasSection" style="display: none;">
+
+        <div class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom">
+            <div>
+                <span class="text-uppercase small fw-bold font-mono" style="font-size: 11px; letter-spacing: 0.08em; color: #0284C7;">
+                    Quantitative Finance &amp; Empirical Mechanics
+                </span>
+                <h2 class="h4 fw-bold text-dark mb-0">Mathematical &amp; Algorithmic Foundations</h2>
+            </div>
+            <button type="button" class="btn btn-sm btn-outline-secondary btn-modern" onclick="switchViewMode('simple')">
+                <i class="bi bi-book me-1"></i> Switch to Simple Guide
+            </button>
         </div>
+
+        <!-- MODULE 1: Trend Sharpe Momentum -->
+        <div class="card p-4 mb-4 concept-card">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="badge bg-primary-subtle text-primary font-mono" style="font-size: 11px;">MODULE 01</span>
+                <span class="text-secondary small font-mono">Factor Model</span>
+            </div>
+            <h3 class="h5 fw-bold text-dark mb-2">Multi-Horizon Trend Sharpe Composite Momentum</h3>
+            <p class="text-secondary small" style="line-height: 1.7;">
+                Computes volatility-adjusted risk-weighted Sharpe ratios across three orthogonal lookback horizons: 20 trading days (~1 month), 63 trading days (~1 quarter), and 126 trading days (~6 months).
+            </p>
+
+            <div class="math-formula-box text-center">
+                $$Score_i = 0.40 \cdot \text{Sharpe}_{20,i} + 0.35 \cdot \text{Sharpe}_{63,i} + 0.25 \cdot \text{Sharpe}_{126,i}$$
+            </div>
+
+            <p class="text-secondary small mb-1">Annualized Sharpe for any horizon \(N\):</p>
+            <div class="math-formula-box text-center">
+                $$\text{Sharpe}_{N} = \frac{\mu_{daily} \cdot 252}{\sigma_{daily} \cdot \sqrt{252}} = \sqrt{252} \cdot \frac{\frac{1}{N}\sum_{t=1}^N R_t}{\sqrt{\frac{1}{N-1}\sum_{t=1}^N (R_t - \mu_{daily})^2}}$$
+            </div>
+        </div>
+
+        <!-- MODULE 2: OLS Log-Price Regression -->
+        <div class="card p-4 mb-4 concept-card">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="badge bg-info-subtle text-info font-mono" style="font-size: 11px;">MODULE 02</span>
+                <span class="text-secondary small font-mono">Linear Regression</span>
+            </div>
+            <h3 class="h5 fw-bold text-dark mb-2">Log-Price Ordinary Least Squares (OLS) Linear Regression &amp; Smoothness (\(R^2\))</h3>
+            <p class="text-secondary small" style="line-height: 1.7;">
+                Fits an Ordinary Least Squares (OLS) regression line through log-prices \(\ln(P_t)\) over the last 63 trading days to quantify trend smoothness and penalize erratic high-beta noise.
+            </p>
+
+            <div class="math-formula-box text-center">
+                $$y_t = \ln(P_t) = \alpha + \beta \cdot t + \epsilon_t, \quad t \in \{0, 1, \dots, N-1\}$$
+                $$R^2 = 1 - \frac{\sum_{t=0}^{N-1} (y_t - \hat{y}_t)^2}{\sum_{t=0}^{N-1} (y_t - \bar{y})^2}, \quad \text{where } \hat{y}_t = \alpha + \beta t$$
+            </div>
+            <div class="p-2 px-3 rounded bg-light border small font-mono text-dark">
+                <strong>Threshold:</strong> Requires \(R^2 \ge 0.65\) and \(\beta > 0\). Stocks displaying \(R^2 < 0.65\) are penalized by 35% in rank scoring.
+            </div>
+        </div>
+
+        <!-- MODULE 3: Kaufman Efficiency Ratio (KER-21) -->
+        <div class="card p-4 mb-4 concept-card">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="badge bg-warning-subtle text-warning font-mono" style="font-size: 11px;">MODULE 03</span>
+                <span class="text-secondary small font-mono">Trend Purity</span>
+            </div>
+            <h3 class="h5 fw-bold text-dark mb-2">Kaufman Efficiency Ratio (\(\text{KER}_{21}\)) Trend Purity Filter</h3>
+            <p class="text-secondary small" style="line-height: 1.7;">
+                Computes the signal-to-noise ratio: net displacement between day \(t-21\) and day \(t\) divided by the total path length (sum of absolute day-to-day changes).
+            </p>
+
+            <div class="math-formula-box text-center">
+                $$\text{KER}_{21} = \frac{|P_t - P_{t-21}|}{\sum_{k=0}^{20} |P_{t-k} - P_{t-k-1}|} \in [0.0, 1.0]$$
+            </div>
+            <div class="p-2 px-3 rounded bg-light border small font-mono text-dark">
+                <strong>Classification:</strong> \(\text{KER} \ge 0.55\) = Direct institutional trend; \(0.35 \le \text{KER} < 0.55\) = Standard setup; \(\text{KER} < 0.35\) = Choppy noise (disqualified).
+            </div>
+        </div>
+
+        <!-- MODULE 4: Wilder's ATR(14) Normalization -->
+        <div class="card p-4 mb-4 concept-card">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="badge bg-danger-subtle text-danger font-mono" style="font-size: 11px;">MODULE 04</span>
+                <span class="text-secondary small font-mono">Volatility Engine</span>
+            </div>
+            <h3 class="h5 fw-bold text-dark mb-2">Wilder's Average True Range (\(\text{ATR}_{14}\)) Normalization</h3>
+            <p class="text-secondary small" style="line-height: 1.7;">
+                Normalizes all risk boundaries, stop distances, and ratchet buffers using Wilder's 14-period True Range formulation:
+            </p>
+
+            <div class="math-formula-box text-center">
+                $$\text{TR}_t = \max\Big( H_t - L_t, \; |H_t - C_{t-1}|, \; |L_t - C_{t-1}| \Big)$$
+                $$\text{ATR}_{14, t} = \frac{13 \cdot \text{ATR}_{14, t-1} + \text{TR}_t}{14}$$
+            </div>
+        </div>
+
+        <!-- MODULE 5: Tri-Tranche Ratchet Multipliers -->
+        <div class="card p-4 mb-4 concept-card">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="badge bg-success-subtle text-success font-mono" style="font-size: 11px;">MODULE 05</span>
+                <span class="text-secondary small font-mono">Asymmetric Risk Harvesting</span>
+            </div>
+            <h3 class="h5 fw-bold text-dark mb-2">Tri-Tranche Asymmetric Chandelier Ratchet Multipliers</h3>
+            <div class="table-responsive">
+                <table class="table table-bordered math-table align-middle">
+                    <thead>
+                        <tr>
+                            <th>Stage</th>
+                            <th>Trigger</th>
+                            <th>Action</th>
+                            <th>Ratchet Stop Formula</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><strong>Entry Anchor</strong></td>
+                            <td>Fill (\(t = 0\))</td>
+                            <td>\(100\%\) Shares</td>
+                            <td>$$\text{Stop}_0 = Entry \cdot (1 - \min(0.045, 2.0 \cdot \nu))$$</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Tranche 1</strong></td>
+                            <td>\(+6.0\%\) Gain</td>
+                            <td>Sell \(20\%\)</td>
+                            <td>$$\text{Stop}_1 = \max(\text{Stop}_0, Entry \cdot 0.985)$$</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Break-Even</strong></td>
+                            <td>\(+12.0\%\) Gain</td>
+                            <td>Hold \(80\%\)</td>
+                            <td>$$\text{Stop}_{BE} = \max(\text{Stop}_1, Entry \cdot 1.0025)$$</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Tranche 2</strong></td>
+                            <td>\(+25.0\%\) Gain</td>
+                            <td>Sell \(20\%\)</td>
+                            <td>$$\text{Stop}_2 = \max(\text{Stop}_{BE}, Entry \cdot 1.100)$$</td>
+                        </tr>
+                        <tr>
+                            <td><strong>Moonbag</strong></td>
+                            <td>\(+25.0\%\dots +200\%\)</td>
+                            <td>Hold \(60\%\)</td>
+                            <td>$$\text{Stop}_{trail, t} = \max(\text{Stop}_{t-1}, H_{max, n} \cdot (1 - 0.22))$$</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- MODULE 6: Position Sizing & Fractional Risk -->
+        <div class="card p-4 mb-4 concept-card">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="badge bg-secondary-subtle text-secondary font-mono" style="font-size: 11px;">MODULE 06</span>
+                <span class="text-secondary small font-mono">Capital Allocation</span>
+            </div>
+            <h3 class="h5 fw-bold text-dark mb-2">Modified Fixed-Fractional Risk Sizing Equation</h3>
+            <div class="math-formula-box text-center">
+                $$Q = \min\left( \left\lfloor \frac{\text{Cap}_{\max}}{P_0} \right\rfloor, \; \left\lfloor \frac{\text{Equity} \cdot f_{\text{risk}}}{|P_0 - \text{Stop}_0|} \right\rfloor \right), \quad f_{\text{risk}} = 0.015 \; (1.5\%)$$
+            </div>
+        </div>
+
+        <!-- Back to Simple Guide Button -->
+        <div class="text-center py-3">
+            <button type="button" class="btn btn-dark btn-modern px-4" onclick="switchViewMode('simple')">
+                <i class="bi bi-arrow-up-circle me-1"></i> Back to Simple Guide
+            </button>
+        </div>
+
     </div>
 
 </div>
+{% endblock %}
+
+{% block extra_js %}
+<!-- KaTeX LaTeX Formula Render Script -->
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js" integrity="sha384-XjKyOOlGwcjNTAIQHIpgOno0Hl1YQqzUOEleOLALmuqehneUG+vnGctmUb0ZY0l8" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js" integrity="sha384-+VBxd3r6XgURycqtZ117nYw44OOcIax56Z4dCRWbxyPt0Koah1uHoK0o4+/RRE05" crossorigin="anonymous"></script>
+
+<script>
+function switchViewMode(mode) {
+    const simpleSec = document.getElementById('simpleGuideSection');
+    const mathSec = document.getElementById('mathFormulasSection');
+    const btnSimple = document.getElementById('btnTabSimple');
+    const btnMath = document.getElementById('btnTabMath');
+
+    if (mode === 'math') {
+        simpleSec.style.display = 'none';
+        mathSec.style.display = 'block';
+        btnSimple.classList.remove('active');
+        btnMath.classList.add('active');
+
+        // Render KaTeX math when section becomes visible
+        if (window.renderMathInElement) {
+            renderMathInElement(mathSec, {
+                delimiters: [
+                    {left: '$$', right: '$$', display: true},
+                    {left: '\\(', right: '\\)', display: false},
+                    {left: '\\[', right: '\\]', display: true}
+                ],
+                throwOnError: false
+            });
+        }
+        window.scrollTo({ top: 180, behavior: 'smooth' });
+    } else {
+        mathSec.style.display = 'none';
+        simpleSec.style.display = 'block';
+        btnMath.classList.remove('active');
+        btnSimple.classList.add('active');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+}
+
+// Auto-switch to math if URL contains ?tab=math or #math
+document.addEventListener('DOMContentLoaded', () => {
+    const urlParams = new URLSearchParams(window.location.search);
+    if (urlParams.get('tab') === 'math' || window.location.hash === '#math') {
+        switchViewMode('math');
+    }
+});
+</script>
 {% endblock %}

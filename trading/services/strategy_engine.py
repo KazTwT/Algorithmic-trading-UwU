@@ -218,8 +218,21 @@ class MomentumTradingStrategy:
             return buy_signals, sell_signals
 
         # Filter out stocks already in portfolio AND exclude falling knives & overbought tops
+        pool_stocks = list(top_quintile_stocks)
+        unheld = [s for s in pool_stocks if s not in current_positions]
+        if len(unheld) < 5:
+            # Expand to next momentum leaders in universe so portfolio always has fresh candidate signals
+            next_tier = list(Stock.objects.filter(
+                momentum_scores__calculation_date=calculation_date
+            ).exclude(
+                id__in=[s.id for s in current_positions]
+            ).order_by('-momentum_scores__momentum_score')[:15])
+            for s in next_tier:
+                if s not in pool_stocks:
+                    pool_stocks.append(s)
+
         candidate_pool = []
-        for stock in top_quintile_stocks:
+        for stock in pool_stocks:
             if stock in current_positions:
                 continue
             strat_info = self.momentum_calculator.calculate_multi_strategy_momentum_for_stock(stock, calculation_date)
