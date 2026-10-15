@@ -43,11 +43,15 @@ def _extract_snaptrade_float(obj, key, default=None):
     if hasattr(obj, "_mock_return_value") and not isinstance(obj, (dict, list)):
         return default
     val = _extract_snaptrade_val(obj, key)
-    if val is None or hasattr(val, "_mock_return_value") or isinstance(val, (dict, list, set, tuple)):
+    if val is None or hasattr(val, "_mock_return_value"):
         return default
-    amount_val = _extract_snaptrade_val(val, "amount")
-    if amount_val is not None and not hasattr(amount_val, "_mock_return_value") and not isinstance(amount_val, (dict, list)):
-        val = amount_val
+    # If val is a dict or object with an 'amount' field (e.g. {'amount': 108163.95, 'currency': 'USD'})
+    if isinstance(val, (dict, list, set, tuple)) or hasattr(val, "amount"):
+        amount_val = _extract_snaptrade_val(val, "amount")
+        if amount_val is not None and not hasattr(amount_val, "_mock_return_value") and not isinstance(amount_val, (dict, list)):
+            val = amount_val
+        else:
+            return default
     try:
         if isinstance(val, (int, float)):
             return float(val)
@@ -255,20 +259,42 @@ class TradingExecutor:
                     c = _extract_snaptrade_float(balance_item, "cash")
                     if c is not None:
                         cash_balance = c
-                    tot = _extract_snaptrade_float(balance_item, "total") or _extract_snaptrade_float(balance_item, "equity")
+                    tot = (
+                        _extract_snaptrade_float(balance_item, "total")
+                        or _extract_snaptrade_float(balance_item, "equity")
+                        or _extract_snaptrade_float(balance_item, "total_value")
+                        or _extract_snaptrade_float(balance_item, "portfolio_value")
+                    )
                     if tot is not None and tot > 0:
                         total_equity = tot
-                    bp = _extract_snaptrade_float(balance_item, "buying_power")
+                    bp = (
+                        _extract_snaptrade_float(balance_item, "regt_buying_power")
+                        or _extract_snaptrade_float(balance_item, "non_marginable_buying_power")
+                        or _extract_snaptrade_float(balance_item, "effective_buying_power")
+                        or _extract_snaptrade_float(balance_item, "cash_buying_power")
+                        or _extract_snaptrade_float(balance_item, "buying_power")
+                    )
                     if bp is not None:
                         buying_power = bp
                 elif balance_data:
                     c = _extract_snaptrade_float(balance_data, "cash")
                     if c is not None:
                         cash_balance = c
-                    tot = _extract_snaptrade_float(balance_data, "total") or _extract_snaptrade_float(balance_data, "equity")
+                    tot = (
+                        _extract_snaptrade_float(balance_data, "total")
+                        or _extract_snaptrade_float(balance_data, "equity")
+                        or _extract_snaptrade_float(balance_data, "total_value")
+                        or _extract_snaptrade_float(balance_data, "portfolio_value")
+                    )
                     if tot is not None and tot > 0:
                         total_equity = tot
-                    bp = _extract_snaptrade_float(balance_data, "buying_power")
+                    bp = (
+                        _extract_snaptrade_float(balance_data, "regt_buying_power")
+                        or _extract_snaptrade_float(balance_data, "non_marginable_buying_power")
+                        or _extract_snaptrade_float(balance_data, "effective_buying_power")
+                        or _extract_snaptrade_float(balance_data, "cash_buying_power")
+                        or _extract_snaptrade_float(balance_data, "buying_power")
+                    )
                     if bp is not None:
                         buying_power = bp
             except Exception as bex:
@@ -287,6 +313,7 @@ class TradingExecutor:
                         for acc in accts:
                             acc_id = _extract_snaptrade_val(acc, "id", "")
                             acc_num = _extract_snaptrade_val(acc, "number", "")
+                            acc_name = _extract_snaptrade_val(acc, "name", "")
                             is_target = (
                                 not portfolio.snaptrade_account_id
                                 or str(acc_id).strip() == str(portfolio.snaptrade_account_id).strip()
@@ -294,14 +321,32 @@ class TradingExecutor:
                                 or len(accts) == 1
                             )
                             if is_target:
+                                is_paper = ("PA" in str(acc_num).upper() or "PAPER" in str(acc_name).upper() or "PAPER" in str(portfolio.name).upper())
+                                if is_paper and not portfolio.description:
+                                    portfolio.description = f"Alpaca Paper Trading Account ({acc_num or 'PA'})"
                                 bal = _extract_snaptrade_val(acc, "balance", {})
-                                tot = _extract_snaptrade_float(bal, "total") or _extract_snaptrade_float(acc, "total_value") or _extract_snaptrade_float(bal, "equity")
+                                tot = (
+                                    _extract_snaptrade_float(bal, "total")
+                                    or _extract_snaptrade_float(acc, "total_value")
+                                    or _extract_snaptrade_float(bal, "equity")
+                                    or _extract_snaptrade_float(bal, "total_value")
+                                    or _extract_snaptrade_float(bal, "portfolio_value")
+                                )
                                 if tot is not None and tot > 0:
                                     total_equity = tot
                                 if cash_balance is None:
                                     cash_balance = _extract_snaptrade_float(bal, "cash")
-                                if buying_power is None:
-                                    buying_power = _extract_snaptrade_float(bal, "buying_power")
+                                if buying_power is None or (buying_power > 100000 and _extract_snaptrade_float(bal, "regt_buying_power")):
+                                    bp = (
+                                        _extract_snaptrade_float(bal, "regt_buying_power")
+                                        or _extract_snaptrade_float(bal, "non_marginable_buying_power")
+                                        or _extract_snaptrade_float(bal, "effective_buying_power")
+                                        or _extract_snaptrade_float(bal, "cash_buying_power")
+                                        or _extract_snaptrade_float(bal, "buying_power")
+                                        or _extract_snaptrade_float(acc, "buying_power")
+                                    )
+                                    if bp is not None:
+                                        buying_power = bp
                                 break
                 except Exception as acc_ex:
                     logger.debug(f"Account list balance inspection note: {acc_ex}")
@@ -316,13 +361,27 @@ class TradingExecutor:
                     )
                     det = detail_resp.body if hasattr(detail_resp, "body") else detail_resp
                     bal = _extract_snaptrade_val(det, "balance", {})
-                    tot = _extract_snaptrade_float(bal, "total") or _extract_snaptrade_float(det, "total_value") or _extract_snaptrade_float(bal, "equity")
+                    tot = (
+                        _extract_snaptrade_float(bal, "total")
+                        or _extract_snaptrade_float(det, "total_value")
+                        or _extract_snaptrade_float(bal, "equity")
+                        or _extract_snaptrade_float(bal, "total_value")
+                        or _extract_snaptrade_float(bal, "portfolio_value")
+                    )
                     if tot is not None and tot > 0:
                         total_equity = tot
                     if cash_balance is None:
                         cash_balance = _extract_snaptrade_float(bal, "cash")
                     if buying_power is None:
-                        buying_power = _extract_snaptrade_float(bal, "buying_power")
+                        bp = (
+                            _extract_snaptrade_float(bal, "regt_buying_power")
+                            or _extract_snaptrade_float(bal, "non_marginable_buying_power")
+                            or _extract_snaptrade_float(bal, "effective_buying_power")
+                            or _extract_snaptrade_float(bal, "cash_buying_power")
+                            or _extract_snaptrade_float(bal, "buying_power")
+                        )
+                        if bp is not None:
+                            buying_power = bp
                 except Exception as det_ex:
                     logger.debug(f"Account detail balance inspection note: {det_ex}")
 

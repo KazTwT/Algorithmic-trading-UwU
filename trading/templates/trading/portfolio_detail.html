@@ -1,5 +1,5 @@
 {% extends 'trading/base.html' %}
-{% load static %}
+{% load static humanize %}
 
 {% block title %}{{ portfolio.name }} - Portfolio Details{% endblock %}
 
@@ -16,9 +16,15 @@
                     <i class="bi bi-pencil fs-6"></i>
                 </button>
                 {% if portfolio.snaptrade_account_id %}
-                <span class="badge-buy" style="font-size: 0.72rem;">
-                    <i class="bi bi-shield-check me-1"></i> Live Account Active
-                </span>
+                    {% if portfolio.is_paper_broker %}
+                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size: 0.72rem;">
+                        <i class="bi bi-shield-check me-1"></i> Paper Account Active
+                    </span>
+                    {% else %}
+                    <span class="badge-buy" style="font-size: 0.72rem;">
+                        <i class="bi bi-shield-check me-1"></i> Live Account Active
+                    </span>
+                    {% endif %}
                 {% else %}
                 <span class="badge bg-light text-secondary border font-mono" style="font-size: 0.72rem;">Simulated Ledger</span>
                 {% endif %}
@@ -78,39 +84,39 @@
         <div class="col-6 col-md-3">
             <div class="stat-tile text-center">
                 <div class="label text-center">Total Equity</div>
-                <div class="value font-mono text-dark">${{ portfolio.total_value|floatformat:2 }}</div>
+                <div class="value font-mono text-dark" style="white-space: nowrap; font-size: clamp(1.15rem, 1.4vw, 1.45rem);">${{ portfolio.total_value|floatformat:2|intcomma }}</div>
                 {% if portfolio.broker_total_equity %}
-                <div class="subtext text-success font-mono" style="font-size: 0.70rem;">Alpaca: ${{ portfolio.broker_total_equity|floatformat:2 }}</div>
+                <div class="subtext text-success font-mono" style="font-size: 0.70rem; white-space: nowrap;">Alpaca: ${{ portfolio.broker_total_equity|floatformat:2|intcomma }}</div>
                 {% else %}
-                <div class="subtext">Cash + current holdings</div>
+                <div class="subtext" style="white-space: nowrap;">Cash + current holdings</div>
                 {% endif %}
             </div>
         </div>
         <div class="col-6 col-md-3">
             <div class="stat-tile text-center">
                 <div class="label text-center">{% if portfolio.current_cash < 0 %}Cash (Margin Debit){% else %}Available Cash{% endif %}</div>
-                <div class="value {% if portfolio.current_cash < 0 %}text-warning{% else %}text-success{% endif %} font-mono">${{ portfolio.current_cash|floatformat:2 }}</div>
+                <div class="value {% if portfolio.current_cash < 0 %}text-warning{% else %}text-success{% endif %} font-mono" style="white-space: nowrap; font-size: clamp(1.15rem, 1.4vw, 1.45rem);">${{ portfolio.current_cash|floatformat:2|intcomma }}</div>
                 {% if portfolio.broker_buying_power %}
-                <div class="subtext text-secondary font-mono" style="font-size: 0.70rem;">Broker BP: ${{ portfolio.broker_buying_power|floatformat:2 }}</div>
+                <div class="subtext text-secondary font-mono" style="font-size: 0.70rem; white-space: nowrap;">Broker BP: ${{ portfolio.broker_buying_power|floatformat:2|intcomma }}</div>
                 {% else %}
-                <div class="subtext">Ready for allocation</div>
+                <div class="subtext" style="white-space: nowrap;">Ready for allocation</div>
                 {% endif %}
             </div>
         </div>
         <div class="col-6 col-md-3">
             <div class="stat-tile text-center">
                 <div class="label text-center">Holdings Value</div>
-                <div class="value font-mono text-dark">${{ total_positions_value|floatformat:2 }}</div>
-                <div class="subtext">{{ positions|length }} active positions</div>
+                <div class="value font-mono text-dark" style="white-space: nowrap; font-size: clamp(1.15rem, 1.4vw, 1.45rem);">${{ total_positions_value|floatformat:2|intcomma }}</div>
+                <div class="subtext" style="white-space: nowrap;">{{ positions|length }} active positions</div>
             </div>
         </div>
         <div class="col-6 col-md-3">
             <div class="stat-tile text-center">
                 <div class="label text-center">Unrealized P&L</div>
-                <div class="value font-mono {% if total_unrealized_pnl >= 0 %}text-success{% else %}text-danger{% endif %}">
-                    {% if total_unrealized_pnl >= 0 %}+{% endif %}${{ total_unrealized_pnl|floatformat:2 }}
+                <div class="value font-mono {% if total_unrealized_pnl >= 0 %}text-success{% else %}text-danger{% endif %}" style="white-space: nowrap; font-size: clamp(1.15rem, 1.4vw, 1.45rem);">
+                    {% if total_unrealized_pnl >= 0 %}+{% endif %}${{ total_unrealized_pnl|floatformat:2|intcomma }}
                 </div>
-                <div class="subtext">Current open return</div>
+                <div class="subtext" style="white-space: nowrap;">Current open return</div>
             </div>
         </div>
     </div>
@@ -163,11 +169,11 @@
                             <td><span class="badge-sector">{{ pos.stock.sector|default:"Large Cap" }}</span></td>
                             <td><span class="badge-market-cap">{{ pos.stock.formatted_market_cap }}</span></td>
                             <td class="text-end font-mono fw-bold text-dark">{{ pos.quantity }}</td>
-                            <td class="text-end font-mono text-secondary">${{ pos.average_cost|floatformat:2 }}</td>
-                            <td class="text-end font-mono text-dark">${{ pos.current_price|floatformat:2 }}</td>
-                            <td class="text-end font-mono fw-bold text-dark">${{ pos.current_value|floatformat:2 }}</td>
+                            <td class="text-end font-mono text-secondary">${{ pos.average_cost|floatformat:2|intcomma }}</td>
+                            <td class="text-end font-mono text-dark">${{ pos.current_price|floatformat:2|intcomma }}</td>
+                            <td class="text-end font-mono fw-bold text-dark">${{ pos.current_value|floatformat:2|intcomma }}</td>
                             <td class="text-end font-mono {% if pos.unrealized_pnl >= 0 %}momentum-positive{% else %}momentum-negative{% endif %}">
-                                <div class="fw-bold">{% if pos.unrealized_pnl >= 0 %}+{% endif %}${{ pos.unrealized_pnl|floatformat:2 }}</div>
+                                <div class="fw-bold">{% if pos.unrealized_pnl >= 0 %}+{% endif %}${{ pos.unrealized_pnl|floatformat:2|intcomma }}</div>
                                 <div class="small" style="font-size: 0.72rem;">({% if pos.unrealized_pnl_percent >= 0 %}+{% endif %}{{ pos.unrealized_pnl_percent|floatformat:2 }}%)</div>
                             </td>
                             <td>
@@ -219,7 +225,7 @@
             <div class="fw-bold text-dark d-flex align-items-center gap-2">
                 <i class="bi bi-graph-up text-primary fs-5"></i>
                 <span>Portfolio Valuation &amp; Growth History</span>
-                <span class="badge bg-light text-secondary border font-mono ms-1">${{ portfolio.total_value|floatformat:2 }}</span>
+                <span class="badge bg-light text-secondary border font-mono ms-1">${{ portfolio.total_value|floatformat:2|intcomma }}</span>
             </div>
             <div class="btn-group btn-group-sm" id="chartTimeframeGroup">
                 <button type="button" class="btn btn-outline-secondary" onclick="loadPerformanceChart(7, this)">7D</button>

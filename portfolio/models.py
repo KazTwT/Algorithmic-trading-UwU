@@ -51,6 +51,17 @@ class Portfolio(models.Model):
     def total_holdings_value(self) -> Decimal:
         return sum((p.current_value for p in self.positions.filter(quantity__gt=0)), Decimal("0.00"))
 
+    @property
+    def is_paper_broker(self) -> bool:
+        if not self.snaptrade_account_id:
+            return True
+        desc = (self.description or "").lower()
+        name = (self.name or "").lower()
+        acc = (self.snaptrade_account_id or "").lower()
+        if "paper" in desc or "paper" in name or "pa3" in desc or "pa3" in name or "pa" in acc:
+            return True
+        return False
+
     def get_current_positions(self):
         return self.positions.exclude(quantity=0).select_related("stock")
 
