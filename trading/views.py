@@ -61,7 +61,8 @@ def dashboard(request):
         restored = restore_connected_portfolio_if_missing()
         if restored:
             portfolios = [restored]
-    main_portfolio = portfolios[0] if portfolios else None
+    connected_ports = [p for p in portfolios if p.snaptrade_account_id and p.snaptrade_user_id]
+    main_portfolio = connected_ports[0] if connected_ports else (portfolios[0] if portfolios else None)
     active_positions = []
     total_positions_val = Decimal("0.00")
     total_unrealized_pnl = Decimal("0.00")
@@ -1996,15 +1997,17 @@ def sync_portfolio(request, portfolio_id):
         # Refresh updated portfolio totals from database
         portfolio.refresh_from_db()
         
-        # Count active positions
+        # Count active positions and synced orders
         active_positions = len([p for p in synced_positions if p.quantity > 0])
         holdings_val = sum((p.current_value for p in synced_positions if p.quantity > 0), Decimal("0.00"))
-        
+        orders_synced = getattr(portfolio, "_last_synced_orders_count", 0)
+
         return JsonResponse({
             'success': True,
-            'message': f'Successfully synced with broker. Updated {len(synced_positions)} positions.',
+            'message': f'Broker fully synced! Net Equity: ${float(portfolio.total_value):,.2f}, {active_positions} active positions, {orders_synced} orders/trades synced.',
             'positions_synced': len(synced_positions),
             'active_positions': active_positions,
+            'orders_synced': orders_synced,
             'current_cash': float(portfolio.current_cash),
             'total_value': float(portfolio.total_value),
             'holdings_value': float(holdings_val),

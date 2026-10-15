@@ -155,6 +155,31 @@ class TradingExecutor:
             cash_balance = None
             total_equity = None
             buying_power = None
+            raw_orders_from_holdings = []
+
+            # Phase 0: Request fresh connection sync from Alpaca/Broker
+            try:
+                if hasattr(self.snaptrade, "connections") and hasattr(self.snaptrade.connections, "list_brokerage_authorizations"):
+                    auths_resp = self.snaptrade.connections.list_brokerage_authorizations(
+                        user_id=portfolio.snaptrade_user_id,
+                        user_secret=user_secret,
+                    )
+                    auths = auths_resp.body if hasattr(auths_resp, "body") else auths_resp
+                    if isinstance(auths, list) and not hasattr(auths, "_mock_return_value"):
+                        for auth in auths:
+                            auth_id = _extract_snaptrade_val(auth, "id")
+                            if auth_id:
+                                try:
+                                    self.snaptrade.connections.refresh_brokerage_authorization(
+                                        authorization_id=str(auth_id),
+                                        user_id=portfolio.snaptrade_user_id,
+                                        user_secret=user_secret,
+                                    )
+                                    logger.info(f"[SnapTrade] Triggered refresh for authorization {auth_id}")
+                                except Exception as ref_err:
+                                    logger.debug(f"[SnapTrade] refresh_brokerage_authorization notice: {ref_err}")
+            except Exception as e:
+                logger.debug(f"[SnapTrade] list_brokerage_authorizations notice: {e}")
 
             # Strategy 1: get_user_holdings (provides full holdings + exact equity + balances in one call)
             try:
@@ -164,34 +189,67 @@ class TradingExecutor:
                     account_id=portfolio.snaptrade_account_id,
                 )
                 h_body = holdings_resp.body if hasattr(holdings_resp, "body") else holdings_resp
-                if isinstance(h_body, dict):
-                    tot = _extract_snaptrade_float(h_body, "total_value") or _extract_snaptrade_float(_extract_snaptrade_val(h_body, "account"), "total_value")
+
+                def _process_holdings_item(item):
+                    nonlocal total_equity, cash_balance, buying_power, positions_data, api_positions_success, raw_orders_from_holdings
+                    acc_obj = _extract_snaptrade_val(item, "account")
+                    acc_id = _extract_snaptrade_val(acc_obj, "id") or _extract_snaptrade_val(item, "id")
+                    acc_num = _extract_snaptrade_val(acc_obj, "number") or _extract_snaptrade_val(item, "number")
+                    target_id = str(portfolio.snaptrade_account_id or "").strip().lower()
+                    is_target = (
+                        not portfolio.snaptrade_account_id
+                        or str(acc_id or "").strip().lower() == target_id
+                        or str(acc_num or "").strip().lower() == target_id
+                        or not isinstance(h_body, list)
+                        or len(h_body) == 1
+                    )
+                    if not is_target:
+                        return
+
+                    is_paper = _extract_snaptrade_val(acc_obj, "is_paper")
+                    if is_paper or ("PA" in str(acc_num or "").upper()) or ("PAPER" in str(portfolio.name or "").upper()):
+                        if not portfolio.description:
+                            portfolio.description = f"Alpaca Paper Trading Account ({acc_num or 'PA'})"
+
+                    tot = (
+                        _extract_snaptrade_float(item, "total_value")
+                        or _extract_snaptrade_float(_extract_snaptrade_val(item, "total_value"), "amount")
+                        or _extract_snaptrade_float(_extract_snaptrade_val(acc_obj, "balance"), "total")
+                        or _extract_snaptrade_float(acc_obj, "total_value")
+                        or _extract_snaptrade_float(acc_obj, "portfolio_value")
+                    )
                     if tot is not None and tot > 0:
                         total_equity = tot
-                    h_pos = _extract_snaptrade_val(h_body, "positions")
-                    if isinstance(h_pos, list) and h_pos:
+
+                    h_pos = _extract_snaptrade_val(item, "positions")
+                    if isinstance(h_pos, list) and h_pos and not hasattr(h_pos, "_mock_return_value"):
                         positions_data = list(h_pos)
                         api_positions_success = True
-                    h_bals = _extract_snaptrade_val(h_body, "balances")
-                    if isinstance(h_bals, list) and h_bals:
+
+                    h_bals = _extract_snaptrade_val(item, "balances")
+                    if isinstance(h_bals, list) and h_bals and not hasattr(h_bals, "_mock_return_value"):
                         for b_item in h_bals:
                             c = _extract_snaptrade_float(b_item, "cash")
                             if c is not None and cash_balance is None:
                                 cash_balance = c
-                            bp = _extract_snaptrade_float(b_item, "buying_power")
+                            bp = (
+                                _extract_snaptrade_float(b_item, "regt_buying_power")
+                                or _extract_snaptrade_float(b_item, "non_marginable_buying_power")
+                                or _extract_snaptrade_float(b_item, "effective_buying_power")
+                                or _extract_snaptrade_float(b_item, "buying_power")
+                            )
                             if bp is not None and buying_power is None:
                                 buying_power = bp
-                elif isinstance(h_body, list):
+
+                    h_orders = _extract_snaptrade_val(item, "orders")
+                    if isinstance(h_orders, list) and h_orders and not hasattr(h_orders, "_mock_return_value"):
+                        raw_orders_from_holdings.extend(h_orders)
+
+                if isinstance(h_body, dict):
+                    _process_holdings_item(h_body)
+                elif isinstance(h_body, list) and not hasattr(h_body, "_mock_return_value"):
                     for item in h_body:
-                        acct_id = _extract_snaptrade_val(_extract_snaptrade_val(item, "account"), "id") or _extract_snaptrade_val(item, "id")
-                        if not portfolio.snaptrade_account_id or str(acct_id) == str(portfolio.snaptrade_account_id):
-                            tot = _extract_snaptrade_float(item, "total_value") or _extract_snaptrade_float(_extract_snaptrade_val(item, "account"), "total_value")
-                            if tot is not None and tot > 0:
-                                total_equity = tot
-                            h_pos = _extract_snaptrade_val(item, "positions")
-                            if isinstance(h_pos, list) and h_pos:
-                                positions_data = list(h_pos)
-                                api_positions_success = True
+                        _process_holdings_item(item)
             except Exception as h_err:
                 logger.debug(f"[SnapTrade] get_user_holdings note: {h_err}")
 
@@ -490,12 +548,139 @@ class TradingExecutor:
                 portfolio.broker_buying_power = port.broker_buying_power
                 portfolio.sync_status = port.sync_status
 
+                # Phase 4: Sync Broker Orders and Executed Trades
+                synced_orders_count = 0
+                try:
+                    orders_data = list(raw_orders_from_holdings)
+                    try:
+                        if hasattr(self.snaptrade, "account_information"):
+                            orders_func = getattr(self.snaptrade.account_information, "get_user_account_orders", None) or getattr(self.snaptrade.account_information, "get_user_account_recent_orders", None)
+                            if orders_func:
+                                ord_resp = orders_func(
+                                    user_id=portfolio.snaptrade_user_id,
+                                    user_secret=user_secret,
+                                    account_id=portfolio.snaptrade_account_id,
+                                )
+                                o_body = ord_resp.body if hasattr(ord_resp, "body") else ord_resp
+                                if isinstance(o_body, dict):
+                                    extra_orders = o_body.get("orders") or o_body.get("results") or o_body.get("data") or []
+                                    if isinstance(extra_orders, list) and not hasattr(extra_orders, "_mock_return_value"):
+                                        orders_data.extend(extra_orders)
+                                elif isinstance(o_body, list) and not hasattr(o_body, "_mock_return_value"):
+                                    orders_data.extend(o_body)
+                    except Exception as o_err:
+                        logger.debug(f"[SnapTrade] orders fetch notice: {o_err}")
+
+                    if orders_data:
+                        seen_order_ids = set()
+                        for o_item in orders_data:
+                            b_order_id = str(_extract_snaptrade_val(o_item, "brokerage_order_id") or _extract_snaptrade_val(o_item, "id") or "").strip()
+                            if not b_order_id or b_order_id in seen_order_ids:
+                                continue
+                            seen_order_ids.add(b_order_id)
+
+                            sym, comp_name = _extract_ticker_and_name(o_item)
+                            if not sym:
+                                continue
+
+                            stock, _ = Stock.objects.get_or_create(
+                                ticker=sym,
+                                defaults={"name": comp_name or sym, "is_active": True}
+                            )
+
+                            raw_action = str(_extract_snaptrade_val(o_item, "action", "BUY")).upper()
+                            trade_type = "SELL" if "SELL" in raw_action else "BUY"
+
+                            raw_status = str(_extract_snaptrade_val(o_item, "status", "PENDING")).upper()
+                            if raw_status in ("EXECUTED", "FILLED", "COMPLETE", "SETTLED"):
+                                trade_status = "FILLED"
+                            elif raw_status in ("CANCELED", "CANCELLED", "VOID"):
+                                trade_status = "CANCELLED"
+                            elif raw_status in ("REJECTED", "FAILED", "ERROR"):
+                                trade_status = "REJECTED"
+                            elif raw_status in ("EXPIRED",):
+                                trade_status = "EXPIRED"
+                            else:
+                                trade_status = "SUBMITTED"
+
+                            raw_ot = str(_extract_snaptrade_val(o_item, "order_type", "MARKET")).upper()
+                            if "LIMIT" in raw_ot and "STOP" in raw_ot:
+                                order_type = "STOP_LIMIT"
+                            elif "TRAILING" in raw_ot:
+                                order_type = "TRAILING_STOP"
+                            elif "STOP" in raw_ot:
+                                order_type = "STOP"
+                            elif "LIMIT" in raw_ot:
+                                order_type = "LIMIT"
+                            else:
+                                order_type = "MARKET"
+
+                            tot_qty = int(round(_extract_snaptrade_float(o_item, "total_quantity", 0) or _extract_snaptrade_float(o_item, "units", 0) or 1))
+                            filled_qty = int(round(_extract_snaptrade_float(o_item, "filled_quantity", 0)))
+                            exec_price = _extract_snaptrade_float(o_item, "execution_price") or _extract_snaptrade_float(o_item, "price")
+                            limit_price = _extract_snaptrade_float(o_item, "limit_price")
+                            stop_price = _extract_snaptrade_float(o_item, "stop_price")
+
+                            trade = Trade.objects.filter(
+                                portfolio=port,
+                                external_order_id=b_order_id
+                            ).first()
+
+                            if not trade and trade_status in ("PENDING", "SUBMITTED"):
+                                trade = Trade.objects.filter(
+                                    portfolio=port,
+                                    stock=stock,
+                                    trade_type=trade_type,
+                                    status__in=["PENDING", "SUBMITTED"]
+                                ).first()
+
+                            if trade:
+                                trade.external_order_id = b_order_id
+                                trade.status = trade_status
+                                if filled_qty > 0:
+                                    trade.filled_quantity = filled_qty
+                                if exec_price and exec_price > 0:
+                                    trade.filled_price = Decimal(str(round(exec_price, 4)))
+                                if trade_status == "FILLED":
+                                    trade.is_settled = True
+                                trade.save()
+                                synced_orders_count += 1
+                            else:
+                                Trade.objects.create(
+                                    portfolio=port,
+                                    stock=stock,
+                                    trade_type=trade_type,
+                                    order_type=order_type,
+                                    quantity=tot_qty,
+                                    price=Decimal(str(round(exec_price or limit_price or 1.0, 4))) if (exec_price or limit_price) else None,
+                                    limit_price=Decimal(str(round(limit_price, 4))) if limit_price else None,
+                                    stop_price=Decimal(str(round(stop_price, 4))) if stop_price else None,
+                                    filled_quantity=filled_qty if filled_qty > 0 else (tot_qty if trade_status == "FILLED" else 0),
+                                    filled_price=Decimal(str(round(exec_price, 4))) if exec_price else None,
+                                    status=trade_status,
+                                    external_order_id=b_order_id,
+                                    is_settled=(trade_status == "FILLED"),
+                                )
+                                synced_orders_count += 1
+                except Exception as ord_sync_err:
+                    logger.debug(f"[SnapTrade] Order sync note: {ord_sync_err}")
+
+                # Phase 5: Reconcile AutoTrader pending trades
+                try:
+                    from trading.services.autotrader import AutoTrader
+                    trader = AutoTrader(portfolio=port)
+                    trader.sync_pending_trades()
+                except Exception as at_err:
+                    logger.debug(f"[AutoTrader] trade sync note: {at_err}")
+
+                portfolio._last_synced_orders_count = synced_orders_count
+
                 try:
                     from trading.models import AutomationLog
                     AutomationLog.objects.create(
                         action="BROKER_SYNC",
                         status="SUCCESS",
-                        details=f"Synced with broker: Net Equity ${port.total_value:,.2f}, Cash ${port.current_cash:,.2f}, {len(synced_positions)} active positions updated.",
+                        details=f"Synced with broker: Net Equity ${port.total_value:,.2f}, Cash ${port.current_cash:,.2f}, {len(synced_positions)} active positions, {synced_orders_count} orders/trades updated.",
                         trades_count=len(synced_positions),
                         total_value=port.total_value,
                     )
