@@ -17,9 +17,10 @@ def main():
             "forget to activate a virtual environment?"
         ) from exc
 
-    # If running on Render (PORT is set) and run_autotrader was commanded:
+    # If running on Render (PORT is set) and run_autotrader was commanded without standalone flag:
     port = os.environ.get("PORT")
-    if port and "run_autotrader" in sys.argv:
+    is_standalone = bool(os.environ.get("AUTOTRADER_STANDALONE")) or ("--standalone" in sys.argv)
+    if port and "run_autotrader" in sys.argv and not is_standalone:
         print(f"[Render Production] PORT={port} detected. Synchronously pre-warming application...")
         import django
         django.setup()

@@ -162,8 +162,8 @@ def portfolio_detail(request, portfolio_id):
     """Display detailed breakdown of an individual portfolio including holdings, trades, and signals."""
     portfolio = get_object_or_404(Portfolio, id=portfolio_id)
     
-    # Get current positions
-    positions = list(portfolio.positions.filter(quantity__gt=0).select_related('stock'))
+    # Get current positions (including short positions with quantity != 0)
+    positions = list(portfolio.positions.exclude(quantity=0).select_related('stock'))
     
     stock_ids = [pos.stock_id for pos in positions]
     latest_prices = {}
@@ -188,6 +188,12 @@ def portfolio_detail(request, portfolio_id):
     
     # Get recent trades
     recent_trades = portfolio.trades.select_related('stock').order_by('-created_at')[:20]
+
+    # Get active open/pending orders
+    open_orders = portfolio.trades.filter(
+        status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
+        is_settled=False,
+    ).select_related('stock', 'parent_trade').order_by('-created_at')
     
     # Get recent signals
     recent_signals = TradingSignal.objects.filter(
@@ -201,6 +207,7 @@ def portfolio_detail(request, portfolio_id):
     context = {
         'portfolio': portfolio,
         'positions': positions,
+        'open_orders': open_orders,
         'recent_trades': recent_trades,
         'recent_signals': recent_signals,
         'total_positions_value': total_positions_value,
@@ -816,7 +823,7 @@ def snaptrade_callback(request):
 
 
 def execute_trade(request, portfolio_id):
-    """Execute a manual trade for a portfolio (routes to broker if connected, otherwise paper executes)"""
+    """Execute a manual trade for a portfolio (routes to broker if connected, otherwise paper executes via OrderRouterService)"""
     portfolio = get_object_or_404(Portfolio, id=portfolio_id)
 
     if request.method != 'POST':
@@ -824,6 +831,9 @@ def execute_trade(request, portfolio_id):
 
     stock_ticker = (request.POST.get('ticker') or '').upper().strip()
     trade_type = (request.POST.get('trade_type') or '').upper().strip()
+    order_type = (request.POST.get('order_type') or 'MARKET').upper().strip()
+    time_in_force = (request.POST.get('time_in_force') or 'DAY').upper().strip()
+
     try:
         quantity = int(request.POST.get('quantity', 0))
     except (ValueError, TypeError):
@@ -834,6 +844,34 @@ def execute_trade(request, portfolio_id):
             'success': False,
             'error': 'Invalid trade parameters. Please provide ticker, BUY/SELL action, and quantity >= 1.'
         })
+
+    valid_order_types = ('MARKET', 'LIMIT', 'STOP', 'STOP_LIMIT', 'TRAILING_STOP')
+    if order_type not in valid_order_types:
+        return JsonResponse({
+            'success': False,
+            'error': f'Invalid order type: {order_type}. Supported types: {", ".join(valid_order_types)}'
+        })
+
+    limit_price = None
+    if request.POST.get('limit_price'):
+        try:
+            limit_price = Decimal(str(request.POST.get('limit_price')).strip())
+        except (ValueError, TypeError):
+            limit_price = None
+
+    stop_price = None
+    if request.POST.get('stop_price'):
+        try:
+            stop_price = Decimal(str(request.POST.get('stop_price')).strip())
+        except (ValueError, TypeError):
+            stop_price = None
+
+    trail_percent = None
+    if request.POST.get('trail_percent'):
+        try:
+            trail_percent = Decimal(str(request.POST.get('trail_percent')).strip())
+        except (ValueError, TypeError):
+            trail_percent = None
 
     from trading.services.massive_client import get_massive_client, SP500_UNIVERSE
     meta = SP500_UNIVERSE.get(stock_ticker, {})
@@ -862,118 +900,104 @@ def execute_trade(request, portfolio_id):
     if not current_price or current_price <= 0:
         current_price = Decimal("150.00")
 
-    total_cost = current_price * Decimal(str(quantity))
-    user_secret = portfolio.snaptrade_user_secret
-    is_broker_connected = bool(portfolio.snaptrade_user_id and portfolio.snaptrade_account_id and user_secret)
-    sys_settings = SystemSettings.get_settings()
-    is_broker_mode = (sys_settings.execution_mode == "broker")
-    use_broker = is_broker_mode and is_broker_connected
+    effective_price = limit_price or stop_price or current_price
+    total_cost = effective_price * Decimal(str(quantity))
 
+    # Basic cash and position checks for immediate user feedback
     if trade_type == 'BUY':
         if total_cost > portfolio.current_cash:
             return JsonResponse({
                 'success': False,
                 'error': f'Insufficient cash. Available: ${portfolio.current_cash:,.2f}, Required: ${total_cost:,.2f}'
             })
-
-        if use_broker:
-            try:
-                from trading.services.snaptrade_client import get_trading_executor
-                executor = get_trading_executor()
-                trades = executor.execute_buy_orders(
-                    portfolio=portfolio,
-                    buy_list=[stock],
-                    total_value=total_cost,
-                    user_secret=user_secret
-                )
-                trade = trades[0] if trades else None
-                return JsonResponse({
-                    'success': True,
-                    'message': f'BUY order for ${total_cost:,.2f} of {stock_ticker} ({quantity} estimated shares) submitted to broker successfully.',
-                    'trade_id': trade.id if trade else None,
-                })
-            except Exception as e:
-                err_msg = str(e)
-                if "closed" in err_msg.lower():
-                    err_msg = f"Broker note: Market is currently closed. Brokerage rejected the market order. Try again during market hours (Mon-Fri 9:30 AM - 4:00 PM ET) or orders will queue."
-                return JsonResponse({'success': False, 'error': f'Broker Error: {err_msg}'})
-        else:
-            # Local simulated paper ledger
-            trade = Trade.objects.create(
-                portfolio=portfolio,
-                stock=stock,
-                trade_type='BUY',
-                quantity=quantity,
-                price=current_price,
-                order_value=total_cost,
-                filled_quantity=quantity,
-                filled_price=current_price,
-                status='FILLED',
-                external_order_id=f"ORD-{uuid.uuid4().hex[:8].upper()}",
-                filled_at=timezone.now(),
-            )
-            trade.update_position()
-            portfolio.refresh_from_db()
-            return JsonResponse({
-                'success': True,
-                'message': f'BUY order for {quantity} shares of {stock_ticker} executed successfully at ${current_price:.2f}.',
-                'trade_id': trade.id,
-                'current_cash': float(portfolio.current_cash),
-                'total_value': float(portfolio.total_value),
-            })
-
     elif trade_type == 'SELL':
+        sys_settings = SystemSettings.get_settings()
+        is_short_authorized = getattr(sys_settings, "short_selling_enabled", False)
         pos = Position.objects.filter(portfolio=portfolio, stock=stock, quantity__gt=0).first()
-        if not pos or pos.quantity < quantity:
-            available_qty = pos.quantity if pos else 0
+        available_qty = pos.quantity if pos else 0
+        if not is_short_authorized and available_qty < quantity:
             return JsonResponse({
                 'success': False,
                 'error': f'Insufficient shares to sell. Available: {available_qty}, Requested: {quantity}'
             })
 
-        if use_broker:
-            try:
-                from trading.services.snaptrade_client import get_trading_executor
-                executor = get_trading_executor()
-                trades = executor.execute_sell_orders(
-                    portfolio=portfolio,
-                    sell_list=[stock],
-                    user_secret=user_secret
-                )
-                trade = trades[0] if trades else None
-                return JsonResponse({
-                    'success': True,
-                    'message': f'SELL order for {quantity} shares of {stock_ticker} submitted to broker successfully.',
-                    'trade_id': trade.id if trade else None,
-                })
-            except Exception as e:
-                err_msg = str(e)
-                if "closed" in err_msg.lower():
-                    err_msg = f"Broker note: Market is currently closed. Brokerage rejected the market order. Try again during regular trading hours."
-                return JsonResponse({'success': False, 'error': f'Broker Error: {err_msg}'})
+    from trading.services.order_router import get_order_router
+    from trading.services.risk_manager import RiskViolationError
+
+    order_router = get_order_router(portfolio)
+    try:
+        trade = order_router.route_order(
+            portfolio=portfolio,
+            stock=stock,
+            action=trade_type,
+            order_type=order_type,
+            quantity=quantity,
+            price=effective_price,
+            limit_price=limit_price,
+            stop_price=stop_price,
+            trail_percent=trail_percent,
+            time_in_force=time_in_force,
+            notional_value=total_cost,
+        )
+        portfolio.refresh_from_db()
+
+        if trade.status == "FILLED":
+            msg = f"{trade_type} order for {quantity} shares of {stock_ticker} executed successfully at ${trade.filled_price or current_price:.2f}."
+        elif trade.status in ("PENDING", "SUBMITTED"):
+            msg = f"{order_type} {trade_type} order for {quantity} shares of {stock_ticker} placed successfully (Status: {trade.status})."
         else:
-            trade = Trade.objects.create(
-                portfolio=portfolio,
-                stock=stock,
-                trade_type='SELL',
-                quantity=quantity,
-                price=current_price,
-                order_value=total_cost,
-                filled_quantity=quantity,
-                filled_price=current_price,
-                status='FILLED',
-                external_order_id=f"ORD-{uuid.uuid4().hex[:8].upper()}",
-                filled_at=timezone.now(),
-            )
-            trade.update_position()
-            portfolio.refresh_from_db()
-            return JsonResponse({
-                'success': True,
-                'message': f'SELL order for {quantity} shares of {stock_ticker} executed successfully at ${current_price:.2f}.',
-                'trade_id': trade.id,
-                'current_cash': float(portfolio.current_cash),
-                'total_value': float(portfolio.total_value),
-            })
+            msg = f"{order_type} {trade_type} order for {quantity} shares of {stock_ticker} processed with status: {trade.status}."
+
+        return JsonResponse({
+            'success': True,
+            'message': msg,
+            'trade_id': trade.id if trade else None,
+            'status': trade.status if trade else None,
+            'order_type': trade.order_type if trade else order_type,
+            'current_cash': float(portfolio.current_cash),
+            'total_value': float(portfolio.total_value),
+        })
+    except RiskViolationError as rve:
+        return JsonResponse({
+            'success': False,
+            'error': f'Risk Guardrail Rejection: {rve.message}',
+            'risk_code': rve.risk_code,
+        })
+    except Exception as e:
+        logger.error(f"Error executing trade: {e}", exc_info=True)
+        err_msg = str(e)
+        if "closed" in err_msg.lower():
+            err_msg = f"Broker note: Market is currently closed. Brokerage rejected the market order. Try again during market hours (Mon-Fri 9:30 AM - 4:00 PM ET) or orders will queue."
+        return JsonResponse({'success': False, 'error': f'Broker Error: {err_msg}'})
+
+
+def cancel_order_view(request, portfolio_id, trade_id):
+    """Cancels a pending or open order for a portfolio."""
+    portfolio = get_object_or_404(Portfolio, id=portfolio_id)
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
+
+    from trading.services.order_router import get_order_router
+    router = get_order_router(portfolio)
+    trade = get_object_or_404(Trade, id=trade_id, portfolio=portfolio)
+
+    if trade.status in ("FILLED", "CANCELLED", "REJECTED"):
+        return JsonResponse({
+            'success': False,
+            'error': f"Order #{trade_id} cannot be cancelled because it is already {trade.status}."
+        })
+
+    success = router.cancel_order(trade_id, reason="Cancelled by user from portfolio console.")
+    if success:
+        return JsonResponse({
+            'success': True,
+            'message': f"Order #{trade_id} ({trade.order_type} {trade.trade_type} {trade.quantity} {trade.stock.ticker}) cancelled successfully."
+        })
+    else:
+        return JsonResponse({
+            'success': False,
+            'error': f"Failed to cancel order #{trade_id}."
+        })
 
 
 def execute_signal_trade(request, signal_id):
@@ -1019,6 +1043,35 @@ def execute_signal_trade(request, signal_id):
 
     is_broker_mode = (sys_settings.execution_mode == "broker")
     use_broker = is_broker_mode and is_broker_connected
+
+    # Pre-Trade Risk Gatekeeper Validation
+    price = signal.stock.latest_close_price or Decimal('150.00')
+    if price <= Decimal("0"):
+        price = Decimal("150.00")
+    if signal.signal_type == 'SELL':
+        pos = portfolio.positions.filter(stock=signal.stock, quantity__gt=0).first()
+        qty = signal.target_quantity or (pos.quantity if pos else 1)
+        tot_val = Decimal(str(qty)) * price
+    else:
+        qty = signal.target_quantity or max(1, int(trade_amount / price))
+        tot_val = trade_amount
+
+    from trading.services.risk_manager import get_risk_manager
+    risk_mgr = get_risk_manager()
+    risk_res = risk_mgr.validate_order(
+        portfolio=portfolio,
+        stock=signal.stock,
+        order_type=signal.signal_type,
+        quantity=qty,
+        price=price,
+        total_value=tot_val,
+    )
+    if not risk_res.is_approved:
+        return JsonResponse({
+            'success': False,
+            'error': f'Risk Guardrail Rejection: {risk_res.rejection_reason}',
+            'risk_code': risk_res.risk_code,
+        }, status=400)
 
     try:
         if use_broker:
@@ -1071,20 +1124,13 @@ def execute_signal_trade(request, signal_id):
                         'success': False,
                         'error': f'Insufficient cash to execute BUY. Available: ${portfolio.current_cash:,.2f}, Required: ${total_cost:,.2f}'
                     })
-            trade = Trade.objects.create(
+            trade = Trade.record_filled_trade(
                 portfolio=portfolio,
                 stock=signal.stock,
                 trade_type=signal.signal_type,
                 quantity=qty,
                 price=price,
-                order_value=total_cost,
-                filled_quantity=qty,
-                filled_price=price,
-                status='FILLED',
-                external_order_id=f"ORD-{uuid.uuid4().hex[:8].upper()}",
-                filled_at=timezone.now(),
             )
-            trade.update_position()
 
     except Exception as e:
         err_str = str(e)
@@ -1269,6 +1315,29 @@ def execute_all_signals(request):
             if sid not in latest_prices:
                 latest_prices[sid] = close
 
+    # Pre-Trade Risk Checks (Kill Switch & Hard Circuit Breaker)
+    from trading.services.risk_manager import get_risk_manager
+    risk_mgr = get_risk_manager()
+    is_killed, kill_reason = risk_mgr.is_kill_switch_active()
+    if is_killed:
+        return JsonResponse({
+            'success': False,
+            'error': f'Risk Guardrail: Trading halted by Emergency Kill-Switch: {kill_reason}',
+            'executed_count': 0,
+            'trades': [],
+            'failed': [{'ticker': s.stock.ticker, 'error': kill_reason} for s in pending_buys],
+        }, status=400)
+
+    cb_res = risk_mgr.check_circuit_breaker(portfolio)
+    if cb_res['triggered']:
+        return JsonResponse({
+            'success': False,
+            'error': f'Risk Guardrail: {cb_res["reason"]}',
+            'executed_count': 0,
+            'trades': [],
+            'failed': [{'ticker': s.stock.ticker, 'error': cb_res["reason"]} for s in pending_buys],
+        }, status=400)
+
     for signal in pending_buys:
         signal.stock._cached_latest_close = latest_prices.get(signal.stock_id)
         target_amt = signal.target_value or Decimal('500.00')
@@ -1279,6 +1348,24 @@ def execute_all_signals(request):
             target_amt = available_cash
 
         if target_amt <= Decimal('10.00'):
+            continue
+
+        price = latest_prices.get(signal.stock_id) or Decimal('150.00')
+        if price <= Decimal("0"):
+            price = Decimal("150.00")
+        qty = max(1, int(target_amt / price)) if price > 0 else 1
+
+        # Pre-Trade Risk Gatekeeper Validation
+        risk_res = risk_mgr.validate_order(
+            portfolio=portfolio,
+            stock=signal.stock,
+            order_type='BUY',
+            quantity=qty,
+            price=price,
+            total_value=target_amt,
+        )
+        if not risk_res.is_approved:
+            failed_orders.append({'ticker': signal.stock.ticker, 'error': f"Risk Guardrail: {risk_res.rejection_reason}"})
             continue
 
         try:
@@ -1311,20 +1398,13 @@ def execute_all_signals(request):
                     price = Decimal("150.00")
                 qty = max(1, int(target_amt / price)) if price > 0 else 1
                 cost = Decimal(str(qty * price))
-                trade = Trade.objects.create(
+                trade = Trade.record_filled_trade(
                     portfolio=portfolio,
                     stock=signal.stock,
                     trade_type='BUY',
                     quantity=qty,
                     price=price,
-                    order_value=cost,
-                    filled_quantity=qty,
-                    filled_price=price,
-                    status='FILLED',
-                    external_order_id=f"ORD-{uuid.uuid4().hex[:8].upper()}",
-                    filled_at=timezone.now(),
                 )
-                trade.update_position()
                 executed_trades.append({
                     'ticker': signal.stock.ticker,
                     'shares': qty,
@@ -1414,8 +1494,38 @@ def execute_all_sells(request):
             'failed': [{'ticker': s.stock.ticker, 'error': f"Not held in '{portfolio.name}'"} for s in pending_sells]
         })
 
+    # Pre-Trade Kill-Switch Check
+    from trading.services.risk_manager import get_risk_manager
+    risk_mgr = get_risk_manager()
+    is_killed, kill_reason = risk_mgr.is_kill_switch_active()
+    if is_killed:
+        return JsonResponse({
+            'success': False,
+            'error': f'Risk Guardrail: Trading halted by Emergency Kill-Switch: {kill_reason}',
+            'executed_count': 0,
+            'trades': [],
+            'failed': [{'ticker': s.stock.ticker, 'error': kill_reason} for s in pending_sells],
+        }, status=400)
+
     for signal in owned_pending_sells:
         signal.stock._cached_latest_close = latest_prices.get(signal.stock_id)
+        price = latest_prices.get(signal.stock_id) or Decimal('150.00')
+        pos = portfolio_positions.get(signal.stock_id)
+        qty = min(signal.target_quantity or (pos.quantity if pos else 1), pos.quantity if pos else 1)
+
+        # Pre-Trade Risk Gatekeeper Validation (Naked Short Prevention)
+        risk_res = risk_mgr.validate_order(
+            portfolio=portfolio,
+            stock=signal.stock,
+            order_type='SELL',
+            quantity=qty,
+            price=price,
+            total_value=Decimal(str(qty)) * price,
+        )
+        if not risk_res.is_approved:
+            failed_orders.append({'ticker': signal.stock.ticker, 'error': f"Risk Guardrail: {risk_res.rejection_reason}"})
+            continue
+
         try:
             if use_broker:
                 trades = trading_executor.execute_sell_orders(
@@ -1447,20 +1557,13 @@ def execute_all_sells(request):
                 if price <= Decimal("0"):
                     price = Decimal("150.00")
                 trade_value = Decimal(str(qty)) * Decimal(str(price))
-                trade = Trade.objects.create(
+                trade = Trade.record_filled_trade(
                     portfolio=portfolio,
                     stock=signal.stock,
                     trade_type='SELL',
                     quantity=qty,
                     price=price,
-                    order_value=trade_value,
-                    filled_quantity=qty,
-                    filled_price=price,
-                    status='FILLED',
-                    external_order_id=f"ORD-{uuid.uuid4().hex[:8].upper()}",
-                    filled_at=timezone.now(),
                 )
-                trade.update_position()
                 executed_trades.append({
                     'ticker': signal.stock.ticker,
                     'shares': qty,
@@ -2150,6 +2253,16 @@ def save_settings(request):
         if "rapid_fire_mode" in request.POST:
             s.rapid_fire_mode = request.POST.get("rapid_fire_mode", "hybrid")
 
+        # Risk Guardrail Parameters
+        if "circuit_breaker_drawdown_pct" in request.POST:
+            s.circuit_breaker_drawdown_pct = Decimal(request.POST.get("circuit_breaker_drawdown_pct", "5.00"))
+        if "max_portfolio_margin_ratio" in request.POST:
+            s.max_portfolio_margin_ratio = Decimal(request.POST.get("max_portfolio_margin_ratio", "1.50"))
+        if "max_position_pct_portfolio" in request.POST:
+            s.max_position_pct_portfolio = Decimal(request.POST.get("max_position_pct_portfolio", "30.00"))
+        if "max_short_exposure_pct" in request.POST:
+            s.max_short_exposure_pct = Decimal(request.POST.get("max_short_exposure_pct", "20.00"))
+
         # Parse boolean fields safely (handles partial updates and explicit 'false')
         def _parse_bool(val):
             return str(val).lower() in ("true", "1", "on", "yes")
@@ -2158,6 +2271,19 @@ def save_settings(request):
 
         if "developer_mode" in request.POST:
             s.developer_mode = _parse_bool(request.POST.get("developer_mode"))
+
+        if "short_selling_enabled" in request.POST:
+            s.short_selling_enabled = _parse_bool(request.POST.get("short_selling_enabled"))
+        if "auto_kill_switch_on_anomaly" in request.POST:
+            s.auto_kill_switch_on_anomaly = _parse_bool(request.POST.get("auto_kill_switch_on_anomaly"))
+
+        if "kill_switch_active" in request.POST:
+            should_kill = _parse_bool(request.POST.get("kill_switch_active"))
+            from trading.services.risk_manager import get_risk_manager
+            if should_kill and not s.kill_switch_active:
+                get_risk_manager().trigger_kill_switch("Activated via Settings Form", anomaly_type="OPERATOR_OVERRIDE")
+            elif not should_kill and s.kill_switch_active:
+                get_risk_manager().reset_kill_switch(cleared_by="settings_ui")
 
         if is_full_form:
             s.auto_trading_enabled = _parse_bool(request.POST.get("auto_trading_enabled", ""))
@@ -2190,6 +2316,123 @@ def save_settings(request):
             return JsonResponse({"success": False, "error": err_msg})
         messages.error(request, err_msg)
         return redirect("trading:settings")
+
+
+def api_risk_status(request):
+    """API endpoint providing real-time risk control status, circuit breaker, kill switch, and margin metrics."""
+    from trading.services.risk_manager import get_risk_manager
+    risk_mgr = get_risk_manager()
+    s = SystemSettings.get_settings()
+    is_killed, kill_reason = risk_mgr.is_kill_switch_active()
+
+    portfolio_id = request.GET.get('portfolio_id')
+    portfolio = None
+    if portfolio_id:
+        portfolio = Portfolio.objects.filter(id=portfolio_id).first()
+    if not portfolio:
+        portfolio = s.target_portfolio or Portfolio.objects.filter(is_active=True).first()
+
+    cb_data = risk_mgr.check_circuit_breaker(portfolio, log_alert=False) if portfolio else {}
+
+    total_positions_val = sum(p.current_value for p in portfolio.positions.filter(quantity__gt=0)) if portfolio else Decimal("0.00")
+    total_short_val = sum(abs(p.current_value) for p in portfolio.positions.filter(quantity__lt=0)) if portfolio else Decimal("0.00")
+    total_equity = portfolio.total_value if portfolio else Decimal("0.00")
+    margin_ratio = (total_positions_val / total_equity) if total_equity > Decimal("0") else Decimal("0.00")
+    short_ratio = ((total_short_val / total_equity) * Decimal("100")) if total_equity > Decimal("0") else Decimal("0.00")
+
+    return JsonResponse({
+        "success": True,
+        "kill_switch": {
+            "active": is_killed,
+            "reason": kill_reason,
+            "activated_at": s.kill_switch_activated_at.isoformat() if s.kill_switch_activated_at else None,
+        },
+        "circuit_breaker": {
+            "triggered": s.circuit_breaker_triggered or cb_data.get("triggered", False),
+            "triggered_at": s.circuit_breaker_triggered_at.isoformat() if s.circuit_breaker_triggered_at else None,
+            "threshold_pct": float(s.circuit_breaker_drawdown_pct),
+            "current_drawdown_pct": float(cb_data.get("drop_pct", Decimal("0"))),
+            "baseline_value": float(cb_data.get("baseline_value", Decimal("0"))),
+            "current_value": float(cb_data.get("current_value", Decimal("0"))),
+        },
+        "margin": {
+            "max_margin_ratio": float(s.max_portfolio_margin_ratio),
+            "current_margin_ratio": float(round(margin_ratio, 2)),
+            "open_positions_value": float(total_positions_val),
+            "total_equity": float(total_equity),
+        },
+        "position_sizing": {
+            "max_capital_per_stock": float(s.max_capital_per_stock),
+            "max_position_pct_portfolio": float(s.max_position_pct_portfolio),
+        },
+        "short_strategy": {
+            "enabled": s.short_selling_enabled,
+            "max_short_exposure_pct": float(s.max_short_exposure_pct),
+            "current_short_exposure_pct": float(round(short_ratio, 2)),
+            "current_short_value": float(total_short_val),
+            "circuit_breaker_active": getattr(s, "short_circuit_breaker_active", False),
+            "max_concurrent_shorts": getattr(s, "max_concurrent_shorts", 3),
+            "max_short_capital_per_stock": float(getattr(s, "max_short_capital_per_stock", Decimal("15000.00"))),
+        },
+        "portfolio": {
+            "id": portfolio.id if portfolio else None,
+            "name": portfolio.name if portfolio else "None",
+            "cash": float(portfolio.current_cash) if portfolio else 0.0,
+            "total_value": float(portfolio.total_value) if portfolio else 0.0,
+        } if portfolio else None,
+    })
+
+
+@csrf_exempt
+def api_toggle_kill_switch(request):
+    """API endpoint to engage or disengage the emergency kill switch."""
+    if request.method != "POST":
+        return JsonResponse({"success": False, "error": "Method not allowed"}, status=405)
+
+    from trading.services.risk_manager import get_risk_manager
+    risk_mgr = get_risk_manager()
+
+    action = request.POST.get("action") or request.GET.get("action")
+    reason = request.POST.get("reason") or "Manual operator action via API"
+
+    if action == "engage" or action == "activate":
+        risk_mgr.trigger_kill_switch(reason=reason, anomaly_type="MANUAL_OVERRIDE")
+        return JsonResponse({
+            "success": True,
+            "kill_switch_active": True,
+            "message": f"Emergency Kill-Switch ENGAGED: {reason}",
+        })
+    elif action == "reset" or action == "clear" or action == "deactivate":
+        risk_mgr.reset_kill_switch(cleared_by="API operator")
+        return JsonResponse({
+            "success": True,
+            "kill_switch_active": False,
+            "message": "Emergency Kill-Switch RESET. Normal trading operations restored.",
+        })
+    else:
+        is_killed, _ = risk_mgr.is_kill_switch_active()
+        if is_killed:
+            risk_mgr.reset_kill_switch(cleared_by="API toggle")
+            return JsonResponse({"success": True, "kill_switch_active": False, "message": "Kill-switch RESET."})
+        else:
+            risk_mgr.trigger_kill_switch(reason=reason, anomaly_type="MANUAL_OVERRIDE")
+            return JsonResponse({"success": True, "kill_switch_active": True, "message": "Kill-switch ENGAGED."})
+
+
+@csrf_exempt
+def api_reset_circuit_breaker(request):
+    """API endpoint to reset a tripped circuit breaker after review."""
+    if request.method != "POST":
+        return JsonResponse({"success": False, "error": "Method not allowed"}, status=405)
+
+    from trading.services.risk_manager import get_risk_manager
+    risk_mgr = get_risk_manager()
+    risk_mgr.reset_circuit_breaker()
+    return JsonResponse({
+        "success": True,
+        "circuit_breaker_triggered": False,
+        "message": "Hard Circuit Breaker reset. Normal trading authorized.",
+    })
 
 
 @csrf_exempt
@@ -2337,46 +2580,154 @@ def api_run_simulation(request):
 def api_recent_trades(request):
     """
     API endpoint returning recently executed trades for real-time notifications.
-    Supports polling with ?since_id=<id> or returns the last 10 trades.
+    Supports continuous streaming with ?since_id=<id> or returns the last 10 trades.
+    Guarantees no dropped trades during high-frequency rapid-fire execution.
     """
-    from django.utils.timesince import timesince
+    try:
+        from trading.services.notification_service import get_notification_publisher
+        publisher = get_notification_publisher()
 
-    since_id = request.GET.get("since_id")
-    portfolio_id = request.GET.get("portfolio_id")
+        since_id_raw = request.GET.get("since_id")
+        portfolio_id_raw = request.GET.get("portfolio_id")
+        limit_raw = request.GET.get("limit", "50")
 
-    qs = Trade.objects.select_related("stock", "portfolio").order_by("-id")
+        since_id = int(since_id_raw) if (since_id_raw and since_id_raw.isdigit()) else None
+        portfolio_id = int(portfolio_id_raw) if (portfolio_id_raw and portfolio_id_raw.isdigit()) else None
+        limit = int(limit_raw) if (limit_raw and limit_raw.isdigit()) else 50
 
-    if portfolio_id and portfolio_id.isdigit():
-        qs = qs.filter(portfolio_id=int(portfolio_id))
-
-    latest_id = Trade.objects.order_by("-id").values_list("id", flat=True).first() or 0
-
-    if since_id and since_id.isdigit() and int(since_id) > 0:
-        trades = list(qs.filter(id__gt=int(since_id)).order_by("id")[:25])
-    else:
-        # Initial call: return last 10 trades
-        trades = list(qs[:10])
-
-    trade_items = []
-    for t in trades:
-        trade_items.append({
-            "id": t.id,
-            "ticker": t.stock.ticker,
-            "company_name": t.stock.name or t.stock.ticker,
-            "trade_type": t.trade_type,  # 'BUY' or 'SELL'
-            "quantity": t.filled_quantity or t.quantity,
-            "price": float(t.filled_price or t.price or Decimal("0")),
-            "order_value": float(t.order_value or Decimal("0")),
-            "status": t.status,
-            "portfolio_name": t.portfolio.name,
-            "portfolio_id": t.portfolio.id,
-            "created_at": t.created_at.isoformat(),
-            "time_ago": timesince(t.created_at).split(",")[0] + " ago",
+        data = publisher.get_recent_trades(since_id=since_id, limit=limit, portfolio_id=portfolio_id)
+        return JsonResponse(data)
+    except Exception as e:
+        logger.error(f"Error in api_recent_trades: {e}", exc_info=True)
+        return JsonResponse({
+            "success": False,
+            "error": str(e),
+            "latest_id": 0,
+            "has_more": False,
+            "trades": [],
+            "count": 0,
         })
 
+
+def api_notification_stream(request):
+    """
+    Real-time Server-Sent Events (SSE) notification stream.
+    Delivers instant sub-millisecond trade and alert events to clients with:
+    - Bounded per-subscriber queue with backpressure handling (drop oldest on slow client).
+    - Periodic heartbeat ping (: ping\n\n) every 15s to keep connections alive through proxies.
+    - Automatic catch-up for reconnecting clients via Last-Event-ID or ?since_id=.
+    - Clean disconnection handling without leaking threads or sockets.
+    """
+    import json
+    import time
+    from django.http import StreamingHttpResponse
+    from trading.services.notification_queue import get_notification_bus
+
+    bus = get_notification_bus()
+    portfolio_id_raw = request.GET.get("portfolio_id")
+    p_id = int(portfolio_id_raw) if (portfolio_id_raw and portfolio_id_raw.isdigit()) else None
+
+    # Determine catch-up ID from Last-Event-ID header or query param
+    header_last_id = request.headers.get("Last-Event-ID") or request.META.get("HTTP_LAST_EVENT_ID")
+    query_since_id = request.GET.get("since_id")
+    since_id = 0
+    if header_last_id and header_last_id.isdigit():
+        since_id = int(header_last_id)
+    elif query_since_id and query_since_id.isdigit():
+        since_id = int(query_since_id)
+
+    def event_stream():
+        subscriber = bus.subscribe(
+            maxsize=100,
+            filter_portfolio_id=p_id,
+            coalesce=True,
+        )
+        try:
+            # 1. Initial connect event with telemetry
+            stats = bus.get_stats()
+            yield f"event: connect\ndata: {json.dumps({'status': 'connected', 'stats': stats})}\n\n"
+
+            # 2. Replay missed events from in-memory history if reconnecting
+            if since_id > 0:
+                missed = bus.get_history(since_id=since_id, filter_portfolio_id=p_id, limit=50)
+                for ev in missed:
+                    yield ev.to_sse()
+
+            # 3. Stream real-time events as they occur
+            last_heartbeat = time.time()
+            while True:
+                # Sync any trades executed out-of-process (e.g. run_autotrader daemon)
+                bus.sync_unbroadcasted_trades(limit=10)
+
+                event = subscriber.get(timeout=2.0)
+                now = time.time()
+
+                if event is not None:
+                    yield event.to_sse()
+                    last_heartbeat = now
+                elif now - last_heartbeat >= 15.0:
+                    yield ": ping\n\n"
+                    last_heartbeat = now
+
+        except (GeneratorExit, BrokenPipeError, ConnectionResetError):
+            logger.debug("[NotificationStream] Client disconnected cleanly.")
+        except Exception as e:
+            logger.debug(f"[NotificationStream] Stream terminated: {e}")
+        finally:
+            bus.unsubscribe(subscriber)
+
+    response = StreamingHttpResponse(event_stream(), content_type="text/event-stream")
+    response["Cache-Control"] = "no-cache, no-transform"
+    response["Content-Encoding"] = "identity"
+    response["X-Accel-Buffering"] = "no"
+    response["Connection"] = "keep-alive"
+    return response
+
+
+def api_notification_stats(request):
+    """
+    Returns real-time diagnostics and telemetry on the notification broadcast queue.
+    Useful for health checks, backpressure monitoring, and queue profiling.
+    """
+    from trading.services.notification_queue import get_notification_bus
+
+    bus = get_notification_bus()
+    stats = bus.get_stats()
     return JsonResponse({
         "success": True,
-        "latest_id": latest_id,
-        "trades": trade_items,
-        "count": len(trade_items),
-    })
+        "stats": stats,
+    })
+
+
+def health_check(request):
+    """
+    Production healthcheck probe endpoint for Render, load balancers, and monitoring probes.
+    URL mappings: /healthz, /health/, /api/health/
+    Validates:
+    1. Database connectivity & query round-trip latency
+    2. Autotrader process lifecycle and watchdog heartbeat freshness
+    3. Active portfolio status and buying power
+    4. Automation engine settings
+    Returns HTTP 200 (or HTTP 503 if database fails or ?strict=true and daemon is dead).
+    """
+    from trading.services.watchdog import check_system_health
+    strict = request.GET.get("strict", "").lower() in ("true", "1", "yes")
+    health = check_system_health(strict=strict)
+    http_status = health.pop("http_status", 200)
+    return JsonResponse(health, status=http_status)
+
+
+def api_watchdog_status(request):
+    """
+    Telemetry endpoint returning granular watchdog state:
+    heartbeat age, PID, loop iteration count, recent errors, and process stage.
+    """
+    from trading.services.watchdog import get_watchdog_status
+    stale_threshold = float(request.GET.get("threshold", 60.0))
+    status = get_watchdog_status(stale_threshold_seconds=stale_threshold)
+    return JsonResponse({
+        "success": True,
+        "watchdog": status,
+    })
+
+

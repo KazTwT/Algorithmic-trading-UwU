@@ -13,4 +13,12 @@ from django.core.asgi import get_asgi_application
 
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'momentum_trader.settings')
 
-application = get_asgi_application()
+django_http_app = get_asgi_application()
+
+
+async def application(scope, receive, send):
+    if scope.get("type") == "websocket":
+        from trading.consumers import notification_websocket_application
+        await notification_websocket_application(scope, receive, send)
+    else:
+        await django_http_app(scope, receive, send)

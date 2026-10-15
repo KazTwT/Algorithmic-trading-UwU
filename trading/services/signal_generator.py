@@ -49,6 +49,26 @@ def calculate_rank_weighted_signals(
         # Default baseline for simulated/dry-run signal sizing (e.g. $25,000 for top 10 stocks)
         capital_pool = MAX_PER_STOCK * Decimal(str(max(5, n)))
 
+    # Batch prefetch latest prices to eliminate N+1 database queries
+    stocks = [s.stock if hasattr(s, "stock") else s for s in top_scores]
+    latest_prices = {}
+    for s in stocks:
+        if getattr(s, "latest_close_price", None) and s.latest_close_price > 0:
+            latest_prices[s.id] = s.latest_close_price
+
+    missing_ids = [s.id for s in stocks if s.id not in latest_prices]
+    if missing_ids:
+        from trading.models import PriceData
+        # Single query for missing stock prices
+        recent_rows = (
+            PriceData.objects.filter(stock_id__in=missing_ids)
+            .order_by("stock_id", "-date")
+            .values_list("stock_id", "close")
+        )
+        for sid, close in recent_rows:
+            if sid not in latest_prices and close:
+                latest_prices[sid] = Decimal(str(close))
+
     signals = []
     for idx, score_record in enumerate(top_scores):
         if hasattr(score_record, "stock"):
@@ -65,9 +85,10 @@ def calculate_rank_weighted_signals(
         # Cap at $5,000 per stock maximum
         target_allocation = min(round(capital_pool * rank_weight, 2), MAX_PER_STOCK)
 
-        # Fetch latest price
-        latest_price_obj = stock.price_data.order_by("-date").first()
-        price = Decimal(str(latest_price_obj.close)) if latest_price_obj and latest_price_obj.close > 0 else Decimal("100.00")
+        # Fetch latest price from pre-fetched map or fallback
+        price = latest_prices.get(stock.id) or getattr(stock, "latest_close_price", None) or Decimal("100.00")
+        if price <= Decimal("0"):
+            price = Decimal("100.00")
 
         # Calculate integer shares
         target_shares = math.floor(float(target_allocation) / float(price)) if price > 0 else 0

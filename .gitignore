@@ -27,6 +27,10 @@ ENV/
 env.bak/
 venv.bak/
 db.sqlite3
+test_db.sqlite3
+test_*.sqlite3
+.django_cache/
+scratch/
 staticfiles/
 *.bak
 .agents/

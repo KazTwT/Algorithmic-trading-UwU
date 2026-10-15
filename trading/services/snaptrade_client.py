@@ -7,7 +7,7 @@ from trading.models import Stock
 from portfolio.models import Trade
 from decimal import Decimal
 from typing import Optional
-from datetime import datetime
+from datetime import datetime, timedelta
 from django.utils import timezone
 import logging
 import math
@@ -39,6 +39,7 @@ class TradingExecutor:
 
         try:
             positions_data = []
+            api_positions_success = False
             try:
                 positions_response = (
                     self.snaptrade.account_information.get_all_account_positions(
@@ -52,102 +53,113 @@ class TradingExecutor:
                     positions_data = body.get("results", [])
                 elif isinstance(body, list):
                     positions_data = body
+                api_positions_success = True
             except Exception as e:
-                logger.warning(f"get_all_account_positions error: {e}")
-                positions_data = []
+                logger.warning(f"get_all_account_positions error (rate limit or network): {e}")
+                # Rate limit or API error: Do NOT wipe out existing positions
+                return list(portfolio.positions.filter(quantity__gt=0).select_related("stock"))
+
+            # Fetch live balance before opening database transaction to minimize lock holding time
+            cash_balance = None
+            try:
+                balance_response = (
+                    self.snaptrade.account_information.get_user_account_balance(
+                        user_id=portfolio.snaptrade_user_id,
+                        user_secret=user_secret,
+                        account_id=portfolio.snaptrade_account_id,
+                    )
+                )
+                balance_data = balance_response.body if hasattr(balance_response, "body") else balance_response
+                if balance_data and isinstance(balance_data, list) and len(balance_data) > 0:
+                    balance_item = balance_data[0]
+                    cash_balance = float(balance_item.get("cash", 0) if isinstance(balance_item, dict) else getattr(balance_item, "cash", 0))
+            except Exception as bex:
+                logger.warning(f"Could not fetch account cash balance: {bex}")
 
             synced_positions = []
             active_symbols = set()
 
-            for pos_data in positions_data:
-                # Extract instrument and symbol
-                instrument = pos_data.get("instrument") if isinstance(pos_data, dict) else getattr(pos_data, "instrument", None)
-                symbol = ""
-                company_name = ""
-                if isinstance(instrument, dict):
-                    symbol = instrument.get("raw_symbol") or instrument.get("symbol") or ""
-                    company_name = instrument.get("description") or ""
-                elif instrument:
-                    symbol = getattr(instrument, "raw_symbol", None) or getattr(instrument, "symbol", "") or ""
-                    company_name = getattr(instrument, "description", "") or ""
+            from trading.services.db_concurrency import atomic_transaction
 
-                if not symbol and isinstance(pos_data, dict):
-                    symbol = pos_data.get("symbol", {}).get("symbol", {}).get("raw_symbol", "")
+            with atomic_transaction():
+                port = Portfolio.objects.select_for_update().get(pk=portfolio.pk)
 
-                symbol = str(symbol).strip().upper()
-                if not symbol:
-                    continue
+                for pos_data in positions_data:
+                    # Extract instrument and symbol
+                    instrument = pos_data.get("instrument") if isinstance(pos_data, dict) else getattr(pos_data, "instrument", None)
+                    symbol = ""
+                    company_name = ""
+                    if isinstance(instrument, dict):
+                        symbol = instrument.get("raw_symbol") or instrument.get("symbol") or ""
+                        company_name = instrument.get("description") or ""
+                    elif instrument:
+                        symbol = getattr(instrument, "raw_symbol", None) or getattr(instrument, "symbol", "") or ""
+                        company_name = getattr(instrument, "description", "") or ""
 
-                raw_units = float(pos_data.get("units", 0) if isinstance(pos_data, dict) else getattr(pos_data, "units", 0))
-                raw_cost = float(pos_data.get("cost_basis", 0) or pos_data.get("average_purchase_price", 0) if isinstance(pos_data, dict) else getattr(pos_data, "cost_basis", 0))
-                current_price = float(pos_data.get("price", 0) if isinstance(pos_data, dict) else getattr(pos_data, "price", 0))
+                    if not symbol and isinstance(pos_data, dict):
+                        symbol = pos_data.get("symbol", {}).get("symbol", {}).get("raw_symbol", "")
 
-                if raw_units <= 0:
-                    continue
+                    symbol = str(symbol).strip().upper()
+                    if not symbol:
+                        continue
 
-                active_symbols.add(symbol)
+                    raw_units = float(pos_data.get("units", 0) if isinstance(pos_data, dict) else getattr(pos_data, "units", 0))
+                    raw_cost = float(pos_data.get("cost_basis", 0) or pos_data.get("average_purchase_price", 0) if isinstance(pos_data, dict) else getattr(pos_data, "cost_basis", 0))
+                    current_price = float(pos_data.get("price", 0) if isinstance(pos_data, dict) else getattr(pos_data, "price", 0))
 
-                # Get or create stock with description
-                stock, _ = Stock.objects.get_or_create(
-                    ticker=symbol, defaults={"name": company_name or symbol, "is_active": True}
-                )
-                if company_name and (not stock.name or stock.name == symbol):
-                    stock.name = company_name
-                    stock.save(update_fields=["name"])
+                    if raw_units == 0:
+                        continue
 
-                qty = max(1, int(round(raw_units)))
-                avg_cost_val = Decimal(str(round(raw_cost, 4))) if raw_cost > 0 else Decimal(str(round(current_price, 4)))
-                curr_price_val = Decimal(str(round(current_price, 4))) if current_price > 0 else avg_cost_val
+                    active_symbols.add(symbol)
 
-                # Update or create position
-                position, created = Position.objects.update_or_create(
-                    portfolio=portfolio,
-                    stock=stock,
-                    defaults={
-                        "quantity": qty,
-                        "average_cost": avg_cost_val,
-                        "current_price": curr_price_val,
-                    },
-                )
+                    stock, _ = Stock.objects.get_or_create(
+                        ticker=symbol, defaults={"name": company_name or symbol, "is_active": True}
+                    )
+                    if company_name and (not stock.name or stock.name == symbol):
+                        stock.name = company_name
+                        stock.save(update_fields=["name"])
 
-                position.update_current_value()
-                position.save()
-                synced_positions.append(position)
+                    qty = int(round(raw_units))
+                    avg_cost_val = Decimal(str(round(abs(raw_cost), 4))) if raw_cost != 0 else Decimal(str(round(current_price, 4)))
+                    curr_price_val = Decimal(str(round(current_price, 4))) if current_price > 0 else avg_cost_val
 
-                logger.info(
-                    f"{'Created' if created else 'Updated'} position: {symbol} - {qty} shares @ ${avg_cost_val}"
-                )
+                    position, created = Position.objects.select_for_update().update_or_create(
+                        portfolio=port,
+                        stock=stock,
+                        defaults={
+                            "quantity": qty,
+                            "average_cost": avg_cost_val,
+                            "current_price": curr_price_val,
+                        },
+                    )
 
-            # Close out any local positions that were completely sold in SnapTrade
-            for old_pos in portfolio.positions.exclude(stock__ticker__in=active_symbols):
-                if old_pos.quantity > 0:
-                    old_pos.quantity = 0
-                    old_pos.current_value = Decimal("0.00")
-                    old_pos.save(update_fields=["quantity", "current_value"])
+                    position.update_current_value()
+                    position.save()
+                    synced_positions.append(position)
 
-            # Update portfolio cash balance using SDK
-            balance_response = (
-                self.snaptrade.account_information.get_user_account_balance(
-                    user_id=portfolio.snaptrade_user_id,
-                    user_secret=user_secret,
-                    account_id=portfolio.snaptrade_account_id,
-                )
-            )
+                    logger.info(
+                        f"{'Created' if created else 'Updated'} position: {symbol} - {qty} shares @ ${avg_cost_val}"
+                    )
 
-            # Access response body (SDK returns ApiResponseFor200 object)
-            balance_data = balance_response.body
-            if (
-                balance_data
-                and isinstance(balance_data, list)
-                and len(balance_data) > 0
-            ):
-                balance_item = balance_data[0]
-                cash_balance = float(balance_item.get("cash", 0) if isinstance(balance_item, dict) else getattr(balance_item, "cash", 0))
-                portfolio.current_cash = Decimal(str(round(cash_balance, 2)))
+                # Close out any local positions that were completely sold/covered in SnapTrade
+                if api_positions_success:
+                    for old_pos in port.positions.select_for_update().exclude(stock__ticker__in=active_symbols):
+                        if old_pos.quantity != 0:
+                            old_pos.quantity = 0
+                            old_pos.current_value = Decimal("0.00")
+                            old_pos.unrealized_pnl = Decimal("0.00")
+                            old_pos.unrealized_pnl_percent = Decimal("0.00")
+                            old_pos.save(update_fields=["quantity", "current_value", "unrealized_pnl", "unrealized_pnl_percent"])
 
-            portfolio.calculate_total_value()
-            portfolio.save()
-            logger.info(f"Updated portfolio cash balance to ${portfolio.current_cash}, total: ${portfolio.total_value}")
+                if cash_balance is not None:
+                    port.current_cash = Decimal(str(round(cash_balance, 2)))
+
+                port.calculate_total_value()
+                port.save(update_fields=["current_cash", "total_value", "updated_at"])
+
+                portfolio.current_cash = port.current_cash
+                portfolio.total_value = port.total_value
+                logger.info(f"Updated portfolio cash balance to ${portfolio.current_cash}, total: ${portfolio.total_value}")
 
             return synced_positions
 
@@ -184,9 +196,24 @@ class TradingExecutor:
             allocation_per_stock = max(Decimal("1.00"), allocation_per_stock)
 
             try:
+                # Pre-Trade Risk Gatekeeper Validation
+                from trading.services.risk_manager import get_risk_manager
+                risk_mgr = get_risk_manager()
+                risk_res = risk_mgr.validate_order(
+                    portfolio=portfolio,
+                    stock=stock,
+                    order_type="BUY",
+                    quantity=est_qty,
+                    price=latest_p,
+                    total_value=allocation_per_stock,
+                )
+                if not risk_res.is_approved:
+                    logger.warning(
+                        f"[TradingExecutor] Pre-trade risk guardrail REJECTED BUY for {stock.ticker}: {risk_res.rejection_reason} [{risk_res.risk_code}]"
+                    )
+                    continue
+
                 # Create trade record with estimated share quantity and share price
-                latest_p = stock.latest_close_price or Decimal("100.00")
-                est_qty = max(1, int(allocation_per_stock / latest_p)) if latest_p > 0 else 1
                 trade = Trade.objects.create(
                     portfolio=portfolio,
                     stock=stock,
@@ -223,10 +250,21 @@ class TradingExecutor:
                 )
 
                 # Update trade with order details
-                trade.external_order_id = (
-                    order_result.get("id", "") if isinstance(order_result, dict) else ""
-                )
-                trade.status = "SUBMITTED"
+                if isinstance(order_result, dict):
+                    trade.external_order_id = order_result.get("brokerage_order_id") or order_result.get("id", "")
+                    trade.snaptrade_order_id = order_result.get("id", "")
+                    raw_st = str(order_result.get("state") or order_result.get("status") or "").upper().strip()
+                    if raw_st in ("EXECUTED", "FILLED", "COMPLETE", "COMPLETED", "ALL_DONE"):
+                        trade.status = "FILLED"
+                        trade.filled_at = timezone.now()
+                        trade.filled_quantity = int(float(order_result.get("filled_units") or order_result.get("units") or est_qty))
+                        if order_result.get("executed_price"):
+                            trade.filled_price = Decimal(str(round(float(order_result["executed_price"]), 4)))
+                        trade.update_position()
+                    else:
+                        trade.status = "SUBMITTED"
+                else:
+                    trade.status = "SUBMITTED"
                 trade.submitted_at = timezone.now()
                 trade.save()
 
@@ -241,6 +279,165 @@ class TradingExecutor:
                 raise Exception(f"Buy order failed for {stock.ticker}: {str(e)}")
 
         return executed_trades
+
+    def place_advanced_order(
+        self,
+        portfolio: Portfolio,
+        stock: Stock,
+        action: str,
+        order_type: str = "MARKET",
+        quantity: Optional[int] = None,
+        price: Optional[Decimal] = None,
+        stop_price: Optional[Decimal] = None,
+        trail_percent: Optional[Decimal] = None,
+        trail_amount: Optional[Decimal] = None,
+        notional_value: Optional[Decimal] = None,
+        time_in_force: str = "DAY",
+        user_secret: Optional[str] = None,
+        is_short_authorized: bool = False,
+        parent_trade: Optional[Trade] = None,
+    ) -> Trade:
+        """
+        Submits an advanced order (Market, Limit, Stop, StopLimit, TrailingStop)
+        to SnapTrade live brokerage or creates an open pending trade record.
+        """
+        action = str(action).upper().strip()
+        order_type = str(order_type).upper().strip()
+        time_in_force = str(time_in_force).upper().strip() or "DAY"
+        user_secret = user_secret or portfolio.snaptrade_user_secret
+
+        nominal_p = price or stop_price or stock.latest_close_price or Decimal("100.00")
+        if nominal_p <= Decimal("0"):
+            nominal_p = Decimal("100.00")
+
+        if quantity is None or quantity <= 0:
+            if notional_value and notional_value > 0:
+                quantity = max(1, int(float(notional_value) / float(nominal_p)))
+            else:
+                quantity = 1
+
+        # Check broker connection
+        from trading.models import SystemSettings
+        sys_settings = SystemSettings.get_settings()
+        is_broker_mode = (sys_settings.execution_mode == "broker")
+        is_broker_connected = bool(
+            portfolio.snaptrade_user_id and portfolio.snaptrade_account_id and user_secret
+        )
+
+        if is_broker_mode and is_broker_connected:
+            ot_map = {
+                "MARKET": "Market",
+                "LIMIT": "Limit",
+                "STOP": "Stop",
+                "STOP_LIMIT": "StopLimit",
+                "TRAILING_STOP": "TrailingStop",
+            }
+            snaptrade_ot = ot_map.get(order_type, "Market")
+            tif_map = {"DAY": "Day", "GTC": "GTC", "IOC": "IOC", "FOK": "FOK"}
+            snaptrade_tif = tif_map.get(time_in_force, "Day")
+
+            body = {
+                "account_id": portfolio.snaptrade_account_id,
+                "action": action,
+                "order_type": snaptrade_ot,
+                "time_in_force": snaptrade_tif,
+                "symbol": stock.ticker,
+            }
+
+            if quantity:
+                body["units"] = quantity
+            if notional_value and order_type == "MARKET" and action == "BUY":
+                body["notional_value"] = float(notional_value)
+            if price and order_type in ("LIMIT", "STOP_LIMIT"):
+                body["price"] = float(price)
+            if stop_price and order_type in ("STOP", "STOP_LIMIT", "TRAILING_STOP"):
+                body["stop"] = float(stop_price)
+
+            # Create trade in database
+            trade = Trade.objects.create(
+                portfolio=portfolio,
+                stock=stock,
+                trade_type=action,
+                order_type=order_type,
+                quantity=quantity,
+                price=nominal_p,
+                limit_price=price if order_type in ("LIMIT", "STOP_LIMIT") else None,
+                stop_price=stop_price,
+                trail_percent=trail_percent,
+                trail_amount=trail_amount,
+                peak_price=nominal_p,
+                time_in_force=time_in_force,
+                parent_trade=parent_trade,
+                order_value=Decimal(str(quantity)) * nominal_p,
+                status="PENDING",
+            )
+            if is_short_authorized:
+                trade.is_short_authorized = True
+
+            try:
+                order_response = self.snaptrade.trading.place_force_order(
+                    user_id=portfolio.snaptrade_user_id,
+                    user_secret=user_secret,
+                    body=body,
+                )
+                order_result = order_response.body if hasattr(order_response, "body") else order_response
+
+                if isinstance(order_result, dict):
+                    trade.external_order_id = order_result.get("brokerage_order_id") or order_result.get("id", "")
+                    trade.snaptrade_order_id = order_result.get("id", "")
+                    raw_st = str(order_result.get("state") or order_result.get("status") or "").upper().strip()
+                    if raw_st in ("EXECUTED", "FILLED", "COMPLETE", "COMPLETED", "ALL_DONE"):
+                        trade.status = "FILLED"
+                        trade.filled_at = timezone.now()
+                        trade.filled_quantity = int(float(order_result.get("filled_units") or order_result.get("units") or quantity))
+                        if order_result.get("executed_price"):
+                            trade.filled_price = Decimal(str(round(float(order_result["executed_price"]), 4)))
+                        trade.update_position()
+                    else:
+                        trade.status = "SUBMITTED"
+                else:
+                    trade.status = "SUBMITTED"
+
+                trade.submitted_at = timezone.now()
+                trade.save()
+                return trade
+            except Exception as e:
+                logger.error(f"[SnapTrade] place_advanced_order error for {stock.ticker}: {e}")
+                trade.status = "REJECTED"
+                trade.error_message = str(e)
+                trade.save()
+                raise Exception(f"Broker order submission failed for {stock.ticker}: {e}")
+
+        else:
+            # Paper execution
+            if order_type == "MARKET":
+                return Trade.record_filled_trade(
+                    portfolio=portfolio,
+                    stock=stock,
+                    trade_type=action,
+                    quantity=quantity,
+                    price=nominal_p,
+                    order_type="MARKET",
+                    time_in_force=time_in_force,
+                    is_short_authorized=is_short_authorized,
+                    parent_trade=parent_trade,
+                )
+            else:
+                return Trade.create_pending_order(
+                    portfolio=portfolio,
+                    stock=stock,
+                    trade_type=action,
+                    quantity=quantity,
+                    order_type=order_type,
+                    price=nominal_p,
+                    limit_price=price if order_type in ("LIMIT", "STOP_LIMIT") else None,
+                    stop_price=stop_price,
+                    trail_percent=trail_percent,
+                    trail_amount=trail_amount,
+                    time_in_force=time_in_force,
+                    is_short_authorized=is_short_authorized,
+                    parent_trade=parent_trade,
+                )
 
     def execute_sell_orders(
         self, portfolio: Portfolio, sell_list: List[Stock], user_secret: str = None
@@ -285,6 +482,18 @@ class TradingExecutor:
             if position.quantity <= 0:
                 continue
 
+            # Prevent duplicate / rapid-fire re-selling of same position
+            has_pending_sell = Trade.objects.filter(
+                portfolio=portfolio,
+                stock=stock,
+                trade_type="SELL",
+                status__in=["PENDING", "SUBMITTED"],
+                created_at__gte=timezone.now() - timedelta(minutes=2),
+            ).exists()
+            if has_pending_sell:
+                logger.info(f"Skipping sell for {tk}: active pending sell order already exists within last 2 minutes.")
+                continue
+
             # Determine exact units to sell without exceeding broker availability
             avail_units = live_units_map.get(tk, float(position.quantity))
             if avail_units <= 0:
@@ -295,14 +504,34 @@ class TradingExecutor:
             if units_to_sell <= 0:
                 continue
 
+            units_qty = max(1, int(round(units_to_sell)))
+            sell_price = position.current_price or Decimal("100.00")
+
             try:
+                # Pre-Trade Risk Gatekeeper Validation (Naked Short & Kill-Switch Checks)
+                from trading.services.risk_manager import get_risk_manager
+                risk_mgr = get_risk_manager()
+                risk_res = risk_mgr.validate_order(
+                    portfolio=portfolio,
+                    stock=stock,
+                    order_type="SELL",
+                    quantity=units_qty,
+                    price=sell_price,
+                    total_value=Decimal(str(units_to_sell)) * sell_price,
+                )
+                if not risk_res.is_approved:
+                    logger.warning(
+                        f"[TradingExecutor] Pre-trade risk guardrail REJECTED SELL for {stock.ticker}: {risk_res.rejection_reason} [{risk_res.risk_code}]"
+                    )
+                    continue
+
                 # Create trade record
                 trade = Trade.objects.create(
                     portfolio=portfolio,
                     stock=stock,
                     trade_type="SELL",
-                    quantity=max(1, int(round(units_to_sell))),
-                    price=position.current_price,
+                    quantity=units_qty,
+                    price=sell_price,
                     status="PENDING",
                 )
 
@@ -326,11 +555,13 @@ class TradingExecutor:
                 )
 
                 # Update trade with order details
-                trade.external_order_id = (
-                    order_result.get("brokerage_order_id") or order_result.get("id", "")
-                    if isinstance(order_result, dict)
-                    else ""
-                )
+                if isinstance(order_result, dict):
+                    trade.external_order_id = (
+                        order_result.get("brokerage_order_id") or order_result.get("id", "")
+                    )
+                    trade.snaptrade_order_id = order_result.get("id", "")
+                else:
+                    trade.external_order_id = ""
                 trade.status = "SUBMITTED"
                 trade.submitted_at = timezone.now()
                 trade.save()
@@ -348,11 +579,7 @@ class TradingExecutor:
         return executed_trades
 
     def update_trade_status(self, trade: Trade, user_secret: str = None) -> bool:
-        if not trade.external_order_id or trade.status in [
-            "FILLED",
-            "CANCELLED",
-            "REJECTED",
-        ]:
+        if not (trade.external_order_id or trade.snaptrade_order_id):
             return False
 
         user_secret = user_secret or trade.portfolio.snaptrade_user_secret
@@ -362,28 +589,74 @@ class TradingExecutor:
             )
 
         try:
-            # Get order status using SnapTrade SDK
-            order_status = self.snaptrade.trading.get_order_status(
-                user_id=trade.portfolio.snaptrade_user_id,
-                user_secret=user_secret,
-                account_id=trade.portfolio.snaptrade_account_id,
-                order_id=trade.external_order_id,
-            )
+            # Query order status using SnapTrade account_information order detail or recent orders
+            order_data = {}
+            target_order_id = trade.external_order_id or trade.snaptrade_order_id
+            try:
+                order_resp = self.snaptrade.account_information.get_user_account_order_detail(
+                    user_id=trade.portfolio.snaptrade_user_id,
+                    user_secret=user_secret,
+                    account_id=trade.portfolio.snaptrade_account_id,
+                    brokerage_order_id=target_order_id,
+                )
+                body = order_resp.body if hasattr(order_resp, "body") else order_resp
+                if isinstance(body, dict):
+                    order_data = body.get("order_record", body)
+            except Exception as e:
+                logger.debug(f"get_user_account_order_detail error: {e}, falling back to recent orders")
+                # Fallback: check recent orders for matching ID
+                try:
+                    recent_resp = self.snaptrade.account_information.get_user_account_recent_orders(
+                        user_id=trade.portfolio.snaptrade_user_id,
+                        user_secret=user_secret,
+                        account_id=trade.portfolio.snaptrade_account_id,
+                    )
+                    recent_body = recent_resp.body if hasattr(recent_resp, "body") else recent_resp
+                    orders_list = recent_body.get("orders", recent_body) if isinstance(recent_body, dict) else recent_body
+                    if isinstance(orders_list, list):
+                        for ord_item in orders_list:
+                            oid = ord_item.get("brokerage_order_id") or ord_item.get("id") or ""
+                            if str(oid) == str(trade.external_order_id) or str(oid) == str(trade.snaptrade_order_id):
+                                order_data = ord_item
+                                break
+                except Exception as ex2:
+                    logger.debug(f"get_user_account_recent_orders fallback error: {ex2}")
+
+            if not order_data:
+                return False
 
             old_status = trade.status
-            trade.status = order_status.get("state", trade.status)
+            raw_state = str(order_data.get("state") or order_data.get("status") or "").strip().upper()
 
-            if order_status.get("filled_units"):
-                trade.filled_quantity = float(order_status["filled_units"])
+            if raw_state in ("EXECUTED", "FILLED", "COMPLETE", "COMPLETED", "ALL_DONE"):
+                trade.status = "FILLED"
+            elif raw_state in ("PARTIALLY_FILLED", "PARTIAL"):
+                trade.status = "PARTIALLY_FILLED"
+            elif raw_state in ("CANCELLED", "CANCELED", "EXPIRED"):
+                trade.status = "CANCELLED"
+            elif raw_state in ("REJECTED", "FAILED"):
+                trade.status = "REJECTED"
+            elif raw_state in ("OPEN", "PENDING", "SUBMITTED", "ACCEPTED", "NEW", "QUEUED"):
+                trade.status = "SUBMITTED"
+            elif raw_state:
+                trade.status = raw_state
 
-            if order_status.get("executed_price"):
-                trade.filled_price = Decimal(str(order_status["executed_price"]))
+            filled_units = order_data.get("filled_units") or order_data.get("units")
+            if filled_units:
+                trade.filled_quantity = max(1, int(round(float(filled_units))))
 
-            if trade.status == "FILLED":
-                trade.filled_at = datetime.now()
-                trade.update_position()
+            executed_price = order_data.get("executed_price") or order_data.get("price")
+            if executed_price:
+                trade.filled_price = Decimal(str(round(float(executed_price), 4)))
 
-            trade.save()
+            from trading.services.db_concurrency import atomic_transaction
+
+            with atomic_transaction():
+                if trade.status == "FILLED" and old_status != "FILLED":
+                    trade.filled_at = timezone.now()
+                    trade.update_position()
+
+                trade.save()
 
             if old_status != trade.status:
                 logger.info(
@@ -392,12 +665,22 @@ class TradingExecutor:
 
             return True
 
-        except (ValueError, TypeError, KeyError) as e:
+        except Exception as e:
             logger.error(f"Error updating trade status for trade {trade.id}: {str(e)}")
             return False
 
     def _get_current_stock_price(self, ticker: str) -> Optional[Decimal]:
-        # Simplified implementation - in production, use real-time price feed
+        try:
+            from trading.models import Stock, PriceData
+            stk = Stock.objects.filter(ticker=ticker).first()
+            if stk and stk.latest_close_price and stk.latest_close_price > Decimal("0"):
+                return stk.latest_close_price
+            bar = PriceData.objects.filter(stock__ticker=ticker).order_by("-date").first()
+            if bar and bar.close and bar.close > Decimal("0"):
+                return bar.close
+        except Exception:
+            pass
+
         try:
             from trading.services.massive_client import get_massive_client
 

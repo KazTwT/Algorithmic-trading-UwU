@@ -1,0 +1,799 @@
+"""
+Comprehensive Test Suite for Advanced Order Types, Order Router, Risk Guardrails,
+Short Alpha Strategy Integration, and Web Order Management.
+
+Guarantees:
+- 100% Mock / Local Database Fixtures: ZERO live external network calls (No Massive API / SnapTrade leaks).
+- Covers all order types: MARKET, LIMIT, STOP, STOP_LIMIT, TRAILING_STOP, BRACKET/OCO.
+- Tests edge cases: Price gaps below limit, trailing stop ratchet dynamics, OCO auto-cancellation,
+  and risk guardrails.
+"""
+
+from decimal import Decimal
+from unittest.mock import patch, MagicMock
+from django.test import TestCase, Client
+from django.urls import reverse
+from django.utils import timezone
+
+from portfolio.models import Portfolio, Position, Trade
+from trading.models import Stock, PriceData, SystemSettings, TradingSignal, AutomationLog
+from trading.services.order_router import OrderRouterService, get_order_router
+from trading.services.risk_manager import get_risk_manager, RiskViolationError
+from trading.services.autotrader import AutoTraderService
+
+
+class AdvancedOrderRouterUnitTests(TestCase):
+    """Deep unit testing for OrderRouterService across all order execution paths."""
+
+    def setUp(self):
+        self.portfolio = Portfolio.objects.create(
+            name="Advanced Order Portfolio",
+            initial_cash=Decimal("50000.00"),
+            current_cash=Decimal("50000.00"),
+            total_value=Decimal("50000.00"),
+            is_active=True,
+        )
+        self.stock_nvda = Stock.objects.create(
+            ticker="NVDA",
+            name="NVIDIA Corporation",
+            latest_close_price=Decimal("120.00"),
+            is_active=True,
+        )
+        self.stock_aapl = Stock.objects.create(
+            ticker="AAPL",
+            name="Apple Inc.",
+            latest_close_price=Decimal("150.00"),
+            is_active=True,
+        )
+        self.settings = SystemSettings.get_settings()
+        self.settings.execution_mode = "paper"
+        self.settings.short_selling_enabled = False
+        self.settings.save()
+        self.router = get_order_router(self.portfolio)
+
+    def test_market_buy_and_sell_paper_fill(self):
+        """MARKET orders must fill immediately at nominal price with exact cash & position synchronization."""
+        # 1. Market BUY
+        trade_buy = self.router.route_order(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            action="BUY",
+            order_type="MARKET",
+            quantity=10,
+            price=Decimal("120.00"),
+        )
+        self.assertEqual(trade_buy.status, "FILLED")
+        self.assertEqual(trade_buy.filled_quantity, 10)
+        self.assertEqual(trade_buy.filled_price, Decimal("120.00"))
+        self.portfolio.refresh_from_db()
+        self.assertEqual(self.portfolio.current_cash, Decimal("48800.00"))
+
+        pos = Position.objects.get(portfolio=self.portfolio, stock=self.stock_nvda)
+        self.assertEqual(pos.quantity, 10)
+        self.assertEqual(pos.average_cost, Decimal("120.00"))
+
+        # 2. Market SELL
+        trade_sell = self.router.route_order(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            action="SELL",
+            order_type="MARKET",
+            quantity=4,
+            price=Decimal("130.00"),
+        )
+        self.assertEqual(trade_sell.status, "FILLED")
+        self.assertEqual(trade_sell.filled_quantity, 4)
+        self.assertEqual(trade_sell.filled_price, Decimal("130.00"))
+        self.portfolio.refresh_from_db()
+        # 48800 + (4 * 130 = 520) = 49320.00
+        self.assertEqual(self.portfolio.current_cash, Decimal("49320.00"))
+
+        pos.refresh_from_db()
+        self.assertEqual(pos.quantity, 6)
+
+    def test_limit_buy_execution_criteria(self):
+        """LIMIT BUY orders must remain PENDING until market tick drops to or below the limit price."""
+        trade = self.router.route_order(
+            portfolio=self.portfolio,
+            stock=self.stock_aapl,
+            action="BUY",
+            order_type="LIMIT",
+            quantity=10,
+            limit_price=Decimal("145.00"),
+            price=Decimal("145.00"),
+        )
+        self.assertEqual(trade.status, "PENDING")
+        self.assertEqual(trade.limit_price, Decimal("145.00"))
+        self.portfolio.refresh_from_db()
+        self.assertEqual(self.portfolio.current_cash, Decimal("50000.00"))  # Unchanged until fill
+
+        # Tick at $148 (Above limit): Should NOT fill
+        filled = self.router.evaluate_pending_orders(self.portfolio, ticks={"AAPL": Decimal("148.00")})
+        self.assertEqual(len(filled), 0)
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "PENDING")
+
+        # Tick at $144.50 (Below limit): FILLS at best price
+        filled = self.router.evaluate_pending_orders(self.portfolio, ticks={"AAPL": Decimal("144.50")})
+        self.assertEqual(len(filled), 1)
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "FILLED")
+        self.assertEqual(trade.filled_price, Decimal("144.50"))
+        self.assertEqual(trade.filled_quantity, 10)
+
+        self.portfolio.refresh_from_db()
+        self.assertEqual(self.portfolio.current_cash, Decimal("48555.00"))  # 50,000 - 1,445.00
+
+    def test_limit_sell_execution_criteria(self):
+        """LIMIT SELL orders must remain PENDING until market tick rises to or above the limit price."""
+        # Establish initial position
+        pos = Position.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock_aapl,
+            quantity=10,
+            average_cost=Decimal("140.00"),
+            current_price=Decimal("140.00"),
+            current_value=Decimal("1400.00"),
+        )
+
+        trade = self.router.route_order(
+            portfolio=self.portfolio,
+            stock=self.stock_aapl,
+            action="SELL",
+            order_type="LIMIT",
+            quantity=10,
+            limit_price=Decimal("155.00"),
+            price=Decimal("155.00"),
+        )
+        self.assertEqual(trade.status, "PENDING")
+
+        # Tick at $152: Should NOT fill
+        filled = self.router.evaluate_pending_orders(self.portfolio, ticks={"AAPL": Decimal("152.00")})
+        self.assertEqual(len(filled), 0)
+
+        # Tick at $156: FILLS at $156
+        filled = self.router.evaluate_pending_orders(self.portfolio, ticks={"AAPL": Decimal("156.00")})
+        self.assertEqual(len(filled), 1)
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "FILLED")
+        self.assertEqual(trade.filled_price, Decimal("156.00"))
+
+        pos.refresh_from_db()
+        self.assertEqual(pos.quantity, 0)
+        self.portfolio.refresh_from_db()
+        self.assertEqual(self.portfolio.current_cash, Decimal("51560.00"))  # 50,000 + 1,560
+
+    def test_stop_loss_sell_execution(self):
+        """STOP SELL order must trigger market execution when tick price breaches stop threshold downwards."""
+        Position.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            quantity=20,
+            average_cost=Decimal("120.00"),
+            current_price=Decimal("120.00"),
+            current_value=Decimal("2400.00"),
+        )
+
+        trade = self.router.route_order(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            action="SELL",
+            order_type="STOP",
+            quantity=20,
+            stop_price=Decimal("110.00"),
+        )
+        self.assertEqual(trade.status, "PENDING")
+
+        # Price holds at $112: No trigger
+        filled = self.router.evaluate_pending_orders(self.portfolio, ticks={"NVDA": Decimal("112.00")})
+        self.assertEqual(len(filled), 0)
+
+        # Price dips to $109.50 (Breaches $110): Triggers and fills at $109.50
+        filled = self.router.evaluate_pending_orders(self.portfolio, ticks={"NVDA": Decimal("109.50")})
+        self.assertEqual(len(filled), 1)
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "FILLED")
+        self.assertEqual(trade.filled_price, Decimal("109.50"))
+
+        pos = Position.objects.get(portfolio=self.portfolio, stock=self.stock_nvda)
+        self.assertEqual(pos.quantity, 0)
+
+    def test_stop_buy_breakout_execution(self):
+        """STOP BUY orders (e.g. momentum breakout) trigger when market tick rises to or above stop_price."""
+        trade = self.router.route_order(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            action="BUY",
+            order_type="STOP",
+            quantity=10,
+            stop_price=Decimal("130.00"),
+            price=Decimal("120.00"),
+        )
+        self.assertEqual(trade.status, "PENDING")
+
+        # Price at $125: Below $130, does not fill
+        filled = self.router.evaluate_pending_orders(self.portfolio, ticks={"NVDA": Decimal("125.00")})
+        self.assertEqual(len(filled), 0)
+
+        # Price surges to $132: Breaches $130 upwards -> Triggers and fills at $132
+        filled = self.router.evaluate_pending_orders(self.portfolio, ticks={"NVDA": Decimal("132.00")})
+        self.assertEqual(len(filled), 1)
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "FILLED")
+        self.assertEqual(trade.filled_price, Decimal("132.00"))
+
+    def test_stop_limit_buy_execution(self):
+        """STOP_LIMIT BUY triggers when stop breached, but fills only when price <= limit_price."""
+        trade = self.router.route_order(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            action="BUY",
+            order_type="STOP_LIMIT",
+            quantity=10,
+            stop_price=Decimal("130.00"),
+            limit_price=Decimal("133.00"),
+            price=Decimal("120.00"),
+        )
+        self.assertEqual(trade.status, "PENDING")
+
+        # Price gaps above limit to $135: Stop breached ($135 >= $130), status becomes TRIGGERED,
+        # but price ($135) > limit ($133), so does NOT fill!
+        filled = self.router.evaluate_pending_orders(self.portfolio, ticks={"NVDA": Decimal("135.00")})
+        self.assertEqual(len(filled), 0)
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "TRIGGERED")
+
+        # Price pulls back into limit range to $132: Now it FILLS!
+        filled = self.router.evaluate_pending_orders(self.portfolio, ticks={"NVDA": Decimal("132.00")})
+        self.assertEqual(len(filled), 1)
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "FILLED")
+        self.assertEqual(trade.filled_price, Decimal("132.00"))
+
+    def test_stop_limit_sell_with_gap_down(self):
+        """STOP_LIMIT SELL triggers when stop is breached, but fills ONLY if price satisfies limit price."""
+        Position.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            quantity=15,
+            average_cost=Decimal("120.00"),
+            current_price=Decimal("120.00"),
+            current_value=Decimal("1800.00"),
+        )
+
+        # Stop at $115, Limit at $113 (Willing to sell between 113 and 115, but not below 113)
+        trade = self.router.route_order(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            action="SELL",
+            order_type="STOP_LIMIT",
+            quantity=15,
+            stop_price=Decimal("115.00"),
+            limit_price=Decimal("113.00"),
+        )
+        self.assertEqual(trade.status, "PENDING")
+
+        # Gap down to $110: Stop is breached ($110 <= $115), status becomes TRIGGERED,
+        # but price ($110) is below limit ($113), so it must NOT fill!
+        filled = self.router.evaluate_pending_orders(self.portfolio, ticks={"NVDA": Decimal("110.00")})
+        self.assertEqual(len(filled), 0)
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "TRIGGERED")
+
+        # Next tick recovers to $114 (Between limit and stop): Now it FILLS!
+        filled = self.router.evaluate_pending_orders(self.portfolio, ticks={"NVDA": Decimal("114.00")})
+        self.assertEqual(len(filled), 1)
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "FILLED")
+        self.assertEqual(trade.filled_price, Decimal("114.00"))
+
+    def test_trailing_stop_sell_ratchets_and_triggers(self):
+        """TRAILING_STOP SELL ratchets dynamic stop upward as peak watermark rises, then fills when drop exceeds trail %."""
+        Position.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            quantity=10,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("100.00"),
+            current_value=Decimal("1000.00"),
+        )
+
+        # 5.0% trailing stop on NVDA starting at $100 (initial stop = $95)
+        trade = self.router.route_order(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            action="SELL",
+            order_type="TRAILING_STOP",
+            quantity=10,
+            price=Decimal("100.00"),
+            trail_percent=Decimal("5.00"),
+        )
+        self.assertEqual(trade.status, "PENDING")
+        self.assertEqual(trade.peak_price, Decimal("100.00"))
+
+        # Price climbs to $110: Stop ratchets to $110 * 0.95 = $104.50
+        self.router.evaluate_pending_orders(self.portfolio, ticks={"NVDA": Decimal("110.00")})
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "PENDING")
+        self.assertEqual(trade.peak_price, Decimal("110.00"))
+        self.assertEqual(trade.stop_price, Decimal("104.50"))
+
+        # Price climbs to $120: Stop ratchets to $120 * 0.95 = $114.00
+        self.router.evaluate_pending_orders(self.portfolio, ticks={"NVDA": Decimal("120.00")})
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "PENDING")
+        self.assertEqual(trade.peak_price, Decimal("120.00"))
+        self.assertEqual(trade.stop_price, Decimal("114.00"))
+
+        # Price pulls back to $116: Above $114.00, does NOT trigger
+        self.router.evaluate_pending_orders(self.portfolio, ticks={"NVDA": Decimal("116.00")})
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "PENDING")
+        self.assertEqual(trade.peak_price, Decimal("120.00"))
+        self.assertEqual(trade.stop_price, Decimal("114.00"))
+
+        # Price drops to $113.50 (Breaches $114.00): TRIGGERS AND FILLS!
+        filled = self.router.evaluate_pending_orders(self.portfolio, ticks={"NVDA": Decimal("113.50")})
+        self.assertEqual(len(filled), 1)
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "FILLED")
+        self.assertEqual(trade.filled_price, Decimal("113.50"))
+
+    def test_trailing_stop_buy_short_cover_ratchet(self):
+        """TRAILING_STOP BUY ratchets dynamic stop downward as trough decreases, then fills when bounce exceeds trail %."""
+        self.settings.short_selling_enabled = True
+        self.settings.save()
+
+        # Short position: 10 shares short @ $200
+        pos = Position.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            quantity=-10,
+            average_cost=Decimal("200.00"),
+            current_price=Decimal("200.00"),
+            current_value=Decimal("-2000.00"),
+        )
+
+        # 4.0% trailing stop cover starting at $200
+        trade = self.router.route_order(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            action="BUY",
+            order_type="TRAILING_STOP",
+            quantity=10,
+            price=Decimal("200.00"),
+            trail_percent=Decimal("4.00"),
+            is_short_authorized=True,
+        )
+        self.assertEqual(trade.status, "PENDING")
+
+        # Price drops to $180: Trough updates to $180, stop ratchets down to $180 * 1.04 = $187.20
+        self.router.evaluate_pending_orders(self.portfolio, ticks={"NVDA": Decimal("180.00")})
+        trade.refresh_from_db()
+        self.assertEqual(trade.peak_price, Decimal("180.00"))
+        self.assertEqual(trade.stop_price, Decimal("187.20"))
+
+        # Price drops to $160: Trough updates to $160, stop ratchets down to $160 * 1.04 = $166.40
+        self.router.evaluate_pending_orders(self.portfolio, ticks={"NVDA": Decimal("160.00")})
+        trade.refresh_from_db()
+        self.assertEqual(trade.peak_price, Decimal("160.00"))
+        self.assertEqual(trade.stop_price, Decimal("166.40"))
+
+        # Price bounces to $164: Below $166.40, does not trigger
+        self.router.evaluate_pending_orders(self.portfolio, ticks={"NVDA": Decimal("164.00")})
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "PENDING")
+
+        # Price bounces to $167.00: Breaches $166.40 upwards -> FILLS to cover short!
+        filled = self.router.evaluate_pending_orders(self.portfolio, ticks={"NVDA": Decimal("167.00")})
+        self.assertEqual(len(filled), 1)
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "FILLED")
+        self.assertEqual(trade.filled_price, Decimal("167.00"))
+
+        pos.refresh_from_db()
+        self.assertEqual(pos.quantity, 0)
+
+    def test_oco_bracket_order_cancellation(self):
+        """When an OCO bracket child order fills (e.g. Take-Profit), its sibling (Stop-Loss) must be automatically CANCELLED."""
+        # Entry order: BUY 10 shares NVDA @ $100
+        parent_trade = self.router.route_order(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            action="BUY",
+            order_type="MARKET",
+            quantity=10,
+            price=Decimal("100.00"),
+            take_profit_price=Decimal("115.00"),
+            stop_loss_price=Decimal("92.00"),
+        )
+        self.assertEqual(parent_trade.status, "FILLED")
+
+        # Verify 2 child orders created
+        children = list(Trade.objects.filter(parent_trade=parent_trade))
+        self.assertEqual(len(children), 2)
+
+        tp_order = next(c for c in children if c.order_type == "LIMIT")
+        sl_order = next(c for c in children if c.order_type == "STOP")
+
+        self.assertEqual(tp_order.status, "PENDING")
+        self.assertEqual(tp_order.limit_price, Decimal("115.00"))
+        self.assertEqual(sl_order.status, "PENDING")
+        self.assertEqual(sl_order.stop_price, Decimal("92.00"))
+
+        # Market rallies to $116: Take-Profit triggers and fills
+        filled = self.router.evaluate_pending_orders(self.portfolio, ticks={"NVDA": Decimal("116.00")})
+        self.assertEqual(len(filled), 1)
+        self.assertEqual(filled[0].id, tp_order.id)
+
+        tp_order.refresh_from_db()
+        sl_order.refresh_from_db()
+
+        self.assertEqual(tp_order.status, "FILLED")
+        # Sibling stop-loss must be CANCELLED by OCO logic!
+        self.assertEqual(sl_order.status, "CANCELLED")
+        self.assertIn("OCO bracket completion", sl_order.error_message)
+
+    def test_cancel_order_removes_from_order_book(self):
+        """Cancelling an order sets status to CANCELLED and prevents future execution."""
+        trade = self.router.route_order(
+            portfolio=self.portfolio,
+            stock=self.stock_aapl,
+            action="BUY",
+            order_type="LIMIT",
+            quantity=5,
+            limit_price=Decimal("140.00"),
+        )
+        self.assertEqual(trade.status, "PENDING")
+
+        success = self.router.cancel_order(trade.id, reason="User cancelled via dashboard")
+        self.assertTrue(success)
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "CANCELLED")
+
+        # Tick at $135: Should NOT fill cancelled trade
+        filled = self.router.evaluate_pending_orders(self.portfolio, ticks={"AAPL": Decimal("135.00")})
+        self.assertEqual(len(filled), 0)
+
+    def test_risk_manager_validations(self):
+        """Risk guardrail rejects invalid parameters before creating any trade record."""
+        # Negative quantity
+        with self.assertRaises(RiskViolationError):
+            self.router.route_order(
+                portfolio=self.portfolio,
+                stock=self.stock_nvda,
+                action="BUY",
+                order_type="MARKET",
+                quantity=-5,
+            )
+
+        # LIMIT order with limit_price <= 0
+        with self.assertRaises(RiskViolationError):
+            self.router.route_order(
+                portfolio=self.portfolio,
+                stock=self.stock_nvda,
+                action="BUY",
+                order_type="LIMIT",
+                quantity=5,
+                limit_price=Decimal("0.00"),
+                price=Decimal("0.00"),
+            )
+
+        # STOP order without stop_price
+        with self.assertRaises(RiskViolationError):
+            self.router.route_order(
+                portfolio=self.portfolio,
+                stock=self.stock_nvda,
+                action="SELL",
+                order_type="STOP",
+                quantity=5,
+                stop_price=None,
+            )
+
+        # TRAILING_STOP with trail_percent > 50%
+        with self.assertRaises(RiskViolationError):
+            self.router.route_order(
+                portfolio=self.portfolio,
+                stock=self.stock_nvda,
+                action="SELL",
+                order_type="TRAILING_STOP",
+                quantity=5,
+                trail_percent=Decimal("55.00"),
+            )
+
+        # Unauthorized naked short sell
+        with self.assertRaises(RiskViolationError):
+            self.router.route_order(
+                portfolio=self.portfolio,
+                stock=self.stock_nvda,
+                action="SELL",
+                order_type="MARKET",
+                quantity=10,
+                is_short_authorized=False,
+            )
+
+
+class AdvancedOrderAutotraderIntegrationTests(TestCase):
+    """Integration testing between AutoTraderService tick evaluation and advanced order router."""
+
+    def setUp(self):
+        self.portfolio = Portfolio.objects.create(
+            name="Autotrader Integration Portfolio",
+            initial_cash=Decimal("100000.00"),
+            current_cash=Decimal("100000.00"),
+            total_value=Decimal("100000.00"),
+            is_active=True,
+        )
+        self.stock = Stock.objects.create(
+            ticker="MSFT",
+            name="Microsoft Corp.",
+            latest_close_price=Decimal("300.00"),
+            is_active=True,
+        )
+        self.settings = SystemSettings.get_settings()
+        self.settings.execution_mode = "paper"
+        self.settings.auto_trading_enabled = True
+        self.settings.save()
+        self.autotrader = AutoTraderService(portfolio=self.portfolio)
+
+    def test_autotrader_rapid_fire_fills_pending_orders(self):
+        """AutoTrader rapid-fire tick evaluation evaluates pending orders and executes fills."""
+        # Create a pending limit order
+        router = get_order_router(self.portfolio)
+        trade = router.route_order(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            action="BUY",
+            order_type="LIMIT",
+            quantity=10,
+            limit_price=Decimal("295.00"),
+            price=Decimal("295.00"),
+        )
+        self.assertEqual(trade.status, "PENDING")
+
+        # Autotrader evaluates ticks with MSFT @ $292.00
+        ticks = {"MSFT": Decimal("292.00")}
+        self.autotrader.evaluate_rapid_fire_ticks(ticks)
+
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "FILLED")
+        self.assertEqual(trade.filled_price, Decimal("292.00"))
+
+    def test_autotrader_evaluates_short_position_risk_and_covers(self):
+        """AutoTrader delegates short position evaluation to ShortStrategyEngine and covers via _execute_sell."""
+        self.settings.short_selling_enabled = True
+        self.settings.save()
+
+        pos = Position.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            quantity=-10,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("100.00"),
+            current_value=Decimal("-1000.00"),
+        )
+
+        # Risk check: price surges to $110 (10% rise against short, breaches stop loss)
+        risk = self.autotrader.evaluate_position_risk(pos, current_price=Decimal("110.00"))
+        self.assertIsNotNone(risk)
+        self.assertEqual(risk["action"], "COVER_SHORT")
+        self.assertEqual(risk.get("trigger_type") or risk.get("trigger"), "STOP_LOSS")
+
+        # Execute cover sell
+        sig = TradingSignal.objects.create(
+            stock=self.stock,
+            signal_date=timezone.now().date(),
+            signal_type="BUY",
+            target_quantity=10,
+            target_value=Decimal("1100.00"),
+            reason="Stop Loss Cover",
+        )
+        trade = self.autotrader._execute_sell(sig, pos, price=Decimal("110.00"))
+        self.assertIsNotNone(trade)
+        self.assertEqual(trade.trade_type, "BUY")
+        self.assertEqual(trade.quantity, 10)
+        self.assertEqual(trade.status, "FILLED")
+
+        pos.refresh_from_db()
+        self.assertEqual(pos.quantity, 0)
+
+    def test_mega_momentum_routes_orders_with_brackets(self):
+        """Mega momentum mode routes orders via OrderRouter with attached TP and Trailing-Stop brackets."""
+        router = get_order_router(self.portfolio)
+        trade = router.route_order(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            action="BUY",
+            order_type="MARKET",
+            quantity=10,
+            price=Decimal("300.00"),
+            take_profit_price=Decimal("336.00"),  # +12%
+            trailing_stop_pct=Decimal("3.50"),   # 3.5% trailing stop
+        )
+        self.assertEqual(trade.status, "FILLED")
+
+        # Check bracket child orders
+        children = list(Trade.objects.filter(parent_trade=trade).order_by("order_type"))
+        self.assertEqual(len(children), 2)
+        tp_order = next(c for c in children if c.order_type == "LIMIT")
+        ts_order = next(c for c in children if c.order_type == "TRAILING_STOP")
+
+        self.assertEqual(tp_order.limit_price, Decimal("336.00"))
+        self.assertEqual(ts_order.trail_percent, Decimal("3.50"))
+
+
+class AdvancedOrderWebViewsTests(TestCase):
+    """Web views and JSON API testing for advanced order placement and cancellation."""
+
+    def setUp(self):
+        self.client = Client()
+        self.portfolio = Portfolio.objects.create(
+            name="Web Order Portfolio",
+            initial_cash=Decimal("25000.00"),
+            current_cash=Decimal("25000.00"),
+            total_value=Decimal("25000.00"),
+            is_active=True,
+        )
+        self.stock = Stock.objects.create(
+            ticker="NVDA",
+            name="NVIDIA Corporation",
+            latest_close_price=Decimal("120.00"),
+            is_active=True,
+        )
+        self.settings = SystemSettings.get_settings()
+        self.settings.execution_mode = "paper"
+        self.settings.save()
+
+    def test_execute_trade_view_market_order(self):
+        """POST /portfolio/<id>/trade/ with MARKET order executes immediately."""
+        url = reverse("trading:execute_trade", kwargs={"portfolio_id": self.portfolio.id})
+        response = self.client.post(url, {
+            "ticker": "NVDA",
+            "trade_type": "BUY",
+            "quantity": "5",
+            "order_type": "MARKET",
+        })
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data.get("success"), data.get("error"))
+        self.assertEqual(data.get("status"), "FILLED")
+
+        trade = Trade.objects.get(id=data["trade_id"])
+        self.assertEqual(trade.order_type, "MARKET")
+        self.assertEqual(trade.status, "FILLED")
+
+    def test_execute_trade_view_limit_order(self):
+        """POST /portfolio/<id>/trade/ with LIMIT order creates pending order."""
+        url = reverse("trading:execute_trade", kwargs={"portfolio_id": self.portfolio.id})
+        response = self.client.post(url, {
+            "ticker": "NVDA",
+            "trade_type": "BUY",
+            "quantity": "10",
+            "order_type": "LIMIT",
+            "limit_price": "115.00",
+            "time_in_force": "GTC",
+        })
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data.get("success"), data.get("error"))
+        self.assertEqual(data.get("status"), "PENDING")
+
+        trade = Trade.objects.get(id=data["trade_id"])
+        self.assertEqual(trade.order_type, "LIMIT")
+        self.assertEqual(trade.limit_price, Decimal("115.00"))
+        self.assertEqual(trade.time_in_force, "GTC")
+        self.assertEqual(trade.status, "PENDING")
+
+    def test_execute_trade_view_stop_order(self):
+        """POST /portfolio/<id>/trade/ with STOP order creates pending stop order."""
+        Position.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            quantity=10,
+            average_cost=Decimal("120.00"),
+            current_price=Decimal("120.00"),
+            current_value=Decimal("1200.00"),
+        )
+        url = reverse("trading:execute_trade", kwargs={"portfolio_id": self.portfolio.id})
+        response = self.client.post(url, {
+            "ticker": "NVDA",
+            "trade_type": "SELL",
+            "quantity": "10",
+            "order_type": "STOP",
+            "stop_price": "110.00",
+        })
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data.get("success"), data.get("error"))
+        self.assertEqual(data.get("status"), "PENDING")
+
+        trade = Trade.objects.get(id=data["trade_id"])
+        self.assertEqual(trade.order_type, "STOP")
+        self.assertEqual(trade.stop_price, Decimal("110.00"))
+
+    def test_execute_trade_view_trailing_stop(self):
+        """POST /portfolio/<id>/trade/ with TRAILING_STOP order creates pending trailing stop."""
+        Position.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            quantity=10,
+            average_cost=Decimal("120.00"),
+            current_price=Decimal("120.00"),
+            current_value=Decimal("1200.00"),
+        )
+        url = reverse("trading:execute_trade", kwargs={"portfolio_id": self.portfolio.id})
+        response = self.client.post(url, {
+            "ticker": "NVDA",
+            "trade_type": "SELL",
+            "quantity": "10",
+            "order_type": "TRAILING_STOP",
+            "trail_percent": "3.5",
+        })
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data.get("success"), data.get("error"))
+
+        trade = Trade.objects.get(id=data["trade_id"])
+        self.assertEqual(trade.order_type, "TRAILING_STOP")
+        self.assertEqual(trade.trail_percent, Decimal("3.5"))
+
+    def test_cancel_order_view(self):
+        """POST /portfolio/<portfolio_id>/order/<trade_id>/cancel/ cancels pending trade."""
+        trade = Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            order_type="LIMIT",
+            quantity=5,
+            price=Decimal("110.00"),
+            limit_price=Decimal("110.00"),
+            status="PENDING",
+        )
+
+        url = reverse("trading:cancel_order", kwargs={"portfolio_id": self.portfolio.id, "trade_id": trade.id})
+        response = self.client.post(url)
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data.get("success"), data.get("error"))
+
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "CANCELLED")
+
+        # Attempting to cancel already cancelled order returns error
+        response2 = self.client.post(url)
+        self.assertEqual(response2.status_code, 200)
+        data2 = response2.json()
+        self.assertFalse(data2.get("success"))
+        self.assertIn("cannot be cancelled", data2.get("error"))
+
+    def test_portfolio_detail_renders_open_orders_and_short_positions(self):
+        """GET /portfolio/<portfolio_id>/ renders open orders and short positions."""
+        # Create a pending order
+        Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            order_type="LIMIT",
+            quantity=10,
+            price=Decimal("110.00"),
+            limit_price=Decimal("110.00"),
+            status="PENDING",
+        )
+        # Create a short position
+        Position.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            quantity=-5,
+            average_cost=Decimal("120.00"),
+            current_price=Decimal("115.00"),
+            current_value=Decimal("-575.00"),
+        )
+
+        url = reverse("trading:portfolio_detail", kwargs={"portfolio_id": self.portfolio.id})
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("open_orders", response.context)
+        self.assertEqual(len(response.context["open_orders"]), 1)
+        self.assertEqual(len(response.context["positions"]), 1)
+        self.assertContains(response, "Active &amp; Pending Orders")
+        self.assertContains(response, "LIMIT")

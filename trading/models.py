@@ -130,6 +130,21 @@ class TradingSignal(models.Model):
     target_value = models.DecimalField(
         max_digits=12, decimal_places=2, null=True, blank=True
     )
+    order_type = models.CharField(
+        max_length=20,
+        default="MARKET",
+        choices=[
+            ("MARKET", "Market"),
+            ("LIMIT", "Limit"),
+            ("STOP", "Stop"),
+            ("STOP_LIMIT", "Stop Limit"),
+            ("TRAILING_STOP", "Trailing Stop"),
+        ],
+    )
+    limit_price = models.DecimalField(max_digits=12, decimal_places=4, null=True, blank=True)
+    stop_price = models.DecimalField(max_digits=12, decimal_places=4, null=True, blank=True)
+    trail_percent = models.DecimalField(max_digits=6, decimal_places=2, null=True, blank=True)
+    time_in_force = models.CharField(max_length=10, default="DAY")
     reason = models.TextField(blank=True)
     is_executed = models.BooleanField(default=False)
     executed_at = models.DateTimeField(null=True, blank=True)
@@ -171,6 +186,7 @@ class SystemSettings(models.Model):
     """Global system configuration for quant trading, position sizing, auto-execution, and risk rules."""
     STRATEGY_CHOICES = [
         ("mega", "Mega Strategy (All-Weather Alpha + Concentrated Breakouts)"),
+        ("short_alpha", "Short Alpha (Bear Breakdown with Hard Risk Guardrails)"),
     ]
 
     EXECUTION_MODE_CHOICES = [
@@ -248,6 +264,73 @@ class SystemSettings(models.Model):
         default=True,
         help_text="Aggressively prioritize local SQLite cached data to minimize internet and API consumption."
     )
+
+    # Risk Guardrail & Circuit Breaker Configurations
+    circuit_breaker_drawdown_pct = models.DecimalField(
+        max_digits=5, decimal_places=2, default=Decimal("5.00"),
+        help_text="Daily drawdown percentage threshold that triggers emergency circuit breaker (default 5.00%)."
+    )
+    circuit_breaker_triggered = models.BooleanField(
+        default=False,
+        help_text="Flag indicating if the hard circuit breaker is currently tripped."
+    )
+    circuit_breaker_triggered_at = models.DateTimeField(
+        null=True, blank=True,
+        help_text="Timestamp when circuit breaker was tripped."
+    )
+    kill_switch_active = models.BooleanField(
+        default=False,
+        help_text="Master emergency kill-switch halting all order emission immediately."
+    )
+    kill_switch_reason = models.TextField(
+        blank=True,
+        help_text="Reason why the kill-switch was activated."
+    )
+    kill_switch_activated_at = models.DateTimeField(
+        null=True, blank=True,
+        help_text="Timestamp when the kill-switch was engaged."
+    )
+    max_portfolio_margin_ratio = models.DecimalField(
+        max_digits=4, decimal_places=2, default=Decimal("1.50"),
+        help_text="Maximum allowable portfolio leverage / margin ceiling (e.g. 1.50 = 150% of equity)."
+    )
+    max_position_pct_portfolio = models.DecimalField(
+        max_digits=5, decimal_places=2, default=Decimal("30.00"),
+        help_text="Maximum single stock position size as a percentage of total portfolio value."
+    )
+    short_selling_enabled = models.BooleanField(
+        default=False,
+        help_text="Allow short-selling strategies. If False, all naked shorts are strictly prohibited."
+    )
+    max_short_exposure_pct = models.DecimalField(
+        max_digits=5, decimal_places=2, default=Decimal("20.00"),
+        help_text="Maximum total short exposure as percentage of portfolio equity."
+    )
+    short_stop_loss_pct = models.DecimalField(
+        max_digits=5, decimal_places=2, default=Decimal("4.00"),
+        help_text="Hard stop-loss percentage on short positions to prevent squeeze exposure."
+    )
+    max_short_drawdown_pct = models.DecimalField(
+        max_digits=5, decimal_places=2, default=Decimal("10.00"),
+        help_text="Maximum drawdown percentage for short strategy before triggering hard circuit breaker."
+    )
+    max_short_capital_per_stock = models.DecimalField(
+        max_digits=12, decimal_places=2, default=Decimal("15000.00"),
+        help_text="Hard dollar cap per single short position."
+    )
+    max_concurrent_shorts = models.IntegerField(
+        default=3,
+        help_text="Maximum number of simultaneous open short positions."
+    )
+    short_circuit_breaker_active = models.BooleanField(
+        default=False,
+        help_text="Circuit breaker active flag for short strategy."
+    )
+    auto_kill_switch_on_anomaly = models.BooleanField(
+        default=True,
+        help_text="Automatically trip the emergency kill-switch when order anomaly or runaway loops are detected."
+    )
+
     last_autotrade_at = models.DateTimeField(null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -276,6 +359,9 @@ class AutomationLog(models.Model):
         ("TAKE_PROFIT", "Take-Profit Triggered"),
         ("UNPEND", "Signals Unpended"),
         ("ERROR", "Execution Error"),
+        ("CIRCUIT_BREAKER", "Circuit Breaker Tripped"),
+        ("KILL_SWITCH", "Kill-Switch Engaged"),
+        ("RISK_REJECTION", "Risk Guardrail Rejection"),
     ]
 
     timestamp = models.DateTimeField(auto_now_add=True, db_index=True)

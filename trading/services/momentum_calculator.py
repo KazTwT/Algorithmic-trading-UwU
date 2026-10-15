@@ -21,6 +21,13 @@ class MomentumCalculator:
         self.skip_months = getattr(settings, "MOMENTUM_SKIP_MONTHS", 1)
         self._spy_r3m_cache = {}
         self._spy_multi_cache = {}
+        self._multi_strategy_cache = {}
+
+    def clear_cache(self):
+        """Clears all in-memory calculation caches."""
+        self._spy_r3m_cache.clear()
+        self._spy_multi_cache.clear()
+        self._multi_strategy_cache.clear()
 
     def _get_spy_returns(self, calculation_date: datetime) -> Tuple[float, float, float]:
         """Fetch and cache multi-horizon SPY returns (3m, 6m, 1m) for relative strength."""
@@ -101,6 +108,12 @@ class MomentumCalculator:
         """
         if calculation_date is None:
             calculation_date = timezone.now().date()
+        elif hasattr(calculation_date, "date") and callable(getattr(calculation_date, "date")):
+            calculation_date = calculation_date.date()
+
+        cache_key = (stock.id, calculation_date)
+        if cache_key in self._multi_strategy_cache:
+            return self._multi_strategy_cache[cache_key]
 
         prices_qs = (
             stock.price_data.filter(date__lte=calculation_date)
@@ -112,7 +125,7 @@ class MomentumCalculator:
             basic_mom = self._calculate_basic_12_1_momentum(stock, calculation_date)
             if basic_mom is not None:
                 score_val = max(Decimal("0.0"), min(Decimal("100.0"), Decimal(str(round(float(basic_mom) * 100.0, 2)))))
-                return {
+                res = {
                     "score": score_val,
                     "composite_return": basic_mom,
                     "volatility": Decimal("0.25"),
@@ -136,6 +149,8 @@ class MomentumCalculator:
                     "trend_score": 0.0,
                     "rs_score": 0.0,
                 }
+                self._multi_strategy_cache[cache_key] = res
+                return res
             return None
 
         import pandas as pd
@@ -377,7 +392,7 @@ class MomentumCalculator:
         is_dip_buy = (-0.04 <= pct_sma20 <= 0.03 and r_3m > 0.15 and 40 <= rsi <= 65)
         is_trend_leader = (c_latest > sma_20 > sma_50 and rs_score >= 70.0 and adx >= 25.0)
 
-        return {
+        result = {
             "score": Decimal(str(round(final_score, 6))),
             "composite_return": Decimal(str(round(composite_ret, 6))),
             "volatility": Decimal(str(round(ann_vol, 4))),
@@ -401,6 +416,8 @@ class MomentumCalculator:
             "trend_score": round(trend_score, 2),
             "rs_score": round(rs_score, 2),
         }
+        self._multi_strategy_cache[cache_key] = result
+        return result
 
     def calculate_momentum_for_stock(
         self, stock: Stock, calculation_date: datetime = None
@@ -436,9 +453,9 @@ class MomentumCalculator:
         try:
             price = self.massive_client.get_price_on_date(ticker, target_date)
             return Decimal(str(price)) if price else None
-        except (ValueError, TypeError):
-            logger.error(
-                f"Error fetching price from API for {ticker}: Invalid API response"
+        except Exception as e:
+            logger.debug(
+                f"Error fetching price from API for {ticker}: {e}"
             )
             return None
 
@@ -809,5 +826,12 @@ class MomentumCalculator:
         return validation_result
 
 
+_calculator_instance: Optional[MomentumCalculator] = None
+
+
 def get_momentum_calculator() -> MomentumCalculator:
-    return MomentumCalculator()
+    global _calculator_instance
+    if _calculator_instance is None:
+        _calculator_instance = MomentumCalculator()
+    return _calculator_instance
+

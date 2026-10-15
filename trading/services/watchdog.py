@@ -1,0 +1,494 @@
+"""
+Production Health Watchdog & Deadlock Prevention Service.
+
+Provides:
+1. Multi-process heartbeat state tracking (atomic JSON file + Django cache fallback).
+2. Background thread watchdog monitoring loop execution times, detecting deadlocks or hung sockets,
+   and dumping thread stack traces on hang.
+3. System health diagnosis (database connection, latency, autotrader lifecycle state, portfolio status).
+4. Auto-recovery triggers for hung connections or stalled loops.
+"""
+
+import json
+import logging
+import os
+import sys
+import threading
+import time
+import traceback
+from datetime import datetime, timezone as dt_timezone
+from decimal import Decimal
+from pathlib import Path
+from typing import Dict, Any, Optional
+
+from django.conf import settings
+from django.core.cache import cache
+from django.db import connection
+from django.utils import timezone
+
+logger = logging.getLogger(__name__)
+
+# Heartbeat file location in project root
+HEARTBEAT_FILE = Path(settings.BASE_DIR) / ".autotrader_heartbeat.json"
+CACHE_KEY_ACTIVE = "autotrader_daemon_active"
+CACHE_KEY_STATE = "autotrader_watchdog_state"
+
+
+class WatchdogState:
+    """Encapsulates in-memory and persistent heartbeat telemetry."""
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.last_pulse_timestamp: float = time.time()
+        self.last_stage: str = "init"
+        self.consecutive_errors: int = 0
+        self.last_error: Optional[str] = None
+        self.last_error_time: Optional[float] = None
+        self.loop_count: int = 0
+        self.total_exits: int = 0
+        self.started_at: float = time.time()
+        self.pid: int = os.getpid()
+        self.source: str = "run_autotrader"
+        self.mode: str = "hybrid"
+        self.status: str = "HEALTHY"
+        self.extra_details: Dict[str, Any] = {}
+
+    def to_dict(self) -> Dict[str, Any]:
+        with self.lock:
+            now = time.time()
+            age = max(0.0, round(now - self.last_pulse_timestamp, 3))
+            uptime = max(0.0, round(now - self.started_at, 1))
+            return {
+                "active": self.status in ("HEALTHY", "RUNNING", "IDLE") and age <= 60.0,
+                "status": self.status,
+                "pid": self.pid,
+                "source": self.source,
+                "mode": self.mode,
+                "loop_count": self.loop_count,
+                "total_exits": self.total_exits,
+                "stage": self.last_stage,
+                "consecutive_errors": self.consecutive_errors,
+                "last_error": self.last_error,
+                "last_error_time": self.last_error_time,
+                "last_pulse_timestamp": self.last_pulse_timestamp,
+                "last_pulse_iso": datetime.fromtimestamp(self.last_pulse_timestamp, tz=dt_timezone.utc).isoformat(),
+                "age_seconds": age,
+                "uptime_seconds": uptime,
+                "started_at_iso": datetime.fromtimestamp(self.started_at, tz=dt_timezone.utc).isoformat(),
+                "details": dict(self.extra_details),
+            }
+
+
+_GLOBAL_STATE = WatchdogState()
+
+
+def write_heartbeat_file(state_dict: Dict[str, Any]) -> bool:
+    """
+    Atomically writes state dictionary to the heartbeat JSON file.
+    Atomic rename ensures reading processes never see partial/corrupted JSON.
+    """
+    try:
+        tmp_file = HEARTBEAT_FILE.with_suffix(".tmp")
+        with open(tmp_file, "w", encoding="utf-8") as f:
+            json.dump(state_dict, f, indent=2, default=str)
+        # On Windows, os.replace is atomic on NTFS
+        os.replace(tmp_file, HEARTBEAT_FILE)
+        return True
+    except Exception as e:
+        logger.debug(f"[Watchdog] Failed to write heartbeat file: {e}")
+        return False
+
+
+def read_heartbeat_file() -> Optional[Dict[str, Any]]:
+    """Reads and parses the persistent heartbeat JSON file if available."""
+    try:
+        if not HEARTBEAT_FILE.exists():
+            return None
+        with open(HEARTBEAT_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            if isinstance(data, dict):
+                return data
+    except Exception as e:
+        logger.debug(f"[Watchdog] Failed to read heartbeat file: {e}")
+    return None
+
+
+def pulse_heartbeat(
+    source: str = "run_autotrader",
+    mode: str = "rapid_fire",
+    loop_count: Optional[int] = None,
+    stage: str = "executing",
+    status: str = "HEALTHY",
+    details: Optional[Dict[str, Any]] = None,
+    consecutive_errors: int = 0,
+) -> Dict[str, Any]:
+    """
+    Pulses the watchdog heartbeat, updating both in-memory state,
+    Django cache, and atomic on-disk JSON file.
+    """
+    now = time.time()
+    with _GLOBAL_STATE.lock:
+        _GLOBAL_STATE.last_pulse_timestamp = now
+        _GLOBAL_STATE.source = source
+        _GLOBAL_STATE.mode = mode
+        _GLOBAL_STATE.last_stage = stage
+        _GLOBAL_STATE.status = status
+        _GLOBAL_STATE.consecutive_errors = consecutive_errors
+        if loop_count is not None:
+            _GLOBAL_STATE.loop_count = loop_count
+        if details:
+            _GLOBAL_STATE.extra_details.update(details)
+            if "total_exits" in details:
+                _GLOBAL_STATE.total_exits = details["total_exits"]
+
+    state_dict = _GLOBAL_STATE.to_dict()
+
+    # 1. Update persistent file for cross-process visibility (Gunicorn <-> autotrader)
+    write_heartbeat_file(state_dict)
+
+    # 2. Update Django cache for intra-process/cache-aware lookups
+    try:
+        cache.set(CACHE_KEY_ACTIVE, True, timeout=90)
+        cache.set(CACHE_KEY_STATE, state_dict, timeout=90)
+    except Exception as cache_err:
+        logger.debug(f"[Watchdog] Cache update note: {cache_err}")
+
+    return state_dict
+
+
+def record_watchdog_error(error: str, loop_count: Optional[int] = None) -> None:
+    """Records an error condition in the watchdog state."""
+    with _GLOBAL_STATE.lock:
+        _GLOBAL_STATE.consecutive_errors += 1
+        _GLOBAL_STATE.last_error = str(error)
+        _GLOBAL_STATE.last_error_time = time.time()
+        _GLOBAL_STATE.status = "DEGRADED" if _GLOBAL_STATE.consecutive_errors < 5 else "ERROR"
+        if loop_count is not None:
+            _GLOBAL_STATE.loop_count = loop_count
+
+    state_dict = _GLOBAL_STATE.to_dict()
+    write_heartbeat_file(state_dict)
+    try:
+        cache.set(CACHE_KEY_STATE, state_dict, timeout=90)
+    except Exception:
+        pass
+
+
+def record_watchdog_stop(reason: str = "stopped") -> None:
+    """Marks the autotrader as stopped in watchdog state."""
+    with _GLOBAL_STATE.lock:
+        _GLOBAL_STATE.status = "STOPPED"
+        _GLOBAL_STATE.last_stage = f"stopped: {reason}"
+
+    state_dict = _GLOBAL_STATE.to_dict()
+    state_dict["active"] = False
+    write_heartbeat_file(state_dict)
+    try:
+        cache.delete(CACHE_KEY_ACTIVE)
+        cache.set(CACHE_KEY_STATE, state_dict, timeout=90)
+    except Exception:
+        pass
+
+
+def get_watchdog_status(stale_threshold_seconds: float = 60.0) -> Dict[str, Any]:
+    """
+    Queries current watchdog status across process boundaries.
+    Priority:
+    1. Persistent heartbeat file (.autotrader_heartbeat.json)
+    2. Django cache (CACHE_KEY_STATE)
+    3. In-memory state (_GLOBAL_STATE)
+    """
+    now = time.time()
+    data = read_heartbeat_file()
+
+    if not data:
+        try:
+            cached = cache.get(CACHE_KEY_STATE)
+            if isinstance(cached, dict):
+                data = cached
+        except Exception:
+            pass
+
+    if not data:
+        # Fall back to in-memory state
+        data = _GLOBAL_STATE.to_dict()
+
+    last_pulse = data.get("last_pulse_timestamp")
+    if last_pulse:
+        age = max(0.0, round(now - float(last_pulse), 2))
+        data["age_seconds"] = age
+        if age <= stale_threshold_seconds:
+            data["active"] = data.get("status") not in ("STOPPED", "ERROR")
+            if data["active"] and data.get("status") == "STOPPED":
+                data["status"] = "HEALTHY"
+        elif age <= stale_threshold_seconds * 2.5:
+            data["active"] = False
+            data["status"] = "STALLED"
+        else:
+            data["active"] = False
+            data["status"] = "DEAD"
+    else:
+        data["active"] = False
+        data["status"] = "OFFLINE"
+        data["age_seconds"] = None
+
+    return data
+
+
+class TradingWatchdogThread(threading.Thread):
+    """
+    In-process watchdog thread that monitors the autotrader worker thread.
+    Detects thread hangs, infinite blocking sockets, or deadlock conditions.
+    When a hang exceeds `hang_threshold_seconds`, it:
+    1. Captures full stack traces of all Python threads using sys._current_frames().
+    2. Logs a CRITICAL alert to the logger and records an ERROR in AutomationLog.
+    3. Invokes an auto-recovery callback (e.g. database connection reset).
+    """
+
+    def __init__(
+        self,
+        target_thread: Optional[threading.Thread] = None,
+        hang_threshold_seconds: float = 90.0,
+        check_interval_seconds: float = 10.0,
+        recovery_callback=None,
+    ):
+        super().__init__(name="TradingWatchdogDaemon", daemon=True)
+        self.target_thread = target_thread or threading.main_thread()
+        self.hang_threshold = max(0.1, hang_threshold_seconds)
+        self.check_interval = max(0.05, check_interval_seconds)
+        self.recovery_callback = recovery_callback
+        self._stop_event = threading.Event()
+        self._hang_detected_count = 0
+
+
+    def stop(self):
+        """Signals watchdog thread to terminate cleanly."""
+        self._stop_event.set()
+
+    def run(self):
+        logger.info(
+            f"[Watchdog] Thread monitor started (Target: {self.target_thread.name}, "
+            f"Hang Threshold: {self.hang_threshold}s, Check Interval: {self.check_interval}s)"
+        )
+
+        try:
+            while not self._stop_event.is_set():
+                if self._stop_event.wait(self.check_interval):
+                    break
+
+                now = time.time()
+                with _GLOBAL_STATE.lock:
+                    last_pulse = _GLOBAL_STATE.last_pulse_timestamp
+                    consecutive_errs = _GLOBAL_STATE.consecutive_errors
+
+                age = now - last_pulse
+
+                # If the worker has not pulsed within the hang threshold, inspect stack frames
+                if age > self.hang_threshold:
+                    self._hang_detected_count += 1
+                    self._handle_hang(age)
+        finally:
+            try:
+                if not connection.in_atomic_block:
+                    connection.close_if_unusable_or_obsolete()
+            except Exception:
+                pass
+
+        logger.info("[Watchdog] Thread monitor stopped.")
+
+
+    def _handle_hang(self, silence_duration: float):
+        """Captures thread frames and triggers diagnostic logging & recovery."""
+        target_id = self.target_thread.ident
+        frames = sys._current_frames()
+        frame = frames.get(target_id)
+
+        if frame:
+            stack_lines = traceback.format_stack(frame)
+            stack_trace = "".join(stack_lines)
+        else:
+            stack_trace = "Target thread frame not found or thread terminated."
+
+        msg = (
+            f"[WATCHDOG DEADLOCK DETECTED] Worker thread '{self.target_thread.name}' (ID: {target_id}) "
+            f"has been silent for {silence_duration:.1f}s (Threshold: {self.hang_threshold}s)!\n"
+            f"Current Execution Frame:\n{stack_trace}"
+        )
+        logger.critical(msg)
+
+        # Mark status as STALLED in watchdog state
+        with _GLOBAL_STATE.lock:
+            _GLOBAL_STATE.status = "STALLED"
+            _GLOBAL_STATE.last_error = f"Thread hang detected ({silence_duration:.1f}s silent)"
+            _GLOBAL_STATE.last_error_time = time.time()
+
+        state_dict = _GLOBAL_STATE.to_dict()
+        write_heartbeat_file(state_dict)
+
+        # Log to AutomationLog for UI visibility
+        try:
+            from trading.models import AutomationLog
+            AutomationLog.objects.create(
+                action="ERROR",
+                status="ERROR",
+                details=f"[WATCHDOG WARNING] Autotrader thread frozen for {silence_duration:.1f}s. "
+                        f"Stack trace sample: {stack_lines[-3:] if frame else 'N/A'}",
+            )
+        except Exception as log_err:
+            logger.debug(f"[Watchdog] Failed to write AutomationLog: {log_err}")
+        finally:
+            try:
+                if not connection.in_atomic_block:
+                    connection.close_if_unusable_or_obsolete()
+            except Exception:
+                pass
+
+
+        # Execute recovery callback or reset DB connection
+        if self.recovery_callback:
+            try:
+                logger.info("[Watchdog] Invoking registered auto-recovery callback...")
+                self.recovery_callback(silence_duration=silence_duration, stack_trace=stack_trace)
+            except Exception as rec_err:
+                logger.error(f"[Watchdog] Error in recovery callback: {rec_err}")
+        else:
+            # Default auto-recovery: close stale database connection
+            try:
+                logger.info("[Watchdog] Executing default auto-recovery: closing unusable DB connections...")
+                if not connection.in_atomic_block:
+                    connection.close_if_unusable_or_obsolete()
+            except Exception:
+                pass
+
+
+_watchdog_instance: Optional[TradingWatchdogThread] = None
+_watchdog_lock = threading.Lock()
+
+
+def get_watchdog(
+    hang_threshold_seconds: float = 90.0,
+    check_interval_seconds: float = 10.0,
+    target_thread: Optional[threading.Thread] = None,
+    recovery_callback=None,
+) -> TradingWatchdogThread:
+    """Returns or creates the singleton background watchdog thread."""
+    global _watchdog_instance
+    with _watchdog_lock:
+        if _watchdog_instance is None or not _watchdog_instance.is_alive():
+            _watchdog_instance = TradingWatchdogThread(
+                target_thread=target_thread or threading.current_thread(),
+                hang_threshold_seconds=hang_threshold_seconds,
+                check_interval_seconds=check_interval_seconds,
+                recovery_callback=recovery_callback,
+            )
+        return _watchdog_instance
+
+
+def stop_watchdog(timeout: float = 2.0) -> None:
+    """Stops and joins the global watchdog thread cleanly."""
+    global _watchdog_instance
+    with _watchdog_lock:
+        if _watchdog_instance is not None:
+            try:
+                _watchdog_instance.stop()
+                if _watchdog_instance.is_alive():
+                    _watchdog_instance.join(timeout=timeout)
+            except Exception:
+                pass
+            _watchdog_instance = None
+
+
+def check_system_health(strict: bool = False) -> Dict[str, Any]:
+    """
+    Comprehensive system health check for Gunicorn, Render production probes,
+    and monitoring dashboards.
+    Checks:
+    1. Database connectivity & query latency
+    2. Watchdog heartbeat & autotrader lifecycle state
+    3. Active portfolio status & buying power
+    4. Automation engine settings
+    """
+    start_time = time.perf_counter()
+    db_ok = False
+    db_error = None
+    db_latency_ms = 0.0
+
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1;")
+            row = cursor.fetchone()
+            db_ok = bool(row and row[0] == 1)
+        db_latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
+    except Exception as e:
+        db_error = str(e)
+        db_latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
+
+    # Autotrader status from watchdog
+    watchdog = get_watchdog_status(stale_threshold_seconds=60.0)
+
+    # Portfolio status
+    portfolio_info = None
+    settings_info = None
+    try:
+        from portfolio.models import Portfolio
+        from trading.models import SystemSettings
+
+        settings_obj = SystemSettings.get_settings()
+        settings_info = {
+            "auto_trading_enabled": settings_obj.auto_trading_enabled,
+            "rapid_fire_enabled": getattr(settings_obj, "rapid_fire_enabled", False),
+            "rapid_fire_mode": getattr(settings_obj, "rapid_fire_mode", "hybrid"),
+            "rapid_fire_interval_seconds": getattr(settings_obj, "rapid_fire_interval_seconds", 3),
+            "execution_mode": settings_obj.execution_mode,
+            "execution_interval_minutes": settings_obj.execution_interval_minutes,
+            "stop_loss_pct": float(settings_obj.stop_loss_pct),
+            "profit_target_pct": float(settings_obj.profit_target_pct),
+        }
+
+        port = settings_obj.target_portfolio or Portfolio.objects.filter(is_active=True).first()
+        if port:
+            portfolio_info = {
+                "id": port.id,
+                "name": port.name,
+                "total_value": float(port.total_value or Decimal("0")),
+                "current_cash": float(port.current_cash or Decimal("0")),
+                "positions_count": port.positions.filter(quantity__gt=0).count(),
+            }
+    except Exception as model_err:
+        logger.debug(f"[HealthCheck] Model inspection note: {model_err}")
+
+    # Determine overall status
+    if not db_ok:
+        overall_status = "unhealthy"
+    elif watchdog.get("status") in ("STALLED", "DEAD") and settings_info and settings_info.get("auto_trading_enabled"):
+        overall_status = "degraded"
+    elif not watchdog.get("active") and settings_info and settings_info.get("auto_trading_enabled"):
+        overall_status = "degraded"
+    else:
+        overall_status = "healthy"
+
+    if strict and overall_status != "healthy":
+        http_status = 503
+    elif not db_ok:
+        http_status = 503
+    else:
+        http_status = 200
+
+    return {
+        "status": overall_status,
+        "http_status": http_status,
+        "timestamp": timezone.now().isoformat(),
+        "database": {
+            "connected": db_ok,
+            "vendor": connection.vendor,
+            "latency_ms": db_latency_ms,
+            "error": db_error,
+        },
+        "autotrader": watchdog,
+        "portfolio": portfolio_info,
+        "settings": settings_info,
+        "process": {
+            "pid": os.getpid(),
+            "python_version": sys.version.split()[0],
+        },
+    }

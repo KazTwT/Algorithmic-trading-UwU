@@ -24,6 +24,7 @@ urlpatterns = [
     
     # Trading endpoints
     path('portfolio/<int:portfolio_id>/trade/', views.execute_trade, name='execute_trade'),
+    path('portfolio/<int:portfolio_id>/order/<int:trade_id>/cancel/', views.cancel_order_view, name='cancel_order'),
     path('portfolio/<int:portfolio_id>/sync/', views.sync_portfolio, name='sync_portfolio'),
     path('portfolio/<int:portfolio_id>/liquidate-all/', views.liquidate_all_positions, name='liquidate_all_positions'),
     path('signal/<int:signal_id>/execute/', views.execute_signal_trade, name='execute_signal_trade'),
@@ -49,6 +50,8 @@ urlpatterns = [
     path('api/portfolio/<int:portfolio_id>/performance/', views.api_portfolio_performance, name='api_portfolio_performance'),
     path('api/portfolios/', views.api_portfolios, name='api_portfolios'),
     path('api/notifications/recent/', views.api_recent_trades, name='api_recent_trades'),
+    path('api/notifications/stream/', views.api_notification_stream, name='api_notification_stream'),
+    path('api/notifications/stats/', views.api_notification_stats, name='api_notification_stats'),
 
     # Settings & Automation Engine
     path('settings/', views.settings_view, name='settings'),
@@ -63,4 +66,11 @@ urlpatterns = [
     path('simulator/', views.simulator_view, name='simulator'),
     path('api/simulator/random-date/', views.api_random_simulation_date, name='api_random_simulation_date'),
     path('api/simulator/run/', views.api_run_simulation, name='api_run_simulation'),
-]
+
+    # Production Healthcheck Probes & Watchdog Telemetry
+    path('health/', views.health_check, name='health_check'),
+    path('healthz/', views.health_check, name='healthz'),
+    path('api/health/', views.health_check, name='api_health'),
+    path('api/watchdog/status/', views.api_watchdog_status, name='api_watchdog_status'),
+]
+

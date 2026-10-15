@@ -1,0 +1,240 @@
+import json
+import os
+import time
+import threading
+from decimal import Decimal
+from unittest.mock import MagicMock, patch
+
+from django.test import TransactionTestCase, Client
+from django.urls import reverse
+from django.utils import timezone
+
+from trading.models import Stock, SystemSettings, AutomationLog
+from portfolio.models import Portfolio
+from trading.services.watchdog import (
+    pulse_heartbeat,
+    record_watchdog_error,
+    record_watchdog_stop,
+    get_watchdog_status,
+    write_heartbeat_file,
+    read_heartbeat_file,
+    check_system_health,
+    TradingWatchdogThread,
+    HEARTBEAT_FILE,
+)
+from trading.services.autotrader import AutoTraderService
+
+
+class WatchdogAndHealthcheckTestCase(TransactionTestCase):
+    def setUp(self):
+        self.client = Client()
+        self.settings = SystemSettings.get_settings()
+        self.settings.auto_trading_enabled = True
+        self.settings.save()
+
+        self.portfolio, _ = Portfolio.objects.get_or_create(
+            name="Watchdog Test Portfolio",
+            defaults={
+                "initial_cash": Decimal("10000.00"),
+                "current_cash": Decimal("10000.00"),
+                "total_value": Decimal("10000.00"),
+                "is_active": True,
+            },
+        )
+        self.stock, _ = Stock.objects.get_or_create(
+            ticker="NVDA",
+            defaults={"name": "NVIDIA Corp", "is_active": True},
+        )
+
+    def tearDown(self):
+        from trading.services.watchdog import stop_watchdog
+        stop_watchdog(timeout=2.0)
+        # Clean up any test heartbeat files
+        if HEARTBEAT_FILE.exists():
+            try:
+                os.remove(HEARTBEAT_FILE)
+            except Exception:
+                pass
+
+
+
+    def test_pulse_heartbeat_atomic_write_and_read(self):
+        """Verifies that pulse_heartbeat writes atomic JSON and is read correctly."""
+        state = pulse_heartbeat(
+            source="test_daemon",
+            mode="rapid_fire",
+            loop_count=42,
+            stage="testing_stage",
+            status="HEALTHY",
+            details={"test_metric": 99.5},
+            consecutive_errors=0,
+        )
+
+        self.assertEqual(state["source"], "test_daemon")
+        self.assertEqual(state["loop_count"], 42)
+        self.assertEqual(state["stage"], "testing_stage")
+        self.assertTrue(state["active"])
+
+        # Verify on-disk file
+        file_data = read_heartbeat_file()
+        self.assertIsNotNone(file_data)
+        self.assertEqual(file_data["source"], "test_daemon")
+        self.assertEqual(file_data["loop_count"], 42)
+        self.assertEqual(file_data["details"]["test_metric"], 99.5)
+
+        # Verify get_watchdog_status
+        status = get_watchdog_status(stale_threshold_seconds=60.0)
+        self.assertTrue(status["active"])
+        self.assertEqual(status["status"], "HEALTHY")
+        self.assertLess(status["age_seconds"], 5.0)
+
+    def test_watchdog_stale_and_dead_detection(self):
+        """Verifies stale and dead states when heartbeat exceeds thresholds."""
+        past_time = time.time() - 100.0  # 100 seconds ago (>60s threshold)
+        mock_state = {
+            "source": "run_autotrader",
+            "mode": "rapid_fire",
+            "loop_count": 5,
+            "status": "HEALTHY",
+            "last_pulse_timestamp": past_time,
+            "last_stage": "running",
+            "details": {},
+        }
+        write_heartbeat_file(mock_state)
+
+        # Check with 60s threshold: age 100s is between 60s and 150s -> STALLED
+        status = get_watchdog_status(stale_threshold_seconds=60.0)
+        self.assertFalse(status["active"])
+        self.assertEqual(status["status"], "STALLED")
+        self.assertGreaterEqual(status["age_seconds"], 99.0)
+
+        # Injected past time 300s ago -> DEAD
+        mock_state["last_pulse_timestamp"] = time.time() - 300.0
+        write_heartbeat_file(mock_state)
+
+        status_dead = get_watchdog_status(stale_threshold_seconds=60.0)
+        self.assertFalse(status_dead["active"])
+        self.assertEqual(status_dead["status"], "DEAD")
+
+    def test_record_error_and_recovery(self):
+        """Verifies error recording, degraded status, and recovery upon clean pulse."""
+        record_watchdog_error("Simulated broker disconnect", loop_count=12)
+        status = get_watchdog_status()
+        self.assertEqual(status["status"], "DEGRADED")
+        self.assertEqual(status["last_error"], "Simulated broker disconnect")
+        self.assertGreaterEqual(status["consecutive_errors"], 1)
+
+        # Pulse clean heartbeat
+        pulse_heartbeat(
+            source="run_autotrader",
+            mode="rapid_fire",
+            loop_count=13,
+            status="HEALTHY",
+            consecutive_errors=0,
+        )
+        recovered_status = get_watchdog_status()
+        self.assertEqual(recovered_status["status"], "HEALTHY")
+        self.assertEqual(recovered_status["consecutive_errors"], 0)
+
+    def test_record_stop(self):
+        """Verifies that record_watchdog_stop sets active to False and status to STOPPED."""
+        record_watchdog_stop(reason="graceful_exit")
+        status = get_watchdog_status()
+        self.assertFalse(status["active"])
+        self.assertEqual(status["status"], "STOPPED")
+
+    def test_health_check_endpoint(self):
+        """Verifies /health/ and /healthz/ endpoints return valid JSON and HTTP 200."""
+        pulse_heartbeat(source="test", status="HEALTHY")
+
+        for endpoint in ["/health/", "/healthz/", "/api/health/"]:
+            response = self.client.get(endpoint)
+            self.assertEqual(response.status_code, 200)
+            data = response.json()
+            self.assertIn("status", data)
+            self.assertTrue(data["database"]["connected"])
+            self.assertEqual(data["database"]["vendor"], "sqlite")
+            self.assertIn("latency_ms", data["database"])
+            self.assertIn("autotrader", data)
+            self.assertIn("portfolio", data)
+
+    def test_health_check_strict_mode(self):
+        """Verifies strict mode returns 503 if autotrader is DEAD while auto-trading is enabled."""
+        # Inject dead heartbeat
+        mock_state = {
+            "source": "run_autotrader",
+            "status": "HEALTHY",
+            "last_pulse_timestamp": time.time() - 300.0,
+            "details": {},
+        }
+        write_heartbeat_file(mock_state)
+
+        # Non-strict mode should return HTTP 200 with degraded note so container doesn't fail port check
+        res_lenient = self.client.get("/health/")
+        self.assertEqual(res_lenient.status_code, 200)
+        self.assertEqual(res_lenient.json()["status"], "degraded")
+
+        # Strict mode returns 503 Service Unavailable
+        res_strict = self.client.get("/health/?strict=true")
+        self.assertEqual(res_strict.status_code, 503)
+        self.assertEqual(res_strict.json()["status"], "degraded")
+
+    def test_api_watchdog_status_endpoint(self):
+        """Verifies /api/watchdog/status/ telemetry view."""
+        pulse_heartbeat(source="unit_test", mode="rapid_fire", loop_count=77)
+        response = self.client.get("/api/watchdog/status/")
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data["success"])
+        self.assertEqual(data["watchdog"]["loop_count"], 77)
+
+    def test_watchdog_thread_hang_detection(self):
+        """Verifies that TradingWatchdogThread triggers alert and recovery callback on thread silence."""
+        recovery_called = threading.Event()
+        captured_args = {}
+
+        def mock_recovery(**kwargs):
+            captured_args.update(kwargs)
+            recovery_called.set()
+
+        watchdog = TradingWatchdogThread(
+            hang_threshold_seconds=0.15,
+            check_interval_seconds=0.05,
+            recovery_callback=mock_recovery,
+        )
+
+
+        # Simulate stale timestamp
+        from trading.services.watchdog import _GLOBAL_STATE
+        with _GLOBAL_STATE.lock:
+            _GLOBAL_STATE.last_pulse_timestamp = time.time() - 5.0
+
+        watchdog.start()
+        try:
+            triggered = recovery_called.wait(timeout=2.0)
+            self.assertTrue(triggered, "Watchdog should have triggered recovery callback on hang")
+            self.assertIn("silence_duration", captured_args)
+            self.assertGreater(captured_args["silence_duration"], 0.15)
+            self.assertIn("stack_trace", captured_args)
+
+            # Check that an AutomationLog ERROR was created
+            log = AutomationLog.objects.filter(action="ERROR", status="ERROR").first()
+            self.assertIsNotNone(log)
+            self.assertIn("WATCHDOG WARNING", log.details)
+        finally:
+            watchdog.stop()
+            watchdog.join(timeout=1.0)
+
+    def test_autotrader_rapid_fire_with_watchdog_bounded(self):
+        """Verifies that AutoTraderService.run_rapid_fire integrates cleanly with watchdog."""
+        service = AutoTraderService()
+        result = service.run_rapid_fire(
+            poll_interval=0.01,
+            max_iterations=3,
+        )
+        self.assertEqual(result["status"], "stopped")
+        self.assertEqual(result["iterations"], 3)
+
+        # Watchdog status should reflect completion
+        status = get_watchdog_status()
+        self.assertEqual(status["status"], "STOPPED")

@@ -26,7 +26,15 @@ class AutoTradeBackgroundMiddleware(MiddlewareMixin):
         ):
             return None
 
-        # If a dedicated background worker daemon is active, do nothing
+        # Check cross-process watchdog status to see if dedicated background daemon is running
+        try:
+            from trading.services.watchdog import get_watchdog_status
+            if get_watchdog_status(stale_threshold_seconds=60).get("active"):
+                return None
+        except Exception:
+            pass
+
+        # If a dedicated background worker daemon is active in cache, do nothing
         if cache.get("autotrader_daemon_active"):
             return None
 
@@ -51,11 +59,15 @@ class AutoTradeBackgroundMiddleware(MiddlewareMixin):
                     def worker():
                         try:
                             from django.db import connection
+                            from trading.services.watchdog import pulse_heartbeat
+                            pulse_heartbeat(source="middleware", mode="fallback_cycle", stage="executing")
                             connection.close_if_unusable_or_obsolete()
                             logger.info("[AutoTradeMiddleware] Triggering background auto-trade cycle...")
                             service.run_cycle()
+                            pulse_heartbeat(source="middleware", mode="fallback_cycle", stage="completed")
                         except Exception as e:
                             logger.error(f"[AutoTradeMiddleware] Background auto-trade error: {e}")
+
                         finally:
                             try:
                                 from django.db import connection

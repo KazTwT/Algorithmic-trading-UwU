@@ -23,7 +23,7 @@ echo "Collecting static assets for WhiteNoise..."
 python manage.py collectstatic --noinput
 
 echo "Starting AutoTrader daemon in background (respects UI rapid-fire toggle)..."
-python manage.py run_autotrader &
+AUTOTRADER_STANDALONE=1 python manage.py run_autotrader --rapid-fire --standalone &
 
 echo "Binding Gunicorn web server to port ${PORT:-8000}..."
 exec gunicorn momentum_trader.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 1 --threads 2

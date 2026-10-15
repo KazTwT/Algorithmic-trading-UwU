@@ -122,6 +122,57 @@ class MassiveAPIClient:
             logger.info(f"Using cached data for {ticker}")
             return self._cache[cache_key]
 
+        # 1. Local Database Lookup First (Zero bandwidth / zero network)
+        try:
+            from trading.models import Stock, PriceData, SystemSettings
+            s_date = datetime.strptime(start_date, "%Y-%m-%d").date() if isinstance(start_date, str) else start_date
+            e_date = datetime.strptime(end_date, "%Y-%m-%d").date() if isinstance(end_date, str) else end_date
+            local_bars = list(
+                PriceData.objects.filter(
+                    stock__ticker=ticker,
+                    date__gte=s_date,
+                    date__lte=e_date,
+                )
+                .order_by("date")
+                .values("date", "open_price", "high", "low", "close", "volume")
+            )
+            if local_bars and len(local_bars) >= 5:
+                res = [
+                    {
+                        "date": b["date"],
+                        "open": float(b["open_price"]),
+                        "high": float(b["high"]),
+                        "low": float(b["low"]),
+                        "close": float(b["close"]),
+                        "volume": b["volume"],
+                    }
+                    for b in local_bars
+                ]
+                if use_cache:
+                    self._cache[cache_key] = res
+                return res
+
+            sys_settings = SystemSettings.get_settings()
+            if getattr(sys_settings, "low_bandwidth_mode", True) or getattr(settings, "TESTING", False):
+                if local_bars:
+                    res = [
+                        {
+                            "date": b["date"],
+                            "open": float(b["open_price"]),
+                            "high": float(b["high"]),
+                            "low": float(b["low"]),
+                            "close": float(b["close"]),
+                            "volume": b["volume"],
+                        }
+                        for b in local_bars
+                    ]
+                    if use_cache:
+                        self._cache[cache_key] = res
+                    return res
+                return []
+        except Exception as e:
+            logger.debug(f"Local PriceData read note for {ticker}: {e}")
+
         # Apply rate limiting
         self._rate_limit()
 
@@ -378,8 +429,31 @@ class MassiveAPIClient:
         twelve_months_ago = calculation_date - timedelta(days=365)
         one_month_ago = calculation_date - timedelta(days=30)
 
-        # Try dates within a 7-day window
-        for days_offset in [1, 2, 3, -1, -2, -3, 4, 5, 6, 7, -4, -5, -6, -7]:
+        # 1. Local Database Lookup First
+        try:
+            from trading.models import PriceData, SystemSettings
+            for t in list(missing_tickers):
+                if not momentum_data[t]["price_12m"]:
+                    p12 = PriceData.objects.filter(stock__ticker=t, date__lte=twelve_months_ago).order_by("-date").values_list("close", flat=True).first()
+                    if p12:
+                        momentum_data[t]["price_12m"] = float(p12)
+                if not momentum_data[t]["price_1m"]:
+                    p1 = PriceData.objects.filter(stock__ticker=t, date__lte=one_month_ago).order_by("-date").values_list("close", flat=True).first()
+                    if p1:
+                        momentum_data[t]["price_1m"] = float(p1)
+            missing_tickers = [t for t in missing_tickers if not momentum_data[t]["price_12m"] or not momentum_data[t]["price_1m"]]
+            
+            if not missing_tickers:
+                return momentum_data
+
+            sys_settings = SystemSettings.get_settings()
+            if getattr(sys_settings, "low_bandwidth_mode", True) or getattr(settings, "TESTING", False):
+                return momentum_data
+        except Exception as e:
+            logger.debug(f"Local fallback check note: {e}")
+
+        # Try dates within a small 3-day window only
+        for days_offset in [-1, -2, -3]:
             if not missing_tickers:
                 break
 
@@ -490,6 +564,40 @@ class MassiveAPIClient:
     def get_price_on_date(
         self, ticker: str, target_date: datetime, tolerance_days: int = 7
     ) -> Optional[float]:
+        # 1. Local Database Lookup First (Zero bandwidth / zero network)
+        try:
+            from trading.models import Stock, PriceData, SystemSettings
+            target_date_obj = target_date.date() if hasattr(target_date, "date") else target_date
+            if isinstance(target_date_obj, datetime):
+                target_date_obj = target_date_obj.date()
+
+            start_date_obj = target_date_obj - timedelta(days=tolerance_days)
+            end_date_obj = target_date_obj + timedelta(days=tolerance_days)
+
+            local_bar = (
+                PriceData.objects.filter(
+                    stock__ticker=ticker,
+                    date__gte=start_date_obj,
+                    date__lte=end_date_obj,
+                )
+                .order_by("-date")
+                .first()
+            )
+            if local_bar and local_bar.close:
+                return float(local_bar.close)
+
+            # If no bar in tolerance window, check stock latest_close_price
+            stock = Stock.objects.filter(ticker=ticker).first()
+            if stock and stock.latest_close_price and stock.latest_close_price > 0:
+                return float(stock.latest_close_price)
+
+            # Check if low bandwidth mode is on or testing
+            sys_settings = SystemSettings.get_settings()
+            if getattr(sys_settings, "low_bandwidth_mode", True) or getattr(settings, "TESTING", False):
+                return None
+        except Exception as e:
+            logger.debug(f"Local price lookup note for {ticker}: {e}")
+
         start_date = target_date - timedelta(days=tolerance_days)
         end_date = target_date + timedelta(days=tolerance_days)
 

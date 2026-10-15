@@ -50,14 +50,86 @@
         .sidebar-app {
             width: var(--apple-sidebar-w);
             min-width: var(--apple-sidebar-w);
-            background: rgba(255, 255, 255, 0.85);
+            background: rgba(255, 255, 255, 0.92);
             backdrop-filter: blur(20px);
             -webkit-backdrop-filter: blur(20px);
             border-right: 1px solid var(--apple-border);
             padding: 24px 16px;
             display: flex;
             flex-direction: column;
-            z-index: 100;
+            position: sticky;
+            top: 0;
+            height: 100vh;
+            z-index: 1045;
+            overflow-x: hidden;
+            overflow-y: auto;
+            white-space: nowrap;
+            transition: width 0.25s cubic-bezier(0.16, 1, 0.3, 1), min-width 0.25s cubic-bezier(0.16, 1, 0.3, 1), padding 0.25s cubic-bezier(0.16, 1, 0.3, 1), transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .sidebar-app.collapsed {
+            width: 68px;
+            min-width: 68px;
+            padding: 20px 8px !important;
+        }
+
+        .sidebar-label,
+        .sidebar-header-title,
+        .sidebar-section-title {
+            transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), max-width 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+            overflow: hidden;
+            display: inline-block;
+            vertical-align: middle;
+            max-width: 200px;
+        }
+
+        .sidebar-app.collapsed .sidebar-label,
+        .sidebar-app.collapsed .sidebar-header-title,
+        .sidebar-app.collapsed .sidebar-section-title {
+            opacity: 0;
+            max-width: 0;
+            pointer-events: none;
+            margin: 0 !important;
+            padding: 0 !important;
+            overflow: hidden;
+            display: inline-block;
+        }
+
+        .sidebar-app.collapsed .sidebar-header {
+            justify-content: center;
+            padding: 0.5rem 0.25rem;
+            flex-direction: column;
+            gap: 6px;
+            height: auto;
+            min-height: auto;
+            margin-bottom: 20px;
+        }
+
+        .sidebar-app.collapsed .sidebar-brand {
+            justify-content: center;
+            gap: 0;
+        }
+
+        .sidebar-app.collapsed .sidebar-toggle-btn {
+            display: flex !important;
+            justify-content: center;
+            align-items: center;
+            width: 28px;
+            height: 28px;
+            margin: 4px auto 0;
+        }
+
+        .sidebar-app.collapsed .nav-item-app {
+            justify-content: center;
+            padding: 10px 0;
+            gap: 0;
+            text-align: center;
+            margin-bottom: 4px;
+        }
+
+        .sidebar-app.collapsed .nav-item-app i {
+            font-size: 1.15rem;
+            margin: 0;
         }
 
         .sidebar-header {
@@ -90,6 +162,7 @@
             justify-content: center;
             font-size: 13px;
             font-weight: 700;
+            flex-shrink: 0;
         }
 
         .nav-section-title {
@@ -124,6 +197,100 @@
             background: #000000;
             color: #ffffff;
             font-weight: 500;
+        }
+
+        @media (max-width: 991.98px) {
+            .sidebar-app {
+                position: fixed !important;
+                top: 0;
+                left: 0;
+                bottom: 0;
+                height: 100vh;
+                z-index: 1050 !important;
+                transform: translateX(-100%);
+                transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+                box-shadow: 0 0 30px rgba(0, 0, 0, 0.25);
+                width: 260px !important;
+                min-width: 260px !important;
+                padding: 24px 16px !important;
+            }
+
+            .sidebar-app.mobile-open {
+                transform: translateX(0) !important;
+            }
+
+            .sidebar-app.collapsed {
+                width: 260px !important;
+                min-width: 260px !important;
+                padding: 24px 16px !important;
+            }
+
+            .sidebar-app.collapsed .sidebar-label,
+            .sidebar-app.collapsed .sidebar-header-title,
+            .sidebar-app.collapsed .sidebar-section-title {
+                display: inline !important;
+                opacity: 1 !important;
+                pointer-events: auto !important;
+            }
+
+            .sidebar-app.collapsed .sidebar-header {
+                flex-direction: row !important;
+                justify-content: space-between !important;
+                padding: 0 8px !important;
+                margin-bottom: 28px !important;
+            }
+
+            .sidebar-app.collapsed .sidebar-brand {
+                justify-content: flex-start !important;
+                gap: 10px !important;
+            }
+
+            .sidebar-app.collapsed .sidebar-toggle-btn {
+                display: inline-flex !important;
+                margin: 0 !important;
+            }
+
+            .sidebar-app.collapsed .nav-item-app {
+                justify-content: flex-start !important;
+                padding: 9px 12px !important;
+                gap: 12px !important;
+                text-align: left !important;
+            }
+
+            .sidebar-app.collapsed .nav-item-app i {
+                font-size: 1rem !important;
+            }
+
+            .sidebar-backdrop {
+                position: fixed;
+                top: 0;
+                left: 0;
+                right: 0;
+                bottom: 0;
+                background: rgba(17, 24, 39, 0.45);
+                z-index: 1040;
+                display: block;
+                opacity: 0;
+                visibility: hidden;
+                pointer-events: none;
+                transition: opacity 0.25s ease, visibility 0.25s ease;
+                backdrop-filter: blur(2px);
+                -webkit-backdrop-filter: blur(2px);
+            }
+
+            .sidebar-backdrop.show {
+                opacity: 1 !important;
+                visibility: visible !important;
+                pointer-events: auto !important;
+            }
+        }
+
+        @media (min-width: 992px) {
+            .sidebar-backdrop {
+                display: none !important;
+                pointer-events: none !important;
+                visibility: hidden !important;
+            }
         }
 
         .main-content-app {
@@ -258,7 +425,7 @@
 </head>
 <body>
     <!-- Mobile Backdrop Overlay -->
-    <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="closeMobileSidebar()"></div>
+    <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="closeMobileSidebar(event)"></div>
 
     <div class="app-layout">
         <!-- Collapsible Sidebar -->
@@ -268,7 +435,7 @@
                     <div class="brand-icon">Q</div>
                     <span class="sidebar-header-title">QuantTrader</span>
                 </a>
-                <button type="button" class="btn btn-sm btn-link text-secondary p-0 text-decoration-none sidebar-toggle-btn" onclick="toggleSidebar()" title="Toggle Sidebar">
+                <button type="button" class="btn btn-sm btn-link text-secondary p-0 text-decoration-none sidebar-toggle-btn" onclick="toggleSidebar(event)" title="Toggle Sidebar">
                     <i class="bi bi-chevron-left" id="sidebarChevron"></i>
                 </button>
             </div>
@@ -322,7 +489,7 @@
             <!-- Top Status Bar -->
             <header class="top-bar d-flex justify-content-between align-items-center" style="background: #FFFFFF; border-bottom: 1px solid #E4E7EB; padding: 12px 24px;">
                 <div class="d-flex align-items-center gap-2 flex-wrap min-w-0">
-                    <button class="btn btn-sm btn-link text-secondary p-0 me-1" onclick="toggleSidebar()" title="Toggle Sidebar">
+                    <button class="btn btn-sm btn-link text-secondary p-0 me-1" id="sidebarToggleBtn" onclick="toggleSidebar(event)" title="Toggle Sidebar">
                         <i class="bi bi-layout-sidebar-inset fs-5"></i>
                     </button>
 
@@ -436,7 +603,11 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script>
-        function toggleSidebar() {
+        function toggleSidebar(e) {
+            if (e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
             const sidebar = document.getElementById('appSidebar');
             const chevron = document.getElementById('sidebarChevron');
             const backdrop = document.getElementById('sidebarBackdrop');
@@ -444,10 +615,12 @@
 
             const isMobile = window.innerWidth < 992;
             if (isMobile) {
-                sidebar.classList.toggle('mobile-open');
+                const willOpen = !sidebar.classList.contains('mobile-open');
+                sidebar.classList.toggle('mobile-open', willOpen);
                 if (backdrop) {
-                    backdrop.classList.toggle('show', sidebar.classList.contains('mobile-open'));
+                    backdrop.classList.toggle('show', willOpen);
                 }
+                document.body.style.overflow = willOpen ? 'hidden' : '';
             } else {
                 sidebar.classList.toggle('collapsed');
                 const isCollapsed = sidebar.classList.contains('collapsed');
@@ -458,12 +631,51 @@
             }
         }
 
-        function closeMobileSidebar() {
+        function closeMobileSidebar(e) {
+            if (e) {
+                e.preventDefault();
+                e.stopPropagation();
+            }
             const sidebar = document.getElementById('appSidebar');
             const backdrop = document.getElementById('sidebarBackdrop');
             if (sidebar) sidebar.classList.remove('mobile-open');
             if (backdrop) backdrop.classList.remove('show');
+            document.body.style.overflow = '';
         }
+
+        // Global listeners for outside click, Escape key, and responsive resize
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') {
+                closeMobileSidebar();
+            }
+        });
+
+        // Close mobile sidebar on outside click
+        document.addEventListener('click', (e) => {
+            if (window.innerWidth >= 992) return;
+            const sidebar = document.getElementById('appSidebar');
+            if (sidebar && sidebar.classList.contains('mobile-open')) {
+                const isClickInsideSidebar = sidebar.contains(e.target);
+                const isToggleBtn = e.target.closest('#sidebarToggleBtn') || e.target.closest('.sidebar-toggle-btn');
+                if (!isClickInsideSidebar && !isToggleBtn) {
+                    closeMobileSidebar();
+                }
+            }
+        });
+
+        // Responsive resize listener to synchronize mobile & desktop states cleanly
+        window.addEventListener('resize', () => {
+            const sidebar = document.getElementById('appSidebar');
+            const chevron = document.getElementById('sidebarChevron');
+            if (window.innerWidth >= 992) {
+                closeMobileSidebar();
+                const saved = localStorage.getItem('quant_sidebar_collapsed');
+                if (saved === '1' && sidebar) {
+                    sidebar.classList.add('collapsed');
+                    if (chevron) chevron.className = 'bi bi-chevron-right';
+                }
+            }
+        });
 
         // Developer Settings Mode Manager
         const DEV_MODE_KEY = 'quant_developer_mode';
@@ -809,54 +1021,106 @@
                 }
             };
 
+            // Singleton Web Audio context to prevent audio thread lockup and warnings
+            let sharedAudioCtx = null;
+            function getAudioContext() {
+                if (!sharedAudioCtx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) {
+                        try {
+                            sharedAudioCtx = new AudioCtx();
+                        } catch (e) {}
+                    }
+                }
+                if (sharedAudioCtx && sharedAudioCtx.state === 'suspended') {
+                    sharedAudioCtx.resume().catch(() => {});
+                }
+                return sharedAudioCtx;
+            }
+
+            // Resume audio on first user touch/click
+            document.addEventListener('click', () => {
+                getAudioContext();
+            }, { once: true });
+
+            let lastSoundTime = 0;
             function playTradeSound(isBuy) {
                 if (!soundEnabled) return;
+                const now = Date.now();
+                if (now - lastSoundTime < 350) return; // Prevent audio distortion & rapid-fire freeze
+                lastSoundTime = now;
+
                 try {
-                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-                    if (!AudioCtx) return;
-                    const ctx = new AudioCtx();
+                    const ctx = getAudioContext();
+                    if (!ctx) return;
                     const osc = ctx.createOscillator();
                     const gain = ctx.createGain();
                     osc.connect(gain);
                     gain.connect(ctx.destination);
 
-                    const now = ctx.currentTime;
+                    const t = ctx.currentTime;
                     osc.type = 'sine';
                     if (isBuy) {
-                        osc.frequency.setValueAtTime(587.33, now);
-                        osc.frequency.exponentialRampToValueAtTime(880.00, now + 0.12);
+                        osc.frequency.setValueAtTime(587.33, t);
+                        osc.frequency.exponentialRampToValueAtTime(880.00, t + 0.12);
                     } else {
-                        osc.frequency.setValueAtTime(783.99, now);
-                        osc.frequency.exponentialRampToValueAtTime(523.25, now + 0.15);
+                        osc.frequency.setValueAtTime(783.99, t);
+                        osc.frequency.exponentialRampToValueAtTime(523.25, t + 0.15);
                     }
 
-                    gain.gain.setValueAtTime(0.08, now);
-                    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.28);
-                    osc.start(now);
-                    osc.stop(now + 0.28);
+                    gain.gain.setValueAtTime(0.08, t);
+                    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+                    osc.start(t);
+                    osc.stop(t + 0.25);
                 } catch (err) {}
             }
 
-            function triggerDesktopAlert(trade) {
+            let lastDesktopAlertTime = 0;
+            function triggerDesktopAlert(trade, batchCount = 1) {
                 if (!desktopAlertsEnabled) return;
                 if (!("Notification" in window) || Notification.permission !== "granted") return;
 
+                const now = Date.now();
+                if (now - lastDesktopAlertTime < 1500) return; // Rate-limit desktop push alerts
+                lastDesktopAlertTime = now;
+
                 try {
-                    const isBuy = trade.trade_type === 'BUY';
-                    const title = `${isBuy ? '🟢' : '🔴'} Trade Executed: ${trade.trade_type} ${trade.quantity} ${trade.ticker}`;
-                    const body = `${trade.portfolio_name}: ${trade.quantity} shares @ $${Number(trade.price).toFixed(2)} ($${Number(trade.order_value).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})})`;
-                    new Notification(title, {
-                        body: body,
-                        tag: 'trade-' + trade.id
-                    });
+                    if (batchCount > 1) {
+                        new Notification(`⚡ Rapid-Fire: ${batchCount} Trades Executed`, {
+                            body: `Latest: ${trade.trade_type} ${trade.quantity} ${trade.ticker} @ $${Number(trade.price).toFixed(2)} in ${trade.portfolio_name}`,
+                            tag: 'rapid-fire-summary'
+                        });
+                    } else {
+                        const isBuy = trade.trade_type === 'BUY';
+                        const title = `${isBuy ? '🟢' : '🔴'} Trade Executed: ${trade.trade_type} ${trade.quantity} ${trade.ticker}`;
+                        const body = `${trade.portfolio_name}: ${trade.quantity} shares @ $${Number(trade.price).toFixed(2)} ($${Number(trade.order_value).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})})`;
+                        new Notification(title, {
+                            body: body,
+                            tag: 'trade-' + trade.id
+                        });
+                    }
                 } catch (err) {
                     console.warn('Desktop notification error:', err);
                 }
             }
 
-            window.showTradeNotification = function(trade) {
+            // Cap floating toasts on screen to at most 3
+            const MAX_VISIBLE_TOASTS = 3;
+            function pruneFloatingToasts() {
                 const container = document.getElementById('tradeToastContainer');
                 if (!container) return;
+                while (container.children.length >= MAX_VISIBLE_TOASTS) {
+                    const oldest = container.firstElementChild;
+                    if (oldest) oldest.remove();
+                    else break;
+                }
+            }
+
+            function showSingleTradeToast(trade) {
+                const container = document.getElementById('tradeToastContainer');
+                if (!container) return;
+
+                pruneFloatingToasts();
 
                 const isBuy = trade.trade_type === 'BUY';
                 const card = document.createElement('div');
@@ -909,35 +1173,66 @@
                         card.style.transform = 'translateY(10px)';
                         setTimeout(() => card.remove(), 250);
                     }
-                }, 6500);
+                }, 5000);
+            }
 
-                addTradeToDropdown(trade, true);
-                playTradeSound(isBuy);
-                triggerDesktopAlert(trade);
+            function showRapidFireSummaryToast(count, lastTrade) {
+                const container = document.getElementById('tradeToastContainer');
+                if (!container) return;
 
-                unreadCount++;
-                const badge = document.getElementById('tradeNotificationBadge');
-                if (badge) {
-                    badge.textContent = unreadCount > 9 ? '9+' : unreadCount;
-                    badge.classList.remove('d-none');
-                }
+                pruneFloatingToasts();
 
-                const bell = document.getElementById('bellIcon');
-                if (bell) {
-                    bell.className = 'bi bi-bell-fill text-success fs-6';
-                    setTimeout(() => {
-                        bell.className = 'bi bi-bell text-secondary fs-6';
-                    }, 3000);
-                }
-            };
+                const card = document.createElement('div');
+                card.className = 'trade-popup shadow-lg border-0 p-3';
+                card.style.cssText = `
+                    pointer-events: auto;
+                    background: #1d1d1f;
+                    color: #ffffff;
+                    border-radius: 14px;
+                    border-left: 4px solid #f59e0b !important;
+                    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+                    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+                    transform: translateY(10px);
+                    opacity: 0;
+                `;
 
-            function addTradeToDropdown(trade, prepend = true) {
-                const list = document.getElementById('tradeNotificationList');
-                const placeholder = document.getElementById('noTradesPlaceholder');
-                if (!list) return;
+                card.innerHTML = `
+                    <div class="d-flex align-items-center justify-content-between mb-1">
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge bg-warning text-dark font-mono" style="font-size: 0.7rem; padding: 3px 7px;">⚡ RAPID FIRE</span>
+                            <strong class="font-mono text-white" style="font-size: 0.95rem;">${count} Trades Executed</strong>
+                        </div>
+                        <button type="button" class="btn-close btn-close-white" style="font-size: 0.6rem;" aria-label="Close"></button>
+                    </div>
+                    <div class="d-flex align-items-center justify-content-between mt-1 text-white-50" style="font-size: 0.8rem;">
+                        <span>Latest: <strong class="text-white">${lastTrade.trade_type} ${lastTrade.ticker}</strong></span>
+                        <span class="font-mono text-warning">Batch synchronized</span>
+                    </div>
+                `;
 
-                if (placeholder) placeholder.remove();
+                card.querySelector('.btn-close').onclick = () => {
+                    card.style.opacity = '0';
+                    card.style.transform = 'translateY(10px)';
+                    setTimeout(() => card.remove(), 250);
+                };
 
+                container.appendChild(card);
+
+                requestAnimationFrame(() => {
+                    card.style.opacity = '1';
+                    card.style.transform = 'translateY(0)';
+                });
+
+                setTimeout(() => {
+                    if (card.parentNode) {
+                        card.style.opacity = '0';
+                        card.style.transform = 'translateY(10px)';
+                        setTimeout(() => card.remove(), 250);
+                    }
+                }, 5000);
+            }
+
+            function buildTradeRowElement(trade) {
                 const isBuy = trade.trade_type === 'BUY';
                 const row = document.createElement('div');
                 row.className = 'p-3 border-bottom d-flex align-items-center justify-content-between';
@@ -958,13 +1253,73 @@
                         <div class="text-muted font-mono" style="font-size: 0.68rem;">${trade.time_ago || 'Just now'}</div>
                     </div>
                 `;
+                return row;
+            }
+
+            function addTradesBatchToDropdown(trades, prepend = true) {
+                const list = document.getElementById('tradeNotificationList');
+                const placeholder = document.getElementById('noTradesPlaceholder');
+                if (!list) return;
+
+                if (placeholder) placeholder.remove();
+
+                const fragment = document.createDocumentFragment();
+                trades.forEach(t => {
+                    fragment.appendChild(buildTradeRowElement(t));
+                });
 
                 if (prepend) {
-                    list.insertBefore(row, list.firstChild);
+                    list.insertBefore(fragment, list.firstChild);
                 } else {
-                    list.appendChild(row);
+                    list.appendChild(fragment);
+                }
+
+                // Prevent DOM explosion by pruning older items beyond 50
+                while (list.children.length > 50) {
+                    list.removeChild(list.lastChild);
                 }
             }
+
+            function processIncomingTradeBatch(trades) {
+                if (!trades || trades.length === 0) return;
+
+                // 1. Batch insertion into notification dropdown
+                addTradesBatchToDropdown(trades, true);
+
+                // 2. Update unread counter
+                unreadCount += trades.length;
+                const badge = document.getElementById('tradeNotificationBadge');
+                if (badge) {
+                    badge.textContent = unreadCount > 99 ? '99+' : unreadCount;
+                    badge.classList.remove('d-none');
+                }
+
+                const bell = document.getElementById('bellIcon');
+                if (bell) {
+                    bell.className = 'bi bi-bell-fill text-success fs-6';
+                    setTimeout(() => {
+                        bell.className = 'bi bi-bell text-secondary fs-6';
+                    }, 3000);
+                }
+
+                // 3. Audio & Desktop Alert
+                const latestTrade = trades[0];
+                const isBuy = latestTrade.trade_type === 'BUY';
+                playTradeSound(isBuy);
+                triggerDesktopAlert(latestTrade, trades.length);
+
+                // 4. Floating toasts on screen without freezing DOM
+                if (trades.length <= 2) {
+                    trades.forEach(t => showSingleTradeToast(t));
+                } else {
+                    showSingleTradeToast(latestTrade);
+                    showRapidFireSummaryToast(trades.length, latestTrade);
+                }
+            }
+
+            window.showTradeNotification = function(trade) {
+                processIncomingTradeBatch([trade]);
+            };
 
             const dropBtn = document.getElementById('tradeNotificationBtn');
             if (dropBtn) {
@@ -975,44 +1330,132 @@
                 });
             }
 
+            let isInitialized = false;
+            let isPollingTradeNotifications = false;
+            let isStreamConnected = false;
+            let idlePolls = 0;
+            let currentPollIntervalMs = 2000;
+            let pollTimerHandle = null;
+            let activeEventSource = null;
+            let activeWebSocket = null;
+
+            function scheduleNextPoll(delayMs) {
+                if (pollTimerHandle) clearTimeout(pollTimerHandle);
+                pollTimerHandle = setTimeout(pollTradeNotifications, delayMs);
+            }
+
+            function pollTradeNotifications() {
+                // If real-time stream is connected and healthy, back off polling to slow 30s heartbeat
+                if (isStreamConnected) {
+                    scheduleNextPoll(30000);
+                    return;
+                }
+
+                if (document.hidden || isPollingTradeNotifications || !isInitialized) {
+                    scheduleNextPoll(currentPollIntervalMs);
+                    return;
+                }
+                isPollingTradeNotifications = true;
+
+                fetch(`/api/notifications/recent/?since_id=${lastTradeId}`)
+                    .then(r => r.json())
+                    .then(data => {
+                        if (data.success) {
+                            if (data.trades && data.trades.length > 0) {
+                                // Sort trades ascending by id for sequential processing
+                                const sortedTrades = [...data.trades].sort((a, b) => a.id - b.id);
+                                const maxId = sortedTrades[sortedTrades.length - 1].id;
+                                lastTradeId = Math.max(lastTradeId, maxId);
+
+                                // Process batch smoothly without freezing DOM
+                                processIncomingTradeBatch(sortedTrades);
+
+                                idlePolls = 0;
+                                currentPollIntervalMs = 1500;
+
+                                // Fast micro-drain if more trades are pending on server
+                                if (data.latest_id > lastTradeId || sortedTrades.length >= 25) {
+                                    scheduleNextPoll(100);
+                                    return;
+                                }
+                            } else {
+                                idlePolls++;
+                                if (idlePolls > 15) {
+                                    currentPollIntervalMs = 4000;
+                                } else if (idlePolls > 5) {
+                                    currentPollIntervalMs = 2500;
+                                }
+                            }
+                        }
+                        scheduleNextPoll(currentPollIntervalMs);
+                    })
+                    .catch(err => {
+                        console.debug('Trade polling error:', err);
+                        scheduleNextPoll(currentPollIntervalMs);
+                    })
+                    .finally(() => {
+                        isPollingTradeNotifications = false;
+                    });
+            }
+
+            // Real-Time Push Stream: SSE (Server-Sent Events) with automatic WebSocket & polling fallback
+            function initRealtimeStream() {
+                if (window.EventSource) {
+                    try {
+                        const streamUrl = `/api/notifications/stream/${lastTradeId ? '?since_id=' + lastTradeId : ''}`;
+                        activeEventSource = new EventSource(streamUrl);
+
+                        activeEventSource.addEventListener('trade', (e) => {
+                            try {
+                                const trade = JSON.parse(e.data);
+                                if (trade && trade.id) {
+                                    if (trade.id > lastTradeId) {
+                                        lastTradeId = trade.id;
+                                        processIncomingTradeBatch([trade]);
+                                    }
+                                }
+                            } catch (err) {
+                                console.debug('SSE parse error:', err);
+                            }
+                        });
+
+                        activeEventSource.addEventListener('connect', () => {
+                            isStreamConnected = true;
+                            console.debug('Real-time notification stream connected.');
+                        });
+
+                        activeEventSource.onerror = () => {
+                            isStreamConnected = false;
+                            // Fallback to active polling on stream interruption
+                            scheduleNextPoll(1500);
+                        };
+                    } catch (err) {
+                        console.debug('EventSource init error:', err);
+                    }
+                }
+            }
+
+            // Initial fetch to load last 10 trades and sync latest_id
             fetch('/api/notifications/recent/')
                 .then(r => r.json())
                 .then(data => {
                     if (data.success) {
                         lastTradeId = data.latest_id || 0;
                         if (data.trades && data.trades.length > 0) {
-                            data.trades.forEach(t => addTradeToDropdown(t, false));
+                            addTradesBatchToDropdown(data.trades, false);
                         }
                     }
                 })
-                .catch(err => console.debug('Initial trade notification sync:', err));
-
-            let isPollingTradeNotifications = false;
-
-            function pollTradeNotifications() {
-                if (document.hidden || isPollingTradeNotifications || !lastTradeId) return;
-                isPollingTradeNotifications = true;
-
-                fetch(`/api/notifications/recent/?since_id=${lastTradeId}`)
-                    .then(r => r.json())
-                    .then(data => {
-                        if (data.success && data.trades && data.trades.length > 0) {
-                            data.trades.forEach(trade => {
-                                window.showTradeNotification(trade);
-                            });
-                            lastTradeId = data.latest_id;
-                        }
-                    })
-                    .catch(err => console.debug('Trade polling error:', err))
-                    .finally(() => {
-                        isPollingTradeNotifications = false;
-                    });
-            }
-
-            window.__quantTradePollInterval = setInterval(pollTradeNotifications, 5000);
+                .catch(err => console.debug('Initial trade notification sync:', err))
+                .finally(() => {
+                    isInitialized = true;
+                    initRealtimeStream();
+                    scheduleNextPoll(1500);
+                });
 
             document.addEventListener('visibilitychange', () => {
-                if (!document.hidden) {
+                if (!document.hidden && isInitialized) {
+                    currentPollIntervalMs = 1500;
                     pollTradeNotifications();
                 }
             });
@@ -1020,8 +1463,21 @@
             updatePreferenceUI();
 
             window.addEventListener('beforeunload', () => {
-                if (window.__quantTradePollInterval) {
-                    clearInterval(window.__quantTradePollInterval);
+                if (pollTimerHandle) {
+                    clearTimeout(pollTimerHandle);
+                    pollTimerHandle = null;
+                }
+                if (activeEventSource) {
+                    try { activeEventSource.close(); } catch (e) {}
+                    activeEventSource = null;
+                }
+                if (activeWebSocket) {
+                    try { activeWebSocket.close(); } catch (e) {}
+                    activeWebSocket = null;
+                }
+                if (sharedAudioCtx) {
+                    try { sharedAudioCtx.close(); } catch (e) {}
+                    sharedAudioCtx = null;
                 }
             }, { once: true });
         })();
