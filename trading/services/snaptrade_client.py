@@ -52,6 +52,70 @@ def _extract_snaptrade_float(obj, key, default=None):
         return default
 
 
+def _extract_ticker_and_name(pos_data):
+    """
+    Safely extract ticker symbol and company name from any SnapTrade position payload structure.
+    Handles UniversalSymbol, Instrument, flat dict, nested dict, or OpenAPI model objects without raising AttributeError.
+    """
+    if pos_data is None:
+        return "", ""
+
+    symbol = ""
+    company_name = ""
+
+    # 1. Try instrument object/dict
+    instrument = pos_data.get("instrument") if isinstance(pos_data, dict) else getattr(pos_data, "instrument", None)
+    if instrument:
+        if isinstance(instrument, dict):
+            symbol = instrument.get("raw_symbol") or instrument.get("symbol") or ""
+            company_name = instrument.get("description") or instrument.get("name") or ""
+        else:
+            symbol = getattr(instrument, "raw_symbol", None) or getattr(instrument, "symbol", "") or ""
+            company_name = getattr(instrument, "description", None) or getattr(instrument, "name", "") or ""
+
+    # If symbol itself is a dict or object (e.g. nested UniversalSymbol inside instrument)
+    if isinstance(symbol, dict):
+        company_name = company_name or symbol.get("description") or symbol.get("name") or ""
+        symbol = symbol.get("raw_symbol") or symbol.get("symbol") or ""
+    elif hasattr(symbol, "raw_symbol") or hasattr(symbol, "symbol"):
+        symbol = getattr(symbol, "raw_symbol", None) or getattr(symbol, "symbol", "") or ""
+
+    # 2. Try direct symbol object/dict/string on pos_data
+    if not symbol:
+        sym_obj = pos_data.get("symbol") if isinstance(pos_data, dict) else getattr(pos_data, "symbol", None)
+        if isinstance(sym_obj, str):
+            symbol = sym_obj
+        elif isinstance(sym_obj, dict):
+            inner = sym_obj.get("symbol")
+            if isinstance(inner, str):
+                symbol = sym_obj.get("raw_symbol") or inner
+            elif isinstance(inner, dict):
+                symbol = inner.get("raw_symbol") or inner.get("symbol") or ""
+            else:
+                symbol = sym_obj.get("raw_symbol") or ""
+            company_name = company_name or sym_obj.get("description") or sym_obj.get("name") or ""
+        elif sym_obj:
+            symbol = getattr(sym_obj, "raw_symbol", None) or getattr(sym_obj, "symbol", "") or ""
+            company_name = company_name or getattr(sym_obj, "description", None) or getattr(sym_obj, "name", "") or ""
+
+    # 3. Fallbacks: raw_symbol, ticker, universal_symbol
+    if not symbol:
+        for k in ("raw_symbol", "ticker", "universal_symbol"):
+            val = pos_data.get(k) if isinstance(pos_data, dict) else getattr(pos_data, k, None)
+            if isinstance(val, str) and val:
+                symbol = val
+                break
+            elif isinstance(val, dict):
+                symbol = val.get("raw_symbol") or val.get("symbol") or ""
+                if symbol:
+                    break
+
+    if not isinstance(symbol, str):
+        symbol = str(symbol or "")
+
+    return symbol.strip().upper(), (company_name if isinstance(company_name, str) else "")
+
+
 class TradingExecutor:
     def __init__(self):
         consumer_key = getattr(settings, "SNAPTRADE_CLIENT_SECRET", "") or "OPb0KiJnQErOilnOMVrEYa0gEpxi1mdme60pjVFcBflcN9WIRD"
@@ -84,11 +148,23 @@ class TradingExecutor:
                         account_id=portfolio.snaptrade_account_id,
                     )
                 )
-                body = positions_response.body
+                body = positions_response.body if hasattr(positions_response, "body") else positions_response
                 if isinstance(body, dict):
-                    positions_data = body.get("results", [])
-                elif isinstance(body, list):
-                    positions_data = body
+                    positions_data = (
+                        body.get("results")
+                        or body.get("positions")
+                        or body.get("holdings")
+                        or body.get("data")
+                        or []
+                    )
+                elif isinstance(body, (list, tuple)):
+                    positions_data = list(body)
+                elif hasattr(body, "results"):
+                    positions_data = list(body.results)
+                elif hasattr(body, "positions"):
+                    positions_data = list(body.positions)
+                elif hasattr(body, "__iter__"):
+                    positions_data = list(body)
                 api_positions_success = True
             except Exception as e:
                 logger.warning(f"get_all_account_positions error (rate limit or network): {e}")
@@ -162,21 +238,7 @@ class TradingExecutor:
                 port = Portfolio.objects.select_for_update().get(pk=portfolio.pk)
 
                 for pos_data in positions_data:
-                    # Extract instrument and symbol
-                    instrument = pos_data.get("instrument") if isinstance(pos_data, dict) else getattr(pos_data, "instrument", None)
-                    symbol = ""
-                    company_name = ""
-                    if isinstance(instrument, dict):
-                        symbol = instrument.get("raw_symbol") or instrument.get("symbol") or ""
-                        company_name = instrument.get("description") or ""
-                    elif instrument:
-                        symbol = getattr(instrument, "raw_symbol", None) or getattr(instrument, "symbol", "") or ""
-                        company_name = getattr(instrument, "description", "") or ""
-
-                    if not symbol and isinstance(pos_data, dict):
-                        symbol = pos_data.get("symbol", {}).get("symbol", {}).get("raw_symbol", "")
-
-                    symbol = str(symbol).strip().upper()
+                    symbol, company_name = _extract_ticker_and_name(pos_data)
                     if not symbol:
                         continue
 
@@ -327,23 +389,49 @@ class TradingExecutor:
                     status="PENDING",
                 )
 
-                # Place notional value order via SnapTrade SDK
-                order_response = self.snaptrade.trading.place_force_order(
-                    user_id=portfolio.snaptrade_user_id,
-                    user_secret=user_secret,
-                    body={
-                        "account_id": portfolio.snaptrade_account_id,
-                        "action": "BUY",
-                        "order_type": "Market",
-                        "price": None,  # Market order
-                        "stop": None,
-                        "time_in_force": "Day",
-                        "notional_value": float(
-                            allocation_per_stock
-                        ),  # Dollar amount to invest
-                        "symbol": stock.ticker,
-                    },
-                )
+                # Place notional value order via SnapTrade SDK with whole-share fallback on 1119
+                try:
+                    order_response = self.snaptrade.trading.place_force_order(
+                        user_id=portfolio.snaptrade_user_id,
+                        user_secret=user_secret,
+                        body={
+                            "account_id": portfolio.snaptrade_account_id,
+                            "action": "BUY",
+                            "order_type": "Market",
+                            "price": None,  # Market order
+                            "stop": None,
+                            "time_in_force": "Day",
+                            "notional_value": float(
+                                allocation_per_stock
+                            ),  # Dollar amount to invest
+                            "symbol": stock.ticker,
+                        },
+                    )
+                except Exception as notional_err:
+                    nerr_text = str(notional_err).lower()
+                    if "1119" in nerr_text or "fractional" in nerr_text:
+                        whole_qty = max(1, int(float(allocation_per_stock) / float(latest_p)))
+                        logger.warning(
+                            f"[TradingExecutor] Asset {stock.ticker} not available for fractional trading. Retrying buy with {whole_qty} whole units."
+                        )
+                        order_response = self.snaptrade.trading.place_force_order(
+                            user_id=portfolio.snaptrade_user_id,
+                            user_secret=user_secret,
+                            body={
+                                "account_id": portfolio.snaptrade_account_id,
+                                "action": "BUY",
+                                "order_type": "Market",
+                                "price": None,
+                                "stop": None,
+                                "time_in_force": "Day",
+                                "units": whole_qty,
+                                "symbol": stock.ticker,
+                            },
+                        )
+                        trade.quantity = whole_qty
+                        trade.save(update_fields=["quantity"])
+                    else:
+                        raise
 
                 # Handle response body (SDK returns ApiResponseFor200 object)
                 order_result = (
@@ -453,8 +541,8 @@ class TradingExecutor:
             }
 
             if quantity:
-                body["units"] = quantity
-            if notional_value and order_type == "MARKET" and action == "BUY":
+                body["units"] = int(quantity) if isinstance(quantity, (int, float)) and abs(quantity - round(quantity)) < 1e-4 else quantity
+            if notional_value and order_type == "MARKET" and action == "BUY" and not quantity:
                 body["notional_value"] = float(notional_value)
             if price and order_type in ("LIMIT", "STOP_LIMIT"):
                 body["price"] = float(price)
@@ -488,11 +576,37 @@ class TradingExecutor:
                 trade.is_short_authorized = True
 
             try:
-                order_response = self.snaptrade.trading.place_force_order(
-                    user_id=portfolio.snaptrade_user_id,
-                    user_secret=user_secret,
-                    body=body,
-                )
+                try:
+                    order_response = self.snaptrade.trading.place_force_order(
+                        user_id=portfolio.snaptrade_user_id,
+                        user_secret=user_secret,
+                        body=body,
+                    )
+                except Exception as place_err:
+                    perr_text = str(place_err).lower()
+                    if ("1119" in perr_text or "fractional" in perr_text):
+                        if "notional_value" in body:
+                            body.pop("notional_value", None)
+                            calc_qty = max(1, int(float(notional_value) / float(nominal_p)))
+                            body["units"] = calc_qty
+                            trade.quantity = calc_qty
+                            trade.save(update_fields=["quantity"])
+                        elif "units" in body and not isinstance(body["units"], int):
+                            body["units"] = max(1, int(math.floor(float(body["units"]))))
+                            trade.quantity = body["units"]
+                            trade.save(update_fields=["quantity"])
+                        else:
+                            raise
+                        logger.warning(
+                            f"[SnapTrade] Asset {stock.ticker} not available for fractional trading. Retrying advanced order with whole units: {body['units']}"
+                        )
+                        order_response = self.snaptrade.trading.place_force_order(
+                            user_id=portfolio.snaptrade_user_id,
+                            user_secret=user_secret,
+                            body=body,
+                        )
+                    else:
+                        raise
                 order_result = order_response.body if hasattr(order_response, "body") else order_response
 
                 if isinstance(order_result, dict):
@@ -580,8 +694,7 @@ class TradingExecutor:
             body = pos_resp.body
             results = body.get("results", []) if isinstance(body, dict) else (body if isinstance(body, list) else [])
             for r in results:
-                inst = r.get("instrument", {}) if isinstance(r, dict) else getattr(r, "instrument", None)
-                sym = inst.get("raw_symbol") or inst.get("symbol") if isinstance(inst, dict) else (getattr(inst, "raw_symbol", None) or getattr(inst, "symbol", ""))
+                sym, _ = _extract_ticker_and_name(r)
                 if sym:
                     raw_u = _extract_snaptrade_float(r, "units", 0.0) or 0.0
                     live_units_map[str(sym).upper().strip()] = raw_u
@@ -650,17 +763,40 @@ class TradingExecutor:
                     status="PENDING",
                 )
 
-                # Place sell order via SnapTrade SDK using kwargs
-                order_response = self.snaptrade.trading.place_force_order(
-                    user_id=portfolio.snaptrade_user_id,
-                    user_secret=user_secret,
-                    account_id=portfolio.snaptrade_account_id,
-                    action="SELL",
-                    order_type="Market",
-                    time_in_force="Day",
-                    symbol=stock.ticker,
-                    units=units_to_sell,
-                )
+                # Place sell order via SnapTrade SDK using integer units when whole, with fallback on 1119
+                final_units = int(round(units_to_sell)) if abs(units_to_sell - round(units_to_sell)) < 1e-4 else units_to_sell
+                try:
+                    order_response = self.snaptrade.trading.place_force_order(
+                        user_id=portfolio.snaptrade_user_id,
+                        user_secret=user_secret,
+                        account_id=portfolio.snaptrade_account_id,
+                        action="SELL",
+                        order_type="Market",
+                        time_in_force="Day",
+                        symbol=stock.ticker,
+                        units=final_units,
+                    )
+                except Exception as place_err:
+                    err_text = str(place_err).lower()
+                    if "1119" in err_text or "fractional" in err_text:
+                        whole_units = max(1, int(math.floor(float(units_to_sell))))
+                        logger.warning(
+                            f"[TradingExecutor] Asset {stock.ticker} is not available for fractional trading. Retrying sell with whole units: {whole_units}"
+                        )
+                        order_response = self.snaptrade.trading.place_force_order(
+                            user_id=portfolio.snaptrade_user_id,
+                            user_secret=user_secret,
+                            account_id=portfolio.snaptrade_account_id,
+                            action="SELL",
+                            order_type="Market",
+                            time_in_force="Day",
+                            symbol=stock.ticker,
+                            units=whole_units,
+                        )
+                        trade.quantity = whole_units
+                        trade.save(update_fields=["quantity"])
+                    else:
+                        raise
 
                 # Handle response body
                 order_result = (

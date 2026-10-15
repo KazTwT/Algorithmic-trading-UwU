@@ -1020,11 +1020,20 @@ def execute_trade(request, portfolio_id):
     sys_settings = SystemSettings.get_settings()
     is_short_authorized = getattr(sys_settings, "short_selling_enabled", False)
 
+    user_secret = portfolio.snaptrade_user_secret
+    is_broker_connected = bool(portfolio.snaptrade_user_id and portfolio.snaptrade_account_id and user_secret)
+    effective_buying_power = (
+        portfolio.broker_buying_power
+        if (is_broker_connected and portfolio.broker_buying_power is not None and portfolio.broker_buying_power > Decimal("0"))
+        else portfolio.current_cash
+    )
+
     if trade_type == 'BUY':
-        if total_cost > portfolio.current_cash:
+        if total_cost > effective_buying_power:
+            err_label = "buying power" if (is_broker_connected and portfolio.broker_buying_power is not None and portfolio.broker_buying_power > Decimal("0")) else "cash"
             return JsonResponse({
                 'success': False,
-                'error': f'Insufficient cash. Available: ${portfolio.current_cash:,.2f}, Required: ${total_cost:,.2f}'
+                'error': f'Insufficient {err_label}. Available: ${effective_buying_power:,.2f}, Required: ${total_cost:,.2f}'
             })
     elif trade_type == 'SELL':
         pos = Position.objects.filter(portfolio=portfolio, stock=stock, quantity__gt=0).first()
@@ -1346,218 +1355,25 @@ def unpend_signal(request, signal_id):
     })
 
 
-def execute_all_signals(request):
-    """Execute all active unexecuted BUY signals for a portfolio in a single click, adhering to $5,000 max cap."""
-    if request.method != 'POST':
-        return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
-
-    portfolio_id = request.POST.get('portfolio_id')
-    if not portfolio_id:
-        return JsonResponse({'success': False, 'error': 'Please select a portfolio'})
-
-    portfolio = get_object_or_404(Portfolio, id=portfolio_id, is_active=True)
-
-    # Get latest calculation date
-    latest_signal = TradingSignal.objects.filter(is_executed=False, signal_type='BUY').order_by('-signal_date').first()
-    if not latest_signal:
-        return JsonResponse({'success': False, 'error': 'No pending BUY signals available to execute.'})
-
-    pending_buys = TradingSignal.objects.filter(
-        signal_date=latest_signal.signal_date,
-        signal_type='BUY',
-        is_executed=False
-    ).select_related('stock', 'momentum_score').order_by('momentum_score__rank', 'id')
-
-    if not pending_buys.exists():
-        return JsonResponse({'success': False, 'error': 'No pending BUY signals found.'})
-
-    user_secret = portfolio.snaptrade_user_secret
-    is_broker_connected = bool(portfolio.snaptrade_user_id and portfolio.snaptrade_account_id and user_secret)
-
-    from trading.services.snaptrade_client import get_trading_executor
-    trading_executor = get_trading_executor()
-
-    executed_trades = []
-    failed_orders = []
-    total_invested = Decimal('0.00')
-    sys_settings = SystemSettings.get_settings()
-    MAX_PER_STOCK = sys_settings.max_capital_per_stock
-    available_cash = portfolio.current_cash
-    is_broker_mode = (sys_settings.execution_mode == "broker")
-    use_broker = is_broker_mode and is_broker_connected
-
-    # Batch prefetch latest prices for pending buy stocks
-    stock_ids = [signal.stock_id for signal in pending_buys]
-    latest_prices = {}
-    if stock_ids:
-        recent_prices = PriceData.objects.filter(
-            stock_id__in=stock_ids
-        ).order_by('stock_id', '-date').values_list('stock_id', 'close')
-        for sid, close in recent_prices:
-            if sid not in latest_prices:
-                latest_prices[sid] = close
-
-    # Pre-Trade Risk Checks (Kill Switch & Hard Circuit Breaker)
-    from trading.services.risk_manager import get_risk_manager
-    risk_mgr = get_risk_manager()
-    is_killed, kill_reason = risk_mgr.is_kill_switch_active()
-    if is_killed:
-        return JsonResponse({
-            'success': False,
-            'error': f'Risk Guardrail: Trading halted by Emergency Kill-Switch: {kill_reason}',
-            'executed_count': 0,
-            'trades': [],
-            'failed': [{'ticker': s.stock.ticker, 'error': kill_reason} for s in pending_buys],
-        }, status=400)
-
-    cb_res = risk_mgr.check_circuit_breaker(portfolio)
-    if cb_res['triggered']:
-        return JsonResponse({
-            'success': False,
-            'error': f'Risk Guardrail: {cb_res["reason"]}',
-            'executed_count': 0,
-            'trades': [],
-            'failed': [{'ticker': s.stock.ticker, 'error': cb_res["reason"]} for s in pending_buys],
-        }, status=400)
-
-    for signal in pending_buys:
-        signal.stock._cached_latest_close = latest_prices.get(signal.stock_id)
-        target_amt = signal.target_value or Decimal('500.00')
-        target_amt = min(target_amt, MAX_PER_STOCK)
-
-        # Do not exceed available cash if cash is tracked
-        if available_cash > 0 and target_amt > available_cash:
-            target_amt = available_cash
-
-        if target_amt <= Decimal('10.00'):
-            continue
-
-        price = latest_prices.get(signal.stock_id) or Decimal('150.00')
-        if price <= Decimal("0"):
-            price = Decimal("150.00")
-        qty = max(1, int(target_amt / price)) if price > 0 else 1
-
-        # Pre-Trade Risk Gatekeeper Validation
-        risk_res = risk_mgr.validate_order(
-            portfolio=portfolio,
-            stock=signal.stock,
-            order_type='BUY',
-            quantity=qty,
-            price=price,
-            total_value=target_amt,
-        )
-        if not risk_res.is_approved:
-            failed_orders.append({'ticker': signal.stock.ticker, 'error': f"Risk Guardrail: {risk_res.rejection_reason}"})
-            continue
-
-        try:
-            if use_broker:
-                trades = trading_executor.execute_buy_orders(
-                    portfolio=portfolio,
-                    buy_list=[signal.stock],
-                    total_value=target_amt,
-                    user_secret=user_secret
-                )
-                if trades:
-                    executed_trades.append({
-                        'ticker': signal.stock.ticker,
-                        'shares': trades[0].quantity,
-                        'amount': float(target_amt),
-                        'trade_id': trades[0].id
-                    })
-                    total_invested += target_amt
-                    if available_cash > 0:
-                        available_cash = max(Decimal('0'), available_cash - target_amt)
-                    signal.is_executed = True
-                    signal.executed_at = timezone.now()
-                    signal.save(update_fields=['is_executed', 'executed_at'])
-                else:
-                    failed_orders.append({'ticker': signal.stock.ticker, 'error': 'No trade returned by broker'})
-            else:
-                # Local simulated ledger
-                price = latest_prices.get(signal.stock_id) or Decimal('150.00')
-                if price <= Decimal("0"):
-                    price = Decimal("150.00")
-                qty = max(1, int(target_amt / price)) if price > 0 else 1
-                cost = Decimal(str(qty * price))
-                trade = Trade.record_filled_trade(
-                    portfolio=portfolio,
-                    stock=signal.stock,
-                    trade_type='BUY',
-                    quantity=qty,
-                    price=price,
-                )
-                executed_trades.append({
-                    'ticker': signal.stock.ticker,
-                    'shares': qty,
-                    'amount': float(cost),
-                    'trade_id': trade.id
-                })
-                total_invested += cost
-                if available_cash > 0:
-                    available_cash = max(Decimal('0'), available_cash - cost)
-                signal.is_executed = True
-                signal.executed_at = timezone.now()
-                signal.save(update_fields=['is_executed', 'executed_at'])
-
-        except Exception as e:
-            err_msg = str(e)
-            if "closed" in err_msg.lower():
-                err_msg = "Market is closed. Brokerage rejects market orders outside regular trading hours."
-            failed_orders.append({'ticker': signal.stock.ticker, 'error': err_msg})
-
-    if executed_trades:
-        TradingSignal.objects.filter(id__in=[s.id for s in pending_buys]).delete()
-        try:
-            from trading.services.strategy_engine import MomentumTradingStrategy
-            strat = MomentumTradingStrategy(portfolio)
-            strat.generate_trading_signals()
-        except Exception as rep_err:
-            logger.warning(f"Auto-replenish after execute_all warning: {rep_err}")
-
-    return JsonResponse({
-        'success': True if executed_trades else False,
-        'message': f'Executed {len(executed_trades)} BUY orders totaling ${total_invested:,.2f} (Max $5k per stock).' if executed_trades else 'No orders could be executed.',
-        'executed_count': len(executed_trades),
-        'total_invested': float(total_invested),
-        'trades': executed_trades,
-        'failed': failed_orders
-    })
-
-
-def execute_all_sells(request):
-    """Execute all active unexecuted SELL signals for a portfolio in a single batch."""
-    if request.method != 'POST':
-        return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
-
-    portfolio_id = request.POST.get('portfolio_id')
-    if not portfolio_id:
-        return JsonResponse({'success': False, 'error': 'Please select a portfolio'})
-
-    portfolio = get_object_or_404(Portfolio, id=portfolio_id, is_active=True)
-
+def _execute_portfolio_sells_batch(portfolio, user_secret, use_broker, trading_executor, risk_mgr):
+    """Internal helper to execute pending SELL signals for positions owned by the portfolio."""
     pending_sells = TradingSignal.objects.filter(
         signal_type='SELL',
         is_executed=False
     ).select_related('stock', 'momentum_score').order_by('id')
 
     if not pending_sells.exists():
-        return JsonResponse({'success': False, 'error': 'No pending SELL signals found.'})
+        return [], [], "No pending SELL signals found."
 
-    user_secret = portfolio.snaptrade_user_secret
-    is_broker_connected = bool(portfolio.snaptrade_user_id and portfolio.snaptrade_account_id and user_secret)
-    sys_settings = SystemSettings.get_settings()
-    is_broker_mode = (sys_settings.execution_mode == "broker")
-    use_broker = is_broker_mode and is_broker_connected
+    portfolio_positions = {
+        pos.stock_id: pos
+        for pos in portfolio.positions.filter(quantity__gt=0).select_related('stock')
+    }
+    owned_pending_sells = [s for s in pending_sells if s.stock_id in portfolio_positions]
+    if not owned_pending_sells:
+        return [], [], f"Portfolio '{portfolio.name}' does not own shares for any of the pending SELL signals. Switch to the portfolio holding these stocks, or dismiss them."
 
-    from trading.services.snaptrade_client import get_trading_executor
-    trading_executor = get_trading_executor()
-
-    executed_trades = []
-    failed_orders = []
-
-    # Batch prefetch latest prices for pending sell stocks
-    stock_ids = [signal.stock_id for signal in pending_sells]
+    stock_ids = [signal.stock_id for signal in owned_pending_sells]
     latest_prices = {}
     if stock_ids:
         recent_prices = PriceData.objects.filter(
@@ -1567,36 +1383,8 @@ def execute_all_sells(request):
             if sid not in latest_prices:
                 latest_prices[sid] = close
 
-    # Batch preload open positions for this portfolio
-    portfolio_positions = {
-        pos.stock_id: pos
-        for pos in portfolio.positions.filter(quantity__gt=0).select_related('stock')
-    }
-
-    # Only process sell signals for stocks actually owned by this portfolio
-    owned_pending_sells = [s for s in pending_sells if s.stock_id in portfolio_positions]
-    if not owned_pending_sells:
-        return JsonResponse({
-            'success': False,
-            'error': f"Portfolio '{portfolio.name}' does not own shares for any of the pending SELL signals. Switch to the portfolio holding these stocks, or dismiss them.",
-            'message': f"Portfolio '{portfolio.name}' does not own shares for any of the pending SELL signals.",
-            'executed_count': 0,
-            'trades': [],
-            'failed': [{'ticker': s.stock.ticker, 'error': f"Not held in '{portfolio.name}'"} for s in pending_sells]
-        })
-
-    # Pre-Trade Kill-Switch Check
-    from trading.services.risk_manager import get_risk_manager
-    risk_mgr = get_risk_manager()
-    is_killed, kill_reason = risk_mgr.is_kill_switch_active()
-    if is_killed:
-        return JsonResponse({
-            'success': False,
-            'error': f'Risk Guardrail: Trading halted by Emergency Kill-Switch: {kill_reason}',
-            'executed_count': 0,
-            'trades': [],
-            'failed': [{'ticker': s.stock.ticker, 'error': kill_reason} for s in pending_sells],
-        }, status=400)
+    executed_trades = []
+    failed_orders = []
 
     for signal in owned_pending_sells:
         signal.stock._cached_latest_close = latest_prices.get(signal.stock_id)
@@ -1604,7 +1392,6 @@ def execute_all_sells(request):
         pos = portfolio_positions.get(signal.stock_id)
         qty = min(signal.target_quantity or (pos.quantity if pos else 1), pos.quantity if pos else 1)
 
-        # Pre-Trade Risk Gatekeeper Validation (Naked Short Prevention)
         risk_res = risk_mgr.validate_order(
             portfolio=portfolio,
             stock=signal.stock,
@@ -1636,7 +1423,6 @@ def execute_all_sells(request):
                 else:
                     failed_orders.append({'ticker': signal.stock.ticker, 'error': f'Broker returned 0 trades for {signal.stock.ticker}. Check brokerage settled share balance.'})
             else:
-                # Simulated local execution
                 pos = portfolio_positions.get(signal.stock_id)
                 if not pos or pos.quantity <= 0:
                     failed_orders.append({'ticker': signal.stock.ticker, 'error': f"No open shares in '{portfolio.name}'"})
@@ -1647,7 +1433,6 @@ def execute_all_sells(request):
                 price = latest_prices.get(signal.stock_id) or Decimal('150.00')
                 if price <= Decimal("0"):
                     price = Decimal("150.00")
-                trade_value = Decimal(str(qty)) * Decimal(str(price))
                 trade = Trade.record_filled_trade(
                     portfolio=portfolio,
                     stock=signal.stock,
@@ -1674,6 +1459,246 @@ def execute_all_sells(request):
         TradingSignal.objects.filter(id__in=[s.id for s in owned_pending_sells]).delete()
         portfolio.calculate_total_value()
         portfolio.save()
+
+    return executed_trades, failed_orders, None
+
+
+def _execute_portfolio_buys_batch(portfolio, user_secret, use_broker, trading_executor, risk_mgr, sys_settings):
+    """Internal helper to execute pending BUY signals adhering to buying power / max cap."""
+    latest_signal = TradingSignal.objects.filter(is_executed=False, signal_type='BUY').order_by('-signal_date').first()
+    if not latest_signal:
+        return [], [], Decimal('0.00'), "No pending BUY signals available to execute."
+
+    pending_buys = TradingSignal.objects.filter(
+        signal_date=latest_signal.signal_date,
+        signal_type='BUY',
+        is_executed=False
+    ).select_related('stock', 'momentum_score').order_by('momentum_score__rank', 'id')
+
+    if not pending_buys.exists():
+        return [], [], Decimal('0.00'), "No pending BUY signals found."
+
+    MAX_PER_STOCK = sys_settings.max_capital_per_stock
+    if use_broker and portfolio.broker_buying_power is not None and portfolio.broker_buying_power > Decimal('0'):
+        available_capital = portfolio.broker_buying_power
+    else:
+        available_capital = max(Decimal('0.00'), portfolio.current_cash)
+
+    stock_ids = [signal.stock_id for signal in pending_buys]
+    latest_prices = {}
+    if stock_ids:
+        recent_prices = PriceData.objects.filter(
+            stock_id__in=stock_ids
+        ).order_by('stock_id', '-date').values_list('stock_id', 'close')
+        for sid, close in recent_prices:
+            if sid not in latest_prices:
+                latest_prices[sid] = close
+
+    executed_trades = []
+    failed_orders = []
+    total_invested = Decimal('0.00')
+
+    for signal in pending_buys:
+        signal.stock._cached_latest_close = latest_prices.get(signal.stock_id)
+        target_amt = signal.target_value or Decimal('500.00')
+        target_amt = min(target_amt, MAX_PER_STOCK)
+
+        if available_capital > Decimal('0') and target_amt > available_capital:
+            target_amt = available_capital
+
+        if target_amt <= Decimal('10.00'):
+            continue
+
+        price = latest_prices.get(signal.stock_id) or Decimal('150.00')
+        if price <= Decimal("0"):
+            price = Decimal("150.00")
+        qty = max(1, int(target_amt / price)) if price > 0 else 1
+
+        risk_res = risk_mgr.validate_order(
+            portfolio=portfolio,
+            stock=signal.stock,
+            order_type='BUY',
+            quantity=qty,
+            price=price,
+            total_value=target_amt,
+        )
+        if not risk_res.is_approved:
+            failed_orders.append({'ticker': signal.stock.ticker, 'error': f"Risk Guardrail: {risk_res.rejection_reason}"})
+            continue
+
+        try:
+            if use_broker:
+                trades = trading_executor.execute_buy_orders(
+                    portfolio=portfolio,
+                    buy_list=[signal.stock],
+                    total_value=target_amt,
+                    user_secret=user_secret
+                )
+                if trades:
+                    executed_trades.append({
+                        'ticker': signal.stock.ticker,
+                        'shares': trades[0].quantity,
+                        'amount': float(target_amt),
+                        'trade_id': trades[0].id
+                    })
+                    total_invested += target_amt
+                    if available_capital > 0:
+                        available_capital = max(Decimal('0'), available_capital - target_amt)
+                    signal.is_executed = True
+                    signal.executed_at = timezone.now()
+                    signal.save(update_fields=['is_executed', 'executed_at'])
+                else:
+                    failed_orders.append({'ticker': signal.stock.ticker, 'error': 'No trade returned by broker'})
+            else:
+                cost = Decimal(str(qty * price))
+                trade = Trade.record_filled_trade(
+                    portfolio=portfolio,
+                    stock=signal.stock,
+                    trade_type='BUY',
+                    quantity=qty,
+                    price=price,
+                )
+                executed_trades.append({
+                    'ticker': signal.stock.ticker,
+                    'shares': qty,
+                    'amount': float(cost),
+                    'trade_id': trade.id
+                })
+                total_invested += cost
+                if available_capital > 0:
+                    available_capital = max(Decimal('0'), available_capital - cost)
+                signal.is_executed = True
+                signal.executed_at = timezone.now()
+                signal.save(update_fields=['is_executed', 'executed_at'])
+
+        except Exception as e:
+            err_msg = str(e)
+            if "closed" in err_msg.lower():
+                err_msg = "Market is closed. Brokerage rejects market orders outside regular trading hours."
+            failed_orders.append({'ticker': signal.stock.ticker, 'error': err_msg})
+
+    if executed_trades:
+        TradingSignal.objects.filter(id__in=[s.id for s in pending_buys]).delete()
+        portfolio.calculate_total_value()
+        portfolio.save()
+
+    return executed_trades, failed_orders, total_invested, None
+
+
+def execute_all_signals(request):
+    """Execute all active unexecuted BUY signals for a portfolio in a single click, adhering to $5,000 max cap."""
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
+
+    portfolio_id = request.POST.get('portfolio_id')
+    if not portfolio_id:
+        return JsonResponse({'success': False, 'error': 'Please select a portfolio'})
+
+    portfolio = get_object_or_404(Portfolio, id=portfolio_id, is_active=True)
+
+    user_secret = portfolio.snaptrade_user_secret
+    is_broker_connected = bool(portfolio.snaptrade_user_id and portfolio.snaptrade_account_id and user_secret)
+    sys_settings = SystemSettings.get_settings()
+    is_broker_mode = (sys_settings.execution_mode == "broker")
+    use_broker = is_broker_mode and is_broker_connected
+
+    from trading.services.snaptrade_client import get_trading_executor
+    trading_executor = get_trading_executor()
+
+    from trading.services.risk_manager import get_risk_manager
+    risk_mgr = get_risk_manager()
+    is_killed, kill_reason = risk_mgr.is_kill_switch_active()
+    if is_killed:
+        return JsonResponse({
+            'success': False,
+            'error': f'Risk Guardrail: Trading halted by Emergency Kill-Switch: {kill_reason}',
+            'executed_count': 0,
+            'trades': [],
+            'failed': [],
+        }, status=400)
+
+    cb_res = risk_mgr.check_circuit_breaker(portfolio)
+    if cb_res['triggered']:
+        return JsonResponse({
+            'success': False,
+            'error': f'Risk Guardrail: {cb_res["reason"]}',
+            'executed_count': 0,
+            'trades': [],
+            'failed': [],
+        }, status=400)
+
+    executed_trades, failed_orders, total_invested, err_msg = _execute_portfolio_buys_batch(
+        portfolio, user_secret, use_broker, trading_executor, risk_mgr, sys_settings
+    )
+
+    if err_msg and not executed_trades:
+        return JsonResponse({'success': False, 'error': err_msg})
+
+    if executed_trades:
+        try:
+            from trading.services.strategy_engine import MomentumTradingStrategy
+            strat = MomentumTradingStrategy(portfolio)
+            strat.generate_trading_signals()
+        except Exception as rep_err:
+            logger.warning(f"Auto-replenish after execute_all warning: {rep_err}")
+
+    return JsonResponse({
+        'success': True if executed_trades else False,
+        'message': f'Executed {len(executed_trades)} BUY orders totaling ${total_invested:,.2f} (Max $5k per stock).' if executed_trades else 'No orders could be executed.',
+        'executed_count': len(executed_trades),
+        'total_invested': float(total_invested),
+        'trades': executed_trades,
+        'failed': failed_orders
+    })
+
+
+def execute_all_sells(request):
+    """Execute all active unexecuted SELL signals for a portfolio in a single batch."""
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
+
+    portfolio_id = request.POST.get('portfolio_id')
+    if not portfolio_id:
+        return JsonResponse({'success': False, 'error': 'Please select a portfolio'})
+
+    portfolio = get_object_or_404(Portfolio, id=portfolio_id, is_active=True)
+
+    user_secret = portfolio.snaptrade_user_secret
+    is_broker_connected = bool(portfolio.snaptrade_user_id and portfolio.snaptrade_account_id and user_secret)
+    sys_settings = SystemSettings.get_settings()
+    is_broker_mode = (sys_settings.execution_mode == "broker")
+    use_broker = is_broker_mode and is_broker_connected
+
+    from trading.services.snaptrade_client import get_trading_executor
+    trading_executor = get_trading_executor()
+
+    from trading.services.risk_manager import get_risk_manager
+    risk_mgr = get_risk_manager()
+    is_killed, kill_reason = risk_mgr.is_kill_switch_active()
+    if is_killed:
+        return JsonResponse({
+            'success': False,
+            'error': f'Risk Guardrail: Trading halted by Emergency Kill-Switch: {kill_reason}',
+            'executed_count': 0,
+            'trades': [],
+            'failed': [],
+        }, status=400)
+
+    executed_trades, failed_orders, err_msg = _execute_portfolio_sells_batch(
+        portfolio, user_secret, use_broker, trading_executor, risk_mgr
+    )
+
+    if err_msg and not executed_trades:
+        return JsonResponse({
+            'success': False,
+            'error': err_msg,
+            'message': err_msg,
+            'executed_count': 0,
+            'trades': [],
+            'failed': failed_orders
+        })
+
+    if executed_trades:
         try:
             from trading.services.strategy_engine import MomentumTradingStrategy
             strat = MomentumTradingStrategy(portfolio)
@@ -1689,6 +1714,98 @@ def execute_all_sells(request):
         'executed_count': len(executed_trades),
         'trades': executed_trades,
         'failed': failed_orders
+    })
+
+
+def execute_all_rebalance(request):
+    """
+    Unified 1-Click Portfolio Rebalance:
+    Executes all pending SELL orders first (to harvest gains and release capital),
+    syncs fresh positions & balances with broker if connected,
+    then executes all pending BUY orders in ranked order adhering to buying power & risk limits.
+    Auto-deletes executed signals and replenishes the signal queue.
+    """
+    if request.method != 'POST':
+        return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
+
+    portfolio_id = request.POST.get('portfolio_id')
+    if not portfolio_id:
+        return JsonResponse({'success': False, 'error': 'Please select a portfolio'})
+
+    portfolio = get_object_or_404(Portfolio, id=portfolio_id, is_active=True)
+
+    user_secret = portfolio.snaptrade_user_secret
+    is_broker_connected = bool(portfolio.snaptrade_user_id and portfolio.snaptrade_account_id and user_secret)
+    sys_settings = SystemSettings.get_settings()
+    is_broker_mode = (sys_settings.execution_mode == "broker")
+    use_broker = is_broker_mode and is_broker_connected
+
+    from trading.services.snaptrade_client import get_trading_executor
+    trading_executor = get_trading_executor()
+
+    from trading.services.risk_manager import get_risk_manager
+    risk_mgr = get_risk_manager()
+    is_killed, kill_reason = risk_mgr.is_kill_switch_active()
+    if is_killed:
+        return JsonResponse({
+            'success': False,
+            'error': f'Risk Guardrail: Trading halted by Emergency Kill-Switch: {kill_reason}',
+        }, status=400)
+
+    cb_res = risk_mgr.check_circuit_breaker(portfolio)
+    if cb_res['triggered']:
+        return JsonResponse({
+            'success': False,
+            'error': f'Risk Guardrail: {cb_res["reason"]}',
+        }, status=400)
+
+    # 1. Execute SELLs first (harvest gains & free cash)
+    sold_trades, sell_fails, _ = _execute_portfolio_sells_batch(
+        portfolio, user_secret, use_broker, trading_executor, risk_mgr
+    )
+
+    # Refresh portfolio state if broker is connected and sells executed
+    if use_broker and sold_trades:
+        try:
+            trading_executor.sync_portfolio_positions(portfolio, user_secret=user_secret)
+            portfolio.refresh_from_db()
+        except Exception as sync_ex:
+            logger.warning(f"[Rebalance] Post-sell sync note: {sync_ex}")
+
+    # 2. Execute BUYs next
+    bought_trades, buy_fails, total_invested, _ = _execute_portfolio_buys_batch(
+        portfolio, user_secret, use_broker, trading_executor, risk_mgr, sys_settings
+    )
+
+    # Auto-replenish candidate signals
+    if sold_trades or bought_trades:
+        try:
+            from trading.services.strategy_engine import MomentumTradingStrategy
+            strat = MomentumTradingStrategy(portfolio)
+            strat.generate_trading_signals()
+        except Exception as rep_err:
+            logger.warning(f"Auto-replenish after rebalance warning: {rep_err}")
+
+    total_executed = len(sold_trades) + len(bought_trades)
+    all_fails = sell_fails + buy_fails
+
+    msg_parts = []
+    if sold_trades:
+        msg_parts.append(f"Sold {len(sold_trades)} positions")
+    if bought_trades:
+        msg_parts.append(f"Bought {len(bought_trades)} positions (${total_invested:,.2f})")
+    summary_msg = "Rebalanced successfully: " + ", ".join(msg_parts) if msg_parts else "No rebalance orders could be executed."
+
+    return JsonResponse({
+        'success': True if total_executed > 0 else False,
+        'message': summary_msg,
+        'executed_count': total_executed,
+        'sold_count': len(sold_trades),
+        'bought_count': len(bought_trades),
+        'total_invested': float(total_invested),
+        'sold_trades': sold_trades,
+        'bought_trades': bought_trades,
+        'failed': all_fails,
     })
 
 

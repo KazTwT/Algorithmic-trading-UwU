@@ -38,11 +38,16 @@ class Portfolio(models.Model):
             positions_value = sum(
                 position.current_value for position in self.positions.exclude(quantity=0)
             )
-        # If live broker total equity is synced, prioritize it to ensure 100% parity with Alpaca
+        computed_total = self.current_cash + positions_value
+
+        # If live broker total equity is synced, prioritize it unless it's significantly stale compared to computed positions + cash
         if self.snaptrade_account_id and self.broker_total_equity is not None and self.broker_total_equity > Decimal("0"):
-            self.total_value = self.broker_total_equity
+            if positions_value > Decimal("0") and abs(self.broker_total_equity - computed_total) > Decimal("2000.00"):
+                self.total_value = computed_total
+            else:
+                self.total_value = self.broker_total_equity
         else:
-            self.total_value = self.current_cash + positions_value
+            self.total_value = computed_total
         return self.total_value
 
     @property

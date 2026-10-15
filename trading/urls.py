@@ -31,8 +31,8 @@ urlpatterns = [
     path('signal/<int:signal_id>/execute/', views.execute_signal_trade, name='execute_signal_trade'),
     path('signal/<int:signal_id>/unpend/', views.unpend_signal, name='unpend_signal'),
     path('signals/execute-all/', views.execute_all_signals, name='execute_all_signals'),
-
     path('signals/execute-all-sells/', views.execute_all_sells, name='execute_all_sells'),
+    path('signals/execute-all-rebalance/', views.execute_all_rebalance, name='execute_all_rebalance'),
     path('signals/generate/', views.generate_signals, name='generate_signals'),
     path('signals/delete-pending/', views.delete_pending_signals, name='delete_pending_signals'),
     path('momentum/recalculate/', views.recalculate_momentum, name='recalculate_momentum'),

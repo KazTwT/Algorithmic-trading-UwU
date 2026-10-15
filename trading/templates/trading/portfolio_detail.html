@@ -88,8 +88,8 @@
         </div>
         <div class="col-6 col-md-3">
             <div class="stat-tile text-center">
-                <div class="label text-center">Available Cash</div>
-                <div class="value text-success font-mono">${{ portfolio.current_cash|floatformat:2 }}</div>
+                <div class="label text-center">{% if portfolio.current_cash < 0 %}Cash (Margin Debit){% else %}Available Cash{% endif %}</div>
+                <div class="value {% if portfolio.current_cash < 0 %}text-warning{% else %}text-success{% endif %} font-mono">${{ portfolio.current_cash|floatformat:2 }}</div>
                 {% if portfolio.broker_buying_power %}
                 <div class="subtext text-secondary font-mono" style="font-size: 0.70rem;">Broker BP: ${{ portfolio.broker_buying_power|floatformat:2 }}</div>
                 {% else %}

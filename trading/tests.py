@@ -820,6 +820,61 @@ class AutomatedTradeCycleE2ETestCase(TestCase):
         self.assertEqual(data.get("count"), 0)
         self.assertEqual(len(data.get("trades")), 0)
 
+    def test_e2e_execute_all_rebalance(self):
+        """Verify unified rebalance executes SELLs first, then BUYs, and clears signals."""
+        from portfolio.models import Position
+        from trading.models import Stock, TradingSignal
+
+        stock_b, _ = Stock.objects.get_or_create(ticker="AMD", defaults={"name": "AMD Inc.", "is_active": True})
+        PriceData.objects.create(
+            stock=stock_b,
+            date=timezone.now().date(),
+            open_price=Decimal("100.00"),
+            high=Decimal("105.00"),
+            low=Decimal("99.00"),
+            close=Decimal("102.00"),
+            volume=500000,
+        )
+
+        # Existing position for NVDA to sell
+        Position.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            quantity=10,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("120.00"),
+            current_value=Decimal("1200.00"),
+        )
+
+        today = timezone.now().date()
+        sell_sig = TradingSignal.objects.create(
+            stock=self.stock,
+            signal_type="SELL",
+            signal_date=today,
+            target_quantity=10,
+            is_executed=False,
+        )
+        buy_sig = TradingSignal.objects.create(
+            stock=stock_b,
+            signal_type="BUY",
+            signal_date=today,
+            target_value=Decimal("1000.00"),
+            is_executed=False,
+        )
+
+        rebalance_url = reverse("trading:execute_all_rebalance")
+        response = self.client.post(rebalance_url, {"portfolio_id": self.portfolio.id})
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data.get("success"))
+        self.assertEqual(data.get("sold_count"), 1)
+        self.assertEqual(data.get("bought_count"), 1)
+        self.assertEqual(data.get("executed_count"), 2)
+
+        # Signals should be removed from active queue
+        self.assertFalse(TradingSignal.objects.filter(id=sell_sig.id).exists())
+        self.assertFalse(TradingSignal.objects.filter(id=buy_sig.id).exists())
+
 
 
 

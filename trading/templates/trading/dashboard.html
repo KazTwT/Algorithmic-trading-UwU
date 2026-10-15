@@ -377,7 +377,15 @@
                                 {{ trade.status }}
                             </span>
                         </td>
-                        <td class="font-mono small text-secondary">{{ trade.external_order_id|default:"SIMULATED"|truncatechars:14 }}</td>
+                        <td class="font-mono small text-secondary">
+                            {% if trade.external_order_id %}
+                                {{ trade.external_order_id|truncatechars:14 }}
+                            {% elif trade.portfolio.snaptrade_account_id %}
+                                BROKER-LIVE
+                            {% else %}
+                                PAPER-LOCAL
+                            {% endif %}
+                        </td>
                     </tr>
                     {% empty %}
                     <tr>

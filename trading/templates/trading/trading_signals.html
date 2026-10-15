@@ -30,13 +30,27 @@
             <i class="bi bi-arrow-clockwise" id="genSpinner"></i> Regenerate
         </button>
 
-        {% if pending_sells_count > 0 %}
-        <button type="button" class="btn btn-sm btn-action-sell btn-modern" onclick="executeSellAll()">
-            <i class="bi bi-arrow-down-right" id="sellAllSpinner"></i> Sell All ({{ pending_sells_count }})
+        {% if pending_signals_count > 0 %}
+        <button type="button" class="btn btn-sm btn-primary btn-modern px-3 fw-bold" onclick="executeRebalanceAll()" id="rebalanceAllBtn" style="background: linear-gradient(135deg, #059669 0%, #0d9488 100%); border: none; box-shadow: 0 2px 8px rgba(13, 148, 136, 0.3);">
+            <i class="bi bi-arrow-repeat" id="rebalanceSpinner"></i> Rebalance All ({{ pending_signals_count }})
         </button>
         {% endif %}
 
-        {% if pending_buys_count > 0 %}
+        {% if pending_sells_count > 0 and pending_buys_count > 0 %}
+        <div class="dropdown d-inline-block">
+            <button class="btn btn-sm btn-outline-secondary btn-modern dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Individual actions">
+                Options
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 font-mono small">
+                <li><a class="dropdown-item text-danger py-2" href="#" onclick="executeSellAll(); return false;"><i class="bi bi-arrow-down-right me-1"></i> Sell All Only ({{ pending_sells_count }})</a></li>
+                <li><a class="dropdown-item text-success py-2" href="#" onclick="openBuyAllModal(); return false;"><i class="bi bi-lightning-charge-fill me-1"></i> Buy All Only ({{ pending_buys_count }})</a></li>
+            </ul>
+        </div>
+        {% elif pending_sells_count > 0 %}
+        <button type="button" class="btn btn-sm btn-action-sell btn-modern" onclick="executeSellAll()">
+            <i class="bi bi-arrow-down-right" id="sellAllSpinner"></i> Sell All ({{ pending_sells_count }})
+        </button>
+        {% elif pending_buys_count > 0 %}
         <button type="button" class="btn btn-sm btn-action-buy btn-modern px-3" onclick="openBuyAllModal()">
             <i class="bi bi-lightning-charge-fill"></i> Buy All ({{ pending_buys_count }})
         </button>
@@ -315,6 +329,44 @@
     function openBuyAllModal() {
         const modal = new bootstrap.Modal(document.getElementById('buyAllModal'));
         modal.show();
+    }
+
+    function executeRebalanceAll() {
+        const portfolioId = document.getElementById('portfolioSelect').value;
+        if (!portfolioId) {
+            showToast('Please select a target portfolio.', false);
+            return;
+        }
+
+        const spinner = document.getElementById('rebalanceSpinner');
+        const btn = document.getElementById('rebalanceAllBtn');
+        if (spinner) spinner.className = 'spinner-border spinner-border-sm me-1';
+        if (btn) btn.disabled = true;
+
+        const formData = new FormData();
+        formData.append('portfolio_id', portfolioId);
+
+        fetch("{% url 'trading:execute_all_rebalance' %}", {
+            method: 'POST',
+            body: formData,
+            headers: { 'X-CSRFToken': getCookie('csrftoken') }
+        })
+        .then(res => res.json())
+        .then(data => {
+            if (spinner) spinner.className = 'bi bi-arrow-repeat';
+            if (btn) btn.disabled = false;
+            if (data.success) {
+                showToast(data.message, true);
+                setTimeout(() => window.location.reload(), 1200);
+            } else {
+                showToast(data.error || data.message || 'Rebalance could not be completed.', false);
+            }
+        })
+        .catch(err => {
+            if (spinner) spinner.className = 'bi bi-arrow-repeat';
+            if (btn) btn.disabled = false;
+            showToast('Network error during rebalance execution.', false);
+        });
     }
 
     function executeBuyAll() {

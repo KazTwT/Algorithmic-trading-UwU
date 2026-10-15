@@ -1362,13 +1362,13 @@
 
                                 processIncomingTradeBatch(sortedTrades);
                                 idlePolls = 0;
-                                currentPollIntervalMs = 8000;
+                                currentPollIntervalMs = 2500;
                             } else {
                                 idlePolls++;
                                 if (idlePolls > 10) {
-                                    currentPollIntervalMs = 15000;
+                                    currentPollIntervalMs = 4000;
                                 } else {
-                                    currentPollIntervalMs = 8000;
+                                    currentPollIntervalMs = 2500;
                                 }
                             }
                         }
@@ -1397,12 +1397,12 @@
                 .catch(err => console.debug('Initial trade notification sync:', err))
                 .finally(() => {
                     isInitialized = true;
-                    scheduleNextPoll(8000);
+                    scheduleNextPoll(2500);
                 });
 
             document.addEventListener('visibilitychange', () => {
                 if (!document.hidden && isInitialized) {
-                    currentPollIntervalMs = 8000;
+                    currentPollIntervalMs = 2500;
                     pollTradeNotifications();
                 }
             });
