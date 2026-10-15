@@ -413,12 +413,38 @@ class OrderRouterService:
                     if is_short_auth:
                         trade_db.is_short_authorized = True
 
+                    # If in live broker mode and this order was an internally managed trigger (no external_order_id),
+                    # submit the execution to the broker so Alpaca executes the fill
+                    sys_settings = SystemSettings.get_settings()
+                    is_broker_mode = (sys_settings.execution_mode == "broker")
+                    is_broker_connected = bool(
+                        p.snaptrade_user_id and p.snaptrade_account_id and p.snaptrade_user_secret
+                    )
+                    if is_broker_mode and is_broker_connected and not trade_db.external_order_id:
+                        try:
+                            from trading.services.snaptrade_client import get_trading_executor
+                            executor = get_trading_executor()
+                            broker_trade = executor.place_advanced_order(
+                                portfolio=p,
+                                stock=trade_db.stock,
+                                action=tt,
+                                order_type="MARKET",
+                                quantity=trade_db.quantity,
+                                price=fill_price,
+                                is_short_authorized=is_short_auth,
+                            )
+                            if broker_trade and (broker_trade.external_order_id or broker_trade.snaptrade_order_id):
+                                trade_db.external_order_id = broker_trade.external_order_id
+                                trade_db.snaptrade_order_id = broker_trade.snaptrade_order_id
+                        except Exception as broker_err:
+                            logger.error(f"[OrderRouter] Broker fill routing failed for Trade #{trade_db.id} ({ticker}): {broker_err}")
+
                     trade_db.status = "FILLED"
                     trade_db.filled_at = timezone.now()
                     trade_db.filled_quantity = trade_db.quantity
                     trade_db.filled_price = fill_price
                     trade_db.order_value = Decimal(str(trade_db.quantity)) * Decimal(str(fill_price))
-                    trade_db.save(update_fields=["status", "filled_at", "filled_quantity", "filled_price", "order_value"])
+                    trade_db.save(update_fields=["status", "filled_at", "filled_quantity", "filled_price", "order_value", "external_order_id", "snaptrade_order_id"])
 
                     trade_db.update_position()
                     filled_trades.append(trade_db)

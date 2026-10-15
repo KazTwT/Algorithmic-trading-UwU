@@ -15,6 +15,45 @@ import math
 logger = logging.getLogger(__name__)
 
 
+def _extract_snaptrade_val(obj, key, default=None):
+    if obj is None:
+        return default
+    if isinstance(obj, dict):
+        return obj.get(key, default)
+    try:
+        val = getattr(obj, key, None)
+        if val is not None:
+            return val
+    except Exception:
+        pass
+    try:
+        if hasattr(obj, "get"):
+            val = obj.get(key, default)
+            if val is not None:
+                return val
+    except Exception:
+        pass
+    try:
+        val = obj[key]
+        if val is not None:
+            return val
+    except Exception:
+        pass
+    return default
+
+
+def _extract_snaptrade_float(obj, key, default=None):
+    val = _extract_snaptrade_val(obj, key)
+    if val is None:
+        return default
+    amount_val = _extract_snaptrade_val(val, "amount")
+    if amount_val is not None:
+        val = amount_val
+    try:
+        return float(val)
+    except (ValueError, TypeError):
+        return default
+
 
 class TradingExecutor:
     def __init__(self):
@@ -74,52 +113,45 @@ class TradingExecutor:
                 balance_data = balance_response.body if hasattr(balance_response, "body") else balance_response
                 if balance_data and isinstance(balance_data, list) and len(balance_data) > 0:
                     balance_item = balance_data[0]
-                    if isinstance(balance_item, dict):
-                        cash_balance = float(balance_item.get("cash", 0) or 0)
-                        tot = balance_item.get("total") or balance_item.get("equity")
-                        if tot is not None:
-                            total_equity = float(tot.get("amount") if isinstance(tot, dict) else tot)
-                        bp = balance_item.get("buying_power")
-                        if bp is not None:
-                            buying_power = float(bp.get("amount") if isinstance(bp, dict) else bp)
-                    else:
-                        cash_balance = float(getattr(balance_item, "cash", 0) or 0)
-                        tot = getattr(balance_item, "total", getattr(balance_item, "equity", None))
-                        if tot is not None:
-                            total_equity = float(getattr(tot, "amount", tot) if hasattr(tot, "amount") else tot)
-                        bp = getattr(balance_item, "buying_power", None)
-                        if bp is not None:
-                            buying_power = float(getattr(bp, "amount", bp) if hasattr(bp, "amount") else bp)
-                elif balance_data and isinstance(balance_data, dict):
-                    cash_balance = float(balance_data.get("cash", 0) or 0)
-                    tot = balance_data.get("total") or balance_data.get("equity")
-                    if tot is not None:
-                        total_equity = float(tot.get("amount") if isinstance(tot, dict) else tot)
-                    bp = balance_data.get("buying_power")
+                    cash_balance = _extract_snaptrade_float(balance_item, "cash")
+                    tot = _extract_snaptrade_float(balance_item, "total") or _extract_snaptrade_float(balance_item, "equity")
+                    if tot is not None and tot > 0:
+                        total_equity = tot
+                    bp = _extract_snaptrade_float(balance_item, "buying_power")
                     if bp is not None:
-                        buying_power = float(bp.get("amount") if isinstance(bp, dict) else bp)
+                        buying_power = bp
+                elif balance_data:
+                    cash_balance = _extract_snaptrade_float(balance_data, "cash")
+                    tot = _extract_snaptrade_float(balance_data, "total") or _extract_snaptrade_float(balance_data, "equity")
+                    if tot is not None and tot > 0:
+                        total_equity = tot
+                    bp = _extract_snaptrade_float(balance_data, "buying_power")
+                    if bp is not None:
+                        buying_power = bp
             except Exception as bex:
                 logger.warning(f"Could not fetch account cash balance: {bex}")
 
-            # Fallback balance lookup via list_user_accounts if total equity not directly present
+            # Primary/Fallback balance lookup via list_all_user_accounts to retrieve live account total equity & buying power
             if not total_equity or total_equity <= 0:
                 try:
-                    accts_resp = self.snaptrade.account_information.list_user_accounts(
+                    list_func = getattr(self.snaptrade.account_information, "list_all_user_accounts", None) or self.snaptrade.account_information.list_user_accounts
+                    accts_resp = list_func(
                         user_id=portfolio.snaptrade_user_id,
                         user_secret=user_secret,
                     )
                     accts = accts_resp.body if hasattr(accts_resp, "body") else accts_resp
                     if isinstance(accts, list):
                         for acc in accts:
-                            acc_id = acc.get("id") if isinstance(acc, dict) else getattr(acc, "id", "")
+                            acc_id = _extract_snaptrade_val(acc, "id", "")
                             if str(acc_id) == str(portfolio.snaptrade_account_id):
-                                bal = acc.get("balance", {}) if isinstance(acc, dict) else getattr(acc, "balance", {})
-                                if isinstance(bal, dict):
-                                    tot = bal.get("total")
-                                    if isinstance(tot, dict) and tot.get("amount"):
-                                        total_equity = float(tot["amount"])
-                                    elif tot and isinstance(tot, (int, float)):
-                                        total_equity = float(tot)
+                                bal = _extract_snaptrade_val(acc, "balance", {})
+                                tot = _extract_snaptrade_float(bal, "total")
+                                if tot is not None and tot > 0:
+                                    total_equity = tot
+                                if cash_balance is None:
+                                    cash_balance = _extract_snaptrade_float(bal, "cash")
+                                if buying_power is None:
+                                    buying_power = _extract_snaptrade_float(bal, "buying_power")
                                 break
                 except Exception as acc_ex:
                     logger.debug(f"Account list balance inspection note: {acc_ex}")

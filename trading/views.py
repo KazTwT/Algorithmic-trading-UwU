@@ -1905,30 +1905,19 @@ def universe_view(request):
         "DIS": ("Walt Disney Co.", "Communication Services", 175000000000),
     }
 
-    to_update = []
     for s in stocks_list:
         meta = KNOWN_METADATA.get(s.ticker.upper())
         if meta:
             name, sec, mcap = meta
-            changed = False
             if not s.name or s.name == s.ticker:
                 s.name = name
-                changed = True
             if not s.sector or s.sector.strip() in ("", "Unclassified"):
                 s.sector = sec
-                changed = True
             if not s.market_cap:
                 s.market_cap = mcap
-                changed = True
-            if changed:
-                to_update.append(s)
         elif not s.sector or s.sector.strip() in ("", "Unclassified"):
             s.sector = "Technology / Growth"
             s.market_cap = s.market_cap or 2400000000
-            to_update.append(s)
-
-    if to_update:
-        Stock.objects.bulk_update(to_update, ['name', 'sector', 'market_cap'])
 
     total_stocks = len(stocks_list)
     active_stocks = sum(1 for s in stocks_list if s.is_active)
@@ -2191,7 +2180,7 @@ def save_settings(request):
         if "max_signals" in request.POST:
             s.max_signals = max(1, min(50, int(request.POST.get("max_signals", "10"))))
         if "strategy" in request.POST:
-            s.strategy = request.POST.get("strategy", "mega")
+            s.strategy = request.POST.get("strategy", "v5")
         if "execution_interval_minutes" in request.POST:
             val = request.POST.get("execution_interval_minutes", "15")
             if val in ("0", "rapid", "realtime"):
@@ -2503,7 +2492,7 @@ def api_run_simulation(request):
         profit_target_pct = float(data.get("profit_target_pct", system_settings.profit_target_pct))
         trailing_stop_pct = float(data.get("trailing_stop_pct", system_settings.trailing_stop_pct))
         slippage_mode = str(data.get("slippage_mode", "false")).lower() in ("true", "1", "yes")
-        strategy_type = system_settings.strategy or data.get("strategy", "mega")
+        strategy_type = system_settings.strategy or data.get("strategy", "v5")
 
         sim = HistoricalSimulator(
             initial_capital=initial_capital,

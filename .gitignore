@@ -36,3 +36,4 @@ staticfiles/
 .agents/
 .agignore
 .vscode/
+.autotrader_heartbeat*

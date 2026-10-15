@@ -794,6 +794,7 @@ class StrategyV5Engine:
             "success": True,
             "message": summary_msg,
             "portfolio": p.name,
+            "mode": self.settings.execution_mode,
             "sold": executed_sells,
             "bought": executed_buys,
             "pending_filled_count": len(filled_pending),

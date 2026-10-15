@@ -910,15 +910,6 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
     });
-
-    // Sub-second gentle pulsation for live feel
-    setInterval(() => {
-        if (!chart) return;
-        const lastIdx = chart.data.datasets[0].data.length - 1;
-        const jitter = (Math.random() - 0.42) * 12.0; // gentle upward-biased micro-tick
-        chart.data.datasets[0].data[lastIdx] = Math.max(baseVal, chart.data.datasets[0].data[lastIdx] + jitter);
-        chart.update('none');
-    }, 3200);
 });
 </script>
 {% endblock %}

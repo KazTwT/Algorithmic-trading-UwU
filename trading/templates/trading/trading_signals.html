@@ -70,7 +70,7 @@
     <div class="col-md-4">
         <div class="stat-tile">
             <div class="label">Market Regime</div>
-            <div class="value font-mono {% if 'Bullish' in market_regime %}text-success{% else %}text-warning{% endif %}" style="font-size: 1.15rem;">
+            <div class="value font-mono {% if 'Bull' in market_regime or 'STRONG_BULL' in market_regime or 'BULL' in market_regime %}text-success{% elif 'BEAR' in market_regime or 'Bear' in market_regime %}text-danger{% else %}text-warning{% endif %}" style="font-size: 1.15rem;">
                 {{ market_regime }}
             </div>
             <div class="subtext">S&P 500 macro trend filter active</div>

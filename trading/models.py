@@ -212,7 +212,7 @@ class SystemSettings(models.Model):
         help_text="Maximum number of active buy signals to generate per cycle."
     )
     strategy = models.CharField(
-        max_length=50, choices=STRATEGY_CHOICES, default="mega",
+        max_length=50, choices=STRATEGY_CHOICES, default="v5",
         help_text="The quantitative algorithm used for screening and signal generation."
     )
     developer_mode = models.BooleanField(

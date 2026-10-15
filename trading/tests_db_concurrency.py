@@ -53,6 +53,7 @@ class DatabaseConcurrencyTestCase(TransactionTestCase):
         except Exception:
             pass
         Stock.objects.filter(ticker__in=["AAPL_TEST", "MSFT_TEST", "NVDA_TEST"]).delete()
+        connections.close_all()
 
     def test_sqlite_wal_mode_pragmas(self):
         """Verify that SQLite connection applies WAL mode, synchronous=NORMAL, and busy_timeout=15000."""
@@ -171,28 +172,34 @@ class DatabaseConcurrencyTestCase(TransactionTestCase):
         """
         def buy_worker(thread_idx):
             connections.close_all()
-            for i in range(3):
-                Trade.record_filled_trade(
-                    portfolio=self.portfolio,
-                    stock=self.stock_aapl,
-                    trade_type="BUY",
-                    quantity=1,
-                    price=Decimal("100.00"),
-                )
-
-        def sell_worker(thread_idx):
-            connections.close_all()
-            for i in range(3):
-                # Only sell if positive shares held
-                pos = Position.objects.filter(portfolio=self.portfolio, stock=self.stock_aapl, quantity__gt=0).first()
-                if pos and pos.quantity > 0:
+            try:
+                for i in range(3):
                     Trade.record_filled_trade(
                         portfolio=self.portfolio,
                         stock=self.stock_aapl,
-                        trade_type="SELL",
+                        trade_type="BUY",
                         quantity=1,
-                        price=Decimal("105.00"),
+                        price=Decimal("100.00"),
                     )
+            finally:
+                connections.close_all()
+
+        def sell_worker(thread_idx):
+            connections.close_all()
+            try:
+                for i in range(3):
+                    # Only sell if positive shares held
+                    pos = Position.objects.filter(portfolio=self.portfolio, stock=self.stock_aapl, quantity__gt=0).first()
+                    if pos and pos.quantity > 0:
+                        Trade.record_filled_trade(
+                            portfolio=self.portfolio,
+                            stock=self.stock_aapl,
+                            trade_type="SELL",
+                            quantity=1,
+                            price=Decimal("105.00"),
+                        )
+            finally:
+                connections.close_all()
 
         # Run 6 worker threads concurrently
         with concurrent.futures.ThreadPoolExecutor(max_workers=6) as executor:

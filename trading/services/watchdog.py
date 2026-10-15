@@ -88,10 +88,18 @@ def reset_watchdog_state():
     with _GLOBAL_STATE.lock:
         _GLOBAL_STATE = WatchdogState()
     if HEARTBEAT_FILE.exists():
-        try:
-            os.remove(HEARTBEAT_FILE)
-        except Exception:
-            pass
+        for _ in range(5):
+            try:
+                os.remove(HEARTBEAT_FILE)
+                break
+            except Exception:
+                time.sleep(0.02)
+        if HEARTBEAT_FILE.exists():
+            try:
+                with open(HEARTBEAT_FILE, "w", encoding="utf-8") as f:
+                    f.write("{}")
+            except Exception:
+                pass
     try:
         cache.delete(CACHE_KEY_ACTIVE)
         cache.delete(CACHE_KEY_STATE)
@@ -105,15 +113,32 @@ def write_heartbeat_file(state_dict: Dict[str, Any]) -> bool:
     Atomically writes state dictionary to the heartbeat JSON file.
     Atomic rename ensures reading processes never see partial/corrupted JSON.
     """
+    tmp_file = HEARTBEAT_FILE.with_name(f"{HEARTBEAT_FILE.name}.tmp_{os.getpid()}_{threading.get_ident()}")
     try:
-        tmp_file = HEARTBEAT_FILE.with_suffix(".tmp")
         with open(tmp_file, "w", encoding="utf-8") as f:
             json.dump(state_dict, f, indent=2, default=str)
-        # On Windows, os.replace is atomic on NTFS
-        os.replace(tmp_file, HEARTBEAT_FILE)
+        for _ in range(8):
+            try:
+                os.replace(tmp_file, HEARTBEAT_FILE)
+                return True
+            except PermissionError:
+                time.sleep(0.025)
+        # Direct write fallback on Windows if replace lock persists
+        with open(HEARTBEAT_FILE, "w", encoding="utf-8") as f:
+            json.dump(state_dict, f, indent=2, default=str)
+        try:
+            if tmp_file.exists():
+                os.remove(tmp_file)
+        except Exception:
+            pass
         return True
     except Exception as e:
         logger.debug(f"[Watchdog] Failed to write heartbeat file: {e}")
+        try:
+            if tmp_file.exists():
+                os.remove(tmp_file)
+        except Exception:
+            pass
         return False
 
 
@@ -124,7 +149,7 @@ def read_heartbeat_file() -> Optional[Dict[str, Any]]:
             return None
         with open(HEARTBEAT_FILE, "r", encoding="utf-8") as f:
             data = json.load(f)
-            if isinstance(data, dict):
+            if isinstance(data, dict) and data.get("source"):
                 return data
     except Exception as e:
         logger.debug(f"[Watchdog] Failed to read heartbeat file: {e}")
@@ -222,7 +247,7 @@ def get_watchdog_status(stale_threshold_seconds: float = 60.0) -> Dict[str, Any]
     if not data:
         try:
             cached = cache.get(CACHE_KEY_STATE)
-            if isinstance(cached, dict):
+            if isinstance(cached, dict) and cached.get("source"):
                 data = cached
         except Exception:
             pass

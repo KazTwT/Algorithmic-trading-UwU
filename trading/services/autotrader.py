@@ -9,6 +9,7 @@ import concurrent.futures
 import threading
 from django.utils import timezone
 from django.conf import settings
+from django.core.cache import cache
 from django.db import connection
 from trading.services.watchdog import (
     pulse_heartbeat,
@@ -507,10 +508,10 @@ class AutoTraderService:
         trigger_type = "HOLD"
 
         # EXIT 1: Take Profit Target (Optional / Conditional)
-        # Momentum runners in Mega mode compound with trailing ratchet stops rather than getting prematurely liquidated
+        # Momentum runners compound with trailing ratchet stops rather than getting prematurely liquidated
         score_val = float(strat_info.get("score") or 0.0)
-        is_mega = (getattr(self.settings, "strategy", "mega") == "mega")
-        is_momentum_runner = is_mega and ((score_val >= 25.0 and r_1m_val > 0.0) or peak_pnl_pct >= Decimal("0.30"))
+        strat = getattr(self.settings, "strategy", "v5")
+        is_momentum_runner = (strat != "short_alpha") and ((score_val >= 25.0 and r_1m_val > 0.0) or peak_pnl_pct >= Decimal("0.30"))
 
         if not is_momentum_runner and take_profit_threshold > Decimal("0") and pnl_pct >= take_profit_threshold:
             sell_reason = f"[Take Profit Target] Locked {pnl_pct:.2f}% gain (reached {take_profit_threshold:.2f}% profit target). Liquidating."
@@ -656,10 +657,11 @@ class AutoTraderService:
         """
         Fetches current live market prices for a list of tickers.
         Priority:
-        1. Fast in-memory live price cache (3.0s TTL)
-        2. Live broker sync quotes (if connected and in broker mode, throttled to 60s)
-        3. Massive REST recent price quote (if internet/API available and not rate limited)
-        4. Local Stock.latest_close_price or position.current_price (safe local fallback)
+        1. Fast shared Django cache (60.0s TTL)
+        2. Fast in-memory live price cache (60.0s TTL)
+        3. Live broker sync quotes (if connected and in broker mode, throttled to 60s)
+        4. Massive REST recent price quote (if internet/API available and not rate limited)
+        5. Local Stock.latest_close_price or position.current_price (safe local fallback)
         """
         prices = {}
         if not tickers:
@@ -668,10 +670,18 @@ class AutoTraderService:
         now_ts = time.time()
         uncached_tickers = []
         for tk in tickers:
+            cached_val = cache.get(f"live_price_{tk}")
+            if cached_val is not None:
+                dec_p = Decimal(str(cached_val))
+                prices[tk] = dec_p
+                self._live_price_cache[tk] = (dec_p, now_ts)
+                continue
+
             if tk in self._live_price_cache:
                 cached_p, cache_t = self._live_price_cache[tk]
-                if now_ts - cache_t < 3.0:
+                if now_ts - cache_t < 60.0:
                     prices[tk] = cached_p
+                    cache.set(f"live_price_{tk}", str(cached_p), timeout=60)
                     continue
             uncached_tickers.append(tk)
 
@@ -694,6 +704,7 @@ class AutoTraderService:
                         if p.stock.ticker in tickers and p.current_price and p.current_price > Decimal("0"):
                             prices[p.stock.ticker] = p.current_price
                             self._live_price_cache[p.stock.ticker] = (p.current_price, now_ts)
+                            cache.set(f"live_price_{p.stock.ticker}", str(p.current_price), timeout=60)
                 except Exception as e:
                     logger.debug(f"[AutoTrader] Broker quote fetch note: {e}")
 
@@ -711,6 +722,7 @@ class AutoTraderService:
                         dec_p = Decimal(str(round(p, 4)))
                         prices[tk] = dec_p
                         self._live_price_cache[tk] = (dec_p, now_ts)
+                        cache.set(f"live_price_{tk}", str(dec_p), timeout=60)
             except Exception as e:
                 logger.debug(f"[AutoTrader] Massive API live quote note: {e}")
 
@@ -726,6 +738,7 @@ class AutoTraderService:
                 p = cur_pos_price or stk_prices.get(tk) or Decimal("100.00")
                 prices[tk] = p
                 self._live_price_cache[tk] = (p, now_ts)
+                cache.set(f"live_price_{tk}", str(p), timeout=60)
 
         return prices
 
@@ -835,6 +848,15 @@ class AutoTraderService:
             v5_res = StrategyV5Engine(self.portfolio).execute_v5_cycle(calculation_date=calculation_date)
             self.settings.last_autotrade_at = timezone.now()
             self.settings.save(update_fields=["last_autotrade_at"])
+            v5_res["mode"] = self.settings.execution_mode
+            AutomationLog.objects.create(
+                action="CYCLE_RUN",
+                status="SUCCESS" if v5_res.get("success") else "ERROR",
+                details=f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | Strategy: V5 | {v5_res.get('message', '')}",
+                signals_count=len(v5_res.get("bought", [])) + len(v5_res.get("sold", [])),
+                trades_count=v5_res.get("total_executed", len(v5_res.get("bought", [])) + len(v5_res.get("sold", []))),
+                total_value=self.portfolio.total_value,
+            )
             return v5_res
 
         # Strategy Dispatch: Short Alpha Strategy
@@ -846,6 +868,15 @@ class AutoTraderService:
             if active_tkrs:
                 ticks = self.poll_live_prices(active_tkrs)
                 self.order_router.evaluate_pending_orders(self.portfolio, ticks)
+            short_res["mode"] = self.settings.execution_mode
+            AutomationLog.objects.create(
+                action="CYCLE_RUN",
+                status="SUCCESS" if short_res.get("success") else "ERROR",
+                details=f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | Strategy: SHORT_ALPHA | {short_res.get('message', '')}",
+                signals_count=len(short_res.get("bought", [])) + len(short_res.get("sold", [])),
+                trades_count=short_res.get("total_executed", 0),
+                total_value=self.portfolio.total_value,
+            )
             return short_res
 
 
@@ -1238,15 +1269,16 @@ class AutoTraderService:
         try:
             filled_pending = self.order_router.evaluate_pending_orders(self.portfolio, ticks)
             for f_trade in filled_pending:
-                executed_exits.append({
-                    "ticker": f_trade.stock.ticker,
-                    "quantity": f_trade.filled_quantity or f_trade.quantity,
-                    "price": float(f_trade.filled_price or f_trade.price or 0),
-                    "pnl_pct": 0.0,
-                    "trigger": f_trade.order_type,
-                    "reason": f"Pending {f_trade.order_type} order filled at ${f_trade.filled_price or f_trade.price}",
-                })
-                total_freed_capital += (f_trade.order_value or Decimal("0"))
+                if (f_trade.trade_type or "BUY").upper() == "SELL":
+                    executed_exits.append({
+                        "ticker": f_trade.stock.ticker,
+                        "quantity": f_trade.filled_quantity or f_trade.quantity,
+                        "price": float(f_trade.filled_price or f_trade.price or 0),
+                        "pnl_pct": 0.0,
+                        "trigger": f_trade.order_type,
+                        "reason": f"Pending {f_trade.order_type} sell order filled at ${f_trade.filled_price or f_trade.price}",
+                    })
+                    total_freed_capital += (f_trade.order_value or Decimal("0"))
         except Exception as e:
             logger.debug(f"[RapidFire] Pending orders evaluation note: {e}")
 

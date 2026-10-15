@@ -27,7 +27,7 @@ class HistoricalSimulator:
         profit_target_pct: float = 12.0,
         trailing_stop_pct: float = 3.5,
         max_positions: int = 5,
-        strategy_type: str = "mega",
+        strategy_type: str = "v5",
         slippage_mode: bool = False,
     ):
         self.initial_capital = float(initial_capital)
