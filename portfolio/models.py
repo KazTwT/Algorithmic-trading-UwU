@@ -1,5 +1,9 @@
+from __future__ import annotations
+
 import uuid
 from decimal import Decimal
+from typing import Any, Dict, List, Optional, Tuple
+
 from django.db import models
 from django.utils import timezone
 
