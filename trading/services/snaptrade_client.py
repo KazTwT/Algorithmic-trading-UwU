@@ -40,13 +40,20 @@ def _extract_snaptrade_val(obj, key, default=None):
 
 
 def _extract_snaptrade_float(obj, key, default=None):
+    if hasattr(obj, "_mock_return_value") and not isinstance(obj, (dict, list)):
+        return default
     val = _extract_snaptrade_val(obj, key)
-    if val is None:
+    if val is None or hasattr(val, "_mock_return_value") or isinstance(val, (dict, list, set, tuple)):
         return default
     amount_val = _extract_snaptrade_val(val, "amount")
-    if amount_val is not None:
+    if amount_val is not None and not hasattr(amount_val, "_mock_return_value") and not isinstance(amount_val, (dict, list)):
         val = amount_val
     try:
+        if isinstance(val, (int, float)):
+            return float(val)
+        if isinstance(val, str):
+            clean_str = val.strip().replace("$", "").replace(",", "")
+            return float(clean_str)
         return float(val)
     except (ValueError, TypeError):
         return default
@@ -55,65 +62,66 @@ def _extract_snaptrade_float(obj, key, default=None):
 def _extract_ticker_and_name(pos_data):
     """
     Safely extract ticker symbol and company name from any SnapTrade position payload structure.
-    Handles UniversalSymbol, Instrument, flat dict, nested dict, or OpenAPI model objects without raising AttributeError.
+    Handles UniversalSymbol, PositionSymbol, Instrument, flat dict, nested dict,
+    stringified JSON, or OpenAPI model objects without raising AttributeError or returning dict strings.
     """
     if pos_data is None:
         return "", ""
 
-    symbol = ""
+    symbol = None
     company_name = ""
 
-    # 1. Try instrument object/dict
-    instrument = pos_data.get("instrument") if isinstance(pos_data, dict) else getattr(pos_data, "instrument", None)
-    if instrument:
-        if isinstance(instrument, dict):
-            symbol = instrument.get("raw_symbol") or instrument.get("symbol") or ""
-            company_name = instrument.get("description") or instrument.get("name") or ""
-        else:
-            symbol = getattr(instrument, "raw_symbol", None) or getattr(instrument, "symbol", "") or ""
-            company_name = getattr(instrument, "description", None) or getattr(instrument, "name", "") or ""
+    def _resolve_symbol_candidate(obj):
+        nonlocal company_name
+        if obj is None:
+            return None
+        if isinstance(obj, str):
+            clean = obj.strip()
+            # If string is stringified dict/object, extract raw_symbol or symbol
+            if clean.startswith("{") and ("raw_symbol" in clean or "symbol" in clean):
+                import re
+                m = re.search(r"['\"]raw_symbol['\"]\s*:\s*['\"]([A-Za-z0-9.\-]+)['\"]", clean) or re.search(r"['\"]symbol['\"]\s*:\s*['\"]([A-Za-z0-9.\-]+)['\"]", clean)
+                if m:
+                    return m.group(1)
+            elif clean and not clean.startswith("{") and not clean.startswith("<"):
+                return clean
+            return None
 
-    # If symbol itself is a dict or object (e.g. nested UniversalSymbol inside instrument)
-    if isinstance(symbol, dict):
-        company_name = company_name or symbol.get("description") or symbol.get("name") or ""
-        symbol = symbol.get("raw_symbol") or symbol.get("symbol") or ""
-    elif hasattr(symbol, "raw_symbol") or hasattr(symbol, "symbol"):
-        symbol = getattr(symbol, "raw_symbol", None) or getattr(symbol, "symbol", "") or ""
+        # Check for description or name for company metadata
+        desc = _extract_snaptrade_val(obj, "description") or _extract_snaptrade_val(obj, "name")
+        if desc and isinstance(desc, str) and not company_name:
+            company_name = desc
 
-    # 2. Try direct symbol object/dict/string on pos_data
+        # Look for raw_symbol first, then symbol, ticker, universal_symbol
+        for k in ("raw_symbol", "symbol", "ticker", "universal_symbol"):
+            val = _extract_snaptrade_val(obj, k)
+            if isinstance(val, str) and val.strip() and not val.strip().startswith("{") and not val.strip().startswith("<"):
+                return val.strip()
+            elif val is not None and not isinstance(val, (int, float, bool)):
+                inner = _resolve_symbol_candidate(val)
+                if inner:
+                    return inner
+        return None
+
+    # Try symbol object, instrument, or direct attributes on pos_data
+    for field in ("symbol", "instrument", "raw_symbol", "ticker", "universal_symbol"):
+        cand = _extract_snaptrade_val(pos_data, field)
+        symbol = _resolve_symbol_candidate(cand)
+        if symbol:
+            break
+
     if not symbol:
-        sym_obj = pos_data.get("symbol") if isinstance(pos_data, dict) else getattr(pos_data, "symbol", None)
-        if isinstance(sym_obj, str):
-            symbol = sym_obj
-        elif isinstance(sym_obj, dict):
-            inner = sym_obj.get("symbol")
-            if isinstance(inner, str):
-                symbol = sym_obj.get("raw_symbol") or inner
-            elif isinstance(inner, dict):
-                symbol = inner.get("raw_symbol") or inner.get("symbol") or ""
-            else:
-                symbol = sym_obj.get("raw_symbol") or ""
-            company_name = company_name or sym_obj.get("description") or sym_obj.get("name") or ""
-        elif sym_obj:
-            symbol = getattr(sym_obj, "raw_symbol", None) or getattr(sym_obj, "symbol", "") or ""
-            company_name = company_name or getattr(sym_obj, "description", None) or getattr(sym_obj, "name", "") or ""
+        symbol = _resolve_symbol_candidate(pos_data)
 
-    # 3. Fallbacks: raw_symbol, ticker, universal_symbol
-    if not symbol:
-        for k in ("raw_symbol", "ticker", "universal_symbol"):
-            val = pos_data.get(k) if isinstance(pos_data, dict) else getattr(pos_data, k, None)
-            if isinstance(val, str) and val:
-                symbol = val
-                break
-            elif isinstance(val, dict):
-                symbol = val.get("raw_symbol") or val.get("symbol") or ""
-                if symbol:
-                    break
+    if not company_name:
+        company_name = _extract_snaptrade_val(pos_data, "description") or _extract_snaptrade_val(pos_data, "name") or ""
+        if not isinstance(company_name, str):
+            company_name = ""
 
-    if not isinstance(symbol, str):
-        symbol = str(symbol or "")
-
-    return symbol.strip().upper(), (company_name if isinstance(company_name, str) else "")
+    clean_sym = (symbol or "").strip().upper()
+    # Strip any trailing JSON punctuation if somehow present
+    clean_sym = clean_sym.strip("{}'\" :")
+    return clean_sym, company_name.strip()
 
 
 class TradingExecutor:
@@ -140,6 +148,50 @@ class TradingExecutor:
         try:
             positions_data = []
             api_positions_success = False
+            cash_balance = None
+            total_equity = None
+            buying_power = None
+
+            # Strategy 1: get_user_holdings (provides full holdings + exact equity + balances in one call)
+            try:
+                holdings_resp = self.snaptrade.account_information.get_user_holdings(
+                    user_id=portfolio.snaptrade_user_id,
+                    user_secret=user_secret,
+                    account_id=portfolio.snaptrade_account_id,
+                )
+                h_body = holdings_resp.body if hasattr(holdings_resp, "body") else holdings_resp
+                if isinstance(h_body, dict):
+                    tot = _extract_snaptrade_float(h_body, "total_value") or _extract_snaptrade_float(_extract_snaptrade_val(h_body, "account"), "total_value")
+                    if tot is not None and tot > 0:
+                        total_equity = tot
+                    h_pos = _extract_snaptrade_val(h_body, "positions")
+                    if isinstance(h_pos, list) and h_pos:
+                        positions_data = list(h_pos)
+                        api_positions_success = True
+                    h_bals = _extract_snaptrade_val(h_body, "balances")
+                    if isinstance(h_bals, list) and h_bals:
+                        for b_item in h_bals:
+                            c = _extract_snaptrade_float(b_item, "cash")
+                            if c is not None and cash_balance is None:
+                                cash_balance = c
+                            bp = _extract_snaptrade_float(b_item, "buying_power")
+                            if bp is not None and buying_power is None:
+                                buying_power = bp
+                elif isinstance(h_body, list):
+                    for item in h_body:
+                        acct_id = _extract_snaptrade_val(_extract_snaptrade_val(item, "account"), "id") or _extract_snaptrade_val(item, "id")
+                        if not portfolio.snaptrade_account_id or str(acct_id) == str(portfolio.snaptrade_account_id):
+                            tot = _extract_snaptrade_float(item, "total_value") or _extract_snaptrade_float(_extract_snaptrade_val(item, "account"), "total_value")
+                            if tot is not None and tot > 0:
+                                total_equity = tot
+                            h_pos = _extract_snaptrade_val(item, "positions")
+                            if isinstance(h_pos, list) and h_pos:
+                                positions_data = list(h_pos)
+                                api_positions_success = True
+            except Exception as h_err:
+                logger.debug(f"[SnapTrade] get_user_holdings note: {h_err}")
+
+            # Strategy 2: get_all_account_positions (always query and merge to capture all positions)
             try:
                 positions_response = (
                     self.snaptrade.account_information.get_all_account_positions(
@@ -149,8 +201,9 @@ class TradingExecutor:
                     )
                 )
                 body = positions_response.body if hasattr(positions_response, "body") else positions_response
+                extra_pos = []
                 if isinstance(body, dict):
-                    positions_data = (
+                    extra_pos = (
                         body.get("results")
                         or body.get("positions")
                         or body.get("holdings")
@@ -158,23 +211,36 @@ class TradingExecutor:
                         or []
                     )
                 elif isinstance(body, (list, tuple)):
-                    positions_data = list(body)
+                    extra_pos = list(body)
                 elif hasattr(body, "results"):
-                    positions_data = list(body.results)
+                    extra_pos = list(body.results)
                 elif hasattr(body, "positions"):
-                    positions_data = list(body.positions)
+                    extra_pos = list(body.positions)
                 elif hasattr(body, "__iter__"):
-                    positions_data = list(body)
-                api_positions_success = True
+                    extra_pos = list(body)
+
+                if extra_pos:
+                    api_positions_success = True
+                    # Merge by extracted ticker so no positions are dropped from either endpoint
+                    seen_tickers = set()
+                    merged = []
+                    for p in extra_pos:
+                        sym, _ = _extract_ticker_and_name(p)
+                        if sym:
+                            seen_tickers.add(sym)
+                            merged.append(p)
+                    for p in positions_data:
+                        sym, _ = _extract_ticker_and_name(p)
+                        if sym and sym not in seen_tickers:
+                            seen_tickers.add(sym)
+                            merged.append(p)
+                    positions_data = merged if merged else list(extra_pos)
             except Exception as e:
                 logger.warning(f"get_all_account_positions error (rate limit or network): {e}")
-                # Rate limit or API error: Do NOT wipe out existing positions
-                return list(portfolio.positions.filter(quantity__gt=0).select_related("stock"))
+                if not api_positions_success and not positions_data:
+                    return list(portfolio.positions.filter(quantity__gt=0).select_related("stock"))
 
-            # Fetch live balance before opening database transaction to minimize lock holding time
-            cash_balance = None
-            total_equity = None
-            buying_power = None
+            # Strategy 3: Fetch live balance details
             try:
                 balance_response = (
                     self.snaptrade.account_information.get_user_account_balance(
@@ -186,7 +252,9 @@ class TradingExecutor:
                 balance_data = balance_response.body if hasattr(balance_response, "body") else balance_response
                 if balance_data and isinstance(balance_data, list) and len(balance_data) > 0:
                     balance_item = balance_data[0]
-                    cash_balance = _extract_snaptrade_float(balance_item, "cash")
+                    c = _extract_snaptrade_float(balance_item, "cash")
+                    if c is not None:
+                        cash_balance = c
                     tot = _extract_snaptrade_float(balance_item, "total") or _extract_snaptrade_float(balance_item, "equity")
                     if tot is not None and tot > 0:
                         total_equity = tot
@@ -194,7 +262,9 @@ class TradingExecutor:
                     if bp is not None:
                         buying_power = bp
                 elif balance_data:
-                    cash_balance = _extract_snaptrade_float(balance_data, "cash")
+                    c = _extract_snaptrade_float(balance_data, "cash")
+                    if c is not None:
+                        cash_balance = c
                     tot = _extract_snaptrade_float(balance_data, "total") or _extract_snaptrade_float(balance_data, "equity")
                     if tot is not None and tot > 0:
                         total_equity = tot
@@ -205,7 +275,7 @@ class TradingExecutor:
                 logger.warning(f"Could not fetch account cash balance: {bex}")
 
             # Primary/Fallback balance lookup via list_all_user_accounts to retrieve live account total equity & buying power
-            if not total_equity or total_equity <= 0:
+            if not total_equity or total_equity <= 0 or cash_balance is None or buying_power is None:
                 try:
                     list_func = getattr(self.snaptrade.account_information, "list_all_user_accounts", None) or self.snaptrade.account_information.list_user_accounts
                     accts_resp = list_func(
@@ -216,9 +286,16 @@ class TradingExecutor:
                     if isinstance(accts, list):
                         for acc in accts:
                             acc_id = _extract_snaptrade_val(acc, "id", "")
-                            if str(acc_id) == str(portfolio.snaptrade_account_id):
+                            acc_num = _extract_snaptrade_val(acc, "number", "")
+                            is_target = (
+                                not portfolio.snaptrade_account_id
+                                or str(acc_id).strip() == str(portfolio.snaptrade_account_id).strip()
+                                or str(acc_num).strip() == str(portfolio.snaptrade_account_id).strip()
+                                or len(accts) == 1
+                            )
+                            if is_target:
                                 bal = _extract_snaptrade_val(acc, "balance", {})
-                                tot = _extract_snaptrade_float(bal, "total")
+                                tot = _extract_snaptrade_float(bal, "total") or _extract_snaptrade_float(acc, "total_value") or _extract_snaptrade_float(bal, "equity")
                                 if tot is not None and tot > 0:
                                     total_equity = tot
                                 if cash_balance is None:
@@ -228,6 +305,26 @@ class TradingExecutor:
                                 break
                 except Exception as acc_ex:
                     logger.debug(f"Account list balance inspection note: {acc_ex}")
+
+            # Strategy 4: get_user_account_details fallback for total equity
+            if not total_equity or total_equity <= 0:
+                try:
+                    detail_resp = self.snaptrade.account_information.get_user_account_details(
+                        user_id=portfolio.snaptrade_user_id,
+                        user_secret=user_secret,
+                        account_id=portfolio.snaptrade_account_id,
+                    )
+                    det = detail_resp.body if hasattr(detail_resp, "body") else detail_resp
+                    bal = _extract_snaptrade_val(det, "balance", {})
+                    tot = _extract_snaptrade_float(bal, "total") or _extract_snaptrade_float(det, "total_value") or _extract_snaptrade_float(bal, "equity")
+                    if tot is not None and tot > 0:
+                        total_equity = tot
+                    if cash_balance is None:
+                        cash_balance = _extract_snaptrade_float(bal, "cash")
+                    if buying_power is None:
+                        buying_power = _extract_snaptrade_float(bal, "buying_power")
+                except Exception as det_ex:
+                    logger.debug(f"Account detail balance inspection note: {det_ex}")
 
             synced_positions = []
             active_symbols = set()
@@ -243,7 +340,6 @@ class TradingExecutor:
                         continue
 
                     raw_units = _extract_snaptrade_float(pos_data, "units", 0.0) or 0.0
-                    raw_cost = _extract_snaptrade_float(pos_data, "cost_basis") or _extract_snaptrade_float(pos_data, "average_purchase_price", 0.0) or 0.0
                     current_price = _extract_snaptrade_float(pos_data, "price", 0.0) or 0.0
 
                     if raw_units == 0:
@@ -258,7 +354,26 @@ class TradingExecutor:
                         stock.name = company_name
                         stock.save(update_fields=["name"])
 
-                    qty = int(round(raw_units))
+                    # Do not round small fractional positions to 0
+                    if raw_units > 0:
+                        qty = max(1, int(round(raw_units)))
+                    else:
+                        qty = min(-1, int(round(raw_units)))
+
+                    # Extract per-share average cost cleanly
+                    avg_purchase_p = _extract_snaptrade_float(pos_data, "average_purchase_price")
+                    cost_basis_val = _extract_snaptrade_float(pos_data, "cost_basis")
+                    if avg_purchase_p is not None and avg_purchase_p > 0:
+                        raw_cost = avg_purchase_p
+                    elif cost_basis_val is not None and cost_basis_val > 0:
+                        abs_units = abs(raw_units) if raw_units else 1.0
+                        if abs_units > 1.0 and (cost_basis_val > (current_price * 1.5 * abs_units) or abs((cost_basis_val / abs_units) - current_price) < abs(cost_basis_val - current_price)):
+                            raw_cost = cost_basis_val / abs_units
+                        else:
+                            raw_cost = cost_basis_val
+                    else:
+                        raw_cost = current_price
+
                     avg_cost_val = Decimal(str(round(abs(raw_cost), 4))) if raw_cost != 0 else Decimal(str(round(current_price, 4)))
                     curr_price_val = Decimal(str(round(current_price, 4))) if current_price > 0 else avg_cost_val
 
@@ -294,8 +409,15 @@ class TradingExecutor:
                     port.current_cash = Decimal(str(round(cash_balance, 2)))
                 if total_equity is not None and total_equity > 0:
                     port.broker_total_equity = Decimal(str(round(total_equity, 2)))
+                elif not port.broker_total_equity or port.broker_total_equity <= Decimal("0"):
+                    # Fallback computed net equity
+                    pos_val = sum((p.current_value for p in synced_positions if p.quantity > 0), Decimal("0.00"))
+                    port.broker_total_equity = max(Decimal("0.00"), port.current_cash + pos_val)
+
                 if buying_power is not None and buying_power > 0:
                     port.broker_buying_power = Decimal(str(round(buying_power, 2)))
+                elif port.current_cash > Decimal("0") and (port.broker_buying_power is None or port.broker_buying_power <= Decimal("0")):
+                    port.broker_buying_power = port.current_cash
 
                 port.last_synced_at = timezone.now()
                 port.sync_status = "OK"

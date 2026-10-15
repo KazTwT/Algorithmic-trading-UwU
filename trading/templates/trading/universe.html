@@ -70,7 +70,7 @@
 <div id="discoveryCard" class="card shadow-sm mb-4 d-none border-primary">
     <div class="card-header bg-primary-subtle d-flex justify-content-between align-items-center py-2">
         <span class="fw-bold text-primary d-flex align-items-center gap-2">
-            <i class="bi bi-stars fs-5"></i> Discovered Market-Wide Momentum Breakouts (Top 15)
+            <i class="bi bi-stars fs-5"></i> Discovered Market-Wide Momentum Breakouts (<span id="discoveryCountLabel">Top Candidates</span>)
         </span>
         <button type="button" class="btn-close" onclick="closeDiscoveryCard()"></button>
     </div>
@@ -250,6 +250,25 @@
                         <input type="text" class="form-control font-mono fw-bold text-uppercase" id="tickerInput" placeholder="e.g. AAPL, NVDA, TSLA, MSFT" required>
                     </div>
 
+                    <!-- 1-Click Preset Bundles -->
+                    <div class="mb-3">
+                        <label class="form-label small text-muted d-block mb-1" style="font-size: 0.72rem;">ONE-CLICK PRESET BUNDLES (NO 15-ASSET LIMIT):</label>
+                        <div class="d-flex flex-wrap gap-2 mb-2">
+                            <button type="button" class="btn btn-xs btn-outline-primary" onclick="loadPreset('SP100')">
+                                <i class="bi bi-collection me-1"></i> S&P Top 100
+                            </button>
+                            <button type="button" class="btn btn-xs btn-outline-secondary" onclick="loadPreset('SP500')">
+                                <i class="bi bi-collection me-1"></i> S&P Top 50
+                            </button>
+                            <button type="button" class="btn btn-xs btn-outline-info text-dark" onclick="loadPreset('TECH')">
+                                <i class="bi bi-cpu me-1"></i> Tech Leaders (30)
+                            </button>
+                            <button type="button" class="btn btn-xs btn-outline-success" onclick="loadPreset('GROWTH')">
+                                <i class="bi bi-rocket-takeoff me-1"></i> High-Growth Leaders (30)
+                            </button>
+                        </div>
+                    </div>
+
                     <!-- Quick Add Popular Equities Chips -->
                     <div class="mb-3">
                         <label class="form-label small text-muted d-block mb-1" style="font-size: 0.72rem;">QUICK SUGGESTIONS (CLICK TO ADD):</label>
@@ -295,6 +314,17 @@
                         This scanner requests Polygon's <strong>Grouped Daily Aggregates</strong> for 12 months ago and 1 month ago. Using <strong>ONLY 2 API calls</strong> total, it computes cross-market momentum across 10,000+ US stocks, discovering top institutional breakout leaders.
                     </p>
                 </div>
+                <div class="mb-3">
+                    <label class="form-label small text-secondary fw-semibold">Breakout Candidates to Discover</label>
+                    <select class="form-select form-select-sm" id="discoverLimitSelect">
+                        <option value="15">Top 15 Breakouts (Fastest)</option>
+                        <option value="25">Top 25 Breakouts</option>
+                        <option value="50" selected>Top 50 Breakouts (Recommended)</option>
+                        <option value="100">Top 100 Breakouts (Deep Market Scan)</option>
+                        <option value="200">Top 200 Breakouts (Institutional Scan)</option>
+                        <option value="500">Top 500 Breakouts (Full Universe Expansion)</option>
+                    </select>
+                </div>
                 <div class="small text-muted mb-2">
                     • Minimum share price: $10.00<br>
                     • Minimum daily volume: 300,000 shares<br>
@@ -315,6 +345,21 @@
 {% block extra_js %}
 <script>
 let discoveredCandidates = [];
+
+const PRESETS = {
+    'SP100': 'AAPL, MSFT, NVDA, AMZN, GOOG, GOOGL, META, TSLA, BRK.B, UNH, JNJ, JPM, V, XOM, PG, MA, AVGO, HD, CVX, MRK, ABBV, COST, ADBE, PEP, WMT, BAC, KO, TMO, CRM, CSCO, ACN, MCD, LIN, NFLX, AMD, ABT, DIS, INTC, WFC, PM, TXN, COP, CAT, VZ, AMAT, RTX, NKE, IBM, QCOM, GE, NOW, AMGN, SPGI, HON, LOW, INTU, BKNG, ISRG, CMG, MDT, TJX, PLTR, SYK, BLK, VRTX, BSX, ADP, PANW, GILD, LLY, DE, SBUX, MMC, REGN, LRCX, ADI, MU, CI, MDLZ, ZTS, CB, FI, CVS, SCHW, SO, MO, DUK, BDZ, CL, CME, SHW, ICE, PYPL, EOG, APH, CDNS, SNPS, ETN, ITW',
+    'SP500': 'AAPL, MSFT, NVDA, AMZN, GOOG, GOOGL, META, TSLA, BRK.B, UNH, JNJ, JPM, V, XOM, PG, MA, AVGO, HD, CVX, MRK, ABBV, COST, ADBE, PEP, WMT, BAC, KO, TMO, CRM, CSCO, ACN, MCD, LIN, NFLX, AMD, ABT, DIS, INTC, WFC, PM, TXN, COP, CAT, VZ, AMAT, RTX, NKE, IBM, QCOM, GE',
+    'TECH': 'AAPL, MSFT, NVDA, GOOGL, META, AMZN, TSLA, AVGO, ADBE, CRM, AMD, QCOM, INTC, CSCO, IBM, ORCL, TXN, AMAT, NOW, INTU, PANW, LRCX, ADI, MU, CDNS, SNPS, APH, DELL, CRWD, PLTR',
+    'GROWTH': 'PLTR, SMCI, ARM, COIN, MSTR, TSM, ASML, MU, MRVL, CRWD, APP, HOOD, UBER, PANW, DELL, CEG, VST, NVDA, AMD, AVGO, LLY, NOW, NET, DDOG, SNOW, SHOP, AXON, SPOT, FSLR, SYM'
+};
+
+function loadPreset(name) {
+    const input = document.getElementById('tickerInput');
+    if (input && PRESETS[name]) {
+        input.value = PRESETS[name];
+        showToast(`Loaded ${name} preset (${PRESETS[name].split(',').length} tickers)`, true);
+    }
+}
 
 function appendTicker(tk) {
     const input = document.getElementById('tickerInput');
@@ -508,12 +553,15 @@ function runMarketDiscovery() {
     const modal = bootstrap.Modal.getInstance(modalEl);
     if (modal) modal.hide();
 
+    const limitSelect = document.getElementById('discoverLimitSelect');
+    const limit = limitSelect ? limitSelect.value : 50;
+
     const scanBtnIcon = document.getElementById('scanBtnIcon');
     scanBtnIcon.className = 'spinner-border spinner-border-sm me-1';
 
-    showToast('Scanning 10,000+ US stocks using 2 API calls...', true);
+    showToast(`Scanning 10,000+ US stocks for Top ${limit} momentum leaders...`, true);
 
-    fetch("{% url 'trading:discover_market_momentum' %}")
+    fetch(`{% url 'trading:discover_market_momentum' %}?limit=${limit}`)
     .then(res => res.json())
     .then(data => {
         scanBtnIcon.className = 'bi bi-globe2 me-1';
@@ -534,6 +582,8 @@ function runMarketDiscovery() {
 function renderDiscoveryTable(gainers) {
     const card = document.getElementById('discoveryCard');
     const tbody = document.getElementById('discoveryTableBody');
+    const countLabel = document.getElementById('discoveryCountLabel');
+    if (countLabel) countLabel.textContent = `Top ${gainers.length}`;
     tbody.innerHTML = '';
 
     gainers.forEach((g, idx) => {

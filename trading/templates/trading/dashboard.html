@@ -87,10 +87,10 @@
                     {% endif %}
                 </div>
                 <div class="fs-4 fw-bold font-mono mb-1 text-dark">
-                    ${{ main_portfolio.current_cash|default:"100000.00"|floatformat:2 }}
+                    {% if is_broker_connected and main_portfolio.broker_buying_power %}${{ main_portfolio.broker_buying_power|floatformat:2 }}{% else %}${{ main_portfolio.current_cash|default:"100000.00"|floatformat:2 }}{% endif %}
                 </div>
                 <div class="text-secondary small font-mono" style="font-size: 11px;">
-                    Buying Power Available
+                    {% if is_broker_connected and main_portfolio.broker_buying_power %}Alpaca Buying Power{% else %}Buying Power Available{% endif %}
                 </div>
             </div>
         </div>

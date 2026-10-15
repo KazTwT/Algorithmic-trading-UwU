@@ -40,7 +40,7 @@ def restore_connected_portfolio_if_missing():
     and synchronizes live positions immediately.
     """
     try:
-        if Portfolio.objects.filter(is_active=True).exists():
+        if Portfolio.objects.exists():
             return None
 
         user_id = os.environ.get("SAVED_SNAPTRADE_USER_ID", "").strip() or os.environ.get("SNAPTRADE_USER_ID", "").strip()

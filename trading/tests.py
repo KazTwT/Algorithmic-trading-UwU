@@ -875,6 +875,152 @@ class AutomatedTradeCycleE2ETestCase(TestCase):
         self.assertFalse(TradingSignal.objects.filter(id=sell_sig.id).exists())
         self.assertFalse(TradingSignal.objects.filter(id=buy_sig.id).exists())
 
+    def test_trading_signals_get_does_not_regenerate_deleted_signals(self):
+        """GET /signals/ should not automatically regenerate signals when pending_buys is 0."""
+        TradingSignal.objects.all().delete()
+        response = self.client.get(reverse("trading:trading_signals"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.context["signals"]), 0)
+        self.assertEqual(TradingSignal.objects.count(), 0)
+
+    def test_delete_pending_signals_zero_count_returns_success(self):
+        """POST /signals/delete-all/ returns success=True even when 0 pending signals exist."""
+        TradingSignal.objects.all().delete()
+        response = self.client.post(reverse("trading:delete_pending_signals"))
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data.get("success"))
+        self.assertEqual(data.get("signals_deleted"), 0)
+
+    def test_batch_buy_only_deletes_executed_signals(self):
+        """Batch buy must only delete signals that were successfully filled, leaving unfunded ones pending."""
+        TradingSignal.objects.all().delete()
+        today = timezone.now().date()
+        stock_b = Stock.objects.create(ticker="STOCK_B", name="Stock B", is_active=True)
+        PriceData.objects.create(
+            stock=stock_b,
+            date=today,
+            open_price=Decimal("150.00"),
+            high=Decimal("155.00"),
+            low=Decimal("145.00"),
+            close=Decimal("150.00"),
+            volume=1000000,
+        )
+
+        self.settings.max_position_pct_portfolio = Decimal("100.00")
+        self.settings.save()
+
+        # Portfolio has only $600 cash, with baseline matching to avoid circuit breaker
+        self.portfolio.initial_cash = Decimal("600.00")
+        self.portfolio.current_cash = Decimal("600.00")
+        self.portfolio.total_value = Decimal("600.00")
+        self.portfolio.save()
+
+        # Create two buy signals requiring $500 each
+        sig1 = TradingSignal.objects.create(
+            stock=self.stock,
+            signal_type="BUY",
+            signal_date=today,
+            target_value=Decimal("500.00"),
+            is_executed=False,
+        )
+        sig2 = TradingSignal.objects.create(
+            stock=stock_b,
+            signal_type="BUY",
+            signal_date=today,
+            target_value=Decimal("500.00"),
+            is_executed=False,
+        )
+
+        response = self.client.post(
+            reverse("trading:execute_all_signals"),
+            {"portfolio_id": self.portfolio.id}
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data.get("success"))
+        self.assertEqual(data.get("executed_count"), 1)
+        self.assertEqual(len(data.get("failed")), 1)
+
+        self.assertEqual(TradingSignal.objects.filter(is_executed=False).count(), 1)
+        self.assertTrue(TradingSignal.objects.filter(id=sig2.id).exists())
+        self.assertFalse(TradingSignal.objects.filter(id=sig1.id).exists())
+
+    def test_execute_trade_returns_error_on_rejection(self):
+        """execute_trade should return status 400 and success=False when trade is rejected."""
+        from unittest.mock import patch, MagicMock
+        with patch("trading.services.order_router.get_order_router") as mock_router_getter:
+            mock_router = MagicMock()
+            mock_trade = MagicMock()
+            mock_trade.status = "REJECTED"
+            mock_trade.rejection_reason = "Buying power exceeded"
+            mock_trade.id = 999
+            mock_router.route_order.return_value = mock_trade
+            mock_router_getter.return_value = mock_router
+
+            response = self.client.post(
+                reverse("trading:execute_trade", kwargs={"portfolio_id": self.portfolio.id}),
+                {"ticker": "NVDA", "trade_type": "BUY", "quantity": 1, "order_type": "MARKET"}
+            )
+            self.assertEqual(response.status_code, 400)
+            data = response.json()
+            self.assertFalse(data.get("success"))
+            self.assertIn("rejected", data.get("error").lower())
+
+    def test_snaptrade_sync_merges_positions_cleanly(self):
+        """SnapTrade sync should merge positions from multiple endpoints without dropping positions."""
+        from unittest.mock import MagicMock
+        from trading.services.snaptrade_client import TradingExecutor
+        executor = TradingExecutor()
+        executor.snaptrade = MagicMock()
+
+        # Mock holdings resp with 2 positions
+        holdings_mock = MagicMock()
+        holdings_mock.body = {
+            "total_value": 110735.84,
+            "positions": [
+                {"symbol": {"symbol": {"symbol": "AAPL"}}, "units": 10.0, "price": 230.0, "average_purchase_price": 220.0},
+                {"symbol": {"symbol": {"symbol": "NVDA"}}, "units": 5.0, "price": 135.0, "average_purchase_price": 120.0},
+            ],
+            "balances": [{"cash": 25000.0, "buying_power": 50000.0}]
+        }
+        executor.snaptrade.account_information.get_user_holdings.return_value = holdings_mock
+
+        # Mock get_all_account_positions with additional 4 positions (>5 total positions)
+        all_pos_mock = MagicMock()
+        all_pos_mock.body = [
+            {"symbol": {"symbol": {"symbol": "AAPL"}}, "units": 10.0, "price": 230.0, "average_purchase_price": 220.0},
+            {"symbol": {"symbol": {"symbol": "NVDA"}}, "units": 5.0, "price": 135.0, "average_purchase_price": 120.0},
+            {"symbol": {"symbol": {"symbol": "MSFT"}}, "units": 8.0, "price": 430.0, "average_purchase_price": 410.0},
+            {"symbol": {"symbol": {"symbol": "AMZN"}}, "units": 12.0, "price": 190.0, "average_purchase_price": 180.0},
+            {"symbol": {"symbol": {"symbol": "GOOGL"}}, "units": 15.0, "price": 165.0, "average_purchase_price": 160.0},
+            {"symbol": {"symbol": {"symbol": "META"}}, "units": 0.4, "price": 580.0, "average_purchase_price": 550.0},
+        ]
+        executor.snaptrade.account_information.get_all_account_positions.return_value = all_pos_mock
+        executor.snaptrade.account_information.get_user_account_balance.return_value = MagicMock(body=[])
+        executor.snaptrade.account_information.list_user_accounts.return_value = MagicMock(body=[])
+        executor.snaptrade.account_information.get_user_account_details.return_value = MagicMock(body={})
+
+        self.portfolio.snaptrade_user_id = "test_user_id"
+        self.portfolio.snaptrade_account_id = "test_account_id"
+        self.portfolio.snaptrade_user_secret = "test_secret"
+        self.portfolio.save()
+
+        positions = executor.sync_portfolio_positions(self.portfolio)
+        self.assertEqual(len(positions), 6)
+        self.assertEqual(self.portfolio.positions.filter(quantity__gt=0).count(), 6)
+
+        # Verify fractional position (META 0.4 units) is preserved with qty >= 1
+        meta_pos = self.portfolio.positions.get(stock__ticker="META")
+        self.assertGreaterEqual(meta_pos.quantity, 1)
+
+        # Verify equity is recorded accurately
+        self.portfolio.refresh_from_db()
+        self.assertEqual(self.portfolio.broker_total_equity, Decimal("110735.84"))
+        self.assertEqual(self.portfolio.total_value, Decimal("110735.84"))
+
+
+
 
 
 

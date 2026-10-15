@@ -1169,6 +1169,7 @@ class AutoTraderService:
 
         # Execute Buys
         for signal in buy_signals:
+            trade = None
             try:
                 amt = min(signal.target_value or Decimal("500.00"), max_cap)
                 ot = getattr(signal, "order_type", "MARKET") or "MARKET"
@@ -1181,6 +1182,26 @@ class AutoTraderService:
                     )
                     if trades:
                         trade = trades[0]
+                        executed_buys.append(signal.stock.ticker)
+                        total_trade_volume += amt
+                elif is_broker_mode and is_broker_connected:
+                    # Non-market advanced order in broker mode
+                    price = signal.stock.latest_close_price or Decimal("100.00")
+                    if price <= Decimal("0"):
+                        price = Decimal("100.00")
+                    qty = signal.target_quantity or max(1, int(amt / price))
+                    trade = self.order_router.route_order(
+                        portfolio=self.portfolio,
+                        stock=signal.stock,
+                        action="BUY",
+                        order_type=ot,
+                        quantity=qty,
+                        price=signal.limit_price or price,
+                        limit_price=signal.limit_price,
+                        stop_price=signal.stop_price,
+                        trail_percent=signal.trail_percent,
+                    )
+                    if trade and trade.status in ("FILLED", "PENDING", "SUBMITTED"):
                         executed_buys.append(signal.stock.ticker)
                         total_trade_volume += amt
                 else:

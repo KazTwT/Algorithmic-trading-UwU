@@ -40,12 +40,9 @@ class Portfolio(models.Model):
             )
         computed_total = self.current_cash + positions_value
 
-        # If live broker total equity is synced, prioritize it unless it's significantly stale compared to computed positions + cash
+        # If live broker total equity is synced, prioritize the broker's ground truth net equity
         if self.snaptrade_account_id and self.broker_total_equity is not None and self.broker_total_equity > Decimal("0"):
-            if positions_value > Decimal("0") and abs(self.broker_total_equity - computed_total) > Decimal("2000.00"):
-                self.total_value = computed_total
-            else:
-                self.total_value = self.broker_total_equity
+            self.total_value = self.broker_total_equity
         else:
             self.total_value = computed_total
         return self.total_value
@@ -60,9 +57,32 @@ class Portfolio(models.Model):
     def delete(self, *args, **kwargs):
         try:
             from trading.models import TradingSignal
-            TradingSignal.objects.filter(is_executed=False).delete()
+            TradingSignal.objects.all().delete()
         except Exception:
             pass
+
+        try:
+            import os
+            from django.conf import settings
+            snapshot_path = settings.BASE_DIR / "saved_portfolio_snapshot.json"
+            if os.path.exists(snapshot_path):
+                os.remove(snapshot_path)
+        except Exception:
+            pass
+
+        # Cleanup SnapTrade account / user if connected
+        if self.snaptrade_user_id:
+            try:
+                from trading.services.snaptrade_client import get_trading_executor
+                executor = get_trading_executor()
+                other_ports = Portfolio.objects.filter(
+                    snaptrade_user_id=self.snaptrade_user_id,
+                    is_active=True
+                ).exclude(id=self.id)
+                if not other_ports.exists():
+                    executor.snaptrade.authentication.delete_snap_trade_user(user_id=self.snaptrade_user_id)
+            except Exception:
+                pass
         return super().delete(*args, **kwargs)
 
     def save(self, *args, **kwargs):
@@ -71,9 +91,29 @@ class Portfolio(models.Model):
             if old_inst and old_inst["is_active"] and not self.is_active:
                 try:
                     from trading.models import TradingSignal
-                    TradingSignal.objects.filter(is_executed=False).delete()
+                    TradingSignal.objects.all().delete()
                 except Exception:
                     pass
+                try:
+                    import os
+                    from django.conf import settings
+                    snapshot_path = settings.BASE_DIR / "saved_portfolio_snapshot.json"
+                    if os.path.exists(snapshot_path):
+                        os.remove(snapshot_path)
+                except Exception:
+                    pass
+                if self.snaptrade_user_id:
+                    try:
+                        from trading.services.snaptrade_client import get_trading_executor
+                        executor = get_trading_executor()
+                        other_ports = Portfolio.objects.filter(
+                            snaptrade_user_id=self.snaptrade_user_id,
+                            is_active=True
+                        ).exclude(id=self.id)
+                        if not other_ports.exists():
+                            executor.snaptrade.authentication.delete_snap_trade_user(user_id=self.snaptrade_user_id)
+                    except Exception:
+                        pass
         super().save(*args, **kwargs)
 
 class Position(models.Model):

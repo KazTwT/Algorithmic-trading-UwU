@@ -72,12 +72,21 @@ def dashboard(request):
         stock_ids = [pos.stock_id for pos in positions]
         latest_prices = {}
         if stock_ids:
+            cutoff = timezone.now().date() - timedelta(days=14)
             recent_prices = PriceData.objects.filter(
-                stock_id__in=stock_ids
+                stock_id__in=stock_ids, date__gte=cutoff
             ).order_by('stock_id', '-date').values_list('stock_id', 'close')
             for sid, close in recent_prices:
                 if sid not in latest_prices:
                     latest_prices[sid] = close
+            missing_ids = [sid for sid in stock_ids if sid not in latest_prices]
+            if missing_ids:
+                fallback_prices = PriceData.objects.filter(
+                    stock_id__in=missing_ids
+                ).order_by('stock_id', '-date').values_list('stock_id', 'close')
+                for sid, close in fallback_prices:
+                    if sid not in latest_prices:
+                        latest_prices[sid] = close
 
         # Attach cached close price to avoid any template N+1 lookups
         for pos in positions:
@@ -139,25 +148,34 @@ def dashboard(request):
     is_broker_connected = False
     if main_portfolio and main_portfolio.snaptrade_account_id:
         user_secret = getattr(main_portfolio, 'snaptrade_user_secret', '')
-        if not user_secret:
-            try:
-                from trading.models import SnapTradeUserSecret
-                sec = SnapTradeUserSecret.objects.filter(user_id=main_portfolio.snaptrade_user_id).first()
-                if sec:
-                    user_secret = sec.user_secret
-            except Exception:
-                pass
         is_broker_connected = bool(user_secret and main_portfolio.snaptrade_account_id)
     
-    # Activity Tracker (GitHub & Claude Style)
-    total_signals_executed = Trade.objects.filter(status='FILLED').count()
-    total_orders_placed = Trade.objects.count()
-
-    # Activity per Page / Domain
-    signals_activity_count = AutomationLog.objects.filter(action__in=['SIGNAL_GEN', 'UNPEND']).count()
-    portfolio_activity_count = Trade.objects.count() + AutomationLog.objects.filter(action__in=['BROKER_SYNC', 'CYCLE_RUN']).count()
-    risk_activity_count = AutomationLog.objects.filter(action__in=['STOP_LOSS', 'TAKE_PROFIT', 'ADVANCED_ORDER', 'CIRCUIT_BREAKER']).count()
-    system_activity_count = AutomationLog.objects.filter(action__in=['CYCLE_RUN', 'STRATEGY_V5', 'BROKER_SYNC']).count()
+    # Activity Tracker (GitHub & Claude Style) - Cached with 30s TTL for fast rendering
+    from django.core.cache import cache
+    cached_counts = cache.get("dashboard_activity_counts")
+    if not cached_counts:
+        total_signals_executed = Trade.objects.filter(status='FILLED').count()
+        total_orders_placed = Trade.objects.count()
+        signals_activity_count = AutomationLog.objects.filter(action__in=['SIGNAL_GEN', 'UNPEND']).count()
+        portfolio_activity_count = total_orders_placed + AutomationLog.objects.filter(action__in=['BROKER_SYNC', 'CYCLE_RUN']).count()
+        risk_activity_count = AutomationLog.objects.filter(action__in=['STOP_LOSS', 'TAKE_PROFIT', 'ADVANCED_ORDER', 'CIRCUIT_BREAKER']).count()
+        system_activity_count = AutomationLog.objects.filter(action__in=['CYCLE_RUN', 'STRATEGY_V5', 'BROKER_SYNC']).count()
+        cached_counts = {
+            'total_signals_executed': total_signals_executed,
+            'total_orders_placed': total_orders_placed,
+            'signals_activity_count': signals_activity_count,
+            'portfolio_activity_count': portfolio_activity_count,
+            'risk_activity_count': risk_activity_count,
+            'system_activity_count': system_activity_count,
+        }
+        cache.set("dashboard_activity_counts", cached_counts, 30)
+    else:
+        total_signals_executed = cached_counts['total_signals_executed']
+        total_orders_placed = cached_counts['total_orders_placed']
+        signals_activity_count = cached_counts['signals_activity_count']
+        portfolio_activity_count = cached_counts['portfolio_activity_count']
+        risk_activity_count = cached_counts['risk_activity_count']
+        system_activity_count = cached_counts['system_activity_count']
 
     # 28-day GitHub contribution-style grid (4 weeks)
     today = timezone.now().date()
@@ -268,12 +286,21 @@ def portfolio_detail(request, portfolio_id):
     stock_ids = [pos.stock_id for pos in positions]
     latest_prices = {}
     if stock_ids:
+        cutoff = timezone.now().date() - timedelta(days=14)
         recent_prices = PriceData.objects.filter(
-            stock_id__in=stock_ids
+            stock_id__in=stock_ids, date__gte=cutoff
         ).order_by('stock_id', '-date').values_list('stock_id', 'close')
         for sid, close in recent_prices:
             if sid not in latest_prices:
                 latest_prices[sid] = close
+        missing_ids = [sid for sid in stock_ids if sid not in latest_prices]
+        if missing_ids:
+            fallback_prices = PriceData.objects.filter(
+                stock_id__in=missing_ids
+            ).order_by('stock_id', '-date').values_list('stock_id', 'close')
+            for sid, close in fallback_prices:
+                if sid not in latest_prices:
+                    latest_prices[sid] = close
 
     for pos in positions:
         pos.stock._cached_latest_close = latest_prices.get(pos.stock_id)
@@ -352,7 +379,17 @@ def momentum_scores(request):
 
 def trading_signals(request):
     """Display generated BUY and SELL trading signals grouped by status and market regime."""
+    portfolio_id = request.GET.get('portfolio_id')
     active_portfolios = list(Portfolio.objects.filter(is_active=True))
+
+    selected_portfolio = None
+    if portfolio_id:
+        try:
+            selected_portfolio = Portfolio.objects.filter(id=portfolio_id, is_active=True).first()
+        except (ValueError, TypeError):
+            selected_portfolio = None
+    if not selected_portfolio and active_portfolios:
+        selected_portfolio = active_portfolios[0]
 
     if not active_portfolios:
         TradingSignal.objects.all().delete()
@@ -361,26 +398,39 @@ def trading_signals(request):
         # 1. Purge executed signals from active queue so user sees only clean, actionable signals
         TradingSignal.objects.filter(is_executed=True).delete()
 
-        # 2. Check pending buy signals; if low or empty, auto-replenish with top momentum candidates
-        target_p = active_portfolios[0]
-        pending_buys_existing = TradingSignal.objects.filter(signal_type='BUY', is_executed=False).count()
-        if pending_buys_existing < 3:
-            try:
-                from trading.services.strategy_engine import MomentumTradingStrategy
-                strategy = MomentumTradingStrategy(target_p)
-                strategy.generate_trading_signals()
-            except Exception as auto_gen_err:
-                logger.warning(f"Auto-replenish fresh signals note: {auto_gen_err}")
-
-        active_stock_ids = set(Stock.objects.filter(position__portfolio__in=active_portfolios, position__quantity__gt=0).values_list('id', flat=True))
+        target_portfolios = [selected_portfolio] if selected_portfolio else active_portfolios
+        active_stock_ids = set(Stock.objects.filter(position__portfolio__in=target_portfolios, position__quantity__gt=0).values_list('id', flat=True))
         all_signals = list(TradingSignal.objects.filter(is_executed=False).select_related(
             'stock', 'momentum_score'
         ).order_by('-signal_date', 'signal_type', 'momentum_score__rank', 'id'))
-        # In-memory filter out unexecuted SELL signals for stocks no longer held
+        # In-memory filter out unexecuted SELL signals for stocks not held in target portfolio
         signals = [
             s for s in all_signals
             if not (s.signal_type == 'SELL' and s.stock_id not in active_stock_ids)
         ]
+
+    # Batch prefetch latest close prices for all stocks in signals before any calculations
+    stock_ids = {s.stock_id for s in signals}
+    latest_prices = {}
+    if stock_ids:
+        cutoff = timezone.now().date() - timedelta(days=14)
+        recent_prices = PriceData.objects.filter(
+            stock_id__in=stock_ids, date__gte=cutoff
+        ).order_by('stock_id', '-date').values_list('stock_id', 'close')
+        for sid, close in recent_prices:
+            if sid not in latest_prices:
+                latest_prices[sid] = close
+        missing_ids = [sid for sid in stock_ids if sid not in latest_prices]
+        if missing_ids:
+            fallback_prices = PriceData.objects.filter(
+                stock_id__in=missing_ids
+            ).order_by('stock_id', '-date').values_list('stock_id', 'close')
+            for sid, close in fallback_prices:
+                if sid not in latest_prices:
+                    latest_prices[sid] = close
+
+    for s in signals:
+        s.stock._cached_latest_close = latest_prices.get(s.stock_id)
 
     # Group by signal type for summary (in Python memory to avoid duplicate DB queries)
     buy_signals_count = sum(1 for s in signals if s.signal_type == 'BUY')
@@ -389,10 +439,10 @@ def trading_signals(request):
     pending_buys = [s for s in signals if s.signal_type == 'BUY']
     pending_sells = [s for s in signals if s.signal_type == 'SELL']
 
-    # Ensure every pending buy has a valid non-zero target_value
+    # Ensure every pending buy has a valid non-zero target_value using cached prices
     for s in pending_buys:
         if not s.target_value or s.target_value <= Decimal("0"):
-            price = s.stock.latest_close_price or Decimal("150.00")
+            price = s.stock._cached_latest_close or Decimal("150.00")
             qty = s.target_quantity or 5
             s.target_value = Decimal(str(qty)) * price
             s.save(update_fields=['target_value'])
@@ -408,19 +458,7 @@ def trading_signals(request):
     stop_pct = float(settings_obj.stop_loss_pct) / 100.0
     target_pct = float(settings_obj.profit_target_pct) / 100.0
 
-    # Batch prefetch latest close prices for all stocks in signals to eliminate N+1 queries
-    stock_ids = {s.stock_id for s in signals}
-    latest_prices = {}
-    if stock_ids:
-        recent_prices = PriceData.objects.filter(
-            stock_id__in=stock_ids
-        ).order_by('stock_id', '-date').values_list('stock_id', 'close')
-        for sid, close in recent_prices:
-            if sid not in latest_prices:
-                latest_prices[sid] = close
-
     for s in signals:
-        s.stock._cached_latest_close = latest_prices.get(s.stock_id)
         price = float(latest_prices.get(s.stock_id) or 100.0)
         s.computed_target_price = round(price * (1.0 + target_pct), 2)
         s.computed_stop_price = round(price * (1.0 - stop_pct), 2)
@@ -437,6 +475,7 @@ def trading_signals(request):
         'market_regime_data': market_regime_data,
         'system_settings': settings_obj,
         'max_stock_capital': getattr(settings, 'MAX_PER_STOCK_CAPITAL', 5000.00),
+        'selected_portfolio': selected_portfolio,
     }
 
     return render(request, 'trading/trading_signals.html', context)
@@ -606,12 +645,38 @@ def delete_portfolio(request, portfolio_id):
         if request.POST.get('confirm_delete') == 'yes':
             portfolio_name = portfolio.name
             
+            # SnapTrade user cleanup if connected and not shared with other active portfolios
+            if portfolio.snaptrade_user_id:
+                try:
+                    from trading.services.snaptrade_client import get_trading_executor
+                    executor = get_trading_executor()
+                    other_ports = Portfolio.objects.filter(
+                        snaptrade_user_id=portfolio.snaptrade_user_id,
+                        is_active=True
+                    ).exclude(id=portfolio.id)
+                    if not other_ports.exists():
+                        executor.snaptrade.authentication.delete_snap_trade_user(user_id=portfolio.snaptrade_user_id)
+                except Exception as ex:
+                    logger.warning(f"Error deregistering SnapTrade user for portfolio {portfolio.id}: {ex}")
+
             # Soft delete - mark as inactive instead of hard delete
             portfolio.is_active = False
             portfolio.save()
 
+            # Clean up snapshot JSON file
+            try:
+                import os
+                from django.conf import settings as django_settings
+                snapshot_file = django_settings.BASE_DIR / "saved_portfolio_snapshot.json"
+                if os.path.exists(snapshot_file):
+                    os.remove(snapshot_file)
+            except Exception:
+                pass
+
             # Clear all unexecuted trading signals so stale signals from removed portfolio don't linger
             TradingSignal.objects.filter(is_executed=False).delete()
+            if not Portfolio.objects.filter(is_active=True).exists():
+                TradingSignal.objects.all().delete()
 
             # Update SystemSettings if target_portfolio was the deleted one
             try:
@@ -1065,6 +1130,18 @@ def execute_trade(request, portfolio_id):
         )
         portfolio.refresh_from_db()
 
+        if not trade:
+            return JsonResponse({'success': False, 'error': f'Failed to place {order_type} {trade_type} order for {stock_ticker}.'}, status=400)
+
+        if trade.status in ('REJECTED', 'FAILED', 'ERROR'):
+            err_reason = getattr(trade, 'rejection_reason', None) or f"Broker order status: {trade.status}"
+            return JsonResponse({
+                'success': False,
+                'error': f'Order {trade.status.lower()} for {stock_ticker}: {err_reason}',
+                'status': trade.status,
+                'trade_id': trade.id
+            }, status=400)
+
         if trade.status == "FILLED":
             msg = f"{trade_type} order for {quantity} shares of {stock_ticker} executed successfully at ${trade.filled_price or current_price:.2f}."
         elif trade.status in ("PENDING", "SUBMITTED"):
@@ -1209,6 +1286,15 @@ def execute_signal_trade(request, signal_id):
         if not trade:
             return JsonResponse({'success': False, 'error': f'Failed to execute {ot} {signal.signal_type} order for {signal.stock.ticker}.'})
 
+        if trade.status in ('REJECTED', 'FAILED', 'ERROR'):
+            err_reason = getattr(trade, 'rejection_reason', None) or f"Broker order status: {trade.status}"
+            return JsonResponse({
+                'success': False,
+                'error': f'Order {trade.status.lower()} for {signal.stock.ticker}: {err_reason}',
+                'status': trade.status,
+                'trade_id': trade.id
+            }, status=400)
+
     except RiskViolationError as rve:
         return JsonResponse({
             'success': False,
@@ -1225,18 +1311,10 @@ def execute_signal_trade(request, signal_id):
             'error': f'Order Error: {err_str}'
         })
 
-    # Auto-delete executed signal from active queue
+    # Auto-delete executed signal from active queue ONLY when order successfully placed/filled
     sig_ticker = signal.stock.ticker
     sig_type = signal.signal_type
     signal.delete()
-
-    # Auto-replenish fresh candidate signals so queue is immediately stocked
-    try:
-        from trading.services.strategy_engine import MomentumTradingStrategy
-        strat = MomentumTradingStrategy(portfolio)
-        strat.generate_trading_signals()
-    except Exception as rep_err:
-        logger.warning(f"Auto-replenish candidate signals warning: {rep_err}")
 
     if signal.signal_type == 'BUY':
         message = f'BUY order for ${trade_amount:,.2f} of {signal.stock.ticker} submitted successfully'
@@ -1314,26 +1392,22 @@ def generate_signals(request):
 
 
 def delete_pending_signals(request):
-    """Delete all pending (unexecuted) trading signals"""
+    """Delete all pending trading signals from queue"""
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
     
-    # Count pending signals before deletion
-    pending_signals = TradingSignal.objects.filter(is_executed=False)
-    signals_count = pending_signals.count()
-    
+    signals_count = TradingSignal.objects.count()
     if signals_count == 0:
         return JsonResponse({
-            'success': False,
-            'error': 'No pending signals to delete'
+            'success': True,
+            'message': 'No pending signals to delete',
+            'signals_deleted': 0
         })
     
-    # Delete all pending signals
-    deleted_count = pending_signals.delete()[0]
-    
+    deleted_count = TradingSignal.objects.all().delete()[0]
     return JsonResponse({
         'success': True,
-        'message': f'Successfully deleted {deleted_count} pending trading signals',
+        'message': f'Successfully deleted {deleted_count} trading signals',
         'signals_deleted': deleted_count
     })
 
@@ -1376,15 +1450,25 @@ def _execute_portfolio_sells_batch(portfolio, user_secret, use_broker, trading_e
     stock_ids = [signal.stock_id for signal in owned_pending_sells]
     latest_prices = {}
     if stock_ids:
+        cutoff = timezone.now().date() - timedelta(days=14)
         recent_prices = PriceData.objects.filter(
-            stock_id__in=stock_ids
+            stock_id__in=stock_ids, date__gte=cutoff
         ).order_by('stock_id', '-date').values_list('stock_id', 'close')
         for sid, close in recent_prices:
             if sid not in latest_prices:
                 latest_prices[sid] = close
+        missing_ids = [sid for sid in stock_ids if sid not in latest_prices]
+        if missing_ids:
+            fallback_prices = PriceData.objects.filter(
+                stock_id__in=missing_ids
+            ).order_by('stock_id', '-date').values_list('stock_id', 'close')
+            for sid, close in fallback_prices:
+                if sid not in latest_prices:
+                    latest_prices[sid] = close
 
     executed_trades = []
     failed_orders = []
+    successfully_executed_ids = []
 
     for signal in owned_pending_sells:
         signal.stock._cached_latest_close = latest_prices.get(signal.stock_id)
@@ -1412,14 +1496,20 @@ def _execute_portfolio_sells_batch(portfolio, user_secret, use_broker, trading_e
                     user_secret=user_secret
                 )
                 if trades:
-                    executed_trades.append({
-                        'ticker': signal.stock.ticker,
-                        'shares': trades[0].quantity,
-                        'trade_id': trades[0].id
-                    })
-                    signal.is_executed = True
-                    signal.executed_at = timezone.now()
-                    signal.save(update_fields=['is_executed', 'executed_at'])
+                    valid_trades = [t for t in trades if t.status not in ('REJECTED', 'FAILED', 'ERROR')]
+                    if valid_trades:
+                        tr = valid_trades[0]
+                        executed_trades.append({
+                            'ticker': signal.stock.ticker,
+                            'shares': tr.quantity,
+                            'trade_id': tr.id
+                        })
+                        signal.is_executed = True
+                        signal.executed_at = timezone.now()
+                        signal.save(update_fields=['is_executed', 'executed_at'])
+                        successfully_executed_ids.append(signal.id)
+                    else:
+                        failed_orders.append({'ticker': signal.stock.ticker, 'error': f'Broker sell order was {trades[0].status}: {trades[0].rejection_reason or "rejected"}'})
                 else:
                     failed_orders.append({'ticker': signal.stock.ticker, 'error': f'Broker returned 0 trades for {signal.stock.ticker}. Check brokerage settled share balance.'})
             else:
@@ -1448,6 +1538,7 @@ def _execute_portfolio_sells_batch(portfolio, user_secret, use_broker, trading_e
                 signal.is_executed = True
                 signal.executed_at = timezone.now()
                 signal.save(update_fields=['is_executed', 'executed_at'])
+                successfully_executed_ids.append(signal.id)
 
         except Exception as e:
             err_msg = str(e)
@@ -1455,8 +1546,8 @@ def _execute_portfolio_sells_batch(portfolio, user_secret, use_broker, trading_e
                 err_msg = "Market is closed. Brokerage rejects market orders outside regular trading hours (Mon-Fri 9:30 AM - 4:00 PM ET)."
             failed_orders.append({'ticker': signal.stock.ticker, 'error': err_msg})
 
-    if executed_trades:
-        TradingSignal.objects.filter(id__in=[s.id for s in owned_pending_sells]).delete()
+    if successfully_executed_ids:
+        TradingSignal.objects.filter(id__in=successfully_executed_ids).delete()
         portfolio.calculate_total_value()
         portfolio.save()
 
@@ -1465,18 +1556,13 @@ def _execute_portfolio_sells_batch(portfolio, user_secret, use_broker, trading_e
 
 def _execute_portfolio_buys_batch(portfolio, user_secret, use_broker, trading_executor, risk_mgr, sys_settings):
     """Internal helper to execute pending BUY signals adhering to buying power / max cap."""
-    latest_signal = TradingSignal.objects.filter(is_executed=False, signal_type='BUY').order_by('-signal_date').first()
-    if not latest_signal:
-        return [], [], Decimal('0.00'), "No pending BUY signals available to execute."
-
-    pending_buys = TradingSignal.objects.filter(
-        signal_date=latest_signal.signal_date,
+    pending_buys = list(TradingSignal.objects.filter(
         signal_type='BUY',
         is_executed=False
-    ).select_related('stock', 'momentum_score').order_by('momentum_score__rank', 'id')
+    ).select_related('stock', 'momentum_score').order_by('momentum_score__rank', 'id'))
 
-    if not pending_buys.exists():
-        return [], [], Decimal('0.00'), "No pending BUY signals found."
+    if not pending_buys:
+        return [], [], Decimal('0.00'), "No pending BUY signals available to execute."
 
     MAX_PER_STOCK = sys_settings.max_capital_per_stock
     if use_broker and portfolio.broker_buying_power is not None and portfolio.broker_buying_power > Decimal('0'):
@@ -1487,15 +1573,25 @@ def _execute_portfolio_buys_batch(portfolio, user_secret, use_broker, trading_ex
     stock_ids = [signal.stock_id for signal in pending_buys]
     latest_prices = {}
     if stock_ids:
+        cutoff = timezone.now().date() - timedelta(days=14)
         recent_prices = PriceData.objects.filter(
-            stock_id__in=stock_ids
+            stock_id__in=stock_ids, date__gte=cutoff
         ).order_by('stock_id', '-date').values_list('stock_id', 'close')
         for sid, close in recent_prices:
             if sid not in latest_prices:
                 latest_prices[sid] = close
+        missing_ids = [sid for sid in stock_ids if sid not in latest_prices]
+        if missing_ids:
+            fallback_prices = PriceData.objects.filter(
+                stock_id__in=missing_ids
+            ).order_by('stock_id', '-date').values_list('stock_id', 'close')
+            for sid, close in fallback_prices:
+                if sid not in latest_prices:
+                    latest_prices[sid] = close
 
     executed_trades = []
     failed_orders = []
+    successfully_executed_ids = []
     total_invested = Decimal('0.00')
 
     for signal in pending_buys:
@@ -1503,16 +1599,35 @@ def _execute_portfolio_buys_batch(portfolio, user_secret, use_broker, trading_ex
         target_amt = signal.target_value or Decimal('500.00')
         target_amt = min(target_amt, MAX_PER_STOCK)
 
-        if available_capital > Decimal('0') and target_amt > available_capital:
+        if available_capital <= Decimal('10.00'):
+            failed_orders.append({
+                'ticker': signal.stock.ticker,
+                'error': f"Insufficient available capital (${available_capital:,.2f} remaining) to place order."
+            })
+            continue
+
+        if target_amt > available_capital:
             target_amt = available_capital
 
         if target_amt <= Decimal('10.00'):
+            failed_orders.append({
+                'ticker': signal.stock.ticker,
+                'error': f"Target allocation (${target_amt:,.2f}) is below minimum order size ($10.00)."
+            })
             continue
 
         price = latest_prices.get(signal.stock_id) or Decimal('150.00')
         if price <= Decimal("0"):
             price = Decimal("150.00")
-        qty = max(1, int(target_amt / price)) if price > 0 else 1
+        qty = int(target_amt / price) if price > 0 else 0
+        if qty <= 0:
+            failed_orders.append({
+                'ticker': signal.stock.ticker,
+                'error': f"Target allocation (${target_amt:,.2f}) is insufficient to purchase 1 share at ${price:,.2f}."
+            })
+            continue
+
+        cost = Decimal(str(qty * price))
 
         risk_res = risk_mgr.validate_order(
             portfolio=portfolio,
@@ -1520,7 +1635,7 @@ def _execute_portfolio_buys_batch(portfolio, user_secret, use_broker, trading_ex
             order_type='BUY',
             quantity=qty,
             price=price,
-            total_value=target_amt,
+            total_value=cost,
         )
         if not risk_res.is_approved:
             failed_orders.append({'ticker': signal.stock.ticker, 'error': f"Risk Guardrail: {risk_res.rejection_reason}"})
@@ -1535,18 +1650,24 @@ def _execute_portfolio_buys_batch(portfolio, user_secret, use_broker, trading_ex
                     user_secret=user_secret
                 )
                 if trades:
-                    executed_trades.append({
-                        'ticker': signal.stock.ticker,
-                        'shares': trades[0].quantity,
-                        'amount': float(target_amt),
-                        'trade_id': trades[0].id
-                    })
-                    total_invested += target_amt
-                    if available_capital > 0:
-                        available_capital = max(Decimal('0'), available_capital - target_amt)
-                    signal.is_executed = True
-                    signal.executed_at = timezone.now()
-                    signal.save(update_fields=['is_executed', 'executed_at'])
+                    valid_trades = [t for t in trades if t.status not in ('REJECTED', 'FAILED', 'ERROR')]
+                    if valid_trades:
+                        tr = valid_trades[0]
+                        executed_trades.append({
+                            'ticker': signal.stock.ticker,
+                            'shares': tr.quantity,
+                            'amount': float(target_amt),
+                            'trade_id': tr.id
+                        })
+                        total_invested += target_amt
+                        if available_capital > 0:
+                            available_capital = max(Decimal('0'), available_capital - target_amt)
+                        signal.is_executed = True
+                        signal.executed_at = timezone.now()
+                        signal.save(update_fields=['is_executed', 'executed_at'])
+                        successfully_executed_ids.append(signal.id)
+                    else:
+                        failed_orders.append({'ticker': signal.stock.ticker, 'error': f'Broker buy order was {trades[0].status}: {trades[0].rejection_reason or "rejected"}'})
                 else:
                     failed_orders.append({'ticker': signal.stock.ticker, 'error': 'No trade returned by broker'})
             else:
@@ -1570,6 +1691,7 @@ def _execute_portfolio_buys_batch(portfolio, user_secret, use_broker, trading_ex
                 signal.is_executed = True
                 signal.executed_at = timezone.now()
                 signal.save(update_fields=['is_executed', 'executed_at'])
+                successfully_executed_ids.append(signal.id)
 
         except Exception as e:
             err_msg = str(e)
@@ -1577,8 +1699,8 @@ def _execute_portfolio_buys_batch(portfolio, user_secret, use_broker, trading_ex
                 err_msg = "Market is closed. Brokerage rejects market orders outside regular trading hours."
             failed_orders.append({'ticker': signal.stock.ticker, 'error': err_msg})
 
-    if executed_trades:
-        TradingSignal.objects.filter(id__in=[s.id for s in pending_buys]).delete()
+    if successfully_executed_ids:
+        TradingSignal.objects.filter(id__in=successfully_executed_ids).delete()
         portfolio.calculate_total_value()
         portfolio.save()
 
@@ -1632,19 +1754,18 @@ def execute_all_signals(request):
     )
 
     if err_msg and not executed_trades:
-        return JsonResponse({'success': False, 'error': err_msg})
-
-    if executed_trades:
-        try:
-            from trading.services.strategy_engine import MomentumTradingStrategy
-            strat = MomentumTradingStrategy(portfolio)
-            strat.generate_trading_signals()
-        except Exception as rep_err:
-            logger.warning(f"Auto-replenish after execute_all warning: {rep_err}")
+        return JsonResponse({
+            'success': False,
+            'error': err_msg,
+            'executed_count': 0,
+            'trades': [],
+            'failed': failed_orders
+        })
 
     return JsonResponse({
         'success': True if executed_trades else False,
-        'message': f'Executed {len(executed_trades)} BUY orders totaling ${total_invested:,.2f} (Max $5k per stock).' if executed_trades else 'No orders could be executed.',
+        'message': f'Executed {len(executed_trades)} BUY orders totaling ${total_invested:,.2f} (Max $5k per stock).' if executed_trades else (failed_orders[0]['error'] if failed_orders else 'No orders could be executed.'),
+        'error': None if executed_trades else (failed_orders[0]['error'] if failed_orders else 'No orders could be executed.'),
         'executed_count': len(executed_trades),
         'total_invested': float(total_invested),
         'trades': executed_trades,
@@ -1698,14 +1819,6 @@ def execute_all_sells(request):
             'failed': failed_orders
         })
 
-    if executed_trades:
-        try:
-            from trading.services.strategy_engine import MomentumTradingStrategy
-            strat = MomentumTradingStrategy(portfolio)
-            strat.generate_trading_signals()
-        except Exception as rep_err:
-            logger.warning(f"Auto-replenish after execute_all_sells warning: {rep_err}")
-
     err_text = failed_orders[0]['error'] if failed_orders else 'No sell orders could be executed.'
     return JsonResponse({
         'success': True if executed_trades else False,
@@ -1723,7 +1836,6 @@ def execute_all_rebalance(request):
     Executes all pending SELL orders first (to harvest gains and release capital),
     syncs fresh positions & balances with broker if connected,
     then executes all pending BUY orders in ranked order adhering to buying power & risk limits.
-    Auto-deletes executed signals and replenishes the signal queue.
     """
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
@@ -1776,15 +1888,6 @@ def execute_all_rebalance(request):
     bought_trades, buy_fails, total_invested, _ = _execute_portfolio_buys_batch(
         portfolio, user_secret, use_broker, trading_executor, risk_mgr, sys_settings
     )
-
-    # Auto-replenish candidate signals
-    if sold_trades or bought_trades:
-        try:
-            from trading.services.strategy_engine import MomentumTradingStrategy
-            strat = MomentumTradingStrategy(portfolio)
-            strat.generate_trading_signals()
-        except Exception as rep_err:
-            logger.warning(f"Auto-replenish after rebalance warning: {rep_err}")
 
     total_executed = len(sold_trades) + len(bought_trades)
     all_fails = sell_fails + buy_fails
@@ -1927,8 +2030,8 @@ def sync_portfolio(request, portfolio_id):
 def add_custom_stock(request):
     """
     Dynamically add new stock(s) to the tracked universe.
-    Fetches full 2-year historical price data via MassiveAPIClient (1 API call per stock, strictly rate-limited)
-    and permanently stores price data in SQLite. Once stored, zero API calls are needed for calculations.
+    Fetches historical price data via MassiveAPIClient and stores price data in SQLite.
+    Once stored, zero API calls are needed for calculations.
     """
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
@@ -1941,7 +2044,8 @@ def add_custom_stock(request):
     if not tickers:
         return JsonResponse({'success': False, 'error': 'No valid tickers entered.'})
 
-    from trading.services.massive_client import get_massive_client
+    import time
+    from trading.services.massive_client import get_massive_client, SP500_UNIVERSE
 
     client = get_massive_client()
     calc = get_momentum_calculator()
@@ -1950,8 +2054,14 @@ def add_custom_stock(request):
 
     added_stocks = []
     failed_stocks = []
+    backfill_deferred = []
 
-    TICKER_META = {
+    # Merge SP500_UNIVERSE metadata with extra popular equities
+    TICKER_META = {}
+    for tk, data in SP500_UNIVERSE.items():
+        TICKER_META[tk] = (data.get('name', tk), data.get('sector', 'Equities'), data.get('market_cap'))
+
+    EXTRA_META = {
         'PLTR': ('Palantir Technologies Inc.', 'Technology', 95000000000),
         'SMCI': ('Super Micro Computer Inc.', 'Technology', 25000000000),
         'ARM': ('Arm Holdings plc', 'Semiconductors', 140000000000),
@@ -1968,6 +2078,11 @@ def add_custom_stock(request):
         'PANW': ('Palo Alto Networks', 'Technology', 110000000000),
         'DELL': ('Dell Technologies', 'Technology', 80000000000),
     }
+    TICKER_META.update(EXTRA_META)
+
+    start_time = time.time()
+    api_calls_made = 0
+    MAX_API_CALLS_PER_REQ = 4
 
     for ticker in tickers:
         try:
@@ -1987,42 +2102,48 @@ def add_custom_stock(request):
                     stock.market_cap = mcap_val
                 stock.save(update_fields=['name', 'sector', 'market_cap'])
 
-            # Fetch price history if missing
+            # Fetch price history if missing and within time/rate budget
             if stock.price_data.count() < 200:
-                rows = client.fetch_stock_data(ticker, start_date, end_date, use_cache=True)
-                existing = set(stock.price_data.values_list('date', flat=True))
-                objs = [
-                    PriceData(
-                        stock=stock,
-                        date=r['date'],
-                        open_price=Decimal(str(r['open'])),
-                        high=Decimal(str(r['high'])),
-                        low=Decimal(str(r['low'])),
-                        close=Decimal(str(r['close'])),
-                        volume=int(r['volume'] or 0),
-                        adjusted_close=Decimal(str(r['close']))
-                    )
-                    for r in rows if r['date'] not in existing
-                ]
-                if objs:
-                    PriceData.objects.bulk_create(objs)
+                elapsed = time.time() - start_time
+                if api_calls_made < MAX_API_CALLS_PER_REQ and elapsed < 18.0:
+                    rows = client.fetch_stock_data(ticker, start_date, end_date, use_cache=True)
+                    api_calls_made += 1
+                    existing = set(stock.price_data.values_list('date', flat=True))
+                    objs = [
+                        PriceData(
+                            stock=stock,
+                            date=r['date'],
+                            open_price=Decimal(str(r['open'])),
+                            high=Decimal(str(r['high'])),
+                            low=Decimal(str(r['low'])),
+                            close=Decimal(str(r['close'])),
+                            volume=int(r['volume'] or 0),
+                            adjusted_close=Decimal(str(r['close']))
+                        )
+                        for r in rows if r['date'] not in existing
+                    ]
+                    if objs:
+                        PriceData.objects.bulk_create(objs)
+                else:
+                    backfill_deferred.append(ticker)
 
             stock.is_active = True
             stock.save(update_fields=['is_active'])
 
-            # Calculate momentum score
-            strat_info = calc.calculate_multi_strategy_momentum_for_stock(stock)
-            score_val = strat_info.get('score') if strat_info else None
-            if score_val is not None:
-                MomentumScore.objects.update_or_create(
-                    stock=stock,
-                    calculation_date=timezone.now().date(),
-                    defaults={
-                        'momentum_score': score_val,
-                        'period_start': timezone.now().date() - timedelta(days=365),
-                        'period_end': timezone.now().date() - timedelta(days=30),
-                    }
-                )
+            # Calculate momentum score if price data exists
+            if stock.price_data.count() >= 30:
+                strat_info = calc.calculate_multi_strategy_momentum_for_stock(stock)
+                score_val = strat_info.get('score') if strat_info else None
+                if score_val is not None:
+                    MomentumScore.objects.update_or_create(
+                        stock=stock,
+                        calculation_date=timezone.now().date(),
+                        defaults={
+                            'momentum_score': score_val,
+                            'period_start': timezone.now().date() - timedelta(days=365),
+                            'period_end': timezone.now().date() - timedelta(days=30),
+                        }
+                    )
             added_stocks.append(ticker)
         except Exception as e:
             logger.error(f"Failed to add ticker {ticker}: {e}")
@@ -2031,7 +2152,59 @@ def add_custom_stock(request):
     # Recalculate quintiles for today
     MomentumScore.calculate_quintiles_for_date(timezone.now().date())
 
-    msg = f"Successfully added {len(added_stocks)} stock(s) ({', '.join(added_stocks)}) to universe."
+    if backfill_deferred:
+        def _async_backfill(tickers_to_backfill):
+            try:
+                from django.db import connection
+                connection.close()
+                bf_client = get_massive_client()
+                bf_calc = get_momentum_calculator()
+                for tk in tickers_to_backfill:
+                    try:
+                        stk = Stock.objects.filter(ticker=tk).first()
+                        if not stk or stk.price_data.count() >= 200:
+                            continue
+                        rows = bf_client.fetch_stock_data(tk, start_date, end_date, use_cache=True)
+                        existing = set(stk.price_data.values_list('date', flat=True))
+                        objs = [
+                            PriceData(
+                                stock=stk,
+                                date=r['date'],
+                                open_price=Decimal(str(r['open'])),
+                                high=Decimal(str(r['high'])),
+                                low=Decimal(str(r['low'])),
+                                close=Decimal(str(r['close'])),
+                                volume=int(r['volume'] or 0),
+                                adjusted_close=Decimal(str(r['close']))
+                            )
+                            for r in rows if r['date'] not in existing
+                        ]
+                        if objs:
+                            PriceData.objects.bulk_create(objs)
+                        if stk.price_data.count() >= 30:
+                            strat_info = bf_calc.calculate_multi_strategy_momentum_for_stock(stk)
+                            score_val = strat_info.get('score') if strat_info else None
+                            if score_val is not None:
+                                MomentumScore.objects.update_or_create(
+                                    stock=stk,
+                                    calculation_date=timezone.now().date(),
+                                    defaults={
+                                        'momentum_score': score_val,
+                                        'period_start': timezone.now().date() - timedelta(days=365),
+                                        'period_end': timezone.now().date() - timedelta(days=30),
+                                    }
+                                )
+                    except Exception as err:
+                        logger.warning(f"Async backfill error for {tk}: {err}")
+            except Exception as e:
+                logger.error(f"Async backfill worker error: {e}")
+
+        import threading
+        threading.Thread(target=_async_backfill, args=(list(backfill_deferred),), daemon=True).start()
+
+    msg = f"Successfully added {len(added_stocks)} stock(s) to universe."
+    if backfill_deferred:
+        msg += f" Price history for {len(backfill_deferred)} stock(s) queued for background sync."
     if failed_stocks:
         msg += f" {len(failed_stocks)} failed: {', '.join(f['ticker'] for f in failed_stocks)}"
 
@@ -2039,6 +2212,7 @@ def add_custom_stock(request):
         'success': True if added_stocks else False,
         'message': msg,
         'added': added_stocks,
+        'deferred': backfill_deferred,
         'failed': failed_stocks
     })
 
@@ -2048,6 +2222,13 @@ def discover_market_momentum(request):
     Market-Wide Momentum Scanner using Massive's Grouped Daily Aggs.
     Consumes ONLY 2 API calls total, but scans thousands of stocks across the entire market!
     """
+    limit_param = request.GET.get('limit', 50)
+    try:
+        limit = int(limit_param)
+        limit = max(5, min(limit, 500))
+    except (ValueError, TypeError):
+        limit = 50
+
     from trading.services.massive_client import get_massive_client
     client = get_massive_client()
     calc_date = timezone.now().date()
@@ -2094,7 +2275,7 @@ def discover_market_momentum(request):
                     })
 
         candidates.sort(key=lambda x: x['return_12_1m'], reverse=True)
-        top_candidates = candidates[:15]
+        top_candidates = candidates[:limit]
 
         return JsonResponse({'success': True, 'count': len(top_candidates), 'top_gainers': top_candidates})
     except Exception as e:
@@ -2156,6 +2337,11 @@ def universe_view(request):
         "DIS": ("Walt Disney Co.", "Communication Services", 175000000000),
     }
 
+    from trading.services.massive_client import SP500_UNIVERSE
+    for tk, data in SP500_UNIVERSE.items():
+        if tk not in KNOWN_METADATA:
+            KNOWN_METADATA[tk] = (data.get('name', tk), data.get('sector', 'Equities'), data.get('market_cap'))
+
     for s in stocks_list:
         meta = KNOWN_METADATA.get(s.ticker.upper())
         if meta:
@@ -2166,9 +2352,28 @@ def universe_view(request):
                 s.sector = sec
             if not s.market_cap:
                 s.market_cap = mcap
-        elif not s.sector or s.sector.strip() in ("", "Unclassified"):
-            s.sector = "Technology / Growth"
-            s.market_cap = s.market_cap or 2400000000
+    # Batch prefetch latest prices to eliminate N+1 queries in template
+    stock_ids = [s.id for s in stocks_list]
+    latest_prices = {}
+    if stock_ids:
+        cutoff = timezone.now().date() - timedelta(days=14)
+        recent_prices = PriceData.objects.filter(
+            stock_id__in=stock_ids, date__gte=cutoff
+        ).order_by('stock_id', '-date').values_list('stock_id', 'close')
+        for sid, close in recent_prices:
+            if sid not in latest_prices:
+                latest_prices[sid] = close
+        missing_ids = [sid for sid in stock_ids if sid not in latest_prices]
+        if missing_ids:
+            fallback_prices = PriceData.objects.filter(
+                stock_id__in=missing_ids
+            ).order_by('stock_id', '-date').values_list('stock_id', 'close')
+            for sid, close in fallback_prices:
+                if sid not in latest_prices:
+                    latest_prices[sid] = close
+
+    for s in stocks_list:
+        s._cached_latest_close = latest_prices.get(s.id)
 
     total_stocks = len(stocks_list)
     active_stocks = sum(1 for s in stocks_list if s.is_active)

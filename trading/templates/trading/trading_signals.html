@@ -9,7 +9,7 @@
     <div>
         <div class="d-flex align-items-center gap-2">
             <h1 class="h4 fw-bold mb-0 text-dark">Trading Signals</h1>
-            <span class="badge bg-light text-dark border font-mono">Rank #1 at Top</span>
+            <span class="badge bg-light text-dark border font-mono">Rank-Weighted Allocation</span>
             <span class="badge bg-light text-dark border font-mono">Max ${{ system_settings.max_capital_per_stock|default:5000|floatformat:0 }} / Stock</span>
         </div>
         <div class="text-secondary small mt-1">
@@ -18,9 +18,9 @@
     </div>
     <div class="d-flex align-items-center gap-2 flex-wrap">
         <!-- Target Portfolio Select -->
-        <select id="portfolioSelect" class="form-select form-select-sm" style="width: auto; min-width: 210px;">
+        <select id="portfolioSelect" class="form-select form-select-sm" style="width: auto; min-width: 210px;" onchange="window.location.search = '?portfolio_id=' + this.value">
             {% for p in sidebar_portfolios %}
-            <option value="{{ p.id }}">{{ p.name }} (${{ p.current_cash|floatformat:0 }} Cash)</option>
+            <option value="{{ p.id }}" {% if selected_portfolio and selected_portfolio.id == p.id %}selected{% endif %}>{{ p.name }} (${{ p.current_cash|floatformat:0 }} Cash)</option>
             {% empty %}
             <option value="">No portfolio connected</option>
             {% endfor %}
@@ -193,7 +193,7 @@
                                         <i class="bi bi-clock text-warning"></i> Pending
                                     </span>
                                     <button type="button" class="btn btn-sm btn-outline-secondary btn-modern" 
-                                        onclick="openTradeModal('{{ signal.id }}', '{{ signal.stock.ticker }}', '{{ signal.signal_type }}', '{{ signal.target_value|default:"500.00" }}', '{{ signal.target_quantity|default:"1" }}', '{{ signal.stock.latest_close_price|default:"150.00" }}', '{{ signal.momentum_score.rank|default:"1" }}')">
+                                        onclick="openTradeModal('{{ signal.id }}', '{{ signal.stock.ticker }}', '{{ signal.signal_type }}', '{{ signal.target_value|default:"500.00" }}', '{{ signal.target_quantity|default:"1" }}', '{{ signal.stock.latest_close_price|default:"150.00" }}', '{{ signal.momentum_score.rank|default:"N/A" }}')">
                                         {% if signal.signal_type == 'BUY' %}
                                             <i class="bi bi-lightning text-success"></i> Buy
                                         {% else %}
@@ -250,7 +250,7 @@
                 </div>
 
                 <p class="small text-secondary mb-3">
-                    Submits market buy orders for all {{ pending_buys_count }} pending BUY signals in order of priority (Rank #1 getting the largest allocation down to lower ranks).
+                    Submits market buy orders for all {{ pending_buys_count }} pending BUY signals in order of priority (Rank-weighted allocation based on momentum strength).
                 </p>
 
                 <div class="small text-muted mb-2">
@@ -444,7 +444,8 @@
 
     function openTradeModal(id, ticker, type, value, qty, price, rank) {
         document.getElementById('modalSignalId').value = id;
-        document.getElementById('modalTradeTitle').textContent = `Execute ${type} Order - ${ticker} (Rank #${rank})`;
+        const rankSuffix = (rank && rank !== 'N/A' && rank !== 'None' && rank !== '-' && rank !== 'undefined') ? ` (Rank #${rank})` : '';
+        document.getElementById('modalTradeTitle').textContent = `Execute ${type} Order - ${ticker}${rankSuffix}`;
         document.getElementById('modalTradeValue').value = parseFloat(value).toFixed(2);
         document.getElementById('modalOrderSummary').innerHTML = `
             <div><strong>${ticker}</strong> | Action: <span class="${type === 'BUY' ? 'text-success fw-bold' : 'text-danger fw-bold'}">${type}</span></div>
@@ -538,9 +539,13 @@
         .then(data => {
             if (data.success) {
                 showToast(data.message, true);
+                const tbody = document.querySelector('#signalsTable tbody');
+                if (tbody) {
+                    tbody.innerHTML = `<tr><td colspan="6" class="text-center py-5 text-secondary"><i class="bi bi-lightning-charge fs-2 d-block mb-2 text-muted"></i><div>No trading signals active.</div><button class="btn btn-sm btn-primary btn-modern mt-2" onclick="generateSignals()">Generate Rank-Weighted Signals</button></td></tr>`;
+                }
                 setTimeout(() => window.location.reload(), 600);
             } else {
-                showToast(data.error, false);
+                showToast(data.error || 'Failed to clear signals.', false);
             }
         });
     }
