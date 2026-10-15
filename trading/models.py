@@ -354,7 +354,7 @@ class SystemSettings(models.Model):
     def get_settings(cls):
         obj = cls.objects.first()
         if not obj:
-            obj = cls.objects.create()
+            obj, _ = cls.objects.get_or_create(id=1)
         return obj
 
 

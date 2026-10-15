@@ -2,8 +2,8 @@ import logging
 import math
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from decimal import Decimal
-from typing import Any, Dict, List, Optional, Tuple
+from decimal import Decimal, ROUND_FLOOR, ROUND_HALF_UP
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 import numpy as np
 from django.conf import settings
@@ -24,6 +24,387 @@ class SetupArchetype:
     TREND_LEADER = "TREND_LEADER"
 
 
+
+def calculate_log_linearity(closes: List[Union[float, Decimal]], window: int) -> float:
+    """Calculates R-squared of log-prices over `window` bars with zero-variance protection."""
+    if len(closes) < window or window < 3:
+        return 0.0
+    try:
+        segment = [float(p) for p in closes[-window:]]
+    except (TypeError, ValueError):
+        return 0.0
+
+    if any(p <= 0 for p in segment) or any(math.isnan(p) or math.isinf(p) for p in segment):
+        return 0.0
+
+    y = [math.log(p) for p in segment]
+    n = float(window)
+    x_mean = (n - 1.0) / 2.0
+    y_mean = sum(y) / n
+
+    ss_tot = sum((yi - y_mean) ** 2 for yi in y)
+    if ss_tot <= 1e-12:
+        return 0.0
+
+    ss_xy = sum((i - x_mean) * (y[i] - y_mean) for i in range(window))
+    ss_xx = sum((i - x_mean) ** 2 for i in range(window))
+    if ss_xx <= 1e-12:
+        return 0.0
+
+    slope = ss_xy / ss_xx
+    # Reject downward-sloping linear trends
+    if slope <= 0:
+        return 0.0
+
+    r_squared = (ss_xy ** 2) / (ss_xx * ss_tot)
+    return float(max(0.0, min(1.0, r_squared)))
+
+
+def calculate_ker_21(closes: List[Union[float, Decimal]]) -> float:
+    """Calculates true 21-period Kaufman Efficiency Ratio across 22 price points."""
+    if len(closes) < 22:
+        return 0.50
+    try:
+        sub = [float(c) for c in closes[-22:]]
+    except (TypeError, ValueError):
+        return 0.50
+
+    if any(math.isnan(c) or math.isinf(c) for c in sub):
+        return 0.50
+
+    net_disp = abs(sub[-1] - sub[0])
+    gross_disp = sum(abs(sub[i] - sub[i - 1]) for i in range(1, 22))
+    return float(net_disp / gross_disp) if gross_disp > 1e-9 else 0.0
+
+
+def allocate_tranches(
+    total_shares: int,
+    t1_pct: Optional[float] = None,
+    t2_pct: Optional[float] = None,
+) -> Tuple[int, int, int]:
+    """
+    Splits shares into (q1_tp1, q2_tp2, q3_moonbag).
+    Tranche 1: 20% to 25% of position
+    Tranche 2: 20% to 25% of position
+    Tranche 3 Moonbag: Holds remaining 50% to 60% of shares
+    For < 3 shares, holds majority in q3_moonbag so partials don't liquidate prematurely.
+    When t1_pct and t2_pct are None, defaults to backward-compatible thirds distribution (4, 3, 3 / 33, 34, 33).
+    """
+    try:
+        shares = int(total_shares)
+    except (TypeError, ValueError):
+        return 0, 0, 0
+    if shares <= 0:
+        return 0, 0, 0
+    if shares == 1:
+        return 0, 0, 1
+    if shares == 2:
+        return 0, 0, 2
+    if t1_pct is None and t2_pct is None:
+        q1 = int(math.ceil(shares * 0.33))
+        q2 = int(math.ceil((shares - q1) * 0.50))
+        q3 = shares - q1 - q2
+        if q3 < 0:
+            q3 = 0
+        return q1, q2, q3
+
+    if shares == 3:
+        return 1, 0, 2
+    p1 = 0.20 if t1_pct is None else t1_pct
+    p2 = 0.20 if t2_pct is None else t2_pct
+    q1 = max(1, int(math.floor(shares * p1)))
+    q2 = max(1, int(math.floor(shares * p2)))
+    q3 = shares - q1 - q2
+    if q3 < 1:
+        q3 = 1
+        if q2 > 1:
+            q2 -= 1
+        elif q1 > 1:
+            q1 -= 1
+    return q1, q2, q3
+
+
+def tighten_defensive_stop(
+    current_stop: Union[Decimal, float, int, str],
+    curr_close: Union[Decimal, float, int, str],
+    atr_14: Union[Decimal, float, int, str],
+) -> Decimal:
+    """Tightens stop to 1.0x ATR below close under Tier 2 DD, never lowering an existing ratchet."""
+    c_stop = Decimal(str(current_stop)) if not isinstance(current_stop, Decimal) else current_stop
+    c_close = Decimal(str(curr_close)) if not isinstance(curr_close, Decimal) else curr_close
+    c_atr = Decimal(str(atr_14)) if not isinstance(atr_14, Decimal) else atr_14
+
+    defensive_floor = (c_close - (Decimal("1.00") * c_atr)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return max(c_stop, defensive_floor)
+
+
+def evaluate_v5_candidate(
+    closes: List[Union[float, Decimal]],
+    highs: List[Union[float, Decimal]],
+    lows: List[Union[float, Decimal]],
+    volumes: List[Union[float, Decimal, int]],
+    atr_14: Union[Decimal, float, int, str],
+    portfolio_equity: Union[Decimal, float, int, str],
+    sizing_multiplier: Union[Decimal, float, int, str] = Decimal("1.00"),
+    spy_closes: Optional[List[float]] = None,
+    stop_loss_pct: float = 0.05,
+    t1_pct: Optional[float] = None,
+    t2_pct: Optional[float] = None,
+    allow_all_archetypes: bool = False,
+) -> Dict[str, Any]:
+    """
+    Evaluates Strategy V5 candidate screening across BREAKOUT, PULLBACK, and TREND_LEADER setups,
+    computing the multi-horizon Sharpe + relative strength + trend + volume composite score.
+    """
+    try:
+        closes_f = [float(p) for p in closes]
+        highs_f = [float(p) for p in highs]
+        lows_f = [float(p) for p in lows]
+        volumes_f = [float(p) for p in volumes]
+    except (TypeError, ValueError):
+        return {"is_eligible": False, "reason": "Invalid price/volume series"}
+
+    if all(v <= 0 for v in volumes_f) or sum(volumes_f) == 0:
+        return {"is_eligible": False, "reason": "Zero volume series"}
+
+    n = len(closes_f)
+    if n < 50 or len(highs_f) < 50 or len(lows_f) < 50 or len(volumes_f) < 50:
+        return {"is_eligible": False, "reason": "Insufficient historical bars (< 50)"}
+
+    c_latest = closes_f[-1]
+    if c_latest < 1.0 or math.isnan(c_latest) or math.isinf(c_latest):
+        return {"is_eligible": False, "reason": "Price below $1.00 penny stock minimum filter"}
+
+    c_now = Decimal(str(round(c_latest, 4)))
+
+    if not allow_all_archetypes:
+        if len(closes_f) < 65 or len(highs_f) < 65 or len(lows_f) < 65:
+            return {"is_eligible": False, "reason": "Insufficient historical bars (< 65)"}
+        r2_63 = calculate_log_linearity(closes_f, window=63)
+        r2_21 = calculate_log_linearity(closes_f, window=21)
+        ker_21 = calculate_ker_21(closes_f)
+        if r2_63 < 0.50 or r2_21 < 0.45 or ker_21 < 0.38:
+            return {
+                "is_eligible": False,
+                "reason": f"Failed linearity/efficiency gate (R2_63={r2_63:.2f}, R2_21={r2_21:.2f}, KER_21={ker_21:.2f})",
+            }
+        pivot_60d = Decimal(str(round(max(highs_f[-61:-1]), 4)))
+        avg_vol_20 = sum(volumes_f[-21:-1]) / 20.0
+        rvol = (volumes_f[-1] / avg_vol_20) if avg_vol_20 > 0 else 0.0
+        range_5d_prior = max(highs_f[-6:-1]) - min(lows_f[-6:-1])
+        range_20d_prior = max(highs_f[-21:-1]) - min(lows_f[-21:-1])
+        vol_contracted = (range_5d_prior <= range_20d_prior * 0.45) if range_20d_prior > 0 else False
+        if c_now <= pivot_60d or rvol < 1.80 or not vol_contracted:
+            return {"is_eligible": False, "reason": "Failed 60d stage-2 breakout, RVOL >= 1.8x, or pre-breakout VCP contraction"}
+        try:
+            atr_14_dec = Decimal(str(round(float(atr_14), 4))) if not isinstance(atr_14, Decimal) else atr_14
+        except (TypeError, ValueError):
+            atr_14_dec = c_now * Decimal("0.02")
+        raw_atr_stop_pct = (atr_14_dec / c_now) * Decimal("1.25")
+        atr_stop_pct = max(Decimal("0.014"), min(Decimal("0.022"), raw_atr_stop_pct))
+        stop_dist = max(Decimal("0.01"), (c_now * atr_stop_pct).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
+        risk_dollars = Decimal(str(portfolio_equity)) * Decimal("0.005") * Decimal(str(sizing_multiplier))
+        max_notional_dollars = Decimal(str(portfolio_equity)) * Decimal("0.20") * Decimal(str(sizing_multiplier))
+        max_notional_shares = int(max_notional_dollars // c_now)
+        risk_shares = int((risk_dollars / stop_dist).to_integral_value(rounding=ROUND_FLOOR))
+        target_shares = min(risk_shares, max_notional_shares)
+        if target_shares <= 0:
+            return {"is_eligible": False, "reason": "Calculated share quantity is 0"}
+        q1, q2, q3 = allocate_tranches(target_shares)
+        return {
+            "is_eligible": True,
+            "entry_price": c_now,
+            "pivot_price": pivot_60d,
+            "archetype": "CONSOLIDATION_BREAKOUT",
+            "composite_score": 85.0,
+            "total_shares": target_shares,
+            "q1": q1,
+            "q2": q2,
+            "q3": q3,
+            "initial_stop": (c_now - stop_dist).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+            "tp1_price": (c_now * Decimal("1.060")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+            "tp2_price": (c_now * Decimal("1.250")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+            "t1_ratchet_stop": (c_now * Decimal("1.0075")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+            "t2_ratchet_stop": (c_now * Decimal("1.1200")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+        }
+
+    # Multi-horizon returns
+    c_5d = closes_f[-5] if n >= 5 else closes_f[0]
+    c_1m = closes_f[-21] if n >= 21 else closes_f[0]
+    c_3m = closes_f[-63] if n >= 63 else closes_f[0]
+    c_6m = closes_f[-126] if n >= 126 else closes_f[0]
+    c_12m = closes_f[-252] if n >= 252 else closes_f[0]
+
+    r_5d = (c_latest - c_5d) / c_5d if c_5d > 0 else 0.0
+    r_1m = (c_latest - c_1m) / c_1m if c_1m > 0 else 0.0
+    r_3m = (c_latest - c_3m) / c_3m if c_3m > 0 else 0.0
+    r_6m = (c_latest - c_6m) / c_6m if c_6m > 0 else 0.0
+    r_12m = (c_latest - c_12m) / c_12m if c_12m > 0 else 0.0
+    r_12_1m = (c_1m - c_12m) / c_12m if c_12m > 0 else 0.0
+    r_6_1m = (c_1m - c_6m) / c_6m if c_6m > 0 else 0.0
+
+    # Moving averages
+    sma_20 = float(np.mean(closes_f[-20:])) if n >= 20 else c_latest
+    sma_50 = float(np.mean(closes_f[-50:])) if n >= 50 else c_latest
+    sma_50_prev = float(np.mean(closes_f[-70:-20])) if n >= 70 else sma_50
+    sma_200 = float(np.mean(closes_f[-200:])) if n >= 200 else float(np.mean(closes_f))
+
+    # EMA 21
+    ema_window = min(n, 42)
+    ema_val = closes_f[-ema_window]
+    mult_21 = 2.0 / 22.0
+    for c in closes_f[-ema_window + 1:]:
+        ema_val = (c - ema_val) * mult_21 + ema_val
+    ema_21 = ema_val
+
+    # ATR 14
+    try:
+        atr_14_float = float(atr_14)
+    except (TypeError, ValueError):
+        tr_list = [max(highs_f[i] - lows_f[i], abs(highs_f[i] - closes_f[i-1]), abs(lows_f[i] - closes_f[i-1])) for i in range(1, n)]
+        atr_14_float = float(np.mean(tr_list[-14:])) if len(tr_list) >= 14 else c_latest * 0.02
+    atr_14_dec = Decimal(str(round(atr_14_float, 4)))
+
+    # RSI 14
+    diffs = [closes_f[i] - closes_f[i - 1] for i in range(1, n)]
+    gains = [max(x, 0.0) for x in diffs[-14:]]
+    losses = [max(-x, 0.0) for x in diffs[-14:]]
+    ag, al = float(np.mean(gains)), float(np.mean(losses))
+    rsi = 100.0 - (100.0 / (1.0 + (ag / (al + 1e-6))))
+
+    # Volume confirmation
+    vol_5d = float(np.mean(volumes_f[-5:])) if n >= 5 else 1.0
+    vol_20d = float(np.mean(volumes_f[-20:])) if n >= 20 else 1.0
+    rvol = vol_5d / (vol_20d + 1e-6)
+
+    v_up = sum(volumes_f[i] for i in range(max(1, n - 20), n) if closes_f[i] > closes_f[i - 1])
+    v_down = sum(volumes_f[i] for i in range(max(1, n - 20), n) if closes_f[i] < closes_f[i - 1])
+    vol_ratio = v_up / (v_down + 1e-6)
+
+    # Volatility floor
+    vol_window = min(n, 126)
+    daily_returns = [(closes_f[i] - closes_f[i-1])/closes_f[i-1] for i in range(max(1, n - vol_window), n) if closes_f[i-1] > 0]
+    ann_vol = float(np.std(daily_returns, ddof=1) * np.sqrt(252)) if len(daily_returns) >= 10 else 0.25
+    vol_floor = max(ann_vol, 0.15)
+
+    # Linearity & Efficiency
+    r2_63 = calculate_log_linearity(closes_f, 63)
+    ker_21 = calculate_ker_21(closes_f)
+
+    # Disqualifiers
+    if c_latest < sma_50 * 0.95 or (c_latest < ema_21 and r_1m < -0.08):
+        return {"is_eligible": False, "reason": "Failed trend filter (below SMA-50 or rolling over)"}
+
+    high_20d = float(max(highs_f[-21:-1])) if n >= 21 else c_latest
+    pivot_60d = float(max(highs_f[-61:-1])) if n >= 61 else high_20d
+    range_20d_prior = (max(highs_f[-21:-1]) - min(lows_f[-21:-1])) if n >= 21 else (max(highs_f) - min(lows_f))
+    range_5d_prior = (max(highs_f[-6:-1]) - min(lows_f[-6:-1])) if n >= 6 else (max(highs_f) - min(lows_f))
+    is_vcp = (range_5d_prior <= range_20d_prior * 0.50) if range_20d_prior > 0 else False
+
+    dist_from_ema21 = (c_latest - ema_21) / ema_21 if ema_21 > 0 else 0.0
+    is_extended = (c_latest - ema_21) > (3.5 * atr_14_float) or (rsi > 75.0)
+    is_near_breakout = (c_latest >= high_20d * 0.985)
+
+    # Archetype Classification: BREAKOUT, PULLBACK, TREND_LEADER
+    archetype = None
+    if is_near_breakout and not is_extended and (rvol >= 1.05 or is_vcp):
+        archetype = "BREAKOUT"
+    elif -0.045 <= dist_from_ema21 <= 0.020 and (38.0 <= rsi <= 64.0) and sma_50 >= sma_50_prev * 0.97:
+        archetype = "PULLBACK"
+    elif c_latest >= ema_21 and ema_21 >= sma_50 and r_3m > 0.02:
+        archetype = "TREND_LEADER"
+
+    if not archetype:
+        return {"is_eligible": False, "reason": "No matching setup archetype (BREAKOUT, PULLBACK, TREND_LEADER)"}
+
+    # 1. Multi-horizon Sharpe Momentum
+    sharpe_12_1m = r_12_1m / vol_floor
+    sharpe_6_1m = r_6_1m / vol_floor
+    sharpe_3m = r_3m / vol_floor
+    sharpe_1m = r_1m / vol_floor
+    sharpe_5d = r_5d / vol_floor
+
+    m_12 = min(35.0, max(-10.0, sharpe_12_1m * 12.0))
+    m_6 = min(30.0, max(-10.0, sharpe_6_1m * 10.0))
+    m_3 = min(20.0, max(-10.0, sharpe_3m * 8.0))
+    m_1 = min(10.0, max(-10.0, sharpe_1m * 6.0))
+    m_5 = min(5.0, max(-5.0, sharpe_5d * 4.0))
+    raw_mom = max(0.0, m_12 + m_6 + m_3 + m_1 + m_5)
+    linearity_factor = float(np.clip(0.6 + (r2_63 * 0.8), 0.5, 1.4))
+    mom_score = min(100.0, raw_mom * linearity_factor)
+
+    # 2. Relative Strength vs SPY
+    rs_score = 50.0
+    if spy_closes and len(spy_closes) >= 63:
+        spy_r3m = (spy_closes[-1] - spy_closes[-63]) / spy_closes[-63] if spy_closes[-63] > 0 else 0.0
+        rs_3m = r_3m - spy_r3m
+        rs_score = min(100.0, max(0.0, 50.0 + (rs_3m * 100.0)))
+
+    # 3. Trend Confluence Score
+    trend_score = 50.0
+    if c_latest > ema_21: trend_score += 20.0
+    if ema_21 > sma_50: trend_score += 15.0
+    if sma_50 >= sma_50_prev: trend_score += 10.0
+    if c_latest > sma_200: trend_score += 5.0
+    trend_score = min(100.0, trend_score)
+
+    # 4. Volume Confirmation Score
+    vol_score = float(np.clip((50.0 * min(1.0, rvol / 1.25)) + (50.0 * min(1.0, vol_ratio / 1.20)), 0.0, 100.0))
+
+    # Composite V5 Score
+    composite_score = (0.40 * mom_score) + (0.20 * rs_score) + (0.20 * trend_score) + (0.20 * vol_score)
+    if archetype == "BREAKOUT" and is_vcp:
+        composite_score += 5.0
+    elif archetype == "PULLBACK" and (45.0 <= rsi <= 55.0):
+        composite_score += 4.0
+    elif archetype == "TREND_LEADER" and r2_63 >= 0.50:
+        composite_score += 3.0
+
+    if composite_score < 25.0:
+        return {"is_eligible": False, "reason": f"Composite score {composite_score:.1f} below 25.0 minimum"}
+
+    # Sizing & Tranche allocation
+    try:
+        portfolio_equity_dec = Decimal(str(portfolio_equity)) if not isinstance(portfolio_equity, Decimal) else portfolio_equity
+    except (TypeError, ValueError):
+        portfolio_equity_dec = Decimal("100000.00")
+
+    try:
+        sizing_multiplier_dec = Decimal(str(sizing_multiplier)) if not isinstance(sizing_multiplier, Decimal) else sizing_multiplier
+    except (TypeError, ValueError):
+        sizing_multiplier_dec = Decimal("1.00")
+
+    max_notional_dollars = portfolio_equity_dec * Decimal("0.20") * sizing_multiplier_dec
+    target_shares = int(max_notional_dollars // c_now)
+    if target_shares <= 0:
+        return {"is_eligible": False, "reason": "Calculated share quantity is 0"}
+
+    q1, q2, q3 = allocate_tranches(target_shares, t1_pct=t1_pct, t2_pct=t2_pct)
+
+    initial_stop = (c_now * Decimal(str(round(1.0 - stop_loss_pct, 4)))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    tp1_price = (c_now * Decimal("1.060")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    tp2_price = (c_now * Decimal("1.250")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    t1_ratchet_stop = (c_now * Decimal("0.985")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    t2_ratchet_stop = (c_now * Decimal("1.100")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    return {
+        "is_eligible": True,
+        "entry_price": c_now,
+        "pivot_price": Decimal(str(round(pivot_60d, 4))),
+        "archetype": archetype,
+        "composite_score": composite_score,
+        "total_shares": target_shares,
+        "q1": q1,
+        "q2": q2,
+        "q3": q3,
+        "initial_stop": initial_stop,
+        "tp1_price": tp1_price,
+        "tp2_price": tp2_price,
+        "t1_ratchet_stop": t1_ratchet_stop,
+        "t2_ratchet_stop": t2_ratchet_stop,
+    }
+
+
 @dataclass
 class V5Candidate:
     stock: Stock
@@ -40,6 +421,15 @@ class V5Candidate:
     target_value: Decimal
     reason: str
     indicators: Dict[str, Any]
+    q1: int = 0
+    q2: int = 0
+    q3: int = 0
+    tp1_price: Optional[Decimal] = None
+    tp2_price: Optional[Decimal] = None
+    t1_ratchet_stop: Optional[Decimal] = None
+    t2_ratchet_stop: Optional[Decimal] = None
+    pivot_price: Optional[Decimal] = None
+
 
 
 class StrategyV5Engine:
@@ -212,17 +602,36 @@ class StrategyV5Engine:
 
     def screen_v5_candidates(
         self,
-        portfolio: Portfolio,
-        calculation_date: date,
-        regime: MarketRegimeResult,
-        current_holdings: set,
-        available_capital: Decimal,
-        open_slots: int,
+        portfolio: Optional[Portfolio] = None,
+        calculation_date: Optional[date] = None,
+        regime: Optional[MarketRegimeResult] = None,
+        current_holdings: Optional[set] = None,
+        available_capital: Optional[Decimal] = None,
+        open_slots: Optional[int] = None,
     ) -> List[V5Candidate]:
         """
         Screens active stocks using multi-horizon momentum, trend confluence,
         volume accumulation, and false-breakout filters.
         """
+        p = portfolio or self.portfolio
+        if calculation_date is None:
+            calculation_date = timezone.now().date()
+        if regime is None:
+            regime = get_market_regime(calculation_date=calculation_date)
+        if current_holdings is None:
+            current_holdings = {pos.stock_id for pos in p.positions.exclude(quantity=0)} if p else set()
+        if open_slots is None:
+            open_slots = getattr(self.settings, "max_signals", 5) or 5
+
+        if available_capital is None:
+            if p:
+                available_capital = max(Decimal("0.00"), getattr(p, "current_cash", Decimal("0.00")) or Decimal("0.00"))
+            else:
+                available_capital = Decimal("100000.00")
+
+        if available_capital <= Decimal("0"):
+            return []
+
         active_stocks = list(
             Stock.objects.filter(is_active=True)
             .exclude(id__in=current_holdings)
@@ -230,8 +639,8 @@ class StrategyV5Engine:
         )
 
         candidates = []
-        max_cap_per_stock = self.settings.max_capital_per_stock
-        equity = portfolio.total_value if portfolio.total_value > Decimal("0") else Decimal("100000.00")
+        max_cap_per_stock = getattr(self.settings, "max_capital_per_stock", Decimal("20000.00")) or Decimal("20000.00")
+        equity = (p.total_value if p and getattr(p, "total_value", Decimal("0")) and p.total_value > Decimal("0") else Decimal("100000.00"))
 
         # Per-slot baseline cap
         slot_cap = available_capital / Decimal(str(max(1, open_slots)))
@@ -247,30 +656,41 @@ class StrategyV5Engine:
                 continue
 
             analysis = self._analyze_stock_v5(stock, bars, calculation_date, regime)
-            if not analysis or not analysis["is_eligible"]:
+            if not analysis or not analysis.get("is_eligible"):
                 continue
 
             price = analysis["c_now"]
             if price <= Decimal("0"):
                 continue
 
-            # Volatility-Based Position Sizing (Kelly / ATR Fractional Sizing)
-            # Target 1.5% equity risk per trade
-            target_risk_dollars = equity * Decimal("0.015")
-            stop_dist = max(
-                analysis["atr_14"] * Decimal("2.0"),
-                price * Decimal("0.045")
-            )
-            vol_qty = int(math.floor(float(target_risk_dollars) / float(stop_dist))) if stop_dist > Decimal("0") else 1
-            vol_target_val = Decimal(str(max(1, vol_qty))) * price
+            # 0.50% Equity Risk Budgeting (Fractional Risk Parity)
+            target_risk_dollars = equity * Decimal("0.005")
+            stop_dist = analysis.get("stop_distance_dollars", price * Decimal("0.02"))
+            if stop_dist <= Decimal("0"):
+                stop_dist = price * Decimal("0.02")
 
-            # Cap target value
-            final_target_val = min(vol_target_val, slot_cap, max_cap_per_stock, available_capital)
-            if final_target_val < Decimal("300.00"):
+            risk_shares = int(math.floor(float(target_risk_dollars) / float(stop_dist))) if stop_dist > 0 else 0
+            max_notional_shares = int(math.floor(float(equity * Decimal("0.20")) / float(price)))
+            slot_shares = int(math.floor(float(slot_cap) / float(price)))
+            max_cap_shares = int(math.floor(float(max_cap_per_stock) / float(price)))
+            avail_shares = int(math.floor(float(available_capital) / float(price)))
+
+            calc_qty = min(risk_shares, max_notional_shares, slot_shares, max_cap_shares, avail_shares)
+            final_qty = max(1, calc_qty) if avail_shares >= 1 else 0
+            if final_qty <= 0:
                 continue
 
-            final_qty = max(1, int(math.floor(float(final_target_val) / float(price))))
             final_target_val = Decimal(str(final_qty)) * price
+            if final_target_val < Decimal("100.00"):
+                continue
+
+            q1, q2, q3 = allocate_tranches(final_qty)
+            initial_stop = (price - stop_dist).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            tp1_price = (price * Decimal("1.060")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            tp2_price = (price * Decimal("1.250")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            t1_ratchet_stop = (price * Decimal("1.0075")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            t2_ratchet_stop = (price * Decimal("1.1200")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            pivot_price = analysis.get("pivot_price", price)
 
             # Determine Order Archetype & Order Type Parameters
             archetype = analysis["archetype"]
@@ -280,28 +700,21 @@ class StrategyV5Engine:
 
             if archetype == SetupArchetype.PULLBACK_DIP:
                 order_type = "LIMIT"
-                # Limit order slightly below close or at 20 EMA to capture dip
                 lim_p = round(min(price, analysis["ema_20"]) * Decimal("0.995"), 2)
             elif archetype == SetupArchetype.CONSOLIDATION_BREAKOUT:
                 order_type = "STOP_LIMIT"
-                # Stop price triggers at 20-day high resistance; limit caps fill slippage
                 stp_p = round(analysis["high_20d"] * Decimal("1.002"), 2)
                 lim_p = round(stp_p * Decimal("1.008"), 2)
             else:
                 order_type = "MARKET"
 
-            # Dynamic Bracket Targets
-            tp_pct = Decimal("12.00")
-            if regime.regime == MacroRegime.STRONG_BULL:
-                tp_pct = Decimal("15.00")
-            take_profit_target = round(price * (Decimal("1.00") + (tp_pct / Decimal("100.00"))), 2)
-            stop_loss_target = round(price * (Decimal("1.00") - (Decimal("4.50") / Decimal("100.00"))), 2)
             trail_pct = Decimal(str(self.settings.trailing_stop_pct or "3.50"))
 
             reason = (
                 f"[Strategy V5: {archetype}] Score {analysis['composite_score']:.1f} • "
-                f"R^2 {analysis['linearity_r2']:.2f} • RVOL {analysis['rvol']:.2f}x • "
-                f"ADX {analysis['adx']:.1f} • {order_type} @ ${lim_p or price:.2f}"
+                f"R^2_63 {analysis.get('r2_63', analysis.get('linearity_r2', 0.0)):.2f} • "
+                f"KER {analysis.get('ker_21', 0.5):.2f} • RVOL {analysis['rvol']:.2f}x • "
+                f"{order_type} @ ${lim_p or price:.2f}"
             )
 
             cand = V5Candidate(
@@ -313,12 +726,20 @@ class StrategyV5Engine:
                 limit_price=lim_p,
                 stop_price=stp_p,
                 trail_percent=trail_pct,
-                take_profit_target=take_profit_target,
-                stop_loss_target=stop_loss_target,
+                take_profit_target=tp1_price,
+                stop_loss_target=initial_stop,
                 target_quantity=final_qty,
                 target_value=final_target_val,
                 reason=reason,
                 indicators=analysis,
+                q1=q1,
+                q2=q2,
+                q3=q3,
+                tp1_price=tp1_price,
+                tp2_price=tp2_price,
+                t1_ratchet_stop=t1_ratchet_stop,
+                t2_ratchet_stop=t2_ratchet_stop,
+                pivot_price=pivot_price,
             )
             candidates.append(cand)
 
@@ -330,17 +751,35 @@ class StrategyV5Engine:
         self,
         stock: Stock,
         bars: List[Dict],
-        calculation_date: date,
-        regime: MarketRegimeResult,
+        calculation_date: Optional[date] = None,
+        regime: Optional[MarketRegimeResult] = None,
     ) -> Optional[Dict[str, Any]]:
-        n = len(bars)
-        closes = [float(b["close"]) for b in bars]
-        highs = [float(b["high"]) for b in bars]
-        lows = [float(b["low"]) for b in bars]
-        volumes = [float(b["volume"]) for b in bars]
+        if calculation_date is None:
+            calculation_date = timezone.now().date()
+        if regime is None:
+            regime = get_market_regime(calculation_date=calculation_date)
+        if not bars or len(bars) < 20:
+            return {"is_eligible": False}
 
-        c_now = Decimal(str(round(closes[-1], 4)))
+        try:
+            closes = [float(b["close"]) for b in bars if b.get("close") is not None]
+            highs = [float(b["high"]) for b in bars if b.get("high") is not None]
+            lows = [float(b["low"]) for b in bars if b.get("low") is not None]
+            volumes = [float(b.get("volume") or 0.0) for b in bars]
+        except (TypeError, ValueError):
+            return {"is_eligible": False}
+
+        n = len(closes)
+        if n < 20 or len(highs) != n or len(lows) != n or len(volumes) != n:
+            return {"is_eligible": False}
+
         c_latest = closes[-1]
+        if c_latest <= 0.0 or math.isnan(c_latest) or math.isinf(c_latest):
+            return {"is_eligible": False}
+
+        c_now = Decimal(str(round(c_latest, 4)))
+        if c_now <= Decimal("0"):
+            return {"is_eligible": False}
 
         # Multi-horizon return calculations
         c_5d = closes[-5] if n >= 5 else closes[0]
@@ -375,27 +814,20 @@ class StrategyV5Engine:
         vol_window = min(n, 126)
         daily_returns = [
             (closes[i] - closes[i - 1]) / closes[i - 1]
-            for i in range(n - vol_window, n)
+            for i in range(max(1, n - vol_window), n)
             if closes[i - 1] > 0
         ]
         ann_vol = float(np.std(daily_returns, ddof=1) * np.sqrt(252)) if len(daily_returns) >= 10 else 0.25
         vol_floor = max(ann_vol, 0.15)
 
-        # 3. Log-Price Exponential Linearity R^2 (63-day window)
-        lin_window = min(n, 63)
-        linearity_r2 = 0.5
-        if lin_window >= 20:
-            y = np.log(np.maximum(closes[-lin_window:], 1e-4))
-            x = np.arange(lin_window)
-            x_mean = np.mean(x)
-            y_mean = np.mean(y)
-            ss_tot = np.sum((y - y_mean) ** 2)
-            if ss_tot > 1e-9:
-                slope = float(np.sum((x - x_mean) * (y - y_mean)) / np.sum((x - x_mean) ** 2))
-                intercept = y_mean - slope * x_mean
-                y_pred = slope * x + intercept
-                ss_res = np.sum((y - y_pred) ** 2)
-                linearity_r2 = float(max(0.0, min(1.0, 1.0 - (ss_res / ss_tot))))
+        # 3. Dual-Window Log-Price Exponential Linearity & KER-21
+        r2_63 = calculate_log_linearity(closes, window=63)
+        r2_21 = calculate_log_linearity(closes, window=21)
+        ker_21 = calculate_ker_21(closes)
+        linearity_r2 = r2_63
+
+        if r2_63 < 0.50 or r2_21 < 0.45 or ker_21 < 0.38:
+            return {"is_eligible": False}
 
         # 4. Wilder's ADX(14) and +DI, -DI
         tr_list = []
@@ -441,15 +873,21 @@ class StrategyV5Engine:
         vol_20d = float(np.mean(volumes[-20:])) if n >= 20 else 1.0
         rvol = vol_5d / (vol_20d + 1e-6)
 
-        v_up = sum(volumes[i] for i in range(max(0, n - 20), n) if closes[i] > closes[i - 1])
-        v_down = sum(volumes[i] for i in range(max(0, n - 20), n) if closes[i] < closes[i - 1])
+        v_up = sum(volumes[i] for i in range(max(1, n - 20), n) if closes[i] > closes[i - 1])
+        v_down = sum(volumes[i] for i in range(max(1, n - 20), n) if closes[i] < closes[i - 1])
         vol_ratio = v_up / (v_down + 1e-6)
 
-        # 7. False-Breakout / VCP Check
-        range_20d = (max(highs[-20:]) - min(lows[-20:])) / max(highs[-20:]) if n >= 20 else 0.10
-        range_5d = (max(highs[-5:]) - min(lows[-5:])) / max(highs[-5:]) if n >= 5 else 0.05
-        is_vcp = range_5d < (range_20d * 0.60)
-        high_20d = float(max(highs[-20:])) if n >= 20 else c_latest
+        # 7. False-Breakout / Pre-Breakout VCP Check (Strictly Prior Windows [-6:-1] and [-21:-1])
+        range_20d_prior = (max(highs[-21:-1]) - min(lows[-21:-1])) if n >= 21 else (max(highs) - min(lows))
+        range_5d_prior = (max(highs[-6:-1]) - min(lows[-6:-1])) if n >= 6 else (max(highs) - min(lows))
+        is_vcp = (range_5d_prior <= range_20d_prior * 0.45) if range_20d_prior > 0 else False
+        pivot_60d = float(max(highs[-61:-1])) if n >= 61 else float(max(highs[:-1] if len(highs) > 1 else highs))
+        high_20d = float(max(highs[-21:-1])) if n >= 21 else float(max(highs[:-1] if len(highs) > 1 else highs))
+
+        # Stop distance: Clamped [1.40%, 2.20%] for post-slippage [-1.80%, -2.30%] target loss
+        raw_atr_stop_pct = (Decimal(str(round(atr_14, 4))) / c_now) * Decimal("1.25")
+        atr_stop_pct = max(Decimal("0.014"), min(Decimal("0.022"), raw_atr_stop_pct))
+        stop_dist = (c_now * atr_stop_pct).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
         # 8. Filter Gating & Disqualifiers
         is_rolling_over = (c_latest < ema_21) and (r_1m < -0.02)
@@ -471,12 +909,14 @@ class StrategyV5Engine:
         dist_from_ema21 = (c_latest - ema_21) / ema_21 if ema_21 > 0 else 0.0
         is_near_breakout = (c_latest >= high_20d * 0.985)
 
+        allow_breakouts = getattr(regime, "allow_breakout_orders", True) if regime else True
+
         archetype = None
         if -0.035 <= dist_from_ema21 <= 0.015 and (40.0 <= rsi <= 64.0):
             archetype = SetupArchetype.PULLBACK_DIP
         elif is_near_breakout and not is_extended and (rvol >= 1.15 or is_vcp):
             # If in Sideways regime, do NOT allow breakouts
-            if regime.allow_breakout_orders:
+            if allow_breakouts:
                 archetype = SetupArchetype.CONSOLIDATION_BREAKOUT
             else:
                 archetype = SetupArchetype.PULLBACK_DIP
@@ -538,7 +978,12 @@ class StrategyV5Engine:
             "sma_200": Decimal(str(round(sma_200, 4))),
             "atr_14": Decimal(str(round(atr_14, 4))),
             "high_20d": Decimal(str(round(high_20d, 4))),
+            "pivot_price": Decimal(str(round(pivot_60d, 4))),
+            "stop_distance_dollars": stop_dist,
             "linearity_r2": linearity_r2,
+            "r2_63": r2_63,
+            "r2_21": r2_21,
+            "ker_21": ker_21,
             "adx": adx,
             "plus_di": plus_di,
             "minus_di": minus_di,
@@ -564,7 +1009,7 @@ class StrategyV5Engine:
         - Macro trend breakdown liquidation (price below 200 SMA and 50 SMA).
         - Profit Target Limit ladder execution.
         """
-        if position.quantity <= 0:
+        if not position or position.quantity <= 0:
             return None
 
         if calculation_date is None:
@@ -574,13 +1019,18 @@ class StrategyV5Engine:
             regime = get_market_regime(calculation_date=calculation_date)
 
         stock = position.stock
-        cur_p = position.current_price or stock.latest_close_price or position.average_cost
-        if cur_p <= Decimal("0"):
+        cur_p = position.current_price or getattr(stock, "latest_close_price", None) or position.average_cost
+        if cur_p is None or cur_p <= Decimal("0"):
             cur_p = position.average_cost
+        if cur_p is None or cur_p <= Decimal("0"):
+            return None
 
         cost = position.average_cost
-        if cost <= Decimal("0"):
+        if cost is None or cost <= Decimal("0"):
             return None
+
+        cost = Decimal(str(cost)) if not isinstance(cost, Decimal) else cost
+        cur_p = Decimal(str(cur_p)) if not isinstance(cur_p, Decimal) else cur_p
 
         pnl_pct = ((cur_p - cost) / cost) * Decimal("100")
         pnl_float = float(pnl_pct)
@@ -591,7 +1041,7 @@ class StrategyV5Engine:
         profit_target = abs(Decimal(str(sys_settings.profit_target_pct or "12.00")))
 
         # In High Volatility regime, widen stop loss slightly to prevent whipsaws
-        if regime.regime == MacroRegime.HIGH_VOLATILITY:
+        if regime and regime.regime == MacroRegime.HIGH_VOLATILITY:
             base_stop_loss = base_stop_loss * Decimal("1.20")
 
         # 1. Hard Initial Stop Loss
@@ -619,6 +1069,7 @@ class StrategyV5Engine:
         # 3. Dynamic Trailing Ratchet Stop
         # As profits expand, stops tighten strictly (Chandelier Ratchet)
         peak_p = getattr(position, "peak_price", None) or cur_p
+        peak_p = Decimal(str(peak_p)) if not isinstance(peak_p, Decimal) else peak_p
         if cur_p > peak_p:
             peak_p = cur_p
         peak_pnl_pct = ((peak_p - cost) / cost) * Decimal("100")
@@ -659,7 +1110,7 @@ class StrategyV5Engine:
                 }
 
         # 4. Bear Market Regime Forced Liquidation
-        if regime.regime == MacroRegime.BEAR and pnl_float < -1.5:
+        if regime and regime.regime == MacroRegime.BEAR and pnl_float < -1.5:
             return {
                 "action": "SELL",
                 "trigger_type": "REGIME_EXIT",
@@ -692,7 +1143,7 @@ class StrategyV5Engine:
         logger.info(f"[StrategyV5] Starting execution cycle for '{p.name}'...")
 
         # Step 0: High-Frequency Evaluation of all open pending orders
-        active_tickers = [pos.stock.ticker for pos in p.positions.exclude(quantity=0)]
+        active_tickers = [pos.stock.ticker for pos in p.positions.exclude(quantity=0).select_related("stock")]
         from trading.services.autotrader import AutoTraderService
         auto_trader = AutoTraderService(p)
         ticks = auto_trader.poll_live_prices(active_tickers) if active_tickers else {}
@@ -739,13 +1190,16 @@ class StrategyV5Engine:
         # Step 4: Execute Buys with Attached Bracket Orders
         for sig in buy_signals:
             try:
-                price = sig.limit_price or sig.stock.latest_close_price or Decimal("100.00")
+                price = sig.limit_price or getattr(sig.stock, "latest_close_price", None) or Decimal("100.00")
+                price = Decimal(str(price)) if not isinstance(price, Decimal) else price
                 if price <= Decimal("0"):
                     price = Decimal("100.00")
 
                 qty = sig.target_quantity or 1
-                tp_target = round(price * (Decimal("1.00") + (Decimal(str(self.settings.profit_target_pct or "12.00")) / Decimal("100.00"))), 2)
-                sl_target = round(price * (Decimal("1.00") - (Decimal(str(self.settings.stop_loss_pct or "4.50")) / Decimal("100.00"))), 2)
+                tp_pct = Decimal(str(self.settings.profit_target_pct or "12.00")) / Decimal("100.00")
+                sl_pct = Decimal(str(self.settings.stop_loss_pct or "4.50")) / Decimal("100.00")
+                tp_target = (price * (Decimal("1.00") + tp_pct)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                sl_target = (price * (Decimal("1.00") - sl_pct)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
                 trail_pct = Decimal(str(self.settings.trailing_stop_pct or "3.50"))
 
                 trade = self.order_router.route_order(

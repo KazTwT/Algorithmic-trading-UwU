@@ -1,15 +1,43 @@
 import math
 import random
 from datetime import datetime, timedelta, date
-from decimal import Decimal
+from decimal import Decimal, ROUND_FLOOR, ROUND_HALF_UP
 from typing import Dict, List, Optional, Tuple
 import pandas as pd
 import numpy as np
 import logging
 
 from trading.models import Stock, PriceData, SystemSettings, SimulationRun
+from trading.services.strategy_v5 import (
+    evaluate_v5_candidate,
+    allocate_tranches,
+    tighten_defensive_stop,
+)
 
 logger = logging.getLogger(__name__)
+
+
+def close_campaign_and_log(pos: dict, exit_price: Decimal, cash: Decimal, campaign_log: list, reason: str) -> Decimal:
+    """Liquidates remaining shares in `pos`, updates cash, and appends parent campaign record."""
+    if pos["shares"] > 0:
+        proceeds = (Decimal(str(pos["shares"])) * exit_price).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        cash += proceeds
+        pos["realized_proceeds"] += proceeds
+        pos["shares"] = 0
+
+    net_campaign_pnl = pos["realized_proceeds"] - pos["total_cost"]
+    pnl_pct = (net_campaign_pnl / pos["total_cost"]) * Decimal("100.0") if pos["total_cost"] > Decimal("0") else Decimal("0.0")
+    campaign_log.append({
+        "campaign_id": pos["campaign_id"],
+        "ticker": pos["ticker"],
+        "action": "CAMPAIGN_CLOSED",
+        "reason": reason,
+        "entry_date": pos["entry_date"].strftime("%Y-%m-%d") if isinstance(pos["entry_date"], (date, datetime)) else str(pos["entry_date"]),
+        "net_pnl": net_campaign_pnl,
+        "is_win": net_campaign_pnl > Decimal("0.00"),
+        "pnl_pct": pnl_pct.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+    })
+    return cash
 
 
 class HistoricalSimulator:
@@ -23,7 +51,7 @@ class HistoricalSimulator:
         self,
         initial_capital: float = 100000.0,
         max_capital_per_stock: float = 5000.0,
-        stop_loss_pct: float = 4.5,
+        stop_loss_pct: float = 5.0,
         profit_target_pct: float = 12.0,
         trailing_stop_pct: float = 3.5,
         max_positions: int = 5,
@@ -153,6 +181,18 @@ class HistoricalSimulator:
             if d in spy_prices:
                 spy_start_price = spy_prices[d]["close"]
                 break
+
+        if self.strategy_type == "v5":
+            return self._run_v5_simulation(
+                start_date=start_date,
+                sim_end_date=sim_end_date,
+                all_dates=all_dates,
+                stock_map=stock_map,
+                stock_prices=stock_prices,
+                spy_prices=spy_prices,
+                spy_start_price=spy_start_price,
+                rebalance_interval_days=rebalance_interval_days,
+            )
 
         # State
         cash = self.initial_capital
@@ -728,3 +768,581 @@ class HistoricalSimulator:
             "equity_curve": equity_curve,
             "trade_log": trade_log,
         }
+
+    def _run_v5_simulation(
+        self,
+        start_date: date,
+        sim_end_date: date,
+        all_dates: List[date],
+        stock_map: Dict[int, Stock],
+        stock_prices: Dict[int, Dict[date, Dict[str, Any]]],
+        spy_prices: Dict[date, Dict[str, Any]],
+        spy_start_price: Optional[float],
+        rebalance_interval_days: int = 5,
+    ) -> Dict[str, Any]:
+        """
+        Hardened Zero-Lookahead Simulation Engine for Strategy V5:
+        - Parent Campaign accounting (eliminates tranche win-rate inflation).
+        - Continuous HWM protection and cash rebase preventing artificial deadlocks.
+        - Pessimistic order evaluation (hardware stops evaluated first with 30 bps slippage).
+        - Multi-horizon Sharpe + relative strength + trend + volume composite score (BREAKOUT, PULLBACK, TREND_LEADER).
+        - Tri-tranche risk management (T1 +6.0%, Break-Even +12.0%, T2 +25.0%, T3 Moonbag 22% Chandelier trail).
+        - Pyramiding into winners up 8%+ above 20-SMA in Strong Bull regimes.
+        """
+        cash = Decimal(str(self.initial_capital))
+        active_hwm = cash
+        rebased_hwm_anchor = cash
+        in_cooldown = False
+        cooldown_until = None
+        recovery_mode = False
+        positions = {}
+        campaign_log = []
+        trade_log = []
+        equity_curve = []
+        peak_equity = float(self.initial_capital)
+        max_drawdown = 0.0
+        campaign_counter = 0
+        days_since_rebalance = rebalance_interval_days
+
+        for bar_idx, current_date in enumerate(all_dates):
+            is_final_bar = (bar_idx == len(all_dates) - 1)
+
+            # 1. Promote Pending Ratchets from Previous Bar (Zero Same-Bar Lookahead)
+            for sid, pos in positions.items():
+                if "pending_stop_ratchet" in pos:
+                    pos["current_stop"] = max(pos["current_stop"], pos.pop("pending_stop_ratchet"))
+
+            # 2. Compute True Mark-to-Market Equity Using Morning Open (or Last Known Close if Halted/Missing)
+            unrealized_value = Decimal("0.00")
+            for sid, pos in positions.items():
+                bar = stock_prices.get(sid, {}).get(current_date)
+                if bar is not None and bar.get("open", 0) > 0:
+                    pos["last_known_price"] = Decimal(str(bar["open"]))
+                unrealized_value += Decimal(str(pos["shares"])) * pos.get("last_known_price", pos["avg_price"])
+
+            mtm_equity = cash + unrealized_value
+
+            if not in_cooldown and mtm_equity > active_hwm:
+                active_hwm = mtm_equity
+
+            if recovery_mode and mtm_equity >= (rebased_hwm_anchor * Decimal("1.02")):
+                recovery_mode = False
+
+            current_dd_pct = ((active_hwm - mtm_equity) / active_hwm) * Decimal("100.0") if active_hwm > Decimal("0") else Decimal("0.0")
+
+            # SPY Macro Regime Detection at Morning Open (Prior Close up to current_date - 1)
+            market_regime = "STRONG_BULL"
+            if spy_prices:
+                spy_history_morning = [(d, b["close"]) for d, b in spy_prices.items() if d < current_date]
+                spy_history_morning.sort(key=lambda x: x[0])
+                spy_closes_morning = [h[1] for h in spy_history_morning]
+                if len(spy_closes_morning) >= 50:
+                    spy_sma50 = sum(spy_closes_morning[-50:]) / 50.0
+                    spy_sma20 = sum(spy_closes_morning[-20:]) / 20.0 if len(spy_closes_morning) >= 20 else spy_sma50
+                    spy_now = spy_closes_morning[-1]
+                    if spy_now >= spy_sma20 and spy_now >= spy_sma50:
+                        market_regime = "STRONG_BULL"
+                    elif spy_now >= spy_sma50:
+                        market_regime = "BULL"
+                    else:
+                        market_regime = "BEAR"
+                    if len(spy_closes_morning) >= 21:
+                        c_prev21 = spy_closes_morning[-21]
+                        spy_r1m = (spy_now - c_prev21) / c_prev21 if c_prev21 > 0 else 0.0
+                        if spy_now < spy_sma50 and spy_r1m < -0.03:
+                            market_regime = "BEAR"
+
+            # 3. Evaluate Continuous HWM Circuit Breaker (Zero Lookahead)
+            if not in_cooldown and current_dd_pct >= Decimal("15.00"):
+                for sid, pos in list(positions.items()):
+                    bar = stock_prices.get(sid, {}).get(current_date)
+                    ref_price = Decimal(str(bar["open"])) if (bar and bar.get("open", 0) > 0) else pos.get("last_known_price", pos["avg_price"])
+                    liq_price = (ref_price * Decimal("0.997")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                    cash = close_campaign_and_log(pos, liq_price, cash, campaign_log, "TIER3_HWM_CIRCUIT_BREAKER")
+                    effective_sell_price = float((pos["realized_proceeds"] / Decimal(str(pos["original_shares"]))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)) if pos["original_shares"] > 0 else float(liq_price)
+                    trade_log.append({
+                        "ticker": pos["ticker"],
+                        "action": "SELL",
+                        "entry_date": pos["entry_date"].strftime("%Y-%m-%d"),
+                        "exit_date": current_date.strftime("%Y-%m-%d"),
+                        "shares": pos["original_shares"],
+                        "buy_price": float(pos["avg_price"]),
+                        "sell_price": effective_sell_price,
+                        "total_value": float(pos["realized_proceeds"]),
+                        "pnl": float(campaign_log[-1]["net_pnl"]),
+                        "pnl_pct": float(campaign_log[-1]["pnl_pct"]),
+                        "reason": "TIER3_HWM_CIRCUIT_BREAKER",
+                        "is_win": campaign_log[-1]["is_win"],
+                    })
+                    del positions[sid]
+                in_cooldown = True
+                recovery_mode = False
+                cooldown_until = current_date + timedelta(days=7)
+
+            if in_cooldown:
+                if cooldown_until and current_date >= cooldown_until and market_regime in ["BULL", "STRONG_BULL"]:
+                    in_cooldown = False
+                    active_hwm = cash
+                    rebased_hwm_anchor = cash
+                    recovery_mode = True
+                else:
+                    # Still in cooldown: record daily equity curve and skip new positions/exits
+                    peak_equity = max(peak_equity, float(cash))
+                    dd = (peak_equity - float(cash)) / peak_equity if peak_equity > 0 else 0.0
+                    max_drawdown = max(max_drawdown, dd)
+                    spy_curr = spy_prices.get(current_date, {}).get("close")
+                    spy_pct = ((spy_curr - spy_start_price) / spy_start_price * 100.0) if (spy_start_price and spy_curr and spy_start_price > 0) else 0.0
+                    spy_equiv_val = self.initial_capital * (1.0 + (spy_pct / 100.0))
+                    equity_curve.append({
+                        "date": current_date.strftime("%Y-%m-%d"),
+                        "equity": round(float(cash), 2),
+                        "cash": round(float(cash), 2),
+                        "open_positions": 0,
+                        "benchmark": round(spy_equiv_val, 2),
+                        "benchmark_pct": round(spy_pct, 2),
+                        "return_pct": round(((float(cash) - self.initial_capital) / self.initial_capital) * 100.0, 2) if self.initial_capital > 0 else 0.0,
+                    })
+                    continue
+
+            cb_sizing_mult = Decimal("1.00")
+            tier2_tighten_active = False
+            if len(positions) == 0 and current_dd_pct >= Decimal("3.50"):
+                active_hwm = cash
+                current_dd_pct = Decimal("0.0")
+            elif current_dd_pct >= Decimal("4.50"):
+                cb_sizing_mult = Decimal("0.35")
+            elif current_dd_pct >= Decimal("3.00") or recovery_mode:
+                cb_sizing_mult = Decimal("0.50")
+
+            # 4. Evaluate Open Positions: Chronological & Pessimistic Order
+            #    4A. Hardware Stops (Intraday Low <= current_stop, evaluated first with 30 bps slippage)
+            #    4B. Intraday Profit Tranches (Resting limit orders at TP1/TP2 with 10 bps slippage)
+            #    4C. Market Close Invalidations & Technical Exits on Remaining Shares (10 bps slippage)
+            #    4D. End-of-Day Stop Ratchets (Queued for NEXT Day)
+            #    4E. Final Simulation Bar Flush (10 bps slippage)
+            for sid, pos in list(positions.items()):
+                bar = stock_prices.get(sid, {}).get(current_date)
+                if bar is None:
+                    # Missing/halted bar guard: flush at last known price if final simulation day
+                    if is_final_bar:
+                        flush_price = (pos.get("last_known_price", pos["avg_price"]) * Decimal("0.999")).quantize(
+                            Decimal("0.01"), rounding=ROUND_HALF_UP
+                        )
+                        cash = close_campaign_and_log(
+                            pos, flush_price, cash, campaign_log, "END_OF_SIMULATION_FLUSH"
+                        )
+                        effective_sell_price = float((pos["realized_proceeds"] / Decimal(str(pos["original_shares"]))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)) if pos["original_shares"] > 0 else float(flush_price)
+                        trade_log.append({
+                            "ticker": pos["ticker"],
+                            "action": "SELL",
+                            "entry_date": pos["entry_date"].strftime("%Y-%m-%d"),
+                            "exit_date": current_date.strftime("%Y-%m-%d"),
+                            "shares": pos["original_shares"],
+                            "buy_price": float(pos["avg_price"]),
+                            "sell_price": effective_sell_price,
+                            "total_value": float(pos["realized_proceeds"]),
+                            "pnl": float(campaign_log[-1]["net_pnl"]),
+                            "pnl_pct": float(campaign_log[-1]["pnl_pct"]),
+                            "reason": "END_OF_SIMULATION_FLUSH",
+                            "is_win": campaign_log[-1]["is_win"],
+                        })
+                        del positions[sid]
+                    continue
+
+                day_open = Decimal(str(bar["open"]))
+                day_high = Decimal(str(bar["high"]))
+                day_low = Decimal(str(bar["low"]))
+                curr_close = Decimal(str(bar["close"]))
+
+                # Calculate technical indicators from history up to current_date
+                stk_bars = stock_prices.get(sid, {})
+                stk_hist = [(d, b["close"], b["high"], b["low"]) for d, b in stk_bars.items() if d <= current_date]
+                stk_hist.sort(key=lambda x: x[0])
+                n_h = len(stk_hist)
+                cls_list = [h[1] for h in stk_hist]
+                if n_h >= 15:
+                    trs = [max(stk_hist[i][2] - stk_hist[i][3], abs(stk_hist[i][2] - cls_list[i-1]), abs(stk_hist[i][3] - cls_list[i-1])) for i in range(-14, 0)]
+                    atr_14 = Decimal(str(round(sum(trs) / 14.0, 4)))
+                else:
+                    atr_14 = (curr_close * Decimal("0.02")).quantize(Decimal("0.01"))
+
+                ema_window = min(n_h, 42)
+                ema_val = cls_list[-ema_window]
+                mult_21 = 2.0 / (21.0 + 1.0)
+                for c in (cls_list[-ema_window + 1 :] if ema_window > 1 else []):
+                    ema_val = (c - ema_val) * mult_21 + ema_val
+                ema_21 = Decimal(str(round(ema_val, 4)))
+
+                pos["last_known_price"] = curr_close
+                pos["days_held"] += 1
+                pos["highest_high"] = max(pos["highest_high"], day_high)
+
+                # Step 4A: Pessimistic Hardware Stop Check (Evaluated FIRST with 30 bps slippage)
+                if day_low <= pos["current_stop"]:
+                    actual_exit = (min(day_open, pos["current_stop"]) * Decimal("0.997")).quantize(
+                        Decimal("0.01"), rounding=ROUND_HALF_UP
+                    )
+                    cash = close_campaign_and_log(pos, actual_exit, cash, campaign_log, "HARDWARE_STOP_LOSS")
+                    effective_sell_price = float((pos["realized_proceeds"] / Decimal(str(pos["original_shares"]))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)) if pos["original_shares"] > 0 else float(actual_exit)
+                    trade_log.append({
+                        "ticker": pos["ticker"],
+                        "action": "SELL",
+                        "entry_date": pos["entry_date"].strftime("%Y-%m-%d"),
+                        "exit_date": current_date.strftime("%Y-%m-%d"),
+                        "shares": pos["original_shares"],
+                        "buy_price": float(pos["avg_price"]),
+                        "sell_price": effective_sell_price,
+                        "total_value": float(pos["realized_proceeds"]),
+                        "pnl": float(campaign_log[-1]["net_pnl"]),
+                        "pnl_pct": float(campaign_log[-1]["pnl_pct"]),
+                        "reason": "HARDWARE_STOP_LOSS",
+                        "is_win": campaign_log[-1]["is_win"],
+                    })
+                    del positions[sid]
+                    continue
+
+                # Step 4B: Intraday Profit Tranches (Resting limit orders evaluated at intraday high, 10 bps slippage)
+                if not pos["t1_filled"] and day_high >= pos["tp1_price"]:
+                    if pos["q1"] > 0 and pos["shares"] > 0:
+                        fill_p = (max(day_open, pos["tp1_price"]) * Decimal("0.999")).quantize(
+                            Decimal("0.01"), rounding=ROUND_HALF_UP
+                        )
+                        sell_qty = min(pos["q1"], pos["shares"])
+                        proceeds = (Decimal(str(sell_qty)) * fill_p).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                        cash += proceeds
+                        pos["shares"] -= sell_qty
+                        pos["realized_proceeds"] += proceeds
+                    pos["t1_filled"] = True
+                    # Ratchet hardware stop to avg_price * 0.985 (risk cut to 1.5% below entry, providing a cushion for healthy breakout retests without premature stop-out)
+                    t1_ratchet = (pos["avg_price"] * Decimal("0.985")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                    pos["pending_stop_ratchet"] = max(
+                        pos.get("pending_stop_ratchet", pos["current_stop"]), t1_ratchet
+                    )
+
+                # Cost Basis Break-Even Stop Lock (+12.0% gain -> ratchet to avg_price * 1.0025)
+                gain_pct = (day_high - pos["avg_price"]) / pos["avg_price"] if pos["avg_price"] > 0 else Decimal("0.0")
+                if gain_pct >= Decimal("0.120"):
+                    be_stop = (pos["avg_price"] * Decimal("1.0025")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                    pos["pending_stop_ratchet"] = max(
+                        pos.get("pending_stop_ratchet", pos["current_stop"]), be_stop
+                    )
+
+                # Tranche 2 Intraday Scale-Out (+25.0% Target Limit Order, ratchet stop to avg_price * 1.10)
+                if pos["t1_filled"] and not pos["t2_filled"] and day_high >= pos["tp2_price"]:
+                    if pos["q2"] > 0 and pos["shares"] > pos["q3"]:
+                        fill_p = (max(day_open, pos["tp2_price"]) * Decimal("0.999")).quantize(
+                            Decimal("0.01"), rounding=ROUND_HALF_UP
+                        )
+                        sell_qty = min(pos["q2"], pos["shares"] - pos["q3"]) if (pos["shares"] - pos["q3"]) > 0 else min(pos["q2"], pos["shares"])
+                        proceeds = (Decimal(str(sell_qty)) * fill_p).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                        cash += proceeds
+                        pos["shares"] -= sell_qty
+                        pos["realized_proceeds"] += proceeds
+                    pos["t2_filled"] = True
+                    t2_ratchet = (pos["avg_price"] * Decimal("1.100")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                    pos["pending_stop_ratchet"] = max(
+                        pos.get("pending_stop_ratchet", pos["current_stop"]), t2_ratchet
+                    )
+
+                # Step 4C: Tranche 3 Moonbag: Holds remaining 50% to 60% of shares with Asymmetric Chandelier Trailing Stop (22% trail from highest high)
+                if pos["t1_filled"]:
+                    trail_pct = Decimal("0.22")
+                    chandelier_stop = (pos["highest_high"] * (Decimal("1.00") - trail_pct)).quantize(
+                        Decimal("0.01"), rounding=ROUND_HALF_UP
+                    )
+                    pos["pending_stop_ratchet"] = max(
+                        pos.get("pending_stop_ratchet", pos["current_stop"]), chandelier_stop
+                    )
+
+                # Step 4D: Final Simulation Bar Flush (10 bps market slippage)
+                if is_final_bar and sid in positions:
+                    flush_price = (curr_close * Decimal("0.999")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                    cash = close_campaign_and_log(pos, flush_price, cash, campaign_log, "END_OF_SIMULATION_FLUSH")
+                    effective_sell_price = float((pos["realized_proceeds"] / Decimal(str(pos["original_shares"]))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)) if pos["original_shares"] > 0 else float(flush_price)
+                    trade_log.append({
+                        "ticker": pos["ticker"],
+                        "action": "SELL",
+                        "entry_date": pos["entry_date"].strftime("%Y-%m-%d"),
+                        "exit_date": current_date.strftime("%Y-%m-%d"),
+                        "shares": pos["original_shares"],
+                        "buy_price": float(pos["avg_price"]),
+                        "sell_price": effective_sell_price,
+                        "total_value": float(pos["realized_proceeds"]),
+                        "pnl": float(campaign_log[-1]["net_pnl"]),
+                        "pnl_pct": float(campaign_log[-1]["pnl_pct"]),
+                        "reason": "END_OF_SIMULATION_FLUSH",
+                        "is_win": campaign_log[-1]["is_win"],
+                    })
+                    del positions[sid]
+
+            # 5. Pyramiding & Candidate Screening on 5-Day Rebalance Cadence
+            days_since_rebalance += 1
+            if days_since_rebalance >= rebalance_interval_days:
+                days_since_rebalance = 0
+
+                # Step 5A: Pyramiding: Add to positions when up 8%+ and above 20-SMA during strong bull regimes
+                market_regime_eod = "STRONG_BULL"
+                spy_closes_eod = []
+                if spy_prices:
+                    spy_history_eod = [(d, b["close"]) for d, b in spy_prices.items() if d <= current_date]
+                    spy_history_eod.sort(key=lambda x: x[0])
+                    spy_closes_eod = [h[1] for h in spy_history_eod]
+                    if len(spy_closes_eod) >= 50:
+                        spy_sma50_eod = sum(spy_closes_eod[-50:]) / 50.0
+                        spy_sma20_eod = sum(spy_closes_eod[-20:]) / 20.0 if len(spy_closes_eod) >= 20 else spy_sma50_eod
+                        spy_now_eod = spy_closes_eod[-1]
+                        if spy_now_eod >= spy_sma20_eod and spy_now_eod >= spy_sma50_eod:
+                            market_regime_eod = "STRONG_BULL"
+                        elif spy_now_eod >= spy_sma50_eod:
+                            market_regime_eod = "BULL"
+                        else:
+                            market_regime_eod = "BEAR"
+                        if len(spy_closes_eod) >= 21:
+                            c_prev21_eod = spy_closes_eod[-21]
+                            spy_r1m_eod = (spy_now_eod - c_prev21_eod) / c_prev21_eod if c_prev21_eod > 0 else 0.0
+                            if spy_now_eod < spy_sma50_eod and spy_r1m_eod < -0.03:
+                                market_regime_eod = "BEAR"
+
+                if market_regime_eod == "STRONG_BULL" and cash >= Decimal("1000.00"):
+                    for sid, pos in list(positions.items()):
+                        if pos.get("add_count", 0) >= 2 or pos["shares"] <= 0:
+                            continue
+                        pnl_gain = (pos["last_known_price"] - pos["avg_price"]) / pos["avg_price"] if pos["avg_price"] > 0 else Decimal("0.0")
+                        if pnl_gain >= Decimal("0.08"):
+                            stk_bars = stock_prices.get(sid, {})
+                            stk_hist = [(d, b["close"]) for d, b in stk_bars.items() if d <= current_date]
+                            if len(stk_hist) >= 20:
+                                stk_hist.sort(key=lambda x: x[0])
+                                sma20 = Decimal(str(round(sum(h[1] for h in stk_hist[-20:]) / 20.0, 4)))
+                                if pos["last_known_price"] > sma20:
+                                    add_budget = min(cash * Decimal("0.25"), mtm_equity * Decimal("0.06"))
+                                    add_exec_p = (pos["last_known_price"] * Decimal("1.001")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                                    add_shares = int(add_budget // add_exec_p)
+                                    if add_shares > 0:
+                                        add_cost = Decimal(str(add_shares)) * add_exec_p
+                                        cash -= add_cost
+                                        pos["total_cost"] += add_cost
+                                        pos["shares"] += add_shares
+                                        pos["original_shares"] += add_shares
+                                        pos["avg_price"] = (pos["total_cost"] / Decimal(str(pos["original_shares"]))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                                        pos["q3"] += add_shares
+                                        pos["add_count"] = pos.get("add_count", 0) + 1
+
+                # Step 5B: New Entries Screening (Composite Score with BREAKOUT, PULLBACK, TREND_LEADER)
+                if (
+                    not is_final_bar
+                    and not in_cooldown
+                    and cb_sizing_mult > Decimal("0.00")
+                    and market_regime_eod != "BEAR"
+                    and len(positions) < self.max_positions
+                    and cash >= Decimal("500.00")
+                ):
+                    candidate_scores = []
+                    open_slots = self.max_positions - len(positions)
+                    for sid, s in stock_map.items():
+                        if sid in positions:
+                            continue
+                        bars = stock_prices.get(sid, {})
+                        history = [(d, b) for d, b in bars.items() if d <= current_date]
+                        if len(history) < 50:
+                            continue
+                        history.sort(key=lambda x: x[0])
+                        closes = [h[1]["close"] for h in history]
+                        highs = [h[1]["high"] for h in history]
+                        lows = [h[1]["low"] for h in history]
+                        volumes = [float(h[1]["volume"]) for h in history]
+
+                        cand = evaluate_v5_candidate(
+                            closes=closes,
+                            highs=highs,
+                            lows=lows,
+                            volumes=volumes,
+                            atr_14=Decimal("0.00"),
+                            portfolio_equity=mtm_equity,
+                            sizing_multiplier=cb_sizing_mult,
+                            spy_closes=spy_closes_eod if spy_prices else None,
+                            stop_loss_pct=self.stop_loss_pct,
+                            allow_all_archetypes=True,
+                        )
+                        if cand.get("is_eligible"):
+                            candidate_scores.append((sid, s.ticker, cand["composite_score"], cand))
+
+                    candidate_scores.sort(key=lambda x: x[2], reverse=True)
+                    for sid, ticker, score, cand in candidate_scores[:open_slots]:
+                        if cash < Decimal("500.00"):
+                            break
+                        total_shares = cand["total_shares"]
+                        # 10 bps slippage modeled on market entry orders
+                        exec_buy_price = (cand["entry_price"] * Decimal("1.001")).quantize(
+                            Decimal("0.01"), rounding=ROUND_HALF_UP
+                        )
+                        cost = Decimal(str(total_shares)) * exec_buy_price
+                        if cost > cash:
+                            total_shares = int(cash // exec_buy_price)
+                            if total_shares <= 0:
+                                continue
+                            q1, q2, q3 = allocate_tranches(total_shares)
+                            cost = Decimal(str(total_shares)) * exec_buy_price
+                        else:
+                            q1 = cand["q1"]
+                            q2 = cand["q2"]
+                            q3 = cand["q3"]
+
+                        cash -= cost
+                        campaign_counter += 1
+                        campaign_id = f"cmp_{campaign_counter}_{ticker}"
+                        positions[sid] = {
+                            "campaign_id": campaign_id,
+                            "ticker": ticker,
+                            "shares": total_shares,
+                            "original_shares": total_shares,
+                            "avg_price": exec_buy_price,
+                            "total_cost": cost,
+                            "realized_proceeds": Decimal("0.00"),
+                            "entry_date": current_date,
+                            "pivot_price": cand["pivot_price"],
+                            "current_stop": cand["initial_stop"],
+                            "tp1_price": cand["tp1_price"],
+                            "tp2_price": cand["tp2_price"],
+                            "t1_ratchet_stop": cand["t1_ratchet_stop"],
+                            "t2_ratchet_stop": cand["t2_ratchet_stop"],
+                            "q1": q1,
+                            "q2": q2,
+                            "q3": q3,
+                            "t1_filled": False,
+                            "t2_filled": False,
+                            "days_held": 0,
+                            "highest_high": exec_buy_price,
+                            "last_known_price": cand["entry_price"],
+                            "add_count": 0,
+                        }
+
+            # 6. End-of-Day Equity Calculation
+            eod_unrealized = Decimal("0.00")
+            for sid, pos in positions.items():
+                bar = stock_prices.get(sid, {}).get(current_date)
+                ref_close = Decimal(str(bar["close"])) if bar else pos.get("last_known_price", pos["avg_price"])
+                eod_unrealized += Decimal(str(pos["shares"])) * ref_close
+
+            total_eod_equity = cash + eod_unrealized
+            peak_equity = max(peak_equity, float(total_eod_equity))
+            dd = (peak_equity - float(total_eod_equity)) / peak_equity if peak_equity > 0 else 0.0
+            max_drawdown = max(max_drawdown, dd)
+
+            # SPY benchmark
+            spy_curr = spy_prices.get(current_date, {}).get("close")
+            spy_pct = ((spy_curr - spy_start_price) / spy_start_price * 100.0) if (spy_start_price and spy_curr and spy_start_price > 0) else 0.0
+            spy_equiv_val = self.initial_capital * (1.0 + (spy_pct / 100.0))
+
+            equity_curve.append({
+                "date": current_date.strftime("%Y-%m-%d"),
+                "equity": round(float(total_eod_equity), 2),
+                "cash": round(float(cash), 2),
+                "open_positions": len(positions),
+                "benchmark": round(spy_equiv_val, 2),
+                "benchmark_pct": round(spy_pct, 2),
+                "return_pct": round(((float(total_eod_equity) - self.initial_capital) / self.initial_capital) * 100.0, 2) if self.initial_capital > 0 else 0.0,
+            })
+
+        # 7. Final Metrics
+        final_equity = equity_curve[-1]["equity"] if equity_curve else self.initial_capital
+        total_return_usd = final_equity - self.initial_capital
+        total_return_pct = (total_return_usd / self.initial_capital * 100.0) if self.initial_capital > 0 else 0.0
+        final_spy_pct = equity_curve[-1]["benchmark_pct"] if equity_curve else 0.0
+
+        closed_campaigns = campaign_log
+        winning_campaigns = [c for c in closed_campaigns if c["is_win"]]
+        losing_campaigns = [c for c in closed_campaigns if not c["is_win"]]
+        win_rate = (len(winning_campaigns) / len(closed_campaigns) * 100.0) if closed_campaigns else 0.0
+
+        gross_profit = sum(float(c["net_pnl"]) for c in winning_campaigns)
+        gross_loss = abs(sum(float(c["net_pnl"]) for c in losing_campaigns))
+        profit_factor = (gross_profit / gross_loss) if gross_loss > 0 else (99.0 if gross_profit > 0 else 1.0)
+
+        avg_win_pct = (sum(float(c["pnl_pct"]) for c in winning_campaigns) / len(winning_campaigns)) if winning_campaigns else 0.0
+        avg_loss_pct = (sum(float(c["pnl_pct"]) for c in losing_campaigns) / len(losing_campaigns)) if losing_campaigns else 0.0
+        avg_win_usd = (gross_profit / len(winning_campaigns)) if winning_campaigns else 0.0
+        avg_loss_usd = (gross_loss / len(losing_campaigns)) if losing_campaigns else 0.0
+
+        p_win = win_rate / 100.0
+        p_loss = 1.0 - p_win
+        expectancy_usd = (p_win * avg_win_usd) - (p_loss * avg_loss_usd)
+
+        daily_returns = []
+        for i in range(1, len(equity_curve)):
+            prev = equity_curve[i-1]["equity"]
+            curr = equity_curve[i]["equity"]
+            if prev > 0:
+                daily_returns.append((curr - prev) / prev)
+
+        sharpe_ratio = 0.0
+        sortino_ratio = 0.0
+        if len(daily_returns) > 5:
+            arr = np.array(daily_returns)
+            arr = arr[~np.isnan(arr) & ~np.isinf(arr)]
+            if len(arr) > 5:
+                mean_ret = float(np.mean(arr))
+                std_ret = float(np.std(arr))
+                if std_ret > 0 and not np.isnan(std_ret):
+                    s = (mean_ret / std_ret) * np.sqrt(252)
+                    if not (np.isnan(s) or np.isinf(s)):
+                        sharpe_ratio = float(s)
+                downside_returns = arr[arr < 0]
+                if len(downside_returns) > 0:
+                    downside_std = float(np.std(downside_returns))
+                    if downside_std > 0 and not np.isnan(downside_std):
+                        so = (mean_ret / downside_std) * np.sqrt(252)
+                        if not (np.isnan(so) or np.isinf(so)):
+                            sortino_ratio = float(so)
+
+        def _sanitize(val: float, default: float = 0.0) -> float:
+            return default if (math.isnan(val) or math.isinf(val)) else val
+
+        final_equity = _sanitize(final_equity, self.initial_capital)
+        total_return_usd = _sanitize(total_return_usd, 0.0)
+        total_return_pct = _sanitize(total_return_pct, 0.0)
+        final_spy_pct = _sanitize(final_spy_pct, 0.0)
+        win_rate = _sanitize(win_rate, 0.0)
+        profit_factor = _sanitize(profit_factor, 1.0)
+        avg_win_pct = _sanitize(avg_win_pct, 0.0)
+        avg_loss_pct = _sanitize(avg_loss_pct, 0.0)
+        avg_win_usd = _sanitize(avg_win_usd, 0.0)
+        avg_loss_usd = _sanitize(avg_loss_usd, 0.0)
+        expectancy_usd = _sanitize(expectancy_usd, 0.0)
+        sharpe_ratio = _sanitize(sharpe_ratio, 0.0)
+        sortino_ratio = _sanitize(sortino_ratio, 0.0)
+        max_drawdown = _sanitize(max_drawdown, 0.0)
+
+        calmar_denom = max(max_drawdown * 100.0, 0.01)
+        calmar_ratio = round(total_return_pct / calmar_denom, 2)
+
+        return {
+            "start_date": start_date.strftime("%Y-%m-%d"),
+            "end_date": sim_end_date.strftime("%Y-%m-%d"),
+            "duration_days": len(all_dates),
+            "strategy": self.strategy_type,
+            "initial_capital": self.initial_capital,
+            "final_equity": round(final_equity, 2),
+            "total_return_usd": round(total_return_usd, 2),
+            "total_return_pct": round(total_return_pct, 2),
+            "benchmark_return_pct": round(final_spy_pct, 2),
+            "alpha_pct": round(total_return_pct - final_spy_pct, 2),
+            "win_rate_pct": round(win_rate, 1),
+            "total_trades": len(closed_campaigns),
+            "winning_trades": len(winning_campaigns),
+            "losing_trades": len(losing_campaigns),
+            "profit_factor": round(profit_factor, 2),
+            "avg_win_pct": round(avg_win_pct, 2),
+            "avg_loss_pct": round(avg_loss_pct, 2),
+            "avg_win_usd": round(avg_win_usd, 2),
+            "avg_loss_usd": round(avg_loss_usd, 2),
+            "expectancy_usd": round(expectancy_usd, 2),
+            "sharpe_ratio": round(sharpe_ratio, 2),
+            "sortino_ratio": round(sortino_ratio, 2),
+            "max_drawdown_pct": round(max_drawdown * 100.0, 2),
+            "calmar_ratio": calmar_ratio,
+            "equity_curve": equity_curve,
+            "trade_log": trade_log,
+            "campaign_log": campaign_log,
+        }
+

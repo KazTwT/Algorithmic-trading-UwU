@@ -109,7 +109,7 @@ else:
                 "timeout": 15,
             },
             "TEST": {
-                "NAME": BASE_DIR / "test_db.sqlite3",
+                "NAME": None,
             },
         }
     }

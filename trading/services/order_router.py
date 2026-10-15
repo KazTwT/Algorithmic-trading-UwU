@@ -1,9 +1,11 @@
 import logging
+import time
 import uuid
 from decimal import Decimal
 from typing import Dict, List, Optional, Tuple, Any
 from django.utils import timezone
 from django.db import transaction
+from django.core.cache import cache
 
 from portfolio.models import Portfolio, Position, Trade
 from trading.models import Stock, SystemSettings, AutomationLog
@@ -413,31 +415,68 @@ class OrderRouterService:
                     if is_short_auth:
                         trade_db.is_short_authorized = True
 
-                    # If in live broker mode and this order was an internally managed trigger (no external_order_id),
-                    # submit the execution to the broker so Alpaca executes the fill
+                    # If in live broker mode:
+                    # 1) If order is internally managed (no external_order_id), dispatch market order to broker.
+                    #    If broker order fails or returns no ID, NEVER mark trade as FILLED locally.
+                    # 2) If order is already resting at broker (external_order_id exists), query broker matching engine.
+                    #    NEVER mark trade as FILLED locally unless broker matching engine confirms fill.
                     sys_settings = SystemSettings.get_settings()
                     is_broker_mode = (sys_settings.execution_mode == "broker")
                     is_broker_connected = bool(
                         p.snaptrade_user_id and p.snaptrade_account_id and p.snaptrade_user_secret
                     )
-                    if is_broker_mode and is_broker_connected and not trade_db.external_order_id:
-                        try:
-                            from trading.services.snaptrade_client import get_trading_executor
-                            executor = get_trading_executor()
-                            broker_trade = executor.place_advanced_order(
-                                portfolio=p,
-                                stock=trade_db.stock,
-                                action=tt,
-                                order_type="MARKET",
-                                quantity=trade_db.quantity,
-                                price=fill_price,
-                                is_short_authorized=is_short_auth,
-                            )
-                            if broker_trade and (broker_trade.external_order_id or broker_trade.snaptrade_order_id):
-                                trade_db.external_order_id = broker_trade.external_order_id
-                                trade_db.snaptrade_order_id = broker_trade.snaptrade_order_id
-                        except Exception as broker_err:
-                            logger.error(f"[OrderRouter] Broker fill routing failed for Trade #{trade_db.id} ({ticker}): {broker_err}")
+                    if is_broker_mode and is_broker_connected:
+                        if not trade_db.external_order_id or trade_db.external_order_id.startswith("ORD-"):
+                            try:
+                                from trading.services.snaptrade_client import get_trading_executor
+                                executor = get_trading_executor()
+                                broker_trade = executor.place_advanced_order(
+                                    portfolio=p,
+                                    stock=trade_db.stock,
+                                    action=tt,
+                                    order_type="MARKET",
+                                    quantity=trade_db.quantity,
+                                    price=fill_price,
+                                    is_short_authorized=is_short_auth,
+                                )
+                                if (
+                                    broker_trade
+                                    and (broker_trade.external_order_id or broker_trade.snaptrade_order_id)
+                                    and getattr(broker_trade, "status", "") != "REJECTED"
+                                ):
+                                    trade_db.external_order_id = broker_trade.external_order_id
+                                    trade_db.snaptrade_order_id = broker_trade.snaptrade_order_id
+                                else:
+                                    logger.error(
+                                        f"[OrderRouter] Broker fill order was rejected or returned no ID for Trade #{trade_db.id} ({ticker})"
+                                    )
+                                    trade_db.error_message = f"Broker fill order rejected or returned no ID: {getattr(broker_trade, 'error_message', '')}".strip()
+                                    trade_db.save(update_fields=["error_message"])
+                                    continue
+                            except Exception as broker_err:
+                                logger.error(
+                                    f"[OrderRouter] Broker fill routing failed for Trade #{trade_db.id} ({ticker}): {broker_err}"
+                                )
+                                trade_db.error_message = f"Broker fill routing failed: {broker_err}"
+                                trade_db.save(update_fields=["error_message"])
+                                continue
+                        else:
+                            # Resting broker order: broker matching engine is the sole source of fill truth
+                            try:
+                                from trading.services.snaptrade_client import get_trading_executor
+                                executor = get_trading_executor()
+                                is_updated = executor.update_trade_status(trade_db)
+                                trade_db.refresh_from_db()
+                                if trade_db.status != "FILLED":
+                                    # Never ghost-fill resting broker orders until broker confirms fill
+                                    continue
+                                else:
+                                    fill_price = trade_db.filled_price or fill_price
+                            except Exception as broker_sync_err:
+                                logger.error(
+                                    f"[OrderRouter] Broker status check failed for Trade #{trade_db.id} ({ticker}): {broker_sync_err}"
+                                )
+                                continue
 
                     trade_db.status = "FILLED"
                     trade_db.filled_at = timezone.now()
@@ -446,7 +485,8 @@ class OrderRouterService:
                     trade_db.order_value = Decimal(str(trade_db.quantity)) * Decimal(str(fill_price))
                     trade_db.save(update_fields=["status", "filled_at", "filled_quantity", "filled_price", "order_value", "external_order_id", "snaptrade_order_id"])
 
-                    trade_db.update_position()
+                    if not trade_db.is_settled:
+                        trade_db.update_position()
                     filled_trades.append(trade_db)
 
                     # Handle attached bracket orders for pending entries that just filled
@@ -513,6 +553,14 @@ class OrderRouterService:
                             sib.status = "CANCELLED"
                             sib.error_message = f"Cancelled by OCO bracket completion: Trade #{trade_db.id} filled."
                             sib.save(update_fields=["status", "error_message"])
+                            if sib.external_order_id or sib.snaptrade_order_id:
+                                try:
+                                    from trading.services.snaptrade_client import get_trading_executor
+                                    executor = get_trading_executor()
+                                    if hasattr(executor, "cancel_order"):
+                                        executor.cancel_order(sib.external_order_id or sib.snaptrade_order_id, portfolio=p)
+                                except Exception as sib_cx:
+                                    logger.warning(f"[OrderRouter] Failed to cancel broker order for OCO sibling Trade #{sib.id}: {sib_cx}")
                             logger.info(f"[OrderRouter] OCO Bracket Cancelled Trade #{sib.id} due to Trade #{trade_db.id} fill.")
 
                     # Broadcast trade execution
@@ -544,13 +592,23 @@ class OrderRouterService:
         return filled_trades
 
     def cancel_order(self, trade_id: int, reason: str = "") -> bool:
-        """Cancels an active pending or submitted order."""
+        """Cancels an active pending or submitted order locally and at broker."""
         trade = Trade.objects.filter(pk=trade_id).first()
         if not trade:
             return False
 
         if trade.status in ("FILLED", "CANCELLED", "REJECTED"):
             return False
+
+        # Cancel on live broker if order was dispatched externally
+        if trade.external_order_id or trade.snaptrade_order_id:
+            try:
+                from trading.services.snaptrade_client import get_trading_executor
+                executor = get_trading_executor()
+                if hasattr(executor, "cancel_order"):
+                    executor.cancel_order(trade.external_order_id or trade.snaptrade_order_id, portfolio=trade.portfolio)
+            except Exception as b_cx_err:
+                logger.warning(f"[OrderRouter] Broker cancellation warning for Trade #{trade.id}: {b_cx_err}")
 
         trade.status = "CANCELLED"
         trade.error_message = reason or "Cancelled by user or strategy supervisor."
@@ -569,6 +627,508 @@ class OrderRouterService:
             is_settled=False,
         ).order_by("-created_at")
 
+    def panic_liquidate(
+        self,
+        stock: Stock,
+        portfolio: Optional[Portfolio] = None,
+        reason: str = "Panic liquidation",
+    ) -> Optional[Trade]:
+        """
+        Executes an immediate market order liquidation for 100% of held shares of a stock.
+        Handles both long positions (sells) and short positions (covers).
+        """
+        p = portfolio or self.portfolio
+        if not p:
+            return None
+
+        pos = p.positions.filter(stock=stock).first()
+        if not pos or pos.quantity == 0:
+            return None
+
+        action = "SELL" if pos.quantity > 0 else "BUY"
+        qty = abs(pos.quantity)
+        cur_p = pos.current_price or stock.latest_close_price or pos.average_cost or Decimal("100.00")
+
+        logger.warning(f"[OrderRouter] Panic liquidation dispatched for {stock.ticker} ({qty} shares): {reason}")
+        return self.route_order(
+            portfolio=p,
+            stock=stock,
+            action=action,
+            order_type="MARKET",
+            quantity=qty,
+            price=cur_p,
+            time_in_force="DAY",
+            is_short_authorized=(action == "BUY"),
+        )
+
+    def panic_liquidate_all(
+        self,
+        portfolio: Optional[Portfolio] = None,
+        reason: str = "Emergency panic liquidation",
+    ) -> List[Trade]:
+        """
+        Executes immediate market liquidation for 100% of all active positions across the portfolio,
+        returning all capital to cash and cancelling any open pending BUY orders.
+        """
+        p = portfolio or self.portfolio
+        if not p:
+            return []
+
+        # 1. Cancel in-flight pending buy orders to prevent new capital commitments
+        open_buys = Trade.objects.filter(portfolio=p, trade_type="BUY", status__in=["PENDING", "SUBMITTED"])
+        for ob in open_buys:
+            ob.status = "CANCELLED"
+            ob.error_message = f"Cancelled by panic liquidation: {reason}"
+            ob.save(update_fields=["status", "error_message"])
+
+        # 2. Liquidate all active positions
+        positions = list(p.positions.exclude(quantity=0).select_related("stock"))
+        liquidated_trades = []
+        for pos in positions:
+            trade = self.panic_liquidate(stock=pos.stock, portfolio=p, reason=reason)
+            if trade:
+                liquidated_trades.append(trade)
+
+        AutomationLog.objects.create(
+            action="ORDER_EXEC",
+            status="WARNING",
+            details=f"[PANIC LIQUIDATION] Closed {len(liquidated_trades)} positions. Reason: {reason}",
+            trades_count=len(liquidated_trades),
+            total_value=sum((t.order_value or Decimal("0.00")) for t in liquidated_trades),
+        )
+        return liquidated_trades
+
+    def rebalance(
+        self,
+        target_allocations: Dict[Stock, int],
+        portfolio: Optional[Portfolio] = None,
+    ) -> Dict[str, List[Trade]]:
+        """
+        Executes portfolio rebalancing by calculating difference between target share counts
+        and current holdings. Sells are executed first to release capital before buys.
+        """
+        p = portfolio or self.portfolio
+        if not p:
+            return {"sells": [], "buys": []}
+
+        current_positions = {pos.stock_id: pos.quantity for pos in p.positions.all()}
+        sell_trades = []
+        buy_trades = []
+
+        # 1. Execute required Sells first
+        for stock, target_qty in target_allocations.items():
+            current_qty = current_positions.get(stock.id, 0)
+            if current_qty > target_qty:
+                excess_qty = current_qty - target_qty
+                cur_p = stock.latest_close_price or Decimal("100.00")
+                trade = self.route_order(
+                    portfolio=p,
+                    stock=stock,
+                    action="SELL",
+                    order_type="MARKET",
+                    quantity=excess_qty,
+                    price=cur_p,
+                )
+                if trade:
+                    sell_trades.append(trade)
+
+        # 2. Execute required Buys second
+        p.refresh_from_db()
+        for stock, target_qty in target_allocations.items():
+            current_qty = current_positions.get(stock.id, 0)
+            if target_qty > current_qty:
+                deficit_qty = target_qty - current_qty
+                cur_p = stock.latest_close_price or Decimal("100.00")
+                trade = self.route_order(
+                    portfolio=p,
+                    stock=stock,
+                    action="BUY",
+                    order_type="MARKET",
+                    quantity=deficit_qty,
+                    price=cur_p,
+                )
+                if trade:
+                    buy_trades.append(trade)
+
+        return {"sells": sell_trades, "buys": buy_trades}
+
+    def submit_v5_oto_entry(
+        self,
+        stock: Stock,
+        campaign_id: str,
+        quantity: int,
+        sl_price: Decimal,
+        portfolio: Optional[Portfolio] = None,
+        executor: Optional[Any] = None,
+    ) -> Dict[str, Any]:
+        """Convenience method on OrderRouterService for submitting advanced OTO bracket entries."""
+        p = portfolio or self.portfolio
+        if not p:
+            raise ValueError("No active portfolio provided for OTO entry.")
+        if executor is None:
+            from trading.services.snaptrade_client import get_trading_executor
+            executor = get_trading_executor()
+        return submit_v5_oto_entry(
+            executor=executor,
+            portfolio=p,
+            stock=stock,
+            campaign_id=campaign_id,
+            quantity=quantity,
+            sl_price=sl_price,
+        )
+
 
 def get_order_router(portfolio: Optional[Portfolio] = None) -> OrderRouterService:
     return OrderRouterService(portfolio=portfolio)
+
+
+def is_deterministic_rejection(error: Exception) -> bool:
+    """
+    Checks if an error represents a deterministic broker rejection (400, 403, 422, insufficient funds, etc.).
+    Transient network errors, gateway 5xx timeouts, and connection drops return False.
+    """
+    if error is None:
+        return False
+
+    # Check status code on exception attributes
+    status_code = getattr(error, "status_code", None)
+    if status_code is None and hasattr(error, "response"):
+        resp = getattr(error, "response", None)
+        status_code = getattr(resp, "status_code", None)
+    if status_code is None and hasattr(error, "code"):
+        code_val = getattr(error, "code", None)
+        if isinstance(code_val, int):
+            status_code = code_val
+
+    if status_code in (400, 403, 422):
+        return True
+    if status_code in (500, 502, 503, 504):
+        return False
+
+    err_str = str(error).lower()
+
+    # Transient / 5xx / connection error keywords (definitely not deterministic)
+    transient_keywords = [
+        "500", "502", "503", "504", "gateway", "timeout", "timed out",
+        "connection reset", "connection refused", "econnreset", "retry"
+    ]
+    if any(tk in err_str for tk in transient_keywords) and not any(f"{c}" in err_str for c in [400, 403, 422]):
+        return False
+
+    deterministic_keywords = [
+        "400", "403", "422", "bad request", "forbidden", "unprocessable",
+        "insufficient", "held shares", "not enough", "insufficient qty",
+        "invalid", "rejected", "disallowed", "unauthorized",
+        "buying power", "position closed", "closed position", "order not found"
+    ]
+    return any(k in err_str for k in deterministic_keywords)
+
+
+def submit_v5_oto_entry(
+    executor,
+    portfolio: Portfolio,
+    stock: Stock,
+    campaign_id: str,
+    quantity: int,
+    sl_price: Decimal,
+) -> Dict[str, Any]:
+    """
+    Submits an idempotent OTO entry with an explicit GTC hardware stop-loss leg,
+    extracts the child stop order ID, and stores it in cache, on the position, and in the trade record.
+    """
+    client_order_id = f"v5_p{portfolio.id}_c{campaign_id}_{stock.ticker}_entry"
+    oto_params = {
+        "order_class": "oto",
+        "time_in_force": "gtc",  # CRITICAL: Prevents stop-loss leg from expiring at 4:00 PM Day 1
+        "stop_loss": {
+            "stop_price": str(sl_price),
+            "time_in_force": "gtc",
+        },
+    }
+    try:
+        broker_order = executor.place_advanced_order(
+            portfolio=portfolio,
+            stock=stock,
+            action="BUY",
+            order_type="MARKET",
+            quantity=quantity,
+            time_in_force="gtc",  # CRITICAL: Explicitly set GTC on entry order
+            client_order_id=client_order_id,
+            extra_params=oto_params,
+        )
+
+        # Extract child stop order ID from OTO legs (handling objects, dicts, attribute names)
+        child_stop_id = None
+        if hasattr(broker_order, "legs") and broker_order.legs:
+            first_leg = broker_order.legs[0]
+            child_stop_id = getattr(first_leg, "id", None) or (first_leg.get("id") if isinstance(first_leg, dict) else None)
+        elif isinstance(broker_order, dict) and broker_order.get("legs"):
+            first_leg = broker_order["legs"][0]
+            child_stop_id = first_leg.get("id") if isinstance(first_leg, dict) else getattr(first_leg, "id", None)
+        elif hasattr(broker_order, "child_stop_id") and broker_order.child_stop_id:
+            child_stop_id = broker_order.child_stop_id
+        elif isinstance(broker_order, dict) and broker_order.get("child_stop_id"):
+            child_stop_id = broker_order["child_stop_id"]
+
+        # Store child stop order ID and metadata
+        if child_stop_id:
+            child_stop_str = str(child_stop_id)
+            cache.set(f"v5_active_stop_{portfolio.id}_{stock.ticker}", child_stop_str, timeout=86400 * 30)
+            cache.set(f"v5_stop_price_{portfolio.id}_{stock.ticker}", str(sl_price), timeout=86400 * 30)
+            cache.set(f"v5_campaign_{portfolio.id}_{stock.ticker}", campaign_id, timeout=86400 * 30)
+
+            # Store on position if exists
+            try:
+                pos = Position.objects.filter(portfolio=portfolio, stock=stock).first()
+                if pos:
+                    pos.active_stop_order_id = child_stop_str
+                    pos.current_stop_price = sl_price
+                    pos.campaign_id = campaign_id
+                    if hasattr(pos, "save"):
+                        try:
+                            pos.save(update_fields=["active_stop_order_id", "current_stop_price"])
+                        except Exception:
+                            try:
+                                pos.save()
+                            except Exception:
+                                pass
+            except Exception as pos_err:
+                logger.debug(f"[OrderRouter] Could not link stop to position: {pos_err}")
+
+        # If broker_order is a Trade instance, store metadata and child trade if in paper ledger
+        if isinstance(broker_order, Trade):
+            setattr(broker_order, "child_stop_id", child_stop_id)
+            if not child_stop_id:
+                child_trade = Trade.create_pending_order(
+                    portfolio=portfolio,
+                    stock=stock,
+                    trade_type="SELL",
+                    order_type="STOP",
+                    quantity=quantity,
+                    stop_price=sl_price,
+                    time_in_force="GTC",
+                    parent_trade=broker_order,
+                )
+                child_stop_id = str(child_trade.id)
+                cache.set(f"v5_active_stop_{portfolio.id}_{stock.ticker}", str(child_stop_id), timeout=86400 * 30)
+
+            broker_order.error_message = f"{broker_order.error_message} [CHILD_STOP:{child_stop_id}]".strip()
+            broker_order.save(update_fields=["error_message"])
+
+        return {"status": "SUBMITTED", "order": broker_order, "child_stop_id": child_stop_id}
+    except Exception as e:
+        logger.error(f"[OrderRouter] submit_v5_oto_entry error for {stock.ticker}: {e}")
+        if is_deterministic_rejection(e):
+            return {"status": "REJECTED", "error": str(e), "child_stop_id": None}
+        return {"status": "PENDING_RECONCILIATION", "client_order_id": client_order_id, "error": str(e), "child_stop_id": None}
+
+
+def execute_tranche_scale_out(
+    executor,
+    portfolio: Portfolio,
+    pos: Any,
+    tranche_shares: int,
+    tranche_label: str,  # "t1" or "t2"
+    new_ratchet_stop: Decimal,
+    current_bid: Decimal,
+) -> bool:
+    """
+    Executes a 2-step atomic tranche exit with small-lot (< 3 shares) ratchet support
+    and idempotent fill verification before executing an emergency stop rollback.
+    """
+    original_qty = pos.quantity
+    old_stop_id = getattr(pos, "active_stop_order_id", None)
+    if not old_stop_id:
+        old_stop_id = cache.get(f"v5_active_stop_{portfolio.id}_{pos.stock.ticker}")
+    if not old_stop_id:
+        stop_trade = Trade.objects.filter(
+            portfolio=portfolio,
+            stock=pos.stock,
+            status__in=["PENDING", "SUBMITTED"],
+            order_type="STOP",
+        ).order_by("-created_at").first()
+        if stop_trade and stop_trade.external_order_id:
+            old_stop_id = stop_trade.external_order_id
+
+    safe_stop_price = getattr(pos, "current_stop_price", Decimal("0.00")) or Decimal("0.00")
+    if current_bid > (new_ratchet_stop * Decimal("1.0015")):
+        safe_stop_price = max(safe_stop_price, new_ratchet_stop)
+
+    # Small-Lot Path (< 3 shares where q1 == 0 or q2 == 0): Only ratchet the stop price, do NOT sell 0 shares!
+    if tranche_shares <= 0:
+        if safe_stop_price > (getattr(pos, "current_stop_price", Decimal("0.00")) or Decimal("0.00")):
+            if hasattr(executor, "replace_broker_order") and old_stop_id:
+                patch_resp = executor.replace_broker_order(
+                    order_id=old_stop_id,
+                    new_quantity=original_qty,
+                    new_stop_price=safe_stop_price,
+                )
+                rep_id = getattr(patch_resp, "id", None) or (patch_resp.get("id") if isinstance(patch_resp, dict) else None)
+                if patch_resp and rep_id:
+                    pos.active_stop_order_id = str(rep_id)
+                    pos.current_stop_price = safe_stop_price
+                    cache.set(f"v5_active_stop_{portfolio.id}_{pos.stock.ticker}", str(rep_id), timeout=86400 * 30)
+                    cache.set(f"v5_stop_price_{portfolio.id}_{pos.stock.ticker}", str(safe_stop_price), timeout=86400 * 30)
+                    if hasattr(pos, "save"):
+                        try:
+                            pos.save(update_fields=["active_stop_order_id", "current_stop_price"])
+                        except Exception:
+                            try:
+                                pos.save()
+                            except Exception:
+                                pass
+            else:
+                pos.current_stop_price = safe_stop_price
+                cache.set(f"v5_stop_price_{portfolio.id}_{pos.stock.ticker}", str(safe_stop_price), timeout=86400 * 30)
+                if hasattr(pos, "save"):
+                    try:
+                        pos.save(update_fields=["current_stop_price"])
+                    except Exception:
+                        try:
+                            pos.save()
+                        except Exception:
+                            pass
+        return True
+
+    tranche_shares = min(tranche_shares, original_qty)
+    remaining_shares = max(0, original_qty - tranche_shares)
+
+    # Step 1: PATCH resting stop order quantity (and price if safe)
+    # Prevents held-shares race conditions by shrinking resting stop BEFORE dispatching market sell
+    new_stop_id = old_stop_id
+    if hasattr(executor, "replace_broker_order") and old_stop_id:
+        if remaining_shares > 0:
+            patch_resp = executor.replace_broker_order(
+                order_id=old_stop_id,
+                new_quantity=remaining_shares,
+                new_stop_price=safe_stop_price,
+            )
+            rep_id = getattr(patch_resp, "id", None) or (patch_resp.get("id") if isinstance(patch_resp, dict) else None)
+            if not patch_resp or not rep_id:
+                logger.error(f"[OMS] Stop PATCH failed for {old_stop_id}. Aborting {tranche_label} scale-out to prevent held-shares rejection.")
+                return False
+
+            new_stop_id = str(rep_id)
+            pos.active_stop_order_id = new_stop_id
+            pos.current_stop_price = safe_stop_price
+            cache.set(f"v5_active_stop_{portfolio.id}_{pos.stock.ticker}", str(new_stop_id), timeout=86400 * 30)
+            cache.set(f"v5_stop_price_{portfolio.id}_{pos.stock.ticker}", str(safe_stop_price), timeout=86400 * 30)
+
+            # Update Trade record with replacement order ID if mutated
+            Trade.objects.filter(portfolio=portfolio, external_order_id=old_stop_id).update(external_order_id=new_stop_id)
+
+            if hasattr(pos, "save"):
+                try:
+                    pos.save(update_fields=["active_stop_order_id", "current_stop_price"])
+                except Exception:
+                    try:
+                        pos.save()
+                    except Exception:
+                        pass
+
+            # Step 1B: Poll until matching engine transitions replacement stop to active state
+            is_replacement_active = False
+            for _ in range(20):
+                order_state = executor.get_order_by_id(new_stop_id) if hasattr(executor, "get_order_by_id") else None
+                if not order_state:
+                    is_replacement_active = True
+                    break
+                status_val = (getattr(order_state, "status", None) or (order_state.get("status") if isinstance(order_state, dict) else "")).upper().strip()
+                if status_val in ["NEW", "REPLACED", "ACCEPTED", "OPEN", "HELD"]:
+                    is_replacement_active = True
+                    break
+                elif status_val in ["REJECTED", "CANCELED", "EXPIRED"]:
+                    logger.error(f"[OMS] Replacement stop {new_stop_id} was {status_val}! Aborting {tranche_label} scale-out.")
+                    return False
+                time.sleep(0.05)
+
+            # If replacement stop is still pending replace/new, abort market sell to avoid 422 held shares rejection
+            if hasattr(executor, "get_order_by_id") and not is_replacement_active and order_state:
+                status_val = (getattr(order_state, "status", None) or (order_state.get("status") if isinstance(order_state, dict) else "")).upper().strip()
+                if "PENDING" in status_val:
+                    logger.error(
+                        f"[OMS] Replacement stop {new_stop_id} still {status_val} after polling deadline. "
+                        f"Aborting {tranche_label} market sell to prevent 422 'held shares' rejection."
+                    )
+                    return False
+        else:
+            # 100% scale-out: cancel resting stop order completely
+            if hasattr(executor, "cancel_order"):
+                try:
+                    executor.cancel_order(old_stop_id)
+                except Exception as cx_err:
+                    logger.warning(f"[OMS] Error cancelling resting stop {old_stop_id} on 100% exit: {cx_err}")
+
+    # Step 2: Dispatch Market Sell for freed tranche shares
+    campaign_id = getattr(pos, "campaign_id", f"{portfolio.id}_{pos.stock.ticker}")
+    tranche_client_id = f"v5_p{portfolio.id}_c{campaign_id}_{pos.stock.ticker}_{tranche_label}_sell"
+    try:
+        sell_trade = executor.place_advanced_order(
+            portfolio=portfolio,
+            stock=pos.stock,
+            action="SELL",
+            order_type="MARKET",
+            quantity=tranche_shares,
+            client_order_id=tranche_client_id,
+        )
+        if not sell_trade:
+            raise RuntimeError("Market sell returned None")
+        pos.quantity = remaining_shares
+        if hasattr(pos, "save"):
+            try:
+                pos.save(update_fields=["quantity"])
+            except Exception:
+                try:
+                    pos.save()
+                except Exception:
+                    pass
+        return True
+    except Exception as sell_err:
+        # Step 3: Verify whether the sell actually executed on the broker before rolling back!
+        if not is_deterministic_rejection(sell_err):
+            existing_sell = executor.get_order_by_client_order_id(tranche_client_id) if hasattr(executor, "get_order_by_client_order_id") else None
+            existing_status = (getattr(existing_sell, "status", None) or (existing_sell.get("status") if isinstance(existing_sell, dict) else "")).upper().strip() if existing_sell else ""
+            if existing_status in ["FILLED", "PARTIALLY_FILLED", "NEW", "ACCEPTED"]:
+                logger.warning(
+                    f"[OMS] {tranche_label} sell threw timeout ({sell_err}) but exists on broker ({existing_status}). Skipping rollback."
+                )
+                pos.quantity = remaining_shares
+                if hasattr(pos, "save"):
+                    try:
+                        pos.save(update_fields=["quantity"])
+                    except Exception:
+                        try:
+                            pos.save()
+                        except Exception:
+                            pass
+                return True
+
+        # Confirmed deterministic rejection: Roll back stop quantity to 100% (original_qty)
+        logger.critical(
+            f"[OMS] Confirmed {tranche_label} sell failure ({sell_err})! Rolling back stop {new_stop_id} to {original_qty} shares."
+        )
+        if hasattr(executor, "replace_broker_order") and new_stop_id:
+            try:
+                rollback_resp = executor.replace_broker_order(
+                    order_id=new_stop_id,
+                    new_quantity=original_qty,
+                    new_stop_price=getattr(pos, "current_stop_price", safe_stop_price),
+                )
+                rb_id = getattr(rollback_resp, "id", None) or (rollback_resp.get("id") if isinstance(rollback_resp, dict) else None)
+                if rollback_resp and rb_id:
+                    pos.active_stop_order_id = str(rb_id)
+                    cache.set(f"v5_active_stop_{portfolio.id}_{pos.stock.ticker}", str(rb_id), timeout=86400 * 30)
+                    if hasattr(pos, "save"):
+                        try:
+                            pos.save(update_fields=["active_stop_order_id"])
+                        except Exception:
+                            try:
+                                pos.save()
+                            except Exception:
+                                pass
+            except Exception as rollback_err:
+                logger.error(
+                    f"[OMS] Network timeout or broker failure during emergency stop rollback for {new_stop_id}: {rollback_err}. "
+                    "Position stop quantity may be desynchronized with broker."
+                )
+        return False

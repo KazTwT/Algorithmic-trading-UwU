@@ -200,6 +200,54 @@ class AutoTraderService:
 
         return self.order_router.evaluate_pending_orders(self.portfolio, ticks)
 
+    def panic_liquidate_all(self, reason: str = "Emergency panic liquidation") -> List[Trade]:
+        """
+        Executes an immediate full-portfolio panic liquidation, selling 100% of all holdings
+        via market orders and cancelling all open pending buys.
+        """
+        if not self.portfolio:
+            return []
+        trades = self.order_router.panic_liquidate_all(portfolio=self.portfolio, reason=reason)
+        self.portfolio.refresh_from_db()
+        self.portfolio.calculate_total_value()
+        self.portfolio.save(update_fields=["total_value", "updated_at"])
+        return trades
+
+    def rebalance(self, target_allocations: Dict[Stock, int]) -> Dict[str, List[Trade]]:
+        """
+        Executes manual portfolio rebalancing across target share allocations.
+        """
+        if not self.portfolio:
+            return {"sells": [], "buys": []}
+        res = self.order_router.rebalance(target_allocations=target_allocations, portfolio=self.portfolio)
+        self.portfolio.refresh_from_db()
+        self.portfolio.calculate_total_value()
+        self.portfolio.save(update_fields=["total_value", "updated_at"])
+        return res
+
+    def submit_v5_oto_entry(
+        self,
+        stock: Stock,
+        campaign_id: str,
+        quantity: int,
+        sl_price: Decimal,
+        executor: Optional[Any] = None,
+    ) -> Dict[str, Any]:
+        """
+        Submits an advanced OTO bracket entry with explicit GTC hardware stop leg via OrderRouter.
+        """
+        if not self.portfolio:
+            raise ValueError("No active portfolio configured for AutoTraderService.")
+        exec_client = executor or self.trading_executor
+        return self.order_router.submit_v5_oto_entry(
+            stock=stock,
+            campaign_id=campaign_id,
+            quantity=quantity,
+            sl_price=sl_price,
+            portfolio=self.portfolio,
+            executor=exec_client,
+        )
+
     def should_run(self, force: bool = False) -> bool:
 
         """Determines if an automated cycle is due based on settings and time elapsed."""
@@ -594,10 +642,11 @@ class AutoTraderService:
 
             # Prevent liquidating positions that have already been closed
             if not pos_db or pos_db.quantity <= 0:
-                if not is_short_authorized:
+                is_explicit_short_entry = bool(signal.reason and ("[SHORT]" in signal.reason or "[SHORT-ENTRY]" in signal.reason))
+                if not is_short_authorized or not is_explicit_short_entry:
                     logger.warning(
                         f"[AutoTrader] Cannot execute sell for {signal.stock.ticker}: held shares is "
-                        f"{getattr(pos_db, 'quantity', 0)} and short selling is disabled."
+                        f"{getattr(pos_db, 'quantity', 0)} (long liquidation aborted; position already closed)."
                     )
                     signal.is_executed = True
                     signal.executed_at = timezone.now()
@@ -762,6 +811,38 @@ class AutoTraderService:
                     updated_count += 1
             except Exception as e:
                 logger.debug(f"[AutoTrader] Error syncing trade {trade.id}: {e}")
+
+        # Sweeper 1: Reconcile orphaned pending trades (no broker ID, older than 5 minutes)
+        orphaned_cutoff = timezone.now() - timedelta(minutes=5)
+        orphaned_trades = Trade.objects.filter(
+            portfolio=self.portfolio,
+            status__in=["PENDING", "SUBMITTED"],
+            external_order_id="",
+            snaptrade_order_id="",
+            created_at__lte=orphaned_cutoff,
+        )
+        for ot in orphaned_trades:
+            ot.status = "REJECTED"
+            ot.error_message = (ot.error_message + " [ORPHANED_TIMEOUT] Order unconfirmed after 5 minutes.").strip()
+            ot.save(update_fields=["status", "error_message"])
+            updated_count += 1
+            logger.warning(f"[AutoTrader] Swept orphaned pending trade #{ot.id} ({ot.stock.ticker}) -> REJECTED.")
+
+        # Sweeper 2: Expire stale paper DAY orders from prior calendar days
+        today = timezone.now().date()
+        expired_paper = Trade.objects.filter(
+            portfolio=self.portfolio,
+            status__in=["PENDING", "SUBMITTED"],
+            time_in_force="DAY",
+            created_at__date__lt=today,
+            is_settled=False,
+        )
+        for et in expired_paper:
+            et.status = "EXPIRED"
+            et.error_message = (et.error_message + " [EXPIRED] Paper DAY order expired at end of session.").strip()
+            et.save(update_fields=["status", "error_message"])
+            updated_count += 1
+            logger.info(f"[AutoTrader] Expired stale paper DAY order #{et.id} ({et.stock.ticker}).")
 
         if updated_count > 0:
             self.portfolio.calculate_total_value()
@@ -1282,7 +1363,8 @@ class AutoTraderService:
         except Exception as e:
             logger.debug(f"[RapidFire] Pending orders evaluation note: {e}")
 
-        if positions is None:
+        # If any pending orders were filled in Step 0, reload positions from DB to prevent double liquidation
+        if filled_pending or positions is None:
             positions = list(self.portfolio.positions.exclude(quantity=0).select_related("stock"))
 
         if not positions and not executed_exits:

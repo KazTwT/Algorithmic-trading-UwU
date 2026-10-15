@@ -381,6 +381,9 @@ class TradingExecutor:
 
             except Exception as e:
                 logger.error(f"Error executing buy order for {stock.ticker}: {str(e)}")
+                trade.status = "REJECTED"
+                trade.error_message = str(e)
+                trade.save(update_fields=["status", "error_message"])
                 # Re-raise the exception to surface SnapTrade errors to the UI
                 raise Exception(f"Buy order failed for {stock.ticker}: {str(e)}")
 
@@ -402,6 +405,9 @@ class TradingExecutor:
         user_secret: Optional[str] = None,
         is_short_authorized: bool = False,
         parent_trade: Optional[Trade] = None,
+        client_order_id: Optional[str] = None,
+        extra_params: Optional[Dict[str, Any]] = None,
+        **kwargs,
     ) -> Trade:
         """
         Submits an advanced order (Market, Limit, Stop, StopLimit, TrailingStop)
@@ -457,6 +463,10 @@ class TradingExecutor:
                 body["price"] = float(price)
             if stop_price and order_type in ("STOP", "STOP_LIMIT", "TRAILING_STOP"):
                 body["stop"] = float(stop_price)
+            if client_order_id:
+                body["client_order_id"] = str(client_order_id)
+            if extra_params:
+                body.update(extra_params)
 
             # Create trade in database
             trade = Trade.objects.create(
@@ -475,6 +485,7 @@ class TradingExecutor:
                 parent_trade=parent_trade,
                 order_value=Decimal(str(quantity)) * nominal_p,
                 status="PENDING",
+                external_order_id=client_order_id or "",
             )
             if is_short_authorized:
                 trade.is_short_authorized = True
@@ -488,8 +499,10 @@ class TradingExecutor:
                 order_result = order_response.body if hasattr(order_response, "body") else order_response
 
                 if isinstance(order_result, dict):
-                    trade.external_order_id = order_result.get("brokerage_order_id") or order_result.get("id", "")
+                    trade.external_order_id = order_result.get("brokerage_order_id") or order_result.get("id", "") or client_order_id or ""
                     trade.snaptrade_order_id = order_result.get("id", "")
+                    if "legs" in order_result:
+                        setattr(trade, "legs", order_result["legs"])
                     raw_st = str(order_result.get("state") or order_result.get("status") or "").upper().strip()
                     if raw_st in ("EXECUTED", "FILLED", "COMPLETE", "COMPLETED", "ALL_DONE"):
                         trade.status = "FILLED"
@@ -678,6 +691,9 @@ class TradingExecutor:
 
             except Exception as e:
                 logger.error(f"Error executing sell order for {stock.ticker}: {str(e)}")
+                trade.status = "REJECTED"
+                trade.error_message = str(e)
+                trade.save(update_fields=["status", "error_message"])
                 raise Exception(f"Sell order failed for {stock.ticker}: {str(e)}")
 
 
@@ -799,6 +815,136 @@ class TradingExecutor:
     def get_available_cash_for_trading(self, portfolio: Portfolio) -> Decimal:
         # Reserve 5% cash buffer
         return portfolio.current_cash * Decimal("0.95")
+
+    def replace_broker_order(
+        self,
+        order_id: str,
+        new_quantity: Optional[int] = None,
+        new_stop_price: Optional[Decimal] = None,
+        new_limit_price: Optional[Decimal] = None,
+        user_secret: Optional[str] = None,
+        portfolio: Optional[Portfolio] = None,
+    ) -> Any:
+        """
+        Replaces/PATCHes an active broker order with updated quantity or stop/limit price.
+        """
+        port = portfolio or Portfolio.objects.filter(is_active=True).first()
+        if not port or not port.snaptrade_user_id or not port.snaptrade_account_id:
+            logger.warning("[TradingExecutor] No active broker portfolio for replace_broker_order.")
+            return None
+
+        user_secret = user_secret or port.snaptrade_user_secret
+        try:
+            kwargs = {
+                "user_id": port.snaptrade_user_id,
+                "user_secret": user_secret,
+                "account_id": port.snaptrade_account_id,
+                "brokerage_order_id": order_id,
+            }
+            if new_quantity is not None:
+                kwargs["units"] = float(new_quantity)
+            if new_stop_price is not None:
+                kwargs["stop"] = float(new_stop_price)
+            if new_limit_price is not None:
+                kwargs["price"] = float(new_limit_price)
+
+            resp = self.snaptrade.trading.replace_order(**kwargs)
+            body = resp.body if hasattr(resp, "body") else resp
+            return body
+        except Exception as e:
+            logger.error(f"[TradingExecutor] replace_broker_order failed for {order_id}: {e}")
+            raise
+
+    def get_order_by_id(
+        self,
+        order_id: str,
+        user_secret: Optional[str] = None,
+        portfolio: Optional[Portfolio] = None,
+    ) -> Any:
+        """
+        Retrieves real-time order state from the broker by order ID.
+        """
+        port = portfolio or Portfolio.objects.filter(is_active=True).first()
+        if not port or not port.snaptrade_user_id:
+            return Trade.objects.filter(external_order_id=order_id).first() or Trade.objects.filter(snaptrade_order_id=order_id).first()
+
+        user_secret = user_secret or port.snaptrade_user_secret
+        try:
+            resp = self.snaptrade.account_information.get_user_account_order_detail(
+                user_id=port.snaptrade_user_id,
+                user_secret=user_secret,
+                account_id=port.snaptrade_account_id,
+                brokerage_order_id=order_id,
+            )
+            body = resp.body if hasattr(resp, "body") else resp
+            if isinstance(body, dict):
+                return body.get("order_record", body)
+            return body
+        except Exception as e:
+            logger.debug(f"[TradingExecutor] get_order_by_id broker lookup error: {e}")
+            return Trade.objects.filter(external_order_id=order_id).first() or Trade.objects.filter(snaptrade_order_id=order_id).first()
+
+    def get_order_by_client_order_id(
+        self,
+        client_order_id: str,
+        user_secret: Optional[str] = None,
+        portfolio: Optional[Portfolio] = None,
+    ) -> Any:
+        """
+        Retrieves order status by client_order_id via recent orders or local Trade record.
+        """
+        port = portfolio or Portfolio.objects.filter(is_active=True).first()
+        if port and port.snaptrade_user_id:
+            user_secret = user_secret or port.snaptrade_user_secret
+            try:
+                resp = self.snaptrade.account_information.get_user_account_recent_orders(
+                    user_id=port.snaptrade_user_id,
+                    user_secret=user_secret,
+                    account_id=port.snaptrade_account_id,
+                )
+                body = resp.body if hasattr(resp, "body") else resp
+                orders = body.get("orders", body) if isinstance(body, dict) else body
+                if isinstance(orders, list):
+                    for o in orders:
+                        coid = o.get("client_order_id") or o.get("brokerage_order_id") or ""
+                        if str(coid) == str(client_order_id):
+                            return o
+            except Exception as e:
+                logger.debug(f"[TradingExecutor] get_order_by_client_order_id error: {e}")
+
+        return Trade.objects.filter(external_order_id=client_order_id).first()
+
+    def cancel_order(
+        self,
+        order_id: str,
+        user_secret: Optional[str] = None,
+        portfolio: Optional[Portfolio] = None,
+    ) -> bool:
+        """
+        Submits order cancellation request to broker and marks local Trade record CANCELLED.
+        """
+        port = portfolio or Portfolio.objects.filter(is_active=True).first()
+        if port and port.snaptrade_user_id and port.snaptrade_account_id:
+            user_secret = user_secret or port.snaptrade_user_secret
+            try:
+                self.snaptrade.trading.cancel_order(
+                    user_id=port.snaptrade_user_id,
+                    user_secret=user_secret,
+                    account_id=port.snaptrade_account_id,
+                    brokerage_order_id=order_id,
+                )
+                logger.info(f"[TradingExecutor] Cancelled broker order {order_id}")
+            except Exception as e:
+                logger.warning(f"[TradingExecutor] Failed to cancel broker order {order_id}: {e}")
+
+        # Update local Trade
+        from django.db.models import Q
+        Trade.objects.filter(
+            status__in=["PENDING", "SUBMITTED"]
+        ).filter(
+            Q(external_order_id=order_id) | Q(snaptrade_order_id=order_id)
+        ).update(status="CANCELLED")
+        return True
 
 
 def get_trading_executor() -> TradingExecutor:

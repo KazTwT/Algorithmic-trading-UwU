@@ -186,10 +186,14 @@ class DatabaseConcurrencyTestCase(TransactionTestCase):
 
         def sell_worker(thread_idx):
             connections.close_all()
+            @retry_on_db_lock(max_retries=5, backoff_factor=0.05)
+            def _get_pos():
+                return Position.objects.filter(portfolio=self.portfolio, stock=self.stock_aapl, quantity__gt=0).first()
+
             try:
                 for i in range(3):
                     # Only sell if positive shares held
-                    pos = Position.objects.filter(portfolio=self.portfolio, stock=self.stock_aapl, quantity__gt=0).first()
+                    pos = _get_pos()
                     if pos and pos.quantity > 0:
                         Trade.record_filled_trade(
                             portfolio=self.portfolio,
