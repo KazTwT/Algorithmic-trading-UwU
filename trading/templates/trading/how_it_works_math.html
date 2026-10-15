@@ -1,0 +1,454 @@
+{% extends 'trading/base.html' %}
+{% load static %}
+
+{% block title %}Mathematical & Algorithmic Specifications &mdash; Strategy V5{% endblock %}
+
+{% block extra_css %}
+<!-- KaTeX LaTeX Math Typography -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
+<style>
+    .math-card {
+        background: #FFFFFF !important;
+        border: 1px solid #E5E7EB !important;
+        border-radius: 14px !important;
+        box-shadow: 0 1px 3px rgba(0,0,0,0.02), 0 1px 2px rgba(0,0,0,0.04) !important;
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .math-card:hover {
+        box-shadow: 0 4px 12px rgba(0,0,0,0.05) !important;
+    }
+    .math-formula-box {
+        background: #F8FAFC;
+        border: 1px solid #E2E8F0;
+        border-left: 4px solid #0284C7;
+        border-radius: 8px;
+        padding: 1.25rem;
+        margin: 1.25rem 0;
+        overflow-x: auto;
+    }
+    .math-table th {
+        background: #F1F5F9;
+        font-family: var(--font-mono, monospace);
+        font-size: 0.78rem;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: #475569;
+    }
+    .math-table td {
+        font-size: 0.85rem;
+        vertical-align: middle;
+    }
+    .variable-pill {
+        display: inline-block;
+        padding: 0.15rem 0.5rem;
+        border-radius: 4px;
+        background: #EEF2F6;
+        font-family: var(--font-mono, monospace);
+        font-size: 0.82rem;
+        font-weight: 600;
+        color: #1E293B;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="py-3" style="max-width: 1100px; margin: 0 auto;">
+
+    <!-- Breadcrumb & Navigation Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+        <a href="{% url 'trading:how_it_works' %}" class="btn btn-sm btn-outline-secondary btn-modern">
+            <i class="bi bi-arrow-left me-1"></i> Back to Simple Overview
+        </a>
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge font-mono" style="background: #F0FDF4; border: 1px solid #BBF7D0; color: #166534; font-size: 11px;">
+                <i class="bi bi-check-circle-fill me-1"></i> Strategy V5 Formal Specification
+            </span>
+            <span class="badge font-mono" style="background: #F1F5F9; color: #475569; font-size: 11px;">
+                Zero-Lookahead Verified
+            </span>
+        </div>
+    </div>
+
+    <!-- Title Banner -->
+    <div class="mb-5 pb-2 border-bottom">
+        <span class="text-uppercase small fw-bold font-mono" style="font-size: 11px; letter-spacing: 0.08em; color: #0284C7;">
+            Quantitative Finance & Empirical Mechanics
+        </span>
+        <h1 class="display-6 fw-bold mt-1 text-dark" style="letter-spacing: -0.03em;">
+            Mathematical & Algorithmic Foundations
+        </h1>
+        <p class="text-secondary lead" style="font-size: 1.05rem; line-height: 1.6;">
+            A rigorous quantitative specification of the signal discovery pipelines, ordinary least squares trend smoothness filters, Kaufman efficiency metrics, tri-tranche asymmetric ratchet multipliers, and modified fixed-fractional risk allocation models that drive Strategy V5.
+        </p>
+    </div>
+
+    <!-- Table of Contents Quick Nav -->
+    <div class="card p-3 mb-5 border-0" style="background: #F8FAFC; border-radius: 12px; border: 1px solid #E2E8F0 !important;">
+        <div class="fw-semibold text-dark small text-uppercase font-mono mb-2" style="font-size: 11px; letter-spacing: 0.05em;">
+            Jump to Specification Module
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="#module-1" class="btn btn-sm btn-white border font-mono small py-1" style="font-size: 12px; background: white;">1. Trend Sharpe Momentum</a>
+            <a href="#module-2" class="btn btn-sm btn-white border font-mono small py-1" style="font-size: 12px; background: white;">2. OLS Log-Price \(R^2\)</a>
+            <a href="#module-3" class="btn btn-sm btn-white border font-mono small py-1" style="font-size: 12px; background: white;">3. Kaufman Efficiency (KER-21)</a>
+            <a href="#module-4" class="btn btn-sm btn-white border font-mono small py-1" style="font-size: 12px; background: white;">4. Wilder's ATR(14) Normalization</a>
+            <a href="#module-5" class="btn btn-sm btn-white border font-mono small py-1" style="font-size: 12px; background: white;">5. Tri-Tranche Ratchet Multipliers</a>
+            <a href="#module-6" class="btn btn-sm btn-white border font-mono small py-1" style="font-size: 12px; background: white;">6. Position Sizing & Fractional Risk</a>
+            <a href="#module-7" class="btn btn-sm btn-white border font-mono small py-1" style="font-size: 12px; background: white;">7. Macro Regime Vector (5 Regimes)</a>
+            <a href="#module-8" class="btn btn-sm btn-white border font-mono small py-1" style="font-size: 12px; background: white;">8. OMS Bracket Order State Machine</a>
+        </div>
+    </div>
+
+    <!-- MODULE 1: Trend Sharpe Momentum -->
+    <div class="card p-4 mb-5 math-card" id="module-1">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="badge bg-primary-subtle text-primary font-mono" style="font-size: 11px;">MODULE 01</span>
+            <span class="text-secondary small font-mono">Factor Model</span>
+        </div>
+        <h3 class="h5 fw-bold text-dark mb-3">Multi-Horizon Trend Sharpe Composite Momentum</h3>
+        <p class="text-secondary small" style="line-height: 1.7;">
+            Rather than relying on unadjusted nominal price changes (which reward erratic high-beta penny stocks and penalize steady institutional compounders), Strategy V5 computes the volatility-adjusted risk-weighted Sharpe ratio across three orthogonal lookback horizons: 20 trading days (~1 month), 63 trading days (~1 quarter), and 126 trading days (~6 months).
+        </p>
+
+        <div class="math-formula-box text-center">
+            $$Score_i = 0.40 \cdot \text{Sharpe}_{20,i} + 0.35 \cdot \text{Sharpe}_{63,i} + 0.25 \cdot \text{Sharpe}_{126,i}$$
+        </div>
+
+        <p class="text-secondary small mb-2">Where for any lookback window of length \(N\) trading days:</p>
+        <div class="math-formula-box text-center">
+            $$\text{Sharpe}_{N} = \frac{\mu_{daily} \cdot 252}{\sigma_{daily} \cdot \sqrt{252}} = \sqrt{252} \cdot \frac{\frac{1}{N}\sum_{t=1}^N R_t}{\sqrt{\frac{1}{N-1}\sum_{t=1}^N (R_t - \mu_{daily})^2}}$$
+        </div>
+
+        <div class="row g-3 mt-1">
+            <div class="col-md-4">
+                <div class="p-3 rounded bg-light border small font-mono">
+                    <strong>\(w_{20} = 0.40\) (1-Month Weight)</strong><br>
+                    <span class="text-secondary">Captures immediate acceleration and early stage stage-2 breakout velocity.</span>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="p-3 rounded bg-light border small font-mono">
+                    <strong>\(w_{63} = 0.35\) (3-Month Weight)</strong><br>
+                    <span class="text-secondary">Confirms quarterly institutional sponsorship and fundamental earnings tailwinds.</span>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <div class="p-3 rounded bg-light border small font-mono">
+                    <strong>\(w_{126} = 0.25\) (6-Month Weight)</strong><br>
+                    <span class="text-secondary">Ensures multi-month structural trend durability and eliminates pump-and-dump spikes.</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODULE 2: OLS Log-Price Regression -->
+    <div class="card p-4 mb-5 math-card" id="module-2">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="badge bg-info-subtle text-info font-mono" style="font-size: 11px;">MODULE 02</span>
+            <span class="text-secondary small font-mono">Linear Regression</span>
+        </div>
+        <h3 class="h5 fw-bold text-dark mb-3">Log-Price Ordinary Least Squares (OLS) Linear Regression & Trend Smoothness (\(R^2\))</h3>
+        <p class="text-secondary small" style="line-height: 1.7;">
+            Stock compounders that rise in an orderly 45-degree angle experience substantially lower drawdowns and fewer false breakouts than erratic stocks. We fit an Ordinary Least Squares (OLS) regression line through the log-prices \(\ln(P_t)\) over the last 63 trading days and evaluate the coefficient of determination \(R^2\).
+        </p>
+
+        <div class="math-formula-box text-center">
+            $$y_t = \ln(P_t) = \alpha + \beta \cdot t + \epsilon_t, \quad t \in \{0, 1, \dots, N-1\}$$
+        </div>
+
+        <p class="text-secondary small mb-2">The slope \(\beta\) and coefficient of determination \(R^2\) are determined via closed-form OLS solutions:</p>
+        <div class="math-formula-box text-center">
+            $$\beta = \frac{\sum_{t=0}^{N-1} (t - \bar{t})(y_t - \bar{y})}{\sum_{t=0}^{N-1} (t - \bar{t})^2}, \quad \alpha = \bar{y} - \beta \bar{t}$$
+            $$R^2 = 1 - \frac{\sum_{t=0}^{N-1} (y_t - \hat{y}_t)^2}{\sum_{t=0}^{N-1} (y_t - \bar{y})^2}, \quad \text{where } \hat{y}_t = \alpha + \beta t$$
+        </div>
+
+        <div class="p-3 rounded-2 border bg-light small font-mono">
+            <i class="bi bi-funnel text-primary me-1"></i>
+            <strong>Filter Threshold:</strong> Strategy V5 requires \(R^2 \ge 0.65\) and \(\beta > 0\). Stocks displaying \(R^2 < 0.65\) are penalized by 35% in rank scoring as high-variance noise.
+        </div>
+    </div>
+
+    <!-- MODULE 3: Kaufman Efficiency Ratio (KER-21) -->
+    <div class="card p-4 mb-5 math-card" id="module-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="badge bg-warning-subtle text-warning font-mono" style="font-size: 11px;">MODULE 03</span>
+            <span class="text-secondary small font-mono">Trend Purity</span>
+        </div>
+        <h3 class="h5 fw-bold text-dark mb-3">Kaufman Efficiency Ratio (\(\text{KER}_{21}\)) Trend Purity Filter</h3>
+        <p class="text-secondary small" style="line-height: 1.7;">
+            The Kaufman Efficiency Ratio (Perry Kaufman, 1995) quantifies the signal-to-noise ratio of price movement. It computes the net displacement between day \(t-21\) and day \(t\) divided by the total path length (sum of absolute day-to-day fluctuations).
+        </p>
+
+        <div class="math-formula-box text-center">
+            $$\text{KER}_{21} = \frac{|P_t - P_{t-21}|}{\sum_{k=0}^{20} |P_{t-k} - P_{t-k-1}|} \in [0.0, 1.0]$$
+        </div>
+
+        <div class="table-responsive mt-3">
+            <table class="table table-bordered math-table align-middle mb-0">
+                <thead>
+                    <tr>
+                        <th>KER Range</th>
+                        <th>Market Dynamic</th>
+                        <th>Engine Treatment</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><span class="variable-pill">\(\text{KER} \ge 0.55\)</span></td>
+                        <td>Pure Direct Institutional Accumulation</td>
+                        <td>Premium Candidate — Sizing multiplier \(1.15\times\)</td>
+                    </tr>
+                    <tr>
+                        <td><span class="variable-pill">\(0.35 \le \text{KER} < 0.55\)</span></td>
+                        <td>Moderate Trend with Normal Retests</td>
+                        <td>Standard Qualification — Sizing multiplier \(1.00\times\)</td>
+                    </tr>
+                    <tr>
+                        <td><span class="variable-pill">\(\text{KER} < 0.35\)</span></td>
+                        <td>Choppy, High-Friction Range Bound Noise</td>
+                        <td>Disqualified — Prevent whipsaw churn</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- MODULE 4: Wilder's ATR(14) Normalization -->
+    <div class="card p-4 mb-5 math-card" id="module-4">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="badge bg-danger-subtle text-danger font-mono" style="font-size: 11px;">MODULE 04</span>
+            <span class="text-secondary small font-mono">Volatility Engine</span>
+        </div>
+        <h3 class="h5 fw-bold text-dark mb-3">Wilder's Average True Range (\(\text{ATR}_{14}\)) & True Range Equations</h3>
+        <p class="text-secondary small" style="line-height: 1.7;">
+            Traditional percentage-based stops fail because low-beta utility stocks fluctuate 1% while high-growth software stocks fluctuate 4%. Strategy V5 normalizes all risk boundaries, stop distances, and ratchet buffers using J. Welles Wilder's 14-period True Range formulation.
+        </p>
+
+        <div class="math-formula-box text-center">
+            $$\text{TR}_t = \max\Big( H_t - L_t, \; |H_t - C_{t-1}|, \; |L_t - C_{t-1}| \Big)$$
+            $$\text{ATR}_{14, t} = \frac{13 \cdot \text{ATR}_{14, t-1} + \text{TR}_t}{14}$$
+        </div>
+
+        <p class="text-secondary small">
+            Normalized Volatility Coefficient: \(\nu_i = \frac{\text{ATR}_{14,i}}{P_{t,i}}\). A stock with high \(\nu_i\) is given an expanded chandelier cushion to prevent shakeouts, while low \(\nu_i\) stocks are kept with tighter capital stops.
+        </p>
+    </div>
+
+    <!-- MODULE 5: Tri-Tranche Ratchet Multipliers -->
+    <div class="card p-4 mb-5 math-card" id="module-5">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="badge bg-success-subtle text-success font-mono" style="font-size: 11px;">MODULE 05</span>
+            <span class="text-secondary small font-mono">Asymmetric Risk Harvesting</span>
+        </div>
+        <h3 class="h5 fw-bold text-dark mb-3">Tri-Tranche Asymmetric Chandelier Ratchet Multipliers</h3>
+        <p class="text-secondary small" style="line-height: 1.7;">
+            The centerpiece of Strategy V5's alpha generation is the mathematical tri-tranche ladder. Rather than closing entire positions at arbitrary targets, positions are decomposed into three functional tranches that progressively de-risk while letting a 60% Moonbag runner compound.
+        </p>
+
+        <div class="table-responsive">
+            <table class="table table-bordered math-table align-middle">
+                <thead>
+                    <tr>
+                        <th>Tranche Stage</th>
+                        <th>Trigger Milestone</th>
+                        <th>Executed Fraction</th>
+                        <th>Ratchet Stop Formula</th>
+                        <th>Theoretical Max Risk</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><strong>Entry Anchor</strong></td>
+                        <td>Execution Fill (\(t = 0\))</td>
+                        <td>\(100\%\) Purchased</td>
+                        <td>$$\text{Stop}_0 = Entry \cdot \Big(1 - \min(0.045, 2.0 \cdot \nu)\Big)$$</td>
+                        <td>\(-4.50\%\) Max</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Tranche 1 (Bank)</strong></td>
+                        <td>\(P_t \ge Entry \cdot 1.060\) (\(+6.0\%\))</td>
+                        <td>Sell \(20\%\) of shares</td>
+                        <td>$$\text{Stop}_1 = \max(\text{Stop}_0, Entry \cdot 0.985)$$</td>
+                        <td>\(-1.50\%\) Cushion</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Break-Even Ratchet</strong></td>
+                        <td>\(P_t \ge Entry \cdot 1.120\) (\(+12.0\%\))</td>
+                        <td>Hold remaining \(80\%\)</td>
+                        <td>$$\text{Stop}_{BE} = \max(\text{Stop}_1, Entry \cdot 1.0025)$$</td>
+                        <td>\(+0.25\%\) Guaranteed Free Trade</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Tranche 2 (Bank)</strong></td>
+                        <td>\(P_t \ge Entry \cdot 1.250\) (\(+25.0\%\))</td>
+                        <td>Sell \(20\%\) of shares</td>
+                        <td>$$\text{Stop}_2 = \max(\text{Stop}_{BE}, Entry \cdot 1.100)$$</td>
+                        <td>\(+10.00\%\) Minimum Gain</td>
+                    </tr>
+                    <tr>
+                        <td><strong>Tranche 3 (Moonbag)</strong></td>
+                        <td>\(P_t > Entry \cdot 1.250\) (\(+25.0\%\dots +200\%\))</td>
+                        <td>Hold remaining \(60\%\)</td>
+                        <td>$$\text{Stop}_{trail, t} = \max(\text{Stop}_{t-1}, H_{max, n} - 3.5 \cdot \text{ATR}_{14})$$</td>
+                        <td>Rides multi-bagger runners</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <div class="math-formula-box text-center">
+            $$\text{Moonbag Chandelier Condition: } \text{Stop}_{t} = \max\Big(\text{Stop}_{t-1}, \; \max_{\tau \in [t-n, t]} (P_{\tau}) \cdot (1 - \delta_{\text{trail}})\Big), \quad \delta_{\text{trail}} = 0.22$$
+        </div>
+    </div>
+
+    <!-- MODULE 6: Position Sizing & Fractional Risk -->
+    <div class="card p-4 mb-5 math-card" id="module-6">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="badge bg-secondary-subtle text-secondary font-mono" style="font-size: 11px;">MODULE 06</span>
+            <span class="text-secondary small font-mono">Capital Allocation</span>
+        </div>
+        <h3 class="h5 fw-bold text-dark mb-3">Modified Fixed-Fractional Risk Sizing Equation</h3>
+        <p class="text-secondary small" style="line-height: 1.7;">
+            To ensure an account cannot undergo a ruinous drawdown even during a sequence of 10 consecutive stop-outs, position quantity is derived mathematically using fixed-fractional risk budgeting subject to a hard dollar capital cap.
+        </p>
+
+        <div class="math-formula-box text-center">
+            $$Q = \min\left( \left\lfloor \frac{\text{Cap}_{\max}}{P_0} \right\rfloor, \; \left\lfloor \frac{\text{Equity} \cdot f_{\text{risk}}}{|P_0 - \text{Stop}_0|} \right\rfloor \right)$$
+        </div>
+
+        <div class="row g-3">
+            <div class="col-md-6">
+                <div class="p-3 bg-light rounded border small font-mono">
+                    <span class="fw-bold">Fixed Risk Fraction (\(f_{\text{risk}}\)):</span> \(0.015\) (\(1.50\%\) account risk per trade).<br>
+                    <span class="text-secondary">If the initial stop is hit, the portfolio loses at most 1.50% of total equity.</span>
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="p-3 bg-light rounded border small font-mono">
+                    <span class="fw-bold">Max Capital Cap (\(\text{Cap}_{\max}\)):</span> \(\$5,000.00\) per stock.<br>
+                    <span class="text-secondary">Prevents single-asset over-concentration regardless of total account equity.</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODULE 7: 5-Regime Macro Classification Vector -->
+    <div class="card p-4 mb-5 math-card" id="module-7">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="badge bg-dark text-white font-mono" style="font-size: 11px;">MODULE 07</span>
+            <span class="text-secondary small font-mono">Macro State Machine</span>
+        </div>
+        <h3 class="h5 fw-bold text-dark mb-3">5-Regime Macro Classification Vector & Sizing Multipliers</h3>
+        <p class="text-secondary small" style="line-height: 1.7;">
+            Market regime is determined daily by evaluating S&P 500 (\(\text{SPY}\)) price location relative to the 200-day Simple Moving Average (\(\text{SMA}_{200}\)), the 50-day Simple Moving Average (\(\text{SMA}_{50}\)), the 10-day slope of the 50-day SMA, and market breadth (\(\% > \text{SMA}_{50}\)).
+        </p>
+
+        <div class="math-formula-box text-center">
+            $$\text{Slope}_{50, t} = \frac{\text{SMA}_{50, t} - \text{SMA}_{50, t-10}}{10}, \quad \text{Breadth}_t = \frac{1}{M}\sum_{i=1}^M \mathbb{I}(P_{i,t} > \text{SMA}_{50, i, t}) \times 100\%$$
+        </div>
+
+        <div class="table-responsive">
+            <table class="table table-bordered math-table align-middle">
+                <thead>
+                    <tr>
+                        <th>Regime Classification</th>
+                        <th>Mathematical Criteria</th>
+                        <th>Capital Exposure</th>
+                        <th>Max Positions</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr class="table-success">
+                        <td><strong>STRONG_BULL</strong></td>
+                        <td>$$\text{SPY} > \text{SMA}_{50} > \text{SMA}_{200} \;\land\; \text{Slope}_{50} > 0 \;\land\; \text{Breadth} > 60\%$$</td>
+                        <td>\(1.00\times\) (\(100\%\) Capital)</td>
+                        <td>8 Concurrent</td>
+                    </tr>
+                    <tr>
+                        <td><strong>BULL</strong></td>
+                        <td>$$\text{SPY} > \text{SMA}_{200} \;\land\; (\text{SPY} > \text{SMA}_{50} \;\lor\; \text{Slope}_{50} > 0)$$</td>
+                        <td>\(0.85\times\) (\(85\%\) Capital)</td>
+                        <td>6 Concurrent</td>
+                    </tr>
+                    <tr class="table-warning">
+                        <td><strong>NEUTRAL</strong></td>
+                        <td>$$\text{SMA}_{50} < \text{SPY} < \text{SMA}_{200} \;\lor\; 40\% \le \text{Breadth} \le 60\%$$</td>
+                        <td>\(0.60\times\) (\(60\%\) Capital)</td>
+                        <td>4 Concurrent</td>
+                    </tr>
+                    <tr class="table-light">
+                        <td><strong>BEAR_MILD</strong></td>
+                        <td>$$\text{SPY} < \text{SMA}_{200} \;\land\; \text{SPY} > \text{SMA}_{50}$$</td>
+                        <td>\(0.30\times\) (\(30\%\) Capital)</td>
+                        <td>2 Concurrent</td>
+                    </tr>
+                    <tr class="table-danger">
+                        <td><strong>BEAR_PANIC</strong></td>
+                        <td>$$\text{SPY} < \text{SMA}_{50} < \text{SMA}_{200} \;\land\; \text{Slope}_{50} < 0 \;\land\; \text{Breadth} < 30\%$$</td>
+                        <td>\(0.00\times\) (\(100\%\) Cash / Hedged)</td>
+                        <td>0 (Halted)</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- MODULE 8: OMS Bracket Order State Machine -->
+    <div class="card p-4 mb-5 math-card" id="module-8">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="badge bg-secondary text-white font-mono" style="font-size: 11px;">MODULE 08</span>
+            <span class="text-secondary small font-mono">Order Management System</span>
+        </div>
+        <h3 class="h5 fw-bold text-dark mb-3">Deterministic OMS Bracket Order Lifecycle State Machine</h3>
+        <p class="text-secondary small" style="line-height: 1.7;">
+            To ensure zero loss of state during network disconnects or process restarts, every trade follows an exchange-hosted deterministic bracket state machine. Client order IDs are deterministically seeded via UUIDv5 hash of \(\text{portfolio\_id} + \text{ticker} + \text{date} + \text{tranche}\) to guarantee strict idempotency.
+        </p>
+
+        <div class="p-4 bg-light rounded-3 border text-center font-mono small mb-3">
+            <div class="d-flex align-items-center justify-content-center flex-wrap gap-2">
+                <span class="p-2 bg-white rounded border fw-bold text-dark">PENDING_SUBMIT</span>
+                <i class="bi bi-arrow-right text-secondary"></i>
+                <span class="p-2 bg-primary-subtle text-primary rounded border fw-bold">FILLED_ENTRY</span>
+                <i class="bi bi-arrow-right text-secondary"></i>
+                <span class="p-2 bg-success-subtle text-success rounded border fw-bold">BRACKET_ARMED</span>
+                <i class="bi bi-arrow-right text-secondary"></i>
+                <span class="p-2 bg-info-subtle text-info rounded border fw-bold">T1_PROFIT_LOCKED</span>
+                <i class="bi bi-arrow-right text-secondary"></i>
+                <span class="p-2 bg-warning-subtle text-warning rounded border fw-bold">BREAKEVEN_RATCHET</span>
+                <i class="bi bi-arrow-right text-secondary"></i>
+                <span class="p-2 bg-dark text-white rounded border fw-bold">MOONBAG_SETTLED</span>
+            </div>
+        </div>
+
+        <ul class="text-secondary small mb-0" style="line-height: 1.8;">
+            <li><strong>Parent-Campaign Linkage:</strong> All partial exits are linked via foreign key to the parent entry trade to prevent orphaned child orders.</li>
+            <li><strong>Atomic Database Transactions:</strong> Position updates, cash deductions, and trade settlements are executed inside SQLite/Postgres atomic context managers with retry exponential backoff.</li>
+            <li><strong>Broker Exchange Stops:</strong> Hardware stops are submitted directly to the broker (Alpaca/SnapTrade) as GTC Stop-on-Quote orders, guaranteeing execution even if our server loses internet connection.</li>
+        </ul>
+    </div>
+
+    <!-- Navigation Footer -->
+    <div class="d-flex justify-content-between align-items-center py-4 border-top">
+        <a href="{% url 'trading:how_it_works' %}" class="btn btn-dark btn-modern px-4">
+            <i class="bi bi-book me-1"></i> Read the Simple Guide
+        </a>
+        <a href="{% url 'trading:dashboard' %}" class="btn btn-outline-secondary btn-modern px-4">
+            Open Trading Dashboard &rarr;
+        </a>
+    </div>
+
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js" integrity="sha384-XjKyOOlGwcjNTAIQHIpgOno0Hl1YQqzUOEleOLALmuqehneUG+vnGctmUb0ZY0l8" crossorigin="anonymous"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js" integrity="sha384-+VBxd3r6XgURycqtZ117nYw44OOcIax56Z4dCRWbxyPt0Koah1uHoK0o4+/RRE05" crossorigin="anonymous"
+    onload="renderMathInElement(document.body, {
+        delimiters: [
+            {left: '$$', right: '$$', display: true},
+            {left: '\\(', right: '\\)', display: false},
+            {left: '\\[', right: '\\]', display: true}
+        ],
+        throwOnError: false
+    });"></script>
+{% endblock %}

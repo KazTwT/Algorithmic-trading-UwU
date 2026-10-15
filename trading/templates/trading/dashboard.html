@@ -391,44 +391,133 @@
         </div>
     </div>
 
-    <!-- Brain Telemetry Console & Breakout Leaders -->
+    <!-- Unified System & Trading Activity Tracker (GitHub & Claude Style) -->
     <div class="row g-4 mb-4">
-        <!-- Bot Activity Live Console (Institutional Telemetry Card) -->
         <div class="col-lg-7">
-            <div class="card border-0 h-100 overflow-hidden" style="background: #0d0e12; color: #ffffff; border-radius: 12px !important;">
-                <div class="card-body p-4">
-                    <div class="d-flex justify-content-between align-items-center mb-3 pb-2 border-bottom border-dark">
+            <div class="card p-4 h-100 border" style="background: #FFFFFF !important; border: 1px solid #E4E7EB !important; border-radius: 14px !important; box-shadow: 0 1px 3px rgba(0,0,0,0.02) !important;">
+                <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2 pb-2 border-bottom">
+                    <div>
                         <div class="d-flex align-items-center gap-2">
-                            <span class="badge bg-success font-mono text-uppercase px-2" style="font-size: 10px;">Bot Activity</span>
-                            <span class="small fw-semibold text-white">Live Execution & Signal Stream</span>
+                            <span class="badge bg-dark font-mono text-white px-2 py-1" style="font-size: 11px;">
+                                <i class="bi bi-activity me-1"></i> Activity Hub
+                            </span>
+                            <span class="fw-bold text-dark fs-6">System & Trading Activity</span>
                         </div>
+                        <div class="text-secondary small font-mono mt-1" style="font-size: 0.75rem;">
+                            Multi-page execution telemetry & audit trail
+                        </div>
+                    </div>
+                    <!-- High-Level Metric Badges -->
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                        <span class="badge bg-success-subtle text-success border border-success-subtle font-mono p-2">
+                            <i class="bi bi-check2-all me-1"></i> <strong>{{ total_signals_executed }}</strong> Signals Executed
+                        </span>
+                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-mono p-2">
+                            <i class="bi bi-send me-1"></i> <strong>{{ total_orders_placed }}</strong> Orders Placed
+                        </span>
+                    </div>
+                </div>
+
+                <!-- Activity Per Page Breakdown Bar (Claude Style) -->
+                <div class="row g-2 mb-3 font-mono">
+                    <div class="col-3">
+                        <div class="p-2 rounded border text-center" style="background: #F8FAFC; border-color: #E2E8F0 !important;">
+                            <div class="text-secondary" style="font-size: 10px;">Signals Desk</div>
+                            <div class="fw-bold text-dark fs-6">{{ signals_activity_count }}</div>
+                        </div>
+                    </div>
+                    <div class="col-3">
+                        <div class="p-2 rounded border text-center" style="background: #F8FAFC; border-color: #E2E8F0 !important;">
+                            <div class="text-secondary" style="font-size: 10px;">Portfolio</div>
+                            <div class="fw-bold text-dark fs-6">{{ portfolio_activity_count }}</div>
+                        </div>
+                    </div>
+                    <div class="col-3">
+                        <div class="p-2 rounded border text-center" style="background: #F8FAFC; border-color: #E2E8F0 !important;">
+                            <div class="text-secondary" style="font-size: 10px;">Risk Desk</div>
+                            <div class="fw-bold text-dark fs-6">{{ risk_activity_count }}</div>
+                        </div>
+                    </div>
+                    <div class="col-3">
+                        <div class="p-2 rounded border text-center" style="background: #F8FAFC; border-color: #E2E8F0 !important;">
+                            <div class="text-secondary" style="font-size: 10px;">Engine V5</div>
+                            <div class="fw-bold text-dark fs-6">{{ system_activity_count }}</div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- GitHub-Style Contribution Heatmap Matrix -->
+                <div class="mb-3 p-3 rounded-3 border" style="background: #F8FAFC; border-color: #E2E8F0 !important;">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="fw-semibold text-dark small font-mono" style="font-size: 11px;">
+                            <i class="bi bi-grid-3x3 me-1 text-secondary"></i> 28-Day Execution &amp; Signal Activity Matrix
+                        </span>
+                        <div class="d-flex align-items-center gap-1 font-mono text-secondary" style="font-size: 9px;">
+                            <span>Less</span>
+                            <span style="display:inline-block; width:8px; height:8px; background:#E5E7EB; border-radius:2px;"></span>
+                            <span style="display:inline-block; width:8px; height:8px; background:#A7F3D0; border-radius:2px;"></span>
+                            <span style="display:inline-block; width:8px; height:8px; background:#34D399; border-radius:2px;"></span>
+                            <span style="display:inline-block; width:8px; height:8px; background:#059669; border-radius:2px;"></span>
+                            <span style="display:inline-block; width:8px; height:8px; background:#047857; border-radius:2px;"></span>
+                            <span>More</span>
+                        </div>
+                    </div>
+                    
+                    <!-- Matrix Squares Grid -->
+                    <div class="d-flex gap-1 align-items-center justify-content-between py-1">
+                        {% for day in activity_grid %}
+                        <div class="text-center" style="flex: 1;">
+                            <div class="activity-square rounded-1 mx-auto" 
+                                 style="width: 14px; height: 14px; {% if day.level == 0 %}background-color: #E5E7EB;{% elif day.level == 1 %}background-color: #A7F3D0;{% elif day.level == 2 %}background-color: #34D399;{% elif day.level == 3 %}background-color: #059669;{% else %}background-color: #047857;{% endif %} cursor: pointer;"
+                                 title="{{ day.date }}: {{ day.actions_count }} actions">
+                            </div>
+                            {% if forloop.counter0|divisibleby:7 or day.is_today %}
+                            <div class="font-mono text-secondary" style="font-size: 8px; margin-top: 2px;">{{ day.short_date }}</div>
+                            {% else %}
+                            <div style="height: 12px;"></div>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+
+                <!-- Claude-Style Real-Time Chronological Activity Stream -->
+                <div>
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="fw-semibold text-dark small font-mono" style="font-size: 11px;">
+                            <i class="bi bi-clock-history me-1 text-secondary"></i> Unified Action Stream
+                        </span>
                         <div class="d-flex align-items-center gap-2">
-                            <span class="spinner-grow spinner-grow-sm text-success" style="width: 6px; height: 6px;" role="status"></span>
-                            <span class="text-secondary small font-mono" id="botActivityStatus" style="font-size: 11px;">Live auto-refresh</span>
-                            <button type="button" class="btn btn-sm btn-link text-secondary p-0 ms-1" onclick="pollBotActivity()" title="Refresh Logs">
-                                <i class="bi bi-arrow-clockwise"></i>
+                            <span class="spinner-grow spinner-grow-sm text-success" style="width: 5px; height: 5px;" role="status"></span>
+                            <button type="button" class="btn btn-sm btn-link text-secondary p-0 font-mono small" onclick="pollBotActivity()" title="Refresh" style="font-size: 11px;">
+                                <i class="bi bi-arrow-clockwise"></i> Refresh
                             </button>
                         </div>
                     </div>
-
-                    <div class="row g-2" id="botActivityContainer" style="max-height: 280px; overflow-y: auto;">
-                        {% for log in recent_logs %}
+                    
+                    <div class="row g-2" id="botActivityContainer" style="max-height: 200px; overflow-y: auto;">
+                        {% for item in activity_timeline %}
                         <div class="col-12">
-                            <div class="p-2 px-3 rounded-2" style="background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.06);">
-                                <div class="d-flex justify-content-between align-items-center mb-1">
-                                    <span class="font-mono text-secondary small" style="font-size: 11px;">{{ log.timestamp|date:'H:i:s' }}</span>
-                                    <span class="badge {% if log.status == 'SUCCESS' %}bg-success-subtle text-success{% elif log.status == 'ERROR' %}bg-danger-subtle text-danger{% elif log.status == 'WARNING' %}bg-warning-subtle text-warning{% else %}bg-secondary-subtle text-white{% endif %} font-mono px-2 py-0" style="font-size: 10px;">
-                                        {{ log.get_action_display|default:log.action }}
+                            <div class="p-2 px-3 rounded-2 d-flex justify-content-between align-items-center flex-wrap gap-2 border bg-light" style="font-size: 0.78rem;">
+                                <div class="d-flex align-items-center gap-2 text-truncate" style="max-width: 80%;">
+                                    <span class="badge {{ item.badge_class }} font-mono px-2 py-0" style="font-size: 10px;">
+                                        {{ item.action }}
+                                    </span>
+                                    <span class="badge bg-white text-secondary border font-mono" style="font-size: 9px;">
+                                        {{ item.source_page }}
+                                    </span>
+                                    <span class="text-dark font-mono text-truncate" style="font-size: 11px;" title="{{ item.details }}">
+                                        {{ item.details }}
                                     </span>
                                 </div>
-                                <div class="small text-light font-mono text-truncate" title="{{ log.details }}" style="font-size: 12px;">
-                                    {{ log.details|default:"Scanning breakout thresholds and evaluating dynamic ratchet stop parameters." }}
-                                </div>
+                                <span class="text-secondary font-mono small" style="font-size: 10px;">
+                                    {{ item.timestamp|date:'H:i:s M d' }}
+                                </span>
                             </div>
                         </div>
                         {% empty %}
                         <div class="col-12 py-3 text-center text-secondary font-mono small">
-                            Engine initialized. Awaiting next scheduled rapid-fire evaluation tick.
+                            Engine initialized. Awaiting next action event.
                         </div>
                         {% endfor %}
                     </div>
@@ -668,6 +757,7 @@ function syncBrokerDashboard() {
 }
 
 function pollBotActivity() {
+    if (document.hidden) return;
     fetch('/api/bot-activity/?limit=8')
     .then(r => r.json())
     .then(data => {
@@ -677,21 +767,21 @@ function pollBotActivity() {
 
         let html = '';
         data.logs.forEach(l => {
-            let statusBadge = 'bg-secondary-subtle text-white';
+            let statusBadge = 'bg-secondary-subtle text-secondary';
             if (l.status === 'SUCCESS') statusBadge = 'bg-success-subtle text-success';
             else if (l.status === 'ERROR') statusBadge = 'bg-danger-subtle text-danger';
             else if (l.status === 'WARNING') statusBadge = 'bg-warning-subtle text-warning';
 
             html += `
             <div class="col-12">
-                <div class="p-2 px-3 rounded-2" style="background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.06);">
-                    <div class="d-flex justify-content-between align-items-center mb-1">
-                        <span class="font-mono text-secondary small" style="font-size: 11px;">${l.timestamp}</span>
+                <div class="p-2 px-3 rounded-2 d-flex justify-content-between align-items-center flex-wrap gap-2 border bg-light" style="font-size: 0.78rem;">
+                    <div class="d-flex align-items-center gap-2 text-truncate" style="max-width: 80%;">
                         <span class="badge ${statusBadge} font-mono px-2 py-0" style="font-size: 10px;">${l.action}</span>
+                        <span class="text-dark font-mono text-truncate" style="font-size: 11px;" title="${l.details || ''}">
+                            ${l.details || 'Quant engine routine completed.'}
+                        </span>
                     </div>
-                    <div class="small text-light font-mono text-truncate" title="${l.details || ''}" style="font-size: 12px;">
-                        ${l.details || 'Autotrader cycle step completed.'}
-                    </div>
+                    <span class="text-secondary font-mono small" style="font-size: 10px;">${l.timestamp}</span>
                 </div>
             </div>`;
         });
@@ -700,8 +790,8 @@ function pollBotActivity() {
     .catch(() => {});
 }
 
-// Start bot activity polling every 6 seconds
-setInterval(pollBotActivity, 6000);
+// Start bot activity polling every 15 seconds (pausing when hidden)
+setInterval(pollBotActivity, 15000);
 
 function submitDashboardTrade(e) {
     e.preventDefault();

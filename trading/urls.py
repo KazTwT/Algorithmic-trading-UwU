@@ -9,6 +9,7 @@ urlpatterns = [
     path('portfolio/', views.dashboard, name='portfolio_direct'),
     path('home/', views.dashboard, name='home'),
     path('how-it-works/', views.home_portfolio, name='how_it_works'),
+    path('how-it-works/math/', views.how_it_works_math, name='how_it_works_math'),
     path('desk/', views.dashboard, name='dashboard_alt'),
     path('portfolio/<int:portfolio_id>/', views.portfolio_detail, name='portfolio_detail'),
     path('portfolio/<int:portfolio_id>/delete/', views.delete_portfolio, name='delete_portfolio'),

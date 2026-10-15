@@ -25,6 +25,11 @@ def home_portfolio(request):
     return render(request, 'trading/personal_portfolio.html')
 
 
+def how_it_works_math(request):
+    """Render deep-dive mathematical and quantitative specifications for Strategy V5."""
+    return render(request, 'trading/how_it_works_math.html')
+
+
 def dashboard(request):
     """Render the main trading dashboard with momentum rankings, portfolio performance, and recent activity."""
     # Get latest momentum calculation date
@@ -144,6 +149,82 @@ def dashboard(request):
                 pass
         is_broker_connected = bool(user_secret and main_portfolio.snaptrade_account_id)
     
+    # Activity Tracker (GitHub & Claude Style)
+    total_signals_executed = Trade.objects.filter(status='FILLED').count()
+    total_orders_placed = Trade.objects.count()
+
+    # Activity per Page / Domain
+    signals_activity_count = AutomationLog.objects.filter(action__in=['SIGNAL_GEN', 'UNPEND']).count()
+    portfolio_activity_count = Trade.objects.count() + AutomationLog.objects.filter(action__in=['BROKER_SYNC', 'CYCLE_RUN']).count()
+    risk_activity_count = AutomationLog.objects.filter(action__in=['STOP_LOSS', 'TAKE_PROFIT', 'ADVANCED_ORDER', 'CIRCUIT_BREAKER']).count()
+    system_activity_count = AutomationLog.objects.filter(action__in=['CYCLE_RUN', 'STRATEGY_V5', 'BROKER_SYNC']).count()
+
+    # 28-day GitHub contribution-style grid (4 weeks)
+    today = timezone.now().date()
+    start_date = today - timedelta(days=27)
+
+    recent_28d_trades = list(Trade.objects.filter(created_at__gte=timezone.now() - timedelta(days=28)).values_list('created_at', flat=True))
+    recent_28d_logs = list(AutomationLog.objects.filter(timestamp__gte=timezone.now() - timedelta(days=28)).values_list('timestamp', flat=True))
+
+    daily_actions = {}
+    for dt in recent_28d_trades:
+        d = dt.date()
+        daily_actions[d] = daily_actions.get(d, 0) + 1
+    for dt in recent_28d_logs:
+        d = dt.date()
+        daily_actions[d] = daily_actions.get(d, 0) + 1
+
+    activity_grid = []
+    for day_offset in range(28):
+        cur_day = start_date + timedelta(days=day_offset)
+        actions_n = daily_actions.get(cur_day, 0)
+
+        # Intensity level: 0 (none), 1 (1-2), 2 (3-5), 3 (6-10), 4 (11+)
+        if actions_n == 0:
+            level = 0
+        elif actions_n <= 2:
+            level = 1
+        elif actions_n <= 5:
+            level = 2
+        elif actions_n <= 10:
+            level = 3
+        else:
+            level = 4
+
+        activity_grid.append({
+            'date': cur_day.strftime('%b %d, %Y'),
+            'short_date': cur_day.strftime('%b %d'),
+            'weekday': cur_day.strftime('%a'),
+            'actions_count': actions_n,
+            'level': level,
+            'is_today': (cur_day == today),
+        })
+
+    # Combined Claude-style activity events
+    activity_timeline = []
+    for t in recent_trades:
+        activity_timeline.append({
+            'timestamp': t.created_at,
+            'type': 'TRADE',
+            'action': f"{t.trade_type} {t.quantity} {t.stock.ticker}",
+            'badge_class': 'bg-success-subtle text-success border border-success-subtle' if t.trade_type == 'BUY' else 'bg-danger-subtle text-danger border border-danger-subtle',
+            'details': f"{t.order_type} @ ${t.price or t.filled_price or 0:.2f} · Status: {t.status}",
+            'source_page': 'Portfolio Desk',
+            'icon': 'bi-arrow-left-right',
+        })
+    for l in recent_logs[:8]:
+        activity_timeline.append({
+            'timestamp': l.timestamp,
+            'type': 'LOG',
+            'action': l.get_action_display() if hasattr(l, 'get_action_display') else l.action,
+            'badge_class': 'bg-primary-subtle text-primary border border-primary-subtle' if l.status == 'SUCCESS' else ('bg-danger-subtle text-danger border border-danger-subtle' if l.status == 'ERROR' else 'bg-secondary-subtle text-secondary border'),
+            'details': l.details or 'Engine cycle executed',
+            'source_page': 'Strategy Engine' if 'SIGNAL' in l.action or 'V5' in l.action else ('Risk Desk' if 'STOP' in l.action or 'CIRCUIT' in l.action else 'System'),
+            'icon': 'bi-cpu' if 'STRATEGY' in l.action or 'V5' in l.action else ('bi-shield-check' if 'STOP' in l.action or 'CIRCUIT' in l.action else 'bi-activity'),
+        })
+    activity_timeline.sort(key=lambda x: x['timestamp'], reverse=True)
+    activity_timeline = activity_timeline[:10]
+
     context = {
         'calculation_date': calculation_date,
         'momentum_stats': momentum_stats,
@@ -164,6 +245,14 @@ def dashboard(request):
         'recent_logs': recent_logs,
         'recent_trades': recent_trades,
         'system_settings': system_settings,
+        'total_signals_executed': total_signals_executed,
+        'total_orders_placed': total_orders_placed,
+        'signals_activity_count': signals_activity_count,
+        'portfolio_activity_count': portfolio_activity_count,
+        'risk_activity_count': risk_activity_count,
+        'system_activity_count': system_activity_count,
+        'activity_grid': activity_grid,
+        'activity_timeline': activity_timeline,
     }
     
     return render(request, 'trading/dashboard.html', context)
@@ -266,25 +355,47 @@ def trading_signals(request):
     active_portfolios = list(Portfolio.objects.filter(is_active=True))
 
     if not active_portfolios:
-        TradingSignal.objects.filter(is_executed=False).delete()
+        TradingSignal.objects.all().delete()
         signals = []
     else:
+        # 1. Purge executed signals from active queue so user sees only clean, actionable signals
+        TradingSignal.objects.filter(is_executed=True).delete()
+
+        # 2. Check pending buy signals; if low or empty, auto-replenish with top momentum candidates
+        target_p = active_portfolios[0]
+        pending_buys_existing = TradingSignal.objects.filter(signal_type='BUY', is_executed=False).count()
+        if pending_buys_existing < 3:
+            try:
+                from trading.services.strategy_engine import MomentumTradingStrategy
+                strategy = MomentumTradingStrategy(target_p)
+                strategy.generate_trading_signals()
+            except Exception as auto_gen_err:
+                logger.warning(f"Auto-replenish fresh signals note: {auto_gen_err}")
+
         active_stock_ids = set(Stock.objects.filter(position__portfolio__in=active_portfolios, position__quantity__gt=0).values_list('id', flat=True))
-        all_signals = list(TradingSignal.objects.select_related(
+        all_signals = list(TradingSignal.objects.filter(is_executed=False).select_related(
             'stock', 'momentum_score'
         ).order_by('-signal_date', 'signal_type', 'momentum_score__rank', 'id'))
         # In-memory filter out unexecuted SELL signals for stocks no longer held
         signals = [
             s for s in all_signals
-            if not (not s.is_executed and s.signal_type == 'SELL' and s.stock_id not in active_stock_ids)
+            if not (s.signal_type == 'SELL' and s.stock_id not in active_stock_ids)
         ]
 
-    # Group by signal type for summary (in Python memory to avoid 5 duplicate DB count queries)
+    # Group by signal type for summary (in Python memory to avoid duplicate DB queries)
     buy_signals_count = sum(1 for s in signals if s.signal_type == 'BUY')
     sell_signals_count = sum(1 for s in signals if s.signal_type == 'SELL')
-    pending_signals = [s for s in signals if not s.is_executed]
-    pending_buys = [s for s in pending_signals if s.signal_type == 'BUY']
-    pending_sells = [s for s in pending_signals if s.signal_type == 'SELL']
+    pending_signals = signals
+    pending_buys = [s for s in signals if s.signal_type == 'BUY']
+    pending_sells = [s for s in signals if s.signal_type == 'SELL']
+
+    # Ensure every pending buy has a valid non-zero target_value
+    for s in pending_buys:
+        if not s.target_value or s.target_value <= Decimal("0"):
+            price = s.stock.latest_close_price or Decimal("150.00")
+            qty = s.target_quantity or 5
+            s.target_value = Decimal(str(qty)) * price
+            s.save(update_fields=['target_value'])
 
     total_to_invest = sum((s.target_value or Decimal('0')) for s in pending_buys)
 
@@ -1105,10 +1216,18 @@ def execute_signal_trade(request, signal_id):
             'error': f'Order Error: {err_str}'
         })
 
-    # Mark signal as executed
-    signal.is_executed = True
-    signal.executed_at = timezone.now()
-    signal.save()
+    # Auto-delete executed signal from active queue
+    sig_ticker = signal.stock.ticker
+    sig_type = signal.signal_type
+    signal.delete()
+
+    # Auto-replenish fresh candidate signals so queue is immediately stocked
+    try:
+        from trading.services.strategy_engine import MomentumTradingStrategy
+        strat = MomentumTradingStrategy(portfolio)
+        strat.generate_trading_signals()
+    except Exception as rep_err:
+        logger.warning(f"Auto-replenish candidate signals warning: {rep_err}")
 
     if signal.signal_type == 'BUY':
         message = f'BUY order for ${trade_amount:,.2f} of {signal.stock.ticker} submitted successfully'
@@ -1387,6 +1506,15 @@ def execute_all_signals(request):
                 err_msg = "Market is closed. Brokerage rejects market orders outside regular trading hours."
             failed_orders.append({'ticker': signal.stock.ticker, 'error': err_msg})
 
+    if executed_trades:
+        TradingSignal.objects.filter(id__in=[s.id for s in pending_buys]).delete()
+        try:
+            from trading.services.strategy_engine import MomentumTradingStrategy
+            strat = MomentumTradingStrategy(portfolio)
+            strat.generate_trading_signals()
+        except Exception as rep_err:
+            logger.warning(f"Auto-replenish after execute_all warning: {rep_err}")
+
     return JsonResponse({
         'success': True if executed_trades else False,
         'message': f'Executed {len(executed_trades)} BUY orders totaling ${total_invested:,.2f} (Max $5k per stock).' if executed_trades else 'No orders could be executed.',
@@ -1543,8 +1671,15 @@ def execute_all_sells(request):
             failed_orders.append({'ticker': signal.stock.ticker, 'error': err_msg})
 
     if executed_trades:
+        TradingSignal.objects.filter(id__in=[s.id for s in owned_pending_sells]).delete()
         portfolio.calculate_total_value()
         portfolio.save()
+        try:
+            from trading.services.strategy_engine import MomentumTradingStrategy
+            strat = MomentumTradingStrategy(portfolio)
+            strat.generate_trading_signals()
+        except Exception as rep_err:
+            logger.warning(f"Auto-replenish after execute_all_sells warning: {rep_err}")
 
     err_text = failed_orders[0]['error'] if failed_orders else 'No sell orders could be executed.'
     return JsonResponse({
@@ -1638,9 +1773,8 @@ def sync_portfolio(request, portfolio_id):
         # Sync positions from SnapTrade
         synced_positions = trading_executor.sync_portfolio_positions(portfolio, user_secret)
         
-        # Update portfolio totals
-        portfolio.calculate_total_value()
-        portfolio.save()
+        # Refresh updated portfolio totals from database
+        portfolio.refresh_from_db()
         
         # Count active positions
         active_positions = len([p for p in synced_positions if p.quantity > 0])
@@ -1666,10 +1800,10 @@ def sync_portfolio(request, portfolio_id):
             'error': f'Failed to sync portfolio: {str(e)}'
         })
     except Exception as e:
-        logger.error(f"Unexpected error syncing portfolio {portfolio_id}: {str(e)}")
+        logger.exception(f"Unexpected error syncing portfolio {portfolio_id}: {e}")
         return JsonResponse({
             'success': False,
-            'error': 'An unexpected error occurred while syncing portfolio. Please try again.'
+            'error': f'Failed to sync broker: {str(e)}'
         })
 
 
@@ -2610,26 +2744,16 @@ def api_notification_stream(request):
                 for ev in missed:
                     yield ev.to_sse()
 
-            # 3. Stream real-time events as they occur (bounded to 25s to prevent WSGI Gunicorn thread starvation)
-            last_heartbeat = time.time()
+            # 3. Non-blocking event check: deliver any queued events immediately and exit to protect WSGI threads
+            bus.sync_unbroadcasted_trades(limit=10)
             stream_start = time.time()
-            while True:
-                if time.time() - stream_start >= 25.0:
-                    # Graceful completion allows EventSource to cleanly reconnect while yielding thread
-                    break
-
-                # Sync any trades executed out-of-process (e.g. run_autotrader daemon)
-                bus.sync_unbroadcasted_trades(limit=10)
-
-                event = subscriber.get(timeout=2.0)
-                now = time.time()
-
+            while time.time() - stream_start < 1.0:
+                event = subscriber.get(timeout=0.2)
                 if event is not None:
                     yield event.to_sse()
-                    last_heartbeat = now
-                elif now - last_heartbeat >= 10.0:
-                    yield ": ping\n\n"
-                    last_heartbeat = now
+                else:
+                    break
+            yield ": ping\n\n"
 
         except (GeneratorExit, BrokenPipeError, ConnectionResetError):
             logger.debug("[NotificationStream] Client disconnected cleanly.")

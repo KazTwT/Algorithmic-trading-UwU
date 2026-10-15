@@ -465,9 +465,13 @@
                 <i class="bi bi-gear"></i>
                 <span class="sidebar-label">Settings</span>
             </a>
-            <a class="nav-item-app {% if request.resolver_match.url_name == 'how_it_works' %}active{% endif %}" href="{% url 'trading:how_it_works' %}" title="Mathematical Breakdown & How It Works">
-                <i class="bi bi-journal-text"></i>
+            <a class="nav-item-app {% if request.resolver_match.url_name == 'how_it_works' %}active{% endif %}" href="{% url 'trading:how_it_works' %}" title="How It Works (Simple Guide)">
+                <i class="bi bi-book"></i>
                 <span class="sidebar-label">How It Works</span>
+            </a>
+            <a class="nav-item-app {% if request.resolver_match.url_name == 'how_it_works_math' %}active{% endif %}" href="{% url 'trading:how_it_works_math' %}" title="Quantitative Math & Formulas">
+                <i class="bi bi-calculator"></i>
+                <span class="sidebar-label">Math & Formulas</span>
             </a>
 
             <div class="nav-section-title sidebar-section-title">Portfolios</div>
@@ -1345,12 +1349,6 @@
             }
 
             function pollTradeNotifications() {
-                // If real-time stream is connected and healthy, back off polling to slow 30s heartbeat
-                if (isStreamConnected) {
-                    scheduleNextPoll(30000);
-                    return;
-                }
-
                 if (document.hidden || isPollingTradeNotifications || !isInitialized) {
                     scheduleNextPoll(currentPollIntervalMs);
                     return;
@@ -1362,77 +1360,31 @@
                     .then(data => {
                         if (data.success) {
                             if (data.trades && data.trades.length > 0) {
-                                // Sort trades ascending by id for sequential processing
                                 const sortedTrades = [...data.trades].sort((a, b) => a.id - b.id);
                                 const maxId = sortedTrades[sortedTrades.length - 1].id;
                                 lastTradeId = Math.max(lastTradeId, maxId);
 
-                                // Process batch smoothly without freezing DOM
                                 processIncomingTradeBatch(sortedTrades);
-
                                 idlePolls = 0;
-                                currentPollIntervalMs = 1500;
-
-                                // Fast micro-drain if more trades are pending on server
-                                if (data.latest_id > lastTradeId || sortedTrades.length >= 25) {
-                                    scheduleNextPoll(100);
-                                    return;
-                                }
+                                currentPollIntervalMs = 8000;
                             } else {
                                 idlePolls++;
-                                if (idlePolls > 15) {
-                                    currentPollIntervalMs = 4000;
-                                } else if (idlePolls > 5) {
-                                    currentPollIntervalMs = 2500;
+                                if (idlePolls > 10) {
+                                    currentPollIntervalMs = 15000;
+                                } else {
+                                    currentPollIntervalMs = 8000;
                                 }
                             }
                         }
                         scheduleNextPoll(currentPollIntervalMs);
                     })
                     .catch(err => {
-                        console.debug('Trade polling error:', err);
+                        console.debug('Trade notification check:', err);
                         scheduleNextPoll(currentPollIntervalMs);
                     })
                     .finally(() => {
                         isPollingTradeNotifications = false;
                     });
-            }
-
-            // Real-Time Push Stream: SSE (Server-Sent Events) with automatic WebSocket & polling fallback
-            function initRealtimeStream() {
-                if (window.EventSource) {
-                    try {
-                        const streamUrl = `/api/notifications/stream/${lastTradeId ? '?since_id=' + lastTradeId : ''}`;
-                        activeEventSource = new EventSource(streamUrl);
-
-                        activeEventSource.addEventListener('trade', (e) => {
-                            try {
-                                const trade = JSON.parse(e.data);
-                                if (trade && trade.id) {
-                                    if (trade.id > lastTradeId) {
-                                        lastTradeId = trade.id;
-                                        processIncomingTradeBatch([trade]);
-                                    }
-                                }
-                            } catch (err) {
-                                console.debug('SSE parse error:', err);
-                            }
-                        });
-
-                        activeEventSource.addEventListener('connect', () => {
-                            isStreamConnected = true;
-                            console.debug('Real-time notification stream connected.');
-                        });
-
-                        activeEventSource.onerror = () => {
-                            isStreamConnected = false;
-                            // Fallback to active polling on stream interruption
-                            scheduleNextPoll(1500);
-                        };
-                    } catch (err) {
-                        console.debug('EventSource init error:', err);
-                    }
-                }
             }
 
             // Initial fetch to load last 10 trades and sync latest_id
@@ -1449,13 +1401,12 @@
                 .catch(err => console.debug('Initial trade notification sync:', err))
                 .finally(() => {
                     isInitialized = true;
-                    initRealtimeStream();
-                    scheduleNextPoll(1500);
+                    scheduleNextPoll(8000);
                 });
 
             document.addEventListener('visibilitychange', () => {
                 if (!document.hidden && isInitialized) {
-                    currentPollIntervalMs = 1500;
+                    currentPollIntervalMs = 8000;
                     pollTradeNotifications();
                 }
             });

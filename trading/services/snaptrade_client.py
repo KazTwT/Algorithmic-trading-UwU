@@ -183,9 +183,9 @@ class TradingExecutor:
                     if not symbol:
                         continue
 
-                    raw_units = float(pos_data.get("units", 0) if isinstance(pos_data, dict) else getattr(pos_data, "units", 0))
-                    raw_cost = float(pos_data.get("cost_basis", 0) or pos_data.get("average_purchase_price", 0) if isinstance(pos_data, dict) else getattr(pos_data, "cost_basis", 0))
-                    current_price = float(pos_data.get("price", 0) if isinstance(pos_data, dict) else getattr(pos_data, "price", 0))
+                    raw_units = _extract_snaptrade_float(pos_data, "units", 0.0) or 0.0
+                    raw_cost = _extract_snaptrade_float(pos_data, "cost_basis") or _extract_snaptrade_float(pos_data, "average_purchase_price", 0.0) or 0.0
+                    current_price = _extract_snaptrade_float(pos_data, "price", 0.0) or 0.0
 
                     if raw_units == 0:
                         continue
@@ -586,7 +586,7 @@ class TradingExecutor:
                 inst = r.get("instrument", {}) if isinstance(r, dict) else getattr(r, "instrument", None)
                 sym = inst.get("raw_symbol") or inst.get("symbol") if isinstance(inst, dict) else (getattr(inst, "raw_symbol", None) or getattr(inst, "symbol", ""))
                 if sym:
-                    raw_u = float(r.get("units", 0) if isinstance(r, dict) else getattr(r, "units", 0))
+                    raw_u = _extract_snaptrade_float(r, "units", 0.0) or 0.0
                     live_units_map[str(sym).upper().strip()] = raw_u
         except Exception as ex:
             logger.warning(f"Could not fetch live units map: {ex}")
