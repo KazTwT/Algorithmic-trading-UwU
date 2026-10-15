@@ -1,9 +1,11 @@
+from __future__ import annotations
+
 import logging
 import math
 from dataclasses import dataclass, asdict
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Tuple, Any
 
 import numpy as np
 from django.core.cache import cache
