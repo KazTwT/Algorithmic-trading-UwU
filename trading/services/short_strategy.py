@@ -542,10 +542,29 @@ class ShortStrategyEngine:
         for pos in active_shorts:
             risk = self.evaluate_short_position_risk(pos, calculation_date=calculation_date)
             if risk and risk["action"] == "COVER_SHORT":
+                trig = risk.get("trigger_type", "MARKET")
+                ot = "MARKET"
+                lim_p = None
+                stp_p = None
+                tp_pct = None
+                if trig == "TRAILING_STOP":
+                    ot = "TRAILING_STOP"
+                    tp_pct = Decimal(str(self.DEFAULT_SHORT_TRAILING_STOP_PCT))
+                elif trig == "STOP_LOSS":
+                    ot = "STOP"
+                    stp_p = risk["current_price"]
+                elif trig == "TAKE_PROFIT":
+                    ot = "LIMIT"
+                    lim_p = risk["current_price"]
+
                 sig = TradingSignal.objects.create(
                     stock=pos.stock,
                     signal_date=calculation_date,
                     signal_type="BUY",  # BUY TO COVER
+                    order_type=ot,
+                    limit_price=lim_p,
+                    stop_price=stp_p,
+                    trail_percent=tp_pct,
                     target_quantity=risk["quantity"],
                     target_value=risk["quantity"] * risk["current_price"],
                     reason=f"[SHORT-COVER] {risk['reason']}",
@@ -580,15 +599,23 @@ class ShortStrategyEngine:
             if shares <= 0:
                 continue
 
+            squeeze_stop = round(price * Decimal("1.04"), 2)
+            profit_target = round(price * Decimal("0.90"), 2)
+            trail_pct = Decimal(str(self.DEFAULT_SHORT_TRAILING_STOP_PCT))
+
             reason_str = (
                 f"[SHORT] {tag} • Breakdown Score: {score:.1f} • "
                 f"Sizing: ${target_val:,.2f} ({shares} shs) • {size_reason} • "
-                f"Hard Stop: ${float(price) * 1.04:.2f} (+4.0%)"
+                f"Hard Stop: ${squeeze_stop:.2f} (+4.0%) • Target: ${profit_target:.2f} (-10.0%)"
             )
             sig = TradingSignal.objects.create(
                 stock=stock,
                 signal_date=calculation_date,
                 signal_type="SELL",  # Short sale
+                order_type="MARKET",
+                stop_price=squeeze_stop,
+                limit_price=profit_target,
+                trail_percent=trail_pct,
                 target_quantity=shares,
                 target_value=target_val,
                 reason=reason_str,
@@ -605,9 +632,9 @@ class ShortStrategyEngine:
     ) -> Dict:
         """
         Executes one full autonomous cycle of the Short Alpha strategy:
-        1. Covers stop-loss or profit-target short positions.
+        1. Covers stop-loss or profit-target short positions via OrderRouterService.
         2. Evaluates macro & drawdown circuit breakers.
-        3. Executes sized short sales for breakdown candidates with authorized short tracking.
+        3. Executes sized short sales with attached bracket protection (stop loss & take profit).
         4. Writes audit trail to AutomationLog.
         """
         p = portfolio or self.portfolio
@@ -618,6 +645,9 @@ class ShortStrategyEngine:
             calculation_date = timezone.now().date()
 
         cover_signals, short_signals = self.generate_short_signals(p, calculation_date)
+
+        from trading.services.order_router import get_order_router
+        router = get_order_router(p)
 
         executed_covers = []
         executed_shorts = []
@@ -631,31 +661,28 @@ class ShortStrategyEngine:
                 qty = sig.target_quantity or 1
                 cost = Decimal(str(qty)) * price
 
-                trade = Trade.objects.create(
+                trade = router.route_order(
                     portfolio=p,
                     stock=sig.stock,
-                    trade_type="BUY",
+                    action="BUY",
+                    order_type=sig.order_type or "MARKET",
                     quantity=qty,
-                    price=price,
-                    order_value=cost,
-                    filled_quantity=qty,
-                    filled_price=price,
-                    status="FILLED",
-                    external_order_id=f"CVR-{timezone.now().strftime('%H%M%S')}-{sig.stock.ticker}",
-                    filled_at=timezone.now(),
-                    error_message=f"[SHORT-COVER] {sig.reason}",
+                    price=sig.limit_price or price,
+                    limit_price=sig.limit_price,
+                    stop_price=sig.stop_price,
+                    trail_percent=sig.trail_percent,
+                    time_in_force=sig.time_in_force or "DAY",
                 )
-                trade.update_position()
-                sig.is_executed = True
-                sig.executed_at = timezone.now()
-                sig.save(update_fields=["is_executed", "executed_at"])
-
-                executed_covers.append(sig.stock.ticker)
-                total_trade_volume += cost
+                if trade:
+                    sig.is_executed = True
+                    sig.executed_at = timezone.now()
+                    sig.save(update_fields=["is_executed", "executed_at"])
+                    executed_covers.append(sig.stock.ticker)
+                    total_trade_volume += cost
             except Exception as e:
                 logger.error(f"[ShortStrategy] Error covering short for {sig.stock.ticker}: {e}")
 
-        # Step 2: Execute authorized short entries
+        # Step 2: Execute authorized short entries with attached brackets
         for sig in short_signals:
             try:
                 price = sig.stock.latest_close_price or Decimal("100.00")
@@ -663,30 +690,28 @@ class ShortStrategyEngine:
                 qty = sig.target_quantity or 1
                 val = Decimal(str(qty)) * price
 
-                trade = Trade.objects.create(
+                trade = router.route_order(
                     portfolio=p,
                     stock=sig.stock,
-                    trade_type="SELL",
+                    action="SELL",
+                    order_type=sig.order_type or "MARKET",
                     quantity=qty,
                     price=price,
-                    order_value=val,
-                    filled_quantity=qty,
-                    filled_price=price,
-                    status="FILLED",
-                    external_order_id=f"SHRT-{timezone.now().strftime('%H%M%S')}-{sig.stock.ticker}",
-                    filled_at=timezone.now(),
-                    error_message=f"[SHORT] {sig.reason}",
+                    limit_price=sig.limit_price,
+                    stop_price=sig.stop_price,
+                    trail_percent=sig.trail_percent,
+                    time_in_force=sig.time_in_force or "DAY",
+                    is_short_authorized=True,
+                    take_profit_price=sig.limit_price or round(price * Decimal("0.90"), 2),
+                    stop_loss_price=sig.stop_price or round(price * Decimal("1.04"), 2),
+                    trailing_stop_pct=sig.trail_percent or Decimal("3.00"),
                 )
-                # Mark trade as authorized short so update_position executes open_short
-                setattr(trade, "is_short_authorized", True)
-                trade.update_position()
-
-                sig.is_executed = True
-                sig.executed_at = timezone.now()
-                sig.save(update_fields=["is_executed", "executed_at"])
-
-                executed_shorts.append(sig.stock.ticker)
-                total_trade_volume += val
+                if trade:
+                    sig.is_executed = True
+                    sig.executed_at = timezone.now()
+                    sig.save(update_fields=["is_executed", "executed_at"])
+                    executed_shorts.append(sig.stock.ticker)
+                    total_trade_volume += val
             except Exception as e:
                 logger.error(f"[ShortStrategy] Error executing short for {sig.stock.ticker}: {e}")
 

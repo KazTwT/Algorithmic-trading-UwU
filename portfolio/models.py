@@ -316,6 +316,9 @@ class Trade(models.Model):
 
         order_val = Decimal(str(quantity)) * Decimal(str(price))
         ext_id = external_order_id or f"ORD-{uuid.uuid4().hex[:8].upper()}"
+        if is_short_authorized:
+            if not error_message or "[SHORT]" not in error_message:
+                error_message = f"[SHORT] {error_message}".strip()
 
         def _record_worker():
             trade = cls(
@@ -378,6 +381,9 @@ class Trade(models.Model):
         nominal_price = price or limit_price or stop_price or stock.latest_close_price or Decimal("100.00")
         order_val = Decimal(str(quantity)) * Decimal(str(nominal_price))
         ext_id = external_order_id or f"ORD-{uuid.uuid4().hex[:8].upper()}"
+        if is_short_authorized:
+            if not error_message or "[SHORT]" not in error_message:
+                error_message = f"[SHORT] {error_message}".strip()
 
         def _create_worker():
             trade = cls(

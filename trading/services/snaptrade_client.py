@@ -194,6 +194,10 @@ class TradingExecutor:
                 else equal_allocation
             )
             allocation_per_stock = max(Decimal("1.00"), allocation_per_stock)
+            latest_p = stock.latest_close_price or Decimal("100.00")
+            if latest_p <= Decimal("0"):
+                latest_p = Decimal("100.00")
+            est_qty = max(1, int(float(allocation_per_stock) / float(latest_p)))
 
             try:
                 # Pre-Trade Risk Gatekeeper Validation
@@ -324,13 +328,12 @@ class TradingExecutor:
             portfolio.snaptrade_user_id and portfolio.snaptrade_account_id and user_secret
         )
 
-        if is_broker_mode and is_broker_connected:
+        if is_broker_mode and is_broker_connected and order_type != "TRAILING_STOP":
             ot_map = {
                 "MARKET": "Market",
                 "LIMIT": "Limit",
                 "STOP": "Stop",
                 "STOP_LIMIT": "StopLimit",
-                "TRAILING_STOP": "TrailingStop",
             }
             snaptrade_ot = ot_map.get(order_type, "Market")
             tif_map = {"DAY": "Day", "GTC": "GTC", "IOC": "IOC", "FOK": "FOK"}

@@ -797,3 +797,384 @@ class AdvancedOrderWebViewsTests(TestCase):
         self.assertEqual(len(response.context["positions"]), 1)
         self.assertContains(response, "Active &amp; Pending Orders")
         self.assertContains(response, "LIMIT")
+
+
+class AdvancedOrdersHardIntegrationTests(TestCase):
+    """
+    Hard integration test suite testing all order types, strategies, and risk controls:
+    1. SnapTradeTradingExecutor execute_buy_orders and place_advanced_order
+    2. MomentumTradingStrategy multi-strategy advanced order types and rebalance execution
+    3. ShortStrategyEngine breakdown & squeeze stop orders and cycle execution
+    4. OrderRouterService pending entry bracket attachment upon fill and OCO auto-cancellation
+    5. OCO sibling bracket in-flight risk accounting
+    6. Database persistence of short authorization for pending orders
+    7. Web views for manual and signal execution with advanced order types
+    """
+
+    def setUp(self):
+        self.portfolio = Portfolio.objects.create(
+            name="Hard Test Portfolio",
+            initial_cash=Decimal("50000.00"),
+            current_cash=Decimal("50000.00"),
+            total_value=Decimal("50000.00"),
+            is_active=True,
+        )
+        self.stock_nvda = Stock.objects.create(
+            ticker="NVDA",
+            name="NVIDIA Corporation",
+            latest_close_price=Decimal("120.00"),
+            is_active=True,
+        )
+        self.stock_aapl = Stock.objects.create(
+            ticker="AAPL",
+            name="Apple Inc.",
+            latest_close_price=Decimal("150.00"),
+            is_active=True,
+        )
+        self.stock_tsla = Stock.objects.create(
+            ticker="TSLA",
+            name="Tesla Inc.",
+            latest_close_price=Decimal("200.00"),
+            is_active=True,
+        )
+        self.settings = SystemSettings.get_settings()
+        self.settings.execution_mode = "paper"
+        self.settings.short_selling_enabled = True
+        self.settings.profit_target_pct = Decimal("12.00")
+        self.settings.stop_loss_pct = Decimal("4.50")
+        self.settings.trailing_stop_pct = Decimal("3.00")
+        self.settings.save()
+        self.router = get_order_router(self.portfolio)
+
+    def test_snaptrade_execute_buy_orders_success(self):
+        """SnapTradeTradingExecutor.execute_buy_orders calculates est_qty correctly and places orders."""
+        from trading.services.snaptrade_client import get_trading_executor
+        executor = get_trading_executor()
+
+        # Mock snaptrade client
+        mock_response = MagicMock()
+        mock_response.body = {
+            "id": "SNAP-ORD-001",
+            "brokerage_order_id": "BROKER-ORD-001",
+            "status": "FILLED",
+            "units": 10,
+            "executed_price": 120.0,
+        }
+        with patch.object(executor.snaptrade.trading, "place_force_order", return_value=mock_response):
+            trades = executor.execute_buy_orders(
+                portfolio=self.portfolio,
+                buy_list=[self.stock_nvda],
+                total_value=Decimal("1200.00"),
+                user_secret="dummy_secret",
+            )
+            self.assertEqual(len(trades), 1)
+            self.assertEqual(trades[0].status, "FILLED")
+            self.assertEqual(trades[0].trade_type, "BUY")
+            self.assertEqual(trades[0].filled_quantity, 10)
+            self.assertEqual(trades[0].stock, self.stock_nvda)
+
+    def test_snaptrade_place_advanced_order_trailing_stop_fallback(self):
+        """Trailing stop in broker mode is managed locally in OMS to avoid SchemaValidationError."""
+        from trading.services.snaptrade_client import get_trading_executor
+        executor = get_trading_executor()
+
+        # Set broker mode with mock credentials
+        self.portfolio.snaptrade_user_id = "test_user_id"
+        self.portfolio.snaptrade_account_id = "test_acc_id"
+        self.portfolio.snaptrade_user_secret = "test_secret"
+        self.portfolio.save()
+        self.settings.execution_mode = "broker"
+        self.settings.save()
+
+        trade = executor.place_advanced_order(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            action="SELL",
+            order_type="TRAILING_STOP",
+            quantity=10,
+            price=Decimal("120.00"),
+            trail_percent=Decimal("3.00"),
+        )
+        self.assertEqual(trade.order_type, "TRAILING_STOP")
+        self.assertEqual(trade.status, "PENDING")
+        self.assertEqual(trade.trail_percent, Decimal("3.00"))
+
+    def test_strategy_engine_multi_order_types_and_rebalance(self):
+        """MomentumTradingStrategy assigns advanced order types based on multi-strategy classification."""
+        from trading.services.strategy_engine import MomentumTradingStrategy
+        from trading.models import MomentumScore
+
+        # Create momentum scores
+        today = timezone.now().date()
+        past = today - timezone.timedelta(days=90)
+        MomentumScore.objects.create(
+            stock=self.stock_nvda,
+            calculation_date=today,
+            period_start=past,
+            period_end=today,
+            momentum_score=Decimal("85.50"),
+            quintile=1,
+            rank=1,
+        )
+        MomentumScore.objects.create(
+            stock=self.stock_aapl,
+            calculation_date=today,
+            period_start=past,
+            period_end=today,
+            momentum_score=Decimal("75.20"),
+            quintile=1,
+            rank=2,
+        )
+
+        strategy = MomentumTradingStrategy(self.portfolio)
+
+        # Mock multi-strategy momentum return: NVDA is breakout, AAPL is dip buy
+        def mock_multi_strat(stock, date):
+            if stock.ticker == "NVDA":
+                return {"is_breakout": True, "is_dip_buy": False, "score": 85.5, "trend_bullish": True}
+            elif stock.ticker == "AAPL":
+                return {"is_breakout": False, "is_dip_buy": True, "score": 75.2, "trend_bullish": True}
+            return {}
+
+        with patch.object(strategy.momentum_calculator, "calculate_multi_strategy_momentum_for_stock", side_effect=mock_multi_strat):
+            with patch.object(strategy.momentum_calculator, "get_top_quintile_stocks", return_value=[self.stock_nvda, self.stock_aapl]):
+                buy_signals, sell_signals = strategy.generate_trading_signals(today)
+
+                self.assertEqual(len(buy_signals), 2)
+                nvda_sig = next(s for s in buy_signals if s.stock == self.stock_nvda)
+                aapl_sig = next(s for s in buy_signals if s.stock == self.stock_aapl)
+
+                self.assertEqual(nvda_sig.order_type, "STOP_LIMIT")
+                self.assertIsNotNone(nvda_sig.stop_price)
+                self.assertIsNotNone(nvda_sig.limit_price)
+
+                self.assertEqual(aapl_sig.order_type, "LIMIT")
+                self.assertIsNotNone(aapl_sig.limit_price)
+
+                # Test execution of rebalance
+                from trading.models import RebalanceEvent
+                rebal = RebalanceEvent.objects.create(date=today, total_stocks_analyzed=2, buy_signals_generated=2, sell_signals_generated=0)
+                strategy.execute_trading_signals(buy_signals, sell_signals, rebal)
+
+                nvda_sig.refresh_from_db()
+                aapl_sig.refresh_from_db()
+                self.assertTrue(nvda_sig.is_executed)
+                self.assertTrue(aapl_sig.is_executed)
+
+    def test_short_strategy_generates_and_executes_advanced_orders(self):
+        """ShortStrategyEngine generates squeeze stops and executes short cycles via OrderRouter."""
+        from trading.services.short_strategy import ShortStrategyEngine
+
+        short_engine = ShortStrategyEngine(self.portfolio)
+
+        # Mock SPY as neutral market regime so shorting is allowed
+        with patch.object(short_engine, "check_macro_regime", return_value={"regime": "NEUTRAL", "shorting_allowed": True}):
+            with patch.object(short_engine, "screen_breakdown_candidates", return_value=[
+                (self.stock_tsla, {"price": Decimal("200.00")}, Decimal("90.0"), "[BEAR BREAKDOWN]")
+            ]):
+                cover_sigs, short_sigs = short_engine.generate_short_signals(self.portfolio)
+                self.assertEqual(len(short_sigs), 1)
+                sig = short_sigs[0]
+                self.assertEqual(sig.stock, self.stock_tsla)
+                self.assertEqual(sig.signal_type, "SELL")
+                self.assertIsNotNone(sig.stop_price)
+                self.assertEqual(sig.stop_price, Decimal("208.00"))  # +4% squeeze stop
+
+                # Execute short cycle
+                res = short_engine.execute_short_cycle(self.portfolio)
+                self.assertTrue(res["success"])
+                self.assertIn("TSLA", res["shorted"])
+
+                # Verify short position created
+                pos = Position.objects.get(portfolio=self.portfolio, stock=self.stock_tsla)
+                self.assertLess(pos.quantity, 0)
+
+                # Verify attached bracket orders exist for short position (Take-Profit & Stop-Loss)
+                short_trade = Trade.objects.filter(portfolio=self.portfolio, stock=self.stock_tsla, trade_type="SELL", status="FILLED").first()
+                child_trades = list(short_trade.child_trades.all())
+                self.assertGreaterEqual(len(child_trades), 1)
+                child_types = [ct.order_type for ct in child_trades]
+                self.assertIn("LIMIT", child_types)
+
+    def test_pending_entry_order_attaches_brackets_upon_fill(self):
+        """When a pending LIMIT BUY order fills on a market tick, bracket orders are attached automatically."""
+        # 1. Place a LIMIT BUY order below current price with attached bracket specifications
+        trade = self.router.route_order(
+            portfolio=self.portfolio,
+            stock=self.stock_aapl,
+            action="BUY",
+            order_type="LIMIT",
+            quantity=10,
+            price=Decimal("140.00"),
+            limit_price=Decimal("140.00"),
+            take_profit_price=Decimal("165.00"),
+            stop_loss_price=Decimal("130.00"),
+            trailing_stop_pct=Decimal("3.00"),
+        )
+        self.assertEqual(trade.status, "PENDING")
+        self.assertIn("[ATTACH_BRACKET:", trade.error_message)
+
+        # 2. Market tick drops to $138, triggering the LIMIT BUY fill
+        filled_trades = self.router.evaluate_pending_orders(
+            portfolio=self.portfolio,
+            ticks={"AAPL": Decimal("138.00")},
+        )
+        self.assertEqual(len(filled_trades), 1)
+        self.assertEqual(filled_trades[0].id, trade.id)
+        self.assertEqual(filled_trades[0].status, "FILLED")
+        self.assertEqual(filled_trades[0].filled_price, Decimal("138.00"))
+
+        # 3. Verify child bracket orders were automatically attached
+        trade.refresh_from_db()
+        child_trades = list(trade.child_trades.all())
+        self.assertGreaterEqual(len(child_trades), 2)
+
+        tp_order = next((c for c in child_trades if c.order_type == "LIMIT"), None)
+        ts_order = next((c for c in child_trades if c.order_type == "TRAILING_STOP"), None)
+
+        self.assertIsNotNone(tp_order)
+        self.assertEqual(tp_order.limit_price, Decimal("165.00"))
+        self.assertEqual(tp_order.status, "PENDING")
+
+        self.assertIsNotNone(ts_order)
+        self.assertEqual(ts_order.trail_percent, Decimal("3.00"))
+        self.assertEqual(ts_order.status, "PENDING")
+
+        # 4. Market surges to $166, filling the Take-Profit order and auto-cancelling the Trailing Stop (OCO)
+        filled_brackets = self.router.evaluate_pending_orders(
+            portfolio=self.portfolio,
+            ticks={"AAPL": Decimal("166.00")},
+        )
+        self.assertEqual(len(filled_brackets), 1)
+        self.assertEqual(filled_brackets[0].id, tp_order.id)
+        self.assertEqual(filled_brackets[0].status, "FILLED")
+
+        ts_order.refresh_from_db()
+        self.assertEqual(ts_order.status, "CANCELLED")
+        self.assertIn("OCO bracket completion", ts_order.error_message)
+
+    def test_oco_bracket_in_flight_sells_capacity(self):
+        """OCO sibling orders under the same parent trade do not double-count in-flight sell capacity."""
+        # Buy 10 shares of NVDA
+        entry_trade = self.router.route_order(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            action="BUY",
+            order_type="MARKET",
+            quantity=10,
+            price=Decimal("120.00"),
+        )
+        self.assertEqual(entry_trade.status, "FILLED")
+
+        # Manually create two sibling pending SELL orders under parent_trade (OCO bracket)
+        Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            trade_type="SELL",
+            order_type="LIMIT",
+            quantity=10,
+            price=Decimal("140.00"),
+            limit_price=Decimal("140.00"),
+            parent_trade=entry_trade,
+            status="PENDING",
+        )
+        Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            trade_type="SELL",
+            order_type="STOP",
+            quantity=10,
+            price=Decimal("110.00"),
+            stop_price=Decimal("110.00"),
+            parent_trade=entry_trade,
+            status="PENDING",
+        )
+
+        risk_mgr = get_risk_manager()
+        # Even with two 10-share sell orders pending, the in-flight sell capacity is 10 (not 20)
+        # Checking with parent_trade should exclude sibling orders
+        result = risk_mgr.validate_order(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            order_type="MARKET",
+            quantity=10,
+            price=Decimal("120.00"),
+            action="SELL",
+            parent_trade=entry_trade,
+        )
+        self.assertTrue(result.is_approved)
+
+    def test_pending_short_order_persists_authorization_across_db_queries(self):
+        """Trade.create_pending_order preserves short authorization across database reloads."""
+        trade = Trade.create_pending_order(
+            portfolio=self.portfolio,
+            stock=self.stock_tsla,
+            trade_type="SELL",
+            quantity=5,
+            order_type="LIMIT",
+            price=Decimal("200.00"),
+            limit_price=Decimal("200.00"),
+            is_short_authorized=True,
+        )
+        self.assertEqual(trade.status, "PENDING")
+        self.assertIn("[SHORT]", trade.error_message)
+
+        # Reload fresh trade from DB in new query
+        trade_db = Trade.objects.get(pk=trade.pk)
+
+        # Evaluate tick at $205 (satisfying SELL LIMIT >= $200)
+        filled = self.router.evaluate_pending_orders(
+            portfolio=self.portfolio,
+            ticks={"TSLA": Decimal("205.00")},
+        )
+        self.assertEqual(len(filled), 1)
+        self.assertEqual(filled[0].status, "FILLED")
+
+        # Verify short position is successfully established (negative quantity)
+        pos = Position.objects.get(portfolio=self.portfolio, stock=self.stock_tsla)
+        self.assertEqual(pos.quantity, -5)
+
+    def test_web_execute_trade_authorized_short_sale(self):
+        """POST /portfolio/<id>/trade/ allows short selling when short_selling_enabled is True."""
+        client = Client()
+        url = reverse("trading:execute_trade", kwargs={"portfolio_id": self.portfolio.id})
+
+        response = client.post(url, {
+            "ticker": "TSLA",
+            "trade_type": "SELL",
+            "order_type": "MARKET",
+            "quantity": "5",
+        })
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data.get("success"), data.get("error"))
+
+        pos = Position.objects.get(portfolio=self.portfolio, stock=self.stock_tsla)
+        self.assertEqual(pos.quantity, -5)
+
+    def test_web_execute_signal_trade_routes_advanced_orders(self):
+        """POST /signal/<id>/trade/ routes advanced order signals through OrderRouterService."""
+        sig = TradingSignal.objects.create(
+            stock=self.stock_nvda,
+            signal_date=timezone.now().date(),
+            signal_type="BUY",
+            order_type="LIMIT",
+            limit_price=Decimal("110.00"),
+            target_quantity=10,
+            target_value=Decimal("1100.00"),
+            reason="[Dip Buyer] (LIMIT) Rank #1",
+        )
+        client = Client()
+        url = reverse("trading:execute_signal_trade", kwargs={"signal_id": sig.id})
+
+        response = client.post(url, {"portfolio_id": self.portfolio.id})
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data.get("success"), data.get("error"))
+
+        # Verify pending LIMIT order was created in DB
+        trade = Trade.objects.filter(portfolio=self.portfolio, stock=self.stock_nvda, order_type="LIMIT").first()
+        self.assertIsNotNone(trade)
+        self.assertEqual(trade.status, "PENDING")
+        self.assertEqual(trade.limit_price, Decimal("110.00"))
+

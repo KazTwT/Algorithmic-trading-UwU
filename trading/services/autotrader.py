@@ -591,42 +591,32 @@ class AutoTraderService:
                 else:
                     sell_qty = signal.target_quantity or max(1, pos.quantity if pos.quantity > 0 else 1)
 
-                # Pre-Trade Risk Gatekeeper Validation
-                from trading.services.risk_manager import get_risk_manager
-                risk_mgr = get_risk_manager()
-                risk_res = risk_mgr.validate_order(
+                ot = getattr(signal, "order_type", "MARKET") or "MARKET"
+                trade = self.order_router.route_order(
                     portfolio=self.portfolio,
                     stock=signal.stock,
-                    order_type="SELL",
+                    action="SELL",
+                    order_type=ot,
                     quantity=sell_qty,
-                    price=sell_price,
-                    total_value=Decimal(str(sell_qty)) * sell_price,
-                )
-                if not risk_res.is_approved:
-                    logger.warning(
-                        f"[AutoTrader] Pre-trade risk check REJECTED paper SELL for {signal.stock.ticker}: {risk_res.rejection_reason} [{risk_res.risk_code}]"
-                    )
-                    return None
-
-                trade = Trade.record_filled_trade(
-                    portfolio=self.portfolio,
-                    stock=signal.stock,
-                    trade_type="SELL",
-                    quantity=sell_qty,
-                    price=sell_price,
+                    price=signal.limit_price or sell_price,
+                    limit_price=signal.limit_price,
+                    stop_price=signal.stop_price,
+                    trail_percent=signal.trail_percent,
+                    time_in_force=getattr(signal, "time_in_force", "DAY") or "DAY",
                     is_short_authorized=is_short_authorized,
                 )
 
-            if trade and trade.status == "FILLED":
+            if trade and trade.status in ("FILLED", "PENDING", "SUBMITTED"):
                 signal.is_executed = True
                 signal.executed_at = timezone.now()
                 signal.save(update_fields=["is_executed", "executed_at"])
 
-                try:
-                    from trading.services.notification_queue import broadcast_trade
-                    broadcast_trade(trade)
-                except Exception as e:
-                    logger.debug(f"[AutoTrader] Broadcast sell trade note: {e}")
+                if trade.status == "FILLED":
+                    try:
+                        from trading.services.notification_queue import broadcast_trade
+                        broadcast_trade(trade)
+                    except Exception as e:
+                        logger.debug(f"[AutoTrader] Broadcast sell trade note: {e}")
 
             return trade
 
@@ -847,10 +837,29 @@ class AutoTraderService:
                 continue
             risk_res = self.evaluate_position_risk(pos, calculation_date=calculation_date)
             if risk_res and risk_res["action"] == "SELL":
+                trig = risk_res.get("trigger_type", "MARKET")
+                ot = "MARKET"
+                lim_p = None
+                stp_p = None
+                tp_pct = None
+                if trig == "TAKE_PROFIT":
+                    ot = "LIMIT"
+                    lim_p = risk_res["current_price"]
+                elif trig == "TRAILING_STOP":
+                    ot = "TRAILING_STOP"
+                    tp_pct = Decimal(str(self.settings.trailing_stop_pct))
+                elif trig == "STOP_LOSS":
+                    ot = "STOP"
+                    stp_p = risk_res["current_price"]
+
                 signal = TradingSignal.objects.create(
                     stock=pos.stock,
                     signal_date=calculation_date,
                     signal_type="SELL",
+                    order_type=ot,
+                    limit_price=lim_p,
+                    stop_price=stp_p,
+                    trail_percent=tp_pct,
                     target_quantity=pos.quantity,
                     target_value=pos.current_value,
                     reason=risk_res["reason"],
@@ -959,11 +968,27 @@ class AutoTraderService:
                     price = Decimal("100.00")
                 qty = max(1, int(float(alloc) / float(price)))
 
-                reason = f"{tag} Rank score {float(score):.2f} • RSI: {strat_info.get('rsi', 50)} • Position Cap: ${alloc:,.2f}"
+                ot = "MARKET"
+                lim_p = None
+                stp_p = None
+                tp_pct = Decimal(str(self.settings.trailing_stop_pct))
+                if strat_info.get("is_dip_buy"):
+                    ot = "LIMIT"
+                    lim_p = round(price * Decimal("0.99"), 2)
+                elif strat_info.get("is_breakout"):
+                    ot = "STOP_LIMIT"
+                    stp_p = round(price * Decimal("1.002"), 2)
+                    lim_p = round(price * Decimal("1.01"), 2)
+
+                reason = f"{tag} ({ot}) Rank score {float(score):.2f} • RSI: {strat_info.get('rsi', 50)} • Position Cap: ${alloc:,.2f}"
                 sig = TradingSignal.objects.create(
                     stock=stock,
                     signal_date=calculation_date,
                     signal_type="BUY",
+                    order_type=ot,
+                    limit_price=lim_p,
+                    stop_price=stp_p,
+                    trail_percent=tp_pct,
                     target_value=alloc,
                     target_quantity=qty,
                     reason=reason,
@@ -1227,14 +1252,19 @@ class AutoTraderService:
             tick_p = ticks.get(pos.stock.ticker, pos.current_price)
             risk_res = self.evaluate_position_risk(pos, current_price=tick_p, calculation_date=calculation_date)
             if risk_res and risk_res["action"] == "SELL":
-                # Instant rapid-fire exit!
+                # Instant rapid-fire market liquidation triggered by risk rule
+                trig = risk_res.get("trigger_type", "MARKET")
                 sig = TradingSignal.objects.create(
                     stock=pos.stock,
                     signal_date=calculation_date,
                     signal_type="SELL",
+                    order_type="MARKET",
+                    stop_price=risk_res["current_price"] if trig in ("STOP_LOSS", "TRAILING_STOP") else None,
+                    limit_price=risk_res["current_price"] if trig == "TAKE_PROFIT" else None,
+                    trail_percent=Decimal(str(self.settings.trailing_stop_pct)) if trig == "TRAILING_STOP" else None,
                     target_quantity=pos.quantity,
                     target_value=pos.current_value,
-                    reason=f"[RAPID-FIRE] {risk_res['reason']}",
+                    reason=f"[RAPID-FIRE: {trig}] {risk_res['reason']}",
                 )
                 try:
                     trade = self._execute_sell(sig, pos, price=risk_res["current_price"])

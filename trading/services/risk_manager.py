@@ -530,7 +530,16 @@ class RiskGuardrailService:
                 parent_id = parent_trade.id if hasattr(parent_trade, "id") else parent_trade
                 in_flight_sells = in_flight_sells.exclude(parent_trade_id=parent_id)
 
-            in_flight_qty = sum(t.quantity for t in in_flight_sells)
+            # Group in-flight sells: independent orders are summed, but OCO sibling orders
+            # under the same parent_trade share execution capacity (only max(qty) can execute)
+            independent_sells = in_flight_sells.filter(parent_trade__isnull=True)
+            parented_sells = in_flight_sells.filter(parent_trade__isnull=False)
+
+            in_flight_qty = sum(t.quantity for t in independent_sells)
+            parent_ids = set(parented_sells.values_list("parent_trade_id", flat=True))
+            for pid in parent_ids:
+                max_child_qty = max(t.quantity for t in parented_sells if t.parent_trade_id == pid)
+                in_flight_qty += max_child_qty
 
             available_to_sell = max(0, owned_qty - in_flight_qty)
 

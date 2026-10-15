@@ -167,47 +167,70 @@ class OrderRouterService:
                 )
 
         # 3. Handle Attached Bracket Orders (Take-Profit & Stop-Loss)
-        if trade and trade.status == "FILLED" and action == "BUY":
-            bracket_opposite_action = "SELL"
-            # Attach Take-Profit Limit order
-            if take_profit_price and take_profit_price > Decimal("0"):
-                self.route_order(
-                    portfolio=portfolio,
-                    stock=stock,
-                    action=bracket_opposite_action,
-                    order_type="LIMIT",
-                    quantity=quantity,
-                    price=take_profit_price,
-                    limit_price=take_profit_price,
-                    time_in_force="GTC",
-                    parent_trade=trade,
-                )
+        has_bracket_params = bool(
+            (take_profit_price and take_profit_price > Decimal("0"))
+            or (trailing_stop_pct and trailing_stop_pct > Decimal("0"))
+            or (stop_loss_price and stop_loss_price > Decimal("0"))
+        )
 
-            # Attach Stop-Loss / Trailing-Stop order
-            if trailing_stop_pct and trailing_stop_pct > Decimal("0"):
-                self.route_order(
-                    portfolio=portfolio,
-                    stock=stock,
-                    action=bracket_opposite_action,
-                    order_type="TRAILING_STOP",
-                    quantity=quantity,
-                    trail_percent=trailing_stop_pct,
-                    price=nominal_p,
-                    time_in_force="GTC",
-                    parent_trade=trade,
-                )
-            elif stop_loss_price and stop_loss_price > Decimal("0"):
-                self.route_order(
-                    portfolio=portfolio,
-                    stock=stock,
-                    action=bracket_opposite_action,
-                    order_type="STOP",
-                    quantity=quantity,
-                    stop_price=stop_loss_price,
-                    price=nominal_p,
-                    time_in_force="GTC",
-                    parent_trade=trade,
-                )
+        if trade:
+            is_filled = (trade.status == "FILLED")
+            is_valid_entry = (action == "BUY") or (action == "SELL" and is_short_authorized)
+
+            if is_valid_entry and has_bracket_params:
+                bracket_opposite_action = "BUY" if (action == "SELL" and is_short_authorized) else "SELL"
+
+                if is_filled:
+                    # Attach Take-Profit Limit order
+                    if take_profit_price and take_profit_price > Decimal("0"):
+                        self.route_order(
+                            portfolio=portfolio,
+                            stock=stock,
+                            action=bracket_opposite_action,
+                            order_type="LIMIT",
+                            quantity=quantity,
+                            price=take_profit_price,
+                            limit_price=take_profit_price,
+                            time_in_force="GTC",
+                            parent_trade=trade,
+                            is_short_authorized=False,
+                        )
+
+                    # Attach Stop-Loss / Trailing-Stop order
+                    if trailing_stop_pct and trailing_stop_pct > Decimal("0"):
+                        self.route_order(
+                            portfolio=portfolio,
+                            stock=stock,
+                            action=bracket_opposite_action,
+                            order_type="TRAILING_STOP",
+                            quantity=quantity,
+                            trail_percent=trailing_stop_pct,
+                            price=nominal_p,
+                            time_in_force="GTC",
+                            parent_trade=trade,
+                            is_short_authorized=False,
+                        )
+                    elif stop_loss_price and stop_loss_price > Decimal("0"):
+                        self.route_order(
+                            portfolio=portfolio,
+                            stock=stock,
+                            action=bracket_opposite_action,
+                            order_type="STOP",
+                            quantity=quantity,
+                            stop_price=stop_loss_price,
+                            price=nominal_p,
+                            time_in_force="GTC",
+                            parent_trade=trade,
+                            is_short_authorized=False,
+                        )
+                else:
+                    # Pending entry order: preserve bracket spec so it attaches immediately upon fill
+                    bracket_meta = (
+                        f"[ATTACH_BRACKET:tp={take_profit_price or ''};"
+                        f"sl={stop_loss_price or ''};ts={trailing_stop_pct or ''}]"
+                    )
+                    trade.error_message = f"{trade.error_message} {bracket_meta}".strip()
+                    trade.save(update_fields=["error_message"])
 
         return trade
 
@@ -320,8 +343,10 @@ class OrderRouterService:
                 if tt == "SELL":
                     # Long position trailing stop: ratchets UP with new peak price
                     watermark = max(trade.peak_price or cur_p, cur_p)
+                    needs_save = False
                     if watermark != trade.peak_price:
                         trade.peak_price = watermark
+                        needs_save = True
 
                     if trade.trail_percent and trade.trail_percent > Decimal("0"):
                         dynamic_stop = watermark * (Decimal("1.00") - (trade.trail_percent / Decimal("100.00")))
@@ -330,8 +355,12 @@ class OrderRouterService:
                     else:
                         dynamic_stop = trade.stop_price or (watermark * Decimal("0.95"))
 
-                    trade.stop_price = dynamic_stop
-                    trade.save(update_fields=["peak_price", "stop_price"])
+                    if trade.stop_price != dynamic_stop:
+                        trade.stop_price = dynamic_stop
+                        needs_save = True
+
+                    if needs_save:
+                        trade.save(update_fields=["peak_price", "stop_price"])
 
                     if cur_p <= dynamic_stop:
                         should_fill = True
@@ -340,8 +369,10 @@ class OrderRouterService:
                 elif tt == "BUY":
                     # Short position trailing stop: ratchets DOWN with new lowest trough
                     watermark = min(trade.peak_price or cur_p, cur_p)
+                    needs_save = False
                     if watermark != trade.peak_price:
                         trade.peak_price = watermark
+                        needs_save = True
 
                     if trade.trail_percent and trade.trail_percent > Decimal("0"):
                         dynamic_stop = watermark * (Decimal("1.00") + (trade.trail_percent / Decimal("100.00")))
@@ -350,8 +381,12 @@ class OrderRouterService:
                     else:
                         dynamic_stop = trade.stop_price or (watermark * Decimal("1.05"))
 
-                    trade.stop_price = dynamic_stop
-                    trade.save(update_fields=["peak_price", "stop_price"])
+                    if trade.stop_price != dynamic_stop:
+                        trade.stop_price = dynamic_stop
+                        needs_save = True
+
+                    if needs_save:
+                        trade.save(update_fields=["peak_price", "stop_price"])
 
                     if cur_p >= dynamic_stop:
                         should_fill = True
@@ -373,6 +408,11 @@ class OrderRouterService:
                     if trade_db.status == "FILLED" or trade_db.is_settled:
                         continue
 
+                    # Carry over short authorization flag so update_position executes open_short
+                    is_short_auth = getattr(trade, "is_short_authorized", False) or bool(trade_db.error_message and "[SHORT]" in trade_db.error_message)
+                    if is_short_auth:
+                        trade_db.is_short_authorized = True
+
                     trade_db.status = "FILLED"
                     trade_db.filled_at = timezone.now()
                     trade_db.filled_quantity = trade_db.quantity
@@ -382,6 +422,58 @@ class OrderRouterService:
 
                     trade_db.update_position()
                     filled_trades.append(trade_db)
+
+                    # Handle attached bracket orders for pending entries that just filled
+                    if trade_db.error_message and "[ATTACH_BRACKET:" in trade_db.error_message:
+                        try:
+                            bracket_str = trade_db.error_message.split("[ATTACH_BRACKET:")[1].split("]")[0]
+                            parts = dict(kv.split("=") for kv in bracket_str.split(";") if "=" in kv)
+                            b_tp = Decimal(parts["tp"]) if parts.get("tp") else None
+                            b_sl = Decimal(parts["sl"]) if parts.get("sl") else None
+                            b_ts = Decimal(parts["ts"]) if parts.get("ts") else None
+
+                            opp_action = "BUY" if is_short_auth else "SELL"
+                            if b_tp and b_tp > Decimal("0"):
+                                self.route_order(
+                                    portfolio=p,
+                                    stock=trade_db.stock,
+                                    action=opp_action,
+                                    order_type="LIMIT",
+                                    quantity=trade_db.quantity,
+                                    price=b_tp,
+                                    limit_price=b_tp,
+                                    time_in_force="GTC",
+                                    parent_trade=trade_db,
+                                    is_short_authorized=False,
+                                )
+                            if b_ts and b_ts > Decimal("0"):
+                                self.route_order(
+                                    portfolio=p,
+                                    stock=trade_db.stock,
+                                    action=opp_action,
+                                    order_type="TRAILING_STOP",
+                                    quantity=trade_db.quantity,
+                                    trail_percent=b_ts,
+                                    price=fill_price,
+                                    time_in_force="GTC",
+                                    parent_trade=trade_db,
+                                    is_short_authorized=False,
+                                )
+                            elif b_sl and b_sl > Decimal("0"):
+                                self.route_order(
+                                    portfolio=p,
+                                    stock=trade_db.stock,
+                                    action=opp_action,
+                                    order_type="STOP",
+                                    quantity=trade_db.quantity,
+                                    stop_price=b_sl,
+                                    price=fill_price,
+                                    time_in_force="GTC",
+                                    parent_trade=trade_db,
+                                    is_short_authorized=False,
+                                )
+                        except Exception as b_err:
+                            logger.error(f"[OrderRouter] Error attaching child bracket orders: {b_err}")
 
                     # Handle OCO (One-Cancels-the-Other) Bracket Cancellation:
                     # If this trade has sibling child trades under the same parent trade,

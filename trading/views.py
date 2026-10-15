@@ -904,6 +904,9 @@ def execute_trade(request, portfolio_id):
     total_cost = effective_price * Decimal(str(quantity))
 
     # Basic cash and position checks for immediate user feedback
+    sys_settings = SystemSettings.get_settings()
+    is_short_authorized = getattr(sys_settings, "short_selling_enabled", False)
+
     if trade_type == 'BUY':
         if total_cost > portfolio.current_cash:
             return JsonResponse({
@@ -911,8 +914,6 @@ def execute_trade(request, portfolio_id):
                 'error': f'Insufficient cash. Available: ${portfolio.current_cash:,.2f}, Required: ${total_cost:,.2f}'
             })
     elif trade_type == 'SELL':
-        sys_settings = SystemSettings.get_settings()
-        is_short_authorized = getattr(sys_settings, "short_selling_enabled", False)
         pos = Position.objects.filter(portfolio=portfolio, stock=stock, quantity__gt=0).first()
         available_qty = pos.quantity if pos else 0
         if not is_short_authorized and available_qty < quantity:
@@ -938,6 +939,7 @@ def execute_trade(request, portfolio_id):
             trail_percent=trail_percent,
             time_in_force=time_in_force,
             notional_value=total_cost,
+            is_short_authorized=is_short_authorized,
         )
         portfolio.refresh_from_db()
 
@@ -1056,90 +1058,49 @@ def execute_signal_trade(request, signal_id):
         qty = signal.target_quantity or max(1, int(trade_amount / price))
         tot_val = trade_amount
 
-    from trading.services.risk_manager import get_risk_manager
-    risk_mgr = get_risk_manager()
-    risk_res = risk_mgr.validate_order(
-        portfolio=portfolio,
-        stock=signal.stock,
-        order_type=signal.signal_type,
-        quantity=qty,
-        price=price,
-        total_value=tot_val,
-    )
-    if not risk_res.is_approved:
-        return JsonResponse({
-            'success': False,
-            'error': f'Risk Guardrail Rejection: {risk_res.rejection_reason}',
-            'risk_code': risk_res.risk_code,
-        }, status=400)
+    from trading.services.order_router import get_order_router
+    from trading.services.risk_manager import RiskViolationError
+
+    effective_price = signal.limit_price or signal.stop_price or price
+    ot = getattr(signal, "order_type", "MARKET") or "MARKET"
+    is_short_auth = getattr(sys_settings, "short_selling_enabled", False)
 
     try:
-        if use_broker:
-            if signal.signal_type == 'BUY':
-                trades = trading_executor.execute_buy_orders(
-                    portfolio=portfolio,
-                    buy_list=[signal.stock],
-                    total_value=trade_amount,
-                    user_secret=user_secret
-                )
-            else:  # SELL
-                trades = trading_executor.execute_sell_orders(
-                    portfolio=portfolio,
-                    sell_list=[signal.stock],
-                    user_secret=user_secret
-                )
+        router = get_order_router(portfolio)
+        trade = router.route_order(
+            portfolio=portfolio,
+            stock=signal.stock,
+            action=signal.signal_type,
+            order_type=ot,
+            quantity=qty,
+            price=effective_price,
+            limit_price=signal.limit_price,
+            stop_price=signal.stop_price,
+            trail_percent=signal.trail_percent,
+            time_in_force=getattr(signal, "time_in_force", "DAY") or "DAY",
+            notional_value=tot_val,
+            is_short_authorized=is_short_auth,
+            take_profit_price=price * (Decimal("1.00") + (Decimal(str(sys_settings.profit_target_pct)) / Decimal("100.00"))) if signal.signal_type == "BUY" else None,
+            trailing_stop_pct=Decimal(str(sys_settings.trailing_stop_pct)) if signal.signal_type == "BUY" else None,
+            stop_loss_price=price * (Decimal("1.00") - (Decimal(str(sys_settings.stop_loss_pct)) / Decimal("100.00"))) if signal.signal_type == "BUY" else None,
+        )
+        if not trade:
+            return JsonResponse({'success': False, 'error': f'Failed to execute {ot} {signal.signal_type} order for {signal.stock.ticker}.'})
 
-            if not trades:
-                pos = portfolio.positions.filter(stock=signal.stock, quantity__gt=0).first()
-                if signal.signal_type == 'SELL' and not pos:
-                    return JsonResponse({
-                        'success': False,
-                        'error': f"Cannot execute SELL: Portfolio '{portfolio.name}' does not own open shares of {signal.stock.ticker}."
-                    })
-                return JsonResponse({
-                    'success': False,
-                    'error': f'Failed to execute {signal.signal_type} order for {signal.stock.ticker}. Brokerage did not return an executed trade. Please check market hours and settled shares.'
-                })
-            trade = trades[0]
-        else:
-            # Simulated local execution
-            price = signal.stock.latest_close_price or Decimal('150.00')
-            if price <= Decimal("0"):
-                price = Decimal("150.00")
-            if signal.signal_type == 'SELL':
-                pos = portfolio.positions.filter(stock=signal.stock, quantity__gt=0).first()
-                if not pos:
-                    return JsonResponse({
-                        'success': False,
-                        'error': f'Cannot execute SELL: You do not have open shares of {signal.stock.ticker} in {portfolio.name}.'
-                    })
-                qty = signal.target_quantity or pos.quantity
-                qty = min(qty, pos.quantity)
-                total_cost = price * Decimal(str(qty))
-            else:
-                qty = signal.target_quantity or max(1, int(trade_amount / price))
-                total_cost = price * Decimal(str(qty))
-                if total_cost > portfolio.current_cash:
-                    return JsonResponse({
-                        'success': False,
-                        'error': f'Insufficient cash to execute BUY. Available: ${portfolio.current_cash:,.2f}, Required: ${total_cost:,.2f}'
-                    })
-            trade = Trade.record_filled_trade(
-                portfolio=portfolio,
-                stock=signal.stock,
-                trade_type=signal.signal_type,
-                quantity=qty,
-                price=price,
-            )
-
+    except RiskViolationError as rve:
+        return JsonResponse({
+            'success': False,
+            'error': f'Risk Guardrail Rejection: {rve.message}',
+            'risk_code': rve.risk_code,
+        }, status=400)
     except Exception as e:
         err_str = str(e)
         logger.error(f"Error executing {signal.signal_type} trade for {signal.stock.ticker}: {err_str}")
         if "closed" in err_str.lower():
-            err_str = f"Market is currently closed. Brokerage rejected the market order. Orders can be submitted during market hours (Mon-Fri 9:30 AM - 4:00 PM ET)."
+            err_str = "Market is currently closed. Brokerage rejected the order. Orders can be submitted during market hours (Mon-Fri 9:30 AM - 4:00 PM ET)."
         return JsonResponse({
             'success': False,
-            'error': f'Broker Error: {err_str}'
+            'error': f'Order Error: {err_str}'
         })
 
     # Mark signal as executed

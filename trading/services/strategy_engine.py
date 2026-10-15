@@ -127,32 +127,54 @@ class MomentumTradingStrategy:
             pnl_pct = position.unrealized_pnl_percent or Decimal("0")
 
             sell_reason = None
+            order_type = "MARKET"
+            limit_price = None
+            stop_price = None
+            trail_percent = None
+
             from trading.models import SystemSettings
             sys_settings = SystemSettings.get_settings()
             stop_loss_threshold = -abs(Decimal(str(sys_settings.stop_loss_pct)))
             take_profit_threshold = abs(Decimal(str(sys_settings.profit_target_pct)))
+            cur_p = position.current_price or stock.latest_close_price or Decimal("100.00")
 
             # 1. Hard Stop-Loss (Dynamic threshold from SystemSettings, default -4.5%)
             if pnl_pct <= stop_loss_threshold:
                 sell_reason = f"[Stop-Loss] Hit risk threshold ({pnl_pct:.2f}% vs stop {stop_loss_threshold:.2f}%). Liquidate position."
+                order_type = "STOP"
+                stop_price = cur_p
 
             # 2. 200-SMA Macro Trend Breakdown
             elif strat_info and not strat_info.get("trend_bullish", True) and pnl_pct < Decimal("-1.5"):
                 sell_reason = f"[Macro Trend Broken] Price broke below 200-day Simple Moving Average."
+                order_type = "MARKET"
 
             # 3. Momentum Laggard Exit (Dropped to Quintile 5 and negative returns)
             elif momentum_score and momentum_score.quintile == 5 and pnl_pct < Decimal("-2.0"):
                 sell_reason = f"[Momentum Exhaustion] Dropped to Quintile Q5 (Rank #{momentum_score.rank}). Exit laggard."
+                order_type = "MARKET"
 
             # 4. Profit Target (Dynamic threshold from SystemSettings, default +12.0%)
             elif pnl_pct >= take_profit_threshold:
                 sell_reason = f"[Take Profit] Hit target ({pnl_pct:+.1f}% vs target {take_profit_threshold:+.1f}%). Lock in gains."
+                order_type = "LIMIT"
+                limit_price = cur_p
+
+            # 5. Dynamic Trailing Stop for profit protection on winning positions
+            elif pnl_pct >= Decimal("5.00"):
+                sell_reason = f"[Trailing Stop Protection] Position up {pnl_pct:.1f}%; ratcheting trailing stop to protect gains."
+                order_type = "TRAILING_STOP"
+                trail_percent = Decimal(str(sys_settings.trailing_stop_pct or "3.0"))
 
             if sell_reason:
                 sell_signal = TradingSignal.objects.create(
                     stock=stock,
                     signal_date=calculation_date,
                     signal_type="SELL",
+                    order_type=order_type,
+                    limit_price=limit_price,
+                    stop_price=stop_price,
+                    trail_percent=trail_percent,
                     momentum_score=momentum_score,
                     target_quantity=position.quantity,
                     target_value=position.current_value,
@@ -171,6 +193,10 @@ class MomentumTradingStrategy:
         from trading.models import SystemSettings
         sys_settings = SystemSettings.get_settings()
         MAX_PER_STOCK = sys_settings.max_capital_per_stock
+        max_pct = getattr(sys_settings, "max_position_pct_portfolio", Decimal("30.00"))
+        if self.portfolio.total_value > 0 and max_pct:
+            max_concentration = self.portfolio.total_value * (Decimal(str(max_pct)) / Decimal("100.00"))
+            MAX_PER_STOCK = min(MAX_PER_STOCK, max_concentration)
         if available_capital <= 0:
             if self.portfolio.total_value > 0:
                 available_capital = self.portfolio.total_value * Decimal("0.25")
@@ -249,32 +275,56 @@ class MomentumTradingStrategy:
                 weight_pct = round((target_value / available_capital) * Decimal("100"), 1) if available_capital > 0 else Decimal("0")
 
                 latest_price = stock.latest_close_price or Decimal("100.00")
-                target_quantity = int(math.floor(float(target_value) / float(latest_price))) if latest_price > 0 else 1
+                if latest_price <= Decimal("0"):
+                    latest_price = Decimal("100.00")
 
-                # Multi-Strategy tagging
+                # Multi-Strategy order type assignment
+                order_type = "MARKET"
+                limit_price = None
+                stop_price = None
+                trail_percent = Decimal(str(sys_settings.trailing_stop_pct or "3.0"))
+
                 strat_tag = "[Trend Leader]"
                 if strat_info:
                     if strat_info.get("is_breakout"):
                         strat_tag = "[Volume Breakout]"
+                        order_type = "STOP_LIMIT"
+                        stop_price = round(latest_price * Decimal("1.002"), 2)
+                        limit_price = round(latest_price * Decimal("1.01"), 2)
                     elif strat_info.get("is_dip_buy"):
                         strat_tag = "[Dip Buyer]"
+                        order_type = "LIMIT"
+                        limit_price = round(latest_price * Decimal("0.99"), 2)
                     elif strat_info.get("is_trend_leader"):
                         strat_tag = "[Trend Leader]"
+                        order_type = "MARKET"
                     else:
                         strat_tag = "[Quant Momentum]"
+                        order_type = "MARKET"
 
+                effective_price = limit_price or latest_price
+                target_quantity = int(math.floor(float(target_value) / float(effective_price))) if effective_price > 0 else 1
+                if target_quantity > 0 and effective_price > Decimal("0") and (Decimal(str(target_quantity)) * effective_price) > MAX_PER_STOCK:
+                    target_quantity = int(math.floor(float(MAX_PER_STOCK) / float(effective_price)))
+                target_value = Decimal(str(max(1, target_quantity))) * effective_price
+
+                if strat_info:
                     trend_label = "Above 200-SMA" if strat_info.get("trend_bullish") else "Discounted (<200 SMA)"
                     comp_ret = strat_info.get("composite_return", score_val)
                     vol = strat_info.get("volatility", Decimal("0.25"))
                     rsi_val = strat_info.get("rsi", Decimal("50"))
-                    reason_text = f"{strat_tag} Rank #{rank} (Q1) • Return: {float(comp_ret):+.1%} • RSI: {rsi_val} • Trend: {trend_label} • Sizing: ${target_value:,.2f} ({max(1, target_quantity)} shs)"
+                    reason_text = f"{strat_tag} ({order_type}) Rank #{rank} (Q1) • Return: {float(comp_ret):+.1%} • RSI: {rsi_val} • Trend: {trend_label} • Sizing: ${target_value:,.2f} ({max(1, target_quantity)} shs)"
                 else:
-                    reason_text = f"{strat_tag} Rank #{rank} (Q1) • Score: {float(score_val):.2f} • Sizing: ${target_value:,.2f} ({max(1, target_quantity)} shs)"
+                    reason_text = f"{strat_tag} ({order_type}) Rank #{rank} (Q1) • Score: {float(score_val):.2f} • Sizing: ${target_value:,.2f} ({max(1, target_quantity)} shs)"
 
                 buy_signal = TradingSignal.objects.create(
                     stock=stock,
                     signal_date=calculation_date,
                     signal_type="BUY",
+                    order_type=order_type,
+                    limit_price=limit_price,
+                    stop_price=stop_price,
+                    trail_percent=trail_percent,
                     momentum_score=momentum_score,
                     target_value=target_value,
                     target_quantity=max(1, target_quantity),
@@ -295,52 +345,76 @@ class MomentumTradingStrategy:
         sell_signals: List[TradingSignal],
         rebalance_event: RebalanceEvent,
     ):
-        user_secret = self.portfolio.snaptrade_user_secret
+        from trading.services.order_router import get_order_router
+        from trading.models import SystemSettings
+        sys_settings = SystemSettings.get_settings()
+        router = get_order_router(self.portfolio)
 
         # Execute sell orders first to free up cash
-        sell_stocks = [signal.stock for signal in sell_signals]
-        sell_trades = self.trading_executor.execute_sell_orders(
-            self.portfolio, sell_stocks, user_secret=user_secret
-        )
-
-        # Mark sell signals as executed
+        sell_trades = []
         for signal in sell_signals:
-            signal.is_executed = True
-            signal.executed_at = timezone.now()
-            signal.save()
+            try:
+                cur_p = signal.limit_price or signal.stop_price or signal.stock.latest_close_price or Decimal("100.00")
+                trade = router.route_order(
+                    portfolio=self.portfolio,
+                    stock=signal.stock,
+                    action="SELL",
+                    order_type=signal.order_type or "MARKET",
+                    quantity=signal.target_quantity,
+                    price=cur_p,
+                    limit_price=signal.limit_price,
+                    stop_price=signal.stop_price,
+                    trail_percent=signal.trail_percent,
+                    time_in_force=signal.time_in_force or "DAY",
+                )
+                if trade:
+                    sell_trades.append(trade)
+                    signal.is_executed = True
+                    signal.executed_at = timezone.now()
+                    signal.save(update_fields=["is_executed", "executed_at"])
+            except Exception as e:
+                logger.error(f"[StrategyEngine] Sell order failed for {signal.stock.ticker}: {e}")
 
-        # Calculate total value available for buying
-        # This includes current cash plus proceeds from sells
-        total_sell_value = sum(
-            signal.target_value for signal in sell_signals if signal.target_value
-        )
-        available_for_buying = self.portfolio.current_cash + total_sell_value
+        # Refresh portfolio state after sells
+        self.portfolio.refresh_from_db()
 
-        # Execute buy orders with rank-weighted target values
-        buy_stocks = [signal.stock for signal in buy_signals]
+        # Execute buy orders with rank-weighted target values and attached brackets
         buy_trades = []
-        if buy_stocks and available_for_buying > 0:
-            allocations_map = {
-                signal.stock.ticker: signal.target_value
-                for signal in buy_signals
-                if signal.target_value
-            }
-            buy_trades = self.trading_executor.execute_buy_orders(
-                self.portfolio,
-                buy_stocks,
-                total_value=available_for_buying,
-                user_secret=user_secret,
-                allocations_map=allocations_map,
-            )
+        for signal in buy_signals:
+            try:
+                latest_p = signal.stock.latest_close_price or Decimal("100.00")
+                if latest_p <= Decimal("0"):
+                    latest_p = Decimal("100.00")
+                price = signal.limit_price or latest_p
+                tp_target = round(price * (Decimal("1.00") + (Decimal(str(sys_settings.profit_target_pct)) / Decimal("100.00"))), 2)
+                sl_target = round(price * (Decimal("1.00") - (Decimal(str(sys_settings.stop_loss_pct)) / Decimal("100.00"))), 2)
+                trail_pct = Decimal(str(sys_settings.trailing_stop_pct))
 
-            # Mark buy signals as executed
-            for signal in buy_signals:
-                signal.is_executed = True
-                signal.executed_at = timezone.now()
-                signal.save()
+                trade = router.route_order(
+                    portfolio=self.portfolio,
+                    stock=signal.stock,
+                    action="BUY",
+                    order_type=signal.order_type or "MARKET",
+                    quantity=signal.target_quantity,
+                    price=price,
+                    limit_price=signal.limit_price,
+                    stop_price=signal.stop_price,
+                    trail_percent=signal.trail_percent,
+                    time_in_force=signal.time_in_force or "DAY",
+                    take_profit_price=tp_target,
+                    stop_loss_price=sl_target,
+                    trailing_stop_pct=trail_pct,
+                )
+                if trade:
+                    buy_trades.append(trade)
+                    signal.is_executed = True
+                    signal.executed_at = timezone.now()
+                    signal.save(update_fields=["is_executed", "executed_at"])
+            except Exception as e:
+                logger.error(f"[StrategyEngine] Buy order failed for {signal.stock.ticker}: {e}")
 
         logger.info(
-            f"Executed {len(sell_trades)} sell orders and {len(buy_trades)} buy orders"
+            f"Executed {len(sell_trades)} sell orders and {len(buy_trades)} buy orders via OrderRouter"
         )
 
     def get_strategy_performance(self, days_back: int = 30) -> Dict:
