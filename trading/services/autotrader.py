@@ -260,6 +260,13 @@ class AutoTraderService:
             return False
         if not self.settings.auto_trading_enabled:
             return False
+
+        # Market Hours Safety Guard: Only run automated cycles during regular US trading hours
+        if getattr(self.settings, "market_hours_only", True) and not force:
+            from trading.services.market_calendar import is_market_open
+            if not is_market_open():
+                return False
+
         # Only skip if portfolio has neither cash, buying power, nor total equity
         has_equity = (self.portfolio.total_value > Decimal("0")) or (self.portfolio.broker_total_equity and self.portfolio.broker_total_equity > Decimal("0"))
         has_liquidity = (self.portfolio.current_cash > Decimal("0")) or (self.portfolio.broker_buying_power and self.portfolio.broker_buying_power > Decimal("0"))
@@ -969,8 +976,8 @@ class AutoTraderService:
             v6_res = StrategyV6Engine(
                 portfolio_or_settings=self.portfolio,
                 settings=self.settings,
-                target_positions=getattr(self.settings, "target_positions", 15),
-            ).execute_v6_cycle(portfolio=self.portfolio, calculation_date=calculation_date)
+                target_positions=getattr(self.settings, "target_positions", 25),
+            ).execute_v6_cycle(portfolio=self.portfolio, calculation_date=calculation_date, force=force)
             self.settings.last_autotrade_at = timezone.now()
             self.settings.save(update_fields=["last_autotrade_at"])
             v6_res["mode"] = self.settings.execution_mode

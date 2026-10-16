@@ -26,6 +26,7 @@ class QuantPlatformComprehensiveTestCase(TestCase):
         self.settings.max_capital_per_stock = Decimal("5000.00")
         self.settings.auto_trading_enabled = False
         self.settings.execution_mode = "paper"
+        self.settings.market_hours_only = False
         self.settings.save()
 
         # Create test portfolio

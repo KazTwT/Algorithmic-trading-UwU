@@ -1,6 +1,7 @@
 from datetime import datetime, timezone, timedelta
 from django.conf import settings
 from portfolio.models import Portfolio
+from trading.services.market_calendar import get_market_session_info, is_market_open
 import logging
 
 logger = logging.getLogger(__name__)
@@ -8,21 +9,7 @@ logger = logging.getLogger(__name__)
 
 def market_status(request):
     """Context processor providing real-time market hours status, API integration status, and portfolios."""
-    try:
-        import zoneinfo
-        eastern = zoneinfo.ZoneInfo("America/New_York")
-        now_et = datetime.now(eastern)
-    except Exception:
-        # Fallback to standard US Eastern Daylight offset (UTC-4)
-        now_et = datetime.now(timezone(timedelta(hours=-4)))
-
-    is_weekday = 0 <= now_et.weekday() <= 4
-    # US Market regular trading hours: 9:30 AM to 4:00 PM ET
-    minute_of_day = now_et.hour * 60 + now_et.minute
-    market_open_minute = 9 * 60 + 30   # 09:30
-    market_close_minute = 16 * 60      # 16:00
-
-    is_open = is_weekday and (market_open_minute <= minute_of_day < market_close_minute)
+    session_info = get_market_session_info()
 
     # Check API keys
     massive_configured = bool(getattr(settings, "MASSIVE_API_KEY", "").strip())
@@ -40,12 +27,12 @@ def market_status(request):
         system_settings = None
 
     return {
-        "is_market_open": is_open,
-        "market_status_text": "Market Open" if is_open else "Market Closed",
-        "market_time_et": now_et.strftime("%I:%M %p ET"),
+        "is_market_open": session_info["is_open"],
+        "market_status_text": session_info["status_text"],
+        "market_status_detail": session_info["status_detail"],
+        "market_time_et": session_info["time_et"],
         "has_massive_key": massive_configured,
         "has_snaptrade_keys": snaptrade_configured,
         "sidebar_portfolios": portfolios,
         "system_settings": system_settings,
     }
-

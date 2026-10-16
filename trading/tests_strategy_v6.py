@@ -462,7 +462,7 @@ class StrategyV6CoreTests(TestCase):
         for i in range(5):
             self._create_synthetic_stock(f"CYCLE_{i}", base_price=50.0 + (i * 10), trend=0.003)
 
-        res = self.engine.execute_v6_cycle(portfolio=self.portfolio, calculation_date=self.today)
+        res = self.engine.execute_v6_cycle(portfolio=self.portfolio, calculation_date=self.today, force=True)
         self.assertTrue(res["success"])
         self.assertEqual(res["strategy"], "V6")
         self.assertGreater(len(res["bought"]), 0)
@@ -471,6 +471,22 @@ class StrategyV6CoreTests(TestCase):
         log = AutomationLog.objects.filter(action="STRATEGY_V6").order_by("-id").first()
         self.assertIsNotNone(log)
         self.assertIn("V6 Cycle executed", log.details)
+
+    def test_market_hours_only_guard_pauses_off_hours_buys(self):
+        """
+        Verify that when market_hours_only is True and market is closed,
+        unforced automated cycles return gracefully without queueing orders.
+        """
+        self.settings.market_hours_only = True
+        self.settings.save()
+
+        from unittest.mock import patch
+        with patch("trading.services.strategy_v6.is_market_open", return_value=False):
+            res = self.engine.execute_v6_cycle(portfolio=self.portfolio, calculation_date=self.today, force=False)
+            self.assertTrue(res["success"])
+            self.assertTrue(res.get("market_closed"))
+            self.assertEqual(len(res["bought"]), 0)
+            self.assertEqual(len(res["sold"]), 0)
 
     # =========================================================================
     # RIGOROUS EDGE-CASE TESTS ADDED DURING CODE REVIEW

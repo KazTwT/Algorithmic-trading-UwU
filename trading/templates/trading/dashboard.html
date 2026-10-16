@@ -402,7 +402,7 @@
                     <polygon points="5 3 19 12 5 21 5 3"></polygon>
                 </svg>
                 <span id="dashCycleSpinner"></span>
-                <span>Run V5 Cycle</span>
+                <span>Run V6 Cycle</span>
             </button>
             <button type="button" class="btn-white-pill" id="dashSyncBtn" onclick="syncBrokerDashboard()">
                 <svg style="width:13px; height:13px; stroke:currentColor; fill:none; stroke-width:2;" viewBox="0 0 24 24">
@@ -453,14 +453,21 @@
 
         <!-- 4. Market Status & Regime -->
         <div class="tele-cell">
-            <div class="tele-label">Market Status &amp; Regime</div>
+            <div class="tele-label d-flex align-items-center justify-content-between">
+                <span>Market Status &amp; Regime</span>
+                {% if is_market_open %}
+                    <span class="badge bg-success-subtle text-success border border-success-subtle font-mono" style="font-size:10px; padding:2px 6px;">● OPEN</span>
+                {% else %}
+                    <span class="badge bg-secondary-subtle text-secondary border font-mono" style="font-size:10px; padding:2px 6px;">○ CLOSED</span>
+                {% endif %}
+            </div>
             <div class="tele-val" style="display:flex; align-items:center;">
                 <span class="regime-pill {% if market_regime_data.regime == 'BEAR' %}bear{% elif market_regime_data.regime != 'BULL' and market_regime_data.regime != 'STRONG_BULL' %}neutral{% endif %}">{{ market_regime_data.regime|default:"BULL" }}</span>
                 <span class="tele-sub-text mono">SPY ${{ market_regime_data.spy_price|floatformat:2 }}</span>
             </div>
             <div class="tele-sub-text mono d-flex align-items-center gap-1 mt-1">
                 <span class="pulse-dot" style="width:6px; height:6px;"></span>
-                <span>Live Connected &bull; SMA {{ market_regime_data.sma_50|floatformat:0 }}/{{ market_regime_data.sma_200|floatformat:0 }}</span>
+                <span>{{ market_status_detail|default:"9:30 AM – 4:00 PM ET" }}</span>
             </div>
         </div>
 
@@ -1360,28 +1367,28 @@ document.addEventListener('DOMContentLoaded', function() {
 
     const TF_DATA = {
         '1D': {
-            labels: ['09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30', '13:00', '13:30', '14:00', 'Now'],
-            mults: [0, 0.12, 0.28, 0.22, 0.45, 0.65, 0.80, 1.08, 0.92, 0.97, 1.0]
+            labels: ['09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00', '15:30', 'Now'],
+            mults: [0, 0.08, 0.25, 0.18, 0.38, 0.52, 0.48, 0.72, 0.88, 0.82, 0.94, 0.89, 0.96, 1.0]
         },
         '1W': {
-            labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Today'],
-            mults: [-0.3, 0.1, 0.35, 0.55, 0.8, 1.0]
+            labels: ['Mon 9:30', 'Mon Close', 'Tue Close', 'Wed Close', 'Thu Close', 'Fri Close', 'Today'],
+            mults: [-0.4, -0.1, 0.15, 0.38, 0.55, 0.78, 1.0]
         },
         '1M': {
             labels: ['Week 1', 'Week 2', 'Week 3', 'Week 4', 'Now'],
-            mults: [-0.6, -0.1, 0.3, 0.65, 1.0]
+            mults: [-0.6, -0.15, 0.28, 0.65, 1.0]
         },
         '3M': {
-            labels: ['3M Ago', '2M Ago', '1M Ago', 'Now'],
-            mults: [-1.2, -0.4, 0.4, 1.0]
+            labels: ['3M Ago', '2.5M', '2M Ago', '1.5M', '1M Ago', '2W Ago', 'Now'],
+            mults: [-1.2, -0.8, -0.4, -0.1, 0.4, 0.75, 1.0]
         },
         'YTD': {
-            labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Now'],
-            mults: [-1.8, -0.9, -0.1, 0.5, 0.8, 1.0]
+            labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Now'],
+            mults: [-1.8, -1.3, -0.9, -0.5, -0.1, 0.2, 0.45, 0.6, 0.75, 0.88, 1.0]
         },
         'All': {
-            labels: ['2023', '2024', '2025', '2026'],
-            mults: [-2.5, -1.2, 0.2, 1.0]
+            labels: ['2023 Q1', '2023 Q3', '2024 Q1', '2024 Q3', '2025 Q1', '2025 Q3', '2026'],
+            mults: [-2.5, -1.8, -1.2, -0.6, 0.2, 0.65, 1.0]
         }
     };
 
@@ -1390,7 +1397,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     const ctx = canvas.getContext('2d');
     const gradient = ctx.createLinearGradient(0, 0, 0, 180);
-    gradient.addColorStop(0, 'rgba(16, 185, 129, 0.28)');
+    gradient.addColorStop(0, 'rgba(16, 185, 129, 0.22)');
     gradient.addColorStop(1, 'rgba(16, 185, 129, 0.00)');
 
     const chart = new Chart(ctx, {
@@ -1401,11 +1408,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 label: 'Portfolio Equity ($)',
                 data: pnlPoints,
                 borderColor: '#10b981',
-                borderWidth: 2.6,
+                borderWidth: 2.2,
                 backgroundColor: gradient,
                 fill: true,
-                tension: 0.38,
-                pointRadius: (ctx) => (ctx.dataIndex === ctx.dataset.data.length - 1 ? 5 : 0),
+                tension: 0.02,
+                stepped: false,
+                pointRadius: (ctx) => (ctx.dataIndex === ctx.dataset.data.length - 1 ? 4.5 : 0),
                 pointBackgroundColor: '#10b981',
                 pointBorderColor: '#FFFFFF',
                 pointBorderWidth: 2,

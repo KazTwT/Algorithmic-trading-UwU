@@ -285,6 +285,10 @@ class SystemSettings(models.Model):
         default=True,
         help_text="Automatically cancel/unpend pending signals if market conditions change."
     )
+    market_hours_only = models.BooleanField(
+        default=True,
+        help_text="Restrict automated order execution to official US equity market hours (9:30 AM - 4:00 PM ET). Prevents off-hours order accumulation."
+    )
     low_bandwidth_mode = models.BooleanField(
         default=True,
         help_text="Aggressively prioritize local SQLite cached data to minimize internet and API consumption."

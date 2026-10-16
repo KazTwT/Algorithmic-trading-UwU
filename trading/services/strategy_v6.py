@@ -24,6 +24,7 @@ from django.utils import timezone
 from portfolio.models import Portfolio, Position, Trade
 from trading.models import AutomationLog, PriceData, Stock, SystemSettings, TradingSignal
 from trading.services.market_regime import MacroRegime, MarketRegimeResult, get_market_regime
+from trading.services.market_calendar import is_market_open, get_market_session_info
 from trading.services.order_router import get_order_router, OrderRouterService
 from trading.services.risk_manager import get_risk_manager, RiskGuardrailService
 
@@ -281,21 +282,22 @@ def evaluate_v6_candidate(
         equity_dec = Decimal("100000.00")
 
     target_pos = max(12, min(35, target_positions))
-    # Target notional: 1 / target_positions of equity (clamped [2.5%, 8.5%])
+    # Target notional: 1 / target_positions of equity (clamped [3.5%, 9.5%])
     target_notional_dollars = equity_dec / Decimal(str(target_pos))
-    min_notional_dollars = equity_dec * Decimal("0.025")
-    max_notional_dollars = equity_dec * Decimal("0.085")
+    min_notional_dollars = max(Decimal("3000.00"), equity_dec * Decimal("0.035"))
+    max_notional_dollars = equity_dec * Decimal("0.095")
     slot_target_dollars = min(max_notional_dollars, max(min_notional_dollars, target_notional_dollars))
 
     if max_capital_per_stock:
         slot_target_dollars = min(slot_target_dollars, max_capital_per_stock)
 
-    if available_capital is not None and open_slots is not None and open_slots > 0:
-        per_open_slot_cap = available_capital / Decimal(str(open_slots))
-        slot_target_dollars = min(slot_target_dollars, per_open_slot_cap)
+    cycle_slots = min(open_slots, 5) if (open_slots and open_slots > 0) else 1
+    if available_capital is not None and cycle_slots > 0:
+        per_cycle_slot_cap = available_capital / Decimal(str(cycle_slots))
+        slot_target_dollars = min(slot_target_dollars, per_cycle_slot_cap)
 
-    # Fractional Risk Parity: 0.50% equity risk per trade
-    target_risk_dollars = equity_dec * Decimal("0.005")
+    # Risk Parity: 1.50% equity risk budget per trade (ensuring substantial conviction trade size)
+    target_risk_dollars = equity_dec * Decimal("0.015")
     risk_shares = int(target_risk_dollars // stop_dist) if stop_dist > 0 else 0
     notional_shares = int(slot_target_dollars // c_now)
 
@@ -642,13 +644,15 @@ class StrategyV6Engine:
         equity = p.total_value if p and getattr(p, "total_value", Decimal("0")) > Decimal("0") else Decimal("100000.00")
         max_cap_per_stock = getattr(self.settings, "max_capital_per_stock", Decimal("300000.00")) or Decimal("300000.00")
 
-        # Per-slot baseline cap targeting 15 positions
-        slot_cap = available_capital / Decimal(str(max(1, open_slots)))
+        # Partition cycle capital across up to 5 concurrent signals in this cycle (not all 19 phantom open slots)
+        cycle_budget_slots = min(open_slots, getattr(self.settings, "max_signals", 5) or 5)
+        slot_cap = available_capital / Decimal(str(max(1, cycle_budget_slots)))
 
-        # Sizing target per slot for 15-35 holdings (default target 25): 1 / target_positions (e.g. ~4.0% of equity)
+        # Sizing target per slot for 15-35 holdings (default target 25): 1 / target_positions (clamped [3.5%, 9.5%])
         target_pos = max(15, min(35, self.target_positions))
         target_notional_dollars = equity / Decimal(str(target_pos))
-        slot_target_dollars = min(equity * Decimal("0.085"), max(equity * Decimal("0.025"), target_notional_dollars))
+        min_notional_dollars = max(Decimal("3000.00"), equity * Decimal("0.035"))
+        slot_target_dollars = min(equity * Decimal("0.095"), max(min_notional_dollars, target_notional_dollars))
 
         for stock in active_stocks:
             # Check in-flight cache lock
@@ -671,14 +675,17 @@ class StrategyV6Engine:
             if price <= Decimal("0"):
                 continue
 
-            # Fractional Risk Parity sizing (0.50% equity risk)
-            target_risk_dollars = equity * Decimal("0.005")
+            # Conviction Decile Power-Law Allocation: Rank 1-5 get 1.45x target notional
+            effective_target_dollars = slot_target_dollars * Decimal("1.45") if (len(candidates) < 5) else slot_target_dollars
+
+            # Risk Parity sizing (1.50% equity risk)
+            target_risk_dollars = equity * Decimal("0.015")
             stop_dist = analysis.get("stop_distance", price * Decimal("0.065"))
             if stop_dist <= Decimal("0"):
                 stop_dist = price * Decimal("0.065")
 
             risk_shares = int(math.floor(float(target_risk_dollars) / float(stop_dist))) if stop_dist > 0 else 0
-            notional_shares = int(math.floor(float(slot_target_dollars) / float(price)))
+            notional_shares = int(math.floor(float(effective_target_dollars) / float(price)))
             slot_shares = int(math.floor(float(slot_cap) / float(price)))
             max_cap_shares = int(math.floor(float(max_cap_per_stock) / float(price)))
             avail_shares = int(math.floor(float(available_capital) / float(price)))
@@ -1208,6 +1215,7 @@ class StrategyV6Engine:
         self,
         portfolio: Optional[Portfolio] = None,
         calculation_date: Optional[date] = None,
+        force: bool = False,
     ) -> Dict[str, Any]:
         """
         Runs a complete end-to-end Strategy V6 cycle:
@@ -1224,6 +1232,25 @@ class StrategyV6Engine:
         if not cache.add(cycle_lock_key, True, timeout=60):
             logger.warning(f"[StrategyV6] Cycle already in progress for portfolio '{p.name}'. Skipping concurrent execution.")
             return {"success": False, "message": "Strategy V6 cycle already in progress."}
+
+        # Market Hours Safety Guard: Hold automated cycles when US market is closed
+        if not force and getattr(self.settings, "market_hours_only", True):
+            if not is_market_open():
+                cache.delete(cycle_lock_key)
+                info = get_market_session_info()
+                logger.info(f"[StrategyV6] US Market closed ({info['status_detail']}). Order routing paused to prevent opening bell queue flood.")
+                return {
+                    "success": True,
+                    "strategy": "V6",
+                    "message": f"US Equity Market is closed ({info['status_detail']}). Automated orders held until 9:30 AM ET market open.",
+                    "bought": [],
+                    "sold": [],
+                    "bought_trades": [],
+                    "sold_trades": [],
+                    "total_executed": 0,
+                    "market_closed": True,
+                    "market_session": info,
+                }
 
         try:
             if calculation_date is None:

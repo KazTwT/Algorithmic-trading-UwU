@@ -2757,10 +2757,10 @@ def save_settings(request):
             s.max_signals = 10
 
         if "strategy" in request.POST:
-            strat_val = str(request.POST.get("strategy", "v5")).strip().lower()
-            s.strategy = "v5" if strat_val in ("mega", "v5", "") else strat_val
-        elif not s.strategy or s.strategy == "mega":
-            s.strategy = "v5"
+            strat_val = str(request.POST.get("strategy", "v6")).strip().lower()
+            s.strategy = "v6" if strat_val in ("v6", "") else strat_val
+        elif not s.strategy:
+            s.strategy = "v6"
         if "execution_interval_minutes" in request.POST:
             val = str(request.POST.get("execution_interval_minutes", "15")).strip().lower()
             if val.endswith("s") or val.startswith("sec"):
@@ -2845,6 +2845,7 @@ def save_settings(request):
             if "rapid_fire_enabled" in request.POST and "execution_interval_minutes" not in request.POST:
                 s.rapid_fire_enabled = _parse_bool(request.POST.get("rapid_fire_enabled"))
             s.auto_unpend_signals = _parse_bool(request.POST.get("auto_unpend_signals", ""))
+            s.market_hours_only = _parse_bool(request.POST.get("market_hours_only", ""))
             s.low_bandwidth_mode = _parse_bool(request.POST.get("low_bandwidth_mode", ""))
         else:
             if "auto_trading_enabled" in request.POST:
@@ -2853,6 +2854,8 @@ def save_settings(request):
                 s.rapid_fire_enabled = _parse_bool(request.POST.get("rapid_fire_enabled"))
             if "auto_unpend_signals" in request.POST:
                 s.auto_unpend_signals = _parse_bool(request.POST.get("auto_unpend_signals"))
+            if "market_hours_only" in request.POST:
+                s.market_hours_only = _parse_bool(request.POST.get("market_hours_only"))
             if "low_bandwidth_mode" in request.POST:
                 s.low_bandwidth_mode = _parse_bool(request.POST.get("low_bandwidth_mode"))
 
