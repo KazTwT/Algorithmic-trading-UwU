@@ -1,0 +1,431 @@
+<!DOCTYPE html>
+<html lang="en" class="h-full">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Strategy V5 Interactive Quant Terminal</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    @keyframes pulse-ring {
+      0% { transform: scale(0.8); opacity: 1; }
+      100% { transform: scale(2.2); opacity: 0; }
+    }
+    .beacon-pulse::after {
+      content: '';
+      position: absolute;
+      inset: -3px;
+      border-radius: 9999px;
+      border: 1.5px solid #10b981;
+      animation: pulse-ring 1.8s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+    @keyframes flash-profit {
+      0% { background-color: rgba(16, 185, 129, 0.3); }
+      100% { background-color: transparent; }
+    }
+    .tick-flash {
+      animation: flash-profit 0.8s ease-out;
+    }
+    .font-tabular {
+      font-variant-numeric: tabular-nums lining-nums;
+    }
+    /* Custom scrollbar */
+    ::-webkit-scrollbar {
+      width: 4px;
+      height: 4px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: rgba(150, 150, 150, 0.2);
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body class="bg-transparent text-slate-800 dark:text-slate-100 font-sans antialiased p-2 sm:p-3 select-none">
+  <!-- Main Glassmorphic Container -->
+  <div class="w-full max-w-4xl mx-auto rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-xl border border-slate-200/80 dark:border-slate-800 shadow-xl overflow-hidden transition-all duration-300">
+    
+    <!-- Top Executive Header & Real-Time Telemetry Capsule -->
+    <div class="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-50/50 dark:bg-slate-950/40">
+      <div class="flex items-center gap-2.5">
+        <div class="w-7 h-7 rounded-lg bg-emerald-500/10 dark:bg-emerald-500/20 border border-emerald-500/30 flex items-center justify-center font-bold text-emerald-600 dark:text-emerald-400 text-xs shadow-sm">
+          V5
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="font-bold text-xs tracking-tight text-slate-900 dark:text-white">QUANT TERMINAL &bull; STRATEGY V5</span>
+            <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-mono font-medium bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
+              <span class="relative flex h-1.5 w-1.5">
+                <span class="beacon-pulse relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500"></span>
+              </span>
+              Alpaca Paper Synced
+            </span>
+          </div>
+          <div class="text-[10.5px] font-mono text-slate-500 dark:text-slate-400">
+            Regime: <span class="text-emerald-600 dark:text-emerald-400 font-semibold">STRONG_BULL</span> &bull; 200-SMA Filter Active &bull; Tri-Tranche Risk OMS
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Action Controls -->
+      <div class="flex items-center gap-1.5">
+        <button id="toggleThemeBtn" onclick="toggleTheme()" class="px-2 py-1 rounded-md text-xs font-mono bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition" title="Toggle Dark/Light Mode">
+          <span id="themeIcon">🌙</span>
+        </button>
+        <button onclick="triggerSimulatedTick()" class="px-2.5 py-1 rounded-md text-xs font-mono font-medium bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 transition flex items-center gap-1">
+          <svg class="w-3 h-3 animate-spin text-emerald-500" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
+          Live Tick
+        </button>
+      </div>
+    </div>
+
+    <!-- 4-Stat High Density Ribbon -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 p-3 bg-slate-100/40 dark:bg-slate-950/20 border-b border-slate-200/80 dark:border-slate-800">
+      <!-- 1. Total Net Equity -->
+      <div class="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs" id="equityCard">
+        <div class="text-[10px] font-mono uppercase tracking-wider text-slate-400 dark:text-slate-500">Total Net Equity</div>
+        <div class="text-base sm:text-lg font-bold font-mono font-tabular text-slate-900 dark:text-white mt-0.5" id="valTotalEquity">$108,515.74</div>
+        <div class="text-[10px] font-mono text-emerald-600 dark:text-emerald-400 flex items-center gap-1 mt-0.5">
+          <span>▲ +$8,515.74</span> <span class="text-slate-400">(+8.52%)</span>
+        </div>
+      </div>
+
+      <!-- 2. Buying Power & Cash -->
+      <div class="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
+        <div class="text-[10px] font-mono uppercase tracking-wider text-slate-400 dark:text-slate-500">Buying Power</div>
+        <div class="text-base sm:text-lg font-bold font-mono font-tabular text-slate-900 dark:text-white mt-0.5" id="valBuyingPower">$96,930.00</div>
+        <div class="text-[10px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+          Cash: <span class="font-semibold text-slate-700 dark:text-slate-300" id="valCash">$28,140.20</span>
+        </div>
+      </div>
+
+      <!-- 3. Ratchet Protection Armed -->
+      <div class="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
+        <div class="text-[10px] font-mono uppercase tracking-wider text-slate-400 dark:text-slate-500">Trailing Ratchet</div>
+        <div class="text-base sm:text-lg font-bold font-mono font-tabular text-emerald-600 dark:text-emerald-400 mt-0.5">10 Active</div>
+        <div class="text-[10px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+          Max Drawdown: <span class="font-semibold text-slate-700 dark:text-slate-300">3.8%</span>
+        </div>
+      </div>
+
+      <!-- 4. Realized Win Rate -->
+      <div class="p-2.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 shadow-xs">
+        <div class="text-[10px] font-mono uppercase tracking-wider text-slate-400 dark:text-slate-500">Win Rate / Profit F.</div>
+        <div class="text-base sm:text-lg font-bold font-mono font-tabular text-emerald-600 dark:text-emerald-400 mt-0.5">71.4%</div>
+        <div class="text-[10px] font-mono text-slate-500 dark:text-slate-400 mt-0.5">
+          Profit Factor: <span class="font-semibold text-emerald-600 dark:text-emerald-400">2.68x</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Interactive Navigation Tabs -->
+    <div class="flex border-b border-slate-200/80 dark:border-slate-800 px-3 pt-2 gap-2 text-xs font-mono bg-slate-50/30 dark:bg-slate-950/10">
+      <button onclick="switchTab('trancheTab')" id="tabBtnTranche" class="px-3 py-1.5 border-b-2 border-emerald-500 font-semibold text-emerald-600 dark:text-emerald-400 transition">
+        ⚡ Tri-Tranche Risk Lab
+      </button>
+      <button onclick="switchTab('radarTab')" id="tabBtnRadar" class="px-3 py-1.5 border-b-2 border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition">
+        🎯 Momentum Universe Radar
+      </button>
+      <button onclick="switchTab('omsTab')" id="tabBtnOms" class="px-3 py-1.5 border-b-2 border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition">
+        📡 OMS Instant Order Router
+      </button>
+    </div>
+
+    <!-- TAB 1: Tri-Tranche Risk & Ratchet Simulator -->
+    <div id="trancheTab" class="p-3.5 space-y-3">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-100/70 dark:bg-slate-800/40 p-2.5 rounded-xl border border-slate-200/70 dark:border-slate-700/60">
+        <div>
+          <span class="text-xs font-semibold text-slate-900 dark:text-white">Simulate Asset Gain &amp; Dynamic Ratchet:</span>
+          <p class="text-[11px] text-slate-500 dark:text-slate-400">Drag to observe automatic stop ratchet and tranche take-profit execution in Strategy V5.</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <span class="text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20" id="gainDisplay">
+            +14.0% Gain
+          </span>
+          <input type="range" min="-15" max="60" value="14" step="1" id="gainSlider" oninput="updateTrancheSim(this.value)" class="w-36 accent-emerald-500 cursor-pointer">
+        </div>
+      </div>
+
+      <!-- Tranche Flow Visualizer -->
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <!-- Tranche 1 -->
+        <div id="tranche1Card" class="p-3 rounded-xl border transition-all duration-200 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
+          <div class="flex justify-between items-center mb-1">
+            <span class="text-[11px] font-bold font-mono text-slate-700 dark:text-slate-300">Tranche 1 (+6.0%)</span>
+            <span id="tranche1Badge" class="text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500">PENDING</span>
+          </div>
+          <div class="text-[11.5px] text-slate-600 dark:text-slate-400">
+            Take profit on <span class="font-bold text-slate-900 dark:text-white">20%</span> of shares.
+          </div>
+          <div class="text-[10px] font-mono text-slate-400 mt-2">
+            Stop ratchet: <span class="text-slate-600 dark:text-slate-300 font-semibold" id="tranche1Stop">-1.5% below entry</span>
+          </div>
+        </div>
+
+        <!-- Tranche 2 -->
+        <div id="tranche2Card" class="p-3 rounded-xl border transition-all duration-200 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
+          <div class="flex justify-between items-center mb-1">
+            <span class="text-[11px] font-bold font-mono text-slate-700 dark:text-slate-300">Tranche 2 (+25.0%)</span>
+            <span id="tranche2Badge" class="text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500">PENDING</span>
+          </div>
+          <div class="text-[11.5px] text-slate-600 dark:text-slate-400">
+            Take profit on additional <span class="font-bold text-slate-900 dark:text-white">20%</span>.
+          </div>
+          <div class="text-[10px] font-mono text-slate-400 mt-2">
+            Stop ratchet: <span class="text-slate-600 dark:text-slate-300 font-semibold" id="tranche2Stop">+10.0% locked in</span>
+          </div>
+        </div>
+
+        <!-- Tranche 3 (Moonbag) -->
+        <div id="tranche3Card" class="p-3 rounded-xl border transition-all duration-200 bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800">
+          <div class="flex justify-between items-center mb-1">
+            <span class="text-[11px] font-bold font-mono text-slate-700 dark:text-slate-300">Tranche 3: Moonbag</span>
+            <span id="tranche3Badge" class="text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">RUNNING</span>
+          </div>
+          <div class="text-[11.5px] text-slate-600 dark:text-slate-400">
+            Holds remaining <span class="font-bold text-slate-900 dark:text-white">60%</span> for multi-bagger trends.
+          </div>
+          <div class="text-[10px] font-mono text-slate-400 mt-2">
+            Stop: <span class="text-slate-600 dark:text-slate-300 font-semibold">22% Chandelier trailing stop</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Real-Time Ratchet Status Message -->
+      <div id="ratchetLog" class="p-2.5 rounded-lg bg-emerald-50/50 dark:bg-emerald-950/20 border border-emerald-200/60 dark:border-emerald-800/40 text-[11px] font-mono text-emerald-700 dark:text-emerald-300 flex items-center justify-between">
+        <span>🛡️ Hardware Stop Ratchet: <strong id="ratchetActionDesc">Cost basis break-even armed (+0.25%). Initial risk eliminated.</strong></span>
+        <span class="text-[10px] text-slate-400">Latency: 42ms</span>
+      </div>
+    </div>
+
+    <!-- TAB 2: Momentum Universe Radar -->
+    <div id="radarTab" class="p-3.5 space-y-3 hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs font-mono">
+          <thead>
+            <tr class="border-b border-slate-200 dark:border-slate-800 text-[10px] text-slate-400 uppercase">
+              <th class="pb-1.5">Ticker</th>
+              <th class="pb-1.5">Score</th>
+              <th class="pb-1.5">Setup</th>
+              <th class="pb-1.5 text-center">Trend (30D)</th>
+              <th class="pb-1.5 text-right">Price</th>
+              <th class="pb-1.5 text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100 dark:divide-slate-800/60">
+            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
+              <td class="py-2 font-bold text-slate-900 dark:text-white">NVDA</td>
+              <td class="py-2 text-emerald-600 dark:text-emerald-400 font-bold">94.8</td>
+              <td class="py-2"><span class="px-1.5 py-0.5 rounded text-[10px] bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">BREAKOUT</span></td>
+              <td class="py-2 text-center">
+                <!-- SVG Sparkline -->
+                <svg class="w-16 h-4 mx-auto inline" viewBox="0 0 60 16">
+                  <polyline fill="none" stroke="#10b981" stroke-width="1.5" points="0,14 12,12 24,13 36,7 48,9 60,2" />
+                </svg>
+              </td>
+              <td class="py-2 text-right font-tabular text-slate-700 dark:text-slate-200">$138.25</td>
+              <td class="py-2 text-right">
+                <button onclick="simulateOrder('NVDA', 'BUY', 138.25)" class="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-500 text-white hover:bg-emerald-600 transition">BUY</button>
+              </td>
+            </tr>
+            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
+              <td class="py-2 font-bold text-slate-900 dark:text-white">PLTR</td>
+              <td class="py-2 text-emerald-600 dark:text-emerald-400 font-bold">91.2</td>
+              <td class="py-2"><span class="px-1.5 py-0.5 rounded text-[10px] bg-purple-500/10 text-purple-600 dark:text-purple-400 border border-purple-500/20">TREND_LEADER</span></td>
+              <td class="py-2 text-center">
+                <svg class="w-16 h-4 mx-auto inline" viewBox="0 0 60 16">
+                  <polyline fill="none" stroke="#10b981" stroke-width="1.5" points="0,15 15,14 30,10 42,6 50,7 60,1" />
+                </svg>
+              </td>
+              <td class="py-2 text-right font-tabular text-slate-700 dark:text-slate-200">$44.10</td>
+              <td class="py-2 text-right">
+                <button onclick="simulateOrder('PLTR', 'BUY', 44.10)" class="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-500 text-white hover:bg-emerald-600 transition">BUY</button>
+              </td>
+            </tr>
+            <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
+              <td class="py-2 font-bold text-slate-900 dark:text-white">META</td>
+              <td class="py-2 text-emerald-600 dark:text-emerald-400 font-bold">88.5</td>
+              <td class="py-2"><span class="px-1.5 py-0.5 rounded text-[10px] bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-500/20">PULLBACK</span></td>
+              <td class="py-2 text-center">
+                <svg class="w-16 h-4 mx-auto inline" viewBox="0 0 60 16">
+                  <polyline fill="none" stroke="#10b981" stroke-width="1.5" points="0,11 15,13 30,8 45,9 52,6 60,3" />
+                </svg>
+              </td>
+              <td class="py-2 text-right font-tabular text-slate-700 dark:text-slate-200">$588.60</td>
+              <td class="py-2 text-right">
+                <button onclick="simulateOrder('META', 'BUY', 588.60)" class="px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-500 text-white hover:bg-emerald-600 transition">BUY</button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TAB 3: OMS Instant Order Router -->
+    <div id="omsTab" class="p-3.5 space-y-3 hidden">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <!-- Interactive Order Form -->
+        <div class="space-y-2 bg-slate-50/80 dark:bg-slate-800/30 p-3 rounded-xl border border-slate-200/80 dark:border-slate-800">
+          <div class="text-xs font-bold text-slate-900 dark:text-white">Instant OMS Execution Test</div>
+          <div class="grid grid-cols-2 gap-2">
+            <div>
+              <label class="text-[10px] font-mono text-slate-400">Ticker</label>
+              <input type="text" id="simTicker" value="TSLA" class="w-full px-2 py-1 text-xs font-mono font-bold uppercase rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-white">
+            </div>
+            <div>
+              <label class="text-[10px] font-mono text-slate-400">Shares</label>
+              <input type="number" id="simQty" value="15" min="1" class="w-full px-2 py-1 text-xs font-mono rounded border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-white">
+            </div>
+          </div>
+          <div class="flex gap-2 pt-1">
+            <button onclick="submitOmsOrder('BUY')" class="flex-1 py-1.5 rounded-lg text-xs font-mono font-bold bg-emerald-500 hover:bg-emerald-600 text-white transition">ROUTE BUY</button>
+            <button onclick="submitOmsOrder('SELL')" class="flex-1 py-1.5 rounded-lg text-xs font-mono font-bold bg-rose-500 hover:bg-rose-600 text-white transition">ROUTE SELL</button>
+          </div>
+        </div>
+
+        <!-- Live Execution Feed -->
+        <div class="bg-slate-950 p-2.5 rounded-xl border border-slate-800 text-[10.5px] font-mono text-emerald-400 space-y-1 overflow-y-auto max-h-32" id="omsConsole">
+          <div class="text-slate-500">[09:10:49] OMS Router initialized (Alpaca Paper Sandbox).</div>
+          <div class="text-slate-500">[09:10:50] Listening for Strategy V5 rebalance triggers...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Footer Status Ribbon -->
+    <div class="px-4 py-2 bg-slate-50 dark:bg-slate-950/60 border-t border-slate-200/80 dark:border-slate-800 text-[10.5px] font-mono text-slate-400 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2">
+        <span class="inline-block w-2 h-2 rounded-full bg-emerald-500"></span>
+        <span>Order Router: Ready</span>
+        <span>&bull;</span>
+        <span>Chandelier Ratchet: Active</span>
+      </div>
+      <div class="text-slate-500">
+        Strategy V5 &bull; Institutional Momentum
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Tab switching logic
+    function switchTab(tabId) {
+      ['trancheTab', 'radarTab', 'omsTab'].forEach(t => {
+        document.getElementById(t).classList.add('hidden');
+      });
+      document.getElementById(tabId).classList.remove('hidden');
+
+      const tabs = {
+        'trancheTab': 'tabBtnTranche',
+        'radarTab': 'tabBtnRadar',
+        'omsTab': 'tabBtnOms'
+      };
+      Object.keys(tabs).forEach(k => {
+        const btn = document.getElementById(tabs[k]);
+        if (k === tabId) {
+          btn.className = 'px-3 py-1.5 border-b-2 border-emerald-500 font-semibold text-emerald-600 dark:text-emerald-400 transition';
+        } else {
+          btn.className = 'px-3 py-1.5 border-b-2 border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition';
+        }
+      });
+    }
+
+    // Dynamic Tranche simulation updates
+    function updateTrancheSim(gain) {
+      gain = parseFloat(gain);
+      const display = document.getElementById('gainDisplay');
+      display.textContent = (gain >= 0 ? '+' : '') + gain.toFixed(1) + '% Gain';
+      display.className = gain >= 0 
+        ? 'text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20'
+        : 'text-xs font-mono font-bold px-2.5 py-1 rounded-lg bg-rose-500/10 text-rose-600 dark:text-rose-400 border border-rose-500/20';
+
+      const t1Badge = document.getElementById('tranche1Badge');
+      const t1Card = document.getElementById('tranche1Card');
+      const t2Badge = document.getElementById('tranche2Badge');
+      const t2Card = document.getElementById('tranche2Card');
+      const desc = document.getElementById('ratchetActionDesc');
+
+      if (gain >= 25.0) {
+        t1Badge.textContent = 'FILLED (+6%)';
+        t1Badge.className = 'text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-emerald-500 text-white font-bold';
+        t2Badge.textContent = 'FILLED (+25%)';
+        t2Badge.className = 'text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-emerald-500 text-white font-bold';
+        desc.textContent = 'Tranche 1 & 2 profits banked (40% shares). Stop locked at +10% gain. Moonbag running!';
+      } else if (gain >= 12.0) {
+        t1Badge.textContent = 'FILLED (+6%)';
+        t1Badge.className = 'text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-emerald-500 text-white font-bold';
+        t2Badge.textContent = 'PENDING';
+        t2Badge.className = 'text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500';
+        desc.textContent = 'Cost basis break-even armed (+0.25%). Risk eliminated. Trailing to Tranche 2.';
+      } else if (gain >= 6.0) {
+        t1Badge.textContent = 'FILLED (+6%)';
+        t1Badge.className = 'text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-emerald-500 text-white font-bold';
+        t2Badge.textContent = 'PENDING';
+        t2Badge.className = 'text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500';
+        desc.textContent = 'Tranche 1 profit banked. Stop ratcheted to -1.5% below entry (cushion for retest).';
+      } else if (gain < 0) {
+        t1Badge.textContent = 'PENDING';
+        t1Badge.className = 'text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500';
+        t2Badge.textContent = 'PENDING';
+        t2Badge.className = 'text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500';
+        desc.textContent = 'Position in pullback. Protected by initial ATR hardware stop-loss (cut at -6% to -8%).';
+      } else {
+        t1Badge.textContent = 'PENDING';
+        t1Badge.className = 'text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500';
+        t2Badge.textContent = 'PENDING';
+        t2Badge.className = 'text-[9.5px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-500';
+        desc.textContent = 'Active breakout holding. Awaiting Tranche 1 target at +6.0%.';
+      }
+    }
+
+    // Simulated live tick
+    function triggerSimulatedTick() {
+      const card = document.getElementById('equityCard');
+      card.classList.remove('tick-flash');
+      void card.offsetWidth; // trigger reflow
+      card.classList.add('tick-flash');
+
+      const delta = (Math.random() * 40 - 15).toFixed(2);
+      const curr = 108515.74 + parseFloat(delta);
+      document.getElementById('valTotalEquity').textContent = '$' + curr.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      logOms(`[TICK] Stream update: Net Equity adjusted by $${delta >= 0 ? '+' : ''}${delta}`);
+    }
+
+    // OMS Simulation logging
+    function logOms(msg) {
+      const c = document.getElementById('omsConsole');
+      const d = document.createElement('div');
+      d.textContent = msg;
+      c.appendChild(d);
+      c.scrollTop = c.scrollHeight;
+    }
+
+    function simulateOrder(ticker, action, price) {
+      switchTab('omsTab');
+      document.getElementById('simTicker').value = ticker;
+      logOms(`[SELECT] Candidate ${ticker} selected from Momentum Radar @ $${price}`);
+      submitOmsOrder(action);
+    }
+
+    function submitOmsOrder(action) {
+      const t = document.getElementById('simTicker').value.toUpperCase();
+      const q = document.getElementById('simQty').value;
+      const now = new Date().toTimeString().split(' ')[0];
+      logOms(`[${now}] ${action} ${q} ${t} via Alpaca Paper OMS Router...`);
+      setTimeout(() => {
+        logOms(`[${now}] FILLED: ${action} ${q} ${t} @ MARKET. Position and cash updated.`);
+        triggerSimulatedTick();
+      }, 350);
+    }
+
+    // Dark/Light mode toggle
+    function toggleTheme() {
+      const html = document.documentElement;
+      const isDark = html.classList.toggle('dark');
+      document.getElementById('themeIcon').textContent = isDark ? '☀️' : '🌙';
+    }
+
+    // Initial setup
+    if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+      document.documentElement.classList.add('dark');
+      document.getElementById('themeIcon').textContent = '☀️';
+    }
+  </script>
+</body>
+</html>

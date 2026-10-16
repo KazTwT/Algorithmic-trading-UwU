@@ -12,406 +12,15 @@
     
     <!-- Apple Pro Typography & Modern Layout System -->
     <link rel="stylesheet" href="{% static 'trading/css/app.css' %}">
+    <script>
+        (function() {
+            const savedTheme = localStorage.getItem('quant_theme');
+            const theme = savedTheme || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+            document.documentElement.setAttribute('data-bs-theme', theme);
+            document.documentElement.setAttribute('data-theme', theme);
+        })();
+    </script>
     <style>
-        :root {
-            --apple-canvas: #f5f5f7;
-            --apple-surface: #ffffff;
-            --apple-border: rgba(0, 0, 0, 0.08);
-            --apple-text: #1d1d1f;
-            --apple-subtext: #86868b;
-            --apple-green: #34c759;
-            --apple-blue: #0071e3;
-            --apple-sidebar-w: 240px;
-        }
-
-        body {
-            background-color: var(--apple-canvas) !important;
-            color: var(--apple-text) !important;
-            font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", Inter, sans-serif !important;
-            -webkit-font-smoothing: antialiased;
-            letter-spacing: -0.011em;
-            margin: 0;
-            padding: 0;
-        }
-
-        .font-mono {
-            font-family: "SF Mono", ui-monospace, Menlo, Monaco, Consolas, monospace !important;
-            font-feature-settings: "tnum";
-            font-variant-numeric: tabular-nums;
-        }
-
-        /* Apple Pro Layout Structure */
-        .app-layout {
-            display: flex;
-            min-height: 100vh;
-            width: 100%;
-        }
-
-        .sidebar-app {
-            width: var(--apple-sidebar-w);
-            min-width: var(--apple-sidebar-w);
-            background: rgba(255, 255, 255, 0.92);
-            backdrop-filter: blur(20px);
-            -webkit-backdrop-filter: blur(20px);
-            border-right: 1px solid var(--apple-border);
-            padding: 24px 16px;
-            display: flex;
-            flex-direction: column;
-            position: sticky;
-            top: 0;
-            height: 100vh;
-            z-index: 1045;
-            overflow-x: hidden;
-            overflow-y: auto;
-            white-space: nowrap;
-            transition: width 0.25s cubic-bezier(0.16, 1, 0.3, 1), min-width 0.25s cubic-bezier(0.16, 1, 0.3, 1), padding 0.25s cubic-bezier(0.16, 1, 0.3, 1), transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-        }
-
-        .sidebar-app.collapsed {
-            width: 68px;
-            min-width: 68px;
-            padding: 20px 8px !important;
-        }
-
-        .sidebar-label,
-        .sidebar-header-title,
-        .sidebar-section-title {
-            transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), max-width 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-            overflow: hidden;
-            display: inline-block;
-            vertical-align: middle;
-            max-width: 200px;
-        }
-
-        .sidebar-app.collapsed .sidebar-label,
-        .sidebar-app.collapsed .sidebar-header-title,
-        .sidebar-app.collapsed .sidebar-section-title {
-            opacity: 0;
-            max-width: 0;
-            pointer-events: none;
-            margin: 0 !important;
-            padding: 0 !important;
-            overflow: hidden;
-            display: inline-block;
-        }
-
-        .sidebar-app.collapsed .sidebar-header {
-            justify-content: center;
-            padding: 0.5rem 0.25rem;
-            flex-direction: column;
-            gap: 6px;
-            height: auto;
-            min-height: auto;
-            margin-bottom: 20px;
-        }
-
-        .sidebar-app.collapsed .sidebar-brand {
-            justify-content: center;
-            gap: 0;
-        }
-
-        .sidebar-app.collapsed .sidebar-toggle-btn {
-            display: flex !important;
-            justify-content: center;
-            align-items: center;
-            width: 28px;
-            height: 28px;
-            margin: 4px auto 0;
-        }
-
-        .sidebar-app.collapsed .nav-item-app {
-            justify-content: center;
-            padding: 10px 0;
-            gap: 0;
-            text-align: center;
-            margin-bottom: 4px;
-        }
-
-        .sidebar-app.collapsed .nav-item-app i {
-            font-size: 1.15rem;
-            margin: 0;
-        }
-
-        .sidebar-header {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            margin-bottom: 28px;
-            padding: 0 8px;
-        }
-
-        .sidebar-brand {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            text-decoration: none;
-            color: var(--apple-text);
-            font-weight: 600;
-            font-size: 1.05rem;
-            letter-spacing: -0.02em;
-        }
-
-        .brand-icon {
-            width: 28px;
-            height: 28px;
-            background: #000000;
-            color: #ffffff;
-            border-radius: 8px;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-size: 13px;
-            font-weight: 700;
-            flex-shrink: 0;
-        }
-
-        .nav-section-title {
-            font-size: 10px;
-            text-transform: uppercase;
-            letter-spacing: 0.12em;
-            color: var(--apple-subtext);
-            font-weight: 600;
-            padding: 12px 12px 6px;
-        }
-
-        .nav-item-app {
-            display: flex;
-            align-items: center;
-            gap: 12px;
-            padding: 9px 12px;
-            border-radius: 10px;
-            color: #515154;
-            text-decoration: none;
-            font-size: 13.5px;
-            font-weight: 400;
-            transition: all 0.18s ease;
-            margin-bottom: 2px;
-        }
-
-        .nav-item-app:hover {
-            background: rgba(0, 0, 0, 0.04);
-            color: #000000;
-        }
-
-        .nav-item-app.active {
-            background: #000000;
-            color: #ffffff;
-            font-weight: 500;
-        }
-
-        @media (max-width: 991.98px) {
-            .sidebar-app {
-                position: fixed !important;
-                top: 0;
-                left: 0;
-                bottom: 0;
-                height: 100vh;
-                z-index: 1050 !important;
-                transform: translateX(-100%);
-                transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1);
-                box-shadow: 0 0 30px rgba(0, 0, 0, 0.25);
-                width: 260px !important;
-                min-width: 260px !important;
-                padding: 24px 16px !important;
-            }
-
-            .sidebar-app.mobile-open {
-                transform: translateX(0) !important;
-            }
-
-            .sidebar-app.collapsed {
-                width: 260px !important;
-                min-width: 260px !important;
-                padding: 24px 16px !important;
-            }
-
-            .sidebar-app.collapsed .sidebar-label,
-            .sidebar-app.collapsed .sidebar-header-title,
-            .sidebar-app.collapsed .sidebar-section-title {
-                display: inline !important;
-                opacity: 1 !important;
-                pointer-events: auto !important;
-            }
-
-            .sidebar-app.collapsed .sidebar-header {
-                flex-direction: row !important;
-                justify-content: space-between !important;
-                padding: 0 8px !important;
-                margin-bottom: 28px !important;
-            }
-
-            .sidebar-app.collapsed .sidebar-brand {
-                justify-content: flex-start !important;
-                gap: 10px !important;
-            }
-
-            .sidebar-app.collapsed .sidebar-toggle-btn {
-                display: inline-flex !important;
-                margin: 0 !important;
-            }
-
-            .sidebar-app.collapsed .nav-item-app {
-                justify-content: flex-start !important;
-                padding: 9px 12px !important;
-                gap: 12px !important;
-                text-align: left !important;
-            }
-
-            .sidebar-app.collapsed .nav-item-app i {
-                font-size: 1rem !important;
-            }
-
-            .sidebar-backdrop {
-                position: fixed;
-                top: 0;
-                left: 0;
-                right: 0;
-                bottom: 0;
-                background: rgba(17, 24, 39, 0.45);
-                z-index: 1040;
-                display: block;
-                opacity: 0;
-                visibility: hidden;
-                pointer-events: none;
-                transition: opacity 0.25s ease, visibility 0.25s ease;
-                backdrop-filter: blur(2px);
-                -webkit-backdrop-filter: blur(2px);
-            }
-
-            .sidebar-backdrop.show {
-                opacity: 1 !important;
-                visibility: visible !important;
-                pointer-events: auto !important;
-            }
-        }
-
-        @media (min-width: 992px) {
-            .sidebar-backdrop {
-                display: none !important;
-                pointer-events: none !important;
-                visibility: hidden !important;
-            }
-        }
-
-        .main-content-app {
-            flex: 1;
-            padding: 32px 48px;
-            max-width: 1400px;
-            margin: 0 auto;
-            width: calc(100% - var(--apple-sidebar-w));
-        }
-
-        /* Apple Cards & Glass Surfaces */
-        .card, .stat-tile, .welcome-banner {
-            background: var(--apple-surface) !important;
-            border: 1px solid var(--apple-border) !important;
-            border-radius: 18px !important;
-            box-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.03) !important;
-            transition: transform 0.2s ease, box-shadow 0.2s ease;
-        }
-
-        .stat-tile {
-            padding: 24px;
-        }
-
-        .stat-tile .label {
-            font-size: 12px;
-            font-weight: 500;
-            color: var(--apple-subtext);
-            text-transform: uppercase;
-            letter-spacing: 0.04em;
-            margin-bottom: 8px;
-        }
-
-        .stat-tile .value {
-            font-size: 2rem;
-            font-weight: 600;
-            letter-spacing: -0.03em;
-            color: var(--apple-text);
-            line-height: 1.1;
-        }
-
-        .stat-tile .subtext {
-            font-size: 12px;
-            color: var(--apple-subtext);
-            margin-top: 6px;
-        }
-
-        /* Apple Pill Buttons */
-        .btn, .btn-modern {
-            border-radius: 980px !important;
-            font-size: 13px !important;
-            font-weight: 500 !important;
-            padding: 8px 16px !important;
-            letter-spacing: -0.01em !important;
-            transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1) !important;
-        }
-
-        .btn-dark {
-            background: #000000 !important;
-            color: #ffffff !important;
-            border: none !important;
-        }
-
-        .btn-dark:hover {
-            background: #2c2c2e !important;
-            transform: translateY(-1px);
-        }
-
-        .btn-outline-dark {
-            border: 1px solid var(--apple-border) !important;
-            background: #ffffff !important;
-            color: var(--apple-text) !important;
-        }
-
-        .btn-outline-dark:hover {
-            background: #f5f5f7 !important;
-        }
-
-        .btn-success {
-            background: var(--apple-green) !important;
-            border: none !important;
-            color: #ffffff !important;
-        }
-
-        .btn-success:hover {
-            background: #2fb350 !important;
-            transform: translateY(-1px);
-        }
-
-        .badge {
-            border-radius: 980px !important;
-            padding: 5px 11px !important;
-            font-weight: 500 !important;
-            letter-spacing: -0.01em !important;
-        }
-
-        /* Clean Table Style */
-        .table {
-            --bs-table-bg: transparent !important;
-            margin-bottom: 0 !important;
-        }
-
-        .table th {
-            font-size: 11px !important;
-            text-transform: uppercase !important;
-            letter-spacing: 0.05em !important;
-            color: var(--apple-subtext) !important;
-            font-weight: 600 !important;
-            border-bottom: 1px solid var(--apple-border) !important;
-            padding: 14px 18px !important;
-        }
-
-        .table td {
-            padding: 16px 18px !important;
-            border-bottom: 1px solid rgba(0, 0, 0, 0.04) !important;
-            font-size: 13.5px !important;
-        }
-
-        .table-hover tbody tr:hover {
-            background-color: rgba(0, 0, 0, 0.02) !important;
-        }
-
         .dev-only { display: none !important; }
         body.dev-mode-enabled .dev-only { display: block !important; }
         body.dev-mode-enabled a.dev-only,
@@ -419,6 +28,19 @@
         body.dev-mode-enabled .dev-only.d-inline-flex { display: inline-flex !important; }
         body.dev-mode-enabled .dev-only.d-flex { display: flex !important; }
         body.dev-mode-enabled .dev-only-inline { display: inline-block !important; }
+
+        .main-content-app {
+            flex: 1;
+            padding: 24px 32px;
+            max-width: 1440px;
+            margin: 0 auto;
+            width: 100%;
+        }
+        @media (max-width: 768px) {
+            .main-content-app {
+                padding: 16px 12px;
+            }
+        }
     </style>
     
     {% block extra_css %}{% endblock %}
@@ -485,9 +107,9 @@
         </aside>
 
         <!-- Main Content Area -->
-        <div class="content-area min-w-0" style="background: #F8F9FA;">
+        <div class="content-area min-w-0">
             <!-- Top Status Bar -->
-            <header class="top-bar d-flex justify-content-between align-items-center" style="background: #FFFFFF; border-bottom: 1px solid #E4E7EB; padding: 12px 24px;">
+            <header class="top-bar d-flex justify-content-between align-items-center">
                 <div class="d-flex align-items-center gap-2 flex-wrap min-w-0">
                     <button class="btn btn-sm btn-link text-secondary p-0 me-1" id="sidebarToggleBtn" onclick="toggleSidebar(event)" title="Toggle Sidebar">
                         <i class="bi bi-layout-sidebar-inset fs-5"></i>
@@ -518,6 +140,12 @@
 
                 <!-- Right Header Actions: Trade Notifications & Alerts -->
                 <div class="d-flex align-items-center gap-2">
+                    <!-- Theme Toggle (Dark / Light) -->
+                    <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center justify-content-center p-1 px-2 font-mono" 
+                            id="themeToggleBtn" onclick="toggleTheme()" title="Switch Theme (Dark/Light)" style="border-radius: 980px; min-width: 34px;">
+                        <i class="bi bi-moon-stars" id="themeIcon"></i>
+                    </button>
+
                     <div class="dropdown">
                         <button class="btn btn-sm btn-light border position-relative d-inline-flex align-items-center gap-1 px-2 py-1 shadow-sm" 
                                 id="tradeNotificationBtn" data-bs-toggle="dropdown" aria-expanded="false" 
@@ -562,7 +190,7 @@
             </header>
 
             <!-- Page Body -->
-            <main class="p-4" style="background: #F8F9FA; min-height: calc(100vh - 65px);">
+            <main class="p-2 p-md-3 p-xl-4" style="min-height: calc(100vh - 56px);">
                 {% if not is_market_open %}
                 <div class="d-flex align-items-center mb-4 px-3 py-2 rounded-2" style="background: #FEF7E0; border: 1px solid #FDE68A; color: #B06000; font-size: 13px;" role="alert">
                     <i class="bi bi-clock-history me-2 fs-6"></i>
@@ -603,6 +231,30 @@
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script>
+        function toggleTheme() {
+            const current = document.documentElement.getAttribute('data-bs-theme') || 'light';
+            const next = current === 'dark' ? 'light' : 'dark';
+            document.documentElement.setAttribute('data-bs-theme', next);
+            document.documentElement.setAttribute('data-theme', next);
+            localStorage.setItem('quant_theme', next);
+            updateThemeIcon(next);
+            if (window.__refreshAllChartsTheme) {
+                window.__refreshAllChartsTheme(next);
+            }
+        }
+
+        function updateThemeIcon(theme) {
+            const icon = document.getElementById('themeIcon');
+            if (icon) {
+                icon.className = theme === 'dark' ? 'bi bi-sun' : 'bi bi-moon-stars';
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const currentTheme = document.documentElement.getAttribute('data-bs-theme') || 'light';
+            updateThemeIcon(currentTheme);
+        });
+
         function toggleSidebar(e) {
             if (e) {
                 e.preventDefault();
