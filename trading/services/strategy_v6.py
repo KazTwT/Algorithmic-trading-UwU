@@ -887,7 +887,17 @@ class StrategyV6Engine:
         peak_cache_key = f"v6_peak_{position.portfolio_id}_{stock.id}"
         cached_peak = cache.get(peak_cache_key)
 
-        entry_date = position.created_at.date() if getattr(position, "created_at", None) else None
+        entry_dt = getattr(position, "created_at", None)
+        entry_date = entry_dt.date() if entry_dt else None
+
+        # If entry_date is not set or created today, check earliest buy trade for entry date
+        if not entry_date or entry_date == (calculation_date or timezone.now().date()):
+            p_obj = getattr(position, "portfolio", None)
+            if p_obj and hasattr(p_obj, "trades"):
+                first_buy = p_obj.trades.filter(stock=stock, trade_type="BUY", status="FILLED").order_by("created_at").first()
+                if first_buy and first_buy.created_at:
+                    entry_date = first_buy.created_at.date()
+
         db_peak = None
         if entry_date:
             highest_bar = (

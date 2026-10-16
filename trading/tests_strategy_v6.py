@@ -471,3 +471,129 @@ class StrategyV6CoreTests(TestCase):
         log = AutomationLog.objects.filter(action="STRATEGY_V6").order_by("-id").first()
         self.assertIsNotNone(log)
         self.assertIn("V6 Cycle executed", log.details)
+
+    # =========================================================================
+    # RIGOROUS EDGE-CASE TESTS ADDED DURING CODE REVIEW
+    # =========================================================================
+
+    def test_persistent_peak_price_resolution_without_in_memory_mock(self):
+        """
+        Verify that peak price is correctly resolved from PriceData history and cached
+        even when position.peak_price was not set in memory.
+        """
+        stock = self._create_synthetic_stock("HIST_PEAK", base_price=100.0, trend=0.002, bars_count=60)
+        # Latest bar in DB has high around 100 * (1.005^80) * 1.015 ~ 151
+        pos = Position.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            quantity=10,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("100.20"),  # Dropped back to near break-even
+            current_value=Decimal("1002.00"),
+        )
+        # Position was entered 60 days ago so subsequent price bars represent historical rally
+        Position.objects.filter(id=pos.id).update(created_at=timezone.now() - timedelta(days=60))
+        pos.refresh_from_db()
+        self.assertIsNone(getattr(pos, "peak_price", None))
+
+        eval_res = self.engine.evaluate_v6_position_risk(pos, calculation_date=self.today)
+        self.assertIsNotNone(eval_res)
+        self.assertEqual(eval_res["action"], "SELL")
+        self.assertEqual(eval_res["trigger_type"], "BREAK_EVEN_PROTECTION")
+        self.assertIn("peak gain", eval_res["reason"])
+
+    def test_low_broker_buying_power_does_not_block_buys_when_equity_over_100k(self):
+        """
+        Verify that even if live broker buying power is reported as a very low value ($50.00),
+        when portfolio equity is > $100k, available capital uses margin/headroom and buys are NEVER blocked.
+        """
+        self.portfolio.current_cash = Decimal("0.00")
+        self.portfolio.total_value = Decimal("150000.00")
+        self.portfolio.broker_buying_power = Decimal("50.00")  # Artificially low broker report
+        self.portfolio.save(update_fields=["current_cash", "total_value", "broker_buying_power"])
+
+        avail_cap, eff_cap = self.engine.calculate_available_capital(self.portfolio)
+        self.assertGreaterEqual(eff_cap, Decimal("25000.00"), "Buys must NEVER be blocked by low broker report when equity > $100k.")
+
+    def test_zombie_signal_prevention_on_throttling(self):
+        """
+        Verify that when rate-limiting throttles the loop, all remaining buy signals
+        are marked executed with a throttled reason and do not linger as zombie reservations.
+        """
+        now = timezone.now()
+        dummy_stock = self._create_synthetic_stock("DUMMY_THROT", base_price=10.0)
+        Trade.objects.bulk_create([
+            Trade(
+                portfolio=self.portfolio,
+                stock=dummy_stock,
+                trade_type="BUY",
+                status="FILLED",
+                quantity=1,
+                price=Decimal("10.00"),
+                created_at=now - timedelta(seconds=10),
+            )
+            for _ in range(25)
+        ])
+
+        s1 = self._create_synthetic_stock("THROT_S1", base_price=50.0)
+        s2 = self._create_synthetic_stock("THROT_S2", base_price=60.0)
+        sig1 = TradingSignal.objects.create(stock=s1, signal_date=self.today, signal_type="BUY", target_quantity=5, target_value=Decimal("250.00"))
+        sig2 = TradingSignal.objects.create(stock=s2, signal_date=self.today, signal_type="BUY", target_quantity=5, target_value=Decimal("300.00"))
+
+        res = self.engine.execute_v6_rebalance(self.portfolio, buy_signals=[sig1, sig2], sell_signals=[])
+        self.assertEqual(res["bought_count"], 0)
+
+        # Confirm all signals in the batch are marked is_executed=True
+        sig1.refresh_from_db()
+        sig2.refresh_from_db()
+        self.assertTrue(sig1.is_executed)
+        self.assertTrue(sig2.is_executed)
+        self.assertIn("Throttled", sig1.reason)
+        self.assertIn("Throttled", sig2.reason)
+
+        # Confirm 0 unexecuted signals exist in DB
+        unexecuted_count = TradingSignal.objects.filter(is_executed=False).count()
+        self.assertEqual(unexecuted_count, 0)
+
+    def test_concurrent_cycle_lock_prevents_race_conditions(self):
+        """
+        Verify that if a cycle is already active, a concurrent execution attempt
+        is blocked by the cycle lock.
+        """
+        lock_key = f"v6_cycle_active_{self.portfolio.id}"
+        cache.set(lock_key, True, timeout=60)
+
+        res = self.engine.execute_v6_cycle(portfolio=self.portfolio, calculation_date=self.today)
+        self.assertFalse(res["success"])
+        self.assertIn("already in progress", res["message"])
+
+        cache.delete(lock_key)
+
+    def test_evaluate_candidate_computes_atr_when_zero_passed(self):
+        """
+        Verify that evaluate_v6_candidate computes real ATR from price bars when atr_14=0.
+        """
+        closes = [100.0 + (i * 0.5) for i in range(60)]
+        highs = [p + 4.0 for p in closes]
+        lows = [p - 4.0 for p in closes]
+        vols = [1000000] * 60
+
+        cand = evaluate_v6_candidate(
+            closes=closes,
+            highs=highs,
+            lows=lows,
+            volumes=vols,
+            atr_14=Decimal("0.00"),  # Passed as 0 (e.g. from simulator)
+            portfolio_equity=Decimal("100000.00"),
+        )
+        self.assertTrue(cand["is_eligible"])
+        # With high - low = 8.0, raw ATR pct ~ 8.0 / 129.5 ~ 6.17%. 2.25 * 6.17% ~ 13.9%, clamped to 8.5%
+        self.assertEqual(cand["stop_pct"], Decimal("0.085"))
+
+    def test_engine_init_with_explicit_portfolio_keyword(self):
+        """
+        Verify StrategyV6Engine can be instantiated with portfolio=... as a keyword argument.
+        """
+        eng = StrategyV6Engine(portfolio=self.portfolio, settings=self.settings)
+        self.assertEqual(eng.portfolio.id, self.portfolio.id)
+        self.assertEqual(eng.target_positions, 15)

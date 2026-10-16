@@ -1024,16 +1024,23 @@ class HistoricalSimulator:
                         pos.get("pending_stop_ratchet", pos["current_stop"]), t1_ratchet
                     )
 
-                # Cost Basis Break-Even Stop Lock (+12.0% gain -> ratchet to avg_price * 1.0025)
+                # Cost Basis Break-Even Stop Lock
                 gain_pct = (day_high - pos["avg_price"]) / pos["avg_price"] if pos["avg_price"] > 0 else Decimal("0.0")
-                if gain_pct >= Decimal("0.120"):
-                    be_stop = (pos["avg_price"] * Decimal("1.0025")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-                    pos["pending_stop_ratchet"] = max(
-                        pos.get("pending_stop_ratchet", pos["current_stop"]), be_stop
-                    )
+                if self.strategy_type == "v6":
+                    if gain_pct >= Decimal("0.100"):
+                        be_stop = (pos["avg_price"] * Decimal("1.005")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                        pos["pending_stop_ratchet"] = max(
+                            pos.get("pending_stop_ratchet", pos["current_stop"]), be_stop
+                        )
+                else:
+                    if gain_pct >= Decimal("0.120"):
+                        be_stop = (pos["avg_price"] * Decimal("1.0025")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                        pos["pending_stop_ratchet"] = max(
+                            pos.get("pending_stop_ratchet", pos["current_stop"]), be_stop
+                        )
 
-                # Tranche 2 Intraday Scale-Out (+25.0% Target Limit Order, ratchet stop to avg_price * 1.10)
-                if pos["t1_filled"] and not pos["t2_filled"] and day_high >= pos["tp2_price"]:
+                # Tranche 2 Intraday Scale-Out (For V5: +25.0% Target Limit Order; For V6: Tranche 2 is the compounding moonbag runner, no limit exit)
+                if self.strategy_type != "v6" and pos["t1_filled"] and not pos["t2_filled"] and day_high >= pos["tp2_price"]:
                     if pos["q2"] > 0 and pos["shares"] > pos["q3"]:
                         fill_p = (max(day_open, pos["tp2_price"]) * Decimal("0.999")).quantize(
                             Decimal("0.01"), rounding=ROUND_HALF_UP
@@ -1049,14 +1056,35 @@ class HistoricalSimulator:
                         pos.get("pending_stop_ratchet", pos["current_stop"]), t2_ratchet
                     )
 
-                # Step 4C: Tranche 3 Moonbag: Holds remaining 50% to 60% of shares with Asymmetric Chandelier Trailing Stop (22% trail from highest high)
+                # Step 4C: Moonbag Runner Compounding:
+                # Holds remaining shares with Asymmetric Chandelier Trailing Stop
                 if pos["t1_filled"]:
-                    trail_pct = Decimal("0.22")
-                    chandelier_stop = (pos["highest_high"] * (Decimal("1.00") - trail_pct)).quantize(
-                        Decimal("0.01"), rounding=ROUND_HALF_UP
-                    )
+                    if self.strategy_type == "v6":
+                        peak_gain = (pos["highest_high"] - pos["avg_price"]) / pos["avg_price"] if pos["avg_price"] > 0 else Decimal("0.0")
+                        if peak_gain >= Decimal("3.00"):
+                            trail_pct = Decimal("0.16")
+                            floor = pos["avg_price"] * Decimal("3.00")
+                        elif peak_gain >= Decimal("1.00"):
+                            trail_pct = Decimal("0.20")
+                            floor = pos["avg_price"] * Decimal("1.70")
+                        elif peak_gain >= Decimal("0.25"):
+                            trail_pct = Decimal("0.22")
+                            floor = pos["avg_price"] * Decimal("1.10")
+                        else:
+                            trail_pct = Decimal("0.08")
+                            floor = pos["avg_price"] * Decimal("1.005")
+                        chandelier_stop = (pos["highest_high"] * (Decimal("1.00") - trail_pct)).quantize(
+                            Decimal("0.01"), rounding=ROUND_HALF_UP
+                        )
+                        stop_cand = max(floor, chandelier_stop)
+                    else:
+                        trail_pct = Decimal("0.22")
+                        stop_cand = (pos["highest_high"] * (Decimal("1.00") - trail_pct)).quantize(
+                            Decimal("0.01"), rounding=ROUND_HALF_UP
+                        )
+
                     pos["pending_stop_ratchet"] = max(
-                        pos.get("pending_stop_ratchet", pos["current_stop"]), chandelier_stop
+                        pos.get("pending_stop_ratchet", pos["current_stop"]), stop_cand
                     )
 
                 # Step 4D: Final Simulation Bar Flush (10 bps market slippage)

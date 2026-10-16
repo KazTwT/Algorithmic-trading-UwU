@@ -966,8 +966,11 @@ class AutoTraderService:
         strat = getattr(self.settings, "strategy", "v6") or "v6"
         if strat == "v6":
             from trading.services.strategy_v6 import StrategyV6Engine
-            logger.info(f"[AutoTrader] Executing Strategy V6 cycle for '{self.portfolio.name}'...")
-            v6_res = StrategyV6Engine(settings=self.settings, target_positions=getattr(self.settings, "target_positions", 15)).execute_v6_cycle(portfolio=self.portfolio, calculation_date=calculation_date)
+            v6_res = StrategyV6Engine(
+                portfolio_or_settings=self.portfolio,
+                settings=self.settings,
+                target_positions=getattr(self.settings, "target_positions", 15),
+            ).execute_v6_cycle(portfolio=self.portfolio, calculation_date=calculation_date)
             self.settings.last_autotrade_at = timezone.now()
             self.settings.save(update_fields=["last_autotrade_at"])
             v6_res["mode"] = self.settings.execution_mode
