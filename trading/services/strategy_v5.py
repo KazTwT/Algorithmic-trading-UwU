@@ -1193,6 +1193,11 @@ class StrategyV5Engine:
                     sig.executed_at = timezone.now()
                     sig.save(update_fields=["is_executed", "executed_at"])
                     executed_sells.append(sig.stock.ticker)
+                    try:
+                        from trading.services.notification_service import get_notification_publisher
+                        get_notification_publisher().publish_trade(trade)
+                    except Exception as notify_e:
+                        logger.debug(f"[StrategyV5] Sell notification publish notice: {notify_e}")
             except Exception as e:
                 logger.error(f"[StrategyV5] Error executing sell for {sig.stock.ticker}: {e}")
 
@@ -1234,6 +1239,11 @@ class StrategyV5Engine:
                     sig.executed_at = timezone.now()
                     sig.save(update_fields=["is_executed", "executed_at"])
                     executed_buys.append(sig.stock.ticker)
+                    try:
+                        from trading.services.notification_service import get_notification_publisher
+                        get_notification_publisher().publish_trade(trade)
+                    except Exception as notify_e:
+                        logger.debug(f"[StrategyV5] Buy notification publish notice: {notify_e}")
             except Exception as e:
                 logger.error(f"[StrategyV5] Error executing buy for {sig.stock.ticker}: {e}")
 

@@ -926,9 +926,10 @@ class AutoTraderService:
                 logger.info(f"[AutoTrader] Unpended {unpended_count} outdated pending signals.")
 
         # Strategy Dispatch: Strategy V5 (Institutional Multi-Horizon Alpha + Advanced Orders)
-        if getattr(self.settings, "strategy", "mega") == "v5":
+        strat = getattr(self.settings, "strategy", "v5") or "v5"
+        if strat in ("v5", "mega") or strat != "short_alpha":
             from trading.services.strategy_v5 import StrategyV5Engine
-            logger.info(f"[AutoTrader] Strategy is V5. Executing Strategy V5 cycle for '{self.portfolio.name}'...")
+            logger.info(f"[AutoTrader] Executing Strategy V5 cycle for '{self.portfolio.name}'...")
             v5_res = StrategyV5Engine(self.portfolio).execute_v5_cycle(calculation_date=calculation_date)
             self.settings.last_autotrade_at = timezone.now()
             self.settings.save(update_fields=["last_autotrade_at"])

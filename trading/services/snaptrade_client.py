@@ -925,6 +925,11 @@ class TradingExecutor:
                     trade.status = "SUBMITTED"
                 trade.submitted_at = timezone.now()
                 trade.save()
+                try:
+                    from trading.services.notification_service import get_notification_publisher
+                    get_notification_publisher().publish_trade(trade)
+                except Exception:
+                    pass
 
                 executed_trades.append(trade)
                 logger.info(
@@ -1097,6 +1102,11 @@ class TradingExecutor:
 
                 trade.submitted_at = timezone.now()
                 trade.save()
+                try:
+                    from trading.services.notification_service import get_notification_publisher
+                    get_notification_publisher().publish_trade(trade)
+                except Exception:
+                    pass
                 return trade
             except Exception as e:
                 logger.error(f"[SnapTrade] place_advanced_order error for {stock.ticker}: {e}")

@@ -2713,9 +2713,18 @@ def save_settings(request):
         if "max_capital_per_stock" in request.POST:
             s.max_capital_per_stock = Decimal(request.POST.get("max_capital_per_stock", "5000.00"))
         if "max_signals" in request.POST:
-            s.max_signals = max(1, min(50, int(request.POST.get("max_signals", "10"))))
+            try:
+                s.max_signals = max(5, min(50, int(request.POST.get("max_signals", "10") or 10)))
+            except (ValueError, TypeError):
+                s.max_signals = 10
+        elif s.max_signals < 5:
+            s.max_signals = 10
+
         if "strategy" in request.POST:
-            s.strategy = request.POST.get("strategy", "v5")
+            strat_val = str(request.POST.get("strategy", "v5")).strip().lower()
+            s.strategy = "v5" if strat_val in ("mega", "v5", "") else strat_val
+        elif not s.strategy or s.strategy == "mega":
+            s.strategy = "v5"
         if "execution_interval_minutes" in request.POST:
             val = str(request.POST.get("execution_interval_minutes", "15")).strip().lower()
             if val in ("5s", "sec5"):

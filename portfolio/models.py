@@ -450,7 +450,14 @@ class Trade(models.Model):
             trade.update_position()
             return trade
 
-        return execute_atomic_with_retry(_record_worker)
+        filled_trade = execute_atomic_with_retry(_record_worker)
+        if filled_trade:
+            try:
+                from trading.services.notification_service import get_notification_publisher
+                get_notification_publisher().publish_trade(filled_trade)
+            except Exception:
+                pass
+        return filled_trade
 
     @classmethod
     def create_pending_order(

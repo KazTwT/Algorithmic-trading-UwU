@@ -234,6 +234,13 @@ class OrderRouterService:
                     trade.error_message = f"{trade.error_message} {bracket_meta}".strip()
                     trade.save(update_fields=["error_message"])
 
+        if trade:
+            try:
+                from trading.services.notification_service import get_notification_publisher
+                get_notification_publisher().publish_trade(trade)
+            except Exception:
+                pass
+
         return trade
 
     def evaluate_pending_orders(

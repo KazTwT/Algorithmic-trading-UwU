@@ -49,7 +49,7 @@
         {% csrf_token %}
 
         <!-- Core quantitative algorithm (dynamic from settings, defaults to v5) -->
-        <input type="hidden" id="strategy" name="strategy" value="{{ settings.strategy|default:'v5' }}">
+        <input type="hidden" id="strategy" name="strategy" value="v5">
         <input type="hidden" id="developer_mode_field" name="developer_mode" value="{% if settings.developer_mode %}true{% else %}false{% endif %}">
         <input type="hidden" id="rapid_fire_enabled_field" name="rapid_fire_enabled" value="{% if settings.rapid_fire_enabled %}true{% else %}false{% endif %}">
 
@@ -149,7 +149,7 @@
                                 Maximum Signals Generated Per Cycle
                             </label>
                             <div class="input-group">
-                                <input type="number" min="1" max="50" class="form-control" id="max_signals" name="max_signals" value="{{ settings.max_signals }}">
+                                <input type="number" min="1" max="50" class="form-control" id="max_signals" name="max_signals" value="{{ settings.max_signals|default:10 }}">
                                 <span class="input-group-text bg-light text-secondary">signals</span>
                             </div>
                             <div class="form-text text-muted">Limits the number of concurrent buy recommendations per screening cycle.</div>
@@ -157,7 +157,7 @@
 
                         <div class="pt-3 border-top d-flex justify-content-between align-items-center">
                             <span class="text-muted small">
-                                <i class="bi bi-info-circle text-primary me-1"></i> Core strategy active: <strong>{% if settings.strategy == 'v5' %}Strategy V5 (Macro Regime Adaptive + Momentum){% elif settings.strategy == 'mega' %}Mega Alpha{% else %}{{ settings.strategy|upper }}{% endif %}</strong>
+                                <i class="bi bi-info-circle text-primary me-1"></i> Core strategy active: <strong>Strategy V5 (Macro Regime Adaptive + Momentum)</strong>
                             </span>
                             <button type="submit" class="btn btn-primary px-4 py-2 fw-semibold shadow-sm">
                                 <i class="bi bi-check2-circle me-1"></i> Save Quant Settings

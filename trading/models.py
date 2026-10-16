@@ -208,7 +208,7 @@ class SystemSettings(models.Model):
         help_text="Hard dollar cap per single stock position to eliminate concentration risk."
     )
     max_signals = models.IntegerField(
-        default=1,
+        default=10,
         help_text="Maximum number of active buy signals to generate per cycle."
     )
     strategy = models.CharField(
