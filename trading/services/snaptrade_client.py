@@ -39,28 +39,52 @@ def _extract_snaptrade_val(obj, key, default=None):
     return default
 
 
-def _extract_snaptrade_float(obj, key, default=None):
+def _extract_snaptrade_float(obj, key=None, default=None):
+    if obj is None:
+        return default
     if hasattr(obj, "_mock_return_value") and not isinstance(obj, (dict, list)):
         return default
-    val = _extract_snaptrade_val(obj, key)
+    val = _extract_snaptrade_val(obj, key) if key is not None else obj
     if val is None or hasattr(val, "_mock_return_value"):
         return default
-    # If val is a dict or object with an 'amount' field (e.g. {'amount': 108163.95, 'currency': 'USD'})
-    if isinstance(val, (dict, list, set, tuple)) or hasattr(val, "amount"):
-        amount_val = _extract_snaptrade_val(val, "amount")
-        if amount_val is not None and not hasattr(amount_val, "_mock_return_value") and not isinstance(amount_val, (dict, list)):
-            val = amount_val
-        else:
-            return default
-    try:
-        if isinstance(val, (int, float)):
-            return float(val)
-        if isinstance(val, str):
+    if isinstance(val, (int, float)):
+        return float(val)
+    if isinstance(val, str):
+        try:
             clean_str = val.strip().replace("$", "").replace(",", "")
             return float(clean_str)
-        return float(val)
-    except (ValueError, TypeError):
-        return default
+        except (ValueError, TypeError):
+            return default
+    # If val is a dict or OpenAPI model object with numeric field (e.g. SnapTradeHoldingsTotalValue has 'value')
+    for subkey in (
+        "value",
+        "amount",
+        "total",
+        "equity",
+        "val",
+        "cash",
+        "buying_power",
+        "price",
+        "raw_value",
+        "balance",
+        "market_value",
+        "current_value",
+    ):
+        sub_val = _extract_snaptrade_val(val, subkey)
+        if (
+            sub_val is not None
+            and not hasattr(sub_val, "_mock_return_value")
+            and not isinstance(sub_val, (dict, list, tuple, set))
+        ):
+            try:
+                if isinstance(sub_val, (int, float)):
+                    return float(sub_val)
+                if isinstance(sub_val, str):
+                    clean_str = sub_val.strip().replace("$", "").replace(",", "")
+                    return float(clean_str)
+            except (ValueError, TypeError):
+                continue
+    return default
 
 
 def _extract_ticker_and_name(pos_data):
@@ -96,8 +120,8 @@ def _extract_ticker_and_name(pos_data):
         if desc and isinstance(desc, str) and not company_name:
             company_name = desc
 
-        # Look for raw_symbol first, then symbol, ticker, universal_symbol
-        for k in ("raw_symbol", "symbol", "ticker", "universal_symbol"):
+        # Look for raw_symbol first, then symbol, ticker, universal_symbol, underlying_symbol
+        for k in ("raw_symbol", "symbol", "ticker", "universal_symbol", "underlying_symbol", "option_symbol"):
             val = _extract_snaptrade_val(obj, k)
             if isinstance(val, str) and val.strip() and not val.strip().startswith("{") and not val.strip().startswith("<"):
                 return val.strip()
@@ -108,7 +132,7 @@ def _extract_ticker_and_name(pos_data):
         return None
 
     # Try symbol object, instrument, or direct attributes on pos_data
-    for field in ("symbol", "instrument", "raw_symbol", "ticker", "universal_symbol"):
+    for field in ("symbol", "instrument", "raw_symbol", "ticker", "universal_symbol", "underlying_symbol", "option_symbol"):
         cand = _extract_snaptrade_val(pos_data, field)
         symbol = _resolve_symbol_candidate(cand)
         if symbol:
@@ -195,17 +219,25 @@ class TradingExecutor:
 
                     tot = (
                         _extract_snaptrade_float(item, "total_value")
+                        or _extract_snaptrade_float(acc_obj, "total_value")
+                        or _extract_snaptrade_float(_extract_snaptrade_val(item, "total_value"), "value")
                         or _extract_snaptrade_float(_extract_snaptrade_val(item, "total_value"), "amount")
                         or _extract_snaptrade_float(_extract_snaptrade_val(acc_obj, "balance"), "total")
-                        or _extract_snaptrade_float(acc_obj, "total_value")
                         or _extract_snaptrade_float(acc_obj, "portfolio_value")
+                        or _extract_snaptrade_float(item, "total")
+                        or _extract_snaptrade_float(acc_obj, "total")
                     )
                     if tot is not None and tot > 0:
                         total_equity = tot
 
                     h_pos = _extract_snaptrade_val(item, "positions")
                     if isinstance(h_pos, list) and h_pos and not hasattr(h_pos, "_mock_return_value"):
-                        positions_data = list(h_pos)
+                        positions_data.extend(h_pos)
+                        api_positions_success = True
+
+                    h_options = _extract_snaptrade_val(item, "option_positions") or _extract_snaptrade_val(acc_obj, "option_positions")
+                    if isinstance(h_options, list) and h_options and not hasattr(h_options, "_mock_return_value"):
+                        positions_data.extend(h_options)
                         api_positions_success = True
 
                     h_bals = _extract_snaptrade_val(item, "balances")
@@ -214,10 +246,18 @@ class TradingExecutor:
                             c = _extract_snaptrade_float(b_item, "cash")
                             if c is not None and cash_balance is None:
                                 cash_balance = c
+                            b_tot = (
+                                _extract_snaptrade_float(b_item, "total")
+                                or _extract_snaptrade_float(b_item, "total_value")
+                                or _extract_snaptrade_float(b_item, "equity")
+                            )
+                            if b_tot is not None and b_tot > 0 and (total_equity is None or total_equity <= 0):
+                                total_equity = b_tot
                             bp = (
                                 _extract_snaptrade_float(b_item, "regt_buying_power")
                                 or _extract_snaptrade_float(b_item, "non_marginable_buying_power")
                                 or _extract_snaptrade_float(b_item, "effective_buying_power")
+                                or _extract_snaptrade_float(b_item, "cash_buying_power")
                                 or _extract_snaptrade_float(b_item, "buying_power")
                             )
                             if bp is not None and buying_power is None:
@@ -254,6 +294,16 @@ class TradingExecutor:
                         or body.get("data")
                         or []
                     )
+                    opt_pos = body.get("option_positions") or []
+                    if isinstance(opt_pos, list) and opt_pos:
+                        extra_pos = list(extra_pos) + list(opt_pos)
+                    b_tot = (
+                        _extract_snaptrade_float(body, "total_value")
+                        or _extract_snaptrade_float(body, "total")
+                        or _extract_snaptrade_float(body, "equity")
+                    )
+                    if b_tot is not None and b_tot > 0 and (total_equity is None or total_equity <= 0):
+                        total_equity = b_tot
                 elif isinstance(body, (list, tuple)):
                     extra_pos = list(body)
                 elif hasattr(body, "results"):
@@ -459,10 +509,28 @@ class TradingExecutor:
                     if not symbol:
                         continue
 
-                    raw_units = _extract_snaptrade_float(pos_data, "units", 0.0) or 0.0
-                    current_price = _extract_snaptrade_float(pos_data, "price", 0.0) or 0.0
+                    raw_units = (
+                        _extract_snaptrade_float(pos_data, "units")
+                        or _extract_snaptrade_float(pos_data, "total_quantity")
+                        or _extract_snaptrade_float(pos_data, "quantity")
+                        or _extract_snaptrade_float(pos_data, "shares")
+                        or 0.0
+                    )
+                    frac_units = _extract_snaptrade_float(pos_data, "fractional_units", 0.0) or 0.0
+                    if frac_units:
+                        if abs(raw_units) < abs(frac_units) or (raw_units == int(raw_units) and 0.0 < abs(frac_units) < 1.0):
+                            raw_units = raw_units + frac_units if raw_units >= 0 else raw_units - frac_units
+                        elif raw_units == 0.0:
+                            raw_units = frac_units
 
-                    if raw_units == 0:
+                    current_price = _extract_snaptrade_float(pos_data, "price", 0.0) or 0.0
+                    market_val_broker = (
+                        _extract_snaptrade_float(pos_data, "market_value")
+                        or _extract_snaptrade_float(pos_data, "current_value")
+                        or _extract_snaptrade_float(pos_data, "value")
+                    )
+
+                    if raw_units == 0 and (not market_val_broker or market_val_broker == 0):
                         continue
 
                     active_symbols.add(symbol)
@@ -477,8 +545,10 @@ class TradingExecutor:
                     # Do not round small fractional positions to 0
                     if raw_units > 0:
                         qty = max(1, int(round(raw_units)))
-                    else:
+                    elif raw_units < 0:
                         qty = min(-1, int(round(raw_units)))
+                    else:
+                        qty = 1
 
                     # Extract per-share average cost cleanly
                     avg_purchase_p = _extract_snaptrade_float(pos_data, "average_purchase_price")
@@ -507,9 +577,49 @@ class TradingExecutor:
                         },
                     )
 
-                    position.update_current_value(curr_price_val)
+                    # If broker provides exact position market value, use it directly to eliminate rounding discrepancies
+                    if market_val_broker is not None and market_val_broker > 0:
+                        position.current_value = Decimal(str(round(market_val_broker, 2)))
+                        cost_b = Decimal(str(abs(qty))) * avg_cost_val
+                        position.unrealized_pnl = Decimal(str(round(float(position.current_value - cost_b), 2)))
+                        if cost_b > Decimal("0"):
+                            raw_pct = (position.unrealized_pnl / cost_b) * Decimal("100")
+                            position.unrealized_pnl_percent = Decimal(str(round(max(min(float(raw_pct), 9999.9999), -9999.9999), 4)))
+                        else:
+                            position.unrealized_pnl_percent = Decimal("0.0000")
+                    else:
+                        position.update_current_value(curr_price_val)
+
                     position.save()
                     synced_positions.append(position)
+
+                    # Auto-generate baseline Trade record for orphan broker positions (pre-connection trades)
+                    if qty != 0:
+                        has_existing_trade = Trade.objects.filter(
+                            portfolio=port,
+                            stock=stock,
+                            status="FILLED"
+                        ).exists()
+                        if not has_existing_trade:
+                            trade_qty = abs(qty)
+                            exec_p = avg_cost_val if avg_cost_val > Decimal("0") else curr_price_val
+                            Trade.objects.create(
+                                portfolio=port,
+                                stock=stock,
+                                trade_type="BUY" if qty > 0 else "SELL",
+                                order_type="MARKET",
+                                quantity=trade_qty,
+                                price=exec_p,
+                                filled_quantity=trade_qty,
+                                filled_price=exec_p,
+                                order_value=Decimal(str(trade_qty)) * exec_p,
+                                status="FILLED",
+                                external_order_id=f"BROKER-IMPORT-{symbol}-{port.id}",
+                                error_message="Historical broker position imported from Alpaca",
+                                is_settled=True,
+                                filled_at=timezone.now(),
+                            )
+                            logger.info(f"Auto-created baseline Trade for pre-connection position {symbol} ({trade_qty} shares)")
 
                     logger.info(
                         f"{'Created' if created else 'Updated'} position: {symbol} - {qty} shares @ ${avg_cost_val}"
@@ -529,8 +639,8 @@ class TradingExecutor:
                     port.current_cash = Decimal(str(round(cash_balance, 2)))
                 if total_equity is not None and total_equity > 0:
                     port.broker_total_equity = Decimal(str(round(total_equity, 2)))
-                elif not port.broker_total_equity or port.broker_total_equity <= Decimal("0"):
-                    # Fallback computed net equity
+                else:
+                    # Fallback computed net equity from cash and holdings
                     pos_val = sum((p.current_value for p in synced_positions if p.quantity > 0), Decimal("0.00"))
                     port.broker_total_equity = max(Decimal("0.00"), port.current_cash + pos_val)
 
@@ -1054,7 +1164,18 @@ class TradingExecutor:
             for r in results:
                 sym, _ = _extract_ticker_and_name(r)
                 if sym:
-                    raw_u = _extract_snaptrade_float(r, "units", 0.0) or 0.0
+                    raw_u = (
+                        _extract_snaptrade_float(r, "units", 0.0)
+                        or _extract_snaptrade_float(r, "total_quantity", 0.0)
+                        or _extract_snaptrade_float(r, "quantity", 0.0)
+                        or 0.0
+                    )
+                    frac_u = _extract_snaptrade_float(r, "fractional_units", 0.0) or 0.0
+                    if frac_u:
+                        if abs(raw_u) < abs(frac_u) or (raw_u == int(raw_u) and 0.0 < abs(frac_u) < 1.0):
+                            raw_u = raw_u + frac_u
+                        elif raw_u == 0.0:
+                            raw_u = frac_u
                     live_units_map[str(sym).upper().strip()] = raw_u
         except Exception as ex:
             logger.warning(f"Could not fetch live units map: {ex}")

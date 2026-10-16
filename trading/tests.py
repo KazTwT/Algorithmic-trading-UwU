@@ -1019,6 +1019,108 @@ class AutomatedTradeCycleE2ETestCase(TestCase):
         self.assertEqual(self.portfolio.broker_total_equity, Decimal("110735.84"))
         self.assertEqual(self.portfolio.total_value, Decimal("110735.84"))
 
+    def test_snaptrade_sync_ground_truth_equity_and_orphan_trades_import(self):
+        """
+        Tests the exact fix for user issue:
+        1. SnapTrade returns ground truth total_value as {'currency': 'USD', 'value': 108515.74}
+        2. Account has margin cash debit of -$3,370.00
+        3. Pre-connection positions imported from Alpaca are automatically converted into
+           filled, settled Trade records (no orphan positions).
+        4. Portfolio total_value and broker_total_equity adopt Alpaca's ground truth $108,515.74.
+        """
+        from unittest.mock import MagicMock
+        from trading.services.snaptrade_client import get_trading_executor
+        executor = get_trading_executor()
+        executor.snaptrade = MagicMock()
+
+        # Mock holdings payload matching Alpaca via SnapTrade SDK
+        holdings_mock = MagicMock()
+        holdings_mock.body = {
+            "account": {
+                "id": "alpaca_acct_live_01",
+                "number": "ALP-LIVE-987",
+                "is_paper": False,
+            },
+            # Exact SnapTradeHoldingsTotalValue schema
+            "total_value": {"currency": "USD", "value": 108515.74},
+            "positions": [
+                {
+                    "symbol": {"symbol": {"symbol": "AAPL", "raw_symbol": "AAPL"}},
+                    "units": 100.0,
+                    "fractional_units": 0.5,
+                    "price": 225.50,
+                    "average_purchase_price": 210.00,
+                    "market_value": 22662.75,
+                },
+                {
+                    "symbol": {"symbol": {"symbol": "NVDA", "raw_symbol": "NVDA"}},
+                    "units": 80.0,
+                    "price": 130.00,
+                    "average_purchase_price": 115.00,
+                    "market_value": 10400.00,
+                },
+            ],
+            "option_positions": [
+                {
+                    "symbol": {"ticker": "SPY250117C00550000", "underlying_symbol": "SPY"},
+                    "units": 2.0,
+                    "price": 14.50,
+                    "average_purchase_price": 12.00,
+                    "market_value": 2900.00,
+                }
+            ],
+            "balances": [
+                {
+                    "cash": -3370.00,
+                    "regt_buying_power": 96930.00,
+                    "total": {"currency": "USD", "amount": 108515.74},
+                }
+            ],
+        }
+        executor.snaptrade.account_information.get_user_holdings.return_value = holdings_mock
+        executor.snaptrade.account_information.get_all_account_positions.return_value = MagicMock(body=[])
+        executor.snaptrade.account_information.get_user_account_balance.return_value = MagicMock(body=[])
+        executor.snaptrade.account_information.list_user_accounts.return_value = MagicMock(body=[])
+        executor.snaptrade.account_information.get_user_account_details.return_value = MagicMock(body={})
+
+        self.portfolio.snaptrade_user_id = "test_alpaca_user"
+        self.portfolio.snaptrade_account_id = "alpaca_acct_live_01"
+        self.portfolio.snaptrade_user_secret = "test_alpaca_secret"
+        self.portfolio.save()
+
+        # Clear trades to simulate clean pre-connection portfolio
+        Trade.objects.filter(portfolio=self.portfolio).delete()
+
+        synced_positions = executor.sync_portfolio_positions(self.portfolio)
+
+        # 1. Verify all positions synced (including option position SPY250117C00550000)
+        self.assertEqual(len(synced_positions), 3)
+
+        self.portfolio.refresh_from_db()
+
+        # 2. Ground truth equity check: exactly $108,515.74
+        self.assertEqual(self.portfolio.broker_total_equity, Decimal("108515.74"))
+        self.assertEqual(self.portfolio.total_value, Decimal("108515.74"))
+        self.assertEqual(self.portfolio.current_cash, Decimal("-3370.00"))
+        self.assertEqual(self.portfolio.broker_buying_power, Decimal("96930.00"))
+
+        # 3. Orphan trades verification: each position must have an auto-generated Trade
+        aapl_trade = Trade.objects.filter(portfolio=self.portfolio, stock__ticker="AAPL", status="FILLED").first()
+        self.assertIsNotNone(aapl_trade)
+        self.assertTrue(aapl_trade.is_settled)
+        self.assertEqual(aapl_trade.filled_price, Decimal("210.0000"))
+        self.assertIn("Historical broker position", aapl_trade.error_message)
+
+        nvda_trade = Trade.objects.filter(portfolio=self.portfolio, stock__ticker="NVDA", status="FILLED").first()
+        self.assertIsNotNone(nvda_trade)
+        self.assertTrue(nvda_trade.is_settled)
+        self.assertEqual(nvda_trade.filled_price, Decimal("115.0000"))
+
+        spy_opt_trade = Trade.objects.filter(portfolio=self.portfolio, stock__ticker__startswith="SPY", status="FILLED").first()
+        self.assertIsNotNone(spy_opt_trade)
+        self.assertTrue(spy_opt_trade.is_settled)
+
+
 
 
 

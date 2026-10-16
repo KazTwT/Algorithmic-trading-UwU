@@ -192,9 +192,10 @@ class Position(models.Model):
                 self.unrealized_pnl = self.current_value - cost_basis
 
                 if cost_basis > 0:
-                    self.unrealized_pnl_percent = (self.unrealized_pnl / cost_basis) * Decimal('100')
+                    raw_pct = (self.unrealized_pnl / cost_basis) * Decimal('100')
+                    self.unrealized_pnl_percent = Decimal(str(round(max(min(float(raw_pct), 9999.9999), -9999.9999), 4)))
                 else:
-                    self.unrealized_pnl_percent = Decimal('0')
+                    self.unrealized_pnl_percent = Decimal('0.0000')
             else:
                 # Short position (quantity < 0)
                 qty = Decimal(str(abs(self.quantity)))
@@ -206,13 +207,14 @@ class Position(models.Model):
                 self.current_value = -liability
 
                 if cost_basis > 0:
-                    self.unrealized_pnl_percent = (self.unrealized_pnl / cost_basis) * Decimal('100')
+                    raw_pct = (self.unrealized_pnl / cost_basis) * Decimal('100')
+                    self.unrealized_pnl_percent = Decimal(str(round(max(min(float(raw_pct), 9999.9999), -9999.9999), 4)))
                 else:
-                    self.unrealized_pnl_percent = Decimal('0')
+                    self.unrealized_pnl_percent = Decimal('0.0000')
         else:
-            self.current_value = Decimal('0')
-            self.unrealized_pnl = Decimal('0')
-            self.unrealized_pnl_percent = Decimal('0')
+            self.current_value = Decimal('0.00')
+            self.unrealized_pnl = Decimal('0.00')
+            self.unrealized_pnl_percent = Decimal('0.0000')
 
 
     def add_shares(self, quantity, price):
