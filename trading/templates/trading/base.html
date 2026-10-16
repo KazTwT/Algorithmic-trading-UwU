@@ -18,6 +18,9 @@
             const theme = savedTheme || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
             document.documentElement.setAttribute('data-bs-theme', theme);
             document.documentElement.setAttribute('data-theme', theme);
+            if (localStorage.getItem('quant_sidebar_collapsed') === 'true' && window.innerWidth >= 992) {
+                document.documentElement.classList.add('sidebar-initially-collapsed');
+            }
         })();
     </script>
     <style>
@@ -36,22 +39,21 @@
     <!-- Mobile Backdrop Overlay -->
     <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="closeMobileSidebar(event)"></div>
 
-    <!-- macOS App Window Frame -->
-    <div class="app-window" id="appWindow">
+    <!-- Full Application Layout -->
+    <div class="app-layout" id="appLayout">
 
         <!-- Sage Sidebar -->
         <aside class="sidebar" id="appSidebar">
-            <!-- Traffic lights -->
-            <div class="traffic-lights">
-                <div class="traffic-dot dot-red"></div>
-                <div class="traffic-dot dot-yellow"></div>
-                <div class="traffic-dot dot-green"></div>
+            <!-- Brand Header & Sidebar Toggle -->
+            <div class="brand-header">
+                <a href="{% url 'trading:dashboard' %}" class="brand-link">
+                    <div class="brand-box">Q</div>
+                    <span class="brand-title">QuantTrader</span>
+                </a>
+                <button type="button" class="sidebar-toggle-btn d-none d-lg-inline-flex" id="desktopSidebarToggleBtn" onclick="toggleSidebar(event)" title="Toggle Sidebar (Collapse / Expand)" aria-label="Toggle Sidebar">
+                    <svg class="icon-svg sidebar-toggle-chevron" style="width: 14px; height: 14px;" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"></polyline></svg>
+                </button>
             </div>
-
-            <!-- Minimal Q mark -->
-            <a href="{% url 'trading:dashboard' %}" style="text-decoration: none;">
-                <div class="brand-box">Q</div>
-            </a>
 
             <!-- Navigation items with sleek 1.5px outline SVG icons -->
             <nav class="nav-list">
@@ -63,7 +65,7 @@
                         <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
                         <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
                     </svg>
-                    <span>Dashboard</span>
+                    <span class="sidebar-label">Dashboard</span>
                 </a>
 
                 <!-- Signals -->
@@ -71,7 +73,7 @@
                     <svg class="icon-svg" viewBox="0 0 24 24">
                         <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
                     </svg>
-                    <span>Signals</span>
+                    <span class="sidebar-label">Signals</span>
                 </a>
 
                 <!-- Portfolios -->
@@ -79,7 +81,7 @@
                     <svg class="icon-svg" viewBox="0 0 24 24">
                         <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
                     </svg>
-                    <span>Portfolios</span>
+                    <span class="sidebar-label">Portfolios</span>
                 </a>
 
                 <!-- Universe -->
@@ -89,7 +91,7 @@
                         <line x1="2" y1="12" x2="22" y2="12"></line>
                         <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
                     </svg>
-                    <span>Universe</span>
+                    <span class="sidebar-label">Universe</span>
                 </a>
 
                 <!-- Trend Strength -->
@@ -99,7 +101,7 @@
                         <line x1="12" y1="20" x2="12" y2="4"></line>
                         <line x1="6" y1="20" x2="6" y2="14"></line>
                     </svg>
-                    <span>Trend Strength</span>
+                    <span class="sidebar-label">Trend Strength</span>
                 </a>
 
                 <!-- How It Works -->
@@ -108,7 +110,7 @@
                         <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
                         <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
                     </svg>
-                    <span>How It Works</span>
+                    <span class="sidebar-label">How It Works</span>
                 </a>
 
                 <!-- Settings -->
@@ -117,7 +119,7 @@
                         <circle cx="12" cy="12" r="3"></circle>
                         <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
                     </svg>
-                    <span>Settings</span>
+                    <span class="sidebar-label">Settings</span>
                 </a>
 
                 <!-- Dev Simulator -->
@@ -126,14 +128,12 @@
                         <circle cx="12" cy="12" r="10"></circle>
                         <polyline points="12 6 12 12 16 14"></polyline>
                     </svg>
-                    <span>Simulator</span>
+                    <span class="sidebar-label">Simulator</span>
                 </a>
             </nav>
 
             {% if sidebar_portfolios %}
-            <div style="font-size: 11px; font-weight: 600; text-transform: uppercase; color: #9ca3af; letter-spacing: 0.05em; margin-top: 20px; margin-bottom: 6px; padding-left: 14px;">
-                Portfolios
-            </div>
+            <div class="nav-section-title">Portfolios</div>
             <nav class="nav-list">
                 {% for p in sidebar_portfolios %}
                 <a href="{% url 'trading:portfolio_detail' p.id %}" class="nav-item {% if request.resolver_match.url_name == 'portfolio_detail' and request.resolver_match.kwargs.portfolio_id == p.id %}active{% endif %}" title="{{ p.name }}">
@@ -141,7 +141,7 @@
                         <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
                         <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
                     </svg>
-                    <span class="text-truncate">{{ p.name }}</span>
+                    <span class="sidebar-label text-truncate">{{ p.name }}</span>
                 </a>
                 {% endfor %}
             </nav>
@@ -155,6 +155,9 @@
                 <div class="status-group">
                     <button class="btn btn-sm btn-link text-secondary p-0 me-1 d-lg-none" id="sidebarToggleBtn" onclick="toggleSidebar(event)" title="Toggle Sidebar">
                         <svg class="icon-svg" style="width:18px; height:18px;" viewBox="0 0 24 24"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+                    </button>
+                    <button class="btn btn-sm btn-link text-secondary p-0 me-2 d-none d-lg-inline-flex" id="topbarSidebarCollapseBtn" onclick="toggleSidebar(event)" title="Toggle Sidebar (Collapse / Expand)" aria-label="Toggle Sidebar">
+                        <svg class="icon-svg" style="width:17px; height:17px;" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="9" y1="3" x2="9" y2="21"></line></svg>
                     </button>
                     <div class="market-badge" id="liveMarketClockPill" title="US Equity Market Status">
                         <div class="pulse-dot {% if not is_market_open %}pulse-dot-inactive{% endif %}" id="marketStatusIndicator"></div>
@@ -235,14 +238,6 @@
                             </div>
                         </div>
                     </div>
-
-                    <!-- User Avatar Circle -->
-                    <div class="avatar-circle" title="User Profile">
-                        <svg class="icon-svg" style="width:14px; height:14px;" viewBox="0 0 24 24">
-                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-                            <circle cx="12" cy="7" r="4"></circle>
-                        </svg>
-                    </div>
                 </div>
             </header>
 
@@ -310,6 +305,10 @@
         document.addEventListener('DOMContentLoaded', () => {
             const currentTheme = document.documentElement.getAttribute('data-bs-theme') || 'light';
             updateThemeIcon(currentTheme);
+            if (localStorage.getItem('quant_sidebar_collapsed') === 'true' && window.innerWidth >= 992) {
+                const sb = document.getElementById('appSidebar');
+                if (sb) sb.classList.add('collapsed');
+            }
         });
 
         function toggleSidebar(e) {
@@ -318,15 +317,24 @@
                 e.stopPropagation();
             }
             const sidebar = document.getElementById('appSidebar');
-            const backdrop = document.getElementById('sidebarBackdrop');
             if (!sidebar) return;
 
-            const willOpen = !sidebar.classList.contains('mobile-open');
-            sidebar.classList.toggle('mobile-open', willOpen);
-            if (backdrop) {
-                backdrop.classList.toggle('show', willOpen);
+            if (window.innerWidth >= 992) {
+                // Desktop toggle
+                const isCollapsed = sidebar.classList.toggle('collapsed');
+                try {
+                    localStorage.setItem('quant_sidebar_collapsed', isCollapsed ? 'true' : 'false');
+                } catch (err) {}
+            } else {
+                // Mobile toggle
+                const backdrop = document.getElementById('sidebarBackdrop');
+                const willOpen = !sidebar.classList.contains('mobile-open');
+                sidebar.classList.toggle('mobile-open', willOpen);
+                if (backdrop) {
+                    backdrop.classList.toggle('show', willOpen);
+                }
+                document.body.style.overflow = willOpen ? 'hidden' : '';
             }
-            document.body.style.overflow = willOpen ? 'hidden' : '';
         }
 
         function closeMobileSidebar(e) {

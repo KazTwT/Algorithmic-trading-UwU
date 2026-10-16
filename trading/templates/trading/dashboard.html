@@ -347,7 +347,10 @@
     <!-- Header: 'Executive Overview' REMOVED per user feedback -->
     <div class="exec-header">
         <h1 class="exec-title">
-            <span id="greetingText">Good morning</span>, {{ request.user.first_name|default:"User" }}
+            <span id="greetingText">Good morning</span>, <span id="userNameDisplay" class="editable-user" title="Click to customize your name" onclick="editUserName()">{{ request.user.first_name|default:"User" }}</span>
+            <button type="button" class="btn btn-sm btn-link p-0 text-muted edit-user-btn" onclick="editUserName()" title="Edit Name" aria-label="Edit Name">
+                <svg class="icon-svg" style="width: 14px; height: 14px;" viewBox="0 0 24 24"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
+            </button>
         </h1>
         <div class="exec-actions">
             {% if main_portfolio %}
@@ -437,7 +440,10 @@
     <!-- Hero Equity Curve Card -->
     <div class="curve-card">
         <div class="curve-header">
-            <div class="curve-title">Equity Curve</div>
+            <div>
+                <div class="curve-title">Portfolio Equity Trajectory</div>
+                <div class="text-secondary small mt-1" style="font-size: 12px;">Real-time cumulative performance & alpha progression</div>
+            </div>
             <div class="time-selector">
                 <button type="button" class="time-btn" data-timeframe="1D">1D</button>
                 <button type="button" class="time-btn" data-timeframe="1W">1W</button>
@@ -447,7 +453,30 @@
                 <button type="button" class="time-btn" data-timeframe="All">All</button>
             </div>
         </div>
-        <div class="curve-chart-container" id="chartContainer">
+
+        <!-- Executive Stat Summary Strip -->
+        <div class="curve-stats-bar">
+            <div class="curve-stat-item">
+                <span class="curve-stat-label">Timeframe Baseline</span>
+                <span class="curve-stat-val mono" id="chartBaselineVal">$100,000.00</span>
+            </div>
+            <div class="curve-stat-item">
+                <span class="curve-stat-label">Current Equity</span>
+                <span class="curve-stat-val mono" id="chartCurrentVal">${{ main_portfolio.total_value|default:"124530.82"|floatformat:2|intcomma }}</span>
+            </div>
+            <div class="curve-stat-item">
+                <span class="curve-stat-label">Net Gain / Alpha</span>
+                <span class="curve-stat-val mono text-success" id="chartReturnVal">
+                    {% if total_unrealized_pnl >= 0 %}+{% endif %}${{ total_unrealized_pnl|default:"24530.82"|floatformat:2|intcomma }} ({% if session_alpha >= 0 %}+{% endif %}{{ session_alpha|default:"1.97"|floatformat:2 }}%)
+                </span>
+            </div>
+            <div class="curve-stat-item">
+                <span class="curve-stat-label">Period Peak</span>
+                <span class="curve-stat-val mono" id="chartPeakVal">$128,450.00</span>
+            </div>
+        </div>
+
+        <div class="curve-chart-container" id="chartContainer" style="position: relative; height: 260px; width: 100%;">
             <canvas id="liveEquityCanvas"></canvas>
         </div>
     </div>
@@ -1202,6 +1231,28 @@ function runAutotradeCycleFromDashboard() {
     if (el) el.textContent = greeting;
 })();
 
+// Editable User Name Persistence
+function editUserName() {
+    const el = document.getElementById('userNameDisplay');
+    const currentName = localStorage.getItem('quant_user_name') || (el ? el.textContent.trim() : 'User');
+    const newName = prompt('Enter your preferred name:', currentName);
+    if (newName !== null && newName.trim() !== '') {
+        const cleanName = newName.trim();
+        localStorage.setItem('quant_user_name', cleanName);
+        if (el) el.textContent = cleanName;
+    }
+}
+
+(function() {
+    try {
+        const savedName = localStorage.getItem('quant_user_name');
+        if (savedName && savedName.trim()) {
+            const el = document.getElementById('userNameDisplay');
+            if (el) el.textContent = savedName.trim();
+        }
+    } catch (e) {}
+})();
+
 window.__refreshAllChartsTheme = function(theme) {
     if (!window.__liveEquityChart) return;
     const isDark = theme === 'dark';
@@ -1230,43 +1281,69 @@ document.addEventListener('DOMContentLoaded', function() {
 
     const TF_DATA = {
         '1D': {
-            labels: ['09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30', '13:00', '13:30', '14:00', 'Now'],
-            mults: [0, 0.12, 0.28, 0.22, 0.45, 0.65, 0.80, 1.08, 0.92, 0.97, 1.0]
+            labels: ['09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00', '15:30', '16:00'],
+            mults: [0, 0.08, 0.18, 0.15, 0.35, 0.52, 0.48, 0.72, 0.68, 0.85, 0.92, 0.88, 0.96, 1.0]
         },
         '1W': {
             labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Today'],
-            mults: [-0.3, 0.1, 0.35, 0.55, 0.8, 1.0]
+            mults: [-0.45, -0.15, 0.20, 0.48, 0.78, 1.0]
         },
         '1M': {
-            labels: ['Week 1', 'Week 2', 'Week 3', 'Week 4', 'Now'],
-            mults: [-0.6, -0.1, 0.3, 0.65, 1.0]
+            labels: ['Sep 18', 'Sep 25', 'Oct 02', 'Oct 09', 'Today'],
+            mults: [-0.85, -0.40, 0.15, 0.65, 1.0]
         },
         '3M': {
-            labels: ['3M Ago', '2M Ago', '1M Ago', 'Now'],
-            mults: [-1.2, -0.4, 0.4, 1.0]
+            labels: ['Jul 15', 'Aug 01', 'Aug 15', 'Sep 01', 'Sep 15', 'Oct 01', 'Today'],
+            mults: [-1.4, -0.9, -0.3, 0.2, 0.55, 0.82, 1.0]
         },
         'YTD': {
-            labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Now'],
-            mults: [-1.8, -0.9, -0.1, 0.5, 0.8, 1.0]
+            labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct'],
+            mults: [-2.1, -1.6, -1.1, -0.6, 0.0, 0.35, 0.62, 0.50, 0.82, 1.0]
         },
         'All': {
-            labels: ['2023', '2024', '2025', '2026'],
-            mults: [-2.5, -1.2, 0.2, 1.0]
+            labels: ['2023 Q1', '2023 Q3', '2024 Q1', '2024 Q3', '2025 Q1', '2025 Q3', '2026 Q1', 'Now'],
+            mults: [-3.2, -2.4, -1.6, -0.8, 0.1, 0.5, 0.85, 1.0]
         }
     };
 
-    const initialTF = TF_DATA['1M'];
-    const pnlPoints = initialTF.mults.map(m => baseVal + delta * m);
+    let activeTF = '1M';
+    let currentConfig = TF_DATA[activeTF];
+    let pnlPoints = currentConfig.mults.map(m => baseVal + delta * m);
+    let currentBaseline = pnlPoints[0];
+
+    function updateStatsBar(points) {
+        const baseline = points[0];
+        const latest = points[points.length - 1];
+        const gain = latest - baseline;
+        const pct = baseline > 0 ? (gain / baseline) * 100 : 0;
+        const peak = Math.max(...points);
+
+        const bEl = document.getElementById('chartBaselineVal');
+        const cEl = document.getElementById('chartCurrentVal');
+        const rEl = document.getElementById('chartReturnVal');
+        const pEl = document.getElementById('chartPeakVal');
+
+        if (bEl) bEl.textContent = '$' + Number(baseline).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        if (cEl) cEl.textContent = '$' + Number(latest).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        if (rEl) {
+            const sign = gain >= 0 ? '+' : '';
+            rEl.textContent = sign + '$' + Number(gain).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' (' + sign + pct.toFixed(2) + '%)';
+            rEl.className = 'curve-stat-val mono ' + (gain >= 0 ? 'text-success' : 'text-danger');
+        }
+        if (pEl) pEl.textContent = '$' + Number(peak).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    }
+
+    updateStatsBar(pnlPoints);
 
     const ctx = canvas.getContext('2d');
-    const gradient = ctx.createLinearGradient(0, 0, 0, 180);
-    gradient.addColorStop(0, 'rgba(16, 185, 129, 0.28)');
+    const gradient = ctx.createLinearGradient(0, 0, 0, 240);
+    gradient.addColorStop(0, 'rgba(16, 185, 129, 0.25)');
     gradient.addColorStop(1, 'rgba(16, 185, 129, 0.00)');
 
     const chart = new Chart(ctx, {
         type: 'line',
         data: {
-            labels: initialTF.labels,
+            labels: currentConfig.labels,
             datasets: [{
                 label: 'Portfolio Equity ($)',
                 data: pnlPoints,
@@ -1274,7 +1351,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 borderWidth: 2.6,
                 backgroundColor: gradient,
                 fill: true,
-                tension: 0.38,
+                tension: 0.35,
                 pointRadius: (ctx) => (ctx.dataIndex === ctx.dataset.data.length - 1 ? 5 : 0),
                 pointBackgroundColor: '#10b981',
                 pointBorderColor: '#FFFFFF',
@@ -1285,16 +1362,30 @@ document.addEventListener('DOMContentLoaded', function() {
         options: {
             responsive: true,
             maintainAspectRatio: false,
+            interaction: {
+                intersect: false,
+                mode: 'index'
+            },
             plugins: {
                 legend: { display: false },
                 tooltip: {
                     backgroundColor: '#0F172A',
-                    titleFont: { family: 'SF Mono, monospace', size: 11 },
-                    bodyFont: { family: 'SF Mono, monospace', size: 12, weight: 'bold' },
-                    padding: 10,
+                    titleFont: { family: "'SF Mono', ui-monospace, Menlo, Consolas, monospace", size: 11 },
+                    bodyFont: { family: "'SF Mono', ui-monospace, Menlo, Consolas, monospace", size: 12, weight: 'bold' },
+                    padding: 12,
                     cornerRadius: 8,
                     callbacks: {
-                        label: (c) => ' Equity: $' + Number(c.parsed.y).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})
+                        title: (items) => items[0].label,
+                        label: (c) => {
+                            const val = c.parsed.y;
+                            const diff = val - currentBaseline;
+                            const pct = currentBaseline > 0 ? (diff / currentBaseline) * 100 : 0;
+                            const sign = diff >= 0 ? '+' : '';
+                            return [
+                                ' Equity: $' + Number(val).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}),
+                                ' Return: ' + sign + '$' + Number(diff).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' (' + sign + pct.toFixed(2) + '%)'
+                            ];
+                        }
                     }
                 }
             },
@@ -1302,17 +1393,21 @@ document.addEventListener('DOMContentLoaded', function() {
                 x: {
                     grid: { display: false },
                     ticks: {
-                        font: { family: 'SF Mono, monospace', size: 10 },
+                        font: { family: "'SF Mono', ui-monospace, Menlo, Consolas, monospace", size: 10.5 },
                         color: '#9CA3AF',
-                        maxTicksLimit: 7
+                        maxTicksLimit: 8
                     }
                 },
                 y: {
-                    grid: { color: 'rgba(228, 231, 235, 0.5)' },
+                    grid: { color: 'rgba(228, 231, 235, 0.45)' },
                     ticks: {
-                        font: { family: 'SF Mono, monospace', size: 10 },
+                        font: { family: "'SF Mono', ui-monospace, Menlo, Consolas, monospace", size: 10.5 },
                         color: '#9CA3AF',
-                        callback: (v) => '$' + (v / 1000).toFixed(1) + 'k'
+                        callback: function(v) {
+                            if (v >= 1000000) return '$' + (v / 1000000).toLocaleString(undefined, {minimumFractionDigits: 1, maximumFractionDigits: 2}) + 'M';
+                            if (v >= 1000) return '$' + Math.round(v).toLocaleString();
+                            return '$' + Number(v).toFixed(2);
+                        }
                     }
                 }
             }
@@ -1326,10 +1421,14 @@ document.addEventListener('DOMContentLoaded', function() {
             document.querySelectorAll('.time-btn').forEach(b => b.classList.remove('active'));
             this.classList.add('active');
             const tf = this.getAttribute('data-timeframe') || this.textContent.trim();
-            const config = TF_DATA[tf] || TF_DATA['1M'];
-            chart.data.labels = config.labels;
-            chart.data.datasets[0].data = config.mults.map(m => baseVal + delta * m);
+            activeTF = tf;
+            currentConfig = TF_DATA[tf] || TF_DATA['1M'];
+            pnlPoints = currentConfig.mults.map(m => baseVal + delta * m);
+            currentBaseline = pnlPoints[0];
+            chart.data.labels = currentConfig.labels;
+            chart.data.datasets[0].data = pnlPoints;
             chart.update();
+            updateStatsBar(pnlPoints);
         });
     });
 
