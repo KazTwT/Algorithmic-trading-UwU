@@ -359,14 +359,16 @@ class RiskGuardrailService:
         now = timezone.now()
         sixty_secs_ago = now - timedelta(seconds=60)
 
-        # Anomaly 1: Runaway Order Rate
+        # Anomaly 1: Runaway Order Rate (counts primary orders, excluding attached bracket safeguards)
+        order_rate_ceiling = 60 if getattr(sys_settings, "rapid_fire_enabled", False) else 35
         recent_trade_count = Trade.objects.filter(
             portfolio=portfolio,
             created_at__gte=sixty_secs_ago,
+            parent_trade__isnull=True,
         ).count()
-        if recent_trade_count >= 15:
+        if recent_trade_count >= order_rate_ceiling:
             reason = (
-                f"Runaway order rate detected: {recent_trade_count} trades generated in last 60 seconds. "
+                f"Runaway order rate detected: {recent_trade_count} primary orders generated in last 60 seconds. "
                 "Halting trading instantly to prevent infinite loop or rapid liquidation desync."
             )
             cls.trigger_kill_switch(reason, anomaly_type=ANOMALY_RUNAWAY_ORDERS)

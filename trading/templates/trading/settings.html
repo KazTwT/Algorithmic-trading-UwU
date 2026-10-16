@@ -87,7 +87,11 @@
                             </label>
                             <div class="input-group">
                                 <select class="form-select" id="execution_interval_minutes" name="execution_interval_minutes">
-                                    <option value="0" {% if settings.rapid_fire_enabled %}selected{% endif %}>⚡ Real-Time (Rapid Fire / Continuous Sub-Minute)</option>
+                                    <option value="5s" {% if settings.rapid_fire_enabled and settings.rapid_fire_interval_seconds == 5 %}selected{% elif settings.rapid_fire_enabled and not settings.rapid_fire_interval_seconds %}selected{% endif %}>⚡ Real-Time Rapid-Fire (Every 5 seconds)</option>
+                                    <option value="10s" {% if settings.rapid_fire_enabled and settings.rapid_fire_interval_seconds == 10 %}selected{% endif %}>⚡ Real-Time Rapid-Fire (Every 10 seconds)</option>
+                                    <option value="15s" {% if settings.rapid_fire_enabled and settings.rapid_fire_interval_seconds == 15 %}selected{% endif %}>⚡ Real-Time Rapid-Fire (Every 15 seconds)</option>
+                                    <option value="30s" {% if settings.rapid_fire_enabled and settings.rapid_fire_interval_seconds == 30 %}selected{% endif %}>⚡ Real-Time Rapid-Fire (Every 30 seconds)</option>
+                                    <option value="1" {% if not settings.rapid_fire_enabled and settings.execution_interval_minutes == 1 %}selected{% endif %}>Every 1 minute (Fast Intraday)</option>
                                     <option value="5" {% if not settings.rapid_fire_enabled and settings.execution_interval_minutes == 5 %}selected{% endif %}>Every 5 minutes (Intraday Momentum)</option>
                                     <option value="15" {% if not settings.rapid_fire_enabled and settings.execution_interval_minutes == 15 %}selected{% endif %}>Every 15 minutes (Standard Rebalance)</option>
                                     <option value="30" {% if not settings.rapid_fire_enabled and settings.execution_interval_minutes == 30 %}selected{% endif %}>Every 30 minutes (Swing Trading)</option>

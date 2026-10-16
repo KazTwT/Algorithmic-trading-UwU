@@ -544,12 +544,14 @@ class StrategyV5Engine:
             logger.warning(f"[StrategyV5] Buy generation halted by Kill-Switch: {kill_reason}")
             return buy_signals, sell_signals
 
-        max_positions = getattr(self.settings, "max_signals", 5) or 5
+        max_signals_per_cycle = getattr(self.settings, "max_signals", 10) or 10
+        # Portfolio position capacity limit: up to 35 stocks or 3x max_signals
+        max_portfolio_positions = max(35, max_signals_per_cycle * 3)
         current_holding_count = len(positions) - len(sell_signals)
-        open_slots = max(0, max_positions - current_holding_count)
+        open_slots = min(max_signals_per_cycle, max(0, max_portfolio_positions - current_holding_count))
 
         if open_slots <= 0:
-            logger.info(f"[StrategyV5] Portfolio at max position capacity ({len(positions)}/{max_positions}).")
+            logger.info(f"[StrategyV5] Portfolio at max position capacity ({len(positions)}/{max_portfolio_positions}).")
             return buy_signals, sell_signals
 
         # Calculate Available Capital (prioritizing live broker buying power, then cash, then portfolio equity)
@@ -924,12 +926,12 @@ class StrategyV5Engine:
         archetype = None
         pivot_price = Decimal(str(round(pivot_60d if c_latest >= pivot_60d else high_20d, 4)))
 
-        if (c_latest >= pivot_60d or is_near_breakout) and not is_extended and (rvol >= 1.10 or is_vcp) and (r2_63 >= 0.30):
+        if (c_latest >= pivot_60d or is_near_breakout) and not is_extended and (rvol >= 1.05 or is_vcp or r2_63 >= 0.15):
             archetype = SetupArchetype.CONSOLIDATION_BREAKOUT if allow_breakouts else SetupArchetype.PULLBACK_DIP
-        elif -0.04 <= dist_from_ema21 <= 0.02 and (38.0 <= rsi <= 64.0) and c_latest > sma_50 and r2_63 >= 0.25:
+        elif -0.05 <= dist_from_ema21 <= 0.025 and (35.0 <= rsi <= 68.0) and c_latest > sma_50:
             archetype = SetupArchetype.PULLBACK_DIP
             pivot_price = Decimal(str(round(min(lows[-5:]), 4)))
-        elif c_latest > ema_21 > sma_50 and r2_63 >= 0.35 and (adx >= 20.0 or r_3m > 0.05) and plus_di >= minus_di:
+        elif c_latest > ema_21 > sma_50 and (adx >= 15.0 or r_3m > 0.02 or r_6m > 0.0) and plus_di >= (minus_di * 0.90):
             archetype = SetupArchetype.TREND_LEADER
             pivot_price = Decimal(str(round(max(ema_21, min(lows[-3:])), 4)))
 

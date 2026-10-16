@@ -270,7 +270,10 @@ class AutoTraderService:
             return True
 
         elapsed_seconds = (timezone.now() - self.settings.last_autotrade_at).total_seconds()
-        target_seconds = self.settings.execution_interval_minutes * 60
+        if self.settings.rapid_fire_enabled:
+            target_seconds = max(2, self.settings.rapid_fire_interval_seconds or 5)
+        else:
+            target_seconds = max(60, self.settings.execution_interval_minutes * 60)
         return elapsed_seconds >= target_seconds
 
     def check_circuit_breaker(

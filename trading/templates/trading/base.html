@@ -550,25 +550,32 @@
                 window.__quantCountdownInterval = null;
             }
 
-            const intervalMinutes = {{ system_settings.execution_interval_minutes|default:15 }};
-            let remainingSeconds = intervalMinutes * 60;
+            const isRapid = {% if system_settings.rapid_fire_enabled %}true{% else %}false{% endif %};
+            const targetSeconds = isRapid
+                ? Math.max(2, {{ system_settings.rapid_fire_interval_seconds|default:5 }})
+                : Math.max(60, {{ system_settings.execution_interval_minutes|default:15 }} * 60);
+            let remainingSeconds = targetSeconds;
             
             {% if system_settings.last_autotrade_at %}
             const lastRunMs = new Date("{{ system_settings.last_autotrade_at|date:'c' }}").getTime();
             const elapsedSec = Math.floor((Date.now() - lastRunMs) / 1000);
-            if (elapsedSec >= 0 && elapsedSec < intervalMinutes * 60) {
-                remainingSeconds = (intervalMinutes * 60) - elapsedSec;
-            } else if (elapsedSec >= intervalMinutes * 60) {
-                remainingSeconds = 10;
+            if (elapsedSec >= 0 && elapsedSec < targetSeconds) {
+                remainingSeconds = targetSeconds - elapsedSec;
+            } else if (elapsedSec >= targetSeconds) {
+                remainingSeconds = isRapid ? 2 : 5;
             }
             {% endif %}
 
             function updateTimerDisplay() {
                 const timerEl = document.getElementById('topAutoCountdown');
                 if (!timerEl) return;
-                const m = Math.floor(remainingSeconds / 60);
-                const s = remainingSeconds % 60;
-                timerEl.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+                if (isRapid) {
+                    timerEl.textContent = `⚡ ${String(remainingSeconds).padStart(2, '0')}s`;
+                } else {
+                    const m = Math.floor(remainingSeconds / 60);
+                    const s = remainingSeconds % 60;
+                    timerEl.textContent = `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+                }
             }
 
             updateTimerDisplay();
@@ -585,7 +592,7 @@
 
                 remainingSeconds--;
                 if (remainingSeconds <= 0) {
-                    remainingSeconds = intervalMinutes * 60;
+                    remainingSeconds = targetSeconds;
                     triggerTopBarAutoTrade(null, true);
                 } else {
                     updateTimerDisplay();

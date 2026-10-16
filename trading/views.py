@@ -2717,13 +2717,38 @@ def save_settings(request):
         if "strategy" in request.POST:
             s.strategy = request.POST.get("strategy", "v5")
         if "execution_interval_minutes" in request.POST:
-            val = request.POST.get("execution_interval_minutes", "15")
-            if val in ("0", "rapid", "realtime"):
-                s.execution_interval_minutes = 1
+            val = str(request.POST.get("execution_interval_minutes", "15")).strip().lower()
+            if val in ("5s", "sec5", "5"):
                 s.rapid_fire_enabled = True
-            else:
-                s.execution_interval_minutes = max(1, min(1440, int(val)))
+                s.rapid_fire_interval_seconds = 5
+                s.execution_interval_minutes = 0
+            elif val in ("10s", "sec10", "10"):
+                s.rapid_fire_enabled = True
+                s.rapid_fire_interval_seconds = 10
+                s.execution_interval_minutes = 0
+            elif val in ("15s", "sec15"):
+                s.rapid_fire_enabled = True
+                s.rapid_fire_interval_seconds = 15
+                s.execution_interval_minutes = 0
+            elif val in ("30s", "sec30"):
+                s.rapid_fire_enabled = True
+                s.rapid_fire_interval_seconds = 30
+                s.execution_interval_minutes = 0
+            elif val in ("0", "rapid", "realtime"):
+                s.rapid_fire_enabled = True
+                s.rapid_fire_interval_seconds = 5
+                s.execution_interval_minutes = 0
+            elif val in ("1", "1m"):
                 s.rapid_fire_enabled = False
+                s.execution_interval_minutes = 1
+            else:
+                try:
+                    num_min = int(val.replace("m", ""))
+                    s.execution_interval_minutes = max(1, min(1440, num_min))
+                    s.rapid_fire_enabled = False
+                except ValueError:
+                    s.execution_interval_minutes = 15
+                    s.rapid_fire_enabled = False
         if "target_portfolio_id" in request.POST:
             pid = request.POST.get("target_portfolio_id")
             if pid:
