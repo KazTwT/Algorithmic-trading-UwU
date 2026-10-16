@@ -246,8 +246,12 @@
                         Enter stock tickers separated by commas. The system will retrieve 2-year historical daily bars and store them permanently in local SQLite. Once stored, zero API calls are needed.
                     </p>
                     <div class="mb-3">
-                        <label class="form-label small text-secondary fw-semibold">Stock Tickers</label>
-                        <input type="text" class="form-control font-mono fw-bold text-uppercase" id="tickerInput" placeholder="e.g. AAPL, NVDA, TSLA, MSFT" required>
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label small text-secondary fw-semibold mb-0">Stock Tickers (Unlimited bulk entry supported)</label>
+                            <span class="badge bg-light text-secondary font-mono" id="tickerCountBadge">0 tickers</span>
+                        </div>
+                        <textarea class="form-control font-mono fw-bold text-uppercase" id="tickerInput" rows="4" placeholder="Enter or paste tickers separated by commas, spaces, or newlines&#10;e.g. AAPL, NVDA, TSLA, MSFT, PLTR, AMD, ARM, META..." oninput="updateTickerCount()" required></textarea>
+                        <div class="form-text small text-muted">Paste any list of tickers. Supports commas, spaces, or newlines. No 15-asset cap.</div>
                     </div>
 
                     <!-- 1-Click Preset Bundles -->
@@ -353,10 +357,24 @@ const PRESETS = {
     'GROWTH': 'PLTR, SMCI, ARM, COIN, MSTR, TSM, ASML, MU, MRVL, CRWD, APP, HOOD, UBER, PANW, DELL, CEG, VST, NVDA, AMD, AVGO, LLY, NOW, NET, DDOG, SNOW, SHOP, AXON, SPOT, FSLR, SYM'
 };
 
+function updateTickerCount() {
+    const input = document.getElementById('tickerInput');
+    const badge = document.getElementById('tickerCountBadge');
+    if (!input || !badge) return;
+    const raw = input.value.trim();
+    if (!raw) {
+        badge.innerText = '0 tickers';
+        return;
+    }
+    const tickers = raw.split(/[\s,;]+/).filter(t => t.length > 0);
+    badge.innerText = `${tickers.length} ticker${tickers.length === 1 ? '' : 's'}`;
+}
+
 function loadPreset(name) {
     const input = document.getElementById('tickerInput');
     if (input && PRESETS[name]) {
         input.value = PRESETS[name];
+        updateTickerCount();
         showToast(`Loaded ${name} preset (${PRESETS[name].split(',').length} tickers)`, true);
     }
 }
@@ -367,11 +385,12 @@ function appendTicker(tk) {
     if (!cur) {
         input.value = tk;
     } else {
-        const parts = cur.split(',').map(s => s.trim().toUpperCase());
+        const parts = cur.split(/[\s,;]+/).map(s => s.trim().toUpperCase());
         if (!parts.includes(tk)) {
             input.value = cur + ', ' + tk;
         }
     }
+    updateTickerCount();
 }
 
 function filterUniverseTable() {

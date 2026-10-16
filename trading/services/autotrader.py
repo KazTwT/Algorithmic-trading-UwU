@@ -260,10 +260,10 @@ class AutoTraderService:
             return False
         if not self.settings.auto_trading_enabled:
             return False
-        if not self.portfolio:
-            return False
-        # Only skip if portfolio has neither cash nor value
-        if self.portfolio.total_value <= Decimal("0") and self.portfolio.current_cash <= Decimal("0"):
+        # Only skip if portfolio has neither cash, buying power, nor total equity
+        has_equity = (self.portfolio.total_value > Decimal("0")) or (self.portfolio.broker_total_equity and self.portfolio.broker_total_equity > Decimal("0"))
+        has_liquidity = (self.portfolio.current_cash > Decimal("0")) or (self.portfolio.broker_buying_power and self.portfolio.broker_buying_power > Decimal("0"))
+        if not has_equity and not has_liquidity:
             return False
 
         if not self.settings.last_autotrade_at:
@@ -966,12 +966,17 @@ class AutoTraderService:
         sell_signals = []
 
         # Empty Portfolio Protection:
-        # Automated background cycles allow auto-buys when portfolio has sufficient cash (>= $500.00)
+        # Automated background cycles allow auto-buys when portfolio has sufficient capital (>= $500.00)
+        effective_cap = (
+            self.portfolio.broker_buying_power
+            if (self.portfolio.broker_buying_power and self.portfolio.broker_buying_power > Decimal("0"))
+            else (self.portfolio.broker_total_equity if (self.portfolio.broker_total_equity and self.portfolio.broker_total_equity > Decimal("0")) else self.portfolio.current_cash)
+        )
         if not force and len(positions) == 0:
-            if self.portfolio.current_cash < Decimal("500.00"):
+            if effective_cap < Decimal("500.00"):
                 msg = (
-                    f"Portfolio '{self.portfolio.name}' is empty (0 positions) and has insufficient cash "
-                    f"(${self.portfolio.current_cash:,.2f} < $500.00) for initial allocation. "
+                    f"Portfolio '{self.portfolio.name}' is empty (0 positions) and has insufficient capital "
+                    f"(${effective_cap:,.2f} < $500.00) for initial allocation. "
                     "Cycle skipped auto-buys."
                 )
                 logger.info(f"[AutoTrader] {msg}")
@@ -989,7 +994,7 @@ class AutoTraderService:
                 }
             else:
                 logger.info(
-                    f"[AutoTrader] Portfolio '{self.portfolio.name}' is empty (0 positions) but has ${self.portfolio.current_cash:,.2f} cash. "
+                    f"[AutoTrader] Portfolio '{self.portfolio.name}' is empty (0 positions) but has ${effective_cap:,.2f} available capital. "
                     "Proceeding with candidate screening to establish initial positions."
                 )
 
@@ -1082,22 +1087,25 @@ class AutoTraderService:
                 candidate_list.sort(key=lambda x: x[2], reverse=True)
 
             # Available capital with Guarded Margin
-            available_cash = self.trading_executor.get_available_cash_for_trading(self.portfolio)
-            open_pos_value = sum(pos.current_value for pos in positions)
-            sell_expected = sum(s.target_value for s in sell_signals if s.target_value)
-            total_equity = max(Decimal("0"), available_cash) + open_pos_value
-            
-            margin_ceiling = getattr(self.settings, "max_portfolio_margin_ratio", Decimal("1.50")) or Decimal("1.50")
-            dynamic_margin = Decimal("1.0")
-            if market_is_strong_bull: dynamic_margin = min(Decimal("3.0"), margin_ceiling)
-            elif market_is_bullish: dynamic_margin = min(Decimal("2.0"), margin_ceiling)
-            dynamic_margin = min(dynamic_margin, margin_ceiling)
-            
-            total_buying_power = min(
-                (total_equity * dynamic_margin) - open_pos_value + sell_expected,
-                total_equity * margin_ceiling
-            )
-            total_buying_power = max(Decimal("0.00"), total_buying_power)
+            if self.portfolio.broker_buying_power is not None and self.portfolio.broker_buying_power > Decimal("0"):
+                total_buying_power = self.portfolio.broker_buying_power * Decimal("0.98")
+            else:
+                available_cash = self.trading_executor.get_available_cash_for_trading(self.portfolio)
+                open_pos_value = sum(pos.current_value for pos in positions)
+                sell_expected = sum(s.target_value for s in sell_signals if s.target_value)
+                total_equity = max(Decimal("0"), available_cash) + open_pos_value
+                
+                margin_ceiling = getattr(self.settings, "max_portfolio_margin_ratio", Decimal("1.50")) or Decimal("1.50")
+                dynamic_margin = Decimal("1.0")
+                if market_is_strong_bull: dynamic_margin = min(Decimal("3.0"), margin_ceiling)
+                elif market_is_bullish: dynamic_margin = min(Decimal("2.0"), margin_ceiling)
+                dynamic_margin = min(dynamic_margin, margin_ceiling)
+                
+                total_buying_power = min(
+                    (total_equity * dynamic_margin) - open_pos_value + sell_expected,
+                    total_equity * margin_ceiling
+                )
+                total_buying_power = max(Decimal("0.00"), total_buying_power)
             
             if total_buying_power <= Decimal("100.00") or max_buys <= 0:
                 if total_buying_power <= Decimal("100.00"):
@@ -1712,5 +1720,9 @@ class AutoTraderService:
             "iterations": max_iterations if (max_iterations and iteration > max_iterations) else iteration,
             "total_exits": total_exits,
         }
+
+
+# Canonical alias for backward compatibility and clean importing
+AutoTrader = AutoTraderService
 
 

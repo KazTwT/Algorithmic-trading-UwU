@@ -57,8 +57,10 @@ class Portfolio(models.Model):
             return True
         desc = (self.description or "").lower()
         name = (self.name or "").lower()
-        acc = (self.snaptrade_account_id or "").lower()
-        if "paper" in desc or "paper" in name or "pa3" in desc or "pa3" in name or "pa" in acc:
+        import re
+        if "paper" in desc or "paper" in name or "pa3" in desc or "pa3" in name or "(pa" in desc:
+            return True
+        if re.search(r"\bpa[0-9a-z]*\b", desc) or re.search(r"\bpa[0-9a-z]*\b", name):
             return True
         return False
 
@@ -86,6 +88,30 @@ class Portfolio(models.Model):
             try:
                 from trading.services.snaptrade_client import get_trading_executor
                 executor = get_trading_executor()
+
+                # Try disabling/deleting connection for this account if user_secret exists
+                if self.snaptrade_user_secret and hasattr(executor.snaptrade, "connections"):
+                    try:
+                        auths_resp = executor.snaptrade.connections.list_brokerage_authorizations(
+                            user_id=self.snaptrade_user_id,
+                            user_secret=self.snaptrade_user_secret,
+                        )
+                        auths = auths_resp.body if hasattr(auths_resp, "body") else auths_resp
+                        if isinstance(auths, list):
+                            for auth in auths:
+                                auth_id = getattr(auth, "id", None) or (auth.get("id") if isinstance(auth, dict) else None)
+                                if auth_id:
+                                    try:
+                                        executor.snaptrade.connections.disable_brokerage_authorization(
+                                            authorization_id=str(auth_id),
+                                            user_id=self.snaptrade_user_id,
+                                            user_secret=self.snaptrade_user_secret,
+                                        )
+                                    except Exception:
+                                        pass
+                    except Exception:
+                        pass
+
                 other_ports = Portfolio.objects.filter(
                     snaptrade_user_id=self.snaptrade_user_id,
                     is_active=True

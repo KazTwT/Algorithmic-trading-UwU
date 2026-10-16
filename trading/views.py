@@ -396,8 +396,10 @@ def trading_signals(request):
         TradingSignal.objects.all().delete()
         signals = []
     else:
-        # 1. Purge executed signals from active queue so user sees only clean, actionable signals
+        # 1. Purge executed signals and orphan sell signals
         TradingSignal.objects.filter(is_executed=True).delete()
+        all_held_stock_ids = set(Stock.objects.filter(position__portfolio__in=active_portfolios, position__quantity__gt=0).values_list('id', flat=True))
+        TradingSignal.objects.filter(is_executed=False, signal_type='SELL').exclude(stock_id__in=all_held_stock_ids).delete()
 
         target_portfolios = [selected_portfolio] if selected_portfolio else active_portfolios
         active_stock_ids = set(Stock.objects.filter(position__portfolio__in=target_portfolios, position__quantity__gt=0).values_list('id', flat=True))
@@ -646,23 +648,52 @@ def delete_portfolio(request, portfolio_id):
         if request.POST.get('confirm_delete') == 'yes':
             portfolio_name = portfolio.name
             
-            # SnapTrade user cleanup if connected and not shared with other active portfolios
+            # SnapTrade user & connection cleanup
             if portfolio.snaptrade_user_id:
                 try:
                     from trading.services.snaptrade_client import get_trading_executor
                     executor = get_trading_executor()
+
+                    # Try to disable/delete the brokerage authorization for this connection
+                    if portfolio.snaptrade_user_secret and hasattr(executor.snaptrade, "connections"):
+                        try:
+                            auths_resp = executor.snaptrade.connections.list_brokerage_authorizations(
+                                user_id=portfolio.snaptrade_user_id,
+                                user_secret=portfolio.snaptrade_user_secret,
+                            )
+                            auths = auths_resp.body if hasattr(auths_resp, "body") else auths_resp
+                            if isinstance(auths, list):
+                                for auth in auths:
+                                    auth_id = getattr(auth, "id", None) or (auth.get("id") if isinstance(auth, dict) else None)
+                                    if auth_id:
+                                        try:
+                                            executor.snaptrade.connections.disable_brokerage_authorization(
+                                                authorization_id=str(auth_id),
+                                                user_id=portfolio.snaptrade_user_id,
+                                                user_secret=portfolio.snaptrade_user_secret,
+                                            )
+                                            logger.info(f"Disabled SnapTrade authorization {auth_id} for portfolio {portfolio.id}")
+                                        except Exception as d_ex:
+                                            logger.debug(f"Auth disable notice: {d_ex}")
+                        except Exception as list_ex:
+                            logger.debug(f"List auths notice: {list_ex}")
+
                     other_ports = Portfolio.objects.filter(
                         snaptrade_user_id=portfolio.snaptrade_user_id,
                         is_active=True
                     ).exclude(id=portfolio.id)
                     if not other_ports.exists():
                         executor.snaptrade.authentication.delete_snap_trade_user(user_id=portfolio.snaptrade_user_id)
+                        logger.info(f"Deleted SnapTrade user {portfolio.snaptrade_user_id}")
                 except Exception as ex:
-                    logger.warning(f"Error deregistering SnapTrade user for portfolio {portfolio.id}: {ex}")
+                    logger.warning(f"Error deregistering SnapTrade connection for portfolio {portfolio.id}: {ex}")
 
-            # Soft delete - mark as inactive instead of hard delete
+            # Disconnect and soft delete
             portfolio.is_active = False
-            portfolio.save()
+            portfolio.snaptrade_user_id = ""
+            portfolio.snaptrade_account_id = ""
+            portfolio.snaptrade_user_secret = ""
+            portfolio.save(update_fields=['is_active', 'snaptrade_user_id', 'snaptrade_account_id', 'snaptrade_user_secret'])
 
             # Clean up snapshot JSON file
             try:
@@ -1397,18 +1428,10 @@ def delete_pending_signals(request):
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
     
-    signals_count = TradingSignal.objects.count()
-    if signals_count == 0:
-        return JsonResponse({
-            'success': True,
-            'message': 'No pending signals to delete',
-            'signals_deleted': 0
-        })
-    
     deleted_count = TradingSignal.objects.all().delete()[0]
     return JsonResponse({
         'success': True,
-        'message': f'Successfully deleted {deleted_count} trading signals',
+        'message': f'Cleared {deleted_count} trading signal{"s" if deleted_count != 1 else ""} from queue.',
         'signals_deleted': deleted_count
     })
 
@@ -1419,13 +1442,20 @@ def unpend_signal(request, signal_id):
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
 
-    sig = get_object_or_404(TradingSignal, id=signal_id, is_executed=False)
+    sig = TradingSignal.objects.filter(id=signal_id).first()
+    if not sig:
+        return JsonResponse({
+            'success': True,
+            'message': 'Signal already dismissed or cleared.',
+            'signal_id': signal_id,
+        })
+
     ticker = sig.stock.ticker
     sig_type = sig.signal_type
     sig.delete()
     return JsonResponse({
         'success': True,
-        'message': f'Unpended {sig_type} signal for {ticker}.',
+        'message': f'Dismissed {sig_type} signal for {ticker}.',
         'signal_id': signal_id,
     })
 
@@ -1446,7 +1476,10 @@ def _execute_portfolio_sells_batch(portfolio, user_secret, use_broker, trading_e
     }
     owned_pending_sells = [s for s in pending_sells if s.stock_id in portfolio_positions]
     if not owned_pending_sells:
-        return [], [], f"Portfolio '{portfolio.name}' does not own shares for any of the pending SELL signals. Switch to the portfolio holding these stocks, or dismiss them."
+        if pending_sells.exists():
+            unowned_tickers = [s.stock.ticker for s in pending_sells[:5]]
+            return [], [], f"Selected portfolio '{portfolio.name}' does not hold shares for any pending SELL signals ({', '.join(unowned_tickers)}). Switch to the holding portfolio or clear the queue."
+        return [], [], "No pending SELL signals found in queue."
 
     stock_ids = [signal.stock_id for signal in owned_pending_sells]
     latest_prices = {}
@@ -1566,10 +1599,21 @@ def _execute_portfolio_buys_batch(portfolio, user_secret, use_broker, trading_ex
         return [], [], Decimal('0.00'), "No pending BUY signals available to execute."
 
     MAX_PER_STOCK = sys_settings.max_capital_per_stock
-    if use_broker and portfolio.broker_buying_power is not None and portfolio.broker_buying_power > Decimal('0'):
-        available_capital = portfolio.broker_buying_power
+    if use_broker:
+        if portfolio.broker_buying_power is not None and portfolio.broker_buying_power > Decimal('0'):
+            available_capital = portfolio.broker_buying_power
+        elif portfolio.broker_total_equity and portfolio.broker_total_equity > Decimal('1000'):
+            available_capital = portfolio.broker_total_equity * Decimal('0.50')
+        else:
+            available_capital = max(Decimal('0.00'), portfolio.current_cash)
     else:
-        available_capital = max(Decimal('0.00'), portfolio.current_cash)
+        # Paper simulation mode
+        if portfolio.current_cash > Decimal('10.00'):
+            available_capital = portfolio.current_cash
+        elif portfolio.total_value and portfolio.total_value > Decimal('1000'):
+            available_capital = max(Decimal('500.00'), portfolio.total_value * Decimal('0.25'))
+        else:
+            available_capital = max(Decimal('0.00'), portfolio.current_cash)
 
     stock_ids = [signal.stock_id for signal in pending_buys]
     latest_prices = {}
@@ -1763,10 +1807,20 @@ def execute_all_signals(request):
             'failed': failed_orders
         })
 
+    mode_label = f"[{'Alpaca Paper' if portfolio.is_paper_broker else 'Alpaca Live'}]" if use_broker else "[Paper Simulation]"
+    if executed_trades:
+        msg = f"{mode_label} Executed {len(executed_trades)} BUY order(s) totaling ${total_invested:,.2f}."
+        if failed_orders:
+            msg += f" ({len(failed_orders)} failed: {failed_orders[0]['ticker']} - {failed_orders[0]['error']})"
+        if not use_broker and is_broker_connected:
+            msg += " (Note: Execution mode is set to 'Paper' in Settings. Switch to 'Broker' to route orders to Alpaca.)"
+    else:
+        msg = failed_orders[0]['error'] if failed_orders else 'No orders could be executed.'
+
     return JsonResponse({
         'success': True if executed_trades else False,
-        'message': f'Executed {len(executed_trades)} BUY orders totaling ${total_invested:,.2f} (Max $5k per stock).' if executed_trades else (failed_orders[0]['error'] if failed_orders else 'No orders could be executed.'),
-        'error': None if executed_trades else (failed_orders[0]['error'] if failed_orders else 'No orders could be executed.'),
+        'message': msg,
+        'error': None if executed_trades else msg,
         'executed_count': len(executed_trades),
         'total_invested': float(total_invested),
         'trades': executed_trades,
@@ -1820,11 +1874,18 @@ def execute_all_sells(request):
             'failed': failed_orders
         })
 
-    err_text = failed_orders[0]['error'] if failed_orders else 'No sell orders could be executed.'
+    mode_label = f"[{'Alpaca Paper' if portfolio.is_paper_broker else 'Alpaca Live'}]" if use_broker else "[Paper Simulation]"
+    if executed_trades:
+        msg = f"{mode_label} Executed {len(executed_trades)} SELL/Stop-Loss order(s)."
+        if failed_orders:
+            msg += f" ({len(failed_orders)} failed: {failed_orders[0]['ticker']} - {failed_orders[0]['error']})"
+    else:
+        msg = failed_orders[0]['error'] if failed_orders else 'No sell orders could be executed.'
+
     return JsonResponse({
         'success': True if executed_trades else False,
-        'message': f'Executed {len(executed_trades)} SELL/Stop-Loss orders.' if executed_trades else 'No sell orders could be executed.',
-        'error': None if executed_trades else err_text,
+        'message': msg,
+        'error': None if executed_trades else msg,
         'executed_count': len(executed_trades),
         'trades': executed_trades,
         'failed': failed_orders
@@ -2043,7 +2104,8 @@ def add_custom_stock(request):
     if not tickers_raw:
         return JsonResponse({'success': False, 'error': 'Please provide one or more stock tickers (comma separated).'})
 
-    tickers = [t.strip().upper() for t in tickers_raw.replace(';', ',').split(',') if t.strip()]
+    import re
+    tickers = [t.strip().upper() for t in re.split(r'[\s,;]+', tickers_raw.strip()) if t.strip()]
     if not tickers:
         return JsonResponse({'success': False, 'error': 'No valid tickers entered.'})
 
@@ -2085,7 +2147,7 @@ def add_custom_stock(request):
 
     start_time = time.time()
     api_calls_made = 0
-    MAX_API_CALLS_PER_REQ = 4
+    MAX_API_CALLS_PER_REQ = 8
 
     for ticker in tickers:
         try:

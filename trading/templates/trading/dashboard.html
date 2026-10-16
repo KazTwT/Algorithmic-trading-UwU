@@ -85,9 +85,9 @@
         <div class="col-xl-2 col-md-4 col-sm-6">
             <div class="card h-100 p-3 border" style="background: #FFFFFF !important; border: 1px solid #E4E7EB !important; border-radius: 12px !important; box-shadow: 0 1px 3px rgba(0,0,0,0.02) !important;">
                 <div class="d-flex justify-content-between align-items-center mb-1">
-                    <span class="text-uppercase small fw-semibold" style="font-size: 11px; letter-spacing: 0.05em; color: #6B7280;">Available Cash</span>
+                    <span class="text-uppercase small fw-semibold" style="font-size: 11px; letter-spacing: 0.05em; color: #6B7280;">{% if is_broker_connected and main_portfolio.broker_buying_power %}Buying Power{% else %}Available Cash{% endif %}</span>
                     {% if is_broker_connected %}
-                    <span class="badge {% if main_portfolio.is_paper_broker %}bg-primary-subtle text-primary border border-primary-subtle{% else %}bg-success-subtle text-success border border-success-subtle{% endif %} font-mono" style="font-size: 10px;">Alpaca</span>
+                    <span class="badge {% if main_portfolio.is_paper_broker %}bg-primary-subtle text-primary border border-primary-subtle{% else %}bg-success-subtle text-success border border-success-subtle{% endif %} font-mono" style="font-size: 10px;">{% if main_portfolio.is_paper_broker %}Alpaca Paper{% else %}Alpaca Live{% endif %}</span>
                     {% else %}
                     <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">Buying Power</span>
                     {% endif %}
@@ -96,7 +96,7 @@
                     {% if is_broker_connected and main_portfolio.broker_buying_power %}${{ main_portfolio.broker_buying_power|floatformat:2|intcomma }}{% else %}${{ main_portfolio.current_cash|default:"100000.00"|floatformat:2|intcomma }}{% endif %}
                 </div>
                 <div class="text-secondary small font-mono" style="font-size: 11px; white-space: nowrap;">
-                    {% if is_broker_connected and main_portfolio.broker_buying_power %}{% if main_portfolio.is_paper_broker %}Alpaca Paper Buying Power{% else %}Alpaca Buying Power{% endif %}{% else %}Buying Power Available{% endif %}
+                    {% if is_broker_connected %}Cash: ${{ main_portfolio.current_cash|floatformat:2|intcomma }}{% if main_portfolio.current_cash < 0 %} (Margin Debit){% endif %}{% else %}Ready for allocation{% endif %}
                 </div>
             </div>
         </div>

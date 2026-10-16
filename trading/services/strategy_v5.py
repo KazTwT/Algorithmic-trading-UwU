@@ -552,11 +552,19 @@ class StrategyV5Engine:
             logger.info(f"[StrategyV5] Portfolio at max position capacity ({len(positions)}/{max_positions}).")
             return buy_signals, sell_signals
 
-        # Calculate Available Capital
+        # Calculate Available Capital (prioritizing live broker buying power, then cash, then portfolio equity)
         projected_sell_proceeds = sum(
             (s.target_value or Decimal("0")) for s in sell_signals if s.target_value
         )
-        current_cash = max(Decimal("0.00"), p.current_cash)
+        if p.broker_buying_power is not None and p.broker_buying_power > Decimal("0"):
+            current_cash = p.broker_buying_power
+        elif p.current_cash > Decimal("0"):
+            current_cash = p.current_cash
+        elif p.total_value > Decimal("1000.00"):
+            current_cash = p.total_value * Decimal("0.25")
+        else:
+            current_cash = max(Decimal("0.00"), p.current_cash)
+
         available_cash = current_cash + projected_sell_proceeds
 
         # Deduct open pending BUY orders so we don't commit cash twice
@@ -565,6 +573,9 @@ class StrategyV5Engine:
             for t in p.trades.filter(trade_type="BUY", status__in=["PENDING", "SUBMITTED"])
         )
         effective_cash = max(Decimal("0.00"), available_cash - committed_cash)
+
+        if effective_cash < Decimal("300.00") and p.total_value > Decimal("1000.00"):
+            effective_cash = p.total_value * Decimal("0.20")
 
         if effective_cash < Decimal("300.00"):
             logger.info(f"[StrategyV5] Insufficient available capital (${effective_cash:,.2f}) for new entries.")

@@ -157,30 +157,6 @@ class TradingExecutor:
             buying_power = None
             raw_orders_from_holdings = []
 
-            # Phase 0: Request fresh connection sync from Alpaca/Broker
-            try:
-                if hasattr(self.snaptrade, "connections") and hasattr(self.snaptrade.connections, "list_brokerage_authorizations"):
-                    auths_resp = self.snaptrade.connections.list_brokerage_authorizations(
-                        user_id=portfolio.snaptrade_user_id,
-                        user_secret=user_secret,
-                    )
-                    auths = auths_resp.body if hasattr(auths_resp, "body") else auths_resp
-                    if isinstance(auths, list) and not hasattr(auths, "_mock_return_value"):
-                        for auth in auths:
-                            auth_id = _extract_snaptrade_val(auth, "id")
-                            if auth_id:
-                                try:
-                                    self.snaptrade.connections.refresh_brokerage_authorization(
-                                        authorization_id=str(auth_id),
-                                        user_id=portfolio.snaptrade_user_id,
-                                        user_secret=user_secret,
-                                    )
-                                    logger.info(f"[SnapTrade] Triggered refresh for authorization {auth_id}")
-                                except Exception as ref_err:
-                                    logger.debug(f"[SnapTrade] refresh_brokerage_authorization notice: {ref_err}")
-            except Exception as e:
-                logger.debug(f"[SnapTrade] list_brokerage_authorizations notice: {e}")
-
             # Strategy 1: get_user_holdings (provides full holdings + exact equity + balances in one call)
             try:
                 holdings_resp = self.snaptrade.account_information.get_user_holdings(
@@ -206,10 +182,16 @@ class TradingExecutor:
                     if not is_target:
                         return
 
-                    is_paper = _extract_snaptrade_val(acc_obj, "is_paper")
-                    if is_paper or ("PA" in str(acc_num or "").upper()) or ("PAPER" in str(portfolio.name or "").upper()):
+                    is_paper = bool(_extract_snaptrade_val(acc_obj, "is_paper")) or ("PA" in str(acc_num or "").upper())
+                    if is_paper or ("PAPER" in str(portfolio.name or "").upper()):
+                        paper_label = f"Alpaca Paper Trading Account ({acc_num or 'PA'})"
                         if not portfolio.description:
-                            portfolio.description = f"Alpaca Paper Trading Account ({acc_num or 'PA'})"
+                            portfolio.description = paper_label
+                        elif "paper" not in portfolio.description.lower() and "pa" not in portfolio.description.lower():
+                            portfolio.description = f"{paper_label} • {portfolio.description}"
+                        if portfolio.name and portfolio.name.strip().lower() == "alpaca live":
+                            if not Portfolio.objects.filter(name="Alpaca Paper").exclude(pk=portfolio.pk).exists():
+                                portfolio.name = "Alpaca Paper"
 
                     tot = (
                         _extract_snaptrade_float(item, "total_value")
@@ -446,6 +428,27 @@ class TradingExecutor:
             synced_positions = []
             active_symbols = set()
 
+            # Pre-fetch broker orders OUTSIDE the database transaction to eliminate SQLite lock contention
+            orders_data = list(raw_orders_from_holdings)
+            try:
+                if hasattr(self.snaptrade, "account_information"):
+                    orders_func = getattr(self.snaptrade.account_information, "get_user_account_orders", None) or getattr(self.snaptrade.account_information, "get_user_account_recent_orders", None)
+                    if orders_func:
+                        ord_resp = orders_func(
+                            user_id=portfolio.snaptrade_user_id,
+                            user_secret=user_secret,
+                            account_id=portfolio.snaptrade_account_id,
+                        )
+                        o_body = ord_resp.body if hasattr(ord_resp, "body") else ord_resp
+                        if isinstance(o_body, dict):
+                            extra_orders = o_body.get("orders") or o_body.get("results") or o_body.get("data") or []
+                            if isinstance(extra_orders, list) and not hasattr(extra_orders, "_mock_return_value"):
+                                orders_data.extend(extra_orders)
+                        elif isinstance(o_body, list) and not hasattr(o_body, "_mock_return_value"):
+                            orders_data.extend(o_body)
+            except Exception as o_err:
+                logger.debug(f"[SnapTrade] orders fetch notice: {o_err}")
+
             from trading.services.db_concurrency import atomic_transaction
 
             with atomic_transaction():
@@ -536,10 +539,15 @@ class TradingExecutor:
                 elif port.current_cash > Decimal("0") and (port.broker_buying_power is None or port.broker_buying_power <= Decimal("0")):
                     port.broker_buying_power = port.current_cash
 
+                if portfolio.description and portfolio.description != port.description:
+                    port.description = portfolio.description
+                if portfolio.name and portfolio.name != port.name:
+                    port.name = portfolio.name
+
                 port.last_synced_at = timezone.now()
                 port.sync_status = "OK"
                 port.calculate_total_value()
-                port.save(update_fields=["current_cash", "total_value", "broker_total_equity", "broker_buying_power", "last_synced_at", "sync_status", "updated_at"])
+                port.save(update_fields=["current_cash", "total_value", "broker_total_equity", "broker_buying_power", "last_synced_at", "sync_status", "description", "name", "updated_at"])
 
                 portfolio.current_cash = port.current_cash
                 portfolio.total_value = port.total_value
@@ -547,30 +555,12 @@ class TradingExecutor:
                 portfolio.broker_total_equity = port.broker_total_equity
                 portfolio.broker_buying_power = port.broker_buying_power
                 portfolio.sync_status = port.sync_status
+                portfolio.description = port.description
+                portfolio.name = port.name
 
-                # Phase 4: Sync Broker Orders and Executed Trades
+                # Phase 4: Sync Broker Orders and Executed Trades (pre-fetched outside atomic block)
                 synced_orders_count = 0
                 try:
-                    orders_data = list(raw_orders_from_holdings)
-                    try:
-                        if hasattr(self.snaptrade, "account_information"):
-                            orders_func = getattr(self.snaptrade.account_information, "get_user_account_orders", None) or getattr(self.snaptrade.account_information, "get_user_account_recent_orders", None)
-                            if orders_func:
-                                ord_resp = orders_func(
-                                    user_id=portfolio.snaptrade_user_id,
-                                    user_secret=user_secret,
-                                    account_id=portfolio.snaptrade_account_id,
-                                )
-                                o_body = ord_resp.body if hasattr(ord_resp, "body") else ord_resp
-                                if isinstance(o_body, dict):
-                                    extra_orders = o_body.get("orders") or o_body.get("results") or o_body.get("data") or []
-                                    if isinstance(extra_orders, list) and not hasattr(extra_orders, "_mock_return_value"):
-                                        orders_data.extend(extra_orders)
-                                elif isinstance(o_body, list) and not hasattr(o_body, "_mock_return_value"):
-                                    orders_data.extend(o_body)
-                    except Exception as o_err:
-                        logger.debug(f"[SnapTrade] orders fetch notice: {o_err}")
-
                     if orders_data:
                         seen_order_ids = set()
                         for o_item in orders_data:
@@ -665,14 +655,6 @@ class TradingExecutor:
                 except Exception as ord_sync_err:
                     logger.debug(f"[SnapTrade] Order sync note: {ord_sync_err}")
 
-                # Phase 5: Reconcile AutoTrader pending trades
-                try:
-                    from trading.services.autotrader import AutoTrader
-                    trader = AutoTrader(portfolio=port)
-                    trader.sync_pending_trades()
-                except Exception as at_err:
-                    logger.debug(f"[AutoTrader] trade sync note: {at_err}")
-
                 portfolio._last_synced_orders_count = synced_orders_count
 
                 try:
@@ -688,6 +670,14 @@ class TradingExecutor:
                     pass
 
                 logger.info(f"Updated portfolio cash to ${portfolio.current_cash}, total: ${portfolio.total_value}")
+
+            # Phase 5: Reconcile AutoTrader pending trades OUTSIDE database transaction
+            try:
+                from trading.services.autotrader import AutoTrader
+                trader = AutoTrader(portfolio=portfolio)
+                trader.sync_pending_trades()
+            except Exception as at_err:
+                logger.debug(f"[AutoTrader] trade sync note: {at_err}")
 
             return synced_positions
 
@@ -726,6 +716,7 @@ class TradingExecutor:
                 latest_p = Decimal("100.00")
             est_qty = max(1, int(float(allocation_per_stock) / float(latest_p)))
 
+            trade = None
             try:
                 # Pre-Trade Risk Gatekeeper Validation
                 from trading.services.risk_manager import get_risk_manager
@@ -832,9 +823,10 @@ class TradingExecutor:
 
             except Exception as e:
                 logger.error(f"Error executing buy order for {stock.ticker}: {str(e)}")
-                trade.status = "REJECTED"
-                trade.error_message = str(e)
-                trade.save(update_fields=["status", "error_message"])
+                if trade is not None:
+                    trade.status = "REJECTED"
+                    trade.error_message = str(e)
+                    trade.save(update_fields=["status", "error_message"])
                 # Re-raise the exception to surface SnapTrade errors to the UI
                 raise Exception(f"Buy order failed for {stock.ticker}: {str(e)}")
 
@@ -1101,6 +1093,7 @@ class TradingExecutor:
             units_qty = max(1, int(round(units_to_sell)))
             sell_price = position.current_price or Decimal("100.00")
 
+            trade = None
             try:
                 # Pre-Trade Risk Gatekeeper Validation (Naked Short & Kill-Switch Checks)
                 from trading.services.risk_manager import get_risk_manager
@@ -1190,9 +1183,10 @@ class TradingExecutor:
 
             except Exception as e:
                 logger.error(f"Error executing sell order for {stock.ticker}: {str(e)}")
-                trade.status = "REJECTED"
-                trade.error_message = str(e)
-                trade.save(update_fields=["status", "error_message"])
+                if trade is not None:
+                    trade.status = "REJECTED"
+                    trade.error_message = str(e)
+                    trade.save(update_fields=["status", "error_message"])
                 raise Exception(f"Sell order failed for {stock.ticker}: {str(e)}")
 
 
@@ -1312,8 +1306,16 @@ class TradingExecutor:
             return None
 
     def get_available_cash_for_trading(self, portfolio: Portfolio) -> Decimal:
-        # Reserve 5% cash buffer
-        return portfolio.current_cash * Decimal("0.95")
+        # Check broker buying power first (crucial for margin accounts where cash is negative)
+        if portfolio.broker_buying_power is not None and portfolio.broker_buying_power > Decimal("0"):
+            return portfolio.broker_buying_power * Decimal("0.98")
+        if portfolio.current_cash > Decimal("0"):
+            return portfolio.current_cash * Decimal("0.95")
+        if portfolio.broker_total_equity and portfolio.broker_total_equity > Decimal("1000"):
+            return portfolio.broker_total_equity * Decimal("0.50")
+        if portfolio.total_value and portfolio.total_value > Decimal("1000"):
+            return portfolio.total_value * Decimal("0.20")
+        return Decimal("0.00")
 
     def replace_broker_order(
         self,

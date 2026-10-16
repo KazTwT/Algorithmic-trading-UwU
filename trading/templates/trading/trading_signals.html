@@ -26,6 +26,18 @@
             {% endfor %}
         </select>
 
+        {% if selected_portfolio %}
+            {% if system_settings.execution_mode == 'broker' and selected_portfolio.snaptrade_account_id %}
+                <span class="badge {% if selected_portfolio.is_paper_broker %}bg-warning-subtle text-warning-emphasis border border-warning-subtle{% else %}bg-success-subtle text-success border border-success-subtle{% endif %} font-mono">
+                    <i class="bi bi-shield-check me-1"></i>{% if selected_portfolio.is_paper_broker %}Broker (Alpaca Paper){% else %}Broker (Alpaca Live){% endif %}
+                </span>
+            {% else %}
+                <span class="badge bg-secondary-subtle text-secondary border font-mono">
+                    <i class="bi bi-cpu me-1"></i>Paper Simulation
+                </span>
+            {% endif %}
+        {% endif %}
+
         <button type="button" class="btn btn-sm btn-outline-secondary btn-modern" id="generateSignalsBtn" onclick="generateSignals()">
             <i class="bi bi-arrow-clockwise" id="genSpinner"></i> Regenerate
         </button>
@@ -77,7 +89,7 @@
     <div class="col-md-4">
         <div class="stat-tile">
             <div class="label">Pending Queue</div>
-            <div class="value font-mono text-dark">{{ pending_signals_count }} Signals</div>
+            <div class="value font-mono text-dark">{{ pending_signals_count }} Signal{{ pending_signals_count|pluralize }}</div>
             <div class="subtext">{{ pending_buys_count }} Buy • {{ pending_sells_count }} Sell / Stop-Loss</div>
         </div>
     </div>
@@ -124,7 +136,9 @@
                     <tr class="signal-row" data-type="{{ signal.signal_type }}">
                         <!-- Rank -->
                         <td>
-                            {% if signal.momentum_score and signal.momentum_score.rank == 1 %}
+                            {% if signal.signal_type == 'SELL' %}
+                                <span class="badge bg-light text-secondary border font-mono">Exit</span>
+                            {% elif signal.momentum_score and signal.momentum_score.rank == 1 %}
                                 <span class="badge-rank badge-rank-1">#1</span>
                             {% elif signal.momentum_score %}
                                 <span class="badge-rank">#{{ signal.momentum_score.rank }}</span>
