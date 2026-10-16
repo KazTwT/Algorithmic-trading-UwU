@@ -1326,9 +1326,9 @@ def execute_signal_trade(request, signal_id):
             time_in_force=getattr(signal, "time_in_force", "DAY") or "DAY",
             notional_value=tot_val,
             is_short_authorized=is_short_auth,
-            take_profit_price=price * (Decimal("1.00") + (Decimal(str(sys_settings.profit_target_pct)) / Decimal("100.00"))) if signal.signal_type == "BUY" else None,
-            trailing_stop_pct=Decimal(str(sys_settings.trailing_stop_pct)) if signal.signal_type == "BUY" else None,
-            stop_loss_price=price * (Decimal("1.00") - (Decimal(str(sys_settings.stop_loss_pct)) / Decimal("100.00"))) if signal.signal_type == "BUY" else None,
+            take_profit_price=price * (Decimal("1.00") + (Decimal(str(sys_settings.profit_target_pct)) / Decimal("100.00"))) if signal.signal_type == "BUY" and Decimal(str(sys_settings.profit_target_pct or "12.00")) < Decimal("500.00") else None,
+            trailing_stop_pct=None,
+            stop_loss_price=signal.stop_price or (price * (Decimal("1.00") - (Decimal(str(sys_settings.stop_loss_pct or "6.50")) / Decimal("100.00")))) if signal.signal_type == "BUY" else None,
         )
         if not trade:
             return JsonResponse({'success': False, 'error': f'Failed to execute {ot} {signal.signal_type} order for {signal.stock.ticker}.'})

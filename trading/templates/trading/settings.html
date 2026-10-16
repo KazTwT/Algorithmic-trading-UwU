@@ -236,10 +236,10 @@
                                 </label>
                                 <div class="input-group">
                                     <span class="input-group-text bg-light text-success fw-bold">+</span>
-                                    <input type="number" step="0.5" min="1" max="50" class="form-control text-success fw-bold" id="profit_target_pct" name="profit_target_pct" value="{{ settings.profit_target_pct|stringformat:'.2f' }}">
+                                    <input type="number" step="0.5" min="1" max="999" class="form-control text-success fw-bold" id="profit_target_pct" name="profit_target_pct" value="{{ settings.profit_target_pct|stringformat:'.2f' }}">
                                     <span class="input-group-text bg-light">%</span>
                                 </div>
-                                <div class="form-text text-muted">Target return where profits are locked in and rotated.</div>
+                                <div class="form-text text-muted">Target return where profits are locked in and rotated. Set to <strong>999</strong> for uncapped compounding runners (V4/V5 compounder mode).</div>
                             </div>
 
                             <!-- Trailing Stop % -->
@@ -248,10 +248,10 @@
                                     Trailing Stop (%)
                                 </label>
                                 <div class="input-group">
-                                    <input type="number" step="0.25" min="0.5" max="15" class="form-control" id="trailing_stop_pct" name="trailing_stop_pct" value="{{ settings.trailing_stop_pct|stringformat:'.2f' }}">
+                                    <input type="number" step="0.25" min="0.5" max="50" class="form-control" id="trailing_stop_pct" name="trailing_stop_pct" value="{{ settings.trailing_stop_pct|stringformat:'.2f' }}">
                                     <span class="input-group-text bg-light">% below high</span>
                                 </div>
-                                <div class="form-text text-muted">Protects unrealized gains on winning positions.</div>
+                                <div class="form-text text-muted">Dynamic trailing room below highest peak price to protect runner profits.</div>
                             </div>
 
                             <!-- Hard Circuit Breaker Guardrail -->

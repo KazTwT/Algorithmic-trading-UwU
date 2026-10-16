@@ -1098,8 +1098,8 @@ class StrategyV5Engine:
                 "reason": f"[V5 Stop-Loss] Unrealized loss {pnl_pct:.2f}% breached risk ceiling ({base_stop_loss:.2f}%). Liquidate.",
             }
 
-        # 2. Profit Target Hit -> Limit Order
-        if pnl_pct >= profit_target:
+        # 2. Profit Target Hit -> Limit Order (Only active if a capped profit target < 500% is set)
+        if profit_target < Decimal("500.00") and pnl_pct >= profit_target:
             return {
                 "action": "SELL",
                 "trigger_type": "TAKE_PROFIT",
@@ -1245,7 +1245,7 @@ class StrategyV5Engine:
                 qty = sig.target_quantity or 1
                 tp_pct = Decimal(str(self.settings.profit_target_pct or "12.00")) / Decimal("100.00")
                 sl_pct = Decimal(str(self.settings.stop_loss_pct or "6.50")) / Decimal("100.00")
-                tp_target = (price * (Decimal("1.00") + tp_pct)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                tp_target = (price * (Decimal("1.00") + tp_pct)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP) if tp_pct < Decimal("5.00") else None
                 sl_target = sig.stop_price or (price * (Decimal("1.00") - sl_pct)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
                 trade = self.order_router.route_order(
