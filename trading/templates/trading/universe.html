@@ -3,86 +3,424 @@
 
 {% block title %}Asset Pool - QuantTrader{% endblock %}
 
+{% block extra_css %}
+<style>
+    .apple-card {
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 16px;
+        padding: 28px 32px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02), 0 4px 16px rgba(0, 0, 0, 0.02);
+        margin-bottom: 24px;
+    }
+    [data-bs-theme="dark"] .apple-card {
+        background: #11141a;
+        border-color: rgba(255, 255, 255, 0.08);
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+    }
+
+    .telemetry-card {
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 16px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02), 0 4px 16px rgba(0, 0, 0, 0.02);
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        overflow: hidden;
+        margin-bottom: 24px;
+    }
+    @media (max-width: 992px) {
+        .telemetry-card { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 576px) {
+        .telemetry-card { grid-template-columns: 1fr; }
+    }
+    [data-bs-theme="dark"] .telemetry-card {
+        background: #11141a;
+        border-color: rgba(255, 255, 255, 0.08);
+    }
+
+    .tele-cell {
+        padding: 22px 26px;
+        position: relative;
+    }
+    .tele-cell + .tele-cell::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 18%;
+        bottom: 18%;
+        width: 1px;
+        background: #f0f2f1;
+    }
+    [data-bs-theme="dark"] .tele-cell + .tele-cell::before {
+        background: rgba(255, 255, 255, 0.08);
+    }
+    .tele-label {
+        font-size: 11px;
+        color: #6b7280;
+        font-weight: 500;
+        margin-bottom: 8px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+    [data-bs-theme="dark"] .tele-label { color: #94a3b8; }
+    .tele-val {
+        font-size: 21px;
+        font-weight: 700;
+        color: #111827;
+        letter-spacing: -0.02em;
+        line-height: 1.2;
+    }
+    [data-bs-theme="dark"] .tele-val { color: #f8fafc; }
+    .tele-sub-text {
+        font-size: 12px;
+        color: #6b7280;
+        font-weight: 500;
+        margin-top: 4px;
+    }
+    [data-bs-theme="dark"] .tele-sub-text { color: #94a3b8; }
+
+    /* Clean 54px Row Height Table */
+    .clean-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+    }
+    .clean-table th {
+        color: #6b7280;
+        font-weight: 500;
+        font-size: 11.5px;
+        padding: 12px 14px;
+        text-align: left;
+        border-bottom: 1px solid #f1f3f5;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+    }
+    [data-bs-theme="dark"] .clean-table th {
+        color: #94a3b8;
+        border-bottom-color: rgba(255, 255, 255, 0.08);
+    }
+    .clean-table tbody tr {
+        height: 54px;
+        transition: background 0.12s ease;
+    }
+    .clean-table tbody tr:hover {
+        background: rgba(0, 0, 0, 0.015);
+    }
+    [data-bs-theme="dark"] .clean-table tbody tr:hover {
+        background: rgba(255, 255, 255, 0.025);
+    }
+    .clean-table td {
+        padding: 8px 14px;
+        border-bottom: 1px solid #f3f4f6;
+        color: #111827;
+        vertical-align: middle;
+    }
+    [data-bs-theme="dark"] .clean-table td {
+        border-bottom-color: rgba(255, 255, 255, 0.05);
+        color: #f8fafc;
+    }
+    .clean-table tr:last-child td {
+        border-bottom: none;
+    }
+
+    /* Ticker Chips Grid */
+    .ticker-chips-grid {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .ticker-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        background: #f3f4f6;
+        border: 1px solid #e5e7eb;
+        border-radius: 8px;
+        padding: 5px 12px;
+        font-family: var(--font-mono, monospace);
+        font-size: 12px;
+        font-weight: 600;
+        color: #374151;
+        cursor: pointer;
+        transition: all 0.15s ease;
+    }
+    .ticker-chip:hover {
+        background: #000000;
+        color: #ffffff;
+        border-color: #000000;
+        transform: translateY(-1px);
+    }
+    [data-bs-theme="dark"] .ticker-chip {
+        background: #181d26;
+        border-color: rgba(255, 255, 255, 0.1);
+        color: #e2e8f0;
+    }
+    [data-bs-theme="dark"] .ticker-chip:hover {
+        background: #ffffff;
+        color: #000000;
+        border-color: #ffffff;
+    }
+
+    /* iOS-Style Textarea Box */
+    .ios-input-card {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 14px;
+        padding: 18px 20px;
+    }
+    [data-bs-theme="dark"] .ios-input-card {
+        background: #181d26;
+        border-color: rgba(255, 255, 255, 0.08);
+    }
+
+    /* Cupertino Buttons */
+    .btn-exec-buy {
+        background: #000000;
+        color: #ffffff;
+        font-size: 13px;
+        font-weight: 600;
+        padding: 8px 18px;
+        border-radius: 9px;
+        border: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+        transition: opacity 0.15s, transform 0.15s;
+    }
+    .btn-exec-buy:hover { opacity: 0.88; transform: translateY(-1px); color: #ffffff; }
+    [data-bs-theme="dark"] .btn-exec-buy {
+        background: #ffffff;
+        color: #000000;
+    }
+
+    .btn-exec-rebalance {
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+        color: #ffffff;
+        font-size: 13px;
+        font-weight: 600;
+        padding: 8px 18px;
+        border-radius: 9px;
+        border: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        cursor: pointer;
+        box-shadow: 0 2px 8px rgba(16, 185, 129, 0.28);
+        transition: opacity 0.15s, transform 0.15s;
+    }
+    .btn-exec-rebalance:hover { opacity: 0.92; transform: translateY(-1px); color: #ffffff; }
+
+    .btn-white-pill {
+        background: #ffffff;
+        color: #111827;
+        border: 1px solid #e5e7eb;
+        border-radius: 9px;
+        padding: 8px 16px;
+        font-size: 13px;
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+        transition: background 0.12s;
+    }
+    .btn-white-pill:hover { background: #f9fafb; color: #111827; }
+    [data-bs-theme="dark"] .btn-white-pill {
+        background: #181d26;
+        border-color: rgba(255, 255, 255, 0.1);
+        color: #f8fafc;
+    }
+    [data-bs-theme="dark"] .btn-white-pill:hover {
+        background: #222834;
+        color: #ffffff;
+    }
+
+    /* Badges */
+    .pill-green-badge {
+        background: #dcfce7;
+        color: #15803d;
+        font-size: 11.5px;
+        font-weight: 600;
+        padding: 3px 9px;
+        border-radius: 6px;
+        display: inline-block;
+    }
+    [data-bs-theme="dark"] .pill-green-badge {
+        background: rgba(16, 185, 129, 0.15);
+        color: #34d399;
+    }
+    .pill-red-badge {
+        background: #fee2e2;
+        color: #b91c1c;
+        font-size: 11.5px;
+        font-weight: 600;
+        padding: 3px 9px;
+        border-radius: 6px;
+        display: inline-block;
+    }
+    [data-bs-theme="dark"] .pill-red-badge {
+        background: rgba(244, 63, 94, 0.15);
+        color: #fb7185;
+    }
+    .pill-gray-badge {
+        background: #f3f4f6;
+        color: #4b5563;
+        font-size: 11.5px;
+        font-weight: 500;
+        padding: 3px 9px;
+        border-radius: 6px;
+        display: inline-block;
+    }
+    [data-bs-theme="dark"] .pill-gray-badge {
+        background: rgba(255, 255, 255, 0.08);
+        color: #94a3b8;
+    }
+
+    .ticker-symbol {
+        font-weight: 700;
+        color: #111827;
+        font-family: var(--font-mono, monospace);
+        letter-spacing: -0.01em;
+    }
+    [data-bs-theme="dark"] .ticker-symbol { color: #f8fafc; }
+    .ticker-desc {
+        color: #6b7280;
+        font-size: 12px;
+    }
+    [data-bs-theme="dark"] .ticker-desc { color: #94a3b8; }
+</style>
+{% endblock %}
+
 {% block content %}
-<!-- Page Header -->
-<div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pb-3 mb-3 border-bottom">
-    <div>
-        <div class="d-flex align-items-center gap-2">
-            <h1 class="h4 fw-bold mb-0 text-dark">Asset Pool (Target Watchlist)</h1>
-            <span class="badge bg-light text-dark border font-mono" title="The group of stocks/assets scanned by the algorithm" data-bs-toggle="tooltip">{{ total_stocks }} Equities</span>
-            <span class="badge bg-success-subtle text-success border border-success-subtle font-mono">
-                <i class="bi bi-hdd-fill me-1"></i> {{ total_bars|default:0 }} Local Bars
-            </span>
-        </div>
-        <div class="text-secondary small mt-1">
-            Tracked Stock Universe &bull; The group of stocks/assets scanned by the algorithm &bull; Evaluated across trend strength, volatility, and systematic risk filters.
-        </div>
-    </div>
-    <div class="d-flex align-items-center gap-2 flex-wrap">
-        <button type="button" class="btn btn-sm btn-outline-secondary btn-modern" id="refreshAllBtn" onclick="refreshAllStocks(this)" title="Refresh price history for all active stocks in background">
-            <i class="bi bi-arrow-repeat me-1" id="refreshAllIcon"></i> Reload All
-        </button>
-        <button type="button" class="btn btn-sm btn-outline-primary btn-modern" onclick="openDiscoverModal()">
-            <i class="bi bi-globe2 me-1" id="scanBtnIcon"></i> Scan US Market (2 API Calls)
-        </button>
-        <button type="button" class="btn btn-sm btn-primary btn-modern" data-bs-toggle="modal" data-bs-target="#addStockModal">
-            <i class="bi bi-plus-lg me-1"></i> Add to Asset Pool
-        </button>
-    </div>
-</div>
-
-<!-- 4 Key Stat Tiles -->
-<div class="row g-3 mb-4">
-    <div class="col-6 col-md-3">
-        <div class="stat-tile">
-            <div class="label" title="The group of stocks/assets scanned by the algorithm" data-bs-toggle="tooltip">
-                <span>Asset Pool Total</span>
-                <i class="bi bi-info-circle text-muted" style="font-size: 0.72rem;"></i>
+<div class="mx-auto" style="max-width: 1400px;">
+    <!-- Page Header -->
+    <div class="d-flex justify-content-between flex-wrap align-items-center pb-4 mb-4 border-bottom gap-3">
+        <div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <h1 class="h3 fw-bold mb-0 text-dark" style="letter-spacing: -0.03em;">Tracked Stock Universe</h1>
+                <span class="pill-gray-badge font-mono">{{ total_stocks }} Equities</span>
+                <span class="pill-green-badge font-mono">
+                    <i class="bi bi-hdd-fill me-1"></i> {{ total_bars|default:0 }} Local Bars
+                </span>
             </div>
-            <div class="value font-mono text-dark">{{ total_stocks }}</div>
-            <div class="subtext">{{ active_stocks }} active • {{ total_stocks|add:"-"|add:active_stocks }} paused</div>
+            <div class="text-secondary small mt-1">
+                Curated equity universe scanned daily for institutional 12-1M momentum, trend smoothness, and regime protection.
+            </div>
         </div>
-    </div>
-    <div class="col-6 col-md-3">
-        <div class="stat-tile">
-            <div class="label">Cached Price Bars</div>
-            <div class="value font-mono text-primary">{{ total_bars|default:0 }}</div>
-            <div class="subtext">Offline SQLite storage (0 API pull)</div>
-        </div>
-    </div>
-    <div class="col-6 col-md-3">
-        <div class="stat-tile">
-            <div class="label">Industry Sectors</div>
-            <div class="value font-mono text-dark">{{ sectors_count }}</div>
-            <div class="subtext">Diversified cross-sector coverage</div>
-        </div>
-    </div>
-    <div class="col-6 col-md-3">
-        <div class="stat-tile">
-            <div class="label">Data Readiness</div>
-            <div class="value font-mono text-success">100%</div>
-            <div class="subtext">Ready for simulation & live trading</div>
-        </div>
-    </div>
-</div>
 
-<!-- Market Scanner Discovered Results (Hidden until triggered) -->
-<div id="discoveryCard" class="card shadow-sm mb-4 d-none border-primary">
-    <div class="card-header bg-primary-subtle d-flex justify-content-between align-items-center py-2">
-        <span class="fw-bold text-primary d-flex align-items-center gap-2">
-            <i class="bi bi-stars fs-5"></i> Discovered Market-Wide Momentum Breakouts (<span id="discoveryCountLabel">Top Candidates</span>)
-        </span>
-        <button type="button" class="btn-close" onclick="closeDiscoveryCard()"></button>
-    </div>
-    <div class="card-body p-0">
-        <div class="p-3 bg-light border-bottom small text-secondary d-flex justify-content-between align-items-center">
-            <span>Polygon Grouped Daily Aggregates scanned 10,000+ stocks in <strong>2 API calls</strong>. Below are the strongest 12M-1M momentum leaders.</span>
-            <button type="button" class="btn btn-sm btn-success btn-modern py-1" onclick="addAllDiscoveredToUniverse()">
-                <i class="bi bi-plus-circle me-1"></i> Add All to Universe
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <button type="button" class="btn-white-pill" id="refreshAllBtn" onclick="refreshAllStocks(this)" title="Refresh price history for all active stocks in background">
+                <i class="bi bi-arrow-repeat" id="refreshAllIcon"></i>
+                <span>Reload All</span>
+            </button>
+            <button type="button" class="btn-white-pill" onclick="openDiscoverModal()">
+                <i class="bi bi-globe2" id="scanBtnIcon"></i>
+                <span>Scan Market (2 API Calls)</span>
+            </button>
+            <button type="button" class="btn-exec-buy" data-bs-toggle="modal" data-bs-target="#addStockModal">
+                <i class="bi bi-plus-lg"></i>
+                <span>Add Equities</span>
             </button>
         </div>
+    </div>
+
+    <!-- 4-Stat Cupertino Telemetry Ribbon -->
+    <div class="telemetry-card">
+        <div class="tele-cell">
+            <div class="tele-label">Asset Pool Total</div>
+            <div class="tele-val mono">{{ total_stocks }}</div>
+            <div class="tele-sub-text">{{ active_stocks }} active &bull; {{ total_stocks|add:"-"|add:active_stocks }} paused</div>
+        </div>
+        <div class="tele-cell">
+            <div class="tele-label">Cached Price Bars</div>
+            <div class="tele-val mono text-success">{{ total_bars|default:0 }}</div>
+            <div class="tele-sub-text">Offline SQLite cache (0 API calls)</div>
+        </div>
+        <div class="tele-cell">
+            <div class="tele-label">Industry Sectors</div>
+            <div class="tele-val mono">{{ sectors_count }}</div>
+            <div class="tele-sub-text">Diversified cross-sector coverage</div>
+        </div>
+        <div class="tele-cell">
+            <div class="tele-label">Data Readiness</div>
+            <div class="tele-val mono" style="color: #10b981;">100%</div>
+            <div class="tele-sub-text">Live and simulation ready</div>
+        </div>
+    </div>
+
+    <!-- iOS-Style Bulk Ticker Entry & Ticker Chips Card -->
+    <div class="apple-card">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-3 mb-3 border-bottom">
+            <div>
+                <h2 class="h5 fw-bold mb-0 text-dark" style="letter-spacing: -0.02em;">Quick Asset Entry &amp; Preset Watchlists</h2>
+                <div class="text-secondary small mt-1">Add institutional candidates to local database. Stored permanently for offline simulation.</div>
+            </div>
+            <span class="pill-green-badge font-mono" id="mainTickerCountBadge">0 tickers queued</span>
+        </div>
+
+        <form onsubmit="submitInlineAddStock(event)">
+            {% csrf_token %}
+            <div class="ios-input-card mb-3">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <label class="small text-secondary fw-semibold mb-0">Enter or Paste Tickers (Commas, Spaces, or Lines)</label>
+                    <div class="d-flex gap-1">
+                        <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none text-secondary small font-mono" onclick="loadInlinePreset('SP100')">S&amp;P 100</button>
+                        <span class="text-muted small">&bull;</span>
+                        <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none text-secondary small font-mono" onclick="loadInlinePreset('TECH')">Tech 30</button>
+                        <span class="text-muted small">&bull;</span>
+                        <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none text-secondary small font-mono" onclick="loadInlinePreset('GROWTH')">Growth 30</button>
+                    </div>
+                </div>
+                <textarea class="form-control font-mono fw-bold text-uppercase border-0 shadow-none p-0 bg-transparent" id="inlineTickerInput" rows="3" placeholder="E.G. NVDA, AAPL, TSLA, MSFT, PLTR, AMD, ARM, META, COIN, AMZN..." oninput="updateInlineTickerCount()"></textarea>
+            </div>
+
+            <div class="mb-3">
+                <div class="small text-secondary fw-semibold mb-2">QUICK SUGGESTIONS (CLICK CHIP TO ADD):</div>
+                <div class="ticker-chips-grid">
+                    <button type="button" class="ticker-chip" onclick="appendInlineTicker('NVDA')"><i class="bi bi-plus"></i>NVDA</button>
+                    <button type="button" class="ticker-chip" onclick="appendInlineTicker('TSLA')"><i class="bi bi-plus"></i>TSLA</button>
+                    <button type="button" class="ticker-chip" onclick="appendInlineTicker('PLTR')"><i class="bi bi-plus"></i>PLTR</button>
+                    <button type="button" class="ticker-chip" onclick="appendInlineTicker('AMD')"><i class="bi bi-plus"></i>AMD</button>
+                    <button type="button" class="ticker-chip" onclick="appendInlineTicker('ARM')"><i class="bi bi-plus"></i>ARM</button>
+                    <button type="button" class="ticker-chip" onclick="appendInlineTicker('COIN')"><i class="bi bi-plus"></i>COIN</button>
+                    <button type="button" class="ticker-chip" onclick="appendInlineTicker('META')"><i class="bi bi-plus"></i>META</button>
+                    <button type="button" class="ticker-chip" onclick="appendInlineTicker('GOOGL')"><i class="bi bi-plus"></i>GOOGL</button>
+                    <button type="button" class="ticker-chip" onclick="appendInlineTicker('AMZN')"><i class="bi bi-plus"></i>AMZN</button>
+                    <button type="button" class="ticker-chip" onclick="appendInlineTicker('MSFT')"><i class="bi bi-plus"></i>MSFT</button>
+                    <button type="button" class="ticker-chip" onclick="appendInlineTicker('AAPL')"><i class="bi bi-plus"></i>AAPL</button>
+                    <button type="button" class="ticker-chip" onclick="appendInlineTicker('AVGO')"><i class="bi bi-plus"></i>AVGO</button>
+                </div>
+            </div>
+
+            <div class="d-flex justify-content-end gap-2">
+                <button type="submit" class="btn-exec-buy" id="inlineAddStockSubmitBtn">
+                    <i class="bi bi-download me-1"></i>
+                    <span>Fetch 2Y Price History &amp; Activate</span>
+                </button>
+            </div>
+        </form>
+    </div>
+
+    <!-- Market Scanner Discovered Results (Hidden until triggered) -->
+    <div id="discoveryCard" class="apple-card d-none" style="border-left: 4px solid #10b981;">
+        <div class="d-flex justify-content-between align-items-center pb-3 mb-2 border-bottom">
+            <span class="fw-bold text-dark d-flex align-items-center gap-2">
+                <i class="bi bi-stars text-success fs-5"></i> Discovered Market-Wide Momentum Breakouts (<span id="discoveryCountLabel">Top Candidates</span>)
+            </span>
+            <div class="d-flex align-items-center gap-2">
+                <button type="button" class="btn-exec-rebalance" onclick="addAllDiscoveredToUniverse()">
+                    <i class="bi bi-plus-circle me-1"></i> Add All to Universe
+                </button>
+                <button type="button" class="btn-white-pill px-2" onclick="closeDiscoveryCard()"><i class="bi bi-x-lg"></i></button>
+            </div>
+        </div>
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0">
+            <table class="clean-table">
                 <thead>
                     <tr>
                         <th style="width: 50px;">#</th>
@@ -99,36 +437,36 @@
             </table>
         </div>
     </div>
-</div>
 
-<!-- Stock Universe Table Card -->
-<div class="card shadow-sm">
-    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <div class="d-flex align-items-center gap-2">
-            <span class="fw-bold">Tracked Equities</span>
-            <span class="text-secondary small font-mono">({{ stocks.count }} entries)</span>
-        </div>
-        <!-- Search & Filter Filter -->
-        <div class="d-flex align-items-center gap-2">
-            <div class="input-group input-group-sm" style="width: 220px;">
-                <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-secondary"></i></span>
-                <input type="text" class="form-control border-start-0 ps-0" id="universeSearch" placeholder="Search ticker or sector..." oninput="filterUniverseTable()">
+    <!-- Stock Universe Table Card -->
+    <div class="apple-card">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-3 mb-2 border-bottom">
+            <div class="d-flex align-items-center gap-2">
+                <h2 class="h5 fw-bold mb-0 text-dark" style="letter-spacing: -0.02em;">Tracked Equities</h2>
+                <span class="pill-gray-badge font-mono">{{ stocks.count }} entries</span>
             </div>
-            <select class="form-select form-select-sm" id="sectorFilter" style="width: auto;" onchange="filterUniverseTable()">
-                <option value="ALL">All Sectors</option>
-                {% for sec in sectors %}
-                <option value="{{ sec }}">{{ sec }}</option>
-                {% endfor %}
-            </select>
+
+            <!-- Search & Filter Controls -->
+            <div class="d-flex align-items-center gap-2">
+                <div class="input-group input-group-sm" style="width: 220px;">
+                    <span class="input-group-text bg-white border-end-0" style="border-radius: 9px 0 0 9px; border-color: #e5e7eb;"><i class="bi bi-search text-secondary"></i></span>
+                    <input type="text" class="form-control border-start-0 ps-0" id="universeSearch" placeholder="Search ticker or sector..." oninput="filterUniverseTable()" style="border-radius: 0 9px 9px 0; border-color: #e5e7eb;">
+                </div>
+                <select class="form-select form-select-sm font-mono" id="sectorFilter" style="width: auto; border-radius: 9px; border-color: #e5e7eb;" onchange="filterUniverseTable()">
+                    <option value="ALL">All Sectors</option>
+                    {% for sec in sectors %}
+                    <option value="{{ sec }}">{{ sec }}</option>
+                    {% endfor %}
+                </select>
+            </div>
         </div>
-    </div>
-    <div class="card-body p-0">
+
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0" id="universeTable" style="min-width: 750px;">
+            <table class="clean-table" id="universeTable">
                 <thead>
                     <tr>
                         <th style="width: 80px;">Status</th>
-                        <th>Asset & Name</th>
+                        <th>Asset &amp; Name</th>
                         <th>Sector</th>
                         <th>Market Cap</th>
                         <th class="text-end">Last Close</th>
@@ -143,12 +481,12 @@
                         <!-- Status Toggle -->
                         <td>
                             {% if stock.is_active %}
-                            <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none" onclick="toggleStockStatus('{{ stock.ticker }}', this)" title="Click to pause screening">
-                                <span class="badge bg-success-subtle text-success border border-success-subtle">Active</span>
+                            <button type="button" class="btn btn-link p-0 text-decoration-none" onclick="toggleStockStatus('{{ stock.ticker }}', this)" title="Click to pause screening">
+                                <span class="pill-green-badge font-mono">Active</span>
                             </button>
                             {% else %}
-                            <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none" onclick="toggleStockStatus('{{ stock.ticker }}', this)" title="Click to activate screening">
-                                <span class="badge bg-light text-secondary border">Paused</span>
+                            <button type="button" class="btn btn-link p-0 text-decoration-none" onclick="toggleStockStatus('{{ stock.ticker }}', this)" title="Click to activate screening">
+                                <span class="pill-gray-badge font-mono">Paused</span>
                             </button>
                             {% endif %}
                         </td>
@@ -156,8 +494,8 @@
                         <!-- Asset & Name -->
                         <td>
                             <div class="d-flex align-items-center gap-2">
-                                <span class="badge-ticker">{{ stock.ticker }}</span>
-                                <span class="text-secondary small text-truncate" style="max-width: 220px;">
+                                <span class="ticker-symbol">{{ stock.ticker }}</span>
+                                <span class="ticker-desc text-truncate" style="max-width: 220px;">
                                     {{ stock.name|default:stock.ticker }}
                                 </span>
                             </div>
@@ -165,12 +503,12 @@
 
                         <!-- Sector -->
                         <td>
-                            <span class="badge-sector">{{ stock.sector|default:"Unclassified" }}</span>
+                            <span class="pill-gray-badge">{{ stock.sector|default:"Unclassified" }}</span>
                         </td>
 
                         <!-- Market Cap -->
                         <td>
-                            <span class="badge-market-cap">{{ stock.formatted_market_cap }}</span>
+                            <span class="pill-gray-badge font-mono">{{ stock.formatted_market_cap }}</span>
                         </td>
 
                         <!-- Last Close -->
@@ -184,7 +522,7 @@
 
                         <!-- Cached Bars -->
                         <td class="text-center font-mono">
-                            <span class="badge {% if stock.bars_count >= 200 %}bg-light text-dark border{% else %}bg-warning-subtle text-warning border border-warning-subtle{% endif %}" title="{{ stock.bars_count }} historical daily bars in SQLite">
+                            <span class="{% if stock.bars_count >= 200 %}pill-green-badge{% else %}pill-red-badge{% endif %} font-mono" title="{{ stock.bars_count }} historical daily bars in SQLite">
                                 {{ stock.bars_count }} bars
                             </span>
                         </td>
@@ -201,11 +539,11 @@
                         <!-- Actions -->
                         <td class="text-end">
                             <div class="d-inline-flex gap-1">
-                                <button type="button" class="btn btn-sm btn-outline-secondary btn-modern py-0 px-2" 
+                                <button type="button" class="btn-white-pill py-1 px-2" 
                                     onclick="refreshStockData('{{ stock.ticker }}', this)" title="Refresh / Backfill price data">
                                     <i class="bi bi-arrow-repeat"></i>
                                 </button>
-                                <button type="button" class="btn btn-sm btn-outline-danger btn-modern py-0 px-2" 
+                                <button type="button" class="btn-white-pill py-1 px-2 text-danger" 
                                     onclick="deleteStock('{{ stock.ticker }}', this)" title="Remove from universe">
                                     <i class="bi bi-trash"></i>
                                 </button>
@@ -216,8 +554,8 @@
                     <tr>
                         <td colspan="8" class="text-center py-5 text-secondary">
                             <i class="bi bi-collection fs-2 d-block mb-2 text-muted"></i>
-                            <div>No stocks tracked in universe.</div>
-                            <button class="btn btn-sm btn-primary btn-modern mt-2" data-bs-toggle="modal" data-bs-target="#addStockModal">
+                            <div class="fw-semibold text-dark">No stocks currently tracked in universe.</div>
+                            <button class="btn-exec-buy mt-3" data-bs-toggle="modal" data-bs-target="#addStockModal">
                                 Add Stocks to Universe
                             </button>
                         </td>
@@ -232,68 +570,42 @@
 <!-- Add Stock Modal -->
 <div class="modal fade" id="addStockModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content shadow">
-            <div class="modal-header">
-                <h6 class="modal-title fw-bold text-dark d-flex align-items-center gap-2">
-                    <i class="bi bi-plus-circle text-primary"></i> Add Stocks to Tracked Universe
+        <div class="modal-content shadow border-0" style="border-radius: 18px;">
+            <div class="modal-header border-bottom py-3 px-4">
+                <h6 class="modal-title fw-bold text-dark d-flex align-items-center gap-2 mb-0">
+                    <i class="bi bi-plus-circle text-dark"></i> Add Stocks to Tracked Universe
                 </h6>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <form id="addStockForm" onsubmit="submitAddStock(event)">
                 {% csrf_token %}
-                <div class="modal-body">
+                <div class="modal-body p-4">
                     <p class="text-secondary small mb-3">
-                        Enter stock tickers separated by commas. The system will retrieve 2-year historical daily bars and store them permanently in local SQLite. Once stored, zero API calls are needed.
+                        Enter stock tickers separated by commas. The engine retrieves 2-year historical daily bars and stores them permanently in local SQLite (zero live API quota needed once stored).
                     </p>
                     <div class="mb-3">
                         <div class="d-flex justify-content-between align-items-center mb-1">
-                            <label class="form-label small text-secondary fw-semibold mb-0">Stock Tickers (Unlimited bulk entry supported)</label>
-                            <span class="badge bg-light text-secondary font-mono" id="tickerCountBadge">0 tickers</span>
+                            <label class="form-label small text-secondary fw-semibold mb-0">Stock Tickers</label>
+                            <span class="pill-gray-badge font-mono" id="tickerCountBadge">0 tickers</span>
                         </div>
-                        <textarea class="form-control font-mono fw-bold text-uppercase" id="tickerInput" rows="4" placeholder="Enter or paste tickers separated by commas, spaces, or newlines&#10;e.g. AAPL, NVDA, TSLA, MSFT, PLTR, AMD, ARM, META..." oninput="updateTickerCount()" required></textarea>
-                        <div class="form-text small text-muted">Paste any list of tickers. Supports commas, spaces, or newlines. No 15-asset cap.</div>
+                        <textarea class="form-control font-mono fw-bold text-uppercase" id="tickerInput" rows="4" placeholder="Enter tickers separated by commas, e.g. AAPL, NVDA, TSLA, MSFT..." oninput="updateTickerCount()" style="border-radius: 9px; border-color: #e5e7eb;" required></textarea>
                     </div>
 
-                    <!-- 1-Click Preset Bundles -->
+                    <!-- Presets -->
                     <div class="mb-3">
-                        <label class="form-label small text-muted d-block mb-1" style="font-size: 0.72rem;">ONE-CLICK PRESET BUNDLES (NO 15-ASSET LIMIT):</label>
+                        <label class="form-label small text-muted d-block mb-1" style="font-size: 0.72rem;">ONE-CLICK PRESETS:</label>
                         <div class="d-flex flex-wrap gap-2 mb-2">
-                            <button type="button" class="btn btn-xs btn-outline-primary" onclick="loadPreset('SP100')">
-                                <i class="bi bi-collection me-1"></i> S&P Top 100
-                            </button>
-                            <button type="button" class="btn btn-xs btn-outline-secondary" onclick="loadPreset('SP500')">
-                                <i class="bi bi-collection me-1"></i> S&P Top 50
-                            </button>
-                            <button type="button" class="btn btn-xs btn-outline-info text-dark" onclick="loadPreset('TECH')">
-                                <i class="bi bi-cpu me-1"></i> Tech Leaders (30)
-                            </button>
-                            <button type="button" class="btn btn-xs btn-outline-success" onclick="loadPreset('GROWTH')">
-                                <i class="bi bi-rocket-takeoff me-1"></i> High-Growth Leaders (30)
-                            </button>
-                        </div>
-                    </div>
-
-                    <!-- Quick Add Popular Equities Chips -->
-                    <div class="mb-3">
-                        <label class="form-label small text-muted d-block mb-1" style="font-size: 0.72rem;">QUICK SUGGESTIONS (CLICK TO ADD):</label>
-                        <div class="d-flex flex-wrap gap-1">
-                            <button type="button" class="btn btn-xs btn-outline-secondary font-mono" onclick="appendTicker('NVDA')">+NVDA</button>
-                            <button type="button" class="btn btn-xs btn-outline-secondary font-mono" onclick="appendTicker('TSLA')">+TSLA</button>
-                            <button type="button" class="btn btn-xs btn-outline-secondary font-mono" onclick="appendTicker('PLTR')">+PLTR</button>
-                            <button type="button" class="btn btn-xs btn-outline-secondary font-mono" onclick="appendTicker('AMD')">+AMD</button>
-                            <button type="button" class="btn btn-xs btn-outline-secondary font-mono" onclick="appendTicker('ARM')">+ARM</button>
-                            <button type="button" class="btn btn-xs btn-outline-secondary font-mono" onclick="appendTicker('COIN')">+COIN</button>
-                            <button type="button" class="btn btn-xs btn-outline-secondary font-mono" onclick="appendTicker('META')">+META</button>
-                            <button type="button" class="btn btn-xs btn-outline-secondary font-mono" onclick="appendTicker('GOOGL')">+GOOGL</button>
-                            <button type="button" class="btn btn-xs btn-outline-secondary font-mono" onclick="appendTicker('AMZN')">+AMZN</button>
-                            <button type="button" class="btn btn-xs btn-outline-secondary font-mono" onclick="appendTicker('MSFT')">+MSFT</button>
+                            <button type="button" class="btn-white-pill py-1 px-2" onclick="loadPreset('SP100')">S&amp;P Top 100</button>
+                            <button type="button" class="btn-white-pill py-1 px-2" onclick="loadPreset('SP500')">S&amp;P Top 50</button>
+                            <button type="button" class="btn-white-pill py-1 px-2" onclick="loadPreset('TECH')">Tech Leaders</button>
+                            <button type="button" class="btn-white-pill py-1 px-2" onclick="loadPreset('GROWTH')">Growth Leaders</button>
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-sm btn-outline-secondary btn-modern" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-sm btn-primary btn-modern" id="addStockSubmitBtn">
-                        <i class="bi bi-download me-1"></i> Add & Fetch Price History
+                <div class="modal-footer border-top bg-light py-2 px-4" style="border-bottom-left-radius: 18px; border-bottom-right-radius: 18px;">
+                    <button type="button" class="btn-white-pill" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn-exec-buy" id="addStockSubmitBtn">
+                        <i class="bi bi-download me-1"></i> Add &amp; Fetch Price History
                     </button>
                 </div>
             </form>
@@ -304,40 +616,33 @@
 <!-- Discover Market Modal -->
 <div class="modal fade" id="discoverModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content shadow">
-            <div class="modal-header">
-                <h6 class="modal-title fw-bold text-dark d-flex align-items-center gap-2">
-                    <i class="bi bi-globe2 text-primary"></i> Market-Wide Momentum Scanner
+        <div class="modal-content shadow border-0" style="border-radius: 18px;">
+            <div class="modal-header border-bottom py-3 px-4">
+                <h6 class="modal-title fw-bold text-dark d-flex align-items-center gap-2 mb-0">
+                    <i class="bi bi-globe2 text-dark"></i> Market-Wide Momentum Scanner
                 </h6>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <div class="modal-body">
-                <div class="p-3 mb-3 rounded bg-light border">
+            <div class="modal-body p-4">
+                <div class="p-3 mb-3 rounded-3 bg-light border">
                     <div class="fw-bold text-dark small mb-1"><i class="bi bi-lightning-charge text-warning me-1"></i>Ultra-Low Bandwidth Scanner</div>
                     <p class="text-secondary small mb-0">
-                        This scanner requests Polygon's <strong>Grouped Daily Aggregates</strong> for 12 months ago and 1 month ago. Using <strong>ONLY 2 API calls</strong> total, it computes cross-market momentum across 10,000+ US stocks, discovering top institutional breakout leaders.
+                        This scanner requests Polygon's <strong>Grouped Daily Aggregates</strong> for 12 months ago and 1 month ago. Using <strong>ONLY 2 API calls</strong> total, it computes cross-market momentum across 10,000+ US stocks.
                     </p>
                 </div>
                 <div class="mb-3">
                     <label class="form-label small text-secondary fw-semibold">Breakout Candidates to Discover</label>
-                    <select class="form-select form-select-sm" id="discoverLimitSelect">
+                    <select class="form-select form-select-sm font-mono" id="discoverLimitSelect" style="border-radius: 9px; border-color: #e5e7eb;">
                         <option value="15">Top 15 Breakouts (Fastest)</option>
                         <option value="25">Top 25 Breakouts</option>
                         <option value="50" selected>Top 50 Breakouts (Recommended)</option>
                         <option value="100">Top 100 Breakouts (Deep Market Scan)</option>
-                        <option value="200">Top 200 Breakouts (Institutional Scan)</option>
-                        <option value="500">Top 500 Breakouts (Full Universe Expansion)</option>
                     </select>
                 </div>
-                <div class="small text-muted mb-2">
-                    • Minimum share price: $10.00<br>
-                    • Minimum daily volume: 300,000 shares<br>
-                    • Evaluated period: 12-Month minus 1-Month Momentum (Jegadeesh-Titman rule)
-                </div>
             </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-sm btn-outline-secondary btn-modern" data-bs-dismiss="modal">Cancel</button>
-                <button type="button" class="btn btn-sm btn-primary btn-modern" id="confirmScanBtn" onclick="runMarketDiscovery()">
+            <div class="modal-footer border-top bg-light py-2 px-4" style="border-bottom-left-radius: 18px; border-bottom-right-radius: 18px;">
+                <button type="button" class="btn-white-pill" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn-exec-rebalance" id="confirmScanBtn" onclick="runMarketDiscovery()">
                     <i class="bi bi-play-circle me-1"></i> Run Scan (2 API Calls)
                 </button>
             </div>
@@ -370,11 +675,33 @@ function updateTickerCount() {
     badge.innerText = `${tickers.length} ticker${tickers.length === 1 ? '' : 's'}`;
 }
 
+function updateInlineTickerCount() {
+    const input = document.getElementById('inlineTickerInput');
+    const badge = document.getElementById('mainTickerCountBadge');
+    if (!input || !badge) return;
+    const raw = input.value.trim();
+    if (!raw) {
+        badge.innerText = '0 tickers queued';
+        return;
+    }
+    const tickers = raw.split(/[\s,;]+/).filter(t => t.length > 0);
+    badge.innerText = `${tickers.length} ticker${tickers.length === 1 ? '' : 's'} queued`;
+}
+
 function loadPreset(name) {
     const input = document.getElementById('tickerInput');
     if (input && PRESETS[name]) {
         input.value = PRESETS[name];
         updateTickerCount();
+        showToast(`Loaded ${name} preset (${PRESETS[name].split(',').length} tickers)`, true);
+    }
+}
+
+function loadInlinePreset(name) {
+    const input = document.getElementById('inlineTickerInput');
+    if (input && PRESETS[name]) {
+        input.value = PRESETS[name];
+        updateInlineTickerCount();
         showToast(`Loaded ${name} preset (${PRESETS[name].split(',').length} tickers)`, true);
     }
 }
@@ -391,6 +718,20 @@ function appendTicker(tk) {
         }
     }
     updateTickerCount();
+}
+
+function appendInlineTicker(tk) {
+    const input = document.getElementById('inlineTickerInput');
+    const cur = input.value.trim();
+    if (!cur) {
+        input.value = tk;
+    } else {
+        const parts = cur.split(/[\s,;]+/).map(s => s.trim().toUpperCase());
+        if (!parts.includes(tk)) {
+            input.value = cur + ', ' + tk;
+        }
+    }
+    updateInlineTickerCount();
 }
 
 function filterUniverseTable() {
@@ -434,7 +775,7 @@ function submitAddStock(e) {
     .then(res => res.json())
     .then(data => {
         btn.disabled = false;
-        btn.innerHTML = '<i class="bi bi-download me-1"></i> Add & Fetch Price History';
+        btn.innerHTML = '<i class="bi bi-download me-1"></i> Add &amp; Fetch Price History';
         if (data.success) {
             bootstrap.Modal.getInstance(document.getElementById('addStockModal')).hide();
             showToast(data.message, true);
@@ -445,7 +786,49 @@ function submitAddStock(e) {
     })
     .catch(err => {
         btn.disabled = false;
-        btn.innerHTML = '<i class="bi bi-download me-1"></i> Add & Fetch Price History';
+        btn.innerHTML = '<i class="bi bi-download me-1"></i> Add &amp; Fetch Price History';
+        showToast('Error: ' + err.message, false);
+    });
+}
+
+function submitInlineAddStock(e) {
+    e.preventDefault();
+    const input = document.getElementById('inlineTickerInput');
+    const tickers = input.value.trim();
+    if (!tickers) {
+        showToast('Please specify at least one stock ticker.', false);
+        return;
+    }
+
+    const btn = document.getElementById('inlineAddStockSubmitBtn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Fetching 2Y Price History...';
+
+    const formData = new FormData();
+    formData.append('tickers', tickers);
+
+    fetch("{% url 'trading:add_custom_stock' %}", {
+        method: 'POST',
+        headers: {
+            'X-CSRFToken': '{{ csrf_token }}',
+            'X-Requested-With': 'XMLHttpRequest'
+        },
+        body: formData
+    })
+    .then(res => res.json())
+    .then(data => {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-download me-1"></i> <span>Fetch 2Y Price History &amp; Activate</span>';
+        if (data.success) {
+            showToast(data.message, true);
+            setTimeout(() => window.location.reload(), 1200);
+        } else {
+            showToast(data.error || 'Failed to add stocks', false);
+        }
+    })
+    .catch(err => {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-download me-1"></i> <span>Fetch 2Y Price History &amp; Activate</span>';
         showToast('Error: ' + err.message, false);
     });
 }
@@ -512,10 +895,10 @@ function refreshStockData(ticker, btn) {
             showToast(data.message, true);
             const row = btn.closest('tr');
             if (row && data.bars_count !== undefined) {
-                const badge = row.querySelector('.font-mono .badge');
+                const badge = row.querySelector('.font-mono .pill-green-badge, .font-mono .pill-red-badge');
                 if (badge) {
                     badge.textContent = `${data.bars_count} bars`;
-                    badge.className = 'badge bg-light text-dark border';
+                    badge.className = 'pill-green-badge font-mono';
                 }
                 if (data.latest_close) {
                     const priceCell = row.querySelector('td:nth-child(5)');
@@ -583,7 +966,7 @@ function runMarketDiscovery() {
     fetch(`{% url 'trading:discover_market_momentum' %}?limit=${limit}`)
     .then(res => res.json())
     .then(data => {
-        scanBtnIcon.className = 'bi bi-globe2 me-1';
+        scanBtnIcon.className = 'bi bi-globe2';
         if (data.success && data.top_gainers && data.top_gainers.length > 0) {
             discoveredCandidates = data.top_gainers;
             renderDiscoveryTable(data.top_gainers);
@@ -593,7 +976,7 @@ function runMarketDiscovery() {
         }
     })
     .catch(err => {
-        scanBtnIcon.className = 'bi bi-globe2 me-1';
+        scanBtnIcon.className = 'bi bi-globe2';
         showToast('Market scan failed: ' + err.message, false);
     });
 }
@@ -609,13 +992,13 @@ function renderDiscoveryTable(gainers) {
         const tr = document.createElement('tr');
         tr.innerHTML = `
             <td class="font-mono fw-bold text-secondary">${idx + 1}</td>
-            <td><span class="badge-ticker">${g.ticker}</span></td>
-            <td class="font-mono fw-bold text-success">+${g.return_12_1m}%</td>
-            <td class="font-mono">$${g.price_1m.toFixed(2)}</td>
+            <td><span class="ticker-symbol">${g.ticker}</span></td>
+            <td class="font-mono"><span class="pill-green-badge">+${g.return_12_1m}%</span></td>
+            <td class="font-mono text-dark">$${g.price_1m.toFixed(2)}</td>
             <td class="font-mono text-secondary">${g.volume.toLocaleString()}</td>
             <td class="text-end">
-                <button type="button" class="btn btn-sm btn-outline-primary btn-modern py-0 px-2" onclick="addSingleDiscovered('${g.ticker}', this)">
-                    <i class="bi bi-plus"></i> Add to Universe
+                <button type="button" class="btn-exec-buy py-1 px-2" onclick="addSingleDiscovered('${g.ticker}', this)">
+                    <i class="bi bi-plus"></i> Add
                 </button>
             </td>
         `;
@@ -648,7 +1031,7 @@ function addSingleDiscovered(ticker, btn) {
     .then(res => res.json())
     .then(data => {
         if (data.success) {
-            btn.className = 'btn btn-sm btn-success btn-modern py-0 px-2';
+            btn.className = 'btn-white-pill py-1 px-2 text-success';
             btn.innerHTML = '<i class="bi bi-check2"></i> Added';
             showToast(`Added ${ticker} to universe!`, true);
         } else {

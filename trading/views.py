@@ -244,6 +244,10 @@ def dashboard(request):
     activity_timeline.sort(key=lambda x: x['timestamp'], reverse=True)
     activity_timeline = activity_timeline[:10]
 
+    signals = list(TradingSignal.objects.filter(is_executed=False).select_related(
+        'stock', 'momentum_score'
+    ).order_by('-signal_date', 'signal_type', 'id')[:8])
+
     context = {
         'calculation_date': calculation_date,
         'momentum_stats': momentum_stats,
@@ -254,6 +258,8 @@ def dashboard(request):
         'main_portfolio': main_portfolio,
         'is_broker_connected': is_broker_connected,
         'active_positions': active_positions,
+        'positions': active_positions,
+        'signals': signals,
         'total_positions_val': total_positions_val,
         'total_unrealized_pnl': total_unrealized_pnl,
         'session_alpha': session_alpha,

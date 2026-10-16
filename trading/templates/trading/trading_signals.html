@@ -1,130 +1,511 @@
 {% extends 'trading/base.html' %}
 {% load static %}
 
-{% block title %}Signals - QuantTrader{% endblock %}
+{% block title %}Signals Desk - QuantTrader{% endblock %}
+
+{% block extra_css %}
+<style>
+    .apple-card {
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 16px;
+        padding: 28px 32px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02), 0 4px 16px rgba(0, 0, 0, 0.02);
+        margin-bottom: 24px;
+    }
+    [data-bs-theme="dark"] .apple-card {
+        background: #11141a;
+        border-color: rgba(255, 255, 255, 0.08);
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+    }
+
+    .telemetry-card {
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 16px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02), 0 4px 16px rgba(0, 0, 0, 0.02);
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        overflow: hidden;
+        margin-bottom: 24px;
+    }
+    @media (max-width: 992px) {
+        .telemetry-card { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 576px) {
+        .telemetry-card { grid-template-columns: 1fr; }
+    }
+    [data-bs-theme="dark"] .telemetry-card {
+        background: #11141a;
+        border-color: rgba(255, 255, 255, 0.08);
+    }
+
+    .tele-cell {
+        padding: 22px 26px;
+        position: relative;
+    }
+    .tele-cell + .tele-cell::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 18%;
+        bottom: 18%;
+        width: 1px;
+        background: #f0f2f1;
+    }
+    [data-bs-theme="dark"] .tele-cell + .tele-cell::before {
+        background: rgba(255, 255, 255, 0.08);
+    }
+    .tele-label {
+        font-size: 11px;
+        color: #6b7280;
+        font-weight: 500;
+        margin-bottom: 8px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+    [data-bs-theme="dark"] .tele-label { color: #94a3b8; }
+    .tele-val {
+        font-size: 21px;
+        font-weight: 700;
+        color: #111827;
+        letter-spacing: -0.02em;
+        line-height: 1.2;
+    }
+    [data-bs-theme="dark"] .tele-val { color: #f8fafc; }
+    .tele-sub-text {
+        font-size: 12px;
+        color: #6b7280;
+        font-weight: 500;
+        margin-top: 4px;
+    }
+    [data-bs-theme="dark"] .tele-sub-text { color: #94a3b8; }
+
+    /* Segmented Filter Pills */
+    .filter-pill-group {
+        display: inline-flex;
+        background: #f1f3f5;
+        padding: 4px;
+        border-radius: 12px;
+        gap: 3px;
+    }
+    [data-bs-theme="dark"] .filter-pill-group {
+        background: #181d26;
+    }
+    .filter-pill-btn {
+        border: none;
+        background: transparent;
+        padding: 6px 16px;
+        border-radius: 8px;
+        font-size: 13px;
+        font-weight: 500;
+        color: #4b5563;
+        cursor: pointer;
+        transition: all 0.15s ease;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+    [data-bs-theme="dark"] .filter-pill-btn { color: #94a3b8; }
+    .filter-pill-btn:hover {
+        color: #111827;
+    }
+    [data-bs-theme="dark"] .filter-pill-btn:hover { color: #ffffff; }
+    .filter-pill-btn.active {
+        background: #ffffff;
+        color: #111827;
+        font-weight: 600;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+    [data-bs-theme="dark"] .filter-pill-btn.active {
+        background: #222834;
+        color: #ffffff;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+    }
+
+    /* Clean 54px Row Height Table */
+    .clean-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+    }
+    .clean-table th {
+        color: #6b7280;
+        font-weight: 500;
+        font-size: 11.5px;
+        padding: 12px 14px;
+        text-align: left;
+        border-bottom: 1px solid #f1f3f5;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+    }
+    [data-bs-theme="dark"] .clean-table th {
+        color: #94a3b8;
+        border-bottom-color: rgba(255, 255, 255, 0.08);
+    }
+    .clean-table tbody tr {
+        height: 54px;
+        transition: background 0.12s ease;
+    }
+    .clean-table tbody tr:hover {
+        background: rgba(0, 0, 0, 0.015);
+    }
+    [data-bs-theme="dark"] .clean-table tbody tr:hover {
+        background: rgba(255, 255, 255, 0.025);
+    }
+    .clean-table td {
+        padding: 8px 14px;
+        border-bottom: 1px solid #f3f4f6;
+        color: #111827;
+        vertical-align: middle;
+    }
+    [data-bs-theme="dark"] .clean-table td {
+        border-bottom-color: rgba(255, 255, 255, 0.05);
+        color: #f8fafc;
+    }
+    .clean-table tr:last-child td {
+        border-bottom: none;
+    }
+
+    /* Progress Capsule */
+    .prog-track {
+        width: 72px;
+        height: 6px;
+        background: #e5e7eb;
+        border-radius: 999px;
+        overflow: hidden;
+    }
+    [data-bs-theme="dark"] .prog-track {
+        background: rgba(255, 255, 255, 0.12);
+    }
+    .prog-fill {
+        height: 100%;
+        background: #10b981;
+        border-radius: 999px;
+        transition: width 0.3s ease;
+    }
+
+    /* Action Buttons */
+    .btn-exec-buy {
+        background: #000000;
+        color: #ffffff;
+        font-size: 12.5px;
+        font-weight: 600;
+        padding: 6px 16px;
+        border-radius: 8px;
+        border: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+        transition: opacity 0.15s, transform 0.15s;
+    }
+    .btn-exec-buy:hover { opacity: 0.88; transform: translateY(-1px); color: #ffffff; }
+    [data-bs-theme="dark"] .btn-exec-buy {
+        background: #ffffff;
+        color: #000000;
+    }
+
+    .btn-exec-sell {
+        background: #ef4444;
+        color: #ffffff;
+        font-size: 12.5px;
+        font-weight: 600;
+        padding: 6px 16px;
+        border-radius: 8px;
+        border: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        box-shadow: 0 1px 2px rgba(239, 68, 68, 0.2);
+        transition: opacity 0.15s, transform 0.15s;
+    }
+    .btn-exec-sell:hover { opacity: 0.88; transform: translateY(-1px); color: #ffffff; }
+
+    .btn-exec-rebalance {
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+        color: #ffffff;
+        font-size: 13px;
+        font-weight: 600;
+        padding: 8px 18px;
+        border-radius: 9px;
+        border: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        cursor: pointer;
+        box-shadow: 0 2px 8px rgba(16, 185, 129, 0.28);
+        transition: opacity 0.15s, transform 0.15s;
+    }
+    .btn-exec-rebalance:hover { opacity: 0.92; transform: translateY(-1px); color: #ffffff; }
+
+    .btn-white-pill {
+        background: #ffffff;
+        color: #111827;
+        border: 1px solid #e5e7eb;
+        border-radius: 9px;
+        padding: 8px 16px;
+        font-size: 13px;
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+        transition: background 0.12s;
+    }
+    .btn-white-pill:hover { background: #f9fafb; color: #111827; }
+    [data-bs-theme="dark"] .btn-white-pill {
+        background: #181d26;
+        border-color: rgba(255, 255, 255, 0.1);
+        color: #f8fafc;
+    }
+    [data-bs-theme="dark"] .btn-white-pill:hover {
+        background: #222834;
+        color: #ffffff;
+    }
+
+    .btn-exec-dismiss {
+        background: transparent;
+        color: #9ca3af;
+        font-size: 13px;
+        padding: 6px 8px;
+        border-radius: 6px;
+        border: none;
+        cursor: pointer;
+        transition: color 0.15s, background 0.15s;
+    }
+    .btn-exec-dismiss:hover {
+        color: #ef4444;
+        background: rgba(239, 68, 68, 0.08);
+    }
+
+    .pulse-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #10b981;
+        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25);
+        display: inline-block;
+        animation: pulseGlow 2s infinite ease-in-out;
+    }
+    @keyframes pulseGlow {
+        0%, 100% { box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.3); }
+        50% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0.08); }
+    }
+    .broker-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        background: #ecfdf5;
+        border: 1px solid #a7f3d0;
+        color: #065f46;
+        padding: 5px 12px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 500;
+    }
+    [data-bs-theme="dark"] .broker-pill {
+        background: rgba(16, 185, 129, 0.12);
+        border-color: rgba(16, 185, 129, 0.25);
+        color: #34d399;
+    }
+
+    .pill-green-badge {
+        background: #dcfce7;
+        color: #15803d;
+        font-size: 11.5px;
+        font-weight: 600;
+        padding: 3px 9px;
+        border-radius: 6px;
+        display: inline-block;
+    }
+    [data-bs-theme="dark"] .pill-green-badge {
+        background: rgba(16, 185, 129, 0.15);
+        color: #34d399;
+    }
+    .pill-red-badge {
+        background: #fee2e2;
+        color: #b91c1c;
+        font-size: 11.5px;
+        font-weight: 600;
+        padding: 3px 9px;
+        border-radius: 6px;
+        display: inline-block;
+    }
+    [data-bs-theme="dark"] .pill-red-badge {
+        background: rgba(244, 63, 94, 0.15);
+        color: #fb7185;
+    }
+    .pill-gray-badge {
+        background: #f3f4f6;
+        color: #4b5563;
+        font-size: 11.5px;
+        font-weight: 500;
+        padding: 3px 9px;
+        border-radius: 6px;
+        display: inline-block;
+    }
+    [data-bs-theme="dark"] .pill-gray-badge {
+        background: rgba(255, 255, 255, 0.08);
+        color: #94a3b8;
+    }
+
+    .ticker-symbol {
+        font-weight: 700;
+        color: #111827;
+        font-family: var(--font-mono, monospace);
+        letter-spacing: -0.01em;
+    }
+    [data-bs-theme="dark"] .ticker-symbol { color: #f8fafc; }
+    .ticker-desc {
+        color: #6b7280;
+        font-size: 12px;
+    }
+    [data-bs-theme="dark"] .ticker-desc { color: #94a3b8; }
+</style>
+{% endblock %}
 
 {% block content %}
-<!-- Page Header -->
-<div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pb-3 mb-3 border-bottom">
-    <div>
-        <div class="d-flex align-items-center gap-2">
-            <h1 class="h4 fw-bold mb-0 text-dark">Trading Signals</h1>
-            <span class="badge bg-light text-dark border font-mono">Rank-Weighted Allocation</span>
-            <span class="badge bg-light text-dark border font-mono">Max ${{ system_settings.max_capital_per_stock|default:5000|floatformat:0 }} / Stock</span>
-        </div>
-        <div class="text-secondary small mt-1">
-            Institutional momentum model (12-1M weighted return + 200-SMA trend filter + volatility adjustment).
-        </div>
-    </div>
-    <div class="d-flex align-items-center gap-2 flex-wrap">
-        <!-- Target Portfolio Select -->
-        <select id="portfolioSelect" class="form-select form-select-sm" style="width: auto; min-width: 210px;" onchange="window.location.search = '?portfolio_id=' + this.value">
-            {% for p in sidebar_portfolios %}
-            <option value="{{ p.id }}" {% if selected_portfolio and selected_portfolio.id == p.id %}selected{% endif %}>{{ p.name }} (${{ p.current_cash|floatformat:0 }} Cash)</option>
-            {% empty %}
-            <option value="">No portfolio connected</option>
-            {% endfor %}
-        </select>
-
-        {% if selected_portfolio %}
-            {% if system_settings.execution_mode == 'broker' and selected_portfolio.snaptrade_account_id %}
-                <span class="badge {% if selected_portfolio.is_paper_broker %}bg-warning-subtle text-warning-emphasis border border-warning-subtle{% else %}bg-success-subtle text-success border border-success-subtle{% endif %} font-mono">
-                    <i class="bi bi-shield-check me-1"></i>{% if selected_portfolio.is_paper_broker %}Broker (Alpaca Paper){% else %}Broker (Alpaca Live){% endif %}
-                </span>
-            {% else %}
-                <span class="badge bg-secondary-subtle text-secondary border font-mono">
-                    <i class="bi bi-cpu me-1"></i>Paper Simulation
-                </span>
-            {% endif %}
-        {% endif %}
-
-        <button type="button" class="btn btn-sm btn-outline-secondary btn-modern" id="generateSignalsBtn" onclick="generateSignals()">
-            <i class="bi bi-arrow-clockwise" id="genSpinner"></i> Regenerate
-        </button>
-
-        {% if pending_signals_count > 0 %}
-        <button type="button" class="btn btn-sm btn-primary btn-modern px-3 fw-bold" onclick="executeRebalanceAll()" id="rebalanceAllBtn" style="background: linear-gradient(135deg, #059669 0%, #0d9488 100%); border: none; box-shadow: 0 2px 8px rgba(13, 148, 136, 0.3);">
-            <i class="bi bi-arrow-repeat" id="rebalanceSpinner"></i> Rebalance All ({{ pending_signals_count }})
-        </button>
-        {% endif %}
-
-        {% if pending_sells_count > 0 and pending_buys_count > 0 %}
-        <div class="dropdown d-inline-block">
-            <button class="btn btn-sm btn-outline-secondary btn-modern dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Individual actions">
-                Options
-            </button>
-            <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 font-mono small">
-                <li><a class="dropdown-item text-danger py-2" href="#" onclick="executeSellAll(); return false;"><i class="bi bi-arrow-down-right me-1"></i> Sell All Only ({{ pending_sells_count }})</a></li>
-                <li><a class="dropdown-item text-success py-2" href="#" onclick="openBuyAllModal(); return false;"><i class="bi bi-lightning-charge-fill me-1"></i> Buy All Only ({{ pending_buys_count }})</a></li>
-            </ul>
-        </div>
-        {% elif pending_sells_count > 0 %}
-        <button type="button" class="btn btn-sm btn-action-sell btn-modern" onclick="executeSellAll()">
-            <i class="bi bi-arrow-down-right" id="sellAllSpinner"></i> Sell All ({{ pending_sells_count }})
-        </button>
-        {% elif pending_buys_count > 0 %}
-        <button type="button" class="btn btn-sm btn-action-buy btn-modern px-3" onclick="openBuyAllModal()">
-            <i class="bi bi-lightning-charge-fill"></i> Buy All ({{ pending_buys_count }})
-        </button>
-        {% endif %}
-
-        {% if pending_signals_count > 0 %}
-        <button type="button" class="btn btn-sm btn-outline-danger btn-modern" onclick="deletePendingSignals()" title="Clear pending signals">
-            <i class="bi bi-trash"></i>
-        </button>
-        {% endif %}
-    </div>
-</div>
-
-<!-- Calm 3-Stat Summary Strip -->
-<div class="row g-3 mb-4">
-    <div class="col-md-4">
-        <div class="stat-tile">
-            <div class="label">Total to Invest</div>
-            <div class="value font-mono text-dark">${{ total_to_invest|floatformat:2 }}</div>
-            <div class="subtext">Across {{ pending_buys_count }} pending buy candidates (Max ${{ system_settings.max_capital_per_stock|default:5000|floatformat:0 }}/stock)</div>
-        </div>
-    </div>
-
-    <div class="col-md-4">
-        <div class="stat-tile">
-            <div class="label">Pending Queue</div>
-            <div class="value font-mono text-dark">{{ pending_signals_count }} Signal{{ pending_signals_count|pluralize }}</div>
-            <div class="subtext">{{ pending_buys_count }} Buy • {{ pending_sells_count }} Sell / Stop-Loss</div>
-        </div>
-    </div>
-    <div class="col-md-4">
-        <div class="stat-tile">
-            <div class="label">Market Regime</div>
-            <div class="value font-mono {% if 'Bull' in market_regime or 'STRONG_BULL' in market_regime or 'BULL' in market_regime %}text-success{% elif 'BEAR' in market_regime or 'Bear' in market_regime %}text-danger{% else %}text-warning{% endif %}" style="font-size: 1.15rem;">
-                {{ market_regime }}
+<div class="mx-auto" style="max-width: 1400px;">
+    <!-- Cupertino Header -->
+    <div class="d-flex justify-content-between flex-wrap align-items-center pb-4 mb-4 border-bottom gap-3">
+        <div>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <h1 class="h3 fw-bold mb-0 text-dark" style="letter-spacing: -0.03em;">Signals Desk</h1>
+                <span class="badge bg-light text-dark border font-mono">Rank-Weighted Allocation</span>
+                <span class="badge bg-light text-dark border font-mono">Max ${{ system_settings.max_capital_per_stock|default:5000|floatformat:0 }} / Stock</span>
             </div>
-            <div class="subtext">S&P 500 macro trend filter active</div>
+            <div class="text-secondary small mt-1">
+                Institutional quantitative momentum engine (12-1M Sharpe momentum, 200-SMA trend filter, volatility adjustment).
+            </div>
         </div>
-    </div>
-</div>
 
-<!-- Signals Table Card -->
-<div class="card shadow-sm quant-card">
-    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <div class="d-flex align-items-center gap-2">
-            <span class="fw-bold">Active Signal Queue</span>
-            <span class="text-secondary small font-mono">({{ signals|length }} candidates)</span>
-        </div>
-        <!-- Quick Type Filter -->
-        <div class="btn-group btn-group-sm">
-            <button type="button" class="btn btn-outline-secondary active" onclick="filterSignals('all', this)">All</button>
-            <button type="button" class="btn btn-outline-success" onclick="filterSignals('BUY', this)">BUY Only ({{ buy_signals_count }})</button>
-            <button type="button" class="btn btn-outline-danger" onclick="filterSignals('SELL', this)">SELL Only ({{ sell_signals_count }})</button>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <!-- Target Portfolio Select -->
+            <select id="portfolioSelect" class="form-select form-select-sm" style="width: auto; min-width: 220px; border-radius: 9px; border-color: #e5e7eb; font-weight: 500;" onchange="window.location.search = '?portfolio_id=' + this.value">
+                {% for p in sidebar_portfolios %}
+                <option value="{{ p.id }}" {% if selected_portfolio and selected_portfolio.id == p.id %}selected{% endif %}>{{ p.name }} (${{ p.current_cash|floatformat:0 }} Cash)</option>
+                {% empty %}
+                <option value="">No portfolio connected</option>
+                {% endfor %}
+            </select>
+
+            {% if selected_portfolio %}
+                {% if system_settings.execution_mode == 'broker' and selected_portfolio.snaptrade_account_id %}
+                    <div class="broker-pill font-mono">
+                        <span class="pulse-dot"></span>
+                        <span>{% if selected_portfolio.is_paper_broker %}Alpaca Paper{% else %}Alpaca Live{% endif %}</span>
+                    </div>
+                {% else %}
+                    <span class="pill-gray-badge font-mono">
+                        <i class="bi bi-cpu me-1"></i> Paper Simulation
+                    </span>
+                {% endif %}
+            {% endif %}
+
+            <button type="button" class="btn-white-pill" id="generateSignalsBtn" onclick="generateSignals()">
+                <i class="bi bi-arrow-clockwise" id="genSpinner"></i>
+                <span>Regenerate</span>
+            </button>
+
+            {% if pending_signals_count > 0 %}
+            <button type="button" class="btn-exec-rebalance" onclick="executeRebalanceAll()" id="rebalanceAllBtn">
+                <i class="bi bi-lightning-charge-fill" id="rebalanceSpinner"></i>
+                <span>⚡ Rebalance All ({{ pending_signals_count }})</span>
+            </button>
+            {% endif %}
+
+            {% if pending_sells_count > 0 and pending_buys_count > 0 %}
+            <div class="dropdown d-inline-block">
+                <button class="btn-white-pill dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="Selective batch actions">
+                    Batch Actions
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 font-mono small rounded-3 mt-1" style="font-size: 13px;">
+                    <li><a class="dropdown-item text-danger py-2" href="#" onclick="executeSellAll(); return false;"><i class="bi bi-arrow-down-right me-2"></i> Sell All Only ({{ pending_sells_count }})</a></li>
+                    <li><a class="dropdown-item text-success py-2" href="#" onclick="openBuyAllModal(); return false;"><i class="bi bi-lightning-charge-fill me-2"></i> Buy All Only ({{ pending_buys_count }})</a></li>
+                </ul>
+            </div>
+            {% elif pending_sells_count > 0 %}
+            <button type="button" class="btn-exec-sell" onclick="executeSellAll()">
+                <i class="bi bi-arrow-down-right" id="sellAllSpinner"></i>
+                <span>Sell All ({{ pending_sells_count }})</span>
+            </button>
+            {% elif pending_buys_count > 0 %}
+            <button type="button" class="btn-exec-buy" onclick="openBuyAllModal()">
+                <i class="bi bi-lightning-charge-fill"></i>
+                <span>Buy All ({{ pending_buys_count }})</span>
+            </button>
+            {% endif %}
+
+            {% if pending_signals_count > 0 %}
+            <button type="button" class="btn-white-pill text-danger" onclick="deletePendingSignals()" title="Clear pending signals">
+                <i class="bi bi-trash"></i>
+            </button>
+            {% endif %}
         </div>
     </div>
-    <div class="card-body p-0">
+
+    <!-- 4-Stat Cupertino Telemetry Ribbon -->
+    <div class="telemetry-card">
+        <div class="tele-cell">
+            <div class="tele-label">Total to Invest</div>
+            <div class="tele-val mono">${{ total_to_invest|floatformat:2 }}</div>
+            <div class="tele-sub-text">Across {{ pending_buys_count }} pending buy candidates</div>
+        </div>
+        <div class="tele-cell">
+            <div class="tele-label">Pending Queue</div>
+            <div class="tele-val mono">{{ pending_signals_count }} Signal{{ pending_signals_count|pluralize }}</div>
+            <div class="tele-sub-text">{{ pending_buys_count }} Buy &bull; {{ pending_sells_count }} Sell / Stop</div>
+        </div>
+        <div class="tele-cell">
+            <div class="tele-label">Market Regime</div>
+            <div class="tele-val" style="display:flex; align-items:center;">
+                <span class="pill-green-badge me-2" style="font-size: 12px;">{{ market_regime }}</span>
+            </div>
+            <div class="tele-sub-text">S&amp;P 500 200-SMA Filter Active</div>
+        </div>
+        <div class="tele-cell">
+            <div class="tele-label">Allocation Policy</div>
+            <div class="tele-val mono" style="font-size: 18px;">${{ system_settings.max_capital_per_stock|default:5000|floatformat:0 }}</div>
+            <div class="tele-sub-text">Hard dollar cap per ticker</div>
+        </div>
+    </div>
+
+    <!-- Active Signal Queue Card (Cupertino Card with 28px-32px Padding) -->
+    <div class="apple-card">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 pb-3 mb-2 border-bottom">
+            <div class="d-flex align-items-center gap-2">
+                <h2 class="h5 fw-bold mb-0 text-dark" style="letter-spacing: -0.02em;">Active Signal Queue</h2>
+                <span class="text-secondary small font-mono">({{ signals|length }} candidates)</span>
+            </div>
+
+            <!-- Cupertino Filter Pill Tabs -->
+            <div class="filter-pill-group">
+                <button type="button" class="filter-pill-btn active" onclick="filterSignals('all', this)">
+                    <span>All</span>
+                    <span class="font-mono text-muted" style="font-size: 11px;">({{ signals|length }})</span>
+                </button>
+                <button type="button" class="filter-pill-btn" onclick="filterSignals('BUY', this)">
+                    <span class="text-success fw-semibold">BUY</span>
+                    <span class="font-mono text-muted" style="font-size: 11px;">({{ buy_signals_count }})</span>
+                </button>
+                <button type="button" class="filter-pill-btn" onclick="filterSignals('SELL', this)">
+                    <span class="text-danger fw-semibold">SELL</span>
+                    <span class="font-mono text-muted" style="font-size: 11px;">({{ sell_signals_count }})</span>
+                </button>
+            </div>
+        </div>
+
         <div class="table-responsive">
-            <table class="table table-hover align-middle mb-0 table-sticky" id="signalsTable">
+            <table class="clean-table" id="signalsTable">
                 <thead>
                     <tr>
-                        <th style="width: 60px;">Rank</th>
-                        <th>Asset & Company</th>
+                        <th style="width: 70px;">Rank</th>
+                        <th>Asset &amp; Company</th>
+                        <th>Momentum</th>
                         <th>Market Cap</th>
                         <th>Action</th>
                         <th>Target Sizing</th>
@@ -137,40 +518,52 @@
                         <!-- Rank -->
                         <td>
                             {% if signal.signal_type == 'SELL' %}
-                                <span class="badge bg-light text-secondary border font-mono">Exit</span>
+                                <span class="pill-red-badge font-mono">Exit</span>
                             {% elif signal.momentum_score and signal.momentum_score.rank == 1 %}
-                                <span class="badge-rank badge-rank-1">#1</span>
+                                <span class="pill-green-badge font-mono" style="background:#fef08a; color:#854d0e; font-weight:700;">#1</span>
                             {% elif signal.momentum_score %}
-                                <span class="badge-rank">#{{ signal.momentum_score.rank }}</span>
+                                <span class="pill-gray-badge font-mono">#{{ signal.momentum_score.rank }}</span>
                             {% else %}
-                                <span class="badge-rank">-</span>
+                                <span class="pill-gray-badge font-mono">-</span>
                             {% endif %}
                         </td>
 
                         <!-- Asset & Company -->
                         <td>
                             <div class="d-flex align-items-center gap-2">
-                                <span class="badge-ticker">{{ signal.stock.ticker }}</span>
-                                <span class="text-secondary small text-truncate" style="max-width: 200px;">
+                                <span class="ticker-symbol">{{ signal.stock.ticker }}</span>
+                                <span class="ticker-desc text-truncate" style="max-width: 220px;">
                                     {{ signal.stock.name|default:signal.stock.ticker }}
                                 </span>
                             </div>
-                            <div class="text-muted small mt-1" style="font-size: 0.73rem;">
+                            <div class="text-muted small mt-1 font-mono" style="font-size: 0.72rem;">
                                 {{ signal.reason|default:"Quantitative Momentum Model" }}
+                            </div>
+                        </td>
+
+                        <!-- Momentum Capsule -->
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="prog-track" title="Momentum Ranking">
+                                    <div class="prog-fill" style="width: {% if signal.signal_type == 'SELL' %}20%{% elif signal.momentum_score.rank == 1 %}95%{% elif signal.momentum_score.rank == 2 %}86%{% elif signal.momentum_score.rank == 3 %}78%{% elif signal.momentum_score.rank == 4 %}70%{% elif signal.momentum_score.rank <= 10 %}62%{% else %}48%{% endif %}; {% if signal.signal_type == 'SELL' %}background: #ef4444;{% endif %}"></div>
+                                </div>
+                                <span class="font-mono text-secondary" style="font-size: 11px;">
+                                    {% if signal.signal_type == 'SELL' %}Exit{% elif signal.momentum_score.rank %}Top {{ signal.momentum_score.rank }}{% else %}Strong{% endif %}
+                                </span>
                             </div>
                         </td>
 
                         <!-- Market Cap -->
                         <td>
-                            <span class="badge-market-cap">{{ signal.stock.formatted_market_cap }}</span>
+                            <span class="pill-gray-badge font-mono">{{ signal.stock.formatted_market_cap }}</span>
                         </td>
 
                         <!-- Action -->
                         <td>
                             {% if signal.signal_type == 'BUY' %}
-                                <span class="badge-buy"><i class="bi bi-arrow-up-right me-1"></i>BUY</span>
+                                <span class="pill-green-badge font-mono"><i class="bi bi-arrow-up-right me-1"></i>BUY</span>
                             {% else %}
-                                <span class="badge-sell"><i class="bi bi-arrow-down-right me-1"></i>SELL</span>
+                                <span class="pill-red-badge font-mono"><i class="bi bi-arrow-down-right me-1"></i>SELL</span>
                             {% endif %}
                         </td>
 
@@ -194,42 +587,47 @@
                             {% endif %}
                         </td>
 
-                        <!-- Execute Action -->
+                        <!-- Order Execution -->
                         <td class="text-end">
                             {% if signal.is_executed %}
-                                <span class="badge bg-light text-secondary border font-mono" style="font-size: 0.72rem;">
+                                <span class="pill-gray-badge font-mono" style="font-size: 0.72rem;">
                                     <i class="bi bi-check2"></i> Executed
                                 </span>
                             {% else %}
                                 <div class="d-inline-flex align-items-center gap-2">
-                                    <!-- Pending badge with white background and clear text -->
-                                    <span class="badge bg-white text-dark border font-mono" style="font-size: 0.73rem;">
-                                        <i class="bi bi-clock text-warning"></i> Pending
+                                    <span class="pill-gray-badge font-mono" style="font-size: 0.72rem;">
+                                        <i class="bi bi-clock text-warning me-1"></i>Pending
                                     </span>
-                                    <button type="button" class="btn btn-sm btn-outline-secondary btn-modern" 
+                                    {% if signal.signal_type == 'BUY' %}
+                                    <button type="button" class="btn-exec-buy"
                                         onclick="openTradeModal('{{ signal.id }}', '{{ signal.stock.ticker }}', '{{ signal.signal_type }}', '{{ signal.target_value|default:"500.00" }}', '{{ signal.target_quantity|default:"1" }}', '{{ signal.stock.latest_close_price|default:"150.00" }}', '{{ signal.momentum_score.rank|default:"N/A" }}')">
-                                        {% if signal.signal_type == 'BUY' %}
-                                            <i class="bi bi-lightning text-success"></i> Buy
-                                        {% else %}
-                                            <i class="bi bi-arrow-down-right text-danger"></i> Sell
-                                        {% endif %}
+                                        <i class="bi bi-lightning-charge-fill"></i>
+                                        <span>Buy</span>
                                     </button>
-                                    <button type="button" class="btn btn-sm btn-outline-danger btn-modern" title="Unpend / Dismiss Signal" 
+                                    {% else %}
+                                    <button type="button" class="btn-exec-sell"
+                                        onclick="openTradeModal('{{ signal.id }}', '{{ signal.stock.ticker }}', '{{ signal.signal_type }}', '{{ signal.target_value|default:"500.00" }}', '{{ signal.target_quantity|default:"1" }}', '{{ signal.stock.latest_close_price|default:"150.00" }}', '{{ signal.momentum_score.rank|default:"N/A" }}')">
+                                        <i class="bi bi-arrow-down-right"></i>
+                                        <span>Sell</span>
+                                    </button>
+                                    {% endif %}
+                                    <button type="button" class="btn-exec-dismiss" title="Dismiss / Unpend Signal"
                                         onclick="unpendSingleSignal('{{ signal.id }}', '{{ signal.stock.ticker }}', this)">
                                         <i class="bi bi-x-lg"></i>
                                     </button>
                                 </div>
-
                             {% endif %}
                         </td>
                     </tr>
                     {% empty %}
                     <tr>
-                        <td colspan="6" class="text-center py-5 text-secondary">
+                        <td colspan="7" class="text-center py-5 text-secondary">
                             <i class="bi bi-lightning-charge fs-2 d-block mb-2 text-muted"></i>
-                            <div>No trading signals active.</div>
-                            <button class="btn btn-sm btn-primary btn-modern mt-2" onclick="generateSignals()">
-                                Generate Rank-Weighted Signals
+                            <div class="fw-semibold text-dark">No active trading signals in queue.</div>
+                            <div class="small text-secondary mt-1">Run the quantitative momentum engine to discover new leaders.</div>
+                            <button class="btn-exec-rebalance mt-3" onclick="generateSignals()">
+                                <i class="bi bi-arrow-clockwise"></i>
+                                <span>Generate Rank-Weighted Signals</span>
                             </button>
                         </td>
                     </tr>
@@ -243,38 +641,39 @@
 <!-- Buy All Confirmation Modal -->
 <div class="modal fade" id="buyAllModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h6 class="modal-title fw-bold text-dark d-flex align-items-center gap-2">
+        <div class="modal-content shadow border-0" style="border-radius: 18px;">
+            <div class="modal-header border-bottom py-3 px-4">
+                <h6 class="modal-title fw-bold text-dark d-flex align-items-center gap-2 mb-0">
                     <i class="bi bi-lightning-charge-fill text-success"></i>
                     Confirm Buy All Ranked Signals
                 </h6>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <div class="modal-body">
-                <div class="p-3 mb-3 rounded" style="background: var(--brand-green-soft); border: 1px solid rgba(15, 157, 107, 0.25);">
+            <div class="modal-body p-4">
+                <div class="p-3 mb-3 rounded-3" style="background: #ecfdf5; border: 1px solid rgba(16, 185, 129, 0.25);">
                     <div class="d-flex justify-content-between align-items-center mb-1">
                         <span class="text-secondary small">Total Estimated Pool:</span>
                         <strong class="text-success font-mono fs-5">${{ total_to_invest|floatformat:2 }}</strong>
                     </div>
                     <div class="d-flex justify-content-between align-items-center small text-secondary">
                         <span>Position Safety Cap:</span>
-                        <span>$5,000 maximum per stock</span>
+                        <span>${{ system_settings.max_capital_per_stock|default:5000|floatformat:0 }} maximum per stock</span>
                     </div>
                 </div>
 
                 <p class="small text-secondary mb-3">
-                    Submits market buy orders for all {{ pending_buys_count }} pending BUY signals in order of priority (Rank-weighted allocation based on momentum strength).
+                    Submits market buy orders for all {{ pending_buys_count }} pending BUY signals in priority order (Rank-weighted allocation based on momentum strength).
                 </p>
 
-                <div class="small text-muted mb-2">
+                <div class="small text-muted mb-0">
                     <i class="bi bi-shield-check text-success me-1"></i> Orders route directly to your connected live account or simulated ledger.
                 </div>
             </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-sm btn-outline-secondary btn-modern" data-bs-dismiss="modal">Cancel</button>
-                <button type="button" class="btn btn-sm btn-action-buy btn-modern px-3" id="confirmBuyAllBtn" onclick="executeBuyAll()">
-                    <i class="bi bi-check-lg" id="buyAllSpinner"></i> Confirm & Buy All
+            <div class="modal-footer border-top py-2 px-4 bg-light" style="border-bottom-left-radius: 18px; border-bottom-right-radius: 18px;">
+                <button type="button" class="btn-white-pill" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn-exec-rebalance" id="confirmBuyAllBtn" onclick="executeBuyAll()">
+                    <i class="bi bi-check-lg" id="buyAllSpinner"></i>
+                    <span>Confirm &amp; Buy All</span>
                 </button>
             </div>
         </div>
@@ -284,26 +683,27 @@
 <!-- Single Trade Modal -->
 <div class="modal fade" id="tradeModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content">
-            <div class="modal-header">
-                <h6 class="modal-title fw-bold text-dark" id="modalTradeTitle">Execute Trade</h6>
+        <div class="modal-content shadow border-0" style="border-radius: 18px;">
+            <div class="modal-header border-bottom py-3 px-4">
+                <h6 class="modal-title fw-bold text-dark mb-0" id="modalTradeTitle">Execute Trade</h6>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <div class="modal-body">
+            <div class="modal-body p-4">
                 <input type="hidden" id="modalSignalId">
                 <div class="mb-3">
-                    <label class="form-label small text-secondary">Dollar Amount ($)</label>
-                    <input type="number" step="0.01" max="5000" class="form-control font-mono" id="modalTradeValue">
-                    <small class="text-muted" style="font-size: 0.72rem;">Maximum $5,000 per individual stock order.</small>
+                    <label class="form-label small text-secondary fw-semibold">Dollar Amount ($)</label>
+                    <input type="number" step="0.01" max="{{ system_settings.max_capital_per_stock|default:5000 }}" class="form-control font-mono" id="modalTradeValue" style="border-radius: 9px; border-color: #e5e7eb;">
+                    <small class="text-muted" style="font-size: 0.72rem;">Maximum ${{ system_settings.max_capital_per_stock|default:5000|floatformat:0 }} per individual stock order.</small>
                 </div>
-                <div class="p-2 rounded mb-2 font-mono small border bg-light" id="modalOrderSummary">
+                <div class="p-3 rounded-3 mb-2 font-mono small border bg-light" id="modalOrderSummary">
                     <!-- Dynamic details -->
                 </div>
             </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-sm btn-outline-secondary btn-modern" data-bs-dismiss="modal">Cancel</button>
-                <button type="button" class="btn btn-sm btn-primary btn-modern" id="modalConfirmBtn" onclick="confirmExecuteTrade()">
-                    <i class="bi bi-send" id="modalSpinner"></i> Place Order
+            <div class="modal-footer border-top py-2 px-4 bg-light" style="border-bottom-left-radius: 18px; border-bottom-right-radius: 18px;">
+                <button type="button" class="btn-white-pill" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn-exec-buy" id="modalConfirmBtn" onclick="confirmExecuteTrade()">
+                    <i class="bi bi-send" id="modalSpinner"></i>
+                    <span>Place Order</span>
                 </button>
             </div>
         </div>
@@ -329,7 +729,7 @@
     }
 
     function filterSignals(type, btn) {
-        document.querySelectorAll('.btn-group .btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.filter-pill-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         document.querySelectorAll('.signal-row').forEach(row => {
             if (type === 'all' || row.dataset.type === type) {
@@ -367,7 +767,7 @@
         })
         .then(res => res.json())
         .then(data => {
-            if (spinner) spinner.className = 'bi bi-arrow-repeat';
+            if (spinner) spinner.className = 'bi bi-lightning-charge-fill';
             if (btn) btn.disabled = false;
             if (data.success) {
                 showToast(data.message, true);
@@ -377,7 +777,7 @@
             }
         })
         .catch(err => {
-            if (spinner) spinner.className = 'bi bi-arrow-repeat';
+            if (spinner) spinner.className = 'bi bi-lightning-charge-fill';
             if (btn) btn.disabled = false;
             showToast('Network error during rebalance execution.', false);
         });
@@ -463,7 +863,7 @@
         document.getElementById('modalTradeValue').value = parseFloat(value).toFixed(2);
         document.getElementById('modalOrderSummary').innerHTML = `
             <div><strong>${ticker}</strong> | Action: <span class="${type === 'BUY' ? 'text-success fw-bold' : 'text-danger fw-bold'}">${type}</span></div>
-            <div>Latest Price: $${parseFloat(price).toFixed(2)} | Target Shares: ~${qty} (Max $5,000 / stock)</div>
+            <div>Latest Price: $${parseFloat(price).toFixed(2)} | Target Shares: ~${qty} (Max ${{ system_settings.max_capital_per_stock|default:5000|floatformat:0 }} / stock)</div>
         `;
         const modal = new bootstrap.Modal(document.getElementById('tradeModal'));
         modal.show();
@@ -555,7 +955,7 @@
                 showToast(data.message, true);
                 const tbody = document.querySelector('#signalsTable tbody');
                 if (tbody) {
-                    tbody.innerHTML = `<tr><td colspan="6" class="text-center py-5 text-secondary"><i class="bi bi-lightning-charge fs-2 d-block mb-2 text-muted"></i><div>No trading signals active.</div><button class="btn btn-sm btn-primary btn-modern mt-2" onclick="generateSignals()">Generate Rank-Weighted Signals</button></td></tr>`;
+                    tbody.innerHTML = `<tr><td colspan="7" class="text-center py-5 text-secondary"><i class="bi bi-lightning-charge fs-2 d-block mb-2 text-muted"></i><div>No trading signals active.</div><button class="btn-exec-rebalance mt-2" onclick="generateSignals()">Generate Rank-Weighted Signals</button></td></tr>`;
                 }
                 setTimeout(() => window.location.reload(), 600);
             } else {

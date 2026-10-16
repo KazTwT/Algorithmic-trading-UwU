@@ -28,19 +28,6 @@
         body.dev-mode-enabled .dev-only.d-inline-flex { display: inline-flex !important; }
         body.dev-mode-enabled .dev-only.d-flex { display: flex !important; }
         body.dev-mode-enabled .dev-only-inline { display: inline-block !important; }
-
-        .main-content-app {
-            flex: 1;
-            padding: 24px 32px;
-            max-width: 1440px;
-            margin: 0 auto;
-            width: 100%;
-        }
-        @media (max-width: 768px) {
-            .main-content-app {
-                padding: 16px 12px;
-            }
-        }
     </style>
     
     {% block extra_css %}{% endblock %}
@@ -49,112 +36,174 @@
     <!-- Mobile Backdrop Overlay -->
     <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="closeMobileSidebar(event)"></div>
 
-    <div class="app-layout">
-        <!-- Collapsible Sidebar -->
-        <aside class="sidebar-app" id="appSidebar">
-            <div class="sidebar-header">
-                <a href="{% url 'trading:dashboard' %}" class="sidebar-brand">
-                    <div class="brand-icon">Q</div>
-                    <span class="sidebar-header-title">QuantTrader</span>
-                </a>
-                <button type="button" class="btn btn-sm btn-link text-secondary p-0 text-decoration-none sidebar-toggle-btn" onclick="toggleSidebar(event)" title="Toggle Sidebar">
-                    <i class="bi bi-chevron-left" id="sidebarChevron"></i>
-                </button>
+    <!-- macOS App Window Frame -->
+    <div class="app-window" id="appWindow">
+
+        <!-- Sage Sidebar -->
+        <aside class="sidebar" id="appSidebar">
+            <!-- Traffic lights -->
+            <div class="traffic-lights">
+                <div class="traffic-dot dot-red"></div>
+                <div class="traffic-dot dot-yellow"></div>
+                <div class="traffic-dot dot-green"></div>
             </div>
 
-            <div class="nav-section-title sidebar-section-title">Trading Engine</div>
-            <a class="nav-item-app {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" href="{% url 'trading:dashboard' %}" title="Dashboard">
-                <i class="bi bi-grid-1x2"></i>
-                <span class="sidebar-label">Dashboard</span>
-            </a>
-            <a class="nav-item-app {% if request.resolver_match.url_name == 'trading_signals' %}active{% endif %}" href="{% url 'trading:trading_signals' %}" title="Signals">
-                <i class="bi bi-lightning-charge"></i>
-                <span class="sidebar-label">Signals</span>
-            </a>
-            <a class="nav-item-app {% if request.resolver_match.url_name == 'momentum_scores' %}active{% endif %}" href="{% url 'trading:momentum_scores' %}" title="Tracked 12-1M Trend Strength Rankings">
-                <i class="bi bi-bar-chart-line"></i>
-                <span class="sidebar-label">Trend Strength</span>
-            </a>
-            <a class="nav-item-app dev-only {% if request.resolver_match.url_name == 'simulator' or request.resolver_match.url_name == 'test_simulator' %}active{% endif %}" href="{% url 'trading:simulator' %}" title="Test / Historical Simulator [DEV]">
-                <i class="bi bi-clock-history"></i>
-                <span class="sidebar-label">Test Simulator</span>
-            </a>
-            <a class="nav-item-app {% if request.resolver_match.url_name == 'universe' %}active{% endif %}" href="{% url 'trading:universe' %}" title="The group of stocks/assets scanned by the algorithm" data-bs-toggle="tooltip" data-bs-placement="right">
-                <i class="bi bi-collection"></i>
-                <span class="sidebar-label">Asset Pool</span>
-            </a>
-            <a class="nav-item-app {% if request.resolver_match.url_name == 'settings' %}active{% endif %}" href="{% url 'trading:settings' %}" title="Engine Settings & Automation">
-                <i class="bi bi-gear"></i>
-                <span class="sidebar-label">Settings</span>
-            </a>
-            <a class="nav-item-app {% if request.resolver_match.url_name == 'how_it_works' or request.resolver_match.url_name == 'how_it_works_math' %}active{% endif %}" href="{% url 'trading:how_it_works' %}" title="How It Works & Quantitative Guide">
-                <i class="bi bi-book"></i>
-                <span class="sidebar-label">How It Works</span>
+            <!-- Minimal Q mark -->
+            <a href="{% url 'trading:dashboard' %}" style="text-decoration: none;">
+                <div class="brand-box">Q</div>
             </a>
 
-            <div class="nav-section-title sidebar-section-title">Portfolios</div>
-            <a class="nav-item-app {% if request.resolver_match.url_name == 'portfolio_list' %}active{% endif %}" href="{% url 'trading:portfolio_list' %}" title="All Portfolios">
-                <i class="bi bi-wallet2"></i>
-                <span class="sidebar-label">Portfolios</span>
-            </a>
+            <!-- Navigation items with sleek 1.5px outline SVG icons -->
+            <nav class="nav-list">
+                <!-- Dashboard -->
+                <a href="{% url 'trading:dashboard' %}" class="nav-item {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" title="Dashboard">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+                        <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+                        <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+                        <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+                    </svg>
+                    <span>Dashboard</span>
+                </a>
 
-            {% for p in sidebar_portfolios %}
-            <a class="nav-item-app {% if request.resolver_match.url_name == 'portfolio_detail' and request.resolver_match.kwargs.portfolio_id == p.id %}active{% endif %}" href="{% url 'trading:portfolio_detail' p.id %}" title="{{ p.name }}">
-                <i class="bi bi-briefcase"></i>
-                <span class="sidebar-label text-truncate">{{ p.name }}</span>
-            </a>
-            {% endfor %}
+                <!-- Signals -->
+                <a href="{% url 'trading:trading_signals' %}" class="nav-item {% if request.resolver_match.url_name == 'trading_signals' %}active{% endif %}" title="Signals">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+                    </svg>
+                    <span>Signals</span>
+                </a>
+
+                <!-- Portfolios -->
+                <a href="{% url 'trading:portfolio_list' %}" class="nav-item {% if request.resolver_match.url_name == 'portfolio_list' or request.resolver_match.url_name == 'portfolio_detail' %}active{% endif %}" title="Portfolios">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
+                    </svg>
+                    <span>Portfolios</span>
+                </a>
+
+                <!-- Universe -->
+                <a href="{% url 'trading:universe' %}" class="nav-item {% if request.resolver_match.url_name == 'universe' %}active{% endif %}" title="Universe / Asset Pool">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <line x1="2" y1="12" x2="22" y2="12"></line>
+                        <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+                    </svg>
+                    <span>Universe</span>
+                </a>
+
+                <!-- Trend Strength -->
+                <a href="{% url 'trading:momentum_scores' %}" class="nav-item {% if request.resolver_match.url_name == 'momentum_scores' %}active{% endif %}" title="Tracked 12-1M Trend Strength Rankings">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <line x1="18" y1="20" x2="18" y2="10"></line>
+                        <line x1="12" y1="20" x2="12" y2="4"></line>
+                        <line x1="6" y1="20" x2="6" y2="14"></line>
+                    </svg>
+                    <span>Trend Strength</span>
+                </a>
+
+                <!-- How It Works -->
+                <a href="{% url 'trading:how_it_works' %}" class="nav-item {% if request.resolver_match.url_name == 'how_it_works' or request.resolver_match.url_name == 'how_it_works_math' %}active{% endif %}" title="How It Works & Quantitative Guide">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+                    </svg>
+                    <span>How It Works</span>
+                </a>
+
+                <!-- Settings -->
+                <a href="{% url 'trading:settings' %}" class="nav-item {% if request.resolver_match.url_name == 'settings' %}active{% endif %}" title="Settings & Engine Automation">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="3"></circle>
+                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                    </svg>
+                    <span>Settings</span>
+                </a>
+
+                <!-- Dev Simulator -->
+                <a href="{% url 'trading:simulator' %}" class="nav-item dev-only {% if request.resolver_match.url_name == 'simulator' or request.resolver_match.url_name == 'test_simulator' %}active{% endif %}" title="Historical Simulator [DEV]">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <polyline points="12 6 12 12 16 14"></polyline>
+                    </svg>
+                    <span>Simulator</span>
+                </a>
+            </nav>
+
+            {% if sidebar_portfolios %}
+            <div style="font-size: 11px; font-weight: 600; text-transform: uppercase; color: #9ca3af; letter-spacing: 0.05em; margin-top: 20px; margin-bottom: 6px; padding-left: 14px;">
+                Portfolios
+            </div>
+            <nav class="nav-list">
+                {% for p in sidebar_portfolios %}
+                <a href="{% url 'trading:portfolio_detail' p.id %}" class="nav-item {% if request.resolver_match.url_name == 'portfolio_detail' and request.resolver_match.kwargs.portfolio_id == p.id %}active{% endif %}" title="{{ p.name }}">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
+                        <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
+                    </svg>
+                    <span class="text-truncate">{{ p.name }}</span>
+                </a>
+                {% endfor %}
+            </nav>
+            {% endif %}
         </aside>
 
-        <!-- Main Content Area -->
-        <div class="content-area min-w-0">
+        <!-- Main Window Stage -->
+        <div class="main-stage">
             <!-- Top Status Bar -->
-            <header class="top-bar d-flex justify-content-between align-items-center">
-                <div class="d-flex align-items-center gap-2 flex-wrap min-w-0">
-                    <button class="btn btn-sm btn-link text-secondary p-0 me-1" id="sidebarToggleBtn" onclick="toggleSidebar(event)" title="Toggle Sidebar">
-                        <i class="bi bi-layout-sidebar-inset fs-5"></i>
+            <header class="window-topbar">
+                <div class="status-group">
+                    <button class="btn btn-sm btn-link text-secondary p-0 me-1 d-lg-none" id="sidebarToggleBtn" onclick="toggleSidebar(event)" title="Toggle Sidebar">
+                        <svg class="icon-svg" style="width:18px; height:18px;" viewBox="0 0 24 24"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
                     </button>
-
-                    <!-- Real-Time Clocks -->
-                    <div class="d-inline-flex align-items-center gap-1 flex-wrap">
-                        <span class="clock-pill" id="liveMarketClockPill" title="US Equity Market Time">
-                            <span class="badge {% if is_market_open %}bg-success{% else %}bg-secondary{% endif %}" id="marketStatusIndicator" style="font-size: 0.68rem;">
-                                <i class="bi bi-circle-fill" style="font-size: 0.45rem;"></i>
-                                <span id="marketStatusText">{% if is_market_open %}OPEN{% else %}CLOSED{% endif %}</span>
-                            </span>
-                            <span class="text-secondary small">ET:</span>
-                            <span class="clock-time text-dark font-mono" id="marketClockDisplay">--:--:-- ET</span>
-                        </span>
+                    <div class="market-badge" id="liveMarketClockPill" title="US Equity Market Status">
+                        <div class="pulse-dot {% if not is_market_open %}pulse-dot-inactive{% endif %}" id="marketStatusIndicator"></div>
+                        <span id="marketStatusText">{% if is_market_open %}Live Market connected{% else %}Market Closed{% endif %}</span>
+                        <span class="status-divider">|</span>
+                        <span class="mono" id="marketClockDisplay" style="font-size: 11.5px; color: #6b7280;">--:--:-- ET</span>
                     </div>
-
+                    <span class="status-divider">|</span>
+                    <span>Broker Connected: {% if is_broker_connected %}{% if main_portfolio.is_paper_broker %}Alpaca (Paper){% else %}Alpaca (Live){% endif %}{% else %}Paper Ledger{% endif %}</span>
                     {% if system_settings.auto_trading_enabled %}
-                    <span class="status-pill open d-inline-flex align-items-center gap-1 font-mono" style="font-size: 12px; background: #ECFDF5; border: 1px solid #D1FAE5; color: #065F46; border-radius: 980px; padding: 4px 10px;">
-                        <span class="spinner-grow spinner-grow-sm text-success" style="width: 6px; height: 6px;" role="status"></span> Auto-Trade: ON
+                    <span class="status-divider d-none d-md-inline">|</span>
+                    <span class="d-none d-md-inline-flex align-items-center gap-1 font-mono" style="font-size: 11.5px; color: #059669; font-weight: 500;">
+                        <span class="spinner-grow spinner-grow-sm text-success" style="width: 5px; height: 5px;" role="status"></span>
+                        Auto-Trade: <span id="topAutoCountdown">--:--</span>
+                        <button type="button" class="btn btn-sm btn-link p-0 text-success" onclick="triggerTopBarAutoTrade(this)" title="Run Auto-Trade Cycle" style="line-height: 1;">
+                            <i class="bi bi-play-circle-fill" style="font-size: 12px;"></i>
+                        </button>
                     </span>
-                    {% else %}
-                    <a href="{% url 'trading:settings' %}" class="status-pill text-decoration-none d-none d-sm-inline-flex font-mono" style="font-size: 12px; background: #F3F4F6; color: #6B7280; border-radius: 980px; padding: 4px 10px;">
-                        <i class="bi bi-robot text-secondary me-1"></i> Auto-Trade: OFF
-                    </a>
                     {% endif %}
                 </div>
 
-                <!-- Right Header Actions: Trade Notifications & Alerts -->
-                <div class="d-flex align-items-center gap-2">
+                <div class="topbar-right">
+                    <div class="search-pill d-none d-sm-flex">
+                        <svg class="icon-svg" style="width:13px; height:13px; color:#9ca3af;" viewBox="0 0 24 24">
+                            <circle cx="11" cy="11" r="8"></circle>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                        </svg>
+                        <input type="text" placeholder="Search..." style="border:none; background:transparent; font-size:12px; outline:none; color:inherit; width:100%;" />
+                    </div>
+
                     <!-- Theme Toggle (Dark / Light) -->
-                    <button type="button" class="btn btn-sm btn-outline-secondary d-inline-flex align-items-center justify-content-center p-1 px-2 font-mono" 
-                            id="themeToggleBtn" onclick="toggleTheme()" title="Switch Theme (Dark/Light)" style="border-radius: 980px; min-width: 34px;">
-                        <i class="bi bi-moon-stars" id="themeIcon"></i>
+                    <button type="button" class="btn btn-sm btn-link text-secondary p-1 d-inline-flex align-items-center justify-content-center" 
+                            id="themeToggleBtn" onclick="toggleTheme()" title="Switch Theme (Dark/Light)" style="border-radius: 50%; width: 30px; height: 30px; text-decoration: none;">
+                        <i class="bi bi-moon-stars" id="themeIcon" style="font-size: 13px;"></i>
                     </button>
 
+                    <!-- Trade Notifications Dropdown -->
                     <div class="dropdown">
-                        <button class="btn btn-sm btn-light border position-relative d-inline-flex align-items-center gap-1 px-2 py-1 shadow-sm" 
+                        <button class="btn btn-sm position-relative d-inline-flex align-items-center justify-content-center p-1 text-secondary" 
                                 id="tradeNotificationBtn" data-bs-toggle="dropdown" aria-expanded="false" 
-                                style="border-radius: 980px; background: #FFFFFF;"
+                                style="border-radius: 50%; width: 30px; height: 30px; border: 1px solid #e5e7eb; background: #ffffff;"
                                 title="Trade Notifications & Activity">
-                            <i class="bi bi-bell text-secondary fs-6" id="bellIcon"></i>
-                            <span class="small font-mono text-dark fw-medium d-none d-sm-inline" style="font-size: 11.5px;">Trades</span>
-                            <span class="badge rounded-pill bg-success font-mono d-none" 
-                                  id="tradeNotificationBadge" style="font-size: 0.62rem; padding: 2px 6px;">
+                            <svg class="icon-svg" style="width:14px; height:14px;" viewBox="0 0 24 24">
+                                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
+                                <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
+                            </svg>
+                            <i class="bi bi-bell d-none" id="bellIcon"></i>
+                            <span class="badge rounded-pill bg-success font-mono d-none position-absolute top-0 start-100 translate-middle" 
+                                  id="tradeNotificationBadge" style="font-size: 0.58rem; padding: 2px 4px;">
                                 0
                             </span>
                         </button>
@@ -186,13 +235,21 @@
                             </div>
                         </div>
                     </div>
+
+                    <!-- User Avatar Circle -->
+                    <div class="avatar-circle" title="User Profile">
+                        <svg class="icon-svg" style="width:14px; height:14px;" viewBox="0 0 24 24">
+                            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                            <circle cx="12" cy="7" r="4"></circle>
+                        </svg>
+                    </div>
                 </div>
             </header>
 
-            <!-- Page Body -->
-            <main class="p-2 p-md-3 p-xl-4" style="min-height: calc(100vh - 56px);">
+            <!-- Page Content View -->
+            <main class="page-view">
                 {% if not is_market_open %}
-                <div class="d-flex align-items-center mb-4 px-3 py-2 rounded-2" style="background: #FEF7E0; border: 1px solid #FDE68A; color: #B06000; font-size: 13px;" role="alert">
+                <div class="d-flex align-items-center px-3 py-2 rounded-2" style="background: #FEF7E0; border: 1px solid #FDE68A; color: #B06000; font-size: 12.5px;" role="alert">
                     <i class="bi bi-clock-history me-2 fs-6"></i>
                     <div>
                         <strong>US Stock Markets are Closed</strong> (Trading Hours: Mon-Fri 9:30 AM – 4:00 PM ET). Orders will queue for market open.
@@ -202,7 +259,7 @@
 
                 {% if messages %}
                     {% for message in messages %}
-                    <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} alert-dismissible fade show rounded-2 mb-3 shadow-sm" style="font-size: 0.84rem;" role="alert">
+                    <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} alert-dismissible fade show rounded-2 shadow-sm" style="font-size: 0.84rem;" role="alert">
                         {{ message }}
                         <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
                     </div>
@@ -261,26 +318,15 @@
                 e.stopPropagation();
             }
             const sidebar = document.getElementById('appSidebar');
-            const chevron = document.getElementById('sidebarChevron');
             const backdrop = document.getElementById('sidebarBackdrop');
             if (!sidebar) return;
 
-            const isMobile = window.innerWidth < 992;
-            if (isMobile) {
-                const willOpen = !sidebar.classList.contains('mobile-open');
-                sidebar.classList.toggle('mobile-open', willOpen);
-                if (backdrop) {
-                    backdrop.classList.toggle('show', willOpen);
-                }
-                document.body.style.overflow = willOpen ? 'hidden' : '';
-            } else {
-                sidebar.classList.toggle('collapsed');
-                const isCollapsed = sidebar.classList.contains('collapsed');
-                localStorage.setItem('quant_sidebar_collapsed', isCollapsed ? '1' : '0');
-                if (chevron) {
-                    chevron.className = isCollapsed ? 'bi bi-chevron-right' : 'bi bi-chevron-left';
-                }
+            const willOpen = !sidebar.classList.contains('mobile-open');
+            sidebar.classList.toggle('mobile-open', willOpen);
+            if (backdrop) {
+                backdrop.classList.toggle('show', willOpen);
             }
+            document.body.style.overflow = willOpen ? 'hidden' : '';
         }
 
         function closeMobileSidebar(e) {
@@ -315,17 +361,10 @@
             }
         });
 
-        // Responsive resize listener to synchronize mobile & desktop states cleanly
+        // Responsive resize listener
         window.addEventListener('resize', () => {
-            const sidebar = document.getElementById('appSidebar');
-            const chevron = document.getElementById('sidebarChevron');
             if (window.innerWidth >= 992) {
                 closeMobileSidebar();
-                const saved = localStorage.getItem('quant_sidebar_collapsed');
-                if (saved === '1' && sidebar) {
-                    sidebar.classList.add('collapsed');
-                    if (chevron) chevron.className = 'bi bi-chevron-right';
-                }
             }
         });
 
@@ -368,14 +407,6 @@
             const devActive = isDeveloperModeActive();
             setDeveloperModeState(devActive);
 
-            // Restore sidebar collapsed preference on desktop
-            if (window.innerWidth >= 992 && localStorage.getItem('quant_sidebar_collapsed') === '1') {
-                const sidebar = document.getElementById('appSidebar');
-                const chevron = document.getElementById('sidebarChevron');
-                if (sidebar) sidebar.classList.add('collapsed');
-                if (chevron) chevron.className = 'bi bi-chevron-right';
-            }
-
             // Initialize all Bootstrap tooltips
             const tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
             tooltipTriggerList.forEach(function (tooltipTriggerEl) {
@@ -388,15 +419,13 @@
         // Market Timezone (US Eastern) + User Local Browser Time
         // -------------------------------------------------------------
         (function initMarketClocks() {
-            // Clear any lingering interval handle
             if (window.__quantClockInterval) {
                 clearInterval(window.__quantClockInterval);
                 window.__quantClockInterval = null;
             }
 
             const marketEl = document.getElementById('marketClockDisplay');
-            const localEl = document.getElementById('localClockDisplay');
-            if (!marketEl && !localEl) return;
+            if (!marketEl) return;
 
             const etTimeFormatter = new Intl.DateTimeFormat('en-US', {
                 timeZone: 'America/New_York',
@@ -404,14 +433,6 @@
                 minute: '2-digit',
                 second: '2-digit',
                 hour12: true
-            });
-
-            const localTimeFormatter = new Intl.DateTimeFormat('en-US', {
-                hour: '2-digit',
-                minute: '2-digit',
-                second: '2-digit',
-                hour12: true,
-                timeZoneName: 'short'
             });
 
             function getMarketState(now) {
@@ -433,23 +454,21 @@
                 const isWeekend = weekday === 'Sat' || weekday === 'Sun';
                 const totalMinutes = hour * 60 + minute;
                 // Regular market hours: Mon-Fri 9:30 AM (570) to 4:00 PM (960) ET
-                if (isWeekend) return { label: 'CLOSED', open: false, state: 'closed' };
+                if (isWeekend) return { label: 'Market Closed', open: false, state: 'closed' };
                 if (totalMinutes >= 570 && totalMinutes < 960) {
-                    return { label: 'OPEN', open: true, state: 'open' };
+                    return { label: 'Live Market connected', open: true, state: 'open' };
                 } else if (totalMinutes >= 240 && totalMinutes < 570) {
-                    return { label: 'PRE-MKT', open: false, state: 'pre' };
+                    return { label: 'Pre-Market', open: false, state: 'pre' };
                 } else if (totalMinutes >= 960 && totalMinutes < 1200) {
-                    return { label: 'AFTER-HRS', open: false, state: 'post' };
+                    return { label: 'After-Hours', open: false, state: 'post' };
                 } else {
-                    return { label: 'CLOSED', open: false, state: 'closed' };
+                    return { label: 'Market Closed', open: false, state: 'closed' };
                 }
             }
 
             function tickClock() {
                 const mDisplay = document.getElementById('marketClockDisplay');
-                const lDisplay = document.getElementById('localClockDisplay');
-                // If elements have unmounted from the DOM, stop timer to prevent memory leak
-                if (!mDisplay && !lDisplay) {
+                if (!mDisplay) {
                     if (window.__quantClockInterval) {
                         clearInterval(window.__quantClockInterval);
                         window.__quantClockInterval = null;
@@ -458,8 +477,7 @@
                 }
 
                 const now = new Date();
-                if (mDisplay) mDisplay.textContent = etTimeFormatter.format(now) + ' ET';
-                if (lDisplay) lDisplay.textContent = localTimeFormatter.format(now);
+                mDisplay.textContent = etTimeFormatter.format(now) + ' ET';
 
                 const statusTxt = document.getElementById('marketStatusText');
                 const statusBadge = document.getElementById('marketStatusIndicator');
@@ -467,21 +485,17 @@
                     const st = getMarketState(now);
                     statusTxt.textContent = st.label;
                     if (st.open) {
-                        statusBadge.className = 'badge bg-success';
-                    } else if (st.state === 'pre' || st.state === 'post') {
-                        statusBadge.className = 'badge bg-warning text-dark';
+                        statusBadge.className = 'pulse-dot';
                     } else {
-                        statusBadge.className = 'badge bg-secondary';
+                        statusBadge.className = 'pulse-dot pulse-dot-inactive';
                     }
                 }
             }
 
             // Immediate initial paint
             tickClock();
-            // Start tick listener
             window.__quantClockInterval = setInterval(tickClock, 1000);
 
-            // Guaranteed cleanup handlers on unload and pagehide to ensure ZERO memory leaks
             const cleanupClockTimer = () => {
                 if (window.__quantClockInterval) {
                     clearInterval(window.__quantClockInterval);
@@ -504,7 +518,6 @@
 
         {% if system_settings.auto_trading_enabled %}
         (function initAutoTradingCountdown() {
-            // Clear any preexisting countdown interval to prevent memory leaks
             if (window.__quantCountdownInterval) {
                 clearInterval(window.__quantCountdownInterval);
                 window.__quantCountdownInterval = null;
@@ -535,7 +548,6 @@
 
             window.__quantCountdownInterval = setInterval(() => {
                 const timerEl = document.getElementById('topAutoCountdown');
-                // Guard against memory leaks if element was removed from DOM
                 if (!timerEl) {
                     if (window.__quantCountdownInterval) {
                         clearInterval(window.__quantCountdownInterval);
@@ -673,7 +685,7 @@
                 }
             };
 
-            // Singleton Web Audio context to prevent audio thread lockup and warnings
+            // Singleton Web Audio context
             let sharedAudioCtx = null;
             function getAudioContext() {
                 if (!sharedAudioCtx) {
@@ -690,7 +702,6 @@
                 return sharedAudioCtx;
             }
 
-            // Resume audio on first user touch/click
             document.addEventListener('click', () => {
                 getAudioContext();
             }, { once: true });
@@ -699,7 +710,7 @@
             function playTradeSound(isBuy) {
                 if (!soundEnabled) return;
                 const now = Date.now();
-                if (now - lastSoundTime < 350) return; // Prevent audio distortion & rapid-fire freeze
+                if (now - lastSoundTime < 350) return;
                 lastSoundTime = now;
 
                 try {
@@ -733,7 +744,7 @@
                 if (!("Notification" in window) || Notification.permission !== "granted") return;
 
                 const now = Date.now();
-                if (now - lastDesktopAlertTime < 1500) return; // Rate-limit desktop push alerts
+                if (now - lastDesktopAlertTime < 1500) return;
                 lastDesktopAlertTime = now;
 
                 try {
@@ -756,7 +767,6 @@
                 }
             }
 
-            // Cap floating toasts on screen to at most 3
             const MAX_VISIBLE_TOASTS = 3;
             function pruneFloatingToasts() {
                 const container = document.getElementById('tradeToastContainer');
@@ -781,7 +791,7 @@
                     pointer-events: auto;
                     background: #ffffff;
                     border-radius: 14px;
-                    border-left: 4px solid ${isBuy ? '#34c759' : '#ff3b30'} !important;
+                    border-left: 4px solid ${isBuy ? '#10b981' : '#f43f5e'} !important;
                     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12), 0 1px 4px rgba(0, 0, 0, 0.06);
                     transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
                     transform: translateY(10px);
@@ -926,7 +936,6 @@
                     list.appendChild(fragment);
                 }
 
-                // Prevent DOM explosion by pruning older items beyond 50
                 while (list.children.length > 50) {
                     list.removeChild(list.lastChild);
                 }
@@ -935,10 +944,8 @@
             function processIncomingTradeBatch(trades) {
                 if (!trades || trades.length === 0) return;
 
-                // 1. Batch insertion into notification dropdown
                 addTradesBatchToDropdown(trades, true);
 
-                // 2. Update unread counter
                 unreadCount += trades.length;
                 const badge = document.getElementById('tradeNotificationBadge');
                 if (badge) {
@@ -950,17 +957,15 @@
                 if (bell) {
                     bell.className = 'bi bi-bell-fill text-success fs-6';
                     setTimeout(() => {
-                        bell.className = 'bi bi-bell text-secondary fs-6';
+                        bell.className = 'bi bi-bell d-none';
                     }, 3000);
                 }
 
-                // 3. Audio & Desktop Alert
                 const latestTrade = trades[0];
                 const isBuy = latestTrade.trade_type === 'BUY';
                 playTradeSound(isBuy);
                 triggerDesktopAlert(latestTrade, trades.length);
 
-                // 4. Floating toasts on screen without freezing DOM
                 if (trades.length <= 2) {
                     trades.forEach(t => showSingleTradeToast(t));
                 } else {
@@ -984,12 +989,9 @@
 
             let isInitialized = false;
             let isPollingTradeNotifications = false;
-            let isStreamConnected = false;
             let idlePolls = 0;
             let currentPollIntervalMs = 2000;
             let pollTimerHandle = null;
-            let activeEventSource = null;
-            let activeWebSocket = null;
 
             function scheduleNextPoll(delayMs) {
                 if (pollTimerHandle) clearTimeout(pollTimerHandle);
@@ -1035,7 +1037,6 @@
                     });
             }
 
-            // Initial fetch to load last 10 trades and sync latest_id
             fetch('/api/notifications/recent/')
                 .then(r => r.json())
                 .then(data => {
@@ -1065,14 +1066,6 @@
                 if (pollTimerHandle) {
                     clearTimeout(pollTimerHandle);
                     pollTimerHandle = null;
-                }
-                if (activeEventSource) {
-                    try { activeEventSource.close(); } catch (e) {}
-                    activeEventSource = null;
-                }
-                if (activeWebSocket) {
-                    try { activeWebSocket.close(); } catch (e) {}
-                    activeWebSocket = null;
                 }
                 if (sharedAudioCtx) {
                     try { sharedAudioCtx.close(); } catch (e) {}

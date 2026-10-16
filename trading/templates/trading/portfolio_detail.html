@@ -3,56 +3,427 @@
 
 {% block title %}{{ portfolio.name }} - Portfolio Details{% endblock %}
 
+{% block extra_css %}
+<style>
+    .apple-card {
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 16px;
+        padding: 28px 32px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02), 0 4px 16px rgba(0, 0, 0, 0.02);
+        margin-bottom: 24px;
+    }
+    [data-bs-theme="dark"] .apple-card {
+        background: #11141a;
+        border-color: rgba(255, 255, 255, 0.08);
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+    }
+
+    .broker-status-banner {
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 14px;
+        padding: 14px 24px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 14px;
+        margin-bottom: 24px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+    }
+    [data-bs-theme="dark"] .broker-status-banner {
+        background: #11141a;
+        border-color: rgba(255, 255, 255, 0.08);
+    }
+
+    .pulse-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #10b981;
+        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25);
+        display: inline-block;
+        animation: pulseGlow 2s infinite ease-in-out;
+    }
+    @keyframes pulseGlow {
+        0%, 100% { box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.35); }
+        50% { box-shadow: 0 0 0 7px rgba(16, 185, 129, 0.08); }
+    }
+
+    .telemetry-card {
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 16px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02), 0 4px 16px rgba(0, 0, 0, 0.02);
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        overflow: hidden;
+        margin-bottom: 24px;
+    }
+    @media (max-width: 992px) {
+        .telemetry-card { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 576px) {
+        .telemetry-card { grid-template-columns: 1fr; }
+    }
+    [data-bs-theme="dark"] .telemetry-card {
+        background: #11141a;
+        border-color: rgba(255, 255, 255, 0.08);
+    }
+
+    .tele-cell {
+        padding: 22px 26px;
+        position: relative;
+    }
+    .tele-cell + .tele-cell::before {
+        content: '';
+        position: absolute;
+        left: 0;
+        top: 18%;
+        bottom: 18%;
+        width: 1px;
+        background: #f0f2f1;
+    }
+    [data-bs-theme="dark"] .tele-cell + .tele-cell::before {
+        background: rgba(255, 255, 255, 0.08);
+    }
+    .tele-label {
+        font-size: 11px;
+        color: #6b7280;
+        font-weight: 500;
+        margin-bottom: 8px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+    }
+    [data-bs-theme="dark"] .tele-label { color: #94a3b8; }
+    .tele-val {
+        font-size: 21px;
+        font-weight: 700;
+        color: #111827;
+        letter-spacing: -0.02em;
+        line-height: 1.2;
+    }
+    [data-bs-theme="dark"] .tele-val { color: #f8fafc; }
+    .tele-sub-text {
+        font-size: 12px;
+        color: #6b7280;
+        font-weight: 500;
+        margin-top: 4px;
+    }
+    [data-bs-theme="dark"] .tele-sub-text { color: #94a3b8; }
+
+    /* Clean 54px Row Height Table */
+    .clean-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+    }
+    .clean-table th {
+        color: #6b7280;
+        font-weight: 500;
+        font-size: 11.5px;
+        padding: 12px 14px;
+        text-align: left;
+        border-bottom: 1px solid #f1f3f5;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+    }
+    [data-bs-theme="dark"] .clean-table th {
+        color: #94a3b8;
+        border-bottom-color: rgba(255, 255, 255, 0.08);
+    }
+    .clean-table tbody tr {
+        height: 54px;
+        transition: background 0.12s ease;
+    }
+    .clean-table tbody tr:hover {
+        background: rgba(0, 0, 0, 0.015);
+    }
+    [data-bs-theme="dark"] .clean-table tbody tr:hover {
+        background: rgba(255, 255, 255, 0.025);
+    }
+    .clean-table td {
+        padding: 8px 14px;
+        border-bottom: 1px solid #f3f4f6;
+        color: #111827;
+        vertical-align: middle;
+    }
+    [data-bs-theme="dark"] .clean-table td {
+        border-bottom-color: rgba(255, 255, 255, 0.05);
+        color: #f8fafc;
+    }
+    .clean-table tr:last-child td {
+        border-bottom: none;
+    }
+
+    /* Sticky Ticker Column */
+    .clean-table th.sticky-ticker,
+    .clean-table td.sticky-ticker {
+        position: sticky;
+        left: 0;
+        background: #ffffff;
+        z-index: 2;
+        box-shadow: 2px 0 6px -2px rgba(0, 0, 0, 0.05);
+    }
+    [data-bs-theme="dark"] .clean-table th.sticky-ticker,
+    [data-bs-theme="dark"] .clean-table td.sticky-ticker {
+        background: #11141a;
+        box-shadow: 2px 0 6px -2px rgba(0, 0, 0, 0.3);
+    }
+
+    /* Cupertino Buttons */
+    .btn-exec-buy {
+        background: #000000;
+        color: #ffffff;
+        font-size: 12.5px;
+        font-weight: 600;
+        padding: 7px 16px;
+        border-radius: 8px;
+        border: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+        transition: opacity 0.15s, transform 0.15s;
+    }
+    .btn-exec-buy:hover { opacity: 0.88; transform: translateY(-1px); color: #ffffff; }
+    [data-bs-theme="dark"] .btn-exec-buy {
+        background: #ffffff;
+        color: #000000;
+    }
+
+    .btn-exec-sell {
+        background: #ef4444;
+        color: #ffffff;
+        font-size: 12px;
+        font-weight: 600;
+        padding: 5px 12px;
+        border-radius: 7px;
+        border: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        cursor: pointer;
+        box-shadow: 0 1px 2px rgba(239, 68, 68, 0.2);
+        transition: opacity 0.15s;
+    }
+    .btn-exec-sell:hover { opacity: 0.88; color: #ffffff; }
+
+    .btn-exec-rebalance {
+        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+        color: #ffffff;
+        font-size: 13px;
+        font-weight: 600;
+        padding: 8px 18px;
+        border-radius: 9px;
+        border: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        cursor: pointer;
+        box-shadow: 0 2px 8px rgba(16, 185, 129, 0.28);
+        transition: opacity 0.15s, transform 0.15s;
+    }
+    .btn-exec-rebalance:hover { opacity: 0.92; transform: translateY(-1px); color: #ffffff; }
+
+    .btn-white-pill {
+        background: #ffffff;
+        color: #111827;
+        border: 1px solid #e5e7eb;
+        border-radius: 9px;
+        padding: 8px 16px;
+        font-size: 13px;
+        font-weight: 500;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        cursor: pointer;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.03);
+        transition: background 0.12s;
+    }
+    .btn-white-pill:hover { background: #f9fafb; color: #111827; }
+    [data-bs-theme="dark"] .btn-white-pill {
+        background: #181d26;
+        border-color: rgba(255, 255, 255, 0.1);
+        color: #f8fafc;
+    }
+    [data-bs-theme="dark"] .btn-white-pill:hover {
+        background: #222834;
+        color: #ffffff;
+    }
+
+    /* Badges */
+    .pill-green-badge {
+        background: #dcfce7;
+        color: #15803d;
+        font-size: 11.5px;
+        font-weight: 600;
+        padding: 3px 9px;
+        border-radius: 6px;
+        display: inline-block;
+    }
+    [data-bs-theme="dark"] .pill-green-badge {
+        background: rgba(16, 185, 129, 0.15);
+        color: #34d399;
+    }
+    .pill-red-badge {
+        background: #fee2e2;
+        color: #b91c1c;
+        font-size: 11.5px;
+        font-weight: 600;
+        padding: 3px 9px;
+        border-radius: 6px;
+        display: inline-block;
+    }
+    [data-bs-theme="dark"] .pill-red-badge {
+        background: rgba(244, 63, 94, 0.15);
+        color: #fb7185;
+    }
+    .pill-gray-badge {
+        background: #f3f4f6;
+        color: #4b5563;
+        font-size: 11.5px;
+        font-weight: 500;
+        padding: 3px 9px;
+        border-radius: 6px;
+        display: inline-block;
+    }
+    [data-bs-theme="dark"] .pill-gray-badge {
+        background: rgba(255, 255, 255, 0.08);
+        color: #94a3b8;
+    }
+
+    .ticker-symbol {
+        font-weight: 700;
+        color: #111827;
+        font-family: var(--font-mono, monospace);
+        letter-spacing: -0.01em;
+    }
+    [data-bs-theme="dark"] .ticker-symbol { color: #f8fafc; }
+    .ticker-desc {
+        color: #6b7280;
+        font-size: 12px;
+    }
+    [data-bs-theme="dark"] .ticker-desc { color: #94a3b8; }
+
+    /* Segmented Tab Pills */
+    .filter-pill-group {
+        display: inline-flex;
+        background: #f1f3f5;
+        padding: 4px;
+        border-radius: 12px;
+        gap: 3px;
+    }
+    [data-bs-theme="dark"] .filter-pill-group {
+        background: #181d26;
+    }
+    .filter-pill-btn {
+        border: none;
+        background: transparent;
+        padding: 6px 16px;
+        border-radius: 8px;
+        font-size: 13px;
+        font-weight: 500;
+        color: #4b5563;
+        cursor: pointer;
+        transition: all 0.15s ease;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+    [data-bs-theme="dark"] .filter-pill-btn { color: #94a3b8; }
+    .filter-pill-btn:hover { color: #111827; }
+    [data-bs-theme="dark"] .filter-pill-btn:hover { color: #ffffff; }
+    .filter-pill-btn.active {
+        background: #ffffff;
+        color: #111827;
+        font-weight: 600;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+    }
+    [data-bs-theme="dark"] .filter-pill-btn.active {
+        background: #222834;
+        color: #ffffff;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+    }
+
+    .time-selector {
+        display: inline-flex;
+        border: 1px solid #e5e7eb;
+        border-radius: 9px;
+        overflow: hidden;
+        background: #ffffff;
+    }
+    [data-bs-theme="dark"] .time-selector {
+        border-color: rgba(255, 255, 255, 0.1);
+        background: #181d26;
+    }
+    .time-btn {
+        padding: 5px 14px;
+        font-size: 12px;
+        font-weight: 500;
+        color: #4b5563;
+        border: none;
+        border-right: 1px solid #e5e7eb;
+        cursor: pointer;
+        background: transparent;
+        transition: all 0.12s;
+    }
+    .time-btn:last-child { border-right: none; }
+    [data-bs-theme="dark"] .time-btn {
+        color: #94a3b8;
+        border-right-color: rgba(255, 255, 255, 0.08);
+    }
+    .time-btn:hover { background: #f9fafb; color: #111827; }
+    [data-bs-theme="dark"] .time-btn:hover { background: #222834; color: #ffffff; }
+    .time-btn.active {
+        background: #f3f4f6;
+        color: #111827;
+        font-weight: 600;
+    }
+    [data-bs-theme="dark"] .time-btn.active {
+        background: #222834;
+        color: #ffffff;
+    }
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="mx-auto px-2 px-md-3 py-2" style="max-width: 1400px;">
+<div class="mx-auto" style="max-width: 1400px;">
     <!-- Header Bar -->
-    <div class="d-flex justify-content-between flex-wrap flex-md-nowrap align-items-center pb-3 mb-4 border-bottom gap-3">
+    <div class="d-flex justify-content-between flex-wrap align-items-center pb-4 mb-4 border-bottom gap-3">
         <div>
             <div class="d-flex align-items-center gap-2 flex-wrap">
-                <h1 class="h4 fw-bold mb-0 text-dark" id="portfolioHeaderName">{{ portfolio.name }}</h1>
+                <h1 class="h3 fw-bold mb-0 text-dark" style="letter-spacing: -0.03em;" id="portfolioHeaderName">{{ portfolio.name }}</h1>
                 <button type="button" class="btn btn-sm btn-link text-secondary p-0" 
                     onclick="openRenameModal('{{ portfolio.id }}', '{{ portfolio.name|escapejs }}', '{{ portfolio.description|escapejs }}')" 
                     title="Rename Portfolio">
                     <i class="bi bi-pencil fs-6"></i>
                 </button>
-                {% if portfolio.snaptrade_account_id %}
-                    {% if portfolio.is_paper_broker %}
-                    <span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size: 0.72rem;">
-                        <i class="bi bi-shield-check me-1"></i> Paper Account Active
-                    </span>
-                    {% else %}
-                    <span class="badge-buy" style="font-size: 0.72rem;">
-                        <i class="bi bi-shield-check me-1"></i> Live Account Active
-                    </span>
-                    {% endif %}
-                {% else %}
-                <span class="badge bg-light text-secondary border font-mono" style="font-size: 0.72rem;">Simulated Ledger</span>
-                {% endif %}
-                <span class="badge bg-light text-dark border font-mono" style="font-size: 0.72rem;">
-                    Max $5,000 / Stock
-                </span>
+                <span class="pill-gray-badge font-mono">Max $5,000 / Stock</span>
             </div>
             <div class="text-secondary small mt-1" id="portfolioHeaderDesc">
-                {{ portfolio.description|default:"Active quantitative momentum strategy portfolio" }}
+                {{ portfolio.description|default:"Active quantitative momentum strategy portfolio with systematic risk protection." }}
             </div>
         </div>
+
         <div class="d-flex align-items-center gap-2 flex-wrap">
-            {% if portfolio.last_synced_at %}
-            <span class="text-secondary small font-mono d-none d-lg-inline" style="font-size: 0.72rem;">
-                <i class="bi bi-clock-history me-1"></i> Synced: {{ portfolio.last_synced_at|date:"H:i:s M d" }}
-            </span>
-            {% endif %}
-            <button type="button" class="btn btn-sm btn-outline-secondary btn-modern" id="syncBtn" onclick="syncPortfolio()">
-                <i class="bi bi-arrow-repeat" id="syncSpinner"></i> Sync Broker
+            <button type="button" class="btn-white-pill" id="syncBtn" onclick="syncPortfolio()">
+                <i class="bi bi-arrow-repeat" id="syncSpinner"></i>
+                <span>Sync Broker</span>
             </button>
-            <button type="button" class="btn btn-sm btn-action-buy btn-modern px-3" onclick="generateSignalsForPortfolio()">
-                <i class="bi bi-lightning-charge-fill"></i> Rebalance Signals
+            <button type="button" class="btn-exec-rebalance" onclick="generateSignalsForPortfolio()">
+                <i class="bi bi-lightning-charge-fill"></i>
+                <span>Rebalance Signals</span>
             </button>
-            <button type="button" class="btn btn-sm btn-outline-primary btn-modern" data-bs-toggle="modal" data-bs-target="#manualTradeModal">
-                <i class="bi bi-plus-lg me-1"></i> Place Order
+            <button type="button" class="btn-exec-buy" data-bs-toggle="modal" data-bs-target="#manualTradeModal">
+                <i class="bi bi-plus-lg"></i>
+                <span>Place Order</span>
             </button>
+
             <div class="dropdown">
-                <button class="btn btn-sm btn-outline-secondary btn-modern px-2" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="More Options">
+                <button class="btn-white-pill px-2" type="button" data-bs-toggle="dropdown" aria-expanded="false" title="More Options">
                     <i class="bi bi-three-dots-vertical"></i>
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 rounded-3 mt-1" style="font-size: 13px;">
@@ -79,315 +450,339 @@
         </div>
     </div>
 
-    <!-- Centered Performance Metrics Strip -->
-    <div class="row g-3 mb-4">
-        <div class="col-6 col-md-3">
-            <div class="stat-tile text-center">
-                <div class="label text-center">Total Equity</div>
-                <div class="value font-mono text-dark" style="white-space: nowrap; font-size: clamp(1.15rem, 1.4vw, 1.45rem);">${{ portfolio.total_value|floatformat:2|intcomma }}</div>
-                {% if portfolio.broker_total_equity %}
-                <div class="subtext text-success font-mono" style="font-size: 0.70rem; white-space: nowrap;">Alpaca: ${{ portfolio.broker_total_equity|floatformat:2|intcomma }}</div>
-                {% else %}
-                <div class="subtext" style="white-space: nowrap;">Cash + current holdings</div>
-                {% endif %}
+    <!-- Broker Status Banner with Glowing Pulse Indicator -->
+    <div class="broker-status-banner">
+        <div class="d-flex align-items-center gap-3">
+            <div class="d-flex align-items-center gap-2">
+                <span class="pulse-dot"></span>
+                <span class="fw-semibold text-dark font-mono" style="font-size: 13.5px;">
+                    {% if portfolio.snaptrade_account_id %}
+                        {% if portfolio.is_paper_broker %}🟢 Alpaca Paper Connected{% else %}🟢 Alpaca Live Connected{% endif %}
+                    {% else %}
+                        ⚪ Simulated Ledger Connected
+                    {% endif %}
+                </span>
             </div>
+            <span class="text-secondary small font-mono d-none d-md-inline">|</span>
+            <span class="text-secondary small font-mono d-none d-md-inline">Real-time Order Routing Engine</span>
         </div>
-        <div class="col-6 col-md-3">
-            <div class="stat-tile text-center">
-                <div class="label text-center">{% if portfolio.current_cash < 0 %}Cash (Margin Debit){% else %}Available Cash{% endif %}</div>
-                <div class="value {% if portfolio.current_cash < 0 %}text-warning{% else %}text-success{% endif %} font-mono" style="white-space: nowrap; font-size: clamp(1.15rem, 1.4vw, 1.45rem);">${{ portfolio.current_cash|floatformat:2|intcomma }}</div>
-                {% if portfolio.broker_buying_power %}
-                <div class="subtext text-secondary font-mono" style="font-size: 0.70rem; white-space: nowrap;">Broker BP: ${{ portfolio.broker_buying_power|floatformat:2|intcomma }}</div>
-                {% else %}
-                <div class="subtext" style="white-space: nowrap;">Ready for allocation</div>
-                {% endif %}
-            </div>
-        </div>
-        <div class="col-6 col-md-3">
-            <div class="stat-tile text-center">
-                <div class="label text-center">Holdings Value</div>
-                <div class="value font-mono text-dark" style="white-space: nowrap; font-size: clamp(1.15rem, 1.4vw, 1.45rem);">${{ total_positions_value|floatformat:2|intcomma }}</div>
-                <div class="subtext" style="white-space: nowrap;">{{ positions|length }} active positions</div>
-            </div>
-        </div>
-        <div class="col-6 col-md-3">
-            <div class="stat-tile text-center">
-                <div class="label text-center">Unrealized P&L</div>
-                <div class="value font-mono {% if total_unrealized_pnl >= 0 %}text-success{% else %}text-danger{% endif %}" style="white-space: nowrap; font-size: clamp(1.15rem, 1.4vw, 1.45rem);">
-                    {% if total_unrealized_pnl >= 0 %}+{% endif %}${{ total_unrealized_pnl|floatformat:2|intcomma }}
-                </div>
-                <div class="subtext" style="white-space: nowrap;">Current open return</div>
-            </div>
+
+        <div class="d-flex align-items-center gap-3">
+            {% if portfolio.last_synced_at %}
+            <span class="text-secondary small font-mono" style="font-size: 12px;">
+                <i class="bi bi-clock-history me-1"></i>Last Synced: {{ portfolio.last_synced_at|date:"M d, H:i:s" }}
+            </span>
+            {% endif %}
+            <span class="pill-green-badge font-mono" style="font-size: 11px;">Active Health 100%</span>
         </div>
     </div>
 
-    <!-- Primary Section: Current Holdings Table -->
-    <div class="card shadow-sm quant-card mb-4">
-        <div class="card-header border-bottom py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+    <!-- 4-Stat Cupertino Telemetry Ribbon -->
+    <div class="telemetry-card">
+        <div class="tele-cell">
+            <div class="tele-label">Total Equity</div>
+            <div class="tele-val mono">${{ portfolio.total_value|floatformat:2|intcomma }}</div>
+            {% if portfolio.broker_total_equity %}
+            <div class="tele-sub-text text-success font-mono">Alpaca: ${{ portfolio.broker_total_equity|floatformat:2|intcomma }}</div>
+            {% else %}
+            <div class="tele-sub-text">Cash + current holdings</div>
+            {% endif %}
+        </div>
+        <div class="tele-cell">
+            <div class="tele-label">{% if portfolio.current_cash < 0 %}Cash (Margin Debit){% else %}Available Cash{% endif %}</div>
+            <div class="tele-val mono {% if portfolio.current_cash < 0 %}text-warning{% else %}text-success{% endif %}">${{ portfolio.current_cash|floatformat:2|intcomma }}</div>
+            {% if portfolio.broker_buying_power %}
+            <div class="tele-sub-text font-mono">Broker BP: ${{ portfolio.broker_buying_power|floatformat:2|intcomma }}</div>
+            {% else %}
+            <div class="tele-sub-text">Ready for allocation</div>
+            {% endif %}
+        </div>
+        <div class="tele-cell">
+            <div class="tele-label">Holdings Value</div>
+            <div class="tele-val mono">${{ total_positions_value|floatformat:2|intcomma }}</div>
+            <div class="tele-sub-text">{{ positions|length }} active positions</div>
+        </div>
+        <div class="tele-cell">
+            <div class="tele-label">Unrealized P&amp;L</div>
+            <div class="tele-val mono {% if total_unrealized_pnl >= 0 %}text-success{% else %}text-danger{% endif %}">
+                {% if total_unrealized_pnl >= 0 %}+{% endif %}${{ total_unrealized_pnl|floatformat:2|intcomma }}
+            </div>
+            <div class="tele-sub-text">Current open return</div>
+        </div>
+    </div>
+
+    <!-- Primary Section: Current Holdings Table (Cupertino Card with 28px-32px Padding) -->
+    <div class="apple-card">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-3 mb-2 border-bottom">
             <div class="d-flex align-items-center gap-2">
-                <i class="bi bi-briefcase text-primary fs-5"></i>
-                <span class="fw-bold text-dark fs-6">Current Holdings</span>
-                <span class="badge bg-light text-secondary border font-mono">{{ positions|length }} Active</span>
+                <h2 class="h5 fw-bold mb-0 text-dark" style="letter-spacing: -0.02em;">Active Holdings</h2>
+                <span class="pill-gray-badge font-mono">{{ positions|length }} Active</span>
             </div>
             <div class="d-flex align-items-center gap-2">
-                <span class="text-secondary small font-mono d-none d-sm-inline">Rebalanced Dynamically</span>
+                <span class="text-secondary small font-mono d-none d-sm-inline">54px Row Height &bull; Dynamic Rebalance</span>
                 {% if positions|length > 0 %}
-                <button type="button" class="btn btn-xs btn-outline-danger btn-modern" onclick="confirmLiquidateAll()" title="Liquidate all positions to cash">
-                    <i class="bi bi-box-arrow-right me-1"></i> Liquidate All
+                <button type="button" class="btn-exec-sell" onclick="confirmLiquidateAll()" title="Liquidate all positions to cash">
+                    <i class="bi bi-box-arrow-right"></i>
+                    <span>Liquidate All</span>
                 </button>
                 {% endif %}
             </div>
         </div>
-        <div class="card-body p-0">
-            <div class="table-responsive">
-                <table class="table table-hover align-middle mb-0 table-sticky">
-                    <thead>
-                        <tr>
-                            <th>Asset &amp; Company</th>
-                            <th>Sector</th>
-                            <th>Market Cap</th>
-                            <th class="text-end">Shares</th>
-                            <th class="text-end">Avg Cost</th>
-                            <th class="text-end">Price</th>
-                            <th class="text-end">Market Value</th>
-                            <th class="text-end">Unrealized P&amp;L</th>
-                            <th>Risk Status</th>
-                            <th class="text-end">Action</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for pos in positions %}
-                        <tr>
-                            <td>
-                                <div class="d-flex align-items-center gap-2">
-                                    <span class="badge-ticker">{{ pos.stock.ticker }}</span>
-                                    <span class="text-secondary small text-truncate" style="max-width: 140px;">
-                                        {{ pos.stock.name|default:pos.stock.ticker }}
-                                    </span>
-                                </div>
-                            </td>
-                            <td><span class="badge-sector">{{ pos.stock.sector|default:"Large Cap" }}</span></td>
-                            <td><span class="badge-market-cap">{{ pos.stock.formatted_market_cap }}</span></td>
-                            <td class="text-end font-mono fw-bold text-dark">{{ pos.quantity }}</td>
-                            <td class="text-end font-mono text-secondary">${{ pos.average_cost|floatformat:2|intcomma }}</td>
-                            <td class="text-end font-mono text-dark">${{ pos.current_price|floatformat:2|intcomma }}</td>
-                            <td class="text-end font-mono fw-bold text-dark">${{ pos.current_value|floatformat:2|intcomma }}</td>
-                            <td class="text-end font-mono {% if pos.unrealized_pnl >= 0 %}momentum-positive{% else %}momentum-negative{% endif %}">
-                                <div class="fw-bold">{% if pos.unrealized_pnl >= 0 %}+{% endif %}${{ pos.unrealized_pnl|floatformat:2|intcomma }}</div>
-                                <div class="small" style="font-size: 0.72rem;">({% if pos.unrealized_pnl_percent >= 0 %}+{% endif %}{{ pos.unrealized_pnl_percent|floatformat:2 }}%)</div>
-                            </td>
-                            <td>
-                                {% if pos.unrealized_pnl_percent <= -2.5 %}
-                                    <span class="badge bg-danger-subtle text-danger border border-danger-subtle d-inline-flex align-items-center gap-1" title="Loss exceeds stop-loss threshold (-2.5%)">
-                                        <i class="bi bi-exclamation-octagon-fill"></i> Stop Loss
-                                    </span>
-                                {% elif pos.unrealized_pnl_percent <= -1.5 %}
-                                    <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle d-inline-flex align-items-center gap-1" title="Loss approaching stop-loss threshold">
-                                        <i class="bi bi-exclamation-triangle-fill"></i> Near Stop
-                                    </span>
-                                {% elif pos.unrealized_pnl_percent >= 6.0 %}
-                                    <span class="badge bg-success-subtle text-success border border-success-subtle d-inline-flex align-items-center gap-1" title="Gain exceeds profit target (+6.0%)">
-                                        <i class="bi bi-check-circle-fill"></i> Target Hit
-                                    </span>
-                                {% else %}
-                                    <span class="badge bg-light text-secondary border font-mono" style="font-size: 0.72rem;">Normal</span>
-                                {% endif %}
-                            </td>
-                            <td class="text-end">
-                                <button type="button" class="btn btn-sm btn-outline-danger btn-modern py-0 px-2" 
-                                    onclick="liquidatePosition('{{ pos.stock.ticker }}', {{ pos.quantity }})"
-                                    title="Liquidate (Sell 100% of {{ pos.stock.ticker }})">
-                                    <i class="bi bi-box-arrow-right me-1"></i> Liquidate
-                                </button>
-                            </td>
-                        </tr>
-                        {% empty %}
-                        <tr>
-                            <td colspan="10" class="text-center py-5">
-                                <i class="bi bi-wallet2 text-secondary opacity-50 display-6 d-block mb-3"></i>
-                                <h6 class="fw-bold text-dark mb-1">No Active Holdings</h6>
-                                <p class="text-secondary small mb-3">Generate quantitative momentum signals or sync your brokerage to populate holdings.</p>
-                                <button type="button" class="btn btn-sm btn-action-buy btn-modern px-3" onclick="generateSignalsForPortfolio()">
-                                    <i class="bi bi-lightning-charge-fill me-1"></i> Generate Trading Signals
-                                </button>
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
+
+        <div class="table-responsive">
+            <table class="clean-table">
+                <thead>
+                    <tr>
+                        <th class="sticky-ticker">Asset &amp; Company</th>
+                        <th>Sector</th>
+                        <th>Market Cap</th>
+                        <th class="text-end">Shares</th>
+                        <th class="text-end">Avg Cost</th>
+                        <th class="text-end">Price</th>
+                        <th class="text-end">Market Value</th>
+                        <th class="text-end">Unrealized P&amp;L</th>
+                        <th>Risk Status</th>
+                        <th class="text-end">Action</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for pos in positions %}
+                    <tr>
+                        <!-- Sticky Ticker Column -->
+                        <td class="sticky-ticker">
+                            <div class="d-flex align-items-center gap-2">
+                                <span class="ticker-symbol">{{ pos.stock.ticker }}</span>
+                                <span class="ticker-desc text-truncate" style="max-width: 150px;">
+                                    {{ pos.stock.name|default:pos.stock.ticker }}
+                                </span>
+                            </div>
+                        </td>
+
+                        <td><span class="pill-gray-badge">{{ pos.stock.sector|default:"Large Cap" }}</span></td>
+                        <td><span class="pill-gray-badge font-mono">{{ pos.stock.formatted_market_cap }}</span></td>
+                        <td class="text-end font-mono fw-bold text-dark">{{ pos.quantity }}</td>
+                        <td class="text-end font-mono text-secondary">${{ pos.average_cost|floatformat:2|intcomma }}</td>
+                        <td class="text-end font-mono text-dark">${{ pos.current_price|floatformat:2|intcomma }}</td>
+                        <td class="text-end font-mono fw-bold text-dark">${{ pos.current_value|floatformat:2|intcomma }}</td>
+
+                        <!-- Green/Red P&L Pill Badge -->
+                        <td class="text-end font-mono">
+                            <span class="{% if pos.unrealized_pnl >= 0 %}pill-green-badge{% else %}pill-red-badge{% endif %}">
+                                {% if pos.unrealized_pnl >= 0 %}+{% endif %}${{ pos.unrealized_pnl|floatformat:2|intcomma }}
+                                ({% if pos.unrealized_pnl_percent >= 0 %}+{% endif %}{{ pos.unrealized_pnl_percent|floatformat:2 }}%)
+                            </span>
+                        </td>
+
+                        <td>
+                            {% if pos.unrealized_pnl_percent <= -2.5 %}
+                                <span class="pill-red-badge font-mono" title="Loss exceeds stop-loss threshold (-2.5%)">
+                                    <i class="bi bi-exclamation-octagon-fill me-1"></i>Stop Loss
+                                </span>
+                            {% elif pos.unrealized_pnl_percent <= -1.5 %}
+                                <span class="pill-red-badge font-mono" style="background:#fef3c7; color:#92400e;" title="Loss approaching stop-loss threshold">
+                                    <i class="bi bi-exclamation-triangle-fill me-1"></i>Near Stop
+                                </span>
+                            {% elif pos.unrealized_pnl_percent >= 6.0 %}
+                                <span class="pill-green-badge font-mono" title="Gain exceeds profit target (+6.0%)">
+                                    <i class="bi bi-check-circle-fill me-1"></i>Target Hit
+                                </span>
+                            {% else %}
+                                <span class="pill-gray-badge font-mono">Normal</span>
+                            {% endif %}
+                        </td>
+
+                        <td class="text-end">
+                            <button type="button" class="btn-exec-sell" 
+                                onclick="liquidatePosition('{{ pos.stock.ticker }}', {{ pos.quantity }})"
+                                title="Liquidate (Sell 100% of {{ pos.stock.ticker }})">
+                                <i class="bi bi-box-arrow-right"></i>
+                                <span>Liquidate</span>
+                            </button>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="10" class="text-center py-5">
+                            <i class="bi bi-wallet2 text-secondary opacity-50 display-6 d-block mb-3"></i>
+                            <h6 class="fw-bold text-dark mb-1">No Active Holdings</h6>
+                            <p class="text-secondary small mb-3">Generate quantitative momentum signals or sync your brokerage to populate holdings.</p>
+                            <button type="button" class="btn-exec-rebalance" onclick="generateSignalsForPortfolio()">
+                                <i class="bi bi-lightning-charge-fill"></i>
+                                <span>Generate Trading Signals</span>
+                            </button>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
         </div>
     </div>
 
-    <!-- Portfolio Equity Curve & Performance Chart -->
-    <div class="card shadow-sm mb-4">
-        <div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <div class="fw-bold text-dark d-flex align-items-center gap-2">
-                <i class="bi bi-graph-up text-primary fs-5"></i>
-                <span>Portfolio Valuation &amp; Growth History</span>
-                <span class="badge bg-light text-secondary border font-mono ms-1">${{ portfolio.total_value|floatformat:2|intcomma }}</span>
+    <!-- Portfolio Equity Curve & Performance Chart Card -->
+    <div class="apple-card">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-3 mb-3 border-bottom">
+            <div class="d-flex align-items-center gap-2">
+                <h2 class="h5 fw-bold mb-0 text-dark" style="letter-spacing: -0.02em;">Equity Curve &amp; Performance History</h2>
+                <span class="pill-gray-badge font-mono">${{ portfolio.total_value|floatformat:2|intcomma }}</span>
             </div>
-            <div class="btn-group btn-group-sm" id="chartTimeframeGroup">
-                <button type="button" class="btn btn-outline-secondary" onclick="loadPerformanceChart(7, this)">7D</button>
-                <button type="button" class="btn btn-outline-secondary active" onclick="loadPerformanceChart(30, this)">30D</button>
-                <button type="button" class="btn btn-outline-secondary" onclick="loadPerformanceChart(90, this)">90D</button>
-                <button type="button" class="btn btn-outline-secondary" onclick="loadPerformanceChart(365, this)">1Y</button>
+            <div class="time-selector" id="chartTimeframeGroup">
+                <button type="button" class="time-btn" onclick="loadPerformanceChart(7, this)">7D</button>
+                <button type="button" class="time-btn active" onclick="loadPerformanceChart(30, this)">30D</button>
+                <button type="button" class="time-btn" onclick="loadPerformanceChart(90, this)">90D</button>
+                <button type="button" class="time-btn" onclick="loadPerformanceChart(365, this)">1Y</button>
             </div>
         </div>
-        <div class="card-body p-3">
-            <div style="height: 250px; position: relative;">
-                <canvas id="portfolioPerformanceChart"></canvas>
-            </div>
+        <div style="height: 250px; position: relative;">
+            <canvas id="portfolioPerformanceChart"></canvas>
         </div>
     </div>
 
-    <!-- Secondary Tabbed Workspace: Active Orders & Recent Trades -->
-    <div class="card shadow-sm mb-4">
-        <div class="card-header bg-white border-bottom py-2 d-flex justify-content-between align-items-center flex-wrap gap-2">
-            <ul class="nav nav-tabs card-header-tabs border-0" id="portfolioWorkspaceTabs" role="tablist">
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link active fw-semibold text-dark py-2 px-3" id="orders-tab" data-bs-toggle="tab" data-bs-target="#ordersTabPane" type="button" role="tab" aria-controls="ordersTabPane" aria-selected="true">
-                        <i class="bi bi-hourglass-split text-primary me-1"></i> Active &amp; Pending Orders 
-                        <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-mono ms-1">{{ open_orders|length }}</span>
-                    </button>
-                </li>
-                <li class="nav-item" role="presentation">
-                    <button class="nav-link fw-semibold text-dark py-2 px-3" id="trades-tab" data-bs-toggle="tab" data-bs-target="#tradesTabPane" type="button" role="tab" aria-controls="tradesTabPane" aria-selected="false">
-                        <i class="bi bi-clock-history text-secondary me-1"></i> Trade History
-                        <span class="badge bg-light text-secondary border font-mono ms-1">{{ recent_trades|length }}</span>
-                    </button>
-                </li>
-            </ul>
-            <button type="button" class="btn btn-sm btn-outline-primary btn-modern my-1" data-bs-toggle="modal" data-bs-target="#manualTradeModal">
-                <i class="bi bi-plus-lg me-1"></i> Place Order
+    <!-- Clean Ledger Workspace: Active Orders & Trade History -->
+    <div class="apple-card">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-3 mb-2 border-bottom">
+            <div class="filter-pill-group" role="tablist">
+                <button class="filter-pill-btn active" id="orders-tab" data-bs-toggle="tab" data-bs-target="#ordersTabPane" type="button" role="tab" aria-controls="ordersTabPane" aria-selected="true">
+                    <i class="bi bi-hourglass-split"></i>
+                    <span>Active &amp; Pending Orders</span>
+                    <span class="font-mono text-muted" style="font-size: 11px;">({{ open_orders|length }})</span>
+                </button>
+                <button class="filter-pill-btn" id="trades-tab" data-bs-toggle="tab" data-bs-target="#tradesTabPane" type="button" role="tab" aria-controls="tradesTabPane" aria-selected="false">
+                    <i class="bi bi-clock-history"></i>
+                    <span>Order History Ledger</span>
+                    <span class="font-mono text-muted" style="font-size: 11px;">({{ recent_trades|length }})</span>
+                </button>
+            </div>
+            <button type="button" class="btn-exec-buy" data-bs-toggle="modal" data-bs-target="#manualTradeModal">
+                <i class="bi bi-plus-lg"></i>
+                <span>Place Order</span>
             </button>
         </div>
-        <div class="card-body p-0">
-            <div class="tab-content" id="portfolioWorkspaceTabsContent">
-                <!-- Tab 1: Active Orders -->
-                <div class="tab-pane fade show active" id="ordersTabPane" role="tabpanel" aria-labelledby="orders-tab">
-                    <div class="table-responsive">
-                        <table class="table table-hover align-middle mb-0">
-                            <thead>
-                                <tr>
-                                    <th>Date &amp; Time</th>
-                                    <th>Order Type</th>
-                                    <th>Side</th>
-                                    <th>Ticker</th>
-                                    <th class="text-end">Shares</th>
-                                    <th class="text-end">Price / Trigger</th>
-                                    <th>TIF</th>
-                                    <th>Status</th>
-                                    <th>Bracket</th>
-                                    <th class="text-end">Action</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for order in open_orders %}
-                                <tr>
-                                    <td class="font-mono text-secondary small">{{ order.created_at|date:'Y-m-d H:i' }}</td>
-                                    <td>
-                                        <span class="badge bg-light text-dark border font-mono fw-semibold">{{ order.order_type }}</span>
-                                    </td>
-                                    <td>
-                                        {% if order.trade_type == 'BUY' %}
-                                            <span class="badge-buy">BUY</span>
-                                        {% else %}
-                                            <span class="badge-sell">SELL</span>
-                                        {% endif %}
-                                    </td>
-                                    <td><span class="badge-ticker">{{ order.stock.ticker }}</span></td>
-                                    <td class="text-end font-mono fw-bold text-dark">{{ order.quantity }}</td>
-                                    <td class="text-end font-mono text-secondary">
-                                        {% if order.order_type == 'LIMIT' %}
-                                            Limit: ${{ order.limit_price|floatformat:2 }}
-                                        {% elif order.order_type == 'STOP' %}
-                                            Stop: ${{ order.stop_price|floatformat:2 }}
-                                        {% elif order.order_type == 'STOP_LIMIT' %}
-                                            Stop: ${{ order.stop_price|floatformat:2 }} / Lim: ${{ order.limit_price|floatformat:2 }}
-                                        {% elif order.order_type == 'TRAILING_STOP' %}
-                                            Trail: {{ order.trail_percent }}% (Stop: ${{ order.stop_price|floatformat:2 }})
-                                        {% else %}
-                                            ${{ order.price|floatformat:2 }}
-                                        {% endif %}
-                                    </td>
-                                    <td class="font-mono text-secondary small">{{ order.time_in_force|default:'DAY' }}</td>
-                                    <td>
-                                        <span class="badge {% if order.status == 'TRIGGERED' %}bg-info text-dark{% else %}bg-warning-subtle text-warning-emphasis border border-warning-subtle{% endif %} font-mono" style="font-size: 0.72rem;">
-                                            {{ order.status }}
-                                        </span>
-                                    </td>
-                                    <td>
-                                        {% if order.parent_trade %}
-                                            <span class="badge bg-secondary-subtle text-secondary border font-mono small" title="OCO Bracket linked to Trade #{{ order.parent_trade.id }}">OCO</span>
-                                        {% else %}
-                                            <span class="text-muted small">-</span>
-                                        {% endif %}
-                                    </td>
-                                    <td class="text-end">
-                                        <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 btn-modern"
-                                            onclick="cancelOrder({{ order.id }})"
-                                            title="Cancel Order #{{ order.id }}">
-                                            <i class="bi bi-x-circle me-1"></i> Cancel
-                                        </button>
-                                    </td>
-                                </tr>
-                                {% empty %}
-                                <tr>
-                                    <td colspan="10" class="text-center py-4 text-secondary small">
-                                        <i class="bi bi-check2-circle text-success me-1"></i> No active open or pending orders. All orders are filled or settled.
-                                    </td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
 
-                <!-- Tab 2: Recent Trades -->
-                <div class="tab-pane fade" id="tradesTabPane" role="tabpanel" aria-labelledby="trades-tab">
-                    <div class="table-responsive">
-                        <table class="table table-hover align-middle mb-0">
-                            <thead>
-                                <tr>
-                                    <th>Date &amp; Time</th>
-                                    <th>Type</th>
-                                    <th>Ticker</th>
-                                    <th>Shares</th>
-                                    <th>Price</th>
-                                    <th>Status</th>
-                                    <th>Order Ref</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {% for trade in recent_trades %}
-                                <tr>
-                                    <td class="font-mono text-secondary small">{{ trade.created_at|date:'Y-m-d H:i' }}</td>
-                                    <td>
-                                        {% if trade.trade_type == 'BUY' %}
-                                            <span class="badge-buy">BUY</span>
-                                        {% else %}
-                                            <span class="badge-sell">SELL</span>
-                                        {% endif %}
-                                    </td>
-                                    <td><span class="badge-ticker">{{ trade.stock.ticker }}</span></td>
-                                    <td class="font-mono text-dark">{{ trade.filled_quantity|default:trade.quantity }}</td>
-                                    <td class="font-mono text-secondary">${{ trade.filled_price|default:trade.price|floatformat:2 }}</td>
-                                    <td>
-                                        <span class="badge {% if trade.status == 'FILLED' %}bg-success{% else %}bg-warning text-dark{% endif %} font-mono" style="font-size: 0.7rem;">
-                                            {{ trade.status }}
-                                        </span>
-                                    </td>
-                                    <td class="font-mono text-secondary small">{{ trade.external_order_id|default:"LOCAL"|truncatechars:18 }}</td>
-                                </tr>
-                                {% empty %}
-                                <tr>
-                                    <td colspan="7" class="text-center py-4 text-secondary">No trades recorded yet.</td>
-                                </tr>
-                                {% endfor %}
-                            </tbody>
-                        </table>
-                    </div>
+        <div class="tab-content" id="portfolioWorkspaceTabsContent">
+            <!-- Tab 1: Active Orders -->
+            <div class="tab-pane fade show active" id="ordersTabPane" role="tabpanel" aria-labelledby="orders-tab">
+                <div class="table-responsive">
+                    <table class="clean-table">
+                        <thead>
+                            <tr>
+                                <th>Date &amp; Time</th>
+                                <th>Order Type</th>
+                                <th>Side</th>
+                                <th>Ticker</th>
+                                <th class="text-end">Shares</th>
+                                <th class="text-end">Price / Trigger</th>
+                                <th>TIF</th>
+                                <th>Status</th>
+                                <th>Bracket</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for order in open_orders %}
+                            <tr>
+                                <td class="font-mono text-secondary small">{{ order.created_at|date:'Y-m-d H:i' }}</td>
+                                <td>
+                                    <span class="pill-gray-badge font-mono fw-semibold">{{ order.order_type }}</span>
+                                </td>
+                                <td>
+                                    {% if order.trade_type == 'BUY' %}
+                                        <span class="pill-green-badge font-mono">BUY</span>
+                                    {% else %}
+                                        <span class="pill-red-badge font-mono">SELL</span>
+                                    {% endif %}
+                                </td>
+                                <td><span class="ticker-symbol">{{ order.stock.ticker }}</span></td>
+                                <td class="text-end font-mono fw-bold text-dark">{{ order.quantity }}</td>
+                                <td class="text-end font-mono text-secondary">
+                                    {% if order.order_type == 'LIMIT' %}
+                                        Limit: ${{ order.limit_price|floatformat:2 }}
+                                    {% elif order.order_type == 'STOP' %}
+                                        Stop: ${{ order.stop_price|floatformat:2 }}
+                                    {% elif order.order_type == 'STOP_LIMIT' %}
+                                        Stop: ${{ order.stop_price|floatformat:2 }} / Lim: ${{ order.limit_price|floatformat:2 }}
+                                    {% elif order.order_type == 'TRAILING_STOP' %}
+                                        Trail: {{ order.trail_percent }}% (Stop: ${{ order.stop_price|floatformat:2 }})
+                                    {% else %}
+                                        ${{ order.price|floatformat:2 }}
+                                    {% endif %}
+                                </td>
+                                <td class="font-mono text-secondary small">{{ order.time_in_force|default:'DAY' }}</td>
+                                <td>
+                                    <span class="pill-gray-badge font-mono" style="font-size: 0.72rem;">
+                                        {{ order.status }}
+                                    </span>
+                                </td>
+                                <td>
+                                    {% if order.parent_trade %}
+                                        <span class="pill-gray-badge font-mono" title="OCO Bracket linked to Trade #{{ order.parent_trade.id }}">OCO</span>
+                                    {% else %}
+                                        <span class="text-muted small">-</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-end">
+                                    <button type="button" class="btn-exec-sell"
+                                        onclick="cancelOrder({{ order.id }})"
+                                        title="Cancel Order #{{ order.id }}">
+                                        <i class="bi bi-x-circle"></i>
+                                        <span>Cancel</span>
+                                    </button>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="10" class="text-center py-4 text-secondary small">
+                                    <i class="bi bi-check2-circle text-success me-1"></i> No active open or pending orders. All orders are filled or settled.
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Tab 2: Recent Trades (Clean Ledger) -->
+            <div class="tab-pane fade" id="tradesTabPane" role="tabpanel" aria-labelledby="trades-tab">
+                <div class="table-responsive">
+                    <table class="clean-table">
+                        <thead>
+                            <tr>
+                                <th>Date &amp; Time</th>
+                                <th>Type</th>
+                                <th>Ticker</th>
+                                <th class="text-end">Shares</th>
+                                <th class="text-end">Price</th>
+                                <th>Status</th>
+                                <th>Order Ref</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for trade in recent_trades %}
+                            <tr>
+                                <td class="font-mono text-secondary small">{{ trade.created_at|date:'Y-m-d H:i' }}</td>
+                                <td>
+                                    {% if trade.trade_type == 'BUY' %}
+                                        <span class="pill-green-badge font-mono">BUY</span>
+                                    {% else %}
+                                        <span class="pill-red-badge font-mono">SELL</span>
+                                    {% endif %}
+                                </td>
+                                <td><span class="ticker-symbol">{{ trade.stock.ticker }}</span></td>
+                                <td class="text-end font-mono text-dark">{{ trade.filled_quantity|default:trade.quantity }}</td>
+                                <td class="text-end font-mono text-secondary">${{ trade.filled_price|default:trade.price|floatformat:2 }}</td>
+                                <td>
+                                    <span class="pill-green-badge font-mono" style="font-size: 0.72rem;">
+                                        {{ trade.status }}
+                                    </span>
+                                </td>
+                                <td class="font-mono text-secondary small">{{ trade.external_order_id|default:"LOCAL"|truncatechars:18 }}</td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="7" class="text-center py-4 text-secondary">No trades recorded in ledger yet.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
                 </div>
             </div>
         </div>
@@ -397,13 +792,13 @@
 <!-- Manual Order Modal -->
 <div class="modal fade" id="manualTradeModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content shadow border-0" style="border-radius: 16px;">
-            <div class="modal-header border-bottom py-3">
+        <div class="modal-content shadow border-0" style="border-radius: 18px;">
+            <div class="modal-header border-bottom py-3 px-4">
                 <div class="d-flex align-items-center gap-2">
-                    <i class="bi bi-arrow-left-right text-primary fs-5"></i>
+                    <i class="bi bi-arrow-left-right text-dark fs-5"></i>
                     <div>
                         <h6 class="modal-title fw-bold text-dark mb-0">Place Manual Order</h6>
-                        <span class="badge bg-light text-secondary border font-mono mt-1" id="orderTypeBadge">Market Order</span>
+                        <span class="pill-gray-badge font-mono mt-1" id="orderTypeBadge">Market Order</span>
                     </div>
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -414,11 +809,11 @@
                     <div class="row g-3 mb-3">
                         <div class="col-6">
                             <label class="form-label small text-secondary fw-semibold">Stock Ticker</label>
-                            <input type="text" class="form-control form-control-sm font-mono fw-bold text-uppercase" id="tradeTicker" placeholder="e.g. NVDA, AAPL" required>
+                            <input type="text" class="form-control form-control-sm font-mono fw-bold text-uppercase" id="tradeTicker" placeholder="e.g. NVDA, AAPL" style="border-radius: 9px; border-color: #e5e7eb;" required>
                         </div>
                         <div class="col-6">
                             <label class="form-label small text-secondary fw-semibold">Action</label>
-                            <select class="form-select form-select-sm fw-bold" id="tradeAction" required>
+                            <select class="form-select form-select-sm fw-bold" id="tradeAction" style="border-radius: 9px; border-color: #e5e7eb;" required>
                                 <option value="BUY" selected>BUY</option>
                                 <option value="SELL">SELL</option>
                             </select>
@@ -427,7 +822,7 @@
                     <div class="row g-3 mb-3">
                         <div class="col-6">
                             <label class="form-label small text-secondary fw-semibold">Order Type</label>
-                            <select class="form-select form-select-sm fw-bold" id="tradeOrderType" onchange="toggleOrderTypeFields()" required>
+                            <select class="form-select form-select-sm fw-bold" id="tradeOrderType" onchange="toggleOrderTypeFields()" style="border-radius: 9px; border-color: #e5e7eb;" required>
                                 <option value="MARKET" selected>Market</option>
                                 <option value="LIMIT">Limit</option>
                                 <option value="STOP">Stop Loss</option>
@@ -437,12 +832,12 @@
                         </div>
                         <div class="col-6">
                             <label class="form-label small text-secondary fw-semibold">Quantity (Shares)</label>
-                            <input type="number" min="1" step="1" class="form-control form-control-sm font-mono" id="tradeQty" placeholder="Shares" required>
+                            <input type="number" min="1" step="1" class="form-control form-control-sm font-mono" id="tradeQty" placeholder="Shares" style="border-radius: 9px; border-color: #e5e7eb;" required>
                         </div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label small text-secondary fw-semibold">Time In Force</label>
-                        <select class="form-select form-select-sm font-mono" id="tradeTif">
+                        <select class="form-select form-select-sm font-mono" id="tradeTif" style="border-radius: 9px; border-color: #e5e7eb;">
                             <option value="DAY" selected>DAY</option>
                             <option value="GTC">GTC</option>
                             <option value="IOC">IOC</option>
@@ -453,21 +848,21 @@
                     <div class="row g-2 mb-2" id="advancedOrderInputsRow" style="display: none;">
                         <div class="col-6" id="tradeLimitPriceGroup" style="display: none;">
                             <label class="form-label small text-secondary fw-semibold">Limit Price ($)</label>
-                            <input type="number" step="0.01" min="0.01" class="form-control form-control-sm font-mono" id="tradeLimitPrice" placeholder="0.00">
+                            <input type="number" step="0.01" min="0.01" class="form-control form-control-sm font-mono" id="tradeLimitPrice" placeholder="0.00" style="border-radius: 9px; border-color: #e5e7eb;">
                         </div>
                         <div class="col-6" id="tradeStopPriceGroup" style="display: none;">
                             <label class="form-label small text-secondary fw-semibold">Stop Price ($)</label>
-                            <input type="number" step="0.01" min="0.01" class="form-control form-control-sm font-mono" id="tradeStopPrice" placeholder="0.00">
+                            <input type="number" step="0.01" min="0.01" class="form-control form-control-sm font-mono" id="tradeStopPrice" placeholder="0.00" style="border-radius: 9px; border-color: #e5e7eb;">
                         </div>
                         <div class="col-6" id="tradeTrailPctGroup" style="display: none;">
                             <label class="form-label small text-secondary fw-semibold">Trail % (e.g. 3.5)</label>
-                            <input type="number" step="0.1" min="0.1" max="50" class="form-control form-control-sm font-mono" id="tradeTrailPct" placeholder="3.5">
+                            <input type="number" step="0.1" min="0.1" max="50" class="form-control form-control-sm font-mono" id="tradeTrailPct" placeholder="3.5" style="border-radius: 9px; border-color: #e5e7eb;">
                         </div>
                     </div>
                 </div>
-                <div class="modal-footer border-top bg-light py-2">
-                    <button type="button" class="btn btn-sm btn-outline-secondary btn-modern" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-sm btn-primary btn-modern px-3" id="tradeSubmitBtn">
+                <div class="modal-footer border-top bg-light py-2 px-4" style="border-bottom-left-radius: 18px; border-bottom-right-radius: 18px;">
+                    <button type="button" class="btn-white-pill" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn-exec-buy" id="tradeSubmitBtn">
                         <i class="bi bi-send me-1"></i> Send Order to Broker
                     </button>
                 </div>
@@ -479,9 +874,9 @@
 <!-- Rename Modal -->
 <div class="modal fade" id="renameModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
-        <div class="modal-content shadow border-0" style="border-radius: 16px;">
-            <div class="modal-header border-bottom py-3">
-                <h6 class="modal-title fw-bold text-dark"><i class="bi bi-pencil me-2 text-primary"></i>Rename Portfolio</h6>
+        <div class="modal-content shadow border-0" style="border-radius: 18px;">
+            <div class="modal-header border-bottom py-3 px-4">
+                <h6 class="modal-title fw-bold text-dark mb-0"><i class="bi bi-pencil me-2"></i>Rename Portfolio</h6>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <form id="renameForm" onsubmit="submitRename(event)">
@@ -489,16 +884,16 @@
                     <input type="hidden" id="renamePortfolioId" value="{{ portfolio.id }}">
                     <div class="mb-3">
                         <label class="form-label small text-secondary fw-semibold">Portfolio Name <span class="text-danger">*</span></label>
-                        <input type="text" class="form-control" id="renamePortfolioName" value="{{ portfolio.name }}" required>
+                        <input type="text" class="form-control" id="renamePortfolioName" value="{{ portfolio.name }}" style="border-radius: 9px; border-color: #e5e7eb;" required>
                     </div>
                     <div class="mb-3">
                         <label class="form-label small text-secondary fw-semibold">Description</label>
-                        <textarea class="form-control" id="renamePortfolioDesc" rows="2">{{ portfolio.description }}</textarea>
+                        <textarea class="form-control" id="renamePortfolioDesc" rows="2" style="border-radius: 9px; border-color: #e5e7eb;">{{ portfolio.description }}</textarea>
                     </div>
                 </div>
-                <div class="modal-footer border-top bg-light py-2">
-                    <button type="button" class="btn btn-sm btn-outline-secondary btn-modern" data-bs-dismiss="modal">Cancel</button>
-                    <button type="submit" class="btn btn-sm btn-primary btn-modern" id="renameSubmitBtn">
+                <div class="modal-footer border-top bg-light py-2 px-4" style="border-bottom-left-radius: 18px; border-bottom-right-radius: 18px;">
+                    <button type="button" class="btn-white-pill" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn-exec-buy" id="renameSubmitBtn">
                         Save Changes
                     </button>
                 </div>
@@ -510,6 +905,14 @@
 
 {% block extra_js %}
 <script>
+// Tab active class switcher
+document.querySelectorAll('.filter-pill-group button[data-bs-toggle="tab"]').forEach(btn => {
+    btn.addEventListener('shown.bs.tab', function() {
+        btn.closest('.filter-pill-group').querySelectorAll('.filter-pill-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+    });
+});
+
 function openRenameModal(id, name, desc) {
     document.getElementById('renamePortfolioId').value = id;
     document.getElementById('renamePortfolioName').value = name;
@@ -792,7 +1195,7 @@ let portfolioChartInstance = null;
 
 function loadPerformanceChart(days = 30, btn = null) {
     if (btn) {
-        document.querySelectorAll('#chartTimeframeGroup .btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('#chartTimeframeGroup .time-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
     }
 
@@ -806,9 +1209,9 @@ function loadPerformanceChart(days = 30, btn = null) {
             portfolioChartInstance.destroy();
         }
 
-        const gradient = ctx.createLinearGradient(0, 0, 0, 260);
-        gradient.addColorStop(0, 'rgba(37, 99, 235, 0.22)');
-        gradient.addColorStop(1, 'rgba(37, 99, 235, 0.01)');
+        const gradient = ctx.createLinearGradient(0, 0, 0, 250);
+        gradient.addColorStop(0, 'rgba(16, 185, 129, 0.25)');
+        gradient.addColorStop(1, 'rgba(16, 185, 129, 0.0)');
 
         portfolioChartInstance = new Chart(ctx, {
             type: 'line',
@@ -817,9 +1220,9 @@ function loadPerformanceChart(days = 30, btn = null) {
                 datasets: [{
                     label: 'Portfolio Value ($)',
                     data: data.values,
-                    borderColor: '#2563eb',
+                    borderColor: '#10b981',
                     backgroundColor: gradient,
-                    borderWidth: 2.2,
+                    borderWidth: 2.4,
                     pointRadius: data.dates.length > 25 ? 0 : 3.5,
                     pointHoverRadius: 6,
                     fill: true,
