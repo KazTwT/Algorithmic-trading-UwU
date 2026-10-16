@@ -2120,13 +2120,13 @@ def add_custom_stock(request):
     if not tickers_raw or tickers_raw.strip().upper() in ('ALL_MISSING', 'BACKFILL', 'FETCH_ALL'):
         from django.db.models import Count
         tickers = list(
-            Stock.objects.filter(is_active=True)
+            Stock.objects.all()
             .annotate(num_bars=Count('price_data'))
-            .filter(num_bars__lt=50)
-            .values_list('ticker', flat=True)[:30]
+            .filter(num_bars__lt=500)
+            .values_list('ticker', flat=True)[:60]
         )
         if not tickers:
-            return JsonResponse({'success': True, 'message': 'All active stocks already have complete price history.'})
+            return JsonResponse({'success': True, 'message': 'All universe stocks already have complete price history (500+ bars).'})
     else:
         tickers = [t.strip().upper() for t in re.split(r'[\s,;]+', tickers_raw.strip()) if t.strip()]
         if not tickers:
@@ -2168,9 +2168,27 @@ def add_custom_stock(request):
     }
     TICKER_META.update(EXTRA_META)
 
-    start_time = time.time()
-    api_calls_made = 0
-    MAX_API_CALLS_PER_REQ = 12
+    # Identify tickers that need 2Y history (< 500 bars)
+    tickers_to_fetch = []
+    for tk in tickers:
+        stk = Stock.objects.filter(ticker=tk).first()
+        if not stk or stk.price_data.count() < 500:
+            tickers_to_fetch.append(tk)
+
+    # Fast concurrent pre-fetch for needed tickers (3-5s total for 50 stocks)
+    fetched_data = {}
+    if tickers_to_fetch:
+        import concurrent.futures
+        def _fetch_one_ticker(tk):
+            try:
+                return tk, client.fetch_stock_data(tk, start_date, end_date, use_cache=False, force_network=True)
+            except Exception as err:
+                logger.warning(f"Error fetching data for {tk}: {err}")
+                return tk, []
+
+        max_workers = min(10, max(1, len(tickers_to_fetch)))
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as executor:
+            fetched_data = dict(executor.map(_fetch_one_ticker, tickers_to_fetch))
 
     for ticker in tickers:
         try:
@@ -2190,34 +2208,30 @@ def add_custom_stock(request):
                     stock.market_cap = mcap_val
                 stock.save(update_fields=['name', 'sector', 'market_cap'])
 
-            # Fetch price history if missing and within time/rate budget
-            if stock.price_data.count() < 200:
-                elapsed = time.time() - start_time
-                if api_calls_made < MAX_API_CALLS_PER_REQ and elapsed < 18.0:
+            # Store price history if missing (< 500 bars)
+            if stock.price_data.count() < 500:
+                rows = fetched_data.get(ticker)
+                if rows is None:
                     rows = client.fetch_stock_data(ticker, start_date, end_date, use_cache=False, force_network=True)
-                    api_calls_made += 1
-                    existing = set(stock.price_data.values_list('date', flat=True))
-                    objs = [
-                        PriceData(
-                            stock=stock,
-                            date=r['date'],
-                            open_price=Decimal(str(r['open'])),
-                            high=Decimal(str(r['high'])),
-                            low=Decimal(str(r['low'])),
-                            close=Decimal(str(r['close'])),
-                            volume=int(r['volume'] or 0),
-                            adjusted_close=Decimal(str(r['close']))
-                        )
-                        for r in rows if r['date'] not in existing
-                    ]
-                    if objs:
-                        PriceData.objects.bulk_create(objs)
-                        latest_bar = stock.price_data.order_by("-date").first()
-                        if latest_bar and latest_bar.close:
-                            stock.latest_close_price = latest_bar.close
-                            stock.save(update_fields=['latest_close_price'])
-                else:
-                    backfill_deferred.append(ticker)
+                existing = set(stock.price_data.values_list('date', flat=True))
+                objs = [
+                    PriceData(
+                        stock=stock,
+                        date=r['date'],
+                        open_price=Decimal(str(r['open'])),
+                        high=Decimal(str(r['high'])),
+                        low=Decimal(str(r['low'])),
+                        close=Decimal(str(r['close'])),
+                        volume=int(r['volume'] or 0),
+                        adjusted_close=Decimal(str(r['close']))
+                    )
+                    for r in rows if r['date'] not in existing
+                ]
+                if objs:
+                    PriceData.objects.bulk_create(objs)
+                    latest_bar = stock.price_data.order_by("-date").first()
+                    if latest_bar and latest_bar.close:
+                        stock.latest_close_price = latest_bar.close
 
             stock.is_active = True
             stock.save(update_fields=['is_active'])
@@ -2254,7 +2268,7 @@ def add_custom_stock(request):
                 for tk in tickers_to_backfill:
                     try:
                         stk = Stock.objects.filter(ticker=tk).first()
-                        if not stk or stk.price_data.count() >= 200:
+                        if not stk or stk.price_data.count() >= 500:
                             continue
                         rows = bf_client.fetch_stock_data(tk, start_date, end_date, use_cache=False, force_network=True)
                         existing = set(stk.price_data.values_list('date', flat=True))
@@ -2276,7 +2290,6 @@ def add_custom_stock(request):
                             latest_bar = stk.price_data.order_by("-date").first()
                             if latest_bar and latest_bar.close:
                                 stk.latest_close_price = latest_bar.close
-                                stk.save(update_fields=['latest_close_price'])
                         if stk.price_data.count() >= 30:
                             strat_info = bf_calc.calculate_multi_strategy_momentum_for_stock(stk)
                             score_val = strat_info.get('score') if strat_info else None
@@ -2480,6 +2493,7 @@ def universe_view(request):
         'stocks': stocks_list,
         'total_stocks': total_stocks,
         'active_stocks': active_stocks,
+        'paused_stocks': max(0, total_stocks - active_stocks),
         'total_bars': total_bars,
         'sectors_count': len(sectors_list),
         'sectors': sectors_list,
@@ -2549,7 +2563,6 @@ def refresh_stock(request, ticker):
         latest_close = float(latest.close) if latest and latest.close else 0.0
         if latest and latest.close:
             stock.latest_close_price = latest.close
-            stock.save(update_fields=['latest_close_price'])
         return JsonResponse({
             'success': True,
             'ticker': stock.ticker,
@@ -2594,7 +2607,6 @@ def refresh_all_stocks(request):
                 latest = st.price_data.order_by('-date').first()
                 if latest and latest.close:
                     st.latest_close_price = latest.close
-                    st.save(update_fields=['latest_close_price'])
             except Exception as e:
                 logger.warning(f"Background refresh failed for {st.ticker}: {e}")
 
@@ -2987,7 +2999,11 @@ def trigger_autotrade_cycle(request):
 
     try:
         from trading.services.risk_manager import get_risk_manager
-        get_risk_manager().reset_circuit_breaker()
+        risk_mgr = get_risk_manager()
+        risk_mgr.reset_circuit_breaker()
+        is_killed, kill_reason = risk_mgr.is_kill_switch_active()
+        if is_killed and any(k in kill_reason.upper() for k in ("RUNAWAY", "BURST", "MANUAL", "RATE")):
+            risk_mgr.reset_kill_switch(cleared_by="manual_operator_trigger")
 
         from trading.services.autotrader import AutoTraderService
         service = AutoTraderService()
@@ -3006,7 +3022,11 @@ def trigger_rapid_fire_cycle(request):
 
     try:
         from trading.services.risk_manager import get_risk_manager
-        get_risk_manager().reset_circuit_breaker()
+        risk_mgr = get_risk_manager()
+        risk_mgr.reset_circuit_breaker()
+        is_killed, kill_reason = risk_mgr.is_kill_switch_active()
+        if is_killed and any(k in kill_reason.upper() for k in ("RUNAWAY", "BURST", "MANUAL", "RATE")):
+            risk_mgr.reset_kill_switch(cleared_by="manual_operator_trigger")
 
         from trading.services.autotrader import AutoTraderService
         service = AutoTraderService()

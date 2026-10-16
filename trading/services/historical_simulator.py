@@ -65,7 +65,10 @@ class HistoricalSimulator:
         self.stop_loss_pct = float(stop_loss_pct) / 100.0
         self.profit_target_pct = float(profit_target_pct) / 100.0
         self.trailing_stop_pct = float(trailing_stop_pct) / 100.0
-        self.max_positions = int(max_positions)
+        if strategy_type == "v6" and int(max_positions) == 5:
+            self.max_positions = 15
+        else:
+            self.max_positions = int(max_positions)
         self.strategy_type = strategy_type
         self.slippage_mode = slippage_mode
         self.margin_multiplier = 3.0  # 3x Leverage for explosive growth
@@ -184,7 +187,7 @@ class HistoricalSimulator:
                 spy_start_price = spy_prices[d]["close"]
                 break
 
-        if self.strategy_type == "v5":
+        if self.strategy_type in ("v5", "v6"):
             return self._run_v5_simulation(
                 start_date=start_date,
                 sim_end_date=sim_end_date,
@@ -1154,18 +1157,30 @@ class HistoricalSimulator:
                         lows = [h[1]["low"] for h in history]
                         volumes = [float(h[1]["volume"]) for h in history]
 
-                        cand = evaluate_v5_candidate(
-                            closes=closes,
-                            highs=highs,
-                            lows=lows,
-                            volumes=volumes,
-                            atr_14=Decimal("0.00"),
-                            portfolio_equity=mtm_equity,
-                            sizing_multiplier=cb_sizing_mult,
-                            spy_closes=spy_closes_eod if spy_prices else None,
-                            stop_loss_pct=self.stop_loss_pct,
-                            allow_all_archetypes=True,
-                        )
+                        if self.strategy_type == "v6":
+                            from trading.services.strategy_v6 import evaluate_v6_candidate, allocate_v6_tranches
+                            cand = evaluate_v6_candidate(
+                                closes=closes,
+                                highs=highs,
+                                lows=lows,
+                                volumes=volumes,
+                                atr_14=Decimal("0.00"),
+                                portfolio_equity=mtm_equity,
+                                target_positions=self.max_positions,
+                            )
+                        else:
+                            cand = evaluate_v5_candidate(
+                                closes=closes,
+                                highs=highs,
+                                lows=lows,
+                                volumes=volumes,
+                                atr_14=Decimal("0.00"),
+                                portfolio_equity=mtm_equity,
+                                sizing_multiplier=cb_sizing_mult,
+                                spy_closes=spy_closes_eod if spy_prices else None,
+                                stop_loss_pct=self.stop_loss_pct,
+                                allow_all_archetypes=True,
+                            )
                         if cand.get("is_eligible"):
                             candidate_scores.append((sid, s.ticker, cand["composite_score"], cand))
 
@@ -1183,12 +1198,16 @@ class HistoricalSimulator:
                             total_shares = int(cash // exec_buy_price)
                             if total_shares <= 0:
                                 continue
-                            q1, q2, q3 = allocate_tranches(total_shares)
+                            if self.strategy_type == "v6":
+                                q1, q2 = allocate_v6_tranches(total_shares)
+                                q3 = 0
+                            else:
+                                q1, q2, q3 = allocate_tranches(total_shares)
                             cost = Decimal(str(total_shares)) * exec_buy_price
                         else:
                             q1 = cand["q1"]
                             q2 = cand["q2"]
-                            q3 = cand["q3"]
+                            q3 = cand.get("q3", 0)
 
                         cash -= cost
                         campaign_counter += 1
@@ -1205,9 +1224,9 @@ class HistoricalSimulator:
                             "pivot_price": cand["pivot_price"],
                             "current_stop": cand["initial_stop"],
                             "tp1_price": cand["tp1_price"],
-                            "tp2_price": cand["tp2_price"],
-                            "t1_ratchet_stop": cand["t1_ratchet_stop"],
-                            "t2_ratchet_stop": cand["t2_ratchet_stop"],
+                            "tp2_price": cand.get("tp2_price", cand["tp1_price"] * Decimal("1.25")),
+                            "t1_ratchet_stop": cand.get("t1_ratchet_stop", cand["initial_stop"]),
+                            "t2_ratchet_stop": cand.get("t2_ratchet_stop", cand["initial_stop"]),
                             "q1": q1,
                             "q2": q2,
                             "q3": q3,

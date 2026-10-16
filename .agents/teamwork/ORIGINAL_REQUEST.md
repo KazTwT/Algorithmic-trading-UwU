@@ -116,3 +116,55 @@ Please inform the Project Orchestrator and Victory Auditor to incorporate these 
 ## 2026-10-14T17:18:24Z
 
 Status check: Milestone 5 automated E2E trade cycle tests and all 46 test cases have completed with 100% pass rate. Please proceed with orchestrator victory claim and independent victory audit.
+
+## 2026-10-16T17:18:02Z
+
+Use a very large team of agents. An orchestrator coordinates ~30 subagents across ~10 verification and build stages. Each stage has strict objective testing gates; if any stage fails its criteria or regresses, the orchestrator rolls back, re-hypothesizes, and iterates until the solution is bulletproof.
+
+Empower the agent team with full mathematical and quantitative freedom to discover, engineer, backtest, stress-test, and deploy **Strategy V6**: a next-generation autonomous trading engine designed to produce the highest possible net monetary return and compounding alpha across both short-term market fluctuations and multi-year macro trends.
+
+The team has complete creative license to explore novel alpha factors, emergent signals, hybrid trend/momentum/mean-reversion mechanics, alternative volatility models, and innovative exit dynamics — whatever makes the most money through rigorous empirical testing, while eliminating the drawdown and noise vulnerabilities of prior iterations.
+
+Working directory: `k:\Student\Documents\Move everything\Algorithmic-trading-in-python`
+Integrity mode: development
+
+---
+
+## High-Level Objectives
+
+### 1. Alpha Discovery & Core Trading Engine
+- Explore and implement the most profitable quantitative edge: investigate momentum, multi-timeframe trend structures, volume dynamics, volatility expansion, statistical arbitrage, and novel emergent factors.
+- Design position sizing and portfolio allocation models that dynamically adapt to market volatility and portfolio capital without arbitrary ticker limits.
+- Develop exit strategies that solve the fundamental tension between protecting capital from noise and letting winning runners compound exponentially (capturing multi-bagger moves like V4's +12k gain while cutting losses cleanly).
+
+### 2. Execution Safeguards & Anti-Churn Architecture
+- Enforce rock-solid trade execution guardrails: eliminate rapid-fire churn loops on stopped-out symbols, prevent naked shorting, ensure atomic OCO order cancellation, and account accurately for in-flight orders and broker cash/margin debit balances.
+- Ensure seamless interoperability with the existing Django architecture, background autotrader daemon, and SnapTrade Alpaca live/paper brokerage integration.
+
+### 3. Iterative 10-Stage Build & Verification Pipeline
+- Structure the workflow across ~10 distinct phases (Factor Discovery -> Architecture -> Exit Calibration -> OMS Guardrails -> Broker Sync -> Historical Backtesting -> Walk-Forward Optimization -> Adversarial Chaos Testing -> UI Telemetry -> Full Regression Certification).
+- If any stage fails its verification tests or underperforms benchmarks, roll back changes to that stage and explore alternative quantitative hypotheses.
+
+---
+
+## Acceptance Criteria
+
+### Profitability & Alpha Standards (Empirical Backtesting 2020–2026)
+- [ ] Backtested across multi-year historical data, delivering superior compounding returns that beat the SPY benchmark by a significant alpha margin (>= 20% annual alpha).
+- [ ] Profit Factor is >= 2.0 with a strong Win Rate (>= 55%).
+- [ ] Maximum historical portfolio drawdown is strictly controlled (<= 12.0%) across all market regimes (bull, bear, sideways consolidation, and high-volatility shocks).
+- [ ] High reward-to-risk ratio: Average winning trade significantly exceeds average losing trade (payoff ratio >= 2.0).
+
+### Chaos & Adversarial Robustness
+- [ ] Survives extreme market stress conditions (e.g., -10% overnight gaps, multi-day ticker halts, high-frequency intraday whipsaws, and small account capital constraints) without fatal errors or unhedged exposure.
+- [ ] Zero runaway order loops or duplicate order bursts in rapid-fire mode.
+
+### System & Engineering Integrity
+- [ ] 100% pass rate across the complete Django test suite (`python manage.py test trading portfolio`).
+- [ ] Zero database lockups or unhandled exceptions in the autotrader execution loop.
+- [ ] Strategy V6 is cleanly integrated into the web UI, settings panel, and real-time telemetry dashboard.
+- [ ] Production healthcheck endpoint on Render reports healthy with active autotrader monitoring.
+
+## 2026-10-16T17:27:49Z
+
+User Directive: Silence all intermediate status updates to the user. Proceed silently through all 10 stages without sending intermediate progress messages until the entire Strategy V6 project is 100% completed. At completion, produce comprehensive artifacts detailing the quantitative stats, performance metrics, and operational architecture, followed by a final summary.

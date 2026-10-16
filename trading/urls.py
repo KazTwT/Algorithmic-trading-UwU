@@ -64,6 +64,8 @@ urlpatterns = [
     path('api/autotrade/rapid-fire/', views.trigger_rapid_fire_cycle, name='api_trigger_rapid_fire_cycle'),
     path('settings/clear-logs/', views.clear_automation_logs, name='clear_automation_logs'),
     path('api/circuit-breaker/reset/', views.api_reset_circuit_breaker, name='api_reset_circuit_breaker'),
+    path('api/kill-switch/toggle/', views.api_toggle_kill_switch, name='api_toggle_kill_switch'),
+    path('api/kill-switch/reset/', views.api_toggle_kill_switch, name='api_reset_kill_switch'),
 
     # Time Machine / Testing Simulator
     path('test/', views.simulator_view, name='test_simulator'),

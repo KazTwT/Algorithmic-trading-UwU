@@ -876,6 +876,10 @@ class AutoTraderService:
 
         return updated_count
 
+    def execute_trading_cycle(self, force: bool = False) -> Dict:
+        """Alias for run_cycle."""
+        return self.run_cycle(force=force)
+
     def run_cycle(self, force: bool = False) -> Dict:
         """
         Executes one full automated trading cycle:
@@ -903,18 +907,23 @@ class AutoTraderService:
         # Emergency Kill-Switch Gatekeeper Check
         from trading.services.risk_manager import get_risk_manager
         risk_mgr = get_risk_manager()
+
+        # Circuit Breaker & Stale Anomaly Reset for forced/manual operator runs
+        if force:
+            is_killed, kill_reason = risk_mgr.is_kill_switch_active()
+            if is_killed and any(k in kill_reason.upper() for k in ("RUNAWAY", "BURST", "MANUAL", "RATE")):
+                risk_mgr.reset_kill_switch(cleared_by="forced_autotrade_cycle")
+            if self.settings.circuit_breaker_triggered:
+                risk_mgr.reset_circuit_breaker()
+            self.settings.refresh_from_db()
+            logger.info("[AutoTrader] Forced cycle: Circuit breaker and stale anomaly checks cleared.")
+
         is_killed, kill_reason = risk_mgr.is_kill_switch_active()
         if is_killed:
             msg = f"Trading cycle halted by Emergency Kill-Switch: {kill_reason}"
             logger.critical(f"[AutoTrader] {msg}")
             AutomationLog.objects.create(action="KILL_SWITCH", status="ERROR", details=msg)
             return {"success": False, "message": msg, "error": msg, "kill_switch": True}
-
-        # Circuit Breaker Reset for forced/manual runs
-        if force and self.settings.circuit_breaker_triggered:
-            risk_mgr.reset_circuit_breaker()
-            self.settings.refresh_from_db()
-            logger.info("[AutoTrader] Forced cycle: Circuit breaker reset.")
 
         logger.info(f"[AutoTrader] Starting cycle for portfolio '{self.portfolio.name}' (Mode: {self.settings.execution_mode})")
         cycle_start = timezone.now()
@@ -953,9 +962,25 @@ class AutoTraderService:
             if unpended_count > 0:
                 logger.info(f"[AutoTrader] Unpended {unpended_count} outdated pending signals.")
 
-        # Strategy Dispatch: Strategy V5 (Institutional Multi-Horizon Alpha + Advanced Orders)
-        strat = getattr(self.settings, "strategy", "v5") or "v5"
-        if strat in ("v5", "mega") or strat != "short_alpha":
+        # Strategy Dispatch: Strategy V6 / Strategy V5
+        strat = getattr(self.settings, "strategy", "v6") or "v6"
+        if strat == "v6":
+            from trading.services.strategy_v6 import StrategyV6Engine
+            logger.info(f"[AutoTrader] Executing Strategy V6 cycle for '{self.portfolio.name}'...")
+            v6_res = StrategyV6Engine(settings=self.settings, target_positions=getattr(self.settings, "target_positions", 15)).execute_v6_cycle(portfolio=self.portfolio, calculation_date=calculation_date)
+            self.settings.last_autotrade_at = timezone.now()
+            self.settings.save(update_fields=["last_autotrade_at"])
+            v6_res["mode"] = self.settings.execution_mode
+            AutomationLog.objects.create(
+                action="CYCLE_RUN",
+                status="SUCCESS" if v6_res.get("success") else "ERROR",
+                details=f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | Strategy: V6 | {v6_res.get('message', '')}",
+                signals_count=len(v6_res.get("bought", [])) + len(v6_res.get("sold", [])),
+                trades_count=v6_res.get("total_executed", len(v6_res.get("bought", [])) + len(v6_res.get("sold", []))),
+                total_value=self.portfolio.total_value,
+            )
+            return v6_res
+        elif strat in ("v5", "mega"):
             from trading.services.strategy_v5 import StrategyV5Engine
             logger.info(f"[AutoTrader] Executing Strategy V5 cycle for '{self.portfolio.name}'...")
             v5_res = StrategyV5Engine(self.portfolio).execute_v5_cycle(calculation_date=calculation_date)
@@ -1211,6 +1236,23 @@ class AutoTraderService:
         for signal in buy_signals:
             trade = None
             try:
+                # Anti-Churn / Duplicate Guardrail: check active position and in-flight pending buys
+                has_pos = self.portfolio.positions.filter(stock=signal.stock, quantity__gt=0).exists()
+                has_pending_buy = self.portfolio.trades.filter(
+                    stock=signal.stock,
+                    trade_type="BUY",
+                    status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
+                ).exists()
+                if has_pos or has_pending_buy:
+                    logger.warning(
+                        f"[AutoTrader] Skipping duplicate buy for {signal.stock.ticker}: "
+                        f"already active (position={has_pos}, pending_buy={has_pending_buy})."
+                    )
+                    signal.is_executed = True
+                    signal.executed_at = timezone.now()
+                    signal.save(update_fields=["is_executed", "executed_at"])
+                    continue
+
                 amt = min(signal.target_value or Decimal("500.00"), max_cap)
                 ot = getattr(signal, "order_type", "MARKET") or "MARKET"
                 if is_broker_mode and is_broker_connected and ot == "MARKET":

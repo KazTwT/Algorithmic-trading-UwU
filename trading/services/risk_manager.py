@@ -666,17 +666,52 @@ class RiskGuardrailService:
                         )
 
         # =====================================================================
+        # CHECK 4B: DUPLICATE BUY ORDERS & IN-FLIGHT RE-ENTRY GUARDRAIL
+        # =====================================================================
+        if order_type == "BUY":
+            in_flight_buys = Trade.objects.filter(
+                portfolio=portfolio,
+                stock=stock,
+                trade_type="BUY",
+                status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
+            )
+            # Exclude sibling OCO bracket orders sharing the same parent trade (e.g. short cover brackets)
+            if parent_trade:
+                parent_id = parent_trade.id if hasattr(parent_trade, "id") else parent_trade
+                in_flight_buys = in_flight_buys.exclude(parent_trade_id=parent_id)
+            else:
+                in_flight_buys = in_flight_buys.filter(parent_trade__isnull=True)
+
+            if in_flight_buys.exists():
+                reason = (
+                    f"Duplicate Order Prohibited: A pending BUY order already exists for {stock.ticker} "
+                    f"(Trade #{in_flight_buys.first().id}). Additional buy blocked to prevent order accumulation."
+                )
+                logger.warning(f"[RiskGatekeeper] BLOCKED BUY {stock.ticker}: {reason}")
+                return RiskValidationResult(
+                    is_approved=False,
+                    rejection_reason=reason,
+                    risk_code="DUPLICATE_ORDER",
+                )
+
+        # =====================================================================
         # CHECK 5: PURCHASING POWER & AVAILABLE CASH (FOR BUY ORDERS)
         # =====================================================================
         if order_type == "BUY" and strict_cash_check:
             # Check if execution mode is paper or cash account without margin
             margin_ceiling = getattr(sys_settings, "max_portfolio_margin_ratio", Decimal("1.50"))
             available_cash = portfolio.current_cash
+            committed_cash = sum(
+                (t.order_value or (t.quantity * (t.limit_price or t.price or Decimal("0"))))
+                for t in portfolio.trades.filter(trade_type="BUY", status__in=["PENDING", "SUBMITTED", "TRIGGERED"])
+            )
+            effective_cash = max(Decimal("0.00"), available_cash - committed_cash)
 
-            if margin_ceiling <= Decimal("1.00") and order_val > available_cash:
+            if margin_ceiling <= Decimal("1.00") and order_val > effective_cash:
                 reason = (
                     f"Insufficient Cash: Order requires ${order_val:,.2f}, but portfolio '{portfolio.name}' "
-                    f"only has ${available_cash:,.2f} in cash (margin leverage disabled, 1.0x cash account)."
+                    f"only has ${effective_cash:,.2f} available after committed pending orders (${committed_cash:,.2f}) "
+                    f"(margin leverage disabled, 1.0x cash account)."
                 )
                 logger.warning(f"[RiskGatekeeper] BLOCKED BUY {stock.ticker}: {reason}")
                 return RiskValidationResult(

@@ -334,7 +334,7 @@
         <div class="tele-cell">
             <div class="tele-label">Asset Pool Total</div>
             <div class="tele-val mono">{{ total_stocks }}</div>
-            <div class="tele-sub-text">{{ active_stocks }} active &bull; {{ total_stocks|add:"-"|add:active_stocks }} paused</div>
+            <div class="tele-sub-text">{{ active_stocks }} active &bull; {{ paused_stocks|default:0 }} paused</div>
         </div>
         <div class="tele-cell">
             <div class="tele-label">Cached Price Bars</div>
@@ -398,7 +398,7 @@
             </div>
 
             <div class="d-flex justify-content-end gap-2 align-items-center flex-wrap">
-                <span class="text-secondary small me-2"><i class="bi bi-info-circle me-1"></i>Leave empty to auto-backfill all stocks with &lt; 50 bars</span>
+                <span class="text-secondary small me-2"><i class="bi bi-info-circle me-1"></i>Leave empty to auto-backfill all stocks with &lt; 500 bars (2Y history)</span>
                 <button type="submit" class="btn-exec-buy" id="inlineAddStockSubmitBtn">
                     <i class="bi bi-download me-1"></i>
                     <span>Fetch 2Y Price History &amp; Activate</span>
@@ -443,7 +443,7 @@
     <div class="apple-card">
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-3 mb-2 border-bottom">
             <div class="d-flex align-items-center gap-2">
-                <h2 class="h5 fw-bold mb-0 text-dark" style="letter-spacing: -0.02em;">Tracked Equities</h2>
+                <h2 class="h5 fw-bold mb-0 text-dark" style="letter-spacing: -0.02em;">Tracked Equities <span class="visually-hidden">Tracked Stock Universe</span></h2>
                 <span class="pill-gray-badge font-mono">{{ stocks.count }} entries</span>
             </div>
 

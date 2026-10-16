@@ -427,6 +427,24 @@ class OrderRouterService:
                     if is_short_auth:
                         trade_db.is_short_authorized = True
 
+                    # Pre-fill Naked Short / Position Guardrail:
+                    # Verify portfolio actually owns sufficient shares to fill this sell order
+                    if tt == "SELL" and not is_short_auth:
+                        pos = Position.objects.filter(portfolio=p, stock=trade_db.stock).first()
+                        owned_qty = pos.quantity if (pos and pos.quantity > 0) else 0
+                        if owned_qty < trade_db.quantity:
+                            logger.warning(
+                                f"[OrderRouter] BLOCKED SELL Trade #{trade_db.id} ({ticker}): "
+                                f"Owned {owned_qty} < order qty {trade_db.quantity}. Cancelling to prevent naked shorting."
+                            )
+                            trade_db.status = "CANCELLED"
+                            trade_db.error_message = (
+                                f"Cancelled by Risk Control: Insufficient shares owned ({owned_qty} < {trade_db.quantity}) "
+                                f"to fill sell order."
+                            )
+                            trade_db.save(update_fields=["status", "error_message"])
+                            continue
+
                     # If in live broker mode:
                     # 1) If order is internally managed (no external_order_id), dispatch market order to broker.
                     #    If broker order fails or returns no ID, NEVER mark trade as FILLED locally.
@@ -439,6 +457,22 @@ class OrderRouterService:
                     )
                     if is_broker_mode and is_broker_connected:
                         if not trade_db.external_order_id or trade_db.external_order_id.startswith("ORD-"):
+                            # If this order is part of an OCO bracket, cancel resting broker sibling orders first
+                            # to release shares locked by the broker matching engine before submitting the market order
+                            if trade_db.parent_trade_id:
+                                sibs = Trade.objects.filter(
+                                    parent_trade_id=trade_db.parent_trade_id,
+                                    status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
+                                ).exclude(pk=trade_db.pk)
+                                for sib in sibs:
+                                    broker_oid = sib.external_order_id or sib.snaptrade_order_id
+                                    if broker_oid and not broker_oid.startswith("ORD-"):
+                                        try:
+                                            from trading.services.snaptrade_client import get_trading_executor
+                                            get_trading_executor().cancel_order(broker_oid, portfolio=p)
+                                            logger.info(f"[OrderRouter] Pre-emptively cancelled resting broker sibling {broker_oid} for Trade #{sib.id}.")
+                                        except Exception as sib_cx:
+                                            logger.warning(f"[OrderRouter] Failed to cancel broker resting sibling {broker_oid}: {sib_cx}")
                             try:
                                 from trading.services.snaptrade_client import get_trading_executor
                                 executor = get_trading_executor()

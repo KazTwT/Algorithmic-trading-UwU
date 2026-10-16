@@ -843,7 +843,12 @@ class AdvancedOrdersHardIntegrationTests(TestCase):
         self.settings.profit_target_pct = Decimal("12.00")
         self.settings.stop_loss_pct = Decimal("4.50")
         self.settings.trailing_stop_pct = Decimal("3.00")
+        self.settings.circuit_breaker_triggered = False
+        self.settings.kill_switch_active = False
         self.settings.save()
+        from trading.services.risk_manager import get_risk_manager
+        get_risk_manager().reset_kill_switch(cleared_by="test_setup")
+        get_risk_manager().reset_circuit_breaker()
         self.router = get_order_router(self.portfolio)
 
     def test_snaptrade_execute_buy_orders_success(self):
@@ -1177,4 +1182,183 @@ class AdvancedOrdersHardIntegrationTests(TestCase):
         self.assertIsNotNone(trade)
         self.assertEqual(trade.status, "PENDING")
         self.assertEqual(trade.limit_price, Decimal("110.00"))
+
+
+class OrderExecutionAuditorTests(TestCase):
+    """
+    Dedicated Audit Test Suite verifying order duplication prevention,
+    bracket / OCO mutual exclusivity, and naked short prevention.
+    """
+
+    def setUp(self):
+        self.portfolio = Portfolio.objects.create(
+            name="Auditor Portfolio",
+            initial_cash=Decimal("50000.00"),
+            current_cash=Decimal("50000.00"),
+            total_value=Decimal("50000.00"),
+            is_active=True,
+        )
+        self.stock_tsla = Stock.objects.create(
+            ticker="TSLA",
+            name="Tesla Inc.",
+            latest_close_price=Decimal("380.00"),
+            is_active=True,
+        )
+        self.stock_meta = Stock.objects.create(
+            ticker="META",
+            name="Meta Platforms Inc.",
+            latest_close_price=Decimal("740.00"),
+            is_active=True,
+        )
+        self.settings = SystemSettings.get_settings()
+        self.settings.execution_mode = "paper"
+        self.settings.short_selling_enabled = False
+        self.settings.save()
+        self.router = get_order_router(self.portfolio)
+
+    def test_bracket_oco_never_double_fills_or_naked_shorts(self):
+        """
+        When an entry order creates both a 100% quantity Limit order and 100% quantity Stop order,
+        OCO mutual exclusivity ensures only ONE executes, never double-filling or naked shorting.
+        """
+        # Entry: Buy 11 shares TSLA @ $378.73 with bracket
+        buy_trade = self.router.route_order(
+            portfolio=self.portfolio,
+            stock=self.stock_tsla,
+            action="BUY",
+            order_type="MARKET",
+            quantity=11,
+            price=Decimal("378.73"),
+            take_profit_price=Decimal("424.18"),
+            stop_loss_price=Decimal("361.69"),
+            trailing_stop_pct=Decimal("3.50"),
+        )
+        self.assertEqual(buy_trade.status, "FILLED")
+        pos = Position.objects.get(portfolio=self.portfolio, stock=self.stock_tsla)
+        self.assertEqual(pos.quantity, 11)
+
+        # Verify two attached child trades under parent_trade
+        children = list(Trade.objects.filter(parent_trade=buy_trade, status="PENDING"))
+        self.assertEqual(len(children), 2)
+        tp_trade = next(c for c in children if c.order_type == "LIMIT")
+        sl_trade = next(c for c in children if c.order_type in ("STOP", "TRAILING_STOP"))
+        self.assertEqual(tp_trade.quantity, 11)
+        self.assertEqual(sl_trade.quantity, 11)
+
+        # Market surges to $425: Take-Profit fills
+        filled = self.router.evaluate_pending_orders(self.portfolio, ticks={"TSLA": Decimal("425.00")})
+        self.assertEqual(len(filled), 1)
+        self.assertEqual(filled[0].id, tp_trade.id)
+        self.assertEqual(filled[0].status, "FILLED")
+
+        # Sibling order must be CANCELLED, not filled
+        sl_trade.refresh_from_db()
+        self.assertEqual(sl_trade.status, "CANCELLED")
+        self.assertIn("OCO bracket completion", sl_trade.error_message)
+
+        # Position must be exactly 0, NEVER negative
+        pos.refresh_from_db()
+        self.assertEqual(pos.quantity, 0)
+
+        # Second tick at stop-loss level ($350) must NOT fill the cancelled order
+        second_eval = self.router.evaluate_pending_orders(self.portfolio, ticks={"TSLA": Decimal("350.00")})
+        self.assertEqual(len(second_eval), 0)
+        pos.refresh_from_db()
+        self.assertEqual(pos.quantity, 0)
+
+    def test_pre_fill_naked_short_guardrail_blocks_oversell(self):
+        """
+        If an open SELL order has quantity greater than owned shares,
+        evaluate_pending_orders blocks the fill and cancels the order.
+        """
+        # Create a pending sell order for 10 shares of META with 0 owned
+        sell_order = Trade.create_pending_order(
+            portfolio=self.portfolio,
+            stock=self.stock_meta,
+            trade_type="SELL",
+            order_type="LIMIT",
+            quantity=10,
+            price=Decimal("800.00"),
+            limit_price=Decimal("800.00"),
+        )
+        self.assertEqual(sell_order.status, "PENDING")
+
+        # Tick at $810
+        filled = self.router.evaluate_pending_orders(self.portfolio, ticks={"META": Decimal("810.00")})
+        self.assertEqual(len(filled), 0)
+
+        sell_order.refresh_from_db()
+        self.assertEqual(sell_order.status, "CANCELLED")
+        self.assertIn("Insufficient shares owned", sell_order.error_message)
+
+    def test_risk_gatekeeper_blocks_duplicate_pending_buy(self):
+        """Risk Gatekeeper blocks a second BUY order when one is already pending."""
+        # 1. First BUY order
+        t1 = self.router.route_order(
+            portfolio=self.portfolio,
+            stock=self.stock_tsla,
+            action="BUY",
+            order_type="LIMIT",
+            quantity=5,
+            limit_price=Decimal("350.00"),
+            price=Decimal("350.00"),
+        )
+        self.assertEqual(t1.status, "PENDING")
+
+        # 2. Second BUY order for TSLA must be blocked
+        with self.assertRaises(RiskViolationError) as ctx:
+            self.router.route_order(
+                portfolio=self.portfolio,
+                stock=self.stock_tsla,
+                action="BUY",
+                order_type="LIMIT",
+                quantity=5,
+                limit_price=Decimal("345.00"),
+                price=Decimal("345.00"),
+            )
+        self.assertEqual(ctx.exception.risk_code, "DUPLICATE_ORDER")
+
+    def test_strategy_v5_prevents_duplicate_signals_on_pending_stocks(self):
+        """Strategy V5 excludes stocks that already have pending BUY orders from candidate screening."""
+        from trading.services.strategy_v5 import StrategyV5Engine
+
+        # Create a pending buy order for TSLA
+        Trade.create_pending_order(
+            portfolio=self.portfolio,
+            stock=self.stock_tsla,
+            trade_type="BUY",
+            order_type="LIMIT",
+            quantity=5,
+            price=Decimal("350.00"),
+            limit_price=Decimal("350.00"),
+        )
+
+        engine = StrategyV5Engine(self.portfolio)
+        buy_sigs, sell_sigs = engine.generate_v5_signals(self.portfolio)
+        tsla_buys = [s for s in buy_sigs if s.stock == self.stock_tsla]
+        self.assertEqual(len(tsla_buys), 0)
+
+    def test_strategy_v5_respects_committed_cash_without_fake_override(self):
+        """Strategy V5 does not invent fake cash (20% equity override) when real cash is committed."""
+        from trading.services.strategy_v5 import StrategyV5Engine
+
+        # Set cash to $1,000 and commit $900 in a pending buy
+        self.portfolio.current_cash = Decimal("1000.00")
+        self.portfolio.save(update_fields=["current_cash"])
+
+        Trade.create_pending_order(
+            portfolio=self.portfolio,
+            stock=self.stock_tsla,
+            trade_type="BUY",
+            order_type="LIMIT",
+            quantity=2,
+            price=Decimal("450.00"),
+            limit_price=Decimal("450.00"),
+        )
+
+        engine = StrategyV5Engine(self.portfolio)
+        buy_sigs, sell_sigs = engine.generate_v5_signals(self.portfolio)
+        # Effective cash = $1000 - $900 = $100 < $300 -> No new buy signals!
+        self.assertEqual(len(buy_sigs), 0)
+
 

@@ -193,6 +193,7 @@ class RebalanceEvent(models.Model):
 class SystemSettings(models.Model):
     """Global system configuration for quant trading, position sizing, auto-execution, and risk rules."""
     STRATEGY_CHOICES = [
+        ("v6", "Strategy V6 (Institutional Multi-Factor Runner + Diversified Capacity)"),
         ("v5", "Strategy V5 (Macro Regime Adaptive + Advanced Orders + Multi-Tier Momentum)"),
         ("mega", "Mega Strategy (All-Weather Alpha + Concentrated Breakouts)"),
         ("short_alpha", "Short Alpha (Bear Breakdown with Hard Risk Guardrails)"),

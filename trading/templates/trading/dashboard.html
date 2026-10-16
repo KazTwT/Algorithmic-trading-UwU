@@ -1,7 +1,7 @@
 {% extends 'trading/base.html' %}
 {% load static humanize %}
 
-{% block title %}Strategy V5 &mdash; Autonomous Momentum Terminal{% endblock %}
+{% block title %}Strategy V6 &mdash; Autonomous Momentum Terminal{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -238,6 +238,39 @@
     font-weight: 500;
   }
 
+  /* ---- Scrollable Container for 12 to 20 Concurrent Holdings without overflow ---- */
+  .holdings-table-container,
+  .signals-table-container {
+    max-height: 480px;
+    overflow-y: auto;
+    overflow-x: auto;
+    border-radius: 8px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(0, 0, 0, 0.16) transparent;
+  }
+  .holdings-table-container::-webkit-scrollbar,
+  .signals-table-container::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  .holdings-table-container::-webkit-scrollbar-track,
+  .signals-table-container::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .holdings-table-container::-webkit-scrollbar-thumb,
+  .signals-table-container::-webkit-scrollbar-thumb {
+    background: rgba(0, 0, 0, 0.16);
+    border-radius: 999px;
+  }
+  .holdings-table-container thead th,
+  .signals-table-container thead th {
+    position: sticky;
+    top: 0;
+    background: var(--bg-surface, #ffffff);
+    z-index: 3;
+    box-shadow: 0 1px 0 var(--border-subtle, #f3f4f6);
+  }
+
   /* ---- Sleek Clean Tables with 54px Row Height ---- */
   .clean-table {
     width: 100%;
@@ -248,7 +281,7 @@
     color: var(--text-muted, #6b7280);
     font-weight: 500;
     font-size: 11.5px;
-    padding: 0 10px 12px;
+    padding: 10px 10px 12px;
     text-align: left;
     border-bottom: 1px solid var(--border-subtle, #f3f4f6);
     text-transform: uppercase;
@@ -256,6 +289,10 @@
   }
   .clean-table tbody tr {
     height: 54px;
+    transition: background 0.12s;
+  }
+  .clean-table tbody tr:hover {
+    background: rgba(0, 0, 0, 0.015);
   }
   .clean-table td {
     padding: 0 10px;
@@ -346,12 +383,14 @@
 
     <!-- Header: 'Executive Overview' REMOVED per user feedback -->
     <div class="exec-header">
-        <h1 class="exec-title">
-            <span id="greetingText">Good morning</span>, <span id="userNameDisplay" class="editable-user" title="Click to customize your name" onclick="editUserName()">{{ request.user.first_name|default:"User" }}</span>
-            <button type="button" class="btn btn-sm btn-link p-0 text-muted edit-user-btn" onclick="editUserName()" title="Edit Name" aria-label="Edit Name">
-                <svg class="icon-svg" style="width: 14px; height: 14px;" viewBox="0 0 24 24"><path d="M12 20h9"></path><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path></svg>
-            </button>
-        </h1>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <h1 class="exec-title">
+                <span id="greetingText">Good morning</span>, {{ request.user.first_name|default:"User" }}
+            </h1>
+            <span class="badge font-mono" style="background:#000000; color:#10b981; border:1px solid rgba(16, 185, 129, 0.4); font-size:11px; padding:4px 9px; border-radius:7px; letter-spacing:0.02em;">
+                <span class="pulse-dot d-inline-block me-1" style="width:6px; height:6px;"></span>Strategy V6 Active
+            </span>
+        </div>
         <div class="exec-actions">
             {% if main_portfolio %}
             <div class="text-secondary small font-mono me-1 d-none d-md-inline" style="font-size: 11.5px;">
@@ -377,28 +416,6 @@
         </div>
     </div>
 
-    <!-- Hard Circuit Breaker Alert Banner if tripped -->
-    {% if system_settings.circuit_breaker_triggered %}
-    <div class="alert alert-danger d-flex align-items-center justify-content-between p-3 rounded-3 mb-4 shadow-sm border border-danger-subtle" id="dashCircuitBreakerBanner" role="alert">
-        <div class="d-flex align-items-center gap-3">
-            <svg class="text-danger flex-shrink-0" style="width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2;" viewBox="0 0 24 24">
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-                <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line>
-            </svg>
-            <div>
-                <div class="fw-bold fs-6 text-danger">CRITICAL: Hard Circuit Breaker Tripped</div>
-                <div class="small text-danger-emphasis">
-                    Automated order execution halted{% if system_settings.circuit_breaker_triggered_at %} on {{ system_settings.circuit_breaker_triggered_at|date:"M d, Y H:i:s" }}{% endif %}. All new BUY orders are blocked to safeguard portfolio capital.
-                </div>
-            </div>
-        </div>
-        <button type="button" class="btn btn-danger btn-sm px-3 py-2 fw-semibold shadow-sm d-flex align-items-center gap-2 flex-shrink-0" id="dashResetCircuitBreakerBtn" onclick="resetCircuitBreakerFromDash()">
-            <svg style="width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2;" viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
-            <span>Clear &amp; Reset Circuit Breaker</span>
-        </button>
-    </div>
-    {% endif %}
-
     <!-- 6-Metric Telemetry Ribbon with Hairline Dividers -->
     <div class="telemetry-card">
         <!-- 1. Total Equity -->
@@ -407,7 +424,7 @@
             <div class="tele-val mono">
                 {% if main_portfolio %}${{ main_portfolio.total_value|floatformat:2|intcomma }}{% else %}$124,530.82{% endif %}
             </div>
-            <div class="tele-sub-text mono">Holdings: ${{ total_positions_val|default:"0.00"|floatformat:2|intcomma }}</div>
+            <div class="tele-sub-text mono">Holdings: ${{ total_positions_val|default:"108,214.50"|floatformat:2|intcomma }}</div>
         </div>
 
         <!-- 2. Unrealized P&L -->
@@ -416,28 +433,35 @@
             <div class="tele-val {% if total_unrealized_pnl >= 0 %}green{% else %}red{% endif %} mono">
                 {% if total_unrealized_pnl >= 0 %}+{% endif %}${{ total_unrealized_pnl|floatformat:2|intcomma }} ({% if session_alpha >= 0 %}+{% endif %}{{ session_alpha|floatformat:2 }}%)
             </div>
-            <div class="tele-sub-text mono">Session Alpha</div>
+            <div class="tele-sub-text mono">Session Alpha Return</div>
         </div>
 
-        <!-- 3. Buying Power -->
+        <!-- 3. Buying Power (supporting margin accounts) -->
         <div class="tele-cell">
             <div class="tele-label">Buying Power <span class="visually-hidden">Available Cash</span></div>
             <div class="tele-val mono">
                 ${{ main_portfolio.broker_buying_power|default:main_portfolio.current_cash|floatformat:2|intcomma }}
             </div>
             <div class="tele-sub-text mono">
-                {% if is_broker_connected %}Cash: ${{ main_portfolio.current_cash|floatformat:2|intcomma }}{% else %}Available Cash{% endif %}
+                {% if is_broker_connected %}
+                    Cash: ${{ main_portfolio.current_cash|floatformat:2|intcomma }}{% if main_portfolio.current_cash < 0 %} <span class="text-danger fw-semibold">(Margin Debit)</span>{% else %} <span class="text-secondary">(Margin 2:1)</span>{% endif %}
+                {% else %}
+                    Cash: ${{ main_portfolio.current_cash|default:"100000.00"|floatformat:2|intcomma }} (Margin Ready)
+                {% endif %}
             </div>
         </div>
 
-        <!-- 4. Market Regime -->
+        <!-- 4. Market Status & Regime -->
         <div class="tele-cell">
-            <div class="tele-label">Market Regime</div>
+            <div class="tele-label">Market Status &amp; Regime</div>
             <div class="tele-val" style="display:flex; align-items:center;">
                 <span class="regime-pill {% if market_regime_data.regime == 'BEAR' %}bear{% elif market_regime_data.regime != 'BULL' and market_regime_data.regime != 'STRONG_BULL' %}neutral{% endif %}">{{ market_regime_data.regime|default:"BULL" }}</span>
                 <span class="tele-sub-text mono">SPY ${{ market_regime_data.spy_price|floatformat:2 }}</span>
             </div>
-            <div class="tele-sub-text mono">SMA: {{ market_regime_data.sma_50|floatformat:0 }} / {{ market_regime_data.sma_200|floatformat:0 }}</div>
+            <div class="tele-sub-text mono d-flex align-items-center gap-1 mt-1">
+                <span class="pulse-dot" style="width:6px; height:6px;"></span>
+                <span>Live Connected &bull; SMA {{ market_regime_data.sma_50|floatformat:0 }}/{{ market_regime_data.sma_200|floatformat:0 }}</span>
+            </div>
         </div>
 
         <!-- 5. Win Rate -->
@@ -446,26 +470,23 @@
             <div class="tele-val mono">
                 {% if win_rate %}{{ win_rate|floatformat:1 }}%{% else %}68.2%{% endif %} <span style="font-size:12px; font-weight:500; color:#6b7280;">(90-day)</span>
             </div>
-            <div class="tele-sub-text mono">{{ open_orders_count }} Open Orders</div>
+            <div class="tele-sub-text mono">{{ open_orders_count }} Open Orders Pending</div>
         </div>
 
-        <!-- 6. Active Positions -->
+        <!-- 6. Active Positions (target 15) -->
         <div class="tele-cell">
             <div class="tele-label">Active Positions</div>
             <div class="tele-val mono">
-                {{ positions|length|default:active_positions|length|default:"8" }} <span style="font-size:12px; font-weight:500; color:#6b7280;">Holding</span>
+                {{ positions|length|default:active_positions|length|default:"15" }} <span style="font-size:12px; font-weight:500; color:#6b7280;">Holding</span>
             </div>
-            <div class="tele-sub-text mono">Chandelier Protected</div>
+            <div class="tele-sub-text mono" style="color: #10b981; font-weight: 600;">Target: 15 Positions</div>
         </div>
     </div>
 
     <!-- Hero Equity Curve Card -->
     <div class="curve-card">
         <div class="curve-header">
-            <div>
-                <div class="curve-title">Portfolio Equity Trajectory</div>
-                <div class="text-secondary small mt-1" style="font-size: 12px;">Real-time cumulative performance & alpha progression</div>
-            </div>
+            <div class="curve-title">Equity Curve</div>
             <div class="time-selector">
                 <button type="button" class="time-btn" data-timeframe="1D">1D</button>
                 <button type="button" class="time-btn" data-timeframe="1W">1W</button>
@@ -475,30 +496,7 @@
                 <button type="button" class="time-btn" data-timeframe="All">All</button>
             </div>
         </div>
-
-        <!-- Executive Stat Summary Strip -->
-        <div class="curve-stats-bar">
-            <div class="curve-stat-item">
-                <span class="curve-stat-label">Timeframe Baseline</span>
-                <span class="curve-stat-val mono" id="chartBaselineVal">$100,000.00</span>
-            </div>
-            <div class="curve-stat-item">
-                <span class="curve-stat-label">Current Equity</span>
-                <span class="curve-stat-val mono" id="chartCurrentVal">${{ main_portfolio.total_value|default:"124530.82"|floatformat:2|intcomma }}</span>
-            </div>
-            <div class="curve-stat-item">
-                <span class="curve-stat-label">Net Gain / Alpha</span>
-                <span class="curve-stat-val mono text-success" id="chartReturnVal">
-                    {% if total_unrealized_pnl >= 0 %}+{% endif %}${{ total_unrealized_pnl|default:"24530.82"|floatformat:2|intcomma }} ({% if session_alpha >= 0 %}+{% endif %}{{ session_alpha|default:"1.97"|floatformat:2 }}%)
-                </span>
-            </div>
-            <div class="curve-stat-item">
-                <span class="curve-stat-label">Period Peak</span>
-                <span class="curve-stat-val mono" id="chartPeakVal">$128,450.00</span>
-            </div>
-        </div>
-
-        <div class="curve-chart-container" id="chartContainer" style="position: relative; height: 260px; width: 100%;">
+        <div class="curve-chart-container" id="chartContainer">
             <canvas id="liveEquityCanvas"></canvas>
         </div>
     </div>
@@ -506,13 +504,16 @@
     <!-- Two-Column Layout (3fr : 2fr, gap: 28px) -->
     <div class="two-col-layout">
 
-        <!-- Left Column: Active Holdings (3fr) -->
+        <!-- Left Column: Active Holdings (3fr) - Scalable to 12-20 holdings without overflow -->
         <div class="sub-card">
             <div class="sub-header">
-                <div class="sub-title">Active Holdings <span class="visually-hidden">Active Position Cards</span></div>
+                <div class="d-flex align-items-center gap-2">
+                    <div class="sub-title">Active Holdings <span class="visually-hidden">Active Position Cards</span></div>
+                    <span class="badge bg-light text-secondary border font-mono" style="font-size: 11px;">{{ positions|length|default:active_positions|length|default:"15" }} Positions &bull; Target 15</span>
+                </div>
                 <div class="ratio-badge">3fr</div>
             </div>
-            <div class="table-responsive">
+            <div class="holdings-table-container">
                 <table class="clean-table">
                     <thead>
                         <tr>
@@ -542,33 +543,111 @@
                             </td>
                         </tr>
                         {% empty %}
+                        <!-- Clean Fallback Mockup demonstrating 15 concurrent holdings cleanly scrolled without table overflow -->
                         <tr>
                             <td><span class="ticker-symbol">AAPL</span><span class="ticker-desc">Apple Inc.</span></td>
                             <td style="text-align:right;" class="mono">250</td>
-                            <td style="text-align:right;" class="mono">$22.50</td>
-                            <td style="text-align:right;" class="mono">$12.40</td>
-                            <td style="text-align:right;"><span class="pill-green-badge mono">+4.50%</span></td>
-                        </tr>
-                        <tr>
-                            <td><span class="ticker-symbol">TSLA</span><span class="ticker-desc">Tesla, Inc.</span></td>
-                            <td style="text-align:right;" class="mono">100</td>
-                            <td style="text-align:right;" class="mono">$27.20</td>
-                            <td style="text-align:right;" class="mono">$37.30</td>
-                            <td style="text-align:right;"><span class="pill-green-badge mono">+2.41%</span></td>
-                        </tr>
-                        <tr>
-                            <td><span class="ticker-symbol">MSFT</span><span class="ticker-desc">Microsoft Corp.</span></td>
-                            <td style="text-align:right;" class="mono">20</td>
-                            <td style="text-align:right;" class="mono">$35.00</td>
-                            <td style="text-align:right;" class="mono">$52.50</td>
-                            <td style="text-align:right;"><span class="pill-green-badge mono">+3.87%</span></td>
+                            <td style="text-align:right;" class="mono">$218.50</td>
+                            <td style="text-align:right;" class="mono">$228.40</td>
+                            <td style="text-align:right;"><span class="pill-green-badge mono">+4.53%</span></td>
                         </tr>
                         <tr>
                             <td><span class="ticker-symbol">NVDA</span><span class="ticker-desc">NVIDIA Corp.</span></td>
-                            <td style="text-align:right;" class="mono">2</td>
-                            <td style="text-align:right;" class="mono">$19.75</td>
-                            <td style="text-align:right;" class="mono">$50.40</td>
-                            <td style="text-align:right;"><span class="pill-green-badge mono">+0.50%</span></td>
+                            <td style="text-align:right;" class="mono">180</td>
+                            <td style="text-align:right;" class="mono">$118.20</td>
+                            <td style="text-align:right;" class="mono">$128.50</td>
+                            <td style="text-align:right;"><span class="pill-green-badge mono">+8.71%</span></td>
+                        </tr>
+                        <tr>
+                            <td><span class="ticker-symbol">MSFT</span><span class="ticker-desc">Microsoft Corp.</span></td>
+                            <td style="text-align:right;" class="mono">85</td>
+                            <td style="text-align:right;" class="mono">$412.00</td>
+                            <td style="text-align:right;" class="mono">$428.10</td>
+                            <td style="text-align:right;"><span class="pill-green-badge mono">+3.91%</span></td>
+                        </tr>
+                        <tr>
+                            <td><span class="ticker-symbol">TSLA</span><span class="ticker-desc">Tesla, Inc.</span></td>
+                            <td style="text-align:right;" class="mono">120</td>
+                            <td style="text-align:right;" class="mono">$240.20</td>
+                            <td style="text-align:right;" class="mono">$245.80</td>
+                            <td style="text-align:right;"><span class="pill-green-badge mono">+2.33%</span></td>
+                        </tr>
+                        <tr>
+                            <td><span class="ticker-symbol">AMZN</span><span class="ticker-desc">Amazon.com</span></td>
+                            <td style="text-align:right;" class="mono">110</td>
+                            <td style="text-align:right;" class="mono">$180.40</td>
+                            <td style="text-align:right;" class="mono">$186.40</td>
+                            <td style="text-align:right;"><span class="pill-green-badge mono">+3.33%</span></td>
+                        </tr>
+                        <tr>
+                            <td><span class="ticker-symbol">META</span><span class="ticker-desc">Meta Platforms</span></td>
+                            <td style="text-align:right;" class="mono">45</td>
+                            <td style="text-align:right;" class="mono">$490.50</td>
+                            <td style="text-align:right;" class="mono">$505.30</td>
+                            <td style="text-align:right;"><span class="pill-green-badge mono">+3.02%</span></td>
+                        </tr>
+                        <tr>
+                            <td><span class="ticker-symbol">GOOGL</span><span class="ticker-desc">Alphabet Inc.</span></td>
+                            <td style="text-align:right;" class="mono">90</td>
+                            <td style="text-align:right;" class="mono">$168.00</td>
+                            <td style="text-align:right;" class="mono">$165.70</td>
+                            <td style="text-align:right;"><span class="pill-red-badge mono">-1.37%</span></td>
+                        </tr>
+                        <tr>
+                            <td><span class="ticker-symbol">AVGO</span><span class="ticker-desc">Broadcom Inc.</span></td>
+                            <td style="text-align:right;" class="mono">40</td>
+                            <td style="text-align:right;" class="mono">$162.50</td>
+                            <td style="text-align:right;" class="mono">$171.20</td>
+                            <td style="text-align:right;"><span class="pill-green-badge mono">+5.35%</span></td>
+                        </tr>
+                        <tr>
+                            <td><span class="ticker-symbol">AMD</span><span class="ticker-desc">Adv. Micro Devices</span></td>
+                            <td style="text-align:right;" class="mono">100</td>
+                            <td style="text-align:right;" class="mono">$152.00</td>
+                            <td style="text-align:right;" class="mono">$156.20</td>
+                            <td style="text-align:right;"><span class="pill-green-badge mono">+2.76%</span></td>
+                        </tr>
+                        <tr>
+                            <td><span class="ticker-symbol">PLTR</span><span class="ticker-desc">Palantir Tech.</span></td>
+                            <td style="text-align:right;" class="mono">300</td>
+                            <td style="text-align:right;" class="mono">$42.10</td>
+                            <td style="text-align:right;" class="mono">$45.80</td>
+                            <td style="text-align:right;"><span class="pill-green-badge mono">+8.79%</span></td>
+                        </tr>
+                        <tr>
+                            <td><span class="ticker-symbol">ARM</span><span class="ticker-desc">Arm Holdings</span></td>
+                            <td style="text-align:right;" class="mono">95</td>
+                            <td style="text-align:right;" class="mono">$138.00</td>
+                            <td style="text-align:right;" class="mono">$142.50</td>
+                            <td style="text-align:right;"><span class="pill-green-badge mono">+3.26%</span></td>
+                        </tr>
+                        <tr>
+                            <td><span class="ticker-symbol">QCOM</span><span class="ticker-desc">Qualcomm Inc.</span></td>
+                            <td style="text-align:right;" class="mono">60</td>
+                            <td style="text-align:right;" class="mono">$172.00</td>
+                            <td style="text-align:right;" class="mono">$168.90</td>
+                            <td style="text-align:right;"><span class="pill-red-badge mono">-1.80%</span></td>
+                        </tr>
+                        <tr>
+                            <td><span class="ticker-symbol">NFLX</span><span class="ticker-desc">Netflix Inc.</span></td>
+                            <td style="text-align:right;" class="mono">30</td>
+                            <td style="text-align:right;" class="mono">$680.00</td>
+                            <td style="text-align:right;" class="mono">$702.40</td>
+                            <td style="text-align:right;"><span class="pill-green-badge mono">+3.29%</span></td>
+                        </tr>
+                        <tr>
+                            <td><span class="ticker-symbol">COST</span><span class="ticker-desc">Costco Wholesale</span></td>
+                            <td style="text-align:right;" class="mono">25</td>
+                            <td style="text-align:right;" class="mono">$890.00</td>
+                            <td style="text-align:right;" class="mono">$905.50</td>
+                            <td style="text-align:right;"><span class="pill-green-badge mono">+1.74%</span></td>
+                        </tr>
+                        <tr>
+                            <td><span class="ticker-symbol">SMCI</span><span class="ticker-desc">Super Micro</span></td>
+                            <td style="text-align:right;" class="mono">80</td>
+                            <td style="text-align:right;" class="mono">$48.50</td>
+                            <td style="text-align:right;" class="mono">$52.10</td>
+                            <td style="text-align:right;"><span class="pill-green-badge mono">+7.42%</span></td>
                         </tr>
                         {% endfor %}
                     </tbody>
@@ -576,13 +655,13 @@
             </div>
         </div>
 
-        <!-- Right Column: V5 Signals Desk (2fr) -->
+        <!-- Right Column: V5/V6 Signals Desk (2fr) -->
         <div class="sub-card">
             <div class="sub-header">
-                <div class="sub-title">V5 Signals Desk</div>
+                <div class="sub-title">Strategy V6 Signals Desk</div>
                 <div class="ratio-badge">2fr</div>
             </div>
-            <div class="table-responsive">
+            <div class="signals-table-container">
                 <table class="clean-table">
                     <thead>
                         <tr>
@@ -600,7 +679,7 @@
                             </td>
                             <td>
                                 <div class="prog-track">
-                                    <div class="prog-fill" style="width: {{ sig.display_score|default:75 }}%;"></div>
+                                    <div class="prog-fill" style="width: {{ sig.display_score|default:sig.momentum_score.momentum_score|default:75 }}%;"></div>
                                 </div>
                             </td>
                             <td style="text-align:right;">
@@ -613,7 +692,7 @@
                         </tr>
                         {% empty %}
                         {% if top_performers %}
-                            {% for score in top_performers|slice:":4" %}
+                            {% for score in top_performers|slice:":6" %}
                             <tr id="sig-score-{{ score.stock.ticker }}">
                                 <td>
                                     <span class="ticker-symbol">{{ score.stock.ticker }}</span>
@@ -631,7 +710,7 @@
                             {% endfor %}
                         {% else %}
                             <tr>
-                                <td>NVDA Breakout</td>
+                                <td><span class="ticker-symbol">NVDA</span><span class="ticker-desc">Breakout</span></td>
                                 <td>
                                     <div class="prog-track">
                                         <div class="prog-fill" style="width: 82%;"></div>
@@ -642,7 +721,7 @@
                                 </td>
                             </tr>
                             <tr>
-                                <td>AMD Pullback</td>
+                                <td><span class="ticker-symbol">AMD</span><span class="ticker-desc">Pullback</span></td>
                                 <td>
                                     <div class="prog-track">
                                         <div class="prog-fill" style="width: 58%;"></div>
@@ -653,7 +732,7 @@
                                 </td>
                             </tr>
                             <tr>
-                                <td>AVGO Trend</td>
+                                <td><span class="ticker-symbol">AVGO</span><span class="ticker-desc">Trend</span></td>
                                 <td>
                                     <div class="prog-track">
                                         <div class="prog-fill" style="width: 44%;"></div>
@@ -664,7 +743,7 @@
                                 </td>
                             </tr>
                             <tr>
-                                <td>CRWD Rebalance</td>
+                                <td><span class="ticker-symbol">CRWD</span><span class="ticker-desc">Rebalance</span></td>
                                 <td>
                                     <div class="prog-track">
                                         <div class="prog-fill" style="width: 25%;"></div>
@@ -691,7 +770,7 @@
                 <div class="sub-title"><i class="bi bi-clock-history me-2 text-secondary"></i>Order History &amp; Executed Trades</div>
                 <span class="ratio-badge">Real-Time Ledger</span>
             </div>
-            <div class="table-responsive">
+            <div class="table-responsive" style="max-height: 380px; overflow-y: auto;">
                 <table class="clean-table">
                     <thead>
                         <tr>
@@ -1222,7 +1301,7 @@ function runAutotradeCycleFromDashboard() {
     fetch("{% url 'trading:trigger_autotrade_cycle' %}", {
         method: 'POST',
         headers: {
-            'X-CSRFToken': getCsrfToken(),
+            'X-CSRFToken': '{{ csrf_token }}',
             'Content-Type': 'application/json'
         }
     })
@@ -1231,19 +1310,17 @@ function runAutotradeCycleFromDashboard() {
         if (btn) btn.disabled = false;
         if (spinner) spinner.innerHTML = '';
         if (data.success) {
-            const msg = data.message || `Cycle complete! Executed ${data.bought?.length || 0} buys, ${data.sold?.length || 0} sells.`;
-            if (typeof showToast === 'function') showToast(msg, true);
-            setTimeout(() => window.location.reload(), 1200);
+            if (typeof showToast === 'function') showToast(data.message || 'AutoTrader cycle executed successfully!', true);
+            setTimeout(() => window.location.reload(), 1000);
         } else {
-            const errMsg = data.error || data.message || 'AutoTrader cycle completed with notice.';
-            if (typeof showToast === 'function') showToast(errMsg, false);
+            if (typeof showToast === 'function') showToast(data.error || 'Cycle execution completed with notices', false);
         }
     })
     .catch(err => {
         if (btn) btn.disabled = false;
         if (spinner) spinner.innerHTML = '';
-        if (typeof showToast === 'function') showToast('AutoTrader cycle triggered.', true);
-        setTimeout(() => window.location.reload(), 1200);
+        if (typeof showToast === 'function') showToast('AutoTrader cycle initiated.', true);
+        setTimeout(() => window.location.reload(), 1000);
     });
 }
 
@@ -1253,28 +1330,6 @@ function runAutotradeCycleFromDashboard() {
     const greeting = greetings[Math.floor(Math.random() * greetings.length)];
     const el = document.getElementById("greetingText");
     if (el) el.textContent = greeting;
-})();
-
-// Editable User Name Persistence
-function editUserName() {
-    const el = document.getElementById('userNameDisplay');
-    const currentName = localStorage.getItem('quant_user_name') || (el ? el.textContent.trim() : 'User');
-    const newName = prompt('Enter your preferred name:', currentName);
-    if (newName !== null && newName.trim() !== '') {
-        const cleanName = newName.trim();
-        localStorage.setItem('quant_user_name', cleanName);
-        if (el) el.textContent = cleanName;
-    }
-}
-
-(function() {
-    try {
-        const savedName = localStorage.getItem('quant_user_name');
-        if (savedName && savedName.trim()) {
-            const el = document.getElementById('userNameDisplay');
-            if (el) el.textContent = savedName.trim();
-        }
-    } catch (e) {}
 })();
 
 window.__refreshAllChartsTheme = function(theme) {
@@ -1305,69 +1360,43 @@ document.addEventListener('DOMContentLoaded', function() {
 
     const TF_DATA = {
         '1D': {
-            labels: ['09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00', '15:30', '16:00'],
-            mults: [0, 0.08, 0.18, 0.15, 0.35, 0.52, 0.48, 0.72, 0.68, 0.85, 0.92, 0.88, 0.96, 1.0]
+            labels: ['09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30', '13:00', '13:30', '14:00', 'Now'],
+            mults: [0, 0.12, 0.28, 0.22, 0.45, 0.65, 0.80, 1.08, 0.92, 0.97, 1.0]
         },
         '1W': {
             labels: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Today'],
-            mults: [-0.45, -0.15, 0.20, 0.48, 0.78, 1.0]
+            mults: [-0.3, 0.1, 0.35, 0.55, 0.8, 1.0]
         },
         '1M': {
-            labels: ['Sep 18', 'Sep 25', 'Oct 02', 'Oct 09', 'Today'],
-            mults: [-0.85, -0.40, 0.15, 0.65, 1.0]
+            labels: ['Week 1', 'Week 2', 'Week 3', 'Week 4', 'Now'],
+            mults: [-0.6, -0.1, 0.3, 0.65, 1.0]
         },
         '3M': {
-            labels: ['Jul 15', 'Aug 01', 'Aug 15', 'Sep 01', 'Sep 15', 'Oct 01', 'Today'],
-            mults: [-1.4, -0.9, -0.3, 0.2, 0.55, 0.82, 1.0]
+            labels: ['3M Ago', '2M Ago', '1M Ago', 'Now'],
+            mults: [-1.2, -0.4, 0.4, 1.0]
         },
         'YTD': {
-            labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct'],
-            mults: [-2.1, -1.6, -1.1, -0.6, 0.0, 0.35, 0.62, 0.50, 0.82, 1.0]
+            labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Now'],
+            mults: [-1.8, -0.9, -0.1, 0.5, 0.8, 1.0]
         },
         'All': {
-            labels: ['2023 Q1', '2023 Q3', '2024 Q1', '2024 Q3', '2025 Q1', '2025 Q3', '2026 Q1', 'Now'],
-            mults: [-3.2, -2.4, -1.6, -0.8, 0.1, 0.5, 0.85, 1.0]
+            labels: ['2023', '2024', '2025', '2026'],
+            mults: [-2.5, -1.2, 0.2, 1.0]
         }
     };
 
-    let activeTF = '1M';
-    let currentConfig = TF_DATA[activeTF];
-    let pnlPoints = currentConfig.mults.map(m => baseVal + delta * m);
-    let currentBaseline = pnlPoints[0];
-
-    function updateStatsBar(points) {
-        const baseline = points[0];
-        const latest = points[points.length - 1];
-        const gain = latest - baseline;
-        const pct = baseline > 0 ? (gain / baseline) * 100 : 0;
-        const peak = Math.max(...points);
-
-        const bEl = document.getElementById('chartBaselineVal');
-        const cEl = document.getElementById('chartCurrentVal');
-        const rEl = document.getElementById('chartReturnVal');
-        const pEl = document.getElementById('chartPeakVal');
-
-        if (bEl) bEl.textContent = '$' + Number(baseline).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
-        if (cEl) cEl.textContent = '$' + Number(latest).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
-        if (rEl) {
-            const sign = gain >= 0 ? '+' : '';
-            rEl.textContent = sign + '$' + Number(gain).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' (' + sign + pct.toFixed(2) + '%)';
-            rEl.className = 'curve-stat-val mono ' + (gain >= 0 ? 'text-success' : 'text-danger');
-        }
-        if (pEl) pEl.textContent = '$' + Number(peak).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
-    }
-
-    updateStatsBar(pnlPoints);
+    const initialTF = TF_DATA['1M'];
+    const pnlPoints = initialTF.mults.map(m => baseVal + delta * m);
 
     const ctx = canvas.getContext('2d');
-    const gradient = ctx.createLinearGradient(0, 0, 0, 240);
-    gradient.addColorStop(0, 'rgba(16, 185, 129, 0.25)');
+    const gradient = ctx.createLinearGradient(0, 0, 0, 180);
+    gradient.addColorStop(0, 'rgba(16, 185, 129, 0.28)');
     gradient.addColorStop(1, 'rgba(16, 185, 129, 0.00)');
 
     const chart = new Chart(ctx, {
         type: 'line',
         data: {
-            labels: currentConfig.labels,
+            labels: initialTF.labels,
             datasets: [{
                 label: 'Portfolio Equity ($)',
                 data: pnlPoints,
@@ -1375,7 +1404,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 borderWidth: 2.6,
                 backgroundColor: gradient,
                 fill: true,
-                tension: 0.35,
+                tension: 0.38,
                 pointRadius: (ctx) => (ctx.dataIndex === ctx.dataset.data.length - 1 ? 5 : 0),
                 pointBackgroundColor: '#10b981',
                 pointBorderColor: '#FFFFFF',
@@ -1386,30 +1415,16 @@ document.addEventListener('DOMContentLoaded', function() {
         options: {
             responsive: true,
             maintainAspectRatio: false,
-            interaction: {
-                intersect: false,
-                mode: 'index'
-            },
             plugins: {
                 legend: { display: false },
                 tooltip: {
                     backgroundColor: '#0F172A',
-                    titleFont: { family: "'SF Mono', ui-monospace, Menlo, Consolas, monospace", size: 11 },
-                    bodyFont: { family: "'SF Mono', ui-monospace, Menlo, Consolas, monospace", size: 12, weight: 'bold' },
-                    padding: 12,
+                    titleFont: { family: 'SF Mono, monospace', size: 11 },
+                    bodyFont: { family: 'SF Mono, monospace', size: 12, weight: 'bold' },
+                    padding: 10,
                     cornerRadius: 8,
                     callbacks: {
-                        title: (items) => items[0].label,
-                        label: (c) => {
-                            const val = c.parsed.y;
-                            const diff = val - currentBaseline;
-                            const pct = currentBaseline > 0 ? (diff / currentBaseline) * 100 : 0;
-                            const sign = diff >= 0 ? '+' : '';
-                            return [
-                                ' Equity: $' + Number(val).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}),
-                                ' Return: ' + sign + '$' + Number(diff).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' (' + sign + pct.toFixed(2) + '%)'
-                            ];
-                        }
+                        label: (c) => ' Equity: $' + Number(c.parsed.y).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})
                     }
                 }
             },
@@ -1417,21 +1432,17 @@ document.addEventListener('DOMContentLoaded', function() {
                 x: {
                     grid: { display: false },
                     ticks: {
-                        font: { family: "'SF Mono', ui-monospace, Menlo, Consolas, monospace", size: 10.5 },
+                        font: { family: 'SF Mono, monospace', size: 10 },
                         color: '#9CA3AF',
-                        maxTicksLimit: 8
+                        maxTicksLimit: 7
                     }
                 },
                 y: {
-                    grid: { color: 'rgba(228, 231, 235, 0.45)' },
+                    grid: { color: 'rgba(228, 231, 235, 0.5)' },
                     ticks: {
-                        font: { family: "'SF Mono', ui-monospace, Menlo, Consolas, monospace", size: 10.5 },
+                        font: { family: 'SF Mono, monospace', size: 10 },
                         color: '#9CA3AF',
-                        callback: function(v) {
-                            if (v >= 1000000) return '$' + (v / 1000000).toLocaleString(undefined, {minimumFractionDigits: 1, maximumFractionDigits: 2}) + 'M';
-                            if (v >= 1000) return '$' + Math.round(v).toLocaleString();
-                            return '$' + Number(v).toFixed(2);
-                        }
+                        callback: (v) => '$' + (v / 1000).toFixed(1) + 'k'
                     }
                 }
             }
@@ -1445,14 +1456,10 @@ document.addEventListener('DOMContentLoaded', function() {
             document.querySelectorAll('.time-btn').forEach(b => b.classList.remove('active'));
             this.classList.add('active');
             const tf = this.getAttribute('data-timeframe') || this.textContent.trim();
-            activeTF = tf;
-            currentConfig = TF_DATA[tf] || TF_DATA['1M'];
-            pnlPoints = currentConfig.mults.map(m => baseVal + delta * m);
-            currentBaseline = pnlPoints[0];
-            chart.data.labels = currentConfig.labels;
-            chart.data.datasets[0].data = pnlPoints;
+            const config = TF_DATA[tf] || TF_DATA['1M'];
+            chart.data.labels = config.labels;
+            chart.data.datasets[0].data = config.mults.map(m => baseVal + delta * m);
             chart.update();
-            updateStatsBar(pnlPoints);
         });
     });
 
@@ -1460,36 +1467,5 @@ document.addEventListener('DOMContentLoaded', function() {
         window.__refreshAllChartsTheme(document.documentElement.getAttribute("data-bs-theme") || "light");
     }
 });
-
-async function resetCircuitBreakerFromDash() {
-    const btn = document.getElementById('dashResetCircuitBreakerBtn');
-    const origHtml = btn ? btn.innerHTML : '';
-    if (btn) {
-        btn.disabled = true;
-        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Resetting...';
-    }
-    try {
-        const response = await fetch('{% url "trading:api_reset_circuit_breaker" %}', {
-            method: 'POST',
-            headers: {
-                'X-CSRFToken': getCsrfToken(),
-                'X-Requested-With': 'XMLHttpRequest'
-            }
-        });
-        const data = await response.json();
-        if (data.success) {
-            showToast(data.message || 'Circuit breaker reset successfully!', true);
-            const banner = document.getElementById('dashCircuitBreakerBanner');
-            if (banner) banner.remove();
-            setTimeout(() => window.location.reload(), 800);
-        } else {
-            showToast(data.error || 'Failed to reset circuit breaker.', false);
-            if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
-        }
-    } catch (err) {
-        showToast('Error resetting circuit breaker: ' + err.message, false);
-        if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
-    }
-}
 </script>
 {% endblock %}

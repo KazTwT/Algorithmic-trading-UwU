@@ -547,11 +547,17 @@ class StrategyV5Engine:
         max_signals_per_cycle = getattr(self.settings, "max_signals", 10) or 10
         # Portfolio position capacity limit: up to 35 stocks or 3x max_signals
         max_portfolio_positions = max(35, max_signals_per_cycle * 3)
-        current_holding_count = len(positions) - len(sell_signals)
+        pending_buy_stock_ids = set(
+            p.trades.filter(
+                trade_type="BUY",
+                status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
+            ).values_list("stock_id", flat=True)
+        )
+        current_holding_count = len(positions) - len(sell_signals) + len(pending_buy_stock_ids)
         open_slots = min(max_signals_per_cycle, max(0, max_portfolio_positions - current_holding_count))
 
         if open_slots <= 0:
-            logger.info(f"[StrategyV5] Portfolio at max position capacity ({len(positions)}/{max_portfolio_positions}).")
+            logger.info(f"[StrategyV5] Portfolio at max position capacity ({len(positions)} positions + {len(pending_buy_stock_ids)} pending buys / {max_portfolio_positions} max).")
             return buy_signals, sell_signals
 
         # Calculate Available Capital (prioritizing live broker buying power, then cash, then portfolio equity)
@@ -572,12 +578,9 @@ class StrategyV5Engine:
         # Deduct open pending BUY orders so we don't commit cash twice
         committed_cash = sum(
             (t.order_value or (t.quantity * (t.limit_price or t.price or Decimal("0"))))
-            for t in p.trades.filter(trade_type="BUY", status__in=["PENDING", "SUBMITTED"])
+            for t in p.trades.filter(trade_type="BUY", status__in=["PENDING", "SUBMITTED", "TRIGGERED"])
         )
         effective_cash = max(Decimal("0.00"), available_cash - committed_cash)
-
-        if effective_cash < Decimal("300.00") and p.total_value > Decimal("1000.00"):
-            effective_cash = p.total_value * Decimal("0.20")
 
         if effective_cash < Decimal("300.00"):
             logger.info(f"[StrategyV5] Insufficient available capital (${effective_cash:,.2f}) for new entries.")
@@ -591,7 +594,7 @@ class StrategyV5Engine:
             portfolio=p,
             calculation_date=calculation_date,
             regime=regime_info,
-            current_holdings=None,
+            current_holdings={pos.stock_id for pos in positions} | pending_buy_stock_ids,
             available_capital=deployment_capital,
             open_slots=open_slots,
         )
@@ -1237,6 +1240,23 @@ class StrategyV5Engine:
         # Step 4: Execute Buys with Attached Bracket Orders
         for sig in buy_signals:
             try:
+                # Anti-Churn / Duplicate Guardrail: ensure stock does not already have an open position or pending buy order
+                has_pos = p.positions.filter(stock=sig.stock, quantity__gt=0).exists()
+                has_pending_buy = p.trades.filter(
+                    stock=sig.stock,
+                    trade_type="BUY",
+                    status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
+                ).exists()
+                if has_pos or has_pending_buy:
+                    logger.warning(
+                        f"[StrategyV5] Skipping buy execution for {sig.stock.ticker}: "
+                        f"already active (position={has_pos}, pending_buy={has_pending_buy})."
+                    )
+                    sig.is_executed = True
+                    sig.executed_at = timezone.now()
+                    sig.save(update_fields=["is_executed", "executed_at"])
+                    continue
+
                 price = sig.limit_price or getattr(sig.stock, "latest_close_price", None) or Decimal("100.00")
                 price = Decimal(str(price)) if not isinstance(price, Decimal) else price
                 if price <= Decimal("0"):
