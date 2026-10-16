@@ -166,6 +166,15 @@ class TradingSignal(models.Model):
             models.Index(fields=["is_executed"]),
         ]
 
+    @property
+    def display_score(self):
+        try:
+            if self.momentum_score_id and self.momentum_score:
+                return getattr(self.momentum_score, "momentum_score", 75)
+        except Exception:
+            pass
+        return 75
+
 
 class RebalanceEvent(models.Model):
     date = models.DateField(db_index=True)
