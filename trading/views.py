@@ -247,6 +247,14 @@ def dashboard(request):
     signals = list(TradingSignal.objects.filter(is_executed=False).select_related(
         'stock', 'momentum_score'
     ).order_by('-signal_date', 'signal_type', 'id')[:8])
+    for s in signals:
+        try:
+            if s.momentum_score and s.momentum_score.momentum_score:
+                s.display_score = int(round(float(s.momentum_score.momentum_score)))
+            else:
+                s.display_score = 75
+        except Exception:
+            s.display_score = 75
 
     context = {
         'calculation_date': calculation_date,
