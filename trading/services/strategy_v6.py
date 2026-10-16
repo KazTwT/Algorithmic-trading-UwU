@@ -209,8 +209,11 @@ def evaluate_v6_candidate(
 
     # ATR 14
     try:
-        atr_14_float = float(atr_14)
+        atr_14_float = float(atr_14) if atr_14 is not None else 0.0
     except (TypeError, ValueError):
+        atr_14_float = 0.0
+
+    if atr_14_float <= 0.0:
         tr_list = [max(highs_f[i] - lows_f[i], abs(highs_f[i] - closes_f[i - 1]), abs(lows_f[i] - closes_f[i - 1])) for i in range(1, n)]
         atr_14_float = float(np.mean(tr_list[-14:])) if len(tr_list) >= 14 else c_latest * 0.02
     atr_pct = Decimal(str(round(atr_14_float / (c_latest + 1e-6), 4)))
@@ -262,14 +265,15 @@ def evaluate_v6_candidate(
     if not archetype:
         return {"is_eligible": False, "reason": "No matching V6 setup archetype"}
 
-    # Composite Momentum Score
+    # Composite Momentum & Institutional Trend Quality Score
     mom_score = max(0.0, (r_12_1m * 30.0) + (r_3m * 25.0) + (r_1m * 15.0))
     trend_score = 60.0
     if c_latest > ema_21: trend_score += 20.0
     if ema_21 > sma_50: trend_score += 15.0
     if c_latest > sma_200: trend_score += 5.0
     vol_score = min(100.0, rvol * 50.0)
-    composite = (0.50 * mom_score) + (0.30 * trend_score) + (0.20 * vol_score)
+    quality_score = (r2_63 * 50.0) + (ker_21 * 50.0)
+    composite = (0.40 * mom_score) + (0.25 * trend_score) + (0.20 * quality_score) + (0.15 * vol_score)
 
     # Position Sizing for 12-20 Concurrent Holdings (Target 15)
     equity_dec = Decimal(str(portfolio_equity)) if not isinstance(portfolio_equity, Decimal) else portfolio_equity
@@ -341,6 +345,7 @@ class StrategyV6Engine:
         self,
         portfolio_or_settings: Optional[Union[Portfolio, SystemSettings]] = None,
         settings: Optional[SystemSettings] = None,
+        portfolio: Optional[Portfolio] = None,
         target_positions: int = 15,
         min_positions: int = 12,
         max_positions: int = 20,
@@ -350,7 +355,10 @@ class StrategyV6Engine:
             self.settings = settings or SystemSettings.get_settings()
         elif isinstance(portfolio_or_settings, SystemSettings):
             self.settings = portfolio_or_settings
-            self.portfolio = self.settings.target_portfolio or Portfolio.objects.filter(is_active=True).first()
+            self.portfolio = portfolio or self.settings.target_portfolio or Portfolio.objects.filter(is_active=True).first()
+        elif portfolio is not None:
+            self.portfolio = portfolio
+            self.settings = settings or SystemSettings.get_settings()
         else:
             self.portfolio = Portfolio.objects.filter(is_active=True).first()
             self.settings = settings or SystemSettings.get_settings()
@@ -381,27 +389,28 @@ class StrategyV6Engine:
         total_equity = p.total_value if (p.total_value and p.total_value > Decimal("0")) else (p.current_cash + open_positions_val)
         margin_ceiling = getattr(self.settings, "max_portfolio_margin_ratio", Decimal("1.50")) or Decimal("1.50")
 
-        # Priority 1: Live broker buying power if provided and positive
+        # Multi-source capital evaluation: evaluate cash, live broker buying power, and margin
+        capital_candidates = [p.current_cash]
         if getattr(p, "broker_buying_power", None) is not None and p.broker_buying_power > Decimal("0"):
-            base_capital = p.broker_buying_power
+            capital_candidates.append(p.broker_buying_power)
 
-        # Priority 2: When equity > $100k or margin is enabled, calculate margin purchasing power
-        elif total_equity >= Decimal("100000.00") or margin_ceiling > Decimal("1.00"):
-            selling_stock_ids = {s.stock_id for s in (sell_signals or [])}
-            retained_pos_val = sum(pos.current_value for pos in positions if pos.stock_id not in selling_stock_ids)
+        selling_stock_ids = {s.stock_id for s in (sell_signals or [])}
+        retained_pos_val = sum(pos.current_value for pos in positions if pos.stock_id not in selling_stock_ids)
+
+        if total_equity >= Decimal("100000.00") or margin_ceiling > Decimal("1.00"):
             margin_purchasing_power = max(Decimal("0.00"), (total_equity * margin_ceiling) - retained_pos_val)
-            base_capital = max(p.current_cash, margin_purchasing_power)
+            capital_candidates.append(margin_purchasing_power)
 
-            # Never block when equity > $100k: guarantee at least 25% equity headroom if below margin ceiling
-            if total_equity >= Decimal("100000.00") and retained_pos_val < (total_equity * margin_ceiling):
-                min_headroom = max(Decimal("25000.00"), (total_equity * margin_ceiling) - retained_pos_val)
+        base_capital = max(capital_candidates) if capital_candidates else Decimal("0.00")
+
+        # Never block buys when equity > $100k: guarantee at least 25% equity headroom ($25k floor)
+        if total_equity >= Decimal("100000.00"):
+            min_headroom = max(Decimal("25000.00"), total_equity * Decimal("0.25"))
+            if retained_pos_val < (total_equity * margin_ceiling):
+                headroom = max(min_headroom, (total_equity * margin_ceiling) - retained_pos_val)
+                base_capital = max(base_capital, headroom)
+            else:
                 base_capital = max(base_capital, min_headroom)
-
-        # Priority 3: Cash balance
-        elif p.current_cash > Decimal("0"):
-            base_capital = p.current_cash
-        else:
-            base_capital = max(Decimal("0.00"), p.current_cash)
 
         available_capital = base_capital + projected_sell_proceeds
 
@@ -445,6 +454,8 @@ class StrategyV6Engine:
         # Step 0: Clean up stale unexecuted signals to prevent backlog & runaway accumulation
         if getattr(self.settings, "auto_unpend_signals", True):
             TradingSignal.objects.filter(is_executed=False, signal_date__lt=calculation_date).delete()
+            cutoff = timezone.now() - timedelta(minutes=getattr(self.settings, "stale_signal_threshold_minutes", 15))
+            TradingSignal.objects.filter(is_executed=False, created_at__lt=cutoff).delete()
 
         # Step 1: Position Risk & Exit Evaluation
         for pos in positions:
@@ -777,10 +788,12 @@ class StrategyV6Engine:
         stop_pct = max(Decimal("0.050"), min(Decimal("0.085"), raw_stop_pct))
         stop_dist = (c_now * stop_pct).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
-        # Volume Confirmation
+        # Volume Confirmation & Linearity Quality
         vol_5d = float(np.mean(volumes[-5:])) if n >= 5 else 1.0
         vol_20d = float(np.mean(volumes[-20:])) if n >= 20 else 1.0
         rvol = vol_5d / (vol_20d + 1e-6)
+        r2_63 = calculate_log_linearity(closes, 63)
+        ker_21 = calculate_ker_21(closes)
 
         # Disqualifiers: Trend breakdown or rolling over
         if c_latest < sma_50 or c_latest < 1.0:
@@ -870,9 +883,37 @@ class StrategyV6Engine:
         pnl_pct = ((cur_p - cost) / cost) * Decimal("100")
         pnl_float = float(pnl_pct)
 
-        # Track peak price
-        peak_p = getattr(position, "peak_price", None) or cur_p
-        peak_p = max(Decimal(str(peak_p)), cur_p)
+        # Track peak price: retrieve from cache, database price bars since entry, and in-memory attributes
+        peak_cache_key = f"v6_peak_{position.portfolio_id}_{stock.id}"
+        cached_peak = cache.get(peak_cache_key)
+
+        entry_date = position.created_at.date() if getattr(position, "created_at", None) else None
+        db_peak = None
+        if entry_date:
+            highest_bar = (
+                stock.price_data.filter(date__gte=entry_date, date__lte=calculation_date or timezone.now().date())
+                .order_by("-high")
+                .values_list("high", flat=True)
+                .first()
+            )
+            if highest_bar is not None:
+                db_peak = Decimal(str(highest_bar))
+
+        in_mem_peak = getattr(position, "peak_price", None)
+        in_mem_peak = Decimal(str(in_mem_peak)) if in_mem_peak is not None else None
+
+        candidates_peak = [cur_p]
+        if cached_peak is not None:
+            candidates_peak.append(Decimal(str(cached_peak)))
+        if db_peak is not None:
+            candidates_peak.append(db_peak)
+        if in_mem_peak is not None:
+            candidates_peak.append(in_mem_peak)
+
+        peak_p = max(candidates_peak)
+        cache.set(peak_cache_key, peak_p, timeout=86400 * 90)
+        position.peak_price = peak_p
+
         peak_pnl_pct = ((peak_p - cost) / cost) * Decimal("100")
         peak_pnl_float = float(peak_pnl_pct)
 
@@ -880,6 +921,8 @@ class StrategyV6Engine:
         configured_sl = abs(Decimal(str(self.settings.stop_loss_pct or "6.50")))
         hard_sl_threshold = -max(DEFAULT_V6_CONFIG["stop_loss_min_pct"], min(DEFAULT_V6_CONFIG["stop_loss_max_pct"], configured_sl))
         if pnl_pct <= hard_sl_threshold:
+            cache.delete(peak_cache_key)
+            cache.delete(f"v6_scaled_out_{position.portfolio_id}_{stock.id}")
             return {
                 "action": "SELL",
                 "trigger_type": "STOP_LOSS",
@@ -890,16 +933,23 @@ class StrategyV6Engine:
                 "reason": f"V6 Noise-Immune Hard Stop triggered at {pnl_pct:.2f}% (Limit: {hard_sl_threshold:.2f}%).",
             }
 
-        # 2. Break-Even Protection: Lock at entry cost + 0.5% profit buffer once peak gain >= +10.0%
-        if peak_pnl_float >= 10.0 and cur_p <= cost * Decimal("1.005"):
-            return {
-                "action": "SELL",
-                "trigger_type": "BREAK_EVEN_PROTECTION",
-                "order_type": "MARKET",
-                "current_price": cur_p,
-                "shares_to_sell": position.quantity,
-                "reason": f"V6 Break-Even Protection triggered (peak gain +{peak_pnl_float:.1f}%, exited at +{pnl_float:.2f}%).",
-            }
+        # 2. Break-Even Protection & Profit Cushion (+10.0% to +25.0% peak gain range)
+        # Lock stop at entry cost + 0.5% profit floor or 8.0% trail from peak
+        if peak_pnl_float >= 10.0 and peak_pnl_float < 25.0:
+            be_floor = cost * Decimal("1.005")
+            trail_8pct = peak_p * Decimal("0.92")  # 8% trailing ratchet
+            protect_threshold = max(be_floor, trail_8pct)
+            if cur_p <= protect_threshold:
+                cache.delete(peak_cache_key)
+                cache.delete(f"v6_scaled_out_{position.portfolio_id}_{stock.id}")
+                return {
+                    "action": "SELL",
+                    "trigger_type": "BREAK_EVEN_PROTECTION",
+                    "order_type": "MARKET",
+                    "current_price": cur_p,
+                    "shares_to_sell": position.quantity,
+                    "reason": f"V6 Break-Even Protection triggered (peak gain +{peak_pnl_float:.1f}%, exited at +{pnl_float:.2f}%).",
+                }
 
         # 3. Partial Scale-Out at +25% (Tranche 1: sell 30%, let 70% moonbag run)
         # Check idempotency to prevent repeated sell loops
@@ -908,12 +958,15 @@ class StrategyV6Engine:
         if not has_scaled_out:
             p_obj = getattr(position, "portfolio", None)
             if p_obj and hasattr(p_obj, "trades"):
-                has_scaled_out = p_obj.trades.filter(
+                created_dt = getattr(position, "created_at", None)
+                trade_qs = p_obj.trades.filter(
                     stock=stock,
                     trade_type="SELL",
                     status__in=["FILLED", "PENDING", "SUBMITTED"],
-                    created_at__gte=position.created_at,
-                ).exists()
+                )
+                if created_dt:
+                    trade_qs = trade_qs.filter(created_at__gte=created_dt)
+                has_scaled_out = trade_qs.exists()
 
         if pnl_pct >= Decimal("25.00") and position.quantity >= 3 and not has_scaled_out:
             q1, _ = allocate_v6_tranches(position.quantity)
@@ -948,6 +1001,8 @@ class StrategyV6Engine:
             stop_threshold = max(guaranteed_floor, ratchet_stop)
 
             if cur_p <= stop_threshold:
+                cache.delete(peak_cache_key)
+                cache.delete(scale_out_cache_key)
                 return {
                     "action": "SELL",
                     "trigger_type": "TRAILING_STOP",
@@ -964,6 +1019,8 @@ class StrategyV6Engine:
 
         # 5. Bear Regime Defensive Liquidation (if losing money in confirmed bear breakdown)
         if regime and regime.regime == MacroRegime.BEAR and pnl_float < -2.0:
+            cache.delete(peak_cache_key)
+            cache.delete(scale_out_cache_key)
             return {
                 "action": "SELL",
                 "trigger_type": "REGIME_EXIT",
@@ -1033,7 +1090,7 @@ class StrategyV6Engine:
         max_rate = DEFAULT_V6_CONFIG["max_recent_orders_per_minute"]
 
         # Step 4: Execute Buys with Attached Noise-Immune Stops
-        for sig in buy_signals:
+        for idx, sig in enumerate(buy_signals):
             try:
                 # Rate limit guardrail: halt before triggering risk manager anomaly
                 if recent_primary_trades >= max_rate:
@@ -1041,6 +1098,11 @@ class StrategyV6Engine:
                         f"[StrategyV6] Self-throttling: {recent_primary_trades} orders in last 60s. "
                         "Halting buy execution to eliminate runaway loop risk."
                     )
+                    for rem_sig in buy_signals[idx:]:
+                        rem_sig.is_executed = True
+                        rem_sig.executed_at = timezone.now()
+                        rem_sig.reason = f"Throttled by V6 rate limiter ({recent_primary_trades}/{max_rate} orders/min)"
+                        rem_sig.save(update_fields=["is_executed", "executed_at", "reason"])
                     break
 
                 # Capacity guardrail: never exceed max_positions (20)
@@ -1054,8 +1116,11 @@ class StrategyV6Engine:
                         f"[StrategyV6] Reached max position capacity ({self.max_positions}). "
                         f"Skipping buy for {sig.stock.ticker}."
                     )
-                    sig.is_executed = True
-                    sig.save(update_fields=["is_executed"])
+                    for rem_sig in buy_signals[idx:]:
+                        rem_sig.is_executed = True
+                        rem_sig.executed_at = timezone.now()
+                        rem_sig.reason = f"Exceeded max capacity ceiling ({self.max_positions} holdings)"
+                        rem_sig.save(update_fields=["is_executed", "executed_at", "reason"])
                     break
 
                 # Anti-Churn / In-Flight Duplicate Prevention
@@ -1066,17 +1131,21 @@ class StrategyV6Engine:
                     status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
                 ).exists()
                 inflight_lock_key = f"v6_inflight_{p.id}_{sig.stock.id}"
-                has_inflight_lock = cache.get(inflight_lock_key)
 
-                if has_pos or has_pending or has_inflight_lock:
+                if has_pos or has_pending:
                     logger.info(f"[StrategyV6] Skipping buy for {sig.stock.ticker}: already active/in-flight.")
                     sig.is_executed = True
                     sig.executed_at = timezone.now()
                     sig.save(update_fields=["is_executed", "executed_at"])
                     continue
 
-                # Acquire lock for 60 seconds
-                cache.set(inflight_lock_key, True, timeout=60)
+                # Atomic lock acquisition eliminates check-then-act race conditions
+                if not cache.add(inflight_lock_key, True, timeout=60):
+                    logger.info(f"[StrategyV6] Skipping buy for {sig.stock.ticker}: in-flight lock held.")
+                    sig.is_executed = True
+                    sig.executed_at = timezone.now()
+                    sig.save(update_fields=["is_executed", "executed_at"])
+                    continue
 
                 price = sig.limit_price or getattr(sig.stock, "latest_close_price", None) or Decimal("100.00")
                 price = Decimal(str(price)) if not isinstance(price, Decimal) else price
@@ -1100,9 +1169,19 @@ class StrategyV6Engine:
                     sig.is_executed = True
                     sig.executed_at = timezone.now()
                     sig.save(update_fields=["is_executed", "executed_at"])
+                else:
+                    sig.is_executed = True
+                    sig.executed_at = timezone.now()
+                    sig.reason = f"Order not accepted by router (status: {getattr(trade, 'status', 'None')})"
+                    sig.save(update_fields=["is_executed", "executed_at", "reason"])
+                    cache.delete(inflight_lock_key)
             except Exception as e:
                 logger.error(f"[StrategyV6] Error executing buy for {sig.stock.ticker}: {e}")
                 cache.delete(f"v6_inflight_{p.id}_{sig.stock.id}")
+                sig.is_executed = True
+                sig.executed_at = timezone.now()
+                sig.reason = f"Execution error: {e}"
+                sig.save(update_fields=["is_executed", "executed_at", "reason"])
 
         p.calculate_total_value()
         p.save(update_fields=["total_value", "updated_at"])
@@ -1131,44 +1210,52 @@ class StrategyV6Engine:
         if not p:
             return {"success": False, "message": "No active portfolio for Strategy V6."}
 
-        if calculation_date is None:
-            calculation_date = timezone.now().date()
+        cycle_lock_key = f"v6_cycle_active_{p.id}"
+        if not cache.add(cycle_lock_key, True, timeout=60):
+            logger.warning(f"[StrategyV6] Cycle already in progress for portfolio '{p.name}'. Skipping concurrent execution.")
+            return {"success": False, "message": "Strategy V6 cycle already in progress."}
 
-        # Step 0: Pre-evaluate open pending orders
-        router = get_order_router(p)
-        active_tickers = [pos.stock.ticker for pos in p.positions.exclude(quantity=0).select_related("stock")]
-        from trading.services.autotrader import AutoTraderService
-        auto_trader = AutoTraderService(p)
-        ticks = auto_trader.poll_live_prices(active_tickers) if active_tickers else {}
-        filled_pending = router.evaluate_pending_orders(p, ticks)
+        try:
+            if calculation_date is None:
+                calculation_date = timezone.now().date()
 
-        # Step 1: Generate Signals
-        buy_signals, sell_signals = self.generate_trading_signals(portfolio=p, calculation_date=calculation_date)
+            # Step 0: Pre-evaluate open pending orders
+            router = get_order_router(p)
+            active_tickers = [pos.stock.ticker for pos in p.positions.exclude(quantity=0).select_related("stock")]
+            from trading.services.autotrader import AutoTraderService
+            auto_trader = AutoTraderService(p)
+            ticks = auto_trader.poll_live_prices(active_tickers) if active_tickers else {}
+            filled_pending = router.evaluate_pending_orders(p, ticks)
 
-        # Step 2: Execute Rebalance
-        res = self.execute_v6_rebalance(portfolio=p, buy_signals=buy_signals, sell_signals=sell_signals)
-        res["strategy"] = "V6"
-        res["bought"] = [t.stock.ticker for t in res.get("bought_trades", [])]
-        res["sold"] = [t.stock.ticker for t in res.get("sold_trades", [])]
-        res["total_executed"] = len(res["bought"]) + len(res["sold"])
-        res["pending_filled_count"] = len(filled_pending)
+            # Step 1: Generate Signals
+            buy_signals, sell_signals = self.generate_trading_signals(portfolio=p, calculation_date=calculation_date)
 
-        holding_count = p.positions.filter(quantity__gt=0).count()
-        res["message"] = (
-            f"V6 Cycle executed: {len(res['bought'])} buys, {len(res['sold'])} sells. "
-            f"Active holdings: {holding_count}/{self.target_positions}."
-        )
+            # Step 2: Execute Rebalance
+            res = self.execute_v6_rebalance(portfolio=p, buy_signals=buy_signals, sell_signals=sell_signals)
+            res["strategy"] = "V6"
+            res["bought"] = [t.stock.ticker for t in res.get("bought_trades", [])]
+            res["sold"] = [t.stock.ticker for t in res.get("sold_trades", [])]
+            res["total_executed"] = len(res["bought"]) + len(res["sold"])
+            res["pending_filled_count"] = len(filled_pending)
 
-        AutomationLog.objects.create(
-            action="STRATEGY_V6",
-            status="SUCCESS",
-            details=res["message"],
-            signals_count=len(buy_signals) + len(sell_signals),
-            trades_count=res["total_executed"],
-            total_value=p.total_value,
-        )
+            holding_count = p.positions.filter(quantity__gt=0).count()
+            res["message"] = (
+                f"V6 Cycle executed: {len(res['bought'])} buys, {len(res['sold'])} sells. "
+                f"Active holdings: {holding_count}/{self.target_positions}."
+            )
 
-        return res
+            AutomationLog.objects.create(
+                action="STRATEGY_V6",
+                status="SUCCESS",
+                details=res["message"],
+                signals_count=len(buy_signals) + len(sell_signals),
+                trades_count=res["total_executed"],
+                total_value=p.total_value,
+            )
+
+            return res
+        finally:
+            cache.delete(cycle_lock_key)
 
     def run_strategy_cycle(self, calculation_date: Optional[date] = None) -> Dict[str, Any]:
         """Convenience method / alias executing Strategy V6 cycle."""

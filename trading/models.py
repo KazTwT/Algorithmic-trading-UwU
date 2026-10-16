@@ -168,12 +168,18 @@ class TradingSignal(models.Model):
 
     @property
     def display_score(self):
+        if hasattr(self, "_display_score"):
+            return self._display_score
         try:
             if self.momentum_score_id and self.momentum_score:
                 return getattr(self.momentum_score, "momentum_score", 75)
         except Exception:
             pass
         return 75
+
+    @display_score.setter
+    def display_score(self, value):
+        self._display_score = value
 
 
 class RebalanceEvent(models.Model):
