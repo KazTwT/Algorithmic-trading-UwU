@@ -591,7 +591,7 @@ class StrategyV5Engine:
             portfolio=p,
             calculation_date=calculation_date,
             regime=regime_info,
-            current_holdings={pos.stock_id for pos in positions},
+            current_holdings=None,
             available_capital=deployment_capital,
             open_slots=open_slots,
         )
@@ -625,14 +625,45 @@ class StrategyV5Engine:
         """
         Screens active stocks using multi-horizon momentum, trend confluence,
         volume accumulation, and false-breakout filters.
+        Enforces strict exclusions: active positions, pending orders, unexecuted signals,
+        and a 12-hour re-entry cooldown on stopped-out stocks to prevent churn.
         """
         p = portfolio or self.portfolio
         if calculation_date is None:
             calculation_date = timezone.now().date()
         if regime is None:
             regime = get_market_regime(calculation_date=calculation_date)
-        if current_holdings is None:
-            current_holdings = {pos.stock_id for pos in p.positions.exclude(quantity=0)} if p else set()
+
+        # Build comprehensive exclusion set
+        excluded_stock_ids = set(current_holdings or [])
+        if p:
+            held_ids = set(p.positions.exclude(quantity=0).values_list("stock_id", flat=True))
+            pending_trade_ids = set(
+                p.trades.filter(
+                    status__in=["PENDING", "SUBMITTED", "TRIGGERED"]
+                ).values_list("stock_id", flat=True)
+            )
+            # 12-hour cooldown on stopped out tickers to prevent rapid-fire churning
+            cooldown_cutoff = timezone.now() - timedelta(hours=12)
+            cooldown_ids = set(
+                p.trades.filter(
+                    status="FILLED",
+                    trade_type="SELL",
+                    order_type__in=["STOP", "TRAILING_STOP"],
+                    filled_at__gte=cooldown_cutoff,
+                ).values_list("stock_id", flat=True)
+            )
+            excluded_stock_ids |= held_ids | pending_trade_ids | cooldown_ids
+
+        # Also exclude stocks that already have pending unexecuted BUY signals
+        pending_signal_ids = set(
+            TradingSignal.objects.filter(
+                is_executed=False,
+                signal_type="BUY",
+            ).values_list("stock_id", flat=True)
+        )
+        excluded_stock_ids |= pending_signal_ids
+
         if open_slots is None:
             open_slots = getattr(self.settings, "max_signals", 5) or 5
 
@@ -654,7 +685,7 @@ class StrategyV5Engine:
 
         active_stocks = list(
             Stock.objects.filter(is_active=True)
-            .exclude(id__in=current_holdings)
+            .exclude(id__in=excluded_stock_ids)
             .exclude(ticker__in=["SPY", "SPCX", "QQQ", "IWM", "DIA", "VTI"])
         )
 
@@ -901,9 +932,9 @@ class StrategyV5Engine:
         pivot_60d = float(max(highs[-61:-1])) if n >= 61 else float(max(highs[:-1] if len(highs) > 1 else highs))
         high_20d = float(max(highs[-21:-1])) if n >= 21 else float(max(highs[:-1] if len(highs) > 1 else highs))
 
-        # Stop distance: Clamped [1.40%, 2.20%] for post-slippage [-1.80%, -2.30%] target loss
-        raw_atr_stop_pct = (Decimal(str(round(atr_14, 4))) / c_now) * Decimal("1.25")
-        atr_stop_pct = max(Decimal("0.014"), min(Decimal("0.022"), raw_atr_stop_pct))
+        # Stop distance: Adaptive Volatility Stop (2.0x ATR clamped [4.50%, 8.00%])
+        raw_atr_stop_pct = (Decimal(str(round(atr_14, 4))) / c_now) * Decimal("2.00")
+        atr_stop_pct = max(Decimal("0.045"), min(Decimal("0.080"), raw_atr_stop_pct))
         stop_dist = (c_now * atr_stop_pct).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
         # 8. Filter Gating & Disqualifiers
@@ -1078,8 +1109,8 @@ class StrategyV5Engine:
                 "reason": f"[V5 Profit Target] Gain {pnl_pct:+.1f}% reached target {profit_target:+.1f}%. Locking in alpha.",
             }
 
-        # 3. Dynamic Trailing Ratchet Stop
-        # As profits expand, stops tighten strictly (Chandelier Ratchet)
+        # 3. Dynamic Trailing Ratchet Stop (Institutional Chandelier Ladder)
+        # Allows runners to compound into multi-bagger gains without premature choking
         peak_p = getattr(position, "peak_price", None) or cur_p
         peak_p = Decimal(str(peak_p)) if not isinstance(peak_p, Decimal) else peak_p
         if cur_p > peak_p:
@@ -1088,25 +1119,24 @@ class StrategyV5Engine:
         peak_pnl_float = float(peak_pnl_pct)
 
         if peak_pnl_float >= 300.0:
-            trail_pct = Decimal("20.00")
+            trail_pct = Decimal("18.00")
         elif peak_pnl_float >= 100.0:
-            trail_pct = Decimal("22.50")
-        elif peak_pnl_float >= 30.0:
-            trail_pct = Decimal("25.00")
-        elif peak_pnl_float >= 15.0:
-            trail_pct = Decimal("4.00")
+            trail_pct = Decimal("20.00")
+        elif peak_pnl_float >= 25.0:
+            trail_pct = Decimal("22.00")
         elif peak_pnl_float >= 8.0:
-            # Break-even lock: protect initial capital (+0.5% buffer)
+            # Break-even lock: protect capital (+0.5% profit floor) with 5% trail from peak
             trail_pct = Decimal("5.00")
         else:
             trail_pct = None
 
         if trail_pct is not None:
             # Check if current price fell below trailing stop relative to peak
-            # In break-even lock (peak >= 8%), stop threshold should guarantee at least break-even (cost * 1.005)
             ratchet_stop = peak_p * (Decimal("1.00") - (trail_pct / Decimal("100.00")))
-            if peak_pnl_float >= 8.0 and ratchet_stop < (cost * Decimal("1.005")):
-                stop_threshold = cost * Decimal("1.005")
+            if peak_pnl_float >= 25.0:
+                stop_threshold = max(cost * Decimal("1.10"), ratchet_stop)
+            elif peak_pnl_float >= 8.0:
+                stop_threshold = max(cost * Decimal("1.005"), ratchet_stop)
             else:
                 stop_threshold = ratchet_stop
 
@@ -1214,10 +1244,9 @@ class StrategyV5Engine:
 
                 qty = sig.target_quantity or 1
                 tp_pct = Decimal(str(self.settings.profit_target_pct or "12.00")) / Decimal("100.00")
-                sl_pct = Decimal(str(self.settings.stop_loss_pct or "4.50")) / Decimal("100.00")
+                sl_pct = Decimal(str(self.settings.stop_loss_pct or "6.50")) / Decimal("100.00")
                 tp_target = (price * (Decimal("1.00") + tp_pct)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-                sl_target = (price * (Decimal("1.00") - sl_pct)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-                trail_pct = Decimal(str(self.settings.trailing_stop_pct or "3.50"))
+                sl_target = sig.stop_price or (price * (Decimal("1.00") - sl_pct)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
                 trade = self.order_router.route_order(
                     portfolio=p,
@@ -1228,10 +1257,10 @@ class StrategyV5Engine:
                     price=price,
                     limit_price=sig.limit_price,
                     stop_price=sig.stop_price,
-                    trail_percent=sig.trail_percent,
+                    trail_percent=None,
                     take_profit_price=tp_target,
                     stop_loss_price=sl_target,
-                    trailing_stop_pct=trail_pct,
+                    trailing_stop_pct=None,
                 )
 
                 if trade and trade.status in ("FILLED", "PENDING", "SUBMITTED"):

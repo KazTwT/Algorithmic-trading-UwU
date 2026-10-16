@@ -198,21 +198,8 @@ class OrderRouterService:
                             is_short_authorized=False,
                         )
 
-                    # Attach Stop-Loss / Trailing-Stop order
-                    if trailing_stop_pct and trailing_stop_pct > Decimal("0"):
-                        self.route_order(
-                            portfolio=portfolio,
-                            stock=stock,
-                            action=bracket_opposite_action,
-                            order_type="TRAILING_STOP",
-                            quantity=quantity,
-                            trail_percent=trailing_stop_pct,
-                            price=nominal_p,
-                            time_in_force="GTC",
-                            parent_trade=trade,
-                            is_short_authorized=False,
-                        )
-                    elif stop_loss_price and stop_loss_price > Decimal("0"):
+                    # Attach Stop-Loss / Trailing-Stop order (Hard Stop takes priority for capital preservation)
+                    if stop_loss_price and stop_loss_price > Decimal("0"):
                         self.route_order(
                             portfolio=portfolio,
                             stock=stock,
@@ -220,6 +207,19 @@ class OrderRouterService:
                             order_type="STOP",
                             quantity=quantity,
                             stop_price=stop_loss_price,
+                            price=nominal_p,
+                            time_in_force="GTC",
+                            parent_trade=trade,
+                            is_short_authorized=False,
+                        )
+                    elif trailing_stop_pct and trailing_stop_pct > Decimal("0"):
+                        self.route_order(
+                            portfolio=portfolio,
+                            stock=stock,
+                            action=bracket_opposite_action,
+                            order_type="TRAILING_STOP",
+                            quantity=quantity,
+                            trail_percent=trailing_stop_pct,
                             price=nominal_p,
                             time_in_force="GTC",
                             parent_trade=trade,
@@ -276,6 +276,11 @@ class OrderRouterService:
         filled_trades = []
 
         for trade in pending_orders:
+            # Check DB freshness to prevent evaluating orders cancelled by sibling OCO fills earlier in the loop
+            trade_status = Trade.objects.filter(pk=trade.pk).values_list("status", flat=True).first()
+            if not trade_status or trade_status not in ("PENDING", "SUBMITTED", "TRIGGERED"):
+                continue
+
             ticker = trade.stock.ticker
             cur_price = ticks.get(ticker)
             if cur_price is None or cur_price <= Decimal("0"):
@@ -414,7 +419,7 @@ class OrderRouterService:
             if should_fill:
                 with atomic_transaction():
                     trade_db = Trade.objects.select_for_update().get(pk=trade.pk)
-                    if trade_db.status == "FILLED" or trade_db.is_settled:
+                    if trade_db.status in ("FILLED", "CANCELLED", "REJECTED") or trade_db.is_settled:
                         continue
 
                     # Carry over short authorization flag so update_position executes open_short
