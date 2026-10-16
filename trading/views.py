@@ -2718,26 +2718,26 @@ def save_settings(request):
             s.strategy = request.POST.get("strategy", "v5")
         if "execution_interval_minutes" in request.POST:
             val = str(request.POST.get("execution_interval_minutes", "15")).strip().lower()
-            if val in ("5s", "sec5", "5"):
+            if val in ("5s", "sec5"):
                 s.rapid_fire_enabled = True
                 s.rapid_fire_interval_seconds = 5
-                s.execution_interval_minutes = 0
-            elif val in ("10s", "sec10", "10"):
+                s.execution_interval_minutes = 1
+            elif val in ("10s", "sec10"):
                 s.rapid_fire_enabled = True
                 s.rapid_fire_interval_seconds = 10
-                s.execution_interval_minutes = 0
+                s.execution_interval_minutes = 1
             elif val in ("15s", "sec15"):
                 s.rapid_fire_enabled = True
                 s.rapid_fire_interval_seconds = 15
-                s.execution_interval_minutes = 0
+                s.execution_interval_minutes = 1
             elif val in ("30s", "sec30"):
                 s.rapid_fire_enabled = True
                 s.rapid_fire_interval_seconds = 30
-                s.execution_interval_minutes = 0
+                s.execution_interval_minutes = 1
             elif val in ("0", "rapid", "realtime"):
                 s.rapid_fire_enabled = True
                 s.rapid_fire_interval_seconds = 5
-                s.execution_interval_minutes = 0
+                s.execution_interval_minutes = 1
             elif val in ("1", "1m"):
                 s.rapid_fire_enabled = False
                 s.execution_interval_minutes = 1
@@ -2804,13 +2804,14 @@ def save_settings(request):
 
         if is_full_form:
             s.auto_trading_enabled = _parse_bool(request.POST.get("auto_trading_enabled", ""))
-            s.rapid_fire_enabled = _parse_bool(request.POST.get("rapid_fire_enabled", ""))
+            if "rapid_fire_enabled" in request.POST and "execution_interval_minutes" not in request.POST:
+                s.rapid_fire_enabled = _parse_bool(request.POST.get("rapid_fire_enabled"))
             s.auto_unpend_signals = _parse_bool(request.POST.get("auto_unpend_signals", ""))
             s.low_bandwidth_mode = _parse_bool(request.POST.get("low_bandwidth_mode", ""))
         else:
             if "auto_trading_enabled" in request.POST:
                 s.auto_trading_enabled = _parse_bool(request.POST.get("auto_trading_enabled"))
-            if "rapid_fire_enabled" in request.POST:
+            if "rapid_fire_enabled" in request.POST and "execution_interval_minutes" not in request.POST:
                 s.rapid_fire_enabled = _parse_bool(request.POST.get("rapid_fire_enabled"))
             if "auto_unpend_signals" in request.POST:
                 s.auto_unpend_signals = _parse_bool(request.POST.get("auto_unpend_signals"))

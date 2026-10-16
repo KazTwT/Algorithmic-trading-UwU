@@ -51,6 +51,7 @@
         <!-- Core quantitative algorithm (dynamic from settings, defaults to v5) -->
         <input type="hidden" id="strategy" name="strategy" value="{{ settings.strategy|default:'v5' }}">
         <input type="hidden" id="developer_mode_field" name="developer_mode" value="{% if settings.developer_mode %}true{% else %}false{% endif %}">
+        <input type="hidden" id="rapid_fire_enabled_field" name="rapid_fire_enabled" value="{% if settings.rapid_fire_enabled %}true{% else %}false{% endif %}">
 
         <!-- Standard User Interface (Clean, uncluttered, focused) -->
         <div class="row g-4">
@@ -86,7 +87,7 @@
                                 <i class="bi bi-clock me-1 text-primary"></i> Execution Interval
                             </label>
                             <div class="input-group">
-                                <select class="form-select" id="execution_interval_minutes" name="execution_interval_minutes">
+                                <select class="form-select" id="execution_interval_minutes" name="execution_interval_minutes" onchange="handleIntervalSelectChange(this)">
                                     <option value="5s" {% if settings.rapid_fire_enabled and settings.rapid_fire_interval_seconds == 5 %}selected{% elif settings.rapid_fire_enabled and not settings.rapid_fire_interval_seconds %}selected{% endif %}>⚡ Real-Time Rapid-Fire (Every 5 seconds)</option>
                                     <option value="10s" {% if settings.rapid_fire_enabled and settings.rapid_fire_interval_seconds == 10 %}selected{% endif %}>⚡ Real-Time Rapid-Fire (Every 10 seconds)</option>
                                     <option value="15s" {% if settings.rapid_fire_enabled and settings.rapid_fire_interval_seconds == 15 %}selected{% endif %}>⚡ Real-Time Rapid-Fire (Every 15 seconds)</option>
@@ -522,6 +523,13 @@
 
 {% block extra_js %}
 <script>
+function handleIntervalSelectChange(sel) {
+    const val = sel.value;
+    const isRapid = val.includes('s') || val === '0';
+    const rfField = document.getElementById('rapid_fire_enabled_field');
+    if (rfField) rfField.value = isRapid ? 'true' : 'false';
+}
+
 async function handleSettingsSubmit(e) {
     e.preventDefault();
     const form = document.getElementById('settingsForm');
@@ -530,6 +538,14 @@ async function handleSettingsSubmit(e) {
     // Sync developer mode state to form
     const devActive = isDeveloperModeActive();
     formData.set('developer_mode', devActive ? 'true' : 'false');
+
+    // Sync rapid fire state from interval select
+    const intervalSel = document.getElementById('execution_interval_minutes');
+    if (intervalSel) {
+        const val = intervalSel.value;
+        const isRapid = val.includes('s') || val === '0';
+        formData.set('rapid_fire_enabled', isRapid ? 'true' : 'false');
+    }
 
     try {
         const response = await fetch(form.action, {
