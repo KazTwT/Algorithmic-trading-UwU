@@ -102,6 +102,74 @@ class MassiveAPIClient:
         """Returns metadata for the top 50 S&P 500 universe including market cap and sector."""
         return SP500_UNIVERSE
 
+    def _fetch_from_yahoo_finance(self, ticker: str, start_date: str = None, end_date: str = None) -> List[Dict]:
+        """High-reliability fallback fetching historical daily bars via Yahoo Finance chart API."""
+        try:
+            import urllib.request
+            import json
+            import math
+            from datetime import datetime, timezone as dt_tz
+
+            clean_ticker = ticker.replace(".", "-").upper().strip()
+            url = f"https://query1.finance.yahoo.com/v8/finance/chart/{clean_ticker}?range=2y&interval=1d"
+            req = urllib.request.Request(
+                url,
+                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"}
+            )
+            with urllib.request.urlopen(req, timeout=12) as response:
+                payload = json.loads(response.read().decode("utf-8"))
+
+            chart_res = payload.get("chart", {}).get("result", [])
+            if not chart_res:
+                return []
+
+            res_item = chart_res[0]
+            timestamps = res_item.get("timestamp", [])
+            quotes = res_item.get("indicators", {}).get("quote", [{}])[0]
+            opens = quotes.get("open", [])
+            highs = quotes.get("high", [])
+            lows = quotes.get("low", [])
+            closes = quotes.get("close", [])
+            volumes = quotes.get("volume", [])
+
+            s_date = datetime.strptime(start_date, "%Y-%m-%d").date() if isinstance(start_date, str) and start_date else None
+            e_date = datetime.strptime(end_date, "%Y-%m-%d").date() if isinstance(end_date, str) and end_date else None
+
+            bars = []
+            for i, ts in enumerate(timestamps):
+                if i >= len(closes):
+                    break
+                c = closes[i]
+                if c is None or math.isnan(c):
+                    continue
+                o = opens[i] if (i < len(opens) and opens[i] is not None and not math.isnan(opens[i])) else c
+                h = highs[i] if (i < len(highs) and highs[i] is not None and not math.isnan(highs[i])) else max(o, c)
+                l = lows[i] if (i < len(lows) and lows[i] is not None and not math.isnan(lows[i])) else min(o, c)
+                v = volumes[i] if (i < len(volumes) and volumes[i] is not None) else 0
+
+                bar_date = datetime.fromtimestamp(ts, tz=dt_tz.utc).date()
+                if s_date and bar_date < s_date:
+                    continue
+                if e_date and bar_date > e_date:
+                    continue
+
+                bars.append({
+                    "date": bar_date,
+                    "open": float(o),
+                    "high": float(h),
+                    "low": float(l),
+                    "close": float(c),
+                    "volume": int(v or 0),
+                    "vwap": float(c),
+                    "transactions": None,
+                })
+
+            logger.info(f"[MassiveFallback] Successfully fetched {len(bars)} historical bars for {clean_ticker} from Yahoo Finance.")
+            return bars
+        except Exception as e:
+            logger.warning(f"[MassiveFallback] Failed to fetch {ticker} from Yahoo Finance: {e}")
+            return []
+
     def fetch_stock_data(
         self,
         ticker: str,
@@ -114,47 +182,31 @@ class MassiveAPIClient:
         use_cache: bool = True,
         max_retries: int = 3,
         retry_delay: int = 60,
+        force_network: bool = False,
     ) -> List[Dict]:
         cache_key = self._get_cache_key(ticker, start_date, end_date)
 
-        # Check cache first
-        if use_cache and cache_key in self._cache:
+        # Check in-memory cache first
+        if use_cache and not force_network and cache_key in self._cache:
             logger.info(f"Using cached data for {ticker}")
             return self._cache[cache_key]
 
         # 1. Local Database Lookup First (Zero bandwidth / zero network)
-        try:
-            from trading.models import Stock, PriceData, SystemSettings
-            s_date = datetime.strptime(start_date, "%Y-%m-%d").date() if isinstance(start_date, str) else start_date
-            e_date = datetime.strptime(end_date, "%Y-%m-%d").date() if isinstance(end_date, str) else end_date
-            local_bars = list(
-                PriceData.objects.filter(
-                    stock__ticker=ticker,
-                    date__gte=s_date,
-                    date__lte=e_date,
+        if not force_network:
+            try:
+                from trading.models import Stock, PriceData, SystemSettings
+                s_date = datetime.strptime(start_date, "%Y-%m-%d").date() if isinstance(start_date, str) else start_date
+                e_date = datetime.strptime(end_date, "%Y-%m-%d").date() if isinstance(end_date, str) else end_date
+                local_bars = list(
+                    PriceData.objects.filter(
+                        stock__ticker=ticker,
+                        date__gte=s_date,
+                        date__lte=e_date,
+                    )
+                    .order_by("date")
+                    .values("date", "open_price", "high", "low", "close", "volume")
                 )
-                .order_by("date")
-                .values("date", "open_price", "high", "low", "close", "volume")
-            )
-            if local_bars and len(local_bars) >= 5:
-                res = [
-                    {
-                        "date": b["date"],
-                        "open": float(b["open_price"]),
-                        "high": float(b["high"]),
-                        "low": float(b["low"]),
-                        "close": float(b["close"]),
-                        "volume": b["volume"],
-                    }
-                    for b in local_bars
-                ]
-                if use_cache:
-                    self._cache[cache_key] = res
-                return res
-
-            sys_settings = SystemSettings.get_settings()
-            if getattr(sys_settings, "low_bandwidth_mode", True) or getattr(settings, "TESTING", False):
-                if local_bars:
+                if local_bars and len(local_bars) >= 50:
                     res = [
                         {
                             "date": b["date"],
@@ -169,58 +221,66 @@ class MassiveAPIClient:
                     if use_cache:
                         self._cache[cache_key] = res
                     return res
-                return []
-        except Exception as e:
-            logger.debug(f"Local PriceData read note for {ticker}: {e}")
 
-        # Apply rate limiting
+                sys_settings = SystemSettings.get_settings()
+                if getattr(settings, "TESTING", False):
+                    if local_bars:
+                        res = [
+                            {
+                                "date": b["date"],
+                                "open": float(b["open_price"]),
+                                "high": float(b["high"]),
+                                "low": float(b["low"]),
+                                "close": float(b["close"]),
+                                "volume": b["volume"],
+                            }
+                            for b in local_bars
+                        ]
+                        return res
+                    return []
+            except Exception as e:
+                logger.debug(f"Local PriceData read note for {ticker}: {e}")
+
+        # Apply rate limiting for API call
         self._rate_limit()
 
-        for attempt in range(max_retries):
-            try:
-                aggs = []
-                for agg in self.client.list_aggs(
-                    ticker,
-                    multiplier,
-                    timespan,
-                    start_date,
-                    end_date,
-                    adjusted=adjusted,
-                    limit=limit,
-                ):
-                    aggs.append(
-                        {
-                            "date": datetime.fromtimestamp(agg.timestamp / 1000).date(),
-                            "open": agg.open,
-                            "high": agg.high,
-                            "low": agg.low,
-                            "close": agg.close,
-                            "volume": agg.volume,
-                            "vwap": getattr(agg, "vwap", None),
-                            "transactions": getattr(agg, "transactions", None),
-                        }
-                    )
+        aggs = []
+        try:
+            for agg in self.client.list_aggs(
+                ticker,
+                multiplier,
+                timespan,
+                start_date,
+                end_date,
+                adjusted=adjusted,
+                limit=limit,
+            ):
+                aggs.append(
+                    {
+                        "date": datetime.fromtimestamp(agg.timestamp / 1000).date(),
+                        "open": agg.open,
+                        "high": agg.high,
+                        "low": agg.low,
+                        "close": agg.close,
+                        "volume": agg.volume,
+                        "vwap": getattr(agg, "vwap", None),
+                        "transactions": getattr(agg, "transactions", None),
+                    }
+                )
+        except Exception as poly_err:
+            logger.warning(f"[MassiveClient] Primary Polygon fetch notice for {ticker}: {poly_err}. Attempting Yahoo Finance fallback...")
 
-                # Cache the result
-                if use_cache:
-                    self._cache[cache_key] = aggs
+        # If primary API yielded no bars or failed authorization, fallback to Yahoo Finance
+        if not aggs or len(aggs) < 10:
+            aggs = self._fetch_from_yahoo_finance(ticker, start_date, end_date)
 
-                logger.info(f"Fetched {len(aggs)} data points for {ticker}")
-                return aggs
+        if aggs:
+            if use_cache:
+                self._cache[cache_key] = aggs
+            logger.info(f"Fetched {len(aggs)} data points for {ticker}")
+            return aggs
 
-            except MaxRetryError as e:
-                if "429" in str(e) and attempt < max_retries - 1:
-                    logger.warning(
-                        f"Rate limited on attempt {attempt + 1} for {ticker}, retrying in {retry_delay} seconds"
-                    )
-                    time.sleep(retry_delay)
-                    continue
-                else:
-                    logger.error(f"Max retries exceeded for {ticker}: {str(e)}")
-                    raise
-            except (ValueError, TypeError, BadResponse) as e:
-                logger.error(f"Error fetching data for {ticker}: {str(e)}")
-                raise
+        return []
 
     def fetch_bulk_momentum_data(
         self, tickers: List[str], calculation_date: datetime = None

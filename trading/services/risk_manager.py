@@ -222,6 +222,21 @@ class RiskGuardrailService:
             portfolio.save(update_fields=["total_value", "updated_at"])
 
         current_value = portfolio.total_value or Decimal("0.00")
+        if getattr(portfolio, "broker_total_equity", None) and portfolio.broker_total_equity > Decimal("0"):
+            current_value = portfolio.broker_total_equity
+        elif current_value <= Decimal("0.00"):
+            current_value = portfolio.calculate_total_value()
+
+        # If portfolio has non-positive valuation (e.g. unpriced sync or uninitialized), do not trigger circuit breaker
+        if current_value <= Decimal("0.00"):
+            return {
+                "triggered": False,
+                "drop_pct": Decimal("0.00"),
+                "threshold_pct": threshold_pct,
+                "baseline_value": Decimal("0.00"),
+                "current_value": current_value,
+                "reason": f"Portfolio '{portfolio.name}' valuation is uninitialized or non-positive. Circuit breaker inactive.",
+            }
 
         # If portfolio is 100% in cash (0 open positions), do not trigger circuit breaker on cash-only balance changes
         has_positions = portfolio.positions.filter(quantity__gt=0).exists()
@@ -252,8 +267,8 @@ class RiskGuardrailService:
             if baseline_value is None or today_metric.total_value > baseline_value:
                 baseline_value = today_metric.total_value
 
-        # 3. Fallback to portfolio initial cash for day 1 portfolios
-        if baseline_value is None and portfolio.initial_cash and portfolio.initial_cash > Decimal("0"):
+        # 3. Fallback to portfolio initial cash ONLY for local paper portfolios (never for live broker accounts)
+        if baseline_value is None and not portfolio.snaptrade_account_id and portfolio.initial_cash and portfolio.initial_cash > Decimal("0"):
             baseline_value = portfolio.initial_cash
 
         # 4. Fallback to current value if no historical baseline exists

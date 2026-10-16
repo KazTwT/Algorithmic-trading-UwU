@@ -448,6 +448,24 @@
         </div>
     </div>
 
+    <!-- Hard Circuit Breaker Alert Banner if tripped -->
+    {% if system_settings.circuit_breaker_triggered %}
+    <div class="alert alert-danger d-flex align-items-center justify-content-between p-3 rounded-3 mb-4 shadow-sm border border-danger-subtle" id="signalsCircuitBreakerBanner" role="alert">
+        <div class="d-flex align-items-center gap-3">
+            <i class="bi bi-shield-slash-fill fs-2 text-danger"></i>
+            <div>
+                <div class="fw-bold fs-6 text-danger">CRITICAL: Hard Circuit Breaker Tripped</div>
+                <div class="small text-danger-emphasis">
+                    Automated order execution halted{% if system_settings.circuit_breaker_triggered_at %} on {{ system_settings.circuit_breaker_triggered_at|date:"M d, Y H:i:s" }}{% endif %}. All new BUY orders are blocked to safeguard portfolio capital.
+                </div>
+            </div>
+        </div>
+        <button type="button" class="btn btn-danger btn-sm px-3 py-2 fw-semibold shadow-sm d-flex align-items-center gap-2" id="signalsResetCircuitBreakerBtn" onclick="resetCircuitBreakerFromSignals()">
+            <i class="bi bi-arrow-counterclockwise"></i> Clear &amp; Reset Circuit Breaker
+        </button>
+    </div>
+    {% endif %}
+
     <!-- 4-Stat Cupertino Telemetry Ribbon -->
     <div class="telemetry-card">
         <div class="tele-cell">
@@ -991,6 +1009,37 @@
             showToast('Error unpending signal: ' + err.message, false);
             if (btn) btn.disabled = false;
         });
+    }
+
+    async function resetCircuitBreakerFromSignals() {
+        const btn = document.getElementById('signalsResetCircuitBreakerBtn');
+        const origHtml = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Resetting...';
+        }
+        try {
+            const response = await fetch('{% url "trading:api_reset_circuit_breaker" %}', {
+                method: 'POST',
+                headers: {
+                    'X-CSRFToken': getCsrfToken ? getCsrfToken() : getCookie('csrftoken'),
+                    'X-Requested-With': 'XMLHttpRequest'
+                }
+            });
+            const data = await response.json();
+            if (data.success) {
+                showToast(data.message || 'Circuit breaker reset successfully!', true);
+                const banner = document.getElementById('signalsCircuitBreakerBanner');
+                if (banner) banner.remove();
+                setTimeout(() => window.location.reload(), 800);
+            } else {
+                showToast(data.error || 'Failed to reset circuit breaker.', false);
+                if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
+            }
+        } catch (err) {
+            showToast('Error resetting circuit breaker: ' + err.message, false);
+            if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
+        }
     }
 </script>
 {% endblock %}

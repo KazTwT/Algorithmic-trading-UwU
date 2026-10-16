@@ -377,6 +377,28 @@
         </div>
     </div>
 
+    <!-- Hard Circuit Breaker Alert Banner if tripped -->
+    {% if system_settings.circuit_breaker_triggered %}
+    <div class="alert alert-danger d-flex align-items-center justify-content-between p-3 rounded-3 mb-4 shadow-sm border border-danger-subtle" id="dashCircuitBreakerBanner" role="alert">
+        <div class="d-flex align-items-center gap-3">
+            <svg class="text-danger flex-shrink-0" style="width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2;" viewBox="0 0 24 24">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+                <line x1="4.93" y1="4.93" x2="19.07" y2="19.07"></line>
+            </svg>
+            <div>
+                <div class="fw-bold fs-6 text-danger">CRITICAL: Hard Circuit Breaker Tripped</div>
+                <div class="small text-danger-emphasis">
+                    Automated order execution halted{% if system_settings.circuit_breaker_triggered_at %} on {{ system_settings.circuit_breaker_triggered_at|date:"M d, Y H:i:s" }}{% endif %}. All new BUY orders are blocked to safeguard portfolio capital.
+                </div>
+            </div>
+        </div>
+        <button type="button" class="btn btn-danger btn-sm px-3 py-2 fw-semibold shadow-sm d-flex align-items-center gap-2 flex-shrink-0" id="dashResetCircuitBreakerBtn" onclick="resetCircuitBreakerFromDash()">
+            <svg style="width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2;" viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"></polyline><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"></path></svg>
+            <span>Clear &amp; Reset Circuit Breaker</span>
+        </button>
+    </div>
+    {% endif %}
+
     <!-- 6-Metric Telemetry Ribbon with Hairline Dividers -->
     <div class="telemetry-card">
         <!-- 1. Total Equity -->
@@ -1438,5 +1460,36 @@ document.addEventListener('DOMContentLoaded', function() {
         window.__refreshAllChartsTheme(document.documentElement.getAttribute("data-bs-theme") || "light");
     }
 });
+
+async function resetCircuitBreakerFromDash() {
+    const btn = document.getElementById('dashResetCircuitBreakerBtn');
+    const origHtml = btn ? btn.innerHTML : '';
+    if (btn) {
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Resetting...';
+    }
+    try {
+        const response = await fetch('{% url "trading:api_reset_circuit_breaker" %}', {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': getCsrfToken(),
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        });
+        const data = await response.json();
+        if (data.success) {
+            showToast(data.message || 'Circuit breaker reset successfully!', true);
+            const banner = document.getElementById('dashCircuitBreakerBanner');
+            if (banner) banner.remove();
+            setTimeout(() => window.location.reload(), 800);
+        } else {
+            showToast(data.error || 'Failed to reset circuit breaker.', false);
+            if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
+        }
+    } catch (err) {
+        showToast('Error resetting circuit breaker: ' + err.message, false);
+        if (btn) { btn.disabled = false; btn.innerHTML = origHtml; }
+    }
+}
 </script>
 {% endblock %}

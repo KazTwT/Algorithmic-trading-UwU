@@ -323,6 +323,20 @@ class AutoTraderService:
 
         if current_value is None:
             current_value = self.portfolio.total_value or Decimal("0")
+        if getattr(self.portfolio, "broker_total_equity", None) and self.portfolio.broker_total_equity > Decimal("0"):
+            current_value = self.portfolio.broker_total_equity
+        elif current_value <= Decimal("0.00"):
+            current_value = self.portfolio.calculate_total_value()
+
+        # If portfolio has non-positive valuation (e.g. unpriced sync or uninitialized), do not trigger circuit breaker
+        if current_value <= Decimal("0.00"):
+            return {
+                "triggered": False,
+                "drop_pct": Decimal("0"),
+                "baseline_value": Decimal("0"),
+                "current_value": current_value,
+                "reason": f"Portfolio '{self.portfolio.name}' valuation is uninitialized or non-positive. Circuit breaker inactive.",
+            }
 
         # Determine single-day baseline:
         # If portfolio is 100% in cash (0 open positions), do not trigger circuit breaker on cash-only balance changes
@@ -358,8 +372,8 @@ class AutoTraderService:
                 if baseline_value is None or today_metric.total_value > baseline_value:
                     baseline_value = today_metric.total_value
 
-            # 3. Fallback to portfolio initial cash for day 1 portfolios without performance metrics
-            if baseline_value is None and self.portfolio.initial_cash and self.portfolio.initial_cash > Decimal("0"):
+            # 3. Fallback to portfolio initial cash ONLY for local paper portfolios (never for live broker accounts)
+            if baseline_value is None and not self.portfolio.snaptrade_account_id and self.portfolio.initial_cash and self.portfolio.initial_cash > Decimal("0"):
                 baseline_value = self.portfolio.initial_cash
 
             if baseline_value is not None:
@@ -367,13 +381,7 @@ class AutoTraderService:
 
         # 4. If no baseline can be established, default to current value (no drop)
         if baseline_value is None or baseline_value <= Decimal("0"):
-            return {
-                "triggered": False,
-                "drop_pct": Decimal("0"),
-                "baseline_value": current_value,
-                "current_value": current_value,
-                "reason": "Baseline portfolio value could not be established.",
-            }
+            baseline_value = current_value
 
         drop_amount = baseline_value - current_value
         drop_pct = (drop_amount / baseline_value) * Decimal("100")
@@ -414,6 +422,15 @@ class AutoTraderService:
                     )
                 except Exception:
                     pass
+        else:
+            if self.settings.circuit_breaker_triggered:
+                from trading.services.risk_manager import get_risk_manager
+                get_risk_manager().reset_circuit_breaker()
+                self.settings.refresh_from_db()
+                logger.info(
+                    f"[AutoTrader] Circuit breaker auto-cleared for '{self.portfolio.name}' "
+                    f"(current drop: {drop_pct:.2f}% vs threshold {threshold_pct:.2f}%)."
+                )
 
         return {
             "triggered": is_triggered,
@@ -696,12 +713,17 @@ class AutoTraderService:
                 signal.executed_at = timezone.now()
                 signal.save(update_fields=["is_executed", "executed_at"])
 
-                if trade.status == "FILLED":
-                    try:
-                        from trading.services.notification_queue import broadcast_trade
-                        broadcast_trade(trade)
-                    except Exception as e:
-                        logger.debug(f"[AutoTrader] Broadcast sell trade note: {e}")
+                try:
+                    from trading.services.notification_service import get_notification_publisher
+                    get_notification_publisher().publish_trade(trade)
+                except Exception as pe:
+                    logger.debug(f"[AutoTrader] Publish sell trade note: {pe}")
+
+                try:
+                    from trading.services.notification_queue import broadcast_trade
+                    broadcast_trade(trade)
+                except Exception as e:
+                    logger.debug(f"[AutoTrader] Broadcast sell trade note: {e}")
 
             return trade
 
@@ -887,6 +909,12 @@ class AutoTraderService:
             logger.critical(f"[AutoTrader] {msg}")
             AutomationLog.objects.create(action="KILL_SWITCH", status="ERROR", details=msg)
             return {"success": False, "message": msg, "error": msg, "kill_switch": True}
+
+        # Circuit Breaker Reset for forced/manual runs
+        if force and self.settings.circuit_breaker_triggered:
+            risk_mgr.reset_circuit_breaker()
+            self.settings.refresh_from_db()
+            logger.info("[AutoTrader] Forced cycle: Circuit breaker reset.")
 
         logger.info(f"[AutoTrader] Starting cycle for portfolio '{self.portfolio.name}' (Mode: {self.settings.execution_mode})")
         cycle_start = timezone.now()
@@ -1170,7 +1198,7 @@ class AutoTraderService:
                 pos = self.portfolio.positions.filter(stock=signal.stock, quantity__gt=0).first()
                 if pos:
                     trade = self._execute_sell(signal, pos)
-                    if trade and trade.status == "FILLED":
+                    if trade and trade.status in ("FILLED", "PENDING", "SUBMITTED"):
                         executed_sells.append(signal.stock.ticker)
                         vol = (trade.quantity * trade.price) if trade and trade.price else (signal.target_value or Decimal("0"))
                         total_trade_volume += Decimal(str(vol))
@@ -1278,12 +1306,17 @@ class AutoTraderService:
                     signal.executed_at = timezone.now()
                     signal.save(update_fields=["is_executed", "executed_at"])
 
-                    if trade.status == "FILLED":
-                        try:
-                            from trading.services.notification_queue import broadcast_trade
-                            broadcast_trade(trade)
-                        except Exception as be:
-                            logger.debug(f"[AutoTrader] Broadcast buy trade note: {be}")
+                    try:
+                        from trading.services.notification_service import get_notification_publisher
+                        get_notification_publisher().publish_trade(trade)
+                    except Exception as pe:
+                        logger.debug(f"[AutoTrader] Publish buy trade note: {pe}")
+
+                    try:
+                        from trading.services.notification_queue import broadcast_trade
+                        broadcast_trade(trade)
+                    except Exception as be:
+                        logger.debug(f"[AutoTrader] Broadcast buy trade note: {be}")
 
             except Exception as e:
                 logger.error(f"[AutoTrader] Buy order failed for {signal.stock.ticker}: {e}")
@@ -1315,6 +1348,17 @@ class AutoTraderService:
             trades_count=total_executed,
             total_value=total_trade_volume,
         )
+
+        if total_executed > 0:
+            try:
+                from trading.services.notification_service import get_notification_publisher
+                get_notification_publisher().publish_alert(
+                    title=f"Autotrader Executed {total_executed} Trade{'s' if total_executed > 1 else ''}",
+                    message=detail_msg,
+                    alert_type="SUCCESS",
+                )
+            except Exception:
+                pass
 
         if total_executed > 0:
             summary_msg = f"Executed {total_executed} trades ({len(executed_buys)} buys, {len(executed_sells)} sells) totaling ${total_trade_volume:,.2f}."

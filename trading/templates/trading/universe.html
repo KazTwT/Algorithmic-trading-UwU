@@ -397,7 +397,8 @@
                 </div>
             </div>
 
-            <div class="d-flex justify-content-end gap-2">
+            <div class="d-flex justify-content-end gap-2 align-items-center flex-wrap">
+                <span class="text-secondary small me-2"><i class="bi bi-info-circle me-1"></i>Leave empty to auto-backfill all stocks with &lt; 50 bars</span>
                 <button type="submit" class="btn-exec-buy" id="inlineAddStockSubmitBtn">
                     <i class="bi bi-download me-1"></i>
                     <span>Fetch 2Y Price History &amp; Activate</span>
@@ -807,8 +808,10 @@ function filterUniverseTable() {
 function submitAddStock(e) {
     e.preventDefault();
     const input = document.getElementById('tickerInput');
-    const tickers = input.value.trim();
-    if (!tickers) return;
+    let tickers = input.value.trim();
+    if (!tickers) {
+        tickers = 'ALL_MISSING';
+    }
 
     const btn = document.getElementById('addStockSubmitBtn');
     btn.disabled = true;
@@ -847,15 +850,18 @@ function submitAddStock(e) {
 function submitInlineAddStock(e) {
     e.preventDefault();
     const input = document.getElementById('inlineTickerInput');
-    const tickers = input.value.trim();
-    if (!tickers) {
-        showToast('Please specify at least one stock ticker.', false);
-        return;
-    }
-
+    let tickers = input.value.trim();
     const btn = document.getElementById('inlineAddStockSubmitBtn');
-    btn.disabled = true;
-    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Fetching 2Y Price History...';
+
+    if (!tickers) {
+        tickers = 'ALL_MISSING';
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Backfilling All Missing Stocks (2Y)...';
+        showToast('Backfilling 2-year price history for stocks with missing bars...', true);
+    } else {
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Fetching 2Y Price History...';
+    }
 
     const formData = new FormData();
     formData.append('tickers', tickers);

@@ -9,6 +9,7 @@ from django.views.decorators.csrf import csrf_exempt
 from datetime import timedelta
 
 import uuid
+import re
 import logging
 from decimal import Decimal
 from django.db.models import Count, Min, Max, F
@@ -2115,13 +2116,21 @@ def add_custom_stock(request):
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
 
     tickers_raw = request.POST.get('tickers') or request.POST.get('ticker') or ''
-    if not tickers_raw:
-        return JsonResponse({'success': False, 'error': 'Please provide one or more stock tickers (comma separated).'})
-
     import re
-    tickers = [t.strip().upper() for t in re.split(r'[\s,;]+', tickers_raw.strip()) if t.strip()]
-    if not tickers:
-        return JsonResponse({'success': False, 'error': 'No valid tickers entered.'})
+    if not tickers_raw or tickers_raw.strip().upper() in ('ALL_MISSING', 'BACKFILL', 'FETCH_ALL'):
+        from django.db.models import Count
+        tickers = list(
+            Stock.objects.filter(is_active=True)
+            .annotate(num_bars=Count('price_data'))
+            .filter(num_bars__lt=50)
+            .values_list('ticker', flat=True)[:30]
+        )
+        if not tickers:
+            return JsonResponse({'success': True, 'message': 'All active stocks already have complete price history.'})
+    else:
+        tickers = [t.strip().upper() for t in re.split(r'[\s,;]+', tickers_raw.strip()) if t.strip()]
+        if not tickers:
+            return JsonResponse({'success': False, 'error': 'No valid tickers entered.'})
 
     import time
     from trading.services.massive_client import get_massive_client, SP500_UNIVERSE
@@ -2161,7 +2170,7 @@ def add_custom_stock(request):
 
     start_time = time.time()
     api_calls_made = 0
-    MAX_API_CALLS_PER_REQ = 8
+    MAX_API_CALLS_PER_REQ = 12
 
     for ticker in tickers:
         try:
@@ -2185,7 +2194,7 @@ def add_custom_stock(request):
             if stock.price_data.count() < 200:
                 elapsed = time.time() - start_time
                 if api_calls_made < MAX_API_CALLS_PER_REQ and elapsed < 18.0:
-                    rows = client.fetch_stock_data(ticker, start_date, end_date, use_cache=True)
+                    rows = client.fetch_stock_data(ticker, start_date, end_date, use_cache=False, force_network=True)
                     api_calls_made += 1
                     existing = set(stock.price_data.values_list('date', flat=True))
                     objs = [
@@ -2203,6 +2212,10 @@ def add_custom_stock(request):
                     ]
                     if objs:
                         PriceData.objects.bulk_create(objs)
+                        latest_bar = stock.price_data.order_by("-date").first()
+                        if latest_bar and latest_bar.close:
+                            stock.latest_close_price = latest_bar.close
+                            stock.save(update_fields=['latest_close_price'])
                 else:
                     backfill_deferred.append(ticker)
 
@@ -2243,7 +2256,7 @@ def add_custom_stock(request):
                         stk = Stock.objects.filter(ticker=tk).first()
                         if not stk or stk.price_data.count() >= 200:
                             continue
-                        rows = bf_client.fetch_stock_data(tk, start_date, end_date, use_cache=True)
+                        rows = bf_client.fetch_stock_data(tk, start_date, end_date, use_cache=False, force_network=True)
                         existing = set(stk.price_data.values_list('date', flat=True))
                         objs = [
                             PriceData(
@@ -2260,6 +2273,10 @@ def add_custom_stock(request):
                         ]
                         if objs:
                             PriceData.objects.bulk_create(objs)
+                            latest_bar = stk.price_data.order_by("-date").first()
+                            if latest_bar and latest_bar.close:
+                                stk.latest_close_price = latest_bar.close
+                                stk.save(update_fields=['latest_close_price'])
                         if stk.price_data.count() >= 30:
                             strat_info = bf_calc.calculate_multi_strategy_momentum_for_stock(stk)
                             score_val = strat_info.get('score') if strat_info else None
@@ -2510,7 +2527,7 @@ def refresh_stock(request, ticker):
     end_date = timezone.now().date().isoformat()
     
     try:
-        rows = client.fetch_stock_data(stock.ticker, start_date, end_date, use_cache=False)
+        rows = client.fetch_stock_data(stock.ticker, start_date, end_date, use_cache=False, force_network=True)
         existing = set(stock.price_data.values_list('date', flat=True))
         new_objs = []
         for r in rows:
@@ -2529,7 +2546,10 @@ def refresh_stock(request, ticker):
             PriceData.objects.bulk_create(new_objs)
         total_count = stock.price_data.count()
         latest = stock.price_data.order_by('-date').first()
-        latest_close = float(latest.close) if latest else 0.0
+        latest_close = float(latest.close) if latest and latest.close else 0.0
+        if latest and latest.close:
+            stock.latest_close_price = latest.close
+            stock.save(update_fields=['latest_close_price'])
         return JsonResponse({
             'success': True,
             'ticker': stock.ticker,
@@ -2555,7 +2575,7 @@ def refresh_all_stocks(request):
         stocks = list(Stock.objects.filter(is_active=True))
         for st in stocks:
             try:
-                rows = client.fetch_stock_data(st.ticker, start_date, end_date, use_cache=True)
+                rows = client.fetch_stock_data(st.ticker, start_date, end_date, use_cache=False, force_network=True)
                 existing = set(st.price_data.values_list('date', flat=True))
                 new_objs = [
                     PriceData(
@@ -2571,6 +2591,10 @@ def refresh_all_stocks(request):
                 ]
                 if new_objs:
                     PriceData.objects.bulk_create(new_objs)
+                latest = st.price_data.order_by('-date').first()
+                if latest and latest.close:
+                    st.latest_close_price = latest.close
+                    st.save(update_fields=['latest_close_price'])
             except Exception as e:
                 logger.warning(f"Background refresh failed for {st.ticker}: {e}")
 
@@ -2727,35 +2751,28 @@ def save_settings(request):
             s.strategy = "v5"
         if "execution_interval_minutes" in request.POST:
             val = str(request.POST.get("execution_interval_minutes", "15")).strip().lower()
-            if val in ("5s", "sec5"):
+            if val.endswith("s") or val.startswith("sec"):
+                clean_s = re.sub(r"[^\d.]", "", val)
+                sec_val = int(float(clean_s)) if clean_s else 5
                 s.rapid_fire_enabled = True
-                s.rapid_fire_interval_seconds = 5
-                s.execution_interval_minutes = 1
-            elif val in ("10s", "sec10"):
-                s.rapid_fire_enabled = True
-                s.rapid_fire_interval_seconds = 10
-                s.execution_interval_minutes = 1
-            elif val in ("15s", "sec15"):
-                s.rapid_fire_enabled = True
-                s.rapid_fire_interval_seconds = 15
-                s.execution_interval_minutes = 1
-            elif val in ("30s", "sec30"):
-                s.rapid_fire_enabled = True
-                s.rapid_fire_interval_seconds = 30
+                s.rapid_fire_interval_seconds = max(2, min(3600, sec_val))
                 s.execution_interval_minutes = 1
             elif val in ("0", "rapid", "realtime"):
                 s.rapid_fire_enabled = True
                 s.rapid_fire_interval_seconds = 5
                 s.execution_interval_minutes = 1
-            elif val in ("1", "1m"):
-                s.rapid_fire_enabled = False
-                s.execution_interval_minutes = 1
             else:
                 try:
-                    num_min = int(val.replace("m", ""))
-                    s.execution_interval_minutes = max(1, min(1440, num_min))
-                    s.rapid_fire_enabled = False
-                except ValueError:
+                    clean_m = re.sub(r"[^\d.]", "", val)
+                    float_min = float(clean_m) if clean_m else 15.0
+                    if float_min < 1.0:
+                        s.rapid_fire_enabled = True
+                        s.rapid_fire_interval_seconds = max(2, int(round(float_min * 60)))
+                        s.execution_interval_minutes = 1
+                    else:
+                        s.rapid_fire_enabled = False
+                        s.execution_interval_minutes = max(1, min(1440, int(round(float_min))))
+                except (ValueError, TypeError):
                     s.execution_interval_minutes = 15
                     s.rapid_fire_enabled = False
         if "target_portfolio_id" in request.POST:
@@ -2969,6 +2986,9 @@ def trigger_autotrade_cycle(request):
         return JsonResponse({"success": False, "error": "Method not allowed"}, status=405)
 
     try:
+        from trading.services.risk_manager import get_risk_manager
+        get_risk_manager().reset_circuit_breaker()
+
         from trading.services.autotrader import AutoTraderService
         service = AutoTraderService()
         result = service.run_cycle(force=True)
@@ -2985,6 +3005,9 @@ def trigger_rapid_fire_cycle(request):
         return JsonResponse({"success": False, "error": "Method not allowed"}, status=405)
 
     try:
+        from trading.services.risk_manager import get_risk_manager
+        get_risk_manager().reset_circuit_breaker()
+
         from trading.services.autotrader import AutoTraderService
         service = AutoTraderService()
         result = service.run_rapid_fire_cycle()

@@ -42,14 +42,15 @@ class AutoTradeBackgroundMiddleware(MiddlewareMixin):
         if "test" in sys.argv:
             return None
 
-        # Debounce: check at most once every 60 seconds to guarantee zero lag on page navigation
-        if not cache.add("autotrade_mw_debounce_key", True, timeout=60):
-            return None
-
         try:
             from trading.models import SystemSettings
             s = SystemSettings.get_settings()
             if not s.auto_trading_enabled:
+                return None
+
+            # Dynamic debounce: rapid-fire mode runs every rapid_fire_interval_seconds (e.g. 5s), standard mode checks at execution interval (capped at 60s)
+            debounce_timeout = max(2, s.rapid_fire_interval_seconds or 5) if s.rapid_fire_enabled else min(60, max(5, s.execution_interval_minutes * 60))
+            if not cache.add("autotrade_mw_debounce_key", True, timeout=debounce_timeout):
                 return None
 
             from trading.services.autotrader import AutoTraderService
