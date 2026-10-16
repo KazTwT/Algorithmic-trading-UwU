@@ -280,10 +280,10 @@ def evaluate_v6_candidate(
     if equity_dec <= Decimal("0"):
         equity_dec = Decimal("100000.00")
 
-    target_pos = max(12, min(20, target_positions))
-    # Target notional: 1 / target_positions of equity (clamped [5.0%, 8.5%])
+    target_pos = max(12, min(35, target_positions))
+    # Target notional: 1 / target_positions of equity (clamped [2.5%, 8.5%])
     target_notional_dollars = equity_dec / Decimal(str(target_pos))
-    min_notional_dollars = equity_dec * Decimal("0.050")
+    min_notional_dollars = equity_dec * Decimal("0.025")
     max_notional_dollars = equity_dec * Decimal("0.085")
     slot_target_dollars = min(max_notional_dollars, max(min_notional_dollars, target_notional_dollars))
 
@@ -346,9 +346,9 @@ class StrategyV6Engine:
         portfolio_or_settings: Optional[Union[Portfolio, SystemSettings]] = None,
         settings: Optional[SystemSettings] = None,
         portfolio: Optional[Portfolio] = None,
-        target_positions: int = 15,
-        min_positions: int = 12,
-        max_positions: int = 20,
+        target_positions: int = 25,
+        min_positions: int = 15,
+        max_positions: int = 35,
     ):
         if isinstance(portfolio_or_settings, Portfolio):
             self.portfolio = portfolio_or_settings
@@ -645,10 +645,10 @@ class StrategyV6Engine:
         # Per-slot baseline cap targeting 15 positions
         slot_cap = available_capital / Decimal(str(max(1, open_slots)))
 
-        # Sizing target per slot for 12-20 holdings: 1 / target_positions (e.g. ~6.67% of equity)
-        target_pos = max(12, min(20, self.target_positions))
+        # Sizing target per slot for 15-35 holdings (default target 25): 1 / target_positions (e.g. ~4.0% of equity)
+        target_pos = max(15, min(35, self.target_positions))
         target_notional_dollars = equity / Decimal(str(target_pos))
-        slot_target_dollars = min(equity * Decimal("0.085"), max(equity * Decimal("0.050"), target_notional_dollars))
+        slot_target_dollars = min(equity * Decimal("0.085"), max(equity * Decimal("0.025"), target_notional_dollars))
 
         for stock in active_stocks:
             # Check in-flight cache lock

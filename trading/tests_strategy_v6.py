@@ -596,4 +596,4 @@ class StrategyV6CoreTests(TestCase):
         """
         eng = StrategyV6Engine(portfolio=self.portfolio, settings=self.settings)
         self.assertEqual(eng.portfolio.id, self.portfolio.id)
-        self.assertEqual(eng.target_positions, 15)
+        self.assertEqual(eng.target_positions, 25)
