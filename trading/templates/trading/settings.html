@@ -26,12 +26,30 @@
         </div>
     </div>
 
+    <!-- Hard Circuit Breaker Alert Banner -->
+    {% if settings.circuit_breaker_triggered %}
+    <div class="alert alert-danger d-flex align-items-center justify-content-between p-3 rounded-3 mb-4 shadow-sm border border-danger-subtle" id="circuitBreakerBanner" role="alert">
+        <div class="d-flex align-items-center gap-3">
+            <i class="bi bi-shield-slash-fill fs-2 text-danger"></i>
+            <div>
+                <div class="fw-bold fs-6 text-danger">CRITICAL: Hard Circuit Breaker Tripped</div>
+                <div class="small text-danger-emphasis">
+                    Automated order execution halted{% if settings.circuit_breaker_triggered_at %} on {{ settings.circuit_breaker_triggered_at|date:"M d, Y H:i:s" }}{% endif %}. All new BUY orders are blocked to safeguard portfolio capital.
+                </div>
+            </div>
+        </div>
+        <button type="button" class="btn btn-danger btn-sm px-3 py-2 fw-semibold shadow-sm d-flex align-items-center gap-2" id="resetCircuitBreakerBannerBtn" onclick="resetCircuitBreaker()">
+            <i class="bi bi-arrow-counterclockwise"></i> Clear &amp; Reset Circuit Breaker
+        </button>
+    </div>
+    {% endif %}
+
     <!-- Master Settings Form -->
     <form id="settingsForm" method="post" action="{% url 'trading:save_settings' %}" onsubmit="handleSettingsSubmit(event)">
         {% csrf_token %}
 
-        <!-- Core quantitative algorithm locked to 'mega' (clean UI: no dropdowns or alternative choices) -->
-        <input type="hidden" id="strategy" name="strategy" value="mega">
+        <!-- Core quantitative algorithm (dynamic from settings, defaults to v5) -->
+        <input type="hidden" id="strategy" name="strategy" value="{{ settings.strategy|default:'v5' }}">
         <input type="hidden" id="developer_mode_field" name="developer_mode" value="{% if settings.developer_mode %}true{% else %}false{% endif %}">
 
         <!-- Standard User Interface (Clean, uncluttered, focused) -->
@@ -134,7 +152,7 @@
 
                         <div class="pt-3 border-top d-flex justify-content-between align-items-center">
                             <span class="text-muted small">
-                                <i class="bi bi-info-circle text-primary me-1"></i> Core strategy active: <strong>Mega Alpha</strong>
+                                <i class="bi bi-info-circle text-primary me-1"></i> Core strategy active: <strong>{% if settings.strategy == 'v5' %}Strategy V5 (Macro Regime Adaptive + Momentum){% elif settings.strategy == 'mega' %}Mega Alpha{% else %}{{ settings.strategy|upper }}{% endif %}</strong>
                             </span>
                             <button type="submit" class="btn btn-primary px-4 py-2 fw-semibold shadow-sm">
                                 <i class="bi bi-check2-circle me-1"></i> Save Quant Settings
@@ -231,6 +249,37 @@
                                 <div class="form-text text-muted">Protects unrealized gains on winning positions.</div>
                             </div>
 
+                            <!-- Hard Circuit Breaker Guardrail -->
+                            <div class="p-3 bg-light rounded-3 mb-3 border">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <div class="fw-semibold text-dark small d-flex align-items-center gap-2">
+                                        <i class="bi bi-shield-slash text-danger"></i>
+                                        <span>Hard Circuit Breaker</span>
+                                        {% if settings.circuit_breaker_triggered %}
+                                        <span class="badge bg-danger font-mono" id="circuitBreakerInlineBadge">TRIPPED</span>
+                                        {% else %}
+                                        <span class="badge bg-success font-mono" id="circuitBreakerInlineBadge">ARMED &amp; ACTIVE</span>
+                                        {% endif %}
+                                    </div>
+                                    <button type="button" class="btn btn-sm btn-outline-danger btn-modern" id="resetCircuitBreakerBtnInline" onclick="resetCircuitBreaker()">
+                                        <i class="bi bi-arrow-counterclockwise me-1"></i> Reset Breaker
+                                    </button>
+                                </div>
+                                <div class="mb-2">
+                                    <label for="circuit_breaker_drawdown_pct" class="form-label text-dark small mb-1">
+                                        Intraday Drawdown Trip Limit (%)
+                                    </label>
+                                    <div class="input-group input-group-sm">
+                                        <span class="input-group-text bg-white text-danger fw-bold">-</span>
+                                        <input type="number" step="0.5" min="1.0" max="25.0" class="form-control" id="circuit_breaker_drawdown_pct" name="circuit_breaker_drawdown_pct" value="{{ settings.circuit_breaker_drawdown_pct|stringformat:'.2f' }}">
+                                        <span class="input-group-text bg-white">%</span>
+                                    </div>
+                                </div>
+                                <div class="text-secondary" style="font-size: 0.76rem;">
+                                    Halts all automated BUY orders if intraday equity drops by this threshold. Auto-clears when equity recovers or can be reset manually.
+                                </div>
+                            </div>
+
                             <!-- Auto-Unpend Signals Toggle -->
                             <div class="form-check mb-3">
                                 <input class="form-check-input" type="checkbox" id="auto_unpend_signals" name="auto_unpend_signals" {% if settings.auto_unpend_signals %}checked{% endif %}>
@@ -286,7 +335,7 @@
                             </div>
 
                             <div class="mt-3 pt-3 border-top text-secondary small">
-                                <span class="badge bg-light text-dark border font-mono">Algorithm: mega (Hardcoded Alpha Engine)</span>
+                                <span class="badge bg-light text-dark border font-mono">Algorithm: {{ settings.strategy|default:"v5"|upper }} (Adaptive Macro Engine)</span>
                             </div>
                         </div>
                     </div>
@@ -534,6 +583,54 @@ async function runAutotradeCycleNow() {
             btn.disabled = false;
             btn.innerHTML = origHtml;
         }
+    }
+}
+
+async function resetCircuitBreaker() {
+    if (!confirm('Are you sure you want to reset the Hard Circuit Breaker? This will re-authorize automated order execution.')) return;
+    const btnTop = document.getElementById('resetCircuitBreakerBannerBtn');
+    const btnInline = document.getElementById('resetCircuitBreakerBtnInline');
+    const origHtmlTop = btnTop ? btnTop.innerHTML : '';
+    const origHtmlInline = btnInline ? btnInline.innerHTML : '';
+    if (btnTop) {
+        btnTop.disabled = true;
+        btnTop.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Resetting...';
+    }
+    if (btnInline) {
+        btnInline.disabled = true;
+        btnInline.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Resetting...';
+    }
+
+    try {
+        const csrfToken = typeof getCsrfToken === 'function' ? getCsrfToken() : (document.querySelector('[name=csrfmiddlewaretoken]')?.value || '');
+        const response = await fetch('{% url "trading:api_reset_circuit_breaker" %}', {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': csrfToken,
+                'X-Requested-With': 'XMLHttpRequest'
+            }
+        });
+        const data = await response.json();
+        if (data.success) {
+            showToast(data.message || 'Circuit breaker reset successfully!', true);
+            const banner = document.getElementById('circuitBreakerBanner');
+            if (banner) banner.remove();
+            const badge = document.getElementById('circuitBreakerInlineBadge');
+            if (badge) {
+                badge.className = 'badge bg-success font-mono';
+                badge.textContent = 'ARMED & ACTIVE';
+            }
+            setTimeout(() => window.location.reload(), 1200);
+        } else {
+            showToast(data.error || 'Failed to reset circuit breaker.', false);
+            if (btnTop) { btnTop.disabled = false; btnTop.innerHTML = origHtmlTop; }
+            if (btnInline) { btnInline.disabled = false; btnInline.innerHTML = origHtmlInline; }
+        }
+    } catch (err) {
+        console.error(err);
+        showToast('Network error resetting circuit breaker.', false);
+        if (btnTop) { btnTop.disabled = false; btnTop.innerHTML = origHtmlTop; }
+        if (btnInline) { btnInline.disabled = false; btnInline.innerHTML = origHtmlInline; }
     }
 }
 

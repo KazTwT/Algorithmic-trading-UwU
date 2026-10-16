@@ -380,20 +380,20 @@
             </div>
 
             <div class="mb-3">
-                <div class="small text-secondary fw-semibold mb-2">QUICK SUGGESTIONS (CLICK CHIP TO ADD):</div>
+                <div class="small text-secondary fw-semibold mb-2">QUICK SUGGESTIONS (CLICK TO INSTANTLY ADD TO UNIVERSE):</div>
                 <div class="ticker-chips-grid">
-                    <button type="button" class="ticker-chip" onclick="appendInlineTicker('NVDA')"><i class="bi bi-plus"></i>NVDA</button>
-                    <button type="button" class="ticker-chip" onclick="appendInlineTicker('TSLA')"><i class="bi bi-plus"></i>TSLA</button>
-                    <button type="button" class="ticker-chip" onclick="appendInlineTicker('PLTR')"><i class="bi bi-plus"></i>PLTR</button>
-                    <button type="button" class="ticker-chip" onclick="appendInlineTicker('AMD')"><i class="bi bi-plus"></i>AMD</button>
-                    <button type="button" class="ticker-chip" onclick="appendInlineTicker('ARM')"><i class="bi bi-plus"></i>ARM</button>
-                    <button type="button" class="ticker-chip" onclick="appendInlineTicker('COIN')"><i class="bi bi-plus"></i>COIN</button>
-                    <button type="button" class="ticker-chip" onclick="appendInlineTicker('META')"><i class="bi bi-plus"></i>META</button>
-                    <button type="button" class="ticker-chip" onclick="appendInlineTicker('GOOGL')"><i class="bi bi-plus"></i>GOOGL</button>
-                    <button type="button" class="ticker-chip" onclick="appendInlineTicker('AMZN')"><i class="bi bi-plus"></i>AMZN</button>
-                    <button type="button" class="ticker-chip" onclick="appendInlineTicker('MSFT')"><i class="bi bi-plus"></i>MSFT</button>
-                    <button type="button" class="ticker-chip" onclick="appendInlineTicker('AAPL')"><i class="bi bi-plus"></i>AAPL</button>
-                    <button type="button" class="ticker-chip" onclick="appendInlineTicker('AVGO')"><i class="bi bi-plus"></i>AVGO</button>
+                    <button type="button" class="ticker-chip" onclick="quickAddStockChip('NVDA', this)" title="Instantly add NVDA to universe"><i class="bi bi-plus-lg"></i> NVDA</button>
+                    <button type="button" class="ticker-chip" onclick="quickAddStockChip('TSLA', this)" title="Instantly add TSLA to universe"><i class="bi bi-plus-lg"></i> TSLA</button>
+                    <button type="button" class="ticker-chip" onclick="quickAddStockChip('PLTR', this)" title="Instantly add PLTR to universe"><i class="bi bi-plus-lg"></i> PLTR</button>
+                    <button type="button" class="ticker-chip" onclick="quickAddStockChip('AMD', this)" title="Instantly add AMD to universe"><i class="bi bi-plus-lg"></i> AMD</button>
+                    <button type="button" class="ticker-chip" onclick="quickAddStockChip('ARM', this)" title="Instantly add ARM to universe"><i class="bi bi-plus-lg"></i> ARM</button>
+                    <button type="button" class="ticker-chip" onclick="quickAddStockChip('COIN', this)" title="Instantly add COIN to universe"><i class="bi bi-plus-lg"></i> COIN</button>
+                    <button type="button" class="ticker-chip" onclick="quickAddStockChip('META', this)" title="Instantly add META to universe"><i class="bi bi-plus-lg"></i> META</button>
+                    <button type="button" class="ticker-chip" onclick="quickAddStockChip('GOOGL', this)" title="Instantly add GOOGL to universe"><i class="bi bi-plus-lg"></i> GOOGL</button>
+                    <button type="button" class="ticker-chip" onclick="quickAddStockChip('AMZN', this)" title="Instantly add AMZN to universe"><i class="bi bi-plus-lg"></i> AMZN</button>
+                    <button type="button" class="ticker-chip" onclick="quickAddStockChip('MSFT', this)" title="Instantly add MSFT to universe"><i class="bi bi-plus-lg"></i> MSFT</button>
+                    <button type="button" class="ticker-chip" onclick="quickAddStockChip('AAPL', this)" title="Instantly add AAPL to universe"><i class="bi bi-plus-lg"></i> AAPL</button>
+                    <button type="button" class="ticker-chip" onclick="quickAddStockChip('AVGO', this)" title="Instantly add AVGO to universe"><i class="bi bi-plus-lg"></i> AVGO</button>
                 </div>
             </div>
 
@@ -702,8 +702,61 @@ function loadInlinePreset(name) {
     if (input && PRESETS[name]) {
         input.value = PRESETS[name];
         updateInlineTickerCount();
-        showToast(`Loaded ${name} preset (${PRESETS[name].split(',').length} tickers)`, true);
+        input.focus();
+        showToast(`Loaded ${name} preset (${PRESETS[name].split(',').length} tickers). Click 'Fetch 2Y Price History & Activate' to add all.`, true);
+        const submitBtn = document.getElementById('inlineAddStockSubmitBtn');
+        if (submitBtn) {
+            submitBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            submitBtn.style.transform = 'scale(1.03)';
+            setTimeout(() => { submitBtn.style.transform = ''; }, 600);
+        }
     }
+}
+
+function quickAddStockChip(ticker, btn) {
+    const existingRow = document.querySelector(`.universe-row[data-ticker="${ticker}"]`);
+    if (existingRow) {
+        showToast(`${ticker} is already tracked in universe!`, true);
+        existingRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        existingRow.style.transition = 'background 0.4s ease';
+        existingRow.style.backgroundColor = 'rgba(16, 185, 129, 0.2)';
+        setTimeout(() => { existingRow.style.backgroundColor = ''; }, 2000);
+        return;
+    }
+
+    const origHtml = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1" style="width: 11px; height: 11px;"></span> ${ticker}`;
+
+    const formData = new FormData();
+    formData.append('tickers', ticker);
+
+    fetch("{% url 'trading:add_custom_stock' %}", {
+        method: 'POST',
+        headers: {
+            'X-CSRFToken': getCsrfToken(),
+            'X-Requested-With': 'XMLHttpRequest'
+        },
+        body: formData
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success) {
+            btn.className = 'ticker-chip text-success border-success bg-white';
+            btn.innerHTML = `<i class="bi bi-check2 text-success"></i> ${ticker}`;
+            showToast(`Added ${ticker} to tracked universe!`, true);
+            setTimeout(() => window.location.reload(), 900);
+        } else {
+            btn.disabled = false;
+            btn.innerHTML = origHtml;
+            showToast(data.error || `Failed to add ${ticker}`, false);
+        }
+    })
+    .catch(err => {
+        btn.disabled = false;
+        btn.innerHTML = origHtml;
+        showToast('Error: ' + err.message, false);
+    });
 }
 
 function appendTicker(tk) {
@@ -767,7 +820,7 @@ function submitAddStock(e) {
     fetch("{% url 'trading:add_custom_stock' %}", {
         method: 'POST',
         headers: {
-            'X-CSRFToken': '{{ csrf_token }}',
+            'X-CSRFToken': getCsrfToken(),
             'X-Requested-With': 'XMLHttpRequest'
         },
         body: formData
@@ -779,7 +832,7 @@ function submitAddStock(e) {
         if (data.success) {
             bootstrap.Modal.getInstance(document.getElementById('addStockModal')).hide();
             showToast(data.message, true);
-            setTimeout(() => window.location.reload(), 1200);
+            setTimeout(() => window.location.reload(), 900);
         } else {
             showToast(data.error || 'Failed to add stocks', false);
         }
@@ -810,7 +863,7 @@ function submitInlineAddStock(e) {
     fetch("{% url 'trading:add_custom_stock' %}", {
         method: 'POST',
         headers: {
-            'X-CSRFToken': '{{ csrf_token }}',
+            'X-CSRFToken': getCsrfToken(),
             'X-Requested-With': 'XMLHttpRequest'
         },
         body: formData
@@ -821,7 +874,7 @@ function submitInlineAddStock(e) {
         btn.innerHTML = '<i class="bi bi-download me-1"></i> <span>Fetch 2Y Price History &amp; Activate</span>';
         if (data.success) {
             showToast(data.message, true);
-            setTimeout(() => window.location.reload(), 1200);
+            setTimeout(() => window.location.reload(), 900);
         } else {
             showToast(data.error || 'Failed to add stocks', false);
         }
@@ -834,32 +887,46 @@ function submitInlineAddStock(e) {
 }
 
 function toggleStockStatus(ticker, btn) {
+    btn.disabled = true;
     fetch(`/universe/${ticker}/toggle/`, {
         method: 'POST',
         headers: {
-            'X-CSRFToken': '{{ csrf_token }}',
+            'X-CSRFToken': getCsrfToken(),
             'X-Requested-With': 'XMLHttpRequest'
         }
     })
     .then(res => res.json())
     .then(data => {
+        btn.disabled = false;
         if (data.success) {
             showToast(data.message, true);
-            setTimeout(() => window.location.reload(), 600);
+            if (data.is_active) {
+                btn.innerHTML = '<span class="pill-green-badge font-mono">Active</span>';
+                btn.title = 'Click to pause screening';
+            } else {
+                btn.innerHTML = '<span class="pill-gray-badge font-mono">Paused</span>';
+                btn.title = 'Click to activate screening';
+            }
         } else {
             showToast(data.error || 'Failed to update status', false);
         }
     })
-    .catch(err => showToast('Error: ' + err.message, false));
+    .catch(err => {
+        btn.disabled = false;
+        showToast('Error: ' + err.message, false);
+    });
 }
 
 function deleteStock(ticker, btn) {
     if (!confirm(`Are you sure you want to remove ${ticker} from the tracked universe?`)) return;
 
+    const row = btn.closest('tr');
+    btn.disabled = true;
+
     fetch(`/universe/${ticker}/delete/`, {
         method: 'POST',
         headers: {
-            'X-CSRFToken': '{{ csrf_token }}',
+            'X-CSRFToken': getCsrfToken(),
             'X-Requested-With': 'XMLHttpRequest'
         }
     })
@@ -867,12 +934,28 @@ function deleteStock(ticker, btn) {
     .then(data => {
         if (data.success) {
             showToast(data.message, true);
-            setTimeout(() => window.location.reload(), 600);
+            if (row) {
+                row.style.transition = 'all 0.3s ease';
+                row.style.opacity = '0';
+                row.style.transform = 'translateX(20px)';
+                setTimeout(() => {
+                    row.remove();
+                    const badge = document.querySelector('.apple-card .pill-gray-badge.font-mono');
+                    const remaining = document.querySelectorAll('.universe-row').length;
+                    if (badge) badge.textContent = `${remaining} entries`;
+                }, 300);
+            } else {
+                setTimeout(() => window.location.reload(), 500);
+            }
         } else {
+            btn.disabled = false;
             showToast(data.error || 'Failed to remove stock', false);
         }
     })
-    .catch(err => showToast('Error: ' + err.message, false));
+    .catch(err => {
+        btn.disabled = false;
+        showToast('Error: ' + err.message, false);
+    });
 }
 
 function refreshStockData(ticker, btn) {
@@ -883,7 +966,7 @@ function refreshStockData(ticker, btn) {
     fetch(`/universe/${ticker}/refresh/`, {
         method: 'POST',
         headers: {
-            'X-CSRFToken': '{{ csrf_token }}',
+            'X-CSRFToken': getCsrfToken(),
             'X-Requested-With': 'XMLHttpRequest'
         }
     })
@@ -921,10 +1004,10 @@ function refreshAllStocks(btn) {
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" style="width: 12px; height: 12px;"></span> Refreshing...';
 
-    fetch('/universe/refresh-all/', {
+    fetch("{% url 'trading:refresh_all_stocks' %}", {
         method: 'POST',
         headers: {
-            'X-CSRFToken': '{{ csrf_token }}',
+            'X-CSRFToken': getCsrfToken(),
             'X-Requested-With': 'XMLHttpRequest'
         }
     })
@@ -1023,7 +1106,7 @@ function addSingleDiscovered(ticker, btn) {
     fetch("{% url 'trading:add_custom_stock' %}", {
         method: 'POST',
         headers: {
-            'X-CSRFToken': '{{ csrf_token }}',
+            'X-CSRFToken': getCsrfToken(),
             'X-Requested-With': 'XMLHttpRequest'
         },
         body: formData
@@ -1059,7 +1142,7 @@ function addAllDiscoveredToUniverse() {
     fetch("{% url 'trading:add_custom_stock' %}", {
         method: 'POST',
         headers: {
-            'X-CSRFToken': '{{ csrf_token }}',
+            'X-CSRFToken': getCsrfToken(),
             'X-Requested-With': 'XMLHttpRequest'
         },
         body: formData

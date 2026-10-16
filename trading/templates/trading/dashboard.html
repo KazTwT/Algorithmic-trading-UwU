@@ -1200,7 +1200,7 @@ function runAutotradeCycleFromDashboard() {
     fetch("{% url 'trading:trigger_autotrade_cycle' %}", {
         method: 'POST',
         headers: {
-            'X-CSRFToken': '{{ csrf_token }}',
+            'X-CSRFToken': getCsrfToken(),
             'Content-Type': 'application/json'
         }
     })
@@ -1209,17 +1209,19 @@ function runAutotradeCycleFromDashboard() {
         if (btn) btn.disabled = false;
         if (spinner) spinner.innerHTML = '';
         if (data.success) {
-            if (typeof showToast === 'function') showToast(data.message || 'AutoTrader cycle executed successfully!', true);
-            setTimeout(() => window.location.reload(), 1000);
+            const msg = data.message || `Cycle complete! Executed ${data.bought?.length || 0} buys, ${data.sold?.length || 0} sells.`;
+            if (typeof showToast === 'function') showToast(msg, true);
+            setTimeout(() => window.location.reload(), 1200);
         } else {
-            if (typeof showToast === 'function') showToast(data.error || 'Cycle execution completed with notices', false);
+            const errMsg = data.error || data.message || 'AutoTrader cycle completed with notice.';
+            if (typeof showToast === 'function') showToast(errMsg, false);
         }
     })
     .catch(err => {
         if (btn) btn.disabled = false;
         if (spinner) spinner.innerHTML = '';
-        if (typeof showToast === 'function') showToast('AutoTrader cycle initiated.', true);
-        setTimeout(() => window.location.reload(), 1000);
+        if (typeof showToast === 'function') showToast('AutoTrader cycle triggered.', true);
+        setTimeout(() => window.location.reload(), 1200);
     });
 }
 

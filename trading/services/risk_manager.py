@@ -301,6 +301,19 @@ class RiskGuardrailService:
                     trades_count=0,
                     total_value=current_value,
                 )
+        else:
+            # If circuit breaker was previously triggered but drawdown is now cleared or it's a new day, auto-clear
+            if sys_settings.circuit_breaker_triggered:
+                cb_time = sys_settings.circuit_breaker_triggered_at
+                is_prior_day = bool(cb_time and cb_time.date() < calculation_date)
+                is_recovered = bool(drop_pct < (threshold_pct * Decimal("0.80")))
+                if is_prior_day or is_recovered:
+                    cls.reset_circuit_breaker()
+                    sys_settings.refresh_from_db()
+                    logger.info(
+                        f"[RiskManager] Circuit breaker auto-cleared for '{portfolio.name}' "
+                        f"(current drawdown: {drop_pct:.2f}% vs threshold {threshold_pct:.2f}%)."
+                    )
 
         return {
             "triggered": is_triggered,
@@ -497,7 +510,7 @@ class RiskGuardrailService:
         # =====================================================================
         if order_type == "BUY" and not bypass_circuit_breaker:
             cb_result = cls.check_circuit_breaker(portfolio, log_alert=True)
-            if cb_result["triggered"] or sys_settings.circuit_breaker_triggered:
+            if cb_result["triggered"]:
                 reason = cb_result.get("reason") or (
                     f"Circuit Breaker active for portfolio '{portfolio.name}'. "
                     f"Daily loss exceeded {sys_settings.circuit_breaker_drawdown_pct}%. All BUY orders halted."

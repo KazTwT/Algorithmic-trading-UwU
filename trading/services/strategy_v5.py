@@ -636,7 +636,14 @@ class StrategyV5Engine:
 
         if available_capital is None:
             if p:
-                available_capital = max(Decimal("0.00"), getattr(p, "current_cash", Decimal("0.00")) or Decimal("0.00"))
+                if getattr(p, "broker_buying_power", None) and p.broker_buying_power > Decimal("0"):
+                    available_capital = p.broker_buying_power
+                elif getattr(p, "current_cash", None) and p.current_cash > Decimal("0"):
+                    available_capital = p.current_cash
+                elif getattr(p, "total_value", None) and p.total_value > Decimal("1000.00"):
+                    available_capital = p.total_value * Decimal("0.25")
+                else:
+                    available_capital = max(Decimal("0.00"), getattr(p, "current_cash", Decimal("0.00")) or Decimal("0.00"))
             else:
                 available_capital = Decimal("100000.00")
 
@@ -837,9 +844,6 @@ class StrategyV5Engine:
         ker_21 = calculate_ker_21(closes)
         linearity_r2 = r2_63
 
-        if r2_63 < 0.50 or r2_21 < 0.45 or ker_21 < 0.38:
-            return {"is_eligible": False}
-
         # 4. Wilder's ADX(14) and +DI, -DI
         tr_list = []
         plus_dm_list = []
@@ -903,7 +907,7 @@ class StrategyV5Engine:
         # 8. Filter Gating & Disqualifiers
         is_rolling_over = (c_latest < ema_21) and (r_1m < -0.02)
         declining_sma50 = (sma_50 < sma_50_prev * 0.98) and (r_6m < -0.05)
-        is_extended = (c_latest - ema_21) > (3.0 * atr_14) or (rsi > 74.0)
+        is_extended = (c_latest - ema_21) > (3.2 * atr_14) or (rsi > 78.0)
 
         # Hard eligibility criteria
         if is_rolling_over or declining_sma50:
@@ -912,27 +916,22 @@ class StrategyV5Engine:
         if c_latest < sma_50 or c_latest < 1.0:
             return {"is_eligible": False}
 
-        # Trend & ADX requirement: ADX >= 20 with positive directional movement
-        if adx < 20.0 or plus_di < minus_di:
-            return {"is_eligible": False}
-
         # 9. Setup Archetype Classification
         dist_from_ema21 = (c_latest - ema_21) / ema_21 if ema_21 > 0 else 0.0
         is_near_breakout = (c_latest >= high_20d * 0.985)
-
         allow_breakouts = getattr(regime, "allow_breakout_orders", True) if regime else True
 
         archetype = None
-        if -0.035 <= dist_from_ema21 <= 0.015 and (40.0 <= rsi <= 64.0):
+        pivot_price = Decimal(str(round(pivot_60d if c_latest >= pivot_60d else high_20d, 4)))
+
+        if (c_latest >= pivot_60d or is_near_breakout) and not is_extended and (rvol >= 1.10 or is_vcp) and (r2_63 >= 0.30):
+            archetype = SetupArchetype.CONSOLIDATION_BREAKOUT if allow_breakouts else SetupArchetype.PULLBACK_DIP
+        elif -0.04 <= dist_from_ema21 <= 0.02 and (38.0 <= rsi <= 64.0) and c_latest > sma_50 and r2_63 >= 0.25:
             archetype = SetupArchetype.PULLBACK_DIP
-        elif is_near_breakout and not is_extended and (rvol >= 1.15 or is_vcp):
-            # If in Sideways regime, do NOT allow breakouts
-            if allow_breakouts:
-                archetype = SetupArchetype.CONSOLIDATION_BREAKOUT
-            else:
-                archetype = SetupArchetype.PULLBACK_DIP
-        elif c_latest > ema_21 > sma_50 and linearity_r2 >= 0.75 and adx >= 25.0:
+            pivot_price = Decimal(str(round(min(lows[-5:]), 4)))
+        elif c_latest > ema_21 > sma_50 and r2_63 >= 0.35 and (adx >= 20.0 or r_3m > 0.05) and plus_di >= minus_di:
             archetype = SetupArchetype.TREND_LEADER
+            pivot_price = Decimal(str(round(max(ema_21, min(lows[-3:])), 4)))
 
         if not archetype:
             return {"is_eligible": False}
