@@ -13,7 +13,7 @@ Testing all 6 key architectural pillars:
 
 import math
 from datetime import date, timedelta
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from unittest.mock import MagicMock, patch
 
 from django.core.cache import cache
@@ -35,6 +35,7 @@ from trading.services.strategy_v7 import (
     calculate_risk_parity_weights,
     detect_ttm_squeeze,
     evaluate_v7_candidate,
+    evaluate_v7_short_candidate,
     get_strategy_v7_engine,
     normalize_v7_sector,
     _safe_cache_set,
@@ -770,4 +771,207 @@ class StrategyV7CoreTests(TestCase):
         res = autotrader.execute_trading_cycle(force=True)
         self.assertTrue(res.get("success", False))
         self.assertIn("V7", res.get("message", ""))
+
+    # =========================================================================
+    # 8. BI-DIRECTIONAL SHORT ALPHA ENGINE & VELOCITY ALPHA TESTS
+    # =========================================================================
+
+    def test_bi_directional_short_alpha_candidate_evaluation(self):
+        """
+        In Bear/Crash regimes:
+        - Stocks trading below 20-SMA with negative 5-day / 1-month momentum
+          are evaluated for Short Alpha with archetype SHORT_BREAKDOWN.
+        - Noise-immune stop loss is set at 11% above entry price.
+        - Stocks with positive momentum or above 20-SMA are rejected.
+        """
+        # 1. Technical breakdown stock: falling price below 20-SMA
+        closes = [100.0 * (0.995 ** i) for i in range(40)]
+        highs = [c * 1.01 for c in closes]
+        lows = [c * 0.98 for c in closes]
+        volumes = [2000000] * 40
+
+        eval_breakdown = evaluate_v7_short_candidate(
+            closes=closes,
+            highs=highs,
+            lows=lows,
+            volumes=volumes,
+            portfolio_equity=Decimal("100000.00"),
+            ticker="BREAKDOWN",
+            open_short_slots=3,
+        )
+        self.assertTrue(eval_breakdown["is_eligible"])
+        self.assertEqual(eval_breakdown["archetype"], V7Archetype.SHORT_BREAKDOWN)
+        self.assertGreater(eval_breakdown["stop_price"], eval_breakdown["current_price"])
+        self.assertIn("[SHORT]", eval_breakdown["reason"])
+
+        expected_stop = (eval_breakdown["current_price"] * Decimal("1.11")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        self.assertAlmostEqual(float(eval_breakdown["stop_price"]), float(expected_stop), places=1)
+
+        # 2. Strong uptrending stock: should NOT be eligible for short
+        up_closes = [100.0 * (1.005 ** i) for i in range(40)]
+        up_highs = [c * 1.01 for c in up_closes]
+        up_lows = [c * 0.98 for c in up_closes]
+        eval_uptrend = evaluate_v7_short_candidate(
+            closes=up_closes,
+            highs=up_highs,
+            lows=up_lows,
+            volumes=volumes,
+            portfolio_equity=Decimal("100000.00"),
+            ticker="UPTREND",
+            open_short_slots=3,
+        )
+        self.assertFalse(eval_uptrend["is_eligible"])
+
+    def test_bear_crash_freezes_longs_and_deploys_short_slots(self):
+        """
+        During Bear/Crash regime (SPY below 50-SMA / plunge):
+        - Long entries are completely frozen (0 longs).
+        - Up to 3 Short Alpha slots are screened and deployed on breakdown stocks.
+        """
+        # Create breakdown stock in DB
+        stock_short = self._create_synthetic_stock("CRASH_SHORT", base_price=100.0, trend=-0.01)
+
+        crash_regime = V7RegimeHealth(
+            rhi_score=25.0,
+            regime=V7Regime.DEFENSIVE_CAPITAL_PRESERVATION,
+            spy_price=Decimal("450.00"),
+            spy_sma_50=Decimal("480.00"),
+            spy_sma_200=Decimal("490.00"),
+            spy_sma_50_slope=-0.02,
+            spy_sma_200_slope=-0.01,
+            breadth_pct=15.0,
+            realized_vol_20=0.38,
+            min_positions=5,
+            target_positions=8,
+            max_positions=10,
+            cash_buffer_pct=Decimal("0.50"),
+            summary="Bear/Crash Breakdown",
+            is_bear_crash=True,
+        )
+
+        with patch.object(self.engine, "calculate_regime", return_value=crash_regime):
+            buy_sigs, sell_sigs = self.engine.generate_trading_signals(self.portfolio, calculation_date=self.today)
+
+            # ZERO long buy signals generated
+            long_buys = [s for s in buy_sigs if "[SHORT COVER]" not in s.reason]
+            self.assertEqual(len(long_buys), 0)
+
+            # Short alpha signals deployed in sell_signals with [SHORT]
+            short_sells = [s for s in sell_sigs if "[SHORT]" in s.reason]
+            self.assertGreaterEqual(len(short_sells), 1)
+            self.assertLessEqual(len(short_sells), 3)
+            for ss in short_sells:
+                self.assertIsNotNone(ss.stop_price)
+
+    def test_short_position_noise_immune_stop_and_trailing_ratchet(self):
+        """
+        Risk management on active short position (quantity < 0):
+        1. Noise-immune Hard Stop: +11% price bounce triggers SHORT_STOP_LOSS (BUY to cover).
+        2. Breakeven Ratchet: at +12% short profit, stop moves to entry - 2.0%.
+        3. Dynamic Trailing Stop: at +25% peak short gain, a 22% bounce from trough triggers cover.
+        4. Bull Recovery Cover: market transition back to Bull triggers cover.
+        """
+        stock = self._create_synthetic_stock("SHORT_POS", base_price=100.0)
+
+        # 1. Test Hard Stop on Short (+11% loss)
+        pos = Position.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            quantity=-100,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("111.50"),  # price rose to $111.50 (+11.5% loss on short)
+            current_value=Decimal("-11150.00"),
+        )
+        exit_sl = self.engine.evaluate_v7_position_risk(pos, calculation_date=self.today)
+        self.assertIsNotNone(exit_sl)
+        self.assertEqual(exit_sl["action"], "BUY")
+        self.assertEqual(exit_sl["trigger_type"], "SHORT_STOP_LOSS")
+        self.assertIn("Noise-immune Short Stop Loss", exit_sl["reason"])
+
+        # 2. Test Breakeven Ratchet (+12% profit floor)
+        pos.current_price = Decimal("98.50")
+        pos.trough_price = Decimal("86.00")  # peak short gain +14% (>= 12%)
+        _safe_cache_set(f"v7_trough_{self.portfolio.id}_{stock.id}", Decimal("86.00"))
+
+        exit_be = self.engine.evaluate_v7_position_risk(pos, calculation_date=self.today)
+        self.assertIsNotNone(exit_be)
+        self.assertEqual(exit_be["action"], "BUY")
+        self.assertEqual(exit_be["trigger_type"], "SHORT_BREAKEVEN_STOP")
+
+        # 3. Test Dynamic Trailing Stop from Trough
+        pos.current_price = Decimal("78.00")
+        pos.trough_price = Decimal("60.00")  # peak short gain +40%, trough at $60
+        _safe_cache_set(f"v7_trough_{self.portfolio.id}_{stock.id}", Decimal("60.00"))
+
+        exit_trail = self.engine.evaluate_v7_position_risk(pos, calculation_date=self.today)
+        self.assertIsNotNone(exit_trail)
+        self.assertEqual(exit_trail["action"], "BUY")
+        self.assertEqual(exit_trail["trigger_type"], "SHORT_DYNAMIC_TRAILING_STOP")
+
+        # 4. Test Bull Recovery Cover
+        bull_regime = V7RegimeHealth(
+            rhi_score=80.0,
+            regime=V7Regime.BULL_EXPANSION,
+            spy_price=Decimal("500.00"),
+            spy_sma_50=Decimal("480.00"),
+            spy_sma_200=Decimal("450.00"),
+            spy_sma_50_slope=0.02,
+            spy_sma_200_slope=0.01,
+            breadth_pct=85.0,
+            realized_vol_20=0.12,
+            min_positions=25,
+            target_positions=28,
+            max_positions=30,
+            cash_buffer_pct=Decimal("0.05"),
+            summary="Bull",
+        )
+        pos.current_price = Decimal("80.00")
+        pos.trough_price = Decimal("75.00")
+        _safe_cache_set(f"v7_trough_{self.portfolio.id}_{stock.id}", Decimal("75.00"))
+
+        exit_bull = self.engine.evaluate_v7_position_risk(pos, calculation_date=self.today, regime_health=bull_regime)
+        self.assertIsNotNone(exit_bull)
+        self.assertEqual(exit_bull["action"], "BUY")
+        self.assertEqual(exit_bull["trigger_type"], "BULL_RECOVERY_COVER")
+
+    def test_bull_regime_multi_timeframe_velocity_alpha(self):
+        """
+        In Bull regime, fresh 5-day / 10-day velocity scoring and volume surge
+        boost candidate score and award Apex conviction multiplier (up to 8% ceiling).
+        """
+        closes = [100.0] * 55 + [100.0 * (1.025 ** (i + 1)) for i in range(5)]
+        highs = [c + 0.05 for c in closes]
+        lows = [c - 0.95 for c in closes]
+        volumes = [1000000] * 59 + [4000000]
+
+        bull_regime = V7RegimeHealth(
+            rhi_score=85.0,
+            regime=V7Regime.BULL_EXPANSION,
+            spy_price=Decimal("500.00"),
+            spy_sma_50=Decimal("480.00"),
+            spy_sma_200=Decimal("450.00"),
+            spy_sma_50_slope=0.02,
+            spy_sma_200_slope=0.01,
+            breadth_pct=85.0,
+            realized_vol_20=0.12,
+            min_positions=25,
+            target_positions=28,
+            max_positions=30,
+            cash_buffer_pct=Decimal("0.05"),
+            summary="Bull",
+        )
+
+        eval_res = evaluate_v7_candidate(
+            closes=closes,
+            highs=highs,
+            lows=lows,
+            volumes=volumes,
+            atr_14=Decimal("2.00"),
+            portfolio_equity=Decimal("100000.00"),
+            regime_health=bull_regime,
+        )
+        self.assertTrue(eval_res["is_eligible"])
+        self.assertGreater(eval_res["score"], 50.0)
+        self.assertEqual(eval_res["weight_pct"], Decimal("0.08"))
+
 

@@ -71,6 +71,7 @@ class V7Archetype:
     SQUEEZE_BREAKOUT = "SQUEEZE_BREAKOUT"
     EXPANSION_MOMENTUM = "EXPANSION_MOMENTUM"
     DEFENSIVE_LEADER = "DEFENSIVE_LEADER"
+    SHORT_BREAKDOWN = "SHORT_BREAKDOWN"
 
 
 DEFAULT_V7_CONFIG: Dict[str, Any] = {
@@ -98,6 +99,17 @@ DEFAULT_V7_CONFIG: Dict[str, Any] = {
             "max_leverage": Decimal("0.50"),
         },
     },
+    # Bi-Directional Short Alpha Engine parameters (Crash / Bear Harvester)
+    "enable_short_alpha": True,
+    "max_short_positions": 3,
+    "short_stop_loss_pct": Decimal("11.00"),          # 10-12% noise-immune short stop loss
+    "short_trail_gain_threshold_pct": Decimal("20.00"),# +20% gain from entry to activate trailing stop
+    "short_trail_cushion_pct": Decimal("0.22"),       # 22% bounce from trough
+    "short_trail_runner_cushion_pct": Decimal("0.18"),# 18% bounce from trough for >= 40% short gain
+    "short_breakeven_gain_pct": Decimal("12.00"),     # +12% short profit -> stop lowered to entry - 2.0%
+    "short_pyramid_gain_pct": Decimal("15.00"),       # +15% short profit for pyramiding
+    "short_slot_notional_mult": Decimal("0.35"),      # 35% notional per short slot
+    "bear_margin": Decimal("1.40"),                   # Up to 1.40x margin headroom during crash
     # Risk Parity / Sizing parameters
     "target_risk_pct": Decimal("0.015"),       # 1.5% target risk per position
     "min_weight_pct": Decimal("0.02"),         # 2.0% notional floor
@@ -321,6 +333,7 @@ class V7RegimeHealth:
     max_positions: int
     cash_buffer_pct: Decimal
     summary: str
+    is_bear_crash: bool = False
 
 
 @dataclass
@@ -465,8 +478,26 @@ def calculate_regime_health_index(
     rhi = float(round(trend_pts + breadth_pts + vol_pts, 2))
     rhi = max(0.0, min(100.0, rhi))
 
+    sma_20 = float(np.mean(closes[-20:])) if n >= 20 else c_now
+    r10d_spy = (c_now - closes[-11]) / (closes[-11] + 1e-9) if n >= 11 else 0.0
+    r3d_spy = (c_now - closes[-4]) / (closes[-4] + 1e-9) if n >= 4 else 0.0
+
+    # Fast Crash Detection:
+    # A crash is active if:
+    # 1. RHI < 45.0 (Defensive Capital Preservation) OR
+    # 2. (SPY < 50-SMA or SPY < 20-SMA) and 10-day SPY return < -1.5% OR
+    # 3. 3-day SPY plunge < -2.0%
+    is_bear_crash = (rhi < 45.0) or ((c_now < sma_50 or c_now < sma_20) and r10d_spy < -0.015) or (r3d_spy < -0.020)
+
     # Classify Regime
-    if rhi >= 75.0:
+    if is_bear_crash and rhi < 75.0:
+        regime = V7Regime.DEFENSIVE_CAPITAL_PRESERVATION
+        caps = DEFAULT_V7_CONFIG["regime_capacities"][regime]
+        summary = (
+            f"Bear/Crash Breakdown (RHI {rhi:.1f}/100, SPY Momentum Breakdown): "
+            "100% Long freeze active. Bi-Directional Short Alpha engine deployed (3 slots)."
+        )
+    elif rhi >= 75.0:
         regime = V7Regime.BULL_EXPANSION
         caps = DEFAULT_V7_CONFIG["regime_capacities"][regime]
         summary = (
@@ -503,6 +534,7 @@ def calculate_regime_health_index(
         max_positions=caps["max_positions"],
         cash_buffer_pct=caps["cash_buffer_pct"],
         summary=summary,
+        is_bear_crash=is_bear_crash,
     )
 
 
@@ -836,16 +868,26 @@ def evaluate_v7_candidate(
             }
         archetype = V7Archetype.SQUEEZE_BREAKOUT if squeeze_data["squeeze_breakout"] else V7Archetype.EXPANSION_MOMENTUM
 
+    # Multi-Timeframe Velocity & Momentum Acceleration
+    r_5d = (c_latest - closes_f[-6]) / (closes_f[-6] + 1e-9) if n >= 6 else 0.0
+    r_10d = (c_latest - closes_f[-11]) / (closes_f[-11] + 1e-9) if n >= 11 else 0.0
+    r_1m = (c_latest - closes_f[-22]) / (closes_f[-22] + 1e-9) if n >= 22 else 0.0
+    r_3m = (c_latest - closes_f[-64]) / (closes_f[-64] + 1e-9) if n >= 64 else 0.0
+
+    vol_avg20 = float(np.mean(volumes_f[-20:])) if len(volumes_f) >= 20 else 1.0
+    vol_surge = volumes_f[-1] / (vol_avg20 + 1e-6)
+
     # 3. Risk Parity Sizing: W_i = Target_Risk / ATR_pct_i clamped to [2.0%, 6.0%]
     target_risk = DEFAULT_V7_CONFIG["target_risk_pct"]
     raw_weight = target_risk / max(Decimal("0.01"), atr_pct_val)
     clamped_weight = max(DEFAULT_V7_CONFIG["min_weight_pct"], min(DEFAULT_V7_CONFIG["max_weight_pct"], raw_weight))
 
     # Apex Leader Conviction Multiplier:
-    # If candidate is top-quintile with high Mansfield RS (mrs_20 > 1.5) and positive CMF (> 0),
+    # If candidate is top-quintile OR has explosive volume surge (>1.5) / 5-day velocity (>8%),
+    # combined with high Mansfield RS (mrs_20 > 1.5) and positive CMF (> 0),
     # apply 1.50x conviction multiplier (up to 8.0% notional ceiling in Bull Expansion)
     is_bull = (regime_type == V7Regime.BULL_EXPANSION)
-    is_apex = is_top_quintile and (mrs_data["mrs_20"] > 1.5) and (cmf_val > 0.0)
+    is_apex = (is_top_quintile or vol_surge > 1.5 or r_5d > 0.08) and (mrs_data["mrs_20"] > 1.5) and (cmf_val > 0.0)
     if is_apex:
         max_ceiling = DEFAULT_V7_CONFIG["apex_max_weight_pct"] if is_bull else DEFAULT_V7_CONFIG["max_weight_pct"]
         clamped_weight = min(max_ceiling, (clamped_weight * DEFAULT_V7_CONFIG["apex_conviction_mult"]).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP))
@@ -868,7 +910,18 @@ def evaluate_v7_candidate(
 
     trail_pct = (atr_pct_val * DEFAULT_V7_CONFIG["kase_early_atr_mult"] * Decimal("100.0")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
-    score = float(mrs_data["mrs_composite"]) + (cmf_val * 50.0) + (10.0 if squeeze_data["squeeze_breakout"] else 0.0)
+    # Fresh Multi-Timeframe Velocity Score: weights fresh 5d/10d acceleration + volume surge
+    velocity_score = (r_5d * 80.0) + (r_10d * 50.0) + (r_1m * 30.0) + (r_3m * 15.0) + (float(mrs_data["mrs_composite"]) * 3.5)
+    if vol_surge > 2.0:
+        velocity_score += 40.0
+    elif vol_surge > 1.3:
+        velocity_score += 20.0
+    if c_latest > sma_20:
+        velocity_score += 20.0
+    if squeeze_data["squeeze_breakout"]:
+        velocity_score += 15.0
+
+    score = velocity_score + (cmf_val * 30.0)
 
     return {
         "is_eligible": True,
@@ -897,6 +950,88 @@ def evaluate_v7_candidate(
             "mrs": mrs_data,
             "squeeze": squeeze_data,
         },
+    }
+
+
+def evaluate_v7_short_candidate(
+    closes: List[Union[float, Decimal]],
+    highs: List[Union[float, Decimal]],
+    lows: List[Union[float, Decimal]],
+    volumes: List[Union[int, float]],
+    atr_14: Optional[Decimal] = None,
+    portfolio_equity: Optional[Decimal] = None,
+    ticker: str = "",
+    sector: Optional[str] = None,
+    available_capital: Optional[Decimal] = None,
+    open_short_slots: int = 3,
+) -> Dict[str, Any]:
+    """
+    Evaluates a stock for Bi-Directional Short Alpha deployment during Bear/Crash regimes.
+    Breakdown criteria:
+    - Price < 20-SMA (and/or < 50-SMA)
+    - Negative momentum: 5-day return < -2% or 20-day return < -3%
+    - High volume surge on breakdown
+    - Noise-immune stop loss at 10-12% above entry
+    """
+    try:
+        closes_f = [float(p) for p in closes]
+        highs_f = [float(p) for p in highs]
+        lows_f = [float(p) for p in lows]
+        volumes_f = [float(p) for p in volumes]
+    except (TypeError, ValueError):
+        return {"is_eligible": False, "reason": "Invalid price series"}
+
+    n = len(closes_f)
+    if n < 25:
+        return {"is_eligible": False, "reason": "Insufficient bars (< 25)"}
+
+    c_latest = closes_f[-1]
+    if c_latest < 1.0 or math.isnan(c_latest) or math.isinf(c_latest):
+        return {"is_eligible": False, "reason": "Price < $1.00"}
+
+    c_now = Decimal(str(round(c_latest, 4)))
+    sma_20 = float(np.mean(closes_f[-20:])) if n >= 20 else c_latest
+    sma_50 = float(np.mean(closes_f[-50:])) if n >= 50 else sma_20
+
+    r_5d = (c_latest - closes_f[-6]) / (closes_f[-6] + 1e-9) if n >= 6 else 0.0
+    r_1m = (c_latest - closes_f[-22]) / (closes_f[-22] + 1e-9) if n >= 22 else 0.0
+    r_3m = (c_latest - closes_f[-64]) / (closes_f[-64] + 1e-9) if n >= 64 else 0.0
+
+    # Technical breakdown criteria: Below 20 SMA & negative momentum
+    if not (c_latest < sma_20 and (r_1m < -0.03 or r_5d < -0.02 or c_latest < sma_50)):
+        return {"is_eligible": False, "reason": "Did not meet technical breakdown criteria"}
+
+    vol_avg20 = float(np.mean(volumes_f[-20:])) if len(volumes_f) >= 20 else 1.0
+    vol_surge = volumes_f[-1] / (vol_avg20 + 1e-6)
+
+    # Short breakdown score (higher score = worse breakdown = better short)
+    short_score = (-r_5d * 60.0) + (-r_1m * 40.0) + (-r_3m * 20.0) + (vol_surge * 15.0)
+
+    tot_eq = Decimal(str(portfolio_equity)) if portfolio_equity else Decimal("100000.00")
+    short_slot_cap = tot_eq / Decimal(str(max(1, open_short_slots)))
+    target_dollars = short_slot_cap
+    if available_capital is not None and available_capital > Decimal("0"):
+        target_dollars = min(available_capital * Decimal("0.45"), short_slot_cap * Decimal("1.35"))
+
+    target_qty = int(target_dollars // c_now)
+    if target_qty <= 0:
+        return {"is_eligible": False, "reason": "Insufficient capital for 1 short share"}
+
+    stop_mult = Decimal("1.00") + (DEFAULT_V7_CONFIG["short_stop_loss_pct"] / Decimal("100.0"))
+    stop_price = (c_now * stop_mult).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    return {
+        "is_eligible": True,
+        "score": round(short_score, 2),
+        "archetype": V7Archetype.SHORT_BREAKDOWN,
+        "current_price": c_now,
+        "stop_price": stop_price,
+        "target_value": (Decimal(str(target_qty)) * c_now).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+        "target_quantity": target_qty,
+        "r_5d": r_5d,
+        "r_1m": r_1m,
+        "vol_surge": vol_surge,
+        "reason": f"[SHORT] V7 Short Alpha Breakdown (5d {r_5d*100:.1f}%, 1m {r_1m*100:.1f}%, VolSurge {vol_surge:.2f}x, Stop ${stop_price:.2f})",
     }
 
 
@@ -1195,7 +1330,7 @@ class StrategyV7Engine:
         active_stocks = list(
             Stock.objects.filter(is_active=True)
             .exclude(id__in=excluded_ids)
-            .exclude(ticker__in=["SPY", "SPCX", "QQQ", "IWM", "DIA", "VTI"])
+            .exclude(ticker__in=["SPY", "QQQ", "IWM", "DIA", "VTI"])
         )
 
         total_equity = p.total_value if p and p.total_value > Decimal("0") else Decimal("100000.00")
@@ -1288,6 +1423,78 @@ class StrategyV7Engine:
 
         return eligible_candidates[:open_slots]
 
+    def screen_v7_short_candidates(
+        self,
+        portfolio: Optional[Portfolio] = None,
+        calculation_date: Optional[date] = None,
+        open_slots: int = 3,
+        available_capital: Optional[Decimal] = None,
+    ) -> List[Dict[str, Any]]:
+        """Screens stock universe for Bi-Directional Short Alpha candidates during Bear/Crash regimes."""
+        if calculation_date is None:
+            calculation_date = timezone.now().date()
+
+        p = portfolio or self.portfolio
+        excluded_ids: Set[int] = set()
+        if p:
+            held_ids = set(p.positions.exclude(quantity=0).values_list("stock_id", flat=True))
+            pending_ids = set(
+                p.trades.filter(
+                    status__in=["PENDING", "SUBMITTED", "TRIGGERED"]
+                ).values_list("stock_id", flat=True)
+            )
+            excluded_ids |= held_ids | pending_ids
+
+        unexecuted_sigs = set(
+            TradingSignal.objects.filter(is_executed=False, signal_type="SELL").values_list("stock_id", flat=True)
+        )
+        excluded_ids |= unexecuted_sigs
+
+        active_stocks = list(
+            Stock.objects.filter(is_active=True)
+            .exclude(id__in=excluded_ids)
+            .exclude(ticker__in=["SPY", "QQQ", "IWM", "DIA", "VTI"])
+        )
+
+        total_equity = p.total_value if p and p.total_value > Decimal("0") else Decimal("100000.00")
+        short_cands: List[Dict[str, Any]] = []
+
+        for stock in active_stocks:
+            if p and cache.get(f"v7_inflight_{p.id}_{stock.id}"):
+                continue
+
+            bars = list(
+                stock.price_data.filter(date__lte=calculation_date)
+                .order_by("date")
+                .values("open_price", "high", "low", "close", "volume")
+            )
+            if len(bars) < 25:
+                continue
+
+            closes = [b["close"] for b in bars]
+            highs = [b["high"] for b in bars]
+            lows = [b["low"] for b in bars]
+            volumes = [b["volume"] for b in bars]
+
+            eval_res = evaluate_v7_short_candidate(
+                closes=closes,
+                highs=highs,
+                lows=lows,
+                volumes=volumes,
+                portfolio_equity=total_equity,
+                ticker=stock.ticker,
+                sector=stock.sector,
+                available_capital=available_capital,
+                open_short_slots=open_slots,
+            )
+
+            if eval_res.get("is_eligible"):
+                eval_res["stock"] = stock
+                short_cands.append(eval_res)
+
+        short_cands.sort(key=lambda x: x["score"], reverse=True)
+        return short_cands[:open_slots]
+
     def evaluate_v7_position_risk(
         self,
         position: Position,
@@ -1297,7 +1504,7 @@ class StrategyV7Engine:
         """
         V7 Dynamic Exit, Convex Pyramiding Stop, and Kase/Chandelier Trailing Ratchet.
         """
-        if not position or position.quantity <= 0:
+        if not position or position.quantity == 0:
             return None
 
         stock = position.stock
@@ -1311,12 +1518,130 @@ class StrategyV7Engine:
 
         cost = Decimal(str(cost))
         cur_p = Decimal(str(cur_p))
+        p_id = position.portfolio_id or 0
+        s_id = stock.id or 0
 
+        # =====================================================================
+        # A. SHORT POSITION RISK & PROFIT HARVESTING (CRASH ALPHA)
+        # =====================================================================
+        if position.quantity < 0:
+            sh_qty = abs(position.quantity)
+            trough_cache_key = f"v7_trough_{p_id}_{s_id}"
+            cached_trough = _safe_cache_get(trough_cache_key)
+
+            entry_dt = getattr(position, "created_at", None)
+            entry_date = entry_dt.date() if entry_dt else None
+            if not entry_date or entry_date == (calculation_date or timezone.now().date()):
+                p_obj = getattr(position, "portfolio", None)
+                if p_obj and hasattr(p_obj, "trades"):
+                    first_sell = p_obj.trades.filter(stock=stock, trade_type="SELL", status="FILLED").order_by("created_at").first()
+                    if first_sell and first_sell.created_at:
+                        entry_date = first_sell.created_at.date()
+
+            db_trough = None
+            if entry_date:
+                lowest_bar = (
+                    stock.price_data.filter(date__gte=entry_date, date__lte=calculation_date or timezone.now().date())
+                    .order_by("low")
+                    .values_list("low", flat=True)
+                    .first()
+                )
+                if lowest_bar is not None:
+                    db_trough = Decimal(str(lowest_bar))
+
+            candidates_trough = [cur_p]
+            if cached_trough is not None:
+                candidates_trough.append(Decimal(str(cached_trough)))
+            if db_trough is not None:
+                candidates_trough.append(db_trough)
+            in_mem_trough = getattr(position, "trough_price", None)
+            if in_mem_trough is not None:
+                candidates_trough.append(Decimal(str(in_mem_trough)))
+
+            trough_p = min(candidates_trough)
+            _safe_cache_set(trough_cache_key, trough_p, timeout=86400 * 90)
+            position.trough_price = trough_p
+
+            short_gain_pct = ((cost - cur_p) / cost) * Decimal("100")
+            short_gain_float = float(short_gain_pct)
+            peak_short_gain_pct = ((cost - trough_p) / cost) * Decimal("100")
+            peak_short_gain_float = float(peak_short_gain_pct)
+
+            # 1. Noise-immune Hard Stop Loss on Short (10% to 12% above entry)
+            short_sl_pct = DEFAULT_V7_CONFIG.get("short_stop_loss_pct", Decimal("11.00"))
+            short_stop_price = cost * (Decimal("1.00") + (short_sl_pct / Decimal("100.0")))
+            if cur_p >= short_stop_price:
+                _safe_cache_delete(trough_cache_key)
+                _safe_cache_delete(f"v7_pyr_{p_id}_{s_id}")
+                return {
+                    "action": "BUY",
+                    "trigger_type": "SHORT_STOP_LOSS",
+                    "order_type": "MARKET",
+                    "stop_price": cur_p,
+                    "current_price": cur_p,
+                    "shares_to_sell": sh_qty,
+                    "reason": f"[SHORT COVER] Noise-immune Short Stop Loss triggered at {short_gain_pct:+.2f}% (Price ${cur_p:.2f} >= Stop ${short_stop_price:.2f}).",
+                }
+
+            # 2. Breakeven Ratchet: at +12% short profit, lower stop to cost - 2.0%
+            if peak_short_gain_float >= float(DEFAULT_V7_CONFIG.get("short_breakeven_gain_pct", Decimal("12.00"))):
+                be_stop = cost * Decimal("0.98")
+                if cur_p >= be_stop:
+                    _safe_cache_delete(trough_cache_key)
+                    _safe_cache_delete(f"v7_pyr_{p_id}_{s_id}")
+                    return {
+                        "action": "BUY",
+                        "trigger_type": "SHORT_BREAKEVEN_STOP",
+                        "order_type": "MARKET",
+                        "stop_price": cur_p,
+                        "current_price": cur_p,
+                        "shares_to_sell": sh_qty,
+                        "reason": f"[SHORT COVER] Breakeven ratchet locked in profit (Peak +{peak_short_gain_float:.1f}%, exited at ${cur_p:.2f}).",
+                    }
+
+            # 3. Dynamic Trailing Stop from Trough
+            if peak_short_gain_float >= float(DEFAULT_V7_CONFIG.get("short_trail_gain_threshold_pct", Decimal("20.00"))):
+                trail_cush = (
+                    DEFAULT_V7_CONFIG.get("short_trail_runner_cushion_pct", Decimal("0.18"))
+                    if peak_short_gain_float >= 40.0
+                    else DEFAULT_V7_CONFIG.get("short_trail_cushion_pct", Decimal("0.22"))
+                )
+                trail_stop = trough_p * (Decimal("1.00") + trail_cush)
+                if cur_p >= trail_stop:
+                    _safe_cache_delete(trough_cache_key)
+                    _safe_cache_delete(f"v7_pyr_{p_id}_{s_id}")
+                    return {
+                        "action": "BUY",
+                        "trigger_type": "SHORT_DYNAMIC_TRAILING_STOP",
+                        "order_type": "MARKET",
+                        "stop_price": cur_p,
+                        "current_price": cur_p,
+                        "shares_to_sell": sh_qty,
+                        "reason": f"[SHORT COVER] Dynamic Trailing Stop triggered (Trough ${trough_p:.2f} [+ {peak_short_gain_float:.1f}%], stop ${trail_stop:.2f}).",
+                    }
+
+            # 4. Bull Recovery Cover: cover short if market transitions back into strong Bull Expansion
+            if regime_health and regime_health.regime == V7Regime.BULL_EXPANSION and regime_health.rhi_score >= 75.0:
+                _safe_cache_delete(trough_cache_key)
+                _safe_cache_delete(f"v7_pyr_{p_id}_{s_id}")
+                return {
+                    "action": "BUY",
+                    "trigger_type": "BULL_RECOVERY_COVER",
+                    "order_type": "MARKET",
+                    "stop_price": cur_p,
+                    "current_price": cur_p,
+                    "shares_to_sell": sh_qty,
+                    "reason": "[SHORT COVER] Bull Recovery Cover: market transitioned to Bull Expansion. Covering short to eliminate squeeze risk.",
+                }
+
+            return None
+
+        # =====================================================================
+        # B. LONG POSITION RISK & TRAILING RATCHET
+        # =====================================================================
         pnl_pct = ((cur_p - cost) / cost) * Decimal("100")
         pnl_float = float(pnl_pct)
 
-        p_id = position.portfolio_id or 0
-        s_id = stock.id or 0
         peak_cache_key = f"v7_peak_{p_id}_{s_id}"
         cached_peak = _safe_cache_get(peak_cache_key)
 
@@ -1457,9 +1782,10 @@ class StrategyV7Engine:
                 ),
             }
 
-        # 4. Defensive Regime Capital Preservation
-        if regime_health and regime_health.regime == V7Regime.DEFENSIVE_CAPITAL_PRESERVATION:
-            if pnl_float < -2.0:
+        # 4. Defensive Regime / Crash Capital Preservation
+        if regime_health and (regime_health.regime == V7Regime.DEFENSIVE_CAPITAL_PRESERVATION or getattr(regime_health, "is_bear_crash", False)):
+            prune_cutoff = -1.5 if getattr(regime_health, "is_bear_crash", False) else -2.0
+            if pnl_float < prune_cutoff:
                 _safe_cache_delete(peak_cache_key)
                 _safe_cache_delete(f"v7_pyr_{p_id}_{s_id}")
                 return {
@@ -1468,7 +1794,7 @@ class StrategyV7Engine:
                     "order_type": "MARKET",
                     "current_price": cur_p,
                     "shares_to_sell": position.quantity,
-                    "reason": f"V7 Defensive Capital Preservation: pruning underwater position ({pnl_pct:.2f}%).",
+                    "reason": f"V7 Defensive/Crash Capital Preservation: pruning underwater position ({pnl_pct:.2f}% < {prune_cutoff:.1f}%).",
                 }
 
         # 5. Opportunity Cost Stale Capital Rotation / Pruning
@@ -1550,32 +1876,37 @@ class StrategyV7Engine:
         buy_signals: List[TradingSignal] = []
         sell_signals: List[TradingSignal] = []
 
-        active_positions = list(p.positions.filter(quantity__gt=0).select_related("stock")) if p else []
+        active_positions = list(p.positions.exclude(quantity=0).select_related("stock")) if p else []
 
         freed_capital = Decimal("0.00")
         for pos in active_positions:
             exit_plan = self.evaluate_v7_position_risk(pos, calculation_date, regime_health)
             if exit_plan:
+                act = exit_plan.get("action", "SELL")
                 sig = TradingSignal(
                     stock=pos.stock,
                     signal_date=calculation_date,
-                    signal_type="SELL",
-                    target_quantity=exit_plan.get("shares_to_sell", pos.quantity),
+                    signal_type=act,
+                    target_quantity=exit_plan.get("shares_to_sell", abs(pos.quantity)),
                     order_type=exit_plan.get("order_type", "MARKET"),
                     stop_price=exit_plan.get("stop_price"),
                     limit_price=exit_plan.get("limit_price"),
                     trail_percent=exit_plan.get("trail_percent"),
                     reason=exit_plan.get("reason", "V7 Risk Exit"),
                 )
-                sell_signals.append(sig)
-                freed_capital += (pos.current_price or pos.average_cost) * Decimal(str(pos.quantity))
+                if act == "BUY":
+                    buy_signals.append(sig)
+                else:
+                    sell_signals.append(sig)
+                    if pos.quantity > 0:
+                        freed_capital += (pos.current_price or pos.average_cost) * Decimal(str(pos.quantity))
 
         effective_available = available_capital + freed_capital
 
         # Step 2: Convex Asymmetric Pyramiding
         if self.enable_pyramiding and effective_available >= Decimal("500.00"):
             for pos in active_positions:
-                if any(s.stock_id == pos.stock_id for s in sell_signals):
+                if pos.quantity <= 0 or any(s.stock_id == pos.stock_id for s in sell_signals):
                     continue
 
                 cur_p = pos.current_price or pos.average_cost
@@ -1632,42 +1963,87 @@ class StrategyV7Engine:
                             effective_available -= pyr_sig.target_value
 
         # Step 3: Screen and Size New Entries
-        current_holding_count = len(active_positions) - len(sell_signals)
-        open_slots = max(0, target_pos - current_holding_count)
+        is_crash_regime = getattr(regime_health, "is_bear_crash", False) or (regime_health.regime == V7Regime.DEFENSIVE_CAPITAL_PRESERVATION)
 
-        if open_slots > 0 and effective_available >= Decimal("1000.00"):
-            candidates = self.screen_v7_candidates(
-                portfolio=p,
-                calculation_date=calculation_date,
-                regime_health=regime_health,
-                open_slots=open_slots,
-                available_capital=effective_available,
-            )
+        if is_crash_regime and DEFAULT_V7_CONFIG.get("enable_short_alpha", True):
+            # =================================================================
+            # BI-DIRECTIONAL SHORT ALPHA ENGINE (BEAR / CRASH HARVESTER)
+            # =================================================================
+            # 1. Freeze all long entries (0 longs).
+            # 2. Deploy up to 3 Short Alpha slots on technical breakdown stocks.
+            active_shorts = sum(1 for pos in active_positions if pos.quantity < 0 and not any(s.stock_id == pos.stock_id for s in buy_signals))
+            max_shorts = DEFAULT_V7_CONFIG.get("max_short_positions", 3)
+            open_short_slots = max(0, max_shorts - active_shorts)
 
-            for cand in candidates:
-                if len(buy_signals) >= (open_slots + len([s for s in buy_signals if "Pyramid" in s.reason])):
-                    break
-                if cand.target_value > effective_available:
-                    cand_qty = int(effective_available // cand.current_price)
-                    if cand_qty <= 0:
-                        continue
-                    cand.target_quantity = cand_qty
-                    cand.target_value = (Decimal(str(cand_qty)) * cand.current_price).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-
-                sig = TradingSignal(
-                    stock=cand.stock,
-                    signal_date=calculation_date,
-                    signal_type="BUY",
-                    target_value=cand.target_value,
-                    target_quantity=cand.target_quantity,
-                    stop_price=cand.stop_price,
-                    trail_percent=cand.trail_percent,
-                    order_type=cand.order_type,
-                    limit_price=cand.limit_price,
-                    reason=cand.reason,
+            if open_short_slots > 0 and effective_available >= Decimal("2000.00"):
+                short_candidates = self.screen_v7_short_candidates(
+                    portfolio=p,
+                    calculation_date=calculation_date,
+                    open_slots=open_short_slots,
+                    available_capital=effective_available,
                 )
-                buy_signals.append(sig)
-                effective_available -= cand.target_value
+                for sc in short_candidates:
+                    if len([s for s in sell_signals if "[SHORT]" in (s.reason or "")]) >= open_short_slots:
+                        break
+                    if sc["target_value"] > effective_available:
+                        cand_qty = int(effective_available // sc["current_price"])
+                        if cand_qty <= 0:
+                            continue
+                        sc["target_quantity"] = cand_qty
+                        sc["target_value"] = (Decimal(str(cand_qty)) * sc["current_price"]).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+                    short_sig = TradingSignal(
+                        stock=sc["stock"],
+                        signal_date=calculation_date,
+                        signal_type="SELL",
+                        target_value=sc["target_value"],
+                        target_quantity=sc["target_quantity"],
+                        stop_price=sc["stop_price"],
+                        order_type="MARKET",
+                        reason=sc["reason"],
+                    )
+                    sell_signals.append(short_sig)
+                    effective_available -= short_sig.target_value
+        else:
+            # =================================================================
+            # CONCENTRATED LONG ALPHA ENGINE (BULL / RECOVERY REGIMES)
+            # =================================================================
+            current_long_count = sum(1 for pos in active_positions if pos.quantity > 0 and not any(s.stock_id == pos.stock_id for s in sell_signals))
+            open_slots = max(0, target_pos - current_long_count)
+
+            if open_slots > 0 and effective_available >= Decimal("1000.00"):
+                candidates = self.screen_v7_candidates(
+                    portfolio=p,
+                    calculation_date=calculation_date,
+                    regime_health=regime_health,
+                    open_slots=open_slots,
+                    available_capital=effective_available,
+                )
+
+                for cand in candidates:
+                    if len(buy_signals) >= (open_slots + len([s for s in buy_signals if "Pyramid" in s.reason])):
+                        break
+                    if cand.target_value > effective_available:
+                        cand_qty = int(effective_available // cand.current_price)
+                        if cand_qty <= 0:
+                            continue
+                        cand.target_quantity = cand_qty
+                        cand.target_value = (Decimal(str(cand_qty)) * cand.current_price).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+                    sig = TradingSignal(
+                        stock=cand.stock,
+                        signal_date=calculation_date,
+                        signal_type="BUY",
+                        target_value=cand.target_value,
+                        target_quantity=cand.target_quantity,
+                        stop_price=cand.stop_price,
+                        trail_percent=cand.trail_percent,
+                        order_type=cand.order_type,
+                        limit_price=cand.limit_price,
+                        reason=cand.reason,
+                    )
+                    buy_signals.append(sig)
+                    effective_available -= cand.target_value
 
         return buy_signals, sell_signals
 
@@ -1695,9 +2071,49 @@ class StrategyV7Engine:
             except Exception:
                 pass
 
-        # Step 1: Execute Sells First
+        # Step 1: Execute Sells First (Includes long liquidations and short entries)
         for sig in sell_signals:
             try:
+                is_short_entry = "[SHORT]" in (sig.reason or "") or getattr(sig, "is_short_authorized", False)
+                if is_short_entry:
+                    has_pending_sell = Trade.objects.filter(
+                        portfolio=p,
+                        stock=sig.stock,
+                        trade_type="SELL",
+                        status__in=["PENDING", "SUBMITTED", "TRIGGERED", "ACCEPTED", "NEW", "HELD"],
+                        is_settled=False,
+                    ).exists()
+                    if has_pending_sell:
+                        logger.info(f"[StrategyV7] Active short sell already pending for {sig.stock.ticker}. Skipping duplicate.")
+                        sig.is_executed = True
+                        _persist_sig(sig, ["is_executed"])
+                        continue
+
+                    qty = sig.target_quantity or 1
+                    price = sig.limit_price or sig.stop_price or getattr(sig.stock, "latest_close_price", None) or Decimal("100.00")
+                    trade = router.route_order(
+                        portfolio=p,
+                        stock=sig.stock,
+                        action="SELL",
+                        order_type=sig.order_type or "MARKET",
+                        quantity=qty,
+                        price=price,
+                        stop_price=sig.stop_price,
+                        is_short_authorized=True,
+                        time_in_force="DAY",
+                    )
+                    if trade and trade.status in ("FILLED", "PENDING", "SUBMITTED"):
+                        sold_trades.append(trade)
+                        sig.is_executed = True
+                        sig.executed_at = timezone.now()
+                        _persist_sig(sig, ["is_executed", "executed_at"])
+                        trough_key = f"v7_trough_{p.id}_{sig.stock.id}"
+                        _safe_cache_set(trough_key, price, timeout=86400 * 90)
+                    else:
+                        sig.is_executed = True
+                        _persist_sig(sig, ["is_executed"])
+                    continue
+
                 pos = p.positions.filter(stock=sig.stock, quantity__gt=0).first()
                 if not pos:
                     sig.is_executed = True
@@ -1765,6 +2181,7 @@ class StrategyV7Engine:
                         _persist_sig(rem_sig, ["is_executed", "executed_at", "reason"])
                     break
 
+                is_short_cover = "[SHORT COVER]" in (sig.reason or "") or p.positions.filter(stock=sig.stock, quantity__lt=0).exists()
                 is_pyramid = "Pyramid" in (sig.reason or "") or "pyramid" in (sig.reason or "")
 
                 current_active_positions = p.positions.filter(quantity__gt=0).count()
@@ -1775,7 +2192,7 @@ class StrategyV7Engine:
                 regime_health = self.calculate_regime()
                 reg_max = self.custom_max_positions or regime_health.max_positions
 
-                if not is_pyramid and (current_active_positions + current_pending_buys) >= reg_max:
+                if not is_short_cover and not is_pyramid and (current_active_positions + current_pending_buys) >= reg_max:
                     logger.info(f"[StrategyV7] Reached max capacity ceiling ({reg_max}). Skipping buy for {sig.stock.ticker}.")
                     for rem_sig in buy_signals[idx:]:
                         rem_sig.is_executed = True
@@ -1792,7 +2209,7 @@ class StrategyV7Engine:
                 ).exists()
                 inflight_lock_key = f"v7_inflight_{p.id}_{sig.stock.id}"
 
-                if (not is_pyramid and has_pos) or has_pending:
+                if not is_short_cover and ((not is_pyramid and has_pos) or has_pending):
                     logger.info(f"[StrategyV7] Skipping buy for {sig.stock.ticker}: already in-flight or held.")
                     sig.is_executed = True
                     sig.executed_at = timezone.now()
