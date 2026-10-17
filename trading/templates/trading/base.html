@@ -602,7 +602,7 @@
                 remainingSeconds--;
                 if (remainingSeconds <= 0) {
                     remainingSeconds = targetSeconds;
-                    triggerTopBarAutoTrade(null, true);
+                    updateTimerDisplay();
                 } else {
                     updateTimerDisplay();
                 }
@@ -1073,129 +1073,12 @@
                 }
             }
 
-            function connectWebSocket() {
-                if (wsConnection && (wsConnection.readyState === WebSocket.CONNECTING || wsConnection.readyState === WebSocket.OPEN)) {
-                    return;
-                }
-                closeWebSocket();
-
-                const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-                const wsUrl = `${wsProtocol}//${window.location.host}/ws/notifications/?since_id=${lastTradeId}`;
-
-                try {
-                    wsConnection = new WebSocket(wsUrl);
-                } catch (e) {
-                    console.debug('[Telemetry] WebSocket instantiation failed, falling back:', e);
-                    fallbackToSSE();
-                    return;
-                }
-
-                wsConnection.onopen = function() {
-                    console.log('[Telemetry] Zero-latency WebSocket trade stream connected.');
-                    activeTransport = 'ws';
-                    stopPolling();
-                    closeSSE();
-                    if (wsReconnectTimer) {
-                        clearTimeout(wsReconnectTimer);
-                        wsReconnectTimer = null;
-                    }
-                };
-
-                wsConnection.onmessage = function(event) {
-                    try {
-                        const msg = JSON.parse(event.data);
-                        if (msg.event === 'trade' && msg.data) {
-                            if (msg.id) lastTradeId = Math.max(lastTradeId, msg.id);
-                            if (msg.data.id) lastTradeId = Math.max(lastTradeId, msg.data.id);
-                            processIncomingTradeBatch([msg.data]);
-                        } else if (msg.event === 'alert' && msg.data) {
-                            showToast(msg.data.message || msg.data.title || 'System Alert', false);
-                        } else if (msg.type === 'pong' || msg.event === 'ping') {
-                            // Keepalive heartbeat
-                        }
-                    } catch (err) {
-                        console.debug('[Telemetry] WS message parse error:', err);
-                    }
-                };
-
-                wsConnection.onerror = function(err) {
-                    console.debug('[Telemetry] WebSocket error, checking fallback options:', err);
-                };
-
-                wsConnection.onclose = function(e) {
-                    wsConnection = null;
-                    if (activeTransport === 'ws') {
-                        activeTransport = 'none';
-                    }
-                    fallbackToSSE();
-                    // Schedule WebSocket re-attempt in 6 seconds
-                    if (!wsReconnectTimer) {
-                        wsReconnectTimer = setTimeout(() => {
-                            wsReconnectTimer = null;
-                            connectWebSocket();
-                        }, 6000);
-                    }
-                };
-            }
-
-            function fallbackToSSE() {
-                if (activeTransport === 'ws') return;
-                if (sseConnection && sseConnection.readyState !== EventSource.CLOSED) return;
-
-                if (!("EventSource" in window)) {
-                    startSmartPolling();
-                    return;
-                }
-
-                closeSSE();
-                const sseUrl = `/api/notifications/stream/?since_id=${lastTradeId}`;
-
-                try {
-                    sseConnection = new EventSource(sseUrl);
-                } catch (err) {
-                    startSmartPolling();
-                    return;
-                }
-
-                sseConnection.onopen = function() {
-                    console.log('[Telemetry] Real-time SSE stream connected.');
-                    activeTransport = 'sse';
-                    stopPolling();
-                };
-
-                sseConnection.addEventListener('trade', function(e) {
-                    try {
-                        const tradeData = JSON.parse(e.data);
-                        if (e.lastEventId) lastTradeId = Math.max(lastTradeId, parseInt(e.lastEventId, 10));
-                        if (tradeData.id) lastTradeId = Math.max(lastTradeId, tradeData.id);
-                        processIncomingTradeBatch([tradeData]);
-                    } catch (err) {}
-                });
-
-                sseConnection.addEventListener('alert', function(e) {
-                    try {
-                        const alertData = JSON.parse(e.data);
-                        showToast(alertData.message || alertData.title || 'System Alert', false);
-                    } catch (err) {}
-                });
-
-                sseConnection.onerror = function() {
-                    closeSSE();
-                    if (activeTransport === 'sse') {
-                        activeTransport = 'none';
-                    }
-                    startSmartPolling();
-                };
-            }
-
             function startSmartPolling() {
-                if (activeTransport === 'ws' || activeTransport === 'sse') return;
                 activeTransport = 'poll';
-                scheduleNextPoll(1000);
+                scheduleNextPoll(1500);
             }
 
             function pollTradeNotifications() {
-                if (activeTransport === 'ws' || activeTransport === 'sse') return;
                 if (document.hidden || isPollingTradeNotifications || !isInitialized) {
                     scheduleNextPoll(currentPollIntervalMs);
                     return;
@@ -1213,21 +1096,16 @@
 
                                 processIncomingTradeBatch(sortedTrades);
                                 idlePolls = 0;
-                                currentPollIntervalMs = 2500;
+                                currentPollIntervalMs = 3000;
                             } else {
                                 idlePolls++;
-                                if (idlePolls > 10) {
-                                    currentPollIntervalMs = 4000;
-                                } else {
-                                    currentPollIntervalMs = 2500;
-                                }
+                                currentPollIntervalMs = idlePolls > 8 ? 6000 : 3500;
                             }
                         }
                         scheduleNextPoll(currentPollIntervalMs);
                     })
                     .catch(err => {
-                        console.debug('[Telemetry] Polling trade check:', err);
-                        scheduleNextPoll(currentPollIntervalMs);
+                        scheduleNextPoll(Math.min(currentPollIntervalMs * 1.5, 10000));
                     })
                     .finally(() => {
                         isPollingTradeNotifications = false;
@@ -1248,18 +1126,13 @@
                 .catch(err => console.debug('[Telemetry] Initial trade sync:', err))
                 .finally(() => {
                     isInitialized = true;
-                    // Establish zero-latency WebSocket connection immediately
-                    connectWebSocket();
+                    startSmartPolling();
                 });
 
             document.addEventListener('visibilitychange', () => {
                 if (!document.hidden && isInitialized) {
-                    if (activeTransport === 'none') {
-                        connectWebSocket();
-                    } else if (activeTransport === 'poll') {
-                        currentPollIntervalMs = 2500;
-                        pollTradeNotifications();
-                    }
+                    currentPollIntervalMs = 2500;
+                    pollTradeNotifications();
                 }
             });
 

@@ -99,6 +99,7 @@ if DATABASE_URL:
             "PASSWORD": parsed_db.password,
             "HOST": parsed_db.hostname,
             "PORT": str(parsed_db.port or "5432"),
+            "CONN_MAX_AGE": 600,
         }
     }
 else:
@@ -117,24 +118,16 @@ else:
 
 import sys
 
-if "test" in sys.argv:
-    CACHES = {
-        "default": {
-            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-            "LOCATION": "test-cache",
-        }
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+        "LOCATION": "quant-trader-locmem-cache",
+        "TIMEOUT": 300,
+        "OPTIONS": {
+            "MAX_ENTRIES": 2000,
+        },
     }
-else:
-    CACHES = {
-        "default": {
-            "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
-            "LOCATION": BASE_DIR / ".django_cache",
-            "TIMEOUT": 300,
-            "OPTIONS": {
-                "MAX_ENTRIES": 1000,
-            },
-        }
-    }
+}
 
 
 # Password validation

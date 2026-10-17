@@ -913,7 +913,7 @@ class TradingExecutor:
                                 "price": None,
                                 "stop": None,
                                 "time_in_force": "Day",
-                                "units": whole_qty,
+                                "units": Decimal(str(whole_qty)),
                                 "symbol": stock.ticker,
                             },
                         )
@@ -1056,7 +1056,7 @@ class TradingExecutor:
             }
 
             if quantity:
-                body["units"] = int(quantity) if isinstance(quantity, (int, float)) and abs(quantity - round(quantity)) < 1e-4 else quantity
+                body["units"] = Decimal(str(int(quantity) if isinstance(quantity, (int, float)) and abs(quantity - round(quantity)) < 1e-4 else quantity))
             if notional_value and order_type == "MARKET" and action == "BUY" and not quantity:
                 body["notional_value"] = float(notional_value)
             if price and order_type in ("LIMIT", "STOP_LIMIT"):
@@ -1103,12 +1103,13 @@ class TradingExecutor:
                         if "notional_value" in body:
                             body.pop("notional_value", None)
                             calc_qty = max(1, int(float(notional_value) / float(nominal_p)))
-                            body["units"] = calc_qty
+                            body["units"] = Decimal(str(calc_qty))
                             trade.quantity = calc_qty
                             trade.save(update_fields=["quantity"])
-                        elif "units" in body and not isinstance(body["units"], int):
-                            body["units"] = max(1, int(math.floor(float(body["units"]))))
-                            trade.quantity = body["units"]
+                        elif "units" in body:
+                            whole_qty = max(1, int(math.floor(float(body["units"]))))
+                            body["units"] = Decimal(str(whole_qty))
+                            trade.quantity = whole_qty
                             trade.save(update_fields=["quantity"])
                         else:
                             raise
@@ -1304,8 +1305,8 @@ class TradingExecutor:
                     status="PENDING",
                 )
 
-                # Place sell order via SnapTrade SDK using integer units when whole, with fallback on 1119
-                final_units = int(round(units_to_sell)) if abs(units_to_sell - round(units_to_sell)) < 1e-4 else units_to_sell
+                # Place sell order via SnapTrade SDK using Decimal units
+                final_units = Decimal(str(int(round(units_to_sell)) if abs(units_to_sell - round(units_to_sell)) < 1e-4 else units_to_sell))
                 try:
                     order_response = self.snaptrade.trading.place_force_order(
                         user_id=portfolio.snaptrade_user_id,
@@ -1332,7 +1333,7 @@ class TradingExecutor:
                             order_type="Market",
                             time_in_force="Day",
                             symbol=stock.ticker,
-                            units=whole_units,
+                            units=Decimal(str(whole_units)),
                         )
                         trade.quantity = whole_units
                         trade.save(update_fields=["quantity"])
@@ -1566,7 +1567,7 @@ class TradingExecutor:
                 "brokerage_order_id": order_id,
             }
             if new_quantity is not None:
-                kwargs["units"] = float(new_quantity)
+                kwargs["units"] = Decimal(str(new_quantity))
             if new_stop_price is not None:
                 kwargs["stop"] = float(new_stop_price)
             if new_limit_price is not None:

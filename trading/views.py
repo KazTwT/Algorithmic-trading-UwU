@@ -37,9 +37,12 @@ def dashboard(request):
     latest_momentum = MomentumScore.objects.order_by('-calculation_date').first()
     calculation_date = latest_momentum.calculation_date if latest_momentum else timezone.now().date()
     
-    # Get momentum statistics
-    momentum_calculator = get_momentum_calculator()
-    momentum_stats = momentum_calculator.get_momentum_statistics(calculation_date)
+    # Get momentum statistics (cached for 120s)
+    momentum_stats = cache.get(f"dashboard_momentum_stats_{calculation_date}")
+    if momentum_stats is None:
+        momentum_calculator = get_momentum_calculator()
+        momentum_stats = momentum_calculator.get_momentum_statistics(calculation_date)
+        cache.set(f"dashboard_momentum_stats_{calculation_date}", momentum_stats, 120)
     
     # Get top and bottom performers
     top_performers = MomentumScore.objects.filter(
@@ -153,7 +156,6 @@ def dashboard(request):
         is_broker_connected = bool(user_secret and main_portfolio.snaptrade_account_id)
     
     # Activity Tracker (GitHub & Claude Style) - Cached with 30s TTL for fast rendering
-    from django.core.cache import cache
     cached_counts = cache.get("dashboard_activity_counts")
     if not cached_counts:
         total_signals_executed = Trade.objects.filter(status='FILLED').count()
@@ -179,46 +181,49 @@ def dashboard(request):
         risk_activity_count = cached_counts['risk_activity_count']
         system_activity_count = cached_counts['system_activity_count']
 
-    # 28-day GitHub contribution-style grid (4 weeks)
-    today = timezone.now().date()
-    start_date = today - timedelta(days=27)
+    # 28-day GitHub contribution-style grid (4 weeks) - Cached with 60s TTL
+    activity_grid = cache.get("dashboard_activity_grid_28d")
+    if activity_grid is None:
+        today = timezone.now().date()
+        start_date = today - timedelta(days=27)
 
-    recent_28d_trades = list(Trade.objects.filter(created_at__gte=timezone.now() - timedelta(days=28)).values_list('created_at', flat=True))
-    recent_28d_logs = list(AutomationLog.objects.filter(timestamp__gte=timezone.now() - timedelta(days=28)).values_list('timestamp', flat=True))
+        recent_28d_trades = list(Trade.objects.filter(created_at__gte=timezone.now() - timedelta(days=28)).values_list('created_at', flat=True))
+        recent_28d_logs = list(AutomationLog.objects.filter(timestamp__gte=timezone.now() - timedelta(days=28)).values_list('timestamp', flat=True))
 
-    daily_actions = {}
-    for dt in recent_28d_trades:
-        d = dt.date()
-        daily_actions[d] = daily_actions.get(d, 0) + 1
-    for dt in recent_28d_logs:
-        d = dt.date()
-        daily_actions[d] = daily_actions.get(d, 0) + 1
+        daily_actions = {}
+        for dt in recent_28d_trades:
+            d = dt.date()
+            daily_actions[d] = daily_actions.get(d, 0) + 1
+        for dt in recent_28d_logs:
+            d = dt.date()
+            daily_actions[d] = daily_actions.get(d, 0) + 1
 
-    activity_grid = []
-    for day_offset in range(28):
-        cur_day = start_date + timedelta(days=day_offset)
-        actions_n = daily_actions.get(cur_day, 0)
+        activity_grid = []
+        for day_offset in range(28):
+            cur_day = start_date + timedelta(days=day_offset)
+            actions_n = daily_actions.get(cur_day, 0)
 
-        # Intensity level: 0 (none), 1 (1-2), 2 (3-5), 3 (6-10), 4 (11+)
-        if actions_n == 0:
-            level = 0
-        elif actions_n <= 2:
-            level = 1
-        elif actions_n <= 5:
-            level = 2
-        elif actions_n <= 10:
-            level = 3
-        else:
-            level = 4
+            # Intensity level: 0 (none), 1 (1-2), 2 (3-5), 3 (6-10), 4 (11+)
+            if actions_n == 0:
+                level = 0
+            elif actions_n <= 2:
+                level = 1
+            elif actions_n <= 5:
+                level = 2
+            elif actions_n <= 10:
+                level = 3
+            else:
+                level = 4
 
-        activity_grid.append({
-            'date': cur_day.strftime('%b %d, %Y'),
-            'short_date': cur_day.strftime('%b %d'),
-            'weekday': cur_day.strftime('%a'),
-            'actions_count': actions_n,
-            'level': level,
-            'is_today': (cur_day == today),
-        })
+            activity_grid.append({
+                'date': cur_day.strftime('%b %d, %Y'),
+                'short_date': cur_day.strftime('%b %d'),
+                'weekday': cur_day.strftime('%a'),
+                'actions_count': actions_n,
+                'level': level,
+                'is_today': (cur_day == today),
+            })
+        cache.set("dashboard_activity_grid_28d", activity_grid, 60)
 
     # Combined Claude-style activity events
     activity_timeline = []
@@ -3124,6 +3129,13 @@ def trigger_autotrade_cycle(request):
     if request.method != "POST":
         return JsonResponse({"success": False, "error": "Method not allowed"}, status=405)
 
+    if not cache.add("manual_autotrade_lock", True, timeout=6):
+        return JsonResponse({
+            "success": True,
+            "message": "Autonomous cycle already executing in background. Throttled.",
+            "throttled": True,
+        })
+
     try:
         from trading.services.risk_manager import get_risk_manager
         risk_mgr = get_risk_manager()
@@ -3139,6 +3151,8 @@ def trigger_autotrade_cycle(request):
     except Exception as e:
         logger.error(f"Manual autotrade cycle error: {e}")
         return JsonResponse({"success": False, "error": str(e)})
+    finally:
+        cache.delete("manual_autotrade_lock")
 
 
 @csrf_exempt
@@ -3146,6 +3160,13 @@ def trigger_rapid_fire_cycle(request):
     """Manually trigger a Rapid-Fire continuous risk evaluation cycle on demand."""
     if request.method != "POST":
         return JsonResponse({"success": False, "error": "Method not allowed"}, status=405)
+
+    if not cache.add("manual_rapid_fire_lock", True, timeout=4):
+        return JsonResponse({
+            "success": True,
+            "message": "Rapid-fire risk evaluation already in progress.",
+            "throttled": True,
+        })
 
     try:
         from trading.services.risk_manager import get_risk_manager
@@ -3162,6 +3183,8 @@ def trigger_rapid_fire_cycle(request):
     except Exception as e:
         logger.error(f"Manual rapid-fire cycle error: {e}")
         return JsonResponse({"success": False, "error": str(e)})
+    finally:
+        cache.delete("manual_rapid_fire_lock")
 
 
 def clear_automation_logs(request):
