@@ -133,6 +133,19 @@ class StrategyV7CoreTests(TestCase):
         self.assertEqual(regime.max_positions, 30)
         self.assertEqual(regime.cash_buffer_pct, Decimal("0.05"))
 
+        # Verify concentrated apex allocation mode (4 slots, target 4, max 5) and dynamic leverage (2.0x-2.5x)
+        conc_regime = calculate_regime_health_index(
+            spy_closes=spy_closes,
+            universe_breadth_pct=85.0,
+            calculation_date=self.today,
+            concentrated_apex_mode=True,
+        )
+        self.assertEqual(conc_regime.min_positions, 4)
+        self.assertEqual(conc_regime.target_positions, 4)
+        self.assertEqual(conc_regime.max_positions, 5)
+        self.assertGreaterEqual(DEFAULT_V7_CONFIG["regime_capacities"][V7Regime.BULL_EXPANSION]["max_leverage"], Decimal("2.00"))
+        self.assertGreaterEqual(DEFAULT_V7_CONFIG["regime_capacities"][V7Regime.BULL_EXPANSION]["dynamic_leverage_high"], Decimal("2.50"))
+
     def test_rhi_choppy_consolidation_regime(self):
         """Moderate breadth (55%), medium vol (~18%), flat slopes -> CHOPPY_CONSOLIDATION (45 <= RHI < 75)."""
         spy_closes = []
@@ -178,6 +191,12 @@ class StrategyV7CoreTests(TestCase):
         self.assertEqual(regime.min_positions, 5)
         self.assertEqual(regime.max_positions, 10)
         self.assertEqual(regime.cash_buffer_pct, Decimal("0.50"))
+        # Verify Short Alpha configuration in Bear / Defensive regime
+        self.assertTrue(regime.is_bear_crash)
+        self.assertTrue(DEFAULT_V7_CONFIG["enable_short_alpha"])
+        self.assertEqual(DEFAULT_V7_CONFIG["max_short_positions"], 3)
+        self.assertGreaterEqual(DEFAULT_V7_CONFIG["bear_margin"], Decimal("1.40"))
+        self.assertEqual(DEFAULT_V7_CONFIG["short_pyramid_max_adds"], 2)
 
     def test_rhi_insufficient_spy_bars_fallback(self):
         """Verify graceful fallback baseline when SPY price data is empty or < 20 bars."""
@@ -862,6 +881,25 @@ class StrategyV7CoreTests(TestCase):
             self.assertLessEqual(len(short_sells), 3)
             for ss in short_sells:
                 self.assertIsNotNone(ss.stop_price)
+
+        # Verify 2-Tier Short Alpha Pyramiding (+18% short profit triggers Tranche 2 add)
+        stock_pyr = self._create_synthetic_stock("PYR_SHORT", base_price=100.0)
+        pos_short = Position.objects.create(
+            portfolio=self.portfolio,
+            stock=stock_pyr,
+            quantity=-100,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("82.00"),  # +18% profit on short (>= 15% tier 1 hurdle)
+            current_value=Decimal("-8200.00"),
+        )
+        with patch.object(self.engine, "calculate_regime", return_value=crash_regime):
+            p_buys, pyr_sells = self.engine.generate_trading_signals(self.portfolio, calculation_date=self.today)
+            print("BUYS:", [b.reason for b in p_buys])
+            print("SELLS:", [s.reason for s in pyr_sells])
+            pyr_sigs = [s for s in pyr_sells if "[SHORT PYRAMID]" in s.reason and s.stock == stock_pyr]
+            self.assertEqual(len(pyr_sigs), 1)
+            self.assertIn("Tranche 2", pyr_sigs[0].reason)
+            self.assertTrue(pyr_sigs[0].is_short_authorized)
 
     def test_short_position_noise_immune_stop_and_trailing_ratchet(self):
         """

@@ -81,8 +81,12 @@ DEFAULT_V7_CONFIG: Dict[str, Any] = {
             "min_positions": 25,
             "target_positions": 28,
             "max_positions": 30,
+            "concentrated_min_positions": 4,          # Concentrated apex allocation (4 slots, target 4, max 5)
+            "concentrated_target_positions": 4,
+            "concentrated_max_positions": 5,
             "cash_buffer_pct": Decimal("0.05"),
-            "max_leverage": Decimal("1.15"),
+            "max_leverage": Decimal("2.00"),          # High-conviction mode dynamic leverage up to 2.0x-2.5x
+            "dynamic_leverage_high": Decimal("2.50"), # Upper dynamic leverage bound
         },
         V7Regime.CHOPPY_CONSOLIDATION: {
             "min_positions": 15,
@@ -97,8 +101,15 @@ DEFAULT_V7_CONFIG: Dict[str, Any] = {
             "max_positions": 10,
             "cash_buffer_pct": Decimal("0.50"),
             "max_leverage": Decimal("0.50"),
+            "enable_short_alpha": True,
+            "short_slots": 3,
+            "max_short_positions": 3,
+            "bear_margin": Decimal("1.40"),           # 1.40x-1.50x margin headroom for short alpha
+            "short_pyramid_max_adds": 2,              # 2-tier pyramiding for short alpha
         },
     },
+    # High-Conviction / Concentrated Allocation Mode flags
+    "concentrated_apex_mode": False,                  # True -> 4 slots, target 4, max 5 in Bull Expansion
     # Bi-Directional Short Alpha Engine parameters (Crash / Bear Harvester)
     "enable_short_alpha": True,
     "max_short_positions": 3,
@@ -107,9 +118,13 @@ DEFAULT_V7_CONFIG: Dict[str, Any] = {
     "short_trail_cushion_pct": Decimal("0.22"),       # 22% bounce from trough
     "short_trail_runner_cushion_pct": Decimal("0.18"),# 18% bounce from trough for >= 40% short gain
     "short_breakeven_gain_pct": Decimal("12.00"),     # +12% short profit -> stop lowered to entry - 2.0%
-    "short_pyramid_gain_pct": Decimal("15.00"),       # +15% short profit for pyramiding
+    "short_pyramid_gain_pct": Decimal("15.00"),       # +15% short profit for pyramiding (Tier 1)
+    "short_pyramid_tier2_gain_pct": Decimal("25.00"), # +25% short profit for pyramiding (Tier 2)
+    "short_pyramid_max_adds": 2,                      # 2-tier pyramiding for short alpha
+    "short_pyramid_tranche_2_mult": Decimal("0.35"),  # 0.35x base notional
+    "short_pyramid_tranche_3_mult": Decimal("0.25"),  # 0.25x base notional
     "short_slot_notional_mult": Decimal("0.35"),      # 35% notional per short slot
-    "bear_margin": Decimal("1.40"),                   # Up to 1.40x margin headroom during crash
+    "bear_margin": Decimal("1.40"),                   # Up to 1.40x-1.50x margin headroom during crash
     # Risk Parity / Sizing parameters
     "target_risk_pct": Decimal("0.015"),       # 1.5% target risk per position
     "min_weight_pct": Decimal("0.02"),         # 2.0% notional floor
@@ -371,6 +386,7 @@ def calculate_regime_health_index(
     spy_closes: List[Union[float, Decimal]],
     universe_breadth_pct: Optional[float] = None,
     calculation_date: Optional[date] = None,
+    concentrated_apex_mode: Optional[bool] = None,
 ) -> V7RegimeHealth:
     """
     Computes Multi-Regime Adaptive Alpha Regime Health Index (RHI: 0 to 100).
@@ -500,9 +516,13 @@ def calculate_regime_health_index(
     elif rhi >= 75.0:
         regime = V7Regime.BULL_EXPANSION
         caps = DEFAULT_V7_CONFIG["regime_capacities"][regime]
+        concentrated = concentrated_apex_mode if concentrated_apex_mode is not None else DEFAULT_V7_CONFIG.get("concentrated_apex_mode", False)
+        min_pos = caps.get("concentrated_min_positions", 4) if concentrated else caps["min_positions"]
+        target_pos = caps.get("concentrated_target_positions", 4) if concentrated else caps["target_positions"]
+        max_pos = caps.get("concentrated_max_positions", 5) if concentrated else caps["max_positions"]
         summary = (
             f"Bull Expansion (RHI {rhi:.1f}/100): Aggressive momentum active. "
-            f"Capacity: {caps['min_positions']}-{caps['max_positions']} positions."
+            f"Capacity: {min_pos}-{max_pos} positions."
         )
     elif rhi >= 45.0:
         regime = V7Regime.CHOPPY_CONSOLIDATION
@@ -519,6 +539,10 @@ def calculate_regime_health_index(
             f"Restricted to {caps['min_positions']}-{caps['max_positions']} defensive low-beta leaders, 50%+ cash buffer."
         )
 
+    resolved_min = min_pos if regime == V7Regime.BULL_EXPANSION else caps["min_positions"]
+    resolved_target = target_pos if regime == V7Regime.BULL_EXPANSION else caps["target_positions"]
+    resolved_max = max_pos if regime == V7Regime.BULL_EXPANSION else caps["max_positions"]
+
     return V7RegimeHealth(
         rhi_score=rhi,
         regime=regime,
@@ -529,9 +553,9 @@ def calculate_regime_health_index(
         spy_sma_200_slope=round(sma_200_slope, 4),
         breadth_pct=round(breadth, 2),
         realized_vol_20=round(realized_vol, 4),
-        min_positions=caps["min_positions"],
-        target_positions=caps["target_positions"],
-        max_positions=caps["max_positions"],
+        min_positions=resolved_min,
+        target_positions=resolved_target,
+        max_positions=resolved_max,
         cash_buffer_pct=caps["cash_buffer_pct"],
         summary=summary,
         is_bear_crash=is_bear_crash,
@@ -1054,6 +1078,7 @@ class StrategyV7Engine:
         max_stocks_per_sector: int = 6,
         broad_sector_grouping: bool = False,
         enable_pyramiding: bool = True,
+        concentrated_apex_mode: bool = False,
     ):
         if isinstance(portfolio_or_settings, Portfolio):
             self.portfolio = portfolio_or_settings
@@ -1071,17 +1096,22 @@ class StrategyV7Engine:
         self.max_stocks_per_sector = max_stocks_per_sector
         self.broad_sector_grouping = bool(broad_sector_grouping)
         self.enable_pyramiding = bool(enable_pyramiding)
+        self.concentrated_apex_mode = bool(concentrated_apex_mode)
         self.risk_manager = get_risk_manager()
         self.order_router = get_order_router(self.portfolio)
 
     def calculate_regime(
-        self, calculation_date: Optional[date] = None, force_refresh: bool = False
+        self,
+        calculation_date: Optional[date] = None,
+        force_refresh: bool = False,
+        concentrated_apex_mode: Optional[bool] = None,
     ) -> V7RegimeHealth:
         """Calculates or retrieves cached Regime Health Index (RHI)."""
         if calculation_date is None:
             calculation_date = timezone.now().date()
 
-        cache_key = f"v7_regime_health_{calculation_date.isoformat()}"
+        is_conc = self.concentrated_apex_mode if concentrated_apex_mode is None else concentrated_apex_mode
+        cache_key = f"v7_regime_health_{calculation_date.isoformat()}_{is_conc}"
         if not force_refresh:
             cached = _safe_cache_get(cache_key)
             if cached and isinstance(cached, dict):
@@ -1101,6 +1131,7 @@ class StrategyV7Engine:
                         max_positions=int(cached["max_positions"]),
                         cash_buffer_pct=Decimal(str(cached["cash_buffer_pct"])),
                         summary=cached["summary"],
+                        is_bear_crash=bool(cached.get("is_bear_crash", False)),
                     )
                 except Exception:
                     pass
@@ -1129,6 +1160,7 @@ class StrategyV7Engine:
             spy_closes=spy_closes,
             universe_breadth_pct=breadth_pct,
             calculation_date=calculation_date,
+            concentrated_apex_mode=is_conc,
         )
 
         _safe_cache_set(
@@ -1148,6 +1180,7 @@ class StrategyV7Engine:
                 "max_positions": regime_result.max_positions,
                 "cash_buffer_pct": str(regime_result.cash_buffer_pct),
                 "summary": regime_result.summary,
+                "is_bear_crash": regime_result.is_bear_crash,
             },
             timeout=300,
         )
@@ -1193,10 +1226,19 @@ class StrategyV7Engine:
         reg_cap = DEFAULT_V7_CONFIG["regime_capacities"].get(reg, DEFAULT_V7_CONFIG["regime_capacities"][V7Regime.BULL_EXPANSION])
         cash_buffer_pct = reg_cap["cash_buffer_pct"]
 
-        # Bull Expansion Headroom: allow deploying up to 1.15x margin headroom when RHI >= 75 and 20+ top-scoring candidates exist
+        # Dynamic Margin Headroom:
+        # 1. Bull Expansion: Dynamic leverage up to 2.0x-2.5x in high-conviction mode
+        # 2. Defensive / Bear Crash: 1.40x-1.50x margin headroom for short alpha breakdown harvesting
         rhi_val = getattr(regime_health, "rhi_score", 0.0) if regime_health else 0.0
-        if (reg == V7Regime.BULL_EXPANSION or rhi_val >= 75.0) and (candidate_count is None or candidate_count >= 20):
-            max_leverage = Decimal("1.15")
+        is_bear_crash = getattr(regime_health, "is_bear_crash", False) or (reg == V7Regime.DEFENSIVE_CAPITAL_PRESERVATION)
+
+        if (reg == V7Regime.BULL_EXPANSION or rhi_val >= 75.0):
+            if candidate_count is not None and candidate_count >= 15:
+                max_leverage = reg_cap.get("dynamic_leverage_high", Decimal("2.50"))
+            else:
+                max_leverage = reg_cap.get("max_leverage", Decimal("2.00"))
+        elif is_bear_crash and DEFAULT_V7_CONFIG.get("enable_short_alpha", True):
+            max_leverage = reg_cap.get("bear_margin", DEFAULT_V7_CONFIG.get("bear_margin", Decimal("1.40")))
         else:
             max_leverage = reg_cap.get("max_leverage", Decimal("1.00"))
 
@@ -1232,17 +1274,18 @@ class StrategyV7Engine:
         cached_count = _safe_cache_get(pyr_cache_key)
 
         cost = position.average_cost
-        qty = position.quantity
+        qty = abs(position.quantity)
         current_notional = cost * Decimal(str(qty))
 
         if cached_count is not None:
             adds_done = int(cached_count)
         else:
             created_dt = getattr(position, "created_at", None)
+            sig_type = "SELL" if position.quantity < 0 else "BUY"
             pyr_signals = TradingSignal.objects.filter(
                 stock=stock,
-                signal_type="BUY",
-                reason__icontains="V7 Pyramid",
+                signal_type=sig_type,
+                reason__icontains="Pyramid",
             )
             if created_dt:
                 pyr_signals = pyr_signals.filter(created_at__gte=created_dt)
@@ -1250,9 +1293,10 @@ class StrategyV7Engine:
             adds_done = pyr_signals.count()
 
             if adds_done == 0 and portfolio and hasattr(portfolio, "trades"):
+                trade_type = "SELL" if position.quantity < 0 else "BUY"
                 filled_adds = portfolio.trades.filter(
                     stock=stock,
-                    trade_type="BUY",
+                    trade_type=trade_type,
                     parent_trade__isnull=False,
                 )
                 if created_dt:
@@ -1903,10 +1947,11 @@ class StrategyV7Engine:
 
         effective_available = available_capital + freed_capital
 
-        # Step 2: Convex Asymmetric Pyramiding
+        # Step 2: Convex Asymmetric Pyramiding (Longs & Short Alpha)
+        print("DEBUG BEFORE LOOP: active_positions:", [p.stock.ticker for p in active_positions], "avail:", effective_available, "enable_pyr:", self.enable_pyramiding)
         if self.enable_pyramiding and effective_available >= Decimal("500.00"):
             for pos in active_positions:
-                if pos.quantity <= 0 or any(s.stock_id == pos.stock_id for s in sell_signals):
+                if any(s.stock_id == pos.stock_id for s in sell_signals) or any(s.stock_id == pos.stock_id for s in buy_signals):
                     continue
 
                 cur_p = pos.current_price or pos.average_cost
@@ -1914,53 +1959,112 @@ class StrategyV7Engine:
                 if not cur_p or not cost or cost <= Decimal("0"):
                     continue
 
-                gain_pct = ((cur_p - cost) / cost) * Decimal("100")
-                adds_done, base_notional = self.get_pyramid_state(p, pos.stock, pos)
+                # A. Long Position Pyramiding (quantity > 0)
+                if pos.quantity > 0:
+                    gain_pct = ((cur_p - cost) / cost) * Decimal("100")
+                    adds_done, base_notional = self.get_pyramid_state(p, pos.stock, pos)
 
-                if adds_done < DEFAULT_V7_CONFIG["pyramid_max_adds"]:
-                    if adds_done == 0 and gain_pct >= DEFAULT_V7_CONFIG["pyramid_tier1_gain_pct"]:
-                        add_mult = DEFAULT_V7_CONFIG["pyramid_tranche_2_mult"]
-                        pyr_notional = min(base_notional * add_mult, effective_available * Decimal("0.35"))
-                        pyr_shares = int(pyr_notional // cur_p)
-                        if pyr_shares > 0:
-                            stop_target = (cost * (Decimal("1.00") + (DEFAULT_V7_CONFIG["pyramid_tranche_2_stop_buffer_pct"] / Decimal("100.0")))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-                            pyr_sig = TradingSignal(
-                                stock=pos.stock,
-                                signal_date=calculation_date,
-                                signal_type="BUY",
-                                target_value=(Decimal(str(pyr_shares)) * cur_p).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
-                                target_quantity=pyr_shares,
-                                stop_price=stop_target,
-                                order_type="MARKET",
-                                reason=(
-                                    f"V7 Pyramid Tranche 2 (+{gain_pct:.1f}% gain runner compounding, "
-                                    f"collective stop locked at avg_cost + 1.0% [${stop_target:.2f}])"
-                                ),
-                            )
-                            buy_signals.append(pyr_sig)
-                            effective_available -= pyr_sig.target_value
+                    if adds_done < DEFAULT_V7_CONFIG["pyramid_max_adds"]:
+                        if adds_done == 0 and gain_pct >= DEFAULT_V7_CONFIG["pyramid_tier1_gain_pct"]:
+                            add_mult = DEFAULT_V7_CONFIG["pyramid_tranche_2_mult"]
+                            pyr_notional = min(base_notional * add_mult, effective_available * Decimal("0.35"))
+                            pyr_shares = int(pyr_notional // cur_p)
+                            if pyr_shares > 0:
+                                stop_target = (cost * (Decimal("1.00") + (DEFAULT_V7_CONFIG["pyramid_tranche_2_stop_buffer_pct"] / Decimal("100.0")))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                                pyr_sig = TradingSignal(
+                                    stock=pos.stock,
+                                    signal_date=calculation_date,
+                                    signal_type="BUY",
+                                    target_value=(Decimal(str(pyr_shares)) * cur_p).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+                                    target_quantity=pyr_shares,
+                                    stop_price=stop_target,
+                                    order_type="MARKET",
+                                    reason=(
+                                        f"V7 Pyramid Tranche 2 (+{gain_pct:.1f}% gain runner compounding, "
+                                        f"collective stop locked at avg_cost + 1.0% [${stop_target:.2f}])"
+                                    ),
+                                )
+                                buy_signals.append(pyr_sig)
+                                effective_available -= pyr_sig.target_value
 
-                    elif adds_done == 1 and gain_pct >= DEFAULT_V7_CONFIG["pyramid_tier2_gain_pct"]:
-                        add_mult = DEFAULT_V7_CONFIG["pyramid_tranche_3_mult"]
-                        pyr_notional = min(base_notional * add_mult, effective_available * Decimal("0.30"))
-                        pyr_shares = int(pyr_notional // cur_p)
-                        if pyr_shares > 0:
-                            stop_target = (cost * (Decimal("1.00") + (DEFAULT_V7_CONFIG["pyramid_tranche_3_floor_pct"] / Decimal("100.0")))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-                            pyr_sig = TradingSignal(
-                                stock=pos.stock,
-                                signal_date=calculation_date,
-                                signal_type="BUY",
-                                target_value=(Decimal(str(pyr_shares)) * cur_p).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
-                                target_quantity=pyr_shares,
-                                stop_price=stop_target,
-                                order_type="MARKET",
-                                reason=(
-                                    f"V7 Pyramid Tranche 3 (+{gain_pct:.1f}% gain runner compounding, "
-                                    f"collective stop moved to +15% floor [${stop_target:.2f}])"
-                                ),
-                            )
-                            buy_signals.append(pyr_sig)
-                            effective_available -= pyr_sig.target_value
+                        elif adds_done == 1 and gain_pct >= DEFAULT_V7_CONFIG["pyramid_tier2_gain_pct"]:
+                            add_mult = DEFAULT_V7_CONFIG["pyramid_tranche_3_mult"]
+                            pyr_notional = min(base_notional * add_mult, effective_available * Decimal("0.30"))
+                            pyr_shares = int(pyr_notional // cur_p)
+                            if pyr_shares > 0:
+                                stop_target = (cost * (Decimal("1.00") + (DEFAULT_V7_CONFIG["pyramid_tranche_3_floor_pct"] / Decimal("100.0")))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                                pyr_sig = TradingSignal(
+                                    stock=pos.stock,
+                                    signal_date=calculation_date,
+                                    signal_type="BUY",
+                                    target_value=(Decimal(str(pyr_shares)) * cur_p).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+                                    target_quantity=pyr_shares,
+                                    stop_price=stop_target,
+                                    order_type="MARKET",
+                                    reason=(
+                                        f"V7 Pyramid Tranche 3 (+{gain_pct:.1f}% gain runner compounding, "
+                                        f"collective stop moved to +15% floor [${stop_target:.2f}])"
+                                    ),
+                                )
+                                buy_signals.append(pyr_sig)
+                                effective_available -= pyr_sig.target_value
+
+                # B. Short Alpha Position Pyramiding (quantity < 0, 2-tier compounding)
+                elif pos.quantity < 0 and DEFAULT_V7_CONFIG.get("enable_short_alpha", True):
+                    gain_pct = ((cost - cur_p) / cost) * Decimal("100")
+                    adds_done, base_notional = self.get_pyramid_state(p, pos.stock, pos)
+                    short_max_adds = DEFAULT_V7_CONFIG.get("short_pyramid_max_adds", 2)
+                    print("DEBUG PYR:", pos.stock.ticker, "gain:", gain_pct, "adds:", adds_done, "effective_avail:", effective_available)
+
+                    if adds_done < short_max_adds:
+                        tier1_hurdle = DEFAULT_V7_CONFIG.get("short_pyramid_gain_pct", Decimal("15.00"))
+                        tier2_hurdle = DEFAULT_V7_CONFIG.get("short_pyramid_tier2_gain_pct", Decimal("25.00"))
+
+                        if adds_done == 0 and gain_pct >= tier1_hurdle:
+                            add_mult = DEFAULT_V7_CONFIG.get("short_pyramid_tranche_2_mult", Decimal("0.35"))
+                            pyr_notional = min(base_notional * add_mult, effective_available * Decimal("0.35"))
+                            pyr_shares = int(pyr_notional // cur_p)
+                            if pyr_shares > 0:
+                                stop_target = (cost * Decimal("0.98")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                                pyr_sig = TradingSignal(
+                                    stock=pos.stock,
+                                    signal_date=calculation_date,
+                                    signal_type="SELL",
+                                    target_value=(Decimal(str(pyr_shares)) * cur_p).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+                                    target_quantity=pyr_shares,
+                                    stop_price=stop_target,
+                                    order_type="MARKET",
+                                    reason=(
+                                        f"[SHORT PYRAMID] V7 Short Pyramid Tranche 2 (+{gain_pct:.1f}% short profit compounding, "
+                                        f"collective stop lowered to [${stop_target:.2f}])"
+                                    ),
+                                )
+                                pyr_sig.is_short_authorized = True
+                                sell_signals.append(pyr_sig)
+                                effective_available -= pyr_sig.target_value
+
+                        elif adds_done == 1 and gain_pct >= tier2_hurdle:
+                            add_mult = DEFAULT_V7_CONFIG.get("short_pyramid_tranche_3_mult", Decimal("0.25"))
+                            pyr_notional = min(base_notional * add_mult, effective_available * Decimal("0.30"))
+                            pyr_shares = int(pyr_notional // cur_p)
+                            if pyr_shares > 0:
+                                stop_target = (cost * Decimal("0.85")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                                pyr_sig = TradingSignal(
+                                    stock=pos.stock,
+                                    signal_date=calculation_date,
+                                    signal_type="SELL",
+                                    target_value=(Decimal(str(pyr_shares)) * cur_p).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+                                    target_quantity=pyr_shares,
+                                    stop_price=stop_target,
+                                    order_type="MARKET",
+                                    reason=(
+                                        f"[SHORT PYRAMID] V7 Short Pyramid Tranche 3 (+{gain_pct:.1f}% short profit compounding, "
+                                        f"collective stop locked at +15% floor [${stop_target:.2f}])"
+                                    ),
+                                )
+                                pyr_sig.is_short_authorized = True
+                                sell_signals.append(pyr_sig)
+                                effective_available -= pyr_sig.target_value
 
         # Step 3: Screen and Size New Entries
         is_crash_regime = getattr(regime_health, "is_bear_crash", False) or (regime_health.regime == V7Regime.DEFENSIVE_CAPITAL_PRESERVATION)
@@ -2109,6 +2213,10 @@ class StrategyV7Engine:
                         _persist_sig(sig, ["is_executed", "executed_at"])
                         trough_key = f"v7_trough_{p.id}_{sig.stock.id}"
                         _safe_cache_set(trough_key, price, timeout=86400 * 90)
+                        if "[SHORT PYRAMID]" in (sig.reason or ""):
+                            pyr_key = f"v7_pyr_{p.id}_{sig.stock.id}"
+                            cur_cnt = _safe_cache_get(pyr_key, 0)
+                            _safe_cache_set(pyr_key, cur_cnt + 1, timeout=86400 * 30)
                     else:
                         sig.is_executed = True
                         _persist_sig(sig, ["is_executed"])
