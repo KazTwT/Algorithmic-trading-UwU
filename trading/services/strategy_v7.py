@@ -109,7 +109,21 @@ DEFAULT_V7_CONFIG: Dict[str, Any] = {
         },
     },
     # High-Conviction / Concentrated Allocation Mode flags
-    "concentrated_apex_mode": False,                  # True -> 4 slots, target 4, max 5 in Bull Expansion
+    "concentrated_apex_mode": False,                  # False by default (Mode A: Institutional Risk Parity, True -> Mode B: Apex Sniper)
+    "enable_apex_hyper_compounding": True,            # Compounding towards $1M in sustained bull regimes
+    "apex_bull_slots": 5,                             # 5 high-conviction apex slots (20% base slot size)
+    "max_bull_margin": Decimal("1.50"),               # 1.50x dynamic profit-funded margin
+    "dynamic_margin_schedule": True,                  # Scales 1.00x -> 1.15x -> 1.25x -> 1.35x -> 1.50x
+    "floor_defense_threshold": Decimal("101000.00"),  # Active defense zone <= $101,000 (0 days below $100k)
+    "day0_alloc_mult": Decimal("0.80"),               # 0.80x allocation factor near floor
+    "pyramid_max_tiers": 5,                           # 5-tier convex pyramiding into monster runners
+    "pyramid_tier3_gain_pct": Decimal("45.00"),       # +45% gain for Tranche 3 (+0.40x add, stop -> 1.20x cost)
+    "pyramid_tier4_gain_pct": Decimal("100.00"),      # +100% gain for Tranche 4 (+0.35x add, stop -> 1.50x cost)
+    "pyramid_tier5_gain_pct": Decimal("150.00"),      # +150% gain for Tranche 5 (+0.35x add, stop -> 1.80x cost)
+    "runner_cushion_50plus": Decimal("0.30"),         # 30% breathing room for 50%+ runners
+    "runner_cushion_100plus": Decimal("0.28"),        # 28% breathing room for 100%+ runners
+    "runner_cushion_200plus": Decimal("0.28"),        # 28% breathing room for 200%+ runners
+    "runner_cushion_300plus": Decimal("0.25"),        # 25% breathing room for 300%+ runners
     # Bi-Directional Short Alpha Engine parameters (Crash / Bear Harvester)
     "enable_short_alpha": True,
     "max_short_positions": 3,
@@ -1282,7 +1296,18 @@ class StrategyV7Engine:
         is_bear_crash = getattr(regime_health, "is_bear_crash", False) or (reg == V7Regime.DEFENSIVE_CAPITAL_PRESERVATION)
 
         if (reg == V7Regime.BULL_EXPANSION or rhi_val >= 75.0):
-            if candidate_count is not None and candidate_count >= 15:
+            if DEFAULT_V7_CONFIG.get("dynamic_margin_schedule", True):
+                if total_equity < Decimal("110000.00"):
+                    max_leverage = Decimal("1.00")
+                elif total_equity < Decimal("125000.00"):
+                    max_leverage = Decimal("1.15")
+                elif total_equity < Decimal("150000.00"):
+                    max_leverage = Decimal("1.25")
+                elif total_equity < Decimal("250000.00"):
+                    max_leverage = Decimal("1.35")
+                else:
+                    max_leverage = DEFAULT_V7_CONFIG.get("max_bull_margin", Decimal("1.50"))
+            elif candidate_count is not None and candidate_count >= 15:
                 max_leverage = reg_cap.get("dynamic_leverage_high", Decimal("2.50"))
             else:
                 max_leverage = reg_cap.get("max_leverage", Decimal("2.00"))
