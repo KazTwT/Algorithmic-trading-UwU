@@ -57,8 +57,19 @@ def is_market_open(dt: datetime = None) -> bool:
     if dt is None:
         dt = get_eastern_time()
     elif dt.tzinfo is None:
-        # Local or UTC naive datetime; convert via get_eastern_time
-        dt = get_eastern_time()
+        try:
+            import zoneinfo
+            eastern = zoneinfo.ZoneInfo("America/New_York")
+            dt = dt.replace(tzinfo=eastern)
+        except Exception:
+            dt = dt.replace(tzinfo=dt_timezone(timedelta(hours=-4)))
+    else:
+        try:
+            import zoneinfo
+            eastern = zoneinfo.ZoneInfo("America/New_York")
+            dt = dt.astimezone(eastern)
+        except Exception:
+            dt = dt.astimezone(dt_timezone(timedelta(hours=-4)))
 
     # Check weekend (0=Monday, 6=Sunday)
     if dt.weekday() >= 5:

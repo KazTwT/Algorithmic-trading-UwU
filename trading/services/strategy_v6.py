@@ -52,6 +52,37 @@ DEFAULT_V6_CONFIG = {
 }
 
 
+def _safe_cache_get(key: str, default: Any = None) -> Any:
+    try:
+        return cache.get(key, default)
+    except Exception:
+        return default
+
+
+def _safe_cache_set(key: str, val: Any, timeout: Optional[int] = None) -> None:
+    try:
+        if timeout is not None:
+            cache.set(key, val, timeout=timeout)
+        else:
+            cache.set(key, val)
+    except Exception:
+        pass
+
+
+def _safe_cache_delete(key: str) -> None:
+    try:
+        cache.delete(key)
+    except Exception:
+        pass
+
+
+def _safe_cache_add(key: str, val: Any, timeout: int = 60) -> bool:
+    try:
+        return bool(cache.add(key, val, timeout=timeout))
+    except Exception:
+        return False
+
+
 @dataclass
 class V6Candidate:
     stock: Stock
@@ -159,6 +190,7 @@ def evaluate_v6_candidate(
     available_capital: Optional[Decimal] = None,
     open_slots: Optional[int] = None,
     spy_closes: Optional[List[float]] = None,
+    ticker: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Pure algorithmic screener evaluating a single stock candidate under Strategy V6.
@@ -892,7 +924,7 @@ class StrategyV6Engine:
 
         # Track peak price: retrieve from cache, database price bars since entry, and in-memory attributes
         peak_cache_key = f"v6_peak_{position.portfolio_id}_{stock.id}"
-        cached_peak = cache.get(peak_cache_key)
+        cached_peak = _safe_cache_get(peak_cache_key)
 
         entry_dt = getattr(position, "created_at", None)
         entry_date = entry_dt.date() if entry_dt else None
@@ -928,7 +960,7 @@ class StrategyV6Engine:
             candidates_peak.append(in_mem_peak)
 
         peak_p = max(candidates_peak)
-        cache.set(peak_cache_key, peak_p, timeout=86400 * 90)
+        _safe_cache_set(peak_cache_key, peak_p, timeout=86400 * 90)
         position.peak_price = peak_p
 
         peak_pnl_pct = ((peak_p - cost) / cost) * Decimal("100")
@@ -938,8 +970,8 @@ class StrategyV6Engine:
         configured_sl = abs(Decimal(str(self.settings.stop_loss_pct or "6.50")))
         hard_sl_threshold = -max(DEFAULT_V6_CONFIG["stop_loss_min_pct"], min(DEFAULT_V6_CONFIG["stop_loss_max_pct"], configured_sl))
         if pnl_pct <= hard_sl_threshold:
-            cache.delete(peak_cache_key)
-            cache.delete(f"v6_scaled_out_{position.portfolio_id}_{stock.id}")
+            _safe_cache_delete(peak_cache_key)
+            _safe_cache_delete(f"v6_scaled_out_{position.portfolio_id}_{stock.id}")
             return {
                 "action": "SELL",
                 "trigger_type": "STOP_LOSS",
@@ -957,8 +989,8 @@ class StrategyV6Engine:
             trail_8pct = peak_p * Decimal("0.92")  # 8% trailing ratchet
             protect_threshold = max(be_floor, trail_8pct)
             if cur_p <= protect_threshold:
-                cache.delete(peak_cache_key)
-                cache.delete(f"v6_scaled_out_{position.portfolio_id}_{stock.id}")
+                _safe_cache_delete(peak_cache_key)
+                _safe_cache_delete(f"v6_scaled_out_{position.portfolio_id}_{stock.id}")
                 return {
                     "action": "SELL",
                     "trigger_type": "BREAK_EVEN_PROTECTION",
@@ -971,7 +1003,7 @@ class StrategyV6Engine:
         # 3. Partial Scale-Out at +25% (Tranche 1: sell 30%, let 70% moonbag run)
         # Check idempotency to prevent repeated sell loops
         scale_out_cache_key = f"v6_scaled_out_{position.portfolio_id}_{stock.id}"
-        has_scaled_out = bool(cache.get(scale_out_cache_key))
+        has_scaled_out = bool(_safe_cache_get(scale_out_cache_key))
         if not has_scaled_out:
             p_obj = getattr(position, "portfolio", None)
             if p_obj and hasattr(p_obj, "trades"):
@@ -988,7 +1020,7 @@ class StrategyV6Engine:
         if pnl_pct >= Decimal("25.00") and position.quantity >= 3 and not has_scaled_out:
             q1, _ = allocate_v6_tranches(position.quantity)
             if q1 > 0:
-                cache.set(scale_out_cache_key, True, timeout=86400 * 30)
+                _safe_cache_set(scale_out_cache_key, True, timeout=86400 * 30)
                 return {
                     "action": "SELL",
                     "trigger_type": "TRANCHE_1_PROFIT",
@@ -1018,8 +1050,8 @@ class StrategyV6Engine:
             stop_threshold = max(guaranteed_floor, ratchet_stop)
 
             if cur_p <= stop_threshold:
-                cache.delete(peak_cache_key)
-                cache.delete(scale_out_cache_key)
+                _safe_cache_delete(peak_cache_key)
+                _safe_cache_delete(scale_out_cache_key)
                 return {
                     "action": "SELL",
                     "trigger_type": "TRAILING_STOP",
@@ -1036,8 +1068,8 @@ class StrategyV6Engine:
 
         # 5. Bear Regime Defensive Liquidation (if losing money in confirmed bear breakdown)
         if regime and regime.regime == MacroRegime.BEAR and pnl_float < -2.0:
-            cache.delete(peak_cache_key)
-            cache.delete(scale_out_cache_key)
+            _safe_cache_delete(peak_cache_key)
+            _safe_cache_delete(scale_out_cache_key)
             return {
                 "action": "SELL",
                 "trigger_type": "REGIME_EXIT",
@@ -1229,18 +1261,23 @@ class StrategyV6Engine:
             return {"success": False, "message": "No active portfolio for Strategy V6."}
 
         cycle_lock_key = f"v6_cycle_active_{p.id}"
-        if not cache.add(cycle_lock_key, True, timeout=60):
+        if not _safe_cache_add(cycle_lock_key, True, timeout=60):
             logger.warning(f"[StrategyV6] Cycle already in progress for portfolio '{p.name}'. Skipping concurrent execution.")
-            return {"success": False, "message": "Strategy V6 cycle already in progress."}
+            return {
+                "success": False,
+                "status": "LOCKED_SKIPPED",
+                "message": "Strategy V6 cycle already in progress.",
+            }
 
         # Market Hours Safety Guard: Hold automated cycles when US market is closed
         if not force and getattr(self.settings, "market_hours_only", True):
             if not is_market_open():
-                cache.delete(cycle_lock_key)
+                _safe_cache_delete(cycle_lock_key)
                 info = get_market_session_info()
                 logger.info(f"[StrategyV6] US Market closed ({info['status_detail']}). Order routing paused to prevent opening bell queue flood.")
                 return {
                     "success": True,
+                    "status": "MARKET_CLOSED",
                     "strategy": "V6",
                     "message": f"US Equity Market is closed ({info['status_detail']}). Automated orders held until 9:30 AM ET market open.",
                     "bought": [],
@@ -1292,7 +1329,7 @@ class StrategyV6Engine:
 
             return res
         finally:
-            cache.delete(cycle_lock_key)
+            _safe_cache_delete(cycle_lock_key)
 
     def run_strategy_cycle(self, calculation_date: Optional[date] = None) -> Dict[str, Any]:
         """Convenience method / alias executing Strategy V6 cycle."""

@@ -113,21 +113,52 @@ class OrderRouterService:
         if is_broker_mode and is_broker_connected:
             from trading.services.snaptrade_client import get_trading_executor
             executor = get_trading_executor()
-            trade = executor.place_advanced_order(
-                portfolio=portfolio,
-                stock=stock,
-                action=action,
-                order_type=order_type,
-                quantity=quantity,
-                price=lim_p or nominal_p,
-                stop_price=stp_p,
-                trail_percent=tp_pct,
-                trail_amount=trail_amount,
-                notional_value=notional_value,
-                time_in_force=time_in_force,
-                is_short_authorized=is_short_authorized,
-                parent_trade=parent_trade,
-            )
+            try:
+                trade = executor.place_advanced_order(
+                    portfolio=portfolio,
+                    stock=stock,
+                    action=action,
+                    order_type=order_type,
+                    quantity=quantity,
+                    price=lim_p or nominal_p,
+                    stop_price=stp_p,
+                    trail_percent=tp_pct,
+                    trail_amount=trail_amount,
+                    notional_value=notional_value,
+                    time_in_force=time_in_force,
+                    is_short_authorized=is_short_authorized,
+                    parent_trade=parent_trade,
+                )
+            except Exception as broker_exc:
+                logger.error(
+                    f"[OrderRouter] Broker API error placing {order_type} {action} {quantity} shs {stock.ticker}: {broker_exc}"
+                )
+                trade = Trade.create_pending_order(
+                    portfolio=portfolio,
+                    stock=stock,
+                    trade_type=action,
+                    quantity=quantity,
+                    order_type=order_type,
+                    price=nominal_p,
+                    limit_price=lim_p,
+                    stop_price=stp_p,
+                    trail_percent=tp_pct,
+                    trail_amount=trail_amount,
+                    time_in_force=time_in_force,
+                    is_short_authorized=is_short_authorized,
+                    parent_trade=parent_trade,
+                )
+                trade.status = "PENDING"
+                trade.error_message = f"Broker order placement failed: {broker_exc}"
+                trade.save(update_fields=["status", "error_message"])
+                AutomationLog.objects.create(
+                    action="BROKER_ORDER_ERROR",
+                    status="FAILURE",
+                    details=f"Broker error for {stock.ticker} ({order_type} {action} {quantity}): {broker_exc}",
+                    signals_count=0,
+                    trades_count=0,
+                    total_value=portfolio.total_value,
+                )
         else:
             # Paper Ledger Execution
             if order_type == "MARKET":
