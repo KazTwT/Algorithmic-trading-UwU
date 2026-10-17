@@ -806,6 +806,21 @@ class StrategyV6Engine:
                 gain_pct = ((cur_p - cost) / cost) * Decimal("100.0")
                 pyr_key = f"v6_pyr_{p.id}_{pos.stock_id}"
                 adds_done = _safe_cache_get(pyr_key, 0)
+                if adds_done == 0:
+                    try:
+                        created_dt = getattr(pos, "created_at", None)
+                        pyr_qs = TradingSignal.objects.filter(
+                            stock=pos.stock,
+                            signal_type="BUY",
+                            reason__icontains="Pyramid",
+                        )
+                        if created_dt:
+                            pyr_qs = pyr_qs.filter(created_at__gte=created_dt)
+                        adds_done = pyr_qs.count()
+                        if adds_done > 0:
+                            _safe_cache_set(pyr_key, adds_done, timeout=86400 * 7)
+                    except Exception:
+                        pass
                 if adds_done < DEFAULT_V6_CONFIG.get("pyramid_max_adds", 2):
                     min_gain = DEFAULT_V6_CONFIG.get("pyramid_add_pct", Decimal("10.00")) if adds_done == 0 else DEFAULT_V6_CONFIG.get("pyramid_tier2_add_pct", Decimal("25.00"))
                     if gain_pct >= min_gain:
@@ -1358,6 +1373,21 @@ class StrategyV6Engine:
         # Lock stop at entry cost + 0.5% profit floor or 8.0% trail from peak
         pyr_key = f"v6_pyr_{position.portfolio_id}_{stock.id}"
         is_pyramided = bool(_safe_cache_get(pyr_key, 0) > 0)
+        if not is_pyramided:
+            try:
+                created_dt = getattr(position, "created_at", None)
+                pyr_qs = TradingSignal.objects.filter(
+                    stock=stock,
+                    signal_type="BUY",
+                    reason__icontains="Pyramid",
+                )
+                if created_dt:
+                    pyr_qs = pyr_qs.filter(created_at__gte=created_dt)
+                is_pyramided = pyr_qs.exists()
+                if is_pyramided:
+                    _safe_cache_set(pyr_key, pyr_qs.count(), timeout=86400 * 7)
+            except Exception:
+                pass
 
         if is_pyramided or (peak_pnl_float >= 10.0 and peak_pnl_float < 25.0):
             be_floor = cost * Decimal("1.005")
