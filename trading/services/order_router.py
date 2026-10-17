@@ -1,4 +1,5 @@
 import logging
+import threading
 import time
 import uuid
 from decimal import Decimal
@@ -12,6 +13,52 @@ from trading.models import Stock, SystemSettings, AutomationLog
 from trading.services.risk_manager import get_risk_manager, RiskViolationError
 
 logger = logging.getLogger(__name__)
+
+_local = threading.local()
+
+
+def _acquire_sor_lock(lock_key: str, timeout: int = 15) -> Tuple[bool, str]:
+    """
+    Acquires a distributed test-and-set lock via Django cache with reentrancy protection.
+    Eliminates check-then-act race conditions across concurrent threads/processes.
+    """
+    if not hasattr(_local, "held_locks"):
+        _local.held_locks = set()
+    if lock_key in _local.held_locks:
+        return True, "reentrant"
+
+    token = f"{threading.get_ident()}_{uuid.uuid4().hex}"
+    for _ in range(20):
+        if cache.add(lock_key, token, timeout=timeout):
+            _local.held_locks.add(lock_key)
+            return True, token
+        time.sleep(0.05)
+    return False, ""
+
+
+def _release_sor_lock(lock_key: str, token: str) -> None:
+    """Releases the distributed lock if held by this thread/token."""
+    if token == "reentrant":
+        return
+    if hasattr(_local, "held_locks"):
+        _local.held_locks.discard(lock_key)
+    try:
+        current = cache.get(lock_key)
+        if current == token:
+            cache.delete(lock_key)
+    except Exception:
+        pass
+
+
+class SetupArchetype:
+    """Trading setup archetypes for Smart Order Router execution fill optimization."""
+    BREAKOUT = "BREAKOUT"
+    CONSOLIDATION_BREAKOUT = "CONSOLIDATION_BREAKOUT"
+    VOLUME_BREAKOUT = "VOLUME_BREAKOUT"
+    PULLBACK = "PULLBACK"
+    PULLBACK_DIP = "PULLBACK_DIP"
+    EMA_21_PULLBACK = "21_EMA_PULLBACK"
+    TREND_RUNNER = "TREND_RUNNER"
 
 
 class OrderRouterService:
@@ -32,6 +79,114 @@ class OrderRouterService:
     def __init__(self, portfolio: Optional[Portfolio] = None):
         self.portfolio = portfolio or Portfolio.objects.filter(is_active=True).first()
 
+    @staticmethod
+    def optimize_order_for_setup(
+        setup_type: Optional[str] = None,
+        order_type: str = "MARKET",
+        price: Optional[Decimal] = None,
+        limit_price: Optional[Decimal] = None,
+        ask_price: Optional[Decimal] = None,
+        bid_price: Optional[Decimal] = None,
+        ema_21: Optional[Decimal] = None,
+    ) -> Tuple[str, Optional[Decimal], Optional[Decimal]]:
+        """
+        Execution Fill Optimization for trading setup archetypes:
+        - For breakout setups: use MARKET or aggressive LIMIT at ask.
+          (Aggressive limit pegged to ask guarantees immediate execution with slippage protection,
+           or market order if ask quote is unavailable).
+        - For pullback dips at 21-EMA: use LIMIT orders.
+          (Resting limit order at 21-EMA or specified limit price).
+
+        Returns: (optimized_order_type, optimized_limit_price, optimized_price)
+        """
+        st = (setup_type or "").upper().strip()
+        ot = (order_type or "MARKET").upper().strip()
+
+        # Support setup alias in order_type (e.g. order_type="BREAKOUT")
+        if "BREAKOUT" in ot:
+            st = "BREAKOUT"
+        elif any(k in ot for k in ("PULLBACK", "DIP", "EMA")):
+            st = "PULLBACK"
+
+        if not st:
+            return ot, limit_price, price
+
+        # Breakout setups: use MARKET or aggressive LIMIT at ask
+        if "BREAKOUT" in st:
+            if ask_price is not None and ask_price > Decimal("0"):
+                return "LIMIT", ask_price, ask_price
+            elif ot == "LIMIT" and limit_price is not None and limit_price > Decimal("0"):
+                return "LIMIT", limit_price, limit_price
+            else:
+                return "MARKET", None, price
+
+        # Pullback dips at 21-EMA: use LIMIT orders
+        if any(k in st for k in ("PULLBACK", "DIP", "EMA")):
+            target_limit = limit_price or ema_21 or price
+            return "LIMIT", target_limit, target_limit
+
+        return ot, limit_price, price
+
+    def route_breakout_order(
+        self,
+        portfolio: Portfolio,
+        stock: Stock,
+        quantity: Optional[int] = None,
+        ask_price: Optional[Decimal] = None,
+        price: Optional[Decimal] = None,
+        action: str = "BUY",
+        time_in_force: str = "DAY",
+        **kwargs,
+    ) -> Trade:
+        """
+        Execution Fill Optimization for Breakout Setups:
+        Uses aggressive LIMIT at ask price if ask quote is available, otherwise MARKET.
+        Time-in-force is DAY for intraday breakout momentum.
+        """
+        return self.route_order(
+            portfolio=portfolio,
+            stock=stock,
+            action=action,
+            order_type="MARKET",
+            setup_type="BREAKOUT",
+            quantity=quantity,
+            price=price or ask_price,
+            ask_price=ask_price,
+            time_in_force=time_in_force,
+            **kwargs,
+        )
+
+    def route_pullback_order(
+        self,
+        portfolio: Portfolio,
+        stock: Stock,
+        quantity: Optional[int] = None,
+        ema_21: Optional[Decimal] = None,
+        limit_price: Optional[Decimal] = None,
+        price: Optional[Decimal] = None,
+        action: str = "BUY",
+        time_in_force: str = "GTC",
+        **kwargs,
+    ) -> Trade:
+        """
+        Execution Fill Optimization for Pullback Dips at 21-EMA:
+        Uses LIMIT orders placed at the 21-EMA level or specified limit price.
+        Time-in-force defaults to GTC so resting limit orders catch the dip across sessions.
+        """
+        return self.route_order(
+            portfolio=portfolio,
+            stock=stock,
+            action=action,
+            order_type="LIMIT",
+            setup_type="PULLBACK_DIP",
+            quantity=quantity,
+            price=price or limit_price or ema_21,
+            limit_price=limit_price or ema_21,
+            ema_21=ema_21,
+            time_in_force=time_in_force,
+            **kwargs,
+        )
+
     def route_order(
         self,
         portfolio: Portfolio,
@@ -51,14 +206,55 @@ class OrderRouterService:
         take_profit_price: Optional[Decimal] = None,
         stop_loss_price: Optional[Decimal] = None,
         trailing_stop_pct: Optional[Decimal] = None,
+        setup_type: Optional[str] = None,
+        ask_price: Optional[Decimal] = None,
+        bid_price: Optional[Decimal] = None,
+        ema_21: Optional[Decimal] = None,
+        client_order_id: Optional[str] = None,
+        extra_params: Optional[Dict[str, Any]] = None,
+        **kwargs,
     ) -> Trade:
         """
         Validates, sizes, and routes an order to the active broker or paper ledger.
         Optionally attaches bracket orders (Take-Profit & Stop-Loss).
         """
         action = str(action).upper().strip()
-        order_type = str(order_type).upper().strip()
-        time_in_force = str(time_in_force).upper().strip() or "DAY"
+        raw_order_type = str(order_type).upper().strip()
+
+        # 0A. Optimize execution fill dynamics based on setup archetype
+        opt_ot, opt_limit_p, opt_p = self.optimize_order_for_setup(
+            setup_type=setup_type,
+            order_type=raw_order_type,
+            price=price or limit_price,
+            limit_price=limit_price,
+            ask_price=ask_price or getattr(stock, "ask_price", None),
+            bid_price=bid_price or getattr(stock, "bid_price", None),
+            ema_21=ema_21,
+        )
+        order_type = opt_ot
+        if opt_limit_p is not None:
+            limit_price = opt_limit_p
+        if opt_p is not None:
+            price = opt_p
+
+        # 0B. Time-in-Force normalization & validation for Alpaca / broker compatibility
+        # Alpaca rules:
+        # - Standalone MARKET orders must use DAY (or IOC/FOK).
+        # - LIMIT and STOP orders support both DAY and GTC.
+        # - Attached bracket orders (TP and SL) default to GTC.
+        raw_tif = str(time_in_force).upper().strip() if time_in_force else "DAY"
+        if raw_tif not in ("DAY", "GTC", "IOC", "FOK"):
+            raw_tif = "DAY"
+
+        if order_type == "MARKET" and raw_tif == "GTC" and not extra_params:
+            logger.info(
+                f"[OrderRouter] Normalizing GTC to DAY for MARKET order on {stock.ticker} "
+                "to ensure Alpaca matching engine compatibility."
+            )
+            time_in_force = "DAY"
+        else:
+            time_in_force = raw_tif
+
         lim_p = limit_price if limit_price is not None else (price if order_type in ("LIMIT", "STOP_LIMIT") else None)
         stp_p = stop_price
         tp_pct = trail_percent if trail_percent is not None else (trailing_stop_pct if order_type == "TRAILING_STOP" else None)
@@ -79,200 +275,259 @@ class OrderRouterService:
             else:
                 quantity = 1
 
-        # 1. Pre-Trade Risk Gatekeeper Validation
-        risk_mgr = get_risk_manager()
-        risk_res = risk_mgr.validate_order(
-            portfolio=portfolio,
-            stock=stock,
-            order_type=order_type,
-            quantity=quantity,
-            price=nominal_p,
-            total_value=notional_value,
-            action=action,
-            limit_price=lim_p,
-            stop_price=stp_p,
-            trail_percent=tp_pct,
-            is_short_authorized=is_short_authorized,
-            parent_trade=parent_trade,
-        )
-        if not risk_res.is_approved:
-            logger.warning(
-                f"[OrderRouter] Risk Guardrail BLOCKED {action} {order_type} for {stock.ticker}: "
-                f"{risk_res.rejection_reason} [{risk_res.risk_code}]"
+        # 0C. Concurrency Mutex & Check-Then-Act Race Prevention
+        # Acquires distributed lock per (portfolio, stock, action) to serialize concurrent routing
+        lock_key = f"sor_lock_{portfolio.id}_{stock.id}_{action}"
+        lock_acquired, lock_token = _acquire_sor_lock(lock_key, timeout=15)
+        if not lock_acquired:
+            raise RiskViolationError(
+                f"Concurrent Order Contention: Another order for {stock.ticker} ({action}) "
+                f"is currently being processed. Duplicate order blocked to eliminate race conditions.",
+                "DUPLICATE_ORDER",
             )
-            raise RiskViolationError(risk_res.rejection_reason or "Risk check failed", risk_res.risk_code or "RISK_REJECTED")
 
-        # 2. Check Execution Mode (Broker vs Paper Ledger)
-        sys_settings = SystemSettings.get_settings()
-        is_broker_mode = (sys_settings.execution_mode == "broker")
-        is_broker_connected = bool(
-            portfolio.snaptrade_user_id and portfolio.snaptrade_account_id and portfolio.snaptrade_user_secret
-        )
-
-        trade = None
-        if is_broker_mode and is_broker_connected:
-            from trading.services.snaptrade_client import get_trading_executor
-            executor = get_trading_executor()
-            try:
-                trade = executor.place_advanced_order(
+        try:
+            # Atomic in-flight duplicate order check inside critical section
+            if parent_trade is None and action == "BUY":
+                existing_in_flight = Trade.objects.filter(
                     portfolio=portfolio,
                     stock=stock,
-                    action=action,
-                    order_type=order_type,
-                    quantity=quantity,
-                    price=lim_p or nominal_p,
-                    stop_price=stp_p,
-                    trail_percent=tp_pct,
-                    trail_amount=trail_amount,
-                    notional_value=notional_value,
-                    time_in_force=time_in_force,
-                    is_short_authorized=is_short_authorized,
-                    parent_trade=parent_trade,
-                )
-            except Exception as broker_exc:
-                logger.error(
-                    f"[OrderRouter] Broker API error placing {order_type} {action} {quantity} shs {stock.ticker}: {broker_exc}"
-                )
-                trade = Trade.create_pending_order(
-                    portfolio=portfolio,
-                    stock=stock,
-                    trade_type=action,
-                    quantity=quantity,
-                    order_type=order_type,
-                    price=nominal_p,
-                    limit_price=lim_p,
-                    stop_price=stp_p,
-                    trail_percent=tp_pct,
-                    trail_amount=trail_amount,
-                    time_in_force=time_in_force,
-                    is_short_authorized=is_short_authorized,
-                    parent_trade=parent_trade,
-                )
-                trade.status = "PENDING"
-                trade.error_message = f"Broker order placement failed: {broker_exc}"
-                trade.save(update_fields=["status", "error_message"])
-                AutomationLog.objects.create(
-                    action="BROKER_ORDER_ERROR",
-                    status="FAILURE",
-                    details=f"Broker error for {stock.ticker} ({order_type} {action} {quantity}): {broker_exc}",
-                    signals_count=0,
-                    trades_count=0,
-                    total_value=portfolio.total_value,
-                )
-        else:
-            # Paper Ledger Execution
-            if order_type == "MARKET":
-                # Market order fills immediately
-                trade = Trade.record_filled_trade(
-                    portfolio=portfolio,
-                    stock=stock,
-                    trade_type=action,
-                    quantity=quantity,
-                    price=nominal_p,
-                    order_type="MARKET",
-                    time_in_force=time_in_force,
-                    is_short_authorized=is_short_authorized,
-                    parent_trade=parent_trade,
-                )
-                logger.info(
-                    f"[OrderRouter] Filled PAPER MARKET {action} {quantity} shs {stock.ticker} @ ${nominal_p:.2f} (Trade #{trade.id})"
-                )
-            else:
-                # Advanced order: open pending order in the order book
-                trade = Trade.create_pending_order(
-                    portfolio=portfolio,
-                    stock=stock,
-                    trade_type=action,
-                    quantity=quantity,
-                    order_type=order_type,
-                    price=nominal_p,
-                    limit_price=lim_p,
-                    stop_price=stp_p,
-                    trail_percent=tp_pct,
-                    trail_amount=trail_amount,
-                    time_in_force=time_in_force,
-                    is_short_authorized=is_short_authorized,
-                    parent_trade=parent_trade,
-                )
-                logger.info(
-                    f"[OrderRouter] Created PENDING {order_type} {action} {quantity} shs {stock.ticker} (Trade #{trade.id}) "
-                    f"Limit: {lim_p}, Stop: {stp_p}, Trail: {tp_pct}%"
-                )
-
-        # 3. Handle Attached Bracket Orders (Take-Profit & Stop-Loss)
-        has_bracket_params = bool(
-            (take_profit_price and take_profit_price > Decimal("0"))
-            or (trailing_stop_pct and trailing_stop_pct > Decimal("0"))
-            or (stop_loss_price and stop_loss_price > Decimal("0"))
-        )
-
-        if trade:
-            is_filled = (trade.status == "FILLED")
-            is_valid_entry = (action == "BUY") or (action == "SELL" and is_short_authorized)
-
-            if is_valid_entry and has_bracket_params:
-                bracket_opposite_action = "BUY" if (action == "SELL" and is_short_authorized) else "SELL"
-
-                if is_filled:
-                    # Attach Take-Profit Limit order
-                    if take_profit_price and take_profit_price > Decimal("0"):
-                        self.route_order(
-                            portfolio=portfolio,
-                            stock=stock,
-                            action=bracket_opposite_action,
-                            order_type="LIMIT",
-                            quantity=quantity,
-                            price=take_profit_price,
-                            limit_price=take_profit_price,
-                            time_in_force="GTC",
-                            parent_trade=trade,
-                            is_short_authorized=False,
-                        )
-
-                    # Attach Stop-Loss / Trailing-Stop order (Hard Stop takes priority for capital preservation)
-                    if stop_loss_price and stop_loss_price > Decimal("0"):
-                        self.route_order(
-                            portfolio=portfolio,
-                            stock=stock,
-                            action=bracket_opposite_action,
-                            order_type="STOP",
-                            quantity=quantity,
-                            stop_price=stop_loss_price,
-                            price=nominal_p,
-                            time_in_force="GTC",
-                            parent_trade=trade,
-                            is_short_authorized=False,
-                        )
-                    elif trailing_stop_pct and trailing_stop_pct > Decimal("0"):
-                        self.route_order(
-                            portfolio=portfolio,
-                            stock=stock,
-                            action=bracket_opposite_action,
-                            order_type="TRAILING_STOP",
-                            quantity=quantity,
-                            trail_percent=trailing_stop_pct,
-                            price=nominal_p,
-                            time_in_force="GTC",
-                            parent_trade=trade,
-                            is_short_authorized=False,
-                        )
-                else:
-                    # Pending entry order: preserve bracket spec so it attaches immediately upon fill
-                    bracket_meta = (
-                        f"[ATTACH_BRACKET:tp={take_profit_price or ''};"
-                        f"sl={stop_loss_price or ''};ts={trailing_stop_pct or ''}]"
+                    trade_type="BUY",
+                    status__in=["PENDING", "SUBMITTED", "TRIGGERED", "ACCEPTED", "NEW", "HELD"],
+                    is_settled=False,
+                    parent_trade__isnull=True,
+                ).first()
+                if existing_in_flight:
+                    logger.warning(
+                        f"[OrderRouter] BLOCKED BUY {stock.ticker}: Duplicate Order Prohibited. "
+                        f"Active order #{existing_in_flight.id} ({existing_in_flight.order_type}) already in-flight."
                     )
-                    trade.error_message = f"{trade.error_message} {bracket_meta}".strip()
-                    trade.save(update_fields=["error_message"])
+                    raise RiskViolationError(
+                        f"Duplicate Order Prohibited: A pending BUY order already exists for {stock.ticker} "
+                        f"(Trade #{existing_in_flight.id}). Additional buy blocked to prevent order accumulation.",
+                        "DUPLICATE_ORDER",
+                    )
 
-        if trade:
-            try:
-                from trading.services.notification_service import get_notification_publisher
-                get_notification_publisher().publish_trade(trade)
-            except Exception:
-                pass
+            if parent_trade is None and action == "SELL" and not is_short_authorized:
+                pos = portfolio.positions.filter(stock=stock).first()
+                owned_qty = pos.quantity if (pos and pos.quantity > 0) else 0
+                in_flight_sells = sum(
+                    t.quantity for t in Trade.objects.filter(
+                        portfolio=portfolio,
+                        stock=stock,
+                        trade_type="SELL",
+                        status__in=["PENDING", "SUBMITTED", "TRIGGERED", "ACCEPTED", "NEW", "HELD"],
+                        is_settled=False,
+                        parent_trade__isnull=True,
+                    )
+                )
+                available_shares = max(0, owned_qty - in_flight_sells)
+                if quantity > available_shares:
+                    reason = (
+                        f"Naked Shorting / Duplicate Sell Prohibited: Requested to SELL {quantity} shares of {stock.ticker}, "
+                        f"but portfolio only has {available_shares} available shares ({owned_qty} owned, {in_flight_sells} in-flight)."
+                    )
+                    logger.warning(f"[OrderRouter] BLOCKED SELL {stock.ticker}: {reason}")
+                    raise RiskViolationError(reason, "NAKED_SHORT_PROHIBITED")
 
-        return trade
+            # 1. Pre-Trade Risk Gatekeeper Validation
+            risk_mgr = get_risk_manager()
+            risk_res = risk_mgr.validate_order(
+                portfolio=portfolio,
+                stock=stock,
+                order_type=order_type,
+                quantity=quantity,
+                price=nominal_p,
+                total_value=notional_value,
+                action=action,
+                limit_price=lim_p,
+                stop_price=stp_p,
+                trail_percent=tp_pct,
+                is_short_authorized=is_short_authorized,
+                parent_trade=parent_trade,
+            )
+            if not risk_res.is_approved:
+                logger.warning(
+                    f"[OrderRouter] Risk Guardrail BLOCKED {action} {order_type} for {stock.ticker}: "
+                    f"{risk_res.rejection_reason} [{risk_res.risk_code}]"
+                )
+                raise RiskViolationError(risk_res.rejection_reason or "Risk check failed", risk_res.risk_code or "RISK_REJECTED")
+
+            # 2. Check Execution Mode (Broker vs Paper Ledger)
+            sys_settings = SystemSettings.get_settings()
+            is_broker_mode = (sys_settings.execution_mode == "broker")
+            is_broker_connected = bool(
+                portfolio.snaptrade_user_id and portfolio.snaptrade_account_id and portfolio.snaptrade_user_secret
+            )
+
+            trade = None
+            if is_broker_mode and is_broker_connected:
+                from trading.services.snaptrade_client import get_trading_executor
+                executor = get_trading_executor()
+                try:
+                    trade = executor.place_advanced_order(
+                        portfolio=portfolio,
+                        stock=stock,
+                        action=action,
+                        order_type=order_type,
+                        quantity=quantity,
+                        price=lim_p or nominal_p,
+                        stop_price=stp_p,
+                        trail_percent=tp_pct,
+                        trail_amount=trail_amount,
+                        notional_value=notional_value,
+                        time_in_force=time_in_force,
+                        is_short_authorized=is_short_authorized,
+                        parent_trade=parent_trade,
+                        client_order_id=client_order_id,
+                        extra_params=extra_params,
+                    )
+                except Exception as broker_exc:
+                    logger.error(
+                        f"[OrderRouter] Broker API error placing {order_type} {action} {quantity} shs {stock.ticker}: {broker_exc}"
+                    )
+                    trade = Trade.create_pending_order(
+                        portfolio=portfolio,
+                        stock=stock,
+                        trade_type=action,
+                        quantity=quantity,
+                        order_type=order_type,
+                        price=nominal_p,
+                        limit_price=lim_p,
+                        stop_price=stp_p,
+                        trail_percent=tp_pct,
+                        trail_amount=trail_amount,
+                        time_in_force=time_in_force,
+                        is_short_authorized=is_short_authorized,
+                        parent_trade=parent_trade,
+                    )
+                    trade.status = "PENDING"
+                    trade.error_message = f"Broker order placement failed: {broker_exc}"
+                    trade.save(update_fields=["status", "error_message"])
+                    AutomationLog.objects.create(
+                        action="BROKER_ORDER_ERROR",
+                        status="FAILURE",
+                        details=f"Broker error for {stock.ticker} ({order_type} {action} {quantity}): {broker_exc}",
+                        signals_count=0,
+                        trades_count=0,
+                        total_value=portfolio.total_value,
+                    )
+            else:
+                # Paper Ledger Execution
+                if order_type == "MARKET":
+                    # Market order fills immediately
+                    trade = Trade.record_filled_trade(
+                        portfolio=portfolio,
+                        stock=stock,
+                        trade_type=action,
+                        quantity=quantity,
+                        price=nominal_p,
+                        order_type="MARKET",
+                        time_in_force=time_in_force,
+                        is_short_authorized=is_short_authorized,
+                        parent_trade=parent_trade,
+                    )
+                    logger.info(
+                        f"[OrderRouter] Filled PAPER MARKET {action} {quantity} shs {stock.ticker} @ ${nominal_p:.2f} (Trade #{trade.id})"
+                    )
+                else:
+                    # Advanced order: open pending order in the order book
+                    trade = Trade.create_pending_order(
+                        portfolio=portfolio,
+                        stock=stock,
+                        trade_type=action,
+                        quantity=quantity,
+                        order_type=order_type,
+                        price=nominal_p,
+                        limit_price=lim_p,
+                        stop_price=stp_p,
+                        trail_percent=tp_pct,
+                        trail_amount=trail_amount,
+                        time_in_force=time_in_force,
+                        is_short_authorized=is_short_authorized,
+                        parent_trade=parent_trade,
+                    )
+                    logger.info(
+                        f"[OrderRouter] Created PENDING {order_type} {action} {quantity} shs {stock.ticker} (Trade #{trade.id}) "
+                        f"Limit: {lim_p}, Stop: {stp_p}, Trail: {tp_pct}%, TIF: {time_in_force}"
+                    )
+
+            # 3. Handle Attached Bracket Orders (Take-Profit & Stop-Loss)
+            has_bracket_params = bool(
+                (take_profit_price and take_profit_price > Decimal("0"))
+                or (trailing_stop_pct and trailing_stop_pct > Decimal("0"))
+                or (stop_loss_price and stop_loss_price > Decimal("0"))
+            )
+
+            if trade:
+                is_filled = (trade.status == "FILLED")
+                is_valid_entry = (action == "BUY") or (action == "SELL" and is_short_authorized)
+
+                if is_valid_entry and has_bracket_params:
+                    bracket_opposite_action = "BUY" if (action == "SELL" and is_short_authorized) else "SELL"
+
+                    if is_filled:
+                        # Attach Take-Profit Limit order (GTC)
+                        if take_profit_price and take_profit_price > Decimal("0"):
+                            self.route_order(
+                                portfolio=portfolio,
+                                stock=stock,
+                                action=bracket_opposite_action,
+                                order_type="LIMIT",
+                                quantity=quantity,
+                                price=take_profit_price,
+                                limit_price=take_profit_price,
+                                time_in_force="GTC",
+                                parent_trade=trade,
+                                is_short_authorized=False,
+                            )
+
+                        # Attach Stop-Loss / Trailing-Stop order (GTC)
+                        if stop_loss_price and stop_loss_price > Decimal("0"):
+                            self.route_order(
+                                portfolio=portfolio,
+                                stock=stock,
+                                action=bracket_opposite_action,
+                                order_type="STOP",
+                                quantity=quantity,
+                                stop_price=stop_loss_price,
+                                price=nominal_p,
+                                time_in_force="GTC",
+                                parent_trade=trade,
+                                is_short_authorized=False,
+                            )
+                        elif trailing_stop_pct and trailing_stop_pct > Decimal("0"):
+                            self.route_order(
+                                portfolio=portfolio,
+                                stock=stock,
+                                action=bracket_opposite_action,
+                                order_type="TRAILING_STOP",
+                                quantity=quantity,
+                                trail_percent=trailing_stop_pct,
+                                price=nominal_p,
+                                time_in_force="GTC",
+                                parent_trade=trade,
+                                is_short_authorized=False,
+                            )
+                    else:
+                        # Pending entry order: preserve bracket spec so it attaches immediately upon fill
+                        bracket_meta = (
+                            f"[ATTACH_BRACKET:tp={take_profit_price or ''};"
+                            f"sl={stop_loss_price or ''};ts={trailing_stop_pct or ''}]"
+                        )
+                        trade.error_message = f"{trade.error_message} {bracket_meta}".strip()
+                        trade.save(update_fields=["error_message"])
+
+            if trade:
+                try:
+                    from trading.services.notification_service import get_notification_publisher
+                    get_notification_publisher().publish_trade(trade)
+                except Exception:
+                    pass
+
+            return trade
+        finally:
+            _release_sor_lock(lock_key, lock_token)
 
     def evaluate_pending_orders(
         self,
@@ -313,6 +568,20 @@ class OrderRouterService:
                 continue
 
             ticker = trade.stock.ticker
+
+            # Time-in-force expiration check: DAY orders expire at end of session
+            # If trade has DAY TIF and was created on a previous date, mark CANCELLED/EXPIRED
+            if (trade.time_in_force or "DAY").upper().strip() == "DAY" and trade.created_at:
+                if trade.created_at.date() < timezone.now().date():
+                    with atomic_transaction():
+                        trade_db = Trade.objects.select_for_update().get(pk=trade.pk)
+                        if trade_db.status in ("PENDING", "SUBMITTED", "TRIGGERED"):
+                            trade_db.status = "CANCELLED"
+                            trade_db.error_message = "Expired: Paper DAY order expired at end of session."
+                            trade_db.save(update_fields=["status", "error_message"])
+                            logger.info(f"[OrderRouter] Expired stale paper DAY order #{trade_db.id} ({ticker}).")
+                    continue
+
             cur_price = ticks.get(ticker)
             if cur_price is None or cur_price <= Decimal("0"):
                 cur_price = trade.stock.latest_close_price or trade.price or Decimal("100.00")
@@ -514,6 +783,7 @@ class OrderRouterService:
                                     order_type="MARKET",
                                     quantity=trade_db.quantity,
                                     price=fill_price,
+                                    time_in_force="DAY",  # Alpaca requires DAY for market orders
                                     is_short_authorized=is_short_auth,
                                 )
                                 if (

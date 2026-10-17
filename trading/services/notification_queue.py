@@ -122,7 +122,8 @@ class SubscriberQueue:
     def _try_coalesce(self, event: NotificationEvent) -> bool:
         """
         Coalesce consecutive events if flooded.
-        If last event is a batch or rapid-fire trade for same ticker, update it in-place.
+        If last event is a batch or rapid-fire trade for same ticker, update it safely.
+        Uses an isolated copy of data to avoid mutating shared history or other subscribers.
         """
         if not self._queue:
             return False
@@ -133,16 +134,27 @@ class SubscriberQueue:
             new_data = event.data
             # Coalesce identical ticker rapid updates
             if (
-                last_data.get("ticker") == new_data.get("ticker")
+                isinstance(last_data, dict)
+                and isinstance(new_data, dict)
+                and last_data.get("ticker") == new_data.get("ticker")
                 and last_data.get("trade_type") == new_data.get("trade_type")
                 and last_data.get("portfolio_id") == new_data.get("portfolio_id")
             ):
-                combined_qty = int(last_data.get("quantity", 0)) + int(new_data.get("quantity", 0))
-                combined_val = float(last_data.get("order_value", 0.0)) + float(new_data.get("order_value", 0.0))
-                last_data["quantity"] = combined_qty
-                last_data["order_value"] = round(combined_val, 2)
-                last_data["price"] = new_data.get("price", last_data.get("price"))
-                last_data["coalesced_count"] = last_data.get("coalesced_count", 1) + 1
+                coalesced_data = dict(last_data)
+                combined_qty = int(coalesced_data.get("quantity", 0)) + int(new_data.get("quantity", 0))
+                combined_val = float(coalesced_data.get("order_value", 0.0)) + float(new_data.get("order_value", 0.0))
+                coalesced_data["quantity"] = combined_qty
+                coalesced_data["order_value"] = round(combined_val, 2)
+                coalesced_data["price"] = new_data.get("price", coalesced_data.get("price"))
+                coalesced_data["coalesced_count"] = coalesced_data.get("coalesced_count", 1) + 1
+                
+                self._queue[-1] = NotificationEvent(
+                    event_id=last_event.id,
+                    event_type=last_event.event_type,
+                    data=coalesced_data,
+                    timestamp=time.time(),
+                    portfolio_id=last_event.portfolio_id,
+                )
                 return True
 
         return False
@@ -342,6 +354,8 @@ class NotificationBroadcastBus:
 
             broadcast_count = 0
             for trade in new_trades:
+                if trade.id > self._last_polled_trade_id:
+                    self._last_polled_trade_id = trade.id
                 if self.record_seen_trade(trade.id):
                     self.publish(
                         event_type="trade",
@@ -408,11 +422,11 @@ def format_trade_payload(trade: Any) -> Dict[str, Any]:
     portfolio_name = getattr(portfolio, "name", "Portfolio") if portfolio else "Portfolio"
     portfolio_id = getattr(trade, "portfolio_id", None) or (portfolio.id if portfolio else None)
 
-    qty = trade.filled_quantity or trade.quantity or 0
-    price_val = trade.filled_price or trade.price or Decimal("0.00")
-    order_val = trade.order_value or (Decimal(str(qty)) * Decimal(str(price_val)))
+    qty = getattr(trade, "filled_quantity", None) or getattr(trade, "quantity", 0) or 0
+    price_val = getattr(trade, "filled_price", None) or getattr(trade, "price", Decimal("0.00")) or Decimal("0.00")
+    order_val = getattr(trade, "order_value", None) or (Decimal(str(qty)) * Decimal(str(price_val)))
 
-    created_dt = trade.created_at or timezone.now()
+    created_dt = getattr(trade, "created_at", None) or timezone.now()
     try:
         time_ago_str = timesince(created_dt).split(",")[0] + " ago"
     except Exception:
@@ -423,15 +437,16 @@ def format_trade_payload(trade: Any) -> Dict[str, Any]:
         "trade_id": trade.id,
         "ticker": ticker,
         "company_name": company_name,
-        "trade_type": trade.trade_type,
+        "trade_type": getattr(trade, "trade_type", "TRADE"),
         "quantity": int(qty),
         "price": float(price_val),
         "order_value": float(order_val),
-        "status": trade.status,
+        "status": getattr(trade, "status", "FILLED"),
         "portfolio_id": portfolio_id,
         "portfolio_name": portfolio_name,
-        "created_at": created_dt.isoformat(),
+        "created_at": created_dt.isoformat() if hasattr(created_dt, "isoformat") else str(created_dt),
         "time_ago": time_ago_str,
+        "event_type": "TRADE",
     }
 
 
@@ -439,18 +454,29 @@ def broadcast_trade(trade: Any, event_type: str = "trade") -> Optional[Notificat
     """
     Standard entrypoint for broadcasting trade events across the platform.
     Ensures idempotency (no duplicate broadcasts for the same trade ID).
+    Keeps NotificationPublisher cache ring buffer in sync.
     """
     if not trade or not getattr(trade, "id", None):
         return None
 
     bus = get_notification_bus()
     if not bus.record_seen_trade(trade.id):
-        # Already broadcasted
+        # Already broadcasted to bus
         return None
 
     payload = format_trade_payload(trade)
-    return bus.publish(
+    event = bus.publish(
         event_type=event_type,
         data=payload,
         portfolio_id=getattr(trade, "portfolio_id", None),
     )
+
+    # Sync cache ring buffer without re-broadcasting
+    try:
+        from trading.services.notification_service import get_notification_publisher
+        publisher = get_notification_publisher()
+        publisher.record_trade_in_cache(payload)
+    except Exception as e:
+        logger.debug(f"[broadcast_trade] Publisher cache sync note: {e}")
+
+    return event

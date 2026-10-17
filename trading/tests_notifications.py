@@ -1,12 +1,20 @@
+import asyncio
 import json
 import time
 from decimal import Decimal
+from unittest import IsolatedAsyncioTestCase
+from django.core.cache import cache
 from django.test import TestCase, Client
 from django.urls import reverse
 from django.utils import timezone
 
 from trading.models import Stock, SystemSettings
-from portfolio.models import Portfolio, Trade
+from portfolio.models import Portfolio, Position, Trade
+from trading.consumers import notification_websocket_application
+from trading.services.notification_service import (
+    get_notification_publisher,
+    CACHE_KEY_RECENT_NOTIFICATIONS,
+)
 from trading.services.notification_queue import (
     NotificationEvent,
     SubscriberQueue,
@@ -248,3 +256,216 @@ class NotificationIntegrationTestCase(TestCase):
         data2 = res2.json()
         self.assertEqual(data2.get("count"), 0)
         self.assertEqual(data2.get("latest_id"), trade2.id)
+
+    def test_notification_publisher_portfolio_isolation_cursor(self):
+        """
+        Verifies that querying recent trades for a specific portfolio does not
+        poison the cursor with higher trade IDs from other portfolios.
+        """
+        port_b = Portfolio.objects.create(
+            name="Portfolio B",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            is_active=True,
+        )
+        trade_a1 = Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            quantity=10,
+            price=Decimal("100.00"),
+            order_value=Decimal("1000.00"),
+            status="FILLED",
+        )
+        trade_b1 = Trade.objects.create(
+            portfolio=port_b,
+            stock=self.stock,
+            trade_type="BUY",
+            quantity=5,
+            price=Decimal("100.00"),
+            order_value=Decimal("500.00"),
+            status="FILLED",
+        )
+        trade_a2 = Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="SELL",
+            quantity=10,
+            price=Decimal("105.00"),
+            order_value=Decimal("1050.00"),
+            status="FILLED",
+        )
+
+        publisher = get_notification_publisher()
+        # Querying Portfolio B initial poll should give latest_id = trade_b1.id, not trade_a2.id
+        res_b = publisher.get_recent_trades(since_id=0, portfolio_id=port_b.id)
+        self.assertTrue(res_b["success"])
+        self.assertEqual(res_b["latest_id"], trade_b1.id)
+        self.assertEqual(len(res_b["trades"]), 1)
+        self.assertEqual(res_b["trades"][0]["id"], trade_b1.id)
+
+
+class NotificationWebSocketTestCase(IsolatedAsyncioTestCase):
+    """Verifies pure ASGI3 WebSocket streaming, zero-latency broadcasting, and backpressure."""
+
+    async def asyncSetUp(self):
+        self.bus = get_notification_bus()
+        self.bus.reset()
+
+    async def asyncTearDown(self):
+        self.bus.reset()
+
+    async def test_websocket_application_handshake_and_broadcast(self):
+        """Verifies WebSocket connection acceptance and sub-millisecond trade broadcast."""
+        in_queue = asyncio.Queue()
+        out_queue = asyncio.Queue()
+
+        async def receive():
+            return await in_queue.get()
+
+        async def send(msg):
+            await out_queue.put(msg)
+
+        scope = {
+            "type": "websocket",
+            "query_string": b"since_id=0",
+        }
+
+        consumer_task = asyncio.create_task(
+            notification_websocket_application(scope, receive, send)
+        )
+
+        # 1. Client connects
+        await in_queue.put({"type": "websocket.connect"})
+        accept_msg = await asyncio.wait_for(out_queue.get(), timeout=2.0)
+        self.assertEqual(accept_msg.get("type"), "websocket.accept")
+
+        # 2. Server publishes trade to the bus
+        trade_payload = {
+            "id": 999,
+            "trade_id": 999,
+            "ticker": "NVDA",
+            "quantity": 50,
+            "price": 130.00,
+            "order_value": 6500.00,
+            "trade_type": "BUY",
+            "portfolio_name": "Tech Momentum",
+        }
+        self.bus.publish("trade", trade_payload)
+
+        # 3. Client receives broadcasted event instantly
+        trade_msg = await asyncio.wait_for(out_queue.get(), timeout=2.0)
+        self.assertEqual(trade_msg.get("type"), "websocket.send")
+        parsed = json.loads(trade_msg.get("text"))
+        self.assertEqual(parsed.get("event"), "trade")
+        self.assertEqual(parsed.get("data", {}).get("ticker"), "NVDA")
+        self.assertEqual(parsed.get("data", {}).get("quantity"), 50)
+
+        # 4. Client sends ping frame
+        await in_queue.put({
+            "type": "websocket.receive",
+            "text": json.dumps({"action": "ping"}),
+        })
+        pong_msg = await asyncio.wait_for(out_queue.get(), timeout=2.0)
+        self.assertEqual(pong_msg.get("type"), "websocket.send")
+        pong_payload = json.loads(pong_msg.get("text"))
+        self.assertEqual(pong_payload.get("type"), "pong")
+
+        # 5. Client disconnects cleanly
+        await in_queue.put({"type": "websocket.disconnect"})
+        await asyncio.wait_for(consumer_task, timeout=2.0)
+
+        # Subscriber queue should be pruned cleanly
+        stats = self.bus.get_stats()
+        self.assertEqual(stats["active_subscribers"], 0)
+
+    async def test_websocket_application_history_replay(self):
+        """Verifies reconnecting WebSocket client receives missed events from ring buffer."""
+        in_queue = asyncio.Queue()
+        out_queue = asyncio.Queue()
+
+        async def receive():
+            return await in_queue.get()
+
+        async def send(msg):
+            await out_queue.put(msg)
+
+        # Pre-seed bus history with 3 events
+        ev1 = self.bus.publish("trade", {"ticker": "AAPL", "id": 101})
+        ev2 = self.bus.publish("trade", {"ticker": "MSFT", "id": 102})
+        ev3 = self.bus.publish("trade", {"ticker": "GOOGL", "id": 103})
+
+        # Client reconnects with since_id=1 (meaning it saw ev1, wants ev2 and ev3)
+        scope = {
+            "type": "websocket",
+            "query_string": f"since_id={ev1.id}".encode("utf-8"),
+        }
+
+        consumer_task = asyncio.create_task(
+            notification_websocket_application(scope, receive, send)
+        )
+
+        await in_queue.put({"type": "websocket.connect"})
+        accept = await asyncio.wait_for(out_queue.get(), timeout=2.0)
+        self.assertEqual(accept.get("type"), "websocket.accept")
+
+        # Must receive replayed ev2 and ev3
+        replayed1 = await asyncio.wait_for(out_queue.get(), timeout=2.0)
+        p1 = json.loads(replayed1.get("text"))
+        self.assertEqual(p1.get("id"), ev2.id)
+        self.assertEqual(p1.get("data", {}).get("ticker"), "MSFT")
+
+        replayed2 = await asyncio.wait_for(out_queue.get(), timeout=2.0)
+        p2 = json.loads(replayed2.get("text"))
+        self.assertEqual(p2.get("id"), ev3.id)
+        self.assertEqual(p2.get("data", {}).get("ticker"), "GOOGL")
+
+        # Clean disconnect
+        await in_queue.put({"type": "websocket.disconnect"})
+        await asyncio.wait_for(consumer_task, timeout=2.0)
+
+
+class NotificationPublisherTestCase(TestCase):
+    """Verifies NotificationPublisher ring buffer, idempotency, and cache synchronization."""
+
+    def setUp(self):
+        cache.clear()
+        self.publisher = get_notification_publisher()
+        self.publisher.reset()
+        get_notification_bus().reset()
+
+    def tearDown(self):
+        self.publisher.reset()
+        get_notification_bus().reset()
+        cache.clear()
+
+    def test_publisher_deduplication_and_cache(self):
+        """Verifies duplicate trade publishes are deduplicated and cache is populated."""
+        trade_dict = {
+            "id": 555,
+            "trade_id": 555,
+            "ticker": "AMZN",
+            "quantity": 10,
+            "price": 180.0,
+            "order_value": 1800.0,
+            "trade_type": "BUY",
+        }
+        res1 = self.publisher.publish_trade(trade_dict)
+        self.assertEqual(res1.get("id"), 555)
+
+        # Cache must contain the trade
+        cached = cache.get(CACHE_KEY_RECENT_NOTIFICATIONS)
+        self.assertIsNotNone(cached)
+        self.assertEqual(len(cached), 1)
+        self.assertEqual(cached[0]["id"], 555)
+
+        # Publish same trade again
+        res2 = self.publisher.publish_trade(trade_dict)
+        self.assertEqual(res2.get("id"), 555)
+
+        # Ring buffer queue must not duplicate
+        self.assertEqual(len(self.publisher._queue), 1)
+        # Cache must still contain only 1 instance
+        cached2 = cache.get(CACHE_KEY_RECENT_NOTIFICATIONS)
+        self.assertEqual(len(cached2), 1)

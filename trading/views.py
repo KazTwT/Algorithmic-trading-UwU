@@ -346,6 +346,20 @@ def portfolio_detail(request, portfolio_id):
     # Calculate performance metrics
     total_positions_value = sum(pos.current_value for pos in positions)
     total_unrealized_pnl = sum(pos.unrealized_pnl for pos in positions)
+
+    # 25-Holding Slot Structure Metrics
+    total_slots = 25
+    occupied_slots_count = len(positions)
+    open_slots_count = max(0, total_slots - occupied_slots_count)
+    slot_capacity_pct = round((occupied_slots_count / total_slots) * 100, 1) if total_slots else 0
+    target_slot_cap = min(Decimal("5000.00"), (portfolio.total_value / Decimal(str(total_slots))) if (portfolio.total_value and portfolio.total_value > Decimal("0")) else Decimal("5000.00"))
+
+    open_slots = []
+    for slot_idx in range(occupied_slots_count + 1, total_slots + 1):
+        open_slots.append({
+            'slot_number': slot_idx,
+            'target_allocation': target_slot_cap,
+        })
     
     context = {
         'portfolio': portfolio,
@@ -355,6 +369,12 @@ def portfolio_detail(request, portfolio_id):
         'recent_signals': recent_signals,
         'total_positions_value': total_positions_value,
         'total_unrealized_pnl': total_unrealized_pnl,
+        'total_slots': total_slots,
+        'occupied_slots_count': occupied_slots_count,
+        'open_slots_count': open_slots_count,
+        'slot_capacity_pct': slot_capacity_pct,
+        'target_slot_cap': target_slot_cap,
+        'open_slots': open_slots,
     }
     
     return render(request, 'trading/portfolio_detail.html', context)
@@ -481,6 +501,16 @@ def trading_signals(request):
         s.computed_target_price = round(price * (1.0 + target_pct), 2)
         s.computed_stop_price = round(price * (1.0 - stop_pct), 2)
 
+    # 25-Holding Slot Structure Metrics for target portfolio
+    total_slots = 25
+    active_holdings_count = 0
+    if selected_portfolio:
+        active_holdings_count = selected_portfolio.positions.exclude(quantity=0).count()
+    open_slots_count = max(0, total_slots - active_holdings_count)
+    slot_capacity_pct = round((active_holdings_count / total_slots) * 100, 1)
+    planned_fill_count = min(total_slots, active_holdings_count + len(pending_buys))
+    planned_fill_pct = round((planned_fill_count / total_slots) * 100, 1)
+
     context = {
         'signals': signals,
         'buy_signals_count': buy_signals_count,
@@ -494,6 +524,12 @@ def trading_signals(request):
         'system_settings': settings_obj,
         'max_stock_capital': getattr(settings, 'MAX_PER_STOCK_CAPITAL', 5000.00),
         'selected_portfolio': selected_portfolio,
+        'total_slots': total_slots,
+        'occupied_slots_count': active_holdings_count,
+        'open_slots_count': open_slots_count,
+        'slot_capacity_pct': slot_capacity_pct,
+        'planned_fill_count': planned_fill_count,
+        'planned_fill_pct': planned_fill_pct,
     }
 
     return render(request, 'trading/trading_signals.html', context)

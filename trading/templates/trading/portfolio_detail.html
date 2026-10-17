@@ -113,23 +113,38 @@
     }
     [data-bs-theme="dark"] .tele-sub-text { color: #94a3b8; }
 
-    /* Clean 54px Row Height Table */
+    /* Sticky Table Container & Clean 54px Row Height Table */
+    .sticky-table-container {
+        max-height: 580px;
+        overflow-y: auto;
+        overflow-x: auto;
+        position: relative;
+        border-radius: 8px;
+    }
     .clean-table {
         width: 100%;
-        border-collapse: collapse;
+        border-collapse: separate;
+        border-spacing: 0;
         font-size: 13px;
     }
-    .clean-table th {
+    .clean-table thead th {
+        position: sticky;
+        top: 0;
+        background: #ffffff;
+        z-index: 5;
+        box-shadow: 0 1px 0 #e5e7eb;
         color: #6b7280;
-        font-weight: 500;
+        font-weight: 600;
         font-size: 11.5px;
         padding: 12px 14px;
         text-align: left;
-        border-bottom: 1px solid #f1f3f5;
+        border-bottom: 1px solid #e5e7eb;
         text-transform: uppercase;
         letter-spacing: 0.03em;
     }
-    [data-bs-theme="dark"] .clean-table th {
+    [data-bs-theme="dark"] .clean-table thead th {
+        background: #11141a;
+        box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08);
         color: #94a3b8;
         border-bottom-color: rgba(255, 255, 255, 0.08);
     }
@@ -158,7 +173,18 @@
     }
 
     /* Sticky Ticker Column */
-    .clean-table th.sticky-ticker,
+    .clean-table thead th.sticky-ticker {
+        position: sticky;
+        left: 0;
+        top: 0;
+        background: #ffffff;
+        z-index: 10;
+        box-shadow: 2px 0 6px -2px rgba(0, 0, 0, 0.05), 0 1px 0 #e5e7eb;
+    }
+    [data-bs-theme="dark"] .clean-table thead th.sticky-ticker {
+        background: #11141a;
+        box-shadow: 2px 0 6px -2px rgba(0, 0, 0, 0.3), 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
     .clean-table td.sticky-ticker {
         position: sticky;
         left: 0;
@@ -166,10 +192,108 @@
         z-index: 2;
         box-shadow: 2px 0 6px -2px rgba(0, 0, 0, 0.05);
     }
-    [data-bs-theme="dark"] .clean-table th.sticky-ticker,
     [data-bs-theme="dark"] .clean-table td.sticky-ticker {
         background: #11141a;
         box-shadow: 2px 0 6px -2px rgba(0, 0, 0, 0.3);
+    }
+    .clean-table tbody tr:hover td.sticky-ticker {
+        background: #fcfdfe;
+    }
+    [data-bs-theme="dark"] .clean-table tbody tr:hover td.sticky-ticker {
+        background: #161922;
+    }
+
+    /* 25-Holding Slot Structure & Matrix Styles */
+    .slot-capacity-meter {
+        width: 100%;
+        height: 10px;
+        background: #f1f3f5;
+        border-radius: 999px;
+        overflow: hidden;
+        display: flex;
+    }
+    [data-bs-theme="dark"] .slot-capacity-meter {
+        background: rgba(255, 255, 255, 0.08);
+    }
+    .slot-capacity-meter .meter-fill {
+        background: linear-gradient(90deg, #10b981 0%, #059669 100%);
+        height: 100%;
+        border-radius: 999px 0 0 999px;
+        transition: width 0.4s ease;
+    }
+    .slot-capacity-meter .meter-reserve {
+        background: repeating-linear-gradient(
+            45deg,
+            rgba(16, 185, 129, 0.15),
+            rgba(16, 185, 129, 0.15) 6px,
+            rgba(16, 185, 129, 0.08) 6px,
+            rgba(16, 185, 129, 0.08) 12px
+        );
+        height: 100%;
+        transition: width 0.4s ease;
+    }
+    .slot-grid {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 12px;
+    }
+    @media (max-width: 1200px) {
+        .slot-grid { grid-template-columns: repeat(4, 1fr); }
+    }
+    @media (max-width: 992px) {
+        .slot-grid { grid-template-columns: repeat(3, 1fr); }
+    }
+    @media (max-width: 768px) {
+        .slot-grid { grid-template-columns: repeat(2, 1fr); }
+    }
+    @media (max-width: 480px) {
+        .slot-grid { grid-template-columns: 1fr; }
+    }
+
+    .slot-card {
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 12px;
+        padding: 13px 15px;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        min-height: 114px;
+        transition: all 0.15s ease;
+    }
+    [data-bs-theme="dark"] .slot-card {
+        background: #141720;
+        border-color: rgba(255, 255, 255, 0.08);
+    }
+    .slot-card.occupied {
+        border-left: 3px solid #10b981;
+    }
+    .slot-card.occupied:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+        border-color: #cbd5e1;
+        border-left-color: #10b981;
+    }
+    [data-bs-theme="dark"] .slot-card.occupied:hover {
+        box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+        border-color: rgba(255, 255, 255, 0.18);
+        border-left-color: #34d399;
+    }
+    .slot-card.open-slot {
+        background: #fbfcfd;
+        border: 1px dashed #d1d5db;
+    }
+    [data-bs-theme="dark"] .slot-card.open-slot {
+        background: rgba(255, 255, 255, 0.02);
+        border-color: rgba(255, 255, 255, 0.12);
+    }
+    .slot-card.open-slot:hover {
+        border-color: #10b981;
+        background: #f0fdf4;
+    }
+    [data-bs-theme="dark"] .slot-card.open-slot:hover {
+        border-color: rgba(16, 185, 129, 0.4);
+        background: rgba(16, 185, 129, 0.04);
     }
 
     /* Cupertino Buttons */
@@ -511,15 +635,40 @@
         </div>
     </div>
 
-    <!-- Primary Section: Current Holdings Table (Cupertino Card with 28px-32px Padding) -->
+    <!-- Primary Section: 25-Holding Slot Architecture & Active Holdings Table -->
     <div class="apple-card">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-3 mb-2 border-bottom">
-            <div class="d-flex align-items-center gap-2">
-                <h2 class="h5 fw-bold mb-0 text-dark" style="letter-spacing: -0.02em;">Active Holdings</h2>
-                <span class="pill-gray-badge font-mono">{{ positions|length }} Active</span>
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-3 mb-3 border-bottom">
+            <div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <h2 class="h5 fw-bold mb-0 text-dark" style="letter-spacing: -0.02em;">
+                        <i class="bi bi-grid-3x3-gap-fill text-dark me-1"></i>25-Holding Slot Architecture
+                    </h2>
+                    <span class="pill-green-badge font-mono">{{ occupied_slots_count|default:positions|length }} / 25 Occupied</span>
+                    <span class="pill-gray-badge font-mono">{{ open_slots_count|default:0 }} Open Cash Slots</span>
+                    <span class="pill-gray-badge font-mono">4.0% Target / Slot</span>
+                    <span class="pill-gray-badge font-mono">Max ${{ target_slot_cap|default:"5000"|floatformat:0 }} / Stock</span>
+                </div>
+                <div class="text-secondary small mt-1 font-mono" style="font-size: 11.5px;">
+                    Institutional risk parity: 25 equal-weight capacity slots &bull; Sticky headers &bull; Systematic risk-managed stops &amp; runners
+                </div>
             </div>
-            <div class="d-flex align-items-center gap-2">
-                <span class="text-secondary small font-mono d-none d-sm-inline">54px Row Height &bull; Dynamic Rebalance</span>
+
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <div class="filter-pill-group" role="tablist">
+                    <button type="button" class="filter-pill-btn active" id="btnSlotViewTable" onclick="toggleHoldingView('table', this)">
+                        <i class="bi bi-table"></i>
+                        <span>Active ({{ positions|length }})</span>
+                    </button>
+                    <button type="button" class="filter-pill-btn" id="btnSlotViewMatrix" onclick="toggleHoldingView('matrix', this)">
+                        <i class="bi bi-grid-fill"></i>
+                        <span>Slot Grid (25)</span>
+                    </button>
+                    <button type="button" class="filter-pill-btn" id="btnSlotViewAll" onclick="toggleHoldingView('all25', this)">
+                        <i class="bi bi-layers-fill"></i>
+                        <span>All 25 Slots</span>
+                    </button>
+                </div>
+
                 {% if positions|length > 0 %}
                 <button type="button" class="btn-exec-sell" onclick="confirmLiquidateAll()" title="Liquidate all positions to cash">
                     <i class="bi bi-box-arrow-right"></i>
@@ -529,92 +678,220 @@
             </div>
         </div>
 
-        <div class="table-responsive">
-            <table class="clean-table">
-                <thead>
-                    <tr>
-                        <th class="sticky-ticker">Asset &amp; Company</th>
-                        <th>Sector</th>
-                        <th>Market Cap</th>
-                        <th class="text-end">Shares</th>
-                        <th class="text-end">Avg Cost</th>
-                        <th class="text-end">Price</th>
-                        <th class="text-end">Market Value</th>
-                        <th class="text-end">Unrealized P&amp;L</th>
-                        <th>Risk Status</th>
-                        <th class="text-end">Action</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for pos in positions %}
-                    <tr>
-                        <!-- Sticky Ticker Column -->
-                        <td class="sticky-ticker">
-                            <div class="d-flex align-items-center gap-2">
-                                <span class="ticker-symbol">{{ pos.stock.ticker }}</span>
-                                <span class="ticker-desc text-truncate" style="max-width: 150px;">
-                                    {{ pos.stock.name|default:pos.stock.ticker }}
-                                </span>
-                            </div>
-                        </td>
+        <!-- Cupertino Segmented Slot Capacity Bar -->
+        <div class="mb-4">
+            <div class="d-flex justify-content-between align-items-center mb-2 font-mono small flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="fw-semibold text-dark">Portfolio Slot Capacity</span>
+                    <span class="text-secondary">({{ occupied_slots_count|default:positions|length }} of 25 filled)</span>
+                </div>
+                <div class="d-flex align-items-center gap-3">
+                    <span class="text-success fw-bold">{{ slot_capacity_pct|default:"0" }}% Occupied</span>
+                    <span class="text-secondary small">|</span>
+                    <span class="text-secondary small">{{ open_slots_count|default:0 }} Open Cash Slots (~${{ target_slot_cap|default:"5000"|floatformat:0 }} each)</span>
+                </div>
+            </div>
+            <div class="slot-capacity-meter">
+                <div class="meter-fill" style="width: {{ slot_capacity_pct|default:'0' }}%;"></div>
+                <div class="meter-reserve" style="width: calc(100% - {{ slot_capacity_pct|default:'0' }}%);"></div>
+            </div>
+        </div>
 
-                        <td><span class="pill-gray-badge">{{ pos.stock.sector|default:"Large Cap" }}</span></td>
-                        <td><span class="pill-gray-badge font-mono">{{ pos.stock.formatted_market_cap }}</span></td>
-                        <td class="text-end font-mono fw-bold text-dark">{{ pos.quantity }}</td>
-                        <td class="text-end font-mono text-secondary">${{ pos.average_cost|floatformat:2|intcomma }}</td>
-                        <td class="text-end font-mono text-dark">${{ pos.current_price|floatformat:2|intcomma }}</td>
-                        <td class="text-end font-mono fw-bold text-dark">${{ pos.current_value|floatformat:2|intcomma }}</td>
-
-                        <!-- Green/Red P&L Pill Badge -->
-                        <td class="text-end font-mono">
-                            <span class="{% if pos.unrealized_pnl >= 0 %}pill-green-badge{% else %}pill-red-badge{% endif %}">
-                                {% if pos.unrealized_pnl >= 0 %}+{% endif %}${{ pos.unrealized_pnl|floatformat:2|intcomma }}
-                                ({% if pos.unrealized_pnl_percent >= 0 %}+{% endif %}{{ pos.unrealized_pnl_percent|floatformat:2 }}%)
+        <!-- View 1: 25-Holding Slot Matrix Grid View (Visual Cupertino Micro-Cards) -->
+        <div id="holdingMatrixViewPane" class="slot-matrix-section mb-2" style="display: none;">
+            <div class="slot-grid">
+                <!-- Occupied Slots (Active Positions) -->
+                {% for pos in positions %}
+                <div class="slot-card occupied">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="pill-gray-badge font-mono fw-bold" style="font-size: 10px;">SLOT #{{ forloop.counter|stringformat:"02d" }}</span>
+                        {% if pos.unrealized_pnl_percent <= -2.5 %}
+                            <span class="pill-red-badge font-mono" style="font-size: 9.5px;">Stop Loss</span>
+                        {% elif pos.unrealized_pnl_percent <= -1.5 %}
+                            <span class="pill-red-badge font-mono" style="background:#fef3c7; color:#92400e; font-size: 9.5px;">Near Stop</span>
+                        {% elif pos.unrealized_pnl_percent >= 6.0 %}
+                            <span class="pill-green-badge font-mono" style="font-size: 9.5px;">Target Hit</span>
+                        {% else %}
+                            <span class="pill-green-badge font-mono" style="font-size: 9.5px;">Active</span>
+                        {% endif %}
+                    </div>
+                    <div class="my-1">
+                        <div class="d-flex align-items-center gap-1">
+                            <span class="ticker-symbol fs-6">{{ pos.stock.ticker }}</span>
+                            <span class="pill-gray-badge text-truncate" style="font-size: 9.5px; max-width: 90px;">{{ pos.stock.sector|default:"Large Cap" }}</span>
+                        </div>
+                        <div class="text-secondary text-truncate" style="font-size: 11px; max-width: 170px;">
+                            {{ pos.stock.name|default:pos.stock.ticker }}
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-end pt-2 border-top mt-1">
+                        <div>
+                            <div class="font-mono fw-bold text-dark" style="font-size: 12.5px;">${{ pos.current_value|floatformat:0|intcomma }}</div>
+                            <div class="text-secondary font-mono" style="font-size: 10px;">{{ pos.quantity }} shs @ ${{ pos.current_price|floatformat:2 }}</div>
+                        </div>
+                        <div class="text-end">
+                            <span class="{% if pos.unrealized_pnl >= 0 %}pill-green-badge{% else %}pill-red-badge{% endif %} font-mono" style="font-size: 10px;">
+                                {% if pos.unrealized_pnl >= 0 %}+{% endif %}{{ pos.unrealized_pnl_percent|floatformat:1 }}%
                             </span>
-                        </td>
+                        </div>
+                    </div>
+                </div>
+                {% empty %}
+                <div class="col-12 text-center py-4 text-secondary">
+                    No active positions yet. Open slots are ready for momentum signals.
+                </div>
+                {% endfor %}
 
-                        <td>
-                            {% if pos.unrealized_pnl_percent <= -2.5 %}
-                                <span class="pill-red-badge font-mono" title="Loss exceeds stop-loss threshold (-2.5%)">
-                                    <i class="bi bi-exclamation-octagon-fill me-1"></i>Stop Loss
-                                </span>
-                            {% elif pos.unrealized_pnl_percent <= -1.5 %}
-                                <span class="pill-red-badge font-mono" style="background:#fef3c7; color:#92400e;" title="Loss approaching stop-loss threshold">
-                                    <i class="bi bi-exclamation-triangle-fill me-1"></i>Near Stop
-                                </span>
-                            {% elif pos.unrealized_pnl_percent >= 6.0 %}
-                                <span class="pill-green-badge font-mono" title="Gain exceeds profit target (+6.0%)">
-                                    <i class="bi bi-check-circle-fill me-1"></i>Target Hit
-                                </span>
-                            {% else %}
-                                <span class="pill-gray-badge font-mono">Normal</span>
-                            {% endif %}
-                        </td>
+                <!-- Open Deployment Slots (Up to 25) -->
+                {% for slot in open_slots %}
+                <div class="slot-card open-slot">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="pill-gray-badge font-mono text-muted" style="font-size: 10px;">SLOT #{{ slot.slot_number|stringformat:"02d" }}</span>
+                        <span class="pill-gray-badge font-mono text-success" style="font-size: 9.5px;"><i class="bi bi-circle-fill me-1" style="font-size: 6px;"></i>Open Cash</span>
+                    </div>
+                    <div class="my-1">
+                        <div class="text-secondary small fw-medium" style="font-size: 11.5px;">
+                            <i class="bi bi-dash-circle-dotted me-1 text-muted"></i>Available Cash Slot
+                        </div>
+                        <div class="text-muted font-mono" style="font-size: 10.5px;">
+                            Target: ~${{ slot.target_allocation|default:"5000"|floatformat:0 }} cap
+                        </div>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center pt-2 border-top mt-1">
+                        <button type="button" class="btn btn-sm btn-link p-0 text-success text-decoration-none font-mono fw-semibold" style="font-size: 11px;" onclick="generateSignalsForPortfolio()">
+                            <i class="bi bi-lightning-charge me-1"></i>Fill Slot
+                        </button>
+                        <span class="text-muted font-mono" style="font-size: 10px;">4.0% Weight</span>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
 
-                        <td class="text-end">
-                            <button type="button" class="btn-exec-sell" 
-                                onclick="liquidatePosition('{{ pos.stock.ticker }}', {{ pos.quantity }})"
-                                title="Liquidate (Sell 100% of {{ pos.stock.ticker }})">
-                                <i class="bi bi-box-arrow-right"></i>
-                                <span>Liquidate</span>
-                            </button>
-                        </td>
-                    </tr>
-                    {% empty %}
-                    <tr>
-                        <td colspan="10" class="text-center py-5">
-                            <i class="bi bi-wallet2 text-secondary opacity-50 display-6 d-block mb-3"></i>
-                            <h6 class="fw-bold text-dark mb-1">No Active Holdings</h6>
-                            <p class="text-secondary small mb-3">Generate quantitative momentum signals or sync your brokerage to populate holdings.</p>
-                            <button type="button" class="btn-exec-rebalance" onclick="generateSignalsForPortfolio()">
-                                <i class="bi bi-lightning-charge-fill"></i>
-                                <span>Generate Trading Signals</span>
-                            </button>
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
+        <!-- View 2: Sticky Table View (Active Holdings & 25-Slot Ledger) -->
+        <div id="holdingTableViewPane">
+            <div class="sticky-table-container">
+                <table class="clean-table" id="holdingsTable">
+                    <thead>
+                        <tr>
+                            <th style="width: 75px;">Slot</th>
+                            <th class="sticky-ticker">Asset &amp; Company</th>
+                            <th>Sector</th>
+                            <th>Market Cap</th>
+                            <th class="text-end">Shares</th>
+                            <th class="text-end">Avg Cost</th>
+                            <th class="text-end">Price</th>
+                            <th class="text-end">Market Value</th>
+                            <th class="text-end">Unrealized P&amp;L</th>
+                            <th>Risk Status</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for pos in positions %}
+                        <tr class="active-holding-row">
+                            <!-- Slot Number Column -->
+                            <td>
+                                <span class="pill-gray-badge font-mono fw-bold">#{{ forloop.counter|stringformat:"02d" }}</span>
+                            </td>
+
+                            <!-- Sticky Ticker Column -->
+                            <td class="sticky-ticker">
+                                <div class="d-flex align-items-center gap-2">
+                                    <span class="ticker-symbol">{{ pos.stock.ticker }}</span>
+                                    <span class="ticker-desc text-truncate" style="max-width: 150px;">
+                                        {{ pos.stock.name|default:pos.stock.ticker }}
+                                    </span>
+                                </div>
+                            </td>
+
+                            <td><span class="pill-gray-badge">{{ pos.stock.sector|default:"Large Cap" }}</span></td>
+                            <td><span class="pill-gray-badge font-mono">{{ pos.stock.formatted_market_cap }}</span></td>
+                            <td class="text-end font-mono fw-bold text-dark">{{ pos.quantity }}</td>
+                            <td class="text-end font-mono text-secondary">${{ pos.average_cost|floatformat:2|intcomma }}</td>
+                            <td class="text-end font-mono text-dark">${{ pos.current_price|floatformat:2|intcomma }}</td>
+                            <td class="text-end font-mono fw-bold text-dark">${{ pos.current_value|floatformat:2|intcomma }}</td>
+
+                            <!-- Green/Red P&L Pill Badge -->
+                            <td class="text-end font-mono">
+                                <span class="{% if pos.unrealized_pnl >= 0 %}pill-green-badge{% else %}pill-red-badge{% endif %}">
+                                    {% if pos.unrealized_pnl >= 0 %}+{% endif %}${{ pos.unrealized_pnl|floatformat:2|intcomma }}
+                                    ({% if pos.unrealized_pnl_percent >= 0 %}+{% endif %}{{ pos.unrealized_pnl_percent|floatformat:2 }}%)
+                                </span>
+                            </td>
+
+                            <td>
+                                {% if pos.unrealized_pnl_percent <= -2.5 %}
+                                    <span class="pill-red-badge font-mono" title="Loss exceeds stop-loss threshold (-2.5%)">
+                                        <i class="bi bi-exclamation-octagon-fill me-1"></i>Stop Loss
+                                    </span>
+                                {% elif pos.unrealized_pnl_percent <= -1.5 %}
+                                    <span class="pill-red-badge font-mono" style="background:#fef3c7; color:#92400e;" title="Loss approaching stop-loss threshold">
+                                        <i class="bi bi-exclamation-triangle-fill me-1"></i>Near Stop
+                                    </span>
+                                {% elif pos.unrealized_pnl_percent >= 6.0 %}
+                                    <span class="pill-green-badge font-mono" title="Gain exceeds profit target (+6.0%)">
+                                        <i class="bi bi-check-circle-fill me-1"></i>Target Hit
+                                    </span>
+                                {% else %}
+                                    <span class="pill-gray-badge font-mono">Normal</span>
+                                {% endif %}
+                            </td>
+
+                            <td class="text-end">
+                                <button type="button" class="btn-exec-sell" 
+                                    onclick="liquidatePosition('{{ pos.stock.ticker }}', {{ pos.quantity }})"
+                                    title="Liquidate (Sell 100% of {{ pos.stock.ticker }})">
+                                    <i class="bi bi-box-arrow-right"></i>
+                                    <span>Liquidate</span>
+                                </button>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr class="empty-holdings-row">
+                            <td colspan="11" class="text-center py-5">
+                                <i class="bi bi-wallet2 text-secondary opacity-50 display-6 d-block mb-3"></i>
+                                <h6 class="fw-bold text-dark mb-1">No Active Holdings in 25-Slot Matrix</h6>
+                                <p class="text-secondary small mb-3">Generate quantitative momentum signals or sync your brokerage to populate holdings.</p>
+                                <button type="button" class="btn-exec-rebalance" onclick="generateSignalsForPortfolio()">
+                                    <i class="bi bi-lightning-charge-fill"></i>
+                                    <span>Fill Open Slots</span>
+                                </button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+
+                        <!-- Open Deployment Slots Rows (Toggled via "All 25 Slots" button) -->
+                        {% for slot in open_slots %}
+                        <tr class="open-slot-row" style="display: none; background: rgba(0, 0, 0, 0.012);">
+                            <td>
+                                <span class="pill-gray-badge font-mono text-muted">#{{ slot.slot_number|stringformat:"02d" }}</span>
+                            </td>
+                            <td class="sticky-ticker">
+                                <div class="d-flex align-items-center gap-2 text-muted">
+                                    <i class="bi bi-circle-dashed text-success"></i>
+                                    <span class="font-mono text-secondary small">Open Cash Slot</span>
+                                </div>
+                            </td>
+                            <td><span class="pill-gray-badge text-muted">Cash Reserve</span></td>
+                            <td><span class="pill-gray-badge font-mono text-muted">-</span></td>
+                            <td class="text-end font-mono text-muted">-</td>
+                            <td class="text-end font-mono text-muted">-</td>
+                            <td class="text-end font-mono text-muted">-</td>
+                            <td class="text-end font-mono text-secondary">~${{ slot.target_allocation|default:"5000"|floatformat:0 }}</td>
+                            <td class="text-end font-mono text-muted"><span class="pill-gray-badge text-muted">Unallocated</span></td>
+                            <td><span class="pill-gray-badge font-mono text-success"><i class="bi bi-check2 me-1"></i>Available</span></td>
+                            <td class="text-end">
+                                <button type="button" class="btn-exec-buy py-1 px-2" style="font-size: 11px;" onclick="generateSignalsForPortfolio()">
+                                    <i class="bi bi-plus-lg"></i>
+                                    <span>Fill</span>
+                                </button>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 
@@ -661,7 +938,7 @@
         <div class="tab-content" id="portfolioWorkspaceTabsContent">
             <!-- Tab 1: Active Orders -->
             <div class="tab-pane fade show active" id="ordersTabPane" role="tabpanel" aria-labelledby="orders-tab">
-                <div class="table-responsive">
+                <div class="table-responsive sticky-table-container">
                     <table class="clean-table">
                         <thead>
                             <tr>
@@ -742,7 +1019,7 @@
 
             <!-- Tab 2: Recent Trades (Clean Ledger) -->
             <div class="tab-pane fade" id="tradesTabPane" role="tabpanel" aria-labelledby="trades-tab">
-                <div class="table-responsive">
+                <div class="table-responsive sticky-table-container">
                     <table class="clean-table">
                         <thead>
                             <tr>
@@ -912,6 +1189,28 @@ document.querySelectorAll('.filter-pill-group button[data-bs-toggle="tab"]').for
         btn.classList.add('active');
     });
 });
+
+function toggleHoldingView(view, btn) {
+    document.querySelectorAll('#btnSlotViewTable, #btnSlotViewMatrix, #btnSlotViewAll').forEach(b => b.classList.remove('active'));
+    if (btn) btn.classList.add('active');
+
+    const matrixPane = document.getElementById('holdingMatrixViewPane');
+    const tablePane = document.getElementById('holdingTableViewPane');
+    const openRows = document.querySelectorAll('.open-slot-row');
+
+    if (view === 'matrix') {
+        if (matrixPane) matrixPane.style.display = 'block';
+        if (tablePane) tablePane.style.display = 'none';
+    } else if (view === 'table') {
+        if (matrixPane) matrixPane.style.display = 'none';
+        if (tablePane) tablePane.style.display = 'block';
+        openRows.forEach(r => r.style.display = 'none');
+    } else if (view === 'all25') {
+        if (matrixPane) matrixPane.style.display = 'none';
+        if (tablePane) tablePane.style.display = 'block';
+        openRows.forEach(r => r.style.display = '');
+    }
+}
 
 function openRenameModal(id, name, desc) {
     document.getElementById('renamePortfolioId').value = id;

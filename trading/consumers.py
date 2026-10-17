@@ -104,8 +104,15 @@ async def notification_websocket_application(scope: Dict[str, Any], receive, sen
                         }),
                     })
                 elif not stop_event.is_set():
-                    # Heartbeat ping every interval if idle
-                    bus.sync_unbroadcasted_trades(limit=10)
+                    # Heartbeat ping every interval if idle: run db sync in executor to avoid SynchronousOnlyOperation
+                    await loop.run_in_executor(None, bus.sync_unbroadcasted_trades, 10)
+                    try:
+                        await send({
+                            "type": "websocket.send",
+                            "text": json.dumps({"event": "ping", "type": "ping"}),
+                        })
+                    except Exception:
+                        break
         except Exception as e:
             logger.debug(f"[WebSocketConsumer] Send loop terminated: {e}")
             stop_event.set()

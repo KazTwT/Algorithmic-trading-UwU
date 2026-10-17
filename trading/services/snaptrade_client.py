@@ -739,14 +739,33 @@ class TradingExecutor:
                                 trade.status = trade_status
                                 if filled_qty > 0:
                                     trade.filled_quantity = filled_qty
+                                elif trade_status == "FILLED" and (not trade.filled_quantity or trade.filled_quantity <= 0):
+                                    trade.filled_quantity = trade.quantity
                                 if exec_price and exec_price > 0:
                                     trade.filled_price = Decimal(str(round(exec_price, 4)))
+                                elif trade_status == "FILLED" and (not trade.filled_price or trade.filled_price <= Decimal("0")):
+                                    if trade.price and trade.price > Decimal("0"):
+                                        trade.filled_price = trade.price
+                                    elif trade.limit_price and trade.limit_price > Decimal("0"):
+                                        trade.filled_price = trade.limit_price
+                                    elif trade.stop_price and trade.stop_price > Decimal("0"):
+                                        trade.filled_price = trade.stop_price
                                 if trade_status == "FILLED":
-                                    trade.is_settled = True
+                                    if not trade.filled_at:
+                                        trade.filled_at = timezone.now()
+                                    if not api_positions_success and not getattr(trade, "is_settled", False):
+                                        # If broker positions/holdings API failed, reconcile position and cash from trade fill
+                                        trade.update_position()
+                                    else:
+                                        trade.is_settled = True
                                 trade.save()
                                 synced_orders_count += 1
                             else:
-                                Trade.objects.create(
+                                f_qty = filled_qty if filled_qty > 0 else (tot_qty if trade_status == "FILLED" else 0)
+                                f_prc = Decimal(str(round(exec_price, 4))) if exec_price else (
+                                    Decimal(str(round(limit_price or stop_price or 1.0, 4))) if trade_status == "FILLED" else None
+                                )
+                                created_t = Trade.objects.create(
                                     portfolio=port,
                                     stock=stock,
                                     trade_type=trade_type,
@@ -755,12 +774,15 @@ class TradingExecutor:
                                     price=Decimal(str(round(exec_price or limit_price or 1.0, 4))) if (exec_price or limit_price) else None,
                                     limit_price=Decimal(str(round(limit_price, 4))) if limit_price else None,
                                     stop_price=Decimal(str(round(stop_price, 4))) if stop_price else None,
-                                    filled_quantity=filled_qty if filled_qty > 0 else (tot_qty if trade_status == "FILLED" else 0),
-                                    filled_price=Decimal(str(round(exec_price, 4))) if exec_price else None,
+                                    filled_quantity=f_qty,
+                                    filled_price=f_prc,
                                     status=trade_status,
                                     external_order_id=b_order_id,
                                     is_settled=(trade_status == "FILLED"),
+                                    filled_at=timezone.now() if trade_status == "FILLED" else None,
                                 )
+                                if trade_status == "FILLED" and not api_positions_success:
+                                    created_t.update_position()
                                 synced_orders_count += 1
                 except Exception as ord_sync_err:
                     logger.debug(f"[SnapTrade] Order sync note: {ord_sync_err}")
@@ -916,8 +938,17 @@ class TradingExecutor:
                         trade.status = "FILLED"
                         trade.filled_at = timezone.now()
                         trade.filled_quantity = int(float(order_result.get("filled_units") or order_result.get("units") or est_qty))
-                        if order_result.get("executed_price"):
-                            trade.filled_price = Decimal(str(round(float(order_result["executed_price"]), 4)))
+                        exec_p = (
+                            order_result.get("executed_price")
+                            or order_result.get("price")
+                            or order_result.get("avg_price")
+                            or order_result.get("average_price")
+                            or order_result.get("filled_avg_price")
+                        )
+                        if exec_p:
+                            trade.filled_price = Decimal(str(round(float(exec_p), 4)))
+                        elif trade.price:
+                            trade.filled_price = trade.price
                         trade.update_position()
                     else:
                         trade.status = "SUBMITTED"
@@ -975,6 +1006,17 @@ class TradingExecutor:
         order_type = str(order_type).upper().strip()
         time_in_force = str(time_in_force).upper().strip() or "DAY"
         user_secret = user_secret or portfolio.snaptrade_user_secret
+
+        # Safeguard: Hardware stop orders on Alpaca/SnapTrade MUST default to GTC (Good 'Til Cancelled).
+        # DAY stop orders automatically expire at 4:00 PM ET market close, leaving open positions
+        # unprotected overnight. Defaulting to GTC ensures continuous overnight stop protection.
+        if (
+            order_type in ("STOP", "STOP_LIMIT", "TRAILING_STOP")
+            or stop_price is not None
+            or (extra_params and "stop_loss" in extra_params)
+        ):
+            if time_in_force == "DAY" and not kwargs.get("force_day_stop", False):
+                time_in_force = "GTC"
 
         nominal_p = price or stop_price or stock.latest_close_price or Decimal("100.00")
         if nominal_p <= Decimal("0"):
@@ -1092,8 +1134,17 @@ class TradingExecutor:
                         trade.status = "FILLED"
                         trade.filled_at = timezone.now()
                         trade.filled_quantity = int(float(order_result.get("filled_units") or order_result.get("units") or quantity))
-                        if order_result.get("executed_price"):
-                            trade.filled_price = Decimal(str(round(float(order_result["executed_price"]), 4)))
+                        exec_p = (
+                            order_result.get("executed_price")
+                            or order_result.get("price")
+                            or order_result.get("avg_price")
+                            or order_result.get("average_price")
+                            or order_result.get("filled_avg_price")
+                        )
+                        if exec_p:
+                            trade.filled_price = Decimal(str(round(float(exec_p), 4)))
+                        elif nominal_p:
+                            trade.filled_price = nominal_p
                         trade.update_position()
                     else:
                         trade.status = "SUBMITTED"
@@ -1301,9 +1352,28 @@ class TradingExecutor:
                         order_result.get("brokerage_order_id") or order_result.get("id", "")
                     )
                     trade.snaptrade_order_id = order_result.get("id", "")
+                    raw_st = str(order_result.get("state") or order_result.get("status") or "").upper().strip()
+                    if raw_st in ("EXECUTED", "FILLED", "COMPLETE", "COMPLETED", "ALL_DONE"):
+                        trade.status = "FILLED"
+                        trade.filled_at = timezone.now()
+                        trade.filled_quantity = int(float(order_result.get("filled_units") or order_result.get("units") or units_qty))
+                        exec_p = (
+                            order_result.get("executed_price")
+                            or order_result.get("price")
+                            or order_result.get("avg_price")
+                            or order_result.get("average_price")
+                            or order_result.get("filled_avg_price")
+                        )
+                        if exec_p:
+                            trade.filled_price = Decimal(str(round(float(exec_p), 4)))
+                        else:
+                            trade.filled_price = sell_price
+                        trade.update_position()
+                    else:
+                        trade.status = "SUBMITTED"
                 else:
                     trade.external_order_id = ""
-                trade.status = "SUBMITTED"
+                    trade.status = "SUBMITTED"
                 trade.submitted_at = timezone.now()
                 trade.save()
 
@@ -1386,19 +1456,41 @@ class TradingExecutor:
             elif raw_state:
                 trade.status = raw_state
 
-            filled_units = order_data.get("filled_units") or order_data.get("units")
+            filled_units = (
+                order_data.get("filled_units")
+                or order_data.get("filled_quantity")
+                or order_data.get("units")
+                or order_data.get("quantity")
+            )
             if filled_units:
                 trade.filled_quantity = max(1, int(round(float(filled_units))))
+            elif trade.status == "FILLED" and (not trade.filled_quantity or trade.filled_quantity <= 0):
+                trade.filled_quantity = trade.quantity
 
-            executed_price = order_data.get("executed_price") or order_data.get("price")
+            executed_price = (
+                order_data.get("executed_price")
+                or order_data.get("price")
+                or order_data.get("avg_price")
+                or order_data.get("average_price")
+                or order_data.get("filled_avg_price")
+                or order_data.get("execution_price")
+            )
             if executed_price:
                 trade.filled_price = Decimal(str(round(float(executed_price), 4)))
+            elif trade.status == "FILLED" and (not trade.filled_price or trade.filled_price <= Decimal("0")):
+                if trade.price and trade.price > Decimal("0"):
+                    trade.filled_price = trade.price
+                elif trade.limit_price and trade.limit_price > Decimal("0"):
+                    trade.filled_price = trade.limit_price
+                elif trade.stop_price and trade.stop_price > Decimal("0"):
+                    trade.filled_price = trade.stop_price
 
             from trading.services.db_concurrency import atomic_transaction
 
             with atomic_transaction():
-                if trade.status == "FILLED" and old_status != "FILLED":
-                    trade.filled_at = timezone.now()
+                if trade.status == "FILLED" and (old_status != "FILLED" or not getattr(trade, "is_settled", False)):
+                    if not trade.filled_at:
+                        trade.filled_at = timezone.now()
                     trade.update_position()
 
                 trade.save()

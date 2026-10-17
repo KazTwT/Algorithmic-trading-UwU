@@ -30,6 +30,7 @@ from trading.services.strategy_v6 import (
     allocate_v6_tranches,
     evaluate_v6_candidate,
     get_strategy_v6_engine,
+    normalize_v6_sector,
     DEFAULT_V6_CONFIG,
 )
 
@@ -39,6 +40,7 @@ class StrategyV6CoreTests(TestCase):
 
     def setUp(self):
         cache.clear()
+        TradingSignal.objects.all().delete()
         self.today = date(2026, 10, 16)
         self.settings = SystemSettings.get_settings()
         self.settings.strategy = "v6"
@@ -613,3 +615,513 @@ class StrategyV6CoreTests(TestCase):
         eng = StrategyV6Engine(portfolio=self.portfolio, settings=self.settings)
         self.assertEqual(eng.portfolio.id, self.portfolio.id)
         self.assertEqual(eng.target_positions, 25)
+
+    # =========================================================================
+    # 4-TIER TRAILING RATCHET & HIGH-BETA COMPOUNDING VERIFICATION
+    # =========================================================================
+
+    def test_tier_1_break_even_protection_and_8_pct_trail(self):
+        """
+        Verify Tier 1 (+10% to +25% peak):
+        - Stop locks at max(cost * 1.005, peak_p * 0.92).
+        - Holds above threshold, exits with BREAK_EVEN_PROTECTION when breached.
+        """
+        stock = self._create_synthetic_stock("TIER1_STK", base_price=100.0)
+        pos = Position.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            quantity=10,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("108.00"),
+            current_value=Decimal("1080.00"),
+        )
+        pos.peak_price = Decimal("115.00")  # +15% peak gain
+
+        # Threshold = max(100 * 1.005, 115 * 0.92) = max(100.50, 105.80) = 105.80
+        # At $108.00 > $105.80 -> Position HOLDS!
+        eval_hold = self.engine.evaluate_v6_position_risk(pos, calculation_date=self.today)
+        self.assertIsNone(eval_hold, "Position above 8% trail threshold ($105.80) must hold.")
+
+        # Price pulls back to $105.00 <= $105.80 -> triggers BREAK_EVEN_PROTECTION
+        pos.current_price = Decimal("105.00")
+        eval_exit = self.engine.evaluate_v6_position_risk(pos, calculation_date=self.today)
+        self.assertIsNotNone(eval_exit)
+        self.assertEqual(eval_exit["action"], "SELL")
+        self.assertEqual(eval_exit["trigger_type"], "BREAK_EVEN_PROTECTION")
+        self.assertEqual(eval_exit["shares_to_sell"], 10)
+
+    def test_tier_2_chandelier_22_pct_trail_and_10_pct_floor(self):
+        """
+        Verify Tier 2 (+25% to +100% peak):
+        - Trailing room is 22%, guaranteed floor is +10% (cost * 1.10).
+        - Stop threshold = max(cost * 1.10, peak_p * 0.78).
+        """
+        stock = self._create_synthetic_stock("TIER2_STK", base_price=100.0)
+        pos = Position.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            quantity=10,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("135.00"),
+            current_value=Decimal("1350.00"),
+        )
+        pos.peak_price = Decimal("160.00")  # +60% peak gain
+        cache.set(f"v6_scaled_out_{self.portfolio.id}_{stock.id}", True)
+
+        # 22% trail from $160 = $160 * 0.78 = $124.80. Floor = $100 * 1.10 = $110.00.
+        # Threshold = max(110.00, 124.80) = 124.80.
+        # At $135.00 (15.6% pullback) > $124.80 -> Position HOLDS!
+        eval_hold = self.engine.evaluate_v6_position_risk(pos, calculation_date=self.today)
+        self.assertIsNone(eval_hold, "High-beta stock within 22% trailing room must hold.")
+
+        # Price drops to $124.00 <= $124.80 -> exits with TRAILING_STOP
+        pos.current_price = Decimal("124.00")
+        eval_exit = self.engine.evaluate_v6_position_risk(pos, calculation_date=self.today)
+        self.assertIsNotNone(eval_exit)
+        self.assertEqual(eval_exit["action"], "SELL")
+        self.assertEqual(eval_exit["trigger_type"], "TRAILING_STOP")
+        self.assertEqual(eval_exit["trail_percent"], Decimal("22.00"))
+        self.assertEqual(eval_exit["shares_to_sell"], 10)
+
+    def test_tier_3_chandelier_20_pct_trail_and_70_pct_floor(self):
+        """
+        Verify Tier 3 (+100% to +300% peak):
+        - Trailing room is 20%, guaranteed floor is +70% (cost * 1.70).
+        - Stop threshold = max(cost * 1.70, peak_p * 0.80).
+        """
+        stock = self._create_synthetic_stock("TIER3_STK", base_price=100.0)
+        pos = Position.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            quantity=10,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("215.00"),  # 14% pullback from peak
+            current_value=Decimal("2150.00"),
+        )
+        pos.peak_price = Decimal("250.00")  # +150% peak gain
+        cache.set(f"v6_scaled_out_{self.portfolio.id}_{stock.id}", True)
+
+        # 20% trail from $250 = $250 * 0.80 = $200.00. Floor = $100 * 1.70 = $170.00.
+        # Threshold = max(170.00, 200.00) = 200.00.
+        # At $215.00 > $200.00 -> Position HOLDS!
+        eval_hold = self.engine.evaluate_v6_position_risk(pos, calculation_date=self.today)
+        self.assertIsNone(eval_hold, "Tier 3 runner at $215 above $200 stop must continue holding.")
+
+        # Price drops to $198.00 <= $200.00 -> exits with TRAILING_STOP
+        pos.current_price = Decimal("198.00")
+        eval_exit = self.engine.evaluate_v6_position_risk(pos, calculation_date=self.today)
+        self.assertIsNotNone(eval_exit)
+        self.assertEqual(eval_exit["action"], "SELL")
+        self.assertEqual(eval_exit["trigger_type"], "TRAILING_STOP")
+        self.assertEqual(eval_exit["trail_percent"], Decimal("20.00"))
+
+    def test_tier_4_chandelier_16_pct_trail_and_200_pct_floor(self):
+        """
+        Verify Tier 4 (>300% peak):
+        - Trailing room is 16%, guaranteed floor is +200% (cost * 3.00).
+        - Stop threshold = max(cost * 3.00, peak_p * 0.84).
+        """
+        stock = self._create_synthetic_stock("TIER4_STK", base_price=100.0)
+        pos = Position.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            quantity=10,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("400.00"),  # 11% pullback from peak
+            current_value=Decimal("4000.00"),
+        )
+        pos.peak_price = Decimal("450.00")  # +350% peak gain
+        cache.set(f"v6_scaled_out_{self.portfolio.id}_{stock.id}", True)
+
+        # 16% trail from $450 = $450 * 0.84 = $378.00. Floor = $100 * 3.00 = $300.00.
+        # Threshold = max(300.00, 378.00) = 378.00.
+        # At $400.00 > $378.00 -> Position HOLDS!
+        eval_hold = self.engine.evaluate_v6_position_risk(pos, calculation_date=self.today)
+        self.assertIsNone(eval_hold, "Tier 4 runner at $400 above $378 stop must continue holding.")
+
+        # Price drops to $375.00 <= $378.00 -> exits with TRAILING_STOP
+        pos.current_price = Decimal("375.00")
+        eval_exit = self.engine.evaluate_v6_position_risk(pos, calculation_date=self.today)
+        self.assertIsNotNone(eval_exit)
+        self.assertEqual(eval_exit["action"], "SELL")
+        self.assertEqual(eval_exit["trigger_type"], "TRAILING_STOP")
+        self.assertEqual(eval_exit["trail_percent"], Decimal("16.00"))
+
+    def test_tranche_1_scale_out_at_25_pct_with_2_shares(self):
+        """
+        Verify that a small position with 2 shares scales out 1 share at +25% gain
+        and preserves 1 share as the moonbag compounding runner.
+        """
+        stock = self._create_synthetic_stock("TWO_SHR", base_price=200.0)
+        pos = Position.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            quantity=2,
+            average_cost=Decimal("200.00"),
+            current_price=Decimal("255.00"),  # +27.5% gain
+            current_value=Decimal("510.00"),
+        )
+
+        eval_res = self.engine.evaluate_v6_position_risk(pos, calculation_date=self.today)
+        self.assertIsNotNone(eval_res)
+        self.assertEqual(eval_res["action"], "SELL")
+        self.assertEqual(eval_res["trigger_type"], "TRANCHE_1_PROFIT")
+        self.assertEqual(eval_res["shares_to_sell"], 1)
+
+    def test_high_beta_breathing_room_allows_multi_bagger_compounding(self):
+        """
+        Verify that high-beta stocks with 15-20% intra-trend pullbacks are NOT shaken out,
+        allowing a runner to compound from +25% through +150% and beyond.
+        """
+        stock = self._create_synthetic_stock("HIGH_BETA", base_price=100.0)
+        pos = Position.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            quantity=10,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("126.00"),  # +26% gain
+            current_value=Decimal("1260.00"),
+        )
+
+        # Stage 1: Hits +26% -> Scale out 30% (3 shares)
+        eval_stage1 = self.engine.evaluate_v6_position_risk(pos, calculation_date=self.today)
+        self.assertEqual(eval_stage1["trigger_type"], "TRANCHE_1_PROFIT")
+        self.assertEqual(eval_stage1["shares_to_sell"], 3)
+
+        # Simulate execution of scale out, leaving 7 moonbag runner shares
+        pos.quantity = 7
+        cache.set(f"v6_scaled_out_{self.portfolio.id}_{stock.id}", True)
+
+        # Stage 2: Stock rallies to +70% ($170 peak), then experiences a sharp 18% high-beta pullback to $139.40
+        pos.peak_price = Decimal("170.00")
+        pos.current_price = Decimal("139.40")  # 18.0% pullback from $170
+        # Under 22% trailing room, stop is $170 * 0.78 = $132.60. $139.40 > $132.60.
+        eval_stage2 = self.engine.evaluate_v6_position_risk(pos, calculation_date=self.today)
+        self.assertIsNone(eval_stage2, "High-beta stock must NOT be stopped out on healthy 18% pullback!")
+
+        # Stage 3: Stock rebounds and surges to +180% ($280 peak), then experiences a 16% pullback to $235.20
+        pos.peak_price = Decimal("280.00")
+        pos.current_price = Decimal("235.20")  # 16.0% pullback from $280
+        # Tier 3 (100%-300%): 20% trailing room -> stop is $280 * 0.80 = $224.00. $235.20 > $224.00.
+        eval_stage3 = self.engine.evaluate_v6_position_risk(pos, calculation_date=self.today)
+        self.assertIsNone(eval_stage3, "High-beta stock must NOT be stopped out on 16% consolidation at double-bagger levels!")
+
+    # =========================================================================
+    # SECTOR CONCENTRATION & CONVEX PYRAMIDING TESTS
+    # =========================================================================
+
+    def test_sector_concentration_caps_at_max_5_stocks_per_sector(self):
+        """
+        Verify that screening strictly caps sector holdings at max 5 per sector.
+        """
+        # Create 5 existing holdings in Technology
+        for i in range(5):
+            stk = self._create_synthetic_stock(f"TECH_HELD_{i}", base_price=100.0)
+            stk.sector = "Technology"
+            stk.save(update_fields=["sector"])
+            Position.objects.create(
+                portfolio=self.portfolio,
+                stock=stk,
+                quantity=10,
+                average_cost=Decimal("100.00"),
+                current_price=Decimal("100.00"),
+                current_value=Decimal("1000.00"),
+            )
+
+        # Create 2 new candidates in Technology and 1 in Healthcare
+        cand_tech1 = self._create_synthetic_stock("CAND_TECH1", base_price=110.0, trend=0.005)
+        cand_tech1.sector = "Technology"
+        cand_tech1.save(update_fields=["sector"])
+
+        cand_health1 = self._create_synthetic_stock("CAND_HLTH1", base_price=90.0, trend=0.004)
+        cand_health1.sector = "Healthcare"
+        cand_health1.save(update_fields=["sector"])
+
+        cands = self.engine.screen_v6_candidates(
+            portfolio=self.portfolio,
+            calculation_date=self.today,
+            available_capital=Decimal("50000.00"),
+            open_slots=5,
+        )
+
+        cand_tickers = [c.stock.ticker for c in cands]
+        self.assertNotIn("CAND_TECH1", cand_tickers, "Candidate in saturated Technology sector must be excluded.")
+        self.assertIn("CAND_HLTH1", cand_tickers, "Candidate in unsaturated Healthcare sector must be accepted.")
+
+    def test_convex_pyramiding_generates_tranche_add_for_winner(self):
+        """
+        Verify that an existing position up +15% and holding above 20-SMA receives
+        a convex pyramiding BUY signal to compound the runner.
+        """
+        winner_stock = self._create_synthetic_stock("WINNER1", base_price=100.0, trend=0.005)
+        pos = Position.objects.create(
+            portfolio=self.portfolio,
+            stock=winner_stock,
+            quantity=50,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("145.00"),  # +45.0% gain, holds above 20-SMA
+            current_value=Decimal("7250.00"),
+        )
+        self.portfolio.current_cash = Decimal("25000.00")
+        self.portfolio.total_value = Decimal("100000.00")
+        self.portfolio.save(update_fields=["current_cash", "total_value"])
+        cache.set(f"v6_scaled_out_{self.portfolio.id}_{winner_stock.id}", True)
+
+        buy_sigs, _ = self.engine.generate_trading_signals(self.portfolio, calculation_date=self.today)
+        pyr_sigs = [s for s in buy_sigs if s.stock == winner_stock]
+        self.assertEqual(len(pyr_sigs), 1, "Working winner must receive 1 convex pyramiding BUY signal.")
+        self.assertIn("Convex Pyramid", pyr_sigs[0].reason)
+        self.assertIn("Tranche 1", pyr_sigs[0].reason)
+
+    def test_tech_overconcentration_prevented_across_25_positions(self):
+        """
+        Verify that in a universe dominated by 20 tech/chip stocks (12 Tech + 8 Semis),
+        the sector concentration gatekeeper strictly limits each sector to max 5 holdings,
+        preventing tech over-concentration and ensuring the 25 positions are genuinely
+        diversified across Healthcare, Financials, Consumer, and Energy.
+        """
+        # Create 12 high-momentum Technology stocks
+        for i in range(12):
+            stk = self._create_synthetic_stock(f"TECH_{i:02d}", base_price=100.0 + i, trend=0.008)
+            stk.sector = "Technology"
+            stk.save(update_fields=["sector"])
+
+        # Create 8 high-momentum Semiconductor stocks
+        for i in range(8):
+            stk = self._create_synthetic_stock(f"SEMI_{i:02d}", base_price=120.0 + i, trend=0.007)
+            stk.sector = "Semiconductors"
+            stk.save(update_fields=["sector"])
+
+        # Create 6 Healthcare stocks
+        for i in range(6):
+            stk = self._create_synthetic_stock(f"HLTH_{i:02d}", base_price=80.0 + i, trend=0.005)
+            stk.sector = "Healthcare"
+            stk.save(update_fields=["sector"])
+
+        # Create 6 Financials stocks
+        for i in range(6):
+            stk = self._create_synthetic_stock(f"FIN_{i:02d}", base_price=90.0 + i, trend=0.004)
+            stk.sector = "Financial Services"
+            stk.save(update_fields=["sector"])
+
+        # Create 4 Consumer Defensive stocks
+        for i in range(4):
+            stk = self._create_synthetic_stock(f"CONS_{i:02d}", base_price=70.0 + i, trend=0.003)
+            stk.sector = "Consumer Defensive"
+            stk.save(update_fields=["sector"])
+
+        # Create 4 Energy stocks
+        for i in range(4):
+            stk = self._create_synthetic_stock(f"NRG_{i:02d}", base_price=60.0 + i, trend=0.002)
+            stk.sector = "Energy"
+            stk.save(update_fields=["sector"])
+
+        # Run candidate screening for 25 open slots
+        cands = self.engine.screen_v6_candidates(
+            portfolio=self.portfolio,
+            calculation_date=self.today,
+            available_capital=Decimal("200000.00"),
+            open_slots=25,
+        )
+
+        self.assertEqual(len(cands), 25, "Must screen exactly 25 diversified candidates.")
+
+        # Group candidates by normalized sector
+        sector_dist = {}
+        for c in cands:
+            sec = c.sector or normalize_v6_sector(c.stock.sector)
+            sector_dist[sec] = sector_dist.get(sec, 0) + 1
+
+        # Assert no single sector exceeds 5 stocks
+        for sec, count in sector_dist.items():
+            self.assertLessEqual(
+                count, 5,
+                f"Sector '{sec}' exceeded concentration limit of 5 (has {count} stocks)!"
+            )
+
+        # Confirm tech over-concentration is prevented:
+        self.assertLessEqual(sector_dist.get("Technology", 0), 5, "Technology must not exceed 5 positions.")
+        self.assertLessEqual(sector_dist.get("Semiconductors", 0), 5, "Semiconductors must not exceed 5 positions.")
+
+        # Confirm cross-industry diversification across at least 5 distinct sectors
+        self.assertGreaterEqual(
+            len(sector_dist), 5,
+            f"Holdings must be diversified across at least 5 distinct sectors. Got: {list(sector_dist.keys())}"
+        )
+        self.assertIn("Healthcare", sector_dist, "Healthcare must be represented.")
+        self.assertIn("Financials", sector_dist, "Financials must be represented.")
+        self.assertIn("Consumer Defensive", sector_dist, "Consumer must be represented.")
+        self.assertIn("Energy", sector_dist, "Energy must be represented.")
+
+    def test_sector_normalization_aliases(self):
+        """
+        Verify that normalize_v6_sector correctly resolves sector aliases, whitespace,
+        ticker fallbacks, and broad grouping.
+        """
+        self.assertEqual(normalize_v6_sector("Technology"), "Technology")
+        self.assertEqual(normalize_v6_sector("tech"), "Technology")
+        self.assertEqual(normalize_v6_sector("Technology / Growth"), "Technology")
+        self.assertEqual(normalize_v6_sector("information technology "), "Technology")
+
+        self.assertEqual(normalize_v6_sector("Financial Services"), "Financials")
+        self.assertEqual(normalize_v6_sector("financials"), "Financials")
+
+        self.assertEqual(normalize_v6_sector("Health Care"), "Healthcare")
+        self.assertEqual(normalize_v6_sector("healthcare"), "Healthcare")
+
+        self.assertEqual(normalize_v6_sector("Consumer Defensive"), "Consumer Defensive")
+        self.assertEqual(normalize_v6_sector("Consumer Cyclical"), "Consumer Cyclical")
+        self.assertEqual(normalize_v6_sector("Consumer Defensive", broad_grouping=True), "Consumer")
+        self.assertEqual(normalize_v6_sector("Semiconductors", broad_grouping=True), "Technology")
+
+        # Ticker fallback
+        self.assertEqual(normalize_v6_sector("", ticker="AAPL"), "Technology")
+        self.assertEqual(normalize_v6_sector("", ticker="NVDA"), "Semiconductors")
+        self.assertEqual(normalize_v6_sector("", ticker="XOM"), "Energy")
+        self.assertEqual(normalize_v6_sector(None, ticker="JPM"), "Financials")
+        self.assertEqual(normalize_v6_sector(None, ticker="UNKNOWN_XYZ"), "Unclassified")
+
+    def test_in_flight_trades_and_pending_signals_enforce_sector_limit(self):
+        """
+        Verify that pending trades and unexecuted signals are counted toward sector quota,
+        so in-flight orders prevent sector over-allocation.
+        """
+        # 3 existing positions in Financials
+        for i in range(3):
+            s = self._create_synthetic_stock(f"FIN_HELD_{i}", base_price=50.0)
+            s.sector = "Financial Services"
+            s.save(update_fields=["sector"])
+            Position.objects.create(
+                portfolio=self.portfolio,
+                stock=s,
+                quantity=10,
+                average_cost=Decimal("50.00"),
+                current_price=Decimal("50.00"),
+                current_value=Decimal("500.00"),
+            )
+
+        # 1 pending trade in Financials
+        pending_stock = self._create_synthetic_stock("FIN_PEND_TRD", base_price=60.0)
+        pending_stock.sector = "Financial Services"
+        pending_stock.save(update_fields=["sector"])
+        Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=pending_stock,
+            trade_type="BUY",
+            status="PENDING",
+            quantity=10,
+            price=Decimal("60.00"),
+        )
+
+        # 1 unexecuted BUY signal in Financials
+        signal_stock = self._create_synthetic_stock("FIN_PEND_SIG", base_price=70.0)
+        signal_stock.sector = "Financial Services"
+        signal_stock.save(update_fields=["sector"])
+        TradingSignal.objects.create(
+            stock=signal_stock,
+            signal_date=self.today,
+            signal_type="BUY",
+            is_executed=False,
+            target_quantity=10,
+            target_value=Decimal("700.00"),
+        )
+
+        # Total committed in Financials is now 3 + 1 + 1 = 5 stocks (saturated!)
+
+        # New candidate in Financials
+        new_fin = self._create_synthetic_stock("FIN_NEW_CAND", base_price=80.0, trend=0.005)
+        new_fin.sector = "Financial Services"
+        new_fin.save(update_fields=["sector"])
+
+        # New candidate in Energy (unsaturated)
+        new_nrg = self._create_synthetic_stock("NRG_NEW_CAND", base_price=40.0, trend=0.004)
+        new_nrg.sector = "Energy"
+        new_nrg.save(update_fields=["sector"])
+
+        cands = self.engine.screen_v6_candidates(
+            portfolio=self.portfolio,
+            calculation_date=self.today,
+            available_capital=Decimal("50000.00"),
+            open_slots=5,
+        )
+
+        tickers = [c.stock.ticker for c in cands]
+        self.assertNotIn("FIN_NEW_CAND", tickers, "Financials candidate must be blocked by in-flight saturation (5/5).")
+        self.assertIn("NRG_NEW_CAND", tickers, "Energy candidate must be accepted.")
+
+    def test_custom_sector_limits(self):
+        """
+        Verify that custom sector limits passed to StrategyV6Engine are strictly respected.
+        """
+        custom_engine = StrategyV6Engine(
+            portfolio=self.portfolio,
+            settings=self.settings,
+            max_stocks_per_sector=5,
+            sector_limits={"Technology": 2, "Energy": 1},
+        )
+
+        for i in range(4):
+            s = self._create_synthetic_stock(f"CUST_TECH_{i}", base_price=100.0 + i, trend=0.005)
+            s.sector = "Technology"
+            s.save(update_fields=["sector"])
+
+        for i in range(3):
+            s = self._create_synthetic_stock(f"CUST_NRG_{i}", base_price=50.0 + i, trend=0.004)
+            s.sector = "Energy"
+            s.save(update_fields=["sector"])
+
+        cands = custom_engine.screen_v6_candidates(
+            portfolio=self.portfolio,
+            calculation_date=self.today,
+            available_capital=Decimal("50000.00"),
+            open_slots=10,
+        )
+
+        tech_cands = [c for c in cands if c.sector == "Technology"]
+        nrg_cands = [c for c in cands if c.sector == "Energy"]
+
+        self.assertEqual(len(tech_cands), 2, "Technology must be capped strictly at custom limit 2.")
+        self.assertEqual(len(nrg_cands), 1, "Energy must be capped strictly at custom limit 1.")
+
+    def test_evaluate_v6_candidate_pure_sector_gatekeeper(self):
+        """
+        Verify that the standalone evaluate_v6_candidate screener respects sector concentration.
+        """
+        closes = [100.0 + (i * 0.5) for i in range(60)]
+        highs = [p + 2.0 for p in closes]
+        lows = [p - 2.0 for p in closes]
+        vols = [1000000] * 60
+
+        # When Technology is at 5 holdings:
+        res_blocked = evaluate_v6_candidate(
+            closes=closes,
+            highs=highs,
+            lows=lows,
+            volumes=vols,
+            atr_14=Decimal("3.00"),
+            portfolio_equity=Decimal("100000.00"),
+            sector="Technology",
+            current_sector_counts={"Technology": 5},
+            max_per_sector=5,
+        )
+        self.assertFalse(res_blocked["is_eligible"])
+        self.assertIn("Sector concentration limit reached", res_blocked["reason"])
+        self.assertEqual(res_blocked["sector"], "Technology")
+
+        # When Healthcare is at 2 holdings:
+        res_ok = evaluate_v6_candidate(
+            closes=closes,
+            highs=highs,
+            lows=lows,
+            volumes=vols,
+            atr_14=Decimal("3.00"),
+            portfolio_equity=Decimal("100000.00"),
+            sector="Health Care",
+            current_sector_counts={"Healthcare": 2},
+            max_per_sector=5,
+        )
+        self.assertTrue(res_ok["is_eligible"])
+        self.assertEqual(res_ok["sector"], "Healthcare")
+
+
+

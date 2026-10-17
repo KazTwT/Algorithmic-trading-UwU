@@ -1225,10 +1225,25 @@ class HistoricalSimulator:
                             candidate_scores.append((sid, s.ticker, cand["composite_score"], cand))
 
                     candidate_scores.sort(key=lambda x: x[2], reverse=True)
-                    for sid, ticker, score, cand in candidate_scores[:open_slots]:
+                    for rank, (sid, ticker, score, cand) in enumerate(candidate_scores[:open_slots]):
                         if cash < Decimal("500.00"):
                             break
-                        total_shares = cand["total_shares"]
+
+                        if self.strategy_type == "v6":
+                            conviction_mult = Decimal("1.45") if rank < 5 else Decimal("1.00")
+                            target_notional = (mtm_equity / Decimal(str(max(15, min(25, self.max_positions))))) * conviction_mult
+                            min_notional = max(Decimal("3000.00"), mtm_equity * Decimal("0.035"))
+                            max_notional = mtm_equity * Decimal("0.100")
+                            eff_notional = min(max_notional, max(min_notional, target_notional))
+                            target_risk = mtm_equity * Decimal("0.015")
+                            risk_shs = int(target_risk // cand["stop_distance"]) if cand["stop_distance"] > 0 else 0
+                            notional_shs = int(eff_notional // cand["entry_price"]) if cand["entry_price"] > 0 else 0
+                            total_shares = max(1, min(risk_shs, notional_shs)) if (risk_shs > 0 and notional_shs > 0) else cand["total_shares"]
+                            q1, q2 = allocate_v6_tranches(total_shares)
+                            q3 = 0
+                        else:
+                            total_shares = cand["total_shares"]
+
                         # 10 bps slippage modeled on market entry orders
                         exec_buy_price = (cand["entry_price"] * Decimal("1.001")).quantize(
                             Decimal("0.01"), rounding=ROUND_HALF_UP
@@ -1244,7 +1259,7 @@ class HistoricalSimulator:
                             else:
                                 q1, q2, q3 = allocate_tranches(total_shares)
                             cost = Decimal(str(total_shares)) * exec_buy_price
-                        else:
+                        elif self.strategy_type != "v6":
                             q1 = cand["q1"]
                             q2 = cand["q2"]
                             q3 = cand.get("q3", 0)
@@ -1507,8 +1522,8 @@ class HistoricalSimulator:
                 if day_low <= hard_stop:
                     exit_p = min(day_open, hard_stop)
                     stocks_to_exit.append((sid, f"Hard Stop ({((exit_p - pos['avg_price'])/pos['avg_price']):+.2%})", exit_p))
-                # Break-even lock
-                elif peak_pnl >= 0.10 and pnl_pct <= 0.005:
+                # Break-even lock: lock stop at entry cost + 0.5% profit cushion (+0 risk on original capital)
+                elif (peak_pnl >= 0.10 or pos["add_count"] > 0) and pnl_pct <= 0.005:
                     stocks_to_exit.append((sid, f"Break-Even Protection ({pnl_pct:+.2%})", c_now))
                 # Trailing stop
                 elif dd_from_peak >= dyn_trail:
@@ -1625,10 +1640,10 @@ class HistoricalSimulator:
                 total_equity = cash + open_pos_val
                 buying_power = (total_equity * dyn_margin) - open_pos_val
 
-                if market_is_strong_bull and buying_power >= 1500.0:
+                if market_is_bullish and buying_power >= 1000.0:
                     base_slot_cap = total_equity / float(target_positions)
                     for sid, pos in list(positions.items()):
-                        if pos["add_count"] >= 2: continue
+                        if pos["add_count"] >= 1: continue
                         pnl_pct = (pos["last_price"] - pos["avg_price"]) / pos["avg_price"] if pos["avg_price"] > 0 else 0.0
                         if pnl_pct >= 0.10:
                             stk_bars = stock_prices.get(sid, {})
@@ -1637,8 +1652,8 @@ class HistoricalSimulator:
                                 stk_hist.sort(key=lambda x: x[0])
                                 sma20 = sum(h[1] for h in stk_hist[-20:]) / 20.0
                                 if pos["last_price"] > sma20:
-                                    add_amount = min(base_slot_cap * 0.90, buying_power * 0.25)
-                                    if add_amount >= 400.0:
+                                    add_amount = min(base_slot_cap * 0.25, buying_power * 0.25)
+                                    if add_amount >= 300.0:
                                         add_shares = int(add_amount // pos["last_price"])
                                         if add_shares > 0:
                                             add_cost = add_shares * pos["last_price"]

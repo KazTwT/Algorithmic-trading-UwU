@@ -10,6 +10,7 @@ Guarantees:
 """
 
 from decimal import Decimal
+from datetime import timedelta
 from unittest.mock import patch, MagicMock
 from django.test import TestCase, Client
 from django.urls import reverse
@@ -1360,5 +1361,187 @@ class OrderExecutionAuditorTests(TestCase):
         buy_sigs, sell_sigs = engine.generate_v5_signals(self.portfolio)
         # Effective cash = $1000 - $900 = $100 < $300 -> No new buy signals!
         self.assertEqual(len(buy_sigs), 0)
+
+
+class SmartOrderRouterOptimizationTests(TestCase):
+    """
+    Dedicated Test Suite for Smart Order Router (SOR) Execution Fill Optimization:
+    1. Breakout setups: use MARKET or aggressive LIMIT at ask.
+    2. Pullback dips at 21-EMA: use LIMIT orders.
+    3. Order time-in-force (DAY vs GTC) routing to Alpaca.
+    4. Anti-duplicate order and check-then-act race prevention.
+    """
+
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.portfolio = Portfolio.objects.create(
+            name="SOR Optimization Portfolio",
+            initial_cash=Decimal("50000.00"),
+            current_cash=Decimal("50000.00"),
+            total_value=Decimal("50000.00"),
+            is_active=True,
+        )
+        self.stock_nvda = Stock.objects.create(
+            ticker="NVDA",
+            name="Nvidia Corp",
+            latest_close_price=Decimal("120.00"),
+            is_active=True,
+        )
+        self.stock_aapl = Stock.objects.create(
+            ticker="AAPL",
+            name="Apple Inc",
+            latest_close_price=Decimal("150.00"),
+            is_active=True,
+        )
+        self.settings = SystemSettings.get_settings()
+        self.settings.execution_mode = "paper"
+        self.settings.save()
+        self.router = get_order_router(self.portfolio)
+
+    def test_breakout_setup_uses_aggressive_limit_at_ask_when_available(self):
+        """Breakout setup with ask_price uses aggressive LIMIT at ask to guarantee fill with slippage protection."""
+        trade = self.router.route_breakout_order(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            quantity=10,
+            ask_price=Decimal("121.25"),
+        )
+        self.assertEqual(trade.order_type, "LIMIT")
+        self.assertEqual(trade.limit_price, Decimal("121.25"))
+        self.assertEqual(trade.time_in_force, "DAY")
+        self.assertEqual(trade.status, "PENDING")
+
+    def test_breakout_setup_uses_market_when_ask_price_not_provided(self):
+        """Breakout setup without ask quote uses MARKET order for immediate execution."""
+        trade = self.router.route_breakout_order(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            quantity=10,
+            price=Decimal("120.00"),
+        )
+        self.assertEqual(trade.order_type, "MARKET")
+        self.assertEqual(trade.time_in_force, "DAY")
+        self.assertEqual(trade.status, "FILLED")
+        self.assertEqual(trade.filled_price, Decimal("120.00"))
+
+    def test_breakout_setup_via_route_order_setup_type(self):
+        """route_order with setup_type='BREAKOUT' optimizes order type based on ask price."""
+        # With ask price -> LIMIT at ask
+        trade1 = self.router.route_order(
+            portfolio=self.portfolio,
+            stock=self.stock_aapl,
+            action="BUY",
+            setup_type="BREAKOUT",
+            ask_price=Decimal("151.10"),
+            quantity=5,
+        )
+        self.assertEqual(trade1.order_type, "LIMIT")
+        self.assertEqual(trade1.limit_price, Decimal("151.10"))
+
+    def test_pullback_dip_at_21_ema_uses_limit_order(self):
+        """Pullback dip at 21-EMA must use a LIMIT order placed at the 21-EMA level."""
+        trade = self.router.route_pullback_order(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            quantity=10,
+            ema_21=Decimal("118.50"),
+        )
+        self.assertEqual(trade.order_type, "LIMIT")
+        self.assertEqual(trade.limit_price, Decimal("118.50"))
+        self.assertEqual(trade.time_in_force, "GTC")
+        self.assertEqual(trade.status, "PENDING")
+
+    def test_pullback_dip_via_route_order_setup_type(self):
+        """route_order with setup_type='PULLBACK_DIP' routes as LIMIT order at 21-EMA."""
+        trade = self.router.route_order(
+            portfolio=self.portfolio,
+            stock=self.stock_aapl,
+            action="BUY",
+            setup_type="PULLBACK_DIP",
+            ema_21=Decimal("148.00"),
+            quantity=5,
+            time_in_force="GTC",
+        )
+        self.assertEqual(trade.order_type, "LIMIT")
+        self.assertEqual(trade.limit_price, Decimal("148.00"))
+        self.assertEqual(trade.time_in_force, "GTC")
+
+    def test_alpaca_tif_market_orders_normalized_to_day(self):
+        """Standalone MARKET orders with GTC requested are normalized to DAY for Alpaca compatibility."""
+        trade = self.router.route_order(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            action="BUY",
+            order_type="MARKET",
+            quantity=5,
+            price=Decimal("120.00"),
+            time_in_force="GTC",
+        )
+        # Standalone market order must be normalized to DAY
+        self.assertEqual(trade.time_in_force, "DAY")
+        self.assertEqual(trade.status, "FILLED")
+
+    def test_alpaca_tif_limit_and_stop_orders_preserve_gtc(self):
+        """LIMIT and STOP orders preserve GTC time-in-force so they remain open across sessions."""
+        trade = self.router.route_order(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            action="BUY",
+            order_type="LIMIT",
+            quantity=5,
+            limit_price=Decimal("115.00"),
+            time_in_force="GTC",
+        )
+        self.assertEqual(trade.time_in_force, "GTC")
+        self.assertEqual(trade.status, "PENDING")
+
+    def test_alpaca_tif_stale_paper_day_orders_expire_in_evaluator(self):
+        """Paper DAY orders created on a prior date expire when evaluated rather than ghost-filling."""
+        yesterday = timezone.now() - timedelta(days=1)
+        stale_order = Trade.create_pending_order(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            trade_type="BUY",
+            order_type="LIMIT",
+            quantity=5,
+            price=Decimal("110.00"),
+            limit_price=Decimal("110.00"),
+            time_in_force="DAY",
+        )
+        Trade.objects.filter(pk=stale_order.pk).update(created_at=yesterday)
+
+        # Price drops to $105 (below limit $110), but order is from yesterday: must expire, NOT fill!
+        filled = self.router.evaluate_pending_orders(self.portfolio, ticks={"NVDA": Decimal("105.00")})
+        self.assertEqual(len(filled), 0)
+        stale_order.refresh_from_db()
+        self.assertEqual(stale_order.status, "CANCELLED")
+        self.assertIn("Expired", stale_order.error_message)
+
+    def test_concurrency_lock_blocks_duplicate_in_flight_buys(self):
+        """In-flight atomic lock and duplicate check prevents duplicate order submission."""
+        # 1. First BUY order succeeds
+        t1 = self.router.route_order(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            action="BUY",
+            order_type="LIMIT",
+            quantity=5,
+            limit_price=Decimal("115.00"),
+        )
+        self.assertEqual(t1.status, "PENDING")
+
+        # 2. Second BUY order for same stock while t1 is in-flight is immediately blocked
+        with self.assertRaises(RiskViolationError) as ctx:
+            self.router.route_order(
+                portfolio=self.portfolio,
+                stock=self.stock_nvda,
+                action="BUY",
+                order_type="LIMIT",
+                quantity=5,
+                limit_price=Decimal("114.00"),
+            )
+        self.assertEqual(ctx.exception.risk_code, "DUPLICATE_ORDER")
+
 
 

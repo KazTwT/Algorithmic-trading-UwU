@@ -38,9 +38,13 @@ class V6SetupArchetype:
 
 
 DEFAULT_V6_CONFIG = {
-    "target_positions": 15,
-    "min_positions": 12,
-    "max_positions": 20,
+    "target_positions": 25,
+    "min_positions": 15,
+    "max_positions": 35,
+    "max_stocks_per_sector": 5,
+    "pyramid_add_pct": Decimal("10.00"),  # Add 0.25x tranche to working winners up >= +10.0%
+    "pyramid_tranche_mult": Decimal("0.25"),  # 0.25x base tranche notional
+    "pyramid_max_adds": 2,  # Up to 2 add-ons per runner
     "stop_loss_min_pct": Decimal("5.00"),
     "stop_loss_max_pct": Decimal("8.50"),
     "profit_target_pct": Decimal("999.00"),  # Uncapped multi-bagger runners
@@ -83,6 +87,139 @@ def _safe_cache_add(key: str, val: Any, timeout: int = 60) -> bool:
         return False
 
 
+
+SECTOR_CANONICAL_MAP: Dict[str, str] = {
+    # Technology
+    "technology": "Technology",
+    "technology / growth": "Technology",
+    "tech": "Technology",
+    "information technology": "Technology",
+    # Semiconductors
+    "semiconductors": "Semiconductors",
+    "semiconductor": "Semiconductors",
+    # Healthcare
+    "healthcare": "Healthcare",
+    "health care": "Healthcare",
+    # Financials
+    "financials": "Financials",
+    "financial services": "Financials",
+    "financial": "Financials",
+    # Consumer
+    "consumer": "Consumer",
+    "consumer defensive": "Consumer Defensive",
+    "consumer cyclical": "Consumer Cyclical",
+    "consumer staples": "Consumer Defensive",
+    "consumer discretionary": "Consumer Cyclical",
+    # Energy
+    "energy": "Energy",
+    # Industrials
+    "industrials": "Industrials",
+    "industrial": "Industrials",
+    # Communication
+    "communication": "Communication",
+    "communication services": "Communication Services",
+    # Basic Materials
+    "basic materials": "Basic Materials",
+    "materials": "Basic Materials",
+    # Automotive
+    "automotive": "Automotive",
+    # Equities
+    "equities": "Equities",
+    "equity": "Equities",
+}
+
+TICKER_SECTOR_FALLBACK: Dict[str, str] = {
+    "AAPL": "Technology",
+    "MSFT": "Technology",
+    "NVDA": "Semiconductors",
+    "AVGO": "Semiconductors",
+    "AMD": "Semiconductors",
+    "INTC": "Semiconductors",
+    "TXN": "Semiconductors",
+    "AMAT": "Semiconductors",
+    "QCOM": "Semiconductors",
+    "MU": "Semiconductors",
+    "ADBE": "Technology",
+    "CRM": "Technology",
+    "CSCO": "Technology",
+    "ACN": "Technology",
+    "IBM": "Technology",
+    "PLTR": "Technology",
+    "ARM": "Technology",
+    "ORCL": "Technology",
+    "NOW": "Technology",
+    "GOOG": "Communication Services",
+    "GOOGL": "Communication Services",
+    "META": "Communication Services",
+    "NFLX": "Communication Services",
+    "DIS": "Communication Services",
+    "VZ": "Communication Services",
+    "BRK.B": "Financials",
+    "JPM": "Financials",
+    "V": "Financials",
+    "MA": "Financials",
+    "BAC": "Financials",
+    "WFC": "Financials",
+    "UNH": "Healthcare",
+    "JNJ": "Healthcare",
+    "MRK": "Healthcare",
+    "ABBV": "Healthcare",
+    "TMO": "Healthcare",
+    "ABT": "Healthcare",
+    "PG": "Consumer Defensive",
+    "COST": "Consumer Defensive",
+    "PEP": "Consumer Defensive",
+    "WMT": "Consumer Defensive",
+    "KO": "Consumer Defensive",
+    "PM": "Consumer Defensive",
+    "AMZN": "Consumer Cyclical",
+    "HD": "Consumer Cyclical",
+    "MCD": "Consumer Cyclical",
+    "NKE": "Consumer Cyclical",
+    "XOM": "Energy",
+    "CVX": "Energy",
+    "COP": "Energy",
+    "CAT": "Industrials",
+    "RTX": "Industrials",
+    "GE": "Industrials",
+    "LIN": "Basic Materials",
+    "TSLA": "Automotive",
+}
+
+
+def normalize_v6_sector(
+    raw_sector: Optional[str],
+    ticker: Optional[str] = None,
+    broad_grouping: bool = False,
+) -> str:
+    """
+    Normalizes a stock sector to a canonical industry group for Strategy V6.
+    Resolves aliases, case-sensitivity, trailing whitespace, and fallback ticker metadata.
+    If broad_grouping=True, merges:
+      - Semiconductors -> Technology
+      - Consumer Defensive & Consumer Cyclical -> Consumer
+      - Communication Services -> Communication
+    """
+    sec = (raw_sector or "").strip()
+    if (not sec or sec.lower() in ("unclassified", "unknown", "")) and ticker:
+        sec = TICKER_SECTOR_FALLBACK.get(ticker.upper(), "")
+
+    if not sec or sec.lower() in ("unclassified", "unknown", ""):
+        return "Unclassified"
+
+    canonical = SECTOR_CANONICAL_MAP.get(sec.lower(), sec.title())
+
+    if broad_grouping:
+        if canonical in ("Semiconductors", "Technology"):
+            return "Technology"
+        if canonical in ("Consumer Defensive", "Consumer Cyclical"):
+            return "Consumer"
+        if canonical in ("Communication Services", "Communication"):
+            return "Communication"
+
+    return canonical
+
+
 @dataclass
 class V6Candidate:
     stock: Stock
@@ -99,9 +236,11 @@ class V6Candidate:
     tranche_2_qty: int
     tp1_price: Decimal
     reason: str
+    sector: str = ""
     order_type: str = "MARKET"
     limit_price: Optional[Decimal] = None
     indicators: Dict[str, Any] = field(default_factory=dict)
+
 
 
 def calculate_log_linearity(closes: List[Union[float, Decimal]], window: int) -> float:
@@ -191,12 +330,26 @@ def evaluate_v6_candidate(
     open_slots: Optional[int] = None,
     spy_closes: Optional[List[float]] = None,
     ticker: Optional[str] = None,
+    rank: Optional[int] = None,
+    sector: Optional[str] = None,
+    current_sector_counts: Optional[Dict[str, int]] = None,
+    max_per_sector: int = 5,
+    broad_sector_grouping: bool = False,
 ) -> Dict[str, Any]:
     """
     Pure algorithmic screener evaluating a single stock candidate under Strategy V6.
-    Computes noise-immune ATR stops clamped in [5.0%, 8.5%], multi-horizon Sharpe momentum,
-    and diversified slot sizing targeting 12-20 concurrent holdings (target 15).
+    Computes noise-immune ATR stops clamped in [5.0%, 8.5%], multi-horizon Sharpe momentum
+    normalized by annualized realized volatility, sector concentration limit, and diversified slot sizing.
     """
+    norm_sector = normalize_v6_sector(sector, ticker=ticker, broad_grouping=broad_sector_grouping)
+    if current_sector_counts is not None and norm_sector != "Unclassified":
+        if current_sector_counts.get(norm_sector, 0) >= max_per_sector:
+            return {
+                "is_eligible": False,
+                "reason": f"Sector concentration limit reached ({max_per_sector} in {norm_sector})",
+                "sector": norm_sector,
+            }
+
     try:
         closes_f = [float(p) for p in closes]
         highs_f = [float(p) for p in highs]
@@ -298,27 +451,54 @@ def evaluate_v6_candidate(
     if not archetype:
         return {"is_eligible": False, "reason": "No matching V6 setup archetype"}
 
-    # Composite Momentum & Institutional Trend Quality Score
-    mom_score = max(0.0, (r_12_1m * 30.0) + (r_3m * 25.0) + (r_1m * 15.0))
+    # Realized Volatility Normalization: Sharpe_3M = Return_3M / (Vol_63 + epsilon)
+    vol_window_63 = min(n - 1, 63)
+    rets_63 = [
+        (closes_f[i] - closes_f[i - 1]) / closes_f[i - 1]
+        for i in range(n - vol_window_63, n)
+        if closes_f[i - 1] > 0
+    ]
+    vol_63 = float(np.std(rets_63, ddof=1) * np.sqrt(252)) if len(rets_63) >= 10 else 0.25
+    epsilon = 1e-4
+    vol_floor = max(vol_63, 0.10)
+
+    # Multi-Horizon Sharpe Momentum (Sharpe_3M primary alpha driver)
+    sharpe_3m = r_3m / (vol_63 + epsilon)
+    sharpe_6m = r_6m / (vol_floor + epsilon)
+    sharpe_12_1m = float(np.clip(r_12_1m / (vol_floor + epsilon), -2.0, 3.0))
+    sharpe_1m = float(np.clip(r_1m / (vol_floor + epsilon), -1.5, 2.0))
+
+    # Sharpe momentum weighting: 3M quarterly runner momentum weighted highest
+    m_3 = min(35.0, max(-10.0, sharpe_3m * 15.0))
+    m_6 = min(25.0, max(-10.0, sharpe_6m * 10.0))
+    m_12 = min(25.0, max(-10.0, sharpe_12_1m * 8.0))
+    m_1 = min(15.0, max(-10.0, sharpe_1m * 6.0))
+    raw_mom = max(0.0, m_3 + m_6 + m_12 + m_1)
+
+    # Clean steady trend gating: linear compounders (high R^2) get boosted, erratic spikes get penalized
+    linearity_factor = float(np.clip(0.70 + (r2_63 * 0.60), 0.50, 1.30))
+    mom_score = min(100.0, raw_mom * linearity_factor)
+
     trend_score = 60.0
     if c_latest > ema_21: trend_score += 20.0
     if ema_21 > sma_50: trend_score += 15.0
     if c_latest > sma_200: trend_score += 5.0
     vol_score = min(100.0, rvol * 50.0)
-    quality_score = (r2_63 * 50.0) + (ker_21 * 50.0)
+    quality_score = (r2_63 * 60.0) + (ker_21 * 40.0)
     composite = (0.40 * mom_score) + (0.25 * trend_score) + (0.20 * quality_score) + (0.15 * vol_score)
 
-    # Position Sizing for 12-20 Concurrent Holdings (Target 15)
+    # Position Sizing for 15-25 Concurrent Holdings (Rank 1-5 Leaders get 1.45x conviction weight)
     equity_dec = Decimal(str(portfolio_equity)) if not isinstance(portfolio_equity, Decimal) else portfolio_equity
     if equity_dec <= Decimal("0"):
         equity_dec = Decimal("100000.00")
 
-    target_pos = max(12, min(35, target_positions))
-    # Target notional: 1 / target_positions of equity (clamped [3.5%, 9.5%])
-    target_notional_dollars = equity_dec / Decimal(str(target_pos))
+    target_pos = max(15, min(25, target_positions))
+    conviction_mult = Decimal("1.45") if (rank is not None and rank < 5) else Decimal("1.00")
+    baseline_notional = (equity_dec / Decimal(str(target_pos))) * conviction_mult
+
     min_notional_dollars = max(Decimal("3000.00"), equity_dec * Decimal("0.035"))
-    max_notional_dollars = equity_dec * Decimal("0.095")
-    slot_target_dollars = min(max_notional_dollars, max(min_notional_dollars, target_notional_dollars))
+    max_notional_dollars = equity_dec * Decimal("0.100")  # 10% equity ceiling per stock
+    slot_target_dollars = min(max_notional_dollars, max(min_notional_dollars, baseline_notional))
 
     if max_capital_per_stock:
         slot_target_dollars = min(slot_target_dollars, max_capital_per_stock)
@@ -362,9 +542,12 @@ def evaluate_v6_candidate(
         "trail_percent": trail_pct,
         "tp1_price": tp1_price,
         "target_value": Decimal(str(final_qty)) * c_now,
+        "sector": norm_sector,
         "r2_63": r2_63,
         "ker_21": ker_21,
         "rvol": rvol,
+        "sharpe_3m": sharpe_3m,
+        "vol_63": vol_63,
     }
 
 
@@ -383,6 +566,10 @@ class StrategyV6Engine:
         target_positions: int = 25,
         min_positions: int = 15,
         max_positions: int = 35,
+        max_stocks_per_sector: int = 5,
+        broad_sector_grouping: bool = False,
+        sector_limits: Optional[Dict[str, int]] = None,
+        enable_pyramiding: bool = True,
     ):
         if isinstance(portfolio_or_settings, Portfolio):
             self.portfolio = portfolio_or_settings
@@ -400,6 +587,10 @@ class StrategyV6Engine:
         self.target_positions = int(target_positions)
         self.min_positions = int(min_positions)
         self.max_positions = int(max_positions)
+        self.max_stocks_per_sector = int(max_stocks_per_sector)
+        self.broad_sector_grouping = bool(broad_sector_grouping)
+        self.sector_limits = dict(sector_limits) if sector_limits else {}
+        self.enable_pyramiding = bool(enable_pyramiding)
         self.risk_manager = get_risk_manager()
         self.order_router = get_order_router(self.portfolio)
 
@@ -543,7 +734,7 @@ class StrategyV6Engine:
         )
         pending_buy_stock_ids = set(pending_buys.values_list("stock_id", flat=True))
         pending_signal_stock_ids = set(
-            TradingSignal.objects.filter(is_executed=False, signal_type="BUY").values_list("stock_id", flat=True)
+            TradingSignal.objects.filter(is_executed=False, signal_type="BUY", signal_date=calculation_date).values_list("stock_id", flat=True)
         )
         all_in_flight_buys = pending_buy_stock_ids | pending_signal_stock_ids
         total_in_flight_holdings = retained_positions_count + len(all_in_flight_buys)
@@ -575,6 +766,44 @@ class StrategyV6Engine:
 
         regime_multiplier = getattr(regime_info, "allocation_multiplier", Decimal("1.00"))
         deployment_capital = effective_capital * regime_multiplier
+
+        # Step 4b: Convex Pyramiding into Confirmed Working Winners (+10% or more)
+        if self.enable_pyramiding and getattr(regime_info, "allow_long_buys", True) and deployment_capital >= Decimal("500.00"):
+            total_equity = p.total_value if (p.total_value and p.total_value > Decimal("0")) else Decimal("100000.00")
+            for pos in positions:
+                if pos.stock_id in selling_stock_ids or pos.stock_id in all_in_flight_buys:
+                    continue
+                cur_p = pos.current_price or getattr(pos.stock, "latest_close_price", None) or pos.average_cost
+                if not cur_p or cur_p <= Decimal("0") or not pos.average_cost or pos.average_cost <= Decimal("0"):
+                    continue
+                cur_p = Decimal(str(cur_p))
+                cost = Decimal(str(pos.average_cost))
+                gain_pct = ((cur_p - cost) / cost) * Decimal("100.0")
+                if gain_pct >= DEFAULT_V6_CONFIG.get("pyramid_add_pct", Decimal("10.00")):
+                    pyr_key = f"v6_pyr_{p.id}_{pos.stock_id}"
+                    adds_done = _safe_cache_get(pyr_key, 0)
+                    if adds_done < DEFAULT_V6_CONFIG.get("pyramid_max_adds", 2):
+                        # Verify price holds above 20-day SMA
+                        recent_closes = list(pos.stock.price_data.filter(date__lte=calculation_date).order_by("-date")[:20].values_list("close", flat=True))
+                        sma_20 = Decimal(str(round(float(np.mean(recent_closes)), 4))) if len(recent_closes) >= 10 else cur_p
+                        if cur_p >= sma_20:
+                            base_slot_cap = total_equity / Decimal(str(self.target_positions))
+                            pyr_notional = min(base_slot_cap * DEFAULT_V6_CONFIG.get("pyramid_tranche_mult", Decimal("0.25")), deployment_capital * Decimal("0.25"))
+                            pyr_shares = int(pyr_notional // cur_p)
+                            if pyr_shares >= 1 and (Decimal(str(pyr_shares)) * cur_p) >= Decimal("200.00"):
+                                pyr_sig = TradingSignal.objects.create(
+                                    stock=pos.stock,
+                                    signal_date=calculation_date,
+                                    signal_type="BUY",
+                                    order_type="MARKET",
+                                    target_value=(Decimal(str(pyr_shares)) * cur_p).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+                                    target_quantity=pyr_shares,
+                                    reason=f"V6 Convex Pyramid (+{gain_pct:.1f}% runner compounding, Tranche {adds_done + 1})",
+                                )
+                                buy_signals.append(pyr_sig)
+                                all_in_flight_buys.add(pos.stock_id)
+                                _safe_cache_set(pyr_key, adds_done + 1, timeout=86400 * 7)
+                                deployment_capital = max(Decimal("0.00"), deployment_capital - (Decimal(str(pyr_shares)) * cur_p))
 
         # Step 5: Screen Universe for V6 Candidates
         current_holdings_set = {pos.stock_id for pos in positions} | all_in_flight_buys
@@ -615,6 +844,8 @@ class StrategyV6Engine:
         current_holdings: Optional[Set[int]] = None,
         available_capital: Optional[Decimal] = None,
         open_slots: Optional[int] = None,
+        max_per_sector: Optional[int] = None,
+        broad_sector_grouping: Optional[bool] = None,
     ) -> List[V6Candidate]:
         """
         Screens the stock universe for Strategy V6 momentum runners:
@@ -672,22 +903,22 @@ class StrategyV6Engine:
             .exclude(ticker__in=["SPY", "SPCX", "QQQ", "IWM", "DIA", "VTI"])
         )
 
-        candidates: List[V6Candidate] = []
         equity = p.total_value if p and getattr(p, "total_value", Decimal("0")) > Decimal("0") else Decimal("100000.00")
         max_cap_per_stock = getattr(self.settings, "max_capital_per_stock", Decimal("300000.00")) or Decimal("300000.00")
 
-        # Partition cycle capital across up to 5 concurrent signals in this cycle (not all 19 phantom open slots)
+        # Partition cycle capital across up to 5 concurrent signals in this cycle
         cycle_budget_slots = min(open_slots, getattr(self.settings, "max_signals", 5) or 5)
         slot_cap = available_capital / Decimal(str(max(1, cycle_budget_slots)))
 
-        # Sizing target per slot for 15-35 holdings (default target 25): 1 / target_positions (clamped [3.5%, 9.5%])
-        target_pos = max(15, min(35, self.target_positions))
+        # Sizing target per slot for 15-25 holdings: 1 / target_positions (clamped [3.5%, 10.0%])
+        target_pos = max(15, min(25, self.target_positions))
         target_notional_dollars = equity / Decimal(str(target_pos))
         min_notional_dollars = max(Decimal("3000.00"), equity * Decimal("0.035"))
-        slot_target_dollars = min(equity * Decimal("0.095"), max(min_notional_dollars, target_notional_dollars))
+        max_notional_dollars = equity * Decimal("0.100")  # 10% equity ceiling per stock
 
+        # Step 1: Analyze and collect all eligible candidates across universe
+        eligible_items: List[Tuple[Stock, Dict[str, Any]]] = []
         for stock in active_stocks:
-            # Check in-flight cache lock
             if p and cache.get(f"v6_inflight_{p.id}_{stock.id}"):
                 continue
 
@@ -703,12 +934,55 @@ class StrategyV6Engine:
             if not analysis or not analysis.get("is_eligible"):
                 continue
 
+            eligible_items.append((stock, analysis))
+
+        # Step 2: Sort descending by Sharpe-weighted composite quantitative score to establish true rank
+        eligible_items.sort(key=lambda item: item[1]["composite_score"], reverse=True)
+
+        # Step 2b: Initialize Sector Concentration Tracking (Max stocks per sector)
+        max_sector_cap = max_per_sector if max_per_sector is not None else self.max_stocks_per_sector
+        use_broad = broad_sector_grouping if broad_sector_grouping is not None else self.broad_sector_grouping
+
+        sector_counts: Dict[str, int] = {}
+        all_committed_ids = set(current_holdings or [])
+        if p:
+            held_ids = set(p.positions.filter(quantity__gt=0).values_list("stock_id", flat=True))
+            pending_trade_ids = set(
+                p.trades.filter(status__in=["PENDING", "SUBMITTED", "TRIGGERED"]).values_list("stock_id", flat=True)
+            )
+            all_committed_ids |= held_ids | pending_trade_ids
+        all_committed_ids |= pending_signal_ids
+
+        if all_committed_ids:
+            held_stocks = Stock.objects.filter(id__in=all_committed_ids).values("ticker", "sector")
+            for h_stk in held_stocks:
+                s_name = normalize_v6_sector(h_stk["sector"], ticker=h_stk["ticker"], broad_grouping=use_broad)
+                if s_name != "Unclassified":
+                    sector_counts[s_name] = sector_counts.get(s_name, 0) + 1
+
+        # Step 3: Apply Dynamic Conviction Sizing (Rank 1-5 get 1.45x weight, $5k-$9k+ per trade, $3k floor)
+        candidates: List[V6Candidate] = []
+        for rank, (stock, analysis) in enumerate(eligible_items):
             price = analysis["current_price"]
             if price <= Decimal("0"):
                 continue
 
-            # Conviction Decile Power-Law Allocation: Rank 1-5 get 1.45x target notional
-            effective_target_dollars = slot_target_dollars * Decimal("1.45") if (len(candidates) < 5) else slot_target_dollars
+            # Sector Concentration Gatekeeper (Max stocks per sector)
+            stk_sector = normalize_v6_sector(stock.sector, ticker=stock.ticker, broad_grouping=use_broad)
+            effective_cap = self.sector_limits.get(stk_sector, max_sector_cap)
+            if stk_sector != "Unclassified" and sector_counts.get(stk_sector, 0) >= effective_cap:
+                logger.info(
+                    f"[StrategyV6] Sector concentration limit reached for '{stk_sector}' "
+                    f"({sector_counts.get(stk_sector, 0)}/{effective_cap} holdings). Skipping {stock.ticker}."
+                )
+                continue
+
+            # Rank 1-5 Leaders get 1.45x conviction weight
+            conviction_mult = Decimal("1.45") if rank < 5 else Decimal("1.00")
+            effective_target_dollars = min(
+                max_notional_dollars,
+                max(min_notional_dollars, target_notional_dollars * conviction_mult),
+            )
 
             # Risk Parity sizing (1.50% equity risk)
             target_risk_dollars = equity * Decimal("0.015")
@@ -753,15 +1027,17 @@ class StrategyV6Engine:
                 tranche_2_qty=q2,
                 tp1_price=tp1_price,
                 reason=(
-                    f"V6 {analysis['archetype']} | Score: {analysis['composite_score']:.1f} | "
-                    f"Noise-Immune Stop: -{(stop_dist / price) * 100:.1f}% (${initial_stop}) | Trail: {trail_pct}%"
+                    f"V6 [Rank #{rank+1} ({conviction_mult}x)] {analysis['archetype']} | Score: {analysis['composite_score']:.1f} | "
+                    f"Noise-Immune Stop: -{(stop_dist / price) * 100:.1f}% (${initial_stop}) | Notional: ${target_val:,.2f}"
                 ),
+                sector=stk_sector,
                 indicators=analysis,
             )
             candidates.append(cand)
+            sector_counts[stk_sector] = sector_counts.get(stk_sector, 0) + 1
 
-        # Sort descending by composite quantitative score
-        candidates.sort(key=lambda c: c.score, reverse=True)
+        if open_slots is not None and open_slots > 0:
+            return candidates[:open_slots]
         return candidates
 
     def _analyze_stock_v6(
@@ -866,15 +1142,43 @@ class StrategyV6Engine:
         if not archetype:
             return {"is_eligible": False, "reason": "No archetype"}
 
+        # Realized Volatility Normalization: Sharpe_3M = Return_3M / (Vol_63 + epsilon)
+        vol_window_63 = min(n - 1, 63)
+        rets_63 = [
+            (closes[i] - closes[i - 1]) / closes[i - 1]
+            for i in range(n - vol_window_63, n)
+            if closes[i - 1] > 0
+        ]
+        vol_63 = float(np.std(rets_63, ddof=1) * np.sqrt(252)) if len(rets_63) >= 10 else 0.25
+        epsilon = 1e-4
+        vol_floor = max(vol_63, 0.10)
+
+        # Multi-Horizon Sharpe Momentum (Sharpe_3M primary alpha driver)
+        sharpe_3m = r_3m / (vol_63 + epsilon)
+        sharpe_6m = r_6m / (vol_floor + epsilon)
+        sharpe_12_1m = float(np.clip(r_12_1m / (vol_floor + epsilon), -2.0, 3.0))
+        sharpe_1m = float(np.clip(r_1m / (vol_floor + epsilon), -1.5, 2.0))
+
+        # Sharpe momentum weighting: 3M quarterly runner momentum weighted highest
+        m_3 = min(35.0, max(-10.0, sharpe_3m * 15.0))
+        m_6 = min(25.0, max(-10.0, sharpe_6m * 10.0))
+        m_12 = min(25.0, max(-10.0, sharpe_12_1m * 8.0))
+        m_1 = min(15.0, max(-10.0, sharpe_1m * 6.0))
+        raw_mom = max(0.0, m_3 + m_6 + m_12 + m_1)
+
+        # Clean steady trend gating: linear compounders (high R^2) get boosted, erratic spikes get penalized
+        linearity_factor = float(np.clip(0.70 + (r2_63 * 0.60), 0.50, 1.30))
+        mom_score = min(100.0, raw_mom * linearity_factor)
+
         # Composite V6 Score
-        mom_score = max(0.0, (r_12_1m * 30.0) + (r_3m * 25.0) + (r_1m * 15.0))
         trend_score = 60.0
         if c_latest > ema_21: trend_score += 20.0
         if ema_21 > sma_50: trend_score += 15.0
         if c_latest > sma_200: trend_score += 5.0
 
         vol_score = min(100.0, rvol * 50.0)
-        composite = (0.50 * mom_score) + (0.30 * trend_score) + (0.20 * vol_score)
+        quality_score = (r2_63 * 60.0) + (ker_21 * 40.0)
+        composite = (0.40 * mom_score) + (0.25 * trend_score) + (0.20 * quality_score) + (0.15 * vol_score)
 
         return {
             "is_eligible": True,
@@ -888,6 +1192,8 @@ class StrategyV6Engine:
             "stop_pct": stop_pct,
             "atr_pct": atr_pct,
             "rvol": rvol,
+            "sharpe_3m": sharpe_3m,
+            "vol_63": vol_63,
         }
 
     def evaluate_v6_position_risk(
@@ -982,73 +1288,48 @@ class StrategyV6Engine:
                 "reason": f"V6 Noise-Immune Hard Stop triggered at {pnl_pct:.2f}% (Limit: {hard_sl_threshold:.2f}%).",
             }
 
-        # 2. Break-Even Protection & Profit Cushion (+10.0% to +25.0% peak gain range)
+        # 2. Break-Even Protection & Profit Cushion (+10.0% to +25.0% peak gain range, or any pyramided runner)
         # Lock stop at entry cost + 0.5% profit floor or 8.0% trail from peak
-        if peak_pnl_float >= 10.0 and peak_pnl_float < 25.0:
+        pyr_key = f"v6_pyr_{position.portfolio_id}_{stock.id}"
+        is_pyramided = bool(_safe_cache_get(pyr_key, 0) > 0)
+
+        if is_pyramided or (peak_pnl_float >= 10.0 and peak_pnl_float < 25.0):
             be_floor = cost * Decimal("1.005")
             trail_8pct = peak_p * Decimal("0.92")  # 8% trailing ratchet
             protect_threshold = max(be_floor, trail_8pct)
             if cur_p <= protect_threshold:
                 _safe_cache_delete(peak_cache_key)
                 _safe_cache_delete(f"v6_scaled_out_{position.portfolio_id}_{stock.id}")
+                _safe_cache_delete(pyr_key)
                 return {
                     "action": "SELL",
                     "trigger_type": "BREAK_EVEN_PROTECTION",
                     "order_type": "MARKET",
                     "current_price": cur_p,
                     "shares_to_sell": position.quantity,
-                    "reason": f"V6 Break-Even Protection triggered (peak gain +{peak_pnl_float:.1f}%, exited at +{pnl_float:.2f}%).",
+                    "reason": f"V6 Break-Even Protection triggered ({'Pyramided Runner' if is_pyramided else 'Winner'}, peak gain +{peak_pnl_float:.1f}%, exited at +{pnl_float:.2f}%).",
                 }
 
-        # 3. Partial Scale-Out at +25% (Tranche 1: sell 30%, let 70% moonbag run)
-        # Check idempotency to prevent repeated sell loops
+        # 3. Asymmetric Chandelier Trailing Ratchet for Runners (V4 Compounding Engine)
         scale_out_cache_key = f"v6_scaled_out_{position.portfolio_id}_{stock.id}"
-        has_scaled_out = bool(_safe_cache_get(scale_out_cache_key))
-        if not has_scaled_out:
-            p_obj = getattr(position, "portfolio", None)
-            if p_obj and hasattr(p_obj, "trades"):
-                created_dt = getattr(position, "created_at", None)
-                trade_qs = p_obj.trades.filter(
-                    stock=stock,
-                    trade_type="SELL",
-                    status__in=["FILLED", "PENDING", "SUBMITTED"],
-                )
-                if created_dt:
-                    trade_qs = trade_qs.filter(created_at__gte=created_dt)
-                has_scaled_out = trade_qs.exists()
-
-        if pnl_pct >= Decimal("25.00") and position.quantity >= 3 and not has_scaled_out:
-            q1, _ = allocate_v6_tranches(position.quantity)
-            if q1 > 0:
-                _safe_cache_set(scale_out_cache_key, True, timeout=86400 * 30)
-                return {
-                    "action": "SELL",
-                    "trigger_type": "TRANCHE_1_PROFIT",
-                    "order_type": "LIMIT",
-                    "limit_price": cur_p,
-                    "current_price": cur_p,
-                    "shares_to_sell": q1,
-                    "reason": f"V6 Tranche 1 Scale-Out (+25% gain reached, banking 30% profit on {q1} shares).",
-                }
-
-        # 4. Asymmetric Chandelier Trailing Ratchet for Runners (V4 Compounding Engine)
         if peak_pnl_float >= 25.0:
             if peak_pnl_float >= 300.0:
-                # 300%+ gain (Multi-bagger runner): lock in massive gains
+                # Tier 4 (>300% peak gain): 16% trailing room, +200% floor
                 trail_pct = Decimal("16.00")
                 guaranteed_floor = cost * Decimal("3.00")  # Lock in at least +200% profit
             elif peak_pnl_float >= 100.0:
-                # 100%-300% gain: lock in double-bagger gains
+                # Tier 3 (+100% to +300% peak gain): 20% trailing room, +70% floor
                 trail_pct = Decimal("20.00")
                 guaranteed_floor = cost * Decimal("1.70")  # Lock in at least +70% profit
             else:
-                # 25%-100% gain: swing breathing room for runner compounding
+                # Tier 2 (+25% to +100% peak gain): 22% trailing room, +10% floor
                 trail_pct = Decimal("22.00")
                 guaranteed_floor = cost * Decimal("1.10")  # Lock in at least +10% profit
 
             ratchet_stop = peak_p * (Decimal("1.00") - (trail_pct / Decimal("100.00")))
             stop_threshold = max(guaranteed_floor, ratchet_stop)
 
+            # If price breaches trailing stop threshold, liquidate 100% of remaining shares
             if cur_p <= stop_threshold:
                 _safe_cache_delete(peak_cache_key)
                 _safe_cache_delete(scale_out_cache_key)
@@ -1064,6 +1345,36 @@ class StrategyV6Engine:
                         f"V6 Multi-Bagger Trailing Ratchet Exit: locked gain {pnl_pct:+.1f}% "
                         f"(peak ${peak_p:.2f} [+ {peak_pnl_float:.1f}%], trail {trail_pct}%)."
                     ),
+                }
+
+        # 4. Partial Scale-Out at +25% Peak (Tranche 1: sell 30%, let 70% moonbag run)
+        # Check idempotency to prevent repeated sell loops
+        has_scaled_out = bool(_safe_cache_get(scale_out_cache_key))
+        if not has_scaled_out:
+            p_obj = getattr(position, "portfolio", None)
+            if p_obj and hasattr(p_obj, "trades"):
+                created_dt = getattr(position, "created_at", None)
+                trade_qs = p_obj.trades.filter(
+                    stock=stock,
+                    trade_type="SELL",
+                    status__in=["FILLED", "PENDING", "SUBMITTED"],
+                )
+                if created_dt:
+                    trade_qs = trade_qs.filter(created_at__gte=created_dt)
+                has_scaled_out = trade_qs.exists()
+
+        if (peak_pnl_float >= 25.0 or pnl_pct >= Decimal("25.00")) and position.quantity >= 2 and not has_scaled_out:
+            q1, _ = allocate_v6_tranches(position.quantity)
+            if q1 > 0:
+                _safe_cache_set(scale_out_cache_key, True, timeout=86400 * 30)
+                return {
+                    "action": "SELL",
+                    "trigger_type": "TRANCHE_1_PROFIT",
+                    "order_type": "LIMIT",
+                    "limit_price": cur_p,
+                    "current_price": cur_p,
+                    "shares_to_sell": q1,
+                    "reason": f"V6 Tranche 1 Scale-Out (+25% gain reached, banking 30% profit on {q1} shares).",
                 }
 
         # 5. Bear Regime Defensive Liquidation (if losing money in confirmed bear breakdown)
@@ -1168,13 +1479,15 @@ class StrategyV6Engine:
                         rem_sig.save(update_fields=["is_executed", "executed_at", "reason"])
                     break
 
-                # Capacity guardrail: never exceed max_positions (20)
+                is_pyramid = "Pyramid" in (sig.reason or "") or "pyramid" in (sig.reason or "")
+
+                # Capacity guardrail: never exceed max_positions (applies to new distinct holdings, not pyramided adds)
                 current_active_positions = p.positions.filter(quantity__gt=0).count()
                 current_pending_buys = p.trades.filter(
                     trade_type="BUY",
                     status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
                 ).count()
-                if (current_active_positions + current_pending_buys) >= self.max_positions:
+                if not is_pyramid and (current_active_positions + current_pending_buys) >= self.max_positions:
                     logger.info(
                         f"[StrategyV6] Reached max position capacity ({self.max_positions}). "
                         f"Skipping buy for {sig.stock.ticker}."
@@ -1195,8 +1508,8 @@ class StrategyV6Engine:
                 ).exists()
                 inflight_lock_key = f"v6_inflight_{p.id}_{sig.stock.id}"
 
-                if has_pos or has_pending:
-                    logger.info(f"[StrategyV6] Skipping buy for {sig.stock.ticker}: already active/in-flight.")
+                if (not is_pyramid and has_pos) or has_pending:
+                    logger.info(f"[StrategyV6] Skipping buy for {sig.stock.ticker}: {'already in-flight' if has_pending else 'already active holding'}.")
                     sig.is_executed = True
                     sig.executed_at = timezone.now()
                     sig.save(update_fields=["is_executed", "executed_at"])

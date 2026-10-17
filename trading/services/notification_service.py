@@ -38,10 +38,44 @@ class NotificationPublisher:
                 cls._instance._sync_lock = threading.Lock()
             return cls._instance
 
+    def reset(self):
+        """Resets the publisher ring buffer and seen IDs (for testing isolation)."""
+        with self._sync_lock:
+            self._queue.clear()
+            self._seen_ids.clear()
+
+    def record_trade_in_cache(self, payload: Dict[str, Any]) -> None:
+        """
+        Updates internal ring buffer and shared Django cache for an executed trade
+        without re-broadcasting to the bus (used by external broadcast entrypoints).
+        """
+        if not payload or not isinstance(payload, dict):
+            return
+
+        item_id = payload.get("id")
+        with self._sync_lock:
+            if item_id:
+                if item_id not in self._seen_ids:
+                    self._queue.append(payload)
+                    self._seen_ids.add(item_id)
+                    if len(self._seen_ids) > MAX_QUEUE_CAPACITY * 2:
+                        self._seen_ids = {item["id"] for item in self._queue if "id" in item}
+            else:
+                self._queue.append(payload)
+
+        try:
+            cached_items = cache.get(CACHE_KEY_RECENT_NOTIFICATIONS) or []
+            cached_items = [i for i in cached_items if i.get("id") != payload.get("id")]
+            cached_items.insert(0, payload)
+            cache.set(CACHE_KEY_RECENT_NOTIFICATIONS, cached_items[:100], timeout=600)
+        except Exception as e:
+            logger.debug(f"[NotificationPublisher] Cache update note: {e}")
+
     def publish_trade(self, trade: Any) -> Dict[str, Any]:
         """
         Publishes an executed trade event to the notification queue.
         Supports Trade model instances or dictionaries.
+        Guarantees idempotency and zero duplicate broadcasts.
         """
         try:
             if hasattr(trade, "id"):
@@ -50,11 +84,12 @@ class NotificationPublisher:
                 ticker = getattr(stock, "ticker", "") if stock else ""
                 company_name = getattr(stock, "name", "") or ticker
                 portfolio_name = getattr(portfolio, "name", "") if portfolio else "Portfolio"
-                portfolio_id = getattr(portfolio, "id", None)
+                portfolio_id = getattr(trade, "portfolio_id", None) or (portfolio.id if portfolio else None)
                 created_at = getattr(trade, "created_at", timezone.now())
                 
                 payload = {
                     "id": trade.id,
+                    "trade_id": trade.id,
                     "ticker": ticker,
                     "company_name": company_name,
                     "trade_type": getattr(trade, "trade_type", "TRADE"),
@@ -74,33 +109,39 @@ class NotificationPublisher:
                     payload["time_ago"] = "Just now"
                 if "event_type" not in payload:
                     payload["event_type"] = "TRADE"
+                if "trade_id" not in payload and "id" in payload:
+                    payload["trade_id"] = payload["id"]
             else:
                 return {}
 
+            item_id = payload.get("id")
             with self._sync_lock:
-                item_id = payload.get("id")
                 if item_id:
+                    if item_id not in self._seen_ids:
+                        self._queue.append(payload)
+                        self._seen_ids.add(item_id)
+                        if len(self._seen_ids) > MAX_QUEUE_CAPACITY * 2:
+                            self._seen_ids = {item["id"] for item in self._queue if "id" in item}
+                else:
                     self._queue.append(payload)
-                    self._seen_ids.add(item_id)
-                    # Keep seen set bounded
-                    if len(self._seen_ids) > MAX_QUEUE_CAPACITY * 2:
-                        self._seen_ids = {item["id"] for item in self._queue if "id" in item}
 
             # Broadcast to real-time WebSocket and SSE subscribers with backpressure handling
             try:
                 from trading.services.notification_queue import get_notification_bus
                 bus = get_notification_bus()
+                should_publish = True
                 if item_id and isinstance(item_id, int):
-                    bus.record_seen_trade(item_id)
-                bus.publish(
-                    event_type="trade",
-                    data=payload,
-                    portfolio_id=payload.get("portfolio_id"),
-                )
+                    should_publish = bus.record_seen_trade(item_id)
+                if should_publish:
+                    bus.publish(
+                        event_type="trade",
+                        data=payload,
+                        portfolio_id=payload.get("portfolio_id"),
+                    )
             except Exception as e:
                 logger.debug(f"[NotificationPublisher] Real-time broadcast note: {e}")
 
-            # Update cache ring buffer for other processes (Gunicorn workers)
+            # Update cache ring buffer for other processes (Gunicorn / Celery workers)
             try:
                 cached_items = cache.get(CACHE_KEY_RECENT_NOTIFICATIONS) or []
                 cached_items = [i for i in cached_items if i.get("id") != payload.get("id")]
@@ -145,7 +186,7 @@ class NotificationPublisher:
     ) -> Dict[str, Any]:
         """
         Retrieves recent trade notifications with continuous streaming cursor support.
-        Guarantees that rapid-fire bursts never skip trades.
+        Guarantees that rapid-fire bursts never skip trades and isolates portfolio cursors.
         """
         from portfolio.models import Trade
 
@@ -156,7 +197,7 @@ class NotificationPublisher:
         if portfolio_id is not None:
             qs = qs.filter(portfolio_id=portfolio_id)
 
-        latest_global_id = Trade.objects.order_by("-id").values_list("id", flat=True).first() or 0
+        latest_portfolio_id = qs.order_by("-id").values_list("id", flat=True).first() or 0
 
         if since_id is not None and since_id > 0:
             # Fetch strictly trades with ID > since_id in ascending order
@@ -165,7 +206,7 @@ class NotificationPublisher:
             # The new cursor is the last returned trade's ID, or since_id if nothing new
             if trade_objects:
                 cursor_id = trade_objects[-1].id
-                has_more = cursor_id < latest_global_id
+                has_more = cursor_id < latest_portfolio_id
             else:
                 cursor_id = since_id
                 has_more = False
@@ -173,15 +214,19 @@ class NotificationPublisher:
             # Initial poll or since_id=0: return the 10 most recent trades in chronological order
             trade_objects = list(qs.order_by("-id")[:10])
             trade_objects.reverse()
-            cursor_id = latest_global_id
+            cursor_id = trade_objects[-1].id if trade_objects else latest_portfolio_id
             has_more = False
 
         trades = []
         for t in trade_objects:
+            ticker = t.stock.ticker if t.stock else "UNKNOWN"
+            company_name = (t.stock.name or ticker) if t.stock else ticker
+            created_dt = t.created_at or timezone.now()
             trades.append({
                 "id": t.id,
-                "ticker": t.stock.ticker,
-                "company_name": t.stock.name or t.stock.ticker,
+                "trade_id": t.id,
+                "ticker": ticker,
+                "company_name": company_name,
                 "trade_type": t.trade_type,
                 "quantity": t.filled_quantity or t.quantity,
                 "price": float(t.filled_price or t.price or Decimal("0")),
@@ -189,8 +234,9 @@ class NotificationPublisher:
                 "status": t.status,
                 "portfolio_name": t.portfolio.name if t.portfolio else "",
                 "portfolio_id": t.portfolio.id if t.portfolio else None,
-                "created_at": t.created_at.isoformat(),
-                "time_ago": timesince(t.created_at).split(",")[0] + " ago",
+                "created_at": created_dt.isoformat() if hasattr(created_dt, "isoformat") else str(created_dt),
+                "time_ago": timesince(created_dt).split(",")[0] + " ago" if hasattr(created_dt, "year") else "Just now",
+                "event_type": "TRADE",
             })
 
         return {

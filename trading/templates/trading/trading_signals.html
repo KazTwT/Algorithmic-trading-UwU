@@ -12,11 +12,22 @@
         padding: 28px 32px;
         box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02), 0 4px 16px rgba(0, 0, 0, 0.02);
         margin-bottom: 24px;
+        transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
+    }
+    .apple-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 26px rgba(0, 0, 0, 0.05), 0 2px 6px rgba(0, 0, 0, 0.02);
+        border-color: rgba(16, 185, 129, 0.3);
     }
     [data-bs-theme="dark"] .apple-card {
         background: #11141a;
         border-color: rgba(255, 255, 255, 0.08);
         box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+    }
+    [data-bs-theme="dark"] .apple-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
+        border-color: rgba(255, 255, 255, 0.16);
     }
 
     .telemetry-card {
@@ -28,16 +39,34 @@
         grid-template-columns: repeat(4, 1fr);
         overflow: hidden;
         margin-bottom: 24px;
+        transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
     }
-    @media (max-width: 992px) {
-        .telemetry-card { grid-template-columns: repeat(2, 1fr); }
-    }
-    @media (max-width: 576px) {
-        .telemetry-card { grid-template-columns: 1fr; }
+    .telemetry-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 26px rgba(0, 0, 0, 0.05), 0 2px 6px rgba(0, 0, 0, 0.02);
+        border-color: rgba(16, 185, 129, 0.3);
     }
     [data-bs-theme="dark"] .telemetry-card {
         background: #11141a;
         border-color: rgba(255, 255, 255, 0.08);
+    }
+    [data-bs-theme="dark"] .telemetry-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
+        border-color: rgba(255, 255, 255, 0.16);
+    }
+    @media (max-width: 992px) {
+        .telemetry-card { grid-template-columns: repeat(2, 1fr); }
+        .tele-cell:nth-child(2n + 1)::before { display: none; }
+        .tele-cell { border-bottom: 1px solid #f0f2f1; }
+        .tele-cell:nth-last-child(-n+2) { border-bottom: none; }
+    }
+    @media (max-width: 576px) {
+        .telemetry-card { grid-template-columns: 1fr; }
+        .tele-cell::before { display: none !important; }
+        .tele-cell { padding: 16px 18px; border-bottom: 1px solid #f0f2f1; }
+        .tele-cell:last-child { border-bottom: none; }
+        .apple-card { padding: 18px 16px; border-radius: 14px; }
     }
 
     .tele-cell {
@@ -123,25 +152,98 @@
         box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
     }
 
-    /* Clean 54px Row Height Table */
+    /* Sticky Table Container & Clean 54px Row Height Table */
+    .sticky-table-container {
+        max-height: 580px;
+        overflow-y: auto;
+        overflow-x: auto;
+        position: relative;
+        border-radius: 8px;
+    }
     .clean-table {
         width: 100%;
-        border-collapse: collapse;
+        min-width: 680px;
+        border-collapse: separate;
+        border-spacing: 0;
         font-size: 13px;
     }
-    .clean-table th {
+    .clean-table thead th {
+        position: sticky;
+        top: 0;
+        background: #ffffff;
+        z-index: 5;
+        box-shadow: 0 1px 0 #e5e7eb;
         color: #6b7280;
-        font-weight: 500;
+        font-weight: 600;
         font-size: 11.5px;
         padding: 12px 14px;
         text-align: left;
-        border-bottom: 1px solid #f1f3f5;
+        border-bottom: 1px solid #e5e7eb;
         text-transform: uppercase;
         letter-spacing: 0.03em;
     }
-    [data-bs-theme="dark"] .clean-table th {
+    [data-bs-theme="dark"] .clean-table thead th {
+        background: #11141a;
+        box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08);
         color: #94a3b8;
         border-bottom-color: rgba(255, 255, 255, 0.08);
+    }
+    .clean-table tbody tr {
+        height: 54px;
+        transition: background 0.12s ease;
+    }
+    .clean-table tbody tr:hover {
+        background: rgba(0, 0, 0, 0.015);
+    }
+    [data-bs-theme="dark"] .clean-table tbody tr:hover {
+        background: rgba(255, 255, 255, 0.025);
+    }
+    .clean-table td {
+        padding: 8px 14px;
+        border-bottom: 1px solid #f3f4f6;
+        color: #111827;
+        vertical-align: middle;
+    }
+    [data-bs-theme="dark"] .clean-table td {
+        border-bottom-color: rgba(255, 255, 255, 0.05);
+        color: #f8fafc;
+    }
+    .clean-table tr:last-child td {
+        border-bottom: none;
+    }
+
+    /* 25-Holding Slot Structure Meter Styles */
+    .slot-capacity-meter {
+        width: 100%;
+        height: 10px;
+        background: #f1f3f5;
+        border-radius: 999px;
+        overflow: hidden;
+        display: flex;
+    }
+    [data-bs-theme="dark"] .slot-capacity-meter {
+        background: rgba(255, 255, 255, 0.08);
+    }
+    .slot-capacity-meter .meter-fill {
+        background: linear-gradient(90deg, #10b981 0%, #059669 100%);
+        height: 100%;
+        transition: width 0.4s ease;
+    }
+    .slot-capacity-meter .meter-queued {
+        background: linear-gradient(90deg, #0284c7 0%, #0369a1 100%);
+        height: 100%;
+        transition: width 0.4s ease;
+    }
+    .slot-capacity-meter .meter-reserve {
+        background: repeating-linear-gradient(
+            45deg,
+            rgba(16, 185, 129, 0.12),
+            rgba(16, 185, 129, 0.12) 6px,
+            rgba(16, 185, 129, 0.06) 6px,
+            rgba(16, 185, 129, 0.06) 12px
+        );
+        height: 100%;
+        transition: width 0.4s ease;
     }
     .clean-table tbody tr {
         height: 54px;
@@ -283,17 +385,35 @@
     }
 
     .pulse-dot {
-        width: 7px;
-        height: 7px;
+        width: 8px;
+        height: 8px;
         border-radius: 50%;
         background: #10b981;
-        box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25);
+        box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.65), 0 0 8px rgba(16, 185, 129, 0.6);
         display: inline-block;
-        animation: pulseGlow 2s infinite ease-in-out;
+        flex-shrink: 0;
+        vertical-align: middle;
+        animation: pulse-dot-glow 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
     }
-    @keyframes pulseGlow {
-        0%, 100% { box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.3); }
-        50% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0.08); }
+    .pulse-dot.pulse-dot-inactive {
+        background: #9ca3af;
+        box-shadow: 0 0 0 2px rgba(156, 163, 175, 0.25);
+        animation: none;
+        transform: none;
+    }
+    @keyframes pulse-dot-glow {
+        0% {
+            box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.65), 0 0 6px rgba(16, 185, 129, 0.4);
+            transform: scale(0.95);
+        }
+        50% {
+            box-shadow: 0 0 0 6px rgba(16, 185, 129, 0), 0 0 12px rgba(16, 185, 129, 0.85);
+            transform: scale(1.12);
+        }
+        100% {
+            box-shadow: 0 0 0 0 rgba(16, 185, 129, 0), 0 0 6px rgba(16, 185, 129, 0.4);
+            transform: scale(0.95);
+        }
     }
     .broker-pill {
         display: inline-flex;
@@ -376,6 +496,7 @@
             <div class="d-flex align-items-center gap-2 flex-wrap">
                 <h1 class="h3 fw-bold mb-0 text-dark" style="letter-spacing: -0.03em;">Signals Desk</h1>
                 <span class="badge bg-light text-dark border font-mono">Rank-Weighted Allocation</span>
+                <span class="badge bg-light text-dark border font-mono">25 Slots Max Capacity</span>
                 <span class="badge bg-light text-dark border font-mono">Max ${{ system_settings.max_capital_per_stock|default:5000|floatformat:0 }} / Stock</span>
             </div>
             <div class="text-secondary small mt-1">
@@ -492,6 +613,70 @@
         </div>
     </div>
 
+    <!-- 25-Holding Slot Sizing & Capacity Cupertino Card -->
+    <div class="apple-card">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-3 mb-3 border-bottom">
+            <div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <h2 class="h5 fw-bold mb-0 text-dark" style="letter-spacing: -0.02em;">
+                        <i class="bi bi-grid-3x3-gap-fill text-dark me-1"></i>25-Holding Slot Allocation &amp; Capacity
+                    </h2>
+                    <span class="pill-green-badge font-mono">{{ occupied_slots_count|default:0 }} / 25 Occupied</span>
+                    <span class="pill-gray-badge font-mono">{{ open_slots_count|default:25 }} Open Slots</span>
+                    {% if pending_buys_count > 0 %}
+                    <span class="pill-green-badge font-mono" style="background:#e0f2fe; color:#0369a1;">+{{ pending_buys_count }} Queue Fills</span>
+                    {% endif %}
+                    <span class="pill-gray-badge font-mono">Max ${{ system_settings.max_capital_per_stock|default:5000|floatformat:0 }} / Slot</span>
+                </div>
+                <div class="text-secondary small mt-1 font-mono" style="font-size: 11.5px;">
+                    Target Portfolio: <strong class="text-dark">{{ selected_portfolio.name|default:"Primary Portfolio" }}</strong> &bull; Systematic 25-slot capacity budgeting &bull; Fixed 4.0% risk parity sizing
+                </div>
+            </div>
+
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                {% if pending_signals_count > 0 %}
+                <button type="button" class="btn-exec-rebalance" onclick="executeRebalanceAll()">
+                    <i class="bi bi-lightning-charge-fill"></i>
+                    <span>Execute Rebalance ({{ pending_signals_count }})</span>
+                </button>
+                {% endif %}
+            </div>
+        </div>
+
+        <!-- Cupertino Segmented Slot Capacity Bar -->
+        <div class="mb-2">
+            <div class="d-flex justify-content-between align-items-center mb-2 font-mono small flex-wrap gap-2">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="fw-semibold text-dark">Portfolio Slot Allocation Progress</span>
+                    <span class="text-secondary">({{ occupied_slots_count|default:0 }} held + {{ pending_buys_count|default:0 }} queued = {{ planned_fill_count|default:occupied_slots_count|default:0 }} / 25 target slots)</span>
+                </div>
+                <div class="d-flex align-items-center gap-3">
+                    <span class="text-success fw-bold">{{ slot_capacity_pct|default:"0" }}% Occupied</span>
+                    {% if pending_buys_count > 0 %}
+                    <span class="text-secondary small">|</span>
+                    <span class="text-primary font-mono small">+{{ pending_buys_count }} Pending Fills</span>
+                    {% endif %}
+                    <span class="text-secondary small">|</span>
+                    <span class="text-secondary small">{{ open_slots_count|default:25 }} Open Slots Available</span>
+                </div>
+            </div>
+            <div class="slot-capacity-meter">
+                <div class="meter-fill" style="width: {{ slot_capacity_pct|default:'0' }}%;"></div>
+                {% if pending_buys_count > 0 %}
+                <div class="meter-queued" style="width: calc(({{ pending_buys_count }} / 25) * 100%);"></div>
+                {% endif %}
+                <div class="meter-reserve" style="width: calc(100% - {{ planned_fill_pct|default:slot_capacity_pct|default:'0' }}%);"></div>
+            </div>
+            <div class="d-flex justify-content-between align-items-center mt-2 font-mono text-secondary flex-wrap gap-2" style="font-size: 11px;">
+                <span><i class="bi bi-circle-fill text-success me-1" style="font-size: 8px;"></i>Occupied Holdings ({{ occupied_slots_count|default:0 }})</span>
+                {% if pending_buys_count > 0 %}
+                <span><i class="bi bi-circle-fill text-primary me-1" style="font-size: 8px;"></i>Planned Signal Fills ({{ pending_buys_count }})</span>
+                {% endif %}
+                <span><i class="bi bi-circle-fill text-muted me-1" style="font-size: 8px;"></i>Remaining Cash Reserve ({{ open_slots_count|default:25 }} slots)</span>
+            </div>
+        </div>
+    </div>
+
     <!-- Active Signal Queue Card (Cupertino Card with 28px-32px Padding) -->
     <div class="apple-card">
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 pb-3 mb-2 border-bottom">
@@ -517,7 +702,7 @@
             </div>
         </div>
 
-        <div class="table-responsive">
+        <div class="table-responsive sticky-table-container">
             <table class="clean-table" id="signalsTable">
                 <thead>
                     <tr>

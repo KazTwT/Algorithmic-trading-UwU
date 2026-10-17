@@ -74,6 +74,43 @@ class DatabaseConcurrencyTestCase(TransactionTestCase):
             # Must be at least 15000 ms
             self.assertGreaterEqual(busy_timeout, 15000)
 
+    def test_apply_sqlite_wal_pragmas_on_raw_sqlite_connection(self):
+        """Verify that apply_sqlite_wal_pragmas works cleanly on a raw sqlite3.Connection."""
+        import sqlite3
+        raw_conn = sqlite3.connect(":memory:")
+        try:
+            apply_sqlite_wal_pragmas(raw_conn)
+            cur = raw_conn.cursor()
+            cur.execute("PRAGMA synchronous;")
+            self.assertEqual(cur.fetchone()[0], 1)
+            cur.execute("PRAGMA busy_timeout;")
+            self.assertGreaterEqual(cur.fetchone()[0], 15000)
+            cur.close()
+        finally:
+            raw_conn.close()
+
+    def test_execute_atomic_with_retry_recovers_from_transient_lock(self):
+        """Verify execute_atomic_with_retry succeeds after simulated transient lock exceptions."""
+        from trading.services.db_concurrency import execute_atomic_with_retry
+        from django.db.utils import OperationalError as DjangoOperationalError
+
+        attempts = {"count": 0}
+
+        def flaky_operation():
+            attempts["count"] += 1
+            if attempts["count"] < 3:
+                raise DjangoOperationalError("database is locked")
+            return "SUCCESS"
+
+        result = execute_atomic_with_retry(
+            flaky_operation,
+            max_retries=5,
+            initial_delay=0.01,
+            backoff_factor=1.5,
+        )
+        self.assertEqual(result, "SUCCESS")
+        self.assertEqual(attempts["count"], 3)
+
     def test_atomic_trade_recording_buy_and_sell(self):
         """Verify that Trade.record_filled_trade updates position and cash atomically."""
         # 1. Execute BUY of 10 shares @ $150 ($1,500 total)
