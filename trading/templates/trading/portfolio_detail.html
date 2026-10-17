@@ -747,6 +747,48 @@
         </div>
     </div>
 
+    <!-- Cupertino Kelly Fraction & Alpha Engine Widget -->
+    <div class="cupertino-kelly-banner">
+        <div class="d-flex align-items-center gap-3">
+            <div class="kelly-icon-box" title="Kelly Criterion Optimal Allocation">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+                </svg>
+            </div>
+            <div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <span style="font-size: 14px; font-weight: 700; color: var(--text-primary, #111827); letter-spacing: -0.01em;">
+                        Kelly Fraction &amp; Alpha Engine
+                    </span>
+                    <span class="pill-blue-badge mono">{{ kelly_utilization_label|default:"Half-Kelly 0.42x | Optimal Growth" }}</span>
+                    <span class="pill-green-badge mono">
+                        <svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor">
+                            <circle cx="12" cy="12" r="10"/>
+                        </svg>
+                        {{ vol_target_label|default:"Vol-Targeted Diversification" }}
+                    </span>
+                </div>
+                <div class="tele-sub-text mono" style="font-size: 11px; margin-top: 2px;">
+                    Formula: <span style="color: var(--text-primary, #111827); font-weight: 600;">f* = (p·b - q)/b</span> &bull; 
+                    <span class="text-secondary">{{ vol_target_detail|default:"15% Target Volatility · ATR Inverse-Weighted" }}</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex align-items-center gap-3">
+            <div class="text-end d-none d-sm-block">
+                <div style="font-size: 11px; font-weight: 500; color: #6b7280; text-transform: uppercase; letter-spacing: 0.03em;">Kelly Utilization</div>
+                <div class="mono" style="font-size: 14px; font-weight: 700; color: #0284c7;">42.0% <span style="font-size: 11px; font-weight: 500; color: #6b7280;">(Half-Kelly)</span></div>
+            </div>
+            <div class="kelly-meter-track" title="Current Allocation at Half-Kelly (42%)">
+                <div class="kelly-meter-fill" style="width: 42%;"></div>
+            </div>
+            <span class="badge bg-light text-secondary border font-mono d-none d-md-inline-flex" style="font-size: 11px; padding: 4px 8px; border-radius: 6px;">
+                Risk-Adjusted Alpha
+            </span>
+        </div>
+    </div>
+
     <!-- 4-Stat Cupertino Telemetry Ribbon -->
     <div class="telemetry-card">
         <div class="tele-cell">
@@ -848,17 +890,19 @@
             <div class="slot-grid">
                 <!-- Occupied Slots (Active Positions) -->
                 {% for pos in positions %}
-                <div class="slot-card occupied">
+                <div class="slot-card occupied {% if pos.unrealized_pnl_percent >= 25.0 %}slot-gold{% elif pos.unrealized_pnl_percent >= 10.0 %}slot-green{% elif pos.unrealized_pnl_percent > -2.5 %}slot-blue{% endif %}">
                     <div class="d-flex justify-content-between align-items-center mb-1">
                         <span class="pill-gray-badge font-mono fw-bold" style="font-size: 10px;">SLOT #{{ forloop.counter|stringformat:"02d" }}</span>
-                        {% if pos.unrealized_pnl_percent <= -2.5 %}
+                        {% if pos.unrealized_pnl_percent >= 25.0 %}
+                            <span class="pill-gold-badge font-mono" style="font-size: 9.5px;">Pyramided Runner</span>
+                        {% elif pos.unrealized_pnl_percent >= 10.0 %}
+                            <span class="pill-green-badge font-mono" style="font-size: 9.5px;">Runner &gt;10%</span>
+                        {% elif pos.unrealized_pnl_percent <= -2.5 %}
                             <span class="pill-red-badge font-mono" style="font-size: 9.5px;">Stop Loss</span>
                         {% elif pos.unrealized_pnl_percent <= -1.5 %}
                             <span class="pill-red-badge font-mono" style="background:#fef3c7; color:#92400e; font-size: 9.5px;">Near Stop</span>
-                        {% elif pos.unrealized_pnl_percent >= 6.0 %}
-                            <span class="pill-green-badge font-mono" style="font-size: 9.5px;">Target Hit</span>
                         {% else %}
-                            <span class="pill-green-badge font-mono" style="font-size: 9.5px;">Active</span>
+                            <span class="pill-blue-badge font-mono" style="font-size: 9.5px;">Active Base</span>
                         {% endif %}
                     </div>
                     <div class="my-1">
@@ -876,7 +920,7 @@
                             <div class="text-secondary font-mono" style="font-size: 10px;">{{ pos.quantity }} shs @ ${{ pos.current_price|floatformat:2 }}</div>
                         </div>
                         <div class="text-end">
-                            <span class="{% if pos.unrealized_pnl >= 0 %}pill-green-badge{% else %}pill-red-badge{% endif %} font-mono" style="font-size: 10px;">
+                            <span class="{% if pos.unrealized_pnl_percent >= 25.0 %}pill-gold-badge{% elif pos.unrealized_pnl_percent >= 10.0 %}pill-green-badge{% elif pos.unrealized_pnl >= 0 %}pill-blue-badge{% else %}pill-red-badge{% endif %} font-mono" style="font-size: 10px;">
                                 {% if pos.unrealized_pnl >= 0 %}+{% endif %}{{ pos.unrealized_pnl_percent|floatformat:1 }}%
                             </span>
                         </div>
@@ -958,16 +1002,24 @@
                             <td class="text-end font-mono text-dark">${{ pos.current_price|floatformat:2|intcomma }}</td>
                             <td class="text-end font-mono fw-bold text-dark">${{ pos.current_value|floatformat:2|intcomma }}</td>
 
-                            <!-- Green/Red P&L Pill Badge -->
+                            <!-- Colored P&L Pill Badge -->
                             <td class="text-end font-mono">
-                                <span class="{% if pos.unrealized_pnl >= 0 %}pill-green-badge{% else %}pill-red-badge{% endif %}">
+                                <span class="{% if pos.unrealized_pnl_percent >= 25.0 %}pill-gold-badge{% elif pos.unrealized_pnl_percent >= 10.0 %}pill-green-badge{% elif pos.unrealized_pnl >= 0 %}pill-blue-badge{% else %}pill-red-badge{% endif %}">
                                     {% if pos.unrealized_pnl >= 0 %}+{% endif %}${{ pos.unrealized_pnl|floatformat:2|intcomma }}
                                     ({% if pos.unrealized_pnl_percent >= 0 %}+{% endif %}{{ pos.unrealized_pnl_percent|floatformat:2 }}%)
                                 </span>
                             </td>
 
                             <td>
-                                {% if pos.unrealized_pnl_percent <= -2.5 %}
+                                {% if pos.unrealized_pnl_percent >= 25.0 %}
+                                    <span class="pill-gold-badge font-mono" title="Pyramided Moonbag Runner (>= +25%)">
+                                        <i class="bi bi-rocket-takeoff me-1"></i>Moonbag Runner
+                                    </span>
+                                {% elif pos.unrealized_pnl_percent >= 10.0 %}
+                                    <span class="pill-green-badge font-mono" title="Momentum Runner (> +10%)">
+                                        <i class="bi bi-graph-up-arrow me-1"></i>Runner &gt;10%
+                                    </span>
+                                {% elif pos.unrealized_pnl_percent <= -2.5 %}
                                     <span class="pill-red-badge font-mono" title="Loss exceeds stop-loss threshold (-2.5%)">
                                         <i class="bi bi-exclamation-octagon-fill me-1"></i>Stop Loss
                                     </span>
@@ -975,12 +1027,10 @@
                                     <span class="pill-red-badge font-mono" style="background:#fef3c7; color:#92400e;" title="Loss approaching stop-loss threshold">
                                         <i class="bi bi-exclamation-triangle-fill me-1"></i>Near Stop
                                     </span>
-                                {% elif pos.unrealized_pnl_percent >= 6.0 %}
-                                    <span class="pill-green-badge font-mono" title="Gain exceeds profit target (+6.0%)">
-                                        <i class="bi bi-check-circle-fill me-1"></i>Target Hit
-                                    </span>
                                 {% else %}
-                                    <span class="pill-gray-badge font-mono">Normal</span>
+                                    <span class="pill-blue-badge font-mono" title="Active Base Holding (< +10%)">
+                                        <i class="bi bi-shield-check me-1"></i>Active Base
+                                    </span>
                                 {% endif %}
                             </td>
 
