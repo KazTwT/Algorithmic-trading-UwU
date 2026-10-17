@@ -1,122 +1,181 @@
 {% extends "trading/base.html" %}
 {% load static %}
 
-{% block title %}System Settings & Engine Automation | QuantTrader{% endblock %}
+{% block title %}System Settings & Automation | Strategy V6 Elite{% endblock %}
 
 {% block extra_css %}
 <style>
-    /* Cupertino Settings Custom Elements */
-    .strategy-chip-group {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-        gap: 14px;
-        margin-bottom: 20px;
-    }
-
-    .strategy-chip {
-        border: 1.5px solid var(--card-border, #e5e7eb);
-        border-radius: 14px;
-        padding: 16px 18px;
-        background: var(--bg-surface, #ffffff);
-        cursor: pointer;
-        transition: all 0.16s ease;
-        display: flex;
-        flex-direction: column;
-        justify-content: space-between;
-    }
-
-    .strategy-chip:hover {
-        border-color: #10b981;
-        background: rgba(16, 185, 129, 0.02);
-    }
-
-    .strategy-chip.active {
-        border-color: #10b981;
-        background: rgba(16, 185, 129, 0.05);
-        box-shadow: 0 0 0 1px #10b981;
-    }
-
-    [data-bs-theme="dark"] .strategy-chip {
-        background: #181d26;
-        border-color: rgba(255, 255, 255, 0.1);
-    }
-
-    [data-bs-theme="dark"] .strategy-chip.active {
-        background: rgba(16, 185, 129, 0.12);
-        border-color: #10b981;
-    }
-
-    .settings-param-cell {
-        background: var(--bg-surface-2, #f9fafb);
-        border: 1px solid var(--border-subtle, #f0f2f1);
+    /* Cupertino Segmented Tab Navigation */
+    .settings-nav-segment {
+        display: inline-flex;
+        background: var(--bg-surface-2, #f3f4f6);
+        border: 1px solid var(--border-subtle, #e5e7eb);
         border-radius: 12px;
-        padding: 16px 18px;
-        margin-bottom: 16px;
+        padding: 4px;
+        gap: 4px;
+        overflow-x: auto;
+        max-width: 100%;
+        margin-bottom: 24px;
     }
 
-    [data-bs-theme="dark"] .settings-param-cell {
+    [data-bs-theme="dark"] .settings-nav-segment {
         background: #14171f;
-        border-color: rgba(255, 255, 255, 0.06);
+        border-color: rgba(255, 255, 255, 0.08);
     }
 
-    .settings-toggle-row {
+    .settings-tab-btn {
+        background: transparent;
+        border: none;
+        border-radius: 9px;
+        padding: 8px 16px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text-secondary, #6b7280);
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        white-space: nowrap;
+        transition: all 0.16s ease;
+    }
+
+    .settings-tab-btn:hover {
+        color: var(--text-primary, #111827);
+    }
+
+    .settings-tab-btn.active {
+        background: var(--bg-surface, #ffffff);
+        color: var(--text-primary, #111827);
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(0, 0, 0, 0.04);
+    }
+
+    [data-bs-theme="dark"] .settings-tab-btn.active {
+        background: #212631;
+        color: #f3f4f6;
+        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+    }
+
+    .settings-tab-pane {
+        display: none;
+        animation: fadeInTab 0.18s ease forwards;
+    }
+
+    .settings-tab-pane.active {
+        display: block;
+    }
+
+    @keyframes fadeInTab {
+        from { opacity: 0; transform: translateY(3px); }
+        to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Strategy V6 Elite Hero Card */
+    .v6-hero-card {
+        background: linear-gradient(135deg, rgba(16, 185, 129, 0.04) 0%, rgba(2, 132, 199, 0.04) 100%);
+        border: 1.5px solid rgba(16, 185, 129, 0.25);
+        border-radius: 16px;
+        padding: 20px 24px;
+        margin-bottom: 24px;
+        transition: all 0.2s ease;
+    }
+
+    [data-bs-theme="dark"] .v6-hero-card {
+        background: linear-gradient(135deg, rgba(16, 185, 129, 0.08) 0%, rgba(2, 132, 199, 0.08) 100%);
+        border-color: rgba(16, 185, 129, 0.3);
+    }
+
+    .v6-pillar-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 12px;
+        border-radius: 8px;
+        font-family: var(--font-mono, monospace);
+        font-size: 11.5px;
+        font-weight: 600;
+        background: rgba(255, 255, 255, 0.7);
+        border: 1px solid rgba(16, 185, 129, 0.2);
+        color: #065f46;
+    }
+
+    [data-bs-theme="dark"] .v6-pillar-badge {
+        background: rgba(20, 23, 31, 0.8);
+        border-color: rgba(16, 185, 129, 0.25);
+        color: #34d399;
+    }
+
+    /* Clean Cupertino Settings Controls */
+    .settings-section-card {
+        background: var(--bg-surface, #ffffff);
+        border: 1px solid var(--border-subtle, #e5e7eb);
+        border-radius: 16px;
+        padding: 24px;
+        margin-bottom: 20px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+    }
+
+    [data-bs-theme="dark"] .settings-section-card {
+        background: #181d26;
+        border-color: rgba(255, 255, 255, 0.08);
+    }
+
+    .settings-param-row {
         display: flex;
         align-items: center;
         justify-content: space-between;
+        padding: 16px 0;
+        border-bottom: 1px solid var(--border-subtle, #f3f4f6);
         gap: 20px;
-        padding: 16px 20px;
-        border-radius: 14px;
-        background: var(--bg-surface-2, #f9fafb);
-        border: 1px solid var(--border-subtle, #f0f2f1);
-        margin-bottom: 14px;
-        transition: background-color 0.15s ease;
     }
 
-    [data-bs-theme="dark"] .settings-toggle-row {
-        background: #14171f;
-        border-color: rgba(255, 255, 255, 0.06);
+    .settings-param-row:last-child {
+        border-bottom: none;
+        padding-bottom: 0;
     }
 
-    .broker-tele-cell {
-        background: var(--bg-surface-2, #f9fafb);
-        border: 1px solid var(--border-subtle, #f0f2f1);
-        border-radius: 14px;
-        padding: 18px 20px;
-        height: 100%;
+    .settings-param-row:first-child {
+        padding-top: 0;
     }
 
-    [data-bs-theme="dark"] .broker-tele-cell {
-        background: #14171f;
-        border-color: rgba(255, 255, 255, 0.06);
+    [data-bs-theme="dark"] .settings-param-row {
+        border-color: rgba(255, 255, 255, 0.05);
+    }
+
+    .settings-field-input {
+        max-width: 220px;
+        min-width: 140px;
     }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="mx-auto" style="max-width: 1240px;">
+<div class="mx-auto pb-5" style="max-width: 1080px;">
+
     <!-- Page Header -->
-    <div class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom flex-wrap gap-3">
+    <div class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom flex-wrap gap-3">
         <div>
             <div class="d-flex align-items-center gap-2 mb-1">
-                <span class="badge bg-primary-subtle text-primary border font-mono">SYSTEM CONFIGURATION</span>
-                <span class="badge bg-light text-secondary border font-mono">CUPERTINO QUANT ENGINE</span>
+                <span class="badge bg-success-subtle text-success border border-success-subtle font-mono" style="font-size: 11px;">
+                    <i class="bi bi-shield-check me-1"></i>STRATEGY V6 ELITE
+                </span>
+                <span class="badge bg-light text-secondary border font-mono" style="font-size: 11px;">SYSTEM CONTROLS</span>
             </div>
             <h1 class="h3 fw-bold mb-1 text-dark" style="letter-spacing: -0.03em;">
-                <i class="bi bi-gear text-secondary me-2"></i>System Settings & Automation
+                System Settings
             </h1>
             <p class="text-secondary small mb-0">
-                Institutional quantitative parameters, autonomous screening schedules, broker rails, and risk management.
+                Configure Strategy V6 execution cadence, automated risk limits, and broker connections.
             </p>
         </div>
 
         <div class="d-flex gap-2 align-items-center flex-wrap">
-            <button type="button" class="btn-white-pill dev-only" id="runCycleNowBtn" onclick="runAutotradeCycleNow()" title="Execute an automated screening and rebalance cycle now [DEV]">
+            <button type="button" class="btn-white-pill dev-only" id="runCycleNowBtn" onclick="runAutotradeCycleNow()" title="Execute manual screening cycle [DEV]">
                 <i class="bi bi-play-fill text-primary"></i>
                 <span>Run Cycle Now</span>
             </button>
             <button type="submit" form="settingsForm" class="btn-black-pill" id="topSaveBtn">
                 <i class="bi bi-check2"></i>
-                <span>Save Settings</span>
+                <span>Save Changes</span>
             </button>
         </div>
     </div>
@@ -139,318 +198,356 @@
     </div>
     {% endif %}
 
+    <!-- Strategy V6 Elite Permanent Model Banner -->
+    <div class="v6-hero-card">
+        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge bg-success text-white font-mono px-2 py-1" style="font-size: 11px;">
+                    <i class="bi bi-lock-fill me-1"></i>LOCKED &bull; STRATEGY V6
+                </span>
+                <h5 class="fw-bold text-dark mb-0 font-mono" style="letter-spacing: -0.02em;">Strategy V6 Elite Engine</h5>
+            </div>
+            <span class="badge bg-light text-secondary border font-mono" style="font-size: 11px;">85-Stock Universe</span>
+        </div>
+        <p class="text-secondary small mb-3" style="line-height: 1.6; max-width: 820px;">
+            The system operates exclusively on <strong>Strategy V6 Elite</strong>: institutional multi-factor momentum persistence, empirical Half-Kelly capital allocation, and multi-tier winner pyramiding. Lower-performing legacy models (V1&ndash;V5) have been retired.
+        </p>
+        <div class="d-flex flex-wrap gap-2">
+            <span class="v6-pillar-badge" title="25 Concurrent Position Slots">
+                <i class="bi bi-grid-3x3-gap-fill text-success"></i> 25 Holding Capacity (15–35 Band)
+            </span>
+            <span class="v6-pillar-badge" title="Empirical Half-Kelly Allocation Formula">
+                <i class="bi bi-pie-chart-fill text-primary"></i> Half-Kelly Sizing (f* = 8.31%)
+            </span>
+            <span class="v6-pillar-badge" title="Winner Pyramiding at +10% and +25%">
+                <i class="bi bi-rocket-takeoff-fill text-warning"></i> Multi-Tier Pyramiding (+10% &amp; +25%)
+            </span>
+            <span class="v6-pillar-badge" title="Dynamic Parabolic ATR Ratchet">
+                <i class="bi bi-shield-check text-info"></i> Parabolic Chandelier Ratchet
+            </span>
+        </div>
+    </div>
+
+    <!-- Cupertino Segmented Tab Navigation -->
+    <div class="settings-nav-segment" role="tablist">
+        <button type="button" class="settings-tab-btn active" data-tab="tabEngine" onclick="switchSettingsTab('tabEngine')">
+            <i class="bi bi-lightning-charge"></i>
+            <span>Engine &amp; Cadence</span>
+        </button>
+        <button type="button" class="settings-tab-btn" data-tab="tabRisk" onclick="switchSettingsTab('tabRisk')">
+            <i class="bi bi-shield-check"></i>
+            <span>Risk &amp; Sizing</span>
+        </button>
+        <button type="button" class="settings-tab-btn" data-tab="tabBroker" onclick="switchSettingsTab('tabBroker')">
+            <i class="bi bi-link-45deg"></i>
+            <span>Broker &amp; Network</span>
+        </button>
+        <button type="button" class="settings-tab-btn" data-tab="tabAlerts" onclick="switchSettingsTab('tabAlerts')">
+            <i class="bi bi-bell"></i>
+            <span>Alerts &amp; Audio</span>
+        </button>
+        <button type="button" class="settings-tab-btn" data-tab="tabLogs" onclick="switchSettingsTab('tabLogs')">
+            <i class="bi bi-journal-code"></i>
+            <span>Logs &amp; Dev</span>
+        </button>
+    </div>
+
     <!-- Master Settings Form -->
     <form id="settingsForm" method="post" action="{% url 'trading:save_settings' %}" onsubmit="handleSettingsSubmit(event)">
         {% csrf_token %}
 
+        <!-- Strategy locked permanently to v6 -->
+        <input type="hidden" name="strategy" id="strategy" value="v6">
         <input type="hidden" id="developer_mode_field" name="developer_mode" value="{% if settings.developer_mode %}true{% else %}false{% endif %}">
         <input type="hidden" id="rapid_fire_enabled_field" name="rapid_fire_enabled" value="{% if settings.rapid_fire_enabled %}true{% else %}false{% endif %}">
 
         <!-- ================================================================= -->
-        <!-- CARD 1: Strategy V6 & V5 Core & Risk Gatekeeper                   -->
+        <!-- TAB 1: ENGINE & CADENCE                                           -->
         <!-- ================================================================= -->
-        <div class="cupertino-card" id="cardStrategyRisk">
-            <div class="cupertino-card-header">
-                <div>
-                    <h2 class="cupertino-card-title">
-                        <i class="bi bi-shield-check text-success fs-5"></i>
-                        <span>Strategy V6 &amp; V5 Core &amp; Risk Gatekeeper</span>
-                    </h2>
-                    <p class="cupertino-card-subtitle">
-                        Multi-factor quantitative algorithm selection, capital sizing ceilings, and automated risk protection.
-                    </p>
+        <div class="settings-tab-pane active" id="tabEngine">
+            <div class="settings-section-card">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold text-dark mb-0">Autonomous Execution Controls</h5>
+                    <span class="badge {% if settings.auto_trading_enabled %}bg-success{% else %}bg-secondary{% endif %} font-mono" id="engineStatusBadge">
+                        {% if settings.auto_trading_enabled %}ACTIVE{% else %}STANDBY{% endif %}
+                    </span>
                 </div>
-                <span class="badge bg-success-subtle text-success border border-success-subtle font-mono" id="activeStrategyBadge">
-                    {% if settings.strategy == 'v6' %}STRATEGY V6 ACTIVE{% elif settings.strategy == 'v5' %}STRATEGY V5 ACTIVE{% else %}{{ settings.get_strategy_display|upper }}{% endif %}
-                </span>
-            </div>
 
-            <!-- Strategy Choice Selection Cards -->
-            <div class="mb-4">
-                <label class="form-label small fw-bold text-dark text-uppercase mb-2" style="letter-spacing: 0.04em;">
-                    Active Quantitative Model Mandate
-                </label>
-                <div class="strategy-chip-group">
-                    <!-- Strategy V6 Option -->
-                    <div class="strategy-chip {% if settings.strategy == 'v6' or not settings.strategy or settings.strategy == 'mega' %}active{% endif %}" onclick="selectStrategy('v6')">
-                        <div class="d-flex justify-content-between align-items-start mb-2">
-                            <div class="fw-bold text-dark d-flex align-items-center gap-2">
-                                <i class="bi bi-lightning-charge-fill text-warning"></i>
-                                <span>Strategy V6</span>
-                            </div>
-                            <span class="badge bg-success font-mono" style="font-size: 0.65rem;">NEW / RECOMMENDED</span>
-                        </div>
-                        <p class="text-secondary small mb-2" style="font-size: 0.8rem;">
-                            Institutional Multi-Factor Runner + Diversified Capacity. Combines 12-1M momentum persistence, volume breakouts, and regime-adaptive trailing guards.
-                        </p>
-                        <div class="text-success small fw-semibold font-mono" style="font-size: 0.72rem;">
-                            <i class="bi bi-check2-circle me-1"></i> Multi-Asset Capacity &bull; Dynamic Volatility Sizing
+                <!-- Master Toggle -->
+                <div class="settings-param-row">
+                    <div>
+                        <label class="fw-bold text-dark mb-1 cursor-pointer" for="auto_trading_enabled">Trade Automatically</label>
+                        <div class="text-secondary small">
+                            Master switch. When active, the background engine screens Strategy V6 setups and dispatches orders.
                         </div>
                     </div>
+                    <label class="apple-toggle" title="Toggle Autonomous Trading">
+                        <input type="checkbox" id="auto_trading_enabled" name="auto_trading_enabled" {% if settings.auto_trading_enabled %}checked{% endif %} onchange="updateEngineBadge(this.checked)">
+                        <span class="apple-toggle-slider"></span>
+                    </label>
+                </div>
 
-                    <!-- Strategy V5 Option -->
-                    <div class="strategy-chip {% if settings.strategy == 'v5' %}active{% endif %}" onclick="selectStrategy('v5')">
-                        <div class="d-flex justify-content-between align-items-start mb-2">
-                            <div class="fw-bold text-dark d-flex align-items-center gap-2">
-                                <i class="bi bi-cpu text-primary"></i>
-                                <span>Strategy V5</span>
-                            </div>
-                            <span class="badge bg-secondary font-mono" style="font-size: 0.65rem;">STABLE</span>
-                        </div>
-                        <p class="text-secondary small mb-2" style="font-size: 0.8rem;">
-                            Macro Regime Adaptive + Advanced Orders + Multi-Tier Momentum. Disciplined trend-following with SPY 200 SMA regime protection.
-                        </p>
-                        <div class="text-primary small fw-semibold font-mono" style="font-size: 0.72rem;">
-                            <i class="bi bi-check2-circle me-1"></i> SPY Macro Gate &bull; Tranche Exits
+                <!-- Cadence Interval -->
+                <div class="settings-param-row">
+                    <div>
+                        <label for="execution_interval_minutes" class="fw-bold text-dark mb-1">Rebalance Schedule Cadence</label>
+                        <div class="text-secondary small">
+                            Frequency of automated screening passes across the universe.
                         </div>
                     </div>
-
-                    <!-- Short Alpha Option -->
-                    <div class="strategy-chip {% if settings.strategy == 'short_alpha' %}active{% endif %}" onclick="selectStrategy('short_alpha')">
-                        <div class="d-flex justify-content-between align-items-start mb-2">
-                            <div class="fw-bold text-dark d-flex align-items-center gap-2">
-                                <i class="bi bi-graph-down-arrow text-danger"></i>
-                                <span>Short Alpha</span>
-                            </div>
-                            <span class="badge bg-light text-secondary border font-mono" style="font-size: 0.65rem;">HEDGE</span>
-                        </div>
-                        <p class="text-secondary small mb-2" style="font-size: 0.8rem;">
-                            Bear Breakdown Engine with hard risk guardrails and inverse momentum filtering for market hedging.
-                        </p>
-                        <div class="text-danger small fw-semibold font-mono" style="font-size: 0.72rem;">
-                            <i class="bi bi-shield-x me-1"></i> Inverse Beta &bull; Squeeze Circuit Breakers
-                        </div>
+                    <div class="settings-field-input">
+                        <select class="form-select font-mono form-select-sm" id="execution_interval_minutes" name="execution_interval_minutes" onchange="handleIntervalSelectChange(this)">
+                            <option value="5s" {% if settings.rapid_fire_enabled and settings.rapid_fire_interval_seconds == 5 %}selected{% elif settings.rapid_fire_enabled and not settings.rapid_fire_interval_seconds %}selected{% endif %}>⚡ Rapid-Fire (5s)</option>
+                            <option value="10s" {% if settings.rapid_fire_enabled and settings.rapid_fire_interval_seconds == 10 %}selected{% endif %}>⚡ Rapid-Fire (10s)</option>
+                            <option value="15s" {% if settings.rapid_fire_enabled and settings.rapid_fire_interval_seconds == 15 %}selected{% endif %}>⚡ Rapid-Fire (15s)</option>
+                            <option value="30s" {% if settings.rapid_fire_enabled and settings.rapid_fire_interval_seconds == 30 %}selected{% endif %}>⚡ Rapid-Fire (30s)</option>
+                            <option value="1" {% if not settings.rapid_fire_enabled and settings.execution_interval_minutes == 1 %}selected{% endif %}>Every 1 min</option>
+                            <option value="5" {% if not settings.rapid_fire_enabled and settings.execution_interval_minutes == 5 %}selected{% endif %}>Every 5 min</option>
+                            <option value="15" {% if not settings.rapid_fire_enabled and settings.execution_interval_minutes == 15 %}selected{% endif %}>Every 15 min (Recommended)</option>
+                            <option value="30" {% if not settings.rapid_fire_enabled and settings.execution_interval_minutes == 30 %}selected{% endif %}>Every 30 min</option>
+                            <option value="60" {% if not settings.rapid_fire_enabled and settings.execution_interval_minutes == 60 %}selected{% endif %}>Every 1 hour</option>
+                        </select>
                     </div>
                 </div>
 
-                <!-- Hidden / Real Form Select for Strategy -->
-                <select class="form-select font-mono d-none" id="strategy" name="strategy">
-                    <option value="v6" {% if settings.strategy == 'v6' or not settings.strategy or settings.strategy == 'mega' %}selected{% endif %}>v6 - Strategy V6 (Institutional Multi-Factor Runner + Diversified Capacity)</option>
-                    <option value="v5" {% if settings.strategy == 'v5' %}selected{% endif %}>v5 - Strategy V5 (Macro Regime Adaptive + Advanced Orders + Multi-Tier Momentum)</option>
-                    <option value="mega" {% if settings.strategy == 'mega' %}selected{% endif %}>mega - Mega Strategy (All-Weather Alpha + Concentrated Breakouts)</option>
-                    <option value="short_alpha" {% if settings.strategy == 'short_alpha' %}selected{% endif %}>short_alpha - Short Alpha (Bear Breakdown with Hard Risk Guardrails)</option>
-                </select>
-            </div>
+                <!-- Target Portfolio -->
+                <div class="settings-param-row">
+                    <div>
+                        <label for="target_portfolio_id" class="fw-bold text-dark mb-1">Target Account</label>
+                        <div class="text-secondary small">
+                            Portfolio receiving automated orders and rebalance allocations.
+                        </div>
+                    </div>
+                    <div class="settings-field-input" style="max-width: 280px;">
+                        <select class="form-select font-mono form-select-sm" id="target_portfolio_id" name="target_portfolio_id">
+                            {% for p in portfolios %}
+                            <option value="{{ p.id }}" {% if settings.target_portfolio_id == p.id or not settings.target_portfolio and forloop.first %}selected{% endif %}>
+                                {{ p.name }} &bull; ${{ p.total_value|floatformat:2 }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
 
-            <!-- Quantitative Risk Gatekeeper Parameters Grid -->
-            <div class="row g-3">
-                <!-- Max Capital Per Asset -->
-                <div class="col-md-6 col-lg-4">
-                    <div class="settings-param-cell h-100">
-                        <label for="max_capital_per_stock" class="form-label small fw-bold text-dark mb-1">
-                            Max Dollar Allocation Per Asset
+                <!-- Order Routing Mode -->
+                <div class="settings-param-row">
+                    <div>
+                        <div class="fw-bold text-dark mb-1">Order Destination</div>
+                        <div class="text-secondary small">
+                            Choose between local simulated paper execution or direct live broker rails.
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <label class="btn btn-sm btn-outline-secondary font-mono d-flex align-items-center gap-1 {% if settings.execution_mode == 'paper' %}active text-primary border-primary{% endif %}" style="border-radius: 8px;">
+                            <input type="radio" name="execution_mode" value="paper" class="d-none" {% if settings.execution_mode == 'paper' %}checked{% endif %} onchange="this.closest('.settings-param-row').querySelectorAll('label').forEach(l=>l.classList.remove('active','text-primary','border-primary','text-success','border-success')); this.closest('label').classList.add('active','text-primary','border-primary');">
+                            <i class="bi bi-file-earmark-code"></i> Paper Sandbox
                         </label>
-                        <div class="input-group mb-2">
-                            <span class="input-group-text bg-white text-dark fw-bold border-end-0" style="border-radius: 9px 0 0 9px;">$</span>
-                            <input type="number" step="100" min="500" max="500000" class="form-control font-mono fw-bold border-start-0" id="max_capital_per_stock" name="max_capital_per_stock" value="{{ settings.max_capital_per_stock|stringformat:'.2f' }}" style="border-radius: 0 9px 9px 0;">
-                        </div>
-                        <div class="text-secondary small" style="font-size: 0.75rem;">
-                            Hard single-position dollar ceiling preventing overconcentration in any individual stock.
-                        </div>
+                        <label class="btn btn-sm btn-outline-secondary font-mono d-flex align-items-center gap-1 {% if settings.execution_mode == 'broker' %}active text-success border-success{% endif %}" style="border-radius: 8px;">
+                            <input type="radio" name="execution_mode" value="broker" class="d-none" {% if settings.execution_mode == 'broker' %}checked{% endif %} onchange="this.closest('.settings-param-row').querySelectorAll('label').forEach(l=>l.classList.remove('active','text-primary','border-primary','text-success','border-success')); this.closest('label').classList.add('active','text-success','border-success');">
+                            <i class="bi bi-lightning-charge"></i> Live Broker
+                        </label>
                     </div>
                 </div>
 
-                <!-- Max Signals Per Cycle -->
-                <div class="col-md-6 col-lg-4">
-                    <div class="settings-param-cell h-100">
-                        <label for="max_signals" class="form-label small fw-bold text-dark mb-1">
-                            Max Signals Per Cycle
-                        </label>
-                        <div class="input-group mb-2">
-                            <input type="number" min="1" max="50" class="form-control font-mono fw-bold border-end-0" id="max_signals" name="max_signals" value="{{ settings.max_signals }}" style="border-radius: 9px 0 0 9px;">
-                            <span class="input-group-text bg-white text-secondary border-start-0 small" style="border-radius: 0 9px 9px 0;">signals</span>
-                        </div>
-                        <div class="text-secondary small" style="font-size: 0.75rem;">
-                            Upper limit on concurrent buy orders emitted per screening pass.
+                <!-- Market Hours Protection -->
+                <div class="settings-param-row">
+                    <div>
+                        <div class="fw-bold text-dark mb-1">Market Hours Only Protection</div>
+                        <div class="text-secondary small">
+                            Restrict automated executions to official US market hours (9:30 AM &ndash; 4:00 PM ET). Prevents off-hours order accumulation.
                         </div>
                     </div>
-                </div>
-
-                <!-- Hard Stop-Loss % -->
-                <div class="col-md-6 col-lg-4">
-                    <div class="settings-param-cell h-100">
-                        <label for="stop_loss_pct" class="form-label small fw-bold text-dark mb-1">
-                            Hard Stop-Loss Threshold (%)
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge {% if is_market_open %}bg-success-subtle text-success border border-success-subtle{% else %}bg-secondary-subtle text-secondary border{% endif %} font-mono" style="font-size: 10px;">
+                            {% if is_market_open %}● OPEN{% else %}○ CLOSED{% endif %}
+                        </span>
+                        <label class="apple-toggle">
+                            <input type="checkbox" name="market_hours_only" id="market_hours_only" {% if settings.market_hours_only %}checked{% endif %}>
+                            <span class="apple-toggle-slider"></span>
                         </label>
-                        <div class="input-group mb-2">
-                            <span class="input-group-text bg-white text-danger fw-bold border-end-0" style="border-radius: 9px 0 0 9px;">-</span>
-                            <input type="number" step="0.25" min="0.5" max="25" class="form-control text-danger font-mono fw-bold border-start-0 border-end-0" id="stop_loss_pct" name="stop_loss_pct" value="{{ settings.stop_loss_pct|stringformat:'.2f' }}">
-                            <span class="input-group-text bg-white text-danger border-start-0 small" style="border-radius: 0 9px 9px 0;">%</span>
-                        </div>
-                        <div class="text-secondary small" style="font-size: 0.75rem;">
-                            Immediate liquidation threshold on losing positions to prevent severe drawdowns.
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Trailing Stop % -->
-                <div class="col-md-6 col-lg-6">
-                    <div class="settings-param-cell h-100">
-                        <label for="trailing_stop_pct" class="form-label small fw-bold text-dark mb-1">
-                            Trailing Stop Ratchet (%)
-                        </label>
-                        <div class="input-group mb-2">
-                            <input type="number" step="0.25" min="0.5" max="20" class="form-control font-mono fw-bold border-end-0" id="trailing_stop_pct" name="trailing_stop_pct" value="{{ settings.trailing_stop_pct|stringformat:'.2f' }}" style="border-radius: 9px 0 0 9px;">
-                            <span class="input-group-text bg-white text-secondary border-start-0 small" style="border-radius: 0 9px 9px 0;">% below peak</span>
-                        </div>
-                        <div class="text-secondary small" style="font-size: 0.75rem;">
-                            Dynamic exit line that ratchets up with high-water mark price to protect accumulated profits.
-                        </div>
-                    </div>
-                </div>
-
-                <!-- Profit Target Tranches % -->
-                <div class="col-md-6 col-lg-6">
-                    <div class="settings-param-cell h-100">
-                        <label for="profit_target_pct" class="form-label small fw-bold text-dark mb-1">
-                            Profit-Taking Target Tranches (%)
-                        </label>
-                        <div class="input-group mb-2">
-                            <span class="input-group-text bg-white text-success fw-bold border-end-0" style="border-radius: 9px 0 0 9px;">+</span>
-                            <input type="number" step="0.5" min="1" max="100" class="form-control text-success font-mono fw-bold border-start-0 border-end-0" id="profit_target_pct" name="profit_target_pct" value="{{ settings.profit_target_pct|stringformat:'.2f' }}">
-                            <span class="input-group-text bg-white text-success border-start-0 small" style="border-radius: 0 9px 9px 0;">%</span>
-                        </div>
-                        <div class="text-secondary small" style="font-size: 0.75rem;">
-                            Gain threshold where primary profit tranche is locked in and reinvested into high-momentum leaders.
-                        </div>
                     </div>
                 </div>
             </div>
         </div>
 
         <!-- ================================================================= -->
-        <!-- CARD 2: Automation & Execution Modes                              -->
+        <!-- TAB 2: RISK & SIZING                                              -->
         <!-- ================================================================= -->
-        <div class="cupertino-card" id="cardAutomation">
-            <div class="cupertino-card-header">
-                <div>
-                    <h2 class="cupertino-card-title">
-                        <i class="bi bi-robot text-primary fs-5"></i>
-                        <span>Automation &amp; Execution Modes</span>
-                    </h2>
-                    <p class="cupertino-card-subtitle">
-                        Configure autonomous execution loop cadence, target portfolio routing, and paper sandbox vs live broker rails.
-                    </p>
+        <div class="settings-tab-pane" id="tabRisk">
+            <div class="settings-section-card">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold text-dark mb-0">Quantitative Sizing &amp; Stop Guardrails</h5>
+                    <span class="badge bg-light text-secondary border font-mono" style="font-size: 11px;">V6 RISK PARITY</span>
                 </div>
-                <span class="badge {% if settings.auto_trading_enabled %}bg-success{% else %}bg-secondary{% endif %} font-mono" id="engineStatusBadge">
-                    {% if settings.auto_trading_enabled %}ACTIVE{% else %}STANDBY{% endif %}
-                </span>
-            </div>
 
-            <!-- Master Auto-Trading Switch with Apple Toggle -->
-            <div class="settings-toggle-row">
-                <div class="d-flex align-items-center gap-3">
-                    <div class="p-2 rounded-3 bg-white shadow-sm text-primary border d-none d-sm-block">
-                        <i class="bi bi-play-circle fs-4"></i>
-                    </div>
+                <!-- Max Dollar Allocation -->
+                <div class="settings-param-row">
                     <div>
-                        <label class="form-check-label fw-bold text-dark mb-0 cursor-pointer" for="auto_trading_enabled">Trade Automatically</label>
+                        <label for="max_capital_per_stock" class="fw-bold text-dark mb-1">Max Capital Allocation Per Asset</label>
                         <div class="text-secondary small">
-                            When enabled, the system autonomously screens momentum leaders and executes orders on schedule.
+                            Hard dollar ceiling per single position to eliminate concentration risk across the 25 slots.
                         </div>
                     </div>
-                </div>
-                <label class="apple-toggle" title="Toggle Autonomous Trading">
-                    <input type="checkbox" id="auto_trading_enabled" name="auto_trading_enabled" {% if settings.auto_trading_enabled %}checked{% endif %} onchange="updateEngineBadge(this.checked)">
-                    <span class="apple-toggle-slider"></span>
-                </label>
-            </div>
-
-            <div class="row g-4 mt-1">
-                <!-- Execution Interval Cadence -->
-                <div class="col-lg-6">
-                    <label for="execution_interval_minutes" class="form-label small fw-bold text-dark mb-1">
-                        <i class="bi bi-clock me-1 text-primary"></i> Rebalance Schedule Interval
-                    </label>
-                    <select class="form-select font-mono" id="execution_interval_minutes" name="execution_interval_minutes" onchange="handleIntervalSelectChange(this)">
-                        <option value="5s" {% if settings.rapid_fire_enabled and settings.rapid_fire_interval_seconds == 5 %}selected{% elif settings.rapid_fire_enabled and not settings.rapid_fire_interval_seconds %}selected{% endif %}>⚡ Real-Time Rapid-Fire (Every 5 seconds)</option>
-                        <option value="10s" {% if settings.rapid_fire_enabled and settings.rapid_fire_interval_seconds == 10 %}selected{% endif %}>⚡ Real-Time Rapid-Fire (Every 10 seconds)</option>
-                        <option value="15s" {% if settings.rapid_fire_enabled and settings.rapid_fire_interval_seconds == 15 %}selected{% endif %}>⚡ Real-Time Rapid-Fire (Every 15 seconds)</option>
-                        <option value="30s" {% if settings.rapid_fire_enabled and settings.rapid_fire_interval_seconds == 30 %}selected{% endif %}>⚡ Real-Time Rapid-Fire (Every 30 seconds)</option>
-                        <option value="1" {% if not settings.rapid_fire_enabled and settings.execution_interval_minutes == 1 %}selected{% endif %}>Every 1 minute (Fast Intraday Momentum)</option>
-                        <option value="5" {% if not settings.rapid_fire_enabled and settings.execution_interval_minutes == 5 %}selected{% endif %}>Every 5 minutes (Intraday Momentum)</option>
-                        <option value="15" {% if not settings.rapid_fire_enabled and settings.execution_interval_minutes == 15 %}selected{% endif %}>Every 15 minutes (Standard Systematic Rebalance)</option>
-                        <option value="30" {% if not settings.rapid_fire_enabled and settings.execution_interval_minutes == 30 %}selected{% endif %}>Every 30 minutes (Swing Trading)</option>
-                        <option value="60" {% if not settings.rapid_fire_enabled and settings.execution_interval_minutes == 60 %}selected{% endif %}>Every 1 hour (Hourly Screening)</option>
-                        <option value="1440" {% if not settings.rapid_fire_enabled and settings.execution_interval_minutes == 1440 %}selected{% endif %}>Daily at Market Close (End-of-Day Batch)</option>
-                    </select>
-                    <div class="text-secondary small mt-1" style="font-size: 0.75rem;">
-                        Frequency at which background engine triggers Universe scans and processes order recommendations.
+                    <div class="input-group input-group-sm settings-field-input">
+                        <span class="input-group-text bg-light text-dark fw-bold">$</span>
+                        <input type="number" step="100" min="500" max="500000" class="form-control font-mono fw-bold" id="max_capital_per_stock" name="max_capital_per_stock" value="{{ settings.max_capital_per_stock|stringformat:'.2f' }}">
                     </div>
                 </div>
 
-                <!-- Auto-Trading Target Portfolio -->
-                <div class="col-lg-6">
-                    <label for="target_portfolio_id" class="form-label small fw-bold text-dark mb-1">
-                        <i class="bi bi-wallet2 text-primary me-1"></i> Auto-Trading Target Portfolio
-                    </label>
-                    <select class="form-select font-mono" id="target_portfolio_id" name="target_portfolio_id">
-                        {% for p in portfolios %}
-                        <option value="{{ p.id }}" {% if settings.target_portfolio_id == p.id or not settings.target_portfolio and forloop.first %}selected{% endif %}>
-                            {{ p.name }} {% if p.snaptrade_account_id %}(Live Broker Connected){% else %}(Simulated Paper){% endif %} &mdash; ${{ p.total_value|floatformat:2 }}
-                        </option>
-                        {% endfor %}
-                    </select>
-                    <div class="text-secondary small mt-1" style="font-size: 0.75rem;">
-                        Target account receiving orders. Live brokerage accounts route directly; paper accounts simulate execution.
-                    </div>
-                </div>
-            </div>
-
-            <!-- Execution Mode Routing (Paper Sandbox vs Live Brokerage) -->
-            <div class="mt-4 pt-3 border-top">
-                <label class="form-label small fw-bold text-dark mb-2 text-uppercase" style="letter-spacing: 0.04em;">
-                    Order Routing Destination
-                </label>
-                <div class="row g-3">
-                    <div class="col-md-6">
-                        <label class="d-flex align-items-start gap-3 p-3 rounded-3 border h-100 cursor-pointer {% if settings.execution_mode == 'paper' %}bg-primary-subtle border-primary-subtle{% else %}bg-light{% endif %}" for="exec_mode_paper">
-                            <input class="form-check-input mt-1" type="radio" name="execution_mode" id="exec_mode_paper" value="paper" {% if settings.execution_mode == 'paper' %}checked{% endif %}>
-                            <div>
-                                <div class="fw-bold text-dark mb-1">
-                                    <i class="bi bi-file-earmark-code text-primary me-1"></i> Paper Trading Sandbox
-                                </div>
-                                <div class="text-secondary small" style="font-size: 0.78rem;">
-                                    Orders execute locally into the database ledger with zero financial risk. Ideal for validating strategy dynamics.
-                                </div>
-                            </div>
-                        </label>
-                    </div>
-                    <div class="col-md-6">
-                        <label class="d-flex align-items-start gap-3 p-3 rounded-3 border h-100 cursor-pointer {% if settings.execution_mode == 'broker' %}bg-success-subtle border-success-subtle{% else %}bg-light{% endif %}" for="exec_mode_broker">
-                            <input class="form-check-input mt-1" type="radio" name="execution_mode" id="exec_mode_broker" value="broker" {% if settings.execution_mode == 'broker' %}checked{% endif %}>
-                            <div>
-                                <div class="fw-bold text-dark mb-1">
-                                    <i class="bi bi-lightning-charge text-success me-1"></i> Live Brokerage Routing
-                                </div>
-                                <div class="text-secondary small" style="font-size: 0.78rem;">
-                                    Direct algorithmic execution via SnapTrade/Alpaca OAuth rails. Orders route to live broker exchange.
-                                </div>
-                            </div>
-                        </label>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Market Hours Only Safety Toggle -->
-            <div class="settings-toggle-row mt-3">
-                <div class="d-flex align-items-center gap-3">
-                    <div class="p-2 rounded-3 bg-white shadow-sm text-primary border d-none d-sm-block">
-                        <i class="bi bi-clock-history fs-4"></i>
-                    </div>
+                <!-- Max Signals Per Cycle -->
+                <div class="settings-param-row">
                     <div>
-                        <div class="fw-bold text-dark mb-0">Market Hours Only Protection</div>
+                        <label for="max_signals" class="fw-bold text-dark mb-1">Max Buy Signals Per Cycle</label>
                         <div class="text-secondary small">
-                            Strictly restrict automated orders to official US equity market hours (9:30 AM &ndash; 4:00 PM ET). Prevents off-hours order accumulation and opening bell floods.
+                            Maximum concurrent buy recommendations permitted per screening pass.
                         </div>
                     </div>
+                    <div class="input-group input-group-sm settings-field-input">
+                        <input type="number" min="1" max="50" class="form-control font-mono fw-bold" id="max_signals" name="max_signals" value="{{ settings.max_signals }}">
+                        <span class="input-group-text bg-light text-secondary small">signals</span>
+                    </div>
                 </div>
-                <div class="d-flex align-items-center gap-2">
-                    <span class="badge {% if is_market_open %}bg-success-subtle text-success border border-success-subtle{% else %}bg-secondary-subtle text-secondary border{% endif %} font-mono" style="font-size:0.7rem;">
-                        {% if is_market_open %}● MARKET OPEN{% else %}○ MARKET CLOSED{% endif %}
+
+                <!-- Hard Stop Loss % -->
+                <div class="settings-param-row">
+                    <div>
+                        <label for="stop_loss_pct" class="fw-bold text-dark mb-1">Hard Initial Stop-Loss (%)</label>
+                        <div class="text-secondary small">
+                            Baseline stop distance placed at order entry before dynamic ATR ratcheting activates.
+                        </div>
+                    </div>
+                    <div class="input-group input-group-sm settings-field-input">
+                        <span class="input-group-text bg-light text-danger fw-bold">-</span>
+                        <input type="number" step="0.25" min="0.5" max="25" class="form-control text-danger font-mono fw-bold" id="stop_loss_pct" name="stop_loss_pct" value="{{ settings.stop_loss_pct|stringformat:'.2f' }}">
+                        <span class="input-group-text bg-light text-danger small">%</span>
+                    </div>
+                </div>
+
+                <!-- Trailing Stop Ratchet -->
+                <div class="settings-param-row">
+                    <div>
+                        <label for="trailing_stop_pct" class="fw-bold text-dark mb-1">Trailing Stop Ratchet (%)</label>
+                        <div class="text-secondary small">
+                            Dynamic high-water mark trailing buffer locking in runner gains as price advances.
+                        </div>
+                    </div>
+                    <div class="input-group input-group-sm settings-field-input">
+                        <input type="number" step="0.25" min="0.5" max="20" class="form-control font-mono fw-bold" id="trailing_stop_pct" name="trailing_stop_pct" value="{{ settings.trailing_stop_pct|stringformat:'.2f' }}">
+                        <span class="input-group-text bg-light text-secondary small">% trail</span>
+                    </div>
+                </div>
+
+                <!-- Profit Target Tranches -->
+                <div class="settings-param-row">
+                    <div>
+                        <label for="profit_target_pct" class="fw-bold text-dark mb-1">Profit Tranche Lock (%)</label>
+                        <div class="text-secondary small">
+                            Gain threshold where first tranche profit is secured and break-even stop locked.
+                        </div>
+                    </div>
+                    <div class="input-group input-group-sm settings-field-input">
+                        <span class="input-group-text bg-light text-success fw-bold">+</span>
+                        <input type="number" step="0.5" min="1" max="100" class="form-control text-success font-mono fw-bold" id="profit_target_pct" name="profit_target_pct" value="{{ settings.profit_target_pct|stringformat:'.2f' }}">
+                        <span class="input-group-text bg-light text-success small">%</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================================================================= -->
+        <!-- TAB 3: BROKER & NETWORK                                           -->
+        <!-- ================================================================= -->
+        <div class="settings-tab-pane" id="tabBroker">
+            <div class="settings-section-card">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold text-dark mb-0">Broker Rails &amp; Bandwidth Mode</h5>
+                    <span class="badge bg-success-subtle text-success border border-success-subtle font-mono" style="font-size: 11px;">
+                        LIVE RAILS CONNECTED
                     </span>
-                    <label class="apple-toggle">
-                        <input type="checkbox" name="market_hours_only" id="market_hours_only" {% if settings.market_hours_only %}checked{% endif %}>
+                </div>
+
+                <!-- Low Bandwidth Mode -->
+                <div class="settings-param-row">
+                    <div>
+                        <div class="fw-bold text-dark mb-1">Zero-Internet Priority (Low Bandwidth Mode)</div>
+                        <div class="text-secondary small">
+                            Prioritize local SQLite database bars and cached prices, eliminating external API quota usage.
+                        </div>
+                    </div>
+                    <label class="apple-toggle" title="Toggle Low-Bandwidth Mode">
+                        <input type="checkbox" id="low_bandwidth_mode" name="low_bandwidth_mode" {% if settings.low_bandwidth_mode %}checked{% endif %}>
+                        <span class="apple-toggle-slider"></span>
+                    </label>
+                </div>
+
+                <!-- Broker Actions -->
+                <div class="settings-param-row">
+                    <div>
+                        <div class="fw-bold text-dark mb-1">Broker Account Integrations</div>
+                        <div class="text-secondary small">
+                            Manage linked broker accounts via SnapTrade OAuth 2.0 (Alpaca, Schwab, IBKR).
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2">
+                        <a href="{% url 'trading:portfolio_list' %}" class="btn-white-pill">
+                            <i class="bi bi-briefcase"></i> Portfolios
+                        </a>
+                        <a href="{% url 'trading:create_portfolio' %}" class="btn-white-pill">
+                            <i class="bi bi-link-45deg text-primary"></i> Connect Broker
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ================================================================= -->
+        <!-- TAB 4: ALERTS & AUDIO                                             -->
+        <!-- ================================================================= -->
+        <div class="settings-tab-pane" id="tabAlerts">
+            <div class="settings-section-card">
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="fw-bold text-dark mb-0">Notifications &amp; Real-Time Feedback</h5>
+                    <span class="badge bg-light text-secondary border font-mono" style="font-size: 11px;">PREFERENCES</span>
+                </div>
+
+                <!-- Audio Chime -->
+                <div class="settings-param-row">
+                    <div>
+                        <div class="fw-bold text-dark mb-1">Audio Chime on Trade Fills</div>
+                        <div class="text-secondary small">
+                            Play a subtle Cupertino chime when an autonomous or manual trade executes.
+                        </div>
+                    </div>
+                    <label class="apple-toggle" title="Toggle Audio Chime">
+                        <input type="checkbox" id="soundChimeToggle" onchange="handleSoundToggle(this.checked)">
+                        <span class="apple-toggle-slider"></span>
+                    </label>
+                </div>
+
+                <!-- Desktop Push -->
+                <div class="settings-param-row">
+                    <div>
+                        <div class="fw-bold text-dark mb-1">Desktop Push Notifications</div>
+                        <div class="text-secondary small">
+                            Receive native OS desktop alerts for high-conviction momentum breakouts.
+                        </div>
+                    </div>
+                    <label class="apple-toggle" title="Toggle Desktop Notifications">
+                        <input type="checkbox" id="desktopPushToggle" onchange="handleDesktopPushToggle(this.checked)">
+                        <span class="apple-toggle-slider"></span>
+                    </label>
+                </div>
+
+                <!-- Auto-Unpend -->
+                <div class="settings-param-row">
+                    <div>
+                        <div class="fw-bold text-dark mb-1">Auto-Unpend Stale Signals</div>
+                        <div class="text-secondary small">
+                            Automatically cancel unexecuted orders when stock momentum score falls below cutoff quintile.
+                        </div>
+                    </div>
+                    <label class="apple-toggle" title="Toggle Auto-Unpend">
+                        <input type="checkbox" id="auto_unpend_signals" name="auto_unpend_signals" {% if settings.auto_unpend_signals %}checked{% endif %}>
                         <span class="apple-toggle-slider"></span>
                     </label>
                 </div>
@@ -458,264 +555,99 @@
         </div>
 
         <!-- ================================================================= -->
-        <!-- CARD 3: Broker Integration & Connectivity                         -->
+        <!-- TAB 5: LOGS & DEV                                                 -->
         <!-- ================================================================= -->
-        <div class="cupertino-card" id="cardBroker">
-            <div class="cupertino-card-header">
-                <div>
-                    <h2 class="cupertino-card-title">
-                        <i class="bi bi-link-45deg text-success fs-5"></i>
-                        <span>Broker Integration &amp; Connectivity</span>
-                    </h2>
-                    <p class="cupertino-card-subtitle">
-                        Multi-broker OAuth connections, live Alpaca API rails, balance synchronization, and local data caching.
-                    </p>
-                </div>
-                <span class="badge bg-success-subtle text-success border border-success-subtle font-mono">
-                    SNAPTRADE OAUTH 2.0 &bull; LIVE CONNECTED
-                </span>
-            </div>
-
-            <!-- 3 Telemetry Cards for Broker Status -->
-            <div class="row g-3 mb-4">
-                <div class="col-md-4">
-                    <div class="broker-tele-cell">
-                        <div class="text-secondary small fw-bold text-uppercase mb-1" style="font-size: 0.72rem;">SnapTrade OAuth Portal</div>
-                        <div class="d-flex align-items-center gap-2 mb-2">
-                            <span class="pulse-dot"></span>
-                            <span class="fw-bold text-dark">Commercial API Connected</span>
-                        </div>
-                        <div class="text-secondary small" style="font-size: 0.75rem;">
-                            Direct OAuth 2.0 connection to brokerages including Alpaca, Schwab, Interactive Brokers, Fidelity, and Webull.
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col-md-4">
-                    <div class="broker-tele-cell">
-                        <div class="text-secondary small fw-bold text-uppercase mb-1" style="font-size: 0.72rem;">Alpaca Paper / Live Endpoints</div>
-                        <div class="d-flex align-items-center gap-2 mb-2">
-                            <i class="bi bi-check-circle-fill text-success"></i>
-                            <span class="fw-bold text-dark font-mono">Endpoints Active</span>
-                        </div>
-                        <div class="text-secondary small" style="font-size: 0.75rem;">
-                            Direct DMA routing for equities, fractional share orders, and real-time execution reporting.
-                        </div>
-                    </div>
-                </div>
-
-                <div class="col-md-4">
-                    <div class="broker-tele-cell">
-                        <div class="text-secondary small fw-bold text-uppercase mb-1" style="font-size: 0.72rem;">Sync Cadence &amp; Latency</div>
-                        <div class="d-flex align-items-center gap-2 mb-2">
-                            <i class="bi bi-arrow-repeat text-primary"></i>
-                            <span class="fw-bold text-dark">Real-Time on Fill</span>
-                        </div>
-                        <div class="text-secondary small" style="font-size: 0.75rem;">
-                            Positions and cash balances sync automatically after execution and on portfolio dashboard load.
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Low-Bandwidth Mode / Zero-Internet Priority with Apple Toggle -->
-            <div class="settings-toggle-row">
-                <div class="d-flex align-items-center gap-3">
-                    <div class="p-2 rounded-3 bg-white shadow-sm text-success border d-none d-sm-block">
-                        <i class="bi bi-hdd-network fs-4"></i>
-                    </div>
-                    <div>
-                        <div class="fw-bold text-dark mb-0">Zero-Internet Priority (Low Bandwidth Mode)</div>
-                        <div class="text-secondary small">
-                            Cache historical daily bars and quotes in local SQLite database to eliminate external API quota usage.
-                        </div>
-                    </div>
-                </div>
-                <label class="apple-toggle" title="Toggle Low-Bandwidth Cache">
-                    <input type="checkbox" id="low_bandwidth_mode" name="low_bandwidth_mode" {% if settings.low_bandwidth_mode %}checked{% endif %}>
-                    <span class="apple-toggle-slider"></span>
-                </label>
-            </div>
-
-            <!-- Broker Action Links -->
-            <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pt-2">
-                <span class="text-secondary small">
-                    <i class="bi bi-shield-check text-success me-1"></i> Client credentials and access tokens are secured via environment vault.
-                </span>
-                <div class="d-flex gap-2">
-                    <a href="{% url 'trading:portfolio_list' %}" class="btn-white-pill">
-                        <i class="bi bi-briefcase"></i> View Connected Portfolios
-                    </a>
-                    <a href="{% url 'trading:create_portfolio' %}" class="btn-white-pill">
-                        <i class="bi bi-link-45deg text-primary"></i> Connect New Live Broker
-                    </a>
-                </div>
-            </div>
-        </div>
-
-        <!-- ================================================================= -->
-        <!-- CARD 4: Real-Time Alerts & Sound                                  -->
-        <!-- ================================================================= -->
-        <div class="cupertino-card" id="cardAlerts">
-            <div class="cupertino-card-header">
-                <div>
-                    <h2 class="cupertino-card-title">
-                        <i class="bi bi-bell text-warning fs-5"></i>
-                        <span>Real-Time Alerts &amp; Sound</span>
-                    </h2>
-                    <p class="cupertino-card-subtitle">
-                        Acoustic chimes on order fills, native macOS/browser desktop push alerts, and queue signal cleanup.
-                    </p>
-                </div>
-                <span class="badge bg-light text-dark border font-mono">ACOUSTIC &bull; DESKTOP</span>
-            </div>
-
-            <!-- Audio Chime Toggle -->
-            <div class="settings-toggle-row">
-                <div class="d-flex align-items-center gap-3">
-                    <div class="p-2 rounded-3 bg-white shadow-sm text-warning border d-none d-sm-block">
-                        <i class="bi bi-volume-up fs-4"></i>
-                    </div>
-                    <div>
-                        <div class="fw-bold text-dark mb-0">Audio Chime on Trade Fills</div>
-                        <div class="text-secondary small">
-                            Play a subtle, elegant Apple-inspired harmonic chime whenever an autonomous or manual trade executes.
-                        </div>
-                    </div>
-                </div>
-                <label class="apple-toggle" title="Toggle Audio Chime">
-                    <input type="checkbox" id="soundChimeToggle" onchange="handleSoundToggle(this.checked)">
-                    <span class="apple-toggle-slider"></span>
-                </label>
-            </div>
-
-            <!-- Desktop Push Notifications Toggle -->
-            <div class="settings-toggle-row">
-                <div class="d-flex align-items-center gap-3">
-                    <div class="p-2 rounded-3 bg-white shadow-sm text-primary border d-none d-sm-block">
-                        <i class="bi bi-app-indicator fs-4"></i>
-                    </div>
-                    <div>
-                        <div class="fw-bold text-dark mb-0">Desktop Push Notifications</div>
-                        <div class="text-secondary small">
-                            Receive native OS desktop notifications when top-ranked momentum signals trigger or stop-losses execute.
-                        </div>
-                    </div>
-                </div>
-                <label class="apple-toggle" title="Toggle Desktop Push Notifications">
-                    <input type="checkbox" id="desktopPushToggle" onchange="handleDesktopPushToggle(this.checked)">
-                    <span class="apple-toggle-slider"></span>
-                </label>
-            </div>
-
-            <!-- Auto-Unpend Stale Signals Toggle -->
-            <div class="settings-toggle-row">
-                <div class="d-flex align-items-center gap-3">
-                    <div class="p-2 rounded-3 bg-white shadow-sm text-secondary border d-none d-sm-block">
-                        <i class="bi bi-x-circle fs-4"></i>
-                    </div>
-                    <div>
-                        <div class="fw-bold text-dark mb-0">Auto-Unpend Stale Signals</div>
-                        <div class="text-secondary small">
-                            Automatically cancel unexecuted pending orders when stock momentum score falls below the cutoff quintile.
-                        </div>
-                    </div>
-                </div>
-                <label class="apple-toggle" title="Toggle Auto-Unpend Stale Signals">
-                    <input type="checkbox" id="auto_unpend_signals" name="auto_unpend_signals" {% if settings.auto_unpend_signals %}checked{% endif %}>
-                    <span class="apple-toggle-slider"></span>
-                </label>
-            </div>
-        </div>
-
-        <!-- ================================================================= -->
-        <!-- DEVELOPER MODE ACTIVATION                                         -->
-        <!-- ================================================================= -->
-        <div class="cupertino-card" id="devModeActivationCard" style="border-left: 4px solid #6366f1 !important;">
-            <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
-                <div class="d-flex align-items-center gap-3">
-                    <div class="p-3 rounded-3 bg-white shadow-sm text-primary border">
-                        <i class="bi bi-terminal fs-3"></i>
-                    </div>
+        <div class="settings-tab-pane" id="tabLogs">
+            <!-- Developer Toggle Card -->
+            <div class="settings-section-card mb-3" style="border-left: 4px solid #6366f1;">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <div>
                         <div class="d-flex align-items-center gap-2 mb-1">
-                            <h5 class="fw-bold text-dark mb-0">Developer Mode &amp; Simulation Sandbox</h5>
-                            <span class="badge bg-secondary font-mono dev-badge" style="font-size: 0.72rem;" id="devModeStateBadge">DISABLED</span>
+                            <h5 class="fw-bold text-dark mb-0">Developer Mode &amp; Diagnostics</h5>
+                            <span class="badge bg-secondary font-mono dev-badge" style="font-size: 11px;" id="devModeStateBadge">DISABLED</span>
                         </div>
-                        <p class="text-secondary small mb-0">
-                            Enable sandbox tools, historical backtest simulator, audit logs, and raw system telemetry dumps.
-                        </p>
+                        <div class="text-secondary small">
+                            Unlocks historical backtest simulator, audit logs, and diagnostic telemetry payloads.
+                        </div>
+                    </div>
+                    <label class="apple-toggle" title="Toggle Developer Mode">
+                        <input type="checkbox" id="devSettingsToggle" onchange="toggleDevModeFromSettings(this.checked)">
+                        <span class="apple-toggle-slider"></span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Dev Tools (Unlocked when Dev Mode is Active) -->
+            <div class="dev-only mb-3">
+                <div class="d-flex gap-2 mb-3">
+                    <a href="{% url 'trading:simulator' %}" class="btn-white-pill">
+                        <i class="bi bi-play-circle text-primary"></i> Historical Simulator &rarr;
+                    </a>
+                    <button type="button" class="btn-white-pill" onclick="runAutotradeCycleNow()">
+                        <i class="bi bi-lightning text-warning"></i> Trigger Pass Now
+                    </button>
+                    {% if automation_logs %}
+                    <button type="button" class="btn-white-pill text-danger ms-auto" onclick="clearAuditLogs()">
+                        <i class="bi bi-trash"></i> Clear Audit Logs
+                    </button>
+                    {% endif %}
+                </div>
+
+                <!-- Event Table -->
+                <div class="settings-section-card p-0 overflow-hidden">
+                    <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
+                        <h6 class="fw-bold mb-0 text-dark">Automation Audit Trail</h6>
+                        <span class="badge bg-light text-secondary border font-mono">{{ automation_logs|length }} Events</span>
+                    </div>
+                    <div class="table-responsive" style="max-height: 380px;">
+                        <table class="clean-table align-middle mb-0 text-nowrap">
+                            <thead>
+                                <tr>
+                                    <th class="ps-3">Timestamp</th>
+                                    <th>Action</th>
+                                    <th>Status</th>
+                                    <th>Trades</th>
+                                    <th class="pe-3">Details</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for log in automation_logs %}
+                                <tr>
+                                    <td class="ps-3 text-muted font-mono" style="font-size: 11px;">{{ log.timestamp|date:"M d, H:i:s" }}</td>
+                                    <td><span class="pill-gray-badge font-mono" style="font-size: 10px;">{{ log.action }}</span></td>
+                                    <td>
+                                        {% if log.status == 'SUCCESS' %}
+                                        <span class="pill-green-badge font-mono" style="font-size: 10px;">SUCCESS</span>
+                                        {% elif log.status == 'ERROR' %}
+                                        <span class="pill-red-badge font-mono" style="font-size: 10px;">ERROR</span>
+                                        {% else %}
+                                        <span class="pill-gray-badge font-mono" style="font-size: 10px;">INFO</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="font-mono" style="font-size: 11px;">{{ log.trades_count }} trades</td>
+                                    <td class="pe-3 text-secondary text-truncate" style="max-width: 400px; font-size: 11px;" title="{{ log.details }}">
+                                        {{ log.details|default:"-" }}
+                                    </td>
+                                </tr>
+                                {% empty %}
+                                <tr>
+                                    <td colspan="5" class="text-center py-4 text-muted small">No audit logs recorded yet.</td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
                     </div>
                 </div>
-                <label class="apple-toggle" title="Toggle Developer Mode">
-                    <input type="checkbox" id="devSettingsToggle" onchange="toggleDevModeFromSettings(this.checked)">
-                    <span class="apple-toggle-slider"></span>
-                </label>
             </div>
         </div>
 
-        <!-- ================================================================= -->
-        <!-- DEVELOPER SETTINGS CONTROLS (ACCESSIBLE ONLY IN DEVELOPER MODE)   -->
-        <!-- ================================================================= -->
-        <div class="dev-only mt-2 mb-4">
-            <div class="cupertino-card">
-                <div class="cupertino-card-header">
-                    <div>
-                        <h3 class="cupertino-card-title">
-                            <i class="bi bi-code-square text-primary fs-5"></i>
-                            <span>Developer Tools &amp; Testing Utilities</span>
-                        </h3>
-                        <p class="cupertino-card-subtitle">
-                            Diagnostic utilities, historical backtest simulation sandbox, and immediate execution triggers.
-                        </p>
-                    </div>
-                    <span class="badge bg-primary font-mono" style="font-size: 0.68rem;">UNLOCKED [DEV]</span>
-                </div>
-
-                <div class="row g-3">
-                    <div class="col-md-6">
-                        <div class="p-3 rounded-3 bg-light border h-100 d-flex flex-column justify-content-between">
-                            <div>
-                                <h6 class="fw-bold text-dark mb-1">Historical Time Machine Simulator</h6>
-                                <p class="text-secondary small mb-3">
-                                    Simulate quantitative momentum strategy execution against historical market data with detailed drawdown reporting.
-                                </p>
-                            </div>
-                            <div>
-                                <a href="{% url 'trading:simulator' %}" class="btn-white-pill">
-                                    <i class="bi bi-play-circle"></i> Launch Simulator &rarr;
-                                </a>
-                            </div>
-                        </div>
-                    </div>
-                    <div class="col-md-6">
-                        <div class="p-3 rounded-3 bg-light border h-100 d-flex flex-column justify-content-between">
-                            <div>
-                                <h6 class="fw-bold text-dark mb-1">Manual Screening Cycle Trigger</h6>
-                                <p class="text-secondary small mb-3">
-                                    Immediately runs a momentum screening and signal execution pass on the selected target portfolio.
-                                </p>
-                            </div>
-                            <div>
-                                <button type="button" class="btn-white-pill" onclick="runAutotradeCycleNow()">
-                                    <i class="bi bi-lightning text-warning"></i> Trigger Pass Now
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- ================================================================= -->
-        <!-- STICKY BOTTOM SAVE ACTION BAR                                     -->
-        <!-- ================================================================= -->
+        <!-- Sticky Bottom Save Bar -->
         <div class="sticky-save-bar">
             <div class="d-flex align-items-center gap-3 flex-wrap">
                 <div class="d-flex align-items-center gap-2">
                     <span class="pulse-dot"></span>
-                    <span class="small fw-bold text-dark" id="bottomStatusSummary">
-                        Strategy: <strong class="text-success font-mono" id="bottomStrategyLabel">{% if settings.strategy == 'v6' or not settings.strategy or settings.strategy == 'mega' %}Strategy V6{% elif settings.strategy == 'v5' %}Strategy V5{% else %}{{ settings.get_strategy_display }}{% endif %}</strong>
+                    <span class="small fw-bold text-dark">
+                        Model: <strong class="text-success font-mono">Strategy V6 Elite</strong>
                     </span>
                 </div>
                 <span class="status-divider d-none d-sm-inline">|</span>
@@ -730,172 +662,26 @@
                 </button>
                 <button type="submit" class="btn-black-pill" id="bottomSaveBtn">
                     <i class="bi bi-check2"></i>
-                    <span>Save Settings</span>
+                    <span>Save Changes</span>
                 </button>
             </div>
         </div>
     </form>
-
-    <!-- Simulated Paper Portfolio Creator (Developer Mode Exclusive) -->
-    <div class="cupertino-card dev-only mb-4" id="devPaperSection">
-        <div class="cupertino-card-header">
-            <div>
-                <h4 class="cupertino-card-title">
-                    <i class="bi bi-wallet2 text-primary fs-5"></i>
-                    <span>Simulated Paper Portfolio Creator</span>
-                </h4>
-                <p class="cupertino-card-subtitle">
-                    Spawn an isolated, zero-risk paper trading ledger with custom starting virtual cash.
-                </p>
-            </div>
-            <span class="badge bg-secondary font-mono" style="font-size: 0.65rem;">DEV ONLY</span>
-        </div>
-        <form method="post" action="{% url 'trading:create_portfolio' %}">
-            {% csrf_token %}
-            <div class="row g-3">
-                <div class="col-md-5">
-                    <label class="form-label small fw-semibold text-dark">Portfolio Name <span class="text-danger">*</span></label>
-                    <input type="text" class="form-control" name="name" placeholder="e.g. Paper Alpha Sim 2026" required>
-                </div>
-                <div class="col-md-4">
-                    <label class="form-label small fw-semibold text-dark">Starting Virtual Cash ($)</label>
-                    <div class="input-group">
-                        <span class="input-group-text bg-white border-end-0">$</span>
-                        <input type="number" step="1000" min="1000" class="form-control font-mono fw-bold border-start-0" name="initial_cash" value="100000" required>
-                    </div>
-                </div>
-                <div class="col-md-3 d-flex align-items-end">
-                    <button type="submit" class="btn-white-pill w-100 justify-content-center">
-                        <i class="bi bi-plus-circle me-1 text-primary"></i> Create Paper Ledger
-                    </button>
-                </div>
-                <div class="col-12">
-                    <label class="form-label small fw-semibold text-dark">Strategy Description</label>
-                    <input type="text" class="form-control" name="description" placeholder="e.g. Paper testing of Strategy V6 with dynamic risk ratchet">
-                </div>
-            </div>
-        </form>
-    </div>
-
-    <!-- Deep-Dive Diagnostic Panels & Raw Payloads (Developer Mode Exclusive) -->
-    <div class="cupertino-card dev-only mb-4">
-        <div class="cupertino-card-header">
-            <div>
-                <h4 class="cupertino-card-title">
-                    <i class="bi bi-cpu text-info fs-5"></i>
-                    <span>Deep-Dive Diagnostics &amp; Raw Payloads</span>
-                </h4>
-                <p class="cupertino-card-subtitle">
-                    Inspect engine parameters, cached bar counts, and real-time state payloads.
-                </p>
-            </div>
-            <div class="d-flex gap-2">
-                <button type="button" class="btn-white-pill font-mono py-1 px-3" onclick="copyDiagnosticPayload()" style="font-size: 0.78rem;">
-                    <i class="bi bi-clipboard me-1"></i> Copy Payload
-                </button>
-                <button class="btn-white-pill font-mono py-1 px-3" type="button" data-bs-toggle="collapse" data-bs-target="#rawPayloadCollapse" style="font-size: 0.78rem;">
-                    Toggle Raw JSON
-                </button>
-            </div>
-        </div>
-        <div class="collapse show" id="rawPayloadCollapse">
-            <pre class="bg-dark text-light p-3 rounded-3 font-mono small mb-0" style="max-height: 280px; overflow-y: auto;" id="rawJsonPayloadContainer"><code>{{ diagnostics_payload_json }}</code></pre>
-        </div>
-    </div>
-
-    <!-- Automation Audit Log Table (Developer Mode Exclusive) -->
-    <div class="cupertino-card dev-only mb-4">
-        <div class="cupertino-card-header">
-            <div>
-                <h4 class="cupertino-card-title">
-                    <i class="bi bi-card-checklist text-primary fs-5"></i>
-                    <span>Automation Audit Trail Log</span>
-                    <span class="badge bg-light text-secondary border ms-1 font-mono" style="font-size: 0.72rem;">{{ automation_logs|length }} Events</span>
-                </h4>
-                <p class="cupertino-card-subtitle">
-                    Historical log of all automated screening iterations and order routing events.
-                </p>
-            </div>
-            {% if automation_logs %}
-            <button type="button" class="btn-white-pill text-danger font-mono py-1 px-3" onclick="clearAuditLogs()" style="font-size: 0.78rem;">
-                <i class="bi bi-trash"></i> Clear Logs
-            </button>
-            {% endif %}
-        </div>
-        <div class="table-responsive">
-            <table class="clean-table align-middle mb-0 text-nowrap">
-                <thead>
-                    <tr>
-                        <th class="ps-2">Timestamp</th>
-                        <th>Action</th>
-                        <th>Status</th>
-                        <th>Trades Executed</th>
-                        <th>Dollar Volume</th>
-                        <th class="pe-2">Details</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {% for log in automation_logs %}
-                    <tr>
-                        <td class="ps-2 text-muted font-mono" style="font-size: 0.78rem;">{{ log.timestamp|date:"M d, Y H:i:s" }}</td>
-                        <td><span class="pill-gray-badge font-mono">{{ log.action }}</span></td>
-                        <td>
-                            {% if log.status == 'SUCCESS' %}
-                            <span class="pill-green-badge font-mono">SUCCESS</span>
-                            {% elif log.status == 'ERROR' %}
-                            <span class="pill-red-badge font-mono">ERROR</span>
-                            {% else %}
-                            <span class="pill-gray-badge font-mono">INFO</span>
-                            {% endif %}
-                        </td>
-                        <td class="font-mono"><strong>{{ log.trades_count }}</strong> trades ({{ log.signals_count }} signals)</td>
-                        <td class="font-mono fw-bold">${{ log.total_value|floatformat:2 }}</td>
-                        <td class="pe-2 text-secondary text-truncate" style="max-width: 450px;" title="{{ log.details }}">
-                            {{ log.details|default:"-" }}
-                        </td>
-                    </tr>
-                    {% empty %}
-                    <tr>
-                        <td colspan="6" class="text-center py-4 text-muted">
-                            No automation cycles executed yet. Click "Run Cycle Now" or toggle "Autonomous Trading" to begin.
-                        </td>
-                    </tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div>
-    </div>
 </div>
 {% endblock %}
 
 {% block extra_js %}
 <script>
-function selectStrategy(stratKey) {
-    const stratSelect = document.getElementById('strategy');
-    if (stratSelect) {
-        stratSelect.value = stratKey;
-    }
-
-    document.querySelectorAll('.strategy-chip').forEach(chip => {
-        chip.classList.remove('active');
+function switchSettingsTab(tabId) {
+    document.querySelectorAll('.settings-tab-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === tabId);
     });
-
-    const activeChip = event.currentTarget || document.querySelector(`.strategy-chip[onclick*="${stratKey}"]`);
-    if (activeChip) {
-        activeChip.classList.add('active');
-    }
-
-    const badge = document.getElementById('activeStrategyBadge');
-    const bottomLabel = document.getElementById('bottomStrategyLabel');
-    const labelMap = {
-        'v6': 'Strategy V6',
-        'v5': 'Strategy V5',
-        'mega': 'Mega Strategy',
-        'short_alpha': 'Short Alpha'
-    };
-    const title = labelMap[stratKey] || stratKey.toUpperCase();
-    if (badge) badge.textContent = `${title.toUpperCase()} ACTIVE`;
-    if (bottomLabel) bottomLabel.textContent = title;
+    document.querySelectorAll('.settings-tab-pane').forEach(pane => {
+        pane.classList.toggle('active', pane.id === tabId);
+    });
+    try {
+        localStorage.setItem('quant_settings_active_tab', tabId);
+    } catch (e) {}
 }
 
 function updateEngineBadge(checked) {
@@ -926,7 +712,7 @@ function handleSoundToggle(checked) {
 function handleDesktopPushToggle(checked) {
     if (checked) {
         if (!("Notification" in window)) {
-            if (typeof showToast === 'function') showToast('Your browser does not support desktop notifications.', false);
+            if (typeof showToast === 'function') showToast('Browser does not support desktop notifications.', false);
             document.getElementById('desktopPushToggle').checked = false;
             return;
         }
@@ -953,6 +739,7 @@ async function handleSettingsSubmit(e) {
 
     const devActive = isDeveloperModeActive();
     formData.set('developer_mode', devActive ? 'true' : 'false');
+    formData.set('strategy', 'v6');
 
     const intervalSel = document.getElementById('execution_interval_minutes');
     if (intervalSel) {
@@ -986,7 +773,7 @@ async function handleSettingsSubmit(e) {
             saveButtons.forEach(btn => {
                 if (btn) {
                     btn.disabled = false;
-                    btn.innerHTML = '<i class="bi bi-check2"></i> Save Settings';
+                    btn.innerHTML = '<i class="bi bi-check2"></i> Save Changes';
                 }
             });
         }
@@ -996,7 +783,7 @@ async function handleSettingsSubmit(e) {
         saveButtons.forEach(btn => {
             if (btn) {
                 btn.disabled = false;
-                btn.innerHTML = '<i class="bi bi-check2"></i> Save Settings';
+                btn.innerHTML = '<i class="bi bi-check2"></i> Save Changes';
             }
         });
     }
@@ -1011,7 +798,7 @@ async function runAutotradeCycleNow() {
     }
 
     try {
-        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value;
         const response = await fetch('{% url "trading:trigger_autotrade_cycle" %}', {
             method: 'POST',
             headers: {
@@ -1079,7 +866,7 @@ async function clearAuditLogs() {
     if (!confirm('Are you sure you want to clear all automation audit trail logs?')) return;
 
     try {
-        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
+        const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value;
         const response = await fetch('{% url "trading:clear_automation_logs" %}', {
             method: 'POST',
             headers: {
@@ -1098,16 +885,6 @@ async function clearAuditLogs() {
         console.error(err);
         showToast('Network error clearing audit logs.', false);
     }
-}
-
-function copyDiagnosticPayload() {
-    const code = document.querySelector('#rawJsonPayloadContainer code');
-    if (!code) return;
-    navigator.clipboard.writeText(code.innerText).then(() => {
-        showToast('Diagnostic JSON payload copied to clipboard!', true);
-    }).catch(() => {
-        showToast('Could not copy to clipboard', false);
-    });
 }
 
 function toggleDevModeFromSettings(checked) {
@@ -1134,8 +911,15 @@ function toggleDevModeFromSettings(checked) {
     }
 }
 
-// Sync dev toggle and alert toggles on page load
+// Restore active tab and state
 document.addEventListener('DOMContentLoaded', () => {
+    try {
+        const savedTab = localStorage.getItem('quant_settings_active_tab');
+        if (savedTab && document.getElementById(savedTab)) {
+            switchSettingsTab(savedTab);
+        }
+    } catch (e) {}
+
     const active = typeof isDeveloperModeActive === 'function' ? isDeveloperModeActive() : false;
     const devToggle = document.getElementById('devSettingsToggle');
     if (devToggle) {

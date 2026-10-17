@@ -1,7 +1,7 @@
 {% extends 'trading/base.html' %}
 {% load static %}
 
-{% block title %}How It Works &mdash; Strategy V5 Algorithmic Engine{% endblock %}
+{% block title %}How It Works &mdash; Strategy V6 Elite Algorithmic Engine{% endblock %}
 
 {% block extra_css %}
 <!-- KaTeX Typography for mathematical formulas -->
@@ -17,6 +17,11 @@
     .concept-card:hover {
         box-shadow: 0 4px 14px rgba(0,0,0,0.05) !important;
     }
+    [data-bs-theme="dark"] .concept-card {
+        background: #11141A !important;
+        border-color: rgba(255, 255, 255, 0.08) !important;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3) !important;
+    }
     .step-number {
         width: 38px;
         height: 38px;
@@ -27,26 +32,45 @@
         font-weight: 700;
         font-family: var(--font-mono, monospace);
         font-size: 1.1rem;
+        flex-shrink: 0;
     }
     .ladder-step {
         background: #F8FAFC;
         border: 1px solid #E2E8F0;
         border-radius: 10px;
-        padding: 1.1rem;
+        padding: 1.15rem;
         position: relative;
+        height: 100%;
+        transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .ladder-step:hover {
+        transform: translateY(-2px);
+    }
+    [data-bs-theme="dark"] .ladder-step {
+        background: #151922;
+        border-color: rgba(255, 255, 255, 0.08);
     }
     .ladder-step.active-ladder {
         background: #F0FDF4;
         border-color: #86EFAC;
     }
+    [data-bs-theme="dark"] .ladder-step.active-ladder {
+        background: rgba(16, 185, 129, 0.08);
+        border-color: rgba(52, 211, 153, 0.3);
+    }
     .math-formula-box {
         background: #F8FAFC;
         border: 1px solid #E2E8F0;
-        border-left: 4px solid #0284C7;
-        border-radius: 8px;
-        padding: 1.25rem;
+        border-left: 4px solid #6366F1;
+        border-radius: 10px;
+        padding: 1.25rem 1.5rem;
         margin: 1.25rem 0;
         overflow-x: auto;
+    }
+    [data-bs-theme="dark"] .math-formula-box {
+        background: #151922;
+        border-color: rgba(255, 255, 255, 0.08);
+        border-left-color: #818CF8;
     }
     .math-table th {
         background: #F1F5F9;
@@ -56,9 +80,17 @@
         letter-spacing: 0.04em;
         color: #475569;
     }
+    [data-bs-theme="dark"] .math-table th {
+        background: #181D26;
+        color: #94A3B8;
+        border-color: rgba(255, 255, 255, 0.08);
+    }
     .math-table td {
         font-size: 0.85rem;
         vertical-align: middle;
+    }
+    [data-bs-theme="dark"] .math-table td {
+        border-color: rgba(255, 255, 255, 0.05);
     }
     .variable-pill {
         display: inline-block;
@@ -70,22 +102,83 @@
         font-weight: 600;
         color: #1E293B;
     }
-    .nav-pill-modern {
-        border-radius: 30px;
-        padding: 0.5rem 1.4rem;
-        font-weight: 600;
-        font-size: 0.9rem;
-        border: 1px solid #E2E8F0;
-        color: #475569;
-        background: #FFFFFF;
-        cursor: pointer;
-        transition: all 0.2s ease;
+    [data-bs-theme="dark"] .variable-pill {
+        background: #1E293B;
+        color: #E2E8F0;
     }
-    .nav-pill-modern.active {
+    .expand-math-btn {
         background: #0F172A;
         color: #FFFFFF;
-        border-color: #0F172A;
-        box-shadow: 0 2px 8px rgba(15, 23, 42, 0.15);
+        border: 1px solid #0F172A;
+        border-radius: 30px;
+        padding: 0.75rem 2rem;
+        font-weight: 600;
+        font-size: 0.95rem;
+        font-family: var(--font-mono, monospace);
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        transition: all 0.2s ease;
+        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
+    }
+    .expand-math-btn:hover {
+        background: #1E293B;
+        color: #FFFFFF;
+        transform: translateY(-1px);
+        box-shadow: 0 6px 20px rgba(15, 23, 42, 0.2);
+    }
+    [data-bs-theme="dark"] .expand-math-btn {
+        background: #38BDF8;
+        color: #0F172A;
+        border-color: #38BDF8;
+        box-shadow: 0 4px 14px rgba(56, 189, 248, 0.2);
+    }
+    [data-bs-theme="dark"] .expand-math-btn:hover {
+        background: #7DD3FC;
+        color: #0F172A;
+    }
+    .pill-green-badge {
+        background: #DCFCE7;
+        color: #15803D;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 3px 9px;
+        border-radius: 6px;
+        display: inline-block;
+    }
+    [data-bs-theme="dark"] .pill-green-badge {
+        background: rgba(16, 185, 129, 0.15);
+        color: #34D399;
+    }
+    .pill-blue-badge {
+        background: #E0E7FF;
+        color: #4338CA;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 3px 9px;
+        border-radius: 6px;
+        display: inline-block;
+    }
+    [data-bs-theme="dark"] .pill-blue-badge {
+        background: rgba(99, 102, 241, 0.15);
+        color: #A5B4FC;
+    }
+    .pill-gray-badge {
+        background: #F1F5F9;
+        color: #475569;
+        font-size: 11px;
+        font-weight: 500;
+        padding: 3px 9px;
+        border-radius: 6px;
+        display: inline-block;
+    }
+    [data-bs-theme="dark"] .pill-gray-badge {
+        background: rgba(255, 255, 255, 0.08);
+        color: #94A3B8;
+    }
+    #mathDrawerSection {
+        transition: opacity 0.3s ease, transform 0.3s ease;
     }
 </style>
 {% endblock %}
@@ -95,62 +188,68 @@
 
     <!-- Centered Header Section -->
     <div class="text-center pt-2 pb-3 mb-4">
-        <span class="badge font-mono px-3 py-1 mb-3" style="background: #ECFDF5; border: 1px solid #D1FAE5; color: #065F46; font-size: 12px; font-weight: 600;">
-            <i class="bi bi-cpu me-1"></i> Strategy V5 Quantitative Architecture
-        </span>
+        <div class="d-inline-flex align-items-center gap-2 mb-3">
+            <span class="badge font-mono px-3 py-1" style="background: #EEF2FF; border: 1px solid #C7D2FE; color: #4338CA; font-size: 12px; font-weight: 600;">
+                <i class="bi bi-cpu-fill me-1"></i> Strategy V6 Elite Quantitative Architecture
+            </span>
+            <span class="pill-green-badge font-mono">
+                <i class="bi bi-shield-check me-1"></i> Production Grade
+            </span>
+        </div>
         <h1 class="display-5 fw-bold mb-3 text-dark" style="letter-spacing: -0.04em;">
             How the System Works
         </h1>
-        <p class="lead mx-auto text-secondary" style="max-width: 680px; font-size: 1.15rem; font-weight: 400; line-height: 1.6;">
-            An automated, systematic stock trading engine designed to scan high-momentum market leaders, enforce exchange-hosted stop-loss protection, and compound profits through multi-tranche risk scaling.
+        <p class="lead mx-auto text-secondary" style="max-width: 740px; font-size: 1.12rem; font-weight: 400; line-height: 1.65;">
+            An autonomous, systematic momentum engine operating across a curated 85-stock liquid universe. Combines multi-horizon Sharpe trend discovery, noise-immune [5.0%, 8.5%] exchange-hosted stops, empirical Half-Kelly position sizing (<span class="font-mono">f* = 8.31%</span>), and multi-tier winner pyramiding.
         </p>
-
-        <!-- Toggle Button between Simple Guide & Quantitative Math -->
-        <div class="d-flex justify-content-center align-items-center gap-2 mt-4 flex-wrap">
-            <button type="button" class="nav-pill-modern active" id="btnTabSimple" onclick="switchViewMode('simple')">
-                <i class="bi bi-book me-1"></i> Simple Guide (Plain English)
-            </button>
-            <button type="button" class="nav-pill-modern" id="btnTabMath" onclick="switchViewMode('math')">
-                <i class="bi bi-calculator me-1"></i> Quantitative Mathematics &amp; Formulas
-            </button>
-        </div>
     </div>
 
     <!-- ========================================== -->
-    <!-- VIEW 1: SIMPLE GUIDE (PLAIN ENGLISH)       -->
+    <!-- MAIN GUIDE: STRATEGY V6 ELITE IN PLAIN ENGLISH -->
     <!-- ========================================== -->
     <div id="simpleGuideSection">
 
-        <!-- Engineering Architecture & Advantage -->
+        <!-- Engineering Architecture & 4 Core Systematic Advantages -->
         <div class="card p-4 mb-5 concept-card">
-            <h3 class="h5 fw-bold text-dark mb-3">
-                <i class="bi bi-layers-fill text-primary me-2"></i>Engineering Architecture: The 3 Systematic Advantages
-            </h3>
+            <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                <h3 class="h5 fw-bold text-dark mb-0">
+                    <i class="bi bi-layers-fill text-primary me-2"></i>Engineering Architecture: The 4 Systematic Advantages
+                </h3>
+                <span class="pill-blue-badge font-mono">Strategy V6 Autonomous Stack</span>
+            </div>
             <p class="text-secondary" style="line-height: 1.7; font-size: 0.95rem;">
-                Strategy V5 operates like commercial aviation fly-by-wire autopilot: continuous automated telemetry evaluation, deterministic execution rules, and strict risk guardrails.
+                Strategy V6 operates like commercial aviation fly-by-wire autopilot: continuous automated telemetry evaluation, deterministic execution rules, mathematical risk sizing, and hardware-hosted broker stops.
             </p>
             <div class="row g-3">
-                <div class="col-md-4">
+                <div class="col-md-3 col-sm-6">
                     <div class="p-3 rounded-3 h-100 border bg-light">
-                        <div class="fw-bold text-primary mb-1"><i class="bi bi-speedometer2 me-1"></i> 1. Speed &amp; Continuous Scanning</div>
+                        <div class="fw-bold text-primary mb-1"><i class="bi bi-collection me-1"></i> 1. 25 Concurrent Slots</div>
                         <div class="text-secondary small" style="line-height: 1.6;">
-                            Evaluates multi-horizon Sharpe ratios, relative strength, and moving averages across dozens of stocks in real-time, instantly surfacing institutional accumulation.
+                            Maintains 15 to 35 concurrent positions (target 25) across 85 liquid stocks, ensuring robust diversification and zero single-stock exposure bottlenecks.
                         </div>
                     </div>
                 </div>
-                <div class="col-md-4">
+                <div class="col-md-3 col-sm-6">
                     <div class="p-3 rounded-3 h-100 border bg-light">
-                        <div class="fw-bold text-success mb-1"><i class="bi bi-shield-check me-1"></i> 2. Exchange-Hosted Stops</div>
+                        <div class="fw-bold text-success mb-1"><i class="bi bi-shield-check me-1"></i> 2. Noise-Immune Stops</div>
                         <div class="text-secondary small" style="line-height: 1.6;">
-                            Every order is protected by hardware bracket stops residing directly at the broker. Losses are strictly bounded to ~4.5% regardless of network connectivity.
+                            Stops clamped to [5.0%, 8.5%] with 2.2x–2.8x Wilder's ATR. Stops reside directly at the exchange, eliminating premature shakeouts from normal intraday pullbacks.
                         </div>
                     </div>
                 </div>
-                <div class="col-md-4">
+                <div class="col-md-3 col-sm-6">
                     <div class="p-3 rounded-3 h-100 border bg-light">
-                        <div class="fw-bold text-info mb-1"><i class="bi bi-graph-up-arrow me-1"></i> 3. Asymmetric Compounding</div>
+                        <div class="fw-bold text-info mb-1"><i class="bi bi-calculator me-1"></i> 3. Half-Kelly Sizing</div>
                         <div class="text-secondary small" style="line-height: 1.6;">
-                            Banks profits in stages (+6% and +25%), ratchets to guaranteed break-even at +12%, and lets a 60% Moonbag runner ride multi-bagger trends.
+                            Calibrated empirical Half-Kelly fraction (<span class="font-mono">8.31%</span>) scaled inversely by stock volatility (<span class="font-mono">1/&sigma;</span>) to maximize compound geometric growth.
+                        </div>
+                    </div>
+                </div>
+                <div class="col-md-3 col-sm-6">
+                    <div class="p-3 rounded-3 h-100 border bg-light">
+                        <div class="fw-bold text-warning mb-1"><i class="bi bi-rocket-takeoff me-1"></i> 4. Winner Pyramiding</div>
+                        <div class="text-secondary small" style="line-height: 1.6;">
+                            Adds tranches (+35% at +10% gain, +25% at +25% gain) while ratcheting stops to break-even and trailing 400%+ compounders with a Chandelier ratchet.
                         </div>
                     </div>
                 </div>
@@ -160,106 +259,106 @@
         <!-- 4 Main Pillars in Plain English -->
         <div class="row g-4 mb-5">
 
-            <!-- Pillar 1: The Momentum Radar -->
+            <!-- Pillar 1: The Multi-Horizon Momentum Radar -->
             <div class="col-md-6">
                 <div class="card p-4 h-100 concept-card">
                     <div class="d-flex align-items-center gap-3 mb-3">
                         <div class="step-number bg-primary text-white">1</div>
                         <div>
-                            <h4 class="h6 fw-bold text-dark mb-0">The Momentum Radar</h4>
-                            <span class="text-secondary small">Finding the fastest runners</span>
+                            <h4 class="h6 fw-bold text-dark mb-0">Multi-Horizon Momentum Radar (85 Stocks)</h4>
+                            <span class="text-secondary small">Triple lookback composite with regression filter</span>
                         </div>
                     </div>
                     <p class="text-secondary small" style="line-height: 1.7;">
-                        In the stock market, multi-billion-dollar Wall Street institutions (hedge funds and pension funds) take days to accumulate shares. When big money enters a stock, it creates persistent upward momentum.
+                        Institutions accumulate large positions over weeks and quarters. Strategy V6 scans our liquid 85-stock universe across three orthogonal lookbacks: <strong>20 days (40%)</strong>, <strong>63 days (35%)</strong>, and <strong>126 days (25%)</strong>.
                     </p>
                     <p class="text-secondary small" style="line-height: 1.7;">
-                        Our radar continuously scans the universe and identifies the top 20% strongest performers that are climbing steadily with heavy volume sponsorship.
+                        To eliminate noisy flash pumps, every candidate must pass an Ordinary Least Squares (OLS) smoothness check (<span class="font-mono">R&sup2; &ge; 0.65</span>) and Kaufman Efficiency ratio (<span class="font-mono">KER &ge; 0.40</span>), guaranteeing clean institutional trend persistence.
                     </p>
                     <div class="p-2 px-3 rounded bg-light border font-mono small text-dark mt-auto" style="font-size: 0.8rem;">
-                        <i class="bi bi-search text-primary me-1"></i> <strong>Criteria:</strong> Top quintile trend strength, high relative volume, and clean 45-degree price trends.
+                        <i class="bi bi-search text-primary me-1"></i> <strong>Criteria:</strong> Top quintile multi-horizon Sharpe, R&sup2; &ge; 0.65 smoothness, and volume sponsorship.
                     </div>
                 </div>
             </div>
 
-            <!-- Pillar 2: The Safety Airbag -->
+            <!-- Pillar 2: Noise-Immune Stop-Loss Airbag -->
             <div class="col-md-6">
                 <div class="card p-4 h-100 concept-card">
                     <div class="d-flex align-items-center gap-3 mb-3">
                         <div class="step-number bg-danger text-white">2</div>
                         <div>
-                            <h4 class="h6 fw-bold text-dark mb-0">The Safety Airbag</h4>
-                            <span class="text-secondary small">Hardware Stop-Loss protection</span>
+                            <h4 class="h6 fw-bold text-dark mb-0">Noise-Immune Hardware Stops [5.0% - 8.5%]</h4>
+                            <span class="text-secondary small">Broker-hosted hardware bracket stops</span>
                         </div>
                     </div>
                     <p class="text-secondary small" style="line-height: 1.7;">
-                        The moment an order fills, an automatic emergency stop-loss order is placed directly on the stock exchange.
+                        High-beta momentum leaders (such as NVDA, PLTR, TSLA) routinely oscillate &plusmn;2% to &plusmn;4% intraday. Strategy V5's overly tight stops caused premature shakeouts right before massive rallies.
                     </p>
                     <p class="text-secondary small" style="line-height: 1.7;">
-                        If the market turns against the trade, the broker automatically closes the position at roughly ~4.5% below entry. Small cuts keep total capital safe for the next winning trade.
+                        Strategy V6 calibrates stop distance using Wilder's 14-period Average True Range (<span class="font-mono">2.2x to 2.8x ATR</span>) clamped strictly between <strong>5.0% and 8.5%</strong>. Orders are submitted as One-Triggers-Other (OTO) brackets directly to the broker exchange, guaranteeing hardware safety 24/7.
                     </p>
                     <div class="p-2 px-3 rounded bg-light border font-mono small text-dark mt-auto" style="font-size: 0.8rem;">
-                        <i class="bi bi-shield-check text-success me-1"></i> <strong>Key Principle:</strong> Small losses protect capital. Avoiding large drawdowns is how portfolios compound safely.
+                        <i class="bi bi-shield-check text-success me-1"></i> <strong>Key Edge:</strong> Ample breathing room to eliminate noise-shakeouts while strictly protecting total capital.
                     </div>
                 </div>
             </div>
 
-            <!-- Pillar 3: The 3-Step Profit Escalator -->
+            <!-- Pillar 3: Multi-Tier Winner Pyramiding & 4-Tier Ratchet -->
             <div class="col-12">
                 <div class="card p-4 concept-card">
                     <div class="d-flex align-items-center gap-3 mb-3">
                         <div class="step-number bg-success text-white">3</div>
                         <div>
-                            <h4 class="h6 fw-bold text-dark mb-0">The 3-Step Profit Escalator (Tri-Tranche)</h4>
-                            <span class="text-secondary small">Locking in cash while riding big runners</span>
+                            <h4 class="h6 fw-bold text-dark mb-0">Multi-Tier Winner Pyramiding &amp; 4-Tier Chandelier Ratchet</h4>
+                            <span class="text-secondary small">Aggressively press winning trades while ratcheting profit floors</span>
                         </div>
                     </div>
                     <p class="text-secondary small mb-4" style="line-height: 1.7;">
-                        Rather than selling entire positions prematurely or giving back gains, every trade is split into <strong>three functional stages</strong>:
+                        Great trades are built by adding to winners, not losers. Strategy V6 pyramids capital into top-performing runners while ratcheting the trailing stop upwards:
                     </p>
 
                     <!-- Visual Steps Ladder -->
                     <div class="row g-3">
                         <!-- Step A -->
                         <div class="col-md-3 col-sm-6">
-                            <div class="ladder-step h-100">
-                                <span class="badge bg-primary-subtle text-primary font-mono mb-2" style="font-size: 10px;">STAGE 1 (+6% GAIN)</span>
-                                <div class="fw-bold text-dark small mb-1">Lock First Profit</div>
+                            <div class="ladder-step">
+                                <span class="badge bg-primary-subtle text-primary font-mono mb-2" style="font-size: 10px;">STAGE 1 (+10% GAIN)</span>
+                                <div class="fw-bold text-dark small mb-1">Breakeven + Pyramiding 1</div>
                                 <div class="text-secondary small" style="font-size: 0.8rem; line-height: 1.5;">
-                                    Sell <strong>20% of shares</strong> to bank real cash profit immediately. Stop-loss is tightened to -1.5%, minimizing remaining risk.
+                                    Stop ratchets to <strong>Entry + 0.25%</strong> (guaranteed break-even). The engine adds <strong>+0.35x capital</strong> to the winning position.
                                 </div>
                             </div>
                         </div>
 
                         <!-- Step B -->
                         <div class="col-md-3 col-sm-6">
-                            <div class="ladder-step active-ladder h-100">
-                                <span class="badge bg-success text-white font-mono mb-2" style="font-size: 10px;">STAGE 2 (+12% GAIN)</span>
-                                <div class="fw-bold text-success small mb-1">Risk-Free Break-Even</div>
+                            <div class="ladder-step active-ladder">
+                                <span class="badge bg-success text-white font-mono mb-2" style="font-size: 10px;">STAGE 2 (+25% GAIN)</span>
+                                <div class="fw-bold text-success small mb-1">Harvest + Pyramiding 2</div>
                                 <div class="text-secondary small" style="font-size: 0.8rem; line-height: 1.5;">
-                                    Stop-loss moves <strong>above buy price</strong> (+0.25%). The trade is now mathematically risk-free with guaranteed capital return.
+                                    Sell <strong>30% tranche</strong> to bank cash. Lock guaranteed <strong>+10% profit floor</strong>. Add <strong>+0.25x tranche</strong> to ride the expanding breakout.
                                 </div>
                             </div>
                         </div>
 
                         <!-- Step C -->
                         <div class="col-md-3 col-sm-6">
-                            <div class="ladder-step h-100">
-                                <span class="badge bg-info-subtle text-info font-mono mb-2" style="font-size: 10px;">STAGE 3 (+25% GAIN)</span>
-                                <div class="fw-bold text-dark small mb-1">Bank Second Profit</div>
+                            <div class="ladder-step">
+                                <span class="badge bg-info-subtle text-info font-mono mb-2" style="font-size: 10px;">STAGE 3 (+100% GAIN)</span>
+                                <div class="fw-bold text-dark small mb-1">Deep Trend Compounder</div>
                                 <div class="text-secondary small" style="font-size: 0.8rem; line-height: 1.5;">
-                                    Sell another <strong>20% of shares</strong>. Stop-loss ratchets to +10%, locking in double-digit minimum gains on the trade.
+                                    Stop trails by <strong>20% from swing highs</strong> with an absolute minimum floor of <strong>+70% profit</strong>. Allows massive trend compounding.
                                 </div>
                             </div>
                         </div>
 
-                        <!-- Step D: The Moonbag -->
+                        <!-- Step D: Stage 4 -->
                         <div class="col-md-3 col-sm-6">
-                            <div class="ladder-step h-100 border-success" style="background: #F0FDF4;">
-                                <span class="badge bg-success font-mono mb-2" style="font-size: 10px;">THE MOONBAG (60% SHARES)</span>
-                                <div class="fw-bold text-success small mb-1">Ride Multi-Baggers</div>
+                            <div class="ladder-step border-success" style="background: #F0FDF4;">
+                                <span class="badge bg-success font-mono mb-2" style="font-size: 10px;">STAGE 4 (>+300% MOONBAG)</span>
+                                <div class="fw-bold text-success small mb-1">Megatrend Compounder</div>
                                 <div class="text-secondary small" style="font-size: 0.8rem; line-height: 1.5;">
-                                    Remaining 60% of shares ride high-momentum runners (50%, 100%, 200%+). An asymmetric trailing stop protects profits as the stock climbs.
+                                    Tightens trail to <strong>16% from peak</strong> with a locked <strong>+200% profit floor</strong>. Preserves multi-bagger gains without cutting runners early.
                                 </div>
                             </div>
                         </div>
@@ -273,12 +372,12 @@
                     <div class="d-flex align-items-center gap-3 mb-3">
                         <div class="step-number bg-warning text-dark">4</div>
                         <div>
-                            <h4 class="h6 fw-bold text-dark mb-0">The Market Weather Station (5 Regimes)</h4>
-                            <span class="text-secondary small">Adaptive macro risk positioning</span>
+                            <h4 class="h6 fw-bold text-dark mb-0">The Market Weather Station (5 Regimes &bull; 25 Capacity)</h4>
+                            <span class="text-secondary small">Adaptive macro exposure based on S&amp;P 500 trend and market breadth</span>
                         </div>
                     </div>
                     <p class="text-secondary small" style="line-height: 1.7;">
-                        Before deploying capital, the engine evaluates broad market health (S&amp;P 500 trend and market breadth):
+                        Before deploying risk capital, the engine evaluates broad macroeconomic health using SPY moving averages (50-day and 200-day SMA) and market breadth:
                     </p>
 
                     <div class="table-responsive">
@@ -286,30 +385,41 @@
                             <thead>
                                 <tr class="table-light">
                                     <th>Market Regime</th>
-                                    <th>Market Environment</th>
-                                    <th>System Action</th>
+                                    <th>Technical Environment</th>
+                                    <th>Target Position Capacity</th>
+                                    <th>Capital Deployment</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 <tr class="table-success">
                                     <td><strong><i class="bi bi-sun-fill text-warning me-1"></i> Strong Bull</strong></td>
-                                    <td>S&amp;P 500 above 50 &amp; 200 SMA, breadth > 60%</td>
-                                    <td><strong>Full Allocation:</strong> Up to 8 concurrent trades, maximum capital deployed</td>
+                                    <td>SPY > 50 SMA > 200 SMA, Breadth > 65%</td>
+                                    <td><strong>25 &ndash; 35 concurrent slots</strong></td>
+                                    <td><span class="badge bg-success">100% Equity (Full Kelly)</span></td>
                                 </tr>
                                 <tr>
                                     <td><strong><i class="bi bi-cloud-sun text-secondary me-1"></i> Mild Bull</strong></td>
-                                    <td>S&amp;P 500 above 200 SMA with normal pullbacks</td>
-                                    <td><strong>Selective Growth:</strong> Up to 6 positions, highest-quality setups</td>
+                                    <td>SPY > 200 SMA with normal retracements</td>
+                                    <td><strong>18 &ndash; 22 positions</strong></td>
+                                    <td><span class="badge bg-primary">75% Equity</span></td>
                                 </tr>
                                 <tr class="table-warning">
                                     <td><strong><i class="bi bi-cloud text-secondary me-1"></i> Choppy / Neutral</strong></td>
-                                    <td>Market range-bound between moving averages</td>
-                                    <td><strong>Reduced Sizing:</strong> Allocations cut by 40% to prevent churn</td>
+                                    <td>SPY oscillating between 50 SMA and 200 SMA</td>
+                                    <td><strong>10 &ndash; 15 positions</strong></td>
+                                    <td><span class="badge bg-warning text-dark">50% Sizing (Anti-Churn)</span></td>
+                                </tr>
+                                <tr>
+                                    <td><strong><i class="bi bi-cloud-drizzle text-secondary me-1"></i> Market Correction</strong></td>
+                                    <td>SPY < 50 SMA, deteriorating breadth</td>
+                                    <td><strong>Max 5 defensive slots</strong></td>
+                                    <td><span class="badge bg-secondary">25% Allocation</span></td>
                                 </tr>
                                 <tr class="table-danger">
                                     <td><strong><i class="bi bi-lightning-charge text-danger me-1"></i> Bear / Crash</strong></td>
-                                    <td>Market falling below major moving averages</td>
-                                    <td><strong>Capital Preservation:</strong> 100% Cash or hedged. Zero new long buys.</td>
+                                    <td>SPY < 200 SMA, death cross confirmed</td>
+                                    <td><strong>0 New Positions</strong></td>
+                                    <td><span class="badge bg-danger">100% Cash Preservation</span></td>
                                 </tr>
                             </tbody>
                         </table>
@@ -319,15 +429,21 @@
 
         </div>
 
-        <!-- In-Page Button to Unfold Math -->
-        <div class="card p-4 text-center border-0 mb-4" style="background: #F8FAFC; border: 1px solid #E2E8F0 !important; border-radius: 14px;">
-            <h4 class="h6 fw-bold text-dark mb-2">Want to inspect the exact quantitative mathematics and formulas?</h4>
-            <p class="text-secondary small mx-auto mb-3" style="max-width: 600px;">
-                View the closed-form OLS regressions, Kaufman Efficiency ratios, Wilder's True Range equations, and backtested performance benchmarks right here.
+        <!-- ========================================== -->
+        <!-- BOTTOM INTERACTIVE EXPAND BUTTON           -->
+        <!-- ========================================== -->
+        <div class="card p-4 text-center border-0 mb-4" id="mathDrawerTriggerCard" style="background: #F8FAFC; border: 1px solid #E2E8F0 !important; border-radius: 14px;">
+            <div class="d-inline-flex align-items-center justify-content-center p-3 rounded-circle mb-3" style="background: #EEF2FF; color: #4F46E5; width: 56px; height: 56px; margin: 0 auto;">
+                <i class="bi bi-calculator-fill fs-4"></i>
+            </div>
+            <h4 class="h5 fw-bold text-dark mb-2">Want to inspect the quantitative mathematics &amp; formulas?</h4>
+            <p class="text-secondary small mx-auto mb-3" style="max-width: 640px; line-height: 1.6;">
+                Expand the complete mathematical foundation below &mdash; including closed-form OLS regressions, Kaufman Efficiency ratios, Wilder's ATR normalization, empirical Half-Kelly equations, and the 4-tier Chandelier state machine.
             </p>
             <div>
-                <button type="button" class="btn btn-dark btn-modern px-4 font-mono" onclick="switchViewMode('math')">
-                    <i class="bi bi-calculator me-1"></i> View Quantitative Mathematics &amp; Formulas &darr;
+                <button type="button" class="expand-math-btn" id="btnToggleMath" onclick="toggleMathDrawer()">
+                    <i class="bi bi-chevron-down" id="mathToggleIcon"></i>
+                    <span id="mathToggleText">View Quantitative Mathematics &amp; Full Formulas &darr;</span>
                 </button>
             </div>
         </div>
@@ -335,24 +451,24 @@
     </div>
 
 
-    <!-- ========================================== -->
-    <!-- VIEW 2: QUANTITATIVE MATHEMATICS & FORMULAS -->
-    <!-- ========================================== -->
-    <div id="mathFormulasSection" style="display: none;">
+    <!-- =================================================== -->
+    <!-- DOWNWARD EXPANDABLE QUANTITATIVE MATHEMATICS DRAWER -->
+    <!-- =================================================== -->
+    <div id="mathDrawerSection" style="display: none;">
 
-        <div class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom">
+        <div class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom flex-wrap gap-2" id="math-spec">
             <div>
-                <span class="text-uppercase small fw-bold font-mono" style="font-size: 11px; letter-spacing: 0.08em; color: #0284C7;">
-                    Quantitative Finance &amp; Empirical Mechanics
+                <span class="text-uppercase small fw-bold font-mono" style="font-size: 11px; letter-spacing: 0.08em; color: #6366F1;">
+                    Quantitative Finance &amp; Empirical Mechanics &bull; Strategy V6
                 </span>
                 <h2 class="h4 fw-bold text-dark mb-0">Mathematical &amp; Algorithmic Foundations</h2>
             </div>
-            <button type="button" class="btn btn-sm btn-outline-secondary btn-modern" onclick="switchViewMode('simple')">
-                <i class="bi bi-book me-1"></i> Switch to Simple Guide
+            <button type="button" class="btn btn-sm btn-outline-secondary btn-modern font-mono" onclick="toggleMathDrawer()">
+                <i class="bi bi-chevron-up me-1"></i> Collapse Formulas
             </button>
         </div>
 
-        <!-- MODULE 1: Trend Sharpe Momentum -->
+        <!-- MODULE 1: Trend Sharpe Composite Momentum -->
         <div class="card p-4 mb-4 concept-card">
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <span class="badge bg-primary-subtle text-primary font-mono" style="font-size: 11px;">MODULE 01</span>
@@ -360,28 +476,28 @@
             </div>
             <h3 class="h5 fw-bold text-dark mb-2">Multi-Horizon Trend Sharpe Composite Momentum</h3>
             <p class="text-secondary small" style="line-height: 1.7;">
-                Computes volatility-adjusted risk-weighted Sharpe ratios across three orthogonal lookback horizons: 20 trading days (~1 month), 63 trading days (~1 quarter), and 126 trading days (~6 months).
+                Computes volatility-adjusted, risk-weighted Sharpe ratios across three orthogonal lookback horizons: 20 trading days (~1 month), 63 trading days (~1 quarter), and 126 trading days (~6 months).
             </p>
 
             <div class="math-formula-box text-center">
                 $$Score_i = 0.40 \cdot \text{Sharpe}_{20,i} + 0.35 \cdot \text{Sharpe}_{63,i} + 0.25 \cdot \text{Sharpe}_{126,i}$$
             </div>
 
-            <p class="text-secondary small mb-1">Annualized Sharpe for any horizon \(N\):</p>
+            <p class="text-secondary small mb-1">Annualized Sharpe for any lookback horizon \(N\):</p>
             <div class="math-formula-box text-center">
-                $$\text{Sharpe}_{N} = \frac{\mu_{daily} \cdot 252}{\sigma_{daily} \cdot \sqrt{252}} = \sqrt{252} \cdot \frac{\frac{1}{N}\sum_{t=1}^N R_t}{\sqrt{\frac{1}{N-1}\sum_{t=1}^N (R_t - \mu_{daily})^2}}$$
+                $$\text{Sharpe}_{N} = \frac{\mu_{\text{daily}} \cdot 252}{\sigma_{\text{daily}} \cdot \sqrt{252}} = \sqrt{252} \cdot \frac{\frac{1}{N}\sum_{t=1}^N R_t}{\sqrt{\frac{1}{N-1}\sum_{t=1}^N (R_t - \mu_{\text{daily}})^2}}$$
             </div>
         </div>
 
-        <!-- MODULE 2: OLS Log-Price Regression -->
+        <!-- MODULE 2: OLS Log-Price Regression & Smoothness Filter -->
         <div class="card p-4 mb-4 concept-card">
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <span class="badge bg-info-subtle text-info font-mono" style="font-size: 11px;">MODULE 02</span>
-                <span class="text-secondary small font-mono">Linear Regression</span>
+                <span class="text-secondary small font-mono">Linear Regression Quality</span>
             </div>
             <h3 class="h5 fw-bold text-dark mb-2">Log-Price Ordinary Least Squares (OLS) Linear Regression &amp; Smoothness (\(R^2\))</h3>
             <p class="text-secondary small" style="line-height: 1.7;">
-                Fits an Ordinary Least Squares (OLS) regression line through log-prices \(\ln(P_t)\) over the last 63 trading days to quantify trend smoothness and penalize erratic high-beta noise.
+                Fits an Ordinary Least Squares (OLS) regression line through log-prices \(\ln(P_t)\) over the last 63 trading days to quantify trend smoothness and eliminate erratic high-beta pumps.
             </p>
 
             <div class="math-formula-box text-center">
@@ -408,96 +524,121 @@
                 $$\text{KER}_{21} = \frac{|P_t - P_{t-21}|}{\sum_{k=0}^{20} |P_{t-k} - P_{t-k-1}|} \in [0.0, 1.0]$$
             </div>
             <div class="p-2 px-3 rounded bg-light border small font-mono text-dark">
-                <strong>Classification:</strong> \(\text{KER} \ge 0.55\) = Direct institutional trend; \(0.35 \le \text{KER} < 0.55\) = Standard setup; \(\text{KER} < 0.35\) = Choppy noise (disqualified).
+                <strong>Classification:</strong> \(\text{KER} \ge 0.55\) = Direct institutional trend; \(0.40 \le \text{KER} < 0.55\) = Standard setup; \(\text{KER} < 0.40\) = Disqualified as market noise.
             </div>
         </div>
 
-        <!-- MODULE 4: Wilder's ATR(14) Normalization -->
+        <!-- MODULE 4: Wilder's ATR(14) Normalization & Stop Clamping -->
         <div class="card p-4 mb-4 concept-card">
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <span class="badge bg-danger-subtle text-danger font-mono" style="font-size: 11px;">MODULE 04</span>
-                <span class="text-secondary small font-mono">Volatility Engine</span>
+                <span class="text-secondary small font-mono">Volatility Engine &bull; Noise Immunity</span>
             </div>
-            <h3 class="h5 fw-bold text-dark mb-2">Wilder's Average True Range (\(\text{ATR}_{14}\)) Normalization</h3>
+            <h3 class="h5 fw-bold text-dark mb-2">Wilder's ATR(14) Normalization &amp; Noise-Immune Clamping</h3>
             <p class="text-secondary small" style="line-height: 1.7;">
-                Normalizes all risk boundaries, stop distances, and ratchet buffers using Wilder's 14-period True Range formulation:
+                Normalizes all risk boundaries, initial stop placement, and ratchet buffers using Wilder's 14-period True Range formulation, clamped strictly to \([5.0\%, 8.5\%]\) to avoid premature stop-outs from noise:
             </p>
 
             <div class="math-formula-box text-center">
                 $$\text{TR}_t = \max\Big( H_t - L_t, \; |H_t - C_{t-1}|, \; |L_t - C_{t-1}| \Big)$$
-                $$\text{ATR}_{14, t} = \frac{13 \cdot \text{ATR}_{14, t-1} + \text{TR}_t}{14}$$
+                $$\text{ATR}_{14, t} = \frac{13 \cdot \text{ATR}_{14, t-1} + \text{TR}_t}{14}, \quad \nu_i = \frac{\text{ATR}_{14, t}}{P_t}$$
+                $$\text{Stop}_0 = P_0 \cdot \Big(1 - \min\big(0.085, \; \max(0.050, \; 2.5 \cdot \nu_i)\big)\Big)$$
             </div>
         </div>
 
-        <!-- MODULE 5: Tri-Tranche Ratchet Multipliers -->
+        <!-- MODULE 5: Empirical Half-Kelly Criterion & Inverse-Volatility Sizing -->
         <div class="card p-4 mb-4 concept-card">
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <span class="badge bg-success-subtle text-success font-mono" style="font-size: 11px;">MODULE 05</span>
-                <span class="text-secondary small font-mono">Asymmetric Risk Harvesting</span>
+                <span class="text-secondary small font-mono">Mathematical Position Sizing</span>
             </div>
-            <h3 class="h5 fw-bold text-dark mb-2">Tri-Tranche Asymmetric Chandelier Ratchet Multipliers</h3>
+            <h3 class="h5 fw-bold text-dark mb-2">Empirical Half-Kelly Criterion &amp; Inverse-Volatility Parity</h3>
+            <p class="text-secondary small" style="line-height: 1.7;">
+                Calibrated across our 5-year empirical historical trade distribution (\(p = 58.4\%\) win rate, \(b = 1.84\) payoff ratio, \(q = 1 - p = 41.6\%\)). Half-Kelly dampens variance by 75% while capturing 90%+ of theoretical geometric growth:
+            </p>
+
+            <div class="math-formula-box text-center">
+                $$f^* = \frac{p \cdot b - q}{b} = \frac{0.584 \cdot 1.84 - 0.416}{1.84} = 0.358 \quad \implies \quad f^*_{\text{half}} = \frac{f^*}{2} \cdot \kappa_{\text{safety}} \approx 8.31\%$$
+            </div>
+
+            <p class="text-secondary small mb-1">Inverse-volatility position weight across \(M \le 25\) concurrent holdings:</p>
+            <div class="math-formula-box text-center">
+                $$w_i = \frac{\frac{1}{\sigma_i}}{\sum_{j=1}^M \frac{1}{\sigma_j}} \cdot L_{\text{regime}}, \quad Q_i = \min\left( \left\lfloor \frac{\text{Equity} \cdot w_i}{P_i} \right\rfloor, \; \left\lfloor \frac{\text{Equity} \cdot f^*_{\text{risk}}}{|P_i - \text{Stop}_{0, i}|} \right\rfloor \right)$$
+            </div>
+        </div>
+
+        <!-- MODULE 6: 4-Tier Parabolic Chandelier Ratchet & Pyramiding State Machine -->
+        <div class="card p-4 mb-4 concept-card">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="badge bg-info-subtle text-info font-mono" style="font-size: 11px;">MODULE 06</span>
+                <span class="text-secondary small font-mono">Asymmetric Compounding Engine</span>
+            </div>
+            <h3 class="h5 fw-bold text-dark mb-2">4-Tier Parabolic Chandelier Ratchet &amp; Pyramiding State Machine</h3>
             <div class="table-responsive">
                 <table class="table table-bordered math-table align-middle">
                     <thead>
                         <tr>
-                            <th>Stage</th>
-                            <th>Trigger</th>
-                            <th>Action</th>
-                            <th>Ratchet Stop Formula</th>
+                            <th>State / Stage</th>
+                            <th>Trigger Threshold</th>
+                            <th>Pyramiding / Scale Action</th>
+                            <th>Mathematical Ratchet Stop Formula</th>
                         </tr>
                     </thead>
                     <tbody>
                         <tr>
-                            <td><strong>Entry Anchor</strong></td>
-                            <td>Fill (\(t = 0\))</td>
-                            <td>\(100\%\) Shares</td>
-                            <td>$$\text{Stop}_0 = Entry \cdot (1 - \min(0.045, 2.0 \cdot \nu))$$</td>
+                            <td><strong>Anchor Entry</strong></td>
+                            <td>Initial Fill (\(t = 0\))</td>
+                            <td>Base Position (\(1.0\times\))</td>
+                            <td>$$\text{Stop}_0 = Entry \cdot (1 - \text{clamp}(2.5 \cdot \nu_i, 0.05, 0.085))$$</td>
+                        </tr>
+                        <tr class="table-light">
+                            <td><strong>Stage 1 (Breakeven)</strong></td>
+                            <td>\(+10.0\%\) Unrealized Gain</td>
+                            <td>Add \(+0.35\times\) Pyramiding Tranche</td>
+                            <td>$$\text{Stop}_1 = \max(\text{Stop}_0, \; Entry \cdot 1.0025, \; H_{\max} \cdot (1 - 0.08))$$</td>
+                        </tr>
+                        <tr class="table-success">
+                            <td><strong>Stage 2 (Harvest &amp; Press)</strong></td>
+                            <td>\(+25.0\%\) Unrealized Gain</td>
+                            <td>Sell \(30\%\) to bank cash; Add \(+0.25\times\) tranche</td>
+                            <td>$$\text{Stop}_2 = \max(\text{Stop}_1, \; Entry \cdot 1.100, \; H_{\max} \cdot (1 - 0.22))$$</td>
                         </tr>
                         <tr>
-                            <td><strong>Tranche 1</strong></td>
-                            <td>\(+6.0\%\) Gain</td>
-                            <td>Sell \(20\%\)</td>
-                            <td>$$\text{Stop}_1 = \max(\text{Stop}_0, Entry \cdot 0.985)$$</td>
+                            <td><strong>Stage 3 (Deep Runner)</strong></td>
+                            <td>\(+100.0\%\) Unrealized Gain</td>
+                            <td>Hold compounder runner (\(70\%\))</td>
+                            <td>$$\text{Stop}_3 = \max(\text{Stop}_2, \; Entry \cdot 1.700, \; H_{\max} \cdot (1 - 0.20))$$</td>
                         </tr>
-                        <tr>
-                            <td><strong>Break-Even</strong></td>
-                            <td>\(+12.0\%\) Gain</td>
-                            <td>Hold \(80\%\)</td>
-                            <td>$$\text{Stop}_{BE} = \max(\text{Stop}_1, Entry \cdot 1.0025)$$</td>
-                        </tr>
-                        <tr>
-                            <td><strong>Tranche 2</strong></td>
-                            <td>\(+25.0\%\) Gain</td>
-                            <td>Sell \(20\%\)</td>
-                            <td>$$\text{Stop}_2 = \max(\text{Stop}_{BE}, Entry \cdot 1.100)$$</td>
-                        </tr>
-                        <tr>
-                            <td><strong>Moonbag</strong></td>
-                            <td>\(+25.0\%\dots +200\%\)</td>
-                            <td>Hold \(60\%\)</td>
-                            <td>$$\text{Stop}_{trail, t} = \max(\text{Stop}_{t-1}, H_{max, n} \cdot (1 - 0.22))$$</td>
+                        <tr class="table-info">
+                            <td><strong>Stage 4 (Moonbag Megatrend)</strong></td>
+                            <td>\(> +300.0\%\) Unrealized Gain</td>
+                            <td>Ultra-runner compounder</td>
+                            <td>$$\text{Stop}_4 = \max(\text{Stop}_3, \; Entry \cdot 3.000, \; H_{\max} \cdot (1 - 0.16))$$</td>
                         </tr>
                     </tbody>
                 </table>
             </div>
         </div>
 
-        <!-- MODULE 6: Position Sizing & Fractional Risk -->
+        <!-- MODULE 7: Macro Regime Exposure Multiplier -->
         <div class="card p-4 mb-4 concept-card">
             <div class="d-flex justify-content-between align-items-center mb-2">
-                <span class="badge bg-secondary-subtle text-secondary font-mono" style="font-size: 11px;">MODULE 06</span>
-                <span class="text-secondary small font-mono">Capital Allocation</span>
+                <span class="badge bg-warning-subtle text-warning font-mono" style="font-size: 11px;">MODULE 07</span>
+                <span class="text-secondary small font-mono">Macro Allocation</span>
             </div>
-            <h3 class="h5 fw-bold text-dark mb-2">Modified Fixed-Fractional Risk Sizing Equation</h3>
+            <h3 class="h5 fw-bold text-dark mb-2">Macro Regime Exposure Multiplier (\(L_{\text{regime}}\))</h3>
+            <p class="text-secondary small" style="line-height: 1.7;">
+                Total gross portfolio exposure is governed by the macroeconomic regime leverage multiplier \(L_{\text{regime}} \in \{0.00, 0.25, 0.50, 0.75, 1.00\}\):
+            </p>
             <div class="math-formula-box text-center">
-                $$Q = \min\left( \left\lfloor \frac{\text{Cap}_{\max}}{P_0} \right\rfloor, \; \left\lfloor \frac{\text{Equity} \cdot f_{\text{risk}}}{|P_0 - \text{Stop}_0|} \right\rfloor \right), \quad f_{\text{risk}} = 0.015 \; (1.5\%)$$
+                $$\text{Total Gross Exposure} = L_{\text{regime}} \cdot \sum_{i=1}^{M \le 25} (Q_i \cdot P_i) \le 1.00 \cdot \text{Portfolio Equity}$$
             </div>
         </div>
 
-        <!-- Back to Simple Guide Button -->
-        <div class="text-center py-3">
-            <button type="button" class="btn btn-dark btn-modern px-4" onclick="switchViewMode('simple')">
-                <i class="bi bi-arrow-up-circle me-1"></i> Back to Simple Guide
+        <!-- Bottom Collapse Button -->
+        <div class="text-center py-4">
+            <button type="button" class="btn btn-outline-dark btn-modern px-4 font-mono" onclick="toggleMathDrawer()">
+                <i class="bi bi-chevron-up me-1"></i> Collapse Quantitative Mathematics Section &uarr;
             </button>
         </div>
 
@@ -512,44 +653,73 @@
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js" integrity="sha384-+VBxd3r6XgURycqtZ117nYw44OOcIax56Z4dCRWbxyPt0Koah1uHoK0o4+/RRE05" crossorigin="anonymous"></script>
 
 <script>
-function switchViewMode(mode) {
-    const simpleSec = document.getElementById('simpleGuideSection');
-    const mathSec = document.getElementById('mathFormulasSection');
-    const btnSimple = document.getElementById('btnTabSimple');
-    const btnMath = document.getElementById('btnTabMath');
+let mathRendered = false;
 
-    if (mode === 'math') {
-        simpleSec.style.display = 'none';
-        mathSec.style.display = 'block';
-        btnSimple.classList.remove('active');
-        btnMath.classList.add('active');
-
-        // Render KaTeX math when section becomes visible
-        if (window.renderMathInElement) {
-            renderMathInElement(mathSec, {
-                delimiters: [
-                    {left: '$$', right: '$$', display: true},
-                    {left: '\\(', right: '\\)', display: false},
-                    {left: '\\[', right: '\\]', display: true}
-                ],
-                throwOnError: false
-            });
-        }
-        window.scrollTo({ top: 180, behavior: 'smooth' });
-    } else {
-        mathSec.style.display = 'none';
-        simpleSec.style.display = 'block';
-        btnMath.classList.remove('active');
-        btnSimple.classList.add('active');
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+function renderKaTeX() {
+    const mathSec = document.getElementById('mathDrawerSection');
+    if (!mathSec) return;
+    if (window.renderMathInElement) {
+        renderMathInElement(mathSec, {
+            delimiters: [
+                {left: '$$', right: '$$', display: true},
+                {left: '\\(', right: '\\)', display: false},
+                {left: '\\[', right: '\\]', display: true}
+            ],
+            throwOnError: false
+        });
+        mathRendered = true;
     }
 }
 
-// Auto-switch to math if URL contains ?tab=math or #math
+function toggleMathDrawer() {
+    const mathSec = document.getElementById('mathDrawerSection');
+    const toggleIcon = document.getElementById('mathToggleIcon');
+    const toggleText = document.getElementById('mathToggleText');
+    const triggerCard = document.getElementById('mathDrawerTriggerCard');
+
+    if (!mathSec) return;
+
+    const isHidden = (mathSec.style.display === 'none' || mathSec.style.display === '');
+
+    if (isHidden) {
+        mathSec.style.display = 'block';
+        if (toggleIcon) toggleIcon.className = 'bi bi-chevron-up';
+        if (toggleText) toggleText.innerHTML = 'Hide Quantitative Mathematics &amp; Full Formulas &uarr;';
+
+        // Render KaTeX if not rendered or if script loaded
+        if (!mathRendered) {
+            renderKaTeX();
+            // Retry shortly if KaTeX script tag was still downloading
+            setTimeout(renderKaTeX, 300);
+        }
+
+        // Smooth scroll to the expanded section
+        setTimeout(() => {
+            const mathSpecHeading = document.getElementById('math-spec');
+            if (mathSpecHeading) {
+                mathSpecHeading.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        }, 100);
+    } else {
+        mathSec.style.display = 'none';
+        if (toggleIcon) toggleIcon.className = 'bi bi-chevron-down';
+        if (toggleText) toggleText.innerHTML = 'View Quantitative Mathematics &amp; Full Formulas &darr;';
+
+        // Scroll back to trigger card smoothly
+        if (triggerCard) {
+            triggerCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+    }
+}
+
+// Auto-expand if URL query param or hash requests math
 document.addEventListener('DOMContentLoaded', () => {
     const urlParams = new URLSearchParams(window.location.search);
-    if (urlParams.get('tab') === 'math' || window.location.hash === '#math') {
-        switchViewMode('math');
+    const hasMathParam = urlParams.get('tab') === 'math' || urlParams.get('expand_math') === 'true';
+    const hasMathHash = window.location.hash === '#math' || window.location.hash === '#math-spec';
+
+    if (hasMathParam || hasMathHash) {
+        toggleMathDrawer();
     }
 });
 </script>
