@@ -118,7 +118,7 @@ DEFAULT_V7_CONFIG: Dict[str, Any] = {
     "short_trail_cushion_pct": Decimal("0.22"),       # 22% bounce from trough
     "short_trail_runner_cushion_pct": Decimal("0.18"),# 18% bounce from trough for >= 40% short gain
     "short_breakeven_gain_pct": Decimal("12.00"),     # +12% short profit -> stop lowered to entry - 2.0%
-    "short_pyramid_gain_pct": Decimal("15.00"),       # +15% short profit for pyramiding (Tier 1)
+    "short_pyramid_gain_pct": Decimal("12.00"),       # +12% short profit for pyramiding (Tier 1)
     "short_pyramid_tier2_gain_pct": Decimal("25.00"), # +25% short profit for pyramiding (Tier 2)
     "short_pyramid_max_adds": 2,                      # 2-tier pyramiding for short alpha
     "short_pyramid_tranche_2_mult": Decimal("0.35"),  # 0.35x base notional
@@ -349,6 +349,8 @@ class V7RegimeHealth:
     cash_buffer_pct: Decimal
     summary: str
     is_bear_crash: bool = False
+    is_rebound: bool = False
+    can_short: bool = False
 
 
 @dataclass
@@ -505,13 +507,26 @@ def calculate_regime_health_index(
     # 3. 3-day SPY plunge < -2.0%
     is_bear_crash = (rhi < 45.0) or ((c_now < sma_50 or c_now < sma_20) and r10d_spy < -0.015) or (r3d_spy < -0.020)
 
+    # Rebound pause filter: pause shorting into sharp bounces to prevent short squeeze whipsaw
+    r1d_spy = (c_now - closes[-2]) / (closes[-2] + 1e-9) if n >= 2 else 0.0
+    r5d_spy = (c_now - closes[-6]) / (closes[-6] + 1e-9) if n >= 6 else 0.0
+    trough_15d_spy = min(closes[-min(15, n):])
+    bounce_from_trough = (c_now - trough_15d_spy) / (trough_15d_spy + 1e-9)
+
+    is_rebound = (
+        (r1d_spy > 0.022) or (r3d_spy > 0.025) or (r5d_spy > 0.020) or
+        (r10d_spy > 0.030) or (bounce_from_trough > 0.035) or
+        (c_now >= sma_20 and r5d_spy > 0.010)
+    )
+    can_short = is_bear_crash and not is_rebound
+
     # Classify Regime
     if is_bear_crash and rhi < 75.0:
         regime = V7Regime.DEFENSIVE_CAPITAL_PRESERVATION
         caps = DEFAULT_V7_CONFIG["regime_capacities"][regime]
         summary = (
             f"Bear/Crash Breakdown (RHI {rhi:.1f}/100, SPY Momentum Breakdown): "
-            "100% Long freeze active. Bi-Directional Short Alpha engine deployed (3 slots)."
+            f"100% Long freeze active. Bi-Directional Short Alpha engine deployed (3 slots, can_short={can_short})."
         )
     elif rhi >= 75.0:
         regime = V7Regime.BULL_EXPANSION
@@ -559,6 +574,8 @@ def calculate_regime_health_index(
         cash_buffer_pct=caps["cash_buffer_pct"],
         summary=summary,
         is_bear_crash=is_bear_crash,
+        is_rebound=is_rebound,
+        can_short=can_short,
     )
 
 
@@ -988,6 +1005,7 @@ def evaluate_v7_short_candidate(
     sector: Optional[str] = None,
     available_capital: Optional[Decimal] = None,
     open_short_slots: int = 3,
+    spy_closes: Optional[List[Union[float, Decimal]]] = None,
 ) -> Dict[str, Any]:
     """
     Evaluates a stock for Bi-Directional Short Alpha deployment during Bear/Crash regimes.
@@ -1028,8 +1046,33 @@ def evaluate_v7_short_candidate(
     vol_avg20 = float(np.mean(volumes_f[-20:])) if len(volumes_f) >= 20 else 1.0
     vol_surge = volumes_f[-1] / (vol_avg20 + 1e-6)
 
+    # Chaikin Money Flow (CMF-20) for short breakdown: institutional selling pressure / distribution
+    cmf_w = min(n, 20)
+    vol_sum = float(np.sum(volumes_f[-cmf_w:]))
+    cmf_accum = 0.0
+    for k in range(n - cmf_w, n):
+        rng = highs_f[k] - lows_f[k]
+        if rng > 1e-9:
+            mf_mult = ((closes_f[k] - lows_f[k]) - (highs_f[k] - closes_f[k])) / rng
+            cmf_accum += mf_mult * volumes_f[k]
+    cmf_20 = float(cmf_accum / (vol_sum + 1e-9)) if vol_sum > 0 else 0.0
+
+    # Mansfield Relative Strength (MRS) against SPY benchmark if available
+    mrs_comp = 0.0
+    if spy_closes and len(spy_closes) >= 25:
+        mrs_res = calculate_mansfield_rs(closes_f, spy_closes)
+        mrs_comp = float(mrs_res.get("mrs_composite", 0.0))
+
     # Short breakdown score (higher score = worse breakdown = better short)
-    short_score = (-r_5d * 60.0) + (-r_1m * 40.0) + (-r_3m * 20.0) + (vol_surge * 15.0)
+    # Purely mathematical: momentum breakdown, volume surge, relative weakness, and money outflow (distribution)
+    short_score = (
+        (-r_5d * 60.0)
+        + (-r_1m * 40.0)
+        + (-r_3m * 20.0)
+        + (vol_surge * 15.0)
+        + (-cmf_20 * 25.0)
+        + (-mrs_comp * 2.0)
+    )
 
     tot_eq = Decimal(str(portfolio_equity)) if portfolio_equity else Decimal("100000.00")
     short_slot_cap = tot_eq / Decimal(str(max(1, open_short_slots)))
@@ -1055,7 +1098,9 @@ def evaluate_v7_short_candidate(
         "r_5d": r_5d,
         "r_1m": r_1m,
         "vol_surge": vol_surge,
-        "reason": f"[SHORT] V7 Short Alpha Breakdown (5d {r_5d*100:.1f}%, 1m {r_1m*100:.1f}%, VolSurge {vol_surge:.2f}x, Stop ${stop_price:.2f})",
+        "cmf_20": round(cmf_20, 3),
+        "mrs_composite": round(mrs_comp, 2),
+        "reason": f"[SHORT] V7 Short Alpha Breakdown (5d {r_5d*100:.1f}%, 1m {r_1m*100:.1f}%, VolSurge {vol_surge:.2f}x, CMF {cmf_20:.2f}, Stop ${stop_price:.2f})",
     }
 
 
@@ -1132,6 +1177,8 @@ class StrategyV7Engine:
                         cash_buffer_pct=Decimal(str(cached["cash_buffer_pct"])),
                         summary=cached["summary"],
                         is_bear_crash=bool(cached.get("is_bear_crash", False)),
+                        is_rebound=bool(cached.get("is_rebound", False)),
+                        can_short=bool(cached.get("can_short", False)),
                     )
                 except Exception:
                     pass
@@ -1181,6 +1228,8 @@ class StrategyV7Engine:
                 "cash_buffer_pct": str(regime_result.cash_buffer_pct),
                 "summary": regime_result.summary,
                 "is_bear_crash": regime_result.is_bear_crash,
+                "is_rebound": regime_result.is_rebound,
+                "can_short": regime_result.can_short,
             },
             timeout=300,
         )
@@ -1503,6 +1552,15 @@ class StrategyV7Engine:
         total_equity = p.total_value if p and p.total_value > Decimal("0") else Decimal("100000.00")
         short_cands: List[Dict[str, Any]] = []
 
+        spy_stock = Stock.objects.filter(ticker="SPY").first()
+        spy_closes = []
+        if spy_stock:
+            spy_closes = list(
+                spy_stock.price_data.filter(date__lte=calculation_date)
+                .order_by("date")
+                .values_list("close", flat=True)
+            )
+
         for stock in active_stocks:
             if p and cache.get(f"v7_inflight_{p.id}_{stock.id}"):
                 continue
@@ -1530,14 +1588,20 @@ class StrategyV7Engine:
                 sector=stock.sector,
                 available_capital=available_capital,
                 open_short_slots=open_slots,
+                spy_closes=spy_closes,
             )
 
             if eval_res.get("is_eligible"):
                 eval_res["stock"] = stock
                 short_cands.append(eval_res)
 
+        # Strictly mathematical ranking (momentum breakdown, volume surge, relative weakness, and distribution)
         short_cands.sort(key=lambda x: x["score"], reverse=True)
         return short_cands[:open_slots]
+
+    # Production specification method aliases
+    get_top_candidates = screen_v7_candidates
+    get_top_short_candidates = screen_v7_short_candidates
 
     def evaluate_v7_position_risk(
         self,
@@ -2069,8 +2133,9 @@ class StrategyV7Engine:
 
         # Step 3: Screen and Size New Entries
         is_crash_regime = getattr(regime_health, "is_bear_crash", False) or (regime_health.regime == V7Regime.DEFENSIVE_CAPITAL_PRESERVATION)
+        can_short = getattr(regime_health, "can_short", False) or (is_crash_regime and not getattr(regime_health, "is_rebound", False))
 
-        if is_crash_regime and DEFAULT_V7_CONFIG.get("enable_short_alpha", True):
+        if is_crash_regime and DEFAULT_V7_CONFIG.get("enable_short_alpha", True) and can_short:
             # =================================================================
             # BI-DIRECTIONAL SHORT ALPHA ENGINE (BEAR / CRASH HARVESTER)
             # =================================================================
@@ -2464,3 +2529,14 @@ def get_strategy_v7_engine(
         settings=settings,
         target_positions=target_positions,
     )
+
+
+def get_top_candidates(*args, **kwargs) -> List[V7Candidate]:
+    """Module-level helper returning top candidates from StrategyV7Engine."""
+    return get_strategy_v7_engine().screen_v7_candidates(*args, **kwargs)
+
+
+def get_top_short_candidates(*args, **kwargs) -> List[Dict[str, Any]]:
+    """Module-level helper returning top short candidates from StrategyV7Engine."""
+    return get_strategy_v7_engine().screen_v7_short_candidates(*args, **kwargs)
+
