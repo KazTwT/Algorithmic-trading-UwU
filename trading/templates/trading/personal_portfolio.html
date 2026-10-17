@@ -106,37 +106,70 @@
         background: #1E293B;
         color: #E2E8F0;
     }
-    .expand-math-btn {
-        background: #0F172A;
-        color: #FFFFFF;
-        border: 1px solid #0F172A;
-        border-radius: 30px;
-        padding: 0.75rem 2rem;
-        font-weight: 600;
-        font-size: 0.95rem;
-        font-family: var(--font-mono, monospace);
+    .hr-button-divider {
+        position: relative;
+        text-align: center;
+        margin: 3.5rem 0 2rem 0;
         cursor: pointer;
+        user-select: none;
+    }
+    .hr-button-divider .hr-line {
+        position: absolute;
+        top: 50%;
+        left: 0;
+        right: 0;
+        margin: 0;
+        border: none;
+        border-top: 1px solid #E2E8F0;
+        transition: border-color 0.2s ease;
+    }
+    [data-bs-theme="dark"] .hr-button-divider .hr-line {
+        border-top-color: rgba(255, 255, 255, 0.12);
+    }
+    .hr-button-divider:hover .hr-line,
+    .hr-button-divider:focus-visible .hr-line {
+        border-top-color: #6366F1;
+    }
+    [data-bs-theme="dark"] .hr-button-divider:hover .hr-line,
+    [data-bs-theme="dark"] .hr-button-divider:focus-visible .hr-line {
+        border-top-color: #818CF8;
+    }
+    .hr-button-badge {
+        position: relative;
+        z-index: 2;
         display: inline-flex;
         align-items: center;
         gap: 8px;
+        padding: 6px 18px;
+        border-radius: 9999px;
+        font-family: var(--font-mono, monospace);
+        font-size: 0.82rem;
+        font-weight: 600;
+        background: #FFFFFF;
+        color: #64748B;
+        border: 1px solid #E2E8F0;
+        box-shadow: 0 1px 2px rgba(0,0,0,0.03);
         transition: all 0.2s ease;
-        box-shadow: 0 4px 14px rgba(15, 23, 42, 0.12);
     }
-    .expand-math-btn:hover {
-        background: #1E293B;
-        color: #FFFFFF;
+    [data-bs-theme="dark"] .hr-button-badge {
+        background: var(--bs-body-bg, #0B0E14);
+        color: #94A3B8;
+        border-color: rgba(255, 255, 255, 0.12);
+    }
+    .hr-button-divider:hover .hr-button-badge,
+    .hr-button-divider:focus-visible .hr-button-badge {
+        color: #4338CA;
+        border-color: #C7D2FE;
+        background: #EEF2FF;
         transform: translateY(-1px);
-        box-shadow: 0 6px 20px rgba(15, 23, 42, 0.2);
+        box-shadow: 0 4px 12px rgba(99, 102, 241, 0.15);
     }
-    [data-bs-theme="dark"] .expand-math-btn {
-        background: #38BDF8;
-        color: #0F172A;
-        border-color: #38BDF8;
-        box-shadow: 0 4px 14px rgba(56, 189, 248, 0.2);
-    }
-    [data-bs-theme="dark"] .expand-math-btn:hover {
-        background: #7DD3FC;
-        color: #0F172A;
+    [data-bs-theme="dark"] .hr-button-divider:hover .hr-button-badge,
+    [data-bs-theme="dark"] .hr-button-divider:focus-visible .hr-button-badge {
+        color: #A5B4FC;
+        border-color: rgba(129, 140, 248, 0.4);
+        background: #181D26;
+        box-shadow: 0 4px 12px rgba(129, 140, 248, 0.2);
     }
     .pill-green-badge {
         background: #DCFCE7;
@@ -430,22 +463,14 @@
         </div>
 
         <!-- ========================================== -->
-        <!-- BOTTOM INTERACTIVE EXPAND BUTTON           -->
+        <!-- INTERACTIVE <HR> DIVIDER BUTTON            -->
         <!-- ========================================== -->
-        <div class="card p-4 text-center border-0 mb-4" id="mathDrawerTriggerCard" style="background: #F8FAFC; border: 1px solid #E2E8F0 !important; border-radius: 14px;">
-            <div class="d-inline-flex align-items-center justify-content-center p-3 rounded-circle mb-3" style="background: #EEF2FF; color: #4F46E5; width: 56px; height: 56px; margin: 0 auto;">
-                <i class="bi bi-calculator-fill fs-4"></i>
-            </div>
-            <h4 class="h5 fw-bold text-dark mb-2">Want to inspect the quantitative mathematics &amp; formulas?</h4>
-            <p class="text-secondary small mx-auto mb-3" style="max-width: 640px; line-height: 1.6;">
-                Expand the complete mathematical foundation below &mdash; including closed-form OLS regressions, Kaufman Efficiency ratios, Wilder's ATR normalization, empirical Half-Kelly equations, and the 4-tier Chandelier state machine.
-            </p>
-            <div>
-                <button type="button" class="expand-math-btn" id="btnToggleMath" onclick="toggleMathDrawer()">
-                    <i class="bi bi-chevron-down" id="mathToggleIcon"></i>
-                    <span id="mathToggleText">View Quantitative Mathematics &amp; Full Formulas &darr;</span>
-                </button>
-            </div>
+        <div class="hr-button-divider" id="mathDrawerTriggerWrap" onclick="toggleMathDrawer()" onkeydown="if(event.key==='Enter'||event.key===' ')toggleMathDrawer()" role="button" tabindex="0" title="Click to view quantitative formulas">
+            <hr class="hr-line">
+            <span class="hr-button-badge" id="btnToggleMath">
+                <i class="bi bi-chevron-down" id="mathToggleIcon"></i>
+                <span id="mathToggleText">Quantitative Mathematics &amp; Full Formulas</span>
+            </span>
         </div>
 
     </div>
@@ -635,11 +660,13 @@
             </div>
         </div>
 
-        <!-- Bottom Collapse Button -->
-        <div class="text-center py-4">
-            <button type="button" class="btn btn-outline-dark btn-modern px-4 font-mono" onclick="toggleMathDrawer()">
-                <i class="bi bi-chevron-up me-1"></i> Collapse Quantitative Mathematics Section &uarr;
-            </button>
+        <!-- Bottom Collapse <hr> Divider Button -->
+        <div class="hr-button-divider my-5" onclick="toggleMathDrawer()" onkeydown="if(event.key==='Enter'||event.key===' ')toggleMathDrawer()" role="button" tabindex="0" title="Click to collapse quantitative formulas">
+            <hr class="hr-line">
+            <span class="hr-button-badge">
+                <i class="bi bi-chevron-up"></i>
+                <span>Collapse Quantitative Mathematics &amp; Formulas</span>
+            </span>
         </div>
 
     </div>
@@ -675,7 +702,7 @@ function toggleMathDrawer() {
     const mathSec = document.getElementById('mathDrawerSection');
     const toggleIcon = document.getElementById('mathToggleIcon');
     const toggleText = document.getElementById('mathToggleText');
-    const triggerCard = document.getElementById('mathDrawerTriggerCard');
+    const triggerWrap = document.getElementById('mathDrawerTriggerWrap');
 
     if (!mathSec) return;
 
@@ -684,12 +711,11 @@ function toggleMathDrawer() {
     if (isHidden) {
         mathSec.style.display = 'block';
         if (toggleIcon) toggleIcon.className = 'bi bi-chevron-up';
-        if (toggleText) toggleText.innerHTML = 'Hide Quantitative Mathematics &amp; Full Formulas &uarr;';
+        if (toggleText) toggleText.innerHTML = 'Hide Quantitative Mathematics &amp; Formulas';
 
         // Render KaTeX if not rendered or if script loaded
         if (!mathRendered) {
             renderKaTeX();
-            // Retry shortly if KaTeX script tag was still downloading
             setTimeout(renderKaTeX, 300);
         }
 
@@ -703,11 +729,11 @@ function toggleMathDrawer() {
     } else {
         mathSec.style.display = 'none';
         if (toggleIcon) toggleIcon.className = 'bi bi-chevron-down';
-        if (toggleText) toggleText.innerHTML = 'View Quantitative Mathematics &amp; Full Formulas &darr;';
+        if (toggleText) toggleText.innerHTML = 'Quantitative Mathematics &amp; Full Formulas';
 
-        // Scroll back to trigger card smoothly
-        if (triggerCard) {
-            triggerCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        // Scroll back to trigger wrap smoothly
+        if (triggerWrap) {
+            triggerWrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
     }
 }
