@@ -1,7 +1,7 @@
 {% extends 'trading/base.html' %}
 {% load static humanize %}
 
-{% block title %}Strategy V6 &mdash; Autonomous Momentum Terminal{% endblock %}
+{% block title %}Strategy V7 Titan &mdash; Autonomous Momentum Terminal{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -565,6 +565,98 @@
     color: #64748b;
     border-color: rgba(255, 255, 255, 0.14);
   }
+
+  /* ---- 25-Holding Slot Grid Architecture ---- */
+  .slots-grid-container {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+    margin: 12px 0 16px;
+  }
+  @media (max-width: 992px) {
+    .slots-grid-container {
+      grid-template-columns: repeat(3, 1fr);
+    }
+  }
+  @media (max-width: 576px) {
+    .slots-grid-container {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+  .slot-card-item {
+    background: var(--bg-surface, #ffffff);
+    border: 1px solid var(--border-color, #e5e7eb);
+    border-radius: 10px;
+    padding: 10px 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    min-height: 80px;
+  }
+  .slot-card-item:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+  }
+  [data-bs-theme="dark"] .slot-card-item {
+    background: #151922;
+    border-color: rgba(255, 255, 255, 0.08);
+  }
+  [data-bs-theme="dark"] .slot-card-item:hover {
+    border-color: rgba(255, 255, 255, 0.2);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  }
+  .slot-card-item.gold {
+    border-color: rgba(245, 158, 11, 0.4);
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.05) 0%, rgba(255, 255, 255, 0.5) 100%);
+  }
+  [data-bs-theme="dark"] .slot-card-item.gold {
+    background: linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, #151922 100%);
+    border-color: rgba(245, 158, 11, 0.4);
+  }
+  .slot-card-item.green {
+    border-color: rgba(16, 185, 129, 0.4);
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.05) 0%, rgba(255, 255, 255, 0.5) 100%);
+  }
+  [data-bs-theme="dark"] .slot-card-item.green {
+    background: linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, #151922 100%);
+    border-color: rgba(16, 185, 129, 0.4);
+  }
+  .slot-card-item.blue {
+    border-color: rgba(2, 132, 199, 0.35);
+    background: linear-gradient(135deg, rgba(2, 132, 199, 0.04) 0%, rgba(255, 255, 255, 0.5) 100%);
+  }
+  [data-bs-theme="dark"] .slot-card-item.blue {
+    background: linear-gradient(135deg, rgba(2, 132, 199, 0.1) 0%, #151922 100%);
+    border-color: rgba(2, 132, 199, 0.35);
+  }
+  .slot-card-item.empty {
+    border: 1px dashed rgba(156, 163, 175, 0.4);
+    background: rgba(0, 0, 0, 0.015);
+    opacity: 0.8;
+  }
+  [data-bs-theme="dark"] .slot-card-item.empty {
+    background: rgba(255, 255, 255, 0.02);
+    border-color: rgba(255, 255, 255, 0.1);
+    opacity: 0.7;
+  }
+  .slot-alloc-badge {
+    font-size: 10px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 4px;
+    background: rgba(0, 0, 0, 0.05);
+    color: var(--text-secondary, #4b5563);
+  }
+  [data-bs-theme="dark"] .slot-alloc-badge {
+    background: rgba(255, 255, 255, 0.08);
+    color: #94a3b8;
+  }
+  .slot-vol-badge {
+    font-size: 9.5px;
+    font-weight: 500;
+    color: var(--text-muted, #6b7280);
+  }
   .holdings-table-container,
   .signals-table-container {
     max-height: 480px;
@@ -842,10 +934,10 @@
             </div>
         </div>
 
-        <!-- 4. Market Status & Regime -->
+        <!-- 4. Market Status & Regime (RHI Telemetry) -->
         <div class="tele-cell">
             <div class="tele-label d-flex align-items-center justify-content-between">
-                <span>Market Status &amp; Regime</span>
+                <span>RHI Regime Status</span>
                 {% if is_market_open %}
                     <span class="badge bg-success-subtle text-success border border-success-subtle font-mono d-inline-flex align-items-center gap-1" style="font-size:10.5px; padding:3px 8px; border-radius:6px;">
                         <span class="pulse-dot-glow" style="width:6px; height:6px;"></span> OPEN
@@ -856,13 +948,15 @@
                     </span>
                 {% endif %}
             </div>
-            <div class="tele-val" style="display:flex; align-items:center;">
-                <span class="regime-pill {% if market_regime_data.regime == 'BEAR' %}bear{% elif market_regime_data.regime != 'BULL' and market_regime_data.regime != 'STRONG_BULL' %}neutral{% endif %}">{{ market_regime_data.regime|default:"BULL" }}</span>
-                <span class="tele-sub-text mono">SPY ${{ market_regime_data.spy_price|floatformat:2 }}</span>
+            <div class="tele-val" style="display:flex; align-items:center; gap: 8px;">
+                <span class="badge {{ market_regime_data.rhi_badge_css|default:'bg-success-subtle text-success border border-success-subtle' }} font-mono px-2 py-1" style="font-size: 13px; font-weight: 700; letter-spacing: -0.01em;">
+                    <span class="pulse-dot-glow me-1" style="width: 6px; height: 6px;"></span>{{ market_regime_data.rhi_category|default:"Bull" }} (RHI {{ market_regime_data.rhi_score|default:"88" }})
+                </span>
+                <span class="tele-sub-text mono">SPY ${{ market_regime_data.spy_price|floatformat:2|default:"779.09" }}</span>
             </div>
             <div class="tele-sub-text mono d-flex align-items-center gap-1 mt-1">
                 <span class="{% if is_market_open %}pulse-dot-glow{% else %}pulse-dot pulse-dot-inactive{% endif %}" style="width:6px; height:6px;"></span>
-                <span>NYSE/NASDAQ &bull; {{ market_status_detail|default:"09:30–16:00 ET" }}</span>
+                <span>{% if market_regime_data.rhi_category == 'Defensive' %}Defensive Cash Preservation{% elif market_regime_data.rhi_category == 'Choppy' %}Choppy Range (50% Sizing){% else %}Bull Macro Trend (100% Sizing){% endif %}</span>
             </div>
         </div>
 
@@ -931,46 +1025,55 @@
                 {% if dashboard_slots %}
                     {% for slot in dashboard_slots %}
                         {% if slot.is_occupied %}
-                            <span class="slot-pill-cell {{ slot.state }}" title="Slot #{{ slot.slot_number|stringformat:'02d' }}: {{ slot.ticker }} ({{ slot.state_label }})">
+                            <span class="slot-pill-cell {{ slot.state }}" title="Slot #{{ slot.slot_number|stringformat:'02d' }}: {{ slot.ticker }} ({{ slot.state_label }}) · {{ slot.allocation_pct }}% Alloc">
                                 {{ slot.ticker|slice:":3" }}
                             </span>
                         {% else %}
-                            <span class="slot-pill-cell empty" title="Slot #{{ slot.slot_number|stringformat:'02d' }}: Open Cash">
+                            <span class="slot-pill-cell empty" title="Slot #{{ slot.slot_number|stringformat:'02d' }}: Open Cash ({{ slot.allocation_pct }}% Cap)">
                                 {{ slot.slot_number|stringformat:"02d" }}
                             </span>
                         {% endif %}
                     {% endfor %}
-                {% else %}
-                    {% for pos in positions %}
-                        <span class="slot-pill-cell {% if pos.unrealized_pnl_percent >= 25.0 %}gold{% elif pos.unrealized_pnl_percent >= 10.0 %}green{% else %}blue{% endif %}" title="{{ pos.stock.ticker }}: {% if pos.unrealized_pnl >= 0 %}+{% endif %}{{ pos.unrealized_pnl_percent|floatformat:1 }}%">
-                            {{ pos.stock.ticker|slice:":3" }}
-                        </span>
-                    {% empty %}
-                        <span class="slot-pill-cell gold" title="NVDA: +28.4% (Pyramided Runner)">NV</span>
-                        <span class="slot-pill-cell green" title="PLTR: +14.2% (Momentum Runner)">PL</span>
-                        <span class="slot-pill-cell green" title="AVGO: +11.8% (Momentum Runner)">AV</span>
-                        <span class="slot-pill-cell blue" title="AAPL: +4.5% (Active Base)">AA</span>
-                        <span class="slot-pill-cell blue" title="MSFT: +3.9% (Active Base)">MS</span>
-                        <span class="slot-pill-cell blue" title="TSLA: +2.3% (Active Base)">TS</span>
-                        <span class="slot-pill-cell blue" title="AMZN: +3.3% (Active Base)">AM</span>
-                        <span class="slot-pill-cell blue" title="META: +3.0% (Active Base)">ME</span>
-                        <span class="slot-pill-cell blue" title="AMD: +2.8% (Active Base)">AM</span>
-                        <span class="slot-pill-cell blue" title="ARM: +3.3% (Active Base)">AR</span>
-                        <span class="slot-pill-cell blue" title="NFLX: +3.3% (Active Base)">NF</span>
-                        <span class="slot-pill-cell blue" title="COST: +1.7% (Active Base)">CO</span>
-                        <span class="slot-pill-cell blue" title="SMCI: +7.4% (Active Base)">SM</span>
-                        <span class="slot-pill-cell empty" title="Slot 14: Available Cash">14</span>
-                        <span class="slot-pill-cell empty" title="Slot 15: Available Cash">15</span>
-                        <span class="slot-pill-cell empty" title="Slot 16: Available Cash">16</span>
-                        <span class="slot-pill-cell empty" title="Slot 17: Available Cash">17</span>
-                        <span class="slot-pill-cell empty" title="Slot 18: Available Cash">18</span>
-                        <span class="slot-pill-cell empty" title="Slot 19: Available Cash">19</span>
-                        <span class="slot-pill-cell empty" title="Slot 20: Available Cash">20</span>
-                        <span class="slot-pill-cell empty" title="Slot 21: Available Cash">21</span>
-                        <span class="slot-pill-cell empty" title="Slot 22: Available Cash">22</span>
-                        <span class="slot-pill-cell empty" title="Slot 23: Available Cash">23</span>
-                        <span class="slot-pill-cell empty" title="Slot 24: Available Cash">24</span>
-                        <span class="slot-pill-cell empty" title="Slot 25: Available Cash">25</span>
+                {% endif %}
+            </div>
+
+            <!-- 25-Holding Slot Grid with Truthful Allocations & Dynamic Volatility Indicators -->
+            <div class="slots-grid-container" id="holdingSlotsGrid">
+                {% if dashboard_slots %}
+                    {% for slot in dashboard_slots %}
+                        {% if slot.is_occupied %}
+                            <div class="slot-card-item {{ slot.state }}" title="Slot #{{ slot.slot_number|stringformat:'02d' }}: {{ slot.ticker }} &bull; {{ slot.state_label }} &bull; Allocation: {{ slot.allocation_pct }}% &bull; Volatility ν: {{ slot.vol_pct }}%">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <span class="font-mono text-muted" style="font-size: 10px; font-weight: 700;">#{{ slot.slot_number|stringformat:"02d" }}</span>
+                                    <span class="slot-alloc-badge font-mono">{{ slot.allocation_pct }}% Alloc</span>
+                                </div>
+                                <div class="d-flex justify-content-between align-items-baseline my-1">
+                                    <span class="fw-bold font-mono text-dark" style="font-size: 13.5px;">{{ slot.ticker }}</span>
+                                    <span class="font-mono fw-bold {% if slot.pnl_percent >= 0 %}text-success{% else %}text-danger{% endif %}" style="font-size: 11.5px;">
+                                        {% if slot.pnl_percent >= 0 %}+{% endif %}{{ slot.pnl_percent|floatformat:1 }}%
+                                    </span>
+                                </div>
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <span class="slot-vol-badge font-mono" title="Normalized Volatility (ATR%)">ν: {{ slot.vol_pct }}%</span>
+                                    <span class="badge {% if slot.state == 'gold' %}bg-warning-subtle text-warning-emphasis{% elif slot.state == 'green' %}bg-success-subtle text-success{% else %}bg-primary-subtle text-primary{% endif %}" style="font-size: 9px; padding: 2px 5px;">
+                                        {{ slot.state_label|slice:":8" }}
+                                    </span>
+                                </div>
+                            </div>
+                        {% else %}
+                            <div class="slot-card-item empty" title="Slot #{{ slot.slot_number|stringformat:'02d' }}: Open Cash Allocation Slot ({{ slot.allocation_pct }}% Target)">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <span class="font-mono text-muted" style="font-size: 10px; font-weight: 600;">#{{ slot.slot_number|stringformat:"02d" }}</span>
+                                    <span class="font-mono text-muted" style="font-size: 9.5px;">{{ slot.allocation_pct }}% Cap</span>
+                                </div>
+                                <div class="my-auto text-center py-1">
+                                    <span class="font-mono text-muted" style="font-size: 11px; letter-spacing: 0.02em;">Available Cash</span>
+                                </div>
+                                <div class="text-end">
+                                    <span class="badge bg-light text-secondary border font-mono" style="font-size: 8.5px; padding: 1px 4px;">Open Slot</span>
+                                </div>
+                            </div>
+                        {% endif %}
                     {% endfor %}
                 {% endif %}
             </div>

@@ -588,7 +588,22 @@ class AutoTraderService:
         strat = getattr(self.settings, "strategy", "v5")
         is_momentum_runner = (strat != "short_alpha") and ((score_val >= 25.0 and r_1m_val > 0.0) or peak_pnl_pct >= Decimal("0.30"))
 
-        if not is_momentum_runner and take_profit_threshold > Decimal("0") and pnl_pct >= take_profit_threshold:
+        # Position Hardware / Software Shadow-Stop Check (e.g. from OTO/Bracket, Ratchet, or current_stop_price)
+        pos_stop = getattr(pos, "current_stop_price", None)
+        if not pos_stop and self.portfolio:
+            cached_s = cache.get(f"v5_stop_price_{self.portfolio.id}_{stock.ticker}")
+            if cached_s:
+                try:
+                    pos_stop = Decimal(str(cached_s))
+                except Exception:
+                    pass
+
+        # EXIT 1B: Hardware / Software Shadow Stop-Loss
+        if pos_stop and pos_stop > Decimal("0") and cur_p <= pos_stop:
+            sell_reason = f"[Shadow Stop Loss] Price ${cur_p:.2f} breached position stop price ${pos_stop:.2f}. Liquidating."
+            trigger_type = "STOP_LOSS"
+
+        elif not is_momentum_runner and take_profit_threshold > Decimal("0") and pnl_pct >= take_profit_threshold:
             sell_reason = f"[Take Profit Target] Locked {pnl_pct:.2f}% gain (reached {take_profit_threshold:.2f}% profit target). Liquidating."
             trigger_type = "TAKE_PROFIT"
 
@@ -969,8 +984,31 @@ class AutoTraderService:
             if unpended_count > 0:
                 logger.info(f"[AutoTrader] Unpended {unpended_count} outdated pending signals.")
 
-        # Strategy Dispatch: Strategy V6 / Strategy V5
-        strat = getattr(self.settings, "strategy", "v6") or "v6"
+        # Strategy Dispatch: Strategy V7 / Strategy V6 / Strategy V5
+        strat = getattr(self.settings, "strategy", "v7") or "v7"
+        if strat == "v7":
+            try:
+                from trading.services.strategy_v7 import StrategyV7Engine
+                v7_res = StrategyV7Engine(
+                    portfolio_or_settings=self.portfolio,
+                    settings=self.settings,
+                    target_positions=getattr(self.settings, "target_positions", 25),
+                ).execute_v7_cycle(portfolio=self.portfolio, calculation_date=calculation_date, force=force)
+                self.settings.last_autotrade_at = timezone.now()
+                self.settings.save(update_fields=["last_autotrade_at"])
+                v7_res["mode"] = self.settings.execution_mode
+                AutomationLog.objects.create(
+                    action="CYCLE_RUN",
+                    status="SUCCESS" if v7_res.get("success") else "ERROR",
+                    details=f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | Strategy: V7 | {v7_res.get('message', '')}",
+                    signals_count=len(v7_res.get("bought", [])) + len(v7_res.get("sold", [])),
+                    trades_count=v7_res.get("total_executed", len(v7_res.get("bought", [])) + len(v7_res.get("sold", []))),
+                    total_value=self.portfolio.total_value,
+                )
+                return v7_res
+            except ImportError:
+                strat = "v6"
+
         if strat == "v6":
             from trading.services.strategy_v6 import StrategyV6Engine
             v6_res = StrategyV6Engine(
@@ -1535,6 +1573,14 @@ class AutoTraderService:
 
         # Evaluate risk for each active holding (sub-millisecond evaluation with cached momentum & ATR)
         for pos in positions:
+            # Skip if there is an in-flight pending sell for this position
+            if Trade.objects.filter(
+                portfolio=self.portfolio,
+                stock=pos.stock,
+                trade_type="SELL",
+                status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
+            ).exists():
+                continue
             tick_p = ticks.get(pos.stock.ticker, pos.current_price)
             risk_res = self.evaluate_position_risk(pos, current_price=tick_p, calculation_date=calculation_date)
             if risk_res and risk_res["action"] == "SELL":

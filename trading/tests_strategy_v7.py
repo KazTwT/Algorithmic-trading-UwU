@@ -1,0 +1,773 @@
+"""
+Comprehensive Test Suite for Strategy V7 Titan:
+Institutional Quant Architecture Engine.
+
+Testing all 6 key architectural pillars:
+1. Multi-Regime Adaptive Alpha (Regime Health Index - RHI: Bull Expansion, Choppy Consolidation, Defensive Preservation).
+2. Mansfield Relative Strength (MRS) & Carter TTM Squeeze with Chaikin Money Flow (CMF).
+3. Risk Parity / Inverse-Volatility Dynamic Sizing clamped between 2.0% and 6.0% notional.
+4. Convex Asymmetric Pyramiding with Zero Additional Risk (Tranche 2 at +12%, Tranche 3 at +28%, stop adjustments).
+5. Dynamic Kase/Chandelier Trailing Ratchet (2.5x ATR -> 1.8x ATR at +40% -> 1.2x ATR at +100%).
+6. DB State Persistence, Server Reboot Idempotency, In-Flight Deduplication, and Rate Limiting (25 orders/min).
+"""
+
+import math
+from datetime import date, timedelta
+from decimal import Decimal
+from unittest.mock import MagicMock, patch
+
+from django.core.cache import cache
+from django.test import TestCase
+from django.utils import timezone
+
+from portfolio.models import Portfolio, Position, Trade
+from trading.models import AutomationLog, PriceData, Stock, SystemSettings, TradingSignal
+from trading.services.order_router import get_order_router
+from trading.services.strategy_v7 import (
+    DEFAULT_V7_CONFIG,
+    StrategyV7Engine,
+    V7Archetype,
+    V7Candidate,
+    V7Regime,
+    V7RegimeHealth,
+    calculate_mansfield_rs,
+    calculate_regime_health_index,
+    calculate_risk_parity_weights,
+    detect_ttm_squeeze,
+    evaluate_v7_candidate,
+    get_strategy_v7_engine,
+    normalize_v7_sector,
+    _safe_cache_set,
+)
+
+
+class StrategyV7CoreTests(TestCase):
+    """Deep unit testing for StrategyV7Engine logic, math, and guardrails."""
+
+    def setUp(self):
+        cache.clear()
+        TradingSignal.objects.all().delete()
+        self.today = date(2026, 10, 16)
+        self.settings = SystemSettings.get_settings()
+        self.settings.strategy = "v7"
+        self.settings.execution_mode = "paper"
+        self.settings.max_signals = 15
+        self.settings.max_capital_per_stock = Decimal("50000.00")
+        self.settings.save()
+
+        self.portfolio = Portfolio.objects.create(
+            name="Strategy V7 Titan Portfolio",
+            initial_cash=Decimal("100000.00"),
+            current_cash=Decimal("100000.00"),
+            total_value=Decimal("100000.00"),
+            is_active=True,
+        )
+        self.settings.target_portfolio = self.portfolio
+        self.settings.save(update_fields=["target_portfolio"])
+
+        self.engine = StrategyV7Engine(
+            portfolio_or_settings=self.portfolio,
+            settings=self.settings,
+        )
+
+    def _create_synthetic_stock(
+        self,
+        ticker: str,
+        base_price: float = 100.0,
+        trend: float = 0.002,
+        bars_count: int = 70,
+        volume: int = 2000000,
+        sector: str = "Technology",
+    ) -> Stock:
+        stock, _ = Stock.objects.get_or_create(
+            ticker=ticker,
+            defaults={"name": f"{ticker} Inc", "is_active": True, "sector": sector},
+        )
+        stock.sector = sector
+        stock.save(update_fields=["sector"])
+        stock.price_data.all().delete()
+        bars = []
+        p = base_price
+        for i in range(bars_count):
+            d = self.today - timedelta(days=(bars_count - i))
+            p *= (1.0 + trend)
+            h = p * 1.015
+            l = p * 0.985
+            bars.append(
+                PriceData(
+                    stock=stock,
+                    date=d,
+                    open_price=Decimal(str(round(p, 4))),
+                    high=Decimal(str(round(h, 4))),
+                    low=Decimal(str(round(l, 4))),
+                    close=Decimal(str(round(p, 4))),
+                    volume=volume,
+                )
+            )
+        PriceData.objects.bulk_create(bars)
+        stock.latest_close_price = Decimal(str(round(p, 4)))
+        return stock
+
+    # =========================================================================
+    # 1. MULTI-REGIME ADAPTIVE ALPHA (REGIME HEALTH INDEX - RHI)
+    # =========================================================================
+
+    def test_rhi_bull_expansion_regime(self):
+        """High breadth, low realized vol, positive 50/200 SMA slope -> BULL_EXPANSION (RHI >= 75)."""
+        spy_closes = []
+        p = 400.0
+        for i in range(250):
+            p *= 1.0012  # steady ~30% annual gain
+            spy_closes.append(p)
+
+        regime = calculate_regime_health_index(
+            spy_closes=spy_closes,
+            universe_breadth_pct=85.0,  # 85% > 50-SMA
+            calculation_date=self.today,
+        )
+
+        self.assertGreaterEqual(regime.rhi_score, 75.0)
+        self.assertEqual(regime.regime, V7Regime.BULL_EXPANSION)
+        self.assertEqual(regime.min_positions, 25)
+        self.assertEqual(regime.max_positions, 30)
+        self.assertEqual(regime.cash_buffer_pct, Decimal("0.05"))
+
+    def test_rhi_choppy_consolidation_regime(self):
+        """Moderate breadth (55%), medium vol (~18%), flat slopes -> CHOPPY_CONSOLIDATION (45 <= RHI < 75)."""
+        spy_closes = []
+        p = 450.0
+        # First 150 bars trending up to 500, then last 100 bars oscillating around 505 (above 200-SMA at ~480)
+        for i in range(150):
+            p += (500.0 - 450.0) / 150.0
+            spy_closes.append(p)
+        for i in range(100):
+            c = 505.0 + (5.0 * math.sin(i / 4.0))
+            spy_closes.append(c)
+
+        regime = calculate_regime_health_index(
+            spy_closes=spy_closes,
+            universe_breadth_pct=55.0,
+            calculation_date=self.today,
+        )
+
+        self.assertGreaterEqual(regime.rhi_score, 45.0)
+        self.assertLess(regime.rhi_score, 75.0)
+        self.assertEqual(regime.regime, V7Regime.CHOPPY_CONSOLIDATION)
+        self.assertEqual(regime.min_positions, 15)
+        self.assertEqual(regime.max_positions, 20)
+        self.assertEqual(regime.cash_buffer_pct, Decimal("0.20"))
+
+    def test_rhi_defensive_capital_preservation_regime(self):
+        """Low breadth (15%), high vol (~35%), downward trending SPY -> DEFENSIVE_CAPITAL_PRESERVATION (RHI < 45)."""
+        spy_closes = []
+        p = 550.0
+        for i in range(250):
+            noise = 1.0 + (0.02 if i % 2 == 0 else -0.02)
+            p = (p * 0.998) * noise
+            spy_closes.append(p)
+
+        regime = calculate_regime_health_index(
+            spy_closes=spy_closes,
+            universe_breadth_pct=15.0,
+            calculation_date=self.today,
+        )
+
+        self.assertLess(regime.rhi_score, 45.0)
+        self.assertEqual(regime.regime, V7Regime.DEFENSIVE_CAPITAL_PRESERVATION)
+        self.assertEqual(regime.min_positions, 5)
+        self.assertEqual(regime.max_positions, 10)
+        self.assertEqual(regime.cash_buffer_pct, Decimal("0.50"))
+
+    def test_rhi_insufficient_spy_bars_fallback(self):
+        """Verify graceful fallback baseline when SPY price data is empty or < 20 bars."""
+        regime = calculate_regime_health_index(spy_closes=[100.0, 101.0])
+        self.assertEqual(regime.regime, V7Regime.CHOPPY_CONSOLIDATION)
+        self.assertEqual(regime.min_positions, 15)
+        self.assertEqual(regime.max_positions, 20)
+        self.assertIn("Default baseline", regime.summary)
+
+    # =========================================================================
+    # 2. MANSFIELD RELATIVE STRENGTH (MRS)
+    # =========================================================================
+
+    def test_mansfield_rs_positive_and_rising(self):
+        """Stock outperforming SPY over 20, 60, and 120 days with accelerating relative strength (positive slope)."""
+        spy_closes = [100.0 * (1.001 ** i) for i in range(150)]
+        stock_closes = [100.0 * (1.001 ** i) for i in range(145)]
+        p = stock_closes[-1]
+        for i in range(5):
+            p *= 1.010
+            stock_closes.append(p)
+
+        res = calculate_mansfield_rs(stock_closes, spy_closes)
+        self.assertTrue(res["is_positive_mrs"])
+        self.assertTrue(res["is_positive_slope"])
+        self.assertGreater(res["mrs_20"], 0.0)
+        self.assertGreater(res["mrs_60"], 0.0)
+        self.assertGreater(res["mrs_slope"], 0.0)
+
+    def test_mansfield_rs_negative_or_falling_rejected(self):
+        """Stock underperforming SPY has negative MRS and fails filter."""
+        stock_closes = [100.0 * (0.998 ** i) for i in range(150)]
+        spy_closes = [100.0 * (1.002 ** i) for i in range(150)]
+
+        res = calculate_mansfield_rs(stock_closes, spy_closes)
+        self.assertFalse(res["is_positive_mrs"])
+        self.assertLess(res["mrs_20"], 0.0)
+
+    def test_mansfield_rs_insufficient_bars(self):
+        """Less than 25 bars returns graceful non-positive state."""
+        res = calculate_mansfield_rs([10.0] * 10, [10.0] * 10)
+        self.assertFalse(res["is_positive_mrs"])
+        self.assertFalse(res["is_positive_slope"])
+
+    # =========================================================================
+    # 3. CARTER TTM SQUEEZE & CHAIKIN MONEY FLOW (CMF)
+    # =========================================================================
+
+    def test_ttm_squeeze_detection_and_breakout(self):
+        """Verify volatility compression (BB inside KC) transitioning into breakout with CMF > 0.05."""
+        highs = []
+        lows = []
+        closes = []
+        volumes = []
+
+        # 30 bars of tight range (compression)
+        p = 100.0
+        for i in range(30):
+            c = p + (0.1 * math.sin(i))
+            h = c + 0.1
+            l = c - 0.1
+            closes.append(c)
+            highs.append(h)
+            lows.append(l)
+            volumes.append(1000000)
+
+        # Then 10 bars of explosive breakout upwards with strong accumulation (closing at highs)
+        for i in range(10):
+            c = closes[-1] + 1.5
+            h = c + 0.05  # Close right at high -> maximum CMF accumulation
+            l = c - 0.80
+            closes.append(c)
+            highs.append(h)
+            lows.append(l)
+            volumes.append(4000000)
+
+        res = detect_ttm_squeeze(highs, lows, closes, volumes)
+        self.assertTrue(res["is_valid"])
+        self.assertTrue(res["squeeze_breakout"])
+        self.assertGreater(res["cmf_20"], 0.05)
+
+    def test_choppy_regime_requires_squeeze_breakout_and_cmf(self):
+        """In Choppy Consolidation, stocks without squeeze breakout or CMF <= 0 are rejected."""
+        regime = V7RegimeHealth(
+            rhi_score=55.0,
+            regime=V7Regime.CHOPPY_CONSOLIDATION,
+            spy_price=Decimal("500.00"),
+            spy_sma_50=Decimal("495.00"),
+            spy_sma_200=Decimal("490.00"),
+            spy_sma_50_slope=0.001,
+            spy_sma_200_slope=0.001,
+            breadth_pct=52.0,
+            realized_vol_20=0.18,
+            min_positions=15,
+            target_positions=18,
+            max_positions=20,
+            cash_buffer_pct=Decimal("0.20"),
+            summary="Choppy",
+        )
+
+        closes = [99.2] * 60
+        highs = [101.0] * 60
+        lows = [99.0] * 60
+        volumes = [1000000] * 60
+
+        eval_res = evaluate_v7_candidate(
+            closes=closes,
+            highs=highs,
+            lows=lows,
+            volumes=volumes,
+            atr_14=Decimal("2.00"),
+            portfolio_equity=Decimal("100000.00"),
+            regime_health=regime,
+        )
+        self.assertFalse(eval_res["is_eligible"])
+        self.assertIn("Choppy regime quality filter", eval_res["reason"])
+
+    # =========================================================================
+    # 4. RISK PARITY / INVERSE-VOLATILITY DYNAMIC SIZING
+    # =========================================================================
+
+    def test_risk_parity_inverse_volatility_sizing(self):
+        """Positions are sized inversely proportional to ATR%, clamped strictly in [2.0%, 6.0%]."""
+        stock_low = self._create_synthetic_stock("RP_LOW", base_price=100.0)
+        stock_mid = self._create_synthetic_stock("RP_MID", base_price=100.0)
+        stock_high = self._create_synthetic_stock("RP_HIGH", base_price=100.0)
+
+        candidate_atrs = {
+            stock_low: Decimal("0.015"),   # 1.5% ATR -> raw weight 0.015/0.015 = 1.0 -> clamped to 6.0%
+            stock_mid: Decimal("0.0375"),  # 3.75% ATR -> raw weight 0.015/0.0375 = 0.40 -> clamped to 6.0%
+            stock_high: Decimal("0.100"),  # 10.0% ATR -> raw weight 0.015/0.100 = 0.15 -> clamped to 6.0%
+        }
+
+        weights = calculate_risk_parity_weights(
+            candidate_atrs=candidate_atrs,
+            total_equity=Decimal("100000.00"),
+            target_risk_pct=Decimal("0.015"),
+            min_weight=Decimal("0.02"),
+            max_weight=Decimal("0.06"),
+        )
+
+        for stock, w in weights.items():
+            self.assertGreaterEqual(w, Decimal("0.02"))
+            self.assertLessEqual(w, Decimal("0.06"))
+
+        # Verify candidate evaluation applies [2.0%, 6.0%] clamping
+        closes = [100.0 * (1.002 ** i) for i in range(60)]
+        highs = [c * 1.08 for c in closes]
+        lows = [c * 0.92 for c in closes]
+        volumes = [2000000] * 60
+
+        eval_res = evaluate_v7_candidate(
+            closes=closes,
+            highs=highs,
+            lows=lows,
+            volumes=volumes,
+            atr_14=Decimal("8.00"),
+            portfolio_equity=Decimal("100000.00"),
+        )
+        if eval_res["is_eligible"]:
+            self.assertGreaterEqual(eval_res["weight_pct"], Decimal("0.02"))
+            self.assertLessEqual(eval_res["weight_pct"], Decimal("0.06"))
+
+    # =========================================================================
+    # 5. CONVEX ASYMMETRIC PYRAMIDING WITH ZERO ADDITIONAL RISK
+    # =========================================================================
+
+    def test_convex_pyramiding_tranche_2_at_12_pct_gain(self):
+        """
+        At +12% gain:
+        - Tranche 2 adds 0.35x base tranche notional.
+        - Immediately adjusts collective stop loss to (Average Cost + 1.0%), guaranteeing a risk-free winning trade.
+        """
+        stock = self._create_synthetic_stock("WINNER1", base_price=100.0, trend=0.003)
+        pos = Position.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            quantity=100,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("113.00"),  # +13% gain >= +12%
+            current_value=Decimal("11300.00"),
+        )
+
+        buy_sigs, sell_sigs = self.engine.generate_trading_signals(self.portfolio, calculation_date=self.today)
+
+        pyr_sigs = [s for s in buy_sigs if "V7 Pyramid Tranche 2" in s.reason]
+        self.assertEqual(len(pyr_sigs), 1)
+        sig = pyr_sigs[0]
+
+        # Stop price should be Average Cost + 1.0% ($101.00)
+        expected_stop = Decimal("101.00")
+        self.assertEqual(sig.stop_price, expected_stop)
+        self.assertGreater(sig.stop_price, pos.average_cost)
+
+        # Notional should be 0.35x base notional ($10,000 * 0.35 = $3,500) -> 3500 // 113 = 30 shares
+        self.assertEqual(sig.target_quantity, 30)
+
+    def test_convex_pyramiding_tranche_3_at_28_pct_gain(self):
+        """
+        At +28% gain with Tranche 2 already added:
+        - Tranche 3 adds 0.25x base tranche notional.
+        - Collective stop moves to +15% profit floor ($100 * 1.15 = $115.00).
+        """
+        stock = self._create_synthetic_stock("WINNER2", base_price=100.0, trend=0.004)
+        pos = Position.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            quantity=135,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("130.00"),  # +30% gain >= +28%
+            current_value=Decimal("17550.00"),
+        )
+
+        _safe_cache_set(f"v7_pyr_{self.portfolio.id}_{stock.id}", 1)
+
+        buy_sigs, sell_sigs = self.engine.generate_trading_signals(self.portfolio, calculation_date=self.today)
+
+        pyr_sigs = [s for s in buy_sigs if "V7 Pyramid Tranche 3" in s.reason]
+        self.assertEqual(len(pyr_sigs), 1)
+        sig = pyr_sigs[0]
+
+        expected_stop = (pos.average_cost * (Decimal("1.00") + (DEFAULT_V7_CONFIG["pyramid_tranche_3_floor_pct"] / Decimal("100.0")))).quantize(Decimal("0.01"))
+        self.assertEqual(sig.stop_price, expected_stop)
+        self.assertGreater(sig.stop_price, pos.average_cost)
+
+    def test_pyramiding_max_adds_capped_at_2(self):
+        """Pyramiding max adds is capped at 2 (no 4th tranche even at +60% gain)."""
+        stock = self._create_synthetic_stock("SUPERWIN", base_price=100.0, trend=0.005)
+        pos = Position.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            quantity=160,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("160.00"),  # +60% gain
+            current_value=Decimal("25600.00"),
+        )
+
+        _safe_cache_set(f"v7_pyr_{self.portfolio.id}_{stock.id}", 2)
+
+        buy_sigs, sell_sigs = self.engine.generate_trading_signals(self.portfolio, calculation_date=self.today)
+        pyr_sigs = [s for s in buy_sigs if "V7 Pyramid" in s.reason]
+        self.assertEqual(len(pyr_sigs), 0)
+
+    # =========================================================================
+    # 6. DYNAMIC KASE/CHANDELIER TRAILING RATCHET
+    # =========================================================================
+
+    def test_trailing_ratchet_tightens_with_gain(self):
+        """
+        Trailing room adapts:
+        - < 40% gain: 2.5x ATR
+        - 40% to 100% gain: 1.8x ATR (guaranteed +25% floor)
+        - >= 100% gain: 1.2x ATR (guaranteed +70% floor)
+        """
+        stock = self._create_synthetic_stock("RUNNER", base_price=100.0)
+        pos = Position.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            quantity=100,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("210.00"),
+            current_value=Decimal("21000.00"),
+        )
+        pos.peak_price = Decimal("215.00")
+
+        pos.current_price = Decimal("165.00")
+        exit_plan = self.engine.evaluate_v7_position_risk(pos, calculation_date=self.today)
+
+        self.assertIsNotNone(exit_plan)
+        self.assertEqual(exit_plan["action"], "SELL")
+        self.assertEqual(exit_plan["trigger_type"], "DYNAMIC_TRAILING_STOP")
+        self.assertIn("Trailing Ratchet Exit", exit_plan["reason"])
+
+    def test_noise_immune_initial_hard_stop(self):
+        """Noise-immune hard stop triggers at -6.5% (clamped strictly in [5.0%, 8.5%])."""
+        stock = self._create_synthetic_stock("LOSER", base_price=100.0)
+        pos = Position.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            quantity=100,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("93.00"),  # -7.0% loss breaches -6.5%
+            current_value=Decimal("9300.00"),
+        )
+
+        exit_plan = self.engine.evaluate_v7_position_risk(pos, calculation_date=self.today)
+        self.assertIsNotNone(exit_plan)
+        self.assertEqual(exit_plan["action"], "SELL")
+        self.assertEqual(exit_plan["trigger_type"], "STOP_LOSS")
+
+    # =========================================================================
+    # 7. DB STATE PERSISTENCE & SERVER REBOOT IDEMPOTENCY
+    # =========================================================================
+
+    def test_pyramid_state_reconstruction_across_server_reboot(self):
+        """
+        When cache is cleared (simulating server reboot), pyramiding count and peak prices
+        are reconstructed accurately from DB TradingSignal records and filled Trade history.
+        """
+        stock = self._create_synthetic_stock("REBOOT_TEST", base_price=100.0)
+        pos = Position.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            quantity=100,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("120.00"),
+            current_value=Decimal("12000.00"),
+        )
+
+        TradingSignal.objects.create(
+            stock=stock,
+            signal_date=self.today - timedelta(days=2),
+            signal_type="BUY",
+            target_quantity=30,
+            reason="V7 Pyramid Tranche 2 (+12% gain runner compounding)",
+            is_executed=True,
+        )
+
+        cache.clear()
+
+        adds_done, base_notional = self.engine.get_pyramid_state(self.portfolio, stock, pos)
+        self.assertEqual(adds_done, 1)
+
+    # =========================================================================
+    # 8. DUPLICATE ORDER SUPPRESSION & RATE LIMITING
+    # =========================================================================
+
+    def test_in_flight_duplicate_buy_prevention(self):
+        """In-flight atomic lock and pending buy check suppress duplicate buy orders."""
+        stock = self._create_synthetic_stock("DUPCHECK", base_price=100.0)
+        sig = TradingSignal(
+            stock=stock,
+            signal_date=self.today,
+            signal_type="BUY",
+            target_quantity=50,
+            target_value=Decimal("5000.00"),
+            order_type="MARKET",
+            reason="V7 Squeeze Breakout",
+        )
+
+        cache.set(f"v7_inflight_{self.portfolio.id}_{stock.id}", True, timeout=60)
+
+        res = self.engine.execute_v7_rebalance(self.portfolio, [sig], [])
+        self.assertEqual(res["bought_count"], 0)
+        self.assertTrue(sig.is_executed)
+
+    def test_rate_limiter_throttles_at_25_orders_per_minute(self):
+        """When 25 orders are executed in last 60s, rate limiter halts further buys to eliminate runaway loops."""
+        for i in range(25):
+            st = self._create_synthetic_stock(f"THROTTLE{i}", base_price=50.0)
+            Trade.objects.create(
+                portfolio=self.portfolio,
+                stock=st,
+                trade_type="BUY",
+                order_type="MARKET",
+                quantity=10,
+                status="FILLED",
+                created_at=timezone.now(),
+            )
+
+        new_stock = self._create_synthetic_stock("NEWBUY", base_price=100.0)
+        sig = TradingSignal(
+            stock=new_stock,
+            signal_date=self.today,
+            signal_type="BUY",
+            target_quantity=20,
+            target_value=Decimal("2000.00"),
+            order_type="MARKET",
+            reason="V7 Momentum",
+        )
+
+        res = self.engine.execute_v7_rebalance(self.portfolio, [sig], [])
+        self.assertEqual(res["bought_count"], 0)
+        self.assertIn("Throttled by V7 rate limiter", sig.reason)
+
+    # =========================================================================
+    # 9. SECTOR CONCENTRATION & NORMALIZATION
+    # =========================================================================
+
+    def test_sector_normalization(self):
+        """Normalizes varied sector strings and aliases."""
+        self.assertEqual(normalize_v7_sector("technology / growth"), "Technology")
+        self.assertEqual(normalize_v7_sector("tech"), "Technology")
+        self.assertEqual(normalize_v7_sector("semiconductors"), "Semiconductors")
+        self.assertEqual(normalize_v7_sector("consumer staples"), "Consumer Defensive")
+        self.assertEqual(normalize_v7_sector("", ticker="NVDA"), "Semiconductors")
+
+    # =========================================================================
+    # 10. END-TO-END CYCLE & AUTOTRADER DISPATCH
+    # =========================================================================
+
+    def test_execute_v7_cycle_end_to_end(self):
+        """Full end-to-end execution of V7 cycle with automation log recording."""
+        stock = self._create_synthetic_stock("APEX", base_price=100.0, trend=0.003)
+
+        res = self.engine.execute_v7_cycle(self.portfolio, calculation_date=self.today)
+        self.assertTrue(res["success"])
+        self.assertIn("V7 Cycle complete", res["message"])
+
+        log = AutomationLog.objects.filter(details__icontains="StrategyV7 Titan").first()
+        self.assertIsNotNone(log)
+
+    def test_get_strategy_v7_engine_factory(self):
+        """Verify factory function properly configures engine instance."""
+        eng = get_strategy_v7_engine(settings=self.settings, portfolio=self.portfolio)
+        self.assertIsInstance(eng, StrategyV7Engine)
+        self.assertEqual(eng.portfolio, self.portfolio)
+
+    def test_run_strategy_cycle_alias(self):
+        """Verify run_strategy_cycle delegates to execute_v7_cycle."""
+        stock = self._create_synthetic_stock("ALIAS_TEST", base_price=100.0)
+        res = self.engine.run_strategy_cycle(calculation_date=self.today)
+        self.assertTrue(res["success"])
+
+    def test_broad_sector_grouping(self):
+        """Verify broad sector grouping correctly collapses subsectors."""
+        self.assertEqual(normalize_v7_sector("semiconductors", broad_grouping=True), "Technology")
+        self.assertEqual(normalize_v7_sector("consumer staples", broad_grouping=True), "Consumer")
+        self.assertEqual(normalize_v7_sector("consumer discretionary", broad_grouping=True), "Consumer")
+        self.assertEqual(normalize_v7_sector("communication services", broad_grouping=True), "Communication")
+
+    def test_sector_concentration_cap_enforced(self):
+        """Verify candidate is rejected when sector concentration limit is reached."""
+        current_counts = {"Technology": 6}
+        eval_res = evaluate_v7_candidate(
+            closes=[100.0] * 60,
+            highs=[101.0] * 60,
+            lows=[99.0] * 60,
+            volumes=[1000000] * 60,
+            atr_14=Decimal("2.00"),
+            portfolio_equity=Decimal("100000.00"),
+            sector="Technology",
+            current_sector_counts=current_counts,
+            max_per_sector=6,
+        )
+        self.assertFalse(eval_res["is_eligible"])
+        self.assertIn("Sector concentration limit reached", eval_res["reason"])
+
+    def test_penny_stock_and_sma50_filters(self):
+        """Verify penny stocks (< $1.00) and stocks below 50-SMA are rejected."""
+        # Penny stock
+        penny_res = evaluate_v7_candidate(
+            closes=[0.50] * 60,
+            highs=[0.55] * 60,
+            lows=[0.45] * 60,
+            volumes=[1000000] * 60,
+            atr_14=Decimal("0.05"),
+            portfolio_equity=Decimal("100000.00"),
+        )
+        self.assertFalse(penny_res["is_eligible"])
+        self.assertIn("Penny stock filter", penny_res["reason"])
+
+        # Below 50-SMA: price declining
+        declining_closes = [100.0 - (0.5 * i) for i in range(60)]
+        below_sma_res = evaluate_v7_candidate(
+            closes=declining_closes,
+            highs=[c + 1.0 for c in declining_closes],
+            lows=[c - 1.0 for c in declining_closes],
+            volumes=[1000000] * 60,
+            atr_14=Decimal("2.00"),
+            portfolio_equity=Decimal("100000.00"),
+        )
+        self.assertFalse(below_sma_res["is_eligible"])
+        self.assertIn("price below 50-SMA", below_sma_res["reason"])
+
+    def test_defensive_regime_filtering_and_pruning(self):
+        """In Defensive mode, non-defensive high-vol stocks are excluded, and underwater positions pruned."""
+        defensive_regime = V7RegimeHealth(
+            rhi_score=30.0,
+            regime=V7Regime.DEFENSIVE_CAPITAL_PRESERVATION,
+            spy_price=Decimal("450.00"),
+            spy_sma_50=Decimal("460.00"),
+            spy_sma_200=Decimal("470.00"),
+            spy_sma_50_slope=-0.01,
+            spy_sma_200_slope=-0.005,
+            breadth_pct=20.0,
+            realized_vol_20=0.35,
+            min_positions=5,
+            target_positions=8,
+            max_positions=10,
+            cash_buffer_pct=Decimal("0.50"),
+            summary="Defensive",
+        )
+
+        # Non-defensive tech stock with 4% ATR%
+        eval_res = evaluate_v7_candidate(
+            closes=[100.0] * 60,
+            highs=[104.0] * 60,
+            lows=[96.0] * 60,
+            volumes=[1000000] * 60,
+            atr_14=Decimal("4.00"),
+            portfolio_equity=Decimal("100000.00"),
+            regime_health=defensive_regime,
+            sector="Technology",
+        )
+        self.assertFalse(eval_res["is_eligible"])
+        self.assertIn("Defensive regime filter", eval_res["reason"])
+
+        # Prune underwater position in defensive regime
+        stock = self._create_synthetic_stock("UNDERWATER", base_price=100.0)
+        pos = Position.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            quantity=100,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("97.00"),  # -3.0% loss (< -2.0%)
+            current_value=Decimal("9700.00"),
+        )
+        exit_plan = self.engine.evaluate_v7_position_risk(pos, calculation_date=self.today, regime_health=defensive_regime)
+        self.assertIsNotNone(exit_plan)
+        self.assertEqual(exit_plan["trigger_type"], "DEFENSIVE_REGIME_PRUNE")
+
+    def test_convex_pyramiding_collective_stop_breach(self):
+        """Collective stop breach after Tranche 2 (+12% add) triggers PYRAMID_COLLECTIVE_STOP sell."""
+        stock = self._create_synthetic_stock("PYR_STOP_TEST", base_price=100.0)
+        pos = Position.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            quantity=135,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("100.50"),  # below avg_cost + 1.0% ($101.00)
+            current_value=Decimal("13567.50"),
+        )
+        _safe_cache_set(f"v7_pyr_{self.portfolio.id}_{stock.id}", 1)
+
+        exit_plan = self.engine.evaluate_v7_position_risk(pos, calculation_date=self.today)
+        self.assertIsNotNone(exit_plan)
+        self.assertEqual(exit_plan["trigger_type"], "PYRAMID_COLLECTIVE_STOP")
+        self.assertIn("Collective Stop breached", exit_plan["reason"])
+
+    def test_trailing_ratchet_mid_stage_40_to_100_pct(self):
+        """Between +40% and +100% gain: 1.8x ATR trailing ratchet with guaranteed +25% floor."""
+        stock = self._create_synthetic_stock("MID_STAGE", base_price=100.0)
+        pos = Position.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            quantity=100,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("124.00"),  # pulled back below +25% floor ($125.00)
+            current_value=Decimal("12400.00"),
+        )
+        pos.peak_price = Decimal("150.00")  # peak gain +50%
+
+        exit_plan = self.engine.evaluate_v7_position_risk(pos, calculation_date=self.today)
+        self.assertIsNotNone(exit_plan)
+        self.assertEqual(exit_plan["trigger_type"], "DYNAMIC_TRAILING_STOP")
+
+    def test_duplicate_sell_order_prevention(self):
+        """Verify duplicate sell signals are ignored when a sell trade is already pending."""
+        stock = self._create_synthetic_stock("DUPSELL", base_price=100.0)
+        pos = Position.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            quantity=100,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("100.00"),
+            current_value=Decimal("10000.00"),
+        )
+
+        Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            trade_type="SELL",
+            order_type="MARKET",
+            quantity=100,
+            status="PENDING",
+            is_settled=False,
+        )
+
+        sig = TradingSignal(
+            stock=stock,
+            signal_date=self.today,
+            signal_type="SELL",
+            target_quantity=100,
+            reason="V7 Risk Exit",
+        )
+
+        res = self.engine.execute_v7_rebalance(self.portfolio, [], [sig])
+        self.assertEqual(res["sold_count"], 0)
+        self.assertTrue(sig.is_executed)
+
+    def test_autotrader_dispatches_v7_strategy(self):
+        """Verify AutoTrader dispatches Strategy V7 when SystemSettings.strategy == 'v7'."""
+        from trading.services.autotrader import AutoTrader
+        self.settings.strategy = "v7"
+        self.settings.save(update_fields=["strategy"])
+
+        autotrader = AutoTrader(portfolio=self.portfolio)
+        stock = self._create_synthetic_stock("AUTOTRADE_V7", base_price=100.0)
+
+        res = autotrader.execute_trading_cycle(force=True)
+        self.assertTrue(res.get("success", False))
+        self.assertIn("V7", res.get("message", ""))
+

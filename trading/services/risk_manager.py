@@ -8,6 +8,8 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from django.conf import settings
 from django.utils import timezone
+from django.core.cache import cache
+from django.db.models import Q
 
 from trading.models import AutomationLog, Stock, SystemSettings, TradingSignal
 from portfolio.models import Portfolio, Position, Trade
@@ -666,33 +668,52 @@ class RiskGuardrailService:
                         )
 
         # =====================================================================
-        # CHECK 4B: DUPLICATE BUY ORDERS & IN-FLIGHT RE-ENTRY GUARDRAIL
+        # CHECK 4B: DUPLICATE BUY ORDERS & 60-SECOND IN-FLIGHT DEDUPLICATION
         # =====================================================================
         if order_type == "BUY":
-            in_flight_buys = Trade.objects.filter(
-                portfolio=portfolio,
-                stock=stock,
-                trade_type="BUY",
-                status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
-            )
             # Exclude sibling OCO bracket orders sharing the same parent trade (e.g. short cover brackets)
             if parent_trade:
                 parent_id = parent_trade.id if hasattr(parent_trade, "id") else parent_trade
-                in_flight_buys = in_flight_buys.exclude(parent_trade_id=parent_id)
+                in_flight_buys = Trade.objects.filter(
+                    portfolio=portfolio,
+                    stock=stock,
+                    trade_type="BUY",
+                    status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
+                ).exclude(parent_trade_id=parent_id)
+                if in_flight_buys.exists():
+                    reason = (
+                        f"Duplicate Order Prohibited: A pending BUY order already exists for {stock.ticker} "
+                        f"(Trade #{in_flight_buys.first().id}). Additional buy blocked to prevent order accumulation."
+                    )
+                    logger.warning(f"[RiskGatekeeper] BLOCKED BUY {stock.ticker}: {reason}")
+                    return RiskValidationResult(
+                        is_approved=False,
+                        rejection_reason=reason,
+                        risk_code="DUPLICATE_ORDER",
+                    )
             else:
-                in_flight_buys = in_flight_buys.filter(parent_trade__isnull=True)
+                recent_buys = Trade.objects.filter(
+                    portfolio=portfolio,
+                    stock=stock,
+                    trade_type="BUY",
+                    parent_trade__isnull=True,
+                    status__in=["PENDING", "SUBMITTED", "TRIGGERED", "ACCEPTED", "NEW", "HELD"],
+                    is_settled=False,
+                )
 
-            if in_flight_buys.exists():
-                reason = (
-                    f"Duplicate Order Prohibited: A pending BUY order already exists for {stock.ticker} "
-                    f"(Trade #{in_flight_buys.first().id}). Additional buy blocked to prevent order accumulation."
-                )
-                logger.warning(f"[RiskGatekeeper] BLOCKED BUY {stock.ticker}: {reason}")
-                return RiskValidationResult(
-                    is_approved=False,
-                    rejection_reason=reason,
-                    risk_code="DUPLICATE_ORDER",
-                )
+                if recent_buys.exists():
+                    recent_t = recent_buys.first()
+                    trade_ref = f"(Trade #{recent_t.id})"
+                    reason = (
+                        f"Duplicate Order Prohibited: A BUY order for {stock.ticker} {trade_ref} was already "
+                        f"submitted within the 60-second window. Additional buy blocked to prevent order accumulation."
+                    )
+                    logger.warning(f"[RiskGatekeeper] BLOCKED BUY {stock.ticker}: {reason}")
+                    return RiskValidationResult(
+                        is_approved=False,
+                        rejection_reason=reason,
+                        risk_code="DUPLICATE_ORDER",
+                    )
 
         # =====================================================================
         # CHECK 5: PURCHASING POWER & AVAILABLE CASH (FOR BUY ORDERS)

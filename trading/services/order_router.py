@@ -4,8 +4,10 @@ import time
 import uuid
 from decimal import Decimal
 from typing import Dict, List, Optional, Tuple, Any
+from datetime import timedelta
 from django.utils import timezone
 from django.db import transaction
+from django.db.models import Q
 from django.core.cache import cache
 
 from portfolio.models import Portfolio, Position, Trade
@@ -286,25 +288,30 @@ class OrderRouterService:
                 "DUPLICATE_ORDER",
             )
 
+        allow_duplicate = kwargs.get("allow_duplicate", False)
         try:
-            # Atomic in-flight duplicate order check inside critical section
-            if parent_trade is None and action == "BUY":
-                existing_in_flight = Trade.objects.filter(
+            # Atomic in-flight duplicate order check inside critical section (60-second window)
+            if parent_trade is None and action == "BUY" and not allow_duplicate:
+                sixty_secs_ago = timezone.now() - timedelta(seconds=60)
+                existing_recent_or_inflight = Trade.objects.filter(
                     portfolio=portfolio,
                     stock=stock,
                     trade_type="BUY",
-                    status__in=["PENDING", "SUBMITTED", "TRIGGERED", "ACCEPTED", "NEW", "HELD"],
-                    is_settled=False,
                     parent_trade__isnull=True,
-                ).first()
-                if existing_in_flight:
+                ).filter(
+                    Q(status__in=["PENDING", "SUBMITTED", "TRIGGERED", "ACCEPTED", "NEW", "HELD"], is_settled=False)
+                    | Q(created_at__gte=sixty_secs_ago)
+                ).exclude(status__in=["REJECTED", "CANCELLED"]).first()
+
+                if existing_recent_or_inflight:
+                    trade_ref = f"(Trade #{existing_recent_or_inflight.id} - {existing_recent_or_inflight.order_type})"
                     logger.warning(
-                        f"[OrderRouter] BLOCKED BUY {stock.ticker}: Duplicate Order Prohibited. "
-                        f"Active order #{existing_in_flight.id} ({existing_in_flight.order_type}) already in-flight."
+                        f"[OrderRouter] BLOCKED BUY {stock.ticker}: Duplicate Order Prohibited within 60-second window. "
+                        f"Order {trade_ref} is already active or was submitted in the last 60 seconds."
                     )
                     raise RiskViolationError(
-                        f"Duplicate Order Prohibited: A pending BUY order already exists for {stock.ticker} "
-                        f"(Trade #{existing_in_flight.id}). Additional buy blocked to prevent order accumulation.",
+                        f"Duplicate Order Prohibited: A BUY order for {stock.ticker} was already submitted "
+                        f"within the last 60 seconds {trade_ref}. Additional buy blocked to prevent order accumulation.",
                         "DUPLICATE_ORDER",
                     )
 
@@ -567,6 +574,21 @@ class OrderRouterService:
             if not trade_status or trade_status not in ("PENDING", "SUBMITTED", "TRIGGERED"):
                 continue
 
+            # Double-fill prevention for OCO bracket child orders
+            if trade.parent_trade_id:
+                sibling_filled = Trade.objects.filter(
+                    parent_trade_id=trade.parent_trade_id,
+                    status="FILLED",
+                ).exclude(pk=trade.pk).first()
+                if sibling_filled:
+                    with atomic_transaction():
+                        trade_db = Trade.objects.select_for_update().get(pk=trade.pk)
+                        if trade_db.status in ("PENDING", "SUBMITTED", "TRIGGERED"):
+                            trade_db.status = "CANCELLED"
+                            trade_db.error_message = f"Cancelled by OCO bracket completion: Sibling Trade #{sibling_filled.id} already filled."
+                            trade_db.save(update_fields=["status", "error_message"])
+                    continue
+
             ticker = trade.stock.ticker
 
             # Time-in-force expiration check: DAY orders expire at end of session
@@ -718,6 +740,21 @@ class OrderRouterService:
             # -----------------------------------------------------------------
             if should_fill:
                 with atomic_transaction():
+                    if trade.parent_trade_id:
+                        # Lock all sibling trades under the parent trade to serialize bracket execution across threads
+                        _ = list(Trade.objects.select_for_update().filter(parent_trade_id=trade.parent_trade_id))
+                        sibling_filled = Trade.objects.filter(
+                            parent_trade_id=trade.parent_trade_id,
+                            status="FILLED",
+                        ).exclude(pk=trade.pk).first()
+                        if sibling_filled:
+                            trade_db = Trade.objects.select_for_update().get(pk=trade.pk)
+                            if trade_db.status in ("PENDING", "SUBMITTED", "TRIGGERED"):
+                                trade_db.status = "CANCELLED"
+                                trade_db.error_message = f"Cancelled by OCO bracket completion: Sibling Trade #{sibling_filled.id} already filled."
+                                trade_db.save(update_fields=["status", "error_message"])
+                            continue
+
                     trade_db = Trade.objects.select_for_update().get(pk=trade.pk)
                     if trade_db.status in ("FILLED", "CANCELLED", "REJECTED") or trade_db.is_settled:
                         continue
@@ -730,12 +767,12 @@ class OrderRouterService:
                     # Pre-fill Naked Short / Position Guardrail:
                     # Verify portfolio actually owns sufficient shares to fill this sell order
                     if tt == "SELL" and not is_short_auth:
-                        pos = Position.objects.filter(portfolio=p, stock=trade_db.stock).first()
+                        pos = Position.objects.select_for_update().filter(portfolio=p, stock=trade_db.stock).first()
                         owned_qty = pos.quantity if (pos and pos.quantity > 0) else 0
                         if owned_qty < trade_db.quantity:
                             logger.warning(
                                 f"[OrderRouter] BLOCKED SELL Trade #{trade_db.id} ({ticker}): "
-                                f"Owned {owned_qty} < order qty {trade_db.quantity}. Cancelling to prevent naked shorting."
+                                f"Owned {owned_qty} < order qty {trade_db.quantity}. Cancelling to prevent naked shorting / double fill."
                             )
                             trade_db.status = "CANCELLED"
                             trade_db.error_message = (
@@ -1093,6 +1130,7 @@ class OrderRouterService:
                     order_type="MARKET",
                     quantity=deficit_qty,
                     price=cur_p,
+                    allow_duplicate=True,
                 )
                 if trade:
                     buy_trades.append(trade)

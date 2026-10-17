@@ -90,12 +90,54 @@ class MarketRegimeService:
         d["description"] = res.summary
         d["badge_class"] = res.badge_css
         d["long_entry_allowed"] = res.allow_long_buys
-        d["short_entry_allowed"] = res.allow_short_sales
-        d["preferred_order_type"] = (
-            "LIMIT"
-            if res.prefer_limit_pullbacks
-            else ("STOP_LIMIT" if res.allow_breakout_orders else "MARKET")
-        )
+        # Regime Health Index (RHI) calculation (0 - 100)
+        ma_score = 0
+        if res.spy_price > res.sma_200:
+            ma_score += 15
+        if res.spy_price > res.sma_50:
+            ma_score += 15
+        if res.sma_50 > res.sma_200:
+            ma_score += 10
+
+        adx_score = 0
+        if res.plus_di > res.minus_di:
+            adx_score += 15
+        if res.adx_14 >= 25:
+            adx_score += 15
+        elif res.adx_14 >= 18:
+            adx_score += 10
+        else:
+            adx_score += 5
+
+        vol_score = 0
+        if res.realized_vol_20 < Decimal("0.16"):
+            vol_score += 20
+        elif res.realized_vol_20 < Decimal("0.24"):
+            vol_score += 12
+        else:
+            vol_score += 4
+
+        if res.return_20d > 0:
+            vol_score += 10
+        elif res.return_20d > Decimal("-0.02"):
+            vol_score += 5
+
+        rhi_score = min(100, max(0, ma_score + adx_score + vol_score))
+
+        if rhi_score >= 65 or res.regime in (MacroRegime.STRONG_BULL, MacroRegime.BULL):
+            rhi_category = "Bull"
+            rhi_badge_css = "bg-success-subtle text-success border border-success-subtle"
+        elif rhi_score >= 35 or res.regime in (MacroRegime.SIDEWAYS_CHOP, MacroRegime.HIGH_VOLATILITY):
+            rhi_category = "Choppy"
+            rhi_badge_css = "bg-warning-subtle text-warning-emphasis border border-warning-subtle"
+        else:
+            rhi_category = "Defensive"
+            rhi_badge_css = "bg-danger-subtle text-danger border border-danger-subtle"
+
+        d["rhi_score"] = rhi_score
+        d["rhi_category"] = rhi_category
+        d["rhi_badge_css"] = rhi_badge_css
+
         return d
 
     def get_regime(

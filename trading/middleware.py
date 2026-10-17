@@ -2,6 +2,7 @@ import threading
 import logging
 from django.utils.deprecation import MiddlewareMixin
 from django.core.cache import cache
+from django.conf import settings
 
 logger = logging.getLogger(__name__)
 
@@ -26,21 +27,27 @@ class AutoTradeBackgroundMiddleware(MiddlewareMixin):
         ):
             return None
 
+        # Fast cache-based cooldown check to keep request path sub-millisecond
+        if cache.get("autotrade_mw_cooldown"):
+            return None
+
+        import sys
+        if "test" in sys.argv or getattr(settings, "TESTING", False):
+            return None
+
+        # If a dedicated background worker daemon is active in cache, do nothing
+        if cache.get("autotrader_daemon_active"):
+            cache.set("autotrade_mw_cooldown", True, 5)
+            return None
+
         # Check cross-process watchdog status to see if dedicated background daemon is running
         try:
             from trading.services.watchdog import get_watchdog_status
             if get_watchdog_status(stale_threshold_seconds=60).get("active"):
+                cache.set("autotrade_mw_cooldown", True, 5)
                 return None
         except Exception:
             pass
-
-        # If a dedicated background worker daemon is active in cache, do nothing
-        if cache.get("autotrader_daemon_active"):
-            return None
-
-        import sys
-        if "test" in sys.argv:
-            return None
 
         try:
             from trading.models import SystemSettings

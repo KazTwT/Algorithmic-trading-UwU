@@ -1543,5 +1543,197 @@ class SmartOrderRouterOptimizationTests(TestCase):
             )
         self.assertEqual(ctx.exception.risk_code, "DUPLICATE_ORDER")
 
+    def test_snaptrade_units_parameter_decimal_typing_enforced(self):
+        """Ensure Decimal(str(qty)) typing is strictly enforced on all order endpoints (market, limit, stop, bracket, replacement)."""
+        from trading.services.snaptrade_client import get_trading_executor
+        executor = get_trading_executor()
+
+        self.portfolio.snaptrade_user_id = "test_user"
+        self.portfolio.snaptrade_account_id = "test_account"
+        self.portfolio.snaptrade_user_secret = "test_secret"
+        self.portfolio.save()
+        self.settings.execution_mode = "broker"
+        self.settings.save()
+
+        # 1. Market order
+        mock_resp = MagicMock()
+        mock_resp.body = {"id": "ord-1", "status": "SUBMITTED"}
+        with patch.object(executor.snaptrade.trading, "place_force_order", return_value=mock_resp) as mock_pfo:
+            executor.place_advanced_order(
+                portfolio=self.portfolio,
+                stock=self.stock_nvda,
+                action="BUY",
+                order_type="MARKET",
+                quantity=10,
+            )
+            body = mock_pfo.call_args[1]["body"]
+            self.assertIsInstance(body["units"], Decimal)
+            self.assertEqual(body["units"], Decimal("10"))
+
+        # 2. Limit order
+        with patch.object(executor.snaptrade.trading, "place_force_order", return_value=mock_resp) as mock_pfo:
+            executor.place_advanced_order(
+                portfolio=self.portfolio,
+                stock=self.stock_nvda,
+                action="BUY",
+                order_type="LIMIT",
+                quantity=15,
+                price=Decimal("110.00"),
+            )
+            body = mock_pfo.call_args[1]["body"]
+            self.assertIsInstance(body["units"], Decimal)
+            self.assertEqual(body["units"], Decimal("15"))
+
+        # 3. Stop order (GTC Hardware Stop)
+        with patch.object(executor.snaptrade.trading, "place_force_order", return_value=mock_resp) as mock_pfo:
+            executor.place_advanced_order(
+                portfolio=self.portfolio,
+                stock=self.stock_nvda,
+                action="SELL",
+                order_type="STOP",
+                quantity=8,
+                stop_price=Decimal("95.00"),
+            )
+            body = mock_pfo.call_args[1]["body"]
+            self.assertIsInstance(body["units"], Decimal)
+            self.assertEqual(body["units"], Decimal("8"))
+            self.assertEqual(body["time_in_force"], "GTC")
+
+        # 4. Bracket order with extra_params
+        with patch.object(executor.snaptrade.trading, "place_force_order", return_value=mock_resp) as mock_pfo:
+            executor.place_advanced_order(
+                portfolio=self.portfolio,
+                stock=self.stock_nvda,
+                action="BUY",
+                order_type="MARKET",
+                quantity=5,
+                extra_params={
+                    "units": 5,
+                    "stop_loss": {"stop_price": "90.00", "units": 5},
+                },
+            )
+            body = mock_pfo.call_args[1]["body"]
+            self.assertIsInstance(body["units"], Decimal)
+            self.assertIsInstance(body["stop_loss"]["units"], Decimal)
+            self.assertEqual(body["units"], Decimal("5"))
+
+        # 5. Replacement order
+        mock_rep = MagicMock()
+        mock_rep.body = {"id": "rep-1", "status": "SUBMITTED"}
+        with patch.object(executor.snaptrade.trading, "replace_order", return_value=mock_rep) as mock_ro:
+            executor.replace_broker_order(
+                order_id="ord-old-1",
+                new_quantity=12,
+                new_stop_price=Decimal("92.00"),
+                portfolio=self.portfolio,
+            )
+            kwargs = mock_ro.call_args[1]
+            self.assertIsInstance(kwargs["units"], Decimal)
+            self.assertEqual(kwargs["units"], Decimal("12"))
+
+    def test_oco_bracket_prevents_simultaneous_double_fill(self):
+        """Ensure OCO and Bracket order handling prevents double-fill risk where limit and stop both fill."""
+        # Create a parent entry trade
+        parent = Trade.record_filled_trade(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            trade_type="BUY",
+            quantity=10,
+            price=Decimal("100.00"),
+        )
+        pos = Position.objects.get(portfolio=self.portfolio, stock=self.stock_nvda)
+        self.assertEqual(pos.quantity, 10)
+
+        # Create OCO bracket child orders: Take-Profit Limit and Stop-Loss
+        tp_trade = Trade.create_pending_order(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            trade_type="SELL",
+            order_type="LIMIT",
+            quantity=10,
+            price=Decimal("120.00"),
+            limit_price=Decimal("120.00"),
+            time_in_force="GTC",
+            parent_trade=parent,
+        )
+        sl_trade = Trade.create_pending_order(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            trade_type="SELL",
+            order_type="STOP",
+            quantity=10,
+            price=Decimal("90.00"),
+            stop_price=Decimal("90.00"),
+            time_in_force="GTC",
+            parent_trade=parent,
+        )
+
+        # Ticks breach Take-Profit ($125.00 >= $120.00 limit)
+        filled = self.router.evaluate_pending_orders(self.portfolio, ticks={"NVDA": Decimal("125.00")})
+        self.assertEqual(len(filled), 1)
+        self.assertEqual(filled[0].pk, tp_trade.pk)
+
+        tp_trade.refresh_from_db()
+        sl_trade.refresh_from_db()
+        pos.refresh_from_db()
+
+        self.assertEqual(tp_trade.status, "FILLED")
+        self.assertEqual(sl_trade.status, "CANCELLED")
+        self.assertIn("OCO bracket completion", sl_trade.error_message)
+        self.assertEqual(pos.quantity, 0)
+
+        # Even if price now crashes to $80.00, sl_trade is CANCELLED and will never double fill
+        filled_after = self.router.evaluate_pending_orders(self.portfolio, ticks={"NVDA": Decimal("80.00")})
+        self.assertEqual(len(filled_after), 0)
+        pos.refresh_from_db()
+        self.assertEqual(pos.quantity, 0)
+
+    def test_in_flight_buy_deduplication_60_second_window(self):
+        """Ensure duplicate BUY orders cannot be submitted for the same ticker within 60s."""
+        t1 = self.router.route_order(
+            portfolio=self.portfolio,
+            stock=self.stock_aapl,
+            action="BUY",
+            order_type="MARKET",
+            quantity=2,
+            price=Decimal("150.00"),
+        )
+        self.assertEqual(t1.status, "FILLED")
+
+        # Second BUY order within 60-second window must be rejected
+        with self.assertRaises(RiskViolationError) as ctx:
+            self.router.route_order(
+                portfolio=self.portfolio,
+                stock=self.stock_aapl,
+                action="BUY",
+                order_type="MARKET",
+                quantity=2,
+                price=Decimal("150.00"),
+            )
+        self.assertEqual(ctx.exception.risk_code, "DUPLICATE_ORDER")
+
+    def test_software_shadow_stop_triggers_reliably_in_autotrader(self):
+        """Verify software shadow-stops trigger reliably in autotrader.py when position stop price is breached."""
+        from trading.services.autotrader import AutoTraderService
+        # Setup position with an explicit shadow stop price
+        Trade.record_filled_trade(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            trade_type="BUY",
+            quantity=10,
+            price=Decimal("100.00"),
+        )
+        pos = Position.objects.get(portfolio=self.portfolio, stock=self.stock_nvda)
+        setattr(pos, "current_stop_price", Decimal("95.00"))
+
+        autotrader = AutoTraderService(self.portfolio)
+        # Price drops to $94.00, breaching shadow stop of $95.00
+        risk_res = autotrader.evaluate_position_risk(pos, current_price=Decimal("94.00"))
+        self.assertIsNotNone(risk_res)
+        self.assertEqual(risk_res["action"], "SELL")
+        self.assertEqual(risk_res["trigger_type"], "STOP_LOSS")
+        self.assertIn("Shadow Stop Loss", risk_res["reason"])
+
+
 
 

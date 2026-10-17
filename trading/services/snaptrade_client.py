@@ -6,6 +6,8 @@ from typing import Any, Dict, List, Optional, Tuple, Union
 from decimal import Decimal
 from datetime import datetime, timedelta
 from django.utils import timezone
+from django.core.cache import cache
+from django.db.models import Q
 import logging
 import math
 
@@ -758,6 +760,23 @@ class TradingExecutor:
                                         trade.update_position()
                                     else:
                                         trade.is_settled = True
+
+                                    # Sibling OCO bracket order cancellation
+                                    if trade.parent_trade_id:
+                                        sibs = Trade.objects.filter(
+                                            parent_trade_id=trade.parent_trade_id,
+                                            status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
+                                        ).exclude(pk=trade.pk)
+                                        for sib in sibs:
+                                            sib.status = "CANCELLED"
+                                            sib.error_message = f"Cancelled by OCO bracket completion: Sibling Trade #{trade.id} filled."
+                                            sib.save(update_fields=["status", "error_message"])
+                                            b_oid = sib.external_order_id or sib.snaptrade_order_id
+                                            if b_oid and not b_oid.startswith("ORD-"):
+                                                try:
+                                                    self.cancel_order(b_oid, portfolio=port)
+                                                except Exception:
+                                                    pass
                                 trade.save()
                                 synced_orders_count += 1
                             else:
@@ -847,6 +866,21 @@ class TradingExecutor:
             if latest_p <= Decimal("0"):
                 latest_p = Decimal("100.00")
             est_qty = max(1, int(float(allocation_per_stock) / float(latest_p)))
+
+            # In-Flight Deduplication: Ensure duplicate BUY orders cannot be submitted for the same ticker within 60s
+            sixty_secs_ago = timezone.now() - timedelta(seconds=60)
+            has_recent_or_inflight = Trade.objects.filter(
+                portfolio=portfolio,
+                stock=stock,
+                trade_type="BUY",
+                parent_trade__isnull=True,
+            ).filter(
+                Q(status__in=["PENDING", "SUBMITTED", "TRIGGERED", "ACCEPTED", "NEW", "HELD"], is_settled=False)
+                | Q(created_at__gte=sixty_secs_ago)
+            ).exclude(status__in=["REJECTED", "CANCELLED"]).exists()
+            if has_recent_or_inflight:
+                logger.info(f"[TradingExecutor] Skipping buy for {stock.ticker}: active or recent buy order already exists within last 60 seconds.")
+                continue
 
             trade = None
             try:
@@ -1067,6 +1101,15 @@ class TradingExecutor:
                 body["client_order_id"] = str(client_order_id)
             if extra_params:
                 body.update(extra_params)
+
+            # Strictly enforce Decimal(str(qty)) typing across all order endpoints & bracket legs
+            if "units" in body and body["units"] is not None:
+                u_val = body["units"]
+                body["units"] = Decimal(str(int(u_val) if isinstance(u_val, (int, float)) and abs(u_val - round(u_val)) < 1e-4 else u_val))
+            for leg_key in ("stop_loss", "take_profit", "bracket", "trailing_stop"):
+                if isinstance(body.get(leg_key), dict) and "units" in body[leg_key] and body[leg_key]["units"] is not None:
+                    lu_val = body[leg_key]["units"]
+                    body[leg_key]["units"] = Decimal(str(int(lu_val) if isinstance(lu_val, (int, float)) and abs(lu_val - round(lu_val)) < 1e-4 else lu_val))
 
             # Create trade in database
             trade = Trade.objects.create(
@@ -1494,6 +1537,23 @@ class TradingExecutor:
                         trade.filled_at = timezone.now()
                     trade.update_position()
 
+                    # Sibling OCO bracket order cancellation
+                    if trade.parent_trade_id:
+                        sibs = Trade.objects.filter(
+                            parent_trade_id=trade.parent_trade_id,
+                            status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
+                        ).exclude(pk=trade.pk)
+                        for sib in sibs:
+                            sib.status = "CANCELLED"
+                            sib.error_message = f"Cancelled by OCO bracket completion: Sibling Trade #{trade.id} filled."
+                            sib.save(update_fields=["status", "error_message"])
+                            b_oid = sib.external_order_id or sib.snaptrade_order_id
+                            if b_oid and not b_oid.startswith("ORD-"):
+                                try:
+                                    self.cancel_order(b_oid, portfolio=trade.portfolio)
+                                except Exception:
+                                    pass
+
                 trade.save()
 
             if old_status != trade.status:
@@ -1567,7 +1627,7 @@ class TradingExecutor:
                 "brokerage_order_id": order_id,
             }
             if new_quantity is not None:
-                kwargs["units"] = Decimal(str(new_quantity))
+                kwargs["units"] = Decimal(str(int(new_quantity) if isinstance(new_quantity, (int, float)) and abs(new_quantity - round(new_quantity)) < 1e-4 else new_quantity))
             if new_stop_price is not None:
                 kwargs["stop"] = float(new_stop_price)
             if new_limit_price is not None:

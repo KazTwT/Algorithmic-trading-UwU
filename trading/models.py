@@ -208,7 +208,8 @@ class RebalanceEvent(models.Model):
 class SystemSettings(models.Model):
     """Global system configuration for quant trading, position sizing, auto-execution, and risk rules."""
     STRATEGY_CHOICES = [
-        ("v6", "Strategy V6 (Institutional Multi-Factor Runner + Diversified Capacity)"),
+        ("v7", "Strategy V7 Titan (Institutional Regime-Adaptive + Mansfield RS + Zero-Risk Pyramiding)"),
+        ("v6", "Strategy V6 Elite (Multi-Factor Runner + Diversified Capacity)"),
         ("v5", "Strategy V5 (Macro Regime Adaptive + Advanced Orders + Multi-Tier Momentum)"),
         ("mega", "Mega Strategy (All-Weather Alpha + Concentrated Breakouts)"),
         ("short_alpha", "Short Alpha (Bear Breakdown with Hard Risk Guardrails)"),
@@ -370,11 +371,21 @@ class SystemSettings(models.Model):
     def __str__(self):
         return f"Quant Settings (Cap: ${self.max_capital_per_stock:,.0f}, Auto: {'ON' if self.auto_trading_enabled else 'OFF'})"
 
+    def save(self, *args, **kwargs):
+        from django.core.cache import cache
+        cache.delete("system_settings_singleton")
+        super().save(*args, **kwargs)
+
     @classmethod
     def get_settings(cls):
+        from django.core.cache import cache
+        cached = cache.get("system_settings_singleton")
+        if cached is not None:
+            return cached
         obj = cls.objects.first()
         if not obj:
             obj, _ = cls.objects.get_or_create(id=1)
+        cache.set("system_settings_singleton", obj, 15)
         return obj
 
 

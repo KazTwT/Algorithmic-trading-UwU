@@ -25,6 +25,29 @@ def market_status(request):
         portfolios = list(Portfolio.objects.filter(is_active=True))
         cache.set("sidebar_active_portfolios", portfolios, 15)
 
+    market_regime_data = cache.get("context_market_regime")
+    if market_regime_data is None:
+        try:
+            from trading.services.market_regime import get_market_regime_service
+            market_regime_data = get_market_regime_service().get_current_regime()
+        except Exception:
+            market_regime_data = None
+        cache.set("context_market_regime", market_regime_data, 15)
+
+    active_counts = cache.get("context_active_counts")
+    if active_counts is None:
+        try:
+            from trading.models import TradingSignal
+            from portfolio.models import Position
+            active_counts = {
+                "portfolios": len(portfolios),
+                "signals": TradingSignal.objects.filter(is_executed=False).count(),
+                "positions": Position.objects.filter(quantity__gt=0).count(),
+            }
+        except Exception:
+            active_counts = {"portfolios": len(portfolios), "signals": 0, "positions": 0}
+        cache.set("context_active_counts", active_counts, 15)
+
     try:
         from trading.models import SystemSettings
         system_settings = SystemSettings.get_settings()
@@ -46,4 +69,7 @@ def market_status(request):
         "main_portfolio": main_portfolio,
         "is_broker_connected": is_broker_connected,
         "system_settings": system_settings,
+        "market_regime": market_regime_data.get("label", "BULL") if isinstance(market_regime_data, dict) else "BULL",
+        "market_regime_data": market_regime_data,
+        "active_counts": active_counts,
     }
