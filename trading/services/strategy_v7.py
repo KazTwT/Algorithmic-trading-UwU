@@ -1948,7 +1948,6 @@ class StrategyV7Engine:
         effective_available = available_capital + freed_capital
 
         # Step 2: Convex Asymmetric Pyramiding (Longs & Short Alpha)
-        print("DEBUG BEFORE LOOP: active_positions:", [p.stock.ticker for p in active_positions], "avail:", effective_available, "enable_pyr:", self.enable_pyramiding)
         if self.enable_pyramiding and effective_available >= Decimal("500.00"):
             for pos in active_positions:
                 if any(s.stock_id == pos.stock_id for s in sell_signals) or any(s.stock_id == pos.stock_id for s in buy_signals):
@@ -2014,7 +2013,6 @@ class StrategyV7Engine:
                     gain_pct = ((cost - cur_p) / cost) * Decimal("100")
                     adds_done, base_notional = self.get_pyramid_state(p, pos.stock, pos)
                     short_max_adds = DEFAULT_V7_CONFIG.get("short_pyramid_max_adds", 2)
-                    print("DEBUG PYR:", pos.stock.ticker, "gain:", gain_pct, "adds:", adds_done, "effective_avail:", effective_available)
 
                     if adds_done < short_max_adds:
                         tier1_hurdle = DEFAULT_V7_CONFIG.get("short_pyramid_gain_pct", Decimal("15.00"))

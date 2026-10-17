@@ -893,9 +893,7 @@ class StrategyV7CoreTests(TestCase):
             current_value=Decimal("-8200.00"),
         )
         with patch.object(self.engine, "calculate_regime", return_value=crash_regime):
-            p_buys, pyr_sells = self.engine.generate_trading_signals(self.portfolio, calculation_date=self.today)
-            print("BUYS:", [b.reason for b in p_buys])
-            print("SELLS:", [s.reason for s in pyr_sells])
+            _, pyr_sells = self.engine.generate_trading_signals(self.portfolio, calculation_date=self.today)
             pyr_sigs = [s for s in pyr_sells if "[SHORT PYRAMID]" in s.reason and s.stock == stock_pyr]
             self.assertEqual(len(pyr_sigs), 1)
             self.assertIn("Tranche 2", pyr_sigs[0].reason)
