@@ -650,11 +650,11 @@ class StrategyV6CoreTests(TestCase):
         self.assertEqual(eval_exit["trigger_type"], "BREAK_EVEN_PROTECTION")
         self.assertEqual(eval_exit["shares_to_sell"], 10)
 
-    def test_tier_2_chandelier_22_pct_trail_and_10_pct_floor(self):
+    def test_tier_2_chandelier_early_stage_runner_22_pct_trail(self):
         """
-        Verify Tier 2 (+25% to +100% peak):
-        - Trailing room is 22%, guaranteed floor is +10% (cost * 1.10).
-        - Stop threshold = max(cost * 1.10, peak_p * 0.78).
+        Verify Early-Stage Runner (+25% to +50% peak):
+        - Enjoys wide noise-immune breathing room (2.0x - 2.25x ATR, 22% trail floor)
+        - Guaranteed floor is +10% (cost * 1.10).
         """
         stock = self._create_synthetic_stock("TIER2_STK", base_price=100.0)
         pos = Position.objects.create(
@@ -662,20 +662,20 @@ class StrategyV6CoreTests(TestCase):
             stock=stock,
             quantity=10,
             average_cost=Decimal("100.00"),
-            current_price=Decimal("135.00"),
-            current_value=Decimal("1350.00"),
+            current_price=Decimal("125.00"),
+            current_value=Decimal("1250.00"),
         )
-        pos.peak_price = Decimal("160.00")  # +60% peak gain
+        pos.peak_price = Decimal("135.00")  # +35% peak gain
         cache.set(f"v6_scaled_out_{self.portfolio.id}_{stock.id}", True)
 
-        # 22% trail from $160 = $160 * 0.78 = $124.80. Floor = $100 * 1.10 = $110.00.
-        # Threshold = max(110.00, 124.80) = 124.80.
-        # At $135.00 (15.6% pullback) > $124.80 -> Position HOLDS!
+        # 22% trail from $135 = $135 * 0.78 = $105.30. Floor = $100 * 1.10 = $110.00.
+        # Threshold = max(110.00, 105.30) = 110.00.
+        # At $125.00 > $110.00 -> Position HOLDS!
         eval_hold = self.engine.evaluate_v6_position_risk(pos, calculation_date=self.today)
-        self.assertIsNone(eval_hold, "High-beta stock within 22% trailing room must hold.")
+        self.assertIsNone(eval_hold, "Early-stage runner within 22% trailing room must hold.")
 
-        # Price drops to $124.00 <= $124.80 -> exits with TRAILING_STOP
-        pos.current_price = Decimal("124.00")
+        # Price drops to $108.00 <= $110.00 -> exits with TRAILING_STOP
+        pos.current_price = Decimal("108.00")
         eval_exit = self.engine.evaluate_v6_position_risk(pos, calculation_date=self.today)
         self.assertIsNotNone(eval_exit)
         self.assertEqual(eval_exit["action"], "SELL")
@@ -683,69 +683,104 @@ class StrategyV6CoreTests(TestCase):
         self.assertEqual(eval_exit["trail_percent"], Decimal("22.00"))
         self.assertEqual(eval_exit["shares_to_sell"], 10)
 
-    def test_tier_3_chandelier_20_pct_trail_and_70_pct_floor(self):
+    def test_mid_stage_parabolic_acceleration_50_to_100_pct(self):
         """
-        Verify Tier 3 (+100% to +300% peak):
-        - Trailing room is 20%, guaranteed floor is +70% (cost * 1.70).
-        - Stop threshold = max(cost * 1.70, peak_p * 0.80).
+        Verify Mid-Stage Parabolic Acceleration (+50% to +100% peak):
+        - ATR trail tightens dynamically from 2.0x down to 1.5x ATR.
+        - Blow-off tops are caught without surrendering massive gains.
         """
-        stock = self._create_synthetic_stock("TIER3_STK", base_price=100.0)
+        stock = self._create_synthetic_stock("PARA_MID", base_price=100.0)
         pos = Position.objects.create(
             portfolio=self.portfolio,
             stock=stock,
             quantity=10,
             average_cost=Decimal("100.00"),
-            current_price=Decimal("215.00"),  # 14% pullback from peak
-            current_value=Decimal("2150.00"),
+            current_price=Decimal("170.00"),
+            current_value=Decimal("1700.00"),
+        )
+        pos.peak_price = Decimal("185.00")  # +85% peak gain
+        cache.set(f"v6_scaled_out_{self.portfolio.id}_{stock.id}", True)
+
+        # At +85%: progress = (85 - 50) / 50 = 0.70.
+        # atr_mult = 2.00 - (0.50 * 0.70) = 1.65x ATR.
+        # With default 4.5% ATR: base_min_trail = 14.0 - (4.0 * 0.70) = 11.2%.
+        # Guaranteed floor = 100 * (1.10 + 0.60 * 0.70) = $152.00.
+        # Stop = max($152.00, $185 * (1 - 0.112) = $164.28) = $164.28.
+        # At $170.00 > $164.28 -> Position HOLDS!
+        eval_hold = self.engine.evaluate_v6_position_risk(pos, calculation_date=self.today)
+        self.assertIsNone(eval_hold, "Mid-stage runner at $170 above $164.28 stop must hold.")
+
+        # Reversal below $164.28 (e.g. to $160.00) -> exits and locks in profit!
+        pos.current_price = Decimal("160.00")
+        eval_exit = self.engine.evaluate_v6_position_risk(pos, calculation_date=self.today)
+        self.assertIsNotNone(eval_exit)
+        self.assertEqual(eval_exit["action"], "SELL")
+        self.assertEqual(eval_exit["trigger_type"], "TRAILING_STOP")
+        self.assertIn("Multi-Bagger Trailing Ratchet", eval_exit["reason"])
+
+    def test_parabolic_runner_at_100_pct_gain(self):
+        """
+        Verify Parabolic Runner (>= +100% peak):
+        - Trails at max(10%, 1.25x ATR) with guaranteed +70% floor.
+        """
+        stock = self._create_synthetic_stock("PARA_100", base_price=100.0)
+        pos = Position.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            quantity=10,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("235.00"),
+            current_value=Decimal("2350.00"),
         )
         pos.peak_price = Decimal("250.00")  # +150% peak gain
         cache.set(f"v6_scaled_out_{self.portfolio.id}_{stock.id}", True)
 
-        # 20% trail from $250 = $250 * 0.80 = $200.00. Floor = $100 * 1.70 = $170.00.
-        # Threshold = max(170.00, 200.00) = 200.00.
-        # At $215.00 > $200.00 -> Position HOLDS!
+        # max(10%, 1.25 * 4.5% = 5.625%) = 10.00% trail.
+        # Floor = $100 * 1.70 = $170.00.
+        # Stop = max($170.00, $250 * 0.90 = $225.00) = $225.00.
+        # At $235.00 > $225.00 -> Position HOLDS!
         eval_hold = self.engine.evaluate_v6_position_risk(pos, calculation_date=self.today)
-        self.assertIsNone(eval_hold, "Tier 3 runner at $215 above $200 stop must continue holding.")
+        self.assertIsNone(eval_hold, "Runner at $235 above $225 stop must hold.")
 
-        # Price drops to $198.00 <= $200.00 -> exits with TRAILING_STOP
-        pos.current_price = Decimal("198.00")
+        # Price drops to $220.00 <= $225.00 -> exits with TRAILING_STOP
+        pos.current_price = Decimal("220.00")
         eval_exit = self.engine.evaluate_v6_position_risk(pos, calculation_date=self.today)
         self.assertIsNotNone(eval_exit)
         self.assertEqual(eval_exit["action"], "SELL")
         self.assertEqual(eval_exit["trigger_type"], "TRAILING_STOP")
-        self.assertEqual(eval_exit["trail_percent"], Decimal("20.00"))
+        self.assertEqual(eval_exit["trail_percent"], Decimal("10.00"))
 
-    def test_tier_4_chandelier_16_pct_trail_and_200_pct_floor(self):
+    def test_climax_runner_at_200_pct_gain(self):
         """
-        Verify Tier 4 (>300% peak):
-        - Trailing room is 16%, guaranteed floor is +200% (cost * 3.00).
-        - Stop threshold = max(cost * 3.00, peak_p * 0.84).
+        Verify Multi-Bagger Climax Runner (>= +200% peak):
+        - Trails at max(12%, 1.0x ATR) with guaranteed +160% floor.
         """
-        stock = self._create_synthetic_stock("TIER4_STK", base_price=100.0)
+        stock = self._create_synthetic_stock("CLIMAX_200", base_price=100.0)
         pos = Position.objects.create(
             portfolio=self.portfolio,
             stock=stock,
             quantity=10,
             average_cost=Decimal("100.00"),
-            current_price=Decimal("400.00"),  # 11% pullback from peak
-            current_value=Decimal("4000.00"),
+            current_price=Decimal("320.00"),
+            current_value=Decimal("3200.00"),
         )
-        pos.peak_price = Decimal("450.00")  # +350% peak gain
+        pos.peak_price = Decimal("350.00")  # +250% peak gain
         cache.set(f"v6_scaled_out_{self.portfolio.id}_{stock.id}", True)
 
-        # 16% trail from $450 = $450 * 0.84 = $378.00. Floor = $100 * 3.00 = $300.00.
-        # Threshold = max(300.00, 378.00) = 378.00.
-        # At $400.00 > $378.00 -> Position HOLDS!
+        # max(12%, 1.0 * 4.5% = 4.5%) = 12.00% trail.
+        # Floor = $100 * 2.60 = $260.00.
+        # Stop = max($260.00, $350 * 0.88 = $308.00) = $308.00.
+        # At $320.00 > $308.00 -> Position HOLDS!
         eval_hold = self.engine.evaluate_v6_position_risk(pos, calculation_date=self.today)
-        self.assertIsNone(eval_hold, "Tier 4 runner at $400 above $378 stop must continue holding.")
+        self.assertIsNone(eval_hold, "Climax runner at $320 above $308 stop must hold.")
 
-        # Price drops to $375.00 <= $378.00 -> exits with TRAILING_STOP
-        pos.current_price = Decimal("375.00")
+        # Price drops to $305.00 <= $308.00 -> exits with TRAILING_STOP
+        pos.current_price = Decimal("305.00")
         eval_exit = self.engine.evaluate_v6_position_risk(pos, calculation_date=self.today)
         self.assertIsNotNone(eval_exit)
         self.assertEqual(eval_exit["action"], "SELL")
         self.assertEqual(eval_exit["trigger_type"], "TRAILING_STOP")
-        self.assertEqual(eval_exit["trail_percent"], Decimal("16.00"))
+        self.assertEqual(eval_exit["trail_percent"], Decimal("12.00"))
 
     def test_tranche_1_scale_out_at_25_pct_with_2_shares(self):
         """
@@ -792,19 +827,19 @@ class StrategyV6CoreTests(TestCase):
         pos.quantity = 7
         cache.set(f"v6_scaled_out_{self.portfolio.id}_{stock.id}", True)
 
-        # Stage 2: Stock rallies to +70% ($170 peak), then experiences a sharp 18% high-beta pullback to $139.40
-        pos.peak_price = Decimal("170.00")
-        pos.current_price = Decimal("139.40")  # 18.0% pullback from $170
-        # Under 22% trailing room, stop is $170 * 0.78 = $132.60. $139.40 > $132.60.
+        # Stage 2: Early-stage runner (+10% to +40% gain) rallies to +38% ($138 peak), then experiences a sharp 18% pullback to $113.16
+        pos.peak_price = Decimal("138.00")
+        pos.current_price = Decimal("113.16")  # 18.0% pullback from $138
+        # Under 2.0x - 2.25x ATR (22% trail), stop is $138 * 0.78 = $107.64, clamped to +10% floor ($110.00). $113.16 > $110.00.
         eval_stage2 = self.engine.evaluate_v6_position_risk(pos, calculation_date=self.today)
-        self.assertIsNone(eval_stage2, "High-beta stock must NOT be stopped out on healthy 18% pullback!")
+        self.assertIsNone(eval_stage2, "Early-stage runner (+10% to +40%) must NOT be stopped out on healthy 18% pullback!")
 
-        # Stage 3: Stock rebounds and surges to +180% ($280 peak), then experiences a 16% pullback to $235.20
+        # Stage 3: Stock rebounds and surges into parabolic runner territory (+180% gain, $280 peak)
         pos.peak_price = Decimal("280.00")
-        pos.current_price = Decimal("235.20")  # 16.0% pullback from $280
-        # Tier 3 (100%-300%): 20% trailing room -> stop is $280 * 0.80 = $224.00. $235.20 > $224.00.
+        pos.current_price = Decimal("258.00")  # Pullback within max(10%, 1.25x ATR) trailing stop
+        # Tier 3 (>= +100%): 10% trail -> stop is $280 * 0.90 = $252.00, floor is $170.00. $258.00 > $252.00.
         eval_stage3 = self.engine.evaluate_v6_position_risk(pos, calculation_date=self.today)
-        self.assertIsNone(eval_stage3, "High-beta stock must NOT be stopped out on 16% consolidation at double-bagger levels!")
+        self.assertIsNone(eval_stage3, "Parabolic runner must continue compounding above tightened 10% trailing stop!")
 
     # =========================================================================
     # SECTOR CONCENTRATION & CONVEX PYRAMIDING TESTS

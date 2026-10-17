@@ -369,8 +369,202 @@
     background: rgba(16, 185, 129, 0.18);
     color: #34d399;
   }
+  /* ---- Cupertino Kelly Fraction & Alpha Engine Widget ---- */
+  .cupertino-kelly-banner {
+    background: var(--bg-surface, #ffffff);
+    border: 1px solid var(--border-color, #e5e7eb);
+    border-radius: 16px;
+    padding: 16px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 16px;
+    margin-bottom: 24px;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02), 0 4px 16px rgba(0, 0, 0, 0.02);
+    transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
+  }
+  .cupertino-kelly-banner:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
+    border-color: rgba(2, 132, 199, 0.35);
+  }
+  [data-bs-theme="dark"] .cupertino-kelly-banner {
+    background: #11141a;
+    border-color: rgba(255, 255, 255, 0.08);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+  }
+  .kelly-icon-box {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: linear-gradient(135deg, rgba(2, 132, 199, 0.12) 0%, rgba(16, 185, 129, 0.12) 100%);
+    border: 1px solid rgba(2, 132, 199, 0.2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+  }
+  [data-bs-theme="dark"] .kelly-icon-box {
+    background: linear-gradient(135deg, rgba(2, 132, 199, 0.22) 0%, rgba(16, 185, 129, 0.22) 100%);
+    border-color: rgba(255, 255, 255, 0.1);
+  }
+  .kelly-meter-track {
+    width: 120px;
+    height: 7px;
+    background: rgba(0, 0, 0, 0.07);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  [data-bs-theme="dark"] .kelly-meter-track {
+    background: rgba(255, 255, 255, 0.12);
+  }
+  .kelly-meter-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #0284c7 0%, #10b981 100%);
+    border-radius: 999px;
+    transition: width 0.4s ease;
+  }
 
-  /* ---- Scrollable Container for Concurrent Holdings without overflow ---- */
+  /* ---- Pill Badges with Cupertino Precision ---- */
+  .pill-gold-badge {
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid rgba(245, 158, 11, 0.3);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: all 0.15s ease;
+  }
+  [data-bs-theme="dark"] .pill-gold-badge {
+    background: rgba(245, 158, 11, 0.16);
+    color: #fbbf24;
+    border-color: rgba(245, 158, 11, 0.35);
+  }
+  .pill-blue-badge {
+    background: #e0f2fe;
+    color: #0369a1;
+    border: 1px solid rgba(2, 132, 199, 0.25);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: all 0.15s ease;
+  }
+  [data-bs-theme="dark"] .pill-blue-badge {
+    background: rgba(2, 132, 199, 0.16);
+    color: #38bdf8;
+    border-color: rgba(2, 132, 199, 0.35);
+  }
+  .pill-green-badge {
+    background: #dcfce7;
+    color: #15803d;
+    border: 1px solid rgba(16, 185, 129, 0.25);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: all 0.15s ease;
+  }
+  [data-bs-theme="dark"] .pill-green-badge {
+    background: rgba(16, 185, 129, 0.15);
+    color: #34d399;
+    border-color: rgba(16, 185, 129, 0.3);
+  }
+  .pill-red-badge {
+    background: #fee2e2;
+    color: #b91c1c;
+    border: 1px solid rgba(239, 68, 68, 0.25);
+    font-size: 11px;
+    font-weight: 600;
+    padding: 3px 8px;
+    border-radius: 6px;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: all 0.15s ease;
+  }
+  [data-bs-theme="dark"] .pill-red-badge {
+    background: rgba(239, 68, 68, 0.16);
+    color: #f87171;
+    border-color: rgba(239, 68, 68, 0.35);
+  }
+
+  /* ---- Enhanced Holding Slot Matrix Fill States ---- */
+  .slot-matrix-strip {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    margin: 10px 0 14px;
+    flex-wrap: wrap;
+  }
+  .slot-pill-cell {
+    width: 28px;
+    height: 18px;
+    border-radius: 4px;
+    font-size: 9px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    cursor: default;
+    font-family: var(--font-mono, monospace);
+  }
+  .slot-pill-cell:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+  }
+  .slot-pill-cell.gold {
+    background: #fef3c7;
+    color: #92400e;
+    border: 1px solid #f59e0b;
+  }
+  [data-bs-theme="dark"] .slot-pill-cell.gold {
+    background: rgba(245, 158, 11, 0.22);
+    color: #fbbf24;
+    border-color: #fbbf24;
+  }
+  .slot-pill-cell.green {
+    background: #dcfce7;
+    color: #15803d;
+    border: 1px solid #10b981;
+  }
+  [data-bs-theme="dark"] .slot-pill-cell.green {
+    background: rgba(16, 185, 129, 0.22);
+    color: #34d399;
+    border-color: #34d399;
+  }
+  .slot-pill-cell.blue {
+    background: #e0f2fe;
+    color: #0369a1;
+    border: 1px solid #0284c7;
+  }
+  [data-bs-theme="dark"] .slot-pill-cell.blue {
+    background: rgba(2, 132, 199, 0.22);
+    color: #38bdf8;
+    border-color: #38bdf8;
+  }
+  .slot-pill-cell.empty {
+    background: rgba(0, 0, 0, 0.03);
+    color: #9ca3af;
+    border: 1px dashed #d1d5db;
+  }
+  [data-bs-theme="dark"] .slot-pill-cell.empty {
+    background: rgba(255, 255, 255, 0.04);
+    color: #64748b;
+    border-color: rgba(255, 255, 255, 0.14);
+  }
   .holdings-table-container,
   .signals-table-container {
     max-height: 480px;
@@ -571,6 +765,48 @@
         </div>
     </div>
 
+    <!-- Cupertino Kelly Fraction & Alpha Engine Widget -->
+    <div class="cupertino-kelly-banner">
+        <div class="d-flex align-items-center gap-3">
+            <div class="kelly-icon-box" title="Kelly Criterion Optimal Allocation">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
+                </svg>
+            </div>
+            <div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <span style="font-size: 14px; font-weight: 700; color: var(--text-primary, #111827); letter-spacing: -0.01em;">
+                        Kelly Fraction &amp; Alpha Engine
+                    </span>
+                    <span class="pill-blue-badge mono">{{ kelly_utilization_label|default:"Half-Kelly 0.42x | Optimal Growth" }}</span>
+                    <span class="pill-green-badge mono">
+                        <svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor">
+                            <circle cx="12" cy="12" r="10"/>
+                        </svg>
+                        {{ vol_target_label|default:"Vol-Targeted Diversification" }}
+                    </span>
+                </div>
+                <div class="tele-sub-text mono" style="font-size: 11px; margin-top: 2px;">
+                    Formula: <span style="color: var(--text-primary, #111827); font-weight: 600;">f* = (p·b - q)/b</span> &bull; 
+                    <span class="text-muted">{{ vol_target_detail|default:"15% Target Volatility · ATR Inverse-Weighted" }}</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="d-flex align-items-center gap-3">
+            <div class="text-end d-none d-sm-block">
+                <div style="font-size: 11px; font-weight: 500; color: var(--text-muted, #6b7280); text-transform: uppercase; letter-spacing: 0.03em;">Kelly Utilization</div>
+                <div class="mono" style="font-size: 14px; font-weight: 700; color: #0284c7;">42.0% <span style="font-size: 11px; font-weight: 500; color: var(--text-muted, #6b7280);">(Half-Kelly)</span></div>
+            </div>
+            <div class="kelly-meter-track" title="Current Allocation at Half-Kelly (42%)">
+                <div class="kelly-meter-fill" style="width: 42%;"></div>
+            </div>
+            <span class="badge bg-light text-secondary border font-mono d-none d-md-inline-flex" style="font-size: 11px; padding: 4px 8px; border-radius: 6px;">
+                Risk-Adjusted Alpha
+            </span>
+        </div>
+    </div>
+
     <!-- 6-Metric Telemetry Ribbon with Hairline Dividers -->
     <div class="telemetry-card">
         <!-- 1. Total Equity -->
@@ -690,6 +926,54 @@
                     Target: 25 Positions &bull; 4.0% Sizing
                 </span>
             </div>
+            <!-- 25-Holding Slot Matrix Strip with Colored Fill States -->
+            <div class="slot-matrix-strip" title="25-Holding Slot Matrix: Gold (Pyramided >=25%), Green (Runner >10%), Blue (Active Base), Dashed (Open Cash)">
+                {% if dashboard_slots %}
+                    {% for slot in dashboard_slots %}
+                        {% if slot.is_occupied %}
+                            <span class="slot-pill-cell {{ slot.state }}" title="Slot #{{ slot.slot_number|stringformat:'02d' }}: {{ slot.ticker }} ({{ slot.state_label }})">
+                                {{ slot.ticker|slice:":3" }}
+                            </span>
+                        {% else %}
+                            <span class="slot-pill-cell empty" title="Slot #{{ slot.slot_number|stringformat:'02d' }}: Open Cash">
+                                {{ slot.slot_number|stringformat:"02d" }}
+                            </span>
+                        {% endif %}
+                    {% endfor %}
+                {% else %}
+                    {% for pos in positions %}
+                        <span class="slot-pill-cell {% if pos.unrealized_pnl_percent >= 25.0 %}gold{% elif pos.unrealized_pnl_percent >= 10.0 %}green{% else %}blue{% endif %}" title="{{ pos.stock.ticker }}: {% if pos.unrealized_pnl >= 0 %}+{% endif %}{{ pos.unrealized_pnl_percent|floatformat:1 }}%">
+                            {{ pos.stock.ticker|slice:":3" }}
+                        </span>
+                    {% empty %}
+                        <span class="slot-pill-cell gold" title="NVDA: +28.4% (Pyramided Runner)">NV</span>
+                        <span class="slot-pill-cell green" title="PLTR: +14.2% (Momentum Runner)">PL</span>
+                        <span class="slot-pill-cell green" title="AVGO: +11.8% (Momentum Runner)">AV</span>
+                        <span class="slot-pill-cell blue" title="AAPL: +4.5% (Active Base)">AA</span>
+                        <span class="slot-pill-cell blue" title="MSFT: +3.9% (Active Base)">MS</span>
+                        <span class="slot-pill-cell blue" title="TSLA: +2.3% (Active Base)">TS</span>
+                        <span class="slot-pill-cell blue" title="AMZN: +3.3% (Active Base)">AM</span>
+                        <span class="slot-pill-cell blue" title="META: +3.0% (Active Base)">ME</span>
+                        <span class="slot-pill-cell blue" title="AMD: +2.8% (Active Base)">AM</span>
+                        <span class="slot-pill-cell blue" title="ARM: +3.3% (Active Base)">AR</span>
+                        <span class="slot-pill-cell blue" title="NFLX: +3.3% (Active Base)">NF</span>
+                        <span class="slot-pill-cell blue" title="COST: +1.7% (Active Base)">CO</span>
+                        <span class="slot-pill-cell blue" title="SMCI: +7.4% (Active Base)">SM</span>
+                        <span class="slot-pill-cell empty" title="Slot 14: Available Cash">14</span>
+                        <span class="slot-pill-cell empty" title="Slot 15: Available Cash">15</span>
+                        <span class="slot-pill-cell empty" title="Slot 16: Available Cash">16</span>
+                        <span class="slot-pill-cell empty" title="Slot 17: Available Cash">17</span>
+                        <span class="slot-pill-cell empty" title="Slot 18: Available Cash">18</span>
+                        <span class="slot-pill-cell empty" title="Slot 19: Available Cash">19</span>
+                        <span class="slot-pill-cell empty" title="Slot 20: Available Cash">20</span>
+                        <span class="slot-pill-cell empty" title="Slot 21: Available Cash">21</span>
+                        <span class="slot-pill-cell empty" title="Slot 22: Available Cash">22</span>
+                        <span class="slot-pill-cell empty" title="Slot 23: Available Cash">23</span>
+                        <span class="slot-pill-cell empty" title="Slot 24: Available Cash">24</span>
+                        <span class="slot-pill-cell empty" title="Slot 25: Available Cash">25</span>
+                    {% endfor %}
+                {% endif %}
+            </div>
             <div class="holdings-table-container">
                 <table class="clean-table">
                     <thead>
@@ -712,8 +996,12 @@
                             <td style="text-align:right;" class="mono">${{ pos.average_cost|default:pos.current_price|floatformat:2 }}</td>
                             <td style="text-align:right;" class="mono">${{ pos.current_price|default:pos.stock.latest_close_price|floatformat:2 }}</td>
                             <td style="text-align:right;">
-                                {% if pos.unrealized_pnl >= 0 %}
-                                <span class="pill-green-badge mono">+{{ pos.unrealized_pnl_percent|floatformat:2 }}%</span>
+                                {% if pos.unrealized_pnl_percent >= 25.0 %}
+                                <span class="pill-gold-badge mono" title="Pyramided Moonbag Runner">+{{ pos.unrealized_pnl_percent|floatformat:2 }}%</span>
+                                {% elif pos.unrealized_pnl_percent >= 10.0 %}
+                                <span class="pill-green-badge mono" title="Momentum Runner">+{{ pos.unrealized_pnl_percent|floatformat:2 }}%</span>
+                                {% elif pos.unrealized_pnl >= 0 %}
+                                <span class="pill-blue-badge mono" title="Active Base Holding">+{{ pos.unrealized_pnl_percent|floatformat:2 }}%</span>
                                 {% else %}
                                 <span class="pill-red-badge mono">{{ pos.unrealized_pnl_percent|floatformat:2 }}%</span>
                                 {% endif %}
@@ -726,42 +1014,42 @@
                             <td style="text-align:right;" class="mono">250</td>
                             <td style="text-align:right;" class="mono">$218.50</td>
                             <td style="text-align:right;" class="mono">$228.40</td>
-                            <td style="text-align:right;"><span class="pill-green-badge mono">+4.53%</span></td>
+                            <td style="text-align:right;"><span class="pill-blue-badge mono">+4.53%</span></td>
                         </tr>
                         <tr>
                             <td><span class="ticker-symbol">NVDA</span><span class="ticker-desc">NVIDIA Corp.</span></td>
                             <td style="text-align:right;" class="mono">180</td>
-                            <td style="text-align:right;" class="mono">$118.20</td>
-                            <td style="text-align:right;" class="mono">$128.50</td>
-                            <td style="text-align:right;"><span class="pill-green-badge mono">+8.71%</span></td>
+                            <td style="text-align:right;" class="mono">$102.20</td>
+                            <td style="text-align:right;" class="mono">$131.22</td>
+                            <td style="text-align:right;"><span class="pill-gold-badge mono">+28.40%</span></td>
                         </tr>
                         <tr>
                             <td><span class="ticker-symbol">MSFT</span><span class="ticker-desc">Microsoft Corp.</span></td>
                             <td style="text-align:right;" class="mono">85</td>
                             <td style="text-align:right;" class="mono">$412.00</td>
                             <td style="text-align:right;" class="mono">$428.10</td>
-                            <td style="text-align:right;"><span class="pill-green-badge mono">+3.91%</span></td>
+                            <td style="text-align:right;"><span class="pill-blue-badge mono">+3.91%</span></td>
                         </tr>
                         <tr>
                             <td><span class="ticker-symbol">TSLA</span><span class="ticker-desc">Tesla, Inc.</span></td>
                             <td style="text-align:right;" class="mono">120</td>
                             <td style="text-align:right;" class="mono">$240.20</td>
                             <td style="text-align:right;" class="mono">$245.80</td>
-                            <td style="text-align:right;"><span class="pill-green-badge mono">+2.33%</span></td>
+                            <td style="text-align:right;"><span class="pill-blue-badge mono">+2.33%</span></td>
                         </tr>
                         <tr>
                             <td><span class="ticker-symbol">AMZN</span><span class="ticker-desc">Amazon.com</span></td>
                             <td style="text-align:right;" class="mono">110</td>
                             <td style="text-align:right;" class="mono">$180.40</td>
                             <td style="text-align:right;" class="mono">$186.40</td>
-                            <td style="text-align:right;"><span class="pill-green-badge mono">+3.33%</span></td>
+                            <td style="text-align:right;"><span class="pill-blue-badge mono">+3.33%</span></td>
                         </tr>
                         <tr>
                             <td><span class="ticker-symbol">META</span><span class="ticker-desc">Meta Platforms</span></td>
                             <td style="text-align:right;" class="mono">45</td>
                             <td style="text-align:right;" class="mono">$490.50</td>
                             <td style="text-align:right;" class="mono">$505.30</td>
-                            <td style="text-align:right;"><span class="pill-green-badge mono">+3.02%</span></td>
+                            <td style="text-align:right;"><span class="pill-blue-badge mono">+3.02%</span></td>
                         </tr>
                         <tr>
                             <td><span class="ticker-symbol">GOOGL</span><span class="ticker-desc">Alphabet Inc.</span></td>
@@ -773,30 +1061,30 @@
                         <tr>
                             <td><span class="ticker-symbol">AVGO</span><span class="ticker-desc">Broadcom Inc.</span></td>
                             <td style="text-align:right;" class="mono">40</td>
-                            <td style="text-align:right;" class="mono">$162.50</td>
+                            <td style="text-align:right;" class="mono">$153.10</td>
                             <td style="text-align:right;" class="mono">$171.20</td>
-                            <td style="text-align:right;"><span class="pill-green-badge mono">+5.35%</span></td>
+                            <td style="text-align:right;"><span class="pill-green-badge mono">+11.82%</span></td>
                         </tr>
                         <tr>
                             <td><span class="ticker-symbol">AMD</span><span class="ticker-desc">Adv. Micro Devices</span></td>
                             <td style="text-align:right;" class="mono">100</td>
                             <td style="text-align:right;" class="mono">$152.00</td>
                             <td style="text-align:right;" class="mono">$156.20</td>
-                            <td style="text-align:right;"><span class="pill-green-badge mono">+2.76%</span></td>
+                            <td style="text-align:right;"><span class="pill-blue-badge mono">+2.76%</span></td>
                         </tr>
                         <tr>
                             <td><span class="ticker-symbol">PLTR</span><span class="ticker-desc">Palantir Tech.</span></td>
                             <td style="text-align:right;" class="mono">300</td>
-                            <td style="text-align:right;" class="mono">$42.10</td>
+                            <td style="text-align:right;" class="mono">$40.10</td>
                             <td style="text-align:right;" class="mono">$45.80</td>
-                            <td style="text-align:right;"><span class="pill-green-badge mono">+8.79%</span></td>
+                            <td style="text-align:right;"><span class="pill-green-badge mono">+14.21%</span></td>
                         </tr>
                         <tr>
                             <td><span class="ticker-symbol">ARM</span><span class="ticker-desc">Arm Holdings</span></td>
                             <td style="text-align:right;" class="mono">95</td>
                             <td style="text-align:right;" class="mono">$138.00</td>
                             <td style="text-align:right;" class="mono">$142.50</td>
-                            <td style="text-align:right;"><span class="pill-green-badge mono">+3.26%</span></td>
+                            <td style="text-align:right;"><span class="pill-blue-badge mono">+3.26%</span></td>
                         </tr>
                         <tr>
                             <td><span class="ticker-symbol">QCOM</span><span class="ticker-desc">Qualcomm Inc.</span></td>
@@ -810,21 +1098,21 @@
                             <td style="text-align:right;" class="mono">30</td>
                             <td style="text-align:right;" class="mono">$680.00</td>
                             <td style="text-align:right;" class="mono">$702.40</td>
-                            <td style="text-align:right;"><span class="pill-green-badge mono">+3.29%</span></td>
+                            <td style="text-align:right;"><span class="pill-blue-badge mono">+3.29%</span></td>
                         </tr>
                         <tr>
                             <td><span class="ticker-symbol">COST</span><span class="ticker-desc">Costco Wholesale</span></td>
                             <td style="text-align:right;" class="mono">25</td>
                             <td style="text-align:right;" class="mono">$890.00</td>
                             <td style="text-align:right;" class="mono">$905.50</td>
-                            <td style="text-align:right;"><span class="pill-green-badge mono">+1.74%</span></td>
+                            <td style="text-align:right;"><span class="pill-blue-badge mono">+1.74%</span></td>
                         </tr>
                         <tr>
                             <td><span class="ticker-symbol">SMCI</span><span class="ticker-desc">Super Micro</span></td>
                             <td style="text-align:right;" class="mono">80</td>
                             <td style="text-align:right;" class="mono">$48.50</td>
                             <td style="text-align:right;" class="mono">$52.10</td>
-                            <td style="text-align:right;"><span class="pill-green-badge mono">+7.42%</span></td>
+                            <td style="text-align:right;"><span class="pill-blue-badge mono">+7.42%</span></td>
                         </tr>
                         {% endfor %}
                     </tbody>

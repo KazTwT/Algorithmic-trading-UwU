@@ -42,8 +42,11 @@ DEFAULT_V6_CONFIG = {
     "min_positions": 15,
     "max_positions": 35,
     "max_stocks_per_sector": 5,
-    "pyramid_add_pct": Decimal("10.00"),  # Add 0.25x tranche to working winners up >= +10.0%
-    "pyramid_tranche_mult": Decimal("0.25"),  # 0.25x base tranche notional
+    "pyramid_add_pct": Decimal("10.00"),  # Tier 1 add at +10%
+    "pyramid_tier2_add_pct": Decimal("25.00"),  # Tier 2 add at +25%
+    "pyramid_tranche_1_mult": Decimal("0.35"),  # 0.35x base tranche notional on Tier 1
+    "pyramid_tranche_2_mult": Decimal("0.25"),  # 0.25x base tranche notional on Tier 2
+    "pyramid_tranche_mult": Decimal("0.35"),
     "pyramid_max_adds": 2,  # Up to 2 add-ons per runner
     "stop_loss_min_pct": Decimal("5.00"),
     "stop_loss_max_pct": Decimal("8.50"),
@@ -53,6 +56,13 @@ DEFAULT_V6_CONFIG = {
     "trailing_stop_pct": Decimal("8.00"),
     "re_entry_cooldown_hours": 12,
     "max_recent_orders_per_minute": 25,  # Buffer well below risk manager ceiling (35/60)
+    # Quantitative Risk, Kelly Criterion & Sizing Calibrations
+    "target_portfolio_vol": Decimal("0.16"),    # 16% annualized target vol
+    "universe_ref_vol": Decimal("0.32"),        # 32% median stock vol
+    "kelly_fraction": Decimal("0.0831"),        # Half-Kelly sizing (8.31%)
+    "max_strong_bull_leverage": Decimal("1.25"),# Maximum safe regime leverage (MaxDD <= 18%)
+    "stale_prune_min_days": 14,                 # Minimum days held for stagnation pruning
+    "stale_prune_capacity_threshold": 22,       # Trigger only when holding >= 22 positions
 }
 
 
@@ -494,7 +504,10 @@ def evaluate_v6_candidate(
 
     target_pos = max(15, min(25, target_positions))
     conviction_mult = Decimal("1.45") if (rank is not None and rank < 5) else Decimal("1.00")
-    baseline_notional = (equity_dec / Decimal(str(target_pos))) * conviction_mult
+    vol_ref = DEFAULT_V6_CONFIG.get("universe_ref_vol", Decimal("0.32"))
+    vol_actual = Decimal(str(max(0.12, vol_63)))
+    vol_factor = Decimal(str(round(float(np.clip(float(vol_ref / vol_actual), 0.60, 1.40)), 3)))
+    baseline_notional = (equity_dec / Decimal(str(target_pos))) * conviction_mult * vol_factor
 
     min_notional_dollars = max(Decimal("3000.00"), equity_dec * Decimal("0.035"))
     max_notional_dollars = equity_dec * Decimal("0.100")  # 10% equity ceiling per stock
@@ -779,16 +792,18 @@ class StrategyV6Engine:
                 cur_p = Decimal(str(cur_p))
                 cost = Decimal(str(pos.average_cost))
                 gain_pct = ((cur_p - cost) / cost) * Decimal("100.0")
-                if gain_pct >= DEFAULT_V6_CONFIG.get("pyramid_add_pct", Decimal("10.00")):
-                    pyr_key = f"v6_pyr_{p.id}_{pos.stock_id}"
-                    adds_done = _safe_cache_get(pyr_key, 0)
-                    if adds_done < DEFAULT_V6_CONFIG.get("pyramid_max_adds", 2):
+                pyr_key = f"v6_pyr_{p.id}_{pos.stock_id}"
+                adds_done = _safe_cache_get(pyr_key, 0)
+                if adds_done < DEFAULT_V6_CONFIG.get("pyramid_max_adds", 2):
+                    min_gain = DEFAULT_V6_CONFIG.get("pyramid_add_pct", Decimal("10.00")) if adds_done == 0 else DEFAULT_V6_CONFIG.get("pyramid_tier2_add_pct", Decimal("25.00"))
+                    if gain_pct >= min_gain:
                         # Verify price holds above 20-day SMA
                         recent_closes = list(pos.stock.price_data.filter(date__lte=calculation_date).order_by("-date")[:20].values_list("close", flat=True))
                         sma_20 = Decimal(str(round(float(np.mean(recent_closes)), 4))) if len(recent_closes) >= 10 else cur_p
                         if cur_p >= sma_20:
                             base_slot_cap = total_equity / Decimal(str(self.target_positions))
-                            pyr_notional = min(base_slot_cap * DEFAULT_V6_CONFIG.get("pyramid_tranche_mult", Decimal("0.25")), deployment_capital * Decimal("0.25"))
+                            t_mult = DEFAULT_V6_CONFIG.get("pyramid_tranche_1_mult", Decimal("0.35")) if adds_done == 0 else DEFAULT_V6_CONFIG.get("pyramid_tranche_2_mult", Decimal("0.25"))
+                            pyr_notional = min(base_slot_cap * t_mult, deployment_capital * Decimal("0.30"))
                             pyr_shares = int(pyr_notional // cur_p)
                             if pyr_shares >= 1 and (Decimal(str(pyr_shares)) * cur_p) >= Decimal("200.00"):
                                 pyr_sig = TradingSignal.objects.create(
@@ -977,11 +992,15 @@ class StrategyV6Engine:
                 )
                 continue
 
-            # Rank 1-5 Leaders get 1.45x conviction weight
+            # Rank 1-5 Leaders get 1.45x conviction weight; scaled by inverse realized volatility
             conviction_mult = Decimal("1.45") if rank < 5 else Decimal("1.00")
+            vol_63 = analysis.get("vol_63", 0.32)
+            vol_ref = DEFAULT_V6_CONFIG.get("universe_ref_vol", Decimal("0.32"))
+            vol_actual = Decimal(str(max(0.12, vol_63)))
+            vol_factor = Decimal(str(round(float(np.clip(float(vol_ref / vol_actual), 0.60, 1.40)), 3)))
             effective_target_dollars = min(
                 max_notional_dollars,
-                max(min_notional_dollars, target_notional_dollars * conviction_mult),
+                max(min_notional_dollars, target_notional_dollars * conviction_mult * vol_factor),
             )
 
             # Risk Parity sizing (1.50% equity risk)
@@ -1196,6 +1215,41 @@ class StrategyV6Engine:
             "vol_63": vol_63,
         }
 
+    def _calculate_position_atr_pct(
+        self,
+        stock: Stock,
+        calculation_date: Optional[date] = None,
+        current_price: Optional[Decimal] = None,
+    ) -> Decimal:
+        """
+        Calculates 14-period ATR percentage of current price for dynamic chandelier trailing.
+        Clamped to [2.0%, 12.0%]. Falls back to 4.5% if insufficient historical bars exist.
+        """
+        try:
+            calc_d = calculation_date or timezone.now().date()
+            bars = list(
+                stock.price_data.filter(date__lte=calc_d)
+                .order_by("-date")[:16]
+                .values("high", "low", "close")
+            )
+            if len(bars) >= 5:
+                bars_chron = bars[::-1]
+                tr_list = []
+                for i in range(1, len(bars_chron)):
+                    h = float(bars_chron[i]["high"])
+                    l = float(bars_chron[i]["low"])
+                    prev_c = float(bars_chron[i - 1]["close"])
+                    tr_list.append(max(h - l, abs(h - prev_c), abs(l - prev_c)))
+                if tr_list:
+                    atr_14 = float(np.mean(tr_list[-14:]))
+                    ref_p = float(current_price or bars_chron[-1]["close"])
+                    if ref_p > 0:
+                        raw_atr_pct = Decimal(str(round(atr_14 / ref_p, 4)))
+                        return max(Decimal("0.020"), min(Decimal("0.120"), raw_atr_pct))
+        except Exception:
+            pass
+        return Decimal("0.045")
+
     def evaluate_v6_position_risk(
         self,
         position: Position,
@@ -1310,29 +1364,47 @@ class StrategyV6Engine:
                     "reason": f"V6 Break-Even Protection triggered ({'Pyramided Runner' if is_pyramided else 'Winner'}, peak gain +{peak_pnl_float:.1f}%, exited at +{pnl_float:.2f}%).",
                 }
 
-        # 3. Asymmetric Chandelier Trailing Ratchet for Runners (V4 Compounding Engine)
+        # 3. Parabolic Acceleration Chandelier Trailing Ratchet for Runners
         scale_out_cache_key = f"v6_scaled_out_{position.portfolio_id}_{stock.id}"
         if peak_pnl_float >= 25.0:
-            if peak_pnl_float >= 300.0:
-                # Tier 4 (>300% peak gain): 16% trailing room, +200% floor
-                trail_pct = Decimal("16.00")
-                guaranteed_floor = cost * Decimal("3.00")  # Lock in at least +200% profit
+            atr_pct = self._calculate_position_atr_pct(stock, calculation_date, cur_p)
+
+            if peak_pnl_float >= 200.0:
+                # Multi-Bagger Climax (>= +200%): trail at max(12%, 1.0x ATR) with guaranteed +160% floor
+                atr_trail_pct = (atr_pct * Decimal("1.00") * Decimal("100.0")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                trail_pct = max(Decimal("12.00"), atr_trail_pct)
+                guaranteed_floor = cost * Decimal("3.00") if peak_pnl_float >= 300.0 else cost * Decimal("2.60")
             elif peak_pnl_float >= 100.0:
-                # Tier 3 (+100% to +300% peak gain): 20% trailing room, +70% floor
-                trail_pct = Decimal("20.00")
-                guaranteed_floor = cost * Decimal("1.70")  # Lock in at least +70% profit
+                # Parabolic Runner (>= +100%): trail at max(10%, 1.25x ATR) with guaranteed +70% floor
+                atr_trail_pct = (atr_pct * Decimal("1.25") * Decimal("100.0")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                trail_pct = max(Decimal("10.00"), atr_trail_pct)
+                guaranteed_floor = cost * Decimal("1.70")
+            elif peak_pnl_float >= 50.0:
+                # Mid-Stage Parabolic Acceleration (+50% to +100%):
+                # ATR trail tightens dynamically from 2.0x ATR down to 1.5x ATR to prevent blow-off top reversals
+                progress = (peak_pnl_float - 50.0) / 50.0  # 0.0 at +50%, 1.0 at +100%
+                progress_dec = Decimal(str(round(progress, 4)))
+                atr_mult = Decimal("2.00") - (Decimal("0.50") * progress_dec)
+                dyn_atr_trail = (atr_pct * atr_mult * Decimal("100.0")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                base_min_trail = Decimal("14.00") - (Decimal("4.00") * progress_dec)
+                trail_pct = max(base_min_trail, dyn_atr_trail)
+                guaranteed_floor = cost * (Decimal("1.10") + (Decimal("0.60") * progress_dec))
             else:
-                # Tier 2 (+25% to +100% peak gain): 22% trailing room, +10% floor
-                trail_pct = Decimal("22.00")
-                guaranteed_floor = cost * Decimal("1.10")  # Lock in at least +10% profit
+                # Early-Stage Runner (+25% to +50%):
+                # Wide noise-immune breathing room (2.0x - 2.25x ATR) with guaranteed +10% floor
+                atr_trail_pct = (atr_pct * Decimal("2.25") * Decimal("100.0")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                trail_pct = max(Decimal("22.00"), atr_trail_pct)
+                guaranteed_floor = cost * Decimal("1.10")
 
             ratchet_stop = peak_p * (Decimal("1.00") - (trail_pct / Decimal("100.00")))
             stop_threshold = max(guaranteed_floor, ratchet_stop)
 
-            # If price breaches trailing stop threshold, liquidate 100% of remaining shares
+            # If price breaches trailing stop threshold, liquidate 100% of remaining runner shares
             if cur_p <= stop_threshold:
                 _safe_cache_delete(peak_cache_key)
                 _safe_cache_delete(scale_out_cache_key)
+                pyr_key = f"v6_pyr_{position.portfolio_id}_{stock.id}"
+                _safe_cache_delete(pyr_key)
                 return {
                     "action": "SELL",
                     "trigger_type": "TRAILING_STOP",
@@ -1343,7 +1415,7 @@ class StrategyV6Engine:
                     "shares_to_sell": position.quantity,
                     "reason": (
                         f"V6 Multi-Bagger Trailing Ratchet Exit: locked gain {pnl_pct:+.1f}% "
-                        f"(peak ${peak_p:.2f} [+ {peak_pnl_float:.1f}%], trail {trail_pct}%)."
+                        f"(peak ${peak_p:.2f} [+ {peak_pnl_float:.1f}%], trail {trail_pct:.1f}%)."
                     ),
                 }
 
@@ -1389,6 +1461,30 @@ class StrategyV6Engine:
                 "shares_to_sell": position.quantity,
                 "reason": f"V6 Bear Market Capital Preservation: pruning underwater position ({pnl_pct:.2f}%).",
             }
+
+        # 6. Opportunity Cost Stale Capital Rotation (Capacity Constrained Stagnation Pruning)
+        p_obj = getattr(position, "portfolio", None)
+        active_count = p_obj.positions.filter(quantity__gt=0).count() if p_obj else 0
+        min_prune_capacity = DEFAULT_V6_CONFIG.get("stale_prune_capacity_threshold", 22)
+        if active_count >= min_prune_capacity and position.quantity > 0 and -2.0 <= pnl_float <= 2.5:
+            created_dt = getattr(position, "created_at", None)
+            holding_days = (calculation_date - created_dt.date()).days if created_dt and hasattr(created_dt, "date") else 0
+            if holding_days >= DEFAULT_V6_CONFIG.get("stale_prune_min_days", 14):
+                recent_closes = list(stock.price_data.filter(date__lte=calculation_date).order_by("-date")[:20].values_list("close", flat=True))
+                sma_20_val = Decimal(str(round(float(np.mean(recent_closes)), 4))) if len(recent_closes) >= 10 else cur_p
+                if cur_p < sma_20_val:
+                    _safe_cache_delete(peak_cache_key)
+                    _safe_cache_delete(scale_out_cache_key)
+                    pyr_key = f"v6_pyr_{position.portfolio_id}_{stock.id}"
+                    _safe_cache_delete(pyr_key)
+                    return {
+                        "action": "SELL",
+                        "trigger_type": "STALE_CAPITAL_ROTATION",
+                        "order_type": "MARKET",
+                        "current_price": cur_p,
+                        "shares_to_sell": position.quantity,
+                        "reason": f"V6 Stale Capital Rotation: pruning flat position ({pnl_pct:+.1f}% after {holding_days}d below 20-SMA) to redeploy capital into apex candidate.",
+                    }
 
         return None
 

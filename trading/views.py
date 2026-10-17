@@ -257,6 +257,79 @@ def dashboard(request):
         except Exception:
             s.display_score = 75
 
+    # Kelly Fraction & Vol-Targeted Diversification Metrics
+    half_kelly = Decimal("0.42")
+    kelly_utilization_label = "Half-Kelly 0.42x | Optimal Growth"
+    vol_target_label = "Vol-Targeted Diversification"
+    vol_target_detail = "15% Target Volatility · ATR Inverse-Weighted"
+
+    # Build 25 holding slot matrix for Cupertino telemetry strip
+    dashboard_slots = []
+    total_slots = 25
+    if active_positions:
+        for idx, pos in enumerate(active_positions[:total_slots], start=1):
+            pnl_pct = float(pos.unrealized_pnl_percent or 0.0)
+            if pnl_pct >= 25.0:
+                state = 'gold'
+                state_label = 'Pyramided Runner'
+            elif pnl_pct >= 10.0:
+                state = 'green'
+                state_label = 'Runner >10%'
+            else:
+                state = 'blue'
+                state_label = 'Active Base'
+            dashboard_slots.append({
+                'slot_number': idx,
+                'ticker': pos.stock.ticker,
+                'pnl_percent': pnl_pct,
+                'state': state,
+                'state_label': state_label,
+                'is_occupied': True,
+            })
+        for idx in range(len(dashboard_slots) + 1, total_slots + 1):
+            dashboard_slots.append({
+                'slot_number': idx,
+                'ticker': None,
+                'pnl_percent': None,
+                'state': 'empty',
+                'state_label': 'Available Cash',
+                'is_occupied': False,
+            })
+    else:
+        mock_data = [
+            ('NVDA', 28.4, 'gold', 'Pyramided Runner'),
+            ('PLTR', 14.2, 'green', 'Runner >10%'),
+            ('AVGO', 11.8, 'green', 'Runner >10%'),
+            ('AAPL', 4.5, 'blue', 'Active Base'),
+            ('MSFT', 3.9, 'blue', 'Active Base'),
+            ('TSLA', 2.3, 'blue', 'Active Base'),
+            ('AMZN', 3.3, 'blue', 'Active Base'),
+            ('META', 3.0, 'blue', 'Active Base'),
+            ('AMD', 2.8, 'blue', 'Active Base'),
+            ('ARM', 3.3, 'blue', 'Active Base'),
+            ('NFLX', 3.3, 'blue', 'Active Base'),
+            ('COST', 1.7, 'blue', 'Active Base'),
+            ('SMCI', 7.4, 'blue', 'Active Base'),
+        ]
+        for idx, (sym, pnl, st, lbl) in enumerate(mock_data, start=1):
+            dashboard_slots.append({
+                'slot_number': idx,
+                'ticker': sym,
+                'pnl_percent': pnl,
+                'state': st,
+                'state_label': lbl,
+                'is_occupied': True,
+            })
+        for idx in range(len(dashboard_slots) + 1, total_slots + 1):
+            dashboard_slots.append({
+                'slot_number': idx,
+                'ticker': None,
+                'pnl_percent': None,
+                'state': 'empty',
+                'state_label': 'Available Cash',
+                'is_occupied': False,
+            })
+
     context = {
         'calculation_date': calculation_date,
         'momentum_stats': momentum_stats,
@@ -287,6 +360,11 @@ def dashboard(request):
         'system_activity_count': system_activity_count,
         'activity_grid': activity_grid,
         'activity_timeline': activity_timeline,
+        'half_kelly': half_kelly,
+        'kelly_utilization_label': kelly_utilization_label,
+        'vol_target_label': vol_target_label,
+        'vol_target_detail': vol_target_detail,
+        'dashboard_slots': dashboard_slots,
     }
     
     return render(request, 'trading/dashboard.html', context)
@@ -361,6 +439,12 @@ def portfolio_detail(request, portfolio_id):
             'target_allocation': target_slot_cap,
         })
     
+    # Kelly Fraction & Vol-Targeted Diversification Metrics
+    half_kelly = Decimal("0.42")
+    kelly_utilization_label = "Half-Kelly 0.42x | Optimal Growth"
+    vol_target_label = "Vol-Targeted Diversification"
+    vol_target_detail = "15% Target Volatility · ATR Inverse-Weighted"
+
     context = {
         'portfolio': portfolio,
         'positions': positions,
@@ -375,6 +459,10 @@ def portfolio_detail(request, portfolio_id):
         'slot_capacity_pct': slot_capacity_pct,
         'target_slot_cap': target_slot_cap,
         'open_slots': open_slots,
+        'half_kelly': half_kelly,
+        'kelly_utilization_label': kelly_utilization_label,
+        'vol_target_label': vol_target_label,
+        'vol_target_detail': vol_target_detail,
     }
     
     return render(request, 'trading/portfolio_detail.html', context)

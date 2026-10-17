@@ -37,6 +37,63 @@
         border-color: rgba(255, 255, 255, 0.08);
     }
 
+    /* ---- Cupertino Kelly Fraction & Alpha Engine Widget ---- */
+    .cupertino-kelly-banner {
+        background: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 14px;
+        padding: 16px 24px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 16px;
+        margin-bottom: 24px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02), 0 4px 16px rgba(0, 0, 0, 0.02);
+        transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
+    }
+    .cupertino-kelly-banner:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
+        border-color: rgba(2, 132, 199, 0.35);
+    }
+    [data-bs-theme="dark"] .cupertino-kelly-banner {
+        background: #11141a;
+        border-color: rgba(255, 255, 255, 0.08);
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+    }
+    .kelly-icon-box {
+        width: 38px;
+        height: 38px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, rgba(2, 132, 199, 0.12) 0%, rgba(16, 185, 129, 0.12) 100%);
+        border: 1px solid rgba(2, 132, 199, 0.2);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 18px;
+    }
+    [data-bs-theme="dark"] .kelly-icon-box {
+        background: linear-gradient(135deg, rgba(2, 132, 199, 0.22) 0%, rgba(16, 185, 129, 0.22) 100%);
+        border-color: rgba(255, 255, 255, 0.1);
+    }
+    .kelly-meter-track {
+        width: 120px;
+        height: 7px;
+        background: rgba(0, 0, 0, 0.07);
+        border-radius: 999px;
+        overflow: hidden;
+    }
+    [data-bs-theme="dark"] .kelly-meter-track {
+        background: rgba(255, 255, 255, 0.12);
+    }
+    .kelly-meter-fill {
+        height: 100%;
+        background: linear-gradient(90deg, #0284c7 0%, #10b981 100%);
+        border-radius: 999px;
+        transition: width 0.4s ease;
+    }
+
     .pulse-dot {
         width: 8px;
         height: 8px;
@@ -279,6 +336,59 @@
         border-color: rgba(255, 255, 255, 0.18);
         border-left-color: #34d399;
     }
+
+    /* Colored Fill States for Holding Slots */
+    .slot-card.slot-gold {
+        border-left: 3px solid #f59e0b;
+        background: linear-gradient(180deg, rgba(245, 158, 11, 0.05) 0%, #ffffff 100%);
+    }
+    .slot-card.slot-gold:hover {
+        border-left-color: #d97706;
+        box-shadow: 0 6px 18px rgba(245, 158, 11, 0.15);
+    }
+    [data-bs-theme="dark"] .slot-card.slot-gold {
+        background: linear-gradient(180deg, rgba(245, 158, 11, 0.12) 0%, #141720 100%);
+        border-left-color: #fbbf24;
+    }
+    [data-bs-theme="dark"] .slot-card.slot-gold:hover {
+        border-left-color: #f59e0b;
+        box-shadow: 0 6px 20px rgba(245, 158, 11, 0.25);
+    }
+
+    .slot-card.slot-green {
+        border-left: 3px solid #10b981;
+        background: linear-gradient(180deg, rgba(16, 185, 129, 0.05) 0%, #ffffff 100%);
+    }
+    .slot-card.slot-green:hover {
+        border-left-color: #059669;
+        box-shadow: 0 6px 18px rgba(16, 185, 129, 0.14);
+    }
+    [data-bs-theme="dark"] .slot-card.slot-green {
+        background: linear-gradient(180deg, rgba(16, 185, 129, 0.12) 0%, #141720 100%);
+        border-left-color: #34d399;
+    }
+    [data-bs-theme="dark"] .slot-card.slot-green:hover {
+        border-left-color: #10b981;
+        box-shadow: 0 6px 20px rgba(16, 185, 129, 0.25);
+    }
+
+    .slot-card.slot-blue {
+        border-left: 3px solid #0284c7;
+        background: linear-gradient(180deg, rgba(2, 132, 199, 0.05) 0%, #ffffff 100%);
+    }
+    .slot-card.slot-blue:hover {
+        border-left-color: #0369a1;
+        box-shadow: 0 6px 18px rgba(2, 132, 199, 0.14);
+    }
+    [data-bs-theme="dark"] .slot-card.slot-blue {
+        background: linear-gradient(180deg, rgba(2, 132, 199, 0.12) 0%, #141720 100%);
+        border-left-color: #38bdf8;
+    }
+    [data-bs-theme="dark"] .slot-card.slot-blue:hover {
+        border-left-color: #0284c7;
+        box-shadow: 0 6px 20px rgba(2, 132, 199, 0.25);
+    }
+
     .slot-card.open-slot {
         background: #fbfcfd;
         border: 1px dashed #d1d5db;
@@ -379,6 +489,42 @@
     }
 
     /* Badges */
+    .pill-gold-badge {
+        background: #fef3c7;
+        color: #92400e;
+        border: 1px solid rgba(245, 158, 11, 0.3);
+        font-size: 11.5px;
+        font-weight: 600;
+        padding: 3px 9px;
+        border-radius: 6px;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        transition: all 0.15s ease;
+    }
+    [data-bs-theme="dark"] .pill-gold-badge {
+        background: rgba(245, 158, 11, 0.18);
+        color: #fbbf24;
+        border-color: rgba(245, 158, 11, 0.35);
+    }
+    .pill-blue-badge {
+        background: #e0f2fe;
+        color: #0369a1;
+        border: 1px solid rgba(2, 132, 199, 0.25);
+        font-size: 11.5px;
+        font-weight: 600;
+        padding: 3px 9px;
+        border-radius: 6px;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        transition: all 0.15s ease;
+    }
+    [data-bs-theme="dark"] .pill-blue-badge {
+        background: rgba(2, 132, 199, 0.18);
+        color: #38bdf8;
+        border-color: rgba(2, 132, 199, 0.35);
+    }
     .pill-green-badge {
         background: #dcfce7;
         color: #15803d;
