@@ -913,11 +913,11 @@
                     <div class="sub-title">Active Holdings <span class="visually-hidden">Active Position Cards</span></div>
                     <div class="holding-slot-indicator font-mono" title="Strategy V6 Portfolio Capacity: 25 Target Positions">
                         <span class="holding-slot-label">
-                            <span class="text-dark fw-bold">{{ positions|length|default:active_positions|length|default:"15" }}</span><span class="text-muted fw-normal">/25</span>
+                            <span class="text-dark fw-bold">{{ active_positions_count|default:"0" }}</span><span class="text-muted fw-normal">/25</span>
                             <span class="text-muted fw-normal" style="font-size: 11px;">Slots</span>
                         </span>
                         <div class="holding-slot-track" aria-label="Holding Slot Capacity Utilization" title="Allocation Capacity Utilization">
-                            <div class="holding-slot-fill" style="width: {% widthratio positions|length|default:active_positions|length|default:15 25 100 %}%;"></div>
+                            <div class="holding-slot-fill" style="width: {% widthratio active_positions_count|default:0 25 100 %}%;"></div>
                         </div>
                         <span class="holding-slot-pill">25 Max</span>
                     </div>

@@ -301,31 +301,7 @@ def dashboard(request):
                 'is_occupied': False,
             })
     else:
-        mock_data = [
-            ('NVDA', 28.4, 'gold', 'Pyramided Runner'),
-            ('PLTR', 14.2, 'green', 'Runner >10%'),
-            ('AVGO', 11.8, 'green', 'Runner >10%'),
-            ('AAPL', 4.5, 'blue', 'Active Base'),
-            ('MSFT', 3.9, 'blue', 'Active Base'),
-            ('TSLA', 2.3, 'blue', 'Active Base'),
-            ('AMZN', 3.3, 'blue', 'Active Base'),
-            ('META', 3.0, 'blue', 'Active Base'),
-            ('AMD', 2.8, 'blue', 'Active Base'),
-            ('ARM', 3.3, 'blue', 'Active Base'),
-            ('NFLX', 3.3, 'blue', 'Active Base'),
-            ('COST', 1.7, 'blue', 'Active Base'),
-            ('SMCI', 7.4, 'blue', 'Active Base'),
-        ]
-        for idx, (sym, pnl, st, lbl) in enumerate(mock_data, start=1):
-            dashboard_slots.append({
-                'slot_number': idx,
-                'ticker': sym,
-                'pnl_percent': pnl,
-                'state': st,
-                'state_label': lbl,
-                'is_occupied': True,
-            })
-        for idx in range(len(dashboard_slots) + 1, total_slots + 1):
+        for idx in range(1, total_slots + 1):
             dashboard_slots.append({
                 'slot_number': idx,
                 'ticker': None,
@@ -345,6 +321,7 @@ def dashboard(request):
         'main_portfolio': main_portfolio,
         'is_broker_connected': is_broker_connected,
         'active_positions': active_positions,
+        'active_positions_count': len(active_positions),
         'positions': active_positions,
         'signals': signals,
         'total_positions_val': total_positions_val,
@@ -570,13 +547,16 @@ def trading_signals(request):
     pending_buys = [s for s in signals if s.signal_type == 'BUY']
     pending_sells = [s for s in signals if s.signal_type == 'SELL']
 
-    # Ensure every pending buy has a valid non-zero target_value using cached prices
+    # Ensure every pending buy has a valid non-zero target_value using cached prices (batch updated)
+    signals_to_update = []
     for s in pending_buys:
         if not s.target_value or s.target_value <= Decimal("0"):
             price = s.stock._cached_latest_close or Decimal("150.00")
             qty = s.target_quantity or 5
             s.target_value = Decimal(str(qty)) * price
-            s.save(update_fields=['target_value'])
+            signals_to_update.append(s)
+    if signals_to_update:
+        TradingSignal.objects.bulk_update(signals_to_update, ['target_value'])
 
     total_to_invest = sum((s.target_value or Decimal('0')) for s in pending_buys)
 

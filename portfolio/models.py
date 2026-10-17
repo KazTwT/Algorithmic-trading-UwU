@@ -83,6 +83,12 @@ class Portfolio(models.Model):
         except Exception:
             pass
 
+        try:
+            from django.core.cache import cache
+            cache.delete("sidebar_active_portfolios")
+        except Exception:
+            pass
+
         # Cleanup SnapTrade account / user if connected
         if self.snaptrade_user_id:
             try:
@@ -152,6 +158,11 @@ class Portfolio(models.Model):
                     except Exception:
                         pass
         super().save(*args, **kwargs)
+        try:
+            from django.core.cache import cache
+            cache.delete("sidebar_active_portfolios")
+        except Exception:
+            pass
 
 class Position(models.Model):
     portfolio = models.ForeignKey(

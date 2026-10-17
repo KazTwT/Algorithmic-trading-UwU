@@ -420,10 +420,21 @@ def evaluate_v6_candidate(
     stop_dist = (c_now * stop_pct).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     initial_stop = (c_now - stop_dist).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
-    # Volume Confirmation
+    # Volume Confirmation & Chaikin Institutional Money Flow
     vol_5d = float(np.mean(volumes_f[-5:])) if n >= 5 else 1.0
     vol_20d = float(np.mean(volumes_f[-20:])) if n >= 20 else 1.0
     rvol = vol_5d / (vol_20d + 1e-6)
+
+    # Chaikin Money Flow (CMF-20) Institutional Accumulation
+    cmf_w = min(n, 20)
+    cmf_vol_sum = float(np.sum(volumes_f[-cmf_w:])) if cmf_w > 0 else 1.0
+    cmf_accum = 0.0
+    for k in range(n - cmf_w, n):
+        hk, lk, ck, vk = highs_f[k], lows_f[k], closes_f[k], volumes_f[k]
+        rng_k = hk - lk
+        if rng_k > 0:
+            cmf_accum += (((ck - lk) - (hk - ck)) / rng_k) * vk
+    cmf_20 = cmf_accum / (cmf_vol_sum + 1e-6)
 
     # Linearity & Efficiency
     r2_63 = calculate_log_linearity(closes_f, 63)
@@ -493,7 +504,8 @@ def evaluate_v6_candidate(
     if c_latest > ema_21: trend_score += 20.0
     if ema_21 > sma_50: trend_score += 15.0
     if c_latest > sma_200: trend_score += 5.0
-    vol_score = min(100.0, rvol * 50.0)
+    cmf_adj = float(np.clip(cmf_20 * 25.0, -15.0, 20.0))
+    vol_score = float(np.clip((rvol * 50.0) + cmf_adj, 0.0, 100.0))
     quality_score = (r2_63 * 60.0) + (ker_21 * 40.0)
     composite = (0.40 * mom_score) + (0.25 * trend_score) + (0.20 * quality_score) + (0.15 * vol_score)
 
