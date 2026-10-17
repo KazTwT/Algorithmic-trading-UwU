@@ -1105,6 +1105,20 @@ class StrategyV6Engine:
                     sig.save(update_fields=["is_executed"])
                     continue
 
+                # In-flight sell deduplication to prevent double liquidations or naked shorts
+                has_pending_sell = Trade.objects.filter(
+                    portfolio=p,
+                    stock=sig.stock,
+                    trade_type="SELL",
+                    status__in=["PENDING", "SUBMITTED", "TRIGGERED", "ACCEPTED", "NEW", "HELD"],
+                    is_settled=False,
+                ).exists()
+                if has_pending_sell:
+                    logger.info(f"[StrategyV6] Active sell already pending for {sig.stock.ticker}. Skipping duplicate sell signal.")
+                    sig.is_executed = True
+                    sig.save(update_fields=["is_executed"])
+                    continue
+
                 qty = sig.target_quantity or pos.quantity
                 trade = router.route_order(
                     portfolio=p,

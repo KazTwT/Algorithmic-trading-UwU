@@ -552,7 +552,7 @@ class RiskGuardrailService:
                 portfolio=portfolio,
                 stock=stock,
                 trade_type="SELL",
-                status__in=["PENDING", "SUBMITTED"],
+                status__in=["PENDING", "SUBMITTED", "TRIGGERED", "ACCEPTED", "NEW", "HELD"],
             ).exclude(filled_quantity__gt=0)
 
             # Exclude sibling OCO bracket orders sharing the same parent trade

@@ -1554,7 +1554,7 @@ class AutoTraderService:
                 )
                 try:
                     trade = self._execute_sell(sig, pos, price=risk_res["current_price"])
-                    if trade and trade.status == "FILLED":
+                    if trade and trade.status in ("FILLED", "SUBMITTED", "PENDING"):
                         fill_qty = trade.filled_quantity or pos.quantity
                         fill_prc = float(trade.filled_price or risk_res["current_price"])
                         trade_freed = Decimal(str(fill_qty)) * Decimal(str(fill_prc))

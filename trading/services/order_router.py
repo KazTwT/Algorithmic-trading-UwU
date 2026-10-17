@@ -934,14 +934,19 @@ def submit_v5_oto_entry(
             extra_params=oto_params,
         )
 
-        # Extract child stop order ID from OTO legs (handling objects, dicts, attribute names)
+        # Extract child stop order ID from OTO legs (preferring STOP-type leg over LIMIT)
         child_stop_id = None
-        if hasattr(broker_order, "legs") and broker_order.legs:
-            first_leg = broker_order.legs[0]
-            child_stop_id = getattr(first_leg, "id", None) or (first_leg.get("id") if isinstance(first_leg, dict) else None)
-        elif isinstance(broker_order, dict) and broker_order.get("legs"):
-            first_leg = broker_order["legs"][0]
-            child_stop_id = first_leg.get("id") if isinstance(first_leg, dict) else getattr(first_leg, "id", None)
+        legs = getattr(broker_order, "legs", None) or (broker_order.get("legs") if isinstance(broker_order, dict) else None)
+        if legs:
+            for leg in legs:
+                leg_type = str(getattr(leg, "order_type", None) or (leg.get("order_type") if isinstance(leg, dict) else getattr(leg, "type", ""))).upper()
+                leg_stop = getattr(leg, "stop_price", None) or (leg.get("stop_price") if isinstance(leg, dict) else None)
+                if "STOP" in leg_type or leg_stop is not None:
+                    child_stop_id = getattr(leg, "id", None) or (leg.get("id") if isinstance(leg, dict) else None)
+                    break
+            if not child_stop_id:
+                first_leg = legs[0]
+                child_stop_id = getattr(first_leg, "id", None) or (first_leg.get("id") if isinstance(first_leg, dict) else None)
         elif hasattr(broker_order, "child_stop_id") and broker_order.child_stop_id:
             child_stop_id = broker_order.child_stop_id
         elif isinstance(broker_order, dict) and broker_order.get("child_stop_id"):
