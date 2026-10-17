@@ -137,7 +137,7 @@ DEFAULT_V7_CONFIG: Dict[str, Any] = {
     "pyramid_tranche_2_mult": Decimal("0.35"),   # 0.35x base notional
     "pyramid_tranche_3_mult": Decimal("0.25"),   # 0.25x base notional
     "pyramid_tranche_2_stop_buffer_pct": Decimal("1.00"),  # Collective stop at Avg Cost + 1.0%
-    "pyramid_tranche_3_floor_pct": Decimal("15.00"),       # Collective stop at +15% profit floor
+    "pyramid_tranche_3_floor_pct": Decimal("10.00"),       # Collective stop at +10% profit floor (noise-immune)
     "pyramid_max_adds": 2,
     # Initial noise-immune stop loss bounds
     "stop_loss_min_pct": Decimal("5.00"),
@@ -145,8 +145,8 @@ DEFAULT_V7_CONFIG: Dict[str, Any] = {
     "initial_stop_atr_mult": Decimal("2.25"),
     # Dynamic Kase/Chandelier Trailing Ratchet multipliers
     "kase_early_atr_mult": Decimal("2.75"),   # < 40% gain: wide 2.75x ATR breathing room
-    "kase_mid_atr_mult": Decimal("1.80"),     # 40% <= gain < 100%
-    "kase_runner_atr_mult": Decimal("1.20"),  # >= 100% gain
+    "kase_mid_atr_mult": Decimal("2.25"),     # 40% <= gain < 100%: 2.25x ATR breathing room
+    "kase_runner_atr_mult": Decimal("2.00"),  # >= 100% gain: 2.00x ATR breathing room
     # Squeeze & CMF hurdles
     "cmf_threshold": 0.05,
     "bollinger_std_mult": 2.0,
@@ -1748,7 +1748,11 @@ class StrategyV7Engine:
                 "reason": f"V7 Hard Stop triggered at {pnl_pct:.2f}% (Limit: {hard_sl_threshold:.2f}%).",
             }
 
-        # 2. Pyramiding State & Collective Stop Floor
+        # 2. Position ATR & Volatility Cushion
+        atr_pct = self._calculate_position_atr_pct(stock, calculation_date, cur_p)
+        atr_dollars = cur_p * atr_pct
+
+        # 3. Pyramiding State & Collective Stop Floor
         adds_done, _ = self.get_pyramid_state(position.portfolio, stock, position)
         pyr_floor: Optional[Decimal] = None
 
@@ -1756,9 +1760,11 @@ class StrategyV7Engine:
             # Tranche 2 active: collective stop adjusted to Average Cost + 1.0% (Risk-free trade)
             pyr_floor = cost * (Decimal("1.00") + (DEFAULT_V7_CONFIG["pyramid_tranche_2_stop_buffer_pct"] / Decimal("100.0")))
         elif adds_done >= 2:
-            # Tranche 3 active: collective stop moved to +15% profit floor
-            floor_pct = DEFAULT_V7_CONFIG.get("pyramid_tranche_3_floor_pct", Decimal("15.00"))
-            pyr_floor = cost * (Decimal("1.00") + (floor_pct / Decimal("100.0")))
+            # Tranche 3 active: collective stop moved to +10% floor while preserving at least 2.0x ATR room
+            floor_pct = DEFAULT_V7_CONFIG.get("pyramid_tranche_3_floor_pct", Decimal("10.00"))
+            desired_floor = cost * (Decimal("1.00") + (floor_pct / Decimal("100.0")))
+            atr_floor_limit = peak_p - (atr_dollars * Decimal("2.00"))
+            pyr_floor = max(cost * Decimal("1.02"), min(desired_floor, atr_floor_limit))
 
         if pyr_floor is not None and cur_p <= pyr_floor:
             _safe_cache_delete(peak_cache_key)
@@ -1773,35 +1779,32 @@ class StrategyV7Engine:
                 "reason": f"V7 Convex Pyramiding Collective Stop breached (Tier {adds_done}, floor ${pyr_floor:.2f}, exited at +{pnl_float:.2f}%).",
             }
 
-        # 3. Dynamic Kase/Chandelier Trailing Ratchet
-        # Adapts trailing room from 2.75x ATR early on (< 40%), tightening to 1.8x ATR at +40%, and 1.2x ATR above +100%
-        atr_pct = self._calculate_position_atr_pct(stock, calculation_date, cur_p)
-        atr_dollars = cur_p * atr_pct
-
+        # 4. Dynamic Kase/Chandelier Trailing Ratchet
+        # Preserves >= 2.0x ATR breathing room across all runner stages to prevent whipsaw liquidations
         if peak_pnl_float >= 200.0:
-            # Super-bagger runner (>= +200% up to +300%+): tight 1.0x ATR ratchet with guaranteed +160% to +200% floor
-            atr_mult = Decimal("1.00")
+            # Super-bagger runner (>= +200% up to +300%+): 2.0x ATR ratchet with guaranteed +150% to +200% floor
+            atr_mult = Decimal("2.00")
             ratchet_stop = peak_p - (atr_dollars * atr_mult)
-            guaranteed_floor = cost * Decimal("2.60") if peak_pnl_float >= 300.0 else cost * Decimal("2.00")
+            guaranteed_floor = cost * Decimal("2.50") if peak_pnl_float >= 300.0 else cost * Decimal("1.80")
             effective_stop = max(guaranteed_floor, ratchet_stop, pyr_floor or Decimal("0.00"))
             trail_pct = (atr_pct * atr_mult * Decimal("100.0")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         elif peak_pnl_float >= 100.0:
-            # Multi-bagger runner (>= +100%): 1.2x ATR trailing ratchet with guaranteed +70% floor
-            atr_mult = DEFAULT_V7_CONFIG["kase_runner_atr_mult"]  # 1.20
+            # Multi-bagger runner (>= +100%): 2.0x ATR trailing ratchet with guaranteed +60% floor
+            atr_mult = DEFAULT_V7_CONFIG.get("kase_runner_atr_mult", Decimal("2.00"))
             ratchet_stop = peak_p - (atr_dollars * atr_mult)
-            guaranteed_floor = cost * Decimal("1.70")
+            guaranteed_floor = cost * Decimal("1.60")
             effective_stop = max(guaranteed_floor, ratchet_stop, pyr_floor or Decimal("0.00"))
             trail_pct = (atr_pct * atr_mult * Decimal("100.0")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         elif peak_pnl_float >= 40.0:
-            # Mid-stage acceleration (>= +40%): 1.8x ATR trailing ratchet with guaranteed +25% floor
-            atr_mult = DEFAULT_V7_CONFIG["kase_mid_atr_mult"]     # 1.80
+            # Mid-stage acceleration (>= +40%): 2.25x ATR trailing ratchet with guaranteed +20% floor
+            atr_mult = DEFAULT_V7_CONFIG.get("kase_mid_atr_mult", Decimal("2.25"))
             ratchet_stop = peak_p - (atr_dollars * atr_mult)
-            guaranteed_floor = cost * Decimal("1.25")
+            guaranteed_floor = cost * Decimal("1.20")
             effective_stop = max(guaranteed_floor, ratchet_stop, pyr_floor or Decimal("0.00"))
             trail_pct = (atr_pct * atr_mult * Decimal("100.0")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         elif peak_pnl_float >= 10.0:
             # Early-stage runner (< 40%): wide 2.75x ATR breathing room to let runners develop
-            atr_mult = DEFAULT_V7_CONFIG["kase_early_atr_mult"]   # 2.75
+            atr_mult = DEFAULT_V7_CONFIG.get("kase_early_atr_mult", Decimal("2.75"))
             ratchet_stop = peak_p - (atr_dollars * atr_mult)
             effective_stop = max(ratchet_stop, pyr_floor or (cost * Decimal("1.005")))
             trail_pct = (atr_pct * atr_mult * Decimal("100.0")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)

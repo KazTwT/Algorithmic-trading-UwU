@@ -292,28 +292,31 @@ class OrderRouterService:
         try:
             # Atomic in-flight duplicate order check inside critical section (60-second window)
             if parent_trade is None and action == "BUY" and not allow_duplicate:
-                sixty_secs_ago = timezone.now() - timedelta(seconds=60)
-                existing_recent_or_inflight = Trade.objects.filter(
-                    portfolio=portfolio,
-                    stock=stock,
-                    trade_type="BUY",
-                    parent_trade__isnull=True,
-                ).filter(
-                    Q(status__in=["PENDING", "SUBMITTED", "TRIGGERED", "ACCEPTED", "NEW", "HELD"], is_settled=False)
-                    | Q(created_at__gte=sixty_secs_ago)
-                ).exclude(status__in=["REJECTED", "CANCELLED"]).first()
+                with transaction.atomic():
+                    # Serialize order checks per portfolio to eliminate Check-Then-Act TOCTOU race conditions
+                    Portfolio.objects.select_for_update().filter(pk=portfolio.pk).first()
+                    sixty_secs_ago = timezone.now() - timedelta(seconds=60)
+                    existing_recent_or_inflight = Trade.objects.filter(
+                        portfolio=portfolio,
+                        stock=stock,
+                        trade_type="BUY",
+                        parent_trade__isnull=True,
+                    ).filter(
+                        Q(status__in=["PENDING", "SUBMITTED", "TRIGGERED", "ACCEPTED", "NEW", "HELD"], is_settled=False)
+                        | Q(created_at__gte=sixty_secs_ago)
+                    ).exclude(status__in=["REJECTED", "CANCELLED"]).first()
 
-                if existing_recent_or_inflight:
-                    trade_ref = f"(Trade #{existing_recent_or_inflight.id} - {existing_recent_or_inflight.order_type})"
-                    logger.warning(
-                        f"[OrderRouter] BLOCKED BUY {stock.ticker}: Duplicate Order Prohibited within 60-second window. "
-                        f"Order {trade_ref} is already active or was submitted in the last 60 seconds."
-                    )
-                    raise RiskViolationError(
-                        f"Duplicate Order Prohibited: A BUY order for {stock.ticker} was already submitted "
-                        f"within the last 60 seconds {trade_ref}. Additional buy blocked to prevent order accumulation.",
-                        "DUPLICATE_ORDER",
-                    )
+                    if existing_recent_or_inflight:
+                        trade_ref = f"(Trade #{existing_recent_or_inflight.id} - {existing_recent_or_inflight.order_type})"
+                        logger.warning(
+                            f"[OrderRouter] BLOCKED BUY {stock.ticker}: Duplicate Order Prohibited within 60-second window. "
+                            f"Order {trade_ref} is already active or was submitted in the last 60 seconds."
+                        )
+                        raise RiskViolationError(
+                            f"Duplicate Order Prohibited: A BUY order for {stock.ticker} was already submitted "
+                            f"within the last 60 seconds {trade_ref}. Additional buy blocked to prevent order accumulation.",
+                            "DUPLICATE_ORDER",
+                        )
 
             if parent_trade is None and action == "SELL" and not is_short_authorized:
                 pos = portfolio.positions.filter(stock=stock).first()
@@ -574,20 +577,33 @@ class OrderRouterService:
             if not trade_status or trade_status not in ("PENDING", "SUBMITTED", "TRIGGERED"):
                 continue
 
-            # Double-fill prevention for OCO bracket child orders
+            # Double-fill prevention & partial-fill safety for OCO bracket child orders
             if trade.parent_trade_id:
                 sibling_filled = Trade.objects.filter(
                     parent_trade_id=trade.parent_trade_id,
-                    status="FILLED",
+                    status__in=["FILLED", "PARTIALLY_FILLED"],
                 ).exclude(pk=trade.pk).first()
                 if sibling_filled:
                     with atomic_transaction():
                         trade_db = Trade.objects.select_for_update().get(pk=trade.pk)
                         if trade_db.status in ("PENDING", "SUBMITTED", "TRIGGERED"):
-                            trade_db.status = "CANCELLED"
-                            trade_db.error_message = f"Cancelled by OCO bracket completion: Sibling Trade #{sibling_filled.id} already filled."
-                            trade_db.save(update_fields=["status", "error_message"])
-                    continue
+                            sibling_fill_qty = sibling_filled.filled_quantity if (sibling_filled.filled_quantity and sibling_filled.filled_quantity > 0) else (
+                                sibling_filled.quantity if sibling_filled.status == "FILLED" else 0
+                            )
+                            if sibling_filled.status == "FILLED" and sibling_fill_qty >= trade_db.quantity:
+                                trade_db.status = "CANCELLED"
+                                trade_db.error_message = f"Cancelled by OCO bracket completion: Sibling Trade #{sibling_filled.id} completely filled ({sibling_fill_qty} shs)."
+                                trade_db.save(update_fields=["status", "error_message"])
+                                continue
+                            elif sibling_fill_qty > 0 and sibling_fill_qty < trade_db.quantity:
+                                remaining_qty = trade_db.quantity - sibling_fill_qty
+                                trade_db.quantity = remaining_qty
+                                trade_db.error_message = f"Quantity decremented by {sibling_fill_qty} to {remaining_qty} due to partial fill on sibling Trade #{sibling_filled.id}."
+                                trade_db.save(update_fields=["quantity", "error_message"])
+                                logger.info(
+                                    f"[OrderRouter] OCO Partial Fill Safety: Sibling #{sibling_filled.id} filled {sibling_fill_qty} shs; "
+                                    f"decremented Trade #{trade_db.id} quantity to {remaining_qty} to keep open position protected."
+                                )
 
             ticker = trade.stock.ticker
 

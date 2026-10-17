@@ -119,6 +119,8 @@
         left: 0;
         right: 0;
         margin: 0;
+        display: block;
+        height: 1px;
         border: none;
         border-top: 1px solid #E2E8F0;
         transition: border-color 0.2s ease;
@@ -466,15 +468,15 @@
         </div>
 
         <!-- ========================================== -->
-        <!-- INTERACTIVE <HR> DIVIDER BUTTON            -->
+        <!-- INTERACTIVE QUANTITATIVE FORMULA DRAWER BUTTON -->
         <!-- ========================================== -->
-        <div class="hr-button-divider" id="mathDrawerTriggerWrap" onclick="toggleMathDrawer()" onkeydown="if(event.key==='Enter'||event.key===' ')toggleMathDrawer()" role="button" tabindex="0" title="Click to view quantitative formulas">
-            <hr class="hr-line">
+        <button type="button" class="hr-button-divider w-100 border-0 bg-transparent p-0" id="mathDrawerTriggerWrap" onclick="toggleMathDrawer()" aria-expanded="false" aria-controls="mathDrawerSection" title="Click to view quantitative formulas">
+            <span class="hr-line" aria-hidden="true"></span>
             <span class="hr-button-badge" id="btnToggleMath">
                 <i class="bi bi-chevron-down" id="mathToggleIcon"></i>
                 <span id="mathToggleText">Quantitative Mathematics &amp; Full Formulas</span>
             </span>
-        </div>
+        </button>
 
     </div>
 
@@ -852,14 +854,14 @@
             </div>
         </div>
 
-        <!-- Bottom Collapse <hr> Divider Button -->
-        <div class="hr-button-divider my-5" onclick="toggleMathDrawer()" onkeydown="if(event.key==='Enter'||event.key===' ')toggleMathDrawer()" role="button" tabindex="0" title="Click to collapse quantitative formulas">
-            <hr class="hr-line">
+        <!-- Bottom Collapse Divider Button -->
+        <button type="button" class="hr-button-divider w-100 border-0 bg-transparent p-0 my-5" onclick="toggleMathDrawer()" aria-expanded="true" aria-controls="mathDrawerSection" title="Click to collapse quantitative formulas">
+            <span class="hr-line" aria-hidden="true"></span>
             <span class="hr-button-badge">
                 <i class="bi bi-chevron-up"></i>
                 <span>Collapse Quantitative Mathematics &amp; Formulas</span>
             </span>
-        </div>
+        </button>
 
     </div>
 
@@ -902,6 +904,7 @@ function toggleMathDrawer() {
 
     if (isHidden) {
         mathSec.style.display = 'block';
+        if (triggerWrap) triggerWrap.setAttribute('aria-expanded', 'true');
         if (toggleIcon) toggleIcon.className = 'bi bi-chevron-up';
         if (toggleText) toggleText.innerHTML = 'Hide Quantitative Mathematics &amp; Formulas';
 
@@ -920,6 +923,7 @@ function toggleMathDrawer() {
         }, 100);
     } else {
         mathSec.style.display = 'none';
+        if (triggerWrap) triggerWrap.setAttribute('aria-expanded', 'false');
         if (toggleIcon) toggleIcon.className = 'bi bi-chevron-down';
         if (toggleText) toggleText.innerHTML = 'Quantitative Mathematics &amp; Full Formulas';
 
