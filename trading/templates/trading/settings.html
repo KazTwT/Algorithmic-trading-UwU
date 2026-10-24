@@ -1116,6 +1116,8 @@ async function clearAuditLogs() {
         console.error(err);
         showToast('Network error clearing audit logs.', false);
     }
+}
+
 function selectStrategy(strat) {
     const input = document.getElementById('strategy');
     const cardV7 = document.getElementById('strategyCardV7');
@@ -1172,6 +1174,7 @@ function selectStrategy(strat) {
         }
     }
 }
+window.selectStrategy = selectStrategy;
 
 function toggleDevModeFromSettings(checked) {
     if (typeof toggleDevModeFromUI === 'function') {
@@ -1219,6 +1222,16 @@ document.addEventListener('DOMContentLoaded', () => {
     const hiddenField = document.getElementById('developer_mode_field');
     if (hiddenField) {
         hiddenField.value = active ? 'true' : 'false';
+    }
+
+    // Strategy selection listeners
+    const cardV7 = document.getElementById('strategyCardV7');
+    if (cardV7) {
+        cardV7.addEventListener('click', () => selectStrategy('v7'));
+    }
+    const cardV6 = document.getElementById('strategyCardV6');
+    if (cardV6) {
+        cardV6.addEventListener('click', () => selectStrategy('v6'));
     }
 
     // Sync sound alert toggle from localStorage
