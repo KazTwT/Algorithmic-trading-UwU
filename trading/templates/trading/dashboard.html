@@ -66,26 +66,28 @@
   }
   .btn-white-pill:hover { background: var(--bg-surface-2, #f9fafb); }
 
-  /* ---- 6-Stat Telemetry Card with Generous Padding ---- */
+  /* ---- iOS 26 Liquid Glass Telemetry Card with Glowing Regimes ---- */
   .telemetry-card {
-    background: var(--bg-surface, #ffffff);
-    border: 1px solid var(--border-color, #e5e7eb);
-    border-radius: 16px;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.02), 0 4px 16px rgba(0,0,0,0.02);
+    background: var(--liquid-glass-card, #ffffff) !important;
+    backdrop-filter: var(--liquid-glass-blur, blur(28px) saturate(210%)) !important;
+    -webkit-backdrop-filter: var(--liquid-glass-blur, blur(28px) saturate(210%)) !important;
+    border: 1px solid var(--liquid-glass-border, #e5e7eb) !important;
+    border-radius: 20px !important;
+    box-shadow: var(--liquid-glass-shadow) !important;
     display: grid;
     grid-template-columns: repeat(6, 1fr);
     overflow: hidden;
     margin-bottom: 28px;
-    transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
+    transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.28s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease !important;
   }
   .telemetry-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 26px rgba(0,0,0,0.05), 0 2px 6px rgba(0,0,0,0.02);
-    border-color: rgba(16, 185, 129, 0.3);
+    transform: translateY(-3px) scale(1.003) !important;
+    box-shadow: var(--liquid-glass-shadow-hover) !important;
+    border-color: rgba(16, 185, 129, 0.4) !important;
   }
   [data-bs-theme="dark"] .telemetry-card:hover {
-    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
-    border-color: rgba(255, 255, 255, 0.16);
+    box-shadow: 0 16px 44px rgba(0, 0, 0, 0.6) !important;
+    border-color: rgba(255, 255, 255, 0.2) !important;
   }
   @media (max-width: 992px) {
     .telemetry-card {
@@ -184,24 +186,26 @@
     margin-top: 3px;
   }
 
-  /* ---- Equity Curve Card with 32px Padding ---- */
+  /* ---- iOS 26 Liquid Glass Equity Curve Card ---- */
   .curve-card {
-    background: var(--bg-surface, #ffffff);
-    border: 1px solid var(--border-color, #e5e7eb);
-    border-radius: 16px;
+    background: var(--liquid-glass-card, #ffffff) !important;
+    backdrop-filter: var(--liquid-glass-blur, blur(28px) saturate(210%)) !important;
+    -webkit-backdrop-filter: var(--liquid-glass-blur, blur(28px) saturate(210%)) !important;
+    border: 1px solid var(--liquid-glass-border, #e5e7eb) !important;
+    border-radius: 20px !important;
     padding: 28px 32px 24px;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.02), 0 4px 16px rgba(0,0,0,0.02);
+    box-shadow: var(--liquid-glass-shadow) !important;
     margin-bottom: 28px;
-    transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
+    transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.28s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease !important;
   }
   .curve-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 26px rgba(0,0,0,0.05), 0 2px 6px rgba(0,0,0,0.02);
-    border-color: rgba(16, 185, 129, 0.3);
+    transform: translateY(-3px) scale(1.003) !important;
+    box-shadow: var(--liquid-glass-shadow-hover) !important;
+    border-color: rgba(16, 185, 129, 0.4) !important;
   }
   [data-bs-theme="dark"] .curve-card:hover {
-    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
-    border-color: rgba(255, 255, 255, 0.16);
+    box-shadow: 0 16px 44px rgba(0, 0, 0, 0.6) !important;
+    border-color: rgba(255, 255, 255, 0.2) !important;
   }
   @media (max-width: 576px) {
     .curve-card {
@@ -900,7 +904,7 @@
     </div>
 
     <!-- 6-Metric Telemetry Ribbon with Hairline Dividers -->
-    <div class="telemetry-card">
+    <div class="telemetry-card liquid-glass-card liquid-entrance {% if market_regime_data.rhi_category == 'Defensive' %}regime-crash-glow{% elif market_regime_data.rhi_category == 'Choppy' %}regime-chop-glow{% else %}regime-bull-glow{% endif %}">
         <!-- 1. Total Equity -->
         <div class="tele-cell">
             <div class="tele-label">Total Equity</div>

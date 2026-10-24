@@ -112,8 +112,8 @@ DEFAULT_V7_CONFIG: Dict[str, Any] = {
     "concentrated_apex_mode": False,                  # False by default (Mode A: Institutional Risk Parity, True -> Mode B: Apex Sniper)
     "enable_apex_hyper_compounding": True,            # Compounding towards $1M in sustained bull regimes
     "apex_bull_slots": 5,                             # 5 high-conviction apex slots (20% base slot size)
-    "max_bull_margin": Decimal("1.50"),               # 1.50x dynamic profit-funded margin
-    "dynamic_margin_schedule": True,                  # Scales 1.00x -> 1.15x -> 1.25x -> 1.35x -> 1.50x
+    "max_bull_margin": Decimal("1.55"),               # 1.55x dynamic profit-funded margin
+    "dynamic_margin_schedule": True,                  # Scales 1.00x -> 1.15x -> 1.25x -> 1.35x -> 1.45x -> 1.55x
     "floor_defense_threshold": Decimal("101000.00"),  # Active defense zone <= $101,000 (0 days below $100k)
     "day0_alloc_mult": Decimal("0.80"),               # 0.80x allocation factor near floor
     "pyramid_max_tiers": 5,                           # 5-tier convex pyramiding into monster runners
@@ -138,7 +138,7 @@ DEFAULT_V7_CONFIG: Dict[str, Any] = {
     "short_pyramid_tranche_2_mult": Decimal("0.35"),  # 0.35x base notional
     "short_pyramid_tranche_3_mult": Decimal("0.25"),  # 0.25x base notional
     "short_slot_notional_mult": Decimal("0.35"),      # 35% notional per short slot
-    "bear_margin": Decimal("1.40"),                   # Up to 1.40x-1.50x margin headroom during crash
+    "bear_margin": Decimal("1.50"),                   # Up to 1.40x-1.50x margin headroom during crash
     # Risk Parity / Sizing parameters
     "target_risk_pct": Decimal("0.015"),       # 1.5% target risk per position
     "min_weight_pct": Decimal("0.02"),         # 2.0% notional floor
@@ -1297,22 +1297,24 @@ class StrategyV7Engine:
 
         if (reg == V7Regime.BULL_EXPANSION or rhi_val >= 75.0):
             if DEFAULT_V7_CONFIG.get("dynamic_margin_schedule", True):
-                if total_equity < Decimal("110000.00"):
+                if total_equity < Decimal("105000.00"):
                     max_leverage = Decimal("1.00")
-                elif total_equity < Decimal("125000.00"):
+                elif total_equity < Decimal("120000.00"):
                     max_leverage = Decimal("1.15")
-                elif total_equity < Decimal("150000.00"):
+                elif total_equity < Decimal("140000.00"):
                     max_leverage = Decimal("1.25")
-                elif total_equity < Decimal("250000.00"):
+                elif total_equity < Decimal("200000.00"):
                     max_leverage = Decimal("1.35")
+                elif total_equity < Decimal("350000.00"):
+                    max_leverage = Decimal("1.45")
                 else:
-                    max_leverage = DEFAULT_V7_CONFIG.get("max_bull_margin", Decimal("1.50"))
+                    max_leverage = DEFAULT_V7_CONFIG.get("max_bull_margin", Decimal("1.55"))
             elif candidate_count is not None and candidate_count >= 15:
                 max_leverage = reg_cap.get("dynamic_leverage_high", Decimal("2.50"))
             else:
                 max_leverage = reg_cap.get("max_leverage", Decimal("2.00"))
         elif is_bear_crash and DEFAULT_V7_CONFIG.get("enable_short_alpha", True):
-            max_leverage = reg_cap.get("bear_margin", DEFAULT_V7_CONFIG.get("bear_margin", Decimal("1.40")))
+            max_leverage = reg_cap.get("bear_margin", DEFAULT_V7_CONFIG.get("bear_margin", Decimal("1.50")))
         else:
             max_leverage = reg_cap.get("max_leverage", Decimal("1.00"))
 
@@ -1933,9 +1935,26 @@ class StrategyV7Engine:
                     "reason": f"V7 Defensive/Crash Capital Preservation: pruning underwater position ({pnl_pct:.2f}% < {prune_cutoff:.1f}%).",
                 }
 
-        # 5. Opportunity Cost Stale Capital Rotation / Pruning
-        # Extend stale pruning to 25 days if CMF > 0 to allow healthy base consolidation
+        # 5. Quant Capital Floor Defense: strictly protect $100,000 capital floor
         p_obj = getattr(position, "portfolio", None)
+        floor_thresh = DEFAULT_V7_CONFIG.get("floor_defense_threshold", Decimal("101000.00"))
+        if p_obj and p_obj.total_value and p_obj.total_value <= floor_thresh and pnl_float < 0.0:
+            _safe_cache_delete(peak_cache_key)
+            _safe_cache_delete(f"v7_pyr_{p_id}_{s_id}")
+            return {
+                "action": "SELL",
+                "trigger_type": "CAPITAL_FLOOR_DEFENSE",
+                "order_type": "MARKET",
+                "current_price": cur_p,
+                "shares_to_sell": position.quantity,
+                "reason": (
+                    f"V7 Capital Floor Defense: strictly protecting $100k floor "
+                    f"(portfolio value ${p_obj.total_value:.2f} <= ${floor_thresh:.2f}, position pnl {pnl_pct:.2f}%)."
+                ),
+            }
+
+        # 6. Opportunity Cost Stale Capital Rotation / Pruning
+        # Extend stale pruning to 25 days if CMF > 0 to allow healthy base consolidation
         active_count = p_obj.positions.filter(quantity__gt=0).count() if p_obj else 0
         min_prune_capacity = 18
 

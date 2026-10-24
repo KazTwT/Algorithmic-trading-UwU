@@ -6,54 +6,57 @@
 {% block extra_css %}
 <style>
     .apple-card {
-        background: #ffffff;
-        border: 1px solid #e5e7eb;
-        border-radius: 16px;
+        background: var(--liquid-glass-card, #ffffff) !important;
+        backdrop-filter: var(--liquid-glass-blur, blur(28px) saturate(210%)) !important;
+        -webkit-backdrop-filter: var(--liquid-glass-blur, blur(28px) saturate(210%)) !important;
+        border: 1px solid var(--liquid-glass-border, #e5e7eb) !important;
+        border-radius: 20px !important;
         padding: 28px 32px;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02), 0 4px 16px rgba(0, 0, 0, 0.02);
+        box-shadow: var(--liquid-glass-shadow) !important;
         margin-bottom: 24px;
-        transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
+        transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.28s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease !important;
     }
     .apple-card:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 8px 26px rgba(0, 0, 0, 0.05), 0 2px 6px rgba(0, 0, 0, 0.02);
-        border-color: rgba(16, 185, 129, 0.3);
+        transform: translateY(-3px) scale(1.003) !important;
+        box-shadow: var(--liquid-glass-shadow-hover) !important;
+        border-color: rgba(16, 185, 129, 0.4) !important;
     }
     [data-bs-theme="dark"] .apple-card {
-        background: #11141a;
-        border-color: rgba(255, 255, 255, 0.08);
-        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+        background: var(--liquid-glass-card, #11141a) !important;
+        border-color: var(--liquid-glass-border, rgba(255, 255, 255, 0.12)) !important;
     }
     [data-bs-theme="dark"] .apple-card:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
-        border-color: rgba(255, 255, 255, 0.16);
+        transform: translateY(-3px) scale(1.003) !important;
+        box-shadow: 0 16px 44px rgba(0, 0, 0, 0.6) !important;
+        border-color: rgba(255, 255, 255, 0.2) !important;
     }
 
     .telemetry-card {
-        background: #ffffff;
-        border: 1px solid #e5e7eb;
-        border-radius: 16px;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02), 0 4px 16px rgba(0, 0, 0, 0.02);
+        background: var(--liquid-glass-card, #ffffff) !important;
+        backdrop-filter: var(--liquid-glass-blur, blur(28px) saturate(210%)) !important;
+        -webkit-backdrop-filter: var(--liquid-glass-blur, blur(28px) saturate(210%)) !important;
+        border: 1px solid var(--liquid-glass-border, #e5e7eb) !important;
+        border-radius: 20px !important;
+        box-shadow: var(--liquid-glass-shadow) !important;
         display: grid;
         grid-template-columns: repeat(4, 1fr);
         overflow: hidden;
         margin-bottom: 24px;
-        transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
+        transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.28s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease !important;
     }
     .telemetry-card:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 8px 26px rgba(0, 0, 0, 0.05), 0 2px 6px rgba(0, 0, 0, 0.02);
-        border-color: rgba(16, 185, 129, 0.3);
+        transform: translateY(-3px) scale(1.003) !important;
+        box-shadow: var(--liquid-glass-shadow-hover) !important;
+        border-color: rgba(16, 185, 129, 0.4) !important;
     }
     [data-bs-theme="dark"] .telemetry-card {
-        background: #11141a;
-        border-color: rgba(255, 255, 255, 0.08);
+        background: var(--liquid-glass-card, #11141a) !important;
+        border-color: var(--liquid-glass-border, rgba(255, 255, 255, 0.12)) !important;
     }
     [data-bs-theme="dark"] .telemetry-card:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
-        border-color: rgba(255, 255, 255, 0.16);
+        transform: translateY(-3px) scale(1.003) !important;
+        box-shadow: 0 16px 44px rgba(0, 0, 0, 0.6) !important;
+        border-color: rgba(255, 255, 255, 0.2) !important;
     }
     @media (max-width: 992px) {
         .telemetry-card { grid-template-columns: repeat(2, 1fr); }

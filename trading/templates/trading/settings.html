@@ -5,22 +5,20 @@
 
 {% block extra_css %}
 <style>
-    /* Cupertino Segmented Tab Navigation */
+    /* iOS 26 Liquid Glass Segmented Tab Navigation */
     .settings-nav-segment {
         display: inline-flex;
-        background: var(--bg-surface-2, #f3f4f6);
-        border: 1px solid var(--border-subtle, #e5e7eb);
-        border-radius: 12px;
-        padding: 4px;
-        gap: 4px;
+        background: var(--liquid-glass-bg, #f3f4f6) !important;
+        backdrop-filter: var(--liquid-glass-blur, blur(28px) saturate(210%)) !important;
+        -webkit-backdrop-filter: var(--liquid-glass-blur, blur(28px) saturate(210%)) !important;
+        border: 1px solid var(--liquid-glass-border, #e5e7eb) !important;
+        border-radius: 14px !important;
+        padding: 5px;
+        gap: 6px;
         overflow-x: auto;
         max-width: 100%;
         margin-bottom: 24px;
-    }
-
-    [data-bs-theme="dark"] .settings-nav-segment {
-        background: #14171f;
-        border-color: rgba(255, 255, 255, 0.08);
+        box-shadow: var(--liquid-glass-shadow) !important;
     }
 
     .settings-tab-btn {
@@ -971,7 +969,8 @@ async function handleSettingsSubmit(e) {
 
     const devActive = isDeveloperModeActive();
     formData.set('developer_mode', devActive ? 'true' : 'false');
-    formData.set('strategy', 'v6');
+    const stratInput = document.getElementById('strategy');
+    formData.set('strategy', stratInput ? stratInput.value : 'v7');
 
     const intervalSel = document.getElementById('execution_interval_minutes');
     if (intervalSel) {
