@@ -41,6 +41,12 @@ class MarketDataStreamer:
         pass
 
 
+class KillSwitchResult(dict):
+    """Result object for check_emergency_kill_switch supporting both dict access and tuple unpacking."""
+    def __iter__(self):
+        return iter((self.get("triggered", False), self.get("reason", "")))
+
+
 class AsyncPollingMarketStreamer(MarketDataStreamer):
     """
     High-Frequency Async/Polling Streamer:
@@ -212,6 +218,63 @@ class AutoTraderService:
         self.portfolio.calculate_total_value()
         self.portfolio.save(update_fields=["total_value", "updated_at"])
         return trades
+
+    def check_emergency_kill_switch(
+        self,
+        portfolio: Optional[Portfolio] = None,
+        operational_phase: Optional[int] = None,
+        current_equity: Optional[Decimal] = None,
+        engage_kill_switch: bool = True,
+    ) -> KillSwitchResult:
+        """
+        Emergency Kill Switch Phase Scaling (Flaw 5 / Requirement R1):
+        Scales emergency kill switch threshold to active phase (E_t <= R_sacred(Phase)):
+          Phase 1: E_t <= $6,000.00 (60% of $10,000)
+          Phase 2: E_t <= $18,000.00 (60% of $30,000)
+          Phase 3: E_t <= $60,000.00 (60% of $100,000)
+        If breached, halts trading, triggers RiskManager kill switch, and initiates emergency liquidation.
+        """
+        p = portfolio or self.portfolio
+        if not p:
+            return KillSwitchResult(triggered=False, threshold=Decimal("0.00"), equity=Decimal("0.00"), reason="No active portfolio")
+
+        eq = current_equity
+        if eq is None:
+            p.calculate_total_value()
+            eq = p.total_value or Decimal("0.00")
+        else:
+            eq = Decimal(str(eq))
+
+        from trading.services.strategy_v7 import get_phase_config
+        phase = operational_phase or getattr(self.settings, "operational_phase", None) or 3
+        phase_cfg = get_phase_config(phase)
+        base_eq = phase_cfg["base_equity"]
+        kill_threshold = phase_cfg.get("kill_switch_threshold", phase_cfg["sacred_reserve"])
+
+        if eq > Decimal("0.00") and eq <= kill_threshold:
+            reason = (
+                f"Emergency Kill-Switch triggered for Phase {phase}: "
+                f"Equity ${eq:,.2f} <= Sacred Capital Reserve ${kill_threshold:,.2f} "
+                f"(60% of ${base_eq:,.2f}). Halting trading and engaging emergency preservation."
+            )
+            logger.critical(f"[AutoTrader] {reason}")
+            if engage_kill_switch:
+                try:
+                    from trading.services.risk_manager import get_risk_manager
+                    get_risk_manager().trigger_kill_switch(reason=reason, anomaly_type="SACRED_RESERVE_BREACH", create_file=False)
+                except Exception as ex:
+                    logger.debug(f"[AutoTrader] Note triggering kill switch: {ex}")
+                try:
+                    TradingSignal.objects.filter(is_executed=False, signal_type="BUY").delete()
+                except Exception as ex:
+                    logger.debug(f"[AutoTrader] Note deleting unexecuted buys: {ex}")
+                try:
+                    self.panic_liquidate_all(reason=reason)
+                except Exception as ex:
+                    logger.debug(f"[AutoTrader] Note panic liquidating: {ex}")
+            return KillSwitchResult(triggered=True, threshold=kill_threshold, equity=eq, reason=reason)
+
+        return KillSwitchResult(triggered=False, threshold=kill_threshold, equity=eq, reason="")
 
     def rebalance(self, target_allocations: Dict[Stock, int]) -> Dict[str, List[Trade]]:
         """
@@ -408,8 +471,18 @@ class AutoTraderService:
             self.settings.circuit_breaker_triggered_at = timezone.now()
             self.settings.save(update_fields=["circuit_breaker_triggered", "circuit_breaker_triggered_at", "updated_at"])
 
-            # Purge pending unexecuted BUY signals
+            # Purge pending unexecuted BUY signals and cancel in-flight BUY trades (Resolves AUT-03)
             TradingSignal.objects.filter(is_executed=False, signal_type="BUY").delete()
+            pending_buys = Trade.objects.filter(portfolio=self.portfolio, status__in=["PENDING", "SUBMITTED"], trade_type="BUY")
+            for pb in pending_buys:
+                try:
+                    if hasattr(self, "order_router") and self.order_router:
+                        self.order_router.cancel_order(pb)
+                except Exception:
+                    pass
+                pb.status = "CANCELLED"
+                pb.error_message = "[CIRCUIT_BREAKER] Cancelled in-flight buy order due to emergency circuit breaker."
+                pb.save(update_fields=["status", "error_message"])
 
             if log_alert:
                 AutomationLog.objects.create(
@@ -598,10 +671,25 @@ class AutoTraderService:
                 except Exception:
                     pass
 
-        # EXIT 1B: Hardware / Software Shadow Stop-Loss
+        port_val = getattr(self.portfolio, "total_value", None)
+
+        # EXIT 1: Hardware / Software Shadow Stop-Loss (Specific Stop Breach)
         if pos_stop and pos_stop > Decimal("0") and cur_p <= pos_stop:
             sell_reason = f"[Shadow Stop Loss] Price ${cur_p:.2f} breached position stop price ${pos_stop:.2f}. Liquidating."
             trigger_type = "STOP_LOSS"
+
+        # EXIT 0: Waterline Floor Defense ($100,500.00 real-time panic threshold)
+        elif port_val and port_val <= Decimal("100500.00") and pnl_pct < Decimal("0.0"):
+            is_noise_grace = False
+            if pos.created_at:
+                sec_held = (timezone.now() - pos.created_at).total_seconds()
+                if sec_held <= 120 * 60:
+                    noise_pct = max(Decimal("1.2"), atr_pct * Decimal("100.0"))
+                    if pnl_pct > -noise_pct:
+                        is_noise_grace = True
+            if not is_noise_grace:
+                sell_reason = f"[Waterline Floor Defense] Strictly protecting $100k floor (Equity ${port_val:.2f} <= $100,500.00). Pruning losing position ({pnl_pct:.2f}%)."
+                trigger_type = "CAPITAL_FLOOR_DEFENSE"
 
         elif not is_momentum_runner and take_profit_threshold > Decimal("0") and pnl_pct >= take_profit_threshold:
             sell_reason = f"[Take Profit Target] Locked {pnl_pct:.2f}% gain (reached {take_profit_threshold:.2f}% profit target). Liquidating."
@@ -654,64 +742,24 @@ class AutoTraderService:
             self.portfolio.snaptrade_user_id and self.portfolio.snaptrade_account_id and self.portfolio.snaptrade_user_secret
         )
 
-        with atomic_transaction():
-            # Verify position exists in DB and lock row to prevent concurrent race conditions
-            pos_db = Position.objects.select_for_update().filter(pk=pos.pk).first()
-            if not pos_db:
-                pos_db = Position.objects.select_for_update().filter(portfolio=self.portfolio, stock=signal.stock).first()
+        pos_db = Position.objects.filter(pk=pos.pk).first()
+        if not pos_db:
+            pos_db = Position.objects.filter(portfolio=self.portfolio, stock=signal.stock).first()
 
-            is_short_authorized = (
-                getattr(self.settings, "short_selling_enabled", False)
-                or getattr(signal, "is_short_authorized", False)
-            )
+        is_short_authorized = (
+            getattr(self.settings, "short_selling_enabled", False)
+            or getattr(signal, "is_short_authorized", False)
+        )
 
-            # Handle covering short positions
-            if pos_db and pos_db.quantity < 0:
-                cover_qty = min(abs(pos_db.quantity), signal.target_quantity or abs(pos_db.quantity))
-                cover_price = price or getattr(pos_db, "current_price", None) or pos.current_price or signal.stock.latest_close_price or Decimal("100.00")
-                trade = Trade.record_filled_trade(
+        # Handle covering short positions through broker / order_router (Flaw 15)
+        if pos_db and pos_db.quantity < 0:
+            cover_qty = min(abs(pos_db.quantity), signal.target_quantity or abs(pos_db.quantity))
+            cover_price = price or getattr(pos_db, "current_price", None) or pos.current_price or signal.stock.latest_close_price or Decimal("100.00")
+            
+            if self.settings.execution_mode == "LIVE" and self.trading_executor and self.portfolio.snaptrade_user_secret:
+                trades = self.trading_executor.execute_buy_orders(
                     portfolio=self.portfolio,
-                    stock=signal.stock,
-                    trade_type="BUY",
-                    quantity=cover_qty,
-                    price=cover_price,
-                    error_message=f"[SHORT-COVER] {signal.reason}",
-                )
-                signal.is_executed = True
-                signal.executed_at = timezone.now()
-                signal.save(update_fields=["is_executed", "executed_at"])
-                return trade
-
-            # Prevent liquidating positions that have already been closed
-            if not pos_db or pos_db.quantity <= 0:
-                is_explicit_short_entry = bool(signal.reason and ("[SHORT]" in signal.reason or "[SHORT-ENTRY]" in signal.reason))
-                if not is_short_authorized or not is_explicit_short_entry:
-                    logger.warning(
-                        f"[AutoTrader] Cannot execute sell for {signal.stock.ticker}: held shares is "
-                        f"{getattr(pos_db, 'quantity', 0)} (long liquidation aborted; position already closed)."
-                    )
-                    signal.is_executed = True
-                    signal.executed_at = timezone.now()
-                    signal.reason = f"[REJECTED - ZERO POSITION] {signal.reason}"
-                    signal.save(update_fields=["is_executed", "executed_at", "reason"])
-                    return None
-
-            avail_qty = pos_db.quantity if pos_db else 0
-            if avail_qty > 0 and not is_short_authorized:
-                sell_qty = min(avail_qty, signal.target_quantity or avail_qty)
-            else:
-                sell_qty = signal.target_quantity or max(1, pos.quantity if pos.quantity > 0 else 1)
-
-            ot = getattr(signal, "order_type", "MARKET") or "MARKET"
-            sell_price = price or getattr(pos_db, "current_price", None) or pos.current_price or signal.stock.latest_close_price or Decimal("100.00")
-            if sell_price <= Decimal("0"):
-                sell_price = Decimal("100.00")
-
-            trade = None
-            if is_broker_mode and is_broker_connected and ot == "MARKET":
-                trades = self.trading_executor.execute_sell_orders(
-                    portfolio=self.portfolio,
-                    sell_list=[signal.stock],
+                    buy_list=[(signal.stock, cover_qty)],
                     user_secret=self.portfolio.snaptrade_user_secret,
                 )
                 trade = trades[0] if trades else None
@@ -719,18 +767,72 @@ class AutoTraderService:
                 trade = self.order_router.route_order(
                     portfolio=self.portfolio,
                     stock=signal.stock,
-                    action="SELL",
-                    order_type=ot,
-                    quantity=sell_qty,
-                    price=signal.limit_price or sell_price,
-                    limit_price=signal.limit_price,
-                    stop_price=signal.stop_price,
-                    trail_percent=signal.trail_percent,
-                    time_in_force=getattr(signal, "time_in_force", "DAY") or "DAY",
-                    is_short_authorized=is_short_authorized,
+                    action="BUY",
+                    order_type="MARKET",
+                    quantity=cover_qty,
+                    price=cover_price,
+                    is_short_cover=True,
+                    allow_duplicate=True,
                 )
 
             if trade and trade.status in ("FILLED", "PENDING", "SUBMITTED"):
+                with atomic_transaction():
+                    signal.is_executed = True
+                    signal.executed_at = timezone.now()
+                    signal.save(update_fields=["is_executed", "executed_at"])
+                return trade
+
+        # Prevent liquidating positions that have already been closed
+        if not pos_db or pos_db.quantity <= 0:
+            is_explicit_short_entry = bool(signal.reason and ("[SHORT]" in signal.reason or "[SHORT-ENTRY]" in signal.reason))
+            if not is_short_authorized or not is_explicit_short_entry:
+                logger.warning(
+                    f"[AutoTrader] Cannot execute sell for {signal.stock.ticker}: held shares is "
+                    f"{getattr(pos_db, 'quantity', 0)} (long liquidation aborted; position already closed)."
+                )
+                signal.is_executed = True
+                signal.executed_at = timezone.now()
+                signal.reason = f"[REJECTED - ZERO POSITION] {signal.reason}"
+                signal.save(update_fields=["is_executed", "executed_at", "reason"])
+                return None
+
+        avail_qty = pos_db.quantity if pos_db else 0
+        if avail_qty > 0 and not is_short_authorized:
+            sell_qty = min(avail_qty, signal.target_quantity or avail_qty)
+        else:
+            sell_qty = signal.target_quantity or max(1, pos.quantity if pos.quantity > 0 else 1)
+
+        ot = getattr(signal, "order_type", "MARKET") or "MARKET"
+        sell_price = price or getattr(pos_db, "current_price", None) or pos.current_price or signal.stock.latest_close_price or Decimal("100.00")
+        if sell_price <= Decimal("0"):
+            sell_price = Decimal("100.00")
+
+        # Network broker HTTP calls executed OUTSIDE database transaction lock (Resolves AUT-01)
+        trade = None
+        if is_broker_mode and is_broker_connected and ot == "MARKET":
+            trades = self.trading_executor.execute_sell_orders(
+                portfolio=self.portfolio,
+                sell_list=[signal.stock],
+                user_secret=self.portfolio.snaptrade_user_secret,
+            )
+            trade = trades[0] if trades else None
+        else:
+            trade = self.order_router.route_order(
+                portfolio=self.portfolio,
+                stock=signal.stock,
+                action="SELL",
+                order_type=ot,
+                quantity=sell_qty,
+                price=signal.limit_price or sell_price,
+                limit_price=signal.limit_price,
+                stop_price=signal.stop_price,
+                trail_percent=signal.trail_percent,
+                time_in_force=getattr(signal, "time_in_force", "DAY") or "DAY",
+                is_short_authorized=is_short_authorized,
+            )
+
+        if trade and trade.status in ("FILLED", "PENDING", "SUBMITTED"):
+            with atomic_transaction():
                 signal.is_executed = True
                 signal.executed_at = timezone.now()
                 signal.save(update_fields=["is_executed", "executed_at"])
@@ -983,6 +1085,38 @@ class AutoTraderService:
             unpended_count = TradingSignal.objects.filter(is_executed=False).delete()[0]
             if unpended_count > 0:
                 logger.info(f"[AutoTrader] Unpended {unpended_count} outdated pending signals.")
+
+        # Real-time continuous intraday floor monitoring & Phase Emergency Kill Switch (Flaw 5 / R1)
+        self.portfolio.calculate_total_value()
+        port_equity = self.portfolio.total_value or Decimal("0.00")
+
+        from trading.services.strategy_v7 import get_phase_config
+        phase = getattr(self.settings, "operational_phase", None) or 3
+        phase_cfg = get_phase_config(phase)
+        base_eq = phase_cfg["base_equity"]
+        panic_threshold = phase_cfg.get("realtime_panic_threshold", phase_cfg.get("panic_threshold", Decimal("100500.00")))
+        sacred_reserve = phase_cfg.get("sacred_reserve_equity", phase_cfg.get("sacred_reserve", Decimal("60000.00")))
+
+        # Check phase-scaled emergency kill switch first
+        kill_res = self.check_emergency_kill_switch(portfolio=self.portfolio, operational_phase=phase, current_equity=port_equity)
+        if kill_res["triggered"]:
+            msg = f"Trading cycle halted by Emergency Kill-Switch: {kill_res['reason']}"
+            logger.critical(f"[AutoTrader] {msg}")
+            AutomationLog.objects.create(action="KILL_SWITCH", status="ERROR", details=msg)
+            return {"success": False, "message": msg, "error": msg, "kill_switch": True}
+
+        # Intraday panic floor check:
+        # Check whether the account is in post-growth mode vs active Phase 1 / startup mode.
+        # In startup mode (E_t > R_sacred and not yet graduated into post-growth above panic_threshold),
+        # seed risk permits trading, preventing false order deletions on startup.
+        if port_equity <= panic_threshold:
+            has_graduated = bool(self.portfolio.pk and self.portfolio.performance_metrics.filter(total_value__gt=panic_threshold).exists())
+            if has_graduated and port_equity < base_eq:
+                logger.warning(
+                    f"[AutoTrader] Real-time Intraday Waterline Floor breached (${port_equity:.2f} <= ${panic_threshold:.2f}). "
+                    f"Halting new BUY submissions and enforcing immediate defense."
+                )
+                TradingSignal.objects.filter(is_executed=False, signal_type="BUY").delete()
 
         # Strategy Dispatch: Strategy V7 / Strategy V6 / Strategy V5
         strat = getattr(self.settings, "strategy", "v7") or "v7"
@@ -1571,6 +1705,29 @@ class AutoTraderService:
             # Cancel pending unexecuted buy signals
             TradingSignal.objects.filter(is_executed=False, signal_type="BUY").delete()
 
+        # Real-time continuous intraday floor monitoring & Phase Emergency Kill Switch (Flaw 5 / R1)
+        port_equity = self.portfolio.total_value or Decimal("0.00")
+
+        from trading.services.strategy_v7 import get_phase_config
+        phase = getattr(self.settings, "operational_phase", None) or 3
+        phase_cfg = get_phase_config(phase)
+        base_eq = phase_cfg["base_equity"]
+        panic_threshold = phase_cfg.get("realtime_panic_threshold", phase_cfg.get("panic_threshold", Decimal("100500.00")))
+
+        kill_res = self.check_emergency_kill_switch(portfolio=self.portfolio, operational_phase=phase, current_equity=port_equity)
+        if kill_res["triggered"]:
+            TradingSignal.objects.filter(is_executed=False, signal_type="BUY").delete()
+            return {"success": False, "message": kill_res["reason"], "kill_switch": True}
+
+        if port_equity <= panic_threshold:
+            has_graduated = bool(self.portfolio.pk and self.portfolio.performance_metrics.filter(total_value__gt=panic_threshold).exists())
+            if has_graduated and port_equity < base_eq:
+                logger.warning(
+                    f"[RapidFire] Real-time Intraday Waterline Floor breached (${port_equity:.2f} <= ${panic_threshold:.2f}). "
+                    f"Halting all new BUY submissions."
+                )
+                TradingSignal.objects.filter(is_executed=False, signal_type="BUY").delete()
+
         # Evaluate risk for each active holding (sub-millisecond evaluation with cached momentum & ATR)
         for pos in positions:
             # Skip if there is an in-flight pending sell for this position
@@ -1749,6 +1906,13 @@ class AutoTraderService:
                 if max_iterations and iteration > max_iterations:
                     logger.info(f"[RapidFire] Max iterations ({max_iterations}) reached. Exiting loop.")
                     break
+
+                # Market Hours Safety Guard (Flaw 4): In continuous daemon mode, exit cleanly if market closed
+                if max_iterations is None and getattr(self.settings, "market_hours_only", True):
+                    from trading.services.market_calendar import is_market_open
+                    if not is_market_open():
+                        logger.info("[RapidFire] Market is closed. Exiting continuous rapid-fire execution loop.")
+                        break
 
                 try:
                     # Pulse watchdog heartbeat at start of iteration

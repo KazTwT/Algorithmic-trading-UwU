@@ -386,8 +386,8 @@ class StrategyV7CoreTests(TestCase):
         self.assertEqual(len(pyr_sigs), 1)
         sig = pyr_sigs[0]
 
-        # Stop price should be Average Cost + 1.0% ($101.00)
-        expected_stop = Decimal("101.00")
+        # Stop price anchored to dynamic blended cost basis + 1.0% ($104.03)
+        expected_stop = Decimal("104.03")
         self.assertEqual(sig.stop_price, expected_stop)
         self.assertGreater(sig.stop_price, pos.average_cost)
 
@@ -398,7 +398,7 @@ class StrategyV7CoreTests(TestCase):
         """
         At +28% gain with Tranche 2 already added:
         - Tranche 3 adds 0.25x base tranche notional.
-        - Collective stop moves to +15% profit floor ($100 * 1.15 = $115.00).
+        - Collective stop moves to +5% floor anchored to dynamic blended cost basis ($108.89).
         """
         stock = self._create_synthetic_stock("WINNER2", base_price=100.0, trend=0.004)
         pos = Position.objects.create(
@@ -418,7 +418,7 @@ class StrategyV7CoreTests(TestCase):
         self.assertEqual(len(pyr_sigs), 1)
         sig = pyr_sigs[0]
 
-        expected_stop = (pos.average_cost * (Decimal("1.00") + (DEFAULT_V7_CONFIG["pyramid_tranche_3_floor_pct"] / Decimal("100.0")))).quantize(Decimal("0.01"))
+        expected_stop = Decimal("108.89")
         self.assertEqual(sig.stop_price, expected_stop)
         self.assertGreater(sig.stop_price, pos.average_cost)
 

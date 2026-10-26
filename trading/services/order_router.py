@@ -289,9 +289,11 @@ class OrderRouterService:
             )
 
         allow_duplicate = kwargs.get("allow_duplicate", False)
+        is_short_cover = kwargs.get("is_short_cover", False) or (portfolio.positions.filter(stock=stock, quantity__lt=0).exists())
         try:
             # Atomic in-flight duplicate order check inside critical section (60-second window)
-            if parent_trade is None and action == "BUY" and not allow_duplicate:
+            # Never block buy-to-cover orders and exclude expired orders (Resolves OMS-02)
+            if parent_trade is None and action == "BUY" and not allow_duplicate and not is_short_cover:
                 with transaction.atomic():
                     # Serialize order checks per portfolio to eliminate Check-Then-Act TOCTOU race conditions
                     Portfolio.objects.select_for_update().filter(pk=portfolio.pk).first()
@@ -304,7 +306,7 @@ class OrderRouterService:
                     ).filter(
                         Q(status__in=["PENDING", "SUBMITTED", "TRIGGERED", "ACCEPTED", "NEW", "HELD"], is_settled=False)
                         | Q(created_at__gte=sixty_secs_ago)
-                    ).exclude(status__in=["REJECTED", "CANCELLED"]).first()
+                    ).exclude(status__in=["REJECTED", "CANCELLED", "EXPIRED"]).first()
 
                     if existing_recent_or_inflight:
                         trade_ref = f"(Trade #{existing_recent_or_inflight.id} - {existing_recent_or_inflight.order_type})"
@@ -332,13 +334,20 @@ class OrderRouterService:
                     )
                 )
                 available_shares = max(0, owned_qty - in_flight_sells)
-                if quantity > available_shares:
+                if available_shares <= 0:
                     reason = (
                         f"Naked Shorting / Duplicate Sell Prohibited: Requested to SELL {quantity} shares of {stock.ticker}, "
-                        f"but portfolio only has {available_shares} available shares ({owned_qty} owned, {in_flight_sells} in-flight)."
+                        f"but portfolio has 0 available shares ({owned_qty} owned, {in_flight_sells} in-flight)."
                     )
                     logger.warning(f"[OrderRouter] BLOCKED SELL {stock.ticker}: {reason}")
                     raise RiskViolationError(reason, "NAKED_SHORT_PROHIBITED")
+                elif quantity > available_shares:
+                    # Flaw 7: Clamp closing SELL order quantity to available_shares to prevent accidental short flipping
+                    logger.warning(
+                        f"[OrderRouter] Clamping SELL order quantity from {quantity} to {available_shares} "
+                        f"for {stock.ticker} to prevent accidental short flipping."
+                    )
+                    quantity = available_shares
 
             # 1. Pre-Trade Risk Gatekeeper Validation
             risk_mgr = get_risk_manager()
@@ -477,48 +486,57 @@ class OrderRouterService:
                     bracket_opposite_action = "BUY" if (action == "SELL" and is_short_authorized) else "SELL"
 
                     if is_filled:
-                        # Attach Take-Profit Limit order (GTC)
-                        if take_profit_price and take_profit_price > Decimal("0"):
-                            self.route_order(
-                                portfolio=portfolio,
-                                stock=stock,
-                                action=bracket_opposite_action,
-                                order_type="LIMIT",
-                                quantity=quantity,
-                                price=take_profit_price,
-                                limit_price=take_profit_price,
-                                time_in_force="GTC",
-                                parent_trade=trade,
-                                is_short_authorized=False,
-                            )
-
-                        # Attach Stop-Loss / Trailing-Stop order (GTC)
+                        # 1. Attach Stop-Loss / Trailing-Stop order FIRST (Capital Protection Priority, Resolves OMS-01)
                         if stop_loss_price and stop_loss_price > Decimal("0"):
-                            self.route_order(
-                                portfolio=portfolio,
-                                stock=stock,
-                                action=bracket_opposite_action,
-                                order_type="STOP",
-                                quantity=quantity,
-                                stop_price=stop_loss_price,
-                                price=nominal_p,
-                                time_in_force="GTC",
-                                parent_trade=trade,
-                                is_short_authorized=False,
-                            )
+                            try:
+                                self.route_order(
+                                    portfolio=portfolio,
+                                    stock=stock,
+                                    action=bracket_opposite_action,
+                                    order_type="STOP",
+                                    quantity=quantity,
+                                    stop_price=stop_loss_price,
+                                    price=nominal_p,
+                                    time_in_force="GTC",
+                                    parent_trade=trade,
+                                    is_short_authorized=False,
+                                )
+                            except Exception as stop_e:
+                                logger.error(f"[OrderRouter] Failed to attach required Stop Loss for {stock.ticker}: {stop_e}")
                         elif trailing_stop_pct and trailing_stop_pct > Decimal("0"):
-                            self.route_order(
-                                portfolio=portfolio,
-                                stock=stock,
-                                action=bracket_opposite_action,
-                                order_type="TRAILING_STOP",
-                                quantity=quantity,
-                                trail_percent=trailing_stop_pct,
-                                price=nominal_p,
-                                time_in_force="GTC",
-                                parent_trade=trade,
-                                is_short_authorized=False,
-                            )
+                            try:
+                                self.route_order(
+                                    portfolio=portfolio,
+                                    stock=stock,
+                                    action=bracket_opposite_action,
+                                    order_type="TRAILING_STOP",
+                                    quantity=quantity,
+                                    trail_percent=trailing_stop_pct,
+                                    price=nominal_p,
+                                    time_in_force="GTC",
+                                    parent_trade=trade,
+                                    is_short_authorized=False,
+                                )
+                            except Exception as stop_e:
+                                logger.error(f"[OrderRouter] Failed to attach required Trailing Stop for {stock.ticker}: {stop_e}")
+
+                        # 2. Attach Take-Profit Limit order (GTC)
+                        if take_profit_price and take_profit_price > Decimal("0"):
+                            try:
+                                self.route_order(
+                                    portfolio=portfolio,
+                                    stock=stock,
+                                    action=bracket_opposite_action,
+                                    order_type="LIMIT",
+                                    quantity=quantity,
+                                    price=take_profit_price,
+                                    limit_price=take_profit_price,
+                                    time_in_force="GTC",
+                                    parent_trade=trade,
+                                    is_short_authorized=False,
+                                )
+                            except Exception as tp_e:
+                                logger.warning(f"[OrderRouter] Take Profit attachment failed ({tp_e}); stop loss remains active.")
                     else:
                         # Pending entry order: preserve bracket spec so it attaches immediately upon fill
                         bracket_meta = (

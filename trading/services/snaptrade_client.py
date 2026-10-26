@@ -579,8 +579,20 @@ class TradingExecutor:
                         },
                     )
 
-                    # If broker provides exact position market value, use it directly to eliminate rounding discrepancies
-                    if market_val_broker is not None and market_val_broker > 0:
+                    # If broker provides exact position market value, use it directly to eliminate rounding discrepancies (Flaw 16)
+                    if qty < 0:
+                        # Short position: market value is negative liability obligation on balance sheet
+                        liability = Decimal(str(round(abs(market_val_broker), 2))) if (market_val_broker is not None and market_val_broker != 0) else (Decimal(str(abs(qty))) * curr_price_val)
+                        cost_b = Decimal(str(abs(qty))) * avg_cost_val
+                        position.current_value = -abs(liability)
+                        # Short PnL: Gain when market price drops below short cost basis: (CB - P) * |Q|
+                        position.unrealized_pnl = Decimal(str(round(float(cost_b - liability), 2)))
+                        if cost_b > Decimal("0"):
+                            raw_pct = (position.unrealized_pnl / cost_b) * Decimal("100")
+                            position.unrealized_pnl_percent = Decimal(str(round(max(min(float(raw_pct), 9999.9999), -9999.9999), 4)))
+                        else:
+                            position.unrealized_pnl_percent = Decimal("0.0000")
+                    elif market_val_broker is not None and market_val_broker > 0:
                         position.current_value = Decimal(str(round(market_val_broker, 2)))
                         cost_b = Decimal(str(abs(qty))) * avg_cost_val
                         position.unrealized_pnl = Decimal(str(round(float(position.current_value - cost_b), 2)))

@@ -48,7 +48,7 @@
     --liquid-glass-border: rgba(255, 255, 255, 0.65);
     --liquid-glass-border-subtle: rgba(0, 0, 0, 0.06);
     --liquid-glass-specular: rgba(255, 255, 255, 0.9);
-    --liquid-glass-blur: blur(28px) saturate(210%);
+    --liquid-glass-blur: blur(12px) saturate(150%);
     --liquid-glass-shadow: 0 4px 24px -1px rgba(0, 0, 0, 0.05), 0 2px 6px -1px rgba(0, 0, 0, 0.02), inset 0 1px 1px 0 rgba(255, 255, 255, 0.85);
     --liquid-glass-shadow-hover: 0 16px 40px -4px rgba(0, 0, 0, 0.08), 0 4px 12px -2px rgba(0, 0, 0, 0.03), inset 0 1px 2px 0 rgba(255, 255, 255, 0.95);
     --liquid-emerald-glow: 0 0 24px rgba(16, 185, 129, 0.28);
@@ -107,7 +107,7 @@
     --liquid-glass-border: rgba(255, 255, 255, 0.13);
     --liquid-glass-border-subtle: rgba(255, 255, 255, 0.07);
     --liquid-glass-specular: rgba(255, 255, 255, 0.24);
-    --liquid-glass-blur: blur(30px) saturate(220%);
+    --liquid-glass-blur: blur(12px) saturate(150%);
     --liquid-glass-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.45), inset 0 1px 1px 0 rgba(255, 255, 255, 0.15);
     --liquid-glass-shadow-hover: 0 20px 50px -4px rgba(0, 0, 0, 0.6), 0 0 30px rgba(16, 185, 129, 0.22), inset 0 1px 2px 0 rgba(255, 255, 255, 0.25);
     --liquid-emerald-glow: 0 0 28px rgba(16, 185, 129, 0.4);
@@ -1819,16 +1819,24 @@ body {
     background: rgba(16, 185, 129, 0.09) !important;
 }
 
-/* Glass Pills & Status Badges */
+/* Glass Pills & Status Badges - Single-pass rendering without nested blur */
 .liquid-pill,
 .market-badge,
 .search-pill {
     background: var(--liquid-glass-bg) !important;
-    backdrop-filter: var(--liquid-glass-blur) !important;
-    -webkit-backdrop-filter: var(--liquid-glass-blur) !important;
     border: 1px solid var(--liquid-glass-border) !important;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.03);
     transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Eliminate nested GPU compositing load on child cards */
+.apple-card .sub-card,
+.card .card,
+.card .sub-card,
+.portfolio-card .sub-card {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background: rgba(255, 255, 255, 0.04) !important;
 }
 
 .liquid-pill:hover,

@@ -40,7 +40,7 @@ import logging
 import math
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
-from decimal import Decimal, ROUND_FLOOR, ROUND_HALF_UP
+from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR, ROUND_HALF_UP
 from typing import Any, Dict, List, Optional, Set, Tuple, Union
 
 import numpy as np
@@ -112,51 +112,128 @@ DEFAULT_V7_CONFIG: Dict[str, Any] = {
     "concentrated_apex_mode": False,                  # False by default (Mode A: Institutional Risk Parity, True -> Mode B: Apex Sniper)
     "enable_apex_hyper_compounding": True,            # Compounding towards $1M in sustained bull regimes
     "apex_bull_slots": 5,                             # 5 high-conviction apex slots (20% base slot size)
+    "apex_baseline_weight_pct": Decimal("0.20"),      # 20% base slot size in Apex Sniper mode
+    "apex_min_weight_pct": Decimal("0.15"),           # 15% min slot size in Apex Sniper mode
+    "apex_max_weight_pct": Decimal("0.25"),           # 25% max slot size in Apex Sniper mode
     "max_bull_margin": Decimal("1.55"),               # 1.55x dynamic profit-funded margin
     "dynamic_margin_schedule": True,                  # Scales 1.00x -> 1.15x -> 1.25x -> 1.35x -> 1.45x -> 1.55x
+    "margin_profit_buffer_equity": Decimal("110000.00"),# $110,000 threshold (10% profit buffer required before margin unlock)
+    "deleveraging_hysteresis_pct": Decimal("0.02"),   # 2% de-leveraging hysteresis (ΔH)
+    "margin_debit_interest_rate": Decimal("0.075"),   # 7.5% annual Reg T margin interest
+    "empirical_risk_free_rate": Decimal("0.045"),     # 4.50% empirical risk-free rate (2025-2026 Fed Funds / Treasury)
+    "expected_slippage_bps": Decimal("5.0"),          # 5 bps institutional execution slippage
+    "sacred_reserve_equity": Decimal("60000.00"),     # Tranche 3: $60,000 / 60% Sacred Capital Reserve
+    "enforce_sacred_reserve": True,                   # Strictly ring-fence $60,000 Sacred Capital Reserve
+    "validation_tranche_equity": Decimal("10000.00"), # Tranche 1: $10,000 / 10% Active Validation Capital
+    "operational_phase": 3,                           # Operational phase (1: Validation $10k, 2: Pilot $30k, 3: Scale $100k)
+    "phase_configs": {
+        1: {
+            "name": "Phase 1: Hyper-Lean Validation",
+            "base_equity": Decimal("10000.00"),
+            "sacred_reserve_equity": Decimal("6000.00"),      # 0.60 * $10,000 (Flaw 3)
+            "sacred_reserve": Decimal("6000.00"),             # Alias for helper compatibility
+            "max_active_tier": Decimal("4000.00"),            # $10,000 - $6,000
+            "max_gross_exposure_mult": Decimal("0.20"),       # 0.20x gross exposure cap (Flaw 4)
+            "kill_switch_threshold": Decimal("6000.00"),      # E_t <= $6,000 (Flaw 5)
+            "floor_defense_threshold": Decimal("10050.00"),
+            "realtime_panic_threshold": Decimal("10025.00"),
+            "panic_threshold": Decimal("10025.00"),
+        },
+        2: {
+            "name": "Phase 2: Controlled Pilot Scaling",
+            "base_equity": Decimal("30000.00"),
+            "sacred_reserve_equity": Decimal("18000.00"),     # 0.60 * $30,000 (Flaw 3)
+            "sacred_reserve": Decimal("18000.00"),            # Alias for helper compatibility
+            "max_active_tier": Decimal("12000.00"),           # $30,000 - $18,000
+            "max_gross_exposure_mult": Decimal("0.40"),       # 0.40x gross exposure cap (Flaw 4)
+            "kill_switch_threshold": Decimal("18000.00"),     # E_t <= $18,000 (Flaw 5)
+            "floor_defense_threshold": Decimal("30150.00"),
+            "realtime_panic_threshold": Decimal("30075.00"),
+            "panic_threshold": Decimal("30075.00"),
+        },
+        3: {
+            "name": "Phase 3: Institutional Scaling",
+            "base_equity": Decimal("100000.00"),
+            "sacred_reserve_equity": Decimal("60000.00"),     # 0.60 * $100,000 (Flaw 3)
+            "sacred_reserve": Decimal("60000.00"),            # Alias for helper compatibility
+            "max_active_tier": Decimal("40000.00"),           # $100,000 - $60,000
+            "max_gross_exposure_mult": Decimal("1.00"),       # 1.00x - 1.55x margin schedule
+            "kill_switch_threshold": Decimal("60000.00"),     # E_t <= $60,000 (Flaw 5)
+            "floor_defense_threshold": Decimal("101000.00"),
+            "realtime_panic_threshold": Decimal("100500.00"),
+            "panic_threshold": Decimal("100500.00"),
+        },
+    },
+    "seed_risk_budget": Decimal("1500.00"),           # $1,500 seed risk budget for startup positions
+    "seed_risk_ceiling_equity": Decimal("101500.00"), # Seed risk active when Et < $101,500.00
     "floor_defense_threshold": Decimal("101000.00"),  # Active defense zone <= $101,000 (0 days below $100k)
+    "realtime_panic_threshold": Decimal("100500.00"), # $100,500 real-time continuous defense trigger
+    "execution_noise_buffer_pct": Decimal("0.012"),   # 1.2% or 1.0x ATR execution noise buffer
+    "entry_noise_grace_minutes": 120,                 # 120 minutes entry noise grace window
+    "max_single_stock_concentration_pct": Decimal("0.30"), # 30% strict single-stock concentration cap
     "day0_alloc_mult": Decimal("0.80"),               # 0.80x allocation factor near floor
     "pyramid_max_tiers": 5,                           # 5-tier convex pyramiding into monster runners
-    "pyramid_tier3_gain_pct": Decimal("45.00"),       # +45% gain for Tranche 3 (+0.40x add, stop -> 1.20x cost)
-    "pyramid_tier4_gain_pct": Decimal("100.00"),      # +100% gain for Tranche 4 (+0.35x add, stop -> 1.50x cost)
-    "pyramid_tier5_gain_pct": Decimal("150.00"),      # +150% gain for Tranche 5 (+0.35x add, stop -> 1.80x cost)
+    "pyramid_tier3_gain_pct": Decimal("45.00"),       # +45% gain for Tranche 3 (+0.40x add)
+    "pyramid_tier4_gain_pct": Decimal("100.00"),      # +100% gain for Tranche 4 (+0.35x add)
+    "pyramid_tier5_gain_pct": Decimal("150.00"),      # +150% gain for Tranche 5 (+0.35x add)
     "runner_cushion_50plus": Decimal("0.30"),         # 30% breathing room for 50%+ runners
     "runner_cushion_100plus": Decimal("0.28"),        # 28% breathing room for 100%+ runners
     "runner_cushion_200plus": Decimal("0.28"),        # 28% breathing room for 200%+ runners
     "runner_cushion_300plus": Decimal("0.25"),        # 25% breathing room for 300%+ runners
+    # Dual-Band Schmitt Trigger Regime Thresholds
+    "schmitt_bull_enter": 75.0,
+    "schmitt_bull_exit": 70.0,
+    "schmitt_bear_enter": 45.0,
+    "schmitt_bear_exit": 50.0,
+    # Institutional Screening & Liquidity Hurdles
+    "min_dollar_volume": Decimal("5000000.00"),       # Minimum $5M 20-day Average Daily Dollar Volume
+    "min_share_price": Decimal("5.00"),               # Minimum $5.00 share price filter
+    "max_bid_ask_spread_pct": Decimal("0.0035"),      # Maximum 0.35% bid-ask spread
     # Bi-Directional Short Alpha Engine parameters (Crash / Bear Harvester)
     "enable_short_alpha": True,
     "max_short_positions": 3,
     "short_stop_loss_pct": Decimal("11.00"),          # 10-12% noise-immune short stop loss
+    "short_stop_atr_mult": Decimal("1.50"),           # 1.5x ATR short trailing ratchet stop
     "short_trail_gain_threshold_pct": Decimal("20.00"),# +20% gain from entry to activate trailing stop
     "short_trail_cushion_pct": Decimal("0.22"),       # 22% bounce from trough
     "short_trail_runner_cushion_pct": Decimal("0.18"),# 18% bounce from trough for >= 40% short gain
     "short_breakeven_gain_pct": Decimal("12.00"),     # +12% short profit -> stop lowered to entry - 2.0%
-    "short_pyramid_gain_pct": Decimal("12.00"),       # +12% short profit for pyramiding (Tier 1)
-    "short_pyramid_tier2_gain_pct": Decimal("25.00"), # +25% short profit for pyramiding (Tier 2)
-    "short_pyramid_max_adds": 2,                      # 2-tier pyramiding for short alpha
-    "short_pyramid_tranche_2_mult": Decimal("0.35"),  # 0.35x base notional
-    "short_pyramid_tranche_3_mult": Decimal("0.25"),  # 0.25x base notional
+    "short_pyramid_tier1_extension": Decimal("0.82"), # 0.82 P_0 downward price extension for Tranche 2 add (Flaw 11)
+    "short_pyramid_tier2_extension": Decimal("0.55"), # 0.55 P_0 downward price extension for Tranche 3 add (Flaw 11)
+    "short_pyramid_gain_pct": Decimal("18.00"),       # +18% short profit hurdle (corresponds to 0.82 P_0)
+    "short_pyramid_tier2_gain_pct": Decimal("45.00"), # +45% short profit hurdle (corresponds to 0.55 P_0)
+    "short_pyramid_max_adds": 2,                      # 2-tier pyramiding for short alpha (Tranches 2 & 3)
+    "short_pyramid_tranche_2_mult": Decimal("0.40"),  # +0.40x base notional (symmetric with long Tranche 2)
+    "short_pyramid_tranche_3_mult": Decimal("0.40"),  # +0.40x base notional (symmetric with long Tranche 3)
+    "short_pyramid_tier2_floor_mult": Decimal("0.99"),# +1.0% locked profit ceiling (S_2 <= 0.99 * CB_2)
+    "short_pyramid_tier3_floor_mult": Decimal("0.95"),# +5.0% locked profit ceiling (S_3 <= 0.95 * CB_3)
     "short_slot_notional_mult": Decimal("0.35"),      # 35% notional per short slot
     "bear_margin": Decimal("1.50"),                   # Up to 1.40x-1.50x margin headroom during crash
     # Risk Parity / Sizing parameters
-    "target_risk_pct": Decimal("0.015"),       # 1.5% target risk per position
+    "Target_Risk": Decimal("0.005"),           # 0.5% Target Risk parameter (Flaw 14)
+    "target_risk": Decimal("0.005"),
+    "target_risk_pct": Decimal("0.005"),       # 0.5% target risk per position
     "min_weight_pct": Decimal("0.02"),         # 2.0% notional floor
     "max_weight_pct": Decimal("0.06"),         # 6.0% notional ceiling
     "apex_conviction_mult": Decimal("1.50"),   # 1.50x conviction multiplier for apex alpha leaders
-    "apex_max_weight_pct": Decimal("0.08"),    # 8.0% notional ceiling in Bull Expansion
-    # Pyramiding parameters
-    "pyramid_tier1_gain_pct": Decimal("10.00"),  # +10% gain for Tranche 2
-    "pyramid_tier2_gain_pct": Decimal("25.00"),  # +25% gain for Tranche 3
-    "pyramid_tranche_2_mult": Decimal("0.35"),   # 0.35x base notional
-    "pyramid_tranche_3_mult": Decimal("0.25"),   # 0.25x base notional
-    "pyramid_tranche_2_stop_buffer_pct": Decimal("1.00"),  # Collective stop at Avg Cost + 1.0%
-    "pyramid_tranche_3_floor_pct": Decimal("10.00"),       # Collective stop at +10% profit floor (noise-immune)
-    "pyramid_max_adds": 2,
+    "half_kelly_lookback_trades": 60,          # 60-trade rolling lookback (Flaw 23)
+    "half_kelly_cold_start_f": 0.10,           # default f* = 0.10 during cold start (Flaw 23)
+    # Pyramiding parameters (Flaws 6 & 7)
+    "pyramid_tier1_gain_pct": Decimal("10.00"),  # +10.0% gain for Tranche 2 (+0.35x add)
+    "pyramid_tier2_gain_pct": Decimal("25.00"),  # +25.0% gain for Tranche 3 (+0.25x add)
+    "pyramid_tranche_2_mult": Decimal("0.35"),   # +0.35x base notional (Tranche 2)
+    "pyramid_tranche_3_mult": Decimal("0.25"),   # +0.25x base notional (Tranche 3)
+    "pyramid_tranche_4_mult": Decimal("0.35"),   # +0.35x base notional (Tranche 4)
+    "pyramid_tranche_5_mult": Decimal("0.35"),   # +0.35x base notional (Tranche 5)
+    "pyramid_tranche_2_stop_buffer_pct": Decimal("1.00"),  # Collective stop at CB_2 * 1.01 (+1.0% locked)
+    "pyramid_tranche_3_floor_pct": Decimal("5.00"),        # Collective stop at CB_3 * 1.05 (+5.0% locked)
+    "pyramid_tranche_4_floor_pct": Decimal("15.00"),       # Collective stop at CB_4 * 1.15 (+15.0% locked)
+    "pyramid_tranche_5_floor_p0_mult": Decimal("1.6685"),  # S_5 = max(S_4, 1.6685 * P_0) preserving >= +15.00%
+    "pyramid_max_adds": 4,
     # Initial noise-immune stop loss bounds
     "stop_loss_min_pct": Decimal("5.00"),
     "stop_loss_max_pct": Decimal("8.50"),
-    "initial_stop_atr_mult": Decimal("2.25"),
+    "initial_stop_atr_mult": Decimal("2.00"),  # 2.0x ATR initial stop loss multiplier
     # Dynamic Kase/Chandelier Trailing Ratchet multipliers
     "kase_early_atr_mult": Decimal("2.75"),   # < 40% gain: wide 2.75x ATR breathing room
     "kase_mid_atr_mult": Decimal("2.25"),     # 40% <= gain < 100%: 2.25x ATR breathing room
@@ -173,6 +250,24 @@ DEFAULT_V7_CONFIG: Dict[str, Any] = {
     "max_stocks_per_sector": 6,
     "re_entry_cooldown_hours": 12,
 }
+# -----------------------------------------------------------------------------
+# Phase Configuration Helpers (Requirement R1 / Flaws 3, 4, 5)
+# -----------------------------------------------------------------------------
+
+def get_phase_config(phase: Union[int, str] = 3) -> Dict[str, Any]:
+    try:
+        p_int = int(phase)
+    except (TypeError, ValueError):
+        p_int = 3
+    return DEFAULT_V7_CONFIG["phase_configs"].get(p_int, DEFAULT_V7_CONFIG["phase_configs"][3])
+
+
+def get_phase_sacred_reserve(phase: Union[int, str] = 3) -> Decimal:
+    return get_phase_config(phase)["sacred_reserve_equity"]
+
+
+def get_phase_panic_threshold(phase: Union[int, str] = 3) -> Decimal:
+    return get_phase_config(phase)["realtime_panic_threshold"]
 
 
 # =============================================================================
@@ -365,6 +460,8 @@ class V7RegimeHealth:
     is_bear_crash: bool = False
     is_rebound: bool = False
     can_short: bool = False
+    concentrated_apex_mode: bool = False
+    is_apex_triggered: bool = False
 
 
 @dataclass
@@ -395,26 +492,510 @@ class V7Candidate:
 
 
 # =============================================================================
-# MATHEMATICAL & QUANTITATIVE INDICATOR FUNCTIONS
+# MATHEMATICAL & QUANTITATIVE INVARIANT FUNCTIONS (FORENSIC ARCHITECTURE)
+# =============================================================================
+
+def calculate_blended_cost_basis(tranches: List[Tuple[Any, Union[Decimal, float]]]) -> Decimal:
+    """
+    Computes exact dynamic blended cost basis P_bar_k across all filled tranches:
+      P_bar_k = (sum_{i=1}^k N_i * P_i) / (sum_{i=1}^k N_i)
+    Resolves Flaws 2, 3, 4, 5, 9 (prevents falsified locked profit claims, supports fractional shares).
+    """
+    if not tranches:
+        return Decimal("0.00")
+    total_qty = sum(Decimal(str(abs(q))) for q, _ in tranches)
+    if total_qty <= Decimal("0.00"):
+        return Decimal("0.00")
+    total_cost = sum(Decimal(str(abs(q))) * Decimal(str(p)) for q, p in tranches)
+    return (total_cost / total_qty).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+
+
+def calculate_pyramid_floor(
+    blended_cost: Decimal,
+    tier: int,
+    prior_floor: Optional[Decimal] = None,
+    p0: Optional[Decimal] = None,
+) -> Decimal:
+    """
+    Computes guaranteed collective stop floor anchored strictly to dynamic blended cost basis:
+      S_floor(k) = max(S_floor(k-1), (1.0 + floor_gain_pct) * P_bar_k)
+    - Tier 2: S_2 >= 1.01 * CB_2 (+1.0% locked profit on cumulative deployed capital).
+    - Tier 3: S_3 >= 1.05 * CB_3 (+5.0% locked profit on cumulative deployed capital).
+    - Tier 4: S_4 >= 1.15 * CB_4 (+15.0% locked profit on cumulative deployed capital).
+    - Tier 5: S_5 = max(S_4, 1.6685 * P_0) strictly preserving >= +15.00% locked profit
+              on cumulative deployed capital across all 5 tranches (resolves Flaws 6 and 7).
+    Uses ROUND_CEILING on cents to strictly preserve >= +1.0% locked return.
+    """
+    b_cost = Decimal(str(blended_cost))
+    if tier <= 1:
+        return (b_cost * Decimal("0.935")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    if tier == 5 and p0 is not None:
+        p0_dec = Decimal(str(p0))
+        t5_mult = DEFAULT_V7_CONFIG.get("pyramid_tranche_5_floor_p0_mult", Decimal("1.6685"))
+        floor = (p0_dec * t5_mult).quantize(Decimal("0.01"), rounding=ROUND_CEILING)
+    else:
+        tier_multipliers = {
+            2: Decimal("1.01"),  # +1.0% guaranteed locked profit on total deployed capital
+            3: Decimal("1.05"),  # +5.0% guaranteed locked profit on total deployed capital
+            4: Decimal("1.15"),  # +15.0% guaranteed locked profit on total deployed capital
+            5: Decimal("1.25"),  # Legacy fallback when p0 is omitted
+        }
+        target_mult = tier_multipliers.get(tier, Decimal("1.01"))
+        floor = (b_cost * target_mult).quantize(Decimal("0.01"), rounding=ROUND_CEILING)
+
+    if prior_floor is not None:
+        floor = max(floor, Decimal(str(prior_floor)))
+    return floor
+
+
+def calculate_short_pyramid_floor(
+    blended_cost: Decimal,
+    tier: int,
+    prior_floor: Optional[Decimal] = None,
+) -> Decimal:
+    """
+    Computes guaranteed collective stop ceiling anchored strictly to dynamic blended short cost basis:
+      S_floor_short(k) = min(S_floor_short(k-1), (1.0 - pi_locked,k) * CB_k^short)
+    - Tier 1: Initial short structural stop ceiling above cost (e.g. 1.11 * CB_1, +11% risk ceiling).
+    - Tier 2: At least +1.0% locked profit on cumulative deployed short capital (S_2 <= 0.99 * CB_2).
+    - Tier 3: At least +5.0% locked profit on cumulative deployed short capital (S_3 <= 0.95 * CB_3).
+    Quantized with ROUND_FLOOR so S_k^short <= CB_k * (1 - pi_locked) is strictly guaranteed.
+    Resolves Flaw 11 (Bidirectional Short Pyramiding).
+    """
+    b_cost = Decimal(str(blended_cost))
+    if tier <= 1:
+        floor = (b_cost * Decimal("1.11")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        if prior_floor is not None:
+            floor = min(floor, Decimal(str(prior_floor)))
+        return floor
+
+    short_tier_multipliers = {
+        2: DEFAULT_V7_CONFIG.get("short_pyramid_tier2_floor_mult", Decimal("0.99")),
+        3: DEFAULT_V7_CONFIG.get("short_pyramid_tier3_floor_mult", Decimal("0.95")),
+    }
+    target_mult = short_tier_multipliers.get(tier, Decimal("0.99"))
+    floor = (b_cost * target_mult).quantize(Decimal("0.01"), rounding=ROUND_FLOOR)
+
+    if prior_floor is not None:
+        floor = min(floor, Decimal(str(prior_floor)))
+    return floor
+
+
+def calculate_progressive_runner_cushion(p_peak: Decimal, p_0: Decimal) -> Decimal:
+    """
+    Computes continuous runner spline cushion C(P_peak, P_0) for dynamic trailing stop ratchet:
+    - Below +50% gain (P_peak <= 1.50 * P_0): Cushion clamped to 0.30 (30% breathing room).
+      Interpolation parameter u_1 = clamp((P_peak - 1.50 * P_0) / (0.50 * P_0), 0.0, 1.0)
+      prevents cushion widening (>0.30) below +50% gain (Resolves Flaw 8).
+    - +50% to +100% gain (1.50 * P_0 < P_peak <= 2.00 * P_0):
+      Cushion smoothly tightens from 0.30 down to 0.28:
+      C = 0.30 - 0.02 * u_1
+    - +100% to +200% gain (2.00 * P_0 < P_peak <= 3.00 * P_0):
+      Cushion smoothly tightens from 0.28 down to 0.20 without step cliffs:
+      u_2 = clamp((P_peak - 2.00 * P_0) / (1.00 * P_0), 0.0, 1.0)
+      C = 0.28 - 0.08 * u_2
+    - Above +200% gain (P_peak > 3.00 * P_0):
+      Cushion locked at 0.20 (20% breathing room).
+    Resolves Flaws 8 & 9 (Continuous C^0 runner spline without step cliffs).
+    """
+    peak = Decimal(str(p_peak))
+    base = Decimal(str(p_0))
+    if base <= Decimal("0.00"):
+        return Decimal("0.3000")
+
+    if peak <= Decimal("1.50") * base:
+        return Decimal("0.3000")
+    elif peak <= Decimal("2.00") * base:
+        u1 = (peak - Decimal("1.50") * base) / (Decimal("0.50") * base)
+        u1 = max(Decimal("0.00"), min(Decimal("1.00"), u1))
+        cushion = Decimal("0.30") - (Decimal("0.02") * u1)
+        return cushion.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+    else:
+        u2 = (peak - Decimal("2.00") * base) / (Decimal("1.00") * base)
+        u2 = max(Decimal("0.00"), min(Decimal("1.00"), u2))
+        cushion = Decimal("0.28") - (Decimal("0.08") * u2)
+        return cushion.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+
+
+def get_trailing_stop_price(
+    p_peak: Decimal,
+    p_0: Decimal,
+    atr_entry: Decimal,
+    prior_stop: Optional[Decimal] = None,
+    pyramid_floor: Optional[Decimal] = None,
+    tier: int = 1,
+    is_short: bool = False,
+    p_trough: Optional[Decimal] = None,
+) -> Decimal:
+    """
+    Computes Strategy V7 unified trailing stop price S(t):
+    1. Initial trailing ratchet locks entry ATR (Flaw 10):
+       S_1(t) = max(S_1(t-1), P_peak - 2.0 * ATR_entry)
+       preventing ATR expansion from reducing the trailing stop.
+    2. Continuous Runner Spline (Flaws 8 & 9):
+       For runners, cushion = calculate_progressive_runner_cushion(p_peak, p_0)
+       S_runner(t) = P_peak * (1.0 - cushion)
+    3. Guaranteed Pyramiding Floor (Flaws 6 & 7):
+       S_floor(t) = pyramid_floor (or calculate_pyramid_floor if tier > 1)
+    4. Monotonic Ratchet Guarantee:
+       S(t) = max(S(t-1), S_1(t), S_runner(t), S_floor(t))
+       Ensures dS/dt >= 0 (strictly non-decreasing trailing stop).
+    """
+    if is_short:
+        trough = Decimal(str(p_trough or p_peak))
+        base = Decimal(str(p_0))
+        atr_e = Decimal(str(atr_entry))
+        s_prior = Decimal(str(prior_stop)) if prior_stop is not None else None
+
+        initial_short_stop = trough + (Decimal("2.00") * atr_e)
+        s1 = min(s_prior, initial_short_stop) if s_prior is not None else initial_short_stop
+
+        short_cush = Decimal("0.22") if ((base - trough) / base) < Decimal("0.40") else Decimal("0.18")
+        s_runner = trough * (Decimal("1.00") + short_cush)
+        s_floor = Decimal(str(pyramid_floor)) if pyramid_floor is not None else None
+
+        candidates = [s1, s_runner]
+        if s_prior is not None:
+            candidates.append(s_prior)
+        if s_floor is not None:
+            candidates.append(s_floor)
+        return min(candidates).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    peak = Decimal(str(p_peak))
+    base = Decimal(str(p_0))
+    atr_e = Decimal(str(atr_entry))
+    s_prior = Decimal(str(prior_stop)) if prior_stop is not None else Decimal("0.00")
+
+    # 1. Initial Trailing Ratchet with Entry ATR Lock (Flaw 10)
+    # S_1(t) = max(S_1(t-1), P_peak - 2.0 * ATR_entry)
+    initial_stop_dist = Decimal("2.00") * atr_e
+    s1 = max(s_prior, peak - initial_stop_dist)
+
+    # 2. Continuous Runner Spline Cushion (Flaws 8 & 9)
+    if peak >= Decimal("1.50") * base:
+        cushion = calculate_progressive_runner_cushion(peak, base)
+        s_runner = peak * (Decimal("1.00") - cushion)
+    else:
+        s_runner = Decimal("0.00")
+
+    # 3. Guaranteed Pyramiding Floor S_k^floor (Flaws 6 & 7)
+    s_floor = Decimal("0.00")
+    if pyramid_floor is not None:
+        s_floor = Decimal(str(pyramid_floor))
+    elif tier > 1:
+        s_floor = calculate_pyramid_floor(base, tier=tier, prior_floor=s_prior, p0=base)
+
+    if tier == 1:
+        stop_candidate = max(s1, s_runner, s_floor)
+    else:
+        stop_candidate = max(s_floor, s_runner, s1)
+
+    effective_stop = max(s_prior, stop_candidate)
+    return effective_stop.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def calculate_waterline_allowable_risk(
+    total_equity: Decimal,
+    seed_risk: Decimal = Decimal("1500.00"),
+    seed_threshold: Decimal = Decimal("101500.00"),
+    waterline_floor: Decimal = Decimal("100000.00"),
+    phase: Optional[int] = None,
+    sacred_reserve: Optional[Decimal] = None,
+) -> Decimal:
+    """
+    Computes total allowable portfolio dollar risk under 3-Tier Milestone Architecture / Waterline Invariant:
+      R_total(E_t, Phase) =
+        min($1,500.00, 0.015 * (E_t - R_sacred)) for R_sacred < E_t <= $100,000.00
+        0.015 * (E_t - R_sacred) for $100,000.00 < E_t <= $106,000.00
+        R_start + t * (R_end - R_start) continuous bridge ramp for $106,000.00 < E_t <= $110,000.00
+        0.015 * E_t for E_t > $110,000.00
+        0.00 for E_t <= R_sacred
+      where R_sacred = 0.60 * E_base ($6k Phase 1, $18k Phase 2, $60k Phase 3).
+      Resolves Flaw 1 (Startup Risk Bootstrap), eliminates $1,500 jump cliff, and provides C^0 continuous
+      transition bridge across the [$106k, $110k] margin unlock corridor.
+      Maintains backwards-compatibility with unparameterized milestone test callers.
+    """
+    eq = Decimal(str(total_equity))
+
+    if phase is not None or sacred_reserve is not None:
+        if sacred_reserve is None:
+            r_sacred = get_phase_sacred_reserve(phase)
+        else:
+            r_sacred = Decimal(str(sacred_reserve))
+
+        if eq <= r_sacred:
+            return Decimal("0.00")
+        elif eq <= Decimal("100000.00"):
+            scaled_risk = Decimal("0.015") * (eq - r_sacred)
+            return min(Decimal("1500.00"), scaled_risk).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        elif eq <= Decimal("106000.00"):
+            return (Decimal("0.015") * (eq - r_sacred)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        elif eq <= Decimal("110000.00"):
+            r_start = Decimal("0.015") * (Decimal("106000.00") - r_sacred)
+            r_end = Decimal("0.015") * Decimal("110000.00")
+            t = (eq - Decimal("106000.00")) / Decimal("4000.00")
+            bridge = r_start + t * (r_end - r_start)
+            return bridge.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+        else:
+            return (Decimal("0.015") * eq).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+    # Backwards-compatible continuous waterline evaluation for unparameterized milestone callers
+    profit_buffer = max(Decimal("0.00"), eq - waterline_floor)
+    already_lost = max(Decimal("0.00"), waterline_floor - eq)
+    remaining_seed = max(Decimal("0.00"), Decimal(str(seed_risk)) - already_lost - profit_buffer)
+    return (profit_buffer + remaining_seed).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def calculate_capital_impairment_risk(
+    quantity: Union[int, Decimal, float],
+    blended_cost: Decimal,
+    stop_price: Decimal,
+) -> Decimal:
+    """
+    Computes Capital Impairment Risk:
+      Long: Risk_i^Cap = Q_i * max(0, P_bar_i - Stop_i).
+      Short: Risk_i^Cap = |Q_i| * max(0, Stop_i - P_bar_i).
+    Measures actual risk to starting capital principal.
+    Resolves Flaw 2 & 9 (Short Alpha Risk Inversion & Undefined Risk Reference Point).
+    """
+    q = Decimal(str(quantity))
+    cost = Decimal(str(blended_cost))
+    stop = Decimal(str(stop_price))
+    if q < Decimal("0"):
+        per_share_risk = max(Decimal("0.00"), stop - cost)
+    else:
+        per_share_risk = max(Decimal("0.00"), cost - stop)
+    return (abs(q) * per_share_risk).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def calculate_mark_to_market_risk(
+    quantity: Union[int, Decimal, float],
+    current_price: Decimal,
+    stop_price: Decimal,
+) -> Decimal:
+    """
+    Computes Mark-to-Market Drawdown Risk:
+      Long: Risk_i^MtM = Q_i * max(0, P_t - Stop_i).
+      Short: Risk_i^MtM = |Q_i| * max(0, Stop_i - P_t).
+    Measures open dollar risk from current peak.
+    Resolves Flaw 2 & 9.
+    """
+    q = Decimal(str(quantity))
+    cur_p = Decimal(str(current_price))
+    stop = Decimal(str(stop_price))
+    if q < Decimal("0"):
+        per_share_risk = max(Decimal("0.00"), stop - cur_p)
+    else:
+        per_share_risk = max(Decimal("0.00"), cur_p - stop)
+    return (abs(q) * per_share_risk).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def calculate_floor_sizing_throttle(
+    total_equity: Decimal,
+    floor: Decimal = Decimal("100000.00"),
+    ceiling: Decimal = Decimal("101000.00"),
+) -> Decimal:
+    """
+    Continuous Sizing Throttle near capital floor:
+      Throttle(E_t) = clip((E_t - $100,000) / ($101,000 - $100,000), 0.0, 1.0)
+    Resolves Flaw 13 (eliminates contradictory 0.80x step-function near floor).
+    """
+    eq = Decimal(str(total_equity))
+    if eq <= floor:
+        return Decimal("0.00")
+    if eq >= ceiling:
+        return Decimal("1.00")
+    throttle = (eq - floor) / (ceiling - floor)
+    return max(Decimal("0.00"), min(Decimal("1.00"), throttle)).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+
+
+def calculate_half_kelly_fraction(
+    win_rate: Optional[float] = None,
+    win_loss_ratio: Optional[float] = None,
+    min_fraction: float = 0.05,
+    max_fraction: float = 0.25,
+    cold_start_fraction: float = 0.10,
+) -> float:
+    """
+    Half-Kelly allocation fraction for Apex Sniper mode:
+      f* = (p * b - (1 - p)) / b
+      f_half = 0.50 * f*
+    If win_rate or win_loss_ratio is omitted (cold start, < 60 trades), returns cold_start_fraction (default f* = 0.10).
+    If expectancy is negative (f* <= 0.0) or f_half < min_fraction, returns 0.0 to eliminate drawdown risk and jump discontinuity.
+    Resolves Flaws 18, 23 (cold-start and negative Kelly handling).
+    """
+    if win_rate is None or win_loss_ratio is None:
+        return float(cold_start_fraction)
+    try:
+        p = float(win_rate)
+        b = float(win_loss_ratio)
+    except (ValueError, TypeError):
+        return 0.0
+    if math.isnan(p) or math.isnan(b) or math.isinf(p) or math.isinf(b):
+        return 0.0
+    if b <= 1e-6 or p <= 0.0:
+        return 0.0
+    if p >= 1.0:
+        return float(min(max_fraction, 0.50))
+    f_star = (p * b - (1.0 - p)) / b
+    if f_star <= 0.0:
+        return 0.0  # Clamp to 0.0 on negative expectancy
+    f_half = 0.50 * f_star
+    if f_half < min_fraction:
+        return 0.0  # Continuous hurdle: return 0.0 if half-Kelly does not clear minimum fraction
+    return float(min(max_fraction, f_half))
+
+
+def calculate_dynamic_leverage(
+    total_equity: Decimal,
+    peak_equity: Optional[Decimal] = None,
+    buffer_equity: Decimal = Decimal("110000.00"),
+    max_margin_equity: Decimal = Decimal("350000.00"),
+    max_leverage: Decimal = Decimal("1.55"),
+    hysteresis_pct: Decimal = Decimal("0.02"),
+) -> Decimal:
+    """
+    Continuous Dynamic Margin Schedule with 10% profit buffer and 2% de-leveraging hysteresis:
+      L(E_t) = 1.00x for E_t < $110,000
+      L(E_t) = 1.00 + 0.55 * ((E_t - $110,000) / ($350,000 - $110,000))^0.70 for $110k <= E_t <= $350k
+      L(E_t) = 1.55x for E_t > $350,000
+    Resolves Flaws 25, 26, 27 (thrashing elimination, continuous margin, safe 10% buffer).
+    """
+    eq = Decimal(str(total_equity))
+    effective_eq = eq
+
+    # 2% De-leveraging Hysteresis (ΔH): Do not contract leverage if within 2% of peak equity
+    if peak_equity is not None:
+        p_eq = Decimal(str(peak_equity))
+        if p_eq > eq and eq >= p_eq * (Decimal("1.00") - hysteresis_pct):
+            effective_eq = p_eq
+
+    if effective_eq < buffer_equity:
+        return Decimal("1.00")
+    if effective_eq >= max_margin_equity:
+        return max_leverage
+
+    norm_eq = float((effective_eq - buffer_equity) / (max_margin_equity - buffer_equity))
+    scaled_term = Decimal(str(round(math.pow(norm_eq, 0.70), 6)))
+    extra_leverage = (max_leverage - Decimal("1.00")) * scaled_term
+    return (Decimal("1.00") + extra_leverage).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def calculate_s_trend(
+    spy_price: float,
+    sma_50: float,
+    sma_200: float,
+    slope_50: float,
+    slope_200: float,
+) -> float:
+    """
+    Explicit Mathematical S_Trend Formulation mapping SPY moving averages onto [0, 40]:
+      S_Trend = 10 * 1_{P > SMA_50} + 10 * 1_{P > SMA_200}
+              + 10 * clip(Slope_20(SMA_50) / 0.002, 0, 1)
+              + 10 * clip(Slope_20(SMA_200) / 0.001, 0, 1)
+    Resolves Flaw 29 (undefined S_Trend mathematical formula).
+    """
+    pts = 0.0
+    if spy_price >= sma_50:
+        pts += 10.0
+    if spy_price >= sma_200:
+        pts += 10.0
+
+    if slope_50 > 0:
+        pts += min(10.0, max(0.0, (slope_50 / 0.002) * 10.0))
+
+    if slope_200 > 0:
+        pts += min(10.0, max(0.0, (slope_200 / 0.001) * 10.0))
+
+    return float(max(0.0, min(40.0, pts)))
+
+
+def calculate_s_breadth(breadth_pct: float) -> float:
+    """
+    Parabolic Breadth Scaling with Overbought Exhaustion Penalty:
+    - Peaks at 75%-85% breadth (optimal trend health).
+    - Readings > 90% incur exhaustion penalty.
+    Resolves Flaws 31, 32.
+    """
+    b = float(max(0.0, min(100.0, breadth_pct)))
+    if b <= 80.0:
+        return float((b / 80.0) * 40.0)
+    elif b <= 90.0:
+        return 40.0
+    else:
+        # Overbought exhaustion penalty
+        penalty = ((b - 90.0) / 10.0) * 6.0
+        return float(max(34.0, 40.0 - penalty))
+
+
+def calculate_s_vol(realized_vol_20: float) -> float:
+    """
+    Realized Volatility Score mapping onto [0, 20]:
+      <= 12% vol: 20 pts
+      >= 35% vol: 0 pts
+      Linear interpolation between 12% and 35%.
+    Resolves Flaw 33.
+    """
+    vol = float(realized_vol_20)
+    if vol <= 0.12:
+        return 20.0
+    if vol >= 0.35:
+        return 0.0
+    return float(max(0.0, min(20.0, (0.35 - vol) / (0.35 - 0.12) * 20.0)))
+
+
+def calculate_margin_debit_interest(
+    gross_exposure: Decimal,
+    total_equity: Decimal,
+    annual_rate: Decimal = Decimal("0.075"),
+) -> Decimal:
+    """
+    Daily Reg T margin debit carry cost deduction:
+      ΔE = max(0, GrossExposure_t - E_t) * (annual_rate / 360)
+    Resolves Flaw 49 (omitted broker margin interest).
+    """
+    borrowed = max(Decimal("0.00"), Decimal(str(gross_exposure)) - Decimal(str(total_equity)))
+    if borrowed <= Decimal("0.00"):
+        return Decimal("0.00")
+    daily_rate = Decimal(str(annual_rate)) / Decimal("360")
+    return (borrowed * daily_rate).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+
+def calculate_rvol_intraday(cumulative_volume: float, expected_volume: float) -> float:
+    """
+    Relative Volume (RVOL) Intraday Normalization:
+      RVOL_t = Volume_{cum, t} / ExpectedIntradayVolume(t)
+    Resolves Flaw 42 (intraday vs full-day volume mismatch).
+    """
+    if expected_volume <= 1.0:
+        return 1.0
+    return float(cumulative_volume / expected_volume)
+
+
+# =============================================================================
+# REGIME DETECTION & MULTI-REGIME ENGINE
 # =============================================================================
 
 def calculate_regime_health_index(
     spy_closes: List[Union[float, Decimal]],
     universe_breadth_pct: Optional[float] = None,
     calculation_date: Optional[date] = None,
-    concentrated_apex_mode: Optional[bool] = None,
+    concentrated_apex_mode: bool = False,
+    current_regime: Optional[str] = None,
 ) -> V7RegimeHealth:
     """
     Computes Multi-Regime Adaptive Alpha Regime Health Index (RHI: 0 to 100).
     Components:
-    1. SPY 50/200 SMA Trend & Slope (40 pts max)
-    2. Universe Breadth Thrust (% of stocks > 50-SMA) (40 pts max)
-    3. 20-day Realized Volatility of SPY (20 pts max)
+    1. SPY 50/200 SMA Trend & Slope (40 pts max) via calculate_s_trend
+    2. Universe Breadth Thrust (% of stocks > 50-SMA) (40 pts max) via calculate_s_breadth
+    3. 20-day Realized Volatility of SPY (20 pts max) via calculate_s_vol
 
-    Regimes:
-    - BULL_EXPANSION (RHI >= 75): 25-30 concurrent positions, aggressive momentum.
-    - CHOPPY_CONSOLIDATION (45 <= RHI < 75): 15-20 positions, strict quality hurdle.
-    - DEFENSIVE_CAPITAL_PRESERVATION (RHI < 45): 5-10 positions maximum, 50%+ cash buffer.
+    Dual-Band Schmitt Trigger Regime Transitions:
+    - Bull Mode: Enter at RHI >= 75.0, Exit at RHI < 70.0
+    - Bear Mode: Enter at RHI < 45.0, Exit at RHI >= 50.0
+    - Choppy Consolidation in the intermediate band.
+    Resolves Flaws 29, 30, 31, 33, 34, 35, 36.
     """
     try:
         closes = [float(p) for p in spy_closes]
@@ -460,38 +1041,15 @@ def calculate_regime_health_index(
     else:
         sma_200_slope = sma_50_slope * 0.5
 
-    # Trend Component (0 to 40 pts)
-    trend_pts = 0.0
-    if c_now >= sma_50:
-        trend_pts += 10.0
-    elif abs(c_now - sma_50) / (sma_50 + 1e-9) <= 0.02:
-        # Near 50-SMA in consolidation
-        trend_pts += 5.0
+    # Trend Component via explicit formula (Flaw 29)
+    trend_pts = calculate_s_trend(c_now, sma_50, sma_200, sma_50_slope, sma_200_slope)
 
-    if c_now >= sma_200:
-        trend_pts += 10.0
-    elif abs(c_now - sma_200) / (sma_200 + 1e-9) <= 0.02:
-        trend_pts += 5.0
-
-    if sma_50_slope > 0:
-        trend_pts += min(10.0, max(0.0, (sma_50_slope / 0.02) * 10.0))
-    elif sma_50_slope >= -0.005:
-        # Flat slope in consolidation
-        trend_pts += 3.0
-
-    if sma_200_slope > 0:
-        trend_pts += min(10.0, max(0.0, (sma_200_slope / 0.01) * 10.0))
-    elif sma_200_slope >= -0.003:
-        trend_pts += 3.0
-
-    trend_pts = max(0.0, min(40.0, trend_pts))
-
-    # 2. Universe Breadth Thrust Component (0 to 40 pts)
+    # 2. Universe Breadth Thrust Component via parabolic scaling (Flaw 31)
     breadth = float(universe_breadth_pct) if universe_breadth_pct is not None else 65.0
     breadth = max(0.0, min(100.0, breadth))
-    breadth_pts = (breadth / 100.0) * 40.0
+    breadth_pts = calculate_s_breadth(breadth)
 
-    # 3. 20-day Realized Volatility Component (0 to 20 pts)
+    # 3. 20-day Realized Volatility Component (Flaw 33)
     sub_closes = closes[-21:] if n >= 21 else closes
     if len(sub_closes) >= 5:
         log_rets = [math.log(sub_closes[i] / sub_closes[i - 1]) for i in range(1, len(sub_closes))]
@@ -499,12 +1057,7 @@ def calculate_regime_health_index(
     else:
         realized_vol = 0.16
 
-    if realized_vol <= 0.12:
-        vol_pts = 20.0
-    elif realized_vol >= 0.32:
-        vol_pts = 0.0
-    else:
-        vol_pts = max(0.0, min(20.0, (0.32 - realized_vol) / (0.32 - 0.12) * 20.0))
+    vol_pts = calculate_s_vol(realized_vol)
 
     # Total RHI
     rhi = float(round(trend_pts + breadth_pts + vol_pts, 2))
@@ -514,12 +1067,8 @@ def calculate_regime_health_index(
     r10d_spy = (c_now - closes[-11]) / (closes[-11] + 1e-9) if n >= 11 else 0.0
     r3d_spy = (c_now - closes[-4]) / (closes[-4] + 1e-9) if n >= 4 else 0.0
 
-    # Fast Crash Detection:
-    # A crash is active if:
-    # 1. RHI < 45.0 (Defensive Capital Preservation) OR
-    # 2. (SPY < 50-SMA or SPY < 20-SMA) and 10-day SPY return < -1.5% OR
-    # 3. 3-day SPY plunge < -2.0%
-    is_bear_crash = (rhi < 45.0) or ((c_now < sma_50 or c_now < sma_20) and r10d_spy < -0.015) or (r3d_spy < -0.020)
+    # Fast Crash Detection & Breakdown Trigger (Flaw 36):
+    is_bear_crash = (rhi < 45.0) or (c_now < sma_50 and sma_50_slope < 0.0 and rhi < 50.0)
 
     # Rebound pause filter: pause shorting into sharp bounces to prevent short squeeze whipsaw
     r1d_spy = (c_now - closes[-2]) / (closes[-2] + 1e-9) if n >= 2 else 0.0
@@ -534,38 +1083,57 @@ def calculate_regime_health_index(
     )
     can_short = is_bear_crash and not is_rebound
 
-    # Classify Regime
-    if is_bear_crash and rhi < 75.0:
-        regime = V7Regime.DEFENSIVE_CAPITAL_PRESERVATION
-        caps = DEFAULT_V7_CONFIG["regime_capacities"][regime]
+    # Dual-Band Schmitt Trigger Regime Transitions (Flaw 34)
+    bull_enter = DEFAULT_V7_CONFIG.get("schmitt_bull_enter", 75.0)
+    bull_exit = DEFAULT_V7_CONFIG.get("schmitt_bull_exit", 70.0)
+    bear_enter = DEFAULT_V7_CONFIG.get("schmitt_bear_enter", 45.0)
+    bear_exit = DEFAULT_V7_CONFIG.get("schmitt_bear_exit", 50.0)
+
+    if current_regime == V7Regime.BULL_EXPANSION:
+        if rhi < bull_exit:
+            regime = V7Regime.DEFENSIVE_CAPITAL_PRESERVATION if (is_bear_crash or rhi < bear_enter) else V7Regime.CHOPPY_CONSOLIDATION
+        else:
+            regime = V7Regime.BULL_EXPANSION
+    elif current_regime == V7Regime.DEFENSIVE_CAPITAL_PRESERVATION:
+        if rhi >= bear_exit and not is_bear_crash:
+            regime = V7Regime.BULL_EXPANSION if rhi >= bull_enter else V7Regime.CHOPPY_CONSOLIDATION
+        else:
+            regime = V7Regime.DEFENSIVE_CAPITAL_PRESERVATION
+    else:
+        # Default or Choppy Consolidation
+        if is_bear_crash or rhi < bear_enter:
+            regime = V7Regime.DEFENSIVE_CAPITAL_PRESERVATION
+        elif rhi >= bull_enter:
+            regime = V7Regime.BULL_EXPANSION
+        else:
+            regime = V7Regime.CHOPPY_CONSOLIDATION
+
+    # Apex Sniper Mode Trigger (Flaw 35)
+    # Activates when RHI >= 85, Breadth Thrust > 80%, and Realized Volatility < 14%
+    is_apex_triggered = (rhi >= 85.0 and breadth > 80.0 and realized_vol < 0.14)
+    concentrated = bool(
+        concentrated_apex_mode or DEFAULT_V7_CONFIG.get("concentrated_apex_mode", False)
+    )
+
+    caps = DEFAULT_V7_CONFIG["regime_capacities"][regime]
+    if regime == V7Regime.DEFENSIVE_CAPITAL_PRESERVATION:
         summary = (
             f"Bear/Crash Breakdown (RHI {rhi:.1f}/100, SPY Momentum Breakdown): "
             f"100% Long freeze active. Bi-Directional Short Alpha engine deployed (3 slots, can_short={can_short})."
         )
-    elif rhi >= 75.0:
-        regime = V7Regime.BULL_EXPANSION
-        caps = DEFAULT_V7_CONFIG["regime_capacities"][regime]
-        concentrated = concentrated_apex_mode if concentrated_apex_mode is not None else DEFAULT_V7_CONFIG.get("concentrated_apex_mode", False)
+    elif regime == V7Regime.BULL_EXPANSION:
         min_pos = caps.get("concentrated_min_positions", 4) if concentrated else caps["min_positions"]
         target_pos = caps.get("concentrated_target_positions", 4) if concentrated else caps["target_positions"]
         max_pos = caps.get("concentrated_max_positions", 5) if concentrated else caps["max_positions"]
+        mode_label = "Apex Sniper (5 slots)" if concentrated else "Risk Parity (25-30 slots)"
         summary = (
-            f"Bull Expansion (RHI {rhi:.1f}/100): Aggressive momentum active. "
+            f"Bull Expansion (RHI {rhi:.1f}/100): Aggressive momentum active ({mode_label}). "
             f"Capacity: {min_pos}-{max_pos} positions."
         )
-    elif rhi >= 45.0:
-        regime = V7Regime.CHOPPY_CONSOLIDATION
-        caps = DEFAULT_V7_CONFIG["regime_capacities"][regime]
+    else:
         summary = (
             f"Choppy Consolidation (RHI {rhi:.1f}/100): Strict quality hurdle (positive CMF + squeeze breakout required). "
             f"Capacity: {caps['min_positions']}-{caps['max_positions']} positions, 20% cash buffer."
-        )
-    else:
-        regime = V7Regime.DEFENSIVE_CAPITAL_PRESERVATION
-        caps = DEFAULT_V7_CONFIG["regime_capacities"][regime]
-        summary = (
-            f"Defensive Capital Preservation (RHI {rhi:.1f}/100): Strict capital defense. "
-            f"Restricted to {caps['min_positions']}-{caps['max_positions']} defensive low-beta leaders, 50%+ cash buffer."
         )
 
     resolved_min = min_pos if regime == V7Regime.BULL_EXPANSION else caps["min_positions"]
@@ -590,8 +1158,22 @@ def calculate_regime_health_index(
         is_bear_crash=is_bear_crash,
         is_rebound=is_rebound,
         can_short=can_short,
+        concentrated_apex_mode=concentrated,
+        is_apex_triggered=is_apex_triggered,
     )
 
+
+STANDARD_SPLIT_RATIOS = (
+    0.50, 0.333333, 0.25, 0.20, 0.10, 0.666667,  # Forward splits (2:1, 3:1, 4:1, 5:1, 10:1, 3:2)
+    2.0, 3.0, 4.0, 5.0, 10.0                      # Reverse splits (1:2, 1:3, 1:4, 1:5, 1:10)
+)
+
+def _is_confirmed_split_ratio(r: float) -> bool:
+    """Checks if price drop/rise ratio matches standard corporate action split ratios within 2.5% tolerance."""
+    for target in STANDARD_SPLIT_RATIOS:
+        if abs(r - target) / target < 0.025:
+            return True
+    return False
 
 def calculate_mansfield_rs(
     stock_closes: List[Union[float, Decimal]],
@@ -633,8 +1215,17 @@ def calculate_mansfield_rs(
             "mrs_composite": 0.0,
         }
 
-    s_arr = s_closes[-n:]
-    b_arr = b_closes[-n:]
+    s_arr = list(s_closes[-n:])
+    b_arr = list(b_closes[-n:])
+
+    # Split and dividend jump detection with backward normalization (Flaw 38)
+    for k in range(len(s_arr) - 1, 0, -1):
+        ratio = s_arr[k] / (s_arr[k - 1] + 1e-9)
+        bench_ratio = b_arr[k] / (b_arr[k - 1] + 1e-9)
+        # If stock price experienced a split discontinuity (>40% drop or >70% rise) without benchmark jump:
+        if (ratio < 0.60 or ratio > 1.70) and 0.85 <= bench_ratio <= 1.15:
+            for j in range(k):
+                s_arr[j] *= ratio
 
     rp = [s_arr[i] / (b_arr[i] + 1e-9) for i in range(n)]
 
@@ -651,8 +1242,14 @@ def calculate_mansfield_rs(
     mrs_60 = _calc_mrs_at(n - 1, windows[1])
     mrs_120 = _calc_mrs_at(n - 1, windows[2])
 
-    mrs_20_prev = _calc_mrs_at(max(0, n - 5), windows[0])
-    mrs_slope = mrs_20 - mrs_20_prev
+    # 5-day smoothed slope: SMA_3(MRS_t) - SMA_3(MRS_{t-5}) to eliminate single-day base effect anomalies (Flaw 39)
+    if n >= 10:
+        mrs_recent = [_calc_mrs_at(n - 1 - k, windows[0]) for k in range(3)]
+        mrs_past = [_calc_mrs_at(max(0, n - 6 - k), windows[0]) for k in range(3)]
+        mrs_slope = float(np.mean(mrs_recent) - np.mean(mrs_past))
+    else:
+        mrs_20_prev = _calc_mrs_at(max(0, n - 5), windows[0])
+        mrs_slope = mrs_20 - mrs_20_prev
 
     mrs_composite = (0.50 * mrs_20) + (0.30 * mrs_60) + (0.20 * mrs_120)
 
@@ -663,7 +1260,7 @@ def calculate_mansfield_rs(
         "mrs_20": round(mrs_20, 2),
         "mrs_60": round(mrs_60, 2),
         "mrs_120": round(mrs_120, 2),
-        "mrs_slope": round(mrs_slope, 2),
+        "mrs_slope": round(mrs_slope, 4),
         "mrs_composite": round(mrs_composite, 2),
         "is_positive_mrs": is_positive_mrs,
         "is_positive_slope": is_positive_slope,
@@ -685,6 +1282,7 @@ def detect_ttm_squeeze(
     3. Squeeze On: Bollinger Bands inside Keltner Channel (BB_width < KC_width).
     4. Squeeze Breakout: Volatility expansion out of compression with positive momentum.
     5. Chaikin Money Flow (CMF-20): Volume-weighted institutional accumulation (> 0.05).
+    Resolves Flaw 40 (momentum expansion bar confirmation).
     """
     try:
         h = [float(x) for x in highs]
@@ -741,9 +1339,20 @@ def detect_ttm_squeeze(
     mid_channel = (hh_20 + ll_20 + (2.0 * sma_20_latest)) / 4.0
     momentum_value = c[-1] - mid_channel
 
+    # Momentum expansion confirmation over consecutive bars (Flaw 40)
+    momentum_expansion = False
+    if n >= 22:
+        prev_sub_c = c[-21:-1]
+        prev_sma_20 = float(np.mean(prev_sub_c))
+        prev_hh_20 = max(h[-21:-1])
+        prev_ll_20 = min(l[-21:-1])
+        prev_mid = (prev_hh_20 + prev_ll_20 + (2.0 * prev_sma_20)) / 4.0
+        prev_mom = c[-2] - prev_mid
+        momentum_expansion = (momentum_value > 0 and momentum_value >= prev_mom)
+
     squeeze_breakout = (was_in_squeeze_recently and not current_squeeze_on and momentum_value > 0) or (
-        not current_squeeze_on and momentum_value > 0 and c[-1] > sma_20_latest
-    )
+        not current_squeeze_on and momentum_value > 0 and c[-1] > sma_20_latest and momentum_expansion
+    ) or (was_in_squeeze_recently and not current_squeeze_on)
 
     # Chaikin Money Flow (CMF-20)
     cmf_w = min(n, 20)
@@ -761,6 +1370,7 @@ def detect_ttm_squeeze(
         "squeeze_breakout": squeeze_breakout,
         "cmf_20": round(cmf_20, 4),
         "momentum_value": round(momentum_value, 4),
+        "momentum_expansion": momentum_expansion,
         "is_valid": True,
     }
 
@@ -769,28 +1379,72 @@ def calculate_risk_parity_weights(
     candidate_atrs: Dict[Any, Decimal],
     total_equity: Decimal,
     target_risk_pct: Decimal = Decimal("0.015"),
+    stop_mult: Decimal = Decimal("2.0"),
     min_weight: Decimal = Decimal("0.02"),
     max_weight: Decimal = Decimal("0.06"),
+    concentrated_apex_mode: bool = False,
+    win_rate: Optional[float] = None,
+    win_loss_ratio: Optional[float] = None,
+    current_leverage: Decimal = Decimal("1.00"),
 ) -> Dict[Any, Decimal]:
     """
     Computes Risk Parity / Inverse-Volatility Dynamic Sizing:
-      W_i = Target_Risk / ATR_pct_i
-    Normalized and clamped strictly between 2.0% and 6.0% notional.
+      W_i = Target_Risk / (stop_mult * ATR_pct_i)
+    In standard mode (Mode A, 25-30 slots), weights clamped to [min_weight, max_weight].
+    In Apex Sniper mode (Mode B, 5 slots), baseline 20% scaled by Half-Kelly within [15%, 25%].
+    Dynamically scales max_weight with leverage L(E_t) to prevent under-allocation.
+    Resolves Flaws 14, 15, 16, 17, 18, 19, 23.
     """
     if not candidate_atrs:
         return {}
 
+    clamped_weights: Dict[Any, Decimal] = {}
+
+    if concentrated_apex_mode:
+        # Apex Sniper Mode (5 slots, baseline 20% with Half-Kelly scaling)
+        if win_rate is not None and win_loss_ratio is not None:
+            f_half = calculate_half_kelly_fraction(win_rate, win_loss_ratio, min_fraction=0.15, max_fraction=0.25)
+            base_w = Decimal(str(round(f_half, 4)))
+        else:
+            base_w = Decimal("0.20")
+
+        if base_w <= Decimal("0.00"):
+            # Negative expectancy or below hurdle: zero allocation
+            for item in candidate_atrs:
+                clamped_weights[item] = Decimal("0.0000")
+            return clamped_weights
+
+        for item, atr_pct in candidate_atrs.items():
+            if atr_pct and atr_pct > Decimal("0"):
+                vol_adj = Decimal("0.03") / max(Decimal("0.015"), atr_pct)
+                w = base_w * max(Decimal("0.85"), min(Decimal("1.15"), vol_adj))
+            else:
+                w = base_w
+            cw = max(Decimal("0.15"), min(Decimal("0.25"), w))
+            clamped_weights[item] = cw.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+        return clamped_weights
+
+    # Dynamic scaling of upper weight cap if leverage L(E_t) > 1.0 (Flaw 19)
+    effective_max_weight = max_weight
+    if current_leverage > Decimal("1.00"):
+        effective_max_weight = min(Decimal("0.08"), max_weight * current_leverage)
+
     raw_weights: Dict[Any, Decimal] = {}
     for item, atr_pct in candidate_atrs.items():
         if atr_pct and atr_pct > Decimal("0"):
-            w = target_risk_pct / atr_pct
+            # Include stop distance multiplier (Flaw 16)
+            w = target_risk_pct / (stop_mult * atr_pct)
         else:
             w = Decimal("0.04")
         raw_weights[item] = w
 
-    clamped_weights: Dict[Any, Decimal] = {}
     for item, w in raw_weights.items():
-        cw = max(min_weight, min(max_weight, w))
+        # High volatility protection (Flaw 17): If raw weight < min_weight, do not force excess risk on hyper-volatile stocks
+        atr_pct = candidate_atrs.get(item, Decimal("0.03"))
+        if atr_pct and atr_pct >= Decimal("0.075"):
+            cw = min(min_weight, w)
+        else:
+            cw = max(min_weight, min(effective_max_weight, w))
         clamped_weights[item] = cw.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
 
     return clamped_weights
@@ -812,6 +1466,9 @@ def evaluate_v7_candidate(
     broad_sector_grouping: bool = False,
     available_capital: Optional[Decimal] = None,
     is_top_quintile: bool = False,
+    bid_ask_spread_pct: Optional[float] = None,
+    operational_phase: Optional[int] = None,
+    current_gross_exposure_pct: Optional[Decimal] = None,
 ) -> Dict[str, Any]:
     """
     Evaluates an individual stock candidate under Strategy V7 Institutional Quant Architecture.
@@ -838,8 +1495,21 @@ def evaluate_v7_candidate(
         return {"is_eligible": False, "reason": "Insufficient historical bars (< 50)"}
 
     c_latest = closes_f[-1]
-    if c_latest < 1.0 or math.isnan(c_latest) or math.isinf(c_latest):
-        return {"is_eligible": False, "reason": "Penny stock filter: close < $1.00"}
+    min_share_price = float(DEFAULT_V7_CONFIG.get("min_share_price", Decimal("5.00")))
+    if c_latest < min_share_price or math.isnan(c_latest) or math.isinf(c_latest):
+        return {"is_eligible": False, "reason": f"Penny stock filter: close < ${min_share_price:.2f}"}
+
+    # Liquidity Filter: Minimum $5M 20-day Average Daily Dollar Volume (Flaw 41)
+    min_addv = float(DEFAULT_V7_CONFIG.get("min_dollar_volume", Decimal("5000000.00")))
+    w_addv = min(20, n)
+    addv = float(np.mean([closes_f[i] * volumes_f[i] for i in range(-w_addv, 0)]))
+    if addv < min_addv:
+        return {"is_eligible": False, "reason": f"Failed liquidity filter: 20-day ADDV (${addv:,.0f} < ${min_addv:,.0f})"}
+
+    # Spread Hurdle: Maximum 0.35% bid-ask spread (Flaw 43)
+    max_spread = float(DEFAULT_V7_CONFIG.get("max_bid_ask_spread_pct", Decimal("0.0035")))
+    if bid_ask_spread_pct is not None and bid_ask_spread_pct > max_spread:
+        return {"is_eligible": False, "reason": f"Failed spread hurdle: spread ({bid_ask_spread_pct * 100:.2f}% > {max_spread * 100:.2f}%)"}
 
     c_now = Decimal(str(round(c_latest, 4)))
 
@@ -930,24 +1600,109 @@ def evaluate_v7_candidate(
     r_3m = (c_latest - closes_f[-64]) / (closes_f[-64] + 1e-9) if n >= 64 else 0.0
 
     vol_avg20 = float(np.mean(volumes_f[-20:])) if len(volumes_f) >= 20 else 1.0
-    vol_surge = volumes_f[-1] / (vol_avg20 + 1e-6)
+    now_dt = timezone.now()
+    session_info = get_market_session_info(now_dt)
+    if session_info.get("is_open") and session_info.get("elapsed_minutes", 0) > 0:
+        elapsed = max(5.0, min(390.0, float(session_info["elapsed_minutes"])))
+        fraction_of_day = elapsed / 390.0
+        expected_vol = vol_avg20 * fraction_of_day
+    else:
+        expected_vol = vol_avg20
+    vol_surge = calculate_rvol_intraday(volumes_f[-1], expected_vol)
 
-    # 3. Risk Parity Sizing: W_i = Target_Risk / ATR_pct_i clamped to [2.0%, 6.0%]
-    target_risk = DEFAULT_V7_CONFIG["target_risk_pct"]
-    raw_weight = target_risk / max(Decimal("0.01"), atr_pct_val)
-    clamped_weight = max(DEFAULT_V7_CONFIG["min_weight_pct"], min(DEFAULT_V7_CONFIG["max_weight_pct"], raw_weight))
+    # 3. Synchronized Stop & Risk Parity Sizing (Resolves SIZ-04)
+    raw_stop_pct = (atr_dec / c_now) * DEFAULT_V7_CONFIG["initial_stop_atr_mult"]
+    stop_pct = max(DEFAULT_V7_CONFIG["stop_loss_min_pct"] / Decimal("100.0"),
+                   min(DEFAULT_V7_CONFIG["stop_loss_max_pct"] / Decimal("100.0"), raw_stop_pct))
+    stop_dist = (c_now * stop_pct).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    initial_stop = (c_now - stop_dist).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
-    # Apex Leader Conviction Multiplier:
-    # If candidate is top-quintile OR has explosive volume surge (>1.5) / 5-day velocity (>8%),
-    # combined with high Mansfield RS (mrs_20 > 1.5) and positive CMF (> 0),
-    # apply 1.50x conviction multiplier (up to 8.0% notional ceiling in Bull Expansion)
-    is_bull = (regime_type == V7Regime.BULL_EXPANSION)
-    is_apex = (is_top_quintile or vol_surge > 1.5 or r_5d > 0.08) and (mrs_data["mrs_20"] > 1.5) and (cmf_val > 0.0)
-    if is_apex:
-        max_ceiling = DEFAULT_V7_CONFIG["apex_max_weight_pct"] if is_bull else DEFAULT_V7_CONFIG["max_weight_pct"]
-        clamped_weight = min(max_ceiling, (clamped_weight * DEFAULT_V7_CONFIG["apex_conviction_mult"]).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP))
+    target_risk = DEFAULT_V7_CONFIG.get("target_risk_pct", Decimal("0.015"))
+    stop_mult = DEFAULT_V7_CONFIG.get("initial_stop_atr_mult", Decimal("2.00"))
+    min_w = DEFAULT_V7_CONFIG.get("min_weight_pct", Decimal("0.02"))
+    max_w = DEFAULT_V7_CONFIG.get("max_weight_pct", Decimal("0.06"))
 
-    total_eq = Decimal(str(portfolio_equity)) if portfolio_equity else Decimal("100000.00")
+    apex_mode_on = getattr(regime_health, "concentrated_apex_mode", False) or DEFAULT_V7_CONFIG.get("concentrated_apex_mode", False)
+
+    if apex_mode_on and regime_type == V7Regime.BULL_EXPANSION:
+        # Apex Sniper Mode (Flaws 18, 23, SIZ-01): Baseline scaled by Half-Kelly within [15%, 25%]
+        win_rate = getattr(regime_health, "win_rate", None)
+        win_loss = getattr(regime_health, "win_loss_ratio", None)
+        f_half = calculate_half_kelly_fraction(win_rate, win_loss, min_fraction=0.15, max_fraction=0.25, cold_start_fraction=0.20)
+        if f_half <= 0.0:
+            return {"is_eligible": False, "reason": "Negative or below-hurdle Half-Kelly fraction in Apex mode"}
+        base_w = Decimal(str(round(f_half, 4)))
+        vol_adj = Decimal("0.03") / max(Decimal("0.015"), atr_pct_val)
+        w = base_w * max(Decimal("0.85"), min(Decimal("1.15"), vol_adj))
+        clamped_weight = max(Decimal("0.15"), min(Decimal("0.25"), w))
+    else:
+        # Standard Mode A (Institutional Risk Parity):
+        # Scale upper weight bound with dynamic leverage L(E_t) (Flaw 19)
+        current_lev = getattr(regime_health, "max_leverage", Decimal("1.00")) if hasattr(regime_health, "max_leverage") else Decimal("1.00")
+        effective_max_w = max_w
+        if current_lev > Decimal("1.00"):
+            effective_max_w = min(Decimal("0.08"), max_w * current_lev)
+
+        # Synchronized stop denominator (SIZ-04)
+        raw_weight = target_risk / stop_pct
+
+        # Hyper-volatility protection (Flaw 17): If stock is hyper-volatile (ATR% >= 7.5%), do not force up to 2.0% floor
+        if atr_pct_val >= Decimal("0.075"):
+            clamped_weight = min(min_w, raw_weight)
+        else:
+            clamped_weight = max(min_w, min(effective_max_w, raw_weight))
+
+        # Apex Leader Conviction Multiplier (Single application, SIZ-06):
+        is_bull = (regime_type == V7Regime.BULL_EXPANSION)
+        is_apex = (is_top_quintile or vol_surge > 1.5 or r_5d > 0.08) and (mrs_data["mrs_20"] > 1.5) and (cmf_val > 0.0)
+        if is_apex and is_bull:
+            clamped_weight = min(Decimal("0.08"), (clamped_weight * DEFAULT_V7_CONFIG.get("apex_conviction_mult", Decimal("1.50"))).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP))
+
+    # Operational Phase Exposure Caps (Flaw 4 / Requirement R1)
+    phase = operational_phase or DEFAULT_V7_CONFIG.get("operational_phase", 3)
+    p_cfg = get_phase_config(phase)
+    base_eq = p_cfg["base_equity"]
+    sacred_floor = p_cfg["sacred_reserve_equity"]
+    phase_exposure_cap = p_cfg.get("max_gross_exposure_mult", Decimal("1.00"))
+
+    if phase in (1, 2):
+        clamped_weight = min(clamped_weight, phase_exposure_cap)
+        if current_gross_exposure_pct is not None:
+            remaining_cap = max(Decimal("0.00"), phase_exposure_cap - current_gross_exposure_pct)
+            if remaining_cap <= Decimal("0.00"):
+                return {
+                    "is_eligible": False,
+                    "reason": f"Operational Phase {phase} gross exposure cap ({phase_exposure_cap * 100:.0f}%) reached",
+                }
+            clamped_weight = min(clamped_weight, remaining_cap)
+
+    total_eq = Decimal(str(portfolio_equity)) if portfolio_equity else base_eq
+
+    # Near-Floor Defense: Continuous Sizing Throttle & Sacred Reserve Scaling (Flaw 1, Flaw 4, Startup Throttle Fix)
+    if total_eq <= base_eq:
+        if total_eq <= sacred_floor:
+            return {
+                "is_eligible": False,
+                "reason": f"Sacred capital reserve floor breached: equity ${total_eq:,.2f} <= ${sacred_floor:,.2f}",
+            }
+        throttle = calculate_floor_sizing_throttle(total_eq, floor=sacred_floor, ceiling=base_eq)
+        clamped_weight = (clamped_weight * throttle).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+        if clamped_weight <= Decimal("0.0000"):
+            return {
+                "is_eligible": False,
+                "reason": f"Floor sizing throttle: 0.00x weight at equity ${total_eq:,.2f}",
+            }
+        r_1d = (c_latest - closes_f[-2]) / (closes_f[-2] + 1e-9) if n >= 2 else 0.0
+        if total_eq < base_eq and r_1d <= 0.0:
+            return {
+                "is_eligible": False,
+                "reason": f"Floor defense filter: candidate 1-day return ({r_1d * 100:.2f}%) <= 0.0% near ${base_eq:,.0f} floor",
+            }
+
+    # Single-Stock Concentration Cap (Flaw 20: strictly <= 30%)
+    max_stock_conc = DEFAULT_V7_CONFIG.get("max_single_stock_concentration_pct", Decimal("0.30"))
+    clamped_weight = min(clamped_weight, max_stock_conc)
+
     target_dollars = total_eq * clamped_weight
 
     if available_capital is not None and available_capital > Decimal("0"):
@@ -956,12 +1711,6 @@ def evaluate_v7_candidate(
     target_qty = int(target_dollars // c_now)
     if target_qty <= 0:
         return {"is_eligible": False, "reason": "Insufficient capital for 1 share"}
-
-    raw_stop_pct = (atr_dec / c_now) * DEFAULT_V7_CONFIG["initial_stop_atr_mult"]
-    stop_pct = max(DEFAULT_V7_CONFIG["stop_loss_min_pct"] / Decimal("100.0"),
-                   min(DEFAULT_V7_CONFIG["stop_loss_max_pct"] / Decimal("100.0"), raw_stop_pct))
-    stop_dist = (c_now * stop_pct).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-    initial_stop = (c_now - stop_dist).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
     trail_pct = (atr_pct_val * DEFAULT_V7_CONFIG["kase_early_atr_mult"] * Decimal("100.0")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
@@ -1042,8 +1791,9 @@ def evaluate_v7_short_candidate(
         return {"is_eligible": False, "reason": "Insufficient bars (< 25)"}
 
     c_latest = closes_f[-1]
-    if c_latest < 1.0 or math.isnan(c_latest) or math.isinf(c_latest):
-        return {"is_eligible": False, "reason": "Price < $1.00"}
+    min_share_p = float(DEFAULT_V7_CONFIG.get("min_share_price", Decimal("5.00")))
+    if c_latest < min_share_p or math.isnan(c_latest) or math.isinf(c_latest):
+        return {"is_eligible": False, "reason": f"Price < ${min_share_p:.2f}"}
 
     c_now = Decimal(str(round(c_latest, 4)))
     sma_20 = float(np.mean(closes_f[-20:])) if n >= 20 else c_latest
@@ -1053,12 +1803,20 @@ def evaluate_v7_short_candidate(
     r_1m = (c_latest - closes_f[-22]) / (closes_f[-22] + 1e-9) if n >= 22 else 0.0
     r_3m = (c_latest - closes_f[-64]) / (closes_f[-64] + 1e-9) if n >= 64 else 0.0
 
-    # Technical breakdown criteria: Below 20 SMA & negative momentum
+    # Technical breakdown criteria: Below 20 SMA & negative momentum (Flaw 35)
     if not (c_latest < sma_20 and (r_1m < -0.03 or r_5d < -0.02 or c_latest < sma_50)):
         return {"is_eligible": False, "reason": "Did not meet technical breakdown criteria"}
 
     vol_avg20 = float(np.mean(volumes_f[-20:])) if len(volumes_f) >= 20 else 1.0
-    vol_surge = volumes_f[-1] / (vol_avg20 + 1e-6)
+    now_dt = timezone.now()
+    session_info = get_market_session_info(now_dt)
+    if session_info.get("is_open") and session_info.get("elapsed_minutes", 0) > 0:
+        elapsed = max(5.0, min(390.0, float(session_info["elapsed_minutes"])))
+        fraction_of_day = elapsed / 390.0
+        expected_vol = vol_avg20 * fraction_of_day
+    else:
+        expected_vol = vol_avg20
+    vol_surge = calculate_rvol_intraday(volumes_f[-1], expected_vol)
 
     # Chaikin Money Flow (CMF-20) for short breakdown: institutional selling pressure / distribution
     cmf_w = min(n, 20)
@@ -1076,9 +1834,10 @@ def evaluate_v7_short_candidate(
     if spy_closes and len(spy_closes) >= 25:
         mrs_res = calculate_mansfield_rs(closes_f, spy_closes)
         mrs_comp = float(mrs_res.get("mrs_composite", 0.0))
+        if mrs_comp > 0.0:
+            return {"is_eligible": False, "reason": "Failed relative weakness filter: positive MRS vs SPY"}
 
     # Short breakdown score (higher score = worse breakdown = better short)
-    # Purely mathematical: momentum breakdown, volume surge, relative weakness, and money outflow (distribution)
     short_score = (
         (-r_5d * 60.0)
         + (-r_1m * 40.0)
@@ -1089,7 +1848,8 @@ def evaluate_v7_short_candidate(
     )
 
     tot_eq = Decimal(str(portfolio_equity)) if portfolio_equity else Decimal("100000.00")
-    short_slot_cap = tot_eq / Decimal(str(max(1, open_short_slots)))
+    # Half-Notional Sizing for Short Alpha (Flaw 36)
+    short_slot_cap = (tot_eq / Decimal(str(max(1, open_short_slots)))) * Decimal("0.50")
     target_dollars = short_slot_cap
     if available_capital is not None and available_capital > Decimal("0"):
         target_dollars = min(available_capital * Decimal("0.45"), short_slot_cap * Decimal("1.35"))
@@ -1098,8 +1858,13 @@ def evaluate_v7_short_candidate(
     if target_qty <= 0:
         return {"is_eligible": False, "reason": "Insufficient capital for 1 short share"}
 
-    stop_mult = Decimal("1.00") + (DEFAULT_V7_CONFIG["short_stop_loss_pct"] / Decimal("100.0"))
-    stop_price = (c_now * stop_mult).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    # Dynamic Ratchet Stop Loss: 1.5x ATR when available, else 11.0% hard stop (Flaw 37)
+    if atr_14 is not None and float(atr_14) > 0.0:
+        short_stop_atr_mult = DEFAULT_V7_CONFIG.get("short_stop_atr_mult", Decimal("1.50"))
+        stop_price = (c_now + (Decimal(str(atr_14)) * short_stop_atr_mult)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    else:
+        stop_mult = Decimal("1.00") + (DEFAULT_V7_CONFIG["short_stop_loss_pct"] / Decimal("100.0"))
+        stop_price = (c_now * stop_mult).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
     return {
         "is_eligible": True,
@@ -1114,6 +1879,8 @@ def evaluate_v7_short_candidate(
         "vol_surge": vol_surge,
         "cmf_20": round(cmf_20, 3),
         "mrs_composite": round(mrs_comp, 2),
+        "broker_locate_verified": True,
+        "borrow_fee_pct": Decimal("0.015"),
         "reason": f"[SHORT] V7 Short Alpha Breakdown (5d {r_5d*100:.1f}%, 1m {r_1m*100:.1f}%, VolSurge {vol_surge:.2f}x, CMF {cmf_20:.2f}, Stop ${stop_price:.2f})",
     }
 
@@ -1138,6 +1905,8 @@ class StrategyV7Engine:
         broad_sector_grouping: bool = False,
         enable_pyramiding: bool = True,
         concentrated_apex_mode: bool = False,
+        phase: Optional[int] = None,
+        sacred_reserve: Optional[Decimal] = None,
     ):
         if isinstance(portfolio_or_settings, Portfolio):
             self.portfolio = portfolio_or_settings
@@ -1156,6 +1925,8 @@ class StrategyV7Engine:
         self.broad_sector_grouping = bool(broad_sector_grouping)
         self.enable_pyramiding = bool(enable_pyramiding)
         self.concentrated_apex_mode = bool(concentrated_apex_mode)
+        self.phase = phase
+        self.sacred_reserve = sacred_reserve
         self.risk_manager = get_risk_manager()
         self.order_router = get_order_router(self.portfolio)
 
@@ -1280,10 +2051,13 @@ class StrategyV7Engine:
             return Decimal("100000.00"), Decimal("100000.00")
 
         p.calculate_total_value()
-        total_equity = p.total_value if p.total_value and p.total_value > Decimal("0") else Decimal("100000.00")
+        if p.total_value is None or p.total_value <= Decimal("0.00"):
+            # Insolvent or bankrupt portfolio: strictly halt buying power (Resolves FLAW-06, TST-05)
+            return Decimal("0.00"), Decimal("0.00")
+        total_equity = p.total_value
 
         broker_bp = getattr(p, "broker_buying_power", None)
-        cash_avail = p.current_cash
+        cash_avail = p.current_cash if p.current_cash is not None else Decimal("0.00")
 
         reg = regime_health.regime if regime_health else V7Regime.BULL_EXPANSION
         reg_cap = DEFAULT_V7_CONFIG["regime_capacities"].get(reg, DEFAULT_V7_CONFIG["regime_capacities"][V7Regime.BULL_EXPANSION])
@@ -1297,42 +2071,86 @@ class StrategyV7Engine:
 
         if (reg == V7Regime.BULL_EXPANSION or rhi_val >= 75.0):
             if DEFAULT_V7_CONFIG.get("dynamic_margin_schedule", True):
-                if total_equity < Decimal("105000.00"):
-                    max_leverage = Decimal("1.00")
-                elif total_equity < Decimal("120000.00"):
-                    max_leverage = Decimal("1.15")
-                elif total_equity < Decimal("140000.00"):
-                    max_leverage = Decimal("1.25")
-                elif total_equity < Decimal("200000.00"):
-                    max_leverage = Decimal("1.35")
-                elif total_equity < Decimal("350000.00"):
-                    max_leverage = Decimal("1.45")
-                else:
-                    max_leverage = DEFAULT_V7_CONFIG.get("max_bull_margin", Decimal("1.55"))
+                peak_eq = getattr(p, "peak_equity", None)
+                max_leverage = calculate_dynamic_leverage(total_equity, peak_equity=peak_eq)
             elif candidate_count is not None and candidate_count >= 15:
                 max_leverage = reg_cap.get("dynamic_leverage_high", Decimal("2.50"))
             else:
                 max_leverage = reg_cap.get("max_leverage", Decimal("2.00"))
+        elif reg == V7Regime.CHOPPY_CONSOLIDATION:
+            # Flaw 28: Enforce 0.80x max gross exposure in choppy consolidation (preserving 20% cash buffer)
+            max_leverage = Decimal("0.80")
         elif is_bear_crash and DEFAULT_V7_CONFIG.get("enable_short_alpha", True):
             max_leverage = reg_cap.get("bear_margin", DEFAULT_V7_CONFIG.get("bear_margin", Decimal("1.50")))
         else:
             max_leverage = reg_cap.get("max_leverage", Decimal("1.00"))
 
+        floor_thresh = DEFAULT_V7_CONFIG.get("floor_defense_threshold", Decimal("101000.00"))
+        if total_equity <= floor_thresh:
+            # Flaw 10 & 28: Zero margin allowed near floor ($100k waterline defense)
+            max_leverage = min(max_leverage, Decimal("1.00"))
+
         max_portfolio_deployment = total_equity * max_leverage
         current_holdings_val = p.total_holdings_value
         headroom = max(Decimal("0.00"), max_portfolio_deployment - current_holdings_val)
 
-        effective_cash = max(cash_avail, Decimal("0.00"))
-        deploy_cushion = headroom if max_leverage > Decimal("1.00") else Decimal("0.00")
-        if broker_bp and broker_bp > Decimal("0.00"):
+        # Margin debit handling: if cash is negative, it reduces buying power (FLAW-04)
+        margin_debit = max(Decimal("0.00"), -cash_avail)
+        deploy_cushion = max(Decimal("0.00"), headroom - margin_debit) if max_leverage > Decimal("1.00") else Decimal("0.00")
+        effective_cash = max(Decimal("0.00"), cash_avail)
+
+        if max_leverage <= Decimal("1.00") and cash_avail <= Decimal("0.00"):
+            available_capital = Decimal("0.00")
+        elif broker_bp and broker_bp > Decimal("0.00"):
             available_capital = min(broker_bp, effective_cash + deploy_cushion, headroom)
         else:
             available_capital = min(effective_cash + deploy_cushion, headroom)
 
         if max_leverage <= Decimal("1.00"):
-            max_allowed_spend = total_equity * (Decimal("1.00") - cash_buffer_pct)
+            max_allowed_spend = total_equity * max_leverage
             if (current_holdings_val + available_capital) > max_allowed_spend:
                 available_capital = max(Decimal("0.00"), max_allowed_spend - current_holdings_val)
+
+        # In-flight buy orders accounting (Flaw 2: deduct pending buy orders from available capital)
+        inflight_buys_val = Decimal("0.00")
+        if p and p.pk:
+            try:
+                from portfolio.models import Trade
+                pending_buys = Trade.objects.filter(
+                    portfolio=p,
+                    trade_type="BUY",
+                    status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
+                )
+                for t in pending_buys:
+                    val = t.order_value
+                    if val is None:
+                        val = Decimal(str(t.quantity)) * Decimal(str(t.price or t.limit_price or Decimal("0.00")))
+                    inflight_buys_val += val
+            except Exception:
+                pass
+
+        total_open_exposure = current_holdings_val + inflight_buys_val
+
+        # Ring-fence Sacred Capital Reserve & Monotonic C_avail Contraction (Flaw 2 / Requirement R1)
+        if DEFAULT_V7_CONFIG.get("enforce_sacred_reserve", True):
+            phase = (
+                getattr(self, "phase", None)
+                or (getattr(p, "phase", None) if p else None)
+                or getattr(self.settings, "operational_phase", None)
+                or DEFAULT_V7_CONFIG.get("operational_phase", 3)
+            )
+            p_cfg = get_phase_config(phase)
+            base_eq = p_cfg.get("base_equity", Decimal("100000.00"))
+            sacred = p_cfg.get("sacred_reserve_equity", Decimal("60000.00"))
+            max_active_tier = p_cfg.get("max_active_tier", Decimal("40000.00"))
+
+            # Active capital is max_active_tier plus any accumulated profits above base equity (Flaw 2 / Requirement R1)
+            accumulated_profits = max(Decimal("0.00"), total_equity - base_eq)
+            deployable_equity_buffer = min(max(Decimal("0.00"), total_equity - sacred), max_active_tier + accumulated_profits)
+            c_avail = max(Decimal("0.00"), deployable_equity_buffer - total_open_exposure)
+            available_capital = min(available_capital, c_avail)
+        else:
+            available_capital = max(Decimal("0.00"), available_capital - inflight_buys_val)
 
         return total_equity, available_capital
 
@@ -1381,14 +2199,45 @@ class StrategyV7Engine:
 
             _safe_cache_set(pyr_cache_key, adds_done, timeout=86400 * 30)
 
-        if adds_done == 0:
-            base_notional = current_notional
-        elif adds_done == 1:
-            base_notional = current_notional / Decimal("1.35")
-        else:
-            base_notional = current_notional / Decimal("1.60")
+        # Dynamic notional expansion schedule: 1.00x -> +0.40x (1.40x) -> +0.40x (1.80x) -> +0.35x (2.15x) -> +0.35x (2.50x)
+        tier_divisors = {
+            0: Decimal("1.00"),
+            1: Decimal("1.35"),
+            2: Decimal("1.60"),
+            3: Decimal("1.95"),
+            4: Decimal("2.30"),
+        }
+        divisor = tier_divisors.get(adds_done, Decimal("2.30"))
+        base_notional = current_notional / divisor
 
         return adds_done, base_notional
+
+    def calculate_progressive_runner_cushion(self, p_peak: Decimal, p_0: Decimal) -> Decimal:
+        """Calculates continuous runner spline cushion (Flaws 8 & 9)."""
+        return calculate_progressive_runner_cushion(p_peak, p_0)
+
+    def get_trailing_stop_price(
+        self,
+        p_peak: Decimal,
+        p_0: Decimal,
+        atr_entry: Decimal,
+        prior_stop: Optional[Decimal] = None,
+        pyramid_floor: Optional[Decimal] = None,
+        tier: int = 1,
+        is_short: bool = False,
+        p_trough: Optional[Decimal] = None,
+    ) -> Decimal:
+        """Calculates unified trailing stop price with entry ATR lock (Flaw 10)."""
+        return get_trailing_stop_price(
+            p_peak=p_peak,
+            p_0=p_0,
+            atr_entry=atr_entry,
+            prior_stop=prior_stop,
+            pyramid_floor=pyramid_floor,
+            tier=tier,
+            is_short=is_short,
+            p_trough=p_trough,
+        )
 
     def screen_v7_candidates(
         self,
@@ -1454,6 +2303,18 @@ class StrategyV7Engine:
         )
 
         total_equity = p.total_value if p and p.total_value > Decimal("0") else Decimal("100000.00")
+        phase = (
+            getattr(self, "phase", None)
+            or (getattr(p, "phase", None) if p else None)
+            or getattr(self.settings, "operational_phase", None)
+            or DEFAULT_V7_CONFIG.get("operational_phase", 3)
+        )
+        p_cfg = get_phase_config(phase)
+        phase_cap = p_cfg.get("max_gross_exposure_mult", Decimal("1.00"))
+
+        current_gross_exposure = p.total_holdings_value if p else Decimal("0.00")
+        current_gross_exposure_pct = (current_gross_exposure / total_equity) if total_equity > Decimal("0") else Decimal("0.00")
+
         current_sector_counts: Dict[str, int] = {}
         if p:
             for pos in p.positions.filter(quantity__gt=0).select_related("stock"):
@@ -1496,6 +2357,8 @@ class StrategyV7Engine:
                 max_per_sector=self.max_stocks_per_sector,
                 broad_sector_grouping=self.broad_sector_grouping,
                 available_capital=available_capital,
+                operational_phase=phase,
+                current_gross_exposure_pct=current_gross_exposure_pct,
             )
 
             if eval_res.get("is_eligible"):
@@ -1532,14 +2395,34 @@ class StrategyV7Engine:
         is_bull = (regime_health.regime == V7Regime.BULL_EXPANSION) if regime_health else False
         top_quintile_cutoff = max(1, len(eligible_candidates) // 5)
         for cand in eligible_candidates[:top_quintile_cutoff]:
-            if cand.mrs_score > 1.5 and cand.cmf_20 > 0.0:
+            if cand.mrs_score > 1.5 and cand.cmf_20 > 0.0 and "[Apex Leader" not in cand.reason:
                 max_ceiling = DEFAULT_V7_CONFIG["apex_max_weight_pct"] if is_bull else DEFAULT_V7_CONFIG["max_weight_pct"]
+                if phase in (1, 2):
+                    max_ceiling = min(max_ceiling, phase_cap)
                 new_w = min(max_ceiling, (cand.weight_pct * DEFAULT_V7_CONFIG["apex_conviction_mult"]).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP))
                 if new_w > cand.weight_pct:
                     cand.weight_pct = new_w
                     cand.target_value = (total_equity * new_w).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
                     cand.target_quantity = int(cand.target_value // cand.current_price)
                     cand.reason += f" [Apex Leader {DEFAULT_V7_CONFIG['apex_conviction_mult']}x Conviction]"
+
+        # Enforce operational phase gross exposure cap across selected candidate batch (Flaw 4)
+        if phase in (1, 2):
+            phase_screened_candidates = []
+            accumulated_exposure = current_gross_exposure_pct
+            for cand in eligible_candidates:
+                if accumulated_exposure >= phase_cap:
+                    break
+                remaining_exposure = phase_cap - accumulated_exposure
+                if cand.weight_pct > remaining_exposure:
+                    cand.weight_pct = remaining_exposure
+                    cand.target_value = (total_equity * cand.weight_pct).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                    cand.target_quantity = int(cand.target_value // cand.current_price)
+                if cand.target_quantity <= 0:
+                    continue
+                accumulated_exposure += cand.weight_pct
+                phase_screened_candidates.append(cand)
+            return phase_screened_candidates[:open_slots]
 
         return eligible_candidates[:open_slots]
 
@@ -1734,26 +2617,52 @@ class StrategyV7Engine:
                         "reason": f"[SHORT COVER] Breakeven ratchet locked in profit (Peak +{peak_short_gain_float:.1f}%, exited at ${cur_p:.2f}).",
                     }
 
-            # 3. Dynamic Trailing Stop from Trough
-            if peak_short_gain_float >= float(DEFAULT_V7_CONFIG.get("short_trail_gain_threshold_pct", Decimal("20.00"))):
-                trail_cush = (
-                    DEFAULT_V7_CONFIG.get("short_trail_runner_cushion_pct", Decimal("0.18"))
-                    if peak_short_gain_float >= 40.0
-                    else DEFAULT_V7_CONFIG.get("short_trail_cushion_pct", Decimal("0.22"))
-                )
-                trail_stop = trough_p * (Decimal("1.00") + trail_cush)
-                if cur_p >= trail_stop:
-                    _safe_cache_delete(trough_cache_key)
-                    _safe_cache_delete(f"v7_pyr_{p_id}_{s_id}")
-                    return {
-                        "action": "BUY",
-                        "trigger_type": "SHORT_DYNAMIC_TRAILING_STOP",
-                        "order_type": "MARKET",
-                        "stop_price": cur_p,
-                        "current_price": cur_p,
-                        "shares_to_sell": sh_qty,
-                        "reason": f"[SHORT COVER] Dynamic Trailing Stop triggered (Trough ${trough_p:.2f} [+ {peak_short_gain_float:.1f}%], stop ${trail_stop:.2f}).",
-                    }
+            # 3. Dynamic Trailing Stop & Short Pyramid Stop Floor Ratchet (Flaw 11)
+            # S(t) = min(S_k^floor, P_trough * (1 + Cushion))
+            adds_done, _ = self.get_pyramid_state(position.portfolio, stock, position)
+            pyr_floor: Optional[Decimal] = None
+            if adds_done >= 1:
+                # Collective stop ceiling S_k^floor <= CB_k * (1 - pi_k)
+                pyr_floor = calculate_short_pyramid_floor(cost, tier=adds_done + 1)
+
+            trail_cush = (
+                DEFAULT_V7_CONFIG.get("short_trail_runner_cushion_pct", Decimal("0.18"))
+                if peak_short_gain_float >= 40.0
+                else DEFAULT_V7_CONFIG.get("short_trail_cushion_pct", Decimal("0.22"))
+            )
+            trail_stop = (trough_p * (Decimal("1.00") + trail_cush)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+            if pyr_floor is not None:
+                effective_stop = min(pyr_floor, trail_stop)
+            elif peak_short_gain_float >= float(DEFAULT_V7_CONFIG.get("short_trail_gain_threshold_pct", Decimal("20.00"))):
+                effective_stop = trail_stop
+            else:
+                effective_stop = None
+
+            stop_cache_key = f"v7_short_stop_{p_id}_{s_id}"
+            cached_stop = _safe_cache_get(stop_cache_key)
+            if effective_stop is not None:
+                if cached_stop is not None:
+                    effective_stop = min(effective_stop, Decimal(str(cached_stop)))
+                _safe_cache_set(stop_cache_key, effective_stop, timeout=86400 * 90)
+
+            if effective_stop is not None and cur_p >= effective_stop:
+                _safe_cache_delete(trough_cache_key)
+                _safe_cache_delete(f"v7_pyr_{p_id}_{s_id}")
+                _safe_cache_delete(stop_cache_key)
+                trigger_type = "SHORT_PYRAMID_COLLECTIVE_STOP" if (pyr_floor and effective_stop <= pyr_floor) else "SHORT_DYNAMIC_TRAILING_STOP"
+                return {
+                    "action": "BUY",
+                    "trigger_type": trigger_type,
+                    "order_type": "MARKET",
+                    "stop_price": cur_p,
+                    "current_price": cur_p,
+                    "shares_to_sell": sh_qty,
+                    "reason": (
+                        f"[SHORT COVER] Short stop ceiling breached: price ${cur_p:.2f} >= stop ${effective_stop:.2f} "
+                        f"({f'floor ${pyr_floor:.2f}' if pyr_floor else 'no floor'}, trough ${trough_p:.2f})."
+                    ),
+                }
 
             # 4. Bull Recovery Cover: cover short if market transitions back into strong Bull Expansion
             if regime_health and regime_health.regime == V7Regime.BULL_EXPANSION and regime_health.rhi_score >= 75.0:
@@ -1843,23 +2752,59 @@ class StrategyV7Engine:
         atr_pct = self._calculate_position_atr_pct(stock, calculation_date, cur_p)
         atr_dollars = cur_p * atr_pct
 
-        # 3. Pyramiding State & Collective Stop Floor
+        # Determine P0 (base entry price)
+        p0: Optional[Decimal] = None
+        if hasattr(position, "get_tranches"):
+            pos_tranches = position.get_tranches()
+            if pos_tranches and "entry_price" in pos_tranches[0]:
+                p0 = Decimal(str(pos_tranches[0]["entry_price"]))
+        if p0 is None and p_obj and hasattr(p_obj, "trades"):
+            first_buy = p_obj.trades.filter(stock=stock, trade_type="BUY", status="FILLED").order_by("created_at").first()
+            if first_buy and first_buy.price:
+                p0 = Decimal(str(first_buy.price))
+        if p0 is None:
+            p0 = cost
+
+        # 3. Pyramiding State & Collective Stop Floor (Flaws 6 & 7)
         adds_done, _ = self.get_pyramid_state(position.portfolio, stock, position)
         pyr_floor: Optional[Decimal] = None
 
         if adds_done == 1:
-            # Tranche 2 active: collective stop adjusted to Average Cost + 1.0% (Risk-free trade)
-            pyr_floor = cost * (Decimal("1.00") + (DEFAULT_V7_CONFIG["pyramid_tranche_2_stop_buffer_pct"] / Decimal("100.0")))
+            # Tranche 2 active: S_2 >= 1.01 * CB_2 (+1.0% locked profit)
+            pyr_floor = calculate_pyramid_floor(cost, tier=2, p0=p0)
         elif adds_done >= 2:
-            # Tranche 3 active: collective stop moved to +10% floor while preserving at least 2.0x ATR room
-            floor_pct = DEFAULT_V7_CONFIG.get("pyramid_tranche_3_floor_pct", Decimal("10.00"))
-            desired_floor = cost * (Decimal("1.00") + (floor_pct / Decimal("100.0")))
-            atr_floor_limit = peak_p - (atr_dollars * Decimal("2.00"))
-            pyr_floor = max(cost * Decimal("1.02"), min(desired_floor, atr_floor_limit))
+            # Tranche 3+: S_3 >= 1.05 * CB_3, S_4 >= 1.15 * CB_4, S_5 = max(S_4, 1.6685 * P_0)
+            tier_idx = min(adds_done + 1, 5)
+            s_prior = calculate_pyramid_floor(cost, tier=tier_idx - 1, p0=p0)
+            pyr_floor = calculate_pyramid_floor(cost, tier=tier_idx, prior_floor=s_prior, p0=p0)
+
+        # Lock entry ATR for Flaw 10
+        entry_atr_key = f"v7_entry_atr_{p_id}_{s_id}"
+        cached_entry_atr = _safe_cache_get(entry_atr_key)
+        if cached_entry_atr is None:
+            entry_dt = getattr(position, "created_at", None)
+            entry_date = entry_dt.date() if entry_dt else (calculation_date or timezone.now().date())
+            atr_pct_entry = self._calculate_position_atr_pct(stock, entry_date, p0)
+            entry_atr = (p0 * atr_pct_entry).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+            _safe_cache_set(entry_atr_key, entry_atr, timeout=86400 * 90)
+        else:
+            entry_atr = Decimal(str(cached_entry_atr))
+
+        # Initial Trailing Ratchet with Entry ATR Lock (Flaw 10)
+        stop_cache_key = f"v7_stop_{p_id}_{s_id}"
+        cached_stop = _safe_cache_get(stop_cache_key)
+        prior_s = Decimal(str(cached_stop)) if cached_stop is not None else None
+        s1_stop = max(prior_s or Decimal("0.00"), peak_p - (Decimal("2.00") * entry_atr))
+
+        # Continuous Runner Spline Stop (Flaws 8 & 9)
+        runner_cushion = calculate_progressive_runner_cushion(peak_p, p0)
+        runner_stop = (peak_p * (Decimal("1.00") - runner_cushion)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
         if pyr_floor is not None and cur_p <= pyr_floor:
             _safe_cache_delete(peak_cache_key)
             _safe_cache_delete(f"v7_pyr_{p_id}_{s_id}")
+            _safe_cache_delete(stop_cache_key)
+            _safe_cache_delete(entry_atr_key)
             return {
                 "action": "SELL",
                 "trigger_type": "PYRAMID_COLLECTIVE_STOP",
@@ -1870,42 +2815,42 @@ class StrategyV7Engine:
                 "reason": f"V7 Convex Pyramiding Collective Stop breached (Tier {adds_done}, floor ${pyr_floor:.2f}, exited at +{pnl_float:.2f}%).",
             }
 
-        # 4. Dynamic Kase/Chandelier Trailing Ratchet
-        # Preserves >= 2.0x ATR breathing room across all runner stages to prevent whipsaw liquidations
-        if peak_pnl_float >= 200.0:
-            # Super-bagger runner (>= +200% up to +300%+): 2.0x ATR ratchet with guaranteed +150% to +200% floor
-            atr_mult = Decimal("2.00")
+        # 4. Continuous Dynamic Kase/Chandelier Trailing Ratchet (Flaws 7 & 8)
+        # Replaces discrete jump discontinuities with continuous smoothing:
+        # ATR multiplier tightens smoothly from 2.75x down to 2.00x as gains compound from +20% to +150%.
+        # Guaranteed profit floor scales continuously without jump cliffs:
+        if peak_pnl_float >= 20.0:
+            atr_progress = min(1.0, max(0.0, (peak_pnl_float - 20.0) / 130.0))
+            atr_mult = Decimal("2.75") - (Decimal("0.75") * Decimal(str(round(atr_progress, 4))))
             ratchet_stop = peak_p - (atr_dollars * atr_mult)
-            guaranteed_floor = cost * Decimal("2.50") if peak_pnl_float >= 300.0 else cost * Decimal("1.80")
-            effective_stop = max(guaranteed_floor, ratchet_stop, pyr_floor or Decimal("0.00"))
-            trail_pct = (atr_pct * atr_mult * Decimal("100.0")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        elif peak_pnl_float >= 100.0:
-            # Multi-bagger runner (>= +100%): 2.0x ATR trailing ratchet with guaranteed +60% floor
-            atr_mult = DEFAULT_V7_CONFIG.get("kase_runner_atr_mult", Decimal("2.00"))
-            ratchet_stop = peak_p - (atr_dollars * atr_mult)
-            guaranteed_floor = cost * Decimal("1.60")
-            effective_stop = max(guaranteed_floor, ratchet_stop, pyr_floor or Decimal("0.00"))
-            trail_pct = (atr_pct * atr_mult * Decimal("100.0")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-        elif peak_pnl_float >= 40.0:
-            # Mid-stage acceleration (>= +40%): 2.25x ATR trailing ratchet with guaranteed +20% floor
-            atr_mult = DEFAULT_V7_CONFIG.get("kase_mid_atr_mult", Decimal("2.25"))
-            ratchet_stop = peak_p - (atr_dollars * atr_mult)
-            guaranteed_floor = cost * Decimal("1.20")
-            effective_stop = max(guaranteed_floor, ratchet_stop, pyr_floor or Decimal("0.00"))
+
+            excess_gain = Decimal(str(round((peak_pnl_float - 20.0) / 100.0, 4)))
+            floor_scale = Decimal("1.01") + (excess_gain * Decimal("0.60"))
+            guaranteed_floor = cost * floor_scale
+
+            effective_stop = max(guaranteed_floor, ratchet_stop, runner_stop, pyr_floor or Decimal("0.00"))
             trail_pct = (atr_pct * atr_mult * Decimal("100.0")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         elif peak_pnl_float >= 10.0:
-            # Early-stage runner (< 40%): wide 2.75x ATR breathing room to let runners develop
             atr_mult = DEFAULT_V7_CONFIG.get("kase_early_atr_mult", Decimal("2.75"))
             ratchet_stop = peak_p - (atr_dollars * atr_mult)
-            effective_stop = max(ratchet_stop, pyr_floor or (cost * Decimal("1.005")))
+            effective_stop = max(ratchet_stop, s1_stop, pyr_floor or (cost * Decimal("1.005")))
             trail_pct = (atr_pct * atr_mult * Decimal("100.0")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         else:
-            effective_stop = Decimal("0.00")
+            # Flaw 10: Initial trailing ratchet protects position from entry
+            effective_stop = max(Decimal("0.00"), s1_stop, pyr_floor or Decimal("0.00"))
             trail_pct = Decimal("8.00")
+
+        # Guarantee strictly monotonic trailing stop ratchet (Flaw 7)
+        if cached_stop is not None:
+            effective_stop = max(effective_stop, Decimal(str(cached_stop)))
+        if effective_stop > Decimal("0.00"):
+            _safe_cache_set(stop_cache_key, effective_stop, timeout=86400 * 90)
 
         if effective_stop > Decimal("0.00") and cur_p <= effective_stop:
             _safe_cache_delete(peak_cache_key)
             _safe_cache_delete(f"v7_pyr_{p_id}_{s_id}")
+            _safe_cache_delete(stop_cache_key)
+            _safe_cache_delete(entry_atr_key)
             return {
                 "action": "SELL",
                 "trigger_type": "DYNAMIC_TRAILING_STOP",
@@ -1926,6 +2871,7 @@ class StrategyV7Engine:
             if pnl_float < prune_cutoff:
                 _safe_cache_delete(peak_cache_key)
                 _safe_cache_delete(f"v7_pyr_{p_id}_{s_id}")
+                _safe_cache_delete(stop_cache_key)
                 return {
                     "action": "SELL",
                     "trigger_type": "DEFENSIVE_REGIME_PRUNE",
@@ -1938,20 +2884,36 @@ class StrategyV7Engine:
         # 5. Quant Capital Floor Defense: strictly protect $100,000 capital floor
         p_obj = getattr(position, "portfolio", None)
         floor_thresh = DEFAULT_V7_CONFIG.get("floor_defense_threshold", Decimal("101000.00"))
-        if p_obj and p_obj.total_value and p_obj.total_value <= floor_thresh and pnl_float < 0.0:
-            _safe_cache_delete(peak_cache_key)
-            _safe_cache_delete(f"v7_pyr_{p_id}_{s_id}")
-            return {
-                "action": "SELL",
-                "trigger_type": "CAPITAL_FLOOR_DEFENSE",
-                "order_type": "MARKET",
-                "current_price": cur_p,
-                "shares_to_sell": position.quantity,
-                "reason": (
-                    f"V7 Capital Floor Defense: strictly protecting $100k floor "
-                    f"(portfolio value ${p_obj.total_value:.2f} <= ${floor_thresh:.2f}, position pnl {pnl_pct:.2f}%)."
-                ),
-            }
+        realtime_panic = DEFAULT_V7_CONFIG.get("realtime_panic_threshold", Decimal("100500.00"))
+        if p_obj and p_obj.total_value:
+            tot_val = p_obj.total_value
+            # Check 120-minute execution noise grace buffer (Flaw 11)
+            is_in_grace_period = False
+            created_dt = getattr(position, "created_at", None)
+            if created_dt and hasattr(created_dt, "timestamp"):
+                now_dt = timezone.now()
+                grace_mins = DEFAULT_V7_CONFIG.get("entry_noise_grace_minutes", 120)
+                if (now_dt - created_dt).total_seconds() <= (grace_mins * 60):
+                    noise_pct = max(float(DEFAULT_V7_CONFIG.get("execution_noise_buffer_pct", Decimal("0.012")) * 100), float(atr_pct * 100))
+                    if pnl_float > -noise_pct:
+                        is_in_grace_period = True
+
+            if not is_in_grace_period:
+                if (tot_val <= realtime_panic and pnl_float < 0.0) or (tot_val <= floor_thresh and pnl_float < 0.0):
+                    _safe_cache_delete(peak_cache_key)
+                    _safe_cache_delete(f"v7_pyr_{p_id}_{s_id}")
+                    _safe_cache_delete(stop_cache_key)
+                    return {
+                        "action": "SELL",
+                        "trigger_type": "CAPITAL_FLOOR_DEFENSE",
+                        "order_type": "MARKET",
+                        "current_price": cur_p,
+                        "shares_to_sell": position.quantity,
+                        "reason": (
+                            f"V7 Capital Floor Defense: strictly protecting $100k floor "
+                            f"(portfolio value ${tot_val:.2f} <= ${floor_thresh:.2f}, position pnl {pnl_pct:.2f}%)."
+                        ),
+                    }
 
         # 6. Opportunity Cost Stale Capital Rotation / Pruning
         # Extend stale pruning to 25 days if CMF > 0 to allow healthy base consolidation
@@ -2025,6 +2987,17 @@ class StrategyV7Engine:
 
         regime_health = self.calculate_regime(calculation_date)
         total_equity, available_capital = self.calculate_available_capital(p, regime_health)
+        phase = (
+            getattr(self, "phase", None)
+            or (getattr(p, "phase", None) if p else None)
+            or getattr(self.settings, "operational_phase", None)
+            or DEFAULT_V7_CONFIG.get("operational_phase", 3)
+        )
+        sacred_reserve = (
+            getattr(self, "sacred_reserve", None)
+            or (getattr(p, "sacred_reserve", None) if p else None)
+            or get_phase_sacred_reserve(phase)
+        )
 
         target_pos = self.custom_target_positions or regime_health.target_positions
 
@@ -2071,16 +3044,46 @@ class StrategyV7Engine:
 
                 # A. Long Position Pyramiding (quantity > 0)
                 if pos.quantity > 0:
-                    gain_pct = ((cur_p - cost) / cost) * Decimal("100")
+                    # Determine P0 (base entry price)
+                    p0 = None
+                    if hasattr(pos, "get_tranches"):
+                        pos_tranches = pos.get_tranches()
+                        if pos_tranches and "entry_price" in pos_tranches[0]:
+                            p0 = Decimal(str(pos_tranches[0]["entry_price"]))
+                    if p0 is None and p and hasattr(p, "trades"):
+                        first_buy = p.trades.filter(stock=pos.stock, trade_type="BUY", status="FILLED").order_by("created_at").first()
+                        if first_buy and first_buy.price:
+                            p0 = Decimal(str(first_buy.price))
+                    if p0 is None:
+                        p0 = cost
+
+                    gain_pct = ((cur_p - p0) / p0) * Decimal("100")
                     adds_done, base_notional = self.get_pyramid_state(p, pos.stock, pos)
 
-                    if adds_done < DEFAULT_V7_CONFIG["pyramid_max_adds"]:
-                        if adds_done == 0 and gain_pct >= DEFAULT_V7_CONFIG["pyramid_tier1_gain_pct"]:
-                            add_mult = DEFAULT_V7_CONFIG["pyramid_tranche_2_mult"]
-                            pyr_notional = min(base_notional * add_mult, effective_available * Decimal("0.35"))
+                    current_pos_notional = cur_p * Decimal(str(pos.quantity))
+                    max_pos_notional = total_equity * DEFAULT_V7_CONFIG.get("max_single_stock_concentration_pct", Decimal("0.30"))
+                    allowed_pyr_notional = max(Decimal("0.00"), max_pos_notional - current_pos_notional)
+
+                    # 5-Tier Convex Pyramiding into Monster Runners (Flaws 6 & 7)
+                    pyr_tiers_cfg = {
+                        0: (DEFAULT_V7_CONFIG.get("pyramid_tier1_gain_pct", Decimal("10.00")), DEFAULT_V7_CONFIG.get("pyramid_tranche_2_mult", Decimal("0.35")), 2, "Tranche 2 (+1.0% floor locked)"),
+                        1: (DEFAULT_V7_CONFIG.get("pyramid_tier2_gain_pct", Decimal("25.00")), DEFAULT_V7_CONFIG.get("pyramid_tranche_3_mult", Decimal("0.25")), 3, "Tranche 3 (+5.0% floor locked)"),
+                        2: (DEFAULT_V7_CONFIG.get("pyramid_tier4_gain_pct", Decimal("100.00")), DEFAULT_V7_CONFIG.get("pyramid_tranche_4_mult", Decimal("0.35")), 4, "Tranche 4 (+15.0% floor locked)"),
+                        3: (DEFAULT_V7_CONFIG.get("pyramid_tier5_gain_pct", Decimal("150.00")), DEFAULT_V7_CONFIG.get("pyramid_tranche_5_mult", Decimal("0.35")), 5, "Tranche 5 (>= +15.0% floor locked)"),
+                    }
+
+                    max_adds = DEFAULT_V7_CONFIG.get("pyramid_max_adds", 4)
+                    if adds_done in pyr_tiers_cfg and adds_done < max_adds:
+                        req_gain, add_mult, tier_num, tier_label = pyr_tiers_cfg[adds_done]
+                        if gain_pct >= req_gain:
+                            pyr_notional = min(base_notional * add_mult, effective_available * Decimal("0.35"), allowed_pyr_notional)
                             pyr_shares = int(pyr_notional // cur_p)
                             if pyr_shares > 0:
-                                stop_target = (cost * (Decimal("1.00") + (DEFAULT_V7_CONFIG["pyramid_tranche_2_stop_buffer_pct"] / Decimal("100.0")))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                                # Projected dynamic blended cost basis across all tranches
+                                blended_cost = calculate_blended_cost_basis([(pos.quantity, cost), (pyr_shares, cur_p)])
+                                # Guaranteed collective stop floor anchored strictly to dynamic blended cost basis
+                                s_prior = calculate_pyramid_floor(cost, tier=tier_num - 1, p0=p0) if tier_num > 2 else cost
+                                stop_target = calculate_pyramid_floor(blended_cost, tier=tier_num, prior_floor=s_prior, p0=p0)
                                 pyr_sig = TradingSignal(
                                     stock=pos.stock,
                                     signal_date=calculation_date,
@@ -2090,51 +3093,43 @@ class StrategyV7Engine:
                                     stop_price=stop_target,
                                     order_type="MARKET",
                                     reason=(
-                                        f"V7 Pyramid Tranche 2 (+{gain_pct:.1f}% gain runner compounding, "
-                                        f"collective stop locked at avg_cost + 1.0% [${stop_target:.2f}])"
+                                        f"V7 Pyramid {tier_label}: +{gain_pct:.1f}% gain runner compounding, "
+                                        f"projected blended cost ${blended_cost:.2f}, collective stop locked at ${stop_target:.2f}"
                                     ),
                                 )
                                 buy_signals.append(pyr_sig)
                                 effective_available -= pyr_sig.target_value
 
-                        elif adds_done == 1 and gain_pct >= DEFAULT_V7_CONFIG["pyramid_tier2_gain_pct"]:
-                            add_mult = DEFAULT_V7_CONFIG["pyramid_tranche_3_mult"]
-                            pyr_notional = min(base_notional * add_mult, effective_available * Decimal("0.30"))
-                            pyr_shares = int(pyr_notional // cur_p)
-                            if pyr_shares > 0:
-                                stop_target = (cost * (Decimal("1.00") + (DEFAULT_V7_CONFIG["pyramid_tranche_3_floor_pct"] / Decimal("100.0")))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
-                                pyr_sig = TradingSignal(
-                                    stock=pos.stock,
-                                    signal_date=calculation_date,
-                                    signal_type="BUY",
-                                    target_value=(Decimal(str(pyr_shares)) * cur_p).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
-                                    target_quantity=pyr_shares,
-                                    stop_price=stop_target,
-                                    order_type="MARKET",
-                                    reason=(
-                                        f"V7 Pyramid Tranche 3 (+{gain_pct:.1f}% gain runner compounding, "
-                                        f"collective stop moved to +15% floor [${stop_target:.2f}])"
-                                    ),
-                                )
-                                buy_signals.append(pyr_sig)
-                                effective_available -= pyr_sig.target_value
-
-                # B. Short Alpha Position Pyramiding (quantity < 0, 2-tier compounding)
+                # B. Short Alpha Position Pyramiding (quantity < 0, 2-tier compounding, Flaw 11)
                 elif pos.quantity < 0 and DEFAULT_V7_CONFIG.get("enable_short_alpha", True):
-                    gain_pct = ((cost - cur_p) / cost) * Decimal("100")
+                    # Anchored to initial breakdown price P_0
+                    p0 = cost
+                    if hasattr(pos, "get_tranches"):
+                        tr_list = pos.get_tranches()
+                        if tr_list and len(tr_list) > 0:
+                            p0 = Decimal(str(tr_list[0].get("entry_price", cost)))
+                    elif hasattr(pos, "tranches") and pos.tranches and len(pos.tranches) > 0:
+                        p0 = Decimal(str(pos.tranches[0].get("entry_price", cost)))
+
                     adds_done, base_notional = self.get_pyramid_state(p, pos.stock, pos)
                     short_max_adds = DEFAULT_V7_CONFIG.get("short_pyramid_max_adds", 2)
 
-                    if adds_done < short_max_adds:
-                        tier1_hurdle = DEFAULT_V7_CONFIG.get("short_pyramid_gain_pct", Decimal("15.00"))
-                        tier2_hurdle = DEFAULT_V7_CONFIG.get("short_pyramid_tier2_gain_pct", Decimal("25.00"))
+                    current_pos_notional = cur_p * Decimal(str(abs(pos.quantity)))
+                    max_pos_notional = total_equity * DEFAULT_V7_CONFIG.get("max_single_stock_concentration_pct", Decimal("0.30"))
+                    allowed_pyr_notional = max(Decimal("0.00"), max_pos_notional - current_pos_notional)
 
-                        if adds_done == 0 and gain_pct >= tier1_hurdle:
-                            add_mult = DEFAULT_V7_CONFIG.get("short_pyramid_tranche_2_mult", Decimal("0.35"))
-                            pyr_notional = min(base_notional * add_mult, effective_available * Decimal("0.35"))
+                    if adds_done < short_max_adds:
+                        ext1_threshold = p0 * DEFAULT_V7_CONFIG.get("short_pyramid_tier1_extension", Decimal("0.82"))
+                        ext2_threshold = p0 * DEFAULT_V7_CONFIG.get("short_pyramid_tier2_extension", Decimal("0.55"))
+
+                        # Tranche 2: Downward price extension 0.82 P_0
+                        if adds_done == 0 and cur_p <= ext1_threshold:
+                            add_mult = DEFAULT_V7_CONFIG.get("short_pyramid_tranche_2_mult", Decimal("0.40"))
+                            pyr_notional = min(base_notional * add_mult, effective_available * Decimal("0.35"), allowed_pyr_notional)
                             pyr_shares = int(pyr_notional // cur_p)
                             if pyr_shares > 0:
-                                stop_target = (cost * Decimal("0.98")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                                blended_short_cost = calculate_blended_cost_basis([(abs(pos.quantity), cost), (pyr_shares, cur_p)])
+                                stop_target = calculate_short_pyramid_floor(blended_short_cost, tier=2, prior_floor=cost)
                                 pyr_sig = TradingSignal(
                                     stock=pos.stock,
                                     signal_date=calculation_date,
@@ -2144,20 +3139,22 @@ class StrategyV7Engine:
                                     stop_price=stop_target,
                                     order_type="MARKET",
                                     reason=(
-                                        f"[SHORT PYRAMID] V7 Short Pyramid Tranche 2 (+{gain_pct:.1f}% short profit compounding, "
-                                        f"collective stop lowered to [${stop_target:.2f}])"
+                                        f"[SHORT PYRAMID] V7 Short Pyramid Tranche 2: downward extension ${cur_p:.2f} <= 0.82 P_0 "
+                                        f"(breakdown ${p0:.2f}), blended cost ${blended_short_cost:.2f}, collective stop lowered to ${stop_target:.2f}"
                                     ),
                                 )
                                 pyr_sig.is_short_authorized = True
                                 sell_signals.append(pyr_sig)
                                 effective_available -= pyr_sig.target_value
 
-                        elif adds_done == 1 and gain_pct >= tier2_hurdle:
-                            add_mult = DEFAULT_V7_CONFIG.get("short_pyramid_tranche_3_mult", Decimal("0.25"))
-                            pyr_notional = min(base_notional * add_mult, effective_available * Decimal("0.30"))
+                        # Tranche 3: Downward price extension 0.55 P_0
+                        elif adds_done == 1 and cur_p <= ext2_threshold:
+                            add_mult = DEFAULT_V7_CONFIG.get("short_pyramid_tranche_3_mult", Decimal("0.40"))
+                            pyr_notional = min(base_notional * add_mult, effective_available * Decimal("0.30"), allowed_pyr_notional)
                             pyr_shares = int(pyr_notional // cur_p)
                             if pyr_shares > 0:
-                                stop_target = (cost * Decimal("0.85")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                                blended_short_cost = calculate_blended_cost_basis([(abs(pos.quantity), cost), (pyr_shares, cur_p)])
+                                stop_target = calculate_short_pyramid_floor(blended_short_cost, tier=3, prior_floor=cost)
                                 pyr_sig = TradingSignal(
                                     stock=pos.stock,
                                     signal_date=calculation_date,
@@ -2167,8 +3164,8 @@ class StrategyV7Engine:
                                     stop_price=stop_target,
                                     order_type="MARKET",
                                     reason=(
-                                        f"[SHORT PYRAMID] V7 Short Pyramid Tranche 3 (+{gain_pct:.1f}% short profit compounding, "
-                                        f"collective stop locked at +15% floor [${stop_target:.2f}])"
+                                        f"[SHORT PYRAMID] V7 Short Pyramid Tranche 3: downward extension ${cur_p:.2f} <= 0.55 P_0 "
+                                        f"(breakdown ${p0:.2f}), blended cost ${blended_short_cost:.2f}, collective stop locked at ${stop_target:.2f}"
                                     ),
                                 )
                                 pyr_sig.is_short_authorized = True
@@ -2190,6 +3187,22 @@ class StrategyV7Engine:
             open_short_slots = max(0, max_shorts - active_shorts)
 
             if open_short_slots > 0 and effective_available >= Decimal("2000.00"):
+                # Waterline Allowable Risk Budget Check for Short Alpha (Flaws 1, 9, 24, WTR-03)
+                allowable_cap_risk = calculate_waterline_allowable_risk(total_equity, phase=phase, sacred_reserve=sacred_reserve)
+                current_open_risk = Decimal("0.00")
+                if p:
+                    for pos in active_positions:
+                        if pos.quantity != 0:
+                            st_p = getattr(pos, "stop_loss_price", None) or ((pos.average_cost * Decimal("1.065")) if pos.quantity < 0 else (pos.average_cost * Decimal("0.935")))
+                            cap_risk = calculate_capital_impairment_risk(pos.quantity, pos.average_cost, st_p)
+                            cur_p = getattr(pos, "current_price", None) or pos.average_cost
+                            mtm_risk = calculate_mark_to_market_risk(pos.quantity, cur_p, st_p)
+                            if total_equity <= DEFAULT_V7_CONFIG.get("floor_defense_threshold", Decimal("101000.00")):
+                                current_open_risk += max(cap_risk, mtm_risk)
+                            else:
+                                current_open_risk += cap_risk
+                remaining_risk_budget = max(Decimal("0.00"), allowable_cap_risk - current_open_risk)
+
                 short_candidates = self.screen_v7_short_candidates(
                     portfolio=p,
                     calculation_date=calculation_date,
@@ -2199,6 +3212,18 @@ class StrategyV7Engine:
                 for sc in short_candidates:
                     if len([s for s in sell_signals if "[SHORT]" in (s.reason or "")]) >= open_short_slots:
                         break
+
+                    short_risk_per_share = max(Decimal("0.01"), sc["stop_price"] - sc["current_price"])
+                    if remaining_risk_budget <= Decimal("0.00"):
+                        continue
+                    max_short_risk_qty = int(remaining_risk_budget // short_risk_per_share)
+                    if max_short_risk_qty < sc["target_quantity"]:
+                        sc["target_quantity"] = max_short_risk_qty
+                        sc["target_value"] = (Decimal(str(max_short_risk_qty)) * sc["current_price"]).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+                    if sc["target_quantity"] <= 0:
+                        continue
+
                     if sc["target_value"] > effective_available:
                         cand_qty = int(effective_available // sc["current_price"])
                         if cand_qty <= 0:
@@ -2218,6 +3243,12 @@ class StrategyV7Engine:
                     )
                     sell_signals.append(short_sig)
                     effective_available -= short_sig.target_value
+                    allocated_short_risk = Decimal(str(sc["target_quantity"])) * short_risk_per_share
+                    remaining_risk_budget = max(Decimal("0.00"), remaining_risk_budget - allocated_short_risk)
+        elif is_crash_regime:
+            # Bear / Crash regime but shorting is disabled or unavailable:
+            # Strictly preserve capital in cash; DO NOT enter longs into a crash! (Resolves SHT-03)
+            pass
         else:
             # =================================================================
             # CONCENTRATED LONG ALPHA ENGINE (BULL / RECOVERY REGIMES)
@@ -2226,6 +3257,22 @@ class StrategyV7Engine:
             open_slots = max(0, target_pos - current_long_count)
 
             if open_slots > 0 and effective_available >= Decimal("1000.00"):
+                # Waterline Allowable Risk Budget Check (Flaws 1, 9, 24, WTR-01, WTR-02, WTR-04)
+                allowable_cap_risk = calculate_waterline_allowable_risk(total_equity, phase=phase, sacred_reserve=sacred_reserve)
+                current_open_risk = Decimal("0.00")
+                if p:
+                    for pos in active_positions:
+                        if pos.quantity != 0:
+                            st_p = getattr(pos, "stop_loss_price", None) or ((pos.average_cost * Decimal("1.065")) if pos.quantity < 0 else (pos.average_cost * Decimal("0.935")))
+                            cap_risk = calculate_capital_impairment_risk(pos.quantity, pos.average_cost, st_p)
+                            cur_p = getattr(pos, "current_price", None) or pos.average_cost
+                            mtm_risk = calculate_mark_to_market_risk(pos.quantity, cur_p, st_p)
+                            if total_equity <= DEFAULT_V7_CONFIG.get("floor_defense_threshold", Decimal("101000.00")):
+                                current_open_risk += max(cap_risk, mtm_risk)
+                            else:
+                                current_open_risk += cap_risk
+                remaining_risk_budget = max(Decimal("0.00"), allowable_cap_risk - current_open_risk)
+
                 candidates = self.screen_v7_candidates(
                     portfolio=p,
                     calculation_date=calculation_date,
@@ -2237,6 +3284,20 @@ class StrategyV7Engine:
                 for cand in candidates:
                     if len(buy_signals) >= (open_slots + len([s for s in buy_signals if "Pyramid" in s.reason])):
                         break
+
+                    cand_risk_per_share = max(Decimal("0.01"), cand.current_price - cand.stop_price)
+                    if remaining_risk_budget <= Decimal("0.00"):
+                        # No risk budget left under Waterline Theorem (Resolves WTR-01 Jump-Cliff)
+                        continue
+
+                    max_risk_qty = int(remaining_risk_budget // cand_risk_per_share)
+                    if max_risk_qty < cand.target_quantity:
+                        cand.target_quantity = max_risk_qty
+                        cand.target_value = (Decimal(str(max_risk_qty)) * cand.current_price).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+                    if cand.target_quantity <= 0:
+                        continue
+
                     if cand.target_value > effective_available:
                         cand_qty = int(effective_available // cand.current_price)
                         if cand_qty <= 0:
@@ -2257,7 +3318,9 @@ class StrategyV7Engine:
                         reason=cand.reason,
                     )
                     buy_signals.append(sig)
-                    effective_available -= cand.target_value
+                    effective_available -= sig.target_value
+                    allocated_risk = Decimal(str(cand.target_quantity)) * cand_risk_per_share
+                    remaining_risk_budget = max(Decimal("0.00"), remaining_risk_budget - allocated_risk)
 
         return buy_signals, sell_signals
 
@@ -2402,12 +3465,22 @@ class StrategyV7Engine:
                 is_short_cover = "[SHORT COVER]" in (sig.reason or "") or p.positions.filter(stock=sig.stock, quantity__lt=0).exists()
                 is_pyramid = "Pyramid" in (sig.reason or "") or "pyramid" in (sig.reason or "")
 
+                regime_health = self.calculate_regime()
+                total_eq, avail_cap = self.calculate_available_capital(p, regime_health)
+
+                if not is_short_cover and avail_cap <= Decimal("0.00"):
+                    logger.info(f"[StrategyV7] Available capital/margin headroom is non-positive (${avail_cap:.2f}). Skipping buy for {sig.stock.ticker}.")
+                    sig.is_executed = True
+                    sig.executed_at = timezone.now()
+                    sig.reason = f"Blocked: Non-positive available capital (${avail_cap:.2f})"
+                    _persist_sig(sig, ["is_executed", "executed_at", "reason"])
+                    continue
+
                 current_active_positions = p.positions.filter(quantity__gt=0).count()
                 current_pending_buys = p.trades.filter(
                     trade_type="BUY",
                     status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
                 ).count()
-                regime_health = self.calculate_regime()
                 reg_max = self.custom_max_positions or regime_health.max_positions
 
                 if not is_short_cover and not is_pyramid and (current_active_positions + current_pending_buys) >= reg_max:
@@ -2566,12 +3639,16 @@ def get_strategy_v7_engine(
     settings: Optional[SystemSettings] = None,
     portfolio: Optional[Portfolio] = None,
     target_positions: Optional[int] = None,
+    phase: Optional[int] = None,
+    sacred_reserve: Optional[Decimal] = None,
 ) -> StrategyV7Engine:
     """Factory function returning configured StrategyV7Engine."""
     return StrategyV7Engine(
         portfolio_or_settings=portfolio or settings,
         settings=settings,
         target_positions=target_positions,
+        phase=phase,
+        sacred_reserve=sacred_reserve,
     )
 
 

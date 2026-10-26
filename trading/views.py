@@ -1311,13 +1311,15 @@ def execute_trade(request, portfolio_id):
 
     user_secret = portfolio.snaptrade_user_secret
     is_broker_connected = bool(portfolio.snaptrade_user_id and portfolio.snaptrade_account_id and user_secret)
-    effective_buying_power = (
-        portfolio.broker_buying_power
-        if (is_broker_connected and portfolio.broker_buying_power is not None and portfolio.broker_buying_power > Decimal("0"))
-        else portfolio.current_cash
-    )
+    if is_broker_connected and portfolio.broker_buying_power is not None and portfolio.broker_buying_power > Decimal("0"):
+        effective_buying_power = portfolio.broker_buying_power
+    else:
+        effective_buying_power = portfolio.current_cash
 
-    if trade_type == 'BUY':
+    existing_short = Position.objects.filter(portfolio=portfolio, stock=stock, quantity__lt=0).first()
+    is_buy_to_cover = (trade_type == 'BUY' and existing_short is not None)
+
+    if trade_type == 'BUY' and not is_buy_to_cover:
         if total_cost > effective_buying_power:
             err_label = "buying power" if (is_broker_connected and portfolio.broker_buying_power is not None and portfolio.broker_buying_power > Decimal("0")) else "cash"
             return JsonResponse({
@@ -3527,4 +3529,4 @@ def api_market_regime(request):
             out[k] = v
     return JsonResponse({"success": True, "regime": out})
 
-
+

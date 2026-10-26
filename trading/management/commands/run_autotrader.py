@@ -1,10 +1,17 @@
+import os
+import sys
 import time
 import logging
+from datetime import timedelta
+from typing import Optional
 from django.core.management.base import BaseCommand
 from django.db import connection
 from django.core.cache import cache
+from django.conf import settings
+from django.utils import timezone
 from trading.services.autotrader import AutoTraderService
 from trading.models import SystemSettings, AutomationLog
+from trading.services.market_calendar import is_market_open, get_market_session_info
 from trading.services.watchdog import (
     pulse_heartbeat,
     record_watchdog_error,
@@ -12,6 +19,98 @@ from trading.services.watchdog import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+class SingleInstanceLock:
+    """
+    OS-level exclusive file lock ensuring strictly one autotrader daemon runs across processes.
+    Uses msvcrt on Windows and fcntl on Unix.
+    Releases automatically upon process exit or crash, preventing lock starvation.
+    """
+    def __init__(self, lockfile_path: Optional[str] = None):
+        if not lockfile_path:
+            base_dir = getattr(settings, "BASE_DIR", os.getcwd())
+            lockfile_path = os.path.join(base_dir, "autotrader.lock")
+        self.lockfile_path = lockfile_path
+        self.fp = None
+        self.is_locked = False
+
+    def acquire(self) -> bool:
+        try:
+            self.fp = open(self.lockfile_path, "a+")
+            self.fp.seek(0)
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(self.fp.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(self.fp.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            self.is_locked = True
+            self.fp.seek(0)
+            self.fp.truncate()
+            self.fp.write(f"PID: {os.getpid()}\nStarted: {time.time()}\n")
+            self.fp.flush()
+            return True
+        except (IOError, OSError):
+            if self.fp:
+                try:
+                    self.fp.close()
+                except Exception:
+                    pass
+                self.fp = None
+            self.is_locked = False
+            return False
+
+    def release(self):
+        if self.is_locked and self.fp:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    self.fp.seek(0)
+                    msvcrt.locking(self.fp.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(self.fp.fileno(), fcntl.LOCK_UN)
+            except Exception:
+                pass
+            try:
+                self.fp.close()
+            except Exception:
+                pass
+            self.fp = None
+            self.is_locked = False
+            try:
+                if os.path.exists(self.lockfile_path):
+                    os.remove(self.lockfile_path)
+            except Exception:
+                pass
+
+    def __enter__(self):
+        if not self.acquire():
+            raise RuntimeError("Another autotrader daemon is already running.")
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.release()
+
+
+def prune_old_automation_logs(max_days: int = 7, max_records: int = 2000) -> int:
+    """
+    Automated rolling log pruner: Deletes AutomationLog entries older than max_days
+    and limits total entries to max_records, keeping SQLite db under 10 MB.
+    """
+    try:
+        cutoff = timezone.now() - timedelta(days=max_days)
+        deleted_count = AutomationLog.objects.filter(timestamp__lt=cutoff).delete()[0]
+        total_count = AutomationLog.objects.count()
+        if total_count > max_records:
+            excess = total_count - max_records
+            oldest_ids = list(AutomationLog.objects.order_by("timestamp")[:excess].values_list("id", flat=True))
+            deleted_count += AutomationLog.objects.filter(id__in=oldest_ids).delete()[0]
+        return deleted_count
+    except Exception as e:
+        logger.debug(f"[AutoTrader Pruner] Log pruning note: {e}")
+        return 0
 
 
 class Command(BaseCommand):
@@ -57,15 +156,63 @@ class Command(BaseCommand):
             action="store_true",
             help="Run autotrader standalone without launching secondary Gunicorn web bindings.",
         )
+        parser.add_argument(
+            "--ignore-market-hours",
+            action="store_true",
+            help="Bypass NYSE regular trading hours gatekeeper (useful for testing or paper mode).",
+        )
+        parser.add_argument(
+            "--prune-logs",
+            action="store_true",
+            help="Immediately prune old automation logs to bound database size.",
+        )
 
     def handle(self, *args, **options):
-        self.stdout.write(self.style.SUCCESS("Starting QuantTrader Automation Engine & Watchdog Supervisor..."))
-        service = AutoTraderService()
+        # 1. Acquire OS-Level Exclusive Singleton Lock
+        lock = SingleInstanceLock()
+        if not lock.acquire():
+            self.stderr.write(
+                self.style.ERROR(
+                    "[AutoTrader Singleton Lock] Another autotrader daemon is already running. "
+                    "Exclusive OS file lock held. Exiting duplicate process."
+                )
+            )
+            sys.exit(1)
 
+        try:
+            self._execute_supervised(*args, **options)
+        finally:
+            lock.release()
+
+    def _execute_supervised(self, *args, **options):
+        self.stdout.write(self.style.SUCCESS("Starting QuantTrader Automation Engine & Watchdog Supervisor..."))
+
+        # Prune old logs on startup to ensure database file size stays bounded
+        pruned = prune_old_automation_logs()
+        if pruned > 0:
+            self.stdout.write(self.style.NOTICE(f"[Log Pruner] Pruned {pruned} old automation log records."))
+
+        if options.get("prune_logs"):
+            return
+
+        service = AutoTraderService()
         is_rapid_fire = options["rapid_fire"] or bool(getattr(service.settings, "rapid_fire_enabled", False))
+
+        # Check NYSE Market Hours
+        market_open = is_market_open()
+        ignore_hours = options.get("ignore_market_hours") or options.get("force")
 
         # Single-run execution
         if options["once"]:
+            if not market_open and not ignore_hours:
+                self.stdout.write(
+                    self.style.WARNING(
+                        "[MarketGatekeeper] US Equity Market is currently CLOSED outside regular trading hours (9:30 AM - 4:00 PM ET). "
+                        "Use --force or --ignore-market-hours to override."
+                    )
+                )
+                return
+
             if is_rapid_fire:
                 self.stdout.write("Executing single Rapid-Fire risk cycle...")
                 res = service.run_rapid_fire_cycle()
@@ -102,6 +249,16 @@ class Command(BaseCommand):
             max_backoff = 30.0
 
             while True:
+                # Market hours enforcement in continuous loop
+                if not is_market_open() and not ignore_hours:
+                    self.stdout.write(
+                        self.style.WARNING(
+                            "[MarketGatekeeper] US Equity Market is closed. Sleeping 60s until next check..."
+                        )
+                    )
+                    time.sleep(60.0)
+                    continue
+
                 try:
                     res = service.run_rapid_fire(
                         poll_interval=interval,
@@ -181,6 +338,16 @@ class Command(BaseCommand):
             if options["max_iterations"] and iteration > options["max_iterations"]:
                 break
 
+            # Market hours enforcement in polling loop
+            if not is_market_open() and not ignore_hours:
+                self.stdout.write(
+                    self.style.WARNING(
+                        "[MarketGatekeeper] US Equity Market is closed. Sleeping 60s until next check..."
+                    )
+                )
+                time.sleep(60.0)
+                continue
+
             try:
                 pulse_heartbeat(
                     source="run_autotrader",
@@ -190,13 +357,17 @@ class Command(BaseCommand):
                     status="HEALTHY",
                 )
 
+                # Periodic log rotation every 50 iterations
+                if iteration % 50 == 0:
+                    prune_old_automation_logs()
+
                 # Recycle stale or obsolete database connections
                 connection.close_if_unusable_or_obsolete()
 
                 # Reload settings in case user toggled or changed interval in UI
                 service.settings = SystemSettings.get_settings()
                 if service.settings.auto_trading_enabled:
-                    # High-Frequency Trigger: Evaluate open pending orders (LIMIT, STOP, STOP_LIMIT, TRAILING_STOP) on every 30s tick
+                    # High-Frequency Trigger: Evaluate open pending orders on every tick
                     try:
                         filled = service.sync_and_evaluate_pending_orders()
                         if filled:
@@ -213,7 +384,6 @@ class Command(BaseCommand):
                         self.stdout.write(self.style.NOTICE("Automation interval reached. Executing cycle..."))
                         res = service.run_cycle()
                         self.stdout.write(self.style.SUCCESS(f"Cycle completed: {res}"))
-
 
                 consecutive_polling_crashes = 0
                 time.sleep(30)

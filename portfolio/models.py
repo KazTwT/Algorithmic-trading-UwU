@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import uuid
-from decimal import Decimal
+from decimal import Decimal, ROUND_HALF_UP
 from typing import Any, Dict, List, Optional, Tuple
 
 from django.db import models
@@ -49,7 +49,21 @@ class Portfolio(models.Model):
 
     @property
     def total_holdings_value(self) -> Decimal:
-        return sum((p.current_value for p in self.positions.filter(quantity__gt=0)), Decimal("0.00"))
+        return sum((Decimal(str(abs(p.quantity))) * Decimal(str(p.current_price or p.average_cost)) for p in self.positions.exclude(quantity=0)), Decimal("0.00"))
+
+    @property
+    def margin_debit(self) -> Decimal:
+        """Returns open Reg T margin debit balance ($D = max(0, -Cash))."""
+        return max(Decimal("0.00"), -self.current_cash) if self.current_cash is not None else Decimal("0.00")
+
+    def update_current_prices(self):
+        """Marks all open positions to market using the latest stock close price (Resolves BAL-05)."""
+        for pos in self.positions.exclude(quantity=0).select_related("stock"):
+            latest_price = pos.stock.latest_close_price
+            if latest_price and latest_price > Decimal("0"):
+                pos.update_current_value(latest_price)
+                pos.save(update_fields=["current_price", "current_value", "unrealized_pnl", "unrealized_pnl_percent"])
+        return self.calculate_total_value()
 
     @property
     def is_paper_broker(self) -> bool:
@@ -145,18 +159,8 @@ class Portfolio(models.Model):
                         os.remove(snapshot_path)
                 except Exception:
                     pass
-                if self.snaptrade_user_id:
-                    try:
-                        from trading.services.snaptrade_client import get_trading_executor
-                        executor = get_trading_executor()
-                        other_ports = Portfolio.objects.filter(
-                            snaptrade_user_id=self.snaptrade_user_id,
-                            is_active=True
-                        ).exclude(id=self.id)
-                        if not other_ports.exists():
-                            executor.snaptrade.authentication.delete_snap_trade_user(user_id=self.snaptrade_user_id)
-                    except Exception:
-                        pass
+                # Soft-deactivation must NEVER permanently delete broker user registrations/tokens (Resolves BAL-07)
+                pass
         super().save(*args, **kwargs)
         try:
             from django.core.cache import cache
@@ -181,13 +185,14 @@ class Position(models.Model):
     )
     last_updated = models.DateTimeField(auto_now=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    tranches = models.JSONField(default=list, blank=True)
 
     class Meta:
         db_table = "positions"
         unique_together = ("portfolio", "stock")
         ordering = ["-current_value"]
 
-    from decimal import Decimal
+    from decimal import Decimal, ROUND_HALF_UP
 
 
     def update_current_value(self, current_price=None):
@@ -228,6 +233,119 @@ class Position(models.Model):
             self.unrealized_pnl_percent = Decimal('0.0000')
 
 
+    def get_tranches(self) -> List[Dict[str, Any]]:
+        """Returns the list of active tranches for this position (supports longs and shorts, Resolves PYR-06)."""
+        if not self.tranches and self.quantity != 0 and self.average_cost > 0:
+            cur_p = self.current_price or self.average_cost
+            base_tranche = {
+                "index": 1,
+                "quantity": int(abs(self.quantity)),
+                "entry_price": str(self.average_cost),
+                "peak_price": str(cur_p),
+                "trough_price": str(cur_p),
+                "chandelier_stop": None,
+                "created_at": self.created_at.isoformat() if getattr(self, "created_at", None) else timezone.now().isoformat(),
+            }
+            return [base_tranche]
+        return list(self.tranches or [])
+
+    def add_tranche(
+        self,
+        quantity: int,
+        entry_price: Decimal,
+        chandelier_stop: Optional[Decimal] = None,
+        peak_price: Optional[Decimal] = None,
+        trough_price: Optional[Decimal] = None,
+    ) -> Dict[str, Any]:
+        """
+        Adds a new pyramiding tranche to the position with independent peak, trough, and Chandelier stop tracking.
+        Prepares for R2 pyramiding and top-down de-leveraging (supports both long adds and short pyramiding, Resolves PYR-03).
+        """
+        tranches = self.get_tranches()
+        next_idx = len(tranches) + 1
+        entry_p = Decimal(str(entry_price))
+        peak_p = Decimal(str(peak_price or entry_price))
+        trough_p = Decimal(str(trough_price or entry_price))
+        stop_p = Decimal(str(chandelier_stop)) if chandelier_stop is not None else None
+
+        tranche_entry = {
+            "index": next_idx,
+            "quantity": int(quantity),
+            "entry_price": str(entry_p),
+            "peak_price": str(peak_p),
+            "trough_price": str(trough_p),
+            "chandelier_stop": str(stop_p) if stop_p is not None else None,
+            "created_at": timezone.now().isoformat(),
+        }
+        tranches.append(tranche_entry)
+        self.tranches = tranches
+
+        if self.quantity < 0:
+            self.open_short(abs(quantity), entry_p)
+        else:
+            self.add_shares(abs(quantity), entry_p)
+        return tranche_entry
+
+    def remove_top_tranche(self, current_price: Decimal) -> Optional[Dict[str, Any]]:
+        """
+        De-levers the top (most recent) tranche during top-down de-leveraging.
+        Recalculates average_cost = sum(N_i * P_i) / sum(N_i) across remaining tranches (Resolves PYR-04).
+        """
+        tranches = self.get_tranches()
+        if not tranches or len(tranches) <= 1:
+            return None
+
+        removed = tranches.pop()
+        self.tranches = tranches
+
+        rem_qty = sum(Decimal(str(t["quantity"])) for t in tranches)
+        rem_cost = sum(Decimal(str(t["quantity"])) * Decimal(str(t["entry_price"])) for t in tranches)
+        is_short = self.quantity < 0
+        if rem_qty > 0:
+            self.average_cost = (rem_cost / rem_qty).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+            self.quantity = -int(rem_qty) if is_short else int(rem_qty)
+        else:
+            self.quantity = 0
+            self.average_cost = Decimal("0.00")
+        self.update_current_value(current_price)
+        return removed
+
+    def update_tranche_peak(self, index: int, peak_price: Decimal) -> None:
+        """Updates peak price for a specific tranche."""
+        tranches = self.get_tranches()
+        for t in tranches:
+            if t.get("index") == index:
+                cur_peak = Decimal(str(t.get("peak_price", "0")))
+                if peak_price > cur_peak:
+                    t["peak_price"] = str(peak_price)
+        self.tranches = tranches
+
+    def update_tranche_trough(self, index: int, trough_price: Decimal) -> None:
+        """Updates trough price for a specific tranche in a short position (ratchets DOWN)."""
+        tranches = self.get_tranches()
+        for t in tranches:
+            if t.get("index") == index:
+                cur_trough = Decimal(str(t.get("trough_price") or t.get("entry_price") or "999999.99"))
+                if Decimal(str(trough_price)) < cur_trough:
+                    t["trough_price"] = str(trough_price)
+        self.tranches = tranches
+
+    @property
+    def initial_entry_price(self) -> Decimal:
+        """Returns initial breakdown price P_0 for short or initial entry price P_0 for long."""
+        tranches = self.get_tranches()
+        if tranches and len(tranches) > 0:
+            return Decimal(str(tranches[0].get("entry_price", self.average_cost)))
+        return Decimal(str(self.average_cost))
+
+    def update_tranche_stop(self, index: int, chandelier_stop: Decimal) -> None:
+        """Updates Chandelier trailing ratchet stop for a specific tranche."""
+        tranches = self.get_tranches()
+        for t in tranches:
+            if t.get("index") == index:
+                t["chandelier_stop"] = str(chandelier_stop)
+        self.tranches = tranches
+
     def add_shares(self, quantity, price):
         qty = Decimal(str(quantity))
         prc = Decimal(str(price))
@@ -235,13 +353,12 @@ class Position(models.Model):
         if self.quantity > 0:
             total_cost = (Decimal(str(self.quantity)) * self.average_cost) + (qty * prc)
             total_shares = Decimal(str(self.quantity)) + qty
-            self.average_cost = total_cost / total_shares
+            self.average_cost = (total_cost / total_shares).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
         else:
-            self.average_cost = prc
+            self.average_cost = prc.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
 
         self.quantity = int(Decimal(str(self.quantity)) + qty)
         self.update_current_value(prc)
-
 
     def remove_shares(self, quantity, price):
         qty = Decimal(str(quantity))
@@ -257,25 +374,43 @@ class Position(models.Model):
             self.current_value = Decimal('0')
             self.unrealized_pnl = Decimal('0')
             self.unrealized_pnl_percent = Decimal('0')
+            self.tranches = []
         else:
             self.quantity = int(Decimal(str(self.quantity)) - actual_removed)
+            # Top-down de-leveraging of tranches: LIFO tranche reduction (Resolves TST-02)
+            if self.tranches:
+                to_remove = int(actual_removed)
+                while to_remove > 0 and self.tranches:
+                    top = self.tranches[-1]
+                    top_qty = int(top.get("quantity", 0))
+                    if top_qty <= to_remove:
+                        self.tranches.pop()
+                        to_remove -= top_qty
+                    else:
+                        top["quantity"] = top_qty - to_remove
+                        to_remove = 0
+                if self.tranches:
+                    rem_qty = sum(Decimal(str(t["quantity"])) for t in self.tranches)
+                    rem_cost = sum(Decimal(str(t["quantity"])) * Decimal(str(t["entry_price"])) for t in self.tranches)
+                    if rem_qty > 0:
+                        self.average_cost = (rem_cost / rem_qty).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
             self.update_current_value(prc)
         return actual_removed
 
 
     def open_short(self, quantity, price):
         """Open or add to an authorized short position (quantity becomes negative)."""
-        qty = Decimal(str(quantity))
+        qty = abs(Decimal(str(quantity)))
         prc = Decimal(str(price))
 
         if self.quantity < 0:
             current_abs = Decimal(str(abs(self.quantity)))
             total_cost = (current_abs * self.average_cost) + (qty * prc)
             total_shares = current_abs + qty
-            self.average_cost = total_cost / total_shares
+            self.average_cost = (total_cost / total_shares).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
             self.quantity = -int(total_shares)
         else:
-            self.average_cost = prc
+            self.average_cost = prc.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
             self.quantity = -int(qty)
 
         self.update_current_value(prc)
@@ -298,8 +433,26 @@ class Position(models.Model):
             self.current_value = Decimal('0')
             self.unrealized_pnl = Decimal('0')
             self.unrealized_pnl_percent = Decimal('0')
+            self.tranches = []
         else:
             self.quantity = -int(current_abs - actual_covered)
+            # Top-down de-leveraging of short tranches: LIFO tranche reduction (symmetric with remove_shares)
+            if self.tranches:
+                to_remove = int(actual_covered)
+                while to_remove > 0 and self.tranches:
+                    top = self.tranches[-1]
+                    top_qty = int(top.get("quantity", 0))
+                    if top_qty <= to_remove:
+                        self.tranches.pop()
+                        to_remove -= top_qty
+                    else:
+                        top["quantity"] = top_qty - to_remove
+                        to_remove = 0
+                if self.tranches:
+                    rem_qty = sum(Decimal(str(t["quantity"])) for t in self.tranches)
+                    rem_cost = sum(Decimal(str(t["quantity"])) * Decimal(str(t["entry_price"])) for t in self.tranches)
+                    if rem_qty > 0:
+                        self.average_cost = (rem_cost / rem_qty).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
             self.update_current_value(prc)
 
         return actual_covered
@@ -564,29 +717,48 @@ class Trade(models.Model):
 
             if tt == "BUY":
                 if position.quantity < 0:
-                    # Buy to cover short position
-                    actual_covered = position.cover_short(qty, price)
+                    current_short_qty = Decimal(str(abs(position.quantity)))
+                    if qty > current_short_qty:
+                        # Position flip: Short-to-Long (Resolves FLAW-01)
+                        covered_qty = current_short_qty
+                        long_qty = qty - current_short_qty
+                        position.cover_short(covered_qty, price)
+                        position.add_shares(long_qty, price)
+                        cost_total = (qty * price) + comm
+                        portfolio.current_cash -= cost_total
+                    else:
+                        actual_covered = position.cover_short(qty, price)
+                        cost_of_cover = (actual_covered * price) + comm
+                        portfolio.current_cash -= cost_of_cover
                     position.save()
-                    cost_of_cover = actual_covered * price
-                    portfolio.current_cash = max(Decimal("0"), portfolio.current_cash - (cost_of_cover + comm))
                 else:
                     # Long position purchase
                     position.add_shares(qty, price)
                     position.save()
-                    portfolio.current_cash = max(Decimal("0"), portfolio.current_cash - (trade_cost + comm))
+                    portfolio.current_cash -= (trade_cost + comm)
             elif tt == "SELL":
-                is_short_authorized = getattr(self, "is_short_authorized", False) or (self.error_message and "[SHORT]" in self.error_message)
+                is_short_authorized = getattr(self, "is_short_authorized", False) or (self.error_message and "[SHORT]" in str(self.error_message))
                 if position.quantity > 0:
-                    # Standard long liquidation
-                    actual_sold = position.remove_shares(qty, price)
-                    position.save()
-                    actual_proceeds = Decimal(str(actual_sold)) * Decimal(str(price))
-                    portfolio.current_cash += max(Decimal("0"), actual_proceeds - comm)
+                    current_long_qty = Decimal(str(position.quantity))
+                    if qty > current_long_qty and is_short_authorized:
+                        # Position flip: Long-to-Short (Resolves FLAW-01)
+                        sold_qty = current_long_qty
+                        short_qty = qty - current_long_qty
+                        position.remove_shares(sold_qty, price)
+                        position.open_short(short_qty, price)
+                        position.save()
+                        proceeds_total = (qty * price) - comm
+                        portfolio.current_cash += proceeds_total
+                    else:
+                        actual_sold = position.remove_shares(qty, price)
+                        position.save()
+                        actual_proceeds = (Decimal(str(actual_sold)) * Decimal(str(price))) - comm
+                        portfolio.current_cash += actual_proceeds
                 elif position.quantity < 0 or is_short_authorized:
                     # Authorized short sale
                     position.open_short(qty, price)
                     position.save()
-                    portfolio.current_cash += max(Decimal("0"), trade_cost - comm)
+                    portfolio.current_cash += (trade_cost - comm)
                 else:
                     # Unauthorized short sell attempt! Blocked.
                     import logging

@@ -5,12 +5,12 @@ Prevents off-hours order accumulation and opening bell queue floods.
 """
 
 from datetime import datetime, time, date, timedelta, timezone as dt_timezone
-from typing import Tuple, Dict, Any
+from typing import Tuple, Dict, Any, Optional
 import logging
 
 logger = logging.getLogger(__name__)
 
-# Standard US Equity Market Holidays (observed dates for recent & upcoming years)
+# Standard US Equity Market Holidays (observed dates for 2025 - 2027, Resolves CAL-04)
 US_MARKET_HOLIDAYS = {
     # 2025
     date(2025, 1, 1),   # New Year's Day
@@ -34,42 +34,79 @@ US_MARKET_HOLIDAYS = {
     date(2026, 9, 7),   # Labor Day
     date(2026, 11, 26), # Thanksgiving Day
     date(2026, 12, 25), # Christmas Day
+    # 2027
+    date(2027, 1, 1),   # New Year's Day
+    date(2027, 1, 18),  # Martin Luther King Jr. Day
+    date(2027, 2, 15),  # Washington's Birthday
+    date(2027, 3, 26),  # Good Friday
+    date(2027, 5, 31),  # Memorial Day
+    date(2027, 6, 18),  # Juneteenth (observed)
+    date(2027, 7, 5),   # Independence Day (observed)
+    date(2027, 9, 6),   # Labor Day
+    date(2027, 11, 25), # Thanksgiving Day
+    date(2027, 12, 24), # Christmas Day (observed)
+}
+
+# Official NYSE Early 1:00 PM ET Closes (Resolves CAL-03)
+US_MARKET_EARLY_CLOSES = {
+    date(2025, 7, 3),   # Day before Independence Day
+    date(2025, 11, 28), # Black Friday
+    date(2025, 12, 24), # Christmas Eve
+    date(2026, 11, 27), # Black Friday
+    date(2026, 12, 24), # Christmas Eve
+    date(2027, 11, 26), # Black Friday
 }
 
 
+def _is_eastern_dst(d: date) -> bool:
+    """Returns True if date is within US Daylight Saving Time (second Sunday of March to first Sunday of November)."""
+    march_1 = date(d.year, 3, 1)
+    second_sunday_march = march_1 + timedelta(days=((6 - march_1.weekday()) % 7) + 7)
+    nov_1 = date(d.year, 11, 1)
+    first_sunday_nov = nov_1 + timedelta(days=(6 - nov_1.weekday()) % 7)
+    return second_sunday_march <= d < first_sunday_nov
+
+
+def get_eastern_tz_for_date(d: Optional[date] = None) -> dt_timezone:
+    """Returns exact dt_timezone for Eastern Time (UTC-4 in EDT summer, UTC-5 in EST winter) (Resolves CAL-01)."""
+    check_date = d or date.today()
+    offset_hours = -4 if _is_eastern_dst(check_date) else -5
+    return dt_timezone(timedelta(hours=offset_hours))
+
+
 def get_eastern_time() -> datetime:
-    """Returns the current datetime in US Eastern Time (handling daylight savings)."""
-    try:
-        import zoneinfo
-        eastern = zoneinfo.ZoneInfo("America/New_York")
-        return datetime.now(eastern)
-    except Exception:
-        # Fallback to UTC-4 (approximate Eastern Daylight Time)
-        return datetime.now(dt_timezone(timedelta(hours=-4)))
+    """Returns the current datetime in US Eastern Time (handling daylight savings accurately)."""
+    tz = get_eastern_tz_for_date()
+    return datetime.now(tz)
+
+
+def to_eastern_time(dt: datetime) -> datetime:
+    """Converts any datetime to US Eastern Time (Resolves CAL-02, Flaw 18)."""
+    check_d = dt.date()
+    tz = get_eastern_tz_for_date(check_d)
+    if dt.tzinfo is None:
+        from datetime import timezone as dt_tz
+        dt = dt.replace(tzinfo=dt_tz.utc)
+    return dt.astimezone(tz)
+
+
+def get_market_close_minute(d: date) -> int:
+    """Returns the closing minute of the day in ET (1:00 PM on early closes, 4:00 PM otherwise) (Resolves CAL-03)."""
+    if d in US_MARKET_EARLY_CLOSES:
+        return 13 * 60  # 1:00 PM ET early close
+    return 16 * 60      # 4:00 PM ET regular close
 
 
 def is_market_open(dt: datetime = None) -> bool:
     """
     Checks if the US stock market is currently open for regular trading.
-    Regular trading hours: Monday through Friday, 9:30 AM to 4:00 PM Eastern Time,
-    excluding official NYSE/NASDAQ holidays.
+    Regular trading hours: Monday through Friday, 9:30 AM to 4:00 PM Eastern Time
+    (or 1:00 PM ET on official early close sessions), excluding NYSE holidays.
     """
     if dt is None:
         dt = get_eastern_time()
-    elif dt.tzinfo is None:
-        try:
-            import zoneinfo
-            eastern = zoneinfo.ZoneInfo("America/New_York")
-            dt = dt.replace(tzinfo=eastern)
-        except Exception:
-            dt = dt.replace(tzinfo=dt_timezone(timedelta(hours=-4)))
     else:
-        try:
-            import zoneinfo
-            eastern = zoneinfo.ZoneInfo("America/New_York")
-            dt = dt.astimezone(eastern)
-        except Exception:
-            dt = dt.astimezone(dt_timezone(timedelta(hours=-4)))
+        dt = to_eastern_time(dt)
 
     # Check weekend (0=Monday, 6=Sunday)
     if dt.weekday() >= 5:
@@ -79,44 +116,71 @@ def is_market_open(dt: datetime = None) -> bool:
     if dt.date() in US_MARKET_HOLIDAYS:
         return False
 
-    # Regular session minutes: 09:30 to 16:00
     minute_of_day = dt.hour * 60 + dt.minute
     market_open_minute = 9 * 60 + 30   # 9:30 AM ET
-    market_close_minute = 16 * 60      # 4:00 PM ET
+    market_close_minute = get_market_close_minute(dt.date())
 
     return market_open_minute <= minute_of_day < market_close_minute
 
 
-def get_market_session_info() -> Dict[str, Any]:
-    """Returns comprehensive market session status, next open/close, and formatted strings."""
-    now_et = get_eastern_time()
+def get_market_session_info(dt: datetime = None) -> Dict[str, Any]:
+    """Returns comprehensive market session status, next open/close, elapsed minutes, and formatted strings."""
+    if dt is not None:
+        now_et = to_eastern_time(dt)
+    else:
+        now_et = get_eastern_time()
+
     is_open = is_market_open(now_et)
-    
+    d = now_et.date()
     minute_of_day = now_et.hour * 60 + now_et.minute
     market_open_minute = 9 * 60 + 30
-    market_close_minute = 16 * 60
+    market_close_minute = get_market_close_minute(d)
+    elapsed_minutes = max(0, minute_of_day - market_open_minute) if is_open else 0
+    is_early_close = d in US_MARKET_EARLY_CLOSES
+
+    close_label = "1:00 PM ET (Early Close)" if is_early_close else "4:00 PM ET"
 
     if is_open:
         remaining_minutes = market_close_minute - minute_of_day
         rem_h = remaining_minutes // 60
         rem_m = remaining_minutes % 60
-        status_detail = f"Closes in {rem_h}h {rem_m}m (4:00 PM ET)"
+        status_detail = f"Closes in {rem_h}h {rem_m}m ({close_label})"
     else:
         if now_et.weekday() >= 5:
             status_detail = "Closed (Opens Monday 9:30 AM ET)"
+        elif d in US_MARKET_HOLIDAYS:
+            status_detail = "Closed (US Market Holiday)"
         elif minute_of_day < market_open_minute:
             until_open = market_open_minute - minute_of_day
-            rem_h = until_open // 60
-            rem_m = until_open % 60
-            status_detail = f"Opens in {rem_h}h {rem_m}m (9:30 AM ET)"
+            h = until_open // 60
+            m = until_open % 60
+            status_detail = f"Pre-Market (Opens in {h}h {m}m at 9:30 AM ET)"
         else:
-            status_detail = "Closed (Opens next trading day 9:30 AM ET)"
+            status_detail = "After Hours (Closed at " + close_label + ")"
 
+    # Determine next open session
+    next_open = None
+    if not is_open:
+        cursor = now_et
+        if minute_of_day >= market_close_minute or now_et.weekday() >= 5 or d in US_MARKET_HOLIDAYS:
+            cursor = cursor + timedelta(days=1)
+        while cursor.weekday() >= 5 or cursor.date() in US_MARKET_HOLIDAYS:
+            cursor = cursor + timedelta(days=1)
+        next_open = cursor.replace(hour=9, minute=30, second=0, microsecond=0)
+
+    status_text = status_detail if not is_open else ("Market Open (Early Close 1:00 PM)" if is_early_close else "Market Open")
     return {
         "is_open": is_open,
-        "status_text": "Market Open" if is_open else "Market Closed",
+        "status_text": status_text,
         "status_detail": status_detail,
         "time_et": now_et.strftime("%I:%M %p ET"),
         "date_et": now_et.strftime("%Y-%m-%d"),
         "is_weekday": now_et.weekday() < 5,
+        "current_time_et": now_et.strftime("%Y-%m-%d %I:%M:%S %p ET"),
+        "elapsed_minutes": elapsed_minutes,
+        "total_session_minutes": market_close_minute - market_open_minute,
+        "is_early_close": is_early_close,
+        "session_close_minute": market_close_minute,
+        "session_progress_pct": round(min(100.0, max(0.0, (elapsed_minutes / max(1, market_close_minute - market_open_minute)) * 100.0)), 1) if is_open else 0.0,
+        "next_market_open": next_open.strftime("%a %b %d at 9:30 AM ET") if next_open else None,
     }
