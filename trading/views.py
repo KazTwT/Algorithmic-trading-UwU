@@ -390,37 +390,8 @@ def dashboard(request):
                 'is_occupied': False,
             })
     else:
-        # Truthful demonstration allocations across 25 capacity slots
-        mock_seed = [
-            ("NVDA", 28.4, "gold", "Pyramided Runner", 5.2, 3.1),
-            ("PLTR", 14.2, "green", "Momentum Runner", 4.6, 2.8),
-            ("AVGO", 11.8, "green", "Momentum Runner", 4.4, 2.3),
-            ("AAPL", 4.5, "blue", "Active Base", 4.1, 1.6),
-            ("MSFT", 3.9, "blue", "Active Base", 4.0, 1.5),
-            ("TSLA", 2.3, "blue", "Active Base", 3.8, 3.5),
-            ("AMZN", 3.3, "blue", "Active Base", 3.9, 1.9),
-            ("META", 3.0, "blue", "Active Base", 3.8, 2.1),
-            ("AMD", 2.8, "blue", "Active Base", 3.7, 2.9),
-            ("ARM", 3.3, "blue", "Active Base", 3.8, 3.2),
-            ("NFLX", 3.3, "blue", "Active Base", 3.6, 2.2),
-            ("COST", 1.7, "blue", "Active Base", 3.5, 1.4),
-            ("SMCI", 7.4, "blue", "Active Base", 3.4, 4.1),
-        ]
-        for idx, (m_tkr, m_pnl, m_st, m_lbl, m_alloc, m_vol) in enumerate(mock_seed, start=1):
-            dashboard_slots.append({
-                'slot_number': idx,
-                'ticker': m_tkr,
-                'shares': 10,
-                'current_value': m_alloc * 1000.0,
-                'current_price': 150.0,
-                'allocation_pct': m_alloc,
-                'vol_pct': m_vol,
-                'pnl_percent': m_pnl,
-                'state': m_st,
-                'state_label': m_lbl,
-                'is_occupied': True,
-            })
-        for idx in range(len(mock_seed) + 1, total_slots + 1):
+        # All 25 capacity slots are available cash when no active positions exist
+        for idx in range(1, total_slots + 1):
             dashboard_slots.append({
                 'slot_number': idx,
                 'ticker': None,
