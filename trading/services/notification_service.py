@@ -33,51 +33,202 @@ def _looks_like_uuid(val: Any) -> bool:
     return bool(_UUID_REGEX.match(clean)) or (len(clean) >= 32 and clean.count("-") >= 4)
 
 
+def _format_time_ago(dt: Any) -> str:
+    """
+    Formats a datetime, timestamp, or string into clean relative time:
+    e.g. "9m ago", "2m ago", "just now", "1h ago", "2d ago".
+    Guarantees clean frontend rendering (e.g. '$229.44 • 9m ago')
+    without mashing numbers or non-breaking spaces.
+    """
+    if dt is None:
+        return "just now"
+
+    try:
+        now = timezone.now()
+        if isinstance(dt, (int, float)):
+            dt_obj = timezone.datetime.fromtimestamp(dt, tz=timezone.utc if timezone.is_aware(now) else None)
+        elif isinstance(dt, str):
+            clean_str = dt.strip()
+            if not clean_str:
+                return "just now"
+            # If already clean relative time format (e.g. '9m ago' or 'just now'), preserve it
+            if re.match(r"^\d+[smhd]\s+ago$", clean_str, re.I) or clean_str.lower() in ("just now", "now"):
+                return clean_str.lower()
+            try:
+                dt_obj = timezone.datetime.fromisoformat(clean_str)
+            except Exception:
+                return "just now"
+        elif hasattr(dt, "year"):
+            dt_obj = dt
+        else:
+            return "just now"
+
+        if timezone.is_aware(now) and timezone.is_naive(dt_obj):
+            dt_obj = timezone.make_aware(dt_obj, timezone.get_current_timezone())
+        elif timezone.is_naive(now) and timezone.is_aware(dt_obj):
+            dt_obj = timezone.make_naive(dt_obj, timezone.get_current_timezone())
+
+        diff = now - dt_obj
+        total_seconds = diff.total_seconds()
+
+        if total_seconds < 60:
+            return "just now"
+
+        minutes = int(total_seconds // 60)
+        if minutes < 60:
+            return f"{minutes}m ago"
+
+        hours = int(total_seconds // 3600)
+        if hours < 24:
+            return f"{hours}h ago"
+
+        days = int(total_seconds // 86400)
+        return f"{days}d ago"
+    except Exception:
+        return "just now"
+
+
 def _resolve_clean_ticker_and_name(stock: Any = None, raw_ticker: str = "", raw_name: str = "") -> Tuple[str, str]:
     """
     Sanitizes ticker and company name for notification payloads.
     Guarantees UUID strings are never displayed to the user as stock tickers.
+    Cleans UUID tickers into genuine stock symbols or uses the clean stock.ticker.
     """
-    if stock:
+    ticker = ""
+    company_name = ""
+
+    if isinstance(stock, str):
+        ticker = stock.strip()
+        company_name = str(raw_name or "").strip()
+    elif isinstance(stock, dict):
+        ticker = str(stock.get("ticker", "") or "").strip()
+        company_name = str(stock.get("name", "") or "").strip()
+    elif stock:
         ticker = str(getattr(stock, "ticker", "") or "").strip()
         company_name = str(getattr(stock, "name", "") or "").strip()
     else:
         ticker = str(raw_ticker or "").strip()
         company_name = str(raw_name or "").strip()
 
-    if _looks_like_uuid(ticker):
-        resolved_ticker = ""
-        # 1. Attempt lookup in universal symbol cache
-        try:
-            from trading.services.snaptrade_client import _UNIVERSAL_SYMBOL_CACHE
-            cached = _UNIVERSAL_SYMBOL_CACHE.get(ticker.lower()) or _UNIVERSAL_SYMBOL_CACHE.get(ticker)
+    if not company_name and raw_name:
+        company_name = str(raw_name).strip()
+
+    # If ticker is empty or a UUID, but raw_ticker was supplied and is clean, use raw_ticker
+    if (not ticker or _looks_like_uuid(ticker)) and raw_ticker and not _looks_like_uuid(raw_ticker) and raw_ticker.upper() != "UNKNOWN":
+        ticker = str(raw_ticker).strip()
+
+    # If ticker is already a clean, genuine stock symbol, return it immediately
+    if ticker and not _looks_like_uuid(ticker) and ticker.upper() != "UNKNOWN":
+        clean_ticker = ticker.upper()
+        if not company_name or _looks_like_uuid(company_name):
+            try:
+                from trading.models import Stock
+                stk_match = Stock.objects.filter(ticker__iexact=clean_ticker).first()
+                if stk_match and stk_match.name and not _looks_like_uuid(stk_match.name):
+                    company_name = stk_match.name.strip()
+                else:
+                    company_name = clean_ticker
+            except Exception:
+                company_name = clean_ticker
+        return clean_ticker, company_name
+
+    # If ticker is a UUID or unknown, resolve it to a genuine stock symbol
+    resolved_ticker = ""
+
+    # 1. Attempt lookup in snaptrade universal symbol cache
+    try:
+        from trading.services.snaptrade_client import _UNIVERSAL_SYMBOL_CACHE
+        for key in (ticker.lower(), ticker, ticker.upper()):
+            cached = _UNIVERSAL_SYMBOL_CACHE.get(key)
             if cached and cached[0] and not _looks_like_uuid(cached[0]):
-                resolved_ticker = cached[0]
-                if not company_name and cached[1]:
-                    company_name = cached[1]
+                resolved_ticker = cached[0].upper()
+                if (not company_name or _looks_like_uuid(company_name)) and cached[1]:
+                    company_name = cached[1].strip()
+                break
+    except Exception:
+        pass
+
+    # 2. Check if raw_ticker is a clean symbol
+    if not resolved_ticker and raw_ticker and not _looks_like_uuid(raw_ticker) and raw_ticker.upper() != "UNKNOWN":
+        resolved_ticker = raw_ticker.strip().upper()
+
+    # 3. Check if company_name is a ticker or matches a stock in database
+    if not resolved_ticker and company_name and not _looks_like_uuid(company_name):
+        c_clean = company_name.strip()
+        if 1 <= len(c_clean) <= 6 and c_clean.replace(".", "").isalnum() and not c_clean.isnumeric():
+            resolved_ticker = c_clean.upper()
+        else:
+            try:
+                from trading.models import Stock
+                match = Stock.objects.filter(name__iexact=c_clean).exclude(ticker__contains="-").first()
+                if not match:
+                    base_name = re.sub(r',?\s+(Inc\.?|Corp\.?|Corporation|Co\.?|Ltd\.?|LLC)$', '', c_clean, flags=re.I).strip()
+                    if base_name and base_name != c_clean:
+                        match = Stock.objects.filter(name__iexact=base_name).exclude(ticker__contains="-").first()
+                if not match:
+                    match = Stock.objects.filter(name__icontains=c_clean).exclude(ticker__contains="-").first()
+                if match and match.ticker and not _looks_like_uuid(match.ticker):
+                    resolved_ticker = match.ticker.upper()
+                    if not company_name:
+                        company_name = match.name.strip()
+            except Exception:
+                pass
+
+    # 4. Known common company name mappings fallback
+    if not resolved_ticker and company_name and not _looks_like_uuid(company_name):
+        KNOWN_SYMBOLS = {
+            "APPLE": "AAPL",
+            "MICROSOFT": "MSFT",
+            "AMAZON": "AMZN",
+            "ALPHABET": "GOOGL",
+            "GOOGLE": "GOOGL",
+            "TESLA": "TSLA",
+            "NVIDIA": "NVDA",
+            "META": "META",
+            "NETFLIX": "NFLX",
+            "SPDR": "SPY",
+            "INVESCO": "QQQ",
+        }
+        first_word = re.sub(r'[^a-zA-Z0-9]', '', company_name.split()[0]).upper()
+        if first_word in KNOWN_SYMBOLS:
+            resolved_ticker = KNOWN_SYMBOLS[first_word]
+
+    # 5. Check if stock record in DB with ticker == ticker has a valid name or related stock
+    if not resolved_ticker and ticker and _looks_like_uuid(ticker):
+        try:
+            from trading.models import Stock
+            stk_match = Stock.objects.filter(ticker__iexact=ticker).first()
+            if stk_match and stk_match.name and not _looks_like_uuid(stk_match.name):
+                name_clean = stk_match.name.strip()
+                if 1 <= len(name_clean) <= 6 and name_clean.isalnum() and not name_clean.isnumeric():
+                    resolved_ticker = name_clean.upper()
+                else:
+                    real_s = Stock.objects.filter(name__iexact=name_clean).exclude(ticker__contains="-").first()
+                    if real_s and real_s.ticker and not _looks_like_uuid(real_s.ticker):
+                        resolved_ticker = real_s.ticker.upper()
         except Exception:
             pass
 
-        # 2. Attempt resolve via Stock name if clean
-        if not resolved_ticker and company_name and not _looks_like_uuid(company_name):
-            if len(company_name) <= 10 and company_name.replace(".", "").isalnum():
-                resolved_ticker = company_name.upper()
-            else:
-                try:
-                    from trading.models import Stock
-                    match = Stock.objects.filter(name__iexact=company_name).exclude(ticker__contains="-").first()
-                    if match and match.ticker and not _looks_like_uuid(match.ticker):
-                        resolved_ticker = match.ticker.upper()
-                except Exception:
-                    pass
-
-        # 3. Clean fallback so a giant UUID is never displayed
-        if resolved_ticker:
-            ticker = resolved_ticker
-        elif company_name and not _looks_like_uuid(company_name):
-            ticker = company_name if len(company_name) <= 10 else company_name.split()[0][:6].upper()
-        else:
-            ticker = "TRADE"
+    # 6. Fallback clean ticker
+    if resolved_ticker:
+        ticker = resolved_ticker
+        # Save to universal symbol cache for fast future lookups
+        try:
+            from trading.services.snaptrade_client import _UNIVERSAL_SYMBOL_CACHE
+            if _looks_like_uuid(raw_ticker):
+                _UNIVERSAL_SYMBOL_CACHE[raw_ticker.lower()] = (resolved_ticker, company_name)
+                _UNIVERSAL_SYMBOL_CACHE[raw_ticker] = (resolved_ticker, company_name)
+            raw_stock_ticker = str(getattr(stock, "ticker", "") or "")
+            if _looks_like_uuid(raw_stock_ticker):
+                _UNIVERSAL_SYMBOL_CACHE[raw_stock_ticker.lower()] = (resolved_ticker, company_name)
+                _UNIVERSAL_SYMBOL_CACHE[raw_stock_ticker] = (resolved_ticker, company_name)
+        except Exception:
+            pass
+    elif company_name and not _looks_like_uuid(company_name):
+        c_clean = company_name.strip()
+        ticker = c_clean.upper() if len(c_clean) <= 6 else c_clean.split()[0][:6].upper()
+    else:
+        ticker = "TRADE"
 
     if _looks_like_uuid(company_name):
         company_name = ticker if ticker != "TRADE" else "Asset"
@@ -156,14 +307,24 @@ class NotificationPublisher:
                 created_at = getattr(trade, "created_at", timezone.now())
 
                 t_ord_val = getattr(trade, "order_value", None)
-                order_val = (
-                    float(t_ord_val)
-                    if (t_ord_val and t_ord_val > Decimal("0"))
-                    else float(
-                        Decimal(str(getattr(trade, "quantity", 0) or 0))
-                        * Decimal(str(getattr(trade, "filled_price", None) or getattr(trade, "price", None) or Decimal("0")))
-                    )
-                )
+                qty = getattr(trade, "quantity", None) or getattr(trade, "filled_quantity", None) or 0
+                filled_p = getattr(trade, "filled_price", None)
+                price_p = getattr(trade, "price", None)
+                eff_price = filled_p if (filled_p is not None and Decimal(str(filled_p)) > Decimal("0")) else price_p
+                if eff_price is None or Decimal(str(eff_price)) <= Decimal("0"):
+                    eff_price = getattr(trade, "limit_price", None) or getattr(trade, "stop_price", None)
+                if (eff_price is None or Decimal(str(eff_price)) <= Decimal("0")) and stock:
+                    eff_price = getattr(stock, "current_price", None)
+                if eff_price is None:
+                    eff_price = Decimal("0")
+
+                if t_ord_val and Decimal(str(t_ord_val)) > Decimal("0"):
+                    order_val = round(float(t_ord_val), 2)
+                else:
+                    order_val = round(float(Decimal(str(qty)) * Decimal(str(eff_price))), 2)
+
+                if order_val <= 0 and qty > 0 and Decimal(str(eff_price)) > Decimal("0"):
+                    order_val = round(float(Decimal(str(qty)) * Decimal(str(eff_price))), 2)
 
                 payload = {
                     "id": trade.id,
@@ -172,13 +333,14 @@ class NotificationPublisher:
                     "company_name": company_name,
                     "trade_type": getattr(trade, "trade_type", "TRADE"),
                     "quantity": getattr(trade, "filled_quantity", None) or getattr(trade, "quantity", 0),
-                    "price": float(getattr(trade, "filled_price", None) or getattr(trade, "price", Decimal("0"))),
+                    "price": float(eff_price),
                     "order_value": order_val,
                     "status": getattr(trade, "status", "FILLED"),
                     "portfolio_name": portfolio_name,
                     "portfolio_id": portfolio_id,
                     "created_at": created_at.isoformat() if hasattr(created_at, "isoformat") else str(created_at),
-                    "time_ago": timesince(created_at).split(",")[0] + " ago" if hasattr(created_at, "year") else "Just now",
+                    "time_ago": _format_time_ago(created_at),
+                    "error_message": getattr(trade, "error_message", None) or "",
                     "event_type": "TRADE",
                 }
             elif isinstance(trade, dict):
@@ -191,12 +353,18 @@ class NotificationPublisher:
 
                 ov = payload.get("order_value")
                 if not ov or float(ov) <= 0:
-                    q = payload.get("quantity") or 0
-                    p = payload.get("price") or 0.0
+                    q = payload.get("quantity") or payload.get("filled_quantity") or 0
+                    p = payload.get("filled_price") or payload.get("price") or 0.0
                     payload["order_value"] = float(Decimal(str(q or 0)) * Decimal(str(p or 0)))
 
-                if "time_ago" not in payload:
-                    payload["time_ago"] = "Just now"
+                if "time_ago" not in payload or not payload["time_ago"]:
+                    payload["time_ago"] = _format_time_ago(payload.get("created_at"))
+                else:
+                    payload["time_ago"] = _format_time_ago(payload["time_ago"])
+                if "error_message" not in payload:
+                    payload["error_message"] = ""
+                else:
+                    payload["error_message"] = payload["error_message"] or ""
                 if "event_type" not in payload:
                     payload["event_type"] = "TRADE"
                 if "trade_id" not in payload and "id" in payload:
@@ -255,7 +423,7 @@ class NotificationPublisher:
             "details": details or {},
             "event_type": "ALERT",
             "created_at": timezone.now().isoformat(),
-            "time_ago": "Just now",
+            "time_ago": "just now",
         }
         with self._sync_lock:
             self._queue.append(payload)
@@ -309,16 +477,38 @@ class NotificationPublisher:
 
         trades = []
         for t in trade_objects:
-            ticker, company_name = _resolve_clean_ticker_and_name(stock=t.stock, raw_ticker="UNKNOWN")
-            order_val = (
-                float(t.order_value)
-                if (t.order_value and t.order_value > Decimal("0"))
-                else float(
-                    Decimal(str(t.quantity or 0))
-                    * Decimal(str(t.filled_price or t.price or Decimal("0")))
-                )
+            stk = getattr(t, "stock", None)
+            raw_tick = getattr(t, "ticker", "") or (stk.ticker if stk else "") or ""
+            ticker, company_name = _resolve_clean_ticker_and_name(
+                stock=stk,
+                raw_ticker=raw_tick,
             )
+
+            qty = getattr(t, "quantity", None) or getattr(t, "filled_quantity", None) or 0
+            filled_p = getattr(t, "filled_price", None)
+            price_p = getattr(t, "price", None)
+            eff_price = filled_p if (filled_p is not None and Decimal(str(filled_p)) > Decimal("0")) else price_p
+            if eff_price is None or Decimal(str(eff_price)) <= Decimal("0"):
+                eff_price = getattr(t, "limit_price", None) or getattr(t, "stop_price", None)
+            if (eff_price is None or Decimal(str(eff_price)) <= Decimal("0")) and stk:
+                eff_price = getattr(stk, "current_price", None)
+            if eff_price is None:
+                eff_price = Decimal("0")
+
+            t_ord_val = getattr(t, "order_value", None)
+            if t_ord_val is not None and Decimal(str(t_ord_val)) > Decimal("0"):
+                order_val = round(float(t_ord_val), 2)
+            else:
+                # If order_value is 0 or None, compute quantity * (filled_price or price)
+                order_val = round(float(Decimal(str(qty)) * Decimal(str(eff_price))), 2)
+
+            # Ensure order_value is never 0.00 for valid trades:
+            if order_val <= 0 and qty > 0 and Decimal(str(eff_price)) > Decimal("0"):
+                order_val = round(float(Decimal(str(qty)) * Decimal(str(eff_price))), 2)
+
             created_dt = t.created_at or timezone.now()
+            time_ago_str = _format_time_ago(created_dt)
+
             trades.append({
                 "id": t.id,
                 "trade_id": t.id,
@@ -326,13 +516,14 @@ class NotificationPublisher:
                 "company_name": company_name,
                 "trade_type": t.trade_type,
                 "quantity": t.filled_quantity or t.quantity,
-                "price": float(t.filled_price or t.price or Decimal("0")),
+                "price": float(eff_price),
                 "order_value": order_val,
                 "status": t.status,
                 "portfolio_name": t.portfolio.name if t.portfolio else "",
                 "portfolio_id": t.portfolio.id if t.portfolio else None,
                 "created_at": created_dt.isoformat() if hasattr(created_dt, "isoformat") else str(created_dt),
-                "time_ago": timesince(created_dt).split(",")[0] + " ago" if hasattr(created_dt, "year") else "Just now",
+                "time_ago": time_ago_str,
+                "error_message": t.error_message or "",
                 "event_type": "TRADE",
             })
 

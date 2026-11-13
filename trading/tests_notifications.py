@@ -14,6 +14,8 @@ from trading.consumers import notification_websocket_application
 from trading.services.notification_service import (
     get_notification_publisher,
     CACHE_KEY_RECENT_NOTIFICATIONS,
+    _resolve_clean_ticker_and_name,
+    _format_time_ago,
 )
 from trading.services.notification_queue import (
     NotificationEvent,
@@ -634,3 +636,115 @@ class TradeUUIDAndOrderValueTestCase(TestCase):
 
         pos.refresh_from_db()
         self.assertEqual(pos.stock, real_stock)
+
+    def test_get_recent_trades_error_message_visibility(self):
+        """Verifies get_recent_trades includes error_message (or empty string) on each trade record."""
+        trade_ok = Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock_apple,
+            trade_type="BUY",
+            quantity=10,
+            price=Decimal("150.00"),
+            status="FILLED",
+            error_message="",
+        )
+        trade_err = Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock_apple,
+            trade_type="BUY",
+            quantity=10,
+            price=Decimal("150.00"),
+            status="REJECTED",
+            error_message="422 Client Error: insufficient buying power",
+        )
+
+        res = self.publisher.get_recent_trades(portfolio_id=self.portfolio.id)
+        trades_by_id = {t["id"]: t for t in res["trades"]}
+
+        self.assertIn(trade_ok.id, trades_by_id)
+        self.assertEqual(trades_by_id[trade_ok.id]["error_message"], "")
+
+        self.assertIn(trade_err.id, trades_by_id)
+        self.assertEqual(
+            trades_by_id[trade_err.id]["error_message"],
+            "422 Client Error: insufficient buying power",
+        )
+
+    def test_get_recent_trades_clean_time_ago_formatting(self):
+        """Verifies time_ago is formatted cleanly (e.g. '9m ago', '2m ago', 'just now')."""
+        import datetime
+
+        now = timezone.now()
+        self.assertEqual(_format_time_ago(now), "just now")
+        self.assertEqual(_format_time_ago(now - datetime.timedelta(seconds=30)), "just now")
+        self.assertEqual(_format_time_ago(now - datetime.timedelta(minutes=2, seconds=5)), "2m ago")
+        self.assertEqual(_format_time_ago(now - datetime.timedelta(minutes=9, seconds=10)), "9m ago")
+        self.assertEqual(_format_time_ago(now - datetime.timedelta(hours=2)), "2h ago")
+        self.assertEqual(_format_time_ago(now - datetime.timedelta(days=1)), "1d ago")
+
+        # Test frontend rendering contract: '$229.44 • 9m ago'
+        price_formatted = "229.44"
+        time_ago = _format_time_ago(now - datetime.timedelta(minutes=9))
+        rendered = f"${price_formatted} • {time_ago}"
+        self.assertEqual(rendered, "$229.44 • 9m ago")
+
+        # In get_recent_trades
+        trade = Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock_apple,
+            trade_type="BUY",
+            quantity=1,
+            price=Decimal("229.44"),
+            status="FILLED",
+        )
+        # Manually backdate trade created_at
+        Trade.objects.filter(id=trade.id).update(created_at=now - datetime.timedelta(minutes=9))
+
+        res = self.publisher.get_recent_trades(portfolio_id=self.portfolio.id)
+        matching = [t for t in res["trades"] if t["id"] == trade.id]
+        self.assertTrue(len(matching) > 0)
+        self.assertEqual(matching[0]["time_ago"], "9m ago")
+
+    def test_get_recent_trades_order_value_never_zero_for_valid_trades(self):
+        """Verifies order_value is computed from quantity * (filled_price or price) when order_value is 0 or None."""
+        trade = Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock_apple,
+            trade_type="BUY",
+            quantity=10,
+            price=Decimal("22.94"),
+            filled_price=Decimal("22.944"),
+            status="FILLED",
+        )
+        # Force order_value to 0 in DB to simulate edge case
+        Trade.objects.filter(id=trade.id).update(order_value=Decimal("0.00"))
+
+        res = self.publisher.get_recent_trades(portfolio_id=self.portfolio.id)
+        matching = [t for t in res["trades"] if t["id"] == trade.id]
+        self.assertTrue(len(matching) > 0)
+        self.assertGreater(matching[0]["order_value"], 0.0)
+        self.assertAlmostEqual(matching[0]["order_value"], 229.44, places=2)
+
+    def test_resolve_clean_ticker_and_name_clean_and_uuid(self):
+        """Verifies _resolve_clean_ticker_and_name cleans UUID tickers and respects clean stock.ticker."""
+        # 1. Clean stock.ticker
+        clean_stock = Stock.objects.create(ticker="NVDA", name="NVIDIA Corporation")
+        sym, name = _resolve_clean_ticker_and_name(stock=clean_stock)
+        self.assertEqual(sym, "NVDA")
+        self.assertEqual(name, "NVIDIA Corporation")
+
+        # 2. UUID ticker with genuine company name in Stock table
+        uuid_sym = "11223344-5566-7788-99aa-bbccddeeff00"
+        uuid_stock = Stock.objects.create(ticker=uuid_sym, name="Apple Inc.")
+        sym2, name2 = _resolve_clean_ticker_and_name(stock=uuid_stock)
+        self.assertEqual(sym2, "AAPL")
+        self.assertEqual(name2, "Apple Inc.")
+
+        # 3. UUID ticker with universal symbol cache
+        from trading.services.snaptrade_client import _UNIVERSAL_SYMBOL_CACHE
+        uuid_sym3 = "99887766-5544-3322-1100-ffeeddccbbaa"
+        _UNIVERSAL_SYMBOL_CACHE[uuid_sym3.lower()] = ("MSFT", "Microsoft Corporation")
+        uuid_stock3 = Stock.objects.create(ticker=uuid_sym3, name="")
+        sym3, name3 = _resolve_clean_ticker_and_name(stock=uuid_stock3)
+        self.assertEqual(sym3, "MSFT")
+        self.assertEqual(name3, "Microsoft Corporation")
