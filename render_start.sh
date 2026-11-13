@@ -13,11 +13,23 @@ if [ ! -f "manage.py" ]; then
 fi
 echo "Running Django from repository root..."
 
+# If DATABASE_URL is set, test if host is resolvable; if not, force USE_SQLITE=1 globally for all processes
+if [ -n "$DATABASE_URL" ]; then
+    if ! python -c "import urllib.parse, socket, os; u=urllib.parse.urlparse(os.environ['DATABASE_URL']); socket.gethostbyname(u.hostname or 'localhost')" 2>/dev/null; then
+        echo "[Render Notice] Remote SQL database host is unresolvable or closed by Render. Forcing USE_SQLITE=1 for all processes."
+        export USE_SQLITE=1
+    fi
+fi
+
 echo "Applying database migrations..."
-python manage.py migrate --noinput
+if ! python manage.py migrate --noinput; then
+    echo "[Render Warning] Migration failed against primary database (SQL limit reached or Render closed database). Falling back to SQLite..."
+    export USE_SQLITE=1
+    python manage.py migrate --noinput
+fi
 
 echo "Checking and restoring connected portfolio state..."
-python manage.py shell -c "from trading.services.portfolio_restorer import restore_connected_portfolio_if_missing; restore_connected_portfolio_if_missing()" 2>/dev/null || true
+python manage.py shell -c "from trading.services.portfolio_restorer import restore_connected_portfolio_if_missing; restore_connected_portfolio_if_missing(); from trading.models import Stock; from trading.services.momentum_calculator import get_momentum_calculator; get_momentum_calculator().update_stock_universe() if not Stock.objects.exists() else None" 2>/dev/null || true
 
 echo "Collecting static assets for WhiteNoise..."
 python manage.py collectstatic --noinput

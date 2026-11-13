@@ -88,7 +88,30 @@ WSGI_APPLICATION = "momentum_trader.wsgi.application"
 # https://docs.djangoproject.com/en/5.2/ref/settings/#databases
 
 DATABASE_URL = config("DATABASE_URL", default="").strip()
-if DATABASE_URL:
+USE_SQLITE = config("USE_SQLITE", default="0", cast=str).strip().lower() in ("1", "true", "yes", "on")
+
+_use_postgres = False
+if DATABASE_URL and not USE_SQLITE:
+    import urllib.parse
+    import socket
+    parsed_db = urllib.parse.urlparse(DATABASE_URL)
+    db_host = parsed_db.hostname or "localhost"
+    db_port = int(parsed_db.port or 5432)
+
+    # Verify PostgreSQL connectivity with a 1.5-second timeout to handle Render closed/expired database
+    try:
+        sock = socket.create_connection((db_host, db_port), timeout=1.5)
+        sock.close()
+        _use_postgres = True
+    except Exception as _conn_err:
+        import sys
+        sys.stderr.write(
+            f"[Render SQL Limit / Fallback] Remote PostgreSQL at {db_host}:{db_port} is unreachable or closed: {_conn_err}.\n"
+            f"[Render SQL Limit / Fallback] Automatically falling back to local SQLite database (db.sqlite3).\n"
+        )
+        _use_postgres = False
+
+if _use_postgres:
     import urllib.parse
     parsed_db = urllib.parse.urlparse(DATABASE_URL)
     DATABASES = {
@@ -99,7 +122,7 @@ if DATABASE_URL:
             "PASSWORD": parsed_db.password,
             "HOST": parsed_db.hostname,
             "PORT": str(parsed_db.port or "5432"),
-            "CONN_MAX_AGE": 600,
+            "CONN_MAX_AGE": 60,
         }
     }
 else:
@@ -108,7 +131,7 @@ else:
             "ENGINE": "django.db.backends.sqlite3",
             "NAME": BASE_DIR / "db.sqlite3",
             "OPTIONS": {
-                "timeout": 15,
+                "timeout": 30,
             },
             "TEST": {
                 "NAME": None,

@@ -96,7 +96,7 @@ class QuantPlatformComprehensiveTestCase(TestCase):
         s = SystemSettings.get_settings()
         self.assertEqual(s.max_capital_per_stock, Decimal("7500.00"))
         self.assertEqual(s.max_signals, 12)
-        self.assertEqual(s.strategy, "dip_buyer")
+        self.assertEqual(s.strategy, "v7")
         self.assertEqual(s.execution_interval_minutes, 30)
         self.assertTrue(s.auto_trading_enabled)
 

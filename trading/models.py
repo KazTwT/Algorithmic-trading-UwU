@@ -1,5 +1,6 @@
 from django.db import models
 from django.utils import timezone
+import logging
 from decimal import Decimal
 
 
@@ -228,9 +229,10 @@ class SystemSettings(models.Model):
         default=10,
         help_text="Maximum number of active buy signals to generate per cycle."
     )
+    # Enforce exclusive use of Strategy V7 Titan Engine
     strategy = models.CharField(
-        max_length=50, choices=STRATEGY_CHOICES, default="v5",
-        help_text="The quantitative algorithm used for screening and signal generation."
+        max_length=50, choices=STRATEGY_CHOICES, default="v7",
+        help_text="The quantitative algorithm used for screening and signal generation. Must be 'v7'."
     )
     developer_mode = models.BooleanField(
         default=False,
@@ -372,6 +374,11 @@ class SystemSettings(models.Model):
         return f"Quant Settings (Cap: ${self.max_capital_per_stock:,.0f}, Auto: {'ON' if self.auto_trading_enabled else 'OFF'})"
 
     def save(self, *args, **kwargs):
+        # Ensure strategy stays at 'v7'
+        if self.strategy != "v7":
+            logger = logging.getLogger(__name__)
+            logger.warning(f"[SystemSettings] Strategy '{self.strategy}' overridden to 'v7' to enforce V7‑Titan engine.")
+            self.strategy = "v7"
         from django.core.cache import cache
         cache.delete("system_settings_singleton")
         super().save(*args, **kwargs)

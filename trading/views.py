@@ -113,6 +113,17 @@ def dashboard(request):
         restored = restore_connected_portfolio_if_missing()
         if restored:
             portfolios = [restored]
+        else:
+            default_port, _ = Portfolio.objects.get_or_create(
+                name="Strategy V7 Titan Master Portfolio",
+                defaults={
+                    "initial_cash": Decimal("100000.00"),
+                    "current_cash": Decimal("100000.00"),
+                    "total_value": Decimal("100000.00"),
+                    "is_active": True,
+                }
+            )
+            portfolios = [default_port]
     connected_ports = [p for p in portfolios if p.snaptrade_account_id and p.snaptrade_user_id]
     main_portfolio = connected_ports[0] if connected_ports else (portfolios[0] if portfolios else None)
     active_positions = []
@@ -2931,11 +2942,8 @@ def save_settings(request):
         elif s.max_signals < 5:
             s.max_signals = 10
 
-        if "strategy" in request.POST:
-            strat_val = str(request.POST.get("strategy", "v7")).strip().lower()
-            s.strategy = strat_val if strat_val else "v7"
-        elif not s.strategy:
-            s.strategy = "v7"
+        # Strategy is locked to V7 Titan Engine - ignore any other selection
+        s.strategy = "v7"
         if "execution_interval_minutes" in request.POST:
             val = str(request.POST.get("execution_interval_minutes", "15")).strip().lower()
             if val.endswith("s") or val.startswith("sec"):

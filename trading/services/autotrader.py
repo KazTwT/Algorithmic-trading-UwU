@@ -248,8 +248,15 @@ class AutoTraderService:
         from trading.services.strategy_v7 import get_phase_config
         phase = operational_phase or getattr(self.settings, "operational_phase", None) or 3
         phase_cfg = get_phase_config(phase)
-        base_eq = phase_cfg["base_equity"]
-        kill_threshold = phase_cfg.get("kill_switch_threshold", phase_cfg["sacred_reserve"])
+        if operational_phase is not None:
+            base_eq = phase_cfg["base_equity"]
+            kill_threshold = phase_cfg.get("kill_switch_threshold", phase_cfg["sacred_reserve"])
+        elif p and p.initial_cash and p.initial_cash > Decimal("0.00"):
+            base_eq = p.initial_cash
+            kill_threshold = (base_eq * Decimal("0.60")).quantize(Decimal("0.01"))
+        else:
+            base_eq = phase_cfg["base_equity"]
+            kill_threshold = phase_cfg.get("kill_switch_threshold", phase_cfg["sacred_reserve"])
 
         if eq > Decimal("0.00") and eq <= kill_threshold:
             reason = (
@@ -1118,30 +1125,27 @@ class AutoTraderService:
                 )
                 TradingSignal.objects.filter(is_executed=False, signal_type="BUY").delete()
 
-        # Strategy Dispatch: Strategy V7 / Strategy V6 / Strategy V5
-        strat = getattr(self.settings, "strategy", "v7") or "v7"
+        # Strategy Dispatch: Strategy V7 Titan Engine ONLY - no other strategies allowed
+        strat = "v7"
         if strat == "v7":
-            try:
-                from trading.services.strategy_v7 import StrategyV7Engine
-                v7_res = StrategyV7Engine(
-                    portfolio_or_settings=self.portfolio,
-                    settings=self.settings,
-                    target_positions=getattr(self.settings, "target_positions", 25),
-                ).execute_v7_cycle(portfolio=self.portfolio, calculation_date=calculation_date, force=force)
-                self.settings.last_autotrade_at = timezone.now()
-                self.settings.save(update_fields=["last_autotrade_at"])
-                v7_res["mode"] = self.settings.execution_mode
-                AutomationLog.objects.create(
-                    action="CYCLE_RUN",
-                    status="SUCCESS" if v7_res.get("success") else "ERROR",
-                    details=f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | Strategy: V7 | {v7_res.get('message', '')}",
-                    signals_count=len(v7_res.get("bought", [])) + len(v7_res.get("sold", [])),
-                    trades_count=v7_res.get("total_executed", len(v7_res.get("bought", [])) + len(v7_res.get("sold", []))),
-                    total_value=self.portfolio.total_value,
-                )
-                return v7_res
-            except ImportError:
-                strat = "v6"
+            from trading.services.strategy_v7 import StrategyV7Engine
+            v7_res = StrategyV7Engine(
+                portfolio_or_settings=self.portfolio,
+                settings=self.settings,
+                target_positions=getattr(self.settings, "target_positions", 25),
+            ).execute_v7_cycle(portfolio=self.portfolio, calculation_date=calculation_date, force=force)
+            self.settings.last_autotrade_at = timezone.now()
+            self.settings.save(update_fields=["last_autotrade_at"])
+            v7_res["mode"] = self.settings.execution_mode
+            AutomationLog.objects.create(
+                action="CYCLE_RUN",
+                status="SUCCESS" if v7_res.get("success") else "ERROR",
+                details=f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | Strategy: V7 | {v7_res.get('message', '')}",
+                signals_count=len(v7_res.get("bought", [])) + len(v7_res.get("sold", [])),
+                trades_count=v7_res.get("total_executed", len(v7_res.get("bought", [])) + len(v7_res.get("sold", []))),
+                total_value=self.portfolio.total_value,
+            )
+            return v7_res
 
         if strat == "v6":
             from trading.services.strategy_v6 import StrategyV6Engine

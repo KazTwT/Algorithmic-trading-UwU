@@ -3595,6 +3595,19 @@ class StrategyV7Engine:
             except Exception as pe:
                 logger.debug(f"[StrategyV7] Note evaluating pending orders: {pe}")
 
+            # Auto-update all held position valuations and portfolio equity for autonomous trading
+            positions = list(p.positions.filter(quantity__gt=0).select_related("stock"))
+            changed_pos = []
+            for pos in positions:
+                cur_p = pos.stock.latest_close_price or pos.current_price or pos.average_cost
+                if cur_p and (pos.current_price != cur_p or pos.current_value == Decimal("0.00")):
+                    pos.update_current_value(cur_p)
+                    changed_pos.append(pos)
+            if changed_pos:
+                Position.objects.bulk_update(changed_pos, ["current_price", "current_value", "unrealized_pnl", "unrealized_pnl_percent", "last_updated"])
+            p.calculate_total_value(positions)
+            p.save(update_fields=["total_value", "updated_at"])
+
             buy_signals, sell_signals = self.generate_trading_signals(p, calculation_date)
 
             for s in buy_signals + sell_signals:

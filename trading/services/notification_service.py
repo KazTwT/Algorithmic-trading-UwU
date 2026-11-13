@@ -17,6 +17,7 @@ from django.utils.timesince import timesince
 logger = logging.getLogger(__name__)
 
 CACHE_KEY_RECENT_NOTIFICATIONS = "quanttrader_recent_trade_notifications"
+# Reduce cache TTL to 5 minutes (300s) to keep UI fresh
 MAX_QUEUE_CAPACITY = 1000  # Bound memory consumption to prevent leaks under rapid fire
 
 
@@ -67,7 +68,7 @@ class NotificationPublisher:
             cached_items = cache.get(CACHE_KEY_RECENT_NOTIFICATIONS) or []
             cached_items = [i for i in cached_items if i.get("id") != payload.get("id")]
             cached_items.insert(0, payload)
-            cache.set(CACHE_KEY_RECENT_NOTIFICATIONS, cached_items[:100], timeout=600)
+            cache.set(CACHE_KEY_RECENT_NOTIFICATIONS, cached_items[:100], timeout=300)  # 5 minutes TTL
         except Exception as e:
             logger.debug(f"[NotificationPublisher] Cache update note: {e}")
 
@@ -146,7 +147,7 @@ class NotificationPublisher:
                 cached_items = cache.get(CACHE_KEY_RECENT_NOTIFICATIONS) or []
                 cached_items = [i for i in cached_items if i.get("id") != payload.get("id")]
                 cached_items.insert(0, payload)
-                cache.set(CACHE_KEY_RECENT_NOTIFICATIONS, cached_items[:100], timeout=600)
+                cache.set(CACHE_KEY_RECENT_NOTIFICATIONS, cached_items[:100], timeout=300)  # 5 minutes TTL
             except Exception as e:
                 logger.debug(f"[NotificationPublisher] Cache update note: {e}")
 

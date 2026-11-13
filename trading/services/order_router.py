@@ -282,6 +282,7 @@ class OrderRouterService:
         lock_key = f"sor_lock_{portfolio.id}_{stock.id}_{action}"
         lock_acquired, lock_token = _acquire_sor_lock(lock_key, timeout=15)
         if not lock_acquired:
+            logger.debug(f"[OrderRouter] Blocking order due to risk rule: {self.strategy if hasattr(self, 'strategy') else ''}")
             raise RiskViolationError(
                 f"Concurrent Order Contention: Another order for {stock.ticker} ({action}) "
                 f"is currently being processed. Duplicate order blocked to eliminate race conditions.",
@@ -314,6 +315,7 @@ class OrderRouterService:
                             f"[OrderRouter] BLOCKED BUY {stock.ticker}: Duplicate Order Prohibited within 60-second window. "
                             f"Order {trade_ref} is already active or was submitted in the last 60 seconds."
                         )
+                        logger.debug(f"[OrderRouter] Blocking order due to risk rule: {self.strategy if hasattr(self, 'strategy') else ''}")
                         raise RiskViolationError(
                             f"Duplicate Order Prohibited: A BUY order for {stock.ticker} was already submitted "
                             f"within the last 60 seconds {trade_ref}. Additional buy blocked to prevent order accumulation.",
@@ -340,6 +342,7 @@ class OrderRouterService:
                         f"but portfolio has 0 available shares ({owned_qty} owned, {in_flight_sells} in-flight)."
                     )
                     logger.warning(f"[OrderRouter] BLOCKED SELL {stock.ticker}: {reason}")
+                    logger.debug(f"[OrderRouter] Blocking order due to risk rule: {self.strategy if hasattr(self, 'strategy') else ''}")
                     raise RiskViolationError(reason, "NAKED_SHORT_PROHIBITED")
                 elif quantity > available_shares:
                     # Flaw 7: Clamp closing SELL order quantity to available_shares to prevent accidental short flipping
@@ -370,6 +373,7 @@ class OrderRouterService:
                     f"[OrderRouter] Risk Guardrail BLOCKED {action} {order_type} for {stock.ticker}: "
                     f"{risk_res.rejection_reason} [{risk_res.risk_code}]"
                 )
+                logger.debug(f"[OrderRouter] Blocking order due to risk rule: {self.strategy if hasattr(self, 'strategy') else ''}")
                 raise RiskViolationError(risk_res.rejection_reason or "Risk check failed", risk_res.risk_code or "RISK_REJECTED")
 
             # 2. Check Execution Mode (Broker vs Paper Ledger)
