@@ -31,6 +31,29 @@
         body.dev-mode-enabled .dev-only.d-inline-flex { display: inline-flex !important; }
         body.dev-mode-enabled .dev-only.d-flex { display: flex !important; }
         body.dev-mode-enabled .dev-only-inline { display: inline-block !important; }
+
+        /* Solid Notification Popover (100% Solid, No Frosted Glass) */
+        .trade-notification-menu,
+        #tradeNotificationMenu,
+        #tradeNotificationBtn + .dropdown-menu {
+            background: #FFFFFF !important;
+            border: 1px solid #E5E7EB !important;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1) !important;
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            border-radius: 12px !important;
+        }
+
+        /* Crisp 150ms ease micro-transitions */
+        button, a, .btn, .nav-item, .card, .sub-card, .kpi-card, .trade-popup {
+            transition: all 150ms ease;
+        }
+
+        /* Tabular numbers for clocks & telemetry */
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+            font-feature-settings: "tnum";
+        }
     </style>
     
     {% block extra_css %}{% endblock %}
@@ -159,27 +182,30 @@
                     <button class="btn btn-sm btn-link text-secondary p-0 me-2 d-none d-lg-inline-flex" id="topbarSidebarCollapseBtn" onclick="toggleSidebar(event)" title="Toggle Sidebar (Collapse / Expand)" aria-label="Toggle Sidebar">
                         <svg class="icon-svg" style="width:17px; height:17px;" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect><line x1="9" y1="3" x2="9" y2="21"></line></svg>
                     </button>
-                    <div class="market-badge" id="liveMarketClockPill" title="US Equity Market Status">
-                        <span class="d-inline-flex align-items-center gap-1 text-secondary" style="font-size: 11.5px;"><span class="badge-dot bg-success" style="width: 6px; height: 6px; border-radius: 50%; display: inline-block; background-color: #10b981;"></span> Live Connected</span>
-                        <span class="status-divider">|</span>
-                        <span class="mono" id="marketClockDisplay" style="font-size: 11.5px; color: #6b7280;">--:--:-- ET</span>
+                    <!-- Consolidated Single Live Connection Indicator in Header -->
+                    <div class="market-badge d-inline-flex align-items-center gap-2" id="liveMarketClockPill" title="Live Connection & Market Status" style="font-size: 11.5px;">
+                        <span class="badge-dot bg-success" id="marketStatusIndicator" style="width: 6px; height: 6px; border-radius: 50%; display: inline-block; background-color: #10b981; box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);"></span>
+                        <span class="fw-semibold text-dark" id="marketStatusText">Live Connected</span>
+                        <span class="text-muted">•</span>
+                        <span class="text-secondary">{% if is_broker_connected %}{% if main_portfolio.is_paper_broker %}Alpaca (Paper){% else %}Alpaca (Live){% endif %}{% else %}Paper Ledger{% endif %}</span>
+                        <span class="text-muted">•</span>
+                        <span id="marketClockDisplay" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-variant-numeric: tabular-nums; color: #4B5563; font-weight: 500; contain: content;">--:--:-- ET</span>
                     </div>
-                    <span class="status-divider">|</span>
-                    <span>Broker Connected: {% if is_broker_connected %}{% if main_portfolio.is_paper_broker %}Alpaca (Paper){% else %}Alpaca (Live){% endif %}{% else %}Paper Ledger{% endif %}</span>
+
                     {% if system_settings.auto_trading_enabled %}
-                    <span class="status-divider d-none d-md-inline">|</span>
+                    <span class="status-divider d-none d-md-inline" style="color: #e5e7eb;">|</span>
                     <span class="d-none d-md-inline-flex align-items-center gap-1 font-mono" style="font-size: 11.5px; color: #059669; font-weight: 500;" title="Rapid-Fire Risk Engine: Polling positions every 5s for stop-loss and profit-target exits. Strategy V7 Titan: Active.">
                         <span class="spinner-grow spinner-grow-sm text-success" style="width: 5px; height: 5px;" role="status"></span>
-                        <span id="autoTradeLabelText">{% if system_settings.rapid_fire_enabled %}Rapid Risk:{% else %}Auto-Trade:{% endif %}</span> <span id="topAutoCountdown">--:--</span>
+                        <span id="autoTradeLabelText">{% if system_settings.rapid_fire_enabled %}Rapid Risk:{% else %}Auto-Trade:{% endif %}</span> <span id="topAutoCountdown" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-variant-numeric: tabular-nums;">--:--</span>
                         <button type="button" class="btn btn-sm btn-link p-0 text-success" onclick="triggerTopBarAutoTrade(this)" title="Execute Strategy V7 Trading Cycle" style="line-height: 1;">
                             <i class="bi bi-play-circle-fill" style="font-size: 12px;"></i>
                         </button>
                     </span>
                     {% endif %}
 
-                    <span class="status-divider">|</span>
+                    <span class="status-divider" style="color: #e5e7eb;">|</span>
 
-                    <!-- Trade Notifications Dropdown (In Status Group to prevent blocking right-side primary actions) -->
+                    <!-- Trade Notifications Dropdown (Positioned left in Status Group to NEVER block right-side primary actions) -->
                     <div class="dropdown d-inline-flex align-items-center">
                         <button class="btn btn-sm position-relative d-inline-flex align-items-center justify-content-center p-1 text-secondary" 
                                 id="tradeNotificationBtn" data-bs-toggle="dropdown" aria-expanded="false" 
@@ -195,10 +221,10 @@
                                 0
                             </span>
                         </button>
-                        <div class="dropdown-menu dropdown-menu-start shadow-lg border-0 p-0 rounded-3 mt-2" 
-                             style="width: 380px; max-width: 92vw; font-size: 13px; z-index: 1080; background: #ffffff !important; border: 1px solid #e5e7eb !important; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.1) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important;" 
+                        <div class="dropdown-menu dropdown-menu-start p-0 rounded-3 mt-2 trade-notification-menu" id="tradeNotificationMenu"
+                             style="width: 380px; max-width: 92vw; font-size: 13px; z-index: 1080; background: #FFFFFF !important; border: 1px solid #E5E7EB !important; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; border-radius: 12px !important;" 
                              aria-labelledby="tradeNotificationBtn">
-                            <div class="p-3 border-bottom d-flex align-items-center justify-content-between bg-light rounded-top">
+                            <div class="p-3 border-bottom d-flex align-items-center justify-content-between rounded-top" style="background: #F9FAFB !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;">
                                 <div class="fw-bold d-flex align-items-center gap-2 text-dark">
                                     <i class="bi bi-activity text-primary"></i>
                                     <span>Trade Notifications</span>
@@ -218,8 +244,11 @@
                                     Listening for new trades...
                                 </div>
                             </div>
-                            <div class="p-2 border-top bg-light text-center rounded-bottom">
+                            <div class="p-2 border-top text-center rounded-bottom" style="background: #F9FAFB !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;">
                                 <span class="small text-muted" style="font-size: 11px;">Real-time trade notifications active</span>
+                            </div>
+                        </div>
+                    </div>
                             </div>
                         </div>
                     </div>
@@ -475,6 +504,33 @@
                 }
             }
 
+            let lastEvaluatedMinute = -1;
+
+            function updateMarketStatusBadge(now) {
+                const statusTxt = document.getElementById('marketStatusText');
+                const statusBadge = document.getElementById('marketStatusIndicator');
+                const marketPill = document.getElementById('liveMarketClockPill');
+                if (statusTxt && statusBadge) {
+                    const st = getMarketState(now);
+                    statusTxt.textContent = st.label;
+                    if (st.open) {
+                        statusBadge.className = 'badge-dot bg-success';
+                        statusBadge.style.backgroundColor = '#10b981';
+                        if (marketPill) {
+                            marketPill.classList.add('is-open');
+                            marketPill.classList.remove('is-closed');
+                        }
+                    } else {
+                        statusBadge.className = 'badge-dot bg-secondary';
+                        statusBadge.style.backgroundColor = '#6b7280';
+                        if (marketPill) {
+                            marketPill.classList.add('is-closed');
+                            marketPill.classList.remove('is-open');
+                        }
+                    }
+                }
+            }
+
             function tickClock() {
                 const mDisplay = document.getElementById('marketClockDisplay');
                 if (!mDisplay) {
@@ -486,27 +542,14 @@
                 }
 
                 const now = new Date();
+                // Direct leaf text node update to eliminate layout thrashing
                 mDisplay.textContent = etTimeFormatter.format(now) + ' ET';
 
-                const statusTxt = document.getElementById('marketStatusText');
-                const statusBadge = document.getElementById('marketStatusIndicator');
-                const marketPill = document.getElementById('liveMarketClockPill');
-                if (statusTxt && statusBadge) {
-                    const st = getMarketState(now);
-                    statusTxt.textContent = st.label;
-                    if (st.open) {
-                        statusBadge.className = 'pulse-dot';
-                        if (marketPill) {
-                            marketPill.classList.add('is-open');
-                            marketPill.classList.remove('is-closed');
-                        }
-                    } else {
-                        statusBadge.className = 'pulse-dot pulse-dot-inactive';
-                        if (marketPill) {
-                            marketPill.classList.add('is-closed');
-                            marketPill.classList.remove('is-open');
-                        }
-                    }
+                // Check market status only when the minute boundary changes, preventing parent DOM re-renders every 1s
+                const currentMinute = now.getMinutes();
+                if (currentMinute !== lastEvaluatedMinute) {
+                    lastEvaluatedMinute = currentMinute;
+                    updateMarketStatusBadge(now);
                 }
             }
 
@@ -802,12 +845,7 @@
                 if (now - lastDesktopAlertTime < 1500) return;
                 lastDesktopAlertTime = now;
 
-                let displayTicker = trade.ticker || 'ORDER';
-                if (typeof displayTicker === 'string' && (displayTicker.includes('-') && displayTicker.length > 8)) {
-                    displayTicker = (trade.company_name && trade.company_name.trim()) 
-                        ? trade.company_name.trim() 
-                        : `ORDER-${displayTicker.substring(0, 6)}`;
-                }
+                const { ticker: displayTicker } = cleanTickerAndUuid(trade);
 
                 const orderVal = (trade.order_value && Number(trade.order_value) > 0)
                     ? Number(trade.order_value)
@@ -835,6 +873,36 @@
                 }
             }
 
+            function cleanTickerAndUuid(trade) {
+                let ticker = trade.ticker || trade.stock_ticker || '';
+                let rawUuid = '';
+                const isUuidLike = (val) => typeof val === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}/i.test(val.trim());
+
+                if (isUuidLike(ticker)) {
+                    rawUuid = ticker.trim();
+                    if (trade.company_name && !isUuidLike(trade.company_name)) {
+                        ticker = trade.company_name.trim();
+                    } else if (trade.stock_name && !isUuidLike(trade.stock_name)) {
+                        ticker = trade.stock_name.trim();
+                    } else {
+                        ticker = 'ORDER';
+                    }
+                } else if (!ticker) {
+                    ticker = trade.company_name || 'ORDER';
+                }
+
+                if (typeof ticker === 'string' && ticker.length > 12 && ticker.includes(' ')) {
+                    ticker = ticker.split(' ')[0];
+                }
+
+                const truncatedUuid = rawUuid ? `${rawUuid.substring(0, 8)}...` : '';
+                const tooltip = rawUuid 
+                    ? `Order UUID: ${rawUuid} (${trade.external_order_id || trade.id || ''})` 
+                    : (trade.external_order_id ? `Order Ref: ${trade.external_order_id}` : (trade.id ? `Trade #${trade.id}` : ''));
+
+                return { ticker: String(ticker).toUpperCase(), tooltip, truncatedUuid };
+            }
+
             const MAX_VISIBLE_TOASTS = 3;
             function pruneFloatingToasts() {
                 const container = document.getElementById('tradeToastContainer');
@@ -858,15 +926,11 @@
                     : (Number(trade.quantity || 0) * Number(trade.price || 0));
                 const formattedOrderVal = `$${orderVal.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
 
-                let displayTicker = trade.ticker || 'ORDER';
-                if (typeof displayTicker === 'string' && (displayTicker.includes('-') && displayTicker.length > 8)) {
-                    displayTicker = (trade.company_name && trade.company_name.trim()) 
-                        ? trade.company_name.trim() 
-                        : `ORDER-${displayTicker.substring(0, 6)}`;
-                }
+                const { ticker: displayTicker, tooltip: itemTooltip } = cleanTickerAndUuid(trade);
 
                 const priceFormatted = Number(trade.price || 0).toFixed(2);
-                const timeAgoFormatted = trade.time_ago || 'Just now';
+                let timeAgoFormatted = (trade.time_ago || 'Just now').trim();
+                if (timeAgoFormatted.startsWith('•')) timeAgoFormatted = timeAgoFormatted.substring(1).trim();
 
                 const card = document.createElement('div');
                 card.className = 'trade-popup shadow-lg border-0 p-3';
@@ -875,34 +939,34 @@
                     background: #ffffff;
                     border-radius: 14px;
                     border-left: 4px solid ${isBuy ? '#10b981' : '#f43f5e'} !important;
-                    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.12), 0 1px 4px rgba(0, 0, 0, 0.06);
-                    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+                    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 1px 4px rgba(0, 0, 0, 0.04);
+                    transition: all 150ms ease;
                     transform: translateY(10px);
                     opacity: 0;
                 `;
 
                 card.innerHTML = `
-                    <div class="d-flex align-items-center justify-content-between mb-1" title="${trade.external_order_id || trade.id || ''}">
+                    <div class="d-flex align-items-center justify-content-between mb-1" title="${itemTooltip}">
                         <div class="d-flex align-items-center gap-2">
                             <span class="badge ${isBuy ? 'bg-success' : 'bg-danger'} font-mono" style="font-size: 0.7rem; padding: 3px 7px;">${trade.trade_type}</span>
-                            <strong class="font-mono text-dark" style="font-size: 0.95rem;">${displayTicker}</strong>
-                            <span class="text-secondary small font-mono text-nowrap"><span class="text-nowrap">• ${trade.quantity} shs @ $${priceFormatted}</span></span>
+                            <strong class="font-mono text-dark" style="font-size: 0.95rem; font-weight: 700;">${displayTicker}</strong>
+                            <span class="text-secondary small font-mono" style="white-space: nowrap;"><span style="white-space: nowrap;">• ${trade.quantity} shs @ $${priceFormatted}</span></span>
                         </div>
                         <div class="d-flex align-items-center gap-2">
-                            <small class="text-muted font-mono text-nowrap" style="font-size: 0.68rem;">$${priceFormatted} • ${timeAgoFormatted}</small>
+                            <small class="text-muted font-mono" style="font-size: 0.68rem; white-space: nowrap; font-variant-numeric: tabular-nums;">$${priceFormatted} • ${timeAgoFormatted}</small>
                             <button type="button" class="btn-close" style="font-size: 0.6rem;" aria-label="Close"></button>
                         </div>
                     </div>
                     <div class="d-flex align-items-center justify-content-between mt-1 text-secondary" style="font-size: 0.8rem;">
                         <span class="text-truncate" style="max-width: 170px;"><i class="bi bi-wallet2 me-1"></i>${trade.portfolio_name || 'Portfolio'}</span>
-                        <span class="fw-bold font-mono text-dark text-nowrap">${formattedOrderVal}</span>
+                        <span class="fw-bold font-mono text-dark text-nowrap" style="font-variant-numeric: tabular-nums;">${formattedOrderVal}</span>
                     </div>
                 `;
 
                 card.querySelector('.btn-close').onclick = () => {
                     card.style.opacity = '0';
                     card.style.transform = 'translateY(10px)';
-                    setTimeout(() => card.remove(), 250);
+                    setTimeout(() => card.remove(), 150);
                 };
 
                 container.appendChild(card);
@@ -916,7 +980,7 @@
                     if (card.parentNode) {
                         card.style.opacity = '0';
                         card.style.transform = 'translateY(10px)';
-                        setTimeout(() => card.remove(), 250);
+                        setTimeout(() => card.remove(), 150);
                     }
                 }, 5000);
             }
@@ -927,12 +991,7 @@
 
                 pruneFloatingToasts();
 
-                let displayTicker = lastTrade.ticker || 'ORDER';
-                if (typeof displayTicker === 'string' && (displayTicker.includes('-') && displayTicker.length > 8)) {
-                    displayTicker = (lastTrade.company_name && lastTrade.company_name.trim()) 
-                        ? lastTrade.company_name.trim() 
-                        : `ORDER-${displayTicker.substring(0, 6)}`;
-                }
+                const { ticker: displayTicker } = cleanTickerAndUuid(lastTrade);
 
                 const card = document.createElement('div');
                 card.className = 'trade-popup shadow-lg border-0 p-3';
@@ -943,7 +1002,7 @@
                     border-radius: 14px;
                     border-left: 4px solid #f59e0b !important;
                     box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
-                    transition: all 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+                    transition: all 150ms ease;
                     transform: translateY(10px);
                     opacity: 0;
                 `;
@@ -965,7 +1024,7 @@
                 card.querySelector('.btn-close').onclick = () => {
                     card.style.opacity = '0';
                     card.style.transform = 'translateY(10px)';
-                    setTimeout(() => card.remove(), 250);
+                    setTimeout(() => card.remove(), 150);
                 };
 
                 container.appendChild(card);
@@ -979,7 +1038,7 @@
                     if (card.parentNode) {
                         card.style.opacity = '0';
                         card.style.transform = 'translateY(10px)';
-                        setTimeout(() => card.remove(), 250);
+                        setTimeout(() => card.remove(), 150);
                     }
                 }, 5000);
             }
@@ -991,34 +1050,31 @@
                     : (Number(trade.quantity || 0) * Number(trade.price || 0));
                 const formattedOrderVal = `$${orderVal.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2})}`;
 
-                let displayTicker = trade.ticker || 'ORDER';
-                if (typeof displayTicker === 'string' && (displayTicker.includes('-') && displayTicker.length > 8)) {
-                    displayTicker = (trade.company_name && trade.company_name.trim()) 
-                        ? trade.company_name.trim() 
-                        : `ORDER-${displayTicker.substring(0, 6)}`;
-                }
+                const { ticker: displayTicker, tooltip: itemTooltip } = cleanTickerAndUuid(trade);
 
                 const priceFormatted = Number(trade.price || 0).toFixed(2);
-                const timeAgoFormatted = trade.time_ago || 'Just now';
+                let timeAgoFormatted = (trade.time_ago || 'Just now').trim();
+                if (timeAgoFormatted.startsWith('•')) timeAgoFormatted = timeAgoFormatted.substring(1).trim();
 
                 const row = document.createElement('div');
                 row.className = 'p-3 border-bottom d-flex align-items-center justify-content-between';
                 row.style.fontSize = '12.5px';
-                row.title = trade.external_order_id || trade.id || '';
+                row.style.transition = 'background 150ms ease';
+                row.title = itemTooltip;
                 row.innerHTML = `
                     <div style="min-width: 0; flex: 1;">
                         <div class="d-flex align-items-center gap-2 mb-1">
                             <span class="badge ${isBuy ? 'bg-success' : 'bg-danger'} font-mono" style="font-size: 0.65rem; padding: 2px 5px;">${trade.trade_type}</span>
-                            <strong class="font-mono text-dark text-truncate" style="max-width: 140px;" title="${trade.ticker || ''}">${displayTicker}</strong>
-                            <span class="text-muted font-mono text-nowrap" style="font-size: 0.72rem;"><span class="text-nowrap">${trade.quantity} shs @ $${priceFormatted}</span></span>
+                            <strong class="font-mono text-dark text-truncate" style="max-width: 140px; font-weight: 700;" title="${itemTooltip}">${displayTicker}</strong>
+                            <span class="text-muted font-mono" style="font-size: 0.72rem; white-space: nowrap;"><span style="white-space: nowrap;">${trade.quantity} shs @ $${priceFormatted}</span></span>
                         </div>
                         <div class="text-secondary text-truncate" style="font-size: 0.75rem; max-width: 190px;">
                             <i class="bi bi-wallet2 me-1"></i>${trade.portfolio_name || 'Portfolio'}
                         </div>
                     </div>
                     <div class="text-end ps-2 flex-shrink-0">
-                        <div class="fw-bold font-mono text-dark text-nowrap">${formattedOrderVal}</div>
-                        <div class="text-muted font-mono text-nowrap" style="font-size: 0.68rem;">$${priceFormatted} • ${timeAgoFormatted}</div>
+                        <div class="fw-bold font-mono text-dark text-nowrap" style="font-variant-numeric: tabular-nums;">${formattedOrderVal}</div>
+                        <div class="text-muted font-mono text-nowrap" style="font-size: 0.68rem; font-variant-numeric: tabular-nums;">$${priceFormatted} • ${timeAgoFormatted}</div>
                     </div>
                 `;
                 return row;
@@ -1046,6 +1102,10 @@
                     list.removeChild(list.lastChild);
                 }
             }
+
+            // 500ms throttle buffer for incoming trade updates
+            let tradeThrottleTimer = null;
+            let pendingTradeBatch = [];
 
             function processIncomingTradeBatch(trades) {
                 if (!trades || trades.length === 0) return;
@@ -1080,8 +1140,24 @@
                 }
             }
 
+            function scheduleThrottledTradeBatch(trades) {
+                if (!trades || trades.length === 0) return;
+                pendingTradeBatch.push(...trades);
+
+                if (!tradeThrottleTimer) {
+                    tradeThrottleTimer = setTimeout(() => {
+                        const batch = pendingTradeBatch.slice();
+                        pendingTradeBatch = [];
+                        tradeThrottleTimer = null;
+                        requestAnimationFrame(() => {
+                            processIncomingTradeBatch(batch);
+                        });
+                    }, 500);
+                }
+            }
+
             window.showTradeNotification = function(trade) {
-                processIncomingTradeBatch([trade]);
+                scheduleThrottledTradeBatch([trade]);
             };
 
             const dropBtn = document.getElementById('tradeNotificationBtn');
@@ -1157,7 +1233,7 @@
                                 const maxId = sortedTrades[sortedTrades.length - 1].id;
                                 lastTradeId = Math.max(lastTradeId, maxId);
 
-                                processIncomingTradeBatch(sortedTrades);
+                                scheduleThrottledTradeBatch(sortedTrades);
                                 idlePolls = 0;
                                 currentPollIntervalMs = 3000;
                             } else {
