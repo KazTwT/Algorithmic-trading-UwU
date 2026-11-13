@@ -551,6 +551,16 @@ class Trade(models.Model):
             models.Index(fields=["order_type", "status"]),
         ]
 
+    def save(self, *args, **kwargs):
+        if (not self.order_value or self.order_value <= Decimal("0")) and self.quantity:
+            eff_p = self.filled_price or self.price or self.limit_price or Decimal("0")
+            if eff_p > Decimal("0"):
+                self.order_value = (Decimal(str(self.quantity)) * eff_p).quantize(Decimal("0.01"))
+                update_fields = kwargs.get("update_fields")
+                if update_fields is not None and "order_value" not in update_fields:
+                    kwargs["update_fields"] = list(update_fields) + ["order_value"]
+        super().save(*args, **kwargs)
+
     @classmethod
     def record_filled_trade(
         cls,

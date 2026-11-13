@@ -726,7 +726,7 @@
           </div>
         </div>
 
-        <div style="flex: 1; min-height: 200px; position: relative;">
+        <div style="flex: 1; height: 270px; min-height: 270px; position: relative;">
           <canvas id="previewEquityCanvas"></canvas>
         </div>
 
@@ -1202,6 +1202,17 @@
         options: {
           responsive: true,
           maintainAspectRatio: false,
+          animation: {
+            duration: 300
+          },
+          transitions: {
+            active: {
+              animation: { duration: 0 }
+            },
+            resize: {
+              animation: { duration: 0 }
+            }
+          },
           plugins: {
             legend: { display: false },
             tooltip: {

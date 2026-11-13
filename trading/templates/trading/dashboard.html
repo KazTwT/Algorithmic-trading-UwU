@@ -128,7 +128,12 @@
     }
   }
   .tele-cell {
-    padding: 22px 24px;
+    padding: 18px;
+    min-height: 110px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
     position: relative;
   }
   .tele-cell + .tele-cell::before {
@@ -142,9 +147,9 @@
   }
   .tele-label {
     font-size: 11px;
-    color: var(--text-muted, #6b7280);
-    font-weight: 500;
-    margin-bottom: 7px;
+    color: #475569;
+    font-weight: 600;
+    margin-bottom: 4px;
     text-transform: uppercase;
     letter-spacing: 0.03em;
   }
@@ -154,6 +159,9 @@
     color: var(--text-primary, #111827);
     letter-spacing: -0.01em;
     line-height: 1.2;
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum";
   }
   .tele-val.green {
     color: var(--brand-green, #16a34a);
@@ -181,9 +189,12 @@
   }
   .tele-sub-text {
     font-size: 12px;
-    color: var(--text-secondary, #4b5563);
+    color: #475569 !important;
     font-weight: 500;
     margin-top: 3px;
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum";
   }
 
   /* ---- iOS 26 Liquid Glass Equity Curve Card ---- */
@@ -252,7 +263,7 @@
   }
   .curve-chart-container {
     width: 100%;
-    height: 200px;
+    height: 270px;
     position: relative;
   }
 
@@ -826,19 +837,23 @@
 {% block content %}
 <div class="py-2">
 
-    <!-- Header: 'Executive Overview' REMOVED per user feedback -->
+    <!-- Header: Portfolio Overview & Clean Hierarchy -->
     <div class="exec-header">
-        <div class="d-flex align-items-center gap-2 flex-wrap">
-            <h1 class="exec-title">
-                <span id="greetingText">Good morning</span>, {{ request.user.first_name|default:"User" }}
-            </h1>
-            <span class="badge font-mono" style="background:#000000; color:#10b981; border:1px solid rgba(16, 185, 129, 0.4); font-size:11px; padding:4px 9px; border-radius:7px; letter-spacing:0.02em;">
-                <span class="pulse-dot-glow me-1" style="width:6px; height:6px;"></span>Strategy V7 Active
-            </span>
+        <div>
+            <h1 class="exec-title mb-0">Portfolio Overview</h1>
+            <div class="text-secondary small d-flex align-items-center gap-2 mt-1" style="color: #475569 !important; font-weight: 500;">
+                <span>Strategy V7 Titan</span>
+                <span class="text-muted">•</span>
+                <span>Half-Kelly 0.42x</span>
+                <span class="text-muted">•</span>
+                <span>Vol-Targeted 15%</span>
+                <span class="text-muted">•</span>
+                <span>Max 25 Slots</span>
+            </div>
         </div>
         <div class="exec-actions">
             {% if main_portfolio %}
-            <div class="text-secondary small font-mono me-1 d-none d-md-inline" style="font-size: 11.5px;">
+            <div class="text-secondary small font-mono me-1 d-none d-md-inline" style="font-size: 11.5px; color: #475569 !important;">
                 <span class="text-muted">Last Synced:</span> <strong id="brokerSyncTimestamp" class="text-dark">{{ main_portfolio.last_synced_at|date:"H:i:s"|default:"Just now" }}</strong>
             </div>
             {% endif %}

@@ -10,8 +10,20 @@ from django.core.cache import cache
 from django.db.models import Q
 import logging
 import math
+import re
 
 logger = logging.getLogger(__name__)
+
+_UUID_REGEX = re.compile(
+    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+)
+_UNIVERSAL_SYMBOL_CACHE: Dict[str, Tuple[str, str]] = {}
+
+
+def _is_uuid(val: Any) -> bool:
+    if not val or not isinstance(val, str):
+        return False
+    return bool(_UUID_REGEX.match(val.strip()))
 
 
 def _extract_snaptrade_val(obj, key, default=None):
@@ -94,12 +106,14 @@ def _extract_ticker_and_name(pos_data):
     Safely extract ticker symbol and company name from any SnapTrade position payload structure.
     Handles UniversalSymbol, PositionSymbol, Instrument, flat dict, nested dict,
     stringified JSON, or OpenAPI model objects without raising AttributeError or returning dict strings.
+    Guarantees UUIDs are NEVER returned as ticker candidates and resolves universal symbols via cache or DB.
     """
     if pos_data is None:
         return "", ""
 
     symbol = None
     company_name = ""
+    seen_uuids = []
 
     def _resolve_symbol_candidate(obj):
         nonlocal company_name
@@ -107,54 +121,238 @@ def _extract_ticker_and_name(pos_data):
             return None
         if isinstance(obj, str):
             clean = obj.strip()
-            # If string is stringified dict/object, extract raw_symbol or symbol
-            if clean.startswith("{") and ("raw_symbol" in clean or "symbol" in clean):
-                import re
-                m = re.search(r"['\"]raw_symbol['\"]\s*:\s*['\"]([A-Za-z0-9.\-]+)['\"]", clean) or re.search(r"['\"]symbol['\"]\s*:\s*['\"]([A-Za-z0-9.\-]+)['\"]", clean)
+            if _is_uuid(clean):
+                if clean not in seen_uuids:
+                    seen_uuids.append(clean)
+                return None
+            # If string is stringified dict/object, extract raw_symbol, ticker, or symbol
+            if clean.startswith("{") and ("raw_symbol" in clean or "ticker" in clean or "symbol" in clean):
+                m = (
+                    re.search(r"['\"]raw_symbol['\"]\s*:\s*['\"]([A-Za-z0-9.\-]+)['\"]", clean)
+                    or re.search(r"['\"]ticker['\"]\s*:\s*['\"]([A-Za-z0-9.\-]+)['\"]", clean)
+                    or re.search(r"['\"]symbol['\"]\s*:\s*['\"]([A-Za-z0-9.\-]+)['\"]", clean)
+                )
                 if m:
-                    return m.group(1)
+                    cand = m.group(1).strip()
+                    if _is_uuid(cand):
+                        if cand not in seen_uuids:
+                            seen_uuids.append(cand)
+                    else:
+                        return cand
             elif clean and not clean.startswith("{") and not clean.startswith("<"):
-                return clean
+                if not _is_uuid(clean):
+                    return clean
+                else:
+                    if clean not in seen_uuids:
+                        seen_uuids.append(clean)
             return None
 
         # Check for description or name for company metadata
         desc = _extract_snaptrade_val(obj, "description") or _extract_snaptrade_val(obj, "name")
-        if desc and isinstance(desc, str) and not company_name:
-            company_name = desc
+        if desc and isinstance(desc, str) and not _is_uuid(desc) and not company_name:
+            company_name = desc.strip()
 
-        # Look for raw_symbol first, then symbol, ticker, universal_symbol, underlying_symbol
-        for k in ("raw_symbol", "symbol", "ticker", "universal_symbol", "underlying_symbol", "option_symbol"):
+        # Capture any universal symbol id or object id if UUID
+        obj_id = _extract_snaptrade_val(obj, "id")
+        if isinstance(obj_id, str) and _is_uuid(obj_id) and obj_id not in seen_uuids:
+            seen_uuids.append(obj_id)
+
+        # Prioritize checking universal_symbol, raw_symbol, ticker BEFORE symbol
+        for k in ("universal_symbol", "raw_symbol", "ticker", "symbol", "underlying_symbol", "option_symbol"):
             val = _extract_snaptrade_val(obj, k)
-            if isinstance(val, str) and val.strip() and not val.strip().startswith("{") and not val.strip().startswith("<"):
-                return val.strip()
+            if isinstance(val, str):
+                s_val = val.strip()
+                if _is_uuid(s_val):
+                    if s_val not in seen_uuids:
+                        seen_uuids.append(s_val)
+                elif s_val and not s_val.startswith("{") and not s_val.startswith("<"):
+                    return s_val
             elif val is not None and not isinstance(val, (int, float, bool)):
                 inner = _resolve_symbol_candidate(val)
-                if inner:
+                if inner and not _is_uuid(inner):
                     return inner
         return None
 
-    # Try symbol object, instrument, or direct attributes on pos_data
-    for field in ("symbol", "instrument", "raw_symbol", "ticker", "universal_symbol", "underlying_symbol", "option_symbol"):
+    # Check pos_data fields: prioritize universal_symbol, raw_symbol, ticker BEFORE symbol
+    for field in ("universal_symbol", "raw_symbol", "ticker", "symbol", "instrument", "underlying_symbol", "option_symbol"):
         cand = _extract_snaptrade_val(pos_data, field)
         symbol = _resolve_symbol_candidate(cand)
-        if symbol:
+        if symbol and not _is_uuid(symbol):
             break
 
     if not symbol:
         symbol = _resolve_symbol_candidate(pos_data)
 
     if not company_name:
-        company_name = _extract_snaptrade_val(pos_data, "description") or _extract_snaptrade_val(pos_data, "name") or ""
-        if not isinstance(company_name, str):
-            company_name = ""
+        cand_name = _extract_snaptrade_val(pos_data, "description") or _extract_snaptrade_val(pos_data, "name") or ""
+        if isinstance(cand_name, str) and not _is_uuid(cand_name):
+            company_name = cand_name.strip()
+
+    # Also capture universal_symbol_id, symbol_id, or id on pos_data if UUID
+    for u_key in ("universal_symbol_id", "symbol_id", "id"):
+        cand_id = _extract_snaptrade_val(pos_data, u_key)
+        if isinstance(cand_id, str) and _is_uuid(cand_id) and cand_id not in seen_uuids:
+            seen_uuids.append(cand_id)
 
     clean_sym = (symbol or "").strip().upper()
-    # Strip any trailing JSON punctuation if somehow present
     clean_sym = clean_sym.strip("{}'\" :")
+    if _is_uuid(clean_sym):
+        clean_sym = ""
+
+    # If valid ticker found, cache for all seen UUIDs
+    if clean_sym:
+        for u in seen_uuids:
+            _UNIVERSAL_SYMBOL_CACHE[u.lower()] = (clean_sym, company_name)
+            _UNIVERSAL_SYMBOL_CACHE[u] = (clean_sym, company_name)
+    else:
+        # If clean_sym is not resolved, resolve from cache or Stock database
+        for u in seen_uuids:
+            cached = _UNIVERSAL_SYMBOL_CACHE.get(u.lower()) or _UNIVERSAL_SYMBOL_CACHE.get(u)
+            if cached and cached[0] and not _is_uuid(cached[0]):
+                clean_sym = cached[0]
+                if not company_name and cached[1]:
+                    company_name = cached[1]
+                break
+
+        if not clean_sym and seen_uuids:
+            # Attempt resolution via Stock database
+            try:
+                from trading.models import Stock
+                for u in seen_uuids:
+                    stk = Stock.objects.filter(ticker__iexact=u).first()
+                    if stk:
+                        if stk.name and not _is_uuid(stk.name):
+                            name_clean = stk.name.strip()
+                            if len(name_clean) <= 10 and name_clean.replace(".", "").isalnum():
+                                clean_sym = name_clean.upper()
+                            else:
+                                if not company_name:
+                                    company_name = name_clean
+                                real_s = Stock.objects.filter(name__iexact=name_clean).exclude(ticker__contains="-").first()
+                                if real_s and real_s.ticker and not _is_uuid(real_s.ticker):
+                                    clean_sym = real_s.ticker.upper()
+                    if clean_sym:
+                        break
+            except Exception:
+                pass
+
+        if not clean_sym and company_name:
+            try:
+                from trading.models import Stock
+                stk = Stock.objects.filter(name__iexact=company_name).exclude(ticker__contains="-").first()
+                if stk and stk.ticker and not _is_uuid(stk.ticker):
+                    clean_sym = stk.ticker.upper()
+                elif len(company_name) <= 10 and company_name.replace(".", "").isalnum() and not _is_uuid(company_name):
+                    clean_sym = company_name.upper()
+            except Exception:
+                pass
+
+        if clean_sym and not _is_uuid(clean_sym):
+            for u in seen_uuids:
+                _UNIVERSAL_SYMBOL_CACHE[u.lower()] = (clean_sym, company_name)
+                _UNIVERSAL_SYMBOL_CACHE[u] = (clean_sym, company_name)
+
+    if _is_uuid(clean_sym):
+        clean_sym = ""
+
     return clean_sym, company_name.strip()
 
 
 class TradingExecutor:
+    @staticmethod
+    def _merge_uuid_stock(bad_stock: Stock, real_ticker: str, real_name: str = ""):
+        """
+        Safely merges an existing Stock with a UUID ticker into the canonical Stock record,
+        re-pointing all ForeignKeys (Trades, Positions, PriceData, MomentumScores, Signals).
+        """
+        if not bad_stock or not real_ticker or _is_uuid(real_ticker):
+            return
+        real_ticker = real_ticker.strip().upper()
+        if bad_stock.ticker.strip().upper() == real_ticker:
+            return
+
+        from portfolio.models import Position, Trade
+        from trading.models import PriceData, MomentumScore, TradingSignal
+
+        target_stock, _ = Stock.objects.get_or_create(
+            ticker=real_ticker,
+            defaults={"name": real_name or bad_stock.name or real_ticker, "is_active": True},
+        )
+        if real_name and (not target_stock.name or target_stock.name == real_ticker):
+            target_stock.name = real_name
+            target_stock.save(update_fields=["name"])
+
+        # Re-point Trades
+        Trade.objects.filter(stock=bad_stock).update(stock=target_stock)
+
+        # Re-point / Merge Positions
+        for bad_pos in Position.objects.filter(stock=bad_stock):
+            target_pos = Position.objects.filter(
+                portfolio=bad_pos.portfolio, stock=target_stock
+            ).first()
+            if target_pos:
+                if target_pos.quantity == 0 and bad_pos.quantity != 0:
+                    target_pos.quantity = bad_pos.quantity
+                    target_pos.average_cost = bad_pos.average_cost
+                    target_pos.current_price = bad_pos.current_price
+                    target_pos.current_value = bad_pos.current_value
+                    target_pos.unrealized_pnl = bad_pos.unrealized_pnl
+                    target_pos.unrealized_pnl_percent = bad_pos.unrealized_pnl_percent
+                    target_pos.save()
+                bad_pos.delete()
+            else:
+                bad_pos.stock = target_stock
+                bad_pos.save(update_fields=["stock"])
+
+        # Re-point Signals
+        TradingSignal.objects.filter(stock=bad_stock).update(stock=target_stock)
+
+        # PriceData deduplication & re-pointing
+        for pd in PriceData.objects.filter(stock=bad_stock):
+            if PriceData.objects.filter(stock=target_stock, date=pd.date).exists():
+                pd.delete()
+            else:
+                pd.stock = target_stock
+                pd.save(update_fields=["stock"])
+
+        # MomentumScore deduplication & re-pointing
+        for ms in MomentumScore.objects.filter(stock=bad_stock):
+            if MomentumScore.objects.filter(stock=target_stock, date=ms.date).exists():
+                ms.delete()
+            else:
+                ms.stock = target_stock
+                ms.save(update_fields=["stock"])
+
+        # Delete orphan bad stock
+        bad_stock.delete()
+        logger.info(f"[SnapTrade] Successfully merged UUID stock '{bad_stock.ticker}' into '{real_ticker}'")
+
+    @staticmethod
+    def _cleanup_uuid_stocks():
+        """Scans database for any Stock records with UUID tickers and merges them if the real ticker is known."""
+        try:
+            for uuid_stk in Stock.objects.filter(ticker__contains="-"):
+                if len(uuid_stk.ticker) >= 32 and _is_uuid(uuid_stk.ticker):
+                    real_sym = None
+                    real_name = ""
+                    cached = _UNIVERSAL_SYMBOL_CACHE.get(uuid_stk.ticker.lower()) or _UNIVERSAL_SYMBOL_CACHE.get(uuid_stk.ticker)
+                    if cached and cached[0] and not _is_uuid(cached[0]):
+                        real_sym = cached[0]
+                        real_name = cached[1]
+                    elif uuid_stk.name and not _is_uuid(uuid_stk.name):
+                        cand_n = uuid_stk.name.strip()
+                        if len(cand_n) <= 10 and cand_n.replace(".", "").isalnum():
+                            real_sym = cand_n.upper()
+                        else:
+                            matching = Stock.objects.filter(name__iexact=cand_n).exclude(ticker__contains="-").first()
+                            if matching and matching.ticker and not _is_uuid(matching.ticker):
+                                real_sym = matching.ticker.upper()
+                                real_name = cand_n
+                    if real_sym and not _is_uuid(real_sym):
+                        TradingExecutor._merge_uuid_stock(uuid_stk, real_sym, real_name)
+        except Exception as e:
+            logger.debug(f"[SnapTrade] Note during UUID stock cleanup: {e}")
+
     def __init__(self):
         consumer_key = getattr(settings, "SNAPTRADE_CLIENT_SECRET", "") or "OPb0KiJnQErOilnOMVrEYa0gEpxi1mdme60pjVFcBflcN9WIRD"
         client_id = getattr(settings, "SNAPTRADE_CLIENT_ID", "") or "TEST-TEST-JLRCM"
@@ -505,11 +703,20 @@ class TradingExecutor:
 
             with atomic_transaction():
                 port = Portfolio.objects.select_for_update().get(pk=portfolio.pk)
+                self._cleanup_uuid_stocks()
 
                 for pos_data in positions_data:
                     symbol, company_name = _extract_ticker_and_name(pos_data)
                     if not symbol:
                         continue
+
+                    # If any existing Stock in database has a UUID associated with this position, merge it
+                    for u_key in ("symbol", "universal_symbol_id", "symbol_id", "id"):
+                        u_val = _extract_snaptrade_val(pos_data, u_key)
+                        if isinstance(u_val, str) and _is_uuid(u_val):
+                            bad_stk = Stock.objects.filter(ticker__iexact=u_val.strip()).first()
+                            if bad_stk:
+                                self._merge_uuid_stock(bad_stk, symbol, company_name)
 
                     raw_units = (
                         _extract_snaptrade_float(pos_data, "units")
@@ -626,7 +833,7 @@ class TradingExecutor:
                                 price=exec_p,
                                 filled_quantity=trade_qty,
                                 filled_price=exec_p,
-                                order_value=Decimal(str(trade_qty)) * exec_p,
+                                order_value=(Decimal(str(trade_qty)) * exec_p).quantize(Decimal("0.01")),
                                 status="FILLED",
                                 external_order_id=f"BROKER-IMPORT-{symbol}-{port.id}",
                                 error_message="Historical broker position imported from Alpaca",
@@ -696,6 +903,13 @@ class TradingExecutor:
                             sym, comp_name = _extract_ticker_and_name(o_item)
                             if not sym:
                                 continue
+
+                            for u_key in ("symbol", "universal_symbol_id", "symbol_id"):
+                                u_cand = _extract_snaptrade_val(o_item, u_key)
+                                if isinstance(u_cand, str) and _is_uuid(u_cand):
+                                    bad_stk = Stock.objects.filter(ticker__iexact=u_cand.strip()).first()
+                                    if bad_stk:
+                                        self._merge_uuid_stock(bad_stk, sym, comp_name)
 
                             stock, _ = Stock.objects.get_or_create(
                                 ticker=sym,
@@ -789,6 +1003,10 @@ class TradingExecutor:
                                                     self.cancel_order(b_oid, portfolio=port)
                                                 except Exception:
                                                     pass
+                                eff_price = trade.filled_price or trade.price or trade.limit_price or trade.stop_price or Decimal("0")
+                                t_qty = trade.filled_quantity or trade.quantity or tot_qty
+                                if eff_price > Decimal("0") and t_qty:
+                                    trade.order_value = (Decimal(str(t_qty)) * eff_price).quantize(Decimal("0.01"))
                                 trade.save()
                                 synced_orders_count += 1
                             else:
@@ -796,6 +1014,8 @@ class TradingExecutor:
                                 f_prc = Decimal(str(round(exec_price, 4))) if exec_price else (
                                     Decimal(str(round(limit_price or stop_price or 1.0, 4))) if trade_status == "FILLED" else None
                                 )
+                                eff_p = f_prc or Decimal(str(round(exec_price or limit_price or stop_price or 1.0, 4)))
+                                ord_val = (Decimal(str(tot_qty)) * eff_p).quantize(Decimal("0.01"))
                                 created_t = Trade.objects.create(
                                     portfolio=port,
                                     stock=stock,
@@ -807,6 +1027,7 @@ class TradingExecutor:
                                     stop_price=Decimal(str(round(stop_price, 4))) if stop_price else None,
                                     filled_quantity=f_qty,
                                     filled_price=f_prc,
+                                    order_value=ord_val,
                                     status=trade_status,
                                     external_order_id=b_order_id,
                                     is_settled=(trade_status == "FILLED"),
@@ -819,6 +1040,7 @@ class TradingExecutor:
                     logger.debug(f"[SnapTrade] Order sync note: {ord_sync_err}")
 
                 portfolio._last_synced_orders_count = synced_orders_count
+                self._cleanup_uuid_stocks()
 
                 try:
                     from trading.models import AutomationLog

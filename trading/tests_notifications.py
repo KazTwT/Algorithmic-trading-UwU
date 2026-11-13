@@ -469,3 +469,168 @@ class NotificationPublisherTestCase(TestCase):
         # Cache must still contain only 1 instance
         cached2 = cache.get(CACHE_KEY_RECENT_NOTIFICATIONS)
         self.assertEqual(len(cached2), 1)
+
+
+class TradeUUIDAndOrderValueTestCase(TestCase):
+    """
+    Verifies that UUIDs are never displayed as tickers in notifications or position sync,
+    and that order_values are always computed and never $0.00.
+    """
+
+    def setUp(self):
+        cache.clear()
+        self.publisher = get_notification_publisher()
+        self.publisher.reset()
+        get_notification_bus().reset()
+        self.portfolio = Portfolio.objects.create(
+            name="UUID Test Portfolio",
+            initial_cash=Decimal("50000.00"),
+            current_cash=Decimal("50000.00"),
+            total_value=Decimal("50000.00"),
+        )
+        self.stock_apple = Stock.objects.create(
+            ticker="AAPL",
+            name="Apple Inc.",
+            sector="Technology",
+        )
+
+    def tearDown(self):
+        self.publisher.reset()
+        get_notification_bus().reset()
+        cache.clear()
+
+    def test_trade_save_auto_computes_order_value(self):
+        """Trade.save() automatically computes order_value when null or 0."""
+        trade = Trade(
+            portfolio=self.portfolio,
+            stock=self.stock_apple,
+            trade_type="BUY",
+            quantity=15,
+            price=Decimal("150.25"),
+            status="FILLED",
+        )
+        trade.save()
+        self.assertIsNotNone(trade.order_value)
+        self.assertEqual(trade.order_value, Decimal("2253.75"))
+
+    def test_notification_order_val_fallback_computation(self):
+        """Notification payloads compute order_val from quantity and price when order_value is 0 or null."""
+        trade = Trade(
+            portfolio=self.portfolio,
+            stock=self.stock_apple,
+            trade_type="BUY",
+            quantity=20,
+            price=Decimal("100.00"),
+            order_value=Decimal("0.00"),
+            status="FILLED",
+        )
+        # Directly bypass Trade.save auto-compute to test notification resilience
+        Trade.objects.filter(id=trade.id).update(order_value=Decimal("0.00"))
+        trade.order_value = Decimal("0.00")
+
+        payload = format_trade_payload(trade)
+        self.assertEqual(payload["order_value"], 2000.0)
+
+        pub_payload = self.publisher.publish_trade(trade)
+        self.assertEqual(pub_payload["order_value"], 2000.0)
+
+    def test_uuid_ticker_sanitization_in_notifications(self):
+        """UUID tickers in notifications are resolved or sanitized and never displayed as raw UUIDs."""
+        uuid_str = "24c6cb70-221f-494b-a9fa-91b5c00e1234"
+        uuid_stock = Stock.objects.create(
+            ticker=uuid_str,
+            name="Apple Inc.",
+        )
+        trade = Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=uuid_stock,
+            trade_type="BUY",
+            quantity=5,
+            price=Decimal("200.00"),
+            status="FILLED",
+        )
+
+        payload = format_trade_payload(trade)
+        self.assertNotEqual(payload["ticker"], uuid_str)
+        self.assertEqual(payload["ticker"], "AAPL")
+
+        pub_payload = self.publisher.publish_trade(trade)
+        self.assertNotEqual(pub_payload["ticker"], uuid_str)
+        self.assertEqual(pub_payload["ticker"], "AAPL")
+
+        recent = self.publisher.get_recent_trades(portfolio_id=self.portfolio.id)
+        self.assertTrue(len(recent["trades"]) > 0)
+        self.assertNotEqual(recent["trades"][0]["ticker"], uuid_str)
+        self.assertEqual(recent["trades"][0]["ticker"], "AAPL")
+
+    def test_snaptrade_extract_ticker_rejects_uuid_and_uses_cache(self):
+        """SnapTrade _extract_ticker_and_name rejects UUIDs and caches universal symbol mappings."""
+        from trading.services.snaptrade_client import (
+            _extract_ticker_and_name,
+            _UNIVERSAL_SYMBOL_CACHE,
+            _is_uuid,
+        )
+
+        uuid_key = "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+        self.assertTrue(_is_uuid(uuid_key))
+
+        # Payload with UUID in 'symbol' and real symbol in 'universal_symbol'
+        pos_data = {
+            "symbol": uuid_key,
+            "universal_symbol": {
+                "id": uuid_key,
+                "symbol": "MSFT",
+                "raw_symbol": "MSFT",
+                "description": "Microsoft Corp",
+            },
+        }
+        ticker, name = _extract_ticker_and_name(pos_data)
+        self.assertEqual(ticker, "MSFT")
+        self.assertEqual(name, "Microsoft Corp")
+        self.assertIn(uuid_key.lower(), _UNIVERSAL_SYMBOL_CACHE)
+        self.assertEqual(_UNIVERSAL_SYMBOL_CACHE[uuid_key.lower()], ("MSFT", "Microsoft Corp"))
+
+        # Subsequent payload only having the UUID resolves via cache
+        order_data = {"symbol": uuid_key}
+        ord_ticker, ord_name = _extract_ticker_and_name(order_data)
+        self.assertEqual(ord_ticker, "MSFT")
+        self.assertEqual(ord_name, "Microsoft Corp")
+
+    def test_snaptrade_merge_uuid_stock(self):
+        """TradingExecutor._merge_uuid_stock merges an existing UUID stock and its trades/positions."""
+        from trading.services.snaptrade_client import TradingExecutor
+
+        uuid_sym = "f1e2d3c4-b5a6-9788-1234-56789abcdef0"
+        bad_stock = Stock.objects.create(
+            ticker=uuid_sym,
+            name="Apple Inc.",
+        )
+        pos = Position.objects.create(
+            portfolio=self.portfolio,
+            stock=bad_stock,
+            quantity=10,
+            average_cost=Decimal("150.00"),
+            current_price=Decimal("160.00"),
+            current_value=Decimal("1600.00"),
+        )
+        trade = Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=bad_stock,
+            trade_type="BUY",
+            quantity=10,
+            price=Decimal("150.00"),
+            status="FILLED",
+        )
+
+        TradingExecutor._merge_uuid_stock(bad_stock, "AAPL", "Apple Inc.")
+
+        # Bad stock must be deleted
+        self.assertFalse(Stock.objects.filter(ticker=uuid_sym).exists())
+
+        # Real stock must exist and have the trade and position
+        real_stock = Stock.objects.get(ticker="AAPL")
+        trade.refresh_from_db()
+        self.assertEqual(trade.stock, real_stock)
+
+        pos.refresh_from_db()
+        self.assertEqual(pos.stock, real_stock)

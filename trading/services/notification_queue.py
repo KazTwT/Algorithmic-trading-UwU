@@ -8,6 +8,7 @@ from typing import Dict, List, Optional, Any, Set
 
 from django.utils import timezone
 from django.utils.timesince import timesince
+from trading.services.notification_service import _resolve_clean_ticker_and_name
 
 logger = logging.getLogger(__name__)
 
@@ -415,16 +416,39 @@ def get_notification_bus() -> NotificationBroadcastBus:
 
 def format_trade_payload(trade: Any) -> Dict[str, Any]:
     """Serializes a Trade model instance into a JSON-serializable dictionary."""
+    if isinstance(trade, dict):
+        payload = dict(trade)
+        raw_ticker = payload.get("ticker", "UNKNOWN")
+        raw_name = payload.get("company_name", "")
+        t_clean, c_clean = _resolve_clean_ticker_and_name(raw_ticker=raw_ticker, raw_name=raw_name)
+        payload["ticker"] = t_clean
+        payload["company_name"] = c_clean
+        ov = payload.get("order_value")
+        if not ov or float(ov) <= 0:
+            q = payload.get("quantity") or 0
+            p = payload.get("price") or 0.0
+            payload["order_value"] = float(Decimal(str(q or 0)) * Decimal(str(p or 0)))
+        return payload
+
     stock = getattr(trade, "stock", None)
     portfolio = getattr(trade, "portfolio", None)
-    ticker = getattr(stock, "ticker", "UNKNOWN") if stock else "UNKNOWN"
-    company_name = (getattr(stock, "name", "") or ticker) if stock else ticker
+    ticker, company_name = _resolve_clean_ticker_and_name(
+        stock=stock, raw_ticker=getattr(trade, "ticker", "UNKNOWN")
+    )
     portfolio_name = getattr(portfolio, "name", "Portfolio") if portfolio else "Portfolio"
     portfolio_id = getattr(trade, "portfolio_id", None) or (portfolio.id if portfolio else None)
 
     qty = getattr(trade, "filled_quantity", None) or getattr(trade, "quantity", 0) or 0
     price_val = getattr(trade, "filled_price", None) or getattr(trade, "price", Decimal("0.00")) or Decimal("0.00")
-    order_val = getattr(trade, "order_value", None) or (Decimal(str(qty)) * Decimal(str(price_val)))
+    t_ord_val = getattr(trade, "order_value", None)
+    order_val = (
+        float(t_ord_val)
+        if (t_ord_val and t_ord_val > Decimal("0"))
+        else float(
+            Decimal(str(getattr(trade, "quantity", 0) or 0))
+            * Decimal(str(getattr(trade, "filled_price", None) or getattr(trade, "price", None) or Decimal("0")))
+        )
+    )
 
     created_dt = getattr(trade, "created_at", None) or timezone.now()
     try:

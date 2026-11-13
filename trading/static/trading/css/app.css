@@ -437,6 +437,24 @@ body {
     flex-wrap: wrap;
 }
 
+/* Crisp Micro-Interactions & Transitions */
+.btn, .time-btn, .nav-link, .clean-table tbody tr, .market-badge, .card {
+    transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease !important;
+}
+
+.btn-primary:hover, .btn-success:hover, .btn-outline-primary:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.2);
+}
+
+.clean-table tbody tr:hover {
+    background-color: var(--bg-surface-2, #f8fafc) !important;
+}
+
+[data-bs-theme="dark"] .clean-table tbody tr:hover {
+    background-color: rgba(255, 255, 255, 0.03) !important;
+}
+
 .market-badge {
     display: inline-flex;
     align-items: center;
