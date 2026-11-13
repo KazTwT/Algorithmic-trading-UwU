@@ -4,7 +4,7 @@ from portfolio.models import Portfolio, Position, Trade
 from trading.models import Stock
 from typing import Any, Dict, List, Optional, Tuple, Union
 from decimal import Decimal
-from datetime import datetime, timedelta
+from datetime import datetime, date, timedelta
 from django.utils import timezone
 from django.core.cache import cache
 from django.db.models import Q
@@ -14,10 +14,68 @@ import re
 
 logger = logging.getLogger(__name__)
 
+# Monkey-patch snaptrade_client.request_after_hook.compute_request_signature at module level
+# so that Decimal objects (and datetime/date) in request bodies convert to int or float
+# without raising "TypeError: Object of type Decimal is not JSON serializable".
+try:
+    import snaptrade_client.request_after_hook as _snaptrade_rah
+    from snaptrade_client import schemas as _snaptrade_schemas
+
+    def _convert_for_request_signature(val: Any) -> Any:
+        if isinstance(val, Decimal):
+            return int(val) if val % 1 == 0 else float(val)
+        if isinstance(val, (datetime, date)):
+            return val.isoformat()
+        if isinstance(val, dict):
+            return {k: _convert_for_request_signature(v) for k, v in val.items()}
+        if isinstance(val, (list, tuple)):
+            return [_convert_for_request_signature(v) for v in val]
+        return val
+
+    _orig_compute_request_signature = _snaptrade_rah.compute_request_signature
+
+    def _patched_compute_request_signature(path: str, consumer_key: str, body: Any):
+        if "?" in path:
+            subpath, query = path.split("?", 1)
+        else:
+            subpath, query = path, ""
+
+        clean_body = _convert_for_request_signature(body)
+        sig_object = {
+            "content": None if (clean_body is getattr(_snaptrade_schemas, "unset", None) or clean_body == {}) else clean_body,
+            "path": subpath,
+            "query": query,
+        }
+
+        def _json_fallback(o):
+            if isinstance(o, Decimal):
+                return int(o) if o % 1 == 0 else float(o)
+            if isinstance(o, (datetime, date)):
+                return o.isoformat()
+            raise TypeError(f"Object of type {type(o).__name__} is not JSON serializable")
+
+        sig_content = _snaptrade_rah.json.dumps(
+            sig_object,
+            separators=(",", ":"),
+            sort_keys=True,
+            default=_json_fallback,
+        )
+        sig_digest = _snaptrade_rah.hmac.new(
+            consumer_key.encode(),
+            sig_content.encode(),
+            _snaptrade_rah.hashlib.sha256,
+        ).digest()
+        return _snaptrade_rah.b64encode(sig_digest).decode()
+
+    _snaptrade_rah.compute_request_signature = _patched_compute_request_signature
+except Exception as _patch_err:
+    logger.warning("Failed to monkey-patch snaptrade_client.request_after_hook: %s", _patch_err)
+
 _UUID_REGEX = re.compile(
     r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
 )
 _UNIVERSAL_SYMBOL_CACHE: Dict[str, Tuple[str, str]] = {}
+_UNIVERSAL_SYMBOL_BY_TICKER_CACHE: Dict[str, str] = {}
 
 
 def _is_uuid(val: Any) -> bool:
@@ -362,6 +420,55 @@ class TradingExecutor:
                 client_id=client_id,
             )
         )
+
+    def get_universal_symbol_id(self, ticker: str) -> Optional[str]:
+        """
+        Resolves universal_symbol_id for a given ticker using self.snaptrade.reference_data.get_symbols_by_ticker(query=stock.ticker).
+        Uses in-memory caching to avoid redundant API queries.
+        """
+        if not ticker or _is_uuid(ticker):
+            return None
+        tk = str(ticker).strip().upper()
+        if tk in _UNIVERSAL_SYMBOL_BY_TICKER_CACHE:
+            return _UNIVERSAL_SYMBOL_BY_TICKER_CACHE[tk]
+
+        try:
+            resp = self.snaptrade.reference_data.get_symbols_by_ticker(query=tk)
+            body = getattr(resp, "body", resp)
+            items = []
+            if isinstance(body, list):
+                items = body
+            elif isinstance(body, dict):
+                if "results" in body and isinstance(body["results"], list):
+                    items = body["results"]
+                elif "id" in body:
+                    items = [body]
+            elif hasattr(body, "__iter__") and not hasattr(body, "_mock_return_value"):
+                items = list(body)
+
+            matched_id = None
+            for item in items:
+                cand_id = _extract_snaptrade_val(item, "id")
+                if not cand_id or hasattr(cand_id, "_mock_return_value"):
+                    continue
+                cand_sym = (
+                    _extract_snaptrade_val(item, "raw_symbol")
+                    or _extract_snaptrade_val(item, "symbol")
+                    or _extract_snaptrade_val(item, "ticker")
+                )
+                if isinstance(cand_sym, str) and cand_sym.strip().upper() == tk:
+                    matched_id = str(cand_id)
+                    break
+                if matched_id is None and isinstance(cand_id, (str, int)):
+                    matched_id = str(cand_id)
+
+            if matched_id:
+                _UNIVERSAL_SYMBOL_BY_TICKER_CACHE[tk] = matched_id
+                return matched_id
+        except Exception as e:
+            logger.warning(f"[SnapTrade] Could not resolve universal_symbol_id for {tk}: {e}")
+
+        return None
 
     def sync_portfolio_positions(
         self, portfolio: Portfolio, user_secret: str = None
@@ -1181,7 +1288,7 @@ class TradingExecutor:
                                 "price": None,
                                 "stop": None,
                                 "time_in_force": "Day",
-                                "units": Decimal(str(whole_qty)),
+                                "units": int(whole_qty),
                                 "symbol": stock.ticker,
                             },
                         )
@@ -1218,6 +1325,9 @@ class TradingExecutor:
                         elif trade.price:
                             trade.filled_price = trade.price
                         trade.update_position()
+                    elif raw_st in ("REJECTED", "FAILED", "CANCELED", "CANCELLED"):
+                        trade.status = "REJECTED"
+                        trade.error_message = str(order_result.get("error_message") or order_result.get("reason") or order_result.get("detail") or raw_st)
                     else:
                         trade.status = "SUBMITTED"
                 else:
@@ -1323,8 +1433,12 @@ class TradingExecutor:
                 "symbol": stock.ticker,
             }
 
+            universal_id = self.get_universal_symbol_id(stock.ticker)
+            if universal_id:
+                body["universal_symbol_id"] = universal_id
+
             if quantity:
-                body["units"] = Decimal(str(int(quantity) if isinstance(quantity, (int, float)) and abs(quantity - round(quantity)) < 1e-4 else quantity))
+                body["units"] = int(quantity) if isinstance(quantity, (int, float)) and abs(quantity - round(quantity)) < 1e-4 else float(quantity)
             if notional_value and order_type == "MARKET" and action == "BUY" and not quantity:
                 body["notional_value"] = float(notional_value)
             if price and order_type in ("LIMIT", "STOP_LIMIT"):
@@ -1336,14 +1450,29 @@ class TradingExecutor:
             if extra_params:
                 body.update(extra_params)
 
-            # Strictly enforce Decimal(str(qty)) typing across all order endpoints & bracket legs
+            # Ensure units is float(qty) or int(qty), price is float(price), stop is float(stop), notional_value is float(val)
             if "units" in body and body["units"] is not None:
                 u_val = body["units"]
-                body["units"] = Decimal(str(int(u_val) if isinstance(u_val, (int, float)) and abs(u_val - round(u_val)) < 1e-4 else u_val))
+                body["units"] = int(u_val) if isinstance(u_val, (int, float)) and abs(u_val - round(u_val)) < 1e-4 else float(u_val)
+            if "price" in body and body["price"] is not None:
+                body["price"] = float(body["price"])
+            if "stop" in body and body["stop"] is not None:
+                body["stop"] = float(body["stop"])
+            if "notional_value" in body and body["notional_value"] is not None:
+                body["notional_value"] = float(body["notional_value"])
+
             for leg_key in ("stop_loss", "take_profit", "bracket", "trailing_stop"):
-                if isinstance(body.get(leg_key), dict) and "units" in body[leg_key] and body[leg_key]["units"] is not None:
-                    lu_val = body[leg_key]["units"]
-                    body[leg_key]["units"] = Decimal(str(int(lu_val) if isinstance(lu_val, (int, float)) and abs(lu_val - round(lu_val)) < 1e-4 else lu_val))
+                if isinstance(body.get(leg_key), dict):
+                    leg = body[leg_key]
+                    if "units" in leg and leg["units"] is not None:
+                        lu_val = leg["units"]
+                        leg["units"] = int(lu_val) if isinstance(lu_val, (int, float)) and abs(lu_val - round(lu_val)) < 1e-4 else float(lu_val)
+                    if "price" in leg and leg["price"] is not None:
+                        leg["price"] = float(leg["price"])
+                    if "stop" in leg and leg["stop"] is not None:
+                        leg["stop"] = float(leg["stop"])
+                    if "stop_price" in leg and leg["stop_price"] is not None:
+                        leg["stop_price"] = float(leg["stop_price"])
 
             # Create trade in database
             trade = Trade.objects.create(
@@ -1380,12 +1509,12 @@ class TradingExecutor:
                         if "notional_value" in body:
                             body.pop("notional_value", None)
                             calc_qty = max(1, int(float(notional_value) / float(nominal_p)))
-                            body["units"] = Decimal(str(calc_qty))
+                            body["units"] = int(calc_qty)
                             trade.quantity = calc_qty
                             trade.save(update_fields=["quantity"])
                         elif "units" in body:
                             whole_qty = max(1, int(math.floor(float(body["units"]))))
-                            body["units"] = Decimal(str(whole_qty))
+                            body["units"] = int(whole_qty)
                             trade.quantity = whole_qty
                             trade.save(update_fields=["quantity"])
                         else:
@@ -1424,6 +1553,9 @@ class TradingExecutor:
                         elif nominal_p:
                             trade.filled_price = nominal_p
                         trade.update_position()
+                    elif raw_st in ("REJECTED", "FAILED", "CANCELED", "CANCELLED"):
+                        trade.status = "REJECTED"
+                        trade.error_message = str(order_result.get("error_message") or order_result.get("reason") or order_result.get("detail") or raw_st)
                     else:
                         trade.status = "SUBMITTED"
                 else:
@@ -1582,18 +1714,25 @@ class TradingExecutor:
                     status="PENDING",
                 )
 
-                # Place sell order via SnapTrade SDK using Decimal units
-                final_units = Decimal(str(int(round(units_to_sell)) if abs(units_to_sell - round(units_to_sell)) < 1e-4 else units_to_sell))
+                # Place sell order via SnapTrade SDK using int/float units
+                final_units = int(round(units_to_sell)) if abs(units_to_sell - round(units_to_sell)) < 1e-4 else float(units_to_sell)
+                sell_body = {
+                    "account_id": portfolio.snaptrade_account_id,
+                    "action": "SELL",
+                    "order_type": "Market",
+                    "time_in_force": "Day",
+                    "symbol": stock.ticker,
+                    "units": final_units,
+                }
+                universal_id = self.get_universal_symbol_id(stock.ticker)
+                if universal_id:
+                    sell_body["universal_symbol_id"] = universal_id
+
                 try:
                     order_response = self.snaptrade.trading.place_force_order(
                         user_id=portfolio.snaptrade_user_id,
                         user_secret=user_secret,
-                        account_id=portfolio.snaptrade_account_id,
-                        action="SELL",
-                        order_type="Market",
-                        time_in_force="Day",
-                        symbol=stock.ticker,
-                        units=final_units,
+                        body=sell_body,
                     )
                 except Exception as place_err:
                     err_text = str(place_err).lower()
@@ -1602,15 +1741,11 @@ class TradingExecutor:
                         logger.warning(
                             f"[TradingExecutor] Asset {stock.ticker} is not available for fractional trading. Retrying sell with whole units: {whole_units}"
                         )
+                        sell_body["units"] = int(whole_units)
                         order_response = self.snaptrade.trading.place_force_order(
                             user_id=portfolio.snaptrade_user_id,
                             user_secret=user_secret,
-                            account_id=portfolio.snaptrade_account_id,
-                            action="SELL",
-                            order_type="Market",
-                            time_in_force="Day",
-                            symbol=stock.ticker,
-                            units=Decimal(str(whole_units)),
+                            body=sell_body,
                         )
                         trade.quantity = whole_units
                         trade.save(update_fields=["quantity"])
@@ -1647,6 +1782,9 @@ class TradingExecutor:
                         else:
                             trade.filled_price = sell_price
                         trade.update_position()
+                    elif raw_st in ("REJECTED", "FAILED", "CANCELED", "CANCELLED"):
+                        trade.status = "REJECTED"
+                        trade.error_message = str(order_result.get("error_message") or order_result.get("reason") or order_result.get("detail") or raw_st)
                     else:
                         trade.status = "SUBMITTED"
                 else:
@@ -1861,7 +1999,7 @@ class TradingExecutor:
                 "brokerage_order_id": order_id,
             }
             if new_quantity is not None:
-                kwargs["units"] = Decimal(str(int(new_quantity) if isinstance(new_quantity, (int, float)) and abs(new_quantity - round(new_quantity)) < 1e-4 else new_quantity))
+                kwargs["units"] = int(new_quantity) if isinstance(new_quantity, (int, float)) and abs(new_quantity - round(new_quantity)) < 1e-4 else float(new_quantity)
             if new_stop_price is not None:
                 kwargs["stop"] = float(new_stop_price)
             if new_limit_price is not None:

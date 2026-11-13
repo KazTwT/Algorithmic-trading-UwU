@@ -1544,7 +1544,7 @@ class SmartOrderRouterOptimizationTests(TestCase):
         self.assertEqual(ctx.exception.risk_code, "DUPLICATE_ORDER")
 
     def test_snaptrade_units_parameter_decimal_typing_enforced(self):
-        """Ensure Decimal(str(qty)) typing is strictly enforced on all order endpoints (market, limit, stop, bracket, replacement)."""
+        """Ensure float or int typing is enforced on all order endpoints (market, limit, stop, bracket, replacement) to prevent Decimal serialization failures."""
         from trading.services.snaptrade_client import get_trading_executor
         executor = get_trading_executor()
 
@@ -1567,8 +1567,9 @@ class SmartOrderRouterOptimizationTests(TestCase):
                 quantity=10,
             )
             body = mock_pfo.call_args[1]["body"]
-            self.assertIsInstance(body["units"], Decimal)
-            self.assertEqual(body["units"], Decimal("10"))
+            self.assertIn(type(body["units"]), (int, float))
+            self.assertEqual(body["units"], 10)
+            self.assertFalse(isinstance(body["units"], Decimal))
 
         # 2. Limit order
         with patch.object(executor.snaptrade.trading, "place_force_order", return_value=mock_resp) as mock_pfo:
@@ -1581,8 +1582,11 @@ class SmartOrderRouterOptimizationTests(TestCase):
                 price=Decimal("110.00"),
             )
             body = mock_pfo.call_args[1]["body"]
-            self.assertIsInstance(body["units"], Decimal)
-            self.assertEqual(body["units"], Decimal("15"))
+            self.assertIn(type(body["units"]), (int, float))
+            self.assertEqual(body["units"], 15)
+            self.assertFalse(isinstance(body["units"], Decimal))
+            self.assertIsInstance(body["price"], float)
+            self.assertEqual(body["price"], 110.0)
 
         # 3. Stop order (GTC Hardware Stop)
         with patch.object(executor.snaptrade.trading, "place_force_order", return_value=mock_resp) as mock_pfo:
@@ -1595,9 +1599,12 @@ class SmartOrderRouterOptimizationTests(TestCase):
                 stop_price=Decimal("95.00"),
             )
             body = mock_pfo.call_args[1]["body"]
-            self.assertIsInstance(body["units"], Decimal)
-            self.assertEqual(body["units"], Decimal("8"))
+            self.assertIn(type(body["units"]), (int, float))
+            self.assertEqual(body["units"], 8)
+            self.assertFalse(isinstance(body["units"], Decimal))
             self.assertEqual(body["time_in_force"], "GTC")
+            self.assertIsInstance(body["stop"], float)
+            self.assertEqual(body["stop"], 95.0)
 
         # 4. Bracket order with extra_params
         with patch.object(executor.snaptrade.trading, "place_force_order", return_value=mock_resp) as mock_pfo:
@@ -1613,9 +1620,11 @@ class SmartOrderRouterOptimizationTests(TestCase):
                 },
             )
             body = mock_pfo.call_args[1]["body"]
-            self.assertIsInstance(body["units"], Decimal)
-            self.assertIsInstance(body["stop_loss"]["units"], Decimal)
-            self.assertEqual(body["units"], Decimal("5"))
+            self.assertIn(type(body["units"]), (int, float))
+            self.assertIn(type(body["stop_loss"]["units"]), (int, float))
+            self.assertEqual(body["units"], 5)
+            self.assertFalse(isinstance(body["units"], Decimal))
+            self.assertFalse(isinstance(body["stop_loss"]["units"], Decimal))
 
         # 5. Replacement order
         mock_rep = MagicMock()
@@ -1628,8 +1637,11 @@ class SmartOrderRouterOptimizationTests(TestCase):
                 portfolio=self.portfolio,
             )
             kwargs = mock_ro.call_args[1]
-            self.assertIsInstance(kwargs["units"], Decimal)
-            self.assertEqual(kwargs["units"], Decimal("12"))
+            self.assertIn(type(kwargs["units"]), (int, float))
+            self.assertEqual(kwargs["units"], 12)
+            self.assertFalse(isinstance(kwargs["units"], Decimal))
+            self.assertIsInstance(kwargs["stop"], float)
+            self.assertEqual(kwargs["stop"], 92.0)
 
     def test_oco_bracket_prevents_simultaneous_double_fill(self):
         """Ensure OCO and Bracket order handling prevents double-fill risk where limit and stop both fill."""
