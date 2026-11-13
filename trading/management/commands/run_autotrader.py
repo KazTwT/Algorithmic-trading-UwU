@@ -2,6 +2,8 @@ import os
 import sys
 import time
 import logging
+import threading
+import urllib.request
 from datetime import timedelta
 from typing import Optional
 from django.core.management.base import BaseCommand
@@ -19,6 +21,36 @@ from trading.services.watchdog import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+def start_render_keep_alive(port: int = 8000, interval_seconds: int = 240):
+    """
+    Autonomous self-ping background thread for Render deployments.
+    Periodically sends an HTTP GET request to localhost and RENDER_EXTERNAL_URL
+    so Render never idles or puts the container to sleep when the user's browser tab is closed.
+    """
+    def _pinger():
+        time.sleep(15)  # Wait for Gunicorn web server to bind
+        while True:
+            try:
+                render_url = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
+                targets = [f"http://127.0.0.1:{port}/api/health/"]
+                if render_url:
+                    targets.append(f"{render_url}/api/health/")
+                for url in targets:
+                    try:
+                        req = urllib.request.Request(url, headers={"User-Agent": "AutoTrader24_7KeepAlive/1.0"})
+                        with urllib.request.urlopen(req, timeout=10) as resp:
+                            pass
+                    except Exception:
+                        pass
+            except Exception as e:
+                logger.debug(f"[KeepAlive] Ping note: {e}")
+            time.sleep(interval_seconds)
+
+    t = threading.Thread(target=_pinger, daemon=True, name="RenderKeepAliveThread")
+    t.start()
+    logger.info("[AutoTrader KeepAlive] 24/7 Keep-alive background pinger started.")
 
 
 class SingleInstanceLock:
@@ -195,12 +227,28 @@ class Command(BaseCommand):
         if options.get("prune_logs"):
             return
 
+        # Ensure connected broker portfolio is locked as target before starting
+        try:
+            from trading.services.portfolio_restorer import restore_connected_portfolio_if_missing
+            restored_p = restore_connected_portfolio_if_missing()
+            if restored_p:
+                self.stdout.write(self.style.SUCCESS(f"[AutoTrader Startup] Locked target portfolio to broker: {restored_p.name}"))
+        except Exception as r_err:
+            logger.debug(f"[AutoTrader Startup] Portfolio restore note: {r_err}")
+
+        # Start 24/7 background keep-alive pinger so Render container never sleeps with tab closed
+        try:
+            port = int(os.environ.get("PORT", "8000"))
+            start_render_keep_alive(port=port, interval_seconds=240)
+        except Exception as ka_err:
+            logger.debug(f"[AutoTrader Startup] Keep-alive start note: {ka_err}")
+
         service = AutoTraderService()
         is_rapid_fire = options["rapid_fire"] or bool(getattr(service.settings, "rapid_fire_enabled", False))
 
         # Check NYSE Market Hours
         market_open = is_market_open()
-        ignore_hours = options.get("ignore_market_hours") or options.get("force")
+        ignore_hours = options.get("ignore_market_hours") or options.get("force") or not getattr(service.settings, "market_hours_only", True)
 
         # Single-run execution
         if options["once"]:

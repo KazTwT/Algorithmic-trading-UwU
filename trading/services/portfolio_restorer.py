@@ -32,7 +32,8 @@ def save_portfolio_snapshot(portfolio):
 
 def restore_connected_portfolio_if_missing():
     """
-    Checks if active portfolios exist in the database.
+    Checks if active broker-connected portfolios exist in the database,
+    guaranteeing that system settings target the live broker portfolio and use execution_mode="broker".
     If none exist (e.g. fresh container deployment on Render),
     it automatically restores the connected brokerage portfolio from:
     1. Render environment variables (SAVED_SNAPTRADE_USER_ID / SECRET / ACCOUNT_ID)
@@ -40,9 +41,51 @@ def restore_connected_portfolio_if_missing():
     and synchronizes live positions immediately.
     """
     try:
-        if Portfolio.objects.exists():
-            return None
+        from trading.models import SystemSettings
+        sys_settings = SystemSettings.get_settings()
 
+        # 1. Clean up any lingering UUID stock references & 0-value trades
+        try:
+            from trading.services.snaptrade_client import TradingExecutor
+            TradingExecutor._cleanup_uuid_stocks()
+        except Exception:
+            pass
+
+        try:
+            from portfolio.models import Trade
+            for t in Trade.objects.filter(order_value__lte=0):
+                t.save()
+        except Exception:
+            pass
+
+        # 2. Check if a broker-connected portfolio already exists in database
+        broker_port = Portfolio.objects.filter(
+            is_active=True,
+            snaptrade_user_id__isnull=False,
+            snaptrade_account_id__isnull=False,
+        ).exclude(snaptrade_user_id="").exclude(snaptrade_account_id="").first()
+
+        if broker_port:
+            update_fields = []
+            if sys_settings.target_portfolio_id != broker_port.id:
+                sys_settings.target_portfolio = broker_port
+                update_fields.append("target_portfolio")
+            if sys_settings.execution_mode != "broker":
+                sys_settings.execution_mode = "broker"
+                update_fields.append("execution_mode")
+            if not sys_settings.auto_trading_enabled:
+                sys_settings.auto_trading_enabled = True
+                update_fields.append("auto_trading_enabled")
+            if not sys_settings.rapid_fire_enabled:
+                sys_settings.rapid_fire_enabled = True
+                update_fields.append("rapid_fire_enabled")
+            if update_fields:
+                sys_settings.save(update_fields=update_fields)
+            save_portfolio_snapshot(broker_port)
+            logger.info(f"Target portfolio locked to connected broker: {broker_port.name} (mode: broker)")
+            return broker_port
+
+        # 3. If no broker-connected portfolio in DB, attempt recovery from env vars or snapshot
         user_id = os.environ.get("SAVED_SNAPTRADE_USER_ID", "").strip() or os.environ.get("SNAPTRADE_USER_ID", "").strip()
         user_secret = os.environ.get("SAVED_SNAPTRADE_USER_SECRET", "").strip() or os.environ.get("SNAPTRADE_USER_SECRET", "").strip()
         account_id = os.environ.get("SAVED_SNAPTRADE_ACCOUNT_ID", "").strip() or os.environ.get("SNAPTRADE_ACCOUNT_ID", "").strip()
@@ -76,11 +119,12 @@ def restore_connected_portfolio_if_missing():
             is_active=True,
         )
 
-        from trading.models import SystemSettings
-        sys_settings = SystemSettings.get_settings()
         sys_settings.target_portfolio = portfolio
         sys_settings.execution_mode = "broker"
-        sys_settings.save(update_fields=["target_portfolio", "execution_mode"])
+        sys_settings.auto_trading_enabled = True
+        sys_settings.rapid_fire_enabled = True
+        sys_settings.save(update_fields=["target_portfolio", "execution_mode", "auto_trading_enabled", "rapid_fire_enabled"])
+        save_portfolio_snapshot(portfolio)
 
         # Immediate sync from SnapTrade
         try:

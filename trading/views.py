@@ -126,6 +126,23 @@ def dashboard(request):
             portfolios = [default_port]
     connected_ports = [p for p in portfolios if p.snaptrade_account_id and p.snaptrade_user_id]
     main_portfolio = connected_ports[0] if connected_ports else (portfolios[0] if portfolios else None)
+
+    # Automatically synchronize SystemSettings to active broker portfolio
+    if connected_ports and main_portfolio:
+        s_settings = SystemSettings.get_settings()
+        s_updates = []
+        if s_settings.target_portfolio_id != main_portfolio.id:
+            s_settings.target_portfolio = main_portfolio
+            s_updates.append("target_portfolio")
+        if s_settings.execution_mode != "broker":
+            s_settings.execution_mode = "broker"
+            s_updates.append("execution_mode")
+        if not s_settings.auto_trading_enabled:
+            s_settings.auto_trading_enabled = True
+            s_updates.append("auto_trading_enabled")
+        if s_updates:
+            s_settings.save(update_fields=s_updates)
+
     active_positions = []
     total_positions_val = Decimal("0.00")
     total_unrealized_pnl = Decimal("0.00")
@@ -2262,6 +2279,14 @@ def sync_portfolio(request, portfolio_id):
         
         # Refresh updated portfolio totals from database
         portfolio.refresh_from_db()
+
+        # Lock target portfolio and broker execution mode
+        s_set = SystemSettings.get_settings()
+        s_set.target_portfolio = portfolio
+        s_set.execution_mode = "broker"
+        s_set.auto_trading_enabled = True
+        s_set.rapid_fire_enabled = True
+        s_set.save(update_fields=["target_portfolio", "execution_mode", "auto_trading_enabled", "rapid_fire_enabled"])
         
         # Count active positions and synced orders
         active_positions = len([p for p in synced_positions if p.quantity > 0])

@@ -34,8 +34,8 @@ python manage.py shell -c "from trading.services.portfolio_restorer import resto
 echo "Collecting static assets for WhiteNoise..."
 python manage.py collectstatic --noinput
 
-echo "Starting AutoTrader daemon in background (respects UI rapid-fire toggle)..."
-AUTOTRADER_STANDALONE=1 python manage.py run_autotrader --rapid-fire --standalone &
+echo "Starting AutoTrader daemon in background (24/7 Rapid-Fire & Strategy V7 Titan)..."
+AUTOTRADER_STANDALONE=1 python manage.py run_autotrader --rapid-fire --interval 5 --ignore-market-hours --standalone &
 
 echo "Binding Gunicorn web server to port ${PORT:-8000} with high concurrency..."
 exec gunicorn momentum_trader.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 1 --threads 4 --timeout 60 --keep-alive 5

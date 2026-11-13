@@ -154,6 +154,39 @@ class HybridMarketStreamer(MarketDataStreamer):
         self.ws_streamer.stop()
 
 
+def resolve_target_portfolio(
+    settings: Optional[SystemSettings] = None,
+    requested_portfolio: Optional[Portfolio] = None,
+) -> Optional[Portfolio]:
+    """
+    Intelligently resolves the target portfolio:
+    1. If an explicit requested portfolio is provided, use it.
+    2. If settings.target_portfolio is already set and has live broker credentials, use it.
+    3. Look for ANY active portfolio with live broker credentials (snaptrade_user_id & snaptrade_account_id).
+       If found, prioritize it over local paper simulation portfolios.
+    4. Otherwise fallback to settings.target_portfolio or first active portfolio.
+    """
+    if requested_portfolio:
+        return requested_portfolio
+
+    s = settings or SystemSettings.get_settings()
+    if s.target_portfolio and s.target_portfolio.snaptrade_user_id and s.target_portfolio.snaptrade_account_id:
+        return s.target_portfolio
+
+    broker_port = Portfolio.objects.filter(
+        is_active=True,
+        snaptrade_user_id__isnull=False,
+        snaptrade_account_id__isnull=False,
+    ).exclude(snaptrade_user_id="").exclude(snaptrade_account_id="").first()
+    if broker_port:
+        return broker_port
+
+    if s.target_portfolio:
+        return s.target_portfolio
+
+    return Portfolio.objects.filter(is_active=True).first()
+
+
 class AutoTraderService:
     """
     Automated Quantitative Trading Engine.
@@ -163,7 +196,26 @@ class AutoTraderService:
     def __init__(self, portfolio: Optional[Portfolio] = None):
         """Initialize the auto-trader service with target portfolio and execution clients."""
         self.settings = SystemSettings.get_settings()
-        self.portfolio = portfolio or self.settings.target_portfolio or Portfolio.objects.filter(is_active=True).first()
+        self.portfolio = resolve_target_portfolio(self.settings, portfolio)
+
+        # Auto-switch execution mode and target portfolio to broker if credentials exist
+        if self.portfolio and self.portfolio.snaptrade_user_id and self.portfolio.snaptrade_account_id:
+            update_fields = []
+            if self.settings.execution_mode != "broker":
+                self.settings.execution_mode = "broker"
+                update_fields.append("execution_mode")
+            if self.settings.target_portfolio_id != self.portfolio.id:
+                self.settings.target_portfolio = self.portfolio
+                update_fields.append("target_portfolio")
+            if not self.settings.auto_trading_enabled:
+                self.settings.auto_trading_enabled = True
+                update_fields.append("auto_trading_enabled")
+            if not self.settings.rapid_fire_enabled:
+                self.settings.rapid_fire_enabled = True
+                update_fields.append("rapid_fire_enabled")
+            if update_fields:
+                self.settings.save(update_fields=update_fields)
+
         self.momentum_calculator = get_momentum_calculator()
         self.trading_executor = get_trading_executor()
         from trading.services.order_router import get_order_router
@@ -1911,12 +1963,20 @@ class AutoTraderService:
                     logger.info(f"[RapidFire] Max iterations ({max_iterations}) reached. Exiting loop.")
                     break
 
-                # Market Hours Safety Guard (Flaw 4): In continuous daemon mode, exit cleanly if market closed
+                # Market Hours Safety Guard: In continuous daemon mode, sleep cleanly until open rather than killing thread
                 if max_iterations is None and getattr(self.settings, "market_hours_only", True):
                     from trading.services.market_calendar import is_market_open
                     if not is_market_open():
-                        logger.info("[RapidFire] Market is closed. Exiting continuous rapid-fire execution loop.")
-                        break
+                        pulse_heartbeat(
+                            source="run_autotrader",
+                            mode=mode,
+                            loop_count=iteration,
+                            stage="market_closed_sleep",
+                            status="HEALTHY",
+                            details={"total_exits": total_exits, "note": "Market closed; sleeping 30s"},
+                        )
+                        time.sleep(30.0)
+                        continue
 
                 try:
                     # Pulse watchdog heartbeat at start of iteration
@@ -1930,8 +1990,12 @@ class AutoTraderService:
                         consecutive_errors=consecutive_errors,
                     )
 
-                    # Reload settings to react to UI changes
+                    # Reload settings & dynamic target portfolio to react to UI changes
                     self.settings = SystemSettings.get_settings()
+                    self.portfolio = resolve_target_portfolio(self.settings)
+                    from trading.services.order_router import get_order_router
+                    self.order_router = get_order_router(self.portfolio)
+
                     if not self.settings.auto_trading_enabled:
                         pulse_heartbeat(
                             source="run_autotrader",
@@ -1970,8 +2034,13 @@ class AutoTraderService:
                         total_exits += len(exits)
                         logger.info(f"[RapidFire] Executed {len(exits)} instant exits: {[x['ticker'] for x in exits]}")
 
-                    # Step 2: Periodic Macro Momentum Rebalance (Slow Loop: 15min)
-                    if self.should_run():
+                    # Step 2: Periodic Macro Momentum Rebalance (Slow Loop or Open Allocation Slots)
+                    held_count = self.portfolio.positions.filter(quantity__gt=0).count() if self.portfolio else 0
+                    target_slots = getattr(self.settings, "target_positions", 25) or 25
+                    has_open_slots = (held_count < target_slots)
+                    sec_since_last = (timezone.now() - (self.settings.last_autotrade_at or (timezone.now() - timedelta(minutes=60)))).total_seconds()
+
+                    if self.should_run() or (has_open_slots and sec_since_last >= 60):
                         pulse_heartbeat(
                             source="run_autotrader",
                             mode=mode,
@@ -1980,7 +2049,7 @@ class AutoTraderService:
                             status="HEALTHY",
                             details={"total_exits": total_exits},
                         )
-                        logger.info("[RapidFire] Macro execution interval elapsed. Executing full momentum rebalance...")
+                        logger.info("[RapidFire] Macro execution interval elapsed or open allocation slots available. Executing full momentum rebalance...")
                         macro_res = self.run_cycle()
                         logger.info(f"[RapidFire] Macro cycle completed: {macro_res.get('message')}")
 
