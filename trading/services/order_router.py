@@ -409,24 +409,48 @@ class OrderRouterService:
                     logger.error(
                         f"[OrderRouter] Broker API error placing {order_type} {action} {quantity} shs {stock.ticker}: {broker_exc}"
                     )
-                    trade = Trade.create_pending_order(
-                        portfolio=portfolio,
-                        stock=stock,
-                        trade_type=action,
-                        quantity=quantity,
-                        order_type=order_type,
-                        price=nominal_p,
-                        limit_price=lim_p,
-                        stop_price=stp_p,
-                        trail_percent=tp_pct,
-                        trail_amount=trail_amount,
-                        time_in_force=time_in_force,
-                        is_short_authorized=is_short_authorized,
-                        parent_trade=parent_trade,
-                    )
-                    trade.status = "PENDING"
-                    trade.error_message = f"Broker order placement failed: {broker_exc}"
-                    trade.save(update_fields=["status", "error_message"])
+                    existing_trade = None
+                    if client_order_id:
+                        existing_trade = Trade.objects.filter(external_order_id=client_order_id).last()
+                    if not existing_trade:
+                        existing_trade = (
+                            Trade.objects.filter(
+                                portfolio=portfolio,
+                                stock=stock,
+                                trade_type=action,
+                                order_type=order_type,
+                            )
+                            .order_by("-id")
+                            .first()
+                        )
+
+                    err_msg = str(broker_exc)
+                    if existing_trade and (existing_trade.status == "REJECTED" or not existing_trade.external_order_id or existing_trade.error_message):
+                        trade = existing_trade
+                        trade.status = "REJECTED"
+                        if not trade.error_message:
+                            trade.error_message = f"Broker order placement failed: {err_msg}"
+                        trade.save(update_fields=["status", "error_message"])
+                    else:
+                        trade = Trade.create_pending_order(
+                            portfolio=portfolio,
+                            stock=stock,
+                            trade_type=action,
+                            quantity=quantity,
+                            order_type=order_type,
+                            price=nominal_p,
+                            limit_price=lim_p,
+                            stop_price=stp_p,
+                            trail_percent=tp_pct,
+                            trail_amount=trail_amount,
+                            time_in_force=time_in_force,
+                            is_short_authorized=is_short_authorized,
+                            parent_trade=parent_trade,
+                        )
+                        trade.status = "REJECTED"
+                        trade.error_message = f"Broker order placement failed: {err_msg}"
+                        trade.save(update_fields=["status", "error_message"])
+
                     AutomationLog.objects.create(
                         action="BROKER_ORDER_ERROR",
                         status="FAILURE",
@@ -486,7 +510,7 @@ class OrderRouterService:
                 is_filled = (trade.status == "FILLED")
                 is_valid_entry = (action == "BUY") or (action == "SELL" and is_short_authorized)
 
-                if is_valid_entry and has_bracket_params:
+                if is_valid_entry and has_bracket_params and trade.status not in ("REJECTED", "CANCELLED", "EXPIRED"):
                     bracket_opposite_action = "BUY" if (action == "SELL" and is_short_authorized) else "SELL"
 
                     if is_filled:
@@ -541,13 +565,13 @@ class OrderRouterService:
                                 )
                             except Exception as tp_e:
                                 logger.warning(f"[OrderRouter] Take Profit attachment failed ({tp_e}); stop loss remains active.")
-                    else:
+                    elif trade.status in ("PENDING", "SUBMITTED", "NEW", "ACCEPTED", "TRIGGERED"):
                         # Pending entry order: preserve bracket spec so it attaches immediately upon fill
                         bracket_meta = (
                             f"[ATTACH_BRACKET:tp={take_profit_price or ''};"
                             f"sl={stop_loss_price or ''};ts={trailing_stop_pct or ''}]"
                         )
-                        trade.error_message = f"{trade.error_message} {bracket_meta}".strip()
+                        trade.error_message = f"{trade.error_message or ''} {bracket_meta}".strip()
                         trade.save(update_fields=["error_message"])
 
             if trade:
