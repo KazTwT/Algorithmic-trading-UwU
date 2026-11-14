@@ -377,7 +377,7 @@ class SystemSettings(models.Model):
         # Ensure strategy stays at 'v7'
         if self.strategy != "v7":
             logger = logging.getLogger(__name__)
-            logger.warning(f"[SystemSettings] Strategy '{self.strategy}' overridden to 'v7' to enforce V7‑Titan engine.")
+            logger.debug(f"[SystemSettings] Strategy '{self.strategy}' overridden to 'v7' to enforce V7‑Titan engine.")
             self.strategy = "v7"
         from django.core.cache import cache
         cache.delete("system_settings_singleton")
@@ -454,4 +454,80 @@ class SimulationRun(models.Model):
 
     def __str__(self):
         return f"Sim {self.name}: {self.total_return_pct:+,.2f}% ({self.start_date} to {self.end_date})"
+
+
+class StrategyHeartbeat(models.Model):
+    """Persistent heartbeat telemetry for strategy engine and background workers."""
+    timestamp = models.DateTimeField(default=timezone.now, db_index=True)
+    source = models.CharField(max_length=50, default="autotrader")
+    status = models.CharField(max_length=20, default="HEALTHY")
+    stage = models.CharField(max_length=50, default="idle")
+    mode = models.CharField(max_length=30, default="hybrid")
+    pid = models.IntegerField(default=0)
+    loop_count = models.BigIntegerField(default=0)
+    consecutive_errors = models.IntegerField(default=0)
+    last_error = models.TextField(blank=True)
+    uptime_seconds = models.FloatField(default=0.0)
+    metadata = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        db_table = "trading_strategyheartbeat"
+        ordering = ["-timestamp"]
+        indexes = [
+            models.Index(fields=["source", "-timestamp"]),
+            models.Index(fields=["status", "-timestamp"]),
+        ]
+
+    def __str__(self):
+        return f"[{self.timestamp:%Y-%m-%d %H:%M:%S}] {self.source} - {self.status} (loop: {self.loop_count})"
+
+    @classmethod
+    def record_pulse(
+        cls,
+        source: str = "autotrader",
+        status: str = "HEALTHY",
+        stage: str = "idle",
+        mode: str = "hybrid",
+        pid=None,
+        loop_count: int = 0,
+        consecutive_errors: int = 0,
+        last_error: str = "",
+        uptime_seconds: float = 0.0,
+        metadata=None,
+    ) -> "StrategyHeartbeat":
+        import os
+        from trading.services.db_concurrency import execute_atomic_with_retry
+
+        def _worker():
+            return cls.objects.create(
+                timestamp=timezone.now(),
+                source=source,
+                status=status,
+                stage=stage,
+                mode=mode,
+                pid=pid or os.getpid(),
+                loop_count=loop_count,
+                consecutive_errors=consecutive_errors,
+                last_error=last_error or "",
+                uptime_seconds=uptime_seconds,
+                metadata=metadata or {},
+            )
+
+        return execute_atomic_with_retry(_worker)
+
+    @classmethod
+    def get_latest(cls, source=None):
+        qs = cls.objects.all()
+        if source:
+            qs = qs.filter(source=source)
+        return qs.order_by("-timestamp").first()
+
+    @classmethod
+    def is_healthy(cls, source: str = "autotrader", max_age_seconds: float = 60.0) -> bool:
+        latest = cls.get_latest(source=source)
+        if not latest:
+            return False
+        age = (timezone.now() - latest.timestamp).total_seconds()
+        return age <= max_age_seconds and latest.status not in ("DEAD", "ERROR")
+
 

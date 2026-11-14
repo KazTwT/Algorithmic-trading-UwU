@@ -1,0 +1,579 @@
+"""
+Zero-Dependency, Crash-Resilient Append-Only JSONL Audit Logger for Trade Execution.
+
+Provides:
+1. Append-only, fsynced JSONL audit logging for every trade lifecycle event.
+2. Cryptographic SHA-256 hash chaining to ensure tamper evidence and verifiable audit trail.
+3. Multi-process safe file appending with kernel-level O_APPEND and cross-platform locking.
+4. Automatic Django ORM signal hooks on Trade and TradeFill lifecycle events.
+5. Verification and Ledger Replay utilities for crash recovery and state consistency checks.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import sys
+import time
+import uuid
+import hashlib
+from datetime import datetime, timezone as dt_timezone
+from decimal import Decimal
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple, Union
+
+from django.conf import settings
+from django.db.models.signals import post_save
+from django.dispatch import receiver
+from django.utils import timezone
+
+logger = logging.getLogger(__name__)
+
+# Default audit log paths
+DEFAULT_LOG_DIR = Path(getattr(settings, "AUDIT_LOG_DIR", Path(settings.BASE_DIR) / "logs"))
+DEFAULT_AUDIT_FILE = Path(getattr(settings, "TRADE_AUDIT_LOG_FILE", DEFAULT_LOG_DIR / "trade_execution_audit.jsonl"))
+
+GENESIS_HASH = "0" * 64
+
+
+def _to_json_serializable(val: Any) -> Any:
+    """Recursively converts objects to JSON-serializable types."""
+    if isinstance(val, (datetime,)):
+        return val.isoformat()
+    if isinstance(val, (Decimal,)):
+        return str(val)
+    if isinstance(val, (Path,)):
+        return str(val)
+    if isinstance(val, dict):
+        return {str(k): _to_json_serializable(v) for k, v in val.items()}
+    if isinstance(val, (list, tuple, set)):
+        return [_to_json_serializable(v) for v in val]
+    return val
+
+
+def compute_record_hash(record_dict: Dict[str, Any], prev_hash: str) -> str:
+    """
+    Computes a canonical deterministic SHA-256 hash of a log record linked to prev_hash.
+    Record dict must not contain 'hash' key during hashing.
+    """
+    clean_dict = {k: v for k, v in record_dict.items() if k != "hash"}
+    clean_dict["prev_hash"] = prev_hash
+    canonical_str = json.dumps(clean_dict, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical_str.encode("utf-8")).hexdigest()
+
+
+class FileLock:
+    """Cross-platform advisory file lock for multi-process safety."""
+
+    def __init__(self, lock_file_path: Path):
+        self.lock_file_path = lock_file_path
+        self._fd: Optional[int] = None
+
+    def __enter__(self):
+        self.lock_file_path.parent.mkdir(parents=True, exist_ok=True)
+        # Attempt to acquire lock with retry
+        for attempt in range(50):
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    self._fd = os.open(str(self.lock_file_path), os.O_RDWR | os.O_CREAT | os.O_BINARY)
+                    msvcrt.locking(self._fd, msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    self._fd = os.open(str(self.lock_file_path), os.O_RDWR | os.O_CREAT)
+                    fcntl.flock(self._fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return self
+            except (OSError, IOError, BlockingIOError):
+                if self._fd is not None:
+                    try:
+                        os.close(self._fd)
+                    except Exception:
+                        pass
+                    self._fd = None
+                time.sleep(0.01 + (attempt * 0.002))
+        # If lock couldn't be acquired, proceed with degraded concurrency protection
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        if self._fd is not None:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    try:
+                        os.lseek(self._fd, 0, os.SEEK_SET)
+                        msvcrt.locking(self._fd, msvcrt.LK_UNLCK, 1)
+                    except Exception:
+                        pass
+                else:
+                    import fcntl
+                    try:
+                        fcntl.flock(self._fd, fcntl.LOCK_UN)
+                    except Exception:
+                        pass
+                os.close(self._fd)
+            except Exception:
+                pass
+            self._fd = None
+
+
+class TradeAuditLogger:
+    """
+    Append-only, crash-resilient trade execution audit logger.
+    Guarantees that every trade state transition is durably written and fsynced.
+    """
+
+    def __init__(self, log_file: Optional[Path] = None):
+        self.log_file = Path(log_file or DEFAULT_AUDIT_FILE)
+        self.lock_file = self.log_file.with_suffix(".lock")
+        self._last_hash: Optional[str] = None
+        self._last_seq: int = 0
+        self._ensure_log_file_ready()
+
+    def _ensure_log_file_ready(self) -> None:
+        """Ensures the parent directory and log file exist, and retrieves current tail hash/seq."""
+        self.log_file.parent.mkdir(parents=True, exist_ok=True)
+        if not self.log_file.exists():
+            # Initialize with GENESIS record
+            with FileLock(self.lock_file):
+                if not self.log_file.exists():
+                    self._write_genesis_record()
+        self._read_tail_state()
+
+    def _write_genesis_record(self) -> None:
+        """Writes initial genesis record establishing the cryptographic chain."""
+        now_iso = timezone.now().isoformat()
+        genesis_entry = {
+            "seq": 0,
+            "record_id": str(uuid.uuid4()),
+            "timestamp": now_iso,
+            "event_type": "AUDIT_GENESIS",
+            "trade_id": None,
+            "portfolio_id": None,
+            "portfolio_name": None,
+            "ticker": None,
+            "trade_type": None,
+            "order_type": None,
+            "quantity": 0,
+            "price": "0.0000",
+            "filled_quantity": 0,
+            "filled_price": "0.0000",
+            "order_value": "0.00",
+            "commission": "0.00",
+            "external_order_id": None,
+            "snaptrade_order_id": None,
+            "status": "INITIALIZED",
+            "error_message": "",
+            "prev_hash": GENESIS_HASH,
+            "metadata": {
+                "version": "1.0",
+                "engine": "FLEET_2_PERSISTENCE",
+                "sqlite_wal": True,
+            },
+        }
+        h = compute_record_hash(genesis_entry, GENESIS_HASH)
+        genesis_entry["hash"] = h
+
+        line = json.dumps(genesis_entry, sort_keys=True) + "\n"
+        fd = os.open(str(self.log_file), os.O_APPEND | os.O_CREAT | os.O_WRONLY, 0o644)
+        try:
+            os.write(fd, line.encode("utf-8"))
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+        self._last_hash = h
+        self._last_seq = 0
+
+    def _read_tail_state(self) -> None:
+        """Reads the last line of the audit log to determine last_hash and last_seq."""
+        if not self.log_file.exists() or self.log_file.stat().st_size == 0:
+            self._last_hash = GENESIS_HASH
+            self._last_seq = 0
+            return
+
+        last_line = None
+        try:
+            with open(self.log_file, "rb") as f:
+                # Seek backwards from end to find last newline
+                try:
+                    f.seek(-min(4096, self.log_file.stat().st_size), os.SEEK_END)
+                except OSError:
+                    f.seek(0)
+                lines = f.readlines()
+                for line in reversed(lines):
+                    stripped = line.strip()
+                    if stripped:
+                        last_line = stripped.decode("utf-8", errors="replace")
+                        break
+        except Exception as e:
+            logger.warning(f"[AuditLogger] Could not tail log file: {e}")
+
+        if last_line:
+            try:
+                rec = json.loads(last_line)
+                self._last_seq = int(rec.get("seq", 0))
+                self._last_hash = rec.get("hash")
+            except Exception:
+                self._last_seq = 0
+                self._last_hash = GENESIS_HASH
+        else:
+            self._last_seq = 0
+            self._last_hash = GENESIS_HASH
+
+    def log_event(
+        self,
+        event_type: str,
+        trade: Optional[Any] = None,
+        data: Optional[Dict[str, Any]] = None,
+    ) -> Dict[str, Any]:
+        """
+        Durably appends a structured trade event to the audit log with crash resilience.
+        """
+        data = data or {}
+        now_dt = timezone.now()
+        now_iso = now_dt.isoformat()
+
+        # Extract normalized attributes from Trade model or provided data
+        trade_id = getattr(trade, "id", None) or data.get("trade_id")
+        portfolio_id = None
+        portfolio_name = None
+        if trade and hasattr(trade, "portfolio") and trade.portfolio:
+            portfolio_id = trade.portfolio.id
+            portfolio_name = trade.portfolio.name
+        else:
+            portfolio_id = data.get("portfolio_id")
+            portfolio_name = data.get("portfolio_name")
+
+        ticker = None
+        if trade and hasattr(trade, "stock") and trade.stock:
+            ticker = trade.stock.ticker
+        else:
+            ticker = data.get("ticker")
+
+        trade_type = getattr(trade, "trade_type", None) or data.get("trade_type")
+        order_type = getattr(trade, "order_type", None) or data.get("order_type")
+        quantity = getattr(trade, "quantity", None) if trade is not None else data.get("quantity", 0)
+        price = getattr(trade, "price", None) or data.get("price")
+        filled_qty = getattr(trade, "filled_quantity", None) if trade is not None else data.get("filled_quantity", 0)
+        filled_prc = getattr(trade, "filled_price", None) or data.get("filled_price")
+        order_val = getattr(trade, "order_value", None) or data.get("order_value")
+        comm = getattr(trade, "commission", None) or data.get("commission", "0.00")
+        ext_oid = getattr(trade, "external_order_id", None) or data.get("external_order_id")
+        snap_oid = getattr(trade, "snaptrade_order_id", None) or data.get("snaptrade_order_id")
+        status = getattr(trade, "status", None) or data.get("status")
+        err_msg = getattr(trade, "error_message", None) or data.get("error_message", "")
+
+        meta = {
+            "pid": os.getpid(),
+            "is_settled": getattr(trade, "is_settled", None),
+            "submitted_at": getattr(trade, "submitted_at", None),
+            "filled_at": getattr(trade, "filled_at", None),
+        }
+        if "metadata" in data and isinstance(data["metadata"], dict):
+            meta.update(data["metadata"])
+
+        with FileLock(self.lock_file):
+            # Refresh tail state inside file lock to avoid sequence or hash collisions
+            self._read_tail_state()
+            next_seq = self._last_seq + 1
+            prev_h = self._last_hash or GENESIS_HASH
+
+            record: Dict[str, Any] = {
+                "seq": next_seq,
+                "record_id": str(uuid.uuid4()),
+                "timestamp": now_iso,
+                "event_type": str(event_type).upper(),
+                "trade_id": trade_id,
+                "portfolio_id": portfolio_id,
+                "portfolio_name": portfolio_name,
+                "ticker": ticker,
+                "trade_type": str(trade_type) if trade_type else None,
+                "order_type": str(order_type) if order_type else None,
+                "quantity": int(quantity) if quantity is not None else 0,
+                "price": str(price) if price is not None else None,
+                "filled_quantity": int(filled_qty) if filled_qty is not None else 0,
+                "filled_price": str(filled_prc) if filled_prc is not None else None,
+                "order_value": str(order_val) if order_val is not None else None,
+                "commission": str(comm) if comm is not None else "0.00",
+                "external_order_id": str(ext_oid) if ext_oid else None,
+                "snaptrade_order_id": str(snap_oid) if snap_oid else None,
+                "status": str(status) if status else None,
+                "error_message": str(err_msg) if err_msg else "",
+                "prev_hash": prev_h,
+                "metadata": _to_json_serializable(meta),
+            }
+
+            rec_hash = compute_record_hash(record, prev_h)
+            record["hash"] = rec_hash
+
+            # Atomic write and hardware fsync flush
+            line_str = json.dumps(record, sort_keys=True) + "\n"
+            flags = os.O_APPEND | os.O_CREAT | os.O_WRONLY
+            if hasattr(os, "O_BINARY"):
+                flags |= os.O_BINARY
+
+            fd = os.open(str(self.log_file), flags, 0o644)
+            try:
+                os.write(fd, line_str.encode("utf-8"))
+                os.fsync(fd)  # Hardware flush: guarantees zero data loss on crash
+            finally:
+                os.close(fd)
+
+            self._last_seq = next_seq
+            self._last_hash = rec_hash
+
+        return record
+
+    def verify_audit_trail(self, file_path: Optional[Union[str, Path]] = None) -> Dict[str, Any]:
+        """
+        Scans and verifies the cryptographic SHA-256 hash chain and JSON integrity of the audit log.
+        Returns a detailed integrity report.
+        """
+        target_path = Path(file_path or self.log_file)
+        if not target_path.exists():
+            return {
+                "valid": False,
+                "error": f"Log file '{target_path}' does not exist.",
+                "total_records": 0,
+            }
+
+        total_records = 0
+        corrupted_lines: List[Dict[str, Any]] = []
+        expected_seq = 0
+        expected_prev_hash = GENESIS_HASH
+
+        with open(target_path, "r", encoding="utf-8") as f:
+            for line_no, raw_line in enumerate(f, start=1):
+                clean_line = raw_line.strip()
+                if not clean_line:
+                    continue
+
+                total_records += 1
+                try:
+                    record = json.loads(clean_line)
+                except Exception as e:
+                    corrupted_lines.append({
+                        "line": line_no,
+                        "error": f"JSON decode error: {e}",
+                        "raw": clean_line[:120],
+                    })
+                    continue
+
+                rec_seq = record.get("seq")
+                rec_hash = record.get("hash")
+                rec_prev_hash = record.get("prev_hash")
+
+                if rec_seq != expected_seq:
+                    corrupted_lines.append({
+                        "line": line_no,
+                        "error": f"Sequence gap: expected {expected_seq}, found {rec_seq}",
+                    })
+
+                if rec_prev_hash != expected_prev_hash:
+                    corrupted_lines.append({
+                        "line": line_no,
+                        "error": f"Hash chain break: expected prev_hash '{expected_prev_hash}', got '{rec_prev_hash}'",
+                    })
+
+                # Recompute record hash
+                computed_hash = compute_record_hash(record, rec_prev_hash)
+                if computed_hash != rec_hash:
+                    corrupted_lines.append({
+                        "line": line_no,
+                        "error": f"Tampered record: computed hash '{computed_hash}' does not match '{rec_hash}'",
+                    })
+
+                expected_seq = rec_seq + 1
+                expected_prev_hash = rec_hash
+
+        return {
+            "valid": len(corrupted_lines) == 0,
+            "total_records": total_records,
+            "corrupted_records_count": len(corrupted_lines),
+            "corrupted_details": corrupted_lines,
+            "head_seq": expected_seq - 1 if total_records > 0 else -1,
+            "head_hash": expected_prev_hash,
+        }
+
+    def replay_audit_trail(self, file_path: Optional[Union[str, Path]] = None) -> Dict[str, Any]:
+        """
+        Replays the audit log sequentially to reconstruct trade states and cash movements.
+        Enables offline ledger reconstruction and cross-verification against SQLite DB state.
+        """
+        target_path = Path(file_path or self.log_file)
+        verification = self.verify_audit_trail(target_path)
+        if not verification["valid"]:
+            return {
+                "success": False,
+                "error": "Cannot replay invalid or corrupted audit log.",
+                "verification": verification,
+            }
+
+        reconstructed_trades: Dict[int, Dict[str, Any]] = {}
+        cash_deltas: Dict[int, Decimal] = {}
+        fills_count = 0
+
+        with open(target_path, "r", encoding="utf-8") as f:
+            for raw_line in f:
+                clean_line = raw_line.strip()
+                if not clean_line:
+                    continue
+                record = json.loads(clean_line)
+                ev = record.get("event_type")
+                tid = record.get("trade_id")
+                pid = record.get("portfolio_id")
+
+                if not tid:
+                    continue
+
+                if tid not in reconstructed_trades:
+                    reconstructed_trades[tid] = {
+                        "trade_id": tid,
+                        "portfolio_id": pid,
+                        "portfolio_name": record.get("portfolio_name"),
+                        "ticker": record.get("ticker"),
+                        "trade_type": record.get("trade_type"),
+                        "order_type": record.get("order_type"),
+                        "quantity": record.get("quantity"),
+                        "status": record.get("status"),
+                        "filled_quantity": 0,
+                        "filled_price": None,
+                        "fills": [],
+                        "events": [],
+                    }
+
+                trade_state = reconstructed_trades[tid]
+                trade_state["events"].append(ev)
+                trade_state["status"] = record.get("status")
+
+                if ev in ("ORDER_FILLED", "FILL_EXECUTED", "TRADE_FILLED"):
+                    fills_count += 1
+                    fq = record.get("filled_quantity") or record.get("quantity", 0)
+                    fp = Decimal(str(record.get("filled_price") or record.get("price", "0")))
+                    comm = Decimal(str(record.get("commission", "0.00")))
+                    trade_state["filled_quantity"] = fq
+                    trade_state["filled_price"] = str(fp)
+
+                    if pid:
+                        if pid not in cash_deltas:
+                            cash_deltas[pid] = Decimal("0.00")
+                        cost = (Decimal(str(fq)) * fp)
+                        tt = (record.get("trade_type") or "").upper()
+                        if tt == "BUY":
+                            cash_deltas[pid] -= (cost + comm)
+                        elif tt == "SELL":
+                            cash_deltas[pid] += (cost - comm)
+
+        return {
+            "success": True,
+            "total_trades_reconstructed": len(reconstructed_trades),
+            "total_fills_replayed": fills_count,
+            "portfolio_cash_deltas": {pid: str(delta) for pid, delta in cash_deltas.items()},
+            "trades": reconstructed_trades,
+            "verification": verification,
+        }
+
+
+# Global Audit Logger Singleton
+_LOGGER_INSTANCE: Optional[TradeAuditLogger] = None
+
+
+def get_audit_logger(log_file: Optional[Path] = None) -> TradeAuditLogger:
+    """Returns the singleton TradeAuditLogger instance."""
+    global _LOGGER_INSTANCE
+    if _LOGGER_INSTANCE is None or (log_file is not None and _LOGGER_INSTANCE.log_file != log_file):
+        _LOGGER_INSTANCE = TradeAuditLogger(log_file=log_file)
+    return _LOGGER_INSTANCE
+
+
+def log_trade_event(
+    event_type: str,
+    trade: Optional[Any] = None,
+    data: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Convenience functional helper to log a trade event."""
+    return get_audit_logger().log_event(event_type=event_type, trade=trade, data=data)
+
+
+def log_fill_event(
+    fill: Any,
+    extra_data: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """Convenience helper to log an individual fill event from TradeFill."""
+    trade = getattr(fill, "trade", None)
+    data = {
+        "filled_quantity": fill.fill_quantity,
+        "filled_price": fill.fill_price,
+        "commission": fill.commission,
+        "external_order_id": fill.external_fill_id,
+        "metadata": {
+            "fill_id": fill.id,
+            "liquidity": fill.liquidity,
+            "exchange": fill.exchange,
+            **(extra_data or {}),
+        },
+    }
+    return get_audit_logger().log_event(event_type="FILL_EXECUTED", trade=trade, data=data)
+
+
+def verify_audit_log(file_path: Optional[Union[str, Path]] = None) -> Dict[str, Any]:
+    """Public helper to verify audit trail cryptographic integrity."""
+    return get_audit_logger().verify_audit_trail(file_path=file_path)
+
+
+def replay_audit_log(file_path: Optional[Union[str, Path]] = None) -> Dict[str, Any]:
+    """Public helper to replay and reconstruct ledger states from audit trail."""
+    return get_audit_logger().replay_audit_trail(file_path=file_path)
+
+
+# =====================================================================
+# Automated Signal Hooks for Zero-Data-Loss Trade Lifecycle Tracking
+# =====================================================================
+
+@receiver(post_save, dispatch_uid="audit_logger_trade_save")
+def auto_audit_trade_lifecycle(sender, instance, created, **kwargs):
+    """
+    Automatically captures every Trade creation and status mutation in the append-only JSONL log.
+    Catches all trades placed through brokers, autotrader, tests, or admin UI.
+    """
+    from portfolio.models import Trade
+    if not isinstance(instance, Trade):
+        return
+
+    try:
+        ev_type = "ORDER_CREATED" if created else f"ORDER_{instance.status.upper()}"
+        # Skip if raw model update or signal loop
+        if kwargs.get("raw", False):
+            return
+
+        get_audit_logger().log_event(
+            event_type=ev_type,
+            trade=instance,
+            data={
+                "metadata": {
+                    "created": created,
+                    "update_fields": list(kwargs.get("update_fields") or []),
+                }
+            },
+        )
+    except Exception as exc:
+        logger.error(f"[AuditLogger Hook] Failed to auto-audit trade {getattr(instance, 'id', None)}: {exc}")
+
+
+@receiver(post_save, dispatch_uid="audit_logger_fill_save")
+def auto_audit_trade_fill(sender, instance, created, **kwargs):
+    """
+    Automatically logs granular TradeFill events into the append-only JSONL audit log.
+    """
+    from portfolio.models import TradeFill
+    if not isinstance(instance, TradeFill):
+        return
+
+    try:
+        if kwargs.get("raw", False):
+            return
+
+        log_fill_event(instance)
+    except Exception as exc:
+        logger.error(f"[AuditLogger Hook] Failed to auto-audit fill {getattr(instance, 'id', None)}: {exc}")

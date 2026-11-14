@@ -44,6 +44,29 @@
             border-radius: 12px !important;
         }
 
+        [data-bs-theme="dark"] .trade-notification-menu,
+        [data-bs-theme="dark"] #tradeNotificationMenu,
+        [data-bs-theme="dark"] #tradeNotificationBtn + .dropdown-menu {
+            background: #151922 !important;
+            border-color: rgba(255, 255, 255, 0.12) !important;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5) !important;
+        }
+        [data-bs-theme="dark"] #tradeNotificationMenu .border-bottom,
+        [data-bs-theme="dark"] #tradeNotificationMenu .border-top {
+            border-color: rgba(255, 255, 255, 0.08) !important;
+            background: #11141a !important;
+        }
+        [data-bs-theme="dark"] #tradeNotificationMenu .text-dark {
+            color: #F9FAFB !important;
+        }
+        [data-bs-theme="dark"] .trade-popup {
+            background: #151922 !important;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5) !important;
+        }
+        [data-bs-theme="dark"] .trade-popup .text-dark {
+            color: #F9FAFB !important;
+        }
+
         /* Crisp 150ms ease micro-transitions */
         button, a, .btn, .nav-item, .card, .sub-card, .kpi-card, .trade-popup {
             transition: all 150ms ease;
@@ -249,9 +272,6 @@
                             </div>
                         </div>
                     </div>
-                            </div>
-                        </div>
-                    </div>
                 </div>
 
                 <div class="topbar-right">
@@ -297,7 +317,7 @@
     </div>
 
     <!-- Global Toast Notification Container -->
-    <div class="toast-container">
+    <div class="toast-container position-fixed bottom-0 end-0 p-3" id="appToastContainer" style="z-index: 1090;" aria-live="polite" aria-atomic="true">
         <div id="liveToast" class="toast align-items-center border shadow-sm text-white" role="alert" aria-live="assertive" aria-atomic="true">
             <div class="d-flex">
                 <div class="toast-body" id="toastMessage"></div>
@@ -590,7 +610,8 @@
             const toastEl = document.getElementById('liveToast');
             const toastBody = document.getElementById('toastMessage');
             if (!toastEl || !toastBody) return;
-            toastBody.textContent = message;
+            const icon = isSuccess ? '✓ ' : '⚠ ';
+            toastBody.innerHTML = `<span class="fw-bold me-1">${icon}</span><span>${message}</span>`;
             toastEl.className = 'toast align-items-center border-0 shadow-lg text-white ' + (isSuccess ? 'bg-success' : 'bg-danger');
             const toast = new bootstrap.Toast(toastEl, { delay: 4500 });
             toast.show();

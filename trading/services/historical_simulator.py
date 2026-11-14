@@ -15,6 +15,19 @@ from trading.services.strategy_v5 import (
     allocate_tranches,
     tighten_defensive_stop,
 )
+from trading.services.strategy_v7 import (
+    calculate_volatility_adjusted_momentum,
+    evaluate_mean_reversion_filter,
+    calculate_volume_profile,
+    check_daily_drawdown_circuit_breaker,
+    check_portfolio_exposure_caps,
+    calculate_mansfield_rs,
+    detect_ttm_squeeze,
+    normalize_v7_sector,
+    V7Regime,
+    V7Archetype,
+    DEFAULT_V7_CONFIG,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -201,6 +214,18 @@ class HistoricalSimulator:
 
         if self.strategy_type == "v6":
             return self._run_v6_simulation(
+                start_date=start_date,
+                sim_end_date=sim_end_date,
+                all_dates=all_dates,
+                stock_map=stock_map,
+                stock_prices=stock_prices,
+                spy_prices=spy_prices,
+                spy_start_price=spy_start_price,
+                rebalance_interval_days=rebalance_interval_days,
+            )
+
+        if self.strategy_type == "v7":
+            return self._run_v7_simulation(
                 start_date=start_date,
                 sim_end_date=sim_end_date,
                 all_dates=all_dates,
@@ -1739,4 +1764,597 @@ class HistoricalSimulator:
             "equity_curve": equity_curve,
             "trade_log": trade_log,
         }
+
+    def _run_v7_simulation(
+        self,
+        start_date: date,
+        sim_end_date: date,
+        all_dates: List[date],
+        stock_map: Dict[int, Stock],
+        stock_prices: Dict[int, Dict[date, Dict[str, Any]]],
+        spy_prices: Dict[date, Dict[str, Any]],
+        spy_start_price: Optional[float],
+        rebalance_interval_days: int = 5,
+    ) -> Dict[str, Any]:
+        """
+        Institutional Multi-Regime Quantitative Engine for Strategy V7:
+        1. Multi-Regime Adaptive Alpha (RHI with SPY 50/200 SMA slope, breadth, realized vol)
+        2. Volatility-Adjusted Momentum (VAM across 20/60/120d Sharpe horizons)
+        3. Mean-Reversion & Overextension Filters (Z-score to 20-SMA <= 2.8, Bollinger %B <= 1.05, constructive pullbacks)
+        4. Volume-Profile Acceptance & POC / Value Area Confirmation (70% volume bounds)
+        5. Dynamic ATR Position Sizing & Kelly conviction scaling
+        6. Maximum Daily Drawdown Circuit Breakers (Level 1: 2.5% halts entries; Level 2: 4.0% emergency ratchet)
+        7. Strict Portfolio Exposure Caps (Single-stock 30%, Sector 25%, Gross margin 1.55x)
+        8. Realistic Execution Model (Dynamic bid-ask spread and square-root market impact slippage)
+        """
+        cash = float(self.initial_capital)
+        initial_capital = float(self.initial_capital)
+        target_positions = self.max_positions if self.max_positions > 5 else 25
+
+        positions: Dict[int, Dict[str, Any]] = {}  # sid -> long position data
+        short_positions: Dict[int, Dict[str, Any]] = {}  # sid -> short position data
+        trade_log: List[Dict[str, Any]] = []
+        equity_curve: List[Dict[str, Any]] = []
+        circuit_breaker_events: List[Dict[str, Any]] = []
+
+        peak_equity = initial_capital
+        day_start_equity = initial_capital
+        max_drawdown = 0.0
+
+        # Sector mapping helper
+        sector_lookup = {}
+        for sid, stk in stock_map.items():
+            sector_lookup[sid] = normalize_v7_sector(getattr(stk, "sector", None), ticker=getattr(stk, "ticker", ""))
+
+        def calc_execution_price(price: float, is_buy: bool, addv: float, order_value: float) -> Tuple[float, float, float]:
+            """Calculates realistic fill price with bid-ask spread and square-root market impact slippage."""
+            safe_addv = max(addv, 100000.0)
+            # Spread model: between 5 bps and 35 bps based on price and liquidity
+            spread_pct = max(0.0005, min(0.0035, (0.05 / max(price, 1.0)) + (1000.0 / math.sqrt(safe_addv))))
+            # Slippage model: 5 bps base + square root market impact
+            impact_pct = 0.0005 + 0.05 * math.sqrt(max(0.0, order_value) / safe_addv)
+            impact_pct = min(0.02, impact_pct)  # Cap slippage at 2% for extreme cases
+            if is_buy:
+                fill_price = price * (1.0 + (spread_pct / 2.0) + impact_pct)
+            else:
+                fill_price = price * (1.0 - (spread_pct / 2.0) - impact_pct)
+            return fill_price, spread_pct, impact_pct
+
+        for day_idx, current_date in enumerate(all_dates):
+            # ================================================================
+            # 1. MACRO REGIME DETECTION (Regime Health Index - RHI)
+            # ================================================================
+            spy_hist = [(d, b["close"]) for d, b in spy_prices.items() if d <= current_date]
+            spy_hist.sort(key=lambda x: x[0])
+            spy_closes = [h[1] for h in spy_hist]
+            now_spy = spy_closes[-1] if spy_closes else 500.0
+
+            rhi_score = 75.0
+            current_regime = V7Regime.BULL_EXPANSION
+            max_leverage = 1.55
+            cash_buffer_pct = 0.05
+
+            if len(spy_closes) >= 50:
+                sma_50 = float(np.mean(spy_closes[-50:]))
+                sma_200 = float(np.mean(spy_closes[-200:])) if len(spy_closes) >= 200 else sma_50
+                s50_slope = (sma_50 - float(np.mean(spy_closes[-55:-5]))) if len(spy_closes) >= 55 else 0.0
+
+                # SPY 20-day realized volatility
+                if len(spy_closes) >= 21:
+                    spy_log_rets = [math.log(spy_closes[i] / spy_closes[i - 1]) for i in range(-20, 0)]
+                    realized_vol_spy = float(np.std(spy_log_rets)) * math.sqrt(252.0)
+                else:
+                    realized_vol_spy = 0.15
+
+                # Trend component
+                s_trend = 100.0 if (now_spy >= sma_50 and s50_slope >= 0) else (60.0 if now_spy >= sma_50 else (25.0 if now_spy >= sma_200 else 0.0))
+                # Volatility component
+                s_vol = 100.0 if realized_vol_spy < 0.14 else (70.0 if realized_vol_spy < 0.20 else (40.0 if realized_vol_spy < 0.28 else 10.0))
+                # Breadth approximation
+                breadth_count = sum(1 for sid, bars in stock_prices.items() if current_date in bars and bars[current_date]["close"] >= (bars[current_date].get("sma50") or bars[current_date]["close"]))
+                total_active = max(1, len(stock_prices))
+                breadth_pct = (breadth_count / total_active) * 100.0
+                s_breadth = max(0.0, min(100.0, breadth_pct))
+
+                rhi_score = (0.45 * s_trend) + (0.35 * s_breadth) + (0.20 * s_vol)
+
+                if rhi_score >= 70.0:
+                    current_regime = V7Regime.BULL_EXPANSION
+                    max_leverage = 1.55
+                    cash_buffer_pct = 0.05
+                elif rhi_score >= 45.0:
+                    current_regime = V7Regime.CHOPPY_CONSOLIDATION
+                    max_leverage = 1.00
+                    cash_buffer_pct = 0.20
+                else:
+                    current_regime = V7Regime.DEFENSIVE_CAPITAL_PRESERVATION
+                    max_leverage = 0.50
+                    cash_buffer_pct = 0.50
+
+            # ================================================================
+            # 2. MARK-TO-MARKET PORTFOLIO VALUATION & DAILY DRAWDOWN
+            # ================================================================
+            longs_val = 0.0
+            for sid, pos in positions.items():
+                b = stock_prices.get(sid, {}).get(current_date)
+                c_p = b["close"] if b else pos["last_price"]
+                pos["last_price"] = c_p
+                longs_val += pos["shares"] * c_p
+
+            shorts_val = 0.0
+            for sid, spos in short_positions.items():
+                b = stock_prices.get(sid, {}).get(current_date)
+                c_p = b["close"] if b else spos["last_price"]
+                spos["last_price"] = c_p
+                # Short PnL = (entry_price - current_price) * shares
+                shorts_val += spos["shares"] * (spos["avg_price"] - c_p)
+
+            current_equity = cash + longs_val + shorts_val
+            if current_equity > peak_equity:
+                peak_equity = current_equity
+
+            # Daily drawdown circuit breaker evaluation
+            cb = check_daily_drawdown_circuit_breaker(
+                current_equity=Decimal(str(round(current_equity, 2))),
+                day_start_equity=Decimal(str(round(day_start_equity, 2))),
+                peak_equity=Decimal(str(round(peak_equity, 2))),
+            )
+
+            halt_new_entries = cb["halt_new_entries"]
+            emergency_ratchet = cb["emergency_ratchet_stops"]
+            if cb["circuit_breaker_active"]:
+                circuit_breaker_events.append({
+                    "date": current_date.strftime("%Y-%m-%d"),
+                    "level": cb["level"],
+                    "daily_dd_pct": float(cb["daily_drawdown_pct"]),
+                    "peak_dd_pct": float(cb["peak_drawdown_pct"]),
+                    "reason": cb["reason"],
+                })
+
+            if emergency_ratchet:
+                current_regime = V7Regime.DEFENSIVE_CAPITAL_PRESERVATION
+                max_leverage = 0.50
+                cash_buffer_pct = 0.50
+
+            # ================================================================
+            # 3. POSITION RISK MANAGEMENT & SMART EXITS
+            # ================================================================
+            # A. Long Exits
+            exited_sids = []
+            for sid, pos in list(positions.items()):
+                b = stock_prices.get(sid, {}).get(current_date)
+                if not b:
+                    continue
+                c_now = b["close"]
+                day_low = b["low"]
+                pos["last_price"] = c_now
+                if c_now > pos["peak_price"]:
+                    pos["peak_price"] = c_now
+
+                pnl_pct = (c_now - pos["avg_price"]) / pos["avg_price"] if pos["avg_price"] > 0 else 0.0
+                peak_pnl = (pos["peak_price"] - pos["avg_price"]) / pos["avg_price"] if pos["avg_price"] > 0 else 0.0
+
+                # ATR computation
+                stk_bars = stock_prices.get(sid, {})
+                stk_hist = [(d, bar["close"], bar["high"], bar["low"], bar.get("volume", 0)) for d, bar in stk_bars.items() if d <= current_date]
+                stk_hist.sort(key=lambda x: x[0])
+                n_hist = len(stk_hist)
+                atr_14 = c_now * 0.03
+                if n_hist >= 15:
+                    trs = [max(stk_hist[i][2] - stk_hist[i][3], abs(stk_hist[i][2] - stk_hist[i-1][1]), abs(stk_hist[i][3] - stk_hist[i-1][1])) for i in range(-14, 0)]
+                    atr_14 = sum(trs) / 14.0
+                atr_pct = (atr_14 / c_now) if c_now > 0 else 0.03
+
+                # Dynamic Kase/Chandelier Trailing Ratchet
+                if peak_pnl >= 1.00:
+                    cushion = min(0.28, max(0.08, atr_pct * 2.0))
+                elif peak_pnl >= 0.40:
+                    cushion = min(0.30, max(0.08, atr_pct * 2.25))
+                else:
+                    cushion = min(0.32, max(0.07, atr_pct * 2.75))
+
+                trail_stop = pos["peak_price"] * (1.0 - cushion)
+
+                # Floor & Breakeven stops
+                if peak_pnl >= 0.20:
+                    trail_stop = max(trail_stop, pos["p0"] * 1.02)
+                elif peak_pnl >= 0.12:
+                    trail_stop = max(trail_stop, pos["p0"] * 0.99)
+
+                # Pyramiding stop floors
+                if pos.get("pyramid_stop"):
+                    trail_stop = max(trail_stop, pos["pyramid_stop"])
+
+                # Emergency circuit breaker ratchet
+                if emergency_ratchet:
+                    trail_stop = max(trail_stop, pos["avg_price"], c_now * 0.97)
+
+                # Hard initial stop (8.5% noise-immune)
+                hard_stop = pos["p0"] * 0.915
+
+                effective_stop = max(trail_stop, hard_stop)
+                pos["stop_price"] = effective_stop
+
+                should_exit = False
+                exit_reason = ""
+                if day_low <= effective_stop:
+                    should_exit = True
+                    exit_reason = f"Trailing Stop Triggered (${effective_stop:.2f})"
+                elif (current_date - pos["entry_date"]).days >= 18 and pnl_pct < 0.02 and current_regime == V7Regime.BULL_EXPANSION:
+                    should_exit = True
+                    exit_reason = "Stale Position Prune (18d < 2% gain)"
+
+                if should_exit:
+                    addv_20 = sum(stk_hist[i][1] * stk_hist[i][4] for i in range(-min(20, n_hist), 0)) / float(min(20, n_hist)) if n_hist > 0 else 5000000.0
+                    fill_p, spread_p, slip_p = calc_execution_price(min(c_now, effective_stop), is_buy=False, addv=addv_20, order_value=pos["shares"] * c_now)
+                    proceeds = pos["shares"] * fill_p
+                    realized_pnl = proceeds - (pos["shares"] * pos["avg_price"])
+                    realized_pct = (realized_pnl / (pos["shares"] * pos["avg_price"])) * 100.0 if pos["avg_price"] > 0 else 0.0
+                    cash += proceeds
+                    trade_log.append({
+                        "ticker": stock_map[sid].ticker,
+                        "action": "SELL",
+                        "shares": pos["shares"],
+                        "entry_price": round(pos["avg_price"], 2),
+                        "exit_price": round(fill_p, 2),
+                        "entry_date": pos["entry_date"].strftime("%Y-%m-%d"),
+                        "exit_date": current_date.strftime("%Y-%m-%d"),
+                        "pnl_usd": round(realized_pnl, 2),
+                        "pnl_pct": round(realized_pct, 2),
+                        "is_win": realized_pnl > 0,
+                        "reason": exit_reason,
+                    })
+                    exited_sids.append(sid)
+
+            for sid in exited_sids:
+                del positions[sid]
+
+            # B. Short Exits
+            exited_short_sids = []
+            for sid, spos in list(short_positions.items()):
+                b = stock_prices.get(sid, {}).get(current_date)
+                if not b:
+                    continue
+                c_now = b["close"]
+                day_high = b["high"]
+                spos["last_price"] = c_now
+                if c_now < spos["trough_price"]:
+                    spos["trough_price"] = c_now
+
+                short_pnl_pct = (spos["avg_price"] - c_now) / spos["avg_price"] if spos["avg_price"] > 0 else 0.0
+                short_gain_pct = (spos["p0"] - spos["trough_price"]) / spos["p0"] if spos["p0"] > 0 else 0.0
+
+                # Short trailing stop: 18% bounce from trough
+                short_cushion = 0.18 if short_gain_pct >= 0.35 else 0.22
+                trail_stop_short = spos["trough_price"] * (1.0 + short_cushion)
+
+                if short_gain_pct >= 0.12:
+                    trail_stop_short = min(trail_stop_short, spos["p0"] * 0.98)
+
+                hard_stop_short = spos["p0"] * 1.11  # 11% stop
+                effective_stop_short = min(trail_stop_short, hard_stop_short)
+                spos["stop_price"] = effective_stop_short
+
+                if day_high >= effective_stop_short:
+                    stk_bars = stock_prices.get(sid, {})
+                    stk_hist = [(d, bar["close"], bar.get("volume", 0)) for d, bar in stk_bars.items() if d <= current_date]
+                    addv_20 = sum(stk_hist[i][0] * stk_hist[i][1] for i in range(-min(20, len(stk_hist)), 0)) / float(min(20, len(stk_hist))) if stk_hist else 5000000.0
+                    fill_p, spread_p, slip_p = calc_execution_price(max(c_now, effective_stop_short), is_buy=True, addv=addv_20, order_value=spos["shares"] * c_now)
+                    cost_to_cover = spos["shares"] * fill_p
+                    realized_short_pnl = (spos["shares"] * spos["avg_price"]) - cost_to_cover
+                    realized_short_pct = (realized_short_pnl / (spos["shares"] * spos["avg_price"])) * 100.0 if spos["avg_price"] > 0 else 0.0
+                    cash += (spos["shares"] * spos["avg_price"]) + realized_short_pnl
+                    trade_log.append({
+                        "ticker": stock_map[sid].ticker,
+                        "action": "COVER",
+                        "shares": spos["shares"],
+                        "entry_price": round(spos["avg_price"], 2),
+                        "exit_price": round(fill_p, 2),
+                        "entry_date": spos["entry_date"].strftime("%Y-%m-%d"),
+                        "exit_date": current_date.strftime("%Y-%m-%d"),
+                        "pnl_usd": round(realized_short_pnl, 2),
+                        "pnl_pct": round(realized_short_pct, 2),
+                        "is_win": realized_short_pnl > 0,
+                        "reason": f"Short Stop Triggered (${effective_stop_short:.2f})",
+                    })
+                    exited_short_sids.append(sid)
+
+            for sid in exited_short_sids:
+                del short_positions[sid]
+
+            # Recalculate equity after exits
+            longs_val = sum(pos["shares"] * pos["last_price"] for pos in positions.values())
+            shorts_val = sum(spos["shares"] * (spos["avg_price"] - spos["last_price"]) for spos in short_positions.values())
+            current_equity = cash + longs_val + shorts_val
+            if current_equity > peak_equity:
+                peak_equity = current_equity
+
+            # ================================================================
+            # 4. CONVEX ASYMMETRIC PYRAMIDING (Longs & Shorts)
+            # ================================================================
+            max_capital = current_equity * max_leverage
+            free_capital = max(0.0, max_capital - longs_val)
+
+            if not halt_new_entries and free_capital >= 1000.0:
+                # Long pyramiding
+                for sid, pos in positions.items():
+                    c_p = pos["last_price"]
+                    gain_p0 = (c_p - pos["p0"]) / pos["p0"] if pos["p0"] > 0 else 0.0
+                    adds = pos["add_count"]
+                    stk = stock_map[sid]
+
+                    # Check single stock cap (30%)
+                    cur_notional = pos["shares"] * c_p
+                    if cur_notional >= current_equity * 0.30:
+                        continue
+
+                    if adds == 0 and gain_p0 >= 0.12:  # Tranche 2 (+12% gain)
+                        add_shares = int((pos["base_notional"] * 0.35) // c_p)
+                        if add_shares > 0 and (add_shares * c_p) <= free_capital:
+                            b_fill, _, _ = calc_execution_price(c_p, is_buy=True, addv=5000000.0, order_value=add_shares * c_p)
+                            new_shares = pos["shares"] + add_shares
+                            blended_cost = ((pos["shares"] * pos["avg_price"]) + (add_shares * b_fill)) / float(new_shares)
+                            pos["shares"] = new_shares
+                            pos["avg_price"] = blended_cost
+                            pos["add_count"] = 1
+                            pos["pyramid_stop"] = blended_cost * 1.01  # Guaranteed winning stop
+                            cash -= add_shares * b_fill
+                            free_capital -= add_shares * b_fill
+
+                    elif adds == 1 and gain_p0 >= 0.28:  # Tranche 3 (+28% gain)
+                        add_shares = int((pos["base_notional"] * 0.25) // c_p)
+                        if add_shares > 0 and (add_shares * c_p) <= free_capital:
+                            b_fill, _, _ = calc_execution_price(c_p, is_buy=True, addv=5000000.0, order_value=add_shares * c_p)
+                            new_shares = pos["shares"] + add_shares
+                            blended_cost = ((pos["shares"] * pos["avg_price"]) + (add_shares * b_fill)) / float(new_shares)
+                            pos["shares"] = new_shares
+                            pos["avg_price"] = blended_cost
+                            pos["add_count"] = 2
+                            pos["pyramid_stop"] = blended_cost * 1.05  # Locked +5% profit floor
+                            cash -= add_shares * b_fill
+                            free_capital -= add_shares * b_fill
+
+            # ================================================================
+            # 5. NEW CANDIDATE ENTRIES & REBALANCING
+            # ================================================================
+            open_slots = target_positions - len(positions)
+            if not halt_new_entries and open_slots > 0 and current_regime != V7Regime.DEFENSIVE_CAPITAL_PRESERVATION:
+                scored_candidates = []
+
+                for sid, stk in stock_map.items():
+                    if sid in positions or sid in short_positions:
+                        continue
+                    b = stock_prices.get(sid, {}).get(current_date)
+                    if not b:
+                        continue
+                    c_now = b["close"]
+                    if c_now < 5.0:
+                        continue  # Penny stock filter
+
+                    stk_bars = stock_prices.get(sid, {})
+                    history = [(d, bar["close"], bar["high"], bar["low"], bar.get("volume", 0)) for d, bar in stk_bars.items() if d <= current_date]
+                    history.sort(key=lambda x: x[0])
+                    n_h = len(history)
+                    if n_h < 50:
+                        continue
+
+                    closes_hist = [h[1] for h in history]
+                    highs_hist = [h[2] for h in history]
+                    lows_hist = [h[3] for h in history]
+                    vols_hist = [h[4] for h in history]
+
+                    # 20-day ADDV check
+                    addv_20 = sum(closes_hist[i] * vols_hist[i] for i in range(-20, 0)) / 20.0
+                    if addv_20 < 5000000.0:
+                        continue  # Liquidity filter
+
+                    # 50-SMA trend filter
+                    sma_50 = sum(closes_hist[-50:]) / 50.0
+                    if c_now < sma_50:
+                        continue
+
+                    # Mansfield RS vs SPY
+                    if len(spy_closes) >= 50:
+                        mrs_res = calculate_mansfield_rs(closes_hist, spy_closes)
+                        if not mrs_res.get("is_positive_mrs") or not mrs_res.get("is_positive_slope"):
+                            continue
+                        mrs_comp = float(mrs_res.get("mrs_composite", 0.0))
+                    else:
+                        mrs_comp = 2.0
+
+                    # Mean-Reversion Filter
+                    mr_res = evaluate_mean_reversion_filter(closes_hist, highs_hist, lows_hist)
+                    if mr_res.get("is_overextended"):
+                        continue  # Reject overextended tops
+
+                    # Volume-Profile Acceptance
+                    vp_res = calculate_volume_profile(closes_hist, highs_hist, lows_hist, vols_hist)
+                    if not vp_res.get("is_confirmed_long"):
+                        continue  # Price below POC/VAL support
+
+                    # Volatility-Adjusted Momentum (VAM)
+                    vam_res = calculate_volatility_adjusted_momentum(closes_hist)
+                    vam_score = float(vam_res.get("vam_composite", 0.0))
+                    if current_regime == V7Regime.CHOPPY_CONSOLIDATION and vam_score < 0.0:
+                        continue
+
+                    # ATR 14
+                    trs = [max(highs_hist[i] - lows_hist[i], abs(highs_hist[i] - closes_hist[i-1]), abs(lows_hist[i] - closes_hist[i-1])) for i in range(-14, 0)]
+                    atr_14 = sum(trs) / 14.0
+                    atr_pct = atr_14 / c_now if c_now > 0 else 0.03
+
+                    # Score candidate
+                    cand_score = (vam_score * 35.0) + (mrs_comp * 15.0)
+                    if vp_res.get("above_value_area"):
+                        cand_score += 20.0
+                    if mr_res.get("is_constructive_pullback"):
+                        cand_score += 25.0
+
+                    scored_candidates.append({
+                        "sid": sid,
+                        "ticker": stk.ticker,
+                        "sector": sector_lookup[sid],
+                        "price": c_now,
+                        "score": cand_score,
+                        "atr_14": atr_14,
+                        "atr_pct": atr_pct,
+                        "addv": addv_20,
+                    })
+
+                scored_candidates.sort(key=lambda x: x["score"], reverse=True)
+
+                # Portfolio exposure caps tracking
+                sector_counts = {}
+                sector_notionals = {}
+                for sid, pos in positions.items():
+                    sec = sector_lookup.get(sid, "Unclassified")
+                    sector_counts[sec] = sector_counts.get(sec, 0) + 1
+                    sector_notionals[sec] = sector_notionals.get(sec, 0.0) + (pos["shares"] * pos["last_price"])
+
+                # Fill top candidates
+                for cand in scored_candidates[:open_slots]:
+                    cand_sec = cand["sector"]
+                    if sector_counts.get(cand_sec, 0) >= 6:
+                        continue  # Max 6 per sector
+                    if sector_notionals.get(cand_sec, 0.0) >= current_equity * 0.25:
+                        continue  # Max 25% notional per sector
+
+                    free_cash = max(0.0, (current_equity * max_leverage) - longs_val)
+                    if free_cash < 1000.0:
+                        break
+
+                    # Dynamic ATR Sizing: Target risk 0.5% - 1.5%
+                    target_risk = current_equity * 0.01
+                    stop_dist = max(cand["price"] * 0.05, min(cand["price"] * 0.085, cand["atr_14"] * 2.0))
+                    raw_notional = (target_risk / (stop_dist / cand["price"])) if stop_dist > 0 else (current_equity * 0.04)
+
+                    # Clamp weight between 2.0% and 6.0% (scaled by leverage up to 8.0%)
+                    max_notional = current_equity * min(0.08, 0.06 * max_leverage)
+                    min_notional = current_equity * 0.02
+                    clamped_notional = max(min_notional, min(max_notional, raw_notional))
+                    clamped_notional = min(clamped_notional, free_cash)
+
+                    shares_to_buy = int(clamped_notional // cand["price"])
+                    if shares_to_buy <= 0:
+                        continue
+
+                    # Realistic fill price
+                    fill_p, spread_p, slip_p = calc_execution_price(cand["price"], is_buy=True, addv=cand["addv"], order_value=shares_to_buy * cand["price"])
+                    total_cost = shares_to_buy * fill_p
+
+                    if total_cost > free_cash:
+                        shares_to_buy = int(free_cash // fill_p)
+                        if shares_to_buy <= 0:
+                            continue
+                        total_cost = shares_to_buy * fill_p
+
+                    cash -= total_cost
+                    longs_val += shares_to_buy * cand["price"]
+                    free_cash -= total_cost
+
+                    positions[cand["sid"]] = {
+                        "shares": shares_to_buy,
+                        "avg_price": fill_p,
+                        "p0": fill_p,
+                        "peak_price": fill_p,
+                        "last_price": cand["price"],
+                        "entry_date": current_date,
+                        "base_notional": total_cost,
+                        "add_count": 0,
+                        "stop_price": fill_p - stop_dist,
+                        "pyramid_stop": None,
+                    }
+
+                    sector_counts[cand_sec] = sector_counts.get(cand_sec, 0) + 1
+                    sector_notionals[cand_sec] = sector_notionals.get(cand_sec, 0.0) + total_cost
+
+            # Recalculate ending day equity
+            longs_val = sum(pos["shares"] * pos["last_price"] for pos in positions.values())
+            shorts_val = sum(spos["shares"] * (spos["avg_price"] - spos["last_price"]) for spos in short_positions.values())
+            current_equity = cash + longs_val + shorts_val
+            if current_equity > peak_equity:
+                peak_equity = current_equity
+
+            day_dd = (peak_equity - current_equity) / peak_equity if peak_equity > 0 else 0.0
+            if day_dd > max_drawdown:
+                max_drawdown = day_dd
+
+            # Record daily equity point
+            spy_day_pct = ((now_spy - spy_start_price) / spy_start_price * 100.0) if spy_start_price and spy_start_price > 0 else 0.0
+            equity_curve.append({
+                "date": current_date.strftime("%Y-%m-%d"),
+                "equity": round(current_equity, 2),
+                "cash": round(cash, 2),
+                "long_positions": len(positions),
+                "short_positions": len(short_positions),
+                "regime": current_regime,
+                "rhi_score": round(rhi_score, 1),
+                "drawdown_pct": round(day_dd * 100.0, 2),
+                "spy_return_pct": round(spy_day_pct, 2),
+            })
+
+            # Next day start equity
+            day_start_equity = current_equity
+
+        # ================================================================
+        # 6. FINAL PERFORMANCE & QUANTITATIVE ANALYTICS
+        # ================================================================
+        final_equity = equity_curve[-1]["equity"] if equity_curve else initial_capital
+        total_return_usd = final_equity - initial_capital
+        total_return_pct = (total_return_usd / initial_capital) * 100.0
+
+        final_spy_price = spy_prices[all_dates[-1]]["close"] if (all_dates and all_dates[-1] in spy_prices) else (spy_start_price or 1.0)
+        final_spy_pct = ((final_spy_price - spy_start_price) / spy_start_price * 100.0) if spy_start_price and spy_start_price > 0 else 0.0
+
+        winning_trades = [t for t in trade_log if t["is_win"]]
+        losing_trades = [t for t in trade_log if not t["is_win"]]
+        win_rate = (len(winning_trades) / len(trade_log) * 100.0) if trade_log else 0.0
+
+        gross_profit = sum(t["pnl_usd"] for t in winning_trades)
+        gross_loss = abs(sum(t["pnl_usd"] for t in losing_trades))
+        profit_factor = (gross_profit / gross_loss) if gross_loss > 0 else (99.0 if gross_profit > 0 else 0.0)
+
+        daily_returns = [(equity_curve[i]["equity"] - equity_curve[i-1]["equity"]) / equity_curve[i-1]["equity"] for i in range(1, len(equity_curve))]
+        sharpe_ratio = (float(np.mean(daily_returns)) / float(np.std(daily_returns)) * math.sqrt(252.0)) if len(daily_returns) > 5 and np.std(daily_returns) > 0 else 0.0
+        downside_returns = [r for r in daily_returns if r < 0]
+        sortino_ratio = (float(np.mean(daily_returns)) / float(np.std(downside_returns)) * math.sqrt(252.0)) if len(downside_returns) > 2 and np.std(downside_returns) > 0 else sharpe_ratio
+
+        calmar_denom = max(max_drawdown * 100.0, 0.01)
+        calmar_ratio = round(total_return_pct / calmar_denom, 2)
+
+        avg_win_pct = (sum(t["pnl_pct"] for t in winning_trades) / len(winning_trades)) if winning_trades else 0.0
+        avg_loss_pct = (sum(t["pnl_pct"] for t in losing_trades) / len(losing_trades)) if losing_trades else 0.0
+        avg_win_usd = (gross_profit / len(winning_trades)) if winning_trades else 0.0
+        avg_loss_usd = (gross_loss / len(losing_trades)) if losing_trades else 0.0
+
+        return {
+            "start_date": start_date.strftime("%Y-%m-%d"),
+            "end_date": sim_end_date.strftime("%Y-%m-%d"),
+            "duration_days": len(all_dates),
+            "strategy": "v7",
+            "initial_capital": self.initial_capital,
+            "final_equity": round(final_equity, 2),
+            "total_return_usd": round(total_return_usd, 2),
+            "total_return_pct": round(total_return_pct, 2),
+            "benchmark_return_pct": round(final_spy_pct, 2),
+            "alpha_pct": round(total_return_pct - final_spy_pct, 2),
+            "win_rate_pct": round(win_rate, 1),
+            "total_trades": len(trade_log),
+            "winning_trades": len(winning_trades),
+            "losing_trades": len(losing_trades),
+            "profit_factor": round(profit_factor, 2),
+            "avg_win_pct": round(avg_win_pct, 2),
+            "avg_loss_pct": round(avg_loss_pct, 2),
+            "avg_win_usd": round(avg_win_usd, 2),
+            "avg_loss_usd": round(avg_loss_usd, 2),
+            "expectancy_usd": round((win_rate / 100.0 * avg_win_usd) - ((1.0 - win_rate / 100.0) * avg_loss_usd), 2),
+            "sharpe_ratio": round(sharpe_ratio, 2),
+            "sortino_ratio": round(sortino_ratio, 2),
+            "max_drawdown_pct": round(max_drawdown * 100.0, 2),
+            "calmar_ratio": calmar_ratio,
+            "equity_curve": equity_curve,
+            "trade_log": trade_log,
+            "circuit_breaker_events": circuit_breaker_events,
+        }
+
 

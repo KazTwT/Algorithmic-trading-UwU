@@ -132,12 +132,28 @@ else:
             "NAME": BASE_DIR / "db.sqlite3",
             "OPTIONS": {
                 "timeout": 30,
+                "transaction_mode": "IMMEDIATE",
+                "init_command": (
+                    "PRAGMA journal_mode=WAL; "
+                    "PRAGMA synchronous=NORMAL; "
+                    "PRAGMA busy_timeout=15000; "
+                    "PRAGMA cache_size=-64000; "
+                    "PRAGMA temp_store=MEMORY; "
+                    "PRAGMA mmap_size=268435456"
+                ),
             },
             "TEST": {
                 "NAME": None,
             },
         }
     }
+
+# Audit Logging Configuration
+AUDIT_LOG_DIR = BASE_DIR / "logs"
+AUDIT_LOG_DIR.mkdir(parents=True, exist_ok=True)
+DATA_DIR = BASE_DIR / "data"
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+TRADE_AUDIT_LOG_FILE = AUDIT_LOG_DIR / "trade_execution_audit.jsonl"
 
 import sys
 

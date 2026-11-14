@@ -7,7 +7,7 @@ import urllib.request
 from datetime import timedelta
 from typing import Optional
 from django.core.management.base import BaseCommand
-from django.db import connection
+from django.db import connection, connections
 from django.core.cache import cache
 from django.conf import settings
 from django.utils import timezone
@@ -22,35 +22,66 @@ from trading.services.watchdog import (
 
 logger = logging.getLogger(__name__)
 
+_KEEP_ALIVE_THREAD: Optional[threading.Thread] = None
+_KEEP_ALIVE_STOP_EVENT = threading.Event()
+_KEEP_ALIVE_LOCK = threading.Lock()
+
 
 def start_render_keep_alive(port: int = 8000, interval_seconds: int = 240):
     """
     Autonomous self-ping background thread for Render deployments.
     Periodically sends an HTTP GET request to localhost and RENDER_EXTERNAL_URL
     so Render never idles or puts the container to sleep when the user's browser tab is closed.
+    Deduplicated via thread lock.
     """
-    def _pinger():
-        time.sleep(15)  # Wait for Gunicorn web server to bind
-        while True:
-            try:
-                render_url = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
-                targets = [f"http://127.0.0.1:{port}/api/health/"]
-                if render_url:
-                    targets.append(f"{render_url}/api/health/")
-                for url in targets:
-                    try:
-                        req = urllib.request.Request(url, headers={"User-Agent": "AutoTrader24_7KeepAlive/1.0"})
-                        with urllib.request.urlopen(req, timeout=10) as resp:
-                            pass
-                    except Exception:
-                        pass
-            except Exception as e:
-                logger.debug(f"[KeepAlive] Ping note: {e}")
-            time.sleep(interval_seconds)
+    global _KEEP_ALIVE_THREAD
+    with _KEEP_ALIVE_LOCK:
+        if _KEEP_ALIVE_THREAD is not None and _KEEP_ALIVE_THREAD.is_alive():
+            return _KEEP_ALIVE_THREAD
 
-    t = threading.Thread(target=_pinger, daemon=True, name="RenderKeepAliveThread")
-    t.start()
-    logger.info("[AutoTrader KeepAlive] 24/7 Keep-alive background pinger started.")
+        _KEEP_ALIVE_STOP_EVENT.clear()
+
+        def _pinger():
+            # Initial sleep in increments so stop_event can terminate quickly
+            for _ in range(30):
+                if _KEEP_ALIVE_STOP_EVENT.is_set():
+                    return
+                time.sleep(0.5)
+
+            while not _KEEP_ALIVE_STOP_EVENT.is_set():
+                try:
+                    render_url = os.environ.get("RENDER_EXTERNAL_URL", "").rstrip("/")
+                    targets = [f"http://127.0.0.1:{port}/api/health/"]
+                    if render_url:
+                        targets.append(f"{render_url}/api/health/")
+                    for url in targets:
+                        try:
+                            req = urllib.request.Request(url, headers={"User-Agent": "AutoTrader24_7KeepAlive/1.0"})
+                            with urllib.request.urlopen(req, timeout=10) as resp:
+                                pass
+                        except Exception as ping_err:
+                            logger.debug(f"[KeepAlive] Target ping attempt note: {ping_err}")
+                except Exception as e:
+                    logger.debug(f"[KeepAlive] Ping note: {e}")
+
+                if _KEEP_ALIVE_STOP_EVENT.wait(interval_seconds):
+                    break
+
+        t = threading.Thread(target=_pinger, daemon=True, name="RenderKeepAliveThread")
+        t.start()
+        _KEEP_ALIVE_THREAD = t
+        logger.info("[AutoTrader KeepAlive] 24/7 Keep-alive background pinger started.")
+        return t
+
+
+def stop_render_keep_alive(timeout: float = 2.0):
+    """Signals and stops the keep-alive background thread."""
+    global _KEEP_ALIVE_THREAD
+    with _KEEP_ALIVE_LOCK:
+        _KEEP_ALIVE_STOP_EVENT.set()
+        if _KEEP_ALIVE_THREAD is not None and _KEEP_ALIVE_THREAD.is_alive():
+            _KEEP_ALIVE_THREAD.join(timeout=timeout)
+        _KEEP_ALIVE_THREAD = None
 
 
 class SingleInstanceLock:
@@ -83,12 +114,13 @@ class SingleInstanceLock:
             self.fp.write(f"PID: {os.getpid()}\nStarted: {time.time()}\n")
             self.fp.flush()
             return True
-        except (IOError, OSError):
+        except (IOError, OSError) as lock_err:
+            logger.debug(f"[SingleInstanceLock] Failed to acquire lock on {self.lockfile_path}: {lock_err}")
             if self.fp:
                 try:
                     self.fp.close()
-                except Exception:
-                    pass
+                except Exception as close_err:
+                    logger.debug(f"[SingleInstanceLock] Failed closing fp on failed acquire: {close_err}")
                 self.fp = None
             self.is_locked = False
             return False
@@ -103,19 +135,19 @@ class SingleInstanceLock:
                 else:
                     import fcntl
                     fcntl.flock(self.fp.fileno(), fcntl.LOCK_UN)
-            except Exception:
-                pass
+            except Exception as unl_err:
+                logger.debug(f"[SingleInstanceLock] Unlock note: {unl_err}")
             try:
                 self.fp.close()
-            except Exception:
-                pass
+            except Exception as close_err:
+                logger.debug(f"[SingleInstanceLock] Close note: {close_err}")
             self.fp = None
             self.is_locked = False
             try:
                 if os.path.exists(self.lockfile_path):
                     os.remove(self.lockfile_path)
-            except Exception:
-                pass
+            except Exception as rm_err:
+                logger.debug(f"[SingleInstanceLock] Lockfile remove note: {rm_err}")
 
     def __enter__(self):
         if not self.acquire():
@@ -132,14 +164,20 @@ def prune_old_automation_logs(max_days: int = 7, max_records: int = 2000) -> int
     and limits total entries to max_records, keeping SQLite db under 10 MB.
     """
     try:
-        cutoff = timezone.now() - timedelta(days=max_days)
-        deleted_count = AutomationLog.objects.filter(timestamp__lt=cutoff).delete()[0]
-        total_count = AutomationLog.objects.count()
-        if total_count > max_records:
-            excess = total_count - max_records
-            oldest_ids = list(AutomationLog.objects.order_by("timestamp")[:excess].values_list("id", flat=True))
-            deleted_count += AutomationLog.objects.filter(id__in=oldest_ids).delete()[0]
-        return deleted_count
+        from trading.services.db_concurrency import retry_on_db_lock
+
+        @retry_on_db_lock(max_retries=3, initial_delay=0.1)
+        def _prune():
+            cutoff = timezone.now() - timedelta(days=max_days)
+            deleted = AutomationLog.objects.filter(timestamp__lt=cutoff).delete()[0]
+            total_count = AutomationLog.objects.count()
+            if total_count > max_records:
+                excess = total_count - max_records
+                oldest_ids = list(AutomationLog.objects.order_by("timestamp")[:excess].values_list("id", flat=True))
+                deleted += AutomationLog.objects.filter(id__in=oldest_ids).delete()[0]
+            return deleted
+
+        return _prune()
     except Exception as e:
         logger.debug(f"[AutoTrader Pruner] Log pruning note: {e}")
         return 0
@@ -269,6 +307,8 @@ class Command(BaseCommand):
                 self.stdout.write("Executing single macro automation cycle...")
                 res = service.run_cycle(force=options["force"])
                 self.stdout.write(self.style.SUCCESS(f"Macro Cycle Result: {res}"))
+            record_watchdog_stop(reason="single_cycle_completed")
+            stop_render_keep_alive(timeout=1.0)
             return
 
         is_bounded_run = bool(options.get("max_iterations"))
@@ -351,14 +391,14 @@ class Command(BaseCommand):
                             details=f"[SUPERVISOR AUTO-RECOVERY] Autotrader crashed with unhandled exception: {fatal_e}. "
                                     f"Restarting engine in {backoff:.1f}s (Attempt #{consecutive_crashes}).",
                         )
-                    except Exception:
-                        pass
+                    except Exception as log_err:
+                        logger.debug(f"[Supervisor] Failed logging crash incident: {log_err}")
 
                     # Cleanse database connection pool
                     try:
                         connection.close()
-                    except Exception:
-                        pass
+                    except Exception as conn_err:
+                        logger.debug(f"[Supervisor] Connection close on crash note: {conn_err}")
 
                     if is_bounded_run:
                         raise fatal_e
@@ -384,6 +424,8 @@ class Command(BaseCommand):
         while True:
             iteration += 1
             if options["max_iterations"] and iteration > options["max_iterations"]:
+                record_watchdog_stop(reason="max_iterations_reached")
+                stop_render_keep_alive(timeout=1.0)
                 break
 
             # Market hours enforcement in polling loop
@@ -434,11 +476,16 @@ class Command(BaseCommand):
                         self.stdout.write(self.style.SUCCESS(f"Cycle completed: {res}"))
 
                 consecutive_polling_crashes = 0
+                try:
+                    connections.close_all()
+                except Exception:
+                    pass
                 time.sleep(30)
 
             except KeyboardInterrupt:
                 self.stdout.write(self.style.WARNING("QuantTrader Automation Engine stopped by user."))
                 record_watchdog_stop(reason="user_keyboard_interrupt")
+                stop_render_keep_alive(timeout=1.0)
                 break
 
             except Exception as e:
@@ -452,8 +499,8 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.ERROR(f"Error in cycle (auto-recovering in {backoff:.1f}s): {e}"))
 
                 try:
-                    connection.close()
-                except Exception:
-                    pass
+                    connections.close_all()
+                except Exception as conn_err:
+                    logger.debug(f"[AutoTrader Polling] Connection close on error note: {conn_err}")
 
                 time.sleep(backoff)

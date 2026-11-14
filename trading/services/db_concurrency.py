@@ -61,6 +61,9 @@ def is_lock_error(exc: Exception) -> bool:
     lock_keywords = (
         "database is locked",
         "database table is locked",
+        "table is locked",
+        "database locked",
+        "locked",
         "busy",
         "resource temporarily unavailable",
         "cannot start a transaction within a transaction",
@@ -88,9 +91,10 @@ def execute_atomic_with_retry(
     func: Callable[..., Any],
     *args: Any,
     using: Optional[str] = None,
-    max_retries: int = 5,
+    max_retries: int = 10,
     initial_delay: float = 0.05,
-    backoff_factor: float = 2.0,
+    backoff_factor: float = 1.6,
+    max_delay: float = 0.4,
     **kwargs: Any,
 ) -> Any:
     """
@@ -106,15 +110,16 @@ def execute_atomic_with_retry(
                 return func(*args, **kwargs)
         except (DjangoOperationalError, DjangoDatabaseError, sqlite3.OperationalError, sqlite3.DatabaseError) as exc:
             if is_lock_error(exc) and attempt < max_retries:
-                sleep_time = (initial_delay * (backoff_factor ** (attempt - 1))) + random.uniform(0.01, 0.05)
+                base_delay = min(max_delay, initial_delay * (backoff_factor ** (attempt - 1)))
+                sleep_time = base_delay + random.uniform(0.02, 0.08)
                 logger.warning(
                     f"[DB Concurrency] SQLite lock contention (attempt {attempt}/{max_retries}): {exc}. "
                     f"Retrying in {sleep_time:.3f}s..."
                 )
                 try:
                     db_conn.close_if_unusable_or_obsolete()
-                except Exception:
-                    pass
+                except Exception as conn_err:
+                    logger.debug(f"[DB Concurrency] Error recycling connection during retry: {conn_err}")
                 time.sleep(sleep_time)
             else:
                 logger.error(
@@ -128,14 +133,18 @@ def retry_on_db_lock(
     max_retries: int = 5,
     initial_delay: float = 0.05,
     backoff_factor: float = 2.0,
+    using: Optional[str] = None,
 ):
     """
     Decorator that retries database read/write functions when encountering
     transient SQLite database locks.
     """
+    db_alias = using or "default"
+
     def decorator(func: Callable) -> Callable:
         @wraps(func)
         def wrapper(*args, **kwargs) -> Any:
+            db_conn = connections[db_alias]
             for attempt in range(1, max_retries + 1):
                 try:
                     return func(*args, **kwargs)
@@ -147,9 +156,9 @@ def retry_on_db_lock(
                             f"Retrying in {sleep_time:.3f}s..."
                         )
                         try:
-                            connection.close_if_unusable_or_obsolete()
-                        except Exception:
-                            pass
+                            db_conn.close_if_unusable_or_obsolete()
+                        except Exception as conn_err:
+                            logger.debug(f"[DB Concurrency] Connection cleanup note: {conn_err}")
                         time.sleep(sleep_time)
                     else:
                         raise

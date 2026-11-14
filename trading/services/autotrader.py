@@ -10,7 +10,7 @@ import threading
 from django.utils import timezone
 from django.conf import settings
 from django.core.cache import cache
-from django.db import connection
+from django.db import connection, connections
 from trading.services.watchdog import (
     pulse_heartbeat,
     record_watchdog_error,
@@ -2068,6 +2068,12 @@ class AutoTraderService:
                         consecutive_errors=0,
                     )
 
+                    # Close thread-local DB connections between cycles to prevent SQLite handle leaks
+                    try:
+                        connections.close_all()
+                    except Exception:
+                        pass
+
                     time.sleep(interval)
                 except KeyboardInterrupt:
                     raise
@@ -2078,13 +2084,11 @@ class AutoTraderService:
                         f"[RapidFire] Error in iteration {iteration} (consecutive: {consecutive_errors}): {e}",
                         exc_info=True,
                     )
-                    # Auto-recovery: if multiple consecutive errors occur, force full connection reset
-                    if consecutive_errors >= 5:
-                        logger.warning("[RapidFire] >=5 consecutive errors. Resetting database connection to unwedge state...")
-                        try:
-                            connection.close_if_unusable_or_obsolete()
-                        except Exception:
-                            pass
+                    # Auto-recovery: force full connection reset
+                    try:
+                        connections.close_all()
+                    except Exception:
+                        pass
                     time.sleep(min(interval, 5.0))
 
         except KeyboardInterrupt:
@@ -2097,6 +2101,10 @@ class AutoTraderService:
             except Exception:
                 pass
             streamer.stop()
+            try:
+                connections.close_all()
+            except Exception:
+                pass
 
         return {
             "status": "stopped",

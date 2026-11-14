@@ -79,32 +79,35 @@ class WatchdogState:
             }
 
 
+_STATE_LOCK = threading.RLock()
 _GLOBAL_STATE = WatchdogState()
 
 
 def reset_watchdog_state():
     """Resets the global in-memory and persistent watchdog state (used for testing and full supervisor reset)."""
     global _GLOBAL_STATE
-    with _GLOBAL_STATE.lock:
-        _GLOBAL_STATE = WatchdogState()
+    with _STATE_LOCK:
+        with _GLOBAL_STATE.lock:
+            _GLOBAL_STATE = WatchdogState()
     if HEARTBEAT_FILE.exists():
         for _ in range(5):
             try:
                 os.remove(HEARTBEAT_FILE)
                 break
-            except Exception:
+            except Exception as rm_err:
+                logger.debug(f"[Watchdog] Remove heartbeat attempt note: {rm_err}")
                 time.sleep(0.02)
         if HEARTBEAT_FILE.exists():
             try:
                 with open(HEARTBEAT_FILE, "w", encoding="utf-8") as f:
                     f.write("{}")
-            except Exception:
-                pass
+            except Exception as wr_err:
+                logger.debug(f"[Watchdog] Truncate heartbeat note: {wr_err}")
     try:
         cache.delete(CACHE_KEY_ACTIVE)
         cache.delete(CACHE_KEY_STATE)
-    except Exception:
-        pass
+    except Exception as c_err:
+        logger.debug(f"[Watchdog] Cache clear note: {c_err}")
 
 
 
@@ -129,30 +132,40 @@ def write_heartbeat_file(state_dict: Dict[str, Any]) -> bool:
         try:
             if tmp_file.exists():
                 os.remove(tmp_file)
-        except Exception:
-            pass
+        except Exception as rm_tmp_err:
+            logger.debug(f"[Watchdog] Temp file remove note: {rm_tmp_err}")
         return True
     except Exception as e:
         logger.debug(f"[Watchdog] Failed to write heartbeat file: {e}")
         try:
             if tmp_file.exists():
                 os.remove(tmp_file)
-        except Exception:
-            pass
+        except Exception as rm_tmp_err:
+            logger.debug(f"[Watchdog] Temp file clean note: {rm_tmp_err}")
         return False
 
 
-def read_heartbeat_file() -> Optional[Dict[str, Any]]:
-    """Reads and parses the persistent heartbeat JSON file if available."""
-    try:
-        if not HEARTBEAT_FILE.exists():
-            return None
-        with open(HEARTBEAT_FILE, "r", encoding="utf-8") as f:
-            data = json.load(f)
-            if isinstance(data, dict) and data.get("source"):
-                return data
-    except Exception as e:
-        logger.debug(f"[Watchdog] Failed to read heartbeat file: {e}")
+def read_heartbeat_file(max_retries: int = 3, retry_delay: float = 0.01) -> Optional[Dict[str, Any]]:
+    """
+    Reads and parses the persistent heartbeat JSON file if available.
+    Retries against transient PermissionError / JSONDecodeError on Windows during atomic replacement.
+    """
+    if not HEARTBEAT_FILE.exists():
+        return None
+    for attempt in range(max_retries):
+        try:
+            with open(HEARTBEAT_FILE, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                if isinstance(data, dict) and data.get("source"):
+                    return data
+        except (PermissionError, json.JSONDecodeError, OSError) as e:
+            if attempt < max_retries - 1:
+                time.sleep(retry_delay)
+                continue
+            logger.debug(f"[Watchdog] Failed to read heartbeat file after {max_retries} attempts: {e}")
+        except Exception as e:
+            logger.debug(f"[Watchdog] Unexpected error reading heartbeat file: {e}")
+            break
     return None
 
 
@@ -213,8 +226,8 @@ def record_watchdog_error(error: str, loop_count: Optional[int] = None) -> None:
     write_heartbeat_file(state_dict)
     try:
         cache.set(CACHE_KEY_STATE, state_dict, timeout=90)
-    except Exception:
-        pass
+    except Exception as cache_err:
+        logger.debug(f"[Watchdog] Cache set error state note: {cache_err}")
 
 
 def record_watchdog_stop(reason: str = "stopped") -> None:
@@ -229,8 +242,8 @@ def record_watchdog_stop(reason: str = "stopped") -> None:
     try:
         cache.delete(CACHE_KEY_ACTIVE)
         cache.set(CACHE_KEY_STATE, state_dict, timeout=90)
-    except Exception:
-        pass
+    except Exception as cache_err:
+        logger.debug(f"[Watchdog] Cache stop state note: {cache_err}")
 
 
 def get_watchdog_status(stale_threshold_seconds: float = 60.0) -> Dict[str, Any]:
@@ -249,8 +262,8 @@ def get_watchdog_status(stale_threshold_seconds: float = 60.0) -> Dict[str, Any]
             cached = cache.get(CACHE_KEY_STATE)
             if isinstance(cached, dict) and cached.get("source"):
                 data = cached
-        except Exception:
-            pass
+        except Exception as cache_err:
+            logger.debug(f"[Watchdog] Cache read note: {cache_err}")
 
     if not data:
         # Fall back to in-memory state
@@ -262,8 +275,6 @@ def get_watchdog_status(stale_threshold_seconds: float = 60.0) -> Dict[str, Any]
         data["age_seconds"] = age
         if age <= stale_threshold_seconds:
             data["active"] = data.get("status") not in ("STOPPED", "ERROR")
-            if data["active"] and data.get("status") == "STOPPED":
-                data["status"] = "HEALTHY"
         elif age <= stale_threshold_seconds * 2.5:
             data["active"] = False
             data["status"] = "STALLED"
@@ -319,6 +330,11 @@ class TradingWatchdogThread(threading.Thread):
                 if self._stop_event.wait(self.check_interval):
                     break
 
+                # If monitored thread exited normally, stop monitoring without false alarm
+                if not self.target_thread.is_alive():
+                    logger.debug(f"[Watchdog] Target thread '{self.target_thread.name}' finished. Stopping monitor.")
+                    break
+
                 now = time.time()
                 with _GLOBAL_STATE.lock:
                     last_pulse = _GLOBAL_STATE.last_pulse_timestamp
@@ -334,14 +350,18 @@ class TradingWatchdogThread(threading.Thread):
             try:
                 if not connection.in_atomic_block:
                     connection.close_if_unusable_or_obsolete()
-            except Exception:
-                pass
+            except Exception as db_err:
+                logger.debug(f"[Watchdog] Connection cleanup on thread exit note: {db_err}")
 
         logger.info("[Watchdog] Thread monitor stopped.")
 
 
     def _handle_hang(self, silence_duration: float):
         """Captures thread frames and triggers diagnostic logging & recovery."""
+        if not self.target_thread.is_alive():
+            logger.debug(f"[Watchdog] Target thread '{self.target_thread.name}' is no longer alive; skipping hang alert.")
+            return
+
         target_id = self.target_thread.ident
         frames = sys._current_frames()
         frame = frames.get(target_id)
@@ -383,8 +403,8 @@ class TradingWatchdogThread(threading.Thread):
             try:
                 if not connection.in_atomic_block:
                     connection.close_if_unusable_or_obsolete()
-            except Exception:
-                pass
+            except Exception as db_err:
+                logger.debug(f"[Watchdog] Connection cleanup after log note: {db_err}")
 
 
         # Execute recovery callback or reset DB connection
@@ -400,8 +420,8 @@ class TradingWatchdogThread(threading.Thread):
                 logger.info("[Watchdog] Executing default auto-recovery: closing unusable DB connections...")
                 if not connection.in_atomic_block:
                     connection.close_if_unusable_or_obsolete()
-            except Exception:
-                pass
+            except Exception as db_err:
+                logger.debug(f"[Watchdog] Default recovery DB close note: {db_err}")
 
 
 _watchdog_instance: Optional[TradingWatchdogThread] = None
@@ -436,8 +456,8 @@ def stop_watchdog(timeout: float = 2.0) -> None:
                 _watchdog_instance.stop()
                 if _watchdog_instance.is_alive():
                     _watchdog_instance.join(timeout=timeout)
-            except Exception:
-                pass
+            except Exception as stop_err:
+                logger.debug(f"[Watchdog] Thread join note: {stop_err}")
             _watchdog_instance = None
 
 
@@ -465,6 +485,12 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
     except Exception as e:
         db_error = str(e)
         db_latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
+    finally:
+        try:
+            if not connection.in_atomic_block:
+                connection.close_if_unusable_or_obsolete()
+        except Exception as db_err:
+            logger.debug(f"[HealthCheck] Connection cleanup note: {db_err}")
 
     # Autotrader status from watchdog
     watchdog = get_watchdog_status(stale_threshold_seconds=60.0)

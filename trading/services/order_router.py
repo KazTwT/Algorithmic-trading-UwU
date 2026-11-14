@@ -1,3 +1,4 @@
+import os
 import logging
 import threading
 import time
@@ -50,6 +51,34 @@ def _release_sor_lock(lock_key: str, token: str) -> None:
             cache.delete(lock_key)
     except Exception:
         pass
+
+
+def _get_broker_executor(portfolio: Portfolio):
+    """Returns appropriate broker execution service (Alpaca Direct vs SnapTrade)."""
+    sys_settings = SystemSettings.get_settings()
+    use_direct_alpaca = bool(
+        (getattr(portfolio, "broker_name", "") or "").upper() == "ALPACA_DIRECT"
+        or (getattr(sys_settings, "broker_backend", "") or "").lower() == "alpaca"
+        or (os.environ.get("ALPACA_DIRECT_EXECUTION") == "true")
+    )
+    if use_direct_alpaca:
+        from trading.services.alpaca_client import get_alpaca_execution_service
+        return get_alpaca_execution_service()
+    from trading.services.snaptrade_client import get_trading_executor
+    return get_trading_executor()
+
+
+def _is_broker_connected(portfolio: Portfolio) -> bool:
+    """Verifies whether portfolio has valid active broker credentials connected."""
+    sys_settings = SystemSettings.get_settings()
+    use_direct_alpaca = bool(
+        (getattr(portfolio, "broker_name", "") or "").upper() == "ALPACA_DIRECT"
+        or (getattr(sys_settings, "broker_backend", "") or "").lower() == "alpaca"
+        or (os.environ.get("ALPACA_DIRECT_EXECUTION") == "true")
+    )
+    if use_direct_alpaca:
+        return bool(os.environ.get("APCA_API_KEY_ID") or os.environ.get("ALPACA_API_KEY"))
+    return bool(portfolio.snaptrade_user_id and portfolio.snaptrade_account_id and portfolio.snaptrade_user_secret)
 
 
 class SetupArchetype:
@@ -379,14 +408,13 @@ class OrderRouterService:
             # 2. Check Execution Mode (Broker vs Paper Ledger)
             sys_settings = SystemSettings.get_settings()
             is_broker_mode = (sys_settings.execution_mode == "broker")
-            is_broker_connected = bool(
-                portfolio.snaptrade_user_id and portfolio.snaptrade_account_id and portfolio.snaptrade_user_secret
-            )
+            is_broker_connected = _is_broker_connected(portfolio)
 
             trade = None
             if is_broker_mode and is_broker_connected:
-                from trading.services.snaptrade_client import get_trading_executor
-                executor = get_trading_executor()
+                executor = _get_broker_executor(portfolio)
+                tracking_client_order_id = client_order_id or f"sor_{portfolio.id}_{stock.ticker}_{uuid.uuid4().hex[:12]}"
+                submission_start = timezone.now()
                 try:
                     trade = executor.place_advanced_order(
                         portfolio=portfolio,
@@ -402,16 +430,23 @@ class OrderRouterService:
                         time_in_force=time_in_force,
                         is_short_authorized=is_short_authorized,
                         parent_trade=parent_trade,
-                        client_order_id=client_order_id,
+                        client_order_id=tracking_client_order_id,
                         extra_params=extra_params,
                     )
                 except Exception as broker_exc:
                     logger.error(
                         f"[OrderRouter] Broker API error placing {order_type} {action} {quantity} shs {stock.ticker}: {broker_exc}"
                     )
+                    err_msg = str(broker_exc)
+                    # Rigorous mathematical correlation: look up by tracking_client_order_id first
                     existing_trade = None
-                    if client_order_id:
-                        existing_trade = Trade.objects.filter(external_order_id=client_order_id).last()
+                    if tracking_client_order_id:
+                        existing_trade = Trade.objects.filter(
+                            portfolio=portfolio,
+                            external_order_id=tracking_client_order_id,
+                        ).exclude(status__in=["FILLED", "SETTLED"]).last()
+
+                    # Constrained fallback: only match a pending/rejected trade created during this exact submission attempt
                     if not existing_trade:
                         existing_trade = (
                             Trade.objects.filter(
@@ -419,17 +454,19 @@ class OrderRouterService:
                                 stock=stock,
                                 trade_type=action,
                                 order_type=order_type,
+                                status__in=["PENDING", "REJECTED"],
+                                created_at__gte=submission_start - timedelta(seconds=2),
                             )
+                            .exclude(status__in=["FILLED", "SETTLED"])
                             .order_by("-id")
                             .first()
                         )
 
-                    err_msg = str(broker_exc)
-                    if existing_trade and (existing_trade.status == "REJECTED" or not existing_trade.external_order_id or existing_trade.error_message):
+                    if existing_trade:
                         trade = existing_trade
                         trade.status = "REJECTED"
-                        if not trade.error_message:
-                            trade.error_message = f"Broker order placement failed: {err_msg}"
+                        if not trade.error_message or "Broker order placement failed" not in trade.error_message:
+                            trade.error_message = f"Broker order placement failed: {err_msg}".strip()
                         trade.save(update_fields=["status", "error_message"])
                     else:
                         trade = Trade.create_pending_order(
@@ -447,9 +484,10 @@ class OrderRouterService:
                             is_short_authorized=is_short_authorized,
                             parent_trade=parent_trade,
                         )
+                        trade.external_order_id = tracking_client_order_id
                         trade.status = "REJECTED"
                         trade.error_message = f"Broker order placement failed: {err_msg}"
-                        trade.save(update_fields=["status", "error_message"])
+                        trade.save(update_fields=["external_order_id", "status", "error_message"])
 
                     AutomationLog.objects.create(
                         action="BROKER_ORDER_ERROR",
@@ -851,10 +889,9 @@ class OrderRouterService:
                     #    NEVER mark trade as FILLED locally unless broker matching engine confirms fill.
                     sys_settings = SystemSettings.get_settings()
                     is_broker_mode = (sys_settings.execution_mode == "broker")
-                    is_broker_connected = bool(
-                        p.snaptrade_user_id and p.snaptrade_account_id and p.snaptrade_user_secret
-                    )
+                    is_broker_connected = _is_broker_connected(p)
                     if is_broker_mode and is_broker_connected:
+                        executor = _get_broker_executor(p)
                         if not trade_db.external_order_id or trade_db.external_order_id.startswith("ORD-"):
                             # If this order is part of an OCO bracket, cancel resting broker sibling orders first
                             # to release shares locked by the broker matching engine before submitting the market order
@@ -867,14 +904,11 @@ class OrderRouterService:
                                     broker_oid = sib.external_order_id or sib.snaptrade_order_id
                                     if broker_oid and not broker_oid.startswith("ORD-"):
                                         try:
-                                            from trading.services.snaptrade_client import get_trading_executor
-                                            get_trading_executor().cancel_order(broker_oid, portfolio=p)
+                                            executor.cancel_order(broker_oid, portfolio=p)
                                             logger.info(f"[OrderRouter] Pre-emptively cancelled resting broker sibling {broker_oid} for Trade #{sib.id}.")
                                         except Exception as sib_cx:
                                             logger.warning(f"[OrderRouter] Failed to cancel broker resting sibling {broker_oid}: {sib_cx}")
                             try:
-                                from trading.services.snaptrade_client import get_trading_executor
-                                executor = get_trading_executor()
                                 broker_trade = executor.place_advanced_order(
                                     portfolio=p,
                                     stock=trade_db.stock,
@@ -1049,8 +1083,7 @@ class OrderRouterService:
         # Cancel on live broker if order was dispatched externally
         if trade.external_order_id or trade.snaptrade_order_id:
             try:
-                from trading.services.snaptrade_client import get_trading_executor
-                executor = get_trading_executor()
+                executor = _get_broker_executor(trade.portfolio)
                 if hasattr(executor, "cancel_order"):
                     executor.cancel_order(trade.external_order_id or trade.snaptrade_order_id, portfolio=trade.portfolio)
             except Exception as b_cx_err:

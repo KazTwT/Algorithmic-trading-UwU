@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Mega V4 &mdash; Autonomous Momentum Terminal Preview</title>
+  <title>Strategy V7 Titan &mdash; Autonomous Momentum Terminal Preview</title>
   <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -12,27 +12,57 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 
   <style>
-    :root {
+    :root, [data-theme="light"] {
       --bg-canvas: #F8FAFC;
       --bg-surface: #FFFFFF;
+      --bg-surface-2: #F1F5F9;
       --border-subtle: #E2E8F0;
       --border-hover: #CBD5E1;
       --text-primary: #0F172A;
-      --text-secondary: #64748B;
-      --text-muted: #94A3B8;
+      --text-secondary: #475569;
+      --text-muted: #64748B;
       --brand-green: #10B981;
       --brand-green-bg: #ECFDF5;
       --brand-green-border: #A7F3D0;
       --brand-red: #EF4444;
       --brand-red-bg: #FEF2F2;
       --brand-red-border: #FECACA;
-      --brand-blue: #3B82F6;
+      --brand-blue: #0284C7;
+      --brand-blue-bg: #E0F2FE;
+      --brand-blue-border: #BAE6FD;
+      --brand-amber: #D97706;
+      --brand-amber-bg: #FEF3C7;
       --shadow-sm: 0 1px 2px 0 rgba(0, 0, 0, 0.05);
       --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
       --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.04);
       --radius-sm: 8px;
       --radius-md: 12px;
       --radius-lg: 16px;
+    }
+
+    [data-theme="dark"] {
+      --bg-canvas: #0B0F17;
+      --bg-surface: #141B26;
+      --bg-surface-2: #1E2736;
+      --border-subtle: rgba(255, 255, 255, 0.08);
+      --border-hover: rgba(255, 255, 255, 0.18);
+      --text-primary: #F8FAFC;
+      --text-secondary: #94A3B8;
+      --text-muted: #64748B;
+      --brand-green: #10B981;
+      --brand-green-bg: rgba(16, 185, 129, 0.15);
+      --brand-green-border: rgba(16, 185, 129, 0.35);
+      --brand-red: #EF4444;
+      --brand-red-bg: rgba(239, 68, 68, 0.15);
+      --brand-red-border: rgba(239, 68, 68, 0.35);
+      --brand-blue: #38BDF8;
+      --brand-blue-bg: rgba(2, 132, 199, 0.16);
+      --brand-blue-border: rgba(2, 132, 199, 0.35);
+      --brand-amber: #F59E0B;
+      --brand-amber-bg: rgba(245, 158, 11, 0.16);
+      --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
+      --shadow-md: 0 6px 18px rgba(0, 0, 0, 0.5);
+      --shadow-lg: 0 12px 30px rgba(0, 0, 0, 0.6);
     }
 
     * {
@@ -47,10 +77,13 @@
       color: var(--text-primary);
       line-height: 1.5;
       -webkit-font-smoothing: antialiased;
+      transition: background-color 0.2s ease, color 0.2s ease;
     }
 
     .font-mono {
       font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-variant-numeric: tabular-nums;
+      font-feature-settings: "tnum";
     }
 
     /* Container */
@@ -62,13 +95,12 @@
 
     /* Top Header */
     header {
-      background: rgba(255, 255, 255, 0.85);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
+      background: var(--bg-surface);
       border-bottom: 1px solid var(--border-subtle);
       position: sticky;
       top: 0;
       z-index: 100;
+      transition: background-color 0.2s ease, border-color 0.2s ease;
     }
 
     .nav-inner {
@@ -76,6 +108,7 @@
       justify-content: space-between;
       align-items: center;
       height: 64px;
+      gap: 16px;
     }
 
     .logo-group {
@@ -95,6 +128,10 @@
       border-radius: var(--radius-sm);
       letter-spacing: -0.02em;
     }
+    [data-theme="dark"] .logo-badge {
+      background: #3B82F6;
+      color: #FFFFFF;
+    }
 
     .logo-title {
       font-weight: 700;
@@ -111,7 +148,8 @@
     .header-actions {
       display: flex;
       align-items: center;
-      gap: 16px;
+      gap: 14px;
+      flex-wrap: wrap;
     }
 
     .status-pill {
@@ -124,7 +162,7 @@
       border-radius: 9999px;
       font-size: 12px;
       font-weight: 600;
-      color: #065F46;
+      color: var(--brand-green);
     }
 
     .status-dot {
@@ -153,22 +191,90 @@
       align-items: center;
       gap: 6px;
       background: #0F172A;
-      color: #FFFFFF;
+      color: #FFFFFF !important;
       text-decoration: none;
       padding: 8px 14px;
       border-radius: var(--radius-sm);
       font-size: 13px;
       font-weight: 600;
-      transition: background 0.2s ease;
+      transition: background 0.2s ease, transform 0.1s ease;
     }
-
+    [data-theme="dark"] .btn-terminal {
+      background: #1E293B;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+    }
     .btn-terminal:hover {
       background: #1E293B;
+      transform: translateY(-1px);
+    }
+
+    .btn-theme-toggle {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid var(--border-subtle);
+      background: var(--bg-surface-2);
+      color: var(--text-primary);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-size: 14px;
+      transition: background 0.2s;
+    }
+    .btn-theme-toggle:hover {
+      border-color: var(--border-hover);
     }
 
     /* Main Grid Layout */
     main {
-      padding: 32px 0 64px 0;
+      padding: 24px 0 64px 0;
+    }
+
+    /* Strategy V7 Titan Banner */
+    .strategy-banner {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-md);
+      padding: 16px 20px;
+      margin-bottom: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 16px;
+      box-shadow: var(--shadow-sm);
+    }
+    .strategy-title-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .strategy-icon-box {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: var(--brand-blue-bg);
+      border: 1px solid var(--brand-blue-border);
+      color: var(--brand-blue);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 18px;
+      font-weight: 700;
+    }
+    .kelly-meter-track {
+      width: 140px;
+      height: 7px;
+      background: var(--border-subtle);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .kelly-meter-fill {
+      height: 100%;
+      background: linear-gradient(90deg, #0284c7 0%, #10b981 100%);
+      border-radius: 999px;
+      width: 42%;
     }
 
     /* 5-Stat Executive Strip */
@@ -188,12 +294,13 @@
       display: flex;
       flex-direction: column;
       justify-content: space-between;
-      transition: border-color 0.2s, box-shadow 0.2s;
+      transition: border-color 0.2s, box-shadow 0.2s, transform 0.15s;
     }
 
     .metric-card:hover {
       border-color: var(--border-hover);
       box-shadow: var(--shadow-md);
+      transform: translateY(-1px);
     }
 
     .metric-header {
@@ -212,10 +319,10 @@
     }
 
     .metric-val {
-      font-size: 24px;
+      font-size: 22px;
       font-weight: 700;
       color: var(--text-primary);
-      letter-spacing: -0.03em;
+      letter-spacing: -0.02em;
       margin-bottom: 4px;
     }
 
@@ -224,7 +331,7 @@
       color: var(--text-secondary);
     }
 
-    /* Badge styles */
+    /* Badges */
     .badge {
       display: inline-flex;
       align-items: center;
@@ -237,18 +344,18 @@
 
     .badge-success {
       background: var(--brand-green-bg);
-      color: #065F46;
+      color: var(--brand-green);
       border: 1px solid var(--brand-green-border);
     }
 
     .badge-danger {
       background: var(--brand-red-bg);
-      color: #991B1B;
+      color: var(--brand-red);
       border: 1px solid var(--brand-red-border);
     }
 
     .badge-neutral {
-      background: #F1F5F9;
+      background: var(--bg-surface-2);
       color: var(--text-secondary);
       border: 1px solid var(--border-subtle);
     }
@@ -260,6 +367,10 @@
       padding: 2px 7px;
       border-radius: 6px;
       font-size: 12px;
+    }
+    [data-theme="dark"] .badge-ticker {
+      background: #1E293B;
+      border: 1px solid rgba(255, 255, 255, 0.15);
     }
 
     /* Mid Grid: Chart & Quick Trade */
@@ -291,6 +402,8 @@
       justify-content: space-between;
       align-items: center;
       margin-bottom: 16px;
+      flex-wrap: wrap;
+      gap: 8px;
     }
 
     .panel-title {
@@ -299,12 +412,35 @@
       letter-spacing: -0.01em;
     }
 
+    .tf-selector {
+      display: inline-flex;
+      background: var(--bg-surface-2);
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--radius-sm);
+      overflow: hidden;
+    }
+    .tf-btn {
+      padding: 4px 10px;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .tf-btn.active {
+      background: var(--bg-surface);
+      color: var(--text-primary);
+      box-shadow: var(--shadow-sm);
+    }
+
     /* Quick Trade Form */
     .trade-form-row {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 12px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
 
     .form-group {
@@ -328,22 +464,22 @@
       border: 1px solid var(--border-subtle);
       border-radius: var(--radius-sm);
       font-size: 14px;
-      background: #FFFFFF;
+      background: var(--bg-surface);
       color: var(--text-primary);
       transition: border-color 0.2s, box-shadow 0.2s;
     }
 
     .form-control:focus {
       outline: none;
-      border-color: #0F172A;
-      box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.08);
+      border-color: var(--brand-blue);
+      box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.15);
     }
 
     .action-toggle {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 4px;
-      background: #F1F5F9;
+      background: var(--bg-surface-2);
       padding: 4px;
       border-radius: var(--radius-sm);
       height: 40px;
@@ -373,12 +509,12 @@
     }
 
     .estimate-box {
-      background: #F8FAFC;
+      background: var(--bg-surface-2);
       border: 1px solid var(--border-subtle);
       border-radius: var(--radius-sm);
       padding: 12px 14px;
       font-size: 12px;
-      margin-bottom: 16px;
+      margin-bottom: 14px;
       display: flex;
       flex-direction: column;
       gap: 6px;
@@ -411,18 +547,17 @@
       gap: 8px;
       transition: background 0.2s, transform 0.1s;
     }
-
+    [data-theme="dark"] .btn-submit-order {
+      background: #0284C7;
+    }
     .btn-submit-order:hover {
-      background: #1E293B;
+      opacity: 0.92;
+      transform: translateY(-1px);
     }
-
-    .btn-submit-order:active {
-      transform: scale(0.99);
-    }
-
     .btn-submit-order:disabled {
       opacity: 0.6;
       cursor: not-allowed;
+      transform: none;
     }
 
     /* Position Cards Grid */
@@ -431,6 +566,8 @@
       justify-content: space-between;
       align-items: center;
       margin-bottom: 16px;
+      flex-wrap: wrap;
+      gap: 8px;
     }
 
     .section-title {
@@ -461,7 +598,7 @@
     .pos-card:hover {
       border-color: var(--border-hover);
       box-shadow: var(--shadow-md);
-      transform: translateY(-1px);
+      transform: translateY(-2px);
     }
 
     .pos-top {
@@ -486,9 +623,9 @@
       grid-template-columns: 1fr 1fr;
       gap: 8px;
       padding: 10px 0;
-      border-top: 1px solid #F1F5F9;
-      border-bottom: 1px solid #F1F5F9;
-      margin-bottom: 14px;
+      border-top: 1px solid var(--border-subtle);
+      border-bottom: 1px solid var(--border-subtle);
+      margin-bottom: 12px;
       font-size: 12px;
     }
 
@@ -510,7 +647,8 @@
     .btn-pos-action {
       height: 32px;
       border: 1px solid var(--border-subtle);
-      background: #FFFFFF;
+      background: var(--bg-surface);
+      color: var(--text-primary);
       border-radius: 6px;
       font-size: 12px;
       font-weight: 600;
@@ -519,7 +657,7 @@
       justify-content: center;
       align-items: center;
       gap: 4px;
-      transition: all 0.2s;
+      transition: all 0.15s ease;
     }
 
     .btn-pos-sell {
@@ -531,12 +669,8 @@
       background: var(--brand-red-bg);
     }
 
-    .btn-pos-add {
-      color: var(--text-primary);
-    }
-
     .btn-pos-add:hover {
-      background: #F1F5F9;
+      background: var(--bg-surface-2);
       border-color: var(--border-hover);
     }
 
@@ -568,13 +702,13 @@
 
     td {
       padding: 12px 14px;
-      border-bottom: 1px solid #F8FAFC;
+      border-bottom: 1px solid var(--border-subtle);
       font-size: 13px;
       vertical-align: middle;
     }
 
     tr:hover td {
-      background: #F8FAFC;
+      background: var(--bg-surface-2);
     }
 
     /* Floating Toast */
@@ -602,8 +736,12 @@
       display: flex;
       align-items: center;
       gap: 10px;
-      animation: slideInRight 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+      animation: slideInRight 0.25s cubic-bezier(0.16, 1, 0.3, 1);
       border-left: 4px solid var(--brand-green);
+    }
+    [data-theme="dark"] .toast {
+      background: #1E293B;
+      border: 1px solid rgba(255, 255, 255, 0.12);
     }
 
     @keyframes slideInRight {
@@ -632,19 +770,22 @@
     <div class="container">
       <div class="nav-inner">
         <a href="#" class="logo-group">
-          <div class="logo-badge">MEGA V4</div>
+          <div class="logo-badge">V7 TITAN</div>
           <div>
             <div class="logo-title">Autonomous Momentum Terminal</div>
-            <div class="logo-subtitle">Continuous Reactor &bull; Asymmetric Chandelier Protocols</div>
+            <div class="logo-subtitle">Continuous Reactor &bull; Volatility-Adjusted Momentum OMS</div>
           </div>
         </a>
 
         <div class="header-actions">
-          <div class="status-pill font-mono">
+          <div class="status-pill font-mono" id="engineStatusPill">
             <span class="status-dot"></span>
             Continuous Reactor: Live
           </div>
-          <div class="clock-display font-mono" id="liveClock">14:28:10 UTC</div>
+          <div class="clock-display font-mono" id="liveClock">14:28:10 ET</div>
+          <button type="button" class="btn-theme-toggle" id="themeToggleBtn" onclick="toggleTheme()" title="Switch Theme (Dark / Light)" aria-label="Switch Theme">
+            🌙
+          </button>
           <a href="/dashboard/" class="btn-terminal font-mono">
             <span>&rarr; Open Full Terminal</span>
           </a>
@@ -656,13 +797,38 @@
   <!-- Main Container -->
   <main class="container">
 
+    <!-- Strategy V7 Titan Banner -->
+    <div class="strategy-banner font-mono">
+      <div class="strategy-title-group">
+        <div class="strategy-icon-box">V7</div>
+        <div>
+          <div style="font-weight: 700; font-size: 13.5px; color: var(--text-primary);">
+            Strategy V7 Titan &bull; Half-Kelly 0.42x &bull; Vol-Targeted 15%
+          </div>
+          <div style="font-size: 11.5px; color: var(--text-secondary); margin-top: 2px;">
+            Macro Regime: <strong style="color: var(--brand-green);">BULL_CONFIRMED</strong> (100% Sizing) &bull; ATR Inverse-Weighted Slices
+          </div>
+        </div>
+      </div>
+
+      <div style="display: flex; align-items: center; gap: 14px;">
+        <div style="text-align: right;">
+          <div style="font-size: 10.5px; text-transform: uppercase; color: var(--text-secondary); font-weight: 600;">Kelly Utilization</div>
+          <div style="font-size: 13.5px; font-weight: 700; color: var(--brand-blue);">42.0% <span style="font-size: 11px; color: var(--text-secondary); font-weight: 500;">(Half-Kelly)</span></div>
+        </div>
+        <div class="kelly-meter-track" title="Current Allocation at Half-Kelly (42%)">
+          <div class="kelly-meter-fill"></div>
+        </div>
+      </div>
+    </div>
+
     <!-- 5-Stat Executive Metric Strip -->
     <div class="metric-strip">
       <!-- 1. Total Equity -->
       <div class="metric-card">
         <div class="metric-header">
           <span class="metric-label">Total Equity</span>
-          <span class="badge badge-success font-mono">+5.30%</span>
+          <span class="badge badge-success font-mono" id="statEquityBadge">+5.30%</span>
         </div>
         <div class="metric-val font-mono" id="statEquity">$105,728.95</div>
         <div class="metric-sub font-mono">Holdings: <span id="statHoldings">$13,278.95</span></div>
@@ -674,18 +840,18 @@
           <span class="metric-label">Unrealized P&L</span>
           <span class="badge badge-success font-mono">Session</span>
         </div>
-        <div class="metric-val font-mono text-success" id="statPnl" style="color: var(--brand-green);">+$5,605.12</div>
+        <div class="metric-val font-mono" id="statPnl" style="color: var(--brand-green);">+$5,605.12</div>
         <div class="metric-sub font-mono">Dynamic Ratchet Lock: 3.5x &rarr; 2.0x</div>
       </div>
 
-      <!-- 3. Available Cash -->
+      <!-- 3. Buying Power -->
       <div class="metric-card">
         <div class="metric-header">
-          <span class="metric-label">Available Cash</span>
-          <span class="badge badge-neutral font-mono">Simulated</span>
+          <span class="metric-label">Buying Power</span>
+          <span class="badge badge-neutral font-mono">Margin 2:1</span>
         </div>
         <div class="metric-val font-mono" id="statCash">$92,450.00</div>
-        <div class="metric-sub font-mono">Buying Power Available</div>
+        <div class="metric-sub font-mono">Cash: <span id="statCashAvailable">$92,450.00</span></div>
       </div>
 
       <!-- 4. Open Orders -->
@@ -695,7 +861,7 @@
           <span class="badge badge-neutral font-mono">Queue</span>
         </div>
         <div class="metric-val font-mono" id="statOrders">2 Active</div>
-        <div class="metric-sub font-mono">Pending Execution</div>
+        <div class="metric-sub font-mono">Instant OMS Router Ready</div>
       </div>
 
       <!-- 5. Win Rate -->
@@ -716,9 +882,14 @@
         <div class="panel-header">
           <div>
             <div class="metric-label">Intraday Performance</div>
-            <div class="panel-title">Equity Growth & Volatility Curve</div>
+            <div class="panel-title">Equity Growth &amp; Volatility Curve</div>
           </div>
-          <div style="display: flex; gap: 8px; align-items: center;">
+          <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
+            <div class="tf-selector font-mono">
+              <button type="button" class="tf-btn" onclick="setTimeframe('1D')">1D</button>
+              <button type="button" class="tf-btn active" onclick="setTimeframe('1M')">1M</button>
+              <button type="button" class="tf-btn" onclick="setTimeframe('YTD')">YTD</button>
+            </div>
             <span class="badge badge-success font-mono" id="chartAlphaBadge">+5.30% Session Alpha</span>
             <span class="status-pill font-mono" style="padding: 4px 8px; font-size: 11px;">
               <span class="status-dot"></span> Live Tick
@@ -726,7 +897,7 @@
           </div>
         </div>
 
-        <div style="flex: 1; height: 270px; min-height: 270px; position: relative;">
+        <div style="flex: 1; height: 260px; min-height: 260px; position: relative;">
           <canvas id="previewEquityCanvas"></canvas>
         </div>
 
@@ -769,8 +940,20 @@
             </div>
 
             <div class="form-group">
-              <label class="form-label">Execution Type</label>
-              <input type="text" class="form-control font-mono" value="Immediate (Paper)" disabled style="background: #F8FAFC; color: var(--text-secondary); font-size: 12px;">
+              <label class="form-label" for="tradeOrderType">Order Type</label>
+              <select id="tradeOrderType" class="form-control font-mono" onchange="toggleOrderTypeInputs()">
+                <option value="MARKET" selected>MARKET</option>
+                <option value="LIMIT">LIMIT</option>
+                <option value="STOP">STOP</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Optional Limit / Stop Price Row -->
+          <div class="trade-form-row" id="limitPriceRow" style="display: none;">
+            <div class="form-group" style="grid-column: 1 / -1;">
+              <label class="form-label" for="tradeLimitPrice">Limit / Trigger Price ($)</label>
+              <input type="number" step="0.01" min="0.01" id="tradeLimitPrice" class="form-control font-mono" placeholder="0.00" oninput="updateEstimate()">
             </div>
           </div>
 
@@ -788,6 +971,7 @@
               <span>Available Cash:</span>
               <span class="estimate-val" id="estCash" style="color: var(--brand-green);">$92,450.00</span>
             </div>
+            <div id="estCashWarning" style="color: var(--brand-red); font-size: 11px; display: none; margin-top: 4px;"></div>
           </div>
 
           <button type="submit" class="btn-submit-order font-mono" id="btnSubmitOrder">
@@ -817,7 +1001,7 @@
     <!-- Order History Ledger Table -->
     <div class="section-header" style="margin-top: 36px;">
       <div>
-        <h2 class="section-title">Order History & Executed Trades</h2>
+        <h2 class="section-title">Order History &amp; Executed Trades</h2>
         <div style="font-size: 13px; color: var(--text-secondary);">Audited ledger of simulated paper executions and broker confirmations</div>
       </div>
       <span class="badge badge-neutral font-mono">Real-Time Ledger</span>
@@ -845,23 +1029,42 @@
   </main>
 
   <!-- Floating Toast Container -->
-  <div id="toastContainer"></div>
+  <div id="toastContainer" role="status" aria-live="polite"></div>
 
   <script>
+    // Theme Manager
+    function initTheme() {
+      const saved = localStorage.getItem('portfolio_preview_theme');
+      const theme = saved || (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+      document.documentElement.setAttribute('data-theme', theme);
+      updateThemeButton(theme);
+    }
+
+    function toggleTheme() {
+      const current = document.documentElement.getAttribute('data-theme') || 'light';
+      const next = current === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', next);
+      localStorage.setItem('portfolio_preview_theme', next);
+      updateThemeButton(next);
+      if (window.__previewChart) {
+        updateChartColors(window.__previewChart, next);
+      }
+    }
+
+    function updateThemeButton(theme) {
+      const btn = document.getElementById('themeToggleBtn');
+      if (btn) btn.textContent = theme === 'dark' ? '☀️' : '🌙';
+    }
+
     // In-memory state for standalone reactive simulation
     let currentAction = 'BUY';
     let availableCash = 92450.00;
-    let openOrdersCount = 2;
-    let winRate = 68.5;
-
-    // Default holdings
     let positions = [
-      { ticker: 'NVDA', name: 'NVIDIA Corporation', shares: 50, price: 128.50, costBasis: 118.20 },
-      { ticker: 'AAPL', name: 'Apple Inc.', shares: 25, price: 224.25, costBasis: 215.10 },
-      { ticker: 'MSFT', name: 'Microsoft Corporation', shares: 15, price: 428.10, costBasis: 412.50 }
+      { ticker: 'NVDA', name: 'NVIDIA Corporation', shares: 50, price: 128.50, costBasis: 118.20, ratchetStop: 122.50 },
+      { ticker: 'AAPL', name: 'Apple Inc.', shares: 25, price: 224.25, costBasis: 215.10, ratchetStop: 219.00 },
+      { ticker: 'MSFT', name: 'Microsoft Corporation', shares: 15, price: 428.10, costBasis: 412.50, ratchetStop: 418.00 }
     ];
 
-    // Default order history
     let orderHistory = [
       { time: '14:22:15', type: 'BUY', ticker: 'NVDA', shares: 50, price: 118.20, status: 'FILLED', ref: 'SIM-89104' },
       { time: '13:45:00', type: 'BUY', ticker: 'AAPL', shares: 25, price: 215.10, status: 'FILLED', ref: 'SIM-89021' },
@@ -896,6 +1099,17 @@
       updateEstimate();
     }
 
+    function toggleOrderTypeInputs() {
+      const ot = document.getElementById('tradeOrderType').value;
+      const row = document.getElementById('limitPriceRow');
+      if (ot === 'LIMIT' || ot === 'STOP') {
+        row.style.display = 'grid';
+      } else {
+        row.style.display = 'none';
+      }
+      updateEstimate();
+    }
+
     function getTickerPrice(ticker) {
       return KNOWN_PRICES[ticker.toUpperCase()] || 150.00;
     }
@@ -903,12 +1117,34 @@
     function updateEstimate() {
       const ticker = (document.getElementById('tradeTicker').value || 'NVDA').trim().toUpperCase();
       const qty = parseInt(document.getElementById('tradeQty').value, 10) || 0;
-      const price = getTickerPrice(ticker);
-      const total = price * qty;
+      let price = getTickerPrice(ticker);
 
-      document.getElementById('estPrice').textContent = '$' + price.toFixed(2);
-      document.getElementById('estTotal').textContent = '$' + total.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
-      document.getElementById('estCash').textContent = '$' + availableCash.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+      const ot = document.getElementById('tradeOrderType')?.value;
+      const limitInput = document.getElementById('tradeLimitPrice');
+      if (ot === 'LIMIT' && limitInput && parseFloat(limitInput.value) > 0) {
+        price = parseFloat(limitInput.value);
+      }
+
+      const total = price * qty;
+      const estPriceEl = document.getElementById('estPrice');
+      const estTotalEl = document.getElementById('estTotal');
+      const estCashEl = document.getElementById('estCash');
+      const warnEl = document.getElementById('estCashWarning');
+
+      estPriceEl.textContent = '$' + price.toFixed(2);
+      estTotalEl.textContent = '$' + total.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+      estCashEl.textContent = '$' + availableCash.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+
+      if (currentAction === 'BUY' && total > availableCash && availableCash > 0) {
+        estTotalEl.style.color = 'var(--brand-red)';
+        if (warnEl) {
+          warnEl.style.display = 'block';
+          warnEl.textContent = `⚠️ Requires $${total.toFixed(2)} (Available Cash: $${availableCash.toFixed(2)})`;
+        }
+      } else {
+        estTotalEl.style.color = '';
+        if (warnEl) warnEl.style.display = 'none';
+      }
     }
 
     function renderPositions() {
@@ -921,7 +1157,7 @@
 
       if (positions.length === 0) {
         grid.innerHTML = `
-          <div style="grid-column: 1 / -1; padding: 36px; text-align: center; background: #FFFFFF; border: 1px solid var(--border-subtle); border-radius: var(--radius-md); color: var(--text-secondary);">
+          <div style="grid-column: 1 / -1; padding: 36px; text-align: center; background: var(--bg-surface); border: 1px dashed var(--border-subtle); border-radius: var(--radius-md); color: var(--text-secondary);">
             No open positions held. Submit a BUY order to allocate momentum capital.
           </div>
         `;
@@ -968,6 +1204,11 @@
                   ${isPos ? '+' : ''}$${pnl.toFixed(2)}
                 </span>
               </div>
+            </div>
+
+            <div style="display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 12px; color: var(--text-secondary);" class="font-mono">
+              <span>ATR Ratchet Stop:</span>
+              <span style="font-weight: 600; color: var(--text-primary);">$${(pos.ratchetStop || pos.price * 0.95).toFixed(2)}</span>
             </div>
           </div>
 
@@ -1026,6 +1267,7 @@
       document.getElementById('statEquity').textContent = '$' + totalEquity.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
       document.getElementById('statHoldings').textContent = '$' + holdingsTotal.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
       document.getElementById('statCash').textContent = '$' + availableCash.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+      document.getElementById('statCashAvailable').textContent = '$' + availableCash.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
       
       const pnlEl = document.getElementById('statPnl');
       const isPos = unrealizedPnlTotal >= 0;
@@ -1038,19 +1280,19 @@
     function showToast(message, isSuccess = true) {
       const container = document.getElementById('toastContainer');
       const toast = document.createElement('div');
-      toast.className = 'toast';
+      toast.className = 'toast font-mono';
       toast.style.borderLeftColor = isSuccess ? 'var(--brand-green)' : 'var(--brand-red)';
       toast.innerHTML = `
-        <span style="color: ${isSuccess ? 'var(--brand-green)' : 'var(--brand-red)'}; font-weight: 700;">${isSuccess ? '&#10003;' : '&#9888;'}</span>
-        <span>${message}</span>
+        <span style="color: ${isSuccess ? 'var(--brand-green)' : 'var(--brand-red)'}; font-weight: 700; font-size: 14px;">${isSuccess ? '&#10003;' : '&#9888;'}</span>
+        <span style="flex: 1;">${message}</span>
       `;
       container.appendChild(toast);
       setTimeout(() => {
         toast.style.opacity = '0';
         toast.style.transform = 'translateX(100%)';
-        toast.style.transition = 'all 0.3s ease';
-        setTimeout(() => toast.remove(), 300);
-      }, 3500);
+        toast.style.transition = 'all 0.25s ease';
+        setTimeout(() => toast.remove(), 250);
+      }, 4000);
     }
 
     function handleTradeSubmit(e) {
@@ -1064,13 +1306,20 @@
       const price = getTickerPrice(ticker);
       const totalCost = price * qty;
 
+      if (!ticker || qty <= 0) {
+        btn.disabled = false;
+        btn.innerHTML = `<span>&rarr; Submit Trade Order</span>`;
+        showToast('Invalid order parameters: ticker and positive quantity required.', false);
+        return;
+      }
+
       setTimeout(() => {
         btn.disabled = false;
         btn.innerHTML = `<span>&rarr; Submit Trade Order</span>`;
 
         if (currentAction === 'BUY') {
           if (totalCost > availableCash) {
-            showToast(`Insufficient Buying Power. Required: $${totalCost.toFixed(2)}, Available: $${availableCash.toFixed(2)}`, false);
+            showToast(`Order Rejected: Insufficient Buying Power. Required: $${totalCost.toFixed(2)}, Cash: $${availableCash.toFixed(2)}`, false);
             return;
           }
 
@@ -1081,13 +1330,15 @@
             existing.shares += qty;
             existing.costBasis = (oldCost + totalCost) / existing.shares;
             existing.price = price;
+            existing.ratchetStop = price * 0.95;
           } else {
             positions.push({
               ticker: ticker,
               name: ticker + ' Equities',
               shares: qty,
               price: price,
-              costBasis: price
+              costBasis: price,
+              ratchetStop: price * 0.95
             });
           }
 
@@ -1106,7 +1357,7 @@
           // SELL action
           const existing = positions.find(p => p.ticker === ticker);
           if (!existing || existing.shares < qty) {
-            showToast(`Insufficient shares. You hold ${existing ? existing.shares : 0} shares of ${ticker}.`, false);
+            showToast(`Order Rejected: Insufficient shares. You hold ${existing ? existing.shares : 0} shares of ${ticker}.`, false);
             return;
           }
 
@@ -1132,7 +1383,7 @@
         renderPositions();
         renderLedger();
         recalculateTotals();
-      }, 400);
+      }, 350);
     }
 
     function quickLiquidate(ticker, qty) {
@@ -1169,25 +1420,60 @@
     }
 
     // Chart initialization
+    const CHART_TIMEFRAMES = {
+      '1D': {
+        labels: ['09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30', '13:00', '13:30', '14:00', 'Now'],
+        data: [100500, 101200, 102400, 101900, 103200, 103900, 104500, 104900, 105200, 105500, 105728.95]
+      },
+      '1M': {
+        labels: ['Week 1', 'Week 2', 'Week 3', 'Week 4', 'Now'],
+        data: [98000, 100200, 102500, 104300, 105728.95]
+      },
+      'YTD': {
+        labels: ['Jan', 'Mar', 'May', 'Jul', 'Sep', 'Nov', 'Now'],
+        data: [92000, 95500, 98400, 101200, 103500, 104900, 105728.95]
+      }
+    };
+
+    function updateChartColors(chart, theme) {
+      const isDark = theme === 'dark';
+      chart.options.scales.x.ticks.color = isDark ? '#94A3B8' : '#64748B';
+      chart.options.scales.y.ticks.color = isDark ? '#94A3B8' : '#64748B';
+      chart.options.scales.y.grid.color = isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(226, 232, 240, 0.6)';
+      chart.options.plugins.tooltip.backgroundColor = isDark ? '#1E293B' : '#0F172A';
+      chart.update();
+    }
+
+    function setTimeframe(tf) {
+      document.querySelectorAll('.tf-btn').forEach(b => b.classList.remove('active'));
+      event.target.classList.add('active');
+      const cfg = CHART_TIMEFRAMES[tf] || CHART_TIMEFRAMES['1M'];
+      if (window.__previewChart) {
+        window.__previewChart.data.labels = cfg.labels;
+        window.__previewChart.data.datasets[0].data = cfg.data;
+        window.__previewChart.update();
+      }
+    }
+
     function initChart() {
       const canvas = document.getElementById('previewEquityCanvas');
       if (!canvas || typeof Chart === 'undefined') return;
 
-      const labels = ['09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30', '13:00', '13:30', '14:00', 'Now'];
-      const data = [100500, 101200, 102400, 101900, 103200, 103900, 104500, 104900, 105200, 105500, 105728.95];
-
+      const initial = CHART_TIMEFRAMES['1M'];
       const ctx = canvas.getContext('2d');
-      const gradient = ctx.createLinearGradient(0, 0, 0, 180);
-      gradient.addColorStop(0, 'rgba(16, 185, 129, 0.25)');
+      const gradient = ctx.createLinearGradient(0, 0, 0, 200);
+      gradient.addColorStop(0, 'rgba(16, 185, 129, 0.28)');
       gradient.addColorStop(1, 'rgba(16, 185, 129, 0.00)');
+
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
 
       const chart = new Chart(ctx, {
         type: 'line',
         data: {
-          labels: labels,
+          labels: initial.labels,
           datasets: [{
             label: 'Total Valuation ($)',
-            data: data,
+            data: initial.data,
             borderColor: '#10B981',
             borderWidth: 2.2,
             backgroundColor: gradient,
@@ -1202,21 +1488,11 @@
         options: {
           responsive: true,
           maintainAspectRatio: false,
-          animation: {
-            duration: 300
-          },
-          transitions: {
-            active: {
-              animation: { duration: 0 }
-            },
-            resize: {
-              animation: { duration: 0 }
-            }
-          },
+          animation: { duration: 300 },
           plugins: {
             legend: { display: false },
             tooltip: {
-              backgroundColor: '#0F172A',
+              backgroundColor: isDark ? '#1E293B' : '#0F172A',
               titleFont: { family: 'JetBrains Mono, monospace', size: 11 },
               bodyFont: { family: 'JetBrains Mono, monospace', size: 12, weight: 'bold' },
               padding: 10,
@@ -1231,21 +1507,22 @@
               grid: { display: false },
               ticks: {
                 font: { family: 'JetBrains Mono, monospace', size: 10 },
-                color: '#94A3B8',
+                color: isDark ? '#94A3B8' : '#64748B',
                 maxTicksLimit: 7
               }
             },
             y: {
-              grid: { color: 'rgba(226, 232, 240, 0.6)' },
+              grid: { color: isDark ? 'rgba(255, 255, 255, 0.08)' : 'rgba(226, 232, 240, 0.6)' },
               ticks: {
                 font: { family: 'JetBrains Mono, monospace', size: 10 },
-                color: '#94A3B8',
+                color: isDark ? '#94A3B8' : '#64748B',
                 callback: (v) => '$' + (v / 1000).toFixed(1) + 'k'
               }
             }
           }
         }
       });
+      window.__previewChart = chart;
 
       // Realistic price ticks on positions
       setInterval(() => {
@@ -1260,7 +1537,7 @@
         // Pulse chart tail
         if (chart) {
           const lastIdx = chart.data.datasets[0].data.length - 1;
-          const jitter = (Math.random() - 0.42) * 15.0;
+          const jitter = (Math.random() - 0.45) * 15.0;
           chart.data.datasets[0].data[lastIdx] = Math.max(104000, chart.data.datasets[0].data[lastIdx] + jitter);
           chart.update('none');
         }
@@ -1272,11 +1549,12 @@
       const clock = document.getElementById('liveClock');
       if (clock) {
         const d = new Date();
-        clock.textContent = d.toTimeString().split(' ')[0] + ' UTC';
+        clock.textContent = d.toTimeString().split(' ')[0] + ' ET';
       }
     }
 
     document.addEventListener('DOMContentLoaded', () => {
+      initTheme();
       renderPositions();
       renderLedger();
       recalculateTotals();

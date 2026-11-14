@@ -72,6 +72,7 @@ class V7Archetype:
     EXPANSION_MOMENTUM = "EXPANSION_MOMENTUM"
     DEFENSIVE_LEADER = "DEFENSIVE_LEADER"
     SHORT_BREAKDOWN = "SHORT_BREAKDOWN"
+    MEAN_REVERSION_PULLBACK = "MEAN_REVERSION_PULLBACK"
 
 
 DEFAULT_V7_CONFIG: Dict[str, Any] = {
@@ -249,6 +250,31 @@ DEFAULT_V7_CONFIG: Dict[str, Any] = {
     "max_orders_per_minute": 25,
     "max_stocks_per_sector": 6,
     "re_entry_cooldown_hours": 12,
+    # Maximum Daily Drawdown Circuit Breakers
+    "circuit_breaker_l1_dd_pct": Decimal("2.50"),      # Level 1 (2.5% daily DD): Halts new entries for remainder of day
+    "circuit_breaker_l2_dd_pct": Decimal("4.00"),      # Level 2 (4.0% daily DD): Emergency defensive ratchet & halts entries
+    "circuit_breaker_max_mdd_pct": Decimal("15.00"),    # Max cumulative peak drawdown limit
+    # Volatility-Adjusted Momentum (VAM)
+    "vam_min_score": 0.0,                               # Minimum required VAM composite score in chop/defensive
+    "vam_weight_20": 0.40,
+    "vam_weight_60": 0.35,
+    "vam_weight_120": 0.25,
+    # Mean-Reversion Filters
+    "mean_reversion_z_max": 2.8,                        # Reject long if price > 2.8 sigma above 20-SMA (overextended)
+    "mean_reversion_pct_b_max": 1.05,                   # Reject long if Bollinger %B > 1.05 (outside upper 2.5-band)
+    "mean_reversion_z_short_min": -2.8,                 # Reject short if price < -2.8 sigma below 20-SMA (oversold climax)
+    "enable_mean_reversion_pullbacks": True,            # Allow high-conviction dip entries on pullback to 20/50 SMA
+    # Volume-Profile Confirmation
+    "volume_profile_bins": 20,                          # Number of price bins for Volume Profile histogram
+    "volume_profile_lookback": 50,                      # Lookback period for volume profile calculation
+    "volume_profile_value_area_pct": 0.70,              # Value Area volume fraction (70% standard)
+    "require_volume_profile_confirmation": True,        # Require price above VAL / POC for momentum longs
+    # Strict Exposure Caps
+    "max_single_stock_exposure_pct": Decimal("0.30"),   # 30% absolute max single-stock concentration cap
+    "max_sector_exposure_pct": Decimal("0.25"),         # 25% max portfolio exposure in any single sector
+    "max_gross_exposure_bull": Decimal("1.55"),         # 1.55x max bull gross exposure
+    "max_gross_exposure_chop": Decimal("1.00"),         # 1.00x max chop gross exposure
+    "max_gross_exposure_defensive": Decimal("0.50"),    # 0.50x max defensive gross exposure
 }
 # -----------------------------------------------------------------------------
 # Phase Configuration Helpers (Requirement R1 / Flaws 3, 4, 5)
@@ -1450,6 +1476,413 @@ def calculate_risk_parity_weights(
     return clamped_weights
 
 
+# =============================================================================
+# INSTITUTIONAL QUANTITATIVE ENHANCEMENTS:
+# 1. Volatility-Adjusted Momentum (VAM)
+# 2. Mean-Reversion & Overextension Filters
+# 3. Volume-Profile Acceptance & POC / Value Area Confirmation
+# 4. Maximum Daily Drawdown Circuit Breakers (Level 1 & Level 2)
+# 5. Portfolio Exposure Caps & Concentration Guardrails
+# =============================================================================
+
+def calculate_volatility_adjusted_momentum(
+    closes: List[Union[float, Decimal]],
+    lookbacks: Tuple[int, ...] = (20, 60, 120),
+) -> Dict[str, Any]:
+    """
+    Computes institutional Volatility-Adjusted Momentum (VAM) across multi-timeframe horizons.
+    Formula:
+      R_k = (P_t - P_{t-k}) / P_{t-k}
+      sigma_k = std(ln(P_i / P_{i-1})) * sqrt(252)
+      VAM_k = R_k / (sigma_k + 1e-4)
+      VAM_composite = sum(w_k * VAM_k)
+    Penalizes erratic lottery momentum; prioritizes persistent, high-Sharpe trend velocity.
+    """
+    try:
+        c = [float(p) for p in closes]
+    except (TypeError, ValueError):
+        return {"vam_20": 0.0, "vam_60": 0.0, "vam_120": 0.0, "vam_composite": 0.0, "annualized_vol": 0.0, "is_positive": False}
+
+    n = len(c)
+    if n < 22:
+        return {"vam_20": 0.0, "vam_60": 0.0, "vam_120": 0.0, "vam_composite": 0.0, "annualized_vol": 0.0, "is_positive": False}
+
+    # Daily log returns
+    log_rets = []
+    for i in range(1, n):
+        prev = c[i - 1]
+        cur = c[i]
+        if prev > 0.0 and cur > 0.0:
+            log_rets.append(math.log(cur / prev))
+        else:
+            log_rets.append(0.0)
+
+    vam_scores = {}
+    weights = {20: 0.40, 60: 0.35, 120: 0.25}
+    active_weights = {}
+
+    for lb in lookbacks:
+        if n > lb:
+            r_k = (c[-1] - c[-lb - 1]) / (c[-lb - 1] + 1e-9)
+            sub_rets = log_rets[-lb:]
+            std_daily = float(np.std(sub_rets)) if len(sub_rets) >= 5 else 0.02
+            ann_vol = std_daily * math.sqrt(252.0)
+            vam_scores[lb] = r_k / (ann_vol + 1e-4)
+            active_weights[lb] = weights.get(lb, 0.33)
+        else:
+            vam_scores[lb] = 0.0
+
+    # Re-normalize weights if not all horizons available
+    total_w = sum(active_weights.values())
+    if total_w > 0:
+        vam_composite = sum(vam_scores[lb] * (active_weights[lb] / total_w) for lb in active_weights)
+    else:
+        vam_composite = 0.0
+
+    ann_vol_20 = (float(np.std(log_rets[-20:])) * math.sqrt(252.0)) if len(log_rets) >= 20 else 0.30
+
+    return {
+        "vam_20": round(vam_scores.get(20, 0.0), 3),
+        "vam_60": round(vam_scores.get(60, 0.0), 3),
+        "vam_120": round(vam_scores.get(120, 0.0), 3),
+        "vam_composite": round(vam_composite, 3),
+        "annualized_vol": round(ann_vol_20, 4),
+        "is_positive": vam_composite > 0.0,
+    }
+
+
+def evaluate_mean_reversion_filter(
+    closes: List[Union[float, Decimal]],
+    highs: Optional[List[Union[float, Decimal]]] = None,
+    lows: Optional[List[Union[float, Decimal]]] = None,
+    atr_14: Optional[float] = None,
+) -> Dict[str, Any]:
+    """
+    Evaluates Mean-Reversion and Statistical Overextension:
+    1. Z-Score to 20-day SMA: Z = (P_t - SMA_20) / StdDev_20
+    2. Bollinger %B: (P_t - Lower) / (Upper - Lower)
+    3. 14-period RSI
+    Rejection Hurdles:
+    - Long entries: Z > 2.8 or %B > 1.05 (buying overextended local peak)
+    - Short entries: Z < -2.8 or %B < -0.05 (shorting into climactic exhaustion)
+    Constructive Pullback:
+    - Z in [-1.5, 0.6] near 20-SMA support, 50-SMA > 200-SMA, RSI in [35, 55].
+    """
+    try:
+        c = [float(p) for p in closes]
+    except (TypeError, ValueError):
+        return {"z_score_20": 0.0, "bollinger_pct_b": 0.5, "rsi_14": 50.0, "is_overextended": False, "is_oversold_short": False, "is_constructive_pullback": False, "filter_passed": True, "reason": "Insufficient data"}
+
+    n = len(c)
+    if n < 22:
+        return {"z_score_20": 0.0, "bollinger_pct_b": 0.5, "rsi_14": 50.0, "is_overextended": False, "is_oversold_short": False, "is_constructive_pullback": False, "filter_passed": True, "reason": "Insufficient history"}
+
+    c_now = c[-1]
+    sma_20 = float(np.mean(c[-20:]))
+    std_20 = float(np.std(c[-20:]))
+    std_safe = max(std_20, 1e-4)
+
+    z_score = (c_now - sma_20) / std_safe
+    bb_upper = sma_20 + (2.0 * std_safe)
+    bb_lower = sma_20 - (2.0 * std_safe)
+    bb_span = max(bb_upper - bb_lower, 1e-4)
+    pct_b = (c_now - bb_lower) / bb_span
+
+    # 14-period RSI
+    deltas = [c[i] - c[i - 1] for i in range(1, n)]
+    rsi_14 = 50.0
+    if len(deltas) >= 14:
+        sub_d = deltas[-14:]
+        gains = [d for d in sub_d if d > 0]
+        losses = [-d for d in sub_d if d < 0]
+        avg_gain = sum(gains) / 14.0 if gains else 0.0
+        avg_loss = sum(losses) / 14.0 if losses else 0.0
+        if avg_loss > 1e-6:
+            rs = avg_gain / avg_loss
+            rsi_14 = 100.0 - (100.0 / (1.0 + rs))
+        else:
+            rsi_14 = 100.0 if avg_gain > 0 else 50.0
+
+    z_max = float(DEFAULT_V7_CONFIG.get("mean_reversion_z_max", 2.8))
+    pct_b_max = float(DEFAULT_V7_CONFIG.get("mean_reversion_pct_b_max", 1.05))
+    z_short_min = float(DEFAULT_V7_CONFIG.get("mean_reversion_z_short_min", -2.8))
+
+    is_overextended = (z_score > z_max) or (pct_b > pct_b_max)
+    is_oversold_short = (z_score < z_short_min) or (pct_b < -0.05)
+
+    # Constructive pullback detection:
+    sma_50 = float(np.mean(c[-50:])) if n >= 50 else sma_20
+    sma_200 = float(np.mean(c[-200:])) if n >= 200 else sma_50
+    is_constructive_pullback = (
+        (sma_50 >= sma_200 * 0.98)
+        and (-1.5 <= z_score <= 0.6)
+        and (35.0 <= rsi_14 <= 55.0)
+        and (c_now >= sma_50 * 0.97)
+    )
+
+    filter_passed = not is_overextended
+    reason = "OK"
+    if is_overextended:
+        reason = f"Overextended: Z={z_score:.2f} > {z_max}, %B={pct_b:.2f} > {pct_b_max}"
+    elif is_constructive_pullback:
+        reason = f"Constructive pullback to 20-SMA: Z={z_score:.2f}, RSI={rsi_14:.1f}"
+
+    return {
+        "z_score_20": round(z_score, 2),
+        "bollinger_pct_b": round(pct_b, 3),
+        "rsi_14": round(rsi_14, 1),
+        "is_overextended": is_overextended,
+        "is_oversold_short": is_oversold_short,
+        "is_constructive_pullback": is_constructive_pullback,
+        "filter_passed": filter_passed,
+        "reason": reason,
+    }
+
+
+def calculate_volume_profile(
+    closes: List[Union[float, Decimal]],
+    highs: List[Union[float, Decimal]],
+    lows: List[Union[float, Decimal]],
+    volumes: List[Union[float, Decimal, int]],
+    bins: int = 20,
+    lookback: int = 50,
+    value_area_pct: float = 0.70,
+) -> Dict[str, Any]:
+    """
+    Computes Volume Profile over lookback period:
+    1. Bins price into discrete intervals between min(low) and max(high).
+    2. Point of Control (POC): Price level with maximum accumulated volume.
+    3. Value Area (VA): Price range containing 70% of total volume (VAH, VAL).
+    4. Confirms whether candidate price is accepted above POC and inside/above Value Area.
+    """
+    try:
+        c = [float(p) for p in closes]
+        h = [float(p) for p in highs]
+        l = [float(p) for p in lows]
+        v = [float(p) for p in volumes]
+    except (TypeError, ValueError):
+        return {"poc_price": 0.0, "vah_price": 0.0, "val_price": 0.0, "in_value_area": True, "above_value_area": False, "is_confirmed_long": True, "is_confirmed_short": True, "volume_profile_passed": True}
+
+    n = len(c)
+    if n < 10 or len(h) < 10 or len(l) < 10 or len(v) < 10:
+        return {"poc_price": c[-1] if n else 0.0, "vah_price": c[-1] if n else 0.0, "val_price": c[-1] if n else 0.0, "in_value_area": True, "above_value_area": False, "is_confirmed_long": True, "is_confirmed_short": True, "volume_profile_passed": True}
+
+    w = min(n, max(10, lookback))
+    sub_c = c[-w:]
+    sub_h = h[-w:]
+    sub_l = l[-w:]
+    sub_v = v[-w:]
+
+    p_min = min(sub_l)
+    p_max = max(sub_h)
+    if p_max <= p_min + 1e-6:
+        return {"poc_price": p_min, "vah_price": p_max, "val_price": p_min, "in_value_area": True, "above_value_area": False, "is_confirmed_long": True, "is_confirmed_short": True, "volume_profile_passed": True}
+
+    num_bins = max(5, min(50, bins))
+    bin_width = (p_max - p_min) / float(num_bins)
+    bin_volumes = [0.0] * num_bins
+
+    for bar_idx in range(w):
+        bar_l = sub_l[bar_idx]
+        bar_h = sub_h[bar_idx]
+        bar_v = sub_v[bar_idx]
+        if bar_v <= 0.0:
+            continue
+        start_bin = int(max(0, min(num_bins - 1, math.floor((bar_l - p_min) / bin_width))))
+        end_bin = int(max(0, min(num_bins - 1, math.floor((bar_h - p_min) / bin_width))))
+        overlap_bins = max(1, end_bin - start_bin + 1)
+        v_per_bin = bar_v / float(overlap_bins)
+        for b in range(start_bin, end_bin + 1):
+            bin_volumes[b] += v_per_bin
+
+    total_vol = sum(bin_volumes)
+    if total_vol <= 0.0:
+        return {"poc_price": sub_c[-1], "vah_price": p_max, "val_price": p_min, "in_value_area": True, "above_value_area": False, "is_confirmed_long": True, "is_confirmed_short": True, "volume_profile_passed": True}
+
+    poc_idx = int(np.argmax(bin_volumes))
+    poc_price = p_min + (poc_idx + 0.5) * bin_width
+
+    target_vol = total_vol * value_area_pct
+    current_va_vol = bin_volumes[poc_idx]
+    va_low_idx = poc_idx
+    va_high_idx = poc_idx
+
+    while current_va_vol < target_vol and (va_low_idx > 0 or va_high_idx < num_bins - 1):
+        vol_above = bin_volumes[va_high_idx + 1] if va_high_idx < num_bins - 1 else -1.0
+        vol_below = bin_volumes[va_low_idx - 1] if va_low_idx > 0 else -1.0
+
+        if vol_above >= vol_below and va_high_idx < num_bins - 1:
+            va_high_idx += 1
+            current_va_vol += vol_above
+        elif va_low_idx > 0:
+            va_low_idx -= 1
+            current_va_vol += vol_below
+        elif va_high_idx < num_bins - 1:
+            va_high_idx += 1
+            current_va_vol += vol_above
+        else:
+            break
+
+    val_price = p_min + va_low_idx * bin_width
+    vah_price = p_min + (va_high_idx + 1) * bin_width
+
+    c_latest = sub_c[-1]
+    in_value_area = val_price <= c_latest <= vah_price
+    above_value_area = c_latest > vah_price
+    below_value_area = c_latest < val_price
+
+    is_confirmed_long = (c_latest >= val_price * 0.995) and (c_latest >= poc_price * 0.99 or above_value_area)
+    is_confirmed_short = (c_latest <= vah_price * 1.005) and (c_latest <= poc_price * 1.01 or below_value_area)
+
+    return {
+        "poc_price": round(poc_price, 2),
+        "vah_price": round(vah_price, 2),
+        "val_price": round(val_price, 2),
+        "in_value_area": in_value_area,
+        "above_value_area": above_value_area,
+        "below_value_area": below_value_area,
+        "is_confirmed_long": is_confirmed_long,
+        "is_confirmed_short": is_confirmed_short,
+        "volume_profile_passed": is_confirmed_long,
+    }
+
+
+def check_daily_drawdown_circuit_breaker(
+    current_equity: Union[Decimal, float],
+    day_start_equity: Union[Decimal, float],
+    peak_equity: Optional[Union[Decimal, float]] = None,
+    config: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """
+    Evaluates intraday & cumulative drawdown circuit breakers:
+    - Level 1 (2.5% daily drawdown): Halts new entry orders for remainder of day.
+    - Level 2 (4.0% daily drawdown or 15% peak drawdown): Triggers Emergency Defensive Protection:
+      * Halts all new orders.
+      * Forces DEFENSIVE_CAPITAL_PRESERVATION regime.
+      * Emergency ratchet: tightens all open trailing stops to break-even or 0.5x ATR.
+    """
+    cfg = config or DEFAULT_V7_CONFIG
+    c_eq = Decimal(str(current_equity))
+    s_eq = Decimal(str(day_start_equity)) if day_start_equity and Decimal(str(day_start_equity)) > Decimal("0") else c_eq
+    p_eq = Decimal(str(peak_equity)) if peak_equity and Decimal(str(peak_equity)) > Decimal("0") else max(c_eq, s_eq)
+
+    l1_thresh = cfg.get("circuit_breaker_l1_dd_pct", Decimal("2.50"))
+    l2_thresh = cfg.get("circuit_breaker_l2_dd_pct", Decimal("4.00"))
+    mdd_thresh = cfg.get("circuit_breaker_max_mdd_pct", Decimal("15.00"))
+
+    daily_dd_pct = max(Decimal("0.00"), ((s_eq - c_eq) / s_eq) * Decimal("100.0"))
+    peak_dd_pct = max(Decimal("0.00"), ((p_eq - c_eq) / p_eq) * Decimal("100.0"))
+
+    level = 0
+    circuit_breaker_active = False
+    halt_new_entries = False
+    force_defensive_regime = False
+    emergency_ratchet_stops = False
+    reason = "Normal trading operations"
+
+    if daily_dd_pct >= l2_thresh or peak_dd_pct >= mdd_thresh:
+        level = 2
+        circuit_breaker_active = True
+        halt_new_entries = True
+        force_defensive_regime = True
+        emergency_ratchet_stops = True
+        if daily_dd_pct >= l2_thresh:
+            reason = f"Level 2 Circuit Breaker TRIGGERED: Daily drawdown {daily_dd_pct:.2f}% >= {l2_thresh:.2f}% limit. Halting entries and ratcheting stops."
+        else:
+            reason = f"Level 2 Circuit Breaker TRIGGERED: Cumulative peak drawdown {peak_dd_pct:.2f}% >= {mdd_thresh:.2f}% limit. Forcing defensive preservation."
+    elif daily_dd_pct >= l1_thresh:
+        level = 1
+        circuit_breaker_active = True
+        halt_new_entries = True
+        reason = f"Level 1 Circuit Breaker TRIGGERED: Daily drawdown {daily_dd_pct:.2f}% >= {l1_thresh:.2f}% limit. Halting new entries for today."
+
+    return {
+        "level": level,
+        "circuit_breaker_active": circuit_breaker_active,
+        "halt_new_entries": halt_new_entries,
+        "force_defensive_regime": force_defensive_regime,
+        "emergency_ratchet_stops": emergency_ratchet_stops,
+        "daily_drawdown_pct": daily_dd_pct.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+        "peak_drawdown_pct": peak_dd_pct.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+        "reason": reason,
+    }
+
+
+def check_portfolio_exposure_caps(
+    positions_notionals: Dict[str, Decimal],
+    total_equity: Decimal,
+    new_ticker: Optional[str] = None,
+    new_sector: Optional[str] = None,
+    new_notional: Optional[Decimal] = None,
+    sector_map: Optional[Dict[str, str]] = None,
+    regime: str = V7Regime.BULL_EXPANSION,
+    config: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """
+    Enforces institutional single-asset, sector, and gross exposure caps.
+    - Single stock concentration <= 30% of total equity
+    - Sector concentration <= 25% of total equity
+    - Gross exposure: Bull <= 1.55x, Chop <= 1.00x, Defensive <= 0.50x
+    """
+    cfg = config or DEFAULT_V7_CONFIG
+    if total_equity <= Decimal("0"):
+        return {"is_allowed": False, "reason": "Zero or negative total equity"}
+
+    current_gross = sum(positions_notionals.values(), Decimal("0.00"))
+    added_notional = new_notional or Decimal("0.00")
+    total_gross = current_gross + added_notional
+    gross_exposure_pct = total_gross / total_equity
+
+    # Gross exposure cap by regime
+    if regime == V7Regime.DEFENSIVE_CAPITAL_PRESERVATION:
+        max_gross = cfg.get("max_gross_exposure_defensive", Decimal("0.50"))
+    elif regime == V7Regime.CHOPPY_CONSOLIDATION:
+        max_gross = cfg.get("max_gross_exposure_chop", Decimal("1.00"))
+    else:
+        max_gross = cfg.get("max_gross_exposure_bull", Decimal("1.55"))
+
+    if gross_exposure_pct > max_gross:
+        return {
+            "is_allowed": False,
+            "reason": f"Gross exposure cap exceeded: {gross_exposure_pct * 100:.1f}% > {max_gross * 100:.1f}% for {regime}",
+            "gross_exposure_pct": gross_exposure_pct,
+        }
+
+    # Single stock concentration cap
+    if new_ticker and new_notional:
+        stock_notional = positions_notionals.get(new_ticker, Decimal("0.00")) + new_notional
+        stock_pct = stock_notional / total_equity
+        max_stock_pct = cfg.get("max_single_stock_exposure_pct", Decimal("0.30"))
+        if stock_pct > max_stock_pct:
+            return {
+                "is_allowed": False,
+                "reason": f"Single stock concentration cap exceeded for {new_ticker}: {stock_pct * 100:.1f}% > {max_stock_pct * 100:.1f}%",
+                "stock_pct": stock_pct,
+            }
+
+    # Sector concentration cap
+    if new_sector and new_notional and sector_map:
+        sector_notional = Decimal("0.00")
+        for sym, notional in positions_notionals.items():
+            if sector_map.get(sym) == new_sector:
+                sector_notional += notional
+        sector_notional += new_notional
+        sector_pct = sector_notional / total_equity
+        max_sector_pct = cfg.get("max_sector_exposure_pct", Decimal("0.25"))
+        if sector_pct > max_sector_pct:
+            return {
+                "is_allowed": False,
+                "reason": f"Sector concentration cap exceeded for {new_sector}: {sector_pct * 100:.1f}% > {max_sector_pct * 100:.1f}%",
+                "sector_pct": sector_pct,
+            }
+
+    return {
+        "is_allowed": True,
+        "reason": "Exposure within limits",
+        "gross_exposure_pct": gross_exposure_pct,
+    }
+
+
 def evaluate_v7_candidate(
     closes: List[Union[float, Decimal]],
     highs: List[Union[float, Decimal]],
@@ -1560,7 +1993,35 @@ def evaluate_v7_candidate(
     squeeze_data = detect_ttm_squeeze(highs_f, lows_f, closes_f, volumes_f)
     cmf_val = squeeze_data["cmf_20"]
 
+    # 3. Institutional Quantitative Engine: Mean-Reversion, VAM, and Volume-Profile Confirmation
+    mr_data = evaluate_mean_reversion_filter(closes_f, highs_f, lows_f, atr_14_float)
+    if mr_data["is_overextended"] and not squeeze_data["squeeze_breakout"]:
+        return {
+            "is_eligible": False,
+            "reason": f"Failed mean-reversion filter: price overextended ({mr_data['reason']})",
+        }
+
+    vam_data = calculate_volatility_adjusted_momentum(closes_f)
+    vp_data = calculate_volume_profile(closes_f, highs_f, lows_f, volumes_f)
+
     regime_type = regime_health.regime if regime_health else V7Regime.BULL_EXPANSION
+
+    # Volume profile confirmation hurdle
+    require_vp = DEFAULT_V7_CONFIG.get("require_volume_profile_confirmation", True)
+    if require_vp and not vp_data["is_confirmed_long"] and not squeeze_data["squeeze_breakout"]:
+        return {
+            "is_eligible": False,
+            "reason": f"Failed volume-profile confirmation: price (${c_latest:.2f}) below POC/Value Area (${vp_data['val_price']:.2f})",
+        }
+
+    # Volatility-adjusted momentum hurdle in non-bull regimes
+    if regime_type in (V7Regime.CHOPPY_CONSOLIDATION, V7Regime.DEFENSIVE_CAPITAL_PRESERVATION):
+        min_vam = float(DEFAULT_V7_CONFIG.get("vam_min_score", 0.0))
+        if vam_data["vam_composite"] < min_vam:
+            return {
+                "is_eligible": False,
+                "reason": f"Failed volatility-adjusted momentum hurdle: VAM ({vam_data['vam_composite']:.2f} < {min_vam:.2f})",
+            }
 
     if regime_type == V7Regime.CHOPPY_CONSOLIDATION:
         if cmf_val <= 0.0:
@@ -1591,7 +2052,12 @@ def evaluate_v7_candidate(
                 "is_eligible": False,
                 "reason": f"Failed institutional accumulation filter: CMF ({cmf_val:.4f} < 0.05)",
             }
-        archetype = V7Archetype.SQUEEZE_BREAKOUT if squeeze_data["squeeze_breakout"] else V7Archetype.EXPANSION_MOMENTUM
+        if mr_data["is_constructive_pullback"]:
+            archetype = V7Archetype.MEAN_REVERSION_PULLBACK
+        elif squeeze_data["squeeze_breakout"]:
+            archetype = V7Archetype.SQUEEZE_BREAKOUT
+        else:
+            archetype = V7Archetype.EXPANSION_MOMENTUM
 
     # Multi-Timeframe Velocity & Momentum Acceleration
     r_5d = (c_latest - closes_f[-6]) / (closes_f[-6] + 1e-9) if n >= 6 else 0.0
@@ -1714,8 +2180,9 @@ def evaluate_v7_candidate(
 
     trail_pct = (atr_pct_val * DEFAULT_V7_CONFIG["kase_early_atr_mult"] * Decimal("100.0")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
-    # Fresh Multi-Timeframe Velocity Score: weights fresh 5d/10d acceleration + volume surge
+    # Fresh Multi-Timeframe Velocity Score: weights fresh 5d/10d acceleration + volume surge + VAM alpha
     velocity_score = (r_5d * 80.0) + (r_10d * 50.0) + (r_1m * 30.0) + (r_3m * 15.0) + (float(mrs_data["mrs_composite"]) * 3.5)
+    velocity_score += (vam_data["vam_composite"] * 25.0)
     if vol_surge > 2.0:
         velocity_score += 40.0
     elif vol_surge > 1.3:
@@ -1724,6 +2191,12 @@ def evaluate_v7_candidate(
         velocity_score += 20.0
     if squeeze_data["squeeze_breakout"]:
         velocity_score += 15.0
+    if vp_data["above_value_area"]:
+        velocity_score += 15.0
+    elif vp_data["in_value_area"]:
+        velocity_score += 5.0
+    if mr_data["is_constructive_pullback"]:
+        velocity_score += 20.0
 
     score = velocity_score + (cmf_val * 30.0)
 
@@ -1744,8 +2217,9 @@ def evaluate_v7_candidate(
         "mrs_score": mrs_data["mrs_composite"],
         "mrs_slope": mrs_data["mrs_slope"],
         "cmf_20": cmf_val,
+        "vam_score": vam_data["vam_composite"],
         "squeeze_status": "FIRED" if squeeze_data["squeeze_breakout"] else ("COMPRESSED" if squeeze_data["squeeze_on"] else "NORMAL"),
-        "reason": f"V7 {archetype} (MRS +{mrs_data['mrs_20']:.1f}%, CMF {cmf_val:.3f}, RiskParity {clamped_weight * 100:.1f}%)",
+        "reason": f"V7 {archetype} (MRS +{mrs_data['mrs_20']:.1f}%, VAM {vam_data['vam_composite']:.2f}, CMF {cmf_val:.3f}, POC ${vp_data['poc_price']:.2f}, RiskParity {clamped_weight * 100:.1f}%)",
         "sector": norm_sector,
         "indicators": {
             "sma_20": sma_20,
@@ -1753,6 +2227,9 @@ def evaluate_v7_candidate(
             "sma_200": sma_200,
             "mrs": mrs_data,
             "squeeze": squeeze_data,
+            "vam": vam_data,
+            "mean_reversion": mr_data,
+            "volume_profile": vp_data,
         },
     }
 
@@ -1837,6 +2314,23 @@ def evaluate_v7_short_candidate(
         if mrs_comp > 0.0:
             return {"is_eligible": False, "reason": "Failed relative weakness filter: positive MRS vs SPY"}
 
+    # Institutional Mean-Reversion, Volume-Profile & VAM checks for Short Candidate
+    mr_data = evaluate_mean_reversion_filter(closes_f, highs_f, lows_f)
+    if mr_data["is_oversold_short"]:
+        return {
+            "is_eligible": False,
+            "reason": f"Failed mean-reversion filter: shorting into oversold climax (Z={mr_data['z_score_20']:.2f}, %B={mr_data['bollinger_pct_b']:.2f})",
+        }
+
+    vp_data = calculate_volume_profile(closes_f, highs_f, lows_f, volumes_f)
+    if not vp_data["is_confirmed_short"]:
+        return {
+            "is_eligible": False,
+            "reason": f"Failed volume-profile confirmation: short price (${c_latest:.2f}) not accepted below POC (${vp_data['poc_price']:.2f})",
+        }
+
+    vam_data = calculate_volatility_adjusted_momentum(closes_f)
+
     # Short breakdown score (higher score = worse breakdown = better short)
     short_score = (
         (-r_5d * 60.0)
@@ -1845,6 +2339,7 @@ def evaluate_v7_short_candidate(
         + (vol_surge * 15.0)
         + (-cmf_20 * 25.0)
         + (-mrs_comp * 2.0)
+        + (-vam_data["vam_composite"] * 25.0)
     )
 
     tot_eq = Decimal(str(portfolio_equity)) if portfolio_equity else Decimal("100000.00")
@@ -3031,8 +3526,33 @@ class StrategyV7Engine:
 
         effective_available = available_capital + freed_capital
 
+        # Step 1.5: Maximum Daily Drawdown Circuit Breakers (Level 1 & Level 2)
+        day_start_equity = getattr(p, "starting_equity", None) or total_equity
+        peak_equity = getattr(p, "peak_equity", None) or max(total_equity, day_start_equity)
+        cb_res = check_daily_drawdown_circuit_breaker(
+            current_equity=total_equity,
+            day_start_equity=day_start_equity,
+            peak_equity=peak_equity,
+        )
+        if cb_res["circuit_breaker_active"]:
+            logger.warning(f"[StrategyV7] {cb_res['reason']}")
+            if cb_res["emergency_ratchet_stops"]:
+                for pos in active_positions:
+                    if pos.quantity > 0 and not any(s.stock_id == pos.stock_id for s in sell_signals):
+                        cur_p = pos.current_price or pos.average_cost
+                        emergency_stop = max(pos.average_cost, cur_p * Decimal("0.97")).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+                        sell_signals.append(TradingSignal(
+                            stock=pos.stock,
+                            signal_date=calculation_date,
+                            signal_type="SELL",
+                            target_quantity=pos.quantity,
+                            order_type="STOP",
+                            stop_price=emergency_stop,
+                            reason=f"[CIRCUIT BREAKER L2] Emergency defensive stop ratchet (${emergency_stop:.2f})",
+                        ))
+
         # Step 2: Convex Asymmetric Pyramiding (Longs & Short Alpha)
-        if self.enable_pyramiding and effective_available >= Decimal("500.00"):
+        if not cb_res["halt_new_entries"] and self.enable_pyramiding and effective_available >= Decimal("500.00"):
             for pos in active_positions:
                 if any(s.stock_id == pos.stock_id for s in sell_signals) or any(s.stock_id == pos.stock_id for s in buy_signals):
                     continue
@@ -3256,7 +3776,7 @@ class StrategyV7Engine:
             current_long_count = sum(1 for pos in active_positions if pos.quantity > 0 and not any(s.stock_id == pos.stock_id for s in sell_signals))
             open_slots = max(0, target_pos - current_long_count)
 
-            if open_slots > 0 and effective_available >= Decimal("1000.00"):
+            if not cb_res["halt_new_entries"] and open_slots > 0 and effective_available >= Decimal("1000.00"):
                 # Waterline Allowable Risk Budget Check (Flaws 1, 9, 24, WTR-01, WTR-02, WTR-04)
                 allowable_cap_risk = calculate_waterline_allowable_risk(total_equity, phase=phase, sacred_reserve=sacred_reserve)
                 current_open_risk = Decimal("0.00")
@@ -3304,6 +3824,22 @@ class StrategyV7Engine:
                             continue
                         cand.target_quantity = cand_qty
                         cand.target_value = (Decimal(str(cand_qty)) * cand.current_price).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+
+                    # Strict Portfolio Exposure Caps Check
+                    curr_notionals = {pos.stock.ticker: (pos.current_price or pos.average_cost) * Decimal(str(abs(pos.quantity))) for pos in active_positions}
+                    for b_sig in buy_signals:
+                        curr_notionals[b_sig.stock.ticker] = curr_notionals.get(b_sig.stock.ticker, Decimal("0.00")) + b_sig.target_value
+                    exp_check = check_portfolio_exposure_caps(
+                        positions_notionals=curr_notionals,
+                        total_equity=total_equity,
+                        new_ticker=cand.stock.ticker,
+                        new_sector=cand.sector,
+                        new_notional=cand.target_value,
+                        regime=regime_health.regime,
+                    )
+                    if not exp_check["is_allowed"]:
+                        logger.info(f"[StrategyV7] Candidate {cand.stock.ticker} skipped by exposure cap: {exp_check['reason']}")
+                        continue
 
                     sig = TradingSignal(
                         stock=cand.stock,

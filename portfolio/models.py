@@ -622,10 +622,32 @@ class Trade(models.Model):
                 trade.is_short_authorized = True
             trade.save()
             trade.update_position()
+            TradeFill.objects.create(
+                trade=trade,
+                timestamp=timezone.now(),
+                fill_price=price,
+                fill_quantity=quantity,
+                commission=commission,
+                external_fill_id=ext_id,
+            )
             return trade
 
         filled_trade = execute_atomic_with_retry(_record_worker)
         if filled_trade:
+            try:
+                from trading.services.trade_audit_logger import append_trade_audit_log
+                append_trade_audit_log(
+                    trade_id=filled_trade.id,
+                    ticker=stock.ticker,
+                    action=filled_trade.trade_type,
+                    quantity=filled_trade.filled_quantity or filled_trade.quantity,
+                    fill_price=filled_trade.filled_price or filled_trade.price,
+                    order_type=filled_trade.order_type,
+                    broker_order_id=filled_trade.external_order_id or filled_trade.snaptrade_order_id,
+                    portfolio_id=portfolio.id if portfolio else None,
+                )
+            except Exception:
+                pass
             try:
                 from trading.services.notification_service import get_notification_publisher
                 get_notification_publisher().publish_trade(filled_trade)
@@ -784,6 +806,10 @@ class Trade(models.Model):
 
             portfolio.calculate_total_value()
             portfolio.save(update_fields=["current_cash", "total_value", "updated_at"])
+            try:
+                EquitySnapshot.record_snapshot(portfolio, source="trade_fill")
+            except Exception:
+                pass
 
             self.is_settled = True
             if self.pk:
@@ -833,3 +859,129 @@ def clear_signals_on_portfolio_delete(sender, instance, **kwargs):
         TradingSignal.objects.filter(is_executed=False).delete()
     except Exception:
         pass
+
+
+class EquitySnapshot(models.Model):
+    """Continuous high-resolution equity curve snapshots for real-time risk, drawdown, and recovery."""
+    portfolio = models.ForeignKey(
+        Portfolio, on_delete=models.CASCADE, related_name="equity_snapshots"
+    )
+    timestamp = models.DateTimeField(default=timezone.now, db_index=True)
+    total_equity = models.DecimalField(max_digits=15, decimal_places=2)
+    cash_balance = models.DecimalField(max_digits=15, decimal_places=2)
+    positions_value = models.DecimalField(max_digits=15, decimal_places=2)
+    margin_debit = models.DecimalField(max_digits=15, decimal_places=2, default=Decimal("0.00"))
+    buying_power = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
+    unrealized_pnl = models.DecimalField(max_digits=15, decimal_places=2, default=Decimal("0.00"))
+    realized_pnl = models.DecimalField(max_digits=15, decimal_places=2, default=Decimal("0.00"))
+    drawdown_pct = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal("0.00"))
+    source = models.CharField(max_length=50, default="system")
+    metadata = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        db_table = "equity_snapshots"
+        ordering = ["-timestamp"]
+        indexes = [
+            models.Index(fields=["portfolio", "-timestamp"]),
+        ]
+
+    def __str__(self):
+        return f"[{self.timestamp:%Y-%m-%d %H:%M:%S}] {self.portfolio.name} Equity: ${self.total_equity:,.2f} (Source: {self.source})"
+
+    @classmethod
+    def record_snapshot(
+        cls,
+        portfolio: Portfolio,
+        source: str = "system",
+        metadata: Optional[Dict[str, Any]] = None,
+    ) -> "EquitySnapshot":
+        from trading.services.db_concurrency import execute_atomic_with_retry
+
+        def _worker():
+            total_val = portfolio.calculate_total_value()
+            holdings = portfolio.total_holdings_value
+            margin_deb = portfolio.margin_debit
+            unrealized = sum((p.unrealized_pnl for p in portfolio.positions.all()), Decimal("0.00"))
+
+            # Calculate high-watermark drawdown
+            prev_max = cls.objects.filter(portfolio=portfolio).aggregate(models.Max("total_equity"))["total_equity__max"]
+            peak = max(Decimal(str(prev_max or "0.00")), total_val)
+            drawdown = Decimal("0.00")
+            if peak > Decimal("0.00") and total_val < peak:
+                drawdown = ((peak - total_val) / peak * Decimal("100.00")).quantize(Decimal("0.01"))
+
+            return cls.objects.create(
+                portfolio=portfolio,
+                timestamp=timezone.now(),
+                total_equity=total_val,
+                cash_balance=portfolio.current_cash,
+                positions_value=holdings,
+                margin_debit=margin_deb,
+                buying_power=portfolio.broker_buying_power,
+                unrealized_pnl=unrealized,
+                drawdown_pct=drawdown,
+                source=source,
+                metadata=metadata or {},
+            )
+
+        return execute_atomic_with_retry(_worker)
+
+
+class TradeFill(models.Model):
+    """Granular execution slice for partial and complete order fills."""
+    trade = models.ForeignKey(Trade, on_delete=models.CASCADE, related_name="fills")
+    timestamp = models.DateTimeField(default=timezone.now, db_index=True)
+    fill_price = models.DecimalField(max_digits=12, decimal_places=4)
+    fill_quantity = models.IntegerField()
+    commission = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"))
+    liquidity = models.CharField(max_length=20, default="TAKER")
+    exchange = models.CharField(max_length=50, blank=True)
+    external_fill_id = models.CharField(max_length=100, blank=True)
+    raw_response = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        db_table = "trade_fills"
+        ordering = ["-timestamp"]
+        indexes = [
+            models.Index(fields=["trade", "-timestamp"]),
+        ]
+
+    def __str__(self):
+        return f"Fill #{self.id} for Trade #{self.trade_id}: {self.fill_quantity} @ {self.fill_price}"
+
+    @classmethod
+    def record_fill(
+        cls,
+        trade: Trade,
+        fill_price: Decimal,
+        fill_quantity: int,
+        commission: Decimal = Decimal("0.00"),
+        liquidity: str = "TAKER",
+        exchange: str = "",
+        external_fill_id: str = "",
+        raw_response: Optional[Dict[str, Any]] = None,
+    ) -> "TradeFill":
+        from trading.services.db_concurrency import execute_atomic_with_retry
+
+        def _worker():
+            return cls.objects.create(
+                trade=trade,
+                timestamp=timezone.now(),
+                fill_price=fill_price,
+                fill_quantity=fill_quantity,
+                commission=commission,
+                liquidity=liquidity,
+                exchange=exchange,
+                external_fill_id=external_fill_id,
+                raw_response=raw_response or {},
+            )
+
+        return execute_atomic_with_retry(_worker)
+
+
+try:
+    import trading.services.audit_logger  # noqa: F401 (Registers automatic trade execution audit signal hooks)
+except Exception:
+    pass
+
+

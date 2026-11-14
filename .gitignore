@@ -37,3 +37,6 @@ staticfiles/
 .agignore
 .vscode/
 .autotrader_heartbeat*
+.codegraph/
+logs/
+data/
