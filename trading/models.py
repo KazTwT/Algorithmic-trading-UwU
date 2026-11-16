@@ -387,7 +387,7 @@ class SystemSettings(models.Model):
     def get_settings(cls):
         from django.core.cache import cache
         cached = cache.get("system_settings_singleton")
-        if cached is not None:
+        if cached is not None and cls.objects.filter(pk=cached.pk).exists():
             return cached
         obj = cls.objects.first()
         if not obj:

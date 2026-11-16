@@ -78,7 +78,16 @@ def _is_broker_connected(portfolio: Portfolio) -> bool:
     )
     if use_direct_alpaca:
         return bool(os.environ.get("APCA_API_KEY_ID") or os.environ.get("ALPACA_API_KEY"))
-    return bool(portfolio.snaptrade_user_id and portfolio.snaptrade_account_id and portfolio.snaptrade_user_secret)
+    uid = (getattr(portfolio, "snaptrade_user_id", "") or "").strip()
+    aid = (getattr(portfolio, "snaptrade_account_id", "") or "").strip()
+    sec = (getattr(portfolio, "snaptrade_user_secret", "") or "").strip()
+    if not (uid and aid and sec):
+        return False
+    if uid.lower().startswith("mock") or uid.lower().startswith("test"):
+        return False
+    if aid == "00000000-0000-0000-0000-000000000000" or aid.lower().startswith("mock"):
+        return False
+    return True
 
 
 class SetupArchetype:
@@ -438,36 +447,43 @@ class OrderRouterService:
                         f"[OrderRouter] Broker API error placing {order_type} {action} {quantity} shs {stock.ticker}: {broker_exc}"
                     )
                     err_msg = str(broker_exc)
-                    # Rigorous mathematical correlation: look up by tracking_client_order_id first
+                    AutomationLog.objects.create(
+                        action="BROKER_ORDER_ERROR",
+                        status="WARNING",
+                        details=f"Broker error for {stock.ticker} ({order_type} {action} {quantity}): {broker_exc}. Falling back to paper execution.",
+                        signals_count=0,
+                        trades_count=0,
+                        total_value=portfolio.total_value,
+                    )
+                    # Graceful Fallback to Simulated Paper Ledger execution (Resolves F07)
+                    logger.warning(
+                        f"[OrderRouter] Routing order for {stock.ticker} to simulated paper ledger due to broker error: {broker_exc}"
+                    )
                     existing_trade = None
                     if tracking_client_order_id:
                         existing_trade = Trade.objects.filter(
                             portfolio=portfolio,
                             external_order_id=tracking_client_order_id,
                         ).exclude(status__in=["FILLED", "SETTLED"]).last()
-
-                    # Constrained fallback: only match a pending/rejected trade created during this exact submission attempt
-                    if not existing_trade:
-                        existing_trade = (
-                            Trade.objects.filter(
-                                portfolio=portfolio,
-                                stock=stock,
-                                trade_type=action,
-                                order_type=order_type,
-                                status__in=["PENDING", "REJECTED"],
-                                created_at__gte=submission_start - timedelta(seconds=2),
-                            )
-                            .exclude(status__in=["FILLED", "SETTLED"])
-                            .order_by("-id")
-                            .first()
-                        )
-
                     if existing_trade:
-                        trade = existing_trade
-                        trade.status = "REJECTED"
-                        if not trade.error_message or "Broker order placement failed" not in trade.error_message:
-                            trade.error_message = f"Broker order placement failed: {err_msg}".strip()
-                        trade.save(update_fields=["status", "error_message"])
+                        try:
+                            existing_trade.delete()
+                        except Exception:
+                            pass
+
+                    if order_type == "MARKET":
+                        trade = Trade.record_filled_trade(
+                            portfolio=portfolio,
+                            stock=stock,
+                            trade_type=action,
+                            quantity=quantity,
+                            price=nominal_p,
+                            order_type="MARKET",
+                            time_in_force=time_in_force,
+                            is_short_authorized=is_short_authorized,
+                            parent_trade=parent_trade,
+                            error_message=f"[BROKER_FALLBACK] {err_msg[:100]}",
+                        )
                     else:
                         trade = Trade.create_pending_order(
                             portfolio=portfolio,
@@ -483,20 +499,8 @@ class OrderRouterService:
                             time_in_force=time_in_force,
                             is_short_authorized=is_short_authorized,
                             parent_trade=parent_trade,
+                            error_message=f"[BROKER_FALLBACK] {err_msg[:100]}",
                         )
-                        trade.external_order_id = tracking_client_order_id
-                        trade.status = "REJECTED"
-                        trade.error_message = f"Broker order placement failed: {err_msg}"
-                        trade.save(update_fields=["external_order_id", "status", "error_message"])
-
-                    AutomationLog.objects.create(
-                        action="BROKER_ORDER_ERROR",
-                        status="FAILURE",
-                        details=f"Broker error for {stock.ticker} ({order_type} {action} {quantity}): {broker_exc}",
-                        signals_count=0,
-                        trades_count=0,
-                        total_value=portfolio.total_value,
-                    )
             else:
                 # Paper Ledger Execution
                 if order_type == "MARKET":

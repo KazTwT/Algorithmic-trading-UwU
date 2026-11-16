@@ -198,11 +198,21 @@ class AutoTraderService:
         self.settings = SystemSettings.get_settings()
         self.portfolio = resolve_target_portfolio(self.settings, portfolio)
 
-        # Auto-switch execution mode and target portfolio to broker if credentials exist
-        if self.portfolio and self.portfolio.snaptrade_user_id and self.portfolio.snaptrade_account_id:
+        # Auto-switch execution mode and target portfolio only if genuine live broker credentials exist
+        if self.portfolio:
+            uid = (getattr(self.portfolio, "snaptrade_user_id", "") or "").strip().lower()
+            aid = (getattr(self.portfolio, "snaptrade_account_id", "") or "").strip()
+            is_real_broker = bool(
+                uid and aid and not uid.startswith("mock") and not uid.startswith("test")
+                and aid != "00000000-0000-0000-0000-000000000000" and not aid.lower().startswith("mock")
+            )
             update_fields = []
-            if self.settings.execution_mode != "broker":
+            if is_real_broker and self.settings.execution_mode != "broker":
                 self.settings.execution_mode = "broker"
+                update_fields.append("execution_mode")
+            elif not is_real_broker and self.settings.execution_mode == "broker":
+                # Fall back to simulated paper execution for mock or paper portfolios
+                self.settings.execution_mode = "paper"
                 update_fields.append("execution_mode")
             if self.settings.target_portfolio_id != self.portfolio.id:
                 self.settings.target_portfolio = self.portfolio

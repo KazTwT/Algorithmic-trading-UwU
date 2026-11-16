@@ -1770,8 +1770,8 @@ def check_daily_drawdown_circuit_breaker(
     l2_thresh = cfg.get("circuit_breaker_l2_dd_pct", Decimal("4.00"))
     mdd_thresh = cfg.get("circuit_breaker_max_mdd_pct", Decimal("15.00"))
 
-    daily_dd_pct = max(Decimal("0.00"), ((s_eq - c_eq) / s_eq) * Decimal("100.0"))
-    peak_dd_pct = max(Decimal("0.00"), ((p_eq - c_eq) / p_eq) * Decimal("100.0"))
+    daily_dd_pct = max(Decimal("0.00"), ((s_eq - c_eq) / s_eq) * Decimal("100.0")) if s_eq > Decimal("0.00") else (Decimal("100.00") if c_eq <= Decimal("0.00") else Decimal("0.00"))
+    peak_dd_pct = max(Decimal("0.00"), ((p_eq - c_eq) / p_eq) * Decimal("100.0")) if p_eq > Decimal("0.00") else (Decimal("100.00") if c_eq <= Decimal("0.00") else Decimal("0.00"))
 
     level = 0
     circuit_breaker_active = False
@@ -2464,13 +2464,14 @@ class StrategyV7Engine:
                     pass
 
         spy_stock = Stock.objects.filter(ticker="SPY").first()
-        spy_closes = []
+        spy_data = []
         if spy_stock:
-            spy_closes = list(
+            spy_data = list(
                 spy_stock.price_data.filter(date__lte=calculation_date)
                 .order_by("date")
-                .values_list("close", flat=True)
+                .values_list("date", "close")
             )
+        spy_closes = [c for _, c in spy_data]
 
         if len(spy_closes) < 20:
             proxy_stock = Stock.objects.filter(is_active=True, price_data__isnull=False).distinct().first()
@@ -2641,7 +2642,10 @@ class StrategyV7Engine:
 
             # Active capital is max_active_tier plus any accumulated profits above base equity (Flaw 2 / Requirement R1)
             accumulated_profits = max(Decimal("0.00"), total_equity - base_eq)
-            deployable_equity_buffer = min(max(Decimal("0.00"), total_equity - sacred), max_active_tier + accumulated_profits)
+            if max_leverage > Decimal("1.00"):
+                deployable_equity_buffer = min(max(Decimal("0.00"), max_portfolio_deployment - sacred), max_portfolio_deployment)
+            else:
+                deployable_equity_buffer = min(max(Decimal("0.00"), total_equity - sacred), max_active_tier + accumulated_profits)
             c_avail = max(Decimal("0.00"), deployable_equity_buffer - total_open_exposure)
             available_capital = min(available_capital, c_avail)
         else:
@@ -2751,13 +2755,14 @@ class StrategyV7Engine:
             regime_health = self.calculate_regime(calculation_date)
 
         spy_stock = Stock.objects.filter(ticker="SPY").first()
-        spy_closes = []
+        spy_data = []
         if spy_stock:
-            spy_closes = list(
+            spy_data = list(
                 spy_stock.price_data.filter(date__lte=calculation_date)
                 .order_by("date")
-                .values_list("close", flat=True)
+                .values_list("date", "close")
             )
+        spy_closes = [c for _, c in spy_data]
 
         excluded_ids: Set[int] = set()
         if p:
@@ -2837,6 +2842,8 @@ class StrategyV7Engine:
             tr_list = [max(highs[i] - lows[i], abs(highs[i] - closes[i - 1]), abs(lows[i] - closes[i - 1])) for i in range(1, len(bars))]
             atr_14_val = Decimal(str(round(float(np.mean(tr_list[-14:])), 4))) if len(tr_list) >= 14 else Decimal("1.00")
 
+            stock_max_date = bars[-1]["date"]
+            aligned_spy_closes = [c for d, c in spy_data if d <= stock_max_date] if spy_data else spy_closes
             eval_res = evaluate_v7_candidate(
                 closes=closes,
                 highs=highs,
@@ -2845,7 +2852,7 @@ class StrategyV7Engine:
                 atr_14=atr_14_val,
                 portfolio_equity=total_equity,
                 regime_health=regime_health,
-                spy_closes=spy_closes,
+                spy_closes=aligned_spy_closes,
                 ticker=stock.ticker,
                 sector=stock.sector,
                 current_sector_counts=current_sector_counts,
@@ -2958,13 +2965,14 @@ class StrategyV7Engine:
         short_cands: List[Dict[str, Any]] = []
 
         spy_stock = Stock.objects.filter(ticker="SPY").first()
-        spy_closes = []
+        spy_data = []
         if spy_stock:
-            spy_closes = list(
+            spy_data = list(
                 spy_stock.price_data.filter(date__lte=calculation_date)
                 .order_by("date")
-                .values_list("close", flat=True)
+                .values_list("date", "close")
             )
+        spy_closes = [c for _, c in spy_data]
 
         for stock in active_stocks:
             if p and cache.get(f"v7_inflight_{p.id}_{stock.id}"):
@@ -2973,7 +2981,7 @@ class StrategyV7Engine:
             bars = list(
                 stock.price_data.filter(date__lte=calculation_date)
                 .order_by("date")
-                .values("open_price", "high", "low", "close", "volume")
+                .values("date", "open_price", "high", "low", "close", "volume")
             )
             if len(bars) < 25:
                 continue
@@ -2983,6 +2991,8 @@ class StrategyV7Engine:
             lows = [b["low"] for b in bars]
             volumes = [b["volume"] for b in bars]
 
+            stock_max_date = bars[-1]["date"]
+            aligned_spy_closes = [c for d, c in spy_data if d <= stock_max_date] if spy_data else spy_closes
             eval_res = evaluate_v7_short_candidate(
                 closes=closes,
                 highs=highs,
@@ -2993,7 +3003,7 @@ class StrategyV7Engine:
                 sector=stock.sector,
                 available_capital=available_capital,
                 open_short_slots=open_slots,
-                spy_closes=spy_closes,
+                spy_closes=aligned_spy_closes,
             )
 
             if eval_res.get("is_eligible"):
@@ -3019,6 +3029,9 @@ class StrategyV7Engine:
         """
         if not position or position.quantity == 0:
             return None
+
+        if calculation_date is None:
+            calculation_date = timezone.now().date()
 
         stock = position.stock
         cur_p = position.current_price or getattr(stock, "latest_close_price", None) or position.average_cost
@@ -3709,15 +3722,22 @@ class StrategyV7Engine:
             if open_short_slots > 0 and effective_available >= Decimal("2000.00"):
                 # Waterline Allowable Risk Budget Check for Short Alpha (Flaws 1, 9, 24, WTR-03)
                 allowable_cap_risk = calculate_waterline_allowable_risk(total_equity, phase=phase, sacred_reserve=sacred_reserve)
+                floor_thresh = DEFAULT_V7_CONFIG.get("floor_defense_threshold", Decimal("101000.00"))
+                if total_equity > floor_thresh:
+                    p_cfg = get_phase_config(phase)
+                    base_eq = p_cfg.get("base_equity", Decimal("100000.00"))
+                    accumulated_profits = max(Decimal("0.00"), total_equity - base_eq)
+                    allowable_cap_risk = max(allowable_cap_risk, allowable_cap_risk + accumulated_profits)
+
                 current_open_risk = Decimal("0.00")
                 if p:
                     for pos in active_positions:
                         if pos.quantity != 0:
-                            st_p = getattr(pos, "stop_loss_price", None) or ((pos.average_cost * Decimal("1.065")) if pos.quantity < 0 else (pos.average_cost * Decimal("0.935")))
+                            st_p = getattr(pos, "stop_loss_price", None) or _safe_cache_get(f"v7_stop_{p.id}_{pos.stock.id}") or ((pos.average_cost * Decimal("1.065")) if pos.quantity < 0 else (pos.average_cost * Decimal("0.935")))
                             cap_risk = calculate_capital_impairment_risk(pos.quantity, pos.average_cost, st_p)
                             cur_p = getattr(pos, "current_price", None) or pos.average_cost
                             mtm_risk = calculate_mark_to_market_risk(pos.quantity, cur_p, st_p)
-                            if total_equity <= DEFAULT_V7_CONFIG.get("floor_defense_threshold", Decimal("101000.00")):
+                            if total_equity <= floor_thresh:
                                 current_open_risk += max(cap_risk, mtm_risk)
                             else:
                                 current_open_risk += cap_risk
@@ -3779,15 +3799,22 @@ class StrategyV7Engine:
             if not cb_res["halt_new_entries"] and open_slots > 0 and effective_available >= Decimal("1000.00"):
                 # Waterline Allowable Risk Budget Check (Flaws 1, 9, 24, WTR-01, WTR-02, WTR-04)
                 allowable_cap_risk = calculate_waterline_allowable_risk(total_equity, phase=phase, sacred_reserve=sacred_reserve)
+                floor_thresh = DEFAULT_V7_CONFIG.get("floor_defense_threshold", Decimal("101000.00"))
+                if total_equity > floor_thresh:
+                    p_cfg = get_phase_config(phase)
+                    base_eq = p_cfg.get("base_equity", Decimal("100000.00"))
+                    accumulated_profits = max(Decimal("0.00"), total_equity - base_eq)
+                    allowable_cap_risk = max(allowable_cap_risk, allowable_cap_risk + accumulated_profits)
+
                 current_open_risk = Decimal("0.00")
                 if p:
                     for pos in active_positions:
                         if pos.quantity != 0:
-                            st_p = getattr(pos, "stop_loss_price", None) or ((pos.average_cost * Decimal("1.065")) if pos.quantity < 0 else (pos.average_cost * Decimal("0.935")))
+                            st_p = getattr(pos, "stop_loss_price", None) or _safe_cache_get(f"v7_stop_{p.id}_{pos.stock.id}") or ((pos.average_cost * Decimal("1.065")) if pos.quantity < 0 else (pos.average_cost * Decimal("0.935")))
                             cap_risk = calculate_capital_impairment_risk(pos.quantity, pos.average_cost, st_p)
                             cur_p = getattr(pos, "current_price", None) or pos.average_cost
                             mtm_risk = calculate_mark_to_market_risk(pos.quantity, cur_p, st_p)
-                            if total_equity <= DEFAULT_V7_CONFIG.get("floor_defense_threshold", Decimal("101000.00")):
+                            if total_equity <= floor_thresh:
                                 current_open_risk += max(cap_risk, mtm_risk)
                             else:
                                 current_open_risk += cap_risk

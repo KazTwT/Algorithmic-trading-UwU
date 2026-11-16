@@ -69,6 +69,10 @@ class Portfolio(models.Model):
     def is_paper_broker(self) -> bool:
         if not self.snaptrade_account_id:
             return True
+        uid = (self.snaptrade_user_id or "").lower()
+        aid = (self.snaptrade_account_id or "").lower()
+        if uid.startswith("mock") or uid.startswith("test") or aid.startswith("00000000") or aid.startswith("mock"):
+            return True
         desc = (self.description or "").lower()
         name = (self.name or "").lower()
         import re
