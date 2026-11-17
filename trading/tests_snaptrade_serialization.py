@@ -356,6 +356,54 @@ class TradingExecutorOrderSanitizationTests(TestCase):
             self.assertFalse(isinstance(body["stop"], Decimal))
             self.assertIsInstance(body["stop"], float)
 
+    def test_place_advanced_order_units_float_and_uuid_client_order_id(self):
+        """place_advanced_order must enforce float units and valid UUID client_order_id for SnapTrade SDK schema."""
+        import uuid
+        from snaptrade_client.model.manual_trade_form_with_options import ManualTradeFormWithOptions
+
+        mock_response = MagicMock()
+        mock_response.body = {
+            "id": "SNAP-ORD-UUID",
+            "brokerage_order_id": "ALPACA-ORD-UUID",
+            "status": "ACCEPTED",
+            "units": 37.0,
+        }
+        self.executor.snaptrade.trading.place_force_order.return_value = mock_response
+
+        # Pass non-UUID tracking string as client_order_id and integer 37 as quantity
+        raw_tracking_id = "sor_2_ABBV_77be017282e0"
+        trade = self.executor.place_advanced_order(
+            portfolio=self.portfolio,
+            stock=self.stock_aapl,
+            action="SELL",
+            order_type="MARKET",
+            quantity=37,
+            client_order_id=raw_tracking_id,
+        )
+        self.assertIsNotNone(trade)
+        call_kwargs = self.executor.snaptrade.trading.place_force_order.call_args.kwargs
+        body = call_kwargs.get("body", call_kwargs)
+
+        # 1. Units MUST be float (SnapTrade rejects int(37) with SchemaValidationError)
+        self.assertIsInstance(body["units"], float)
+        self.assertEqual(body["units"], 37.0)
+
+        # 2. client_order_id MUST be a valid RFC 4122 UUID string
+        parsed_uuid = uuid.UUID(body["client_order_id"])
+        self.assertEqual(str(parsed_uuid), body["client_order_id"])
+
+        # 3. Must satisfy ManualTradeFormWithOptions schema validation without raising SchemaValidationError
+        validated_form = ManualTradeFormWithOptions(
+            account_id=str(uuid.uuid4()),
+            action="SELL",
+            order_type="Market",
+            time_in_force="Day",
+            universal_symbol_id=str(uuid.uuid4()),
+            units=body["units"],
+            client_order_id=body["client_order_id"],
+        )
+        self.assertIsNotNone(validated_form)
+
 
 class NotificationServiceCleanFormattingTests(TestCase):
     """Verifies notification_service string formatting, UUID cleanup, and error visibility."""

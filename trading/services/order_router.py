@@ -83,7 +83,7 @@ def _is_broker_connected(portfolio: Portfolio) -> bool:
     sec = (getattr(portfolio, "snaptrade_user_secret", "") or "").strip()
     if not (uid and aid and sec):
         return False
-    if uid.lower().startswith("mock") or uid.lower().startswith("test"):
+    if uid.lower().startswith("mock") or uid.lower() in ("mock-user-123", "mock-user"):
         return False
     if aid == "00000000-0000-0000-0000-000000000000" or aid.lower().startswith("mock"):
         return False

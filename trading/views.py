@@ -2796,66 +2796,48 @@ def refresh_all_stocks(request):
 
 
 def liquidate_all_positions(request, portfolio_id):
-    """Emergency liquidate: Sell 100% of all open positions in portfolio."""
+    """Emergency liquidate: Sell 100% of all open positions in portfolio via OrderRouter."""
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
     portfolio = get_object_or_404(Portfolio, id=portfolio_id)
-    positions = list(portfolio.positions.filter(quantity__gt=0).select_related('stock'))
+    positions = list(portfolio.positions.exclude(quantity=0).select_related('stock'))
     
     if not positions:
         return JsonResponse({'success': False, 'error': 'Portfolio has no open positions to liquidate.'})
     
-    liquidated = []
-    total_proceeds = Decimal('0.00')
-    
-    for pos in positions:
-        qty = pos.quantity
-        price = pos.stock.latest_close_price or pos.current_price or pos.average_cost
-        if not price or price <= Decimal('0'):
-            price = Decimal('100.00')
-        
-        trade_proceeds = Decimal(str(qty)) * price
-        total_proceeds += trade_proceeds
-        
-        Trade.objects.create(
+    from trading.services.order_router import get_order_router
+    order_router = get_order_router(portfolio)
+    try:
+        liquidated_trades = order_router.panic_liquidate_all(
             portfolio=portfolio,
-            stock=pos.stock,
-            trade_type='SELL',
-            quantity=qty,
-            price=price,
-            filled_quantity=qty,
-            filled_price=price,
-            status='FILLED',
-            external_order_id=f"LIQ-ALL-{uuid.uuid4().hex[:8].upper()}"
+            reason="Manual emergency liquidation from web terminal"
         )
-        
-        pos.quantity = 0
-        pos.current_value = Decimal('0.00')
-        pos.unrealized_pnl = Decimal('0.00')
-        pos.unrealized_pnl_percent = Decimal('0.00')
-        pos.save(update_fields=['quantity', 'current_value', 'unrealized_pnl', 'unrealized_pnl_percent'])
-        
-        liquidated.append({'ticker': pos.stock.ticker, 'shares': qty, 'price': float(price), 'proceeds': float(trade_proceeds)})
-    
-    portfolio.current_cash += total_proceeds
-    portfolio.calculate_total_value()
-    portfolio.save(update_fields=['current_cash', 'total_value'])
-    
-    # Audit log
-    AutomationLog.objects.create(
-        action="ORDER_EXEC",
-        status="WARNING",
-        details=f"EMERGENCY LIQUIDATION: Closed {len(liquidated)} positions ({', '.join(p['ticker'] for p in liquidated)}) returning ${total_proceeds:,.2f} to cash.",
-        trades_count=len(liquidated),
-        total_value=total_proceeds
-    )
-    
-    return JsonResponse({
-        'success': True,
-        'message': f"Liquidated {len(liquidated)} position(s) returning ${total_proceeds:,.2f} to cash.",
-        'liquidated': liquidated,
-        'total_proceeds': float(total_proceeds)
-    })
+        portfolio.refresh_from_db()
+        portfolio.calculate_total_value()
+
+        liquidated = []
+        total_proceeds = Decimal('0.00')
+        for t in liquidated_trades:
+            exec_p = t.filled_price or t.price or Decimal('0.00')
+            trade_val = t.order_value or (Decimal(str(t.quantity)) * exec_p)
+            total_proceeds += trade_val
+            liquidated.append({
+                'ticker': t.stock.ticker,
+                'shares': t.quantity,
+                'price': float(exec_p),
+                'proceeds': float(trade_val),
+                'status': t.status,
+            })
+
+        return JsonResponse({
+            'success': True,
+            'message': f"Liquidated {len(liquidated_trades)} position(s) returning ${total_proceeds:,.2f} to cash.",
+            'liquidated': liquidated,
+            'total_proceeds': float(total_proceeds)
+        })
+    except Exception as e:
+        logger.error(f"Error in emergency liquidation: {e}", exc_info=True)
+        return JsonResponse({'success': False, 'error': f'Liquidation error: {e}'}, status=500)
 
 
 # ---------------------------------------------------------------------------

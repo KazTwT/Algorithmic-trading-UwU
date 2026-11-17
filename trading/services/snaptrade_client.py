@@ -11,6 +11,7 @@ from django.db.models import Q
 import logging
 import math
 import re
+import uuid
 
 logger = logging.getLogger(__name__)
 
@@ -1288,7 +1289,7 @@ class TradingExecutor:
                                 "price": None,
                                 "stop": None,
                                 "time_in_force": "Day",
-                                "units": int(whole_qty),
+                                "units": float(whole_qty),
                                 "symbol": stock.ticker,
                             },
                         )
@@ -1438,7 +1439,7 @@ class TradingExecutor:
                 body["universal_symbol_id"] = universal_id
 
             if quantity:
-                body["units"] = int(quantity) if isinstance(quantity, (int, float)) and abs(quantity - round(quantity)) < 1e-4 else float(quantity)
+                body["units"] = float(quantity)
             if notional_value and order_type == "MARKET" and action == "BUY" and not quantity:
                 body["notional_value"] = float(notional_value)
             if price and order_type in ("LIMIT", "STOP_LIMIT"):
@@ -1446,14 +1447,16 @@ class TradingExecutor:
             if stop_price and order_type in ("STOP", "STOP_LIMIT", "TRAILING_STOP"):
                 body["stop"] = float(stop_price)
             if client_order_id:
-                body["client_order_id"] = str(client_order_id)
+                try:
+                    body["client_order_id"] = str(uuid.UUID(str(client_order_id)))
+                except (ValueError, TypeError, AttributeError):
+                    body["client_order_id"] = str(uuid.uuid5(uuid.NAMESPACE_DNS, str(client_order_id)))
             if extra_params:
                 body.update(extra_params)
 
-            # Ensure units is float(qty) or int(qty), price is float(price), stop is float(stop), notional_value is float(val)
+            # Ensure units is float(qty), price is float(price), stop is float(stop), notional_value is float(val)
             if "units" in body and body["units"] is not None:
-                u_val = body["units"]
-                body["units"] = int(u_val) if isinstance(u_val, (int, float)) and abs(u_val - round(u_val)) < 1e-4 else float(u_val)
+                body["units"] = float(body["units"])
             if "price" in body and body["price"] is not None:
                 body["price"] = float(body["price"])
             if "stop" in body and body["stop"] is not None:
@@ -1465,8 +1468,7 @@ class TradingExecutor:
                 if isinstance(body.get(leg_key), dict):
                     leg = body[leg_key]
                     if "units" in leg and leg["units"] is not None:
-                        lu_val = leg["units"]
-                        leg["units"] = int(lu_val) if isinstance(lu_val, (int, float)) and abs(lu_val - round(lu_val)) < 1e-4 else float(lu_val)
+                        leg["units"] = float(leg["units"])
                     if "price" in leg and leg["price"] is not None:
                         leg["price"] = float(leg["price"])
                     if "stop" in leg and leg["stop"] is not None:
@@ -1509,12 +1511,12 @@ class TradingExecutor:
                         if "notional_value" in body:
                             body.pop("notional_value", None)
                             calc_qty = max(1, int(float(notional_value) / float(nominal_p)))
-                            body["units"] = int(calc_qty)
+                            body["units"] = float(calc_qty)
                             trade.quantity = calc_qty
                             trade.save(update_fields=["quantity"])
                         elif "units" in body:
                             whole_qty = max(1, int(math.floor(float(body["units"]))))
-                            body["units"] = int(whole_qty)
+                            body["units"] = float(whole_qty)
                             trade.quantity = whole_qty
                             trade.save(update_fields=["quantity"])
                         else:
@@ -1714,8 +1716,8 @@ class TradingExecutor:
                     status="PENDING",
                 )
 
-                # Place sell order via SnapTrade SDK using int/float units
-                final_units = int(round(units_to_sell)) if abs(units_to_sell - round(units_to_sell)) < 1e-4 else float(units_to_sell)
+                # Place sell order via SnapTrade SDK using float units
+                final_units = float(units_to_sell)
                 sell_body = {
                     "account_id": portfolio.snaptrade_account_id,
                     "action": "SELL",
@@ -1741,7 +1743,7 @@ class TradingExecutor:
                         logger.warning(
                             f"[TradingExecutor] Asset {stock.ticker} is not available for fractional trading. Retrying sell with whole units: {whole_units}"
                         )
-                        sell_body["units"] = int(whole_units)
+                        sell_body["units"] = float(whole_units)
                         order_response = self.snaptrade.trading.place_force_order(
                             user_id=portfolio.snaptrade_user_id,
                             user_secret=user_secret,
@@ -1999,7 +2001,7 @@ class TradingExecutor:
                 "brokerage_order_id": order_id,
             }
             if new_quantity is not None:
-                kwargs["units"] = int(new_quantity) if isinstance(new_quantity, (int, float)) and abs(new_quantity - round(new_quantity)) < 1e-4 else float(new_quantity)
+                kwargs["units"] = float(new_quantity)
             if new_stop_price is not None:
                 kwargs["stop"] = float(new_stop_price)
             if new_limit_price is not None:
@@ -2050,6 +2052,15 @@ class TradingExecutor:
         """
         Retrieves order status by client_order_id via recent orders or local Trade record.
         """
+        target_uuids = {str(client_order_id)}
+        try:
+            target_uuids.add(str(uuid.UUID(str(client_order_id))))
+        except Exception:
+            try:
+                target_uuids.add(str(uuid.uuid5(uuid.NAMESPACE_DNS, str(client_order_id))))
+            except Exception:
+                pass
+
         port = portfolio or Portfolio.objects.filter(is_active=True).first()
         if port and port.snaptrade_user_id:
             user_secret = user_secret or port.snaptrade_user_secret
@@ -2064,12 +2075,12 @@ class TradingExecutor:
                 if isinstance(orders, list):
                     for o in orders:
                         coid = o.get("client_order_id") or o.get("brokerage_order_id") or ""
-                        if str(coid) == str(client_order_id):
+                        if str(coid) in target_uuids:
                             return o
             except Exception as e:
                 logger.debug(f"[TradingExecutor] get_order_by_client_order_id error: {e}")
 
-        return Trade.objects.filter(external_order_id=client_order_id).first()
+        return Trade.objects.filter(Q(external_order_id=client_order_id) | Q(external_order_id__in=target_uuids)).first()
 
     def cancel_order(
         self,
