@@ -85,6 +85,23 @@ def _is_uuid(val: Any) -> bool:
     return bool(_UUID_REGEX.match(val.strip()))
 
 
+def _format_api_exception(e: Exception) -> str:
+    """Formats OpenAPI ApiException with HTTP status code, reason, and response body."""
+    body = getattr(e, "body", None)
+    status = getattr(e, "status", None)
+    reason = getattr(e, "reason", None)
+    if body is not None or status is not None:
+        parts = []
+        if status is not None:
+            parts.append(f"({status})")
+        if reason:
+            parts.append(str(reason))
+        if body is not None:
+            parts.append(f"body: {body}")
+        return " - ".join(parts)
+    return str(e)
+
+
 def _extract_snaptrade_val(obj, key, default=None):
     if obj is None:
         return default
@@ -1255,22 +1272,28 @@ class TradingExecutor:
                 )
 
                 # Place notional value order via SnapTrade SDK with whole-share fallback on 1119
+                universal_id = self.get_universal_symbol_id(stock.ticker)
+                buy_payload = {
+                    "account_id": portfolio.snaptrade_account_id,
+                    "action": "BUY",
+                    "order_type": "Market",
+                    "price": None,  # Market order
+                    "stop": None,
+                    "time_in_force": "Day",
+                    "notional_value": float(allocation_per_stock),
+                }
+                if universal_id:
+                    buy_payload["universal_symbol_id"] = universal_id
+                    buy_payload["symbol"] = None
+                else:
+                    buy_payload["universal_symbol_id"] = None
+                    buy_payload["symbol"] = stock.ticker
+
                 try:
                     order_response = self.snaptrade.trading.place_force_order(
                         user_id=portfolio.snaptrade_user_id,
                         user_secret=user_secret,
-                        body={
-                            "account_id": portfolio.snaptrade_account_id,
-                            "action": "BUY",
-                            "order_type": "Market",
-                            "price": None,  # Market order
-                            "stop": None,
-                            "time_in_force": "Day",
-                            "notional_value": float(
-                                allocation_per_stock
-                            ),  # Dollar amount to invest
-                            "symbol": stock.ticker,
-                        },
+                        body=buy_payload,
                     )
                 except Exception as notional_err:
                     nerr_text = str(notional_err).lower()
@@ -1279,19 +1302,26 @@ class TradingExecutor:
                         logger.warning(
                             f"[TradingExecutor] Asset {stock.ticker} not available for fractional trading. Retrying buy with {whole_qty} whole units."
                         )
+                        retry_payload = {
+                            "account_id": portfolio.snaptrade_account_id,
+                            "action": "BUY",
+                            "order_type": "Market",
+                            "price": None,
+                            "stop": None,
+                            "time_in_force": "Day",
+                            "units": float(whole_qty),
+                        }
+                        if universal_id:
+                            retry_payload["universal_symbol_id"] = universal_id
+                            retry_payload["symbol"] = None
+                        else:
+                            retry_payload["universal_symbol_id"] = None
+                            retry_payload["symbol"] = stock.ticker
+
                         order_response = self.snaptrade.trading.place_force_order(
                             user_id=portfolio.snaptrade_user_id,
                             user_secret=user_secret,
-                            body={
-                                "account_id": portfolio.snaptrade_account_id,
-                                "action": "BUY",
-                                "order_type": "Market",
-                                "price": None,
-                                "stop": None,
-                                "time_in_force": "Day",
-                                "units": float(whole_qty),
-                                "symbol": stock.ticker,
-                            },
+                            body=retry_payload,
                         )
                         trade.quantity = whole_qty
                         trade.save(update_fields=["quantity"])
@@ -1431,12 +1461,15 @@ class TradingExecutor:
                 "action": action,
                 "order_type": snaptrade_ot,
                 "time_in_force": snaptrade_tif,
-                "symbol": stock.ticker,
             }
 
             universal_id = self.get_universal_symbol_id(stock.ticker)
             if universal_id:
                 body["universal_symbol_id"] = universal_id
+                body["symbol"] = None
+            else:
+                body["universal_symbol_id"] = None
+                body["symbol"] = stock.ticker
 
             if quantity:
                 body["units"] = float(quantity)
@@ -1529,6 +1562,28 @@ class TradingExecutor:
                             user_secret=user_secret,
                             body=body,
                         )
+                    elif ("400" in perr_text or "symbol" in perr_text or "bad request" in perr_text):
+                        if body.get("universal_symbol_id"):
+                            logger.warning(
+                                f"[SnapTrade] Order with universal_symbol_id failed ({_format_api_exception(place_err)}). Retrying with symbol={stock.ticker}"
+                            )
+                            body["symbol"] = stock.ticker
+                            body["universal_symbol_id"] = None
+                        else:
+                            fallback_univ = self.get_universal_symbol_id(stock.ticker)
+                            if fallback_univ:
+                                logger.warning(
+                                    f"[SnapTrade] Order with symbol failed ({_format_api_exception(place_err)}). Retrying with universal_symbol_id={fallback_univ}"
+                                )
+                                body["universal_symbol_id"] = fallback_univ
+                                body["symbol"] = None
+                            else:
+                                raise
+                        order_response = self.snaptrade.trading.place_force_order(
+                            user_id=portfolio.snaptrade_user_id,
+                            user_secret=user_secret,
+                            body=body,
+                        )
                     else:
                         raise
                 order_result = order_response.body if hasattr(order_response, "body") else order_response
@@ -1572,11 +1627,12 @@ class TradingExecutor:
                     pass
                 return trade
             except Exception as e:
-                logger.error(f"[SnapTrade] place_advanced_order error for {stock.ticker}: {e}")
+                formatted_err = _format_api_exception(e)
+                logger.error(f"[SnapTrade] place_advanced_order error for {stock.ticker}: {formatted_err}")
                 trade.status = "REJECTED"
-                trade.error_message = str(e)
+                trade.error_message = formatted_err
                 trade.save()
-                raise Exception(f"Broker order submission failed for {stock.ticker}: {e}")
+                raise Exception(f"Broker order submission failed for {stock.ticker}: {formatted_err}")
 
         else:
             # Paper execution
@@ -1723,12 +1779,15 @@ class TradingExecutor:
                     "action": "SELL",
                     "order_type": "Market",
                     "time_in_force": "Day",
-                    "symbol": stock.ticker,
                     "units": final_units,
                 }
                 universal_id = self.get_universal_symbol_id(stock.ticker)
                 if universal_id:
                     sell_body["universal_symbol_id"] = universal_id
+                    sell_body["symbol"] = None
+                else:
+                    sell_body["universal_symbol_id"] = None
+                    sell_body["symbol"] = stock.ticker
 
                 try:
                     order_response = self.snaptrade.trading.place_force_order(
@@ -1751,6 +1810,28 @@ class TradingExecutor:
                         )
                         trade.quantity = whole_units
                         trade.save(update_fields=["quantity"])
+                    elif "400" in err_text or "symbol" in err_text or "bad request" in err_text:
+                        if sell_body.get("universal_symbol_id"):
+                            logger.warning(
+                                f"[TradingExecutor] Sell order with universal_symbol_id failed ({_format_api_exception(place_err)}). Retrying with symbol={stock.ticker}"
+                            )
+                            sell_body["symbol"] = stock.ticker
+                            sell_body["universal_symbol_id"] = None
+                        else:
+                            fallback_univ = self.get_universal_symbol_id(stock.ticker)
+                            if fallback_univ:
+                                logger.warning(
+                                    f"[TradingExecutor] Sell order with symbol failed ({_format_api_exception(place_err)}). Retrying with universal_symbol_id={fallback_univ}"
+                                )
+                                sell_body["universal_symbol_id"] = fallback_univ
+                                sell_body["symbol"] = None
+                            else:
+                                raise
+                        order_response = self.snaptrade.trading.place_force_order(
+                            user_id=portfolio.snaptrade_user_id,
+                            user_secret=user_secret,
+                            body=sell_body,
+                        )
                     else:
                         raise
 
@@ -1801,12 +1882,13 @@ class TradingExecutor:
                 )
 
             except Exception as e:
-                logger.error(f"Error executing sell order for {stock.ticker}: {str(e)}")
+                formatted_err = _format_api_exception(e)
+                logger.error(f"Error executing sell order for {stock.ticker}: {formatted_err}")
                 if trade is not None:
                     trade.status = "REJECTED"
-                    trade.error_message = str(e)
+                    trade.error_message = formatted_err
                     trade.save(update_fields=["status", "error_message"])
-                raise Exception(f"Sell order failed for {stock.ticker}: {str(e)}")
+                raise Exception(f"Sell order failed for {stock.ticker}: {formatted_err}")
 
 
         return executed_trades

@@ -404,6 +404,46 @@ class TradingExecutorOrderSanitizationTests(TestCase):
         )
         self.assertIsNotNone(validated_form)
 
+    def test_symbol_and_universal_symbol_id_mutual_exclusivity(self):
+        """SnapTrade API mandates that symbol and universal_symbol_id are mutually exclusive (one non-null, one null)."""
+        mock_response = MagicMock()
+        mock_response.body = {"id": "SNAP-ORD-EXCL", "status": "ACCEPTED"}
+        self.executor.snaptrade.trading.place_force_order.return_value = mock_response
+
+        # Setup mock reference_data resolving NVDA
+        sym_match = MagicMock()
+        sym_match.id = "univ-uuid-nvda"
+        sym_match.symbol = "NVDA"
+        self.executor.snaptrade.reference_data.get_symbols_by_ticker.return_value = [sym_match]
+
+        # 1. When universal_id is resolved: universal_symbol_id is set, symbol is None
+        self.executor.place_advanced_order(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            action="BUY",
+            order_type="MARKET",
+            quantity=2,
+        )
+        call_kwargs = self.executor.snaptrade.trading.place_force_order.call_args.kwargs
+        body = call_kwargs.get("body", call_kwargs)
+        self.assertEqual(body.get("universal_symbol_id"), "univ-uuid-nvda")
+        self.assertIsNone(body.get("symbol"), "When universal_symbol_id is set, symbol must be null")
+
+        # 2. When universal_id is NOT found: symbol is set, universal_symbol_id is None
+        stock_unknown = Stock.objects.create(ticker="UNKNOWN_TICKER", name="Unknown Inc.", latest_close_price=Decimal("50.00"), is_active=True)
+        self.executor.snaptrade.reference_data.get_symbols_by_ticker.return_value = []
+        self.executor.place_advanced_order(
+            portfolio=self.portfolio,
+            stock=stock_unknown,
+            action="BUY",
+            order_type="MARKET",
+            quantity=2,
+        )
+        call_kwargs2 = self.executor.snaptrade.trading.place_force_order.call_args.kwargs
+        body2 = call_kwargs2.get("body", call_kwargs2)
+        self.assertEqual(body2.get("symbol"), "UNKNOWN_TICKER")
+        self.assertIsNone(body2.get("universal_symbol_id"), "When symbol is set, universal_symbol_id must be null")
+
 
 class NotificationServiceCleanFormattingTests(TestCase):
     """Verifies notification_service string formatting, UUID cleanup, and error visibility."""
