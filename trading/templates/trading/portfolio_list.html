@@ -206,7 +206,7 @@ function openRenameModal(id, name, desc) {
     document.getElementById('renamePortfolioId').value = id;
     document.getElementById('renamePortfolioName').value = name;
     document.getElementById('renamePortfolioDesc').value = desc || '';
-    const modal = new bootstrap.Modal(document.getElementById('renameModal'));
+    const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('renameModal'));
     modal.show();
 }
 
@@ -219,14 +219,16 @@ function submitRename(e) {
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Saving...';
 
+    const csrf = typeof getCsrfToken === 'function' ? getCsrfToken() : (document.querySelector('[name=csrfmiddlewaretoken]')?.value || '{{ csrf_token }}');
     const formData = new FormData();
     formData.append('name', name);
     formData.append('description', desc);
+    formData.append('csrfmiddlewaretoken', csrf);
 
     fetch(`/portfolio/${id}/rename/`, {
         method: 'POST',
         headers: {
-            'X-CSRFToken': typeof getCsrfToken === 'function' ? getCsrfToken() : '{{ csrf_token }}',
+            'X-CSRFToken': csrf,
             'X-Requested-With': 'XMLHttpRequest'
         },
         body: formData
@@ -236,7 +238,7 @@ function submitRename(e) {
         btn.disabled = false;
         btn.innerHTML = 'Save Changes';
         if (data.success) {
-            bootstrap.Modal.getInstance(document.getElementById('renameModal')).hide();
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('renameModal')).hide();
             if (typeof showToast === 'function') showToast(data.message, true);
             setTimeout(() => window.location.reload(), 800);
         } else {

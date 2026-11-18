@@ -1012,8 +1012,7 @@
         .then(res => res.json())
         .then(data => {
             const modalEl = document.getElementById('buyAllModal');
-            const inst = bootstrap.Modal.getInstance(modalEl);
-            if (inst) inst.hide();
+            if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).hide();
             if (data.success) {
                 showToast(data.message, true);
                 setTimeout(() => window.location.reload(), 1200);
@@ -1104,8 +1103,7 @@
             if (spinner) spinner.className = 'bi bi-send';
             if (btn) btn.disabled = false;
             const modalEl = document.getElementById('tradeModal');
-            const inst = bootstrap.Modal.getInstance(modalEl);
-            if (inst) inst.hide();
+            if (modalEl) bootstrap.Modal.getOrCreateInstance(modalEl).hide();
             if (data.success) {
                 showToast(data.message, true);
                 setTimeout(() => window.location.reload(), 1000);

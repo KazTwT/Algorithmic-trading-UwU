@@ -1230,6 +1230,31 @@ def execute_trade(request, portfolio_id):
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
 
+    is_native_html = request.POST.get('format') == 'html'
+
+    def _err_res(err_text, status=400, risk_code=None):
+        if is_native_html:
+            messages.error(request, err_text)
+            return redirect('trading:portfolio_detail', portfolio_id=portfolio.id)
+        payload = {'success': False, 'error': err_text}
+        if risk_code:
+            payload['risk_code'] = risk_code
+        return JsonResponse(payload, status=status)
+
+    def _ok_res(msg, trade=None):
+        if is_native_html:
+            messages.success(request, msg)
+            return redirect('trading:portfolio_detail', portfolio_id=portfolio.id)
+        return JsonResponse({
+            'success': True,
+            'message': msg,
+            'trade_id': trade.id if trade else None,
+            'status': trade.status if trade else None,
+            'order_type': trade.order_type if trade else order_type,
+            'current_cash': float(portfolio.current_cash),
+            'total_value': float(portfolio.total_value),
+        })
+
     stock_ticker = (request.POST.get('ticker') or '').upper().strip()
     trade_type = (request.POST.get('trade_type') or '').upper().strip()
     order_type = (request.POST.get('order_type') or 'MARKET').upper().strip()
@@ -1241,17 +1266,11 @@ def execute_trade(request, portfolio_id):
         quantity = 0
 
     if not stock_ticker or trade_type not in ['BUY', 'SELL'] or quantity <= 0:
-        return JsonResponse({
-            'success': False,
-            'error': 'Invalid trade parameters. Please provide ticker, BUY/SELL action, and quantity >= 1.'
-        })
+        return _err_res('Invalid trade parameters. Please provide ticker, BUY/SELL action, and quantity >= 1.')
 
     valid_order_types = ('MARKET', 'LIMIT', 'STOP', 'STOP_LIMIT', 'TRAILING_STOP')
     if order_type not in valid_order_types:
-        return JsonResponse({
-            'success': False,
-            'error': f'Invalid order type: {order_type}. Supported types: {", ".join(valid_order_types)}'
-        })
+        return _err_res(f'Invalid order type: {order_type}. Supported types: {", ".join(valid_order_types)}')
 
     limit_price = None
     if request.POST.get('limit_price'):
@@ -1321,18 +1340,12 @@ def execute_trade(request, portfolio_id):
     if trade_type == 'BUY' and not is_buy_to_cover:
         if total_cost > effective_buying_power:
             err_label = "buying power" if (is_broker_connected and portfolio.broker_buying_power is not None and portfolio.broker_buying_power > Decimal("0")) else "cash"
-            return JsonResponse({
-                'success': False,
-                'error': f'Insufficient {err_label}. Available: ${effective_buying_power:,.2f}, Required: ${total_cost:,.2f}'
-            })
+            return _err_res(f'Insufficient {err_label}. Available: ${effective_buying_power:,.2f}, Required: ${total_cost:,.2f}')
     elif trade_type == 'SELL':
         pos = Position.objects.filter(portfolio=portfolio, stock=stock, quantity__gt=0).first()
         available_qty = pos.quantity if pos else 0
         if not is_short_authorized and available_qty < quantity:
-            return JsonResponse({
-                'success': False,
-                'error': f'Insufficient shares to sell. Available: {available_qty}, Requested: {quantity}'
-            })
+            return _err_res(f'Insufficient shares to sell. Available: {available_qty}, Requested: {quantity}')
 
     from trading.services.order_router import get_order_router
     from trading.services.risk_manager import RiskViolationError
@@ -1356,16 +1369,11 @@ def execute_trade(request, portfolio_id):
         portfolio.refresh_from_db()
 
         if not trade:
-            return JsonResponse({'success': False, 'error': f'Failed to place {order_type} {trade_type} order for {stock_ticker}.'}, status=400)
+            return _err_res(f'Failed to place {order_type} {trade_type} order for {stock_ticker}.', status=400)
 
         if trade.status in ('REJECTED', 'FAILED', 'ERROR'):
             err_reason = getattr(trade, 'rejection_reason', None) or f"Broker order status: {trade.status}"
-            return JsonResponse({
-                'success': False,
-                'error': f'Order {trade.status.lower()} for {stock_ticker}: {err_reason}',
-                'status': trade.status,
-                'trade_id': trade.id
-            }, status=400)
+            return _err_res(f'Order {trade.status.lower()} for {stock_ticker}: {err_reason}', status=400)
 
         if trade.status == "FILLED":
             msg = f"{trade_type} order for {quantity} shares of {stock_ticker} executed successfully at ${trade.filled_price or current_price:.2f}."
@@ -1374,27 +1382,15 @@ def execute_trade(request, portfolio_id):
         else:
             msg = f"{order_type} {trade_type} order for {quantity} shares of {stock_ticker} processed with status: {trade.status}."
 
-        return JsonResponse({
-            'success': True,
-            'message': msg,
-            'trade_id': trade.id if trade else None,
-            'status': trade.status if trade else None,
-            'order_type': trade.order_type if trade else order_type,
-            'current_cash': float(portfolio.current_cash),
-            'total_value': float(portfolio.total_value),
-        })
+        return _ok_res(msg, trade=trade)
     except RiskViolationError as rve:
-        return JsonResponse({
-            'success': False,
-            'error': f'Risk Guardrail Rejection: {rve.message}',
-            'risk_code': rve.risk_code,
-        })
+        return _err_res(f'Risk Guardrail Rejection: {rve.message}', risk_code=rve.risk_code)
     except Exception as e:
         logger.error(f"Error executing trade: {e}", exc_info=True)
         err_msg = str(e)
         if "closed" in err_msg.lower():
             err_msg = f"Broker note: Market is currently closed. Brokerage rejected the market order. Try again during market hours (Mon-Fri 9:30 AM - 4:00 PM ET) or orders will queue."
-        return JsonResponse({'success': False, 'error': f'Broker Error: {err_msg}'})
+        return _err_res(f'Broker Error: {err_msg}')
 
 
 def cancel_order_view(request, portfolio_id, trade_id):
@@ -2301,6 +2297,8 @@ def add_custom_stock(request):
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
 
+    is_native_html = request.POST.get('format') == 'html'
+
     tickers_raw = request.POST.get('tickers') or request.POST.get('ticker') or ''
     import re
     if not tickers_raw or tickers_raw.strip().upper() in ('ALL_MISSING', 'BACKFILL', 'FETCH_ALL'):
@@ -2312,10 +2310,17 @@ def add_custom_stock(request):
             .values_list('ticker', flat=True)[:60]
         )
         if not tickers:
-            return JsonResponse({'success': True, 'message': 'All universe stocks already have complete price history (500+ bars).'})
+            msg = 'All universe stocks already have complete price history (500+ bars).'
+            if is_native_html:
+                messages.info(request, msg)
+                return redirect('trading:universe')
+            return JsonResponse({'success': True, 'message': msg})
     else:
         tickers = [t.strip().upper() for t in re.split(r'[\s,;]+', tickers_raw.strip()) if t.strip()]
         if not tickers:
+            if is_native_html:
+                messages.error(request, 'No valid tickers entered.')
+                return redirect('trading:universe')
             return JsonResponse({'success': False, 'error': 'No valid tickers entered.'})
 
     import time
@@ -2502,6 +2507,13 @@ def add_custom_stock(request):
         msg += f" Price history for {len(backfill_deferred)} stock(s) queued for background sync."
     if failed_stocks:
         msg += f" {len(failed_stocks)} failed: {', '.join(f['ticker'] for f in failed_stocks)}"
+
+    if is_native_html:
+        if added_stocks:
+            messages.success(request, msg)
+        else:
+            messages.error(request, msg or "Failed to add stocks.")
+        return redirect('trading:universe')
 
     return JsonResponse({
         'success': True if added_stocks else False,

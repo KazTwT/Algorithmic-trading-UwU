@@ -70,3 +70,94 @@ class UIViewTests(TestCase):
         content = response.content.decode("utf-8")
         self.assertIn("TSLA", content)
         self.assertIn("$3750.00", content)
+
+    def test_portfolio_detail_contains_manual_order_modal_and_names(self):
+        """Verifies portfolio detail page renders manual trade modal with proper input names and JS trigger."""
+        url = reverse("trading:portfolio_detail", kwargs={"portfolio_id": self.portfolio.id})
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode("utf-8")
+
+        self.assertIn('id="manualTradeModal"', content)
+        self.assertIn('openManualTradeModal()', content)
+        self.assertIn('name="ticker"', content)
+        self.assertIn('name="trade_type"', content)
+        self.assertIn('name="order_type"', content)
+        self.assertIn('name="quantity"', content)
+        self.assertIn('bootstrap.Modal.getOrCreateInstance', content)
+
+    def test_universe_contains_add_stock_modal_and_names(self):
+        """Verifies universe page renders add stock modal with proper input names and JS trigger."""
+        url = reverse("trading:universe")
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode("utf-8")
+
+        self.assertIn('id="addStockModal"', content)
+        self.assertIn('openAddStockModal()', content)
+        self.assertIn('name="tickers"', content)
+        self.assertIn('bootstrap.Modal.getOrCreateInstance', content)
+
+    def test_save_settings_ajax_persists_to_database(self):
+        """Verifies POST /settings/save/ updates SystemSettings and persists in database."""
+        url = reverse("trading:save_settings")
+        response = self.client.post(
+            url,
+            {
+                "max_capital_per_stock": "7500.00",
+                "max_signals": "15",
+                "strategy": "v7",
+                "execution_interval_minutes": "30",
+                "execution_mode": "paper",
+                "stop_loss_pct": "3.50",
+                "profit_target_pct": "8.00",
+                "auto_trading_enabled": "true",
+            },
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data.get("success"), data.get("error"))
+
+        # Verify database update
+        s = SystemSettings.get_settings()
+        self.assertEqual(s.max_capital_per_stock, Decimal("7500.00"))
+        self.assertEqual(s.max_signals, 15)
+        self.assertEqual(s.execution_interval_minutes, 30)
+        self.assertEqual(s.stop_loss_pct, Decimal("3.50"))
+        self.assertEqual(s.profit_target_pct, Decimal("8.00"))
+        self.assertTrue(s.auto_trading_enabled)
+
+    def test_rename_portfolio_ajax_persists_to_database(self):
+        """Verifies POST /portfolio/<id>/rename/ updates Portfolio name and persists in database."""
+        url = reverse("trading:rename_portfolio", kwargs={"portfolio_id": self.portfolio.id})
+        response = self.client.post(
+            url,
+            {
+                "name": "Renamed Alpha Titan",
+                "description": "Updated description for systematic strategy",
+            },
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data.get("success"), data.get("error"))
+
+        self.portfolio.refresh_from_db()
+        self.assertEqual(self.portfolio.name, "Renamed Alpha Titan")
+        self.assertEqual(self.portfolio.description, "Updated description for systematic strategy")
+
+    def test_add_custom_stock_persists_to_database(self):
+        """Verifies POST /universe/add/ adds ticker to database."""
+        url = reverse("trading:add_custom_stock")
+        response = self.client.post(
+            url,
+            {"tickers": "AAPL, GOOGL"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data.get("success"), data.get("error"))
+
+        self.assertTrue(Stock.objects.filter(ticker="AAPL").exists())
+        self.assertTrue(Stock.objects.filter(ticker="GOOGL").exists())

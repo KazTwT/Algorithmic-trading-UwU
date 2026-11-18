@@ -322,7 +322,7 @@
                 <i class="bi bi-globe2" id="scanBtnIcon"></i>
                 <span>Scan Market (2 API Calls)</span>
             </button>
-            <button type="button" class="btn-exec-buy" data-bs-toggle="modal" data-bs-target="#addStockModal">
+            <button type="button" class="btn-exec-buy" data-bs-toggle="modal" data-bs-target="#addStockModal" onclick="openAddStockModal()">
                 <i class="bi bi-plus-lg"></i>
                 <span>Add Equities</span>
             </button>
@@ -556,7 +556,7 @@
                         <td colspan="8" class="text-center py-5 text-secondary">
                             <i class="bi bi-collection fs-2 d-block mb-2 text-muted"></i>
                             <div class="fw-semibold text-dark">No stocks currently tracked in universe.</div>
-                            <button class="btn-exec-buy mt-3" data-bs-toggle="modal" data-bs-target="#addStockModal">
+                            <button type="button" class="btn-exec-buy mt-3" data-bs-toggle="modal" data-bs-target="#addStockModal" onclick="openAddStockModal()">
                                 Add Stocks to Universe
                             </button>
                         </td>
@@ -578,7 +578,7 @@
                 </h6>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <form id="addStockForm" onsubmit="submitAddStock(event)">
+            <form id="addStockForm" method="post" action="{% url 'trading:add_custom_stock' %}" onsubmit="submitAddStock(event)">
                 {% csrf_token %}
                 <div class="modal-body p-4">
                     <p class="text-secondary small mb-3">
@@ -589,7 +589,7 @@
                             <label class="form-label small text-secondary fw-semibold mb-0">Stock Tickers</label>
                             <span class="pill-gray-badge font-mono" id="tickerCountBadge">0 tickers</span>
                         </div>
-                        <textarea class="form-control font-mono fw-bold text-uppercase" id="tickerInput" rows="4" placeholder="Enter tickers separated by commas, e.g. AAPL, NVDA, TSLA, MSFT..." oninput="updateTickerCount()" style="border-radius: 9px; border-color: #e5e7eb;" required></textarea>
+                        <textarea name="tickers" class="form-control font-mono fw-bold text-uppercase" id="tickerInput" rows="4" placeholder="Enter tickers separated by commas, e.g. AAPL, NVDA, TSLA, MSFT..." oninput="updateTickerCount()" style="border-radius: 9px; border-color: #e5e7eb;" required></textarea>
                     </div>
 
                     <!-- Presets -->
@@ -805,10 +805,17 @@ function filterUniverseTable() {
     });
 }
 
+function openAddStockModal() {
+    const el = document.getElementById('addStockModal');
+    if (el) {
+        bootstrap.Modal.getOrCreateInstance(el).show();
+    }
+}
+
 function submitAddStock(e) {
     e.preventDefault();
     const input = document.getElementById('tickerInput');
-    let tickers = input.value.trim();
+    let tickers = input ? input.value.trim() : '';
     if (!tickers) {
         tickers = 'ALL_MISSING';
     }
@@ -817,13 +824,15 @@ function submitAddStock(e) {
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Fetching 2Y Data...';
 
+    const csrf = typeof getCsrfToken === 'function' ? getCsrfToken() : (document.querySelector('[name=csrfmiddlewaretoken]')?.value || '{{ csrf_token }}');
     const formData = new FormData();
     formData.append('tickers', tickers);
+    formData.append('csrfmiddlewaretoken', csrf);
 
     fetch("{% url 'trading:add_custom_stock' %}", {
         method: 'POST',
         headers: {
-            'X-CSRFToken': getCsrfToken(),
+            'X-CSRFToken': csrf,
             'X-Requested-With': 'XMLHttpRequest'
         },
         body: formData
@@ -833,7 +842,10 @@ function submitAddStock(e) {
         btn.disabled = false;
         btn.innerHTML = '<i class="bi bi-download me-1"></i> Add &amp; Fetch Price History';
         if (data.success) {
-            bootstrap.Modal.getInstance(document.getElementById('addStockModal')).hide();
+            const el = document.getElementById('addStockModal');
+            if (el) {
+                bootstrap.Modal.getOrCreateInstance(el).hide();
+            }
             showToast(data.message, true);
             setTimeout(() => window.location.reload(), 900);
         } else {
@@ -1035,14 +1047,17 @@ function refreshAllStocks(btn) {
 }
 
 function openDiscoverModal() {
-    const modal = new bootstrap.Modal(document.getElementById('discoverModal'));
-    modal.show();
+    const el = document.getElementById('discoverModal');
+    if (el) {
+        bootstrap.Modal.getOrCreateInstance(el).show();
+    }
 }
 
 function runMarketDiscovery() {
     const modalEl = document.getElementById('discoverModal');
-    const modal = bootstrap.Modal.getInstance(modalEl);
-    if (modal) modal.hide();
+    if (modalEl) {
+        bootstrap.Modal.getOrCreateInstance(modalEl).hide();
+    }
 
     const limitSelect = document.getElementById('discoverLimitSelect');
     const limit = limitSelect ? limitSelect.value : 50;

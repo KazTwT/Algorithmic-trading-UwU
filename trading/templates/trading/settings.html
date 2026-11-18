@@ -979,6 +979,9 @@ async function handleSettingsSubmit(e) {
         formData.set('rapid_fire_enabled', isRapid ? 'true' : 'false');
     }
 
+    const csrfToken = typeof getCsrfToken === 'function' ? getCsrfToken() : (document.querySelector('[name=csrfmiddlewaretoken]')?.value || '{{ csrf_token }}');
+    formData.set('csrfmiddlewaretoken', csrfToken);
+
     const saveButtons = [document.getElementById('topSaveBtn'), document.getElementById('bottomSaveBtn')];
     saveButtons.forEach(btn => {
         if (btn) {
@@ -992,6 +995,7 @@ async function handleSettingsSubmit(e) {
             method: 'POST',
             body: formData,
             headers: {
+                'X-CSRFToken': csrfToken,
                 'X-Requested-With': 'XMLHttpRequest'
             }
         });
@@ -1010,7 +1014,7 @@ async function handleSettingsSubmit(e) {
         }
     } catch (err) {
         console.error(err);
-        showToast('Network error while saving settings.', false);
+        showToast('Network error while saving settings: ' + err.message, false);
         saveButtons.forEach(btn => {
             if (btn) {
                 btn.disabled = false;

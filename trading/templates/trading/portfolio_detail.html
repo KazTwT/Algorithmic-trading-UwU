@@ -687,7 +687,7 @@
                 <i class="bi bi-lightning-charge-fill"></i>
                 <span>Rebalance Signals</span>
             </button>
-            <button type="button" class="btn-exec-buy" data-bs-toggle="modal" data-bs-target="#manualTradeModal">
+            <button type="button" class="btn-exec-buy" data-bs-toggle="modal" data-bs-target="#manualTradeModal" onclick="openManualTradeModal()">
                 <i class="bi bi-plus-lg"></i>
                 <span>Place Order</span>
             </button>
@@ -1125,7 +1125,7 @@
                     <span class="font-mono text-muted" style="font-size: 11px;">({{ recent_trades|length }})</span>
                 </button>
             </div>
-            <button type="button" class="btn-exec-buy" data-bs-toggle="modal" data-bs-target="#manualTradeModal">
+            <button type="button" class="btn-exec-buy" data-bs-toggle="modal" data-bs-target="#manualTradeModal" onclick="openManualTradeModal()">
                 <i class="bi bi-plus-lg"></i>
                 <span>Place Order</span>
             </button>
@@ -1276,17 +1276,17 @@
                 </div>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <form id="manualTradeForm" onsubmit="submitManualTrade(event)">
+            <form id="manualTradeForm" method="post" action="{% url 'trading:execute_trade' portfolio.id %}" onsubmit="submitManualTrade(event)">
                 {% csrf_token %}
                 <div class="modal-body p-4">
                     <div class="row g-3 mb-3">
                         <div class="col-6">
                             <label class="form-label small text-secondary fw-semibold">Stock Ticker</label>
-                            <input type="text" class="form-control form-control-sm font-mono fw-bold text-uppercase" id="tradeTicker" placeholder="e.g. NVDA, AAPL" style="border-radius: 9px; border-color: #e5e7eb;" required>
+                            <input type="text" name="ticker" class="form-control form-control-sm font-mono fw-bold text-uppercase" id="tradeTicker" placeholder="e.g. NVDA, AAPL" style="border-radius: 9px; border-color: #e5e7eb;" required>
                         </div>
                         <div class="col-6">
                             <label class="form-label small text-secondary fw-semibold">Action</label>
-                            <select class="form-select form-select-sm fw-bold" id="tradeAction" style="border-radius: 9px; border-color: #e5e7eb;" required>
+                            <select name="trade_type" class="form-select form-select-sm fw-bold" id="tradeAction" style="border-radius: 9px; border-color: #e5e7eb;" required>
                                 <option value="BUY" selected>BUY</option>
                                 <option value="SELL">SELL</option>
                             </select>
@@ -1295,7 +1295,7 @@
                     <div class="row g-3 mb-3">
                         <div class="col-6">
                             <label class="form-label small text-secondary fw-semibold">Order Type</label>
-                            <select class="form-select form-select-sm fw-bold" id="tradeOrderType" onchange="toggleOrderTypeFields()" style="border-radius: 9px; border-color: #e5e7eb;" required>
+                            <select name="order_type" class="form-select form-select-sm fw-bold" id="tradeOrderType" onchange="toggleOrderTypeFields()" style="border-radius: 9px; border-color: #e5e7eb;" required>
                                 <option value="MARKET" selected>Market</option>
                                 <option value="LIMIT">Limit</option>
                                 <option value="STOP">Stop Loss</option>
@@ -1305,12 +1305,12 @@
                         </div>
                         <div class="col-6">
                             <label class="form-label small text-secondary fw-semibold">Quantity (Shares)</label>
-                            <input type="number" min="1" step="1" class="form-control form-control-sm font-mono" id="tradeQty" placeholder="Shares" style="border-radius: 9px; border-color: #e5e7eb;" required>
+                            <input type="number" name="quantity" min="1" step="1" class="form-control form-control-sm font-mono" id="tradeQty" placeholder="Shares" style="border-radius: 9px; border-color: #e5e7eb;" required>
                         </div>
                     </div>
                     <div class="mb-3">
                         <label class="form-label small text-secondary fw-semibold">Time In Force</label>
-                        <select class="form-select form-select-sm font-mono" id="tradeTif" style="border-radius: 9px; border-color: #e5e7eb;">
+                        <select name="time_in_force" class="form-select form-select-sm font-mono" id="tradeTif" style="border-radius: 9px; border-color: #e5e7eb;">
                             <option value="DAY" selected>DAY</option>
                             <option value="GTC">GTC</option>
                             <option value="IOC">IOC</option>
@@ -1321,15 +1321,15 @@
                     <div class="row g-2 mb-2" id="advancedOrderInputsRow" style="display: none;">
                         <div class="col-6" id="tradeLimitPriceGroup" style="display: none;">
                             <label class="form-label small text-secondary fw-semibold">Limit Price ($)</label>
-                            <input type="number" step="0.01" min="0.01" class="form-control form-control-sm font-mono" id="tradeLimitPrice" placeholder="0.00" style="border-radius: 9px; border-color: #e5e7eb;">
+                            <input type="number" name="limit_price" step="0.01" min="0.01" class="form-control form-control-sm font-mono" id="tradeLimitPrice" placeholder="0.00" style="border-radius: 9px; border-color: #e5e7eb;">
                         </div>
                         <div class="col-6" id="tradeStopPriceGroup" style="display: none;">
                             <label class="form-label small text-secondary fw-semibold">Stop Price ($)</label>
-                            <input type="number" step="0.01" min="0.01" class="form-control form-control-sm font-mono" id="tradeStopPrice" placeholder="0.00" style="border-radius: 9px; border-color: #e5e7eb;">
+                            <input type="number" name="stop_price" step="0.01" min="0.01" class="form-control form-control-sm font-mono" id="tradeStopPrice" placeholder="0.00" style="border-radius: 9px; border-color: #e5e7eb;">
                         </div>
                         <div class="col-6" id="tradeTrailPctGroup" style="display: none;">
                             <label class="form-label small text-secondary fw-semibold">Trail % (e.g. 3.5)</label>
-                            <input type="number" step="0.1" min="0.1" max="50" class="form-control form-control-sm font-mono" id="tradeTrailPct" placeholder="3.5" style="border-radius: 9px; border-color: #e5e7eb;">
+                            <input type="number" name="trail_percent" step="0.1" min="0.1" max="50" class="form-control form-control-sm font-mono" id="tradeTrailPct" placeholder="3.5" style="border-radius: 9px; border-color: #e5e7eb;">
                         </div>
                     </div>
                 </div>
@@ -1352,16 +1352,17 @@
                 <h6 class="modal-title fw-bold text-dark mb-0"><i class="bi bi-pencil me-2"></i>Rename Portfolio</h6>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <form id="renameForm" onsubmit="submitRename(event)">
+            <form id="renameForm" method="post" action="/portfolio/{{ portfolio.id }}/rename/" onsubmit="submitRename(event)">
+                {% csrf_token %}
                 <div class="modal-body p-4">
-                    <input type="hidden" id="renamePortfolioId" value="{{ portfolio.id }}">
+                    <input type="hidden" id="renamePortfolioId" name="portfolio_id" value="{{ portfolio.id }}">
                     <div class="mb-3">
                         <label class="form-label small text-secondary fw-semibold">Portfolio Name <span class="text-danger">*</span></label>
-                        <input type="text" class="form-control" id="renamePortfolioName" value="{{ portfolio.name }}" style="border-radius: 9px; border-color: #e5e7eb;" required>
+                        <input type="text" name="name" class="form-control" id="renamePortfolioName" value="{{ portfolio.name }}" style="border-radius: 9px; border-color: #e5e7eb;" required>
                     </div>
                     <div class="mb-3">
                         <label class="form-label small text-secondary fw-semibold">Description</label>
-                        <textarea class="form-control" id="renamePortfolioDesc" rows="2" style="border-radius: 9px; border-color: #e5e7eb;">{{ portfolio.description }}</textarea>
+                        <textarea class="form-control" name="description" id="renamePortfolioDesc" rows="2" style="border-radius: 9px; border-color: #e5e7eb;">{{ portfolio.description }}</textarea>
                     </div>
                 </div>
                 <div class="modal-footer border-top bg-light py-2 px-4" style="border-bottom-left-radius: 18px; border-bottom-right-radius: 18px;">
@@ -1412,7 +1413,7 @@ function openRenameModal(id, name, desc) {
     document.getElementById('renamePortfolioId').value = id;
     document.getElementById('renamePortfolioName').value = name;
     document.getElementById('renamePortfolioDesc').value = desc || '';
-    const modal = new bootstrap.Modal(document.getElementById('renameModal'));
+    const modal = bootstrap.Modal.getOrCreateInstance(document.getElementById('renameModal'));
     modal.show();
 }
 
@@ -1425,14 +1426,16 @@ function submitRename(e) {
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Saving...';
 
+    const csrf = typeof getCsrfToken === 'function' ? getCsrfToken() : (document.querySelector('[name=csrfmiddlewaretoken]')?.value || '{{ csrf_token }}');
     const formData = new FormData();
     formData.append('name', name);
     formData.append('description', desc);
+    formData.append('csrfmiddlewaretoken', csrf);
 
     fetch(`/portfolio/${id}/rename/`, {
         method: 'POST',
         headers: {
-            'X-CSRFToken': '{{ csrf_token }}',
+            'X-CSRFToken': csrf,
             'X-Requested-With': 'XMLHttpRequest'
         },
         body: formData
@@ -1442,7 +1445,7 @@ function submitRename(e) {
         btn.disabled = false;
         btn.innerHTML = 'Save Changes';
         if (data.success) {
-            bootstrap.Modal.getInstance(document.getElementById('renameModal')).hide();
+            bootstrap.Modal.getOrCreateInstance(document.getElementById('renameModal')).hide();
             showToast(data.message, true);
             setTimeout(() => window.location.reload(), 800);
         } else {
@@ -1564,37 +1567,62 @@ function cancelOrder(tradeId) {
     .catch(err => showToast('Error: ' + err.message, false));
 }
 
+function openManualTradeModal(ticker = '', action = 'BUY') {
+    const el = document.getElementById('manualTradeModal');
+    if (!el) return;
+    if (ticker) {
+        const t = document.getElementById('tradeTicker');
+        if (t) t.value = ticker;
+    }
+    if (action) {
+        const a = document.getElementById('tradeAction');
+        if (a) a.value = action;
+    }
+    if (typeof toggleOrderTypeFields === 'function') {
+        toggleOrderTypeFields();
+    }
+    const modal = bootstrap.Modal.getOrCreateInstance(el);
+    modal.show();
+}
+
 function submitManualTrade(e) {
     e.preventDefault();
     const btn = document.getElementById('tradeSubmitBtn');
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Submitting...';
 
-    const ticker = document.getElementById('tradeTicker').value;
-    const action = document.getElementById('tradeAction').value;
-    const qty = document.getElementById('tradeQty').value;
-    const orderType = document.getElementById('tradeOrderType').value;
-    const tif = document.getElementById('tradeTif').value;
+    const ticker = (document.getElementById('tradeTicker')?.value || '').trim().toUpperCase();
+    const action = document.getElementById('tradeAction')?.value || 'BUY';
+    const qty = document.getElementById('tradeQty')?.value || '1';
+    const orderType = document.getElementById('tradeOrderType')?.value || 'MARKET';
+    const tif = document.getElementById('tradeTif')?.value || 'DAY';
 
-    const formData = new FormData();
-    formData.append('ticker', ticker);
-    formData.append('trade_type', action);
-    formData.append('quantity', qty);
-    formData.append('order_type', orderType);
-    formData.append('time_in_force', tif);
+    const form = document.getElementById('manualTradeForm');
+    const formData = form ? new FormData(form) : new FormData();
+    formData.set('ticker', ticker);
+    formData.set('trade_type', action);
+    formData.set('quantity', qty);
+    formData.set('order_type', orderType);
+    formData.set('time_in_force', tif);
+
+    const csrf = typeof getCsrfToken === 'function' ? getCsrfToken() : (document.querySelector('[name=csrfmiddlewaretoken]')?.value || '{{ csrf_token }}');
+    formData.set('csrfmiddlewaretoken', csrf);
 
     const limVal = document.getElementById('tradeLimitPrice') ? document.getElementById('tradeLimitPrice').value : '';
-    if (limVal) formData.append('limit_price', limVal);
+    if (limVal) formData.set('limit_price', limVal);
 
     const stpVal = document.getElementById('tradeStopPrice') ? document.getElementById('tradeStopPrice').value : '';
-    if (stpVal) formData.append('stop_price', stpVal);
+    if (stpVal) formData.set('stop_price', stpVal);
 
     const trlVal = document.getElementById('tradeTrailPct') ? document.getElementById('tradeTrailPct').value : '';
-    if (trlVal) formData.append('trail_percent', trlVal);
+    if (trlVal) formData.set('trail_percent', trlVal);
 
     fetch("{% url 'trading:execute_trade' portfolio.id %}", {
         method: 'POST',
-        headers: { 'X-CSRFToken': '{{ csrf_token }}' },
+        headers: {
+            'X-CSRFToken': csrf,
+            'X-Requested-With': 'XMLHttpRequest'
+        },
         body: formData
     })
     .then(res => res.json())
@@ -1602,7 +1630,7 @@ function submitManualTrade(e) {
         btn.disabled = false;
         btn.innerHTML = '<i class="bi bi-send me-1"></i> Send Order to Broker';
         if (data.success) {
-            const m = bootstrap.Modal.getInstance(document.getElementById('manualTradeModal'));
+            const m = bootstrap.Modal.getOrCreateInstance(document.getElementById('manualTradeModal'));
             if (m) m.hide();
             showToast(data.message, true);
             setTimeout(() => window.location.reload(), 1000);
