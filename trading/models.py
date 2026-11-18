@@ -374,10 +374,7 @@ class SystemSettings(models.Model):
         return f"Quant Settings (Cap: ${self.max_capital_per_stock:,.0f}, Auto: {'ON' if self.auto_trading_enabled else 'OFF'})"
 
     def save(self, *args, **kwargs):
-        # Ensure strategy stays at 'v7'
-        if self.strategy != "v7":
-            logger = logging.getLogger(__name__)
-            logger.debug(f"[SystemSettings] Strategy '{self.strategy}' overridden to 'v7' to enforce V7‑Titan engine.")
+        if not self.strategy or self.strategy not in [c[0] for c in self.STRATEGY_CHOICES]:
             self.strategy = "v7"
         from django.core.cache import cache
         cache.delete("system_settings_singleton")

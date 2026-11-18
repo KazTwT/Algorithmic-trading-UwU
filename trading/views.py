@@ -1372,7 +1372,7 @@ def execute_trade(request, portfolio_id):
             return _err_res(f'Failed to place {order_type} {trade_type} order for {stock_ticker}.', status=400)
 
         if trade.status in ('REJECTED', 'FAILED', 'ERROR'):
-            err_reason = getattr(trade, 'rejection_reason', None) or f"Broker order status: {trade.status}"
+            err_reason = getattr(trade, 'rejection_reason', None) or trade.error_message or f"Broker order status: {trade.status}"
             return _err_res(f'Order {trade.status.lower()} for {stock_ticker}: {err_reason}', status=400)
 
         if trade.status == "FILLED":
@@ -2932,8 +2932,10 @@ def save_settings(request):
         elif s.max_signals < 5:
             s.max_signals = 10
 
-        # Strategy is locked to V7 Titan Engine - ignore any other selection
-        s.strategy = "v7"
+        if "strategy" in request.POST:
+            chosen_strat = str(request.POST.get("strategy", "v7")).strip().lower()
+            if chosen_strat in ("v5", "v6", "v7"):
+                s.strategy = chosen_strat
         if "execution_interval_minutes" in request.POST:
             val = str(request.POST.get("execution_interval_minutes", "15")).strip().lower()
             if val.endswith("s") or val.startswith("sec"):

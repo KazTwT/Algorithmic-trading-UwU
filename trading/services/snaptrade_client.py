@@ -1277,17 +1277,14 @@ class TradingExecutor:
                     "account_id": portfolio.snaptrade_account_id,
                     "action": "BUY",
                     "order_type": "Market",
-                    "price": None,  # Market order
-                    "stop": None,
                     "time_in_force": "Day",
                     "notional_value": float(allocation_per_stock),
                 }
                 if universal_id:
                     buy_payload["universal_symbol_id"] = universal_id
-                    buy_payload["symbol"] = None
                 else:
-                    buy_payload["universal_symbol_id"] = None
                     buy_payload["symbol"] = stock.ticker
+                buy_payload = {k: v for k, v in buy_payload.items() if v is not None}
 
                 try:
                     order_response = self.snaptrade.trading.place_force_order(
@@ -1306,17 +1303,14 @@ class TradingExecutor:
                             "account_id": portfolio.snaptrade_account_id,
                             "action": "BUY",
                             "order_type": "Market",
-                            "price": None,
-                            "stop": None,
                             "time_in_force": "Day",
                             "units": float(whole_qty),
                         }
                         if universal_id:
                             retry_payload["universal_symbol_id"] = universal_id
-                            retry_payload["symbol"] = None
                         else:
-                            retry_payload["universal_symbol_id"] = None
                             retry_payload["symbol"] = stock.ticker
+                        retry_payload = {k: v for k, v in retry_payload.items() if v is not None}
 
                         order_response = self.snaptrade.trading.place_force_order(
                             user_id=portfolio.snaptrade_user_id,
@@ -1466,9 +1460,7 @@ class TradingExecutor:
             universal_id = self.get_universal_symbol_id(stock.ticker)
             if universal_id:
                 body["universal_symbol_id"] = universal_id
-                body["symbol"] = None
             else:
-                body["universal_symbol_id"] = None
                 body["symbol"] = stock.ticker
 
             if quantity:
@@ -1508,6 +1500,10 @@ class TradingExecutor:
                         leg["stop"] = float(leg["stop"])
                     if "stop_price" in leg and leg["stop_price"] is not None:
                         leg["stop_price"] = float(leg["stop_price"])
+                    body[leg_key] = {lk: lv for lk, lv in leg.items() if lv is not None}
+
+            # Clean payload: strip all None fields to satisfy strict OpenAPI broker models
+            body = {k: v for k, v in body.items() if v is not None}
 
             # Create trade in database
             trade = Trade.objects.create(
@@ -1568,7 +1564,7 @@ class TradingExecutor:
                                 f"[SnapTrade] Order with universal_symbol_id failed ({_format_api_exception(place_err)}). Retrying with symbol={stock.ticker}"
                             )
                             body["symbol"] = stock.ticker
-                            body["universal_symbol_id"] = None
+                            body.pop("universal_symbol_id", None)
                         else:
                             fallback_univ = self.get_universal_symbol_id(stock.ticker)
                             if fallback_univ:
@@ -1576,14 +1572,29 @@ class TradingExecutor:
                                     f"[SnapTrade] Order with symbol failed ({_format_api_exception(place_err)}). Retrying with universal_symbol_id={fallback_univ}"
                                 )
                                 body["universal_symbol_id"] = fallback_univ
-                                body["symbol"] = None
+                                body.pop("symbol", None)
+                            else:
+                                body.pop("client_order_id", None)
+                        body = {k: v for k, v in body.items() if v is not None}
+                        try:
+                            order_response = self.snaptrade.trading.place_force_order(
+                                user_id=portfolio.snaptrade_user_id,
+                                user_secret=user_secret,
+                                body=body,
+                            )
+                        except Exception as retry_err:
+                            if "client_order_id" in body:
+                                logger.warning(
+                                    f"[SnapTrade] Retry failed with client_order_id ({_format_api_exception(retry_err)}). Retrying without client_order_id."
+                                )
+                                body.pop("client_order_id", None)
+                                order_response = self.snaptrade.trading.place_force_order(
+                                    user_id=portfolio.snaptrade_user_id,
+                                    user_secret=user_secret,
+                                    body=body,
+                                )
                             else:
                                 raise
-                        order_response = self.snaptrade.trading.place_force_order(
-                            user_id=portfolio.snaptrade_user_id,
-                            user_secret=user_secret,
-                            body=body,
-                        )
                     else:
                         raise
                 order_result = order_response.body if hasattr(order_response, "body") else order_response
@@ -1784,10 +1795,9 @@ class TradingExecutor:
                 universal_id = self.get_universal_symbol_id(stock.ticker)
                 if universal_id:
                     sell_body["universal_symbol_id"] = universal_id
-                    sell_body["symbol"] = None
                 else:
-                    sell_body["universal_symbol_id"] = None
                     sell_body["symbol"] = stock.ticker
+                sell_body = {k: v for k, v in sell_body.items() if v is not None}
 
                 try:
                     order_response = self.snaptrade.trading.place_force_order(
@@ -1803,6 +1813,7 @@ class TradingExecutor:
                             f"[TradingExecutor] Asset {stock.ticker} is not available for fractional trading. Retrying sell with whole units: {whole_units}"
                         )
                         sell_body["units"] = float(whole_units)
+                        sell_body = {k: v for k, v in sell_body.items() if v is not None}
                         order_response = self.snaptrade.trading.place_force_order(
                             user_id=portfolio.snaptrade_user_id,
                             user_secret=user_secret,
@@ -1816,7 +1827,7 @@ class TradingExecutor:
                                 f"[TradingExecutor] Sell order with universal_symbol_id failed ({_format_api_exception(place_err)}). Retrying with symbol={stock.ticker}"
                             )
                             sell_body["symbol"] = stock.ticker
-                            sell_body["universal_symbol_id"] = None
+                            sell_body.pop("universal_symbol_id", None)
                         else:
                             fallback_univ = self.get_universal_symbol_id(stock.ticker)
                             if fallback_univ:
@@ -1824,9 +1835,10 @@ class TradingExecutor:
                                     f"[TradingExecutor] Sell order with symbol failed ({_format_api_exception(place_err)}). Retrying with universal_symbol_id={fallback_univ}"
                                 )
                                 sell_body["universal_symbol_id"] = fallback_univ
-                                sell_body["symbol"] = None
+                                sell_body.pop("symbol", None)
                             else:
-                                raise
+                                sell_body.pop("client_order_id", None)
+                        sell_body = {k: v for k, v in sell_body.items() if v is not None}
                         order_response = self.snaptrade.trading.place_force_order(
                             user_id=portfolio.snaptrade_user_id,
                             user_secret=user_secret,

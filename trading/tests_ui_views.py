@@ -128,6 +128,89 @@ class UIViewTests(TestCase):
         self.assertEqual(s.profit_target_pct, Decimal("8.00"))
         self.assertTrue(s.auto_trading_enabled)
 
+        # Test switching strategy to v6
+        res2 = self.client.post(
+            url,
+            {"strategy": "v6"},
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+        )
+        self.assertEqual(res2.status_code, 200)
+        s.refresh_from_db()
+        self.assertEqual(s.strategy, "v6")
+
+    def test_broker_error_does_not_fake_filled_trade(self):
+        """When in broker mode and connected, a broker error must be returned to the user and never fake a paper fill."""
+        from unittest.mock import patch, MagicMock
+        from trading.services.order_router import get_order_router
+        from portfolio.models import Trade
+
+        self.settings.execution_mode = "broker"
+        self.settings.save()
+
+        self.portfolio.snaptrade_user_id = "test_user"
+        self.portfolio.snaptrade_account_id = "test_account"
+        self.portfolio.snaptrade_user_secret = "test_secret"
+        self.portfolio.save()
+
+        stock = Stock.objects.create(ticker="XOM", name="Exxon Mobil", latest_close_price=Decimal("160.00"), is_active=True)
+        Position.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            quantity=1,
+            average_cost=Decimal("165.00"),
+            current_price=Decimal("160.00"),
+        )
+
+        mock_executor = MagicMock()
+        mock_executor.place_advanced_order.side_effect = Exception("insufficient qty available for order (held for orders)")
+
+        with patch("trading.services.order_router._get_broker_executor", return_value=mock_executor):
+            url = reverse("trading:execute_trade", kwargs={"portfolio_id": self.portfolio.id})
+            response = self.client.post(
+                url,
+                {"ticker": "XOM", "trade_type": "SELL", "quantity": "1", "order_type": "MARKET"},
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            )
+            self.assertEqual(response.status_code, 400)
+            data = response.json()
+            self.assertFalse(data.get("success"))
+            self.assertIn("insufficient qty available for order", data.get("error", ""))
+
+            # Verify NO filled trade was created (no phantom paper fill)
+            self.assertFalse(Trade.objects.filter(portfolio=self.portfolio, stock=stock, status="FILLED").exists())
+
+    def test_panic_liquidate_cancels_conflicting_open_orders(self):
+        """Liquidating a position must cancel existing open stop-loss/limit orders to free held shares on broker."""
+        from trading.services.order_router import get_order_router
+        from portfolio.models import Trade
+
+        stock = Stock.objects.create(ticker="CVX", name="Chevron", latest_close_price=Decimal("150.00"), is_active=True)
+        Position.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            quantity=2,
+            average_cost=Decimal("150.00"),
+            current_price=Decimal("150.00"),
+        )
+
+        # Existing open stop-loss order reserving shares
+        open_stop = Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            trade_type="SELL",
+            order_type="STOP",
+            quantity=2,
+            stop_price=Decimal("140.00"),
+            status="SUBMITTED",
+        )
+
+        router = get_order_router(self.portfolio)
+        liquidated_trade = router.panic_liquidate(stock, portfolio=self.portfolio)
+
+        self.assertIsNotNone(liquidated_trade)
+        open_stop.refresh_from_db()
+        self.assertEqual(open_stop.status, "CANCELLED")
+
     def test_rename_portfolio_ajax_persists_to_database(self):
         """Verifies POST /portfolio/<id>/rename/ updates Portfolio name and persists in database."""
         url = reverse("trading:rename_portfolio", kwargs={"portfolio_id": self.portfolio.id})

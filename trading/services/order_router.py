@@ -424,6 +424,24 @@ class OrderRouterService:
                 executor = _get_broker_executor(portfolio)
                 tracking_client_order_id = client_order_id or f"sor_{portfolio.id}_{stock.ticker}_{uuid.uuid4().hex[:12]}"
                 submission_start = timezone.now()
+
+                # If placing a SELL order (or covering short), cancel any active/pending orders
+                # on this stock first so the broker releases any held shares (prevents HTTP 400 'held for orders').
+                if (action == "SELL" and not is_short_authorized) or (action == "BUY" and is_short_authorized):
+                    conflicting_trades = Trade.objects.filter(
+                        portfolio=portfolio,
+                        stock=stock,
+                        trade_type=action,
+                        status__in=["PENDING", "SUBMITTED", "ACCEPTED", "TRIGGERED", "NEW"]
+                    ).exclude(order_type="MARKET")
+                    if conflicting_trades.exists():
+                        logger.info(f"[OrderRouter] Cancelling {conflicting_trades.count()} open orders for {stock.ticker} to release held shares prior to {action}")
+                        for ct in conflicting_trades:
+                            try:
+                                self.cancel_order(ct.id, reason=f"Cancelled prior to {action} {quantity} shares")
+                            except Exception as ce:
+                                logger.warning(f"[OrderRouter] Failed to cancel open order #{ct.id} for {stock.ticker}: {ce}")
+
                 try:
                     trade = executor.place_advanced_order(
                         portfolio=portfolio,
@@ -449,58 +467,35 @@ class OrderRouterService:
                     err_msg = str(broker_exc)
                     AutomationLog.objects.create(
                         action="BROKER_ORDER_ERROR",
-                        status="WARNING",
-                        details=f"Broker error for {stock.ticker} ({order_type} {action} {quantity}): {broker_exc}. Falling back to paper execution.",
+                        status="ERROR",
+                        details=f"Broker error for {stock.ticker} ({order_type} {action} {quantity}): {broker_exc}.",
                         signals_count=0,
                         trades_count=0,
                         total_value=portfolio.total_value,
                     )
-                    # Graceful Fallback to Simulated Paper Ledger execution (Resolves F07)
-                    logger.warning(
-                        f"[OrderRouter] Routing order for {stock.ticker} to simulated paper ledger due to broker error: {broker_exc}"
-                    )
-                    existing_trade = None
-                    if tracking_client_order_id:
-                        existing_trade = Trade.objects.filter(
-                            portfolio=portfolio,
-                            external_order_id=tracking_client_order_id,
-                        ).exclude(status__in=["FILLED", "SETTLED"]).last()
-                    if existing_trade:
-                        try:
-                            existing_trade.delete()
-                        except Exception:
-                            pass
-
-                    if order_type == "MARKET":
-                        trade = Trade.record_filled_trade(
+                    # For live broker portfolios, never fake a filled paper trade!
+                    # Mark trade REJECTED so the user sees the real broker rejection and no phantom state is created.
+                    trade = Trade.objects.filter(
+                        portfolio=portfolio,
+                        stock=stock,
+                        status="PENDING",
+                    ).order_by("-created_at").first()
+                    if not trade:
+                        trade = Trade.objects.create(
                             portfolio=portfolio,
                             stock=stock,
                             trade_type=action,
+                            order_type=order_type,
                             quantity=quantity,
                             price=nominal_p,
-                            order_type="MARKET",
-                            time_in_force=time_in_force,
-                            is_short_authorized=is_short_authorized,
-                            parent_trade=parent_trade,
-                            error_message=f"[BROKER_FALLBACK] {err_msg[:100]}",
+                            status="REJECTED",
+                            error_message=err_msg[:500],
                         )
                     else:
-                        trade = Trade.create_pending_order(
-                            portfolio=portfolio,
-                            stock=stock,
-                            trade_type=action,
-                            quantity=quantity,
-                            order_type=order_type,
-                            price=nominal_p,
-                            limit_price=lim_p,
-                            stop_price=stp_p,
-                            trail_percent=tp_pct,
-                            trail_amount=trail_amount,
-                            time_in_force=time_in_force,
-                            is_short_authorized=is_short_authorized,
-                            parent_trade=parent_trade,
-                            error_message=f"[BROKER_FALLBACK] {err_msg[:100]}",
-                        )
+                        trade.status = "REJECTED"
+                        trade.error_message = err_msg[:500]
+                        trade.save(update_fields=["status", "error_message"])
+                    raise Exception(f"Broker order submission failed for {stock.ticker}: {err_msg}")
             else:
                 # Paper Ledger Execution
                 if order_type == "MARKET":
@@ -1131,6 +1126,18 @@ class OrderRouterService:
         action = "SELL" if pos.quantity > 0 else "BUY"
         qty = abs(pos.quantity)
         cur_p = pos.current_price or stock.latest_close_price or pos.average_cost or Decimal("100.00")
+
+        # Cancel in-flight pending/open orders for this stock first to ensure broker releases held shares
+        open_orders = Trade.objects.filter(
+            portfolio=p,
+            stock=stock,
+            status__in=["PENDING", "SUBMITTED", "ACCEPTED", "TRIGGERED", "NEW"]
+        )
+        for oo in open_orders:
+            try:
+                self.cancel_order(oo.id, reason=f"Cancelled by panic liquidation: {reason}")
+            except Exception as e:
+                logger.warning(f"[OrderRouter] Could not cancel open order #{oo.id} for {stock.ticker}: {e}")
 
         logger.warning(f"[OrderRouter] Panic liquidation dispatched for {stock.ticker} ({qty} shares): {reason}")
         return self.route_order(

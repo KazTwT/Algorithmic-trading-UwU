@@ -687,7 +687,7 @@
                 <i class="bi bi-lightning-charge-fill"></i>
                 <span>Rebalance Signals</span>
             </button>
-            <button type="button" class="btn-exec-buy" data-bs-toggle="modal" data-bs-target="#manualTradeModal" onclick="openManualTradeModal()">
+            <button type="button" class="btn-exec-buy" onclick="openManualTradeModal()">
                 <i class="bi bi-plus-lg"></i>
                 <span>Place Order</span>
             </button>
@@ -1125,7 +1125,7 @@
                     <span class="font-mono text-muted" style="font-size: 11px;">({{ recent_trades|length }})</span>
                 </button>
             </div>
-            <button type="button" class="btn-exec-buy" data-bs-toggle="modal" data-bs-target="#manualTradeModal" onclick="openManualTradeModal()">
+            <button type="button" class="btn-exec-buy" onclick="openManualTradeModal()">
                 <i class="bi bi-plus-lg"></i>
                 <span>Place Order</span>
             </button>
@@ -1581,6 +1581,7 @@ function openManualTradeModal(ticker = '', action = 'BUY') {
     if (typeof toggleOrderTypeFields === 'function') {
         toggleOrderTypeFields();
     }
+    document.querySelectorAll('.modal-backdrop').forEach(b => b.remove());
     const modal = bootstrap.Modal.getOrCreateInstance(el);
     modal.show();
 }

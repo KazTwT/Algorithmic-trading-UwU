@@ -322,7 +322,7 @@
                 <i class="bi bi-globe2" id="scanBtnIcon"></i>
                 <span>Scan Market (2 API Calls)</span>
             </button>
-            <button type="button" class="btn-exec-buy" data-bs-toggle="modal" data-bs-target="#addStockModal" onclick="openAddStockModal()">
+            <button type="button" class="btn-exec-buy" onclick="openAddStockModal()">
                 <i class="bi bi-plus-lg"></i>
                 <span>Add Equities</span>
             </button>
@@ -556,7 +556,7 @@
                         <td colspan="8" class="text-center py-5 text-secondary">
                             <i class="bi bi-collection fs-2 d-block mb-2 text-muted"></i>
                             <div class="fw-semibold text-dark">No stocks currently tracked in universe.</div>
-                            <button type="button" class="btn-exec-buy mt-3" data-bs-toggle="modal" data-bs-target="#addStockModal" onclick="openAddStockModal()">
+                            <button type="button" class="btn-exec-buy mt-3" onclick="openAddStockModal()">
                                 Add Stocks to Universe
                             </button>
                         </td>
@@ -808,6 +808,7 @@ function filterUniverseTable() {
 function openAddStockModal() {
     const el = document.getElementById('addStockModal');
     if (el) {
+        document.querySelectorAll('.modal-backdrop').forEach(b => b.remove());
         bootstrap.Modal.getOrCreateInstance(el).show();
     }
 }
