@@ -663,6 +663,30 @@ class AdvancedOrderWebViewsTests(TestCase):
         self.assertEqual(trade.order_type, "MARKET")
         self.assertEqual(trade.status, "FILLED")
 
+    def test_paper_mode_ignores_stale_broker_buying_power(self):
+        """Paper execution must use ledger cash, not a stale broker balance."""
+        self.portfolio.snaptrade_user_id = "stale-user"
+        self.portfolio.snaptrade_account_id = "stale-account"
+        self.portfolio.snaptrade_user_secret = "stale-secret"
+        self.portfolio.broker_buying_power = Decimal("10.00")
+        self.portfolio.save(update_fields=[
+            "snaptrade_user_id", "snaptrade_account_id",
+            "snaptrade_user_secret", "broker_buying_power",
+        ])
+        # execution_mode is "paper"; a $600 buy is affordable from $25,000 cash
+        # even though the stale broker buying power is only $10.
+        url = reverse("trading:execute_trade", kwargs={"portfolio_id": self.portfolio.id})
+        response = self.client.post(url, {
+            "ticker": "NVDA",
+            "trade_type": "BUY",
+            "quantity": "5",
+            "order_type": "MARKET",
+        })
+        self.assertEqual(response.status_code, 200)
+        data = response.json()
+        self.assertTrue(data.get("success"), data.get("error"))
+        self.assertEqual(data.get("status"), "FILLED")
+
     def test_execute_trade_view_limit_order(self):
         """POST /portfolio/<id>/trade/ with LIMIT order creates pending order."""
         url = reverse("trading:execute_trade", kwargs={"portfolio_id": self.portfolio.id})
@@ -796,7 +820,7 @@ class AdvancedOrderWebViewsTests(TestCase):
         self.assertIn("open_orders", response.context)
         self.assertEqual(len(response.context["open_orders"]), 1)
         self.assertEqual(len(response.context["positions"]), 1)
-        self.assertContains(response, "Active &amp; Pending Orders")
+        self.assertContains(response, "Open Orders")
         self.assertContains(response, "LIMIT")
 
 

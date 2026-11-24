@@ -691,8 +691,8 @@
             <div class="settings-section-card">
                 <div class="d-flex justify-content-between align-items-center mb-3">
                     <h5 class="fw-bold text-dark mb-0">Broker Rails &amp; Bandwidth Mode</h5>
-                    <span class="badge bg-success-subtle text-success border border-success-subtle font-mono" style="font-size: 11px;">
-                        LIVE RAILS CONNECTED
+                    <span class="badge {% if is_broker_connected %}bg-success-subtle text-success border border-success-subtle{% else %}bg-secondary-subtle text-secondary border border-secondary-subtle{% endif %} font-mono" style="font-size: 11px;">
+                        {% if is_broker_connected %}LIVE RAILS CONNECTED{% else %}PAPER LEDGER MODE{% endif %}
                     </span>
                 </div>
 

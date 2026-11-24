@@ -324,7 +324,7 @@ body {
     font-size: 11px;
     font-weight: 600;
     text-transform: uppercase;
-    color: #9ca3af;
+    color: var(--text-muted, #6b7280);
     letter-spacing: 0.05em;
     margin-top: 20px;
     margin-bottom: 6px;
@@ -1571,64 +1571,19 @@ body {
    - Tactile Micro-Interactions & ProMotion 120Hz Spring Physics
    ========================================================================== */
 
-/* Ambient Floating Backdrops */
+/* NOTE: Do NOT add `isolation: isolate` (or a transform/filter) to .app-layout.
+   It creates a stacking context that traps Bootstrap modals underneath the
+   .modal-backdrop appended to <body>, which makes every click hit the backdrop
+   and freezes the page. Decorative blurred "ambient" blobs were removed for the
+   same reason (and because the heavy blur was hard on the eyes). */
 .app-layout {
     position: relative;
     background: var(--window-bg);
-    isolation: isolate;
 }
 
-.app-layout::before {
-    content: "";
-    position: fixed;
-    top: -15%;
-    right: -10%;
-    width: 60vw;
-    height: 60vw;
-    max-width: 900px;
-    max-height: 900px;
-    border-radius: 50%;
-    background: radial-gradient(circle, rgba(16, 185, 129, 0.08) 0%, rgba(59, 130, 246, 0.04) 45%, transparent 70%);
-    pointer-events: none;
-    z-index: 0;
-    filter: blur(40px);
-    animation: liquidAmbientFloat1 24s ease-in-out infinite alternate;
-}
-
-.app-layout::after {
-    content: "";
-    position: fixed;
-    bottom: -15%;
-    left: 5%;
-    width: 55vw;
-    height: 55vw;
-    max-width: 800px;
-    max-height: 800px;
-    border-radius: 50%;
-    background: radial-gradient(circle, rgba(99, 102, 241, 0.07) 0%, rgba(168, 85, 247, 0.04) 45%, transparent 70%);
-    pointer-events: none;
-    z-index: 0;
-    filter: blur(45px);
-    animation: liquidAmbientFloat2 28s ease-in-out infinite alternate;
-}
-
-@keyframes liquidAmbientFloat1 {
-    0% { transform: translate(0, 0) scale(1); }
-    50% { transform: translate(-30px, 40px) scale(1.08); }
-    100% { transform: translate(25px, -25px) scale(0.96); }
-}
-
-@keyframes liquidAmbientFloat2 {
-    0% { transform: translate(0, 0) scale(1); }
-    50% { transform: translate(35px, -30px) scale(1.05); }
-    100% { transform: translate(-20px, 35px) scale(0.94); }
-}
-
-/* Frosted Liquid Glass Sidebar */
+/* Solid Sidebar (no frosted blur) */
 .sidebar {
-    background: var(--liquid-glass-bg) !important;
-    backdrop-filter: var(--liquid-glass-blur) !important;
-    -webkit-backdrop-filter: var(--liquid-glass-blur) !important;
+    background: var(--sidebar-bg) !important;
     border-right: 1px solid var(--liquid-glass-border) !important;
     box-shadow: 2px 0 20px rgba(0, 0, 0, 0.03);
 }
@@ -1864,22 +1819,32 @@ body {
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.06);
 }
 
-/* Frosted Glass Modals and Dropdowns */
+/* Clean solid Modals and Dropdowns (no frosted blur: it hurt readability) */
 .modal-content,
 .dropdown-menu,
 .offcanvas {
-    background: var(--liquid-glass-card) !important;
-    backdrop-filter: blur(32px) saturate(220%) !important;
-    -webkit-backdrop-filter: blur(32px) saturate(220%) !important;
-    border: 1px solid var(--liquid-glass-border) !important;
-    box-shadow: 0 25px 60px -10px rgba(0, 0, 0, 0.35), inset 0 1px 1px 0 var(--liquid-glass-specular) !important;
-    border-radius: 22px !important;
+    background: var(--card-bg) !important;
+    border: 1px solid var(--card-border) !important;
+    box-shadow: 0 25px 60px -10px rgba(0, 0, 0, 0.28) !important;
+    border-radius: 16px !important;
+}
+
+/* Never let a dialog run past the viewport; scroll inside instead. */
+.modal-dialog {
+    max-height: calc(100vh - 2rem);
+    margin: 1rem auto;
+}
+.modal-content {
+    max-height: calc(100vh - 2rem);
+}
+.modal-body {
+    overflow-y: auto;
 }
 
 .modal-backdrop.show {
-    backdrop-filter: blur(12px) !important;
-    -webkit-backdrop-filter: blur(12px) !important;
-    background-color: rgba(0, 0, 0, 0.45) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    background-color: rgba(15, 23, 42, 0.5) !important;
 }
 
 /* Liquid Shimmer Sweep Animation */

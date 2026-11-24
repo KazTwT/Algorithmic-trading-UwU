@@ -429,7 +429,7 @@
     }
 
     .btn-exec-sell {
-        background: #ef4444;
+        background: #dc2626;
         color: #ffffff;
         font-size: 12px;
         font-weight: 600;
@@ -446,7 +446,7 @@
     .btn-exec-sell:hover { opacity: 0.88; color: #ffffff; }
 
     .btn-exec-rebalance {
-        background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+        background: linear-gradient(135deg, #059669 0%, #047857 100%);
         color: #ffffff;
         font-size: 13px;
         font-weight: 600;
@@ -726,7 +726,7 @@
             <div class="d-flex align-items-center gap-2">
                 <span class="pulse-dot"></span>
                 <span class="fw-semibold text-dark font-mono" style="font-size: 13.5px;">
-                    {% if portfolio.snaptrade_account_id %}
+                    {% if portfolio_broker_connected %}
                         {% if portfolio.is_paper_broker %}🟢 Alpaca Paper Connected{% else %}🟢 Alpaca Live Connected{% endif %}
                     {% else %}
                         ⚪ Simulated Ledger Connected
@@ -744,48 +744,6 @@
             </span>
             {% endif %}
             <span class="pill-green-badge font-mono" style="font-size: 11px;">Active Health 100%</span>
-        </div>
-    </div>
-
-    <!-- Cupertino Kelly Fraction & Alpha Engine Widget -->
-    <div class="cupertino-kelly-banner">
-        <div class="d-flex align-items-center gap-3">
-            <div class="kelly-icon-box" title="Kelly Criterion Optimal Allocation">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
-                </svg>
-            </div>
-            <div>
-                <div class="d-flex align-items-center gap-2 flex-wrap">
-                    <span style="font-size: 14px; font-weight: 700; color: var(--text-primary, #111827); letter-spacing: -0.01em;">
-                        Kelly Fraction &amp; Alpha Engine
-                    </span>
-                    <span class="pill-blue-badge mono">{{ kelly_utilization_label|default:"Half-Kelly 0.42x | Optimal Growth" }}</span>
-                    <span class="pill-green-badge mono">
-                        <svg width="8" height="8" viewBox="0 0 24 24" fill="currentColor">
-                            <circle cx="12" cy="12" r="10"/>
-                        </svg>
-                        {{ vol_target_label|default:"Vol-Targeted Diversification" }}
-                    </span>
-                </div>
-                <div class="tele-sub-text mono" style="font-size: 11px; margin-top: 2px;">
-                    Formula: <span style="color: var(--text-primary, #111827); font-weight: 600;">f* = (p·b - q)/b</span> &bull; 
-                    <span class="text-secondary">{{ vol_target_detail|default:"15% Target Volatility · ATR Inverse-Weighted" }}</span>
-                </div>
-            </div>
-        </div>
-
-        <div class="d-flex align-items-center gap-3">
-            <div class="text-end d-none d-sm-block">
-                <div style="font-size: 11px; font-weight: 500; color: #6b7280; text-transform: uppercase; letter-spacing: 0.03em;">Kelly Utilization</div>
-                <div class="mono" style="font-size: 14px; font-weight: 700; color: #0284c7;">42.0% <span style="font-size: 11px; font-weight: 500; color: #6b7280;">(Half-Kelly)</span></div>
-            </div>
-            <div class="kelly-meter-track" title="Current Allocation at Half-Kelly (42%)">
-                <div class="kelly-meter-fill" style="width: 42%;"></div>
-            </div>
-            <span class="badge bg-light text-secondary border font-mono d-none d-md-inline-flex" style="font-size: 11px; padding: 4px 8px; border-radius: 6px;">
-                Risk-Adjusted Alpha
-            </span>
         </div>
     </div>
 
@@ -823,21 +781,163 @@
         </div>
     </div>
 
+    <!-- Recent Trades: what the bot did, and why -->
+    <div class="apple-card">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-3 mb-3 border-bottom">
+            <div>
+                <h2 class="h5 fw-bold mb-0 text-dark" style="letter-spacing: -0.02em;">
+                    <i class="bi bi-clock-history me-1"></i>Recent Trades
+                </h2>
+                <div class="text-secondary small mt-1">What was traded, and the signal that triggered it.</div>
+            </div>
+            <button type="button" class="btn-exec-buy" onclick="openManualTradeModal()">
+                <i class="bi bi-plus-lg"></i>
+                <span>Place Order</span>
+            </button>
+        </div>
+
+        <div class="filter-pill-group mb-3" role="tablist">
+            <button class="filter-pill-btn active" id="trades-tab" data-bs-toggle="tab" data-bs-target="#tradesTabPane" type="button" role="tab" aria-controls="tradesTabPane" aria-selected="true">
+                <i class="bi bi-clock-history"></i>
+                <span>Trades</span>
+                <span class="font-mono text-muted" style="font-size: 11px;">({{ recent_trades|length }})</span>
+            </button>
+            <button class="filter-pill-btn" id="orders-tab" data-bs-toggle="tab" data-bs-target="#ordersTabPane" type="button" role="tab" aria-controls="ordersTabPane" aria-selected="false">
+                <i class="bi bi-hourglass-split"></i>
+                <span>Open Orders</span>
+                <span class="font-mono text-muted" style="font-size: 11px;">({{ open_orders|length }})</span>
+            </button>
+        </div>
+
+        <div class="tab-content" id="portfolioWorkspaceTabsContent">
+            <!-- Trades: what & why -->
+            <div class="tab-pane fade show active" id="tradesTabPane" role="tabpanel" aria-labelledby="trades-tab">
+                <div class="table-responsive sticky-table-container">
+                    <table class="clean-table">
+                        <thead>
+                            <tr>
+                                <th>When</th>
+                                <th>Side</th>
+                                <th>Ticker</th>
+                                <th class="text-end">Shares</th>
+                                <th class="text-end">Price</th>
+                                <th>Status</th>
+                                <th>Why</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for trade in recent_trades %}
+                            <tr>
+                                <td class="font-mono text-secondary small">{{ trade.created_at|date:'Y-m-d H:i' }}</td>
+                                <td>
+                                    {% if trade.trade_type == 'BUY' %}
+                                        <span class="pill-green-badge font-mono">BUY</span>
+                                    {% else %}
+                                        <span class="pill-red-badge font-mono">SELL</span>
+                                    {% endif %}
+                                </td>
+                                <td><span class="ticker-symbol">{{ trade.stock.ticker }}</span></td>
+                                <td class="text-end font-mono text-dark">{{ trade.filled_quantity|default:trade.quantity }}</td>
+                                <td class="text-end font-mono text-secondary">${{ trade.filled_price|default:trade.price|floatformat:2 }}</td>
+                                <td>
+                                    {% if trade.status == 'REJECTED' %}
+                                        <span class="pill-red-badge font-mono" style="font-size: 0.72rem;">{{ trade.status }}</span>
+                                    {% elif trade.status == 'FILLED' %}
+                                        <span class="pill-green-badge font-mono" style="font-size: 0.72rem;">{{ trade.status }}</span>
+                                    {% else %}
+                                        <span class="pill-gray-badge font-mono" style="font-size: 0.72rem;">{{ trade.status }}</span>
+                                    {% endif %}
+                                </td>
+                                <td class="text-secondary small" title="{{ trade.why }}">{{ trade.why|truncatechars:90 }}</td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="7" class="text-center py-4 text-secondary">No trades yet. The bot will list each trade here with its reason.</td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Open orders -->
+            <div class="tab-pane fade" id="ordersTabPane" role="tabpanel" aria-labelledby="orders-tab">
+                <div class="table-responsive sticky-table-container">
+                    <table class="clean-table">
+                        <thead>
+                            <tr>
+                                <th>When</th>
+                                <th>Type</th>
+                                <th>Side</th>
+                                <th>Ticker</th>
+                                <th class="text-end">Shares</th>
+                                <th class="text-end">Price / Trigger</th>
+                                <th>Status</th>
+                                <th class="text-end">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for order in open_orders %}
+                            <tr>
+                                <td class="font-mono text-secondary small">{{ order.created_at|date:'Y-m-d H:i' }}</td>
+                                <td><span class="pill-gray-badge font-mono fw-semibold">{{ order.order_type }}</span></td>
+                                <td>
+                                    {% if order.trade_type == 'BUY' %}
+                                        <span class="pill-green-badge font-mono">BUY</span>
+                                    {% else %}
+                                        <span class="pill-red-badge font-mono">SELL</span>
+                                    {% endif %}
+                                </td>
+                                <td><span class="ticker-symbol">{{ order.stock.ticker }}</span></td>
+                                <td class="text-end font-mono fw-bold text-dark">{{ order.quantity }}</td>
+                                <td class="text-end font-mono text-secondary">
+                                    {% if order.order_type == 'LIMIT' %}
+                                        Limit: ${{ order.limit_price|floatformat:2 }}
+                                    {% elif order.order_type == 'STOP' %}
+                                        Stop: ${{ order.stop_price|floatformat:2 }}
+                                    {% elif order.order_type == 'STOP_LIMIT' %}
+                                        Stop: ${{ order.stop_price|floatformat:2 }} / Lim: ${{ order.limit_price|floatformat:2 }}
+                                    {% elif order.order_type == 'TRAILING_STOP' %}
+                                        Trail: {{ order.trail_percent }}% (Stop: ${{ order.stop_price|floatformat:2 }})
+                                    {% else %}
+                                        ${{ order.price|floatformat:2 }}
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <span class="pill-gray-badge font-mono" style="font-size: 0.72rem;">{{ order.status }}</span>
+                                </td>
+                                <td class="text-end">
+                                    <button type="button" class="btn-exec-sell"
+                                        onclick="cancelOrder({{ order.id }})"
+                                        title="Cancel Order #{{ order.id }}">
+                                        <i class="bi bi-x-circle"></i>
+                                        <span>Cancel</span>
+                                    </button>
+                                </td>
+                            </tr>
+                            {% empty %}
+                            <tr>
+                                <td colspan="8" class="text-center py-4 text-secondary small">
+                                    <i class="bi bi-check2-circle text-success me-1"></i> No open or pending orders.
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Primary Section: 25-Holding Slot Architecture & Active Holdings Table -->
     <div class="apple-card">
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-3 mb-3 border-bottom">
             <div>
                 <div class="d-flex align-items-center gap-2 flex-wrap">
                     <h2 class="h5 fw-bold mb-0 text-dark" style="letter-spacing: -0.02em;">
-                        <i class="bi bi-grid-3x3-gap-fill text-dark me-1"></i>25-Holding Slot Architecture
+                        <i class="bi bi-grid-3x3-gap-fill text-dark me-1"></i>Holdings
                     </h2>
-                    <span class="pill-green-badge font-mono">{{ occupied_slots_count|default:positions|length }} / 25 Occupied</span>
-                    <span class="pill-gray-badge font-mono">{{ open_slots_count|default:0 }} Open Cash Slots</span>
-                    <span class="pill-gray-badge font-mono">4.0% Target / Slot</span>
-                    <span class="pill-gray-badge font-mono">Max ${{ target_slot_cap|default:"5000"|floatformat:0 }} / Stock</span>
-                </div>
-                <div class="text-secondary small mt-1 font-mono" style="font-size: 11.5px;">
-                    Institutional risk parity: 25 equal-weight capacity slots &bull; Sticky headers &bull; Systematic risk-managed stops &amp; runners
+                    <span class="pill-gray-badge font-mono">{{ occupied_slots_count|default:positions|length }} of 25 slots used</span>
                 </div>
             </div>
 
@@ -863,25 +963,6 @@
                     <span>Liquidate All</span>
                 </button>
                 {% endif %}
-            </div>
-        </div>
-
-        <!-- Cupertino Segmented Slot Capacity Bar -->
-        <div class="mb-4">
-            <div class="d-flex justify-content-between align-items-center mb-2 font-mono small flex-wrap gap-2">
-                <div class="d-flex align-items-center gap-2">
-                    <span class="fw-semibold text-dark">Portfolio Slot Capacity</span>
-                    <span class="text-secondary">({{ occupied_slots_count|default:positions|length }} of 25 filled)</span>
-                </div>
-                <div class="d-flex align-items-center gap-3">
-                    <span class="text-success fw-bold">{{ slot_capacity_pct|default:"0" }}% Occupied</span>
-                    <span class="text-secondary small">|</span>
-                    <span class="text-secondary small">{{ open_slots_count|default:0 }} Open Cash Slots (~${{ target_slot_cap|default:"5000"|floatformat:0 }} each)</span>
-                </div>
-            </div>
-            <div class="slot-capacity-meter">
-                <div class="meter-fill" style="width: {{ slot_capacity_pct|default:'0' }}%;"></div>
-                <div class="meter-reserve" style="width: calc(100% - {{ slot_capacity_pct|default:'0' }}%);"></div>
             </div>
         </div>
 
@@ -1110,156 +1191,6 @@
         </div>
     </div>
 
-    <!-- Clean Ledger Workspace: Active Orders & Trade History -->
-    <div class="apple-card">
-        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-3 mb-2 border-bottom">
-            <div class="filter-pill-group" role="tablist">
-                <button class="filter-pill-btn active" id="orders-tab" data-bs-toggle="tab" data-bs-target="#ordersTabPane" type="button" role="tab" aria-controls="ordersTabPane" aria-selected="true">
-                    <i class="bi bi-hourglass-split"></i>
-                    <span>Active &amp; Pending Orders</span>
-                    <span class="font-mono text-muted" style="font-size: 11px;">({{ open_orders|length }})</span>
-                </button>
-                <button class="filter-pill-btn" id="trades-tab" data-bs-toggle="tab" data-bs-target="#tradesTabPane" type="button" role="tab" aria-controls="tradesTabPane" aria-selected="false">
-                    <i class="bi bi-clock-history"></i>
-                    <span>Order History Ledger</span>
-                    <span class="font-mono text-muted" style="font-size: 11px;">({{ recent_trades|length }})</span>
-                </button>
-            </div>
-            <button type="button" class="btn-exec-buy" onclick="openManualTradeModal()">
-                <i class="bi bi-plus-lg"></i>
-                <span>Place Order</span>
-            </button>
-        </div>
-
-        <div class="tab-content" id="portfolioWorkspaceTabsContent">
-            <!-- Tab 1: Active Orders -->
-            <div class="tab-pane fade show active" id="ordersTabPane" role="tabpanel" aria-labelledby="orders-tab">
-                <div class="table-responsive sticky-table-container">
-                    <table class="clean-table">
-                        <thead>
-                            <tr>
-                                <th>Date &amp; Time</th>
-                                <th>Order Type</th>
-                                <th>Side</th>
-                                <th>Ticker</th>
-                                <th class="text-end">Shares</th>
-                                <th class="text-end">Price / Trigger</th>
-                                <th>TIF</th>
-                                <th>Status</th>
-                                <th>Bracket</th>
-                                <th class="text-end">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for order in open_orders %}
-                            <tr>
-                                <td class="font-mono text-secondary small">{{ order.created_at|date:'Y-m-d H:i' }}</td>
-                                <td>
-                                    <span class="pill-gray-badge font-mono fw-semibold">{{ order.order_type }}</span>
-                                </td>
-                                <td>
-                                    {% if order.trade_type == 'BUY' %}
-                                        <span class="pill-green-badge font-mono">BUY</span>
-                                    {% else %}
-                                        <span class="pill-red-badge font-mono">SELL</span>
-                                    {% endif %}
-                                </td>
-                                <td><span class="ticker-symbol">{{ order.stock.ticker }}</span></td>
-                                <td class="text-end font-mono fw-bold text-dark">{{ order.quantity }}</td>
-                                <td class="text-end font-mono text-secondary">
-                                    {% if order.order_type == 'LIMIT' %}
-                                        Limit: ${{ order.limit_price|floatformat:2 }}
-                                    {% elif order.order_type == 'STOP' %}
-                                        Stop: ${{ order.stop_price|floatformat:2 }}
-                                    {% elif order.order_type == 'STOP_LIMIT' %}
-                                        Stop: ${{ order.stop_price|floatformat:2 }} / Lim: ${{ order.limit_price|floatformat:2 }}
-                                    {% elif order.order_type == 'TRAILING_STOP' %}
-                                        Trail: {{ order.trail_percent }}% (Stop: ${{ order.stop_price|floatformat:2 }})
-                                    {% else %}
-                                        ${{ order.price|floatformat:2 }}
-                                    {% endif %}
-                                </td>
-                                <td class="font-mono text-secondary small">{{ order.time_in_force|default:'DAY' }}</td>
-                                <td>
-                                    <span class="pill-gray-badge font-mono" style="font-size: 0.72rem;">
-                                        {{ order.status }}
-                                    </span>
-                                </td>
-                                <td>
-                                    {% if order.parent_trade %}
-                                        <span class="pill-gray-badge font-mono" title="OCO Bracket linked to Trade #{{ order.parent_trade.id }}">OCO</span>
-                                    {% else %}
-                                        <span class="text-muted small">-</span>
-                                    {% endif %}
-                                </td>
-                                <td class="text-end">
-                                    <button type="button" class="btn-exec-sell"
-                                        onclick="cancelOrder({{ order.id }})"
-                                        title="Cancel Order #{{ order.id }}">
-                                        <i class="bi bi-x-circle"></i>
-                                        <span>Cancel</span>
-                                    </button>
-                                </td>
-                            </tr>
-                            {% empty %}
-                            <tr>
-                                <td colspan="10" class="text-center py-4 text-secondary small">
-                                    <i class="bi bi-check2-circle text-success me-1"></i> No active open or pending orders. All orders are filled or settled.
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            <!-- Tab 2: Recent Trades (Clean Ledger) -->
-            <div class="tab-pane fade" id="tradesTabPane" role="tabpanel" aria-labelledby="trades-tab">
-                <div class="table-responsive sticky-table-container">
-                    <table class="clean-table">
-                        <thead>
-                            <tr>
-                                <th>Date &amp; Time</th>
-                                <th>Type</th>
-                                <th>Ticker</th>
-                                <th class="text-end">Shares</th>
-                                <th class="text-end">Price</th>
-                                <th>Status</th>
-                                <th>Order Ref</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {% for trade in recent_trades %}
-                            <tr>
-                                <td class="font-mono text-secondary small">{{ trade.created_at|date:'Y-m-d H:i' }}</td>
-                                <td>
-                                    {% if trade.trade_type == 'BUY' %}
-                                        <span class="pill-green-badge font-mono">BUY</span>
-                                    {% else %}
-                                        <span class="pill-red-badge font-mono">SELL</span>
-                                    {% endif %}
-                                </td>
-                                <td><span class="ticker-symbol">{{ trade.stock.ticker }}</span></td>
-                                <td class="text-end font-mono text-dark">{{ trade.filled_quantity|default:trade.quantity }}</td>
-                                <td class="text-end font-mono text-secondary">${{ trade.filled_price|default:trade.price|floatformat:2 }}</td>
-                                <td>
-                                    <span class="pill-green-badge font-mono" style="font-size: 0.72rem;">
-                                        {{ trade.status }}
-                                    </span>
-                                </td>
-                                <td class="font-mono text-secondary small">{{ trade.external_order_id|default:"LOCAL"|truncatechars:18 }}</td>
-                            </tr>
-                            {% empty %}
-                            <tr>
-                                <td colspan="7" class="text-center py-4 text-secondary">No trades recorded in ledger yet.</td>
-                            </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-        </div>
-    </div>
 </div>
 
 <!-- Manual Order Modal -->
