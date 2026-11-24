@@ -237,6 +237,12 @@ class QuantPlatformComprehensiveTestCase(TestCase):
         self.assertEqual(p.total_value, Decimal("75000.00"))
         self.assertTrue(p.is_active)
 
+        # A paper portfolio must switch the system into paper execution mode.
+        settings = SystemSettings.get_settings()
+        self.assertEqual(settings.execution_mode, "paper")
+        self.assertEqual(settings.target_portfolio_id, p.id)
+        self.assertFalse(settings.auto_trading_enabled)
+
     def test_api_portfolio_performance(self):
         response = self.client.get(reverse("trading:api_portfolio_performance", kwargs={"portfolio_id": self.portfolio.id}))
         self.assertEqual(response.status_code, 200)
@@ -769,7 +775,7 @@ class AutomatedTradeCycleE2ETestCase(TestCase):
             trade_url,
             {"ticker": "NVDA", "trade_type": "BUY", "quantity": "1000"}
         )
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 400)
         data = response.json()
         self.assertFalse(data.get("success"))
         self.assertIn("Insufficient cash", data.get("error", ""))
@@ -783,7 +789,7 @@ class AutomatedTradeCycleE2ETestCase(TestCase):
             trade_url,
             {"ticker": "NVDA", "trade_type": "SELL", "quantity": "10"}
         )
-        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.status_code, 400)
         data = response.json()
         self.assertFalse(data.get("success"))
         self.assertIn("Insufficient shares", data.get("error", ""))

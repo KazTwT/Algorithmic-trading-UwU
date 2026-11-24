@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
+import os
 from pathlib import Path
 from decouple import config
 
@@ -114,22 +115,45 @@ if DATABASE_URL and not USE_SQLITE:
 if _use_postgres:
     import urllib.parse
     parsed_db = urllib.parse.urlparse(DATABASE_URL)
+    query = urllib.parse.parse_qs(parsed_db.query)
+    db_options = {}
+    sslmode = (query.get("sslmode") or [""])[0]
+    if sslmode:
+        db_options["sslmode"] = sslmode
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.postgresql",
-            "NAME": parsed_db.path.lstrip("/"),
-            "USER": parsed_db.username,
-            "PASSWORD": parsed_db.password,
+            "NAME": urllib.parse.unquote(parsed_db.path.lstrip("/")),
+            "USER": urllib.parse.unquote(parsed_db.username or ""),
+            "PASSWORD": urllib.parse.unquote(parsed_db.password or ""),
             "HOST": parsed_db.hostname,
             "PORT": str(parsed_db.port or "5432"),
             "CONN_MAX_AGE": 60,
+            "OPTIONS": db_options,
         }
     }
 else:
+    # Persist SQLite on a mounted disk when available. Without this, Render's
+    # ephemeral filesystem silently discards every portfolio on each redeploy.
+    sqlite_path = config("SQLITE_PATH", default="").strip()
+    if not sqlite_path:
+        render_disk = Path("/var/data")
+        if os.environ.get("RENDER") and render_disk.is_dir():
+            sqlite_path = str(render_disk / "db.sqlite3")
+        else:
+            sqlite_path = str(BASE_DIR / "db.sqlite3")
+            if os.environ.get("RENDER"):
+                import sys as _sys
+                _sys.stderr.write(
+                    "[Persistence Warning] RENDER is set but no /var/data disk is mounted. "
+                    "SQLite data will be LOST on the next deploy/restart. "
+                    "Attach a Render disk at /var/data or set DATABASE_URL/SQLITE_PATH.\n"
+                )
+    Path(sqlite_path).parent.mkdir(parents=True, exist_ok=True)
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
-            "NAME": BASE_DIR / "db.sqlite3",
+            "NAME": sqlite_path,
             "OPTIONS": {
                 "timeout": 30,
                 "transaction_mode": "IMMEDIATE",

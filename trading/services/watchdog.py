@@ -552,6 +552,10 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
             "vendor": connection.vendor,
             "latency_ms": db_latency_ms,
             "error": db_error,
+            "persistent": (
+                connection.vendor != "sqlite"
+                or str(connection.settings_dict.get("NAME", "")).startswith("/var/data")
+            ),
         },
         "autotrader": watchdog,
         "portfolio": portfolio_info,

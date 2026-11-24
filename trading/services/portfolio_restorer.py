@@ -59,11 +59,18 @@ def restore_connected_portfolio_if_missing():
             pass
 
         # 2. Check if a broker-connected portfolio already exists in database
-        broker_port = Portfolio.objects.filter(
-            is_active=True,
-            snaptrade_user_id__isnull=False,
-            snaptrade_account_id__isnull=False,
-        ).exclude(snaptrade_user_id="").exclude(snaptrade_account_id="").first()
+        try:
+            from trading.services.order_router import _is_broker_connected
+            broker_port = next(
+                (p for p in Portfolio.objects.filter(is_active=True) if _is_broker_connected(p)),
+                None,
+            )
+        except Exception:
+            broker_port = Portfolio.objects.filter(
+                is_active=True,
+                snaptrade_user_id__isnull=False,
+                snaptrade_account_id__isnull=False,
+            ).exclude(snaptrade_user_id="").exclude(snaptrade_account_id="").first()
 
         if broker_port:
             update_fields = []

@@ -54,9 +54,14 @@ def market_status(request):
     except Exception:
         system_settings = None
 
-    connected_ports = [p for p in portfolios if p.snaptrade_account_id and p.snaptrade_user_id]
+    connected_ports = []
+    try:
+        from trading.services.order_router import _is_broker_connected
+        connected_ports = [p for p in portfolios if _is_broker_connected(p)]
+    except Exception:
+        connected_ports = [p for p in portfolios if p.snaptrade_account_id and p.snaptrade_user_id]
     main_portfolio = connected_ports[0] if connected_ports else (portfolios[0] if portfolios else None)
-    is_broker_connected = bool(main_portfolio and main_portfolio.snaptrade_account_id and getattr(main_portfolio, 'snaptrade_user_secret', ''))
+    is_broker_connected = bool(connected_ports)
 
     return {
         "is_market_open": session_info["is_open"],

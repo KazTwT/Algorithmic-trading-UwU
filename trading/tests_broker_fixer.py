@@ -92,7 +92,8 @@ class SnapTradeBrokerFixerTests(TestCase):
 
             # Check place_force_order call body
             body = mock_pfo.call_args[1]["body"]
-            self.assertEqual(body["symbol"], "NVDA")
+            # universal_symbol_id and symbol are mutually exclusive
+            self.assertNotIn("symbol", body)
             self.assertEqual(body["universal_symbol_id"], "universal-nvda-uuid")
             self.assertIn(type(body["units"]), (int, float))
             self.assertEqual(body["units"], 10)
@@ -157,7 +158,7 @@ class SnapTradeBrokerFixerTests(TestCase):
             )
             self.assertEqual(len(trades), 1)
             body = mock_pfo.call_args[1]["body"]
-            self.assertEqual(body["symbol"], "NVDA")
+            self.assertNotIn("symbol", body)
             self.assertEqual(body["universal_symbol_id"], "universal-nvda-uuid")
             self.assertIn(type(body["units"]), (int, float))
             self.assertFalse(isinstance(body["units"], Decimal))
@@ -187,20 +188,25 @@ class SnapTradeBrokerFixerTests(TestCase):
             self.assertEqual(kwargs["price"], 125.00)
 
     def test_order_router_handles_broker_error_cleanly(self):
-        """route_order records error_message on Trade and marks it REJECTED rather than PENDING on broker failure."""
+        """route_order records error_message on Trade, marks it REJECTED, and raises to the caller on broker failure."""
         router = OrderRouterService(portfolio=self.portfolio)
 
         with patch("trading.services.snaptrade_client.TradingExecutor.place_advanced_order", side_effect=Exception("Alpaca 422: Insufficient Buying Power")):
-            trade = router.route_order(
-                portfolio=self.portfolio,
-                stock=self.stock,
-                action="BUY",
-                order_type="LIMIT",
-                quantity=10,
-                price=Decimal("110.00"),
-            )
+            with self.assertRaises(Exception) as ctx:
+                router.route_order(
+                    portfolio=self.portfolio,
+                    stock=self.stock,
+                    action="BUY",
+                    order_type="LIMIT",
+                    quantity=10,
+                    price=Decimal("110.00"),
+                )
 
-            self.assertIsNotNone(trade)
+            self.assertIn("Insufficient Buying Power", str(ctx.exception))
+
+            trade = Trade.objects.filter(
+                portfolio=self.portfolio, stock=self.stock
+            ).latest("created_at")
             self.assertEqual(trade.status, "REJECTED")
             self.assertIn("Insufficient Buying Power", trade.error_message)
             # Ensure bracket tags were NOT appended to error_message on rejected order

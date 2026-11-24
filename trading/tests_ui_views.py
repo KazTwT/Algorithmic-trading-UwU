@@ -86,6 +86,39 @@ class UIViewTests(TestCase):
         self.assertIn('name="quantity"', content)
         self.assertIn('bootstrap.Modal.getOrCreateInstance', content)
 
+    def test_portfolio_detail_shows_why_for_each_trade(self):
+        """Each recent trade in the ledger carries the strategy reason that triggered it."""
+        from django.utils import timezone
+        from portfolio.models import Trade
+        from trading.models import TradingSignal
+
+        stock = Stock.objects.create(
+            ticker="MSFT", name="Microsoft", latest_close_price=Decimal("400.00"), is_active=True
+        )
+        TradingSignal.objects.create(
+            stock=stock,
+            signal_date=timezone.now().date(),
+            signal_type="BUY",
+            reason="[V7 Momentum] Rank score 91.5 RSI: 58 Position Cap: $5,000.00",
+        )
+        Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            trade_type="BUY",
+            order_type="MARKET",
+            quantity=5,
+            price=Decimal("400.00"),
+            status="FILLED",
+        )
+
+        url = reverse("trading:portfolio_detail", kwargs={"portfolio_id": self.portfolio.id})
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+
+        trade = response.context["recent_trades"][0]
+        self.assertIn("Rank score 91.5", trade.why)
+        self.assertContains(response, "Rank score 91.5")
+
     def test_universe_contains_add_stock_modal_and_names(self):
         """Verifies universe page renders add stock modal with proper input names and JS trigger."""
         url = reverse("trading:universe")

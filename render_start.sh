@@ -21,6 +21,12 @@ if [ -n "$DATABASE_URL" ]; then
     fi
 fi
 
+# Persist SQLite on the mounted Render disk so portfolios survive redeploys
+if [ -z "$SQLITE_PATH" ] && [ -d "/var/data" ]; then
+    export SQLITE_PATH="/var/data/db.sqlite3"
+    echo "[Render Notice] Using persistent SQLite database at $SQLITE_PATH"
+fi
+
 echo "Applying database migrations..."
 if ! python manage.py migrate --noinput; then
     echo "[Render Warning] Migration failed against primary database (SQL limit reached or Render closed database). Falling back to SQLite..."
@@ -35,7 +41,8 @@ echo "Collecting static assets for WhiteNoise..."
 python manage.py collectstatic --noinput
 
 echo "Starting AutoTrader daemon in background (24/7 Rapid-Fire & Strategy V7 Titan)..."
-AUTOTRADER_STANDALONE=1 python manage.py run_autotrader --rapid-fire --interval 5 --ignore-market-hours --standalone &
+mkdir -p logs
+nohup env AUTOTRADER_STANDALONE=1 python manage.py run_autotrader --rapid-fire --interval 5 --ignore-market-hours --standalone > logs/autotrader.log 2>&1 &
 
 echo "Binding Gunicorn web server to port ${PORT:-8000} with high concurrency..."
 exec gunicorn momentum_trader.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 1 --threads 4 --timeout 60 --keep-alive 5

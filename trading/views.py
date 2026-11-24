@@ -124,7 +124,12 @@ def dashboard(request):
                 }
             )
             portfolios = [default_port]
-    connected_ports = [p for p in portfolios if p.snaptrade_account_id and p.snaptrade_user_id]
+    connected_ports = []
+    try:
+        from trading.services.order_router import _is_broker_connected
+        connected_ports = [p for p in portfolios if _is_broker_connected(p)]
+    except Exception:
+        connected_ports = [p for p in portfolios if p.snaptrade_account_id and p.snaptrade_user_id]
     main_portfolio = connected_ports[0] if connected_ports else (portfolios[0] if portfolios else None)
 
     # Automatically synchronize SystemSettings to active broker portfolio
@@ -471,6 +476,29 @@ def portfolio_detail(request, portfolio_id):
     # Get recent trades
     recent_trades = list(portfolio.trades.select_related('stock').order_by('-created_at')[:20])
 
+    # Attach a plain-language "why" to each trade: the most recent strategy
+    # signal for that stock at or before the trade. Falls back to the broker
+    # error (for rejected orders) or "Manual order" when nothing is recorded.
+    trade_stock_ids = {t.stock_id for t in recent_trades if t.stock_id}
+    signals_by_stock = {}
+    if trade_stock_ids:
+        for sig in (
+            TradingSignal.objects.filter(stock_id__in=trade_stock_ids)
+            .exclude(reason="")
+            .select_related("stock")
+            .order_by("stock_id", "-created_at")
+        ):
+            signals_by_stock.setdefault(sig.stock_id, []).append(sig)
+    for trade in recent_trades:
+        why = ""
+        for sig in signals_by_stock.get(trade.stock_id, []):
+            if sig.created_at and sig.created_at <= trade.created_at:
+                why = sig.reason
+                break
+        if not why:
+            why = (trade.error_message or "").strip()
+        trade.why = why or "Manual order"
+
     # Get active open/pending orders
     open_orders = list(portfolio.trades.filter(
         status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
@@ -506,8 +534,12 @@ def portfolio_detail(request, portfolio_id):
     vol_target_label = "Vol-Targeted Diversification"
     vol_target_detail = "15% Target Volatility · ATR Inverse-Weighted"
 
+    from trading.services.order_router import _is_broker_connected
+    portfolio_broker_connected = _is_broker_connected(portfolio)
+
     context = {
         'portfolio': portfolio,
+        'portfolio_broker_connected': portfolio_broker_connected,
         'positions': positions,
         'open_orders': open_orders,
         'recent_trades': recent_trades,
@@ -802,7 +834,11 @@ def create_portfolio(request):
         sys_settings = SystemSettings.get_settings()
         sys_settings.auto_trading_enabled = False
         sys_settings.target_portfolio = portfolio
-        sys_settings.save(update_fields=['auto_trading_enabled', 'target_portfolio'])
+        # A newly created paper portfolio must not inherit a stale "broker"
+        # execution mode from a previously connected account.
+        from trading.services.order_router import _is_broker_connected
+        sys_settings.execution_mode = "broker" if _is_broker_connected(portfolio) else "paper"
+        sys_settings.save(update_fields=['auto_trading_enabled', 'target_portfolio', 'execution_mode'])
 
         messages.success(request, f'Portfolio "{portfolio.name}" created successfully with ${cash_val:,.2f} starting capital.')
         return redirect('trading:portfolio_detail', portfolio_id=portfolio.id)
@@ -1327,8 +1363,13 @@ def execute_trade(request, portfolio_id):
     sys_settings = SystemSettings.get_settings()
     is_short_authorized = getattr(sys_settings, "short_selling_enabled", False)
 
-    user_secret = portfolio.snaptrade_user_secret
-    is_broker_connected = bool(portfolio.snaptrade_user_id and portfolio.snaptrade_account_id and user_secret)
+    # Only use broker buying power when the system is actually routing to a
+    # connected broker. Otherwise a stale broker balance would reject valid
+    # paper trades even though the paper ledger has cash.
+    from trading.services.order_router import _is_broker_connected
+    is_broker_connected = (
+        sys_settings.execution_mode == "broker" and _is_broker_connected(portfolio)
+    )
     if is_broker_connected and portfolio.broker_buying_power is not None and portfolio.broker_buying_power > Decimal("0"):
         effective_buying_power = portfolio.broker_buying_power
     else:
