@@ -80,12 +80,6 @@ def restore_connected_portfolio_if_missing():
             if sys_settings.execution_mode != "broker":
                 sys_settings.execution_mode = "broker"
                 update_fields.append("execution_mode")
-            if not sys_settings.auto_trading_enabled:
-                sys_settings.auto_trading_enabled = True
-                update_fields.append("auto_trading_enabled")
-            if not sys_settings.rapid_fire_enabled:
-                sys_settings.rapid_fire_enabled = True
-                update_fields.append("rapid_fire_enabled")
             if update_fields:
                 sys_settings.save(update_fields=update_fields)
             save_portfolio_snapshot(broker_port)

@@ -256,11 +256,15 @@ class Command(BaseCommand):
 
     def _execute_supervised(self, *args, **options):
         self.stdout.write(self.style.SUCCESS("Starting QuantTrader Automation Engine & Watchdog Supervisor..."))
+        # Pulse before any slow startup work so /health/ reports progress (and a
+        # genuine hang shows the exact stage) instead of falling back to "init".
+        pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_start")
 
         # Prune old logs on startup to ensure database file size stays bounded
         pruned = prune_old_automation_logs()
         if pruned > 0:
             self.stdout.write(self.style.NOTICE(f"[Log Pruner] Pruned {pruned} old automation log records."))
+        pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_prune")
 
         if options.get("prune_logs"):
             return
@@ -273,6 +277,7 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.SUCCESS(f"[AutoTrader Startup] Locked target portfolio to broker: {restored_p.name}"))
         except Exception as r_err:
             logger.debug(f"[AutoTrader Startup] Portfolio restore note: {r_err}")
+        pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_restore")
 
         # Start 24/7 background keep-alive pinger so Render container never sleeps with tab closed
         try:
@@ -280,13 +285,16 @@ class Command(BaseCommand):
             start_render_keep_alive(port=port, interval_seconds=240)
         except Exception as ka_err:
             logger.debug(f"[AutoTrader Startup] Keep-alive start note: {ka_err}")
+        pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_keepalive")
 
         service = AutoTraderService()
         is_rapid_fire = options["rapid_fire"] or bool(getattr(service.settings, "rapid_fire_enabled", False))
+        pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_service")
 
         # Check NYSE Market Hours
         market_open = is_market_open()
         ignore_hours = options.get("ignore_market_hours") or options.get("force") or not getattr(service.settings, "market_hours_only", True)
+        pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_market")
 
         # Single-run execution
         if options["once"]:

@@ -47,6 +47,38 @@ class AutoTradeSupervisorTests(TransactionTestCase):
         self.assertEqual(thread_cls.call_count, 1)
         self.assertEqual(thread_cls.return_value.start.call_count, 1)
 
+    def test_supervisor_runs_rapid_fire_under_the_os_lock(self):
+        """The supervisor must hold the single-instance lock while it runs the loop."""
+        from trading import middleware
+
+        calls = []
+
+        class FakeLock:
+            def acquire(self):
+                calls.append("acquire")
+                return True
+
+            def release(self):
+                calls.append("release")
+
+        class FakeService:
+            def run_rapid_fire(self, **kwargs):
+                calls.append(("run", kwargs))
+                raise SystemExit(0)
+
+        with patch("trading.middleware.threading.Thread") as thread_cls, \
+             patch("trading.management.commands.run_autotrader.SingleInstanceLock", FakeLock), \
+             patch("trading.services.autotrader.AutoTraderService", FakeService):
+            self.assertTrue(middleware._start_autotrader_supervisor())
+            target = thread_cls.call_args.kwargs["target"]
+            with self.assertRaises(SystemExit):
+                target()
+
+        self.assertEqual(calls[0], "acquire")
+        self.assertEqual(calls[1][0], "run")
+        self.assertEqual(calls[2], "release")
+        self.assertIn("poll_interval", calls[1][1])
+
 
 class WatchdogAndHealthcheckTestCase(TransactionTestCase):
     def setUp(self):

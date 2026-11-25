@@ -13,13 +13,17 @@ _supervisor_lock = threading.Lock()
 
 def _start_autotrader_supervisor() -> bool:
     """
-    Run the real autotrader loop inside the web process when no external daemon owns it.
+    Run the rapid-fire autotrader loop inside the web process when no external daemon owns it.
 
     render_start.sh normally launches `run_autotrader` with nohup, but a custom Render
     start command (plain gunicorn) skips it. Without this supervisor, cycles only run
     while a browser is hitting the site and the watchdog reads DEAD between requests.
-    The OS-level SingleInstanceLock keeps the web supervisor from duplicating an
-    external daemon, and lets it take over if that daemon dies.
+
+    The loop is started directly instead of via `call_command`, because the command's
+    startup work (log pruning, portfolio restore, keep-alive pinger) can take minutes on
+    a cold container, during which nothing pulses and the daemon looks dead. Holding the
+    OS-level SingleInstanceLock for the whole loop keeps the web supervisor from
+    duplicating an external daemon, and lets it take over if that daemon dies.
     """
     global _supervisor_started
     with _supervisor_lock:
@@ -29,25 +33,33 @@ def _start_autotrader_supervisor() -> bool:
 
     def _supervise():
         import time
-        from django.core.management import call_command
         from trading.management.commands.run_autotrader import SingleInstanceLock
+        from trading.services.autotrader import AutoTraderService
+        from trading.models import SystemSettings
+        from trading.services.watchdog import pulse_heartbeat
 
         while True:
-            probe = SingleInstanceLock()
-            if probe.acquire():
-                probe.release()
-                try:
-                    call_command(
-                        "run_autotrader",
-                        rapid_fire=True,
-                        interval=5,
-                        ignore_market_hours=True,
-                        standalone=True,
-                    )
-                except SystemExit:
-                    pass
-                except Exception as supervisor_err:
-                    logger.error(f"[AutoTradeSupervisor] Supervisor loop stopped: {supervisor_err}")
+            lock = SingleInstanceLock()
+            if not lock.acquire():
+                # An external `run_autotrader` daemon owns the lock and is pulsing.
+                time.sleep(15)
+                continue
+            try:
+                settings_obj = SystemSettings.get_settings()
+                pulse_heartbeat(
+                    source="run_autotrader",
+                    mode="rapid_fire",
+                    stage="supervisor_start",
+                    status="HEALTHY",
+                )
+                AutoTraderService().run_rapid_fire(
+                    poll_interval=float(getattr(settings_obj, "rapid_fire_interval_seconds", 5) or 5),
+                    stream_mode=getattr(settings_obj, "rapid_fire_mode", "hybrid") or "hybrid",
+                )
+            except Exception as supervisor_err:
+                logger.error(f"[AutoTradeSupervisor] Supervisor loop stopped: {supervisor_err}")
+            finally:
+                lock.release()
             time.sleep(15)
 
     try:
