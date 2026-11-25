@@ -119,6 +119,43 @@ class UIViewTests(TestCase):
         self.assertIn("Rank score 91.5", trade.why)
         self.assertContains(response, "Rank score 91.5")
 
+    def test_trade_why_prefers_matching_side_signal(self):
+        """A SELL trade is explained by the exit signal, not a newer entry signal."""
+        from django.utils import timezone
+        from portfolio.models import Trade
+        from trading.models import TradingSignal
+
+        stock = Stock.objects.create(
+            ticker="XOM", name="Exxon Mobil", latest_close_price=Decimal("110.00"), is_active=True
+        )
+        TradingSignal.objects.create(
+            stock=stock,
+            signal_date=timezone.now().date(),
+            signal_type="SELL",
+            reason="Exit reason: trailing stop hit",
+        )
+        TradingSignal.objects.create(
+            stock=stock,
+            signal_date=timezone.now().date(),
+            signal_type="BUY",
+            reason="Entry reason: rank score 88",
+        )
+        Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            trade_type="SELL",
+            order_type="MARKET",
+            quantity=5,
+            price=Decimal("110.00"),
+            status="FILLED",
+        )
+
+        url = reverse("trading:portfolio_detail", kwargs={"portfolio_id": self.portfolio.id})
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        trade = response.context["recent_trades"][0]
+        self.assertEqual(trade.why, "Exit reason: trailing stop hit")
+
     def test_portfolio_detail_slot_counter_matches_holdings(self):
         """The holdings badge must count real positions, not render '0 of 25' when one is held."""
         stock = Stock.objects.create(

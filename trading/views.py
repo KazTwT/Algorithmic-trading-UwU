@@ -491,10 +491,18 @@ def portfolio_detail(request, portfolio_id):
             signals_by_stock.setdefault(sig.stock_id, []).append(sig)
     for trade in recent_trades:
         why = ""
-        for sig in signals_by_stock.get(trade.stock_id, []):
-            if sig.created_at and sig.created_at <= trade.created_at:
+        candidates = signals_by_stock.get(trade.stock_id, [])
+        # Prefer the signal on the same side as the trade, so an exit is never
+        # explained by the original entry signal (or vice versa).
+        for sig in candidates:
+            if sig.created_at and sig.created_at <= trade.created_at and sig.signal_type == trade.trade_type:
                 why = sig.reason
                 break
+        if not why:
+            for sig in candidates:
+                if sig.created_at and sig.created_at <= trade.created_at:
+                    why = sig.reason
+                    break
         if not why:
             why = (trade.error_message or "").strip()
         trade.why = why or "Manual order"
@@ -519,7 +527,8 @@ def portfolio_detail(request, portfolio_id):
     occupied_slots_count = len(positions)
     open_slots_count = max(0, total_slots - occupied_slots_count)
     slot_capacity_pct = round((occupied_slots_count / total_slots) * 100, 1) if total_slots else 0
-    target_slot_cap = min(Decimal("5000.00"), (portfolio.total_value / Decimal(str(total_slots))) if (portfolio.total_value and portfolio.total_value > Decimal("0")) else Decimal("5000.00"))
+    per_stock_cap = SystemSettings.get_settings().max_capital_per_stock or Decimal("5000.00")
+    target_slot_cap = min(per_stock_cap, (portfolio.total_value / Decimal(str(total_slots))) if (portfolio.total_value and portfolio.total_value > Decimal("0")) else per_stock_cap)
 
     open_slots = []
     for slot_idx in range(occupied_slots_count + 1, total_slots + 1):
