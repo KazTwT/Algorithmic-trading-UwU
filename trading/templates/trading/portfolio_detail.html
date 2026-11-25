@@ -671,7 +671,7 @@
                     title="Rename Portfolio">
                     <i class="bi bi-pencil fs-6"></i>
                 </button>
-                <span class="pill-gray-badge font-mono">Max $5,000 / Stock</span>
+                <span class="pill-gray-badge font-mono">Max ${{ per_stock_cap|floatformat:0|intcomma }} / Stock</span>
             </div>
             <div class="text-secondary small mt-1" id="portfolioHeaderDesc">
                 {{ portfolio.description|default:"Active quantitative momentum strategy portfolio with systematic risk protection." }}

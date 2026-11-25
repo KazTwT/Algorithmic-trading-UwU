@@ -560,6 +560,7 @@ def portfolio_detail(request, portfolio_id):
         'open_slots_count': open_slots_count,
         'slot_capacity_pct': slot_capacity_pct,
         'target_slot_cap': target_slot_cap,
+        'per_stock_cap': per_stock_cap,
         'open_slots': open_slots,
         'half_kelly': half_kelly,
         'kelly_utilization_label': kelly_utilization_label,
@@ -598,6 +599,7 @@ def momentum_scores(request):
         'scores': scores,
         'calculation_date': calculation_date,
         'available_dates': available_dates,
+        'system_settings': SystemSettings.get_settings(),
     }
     
     return render(request, 'trading/momentum_scores.html', context)

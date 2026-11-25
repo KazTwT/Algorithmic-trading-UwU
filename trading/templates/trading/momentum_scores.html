@@ -1,5 +1,6 @@
 {% extends 'trading/base.html' %}
 {% load static %}
+{% load humanize %}
 
 {% block title %}Trend Strength Rankings - QuantTrader{% endblock %}
 
@@ -10,7 +11,7 @@
         <div class="d-flex align-items-center gap-2">
             <h1 class="h4 fw-bold mb-0 text-dark">Trend Strength Rankings</h1>
             <span class="badge bg-light text-dark border font-mono">12-1M Factor Model</span>
-            <span class="badge bg-light text-dark border font-mono">Max $5,000 / Stock</span>
+            <span class="badge bg-light text-dark border font-mono">Max ${{ system_settings.max_capital_per_stock|default:5000|floatformat:0|intcomma }} / Stock</span>
         </div>
         <div class="text-secondary small mt-1">
             Calculated on: <strong class="text-dark">{{ calculation_date|date:'M d, Y' }}</strong> • 12-1M trend return, 200-SMA trend filter & volatility adjustment.

@@ -156,6 +156,16 @@ class UIViewTests(TestCase):
         trade = response.context["recent_trades"][0]
         self.assertEqual(trade.why, "Exit reason: trailing stop hit")
 
+    def test_portfolio_header_shows_configured_per_stock_cap(self):
+        """The header must show the real max_capital_per_stock, not a hardcoded $5,000."""
+        self.settings.max_capital_per_stock = Decimal("12345.00")
+        self.settings.save()
+
+        url = reverse("trading:portfolio_detail", kwargs={"portfolio_id": self.portfolio.id})
+        response = self.client.get(url)
+        self.assertContains(response, "Max $12,345 / Stock")
+        self.assertNotContains(response, "Max $5,000 / Stock")
+
     def test_portfolio_detail_slot_counter_matches_holdings(self):
         """The holdings badge must count real positions, not render '0 of 25' when one is held."""
         stock = Stock.objects.create(
