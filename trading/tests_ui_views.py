@@ -119,6 +119,24 @@ class UIViewTests(TestCase):
         self.assertIn("Rank score 91.5", trade.why)
         self.assertContains(response, "Rank score 91.5")
 
+    def test_portfolio_detail_slot_counter_matches_holdings(self):
+        """The holdings badge must count real positions, not render '0 of 25' when one is held."""
+        stock = Stock.objects.create(
+            ticker="ABBV", name="AbbVie Inc.", latest_close_price=Decimal("289.39"), is_active=True
+        )
+        Position.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            quantity=37,
+            average_cost=Decimal("268.58"),
+            current_price=Decimal("289.39"),
+            current_value=Decimal("10707.43"),
+        )
+
+        url = reverse("trading:portfolio_detail", kwargs={"portfolio_id": self.portfolio.id})
+        response = self.client.get(url)
+        self.assertContains(response, "1 of 25 slots used")
+
     def test_universe_contains_add_stock_modal_and_names(self):
         """Verifies universe page renders add stock modal with proper input names and JS trigger."""
         url = reverse("trading:universe")
