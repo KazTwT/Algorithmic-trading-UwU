@@ -572,6 +572,95 @@ class StrategyV7CoreTests(TestCase):
         self.assertEqual(res["bought_count"], 0)
         self.assertIn("Throttled by V7 rate limiter", sig.reason)
 
+    def test_sizing_is_clamped_to_per_stock_capital_cap(self):
+        """
+        Percentage-based sizing must never exceed SystemSettings.max_capital_per_stock,
+        because RiskGatekeeper rejects any order above that absolute dollar cap.
+        """
+        self.settings.max_capital_per_stock = Decimal("5000.00")
+        self.settings.save(update_fields=["max_capital_per_stock"])
+
+        stock = self._create_synthetic_stock("CAPCLAMP", base_price=100.0)
+        cand = V7Candidate(
+            stock=stock,
+            score=95.0,
+            archetype=V7Archetype.EXPANSION_MOMENTUM,
+            current_price=Decimal("100.00"),
+            pivot_price=Decimal("100.00"),
+            stop_price=Decimal("94.00"),
+            stop_distance=Decimal("6.00"),
+            trail_percent=Decimal("5.00"),
+            target_value=Decimal("25000.00"),
+            target_quantity=250,
+            weight_pct=Decimal("0.25"),
+            atr_14=Decimal("2.00"),
+            atr_pct=Decimal("0.02"),
+            mrs_score=2.0,
+            mrs_slope=0.5,
+            cmf_20=0.1,
+            squeeze_status="off",
+            reason="[V7 Momentum] oversized test candidate",
+        )
+
+        capped = self.engine._apply_per_stock_capital_cap([cand], Decimal("100000.00"))
+        self.assertEqual(len(capped), 1)
+        self.assertLessEqual(capped[0].target_value, Decimal("5000.00"))
+        self.assertEqual(capped[0].target_quantity, 50)
+        self.assertIn("per-stock limit", capped[0].reason)
+
+    def test_execution_trims_oversized_buy_to_cap(self):
+        """An oversized signal is trimmed at execution time so the order is not rejected."""
+        self.settings.max_capital_per_stock = Decimal("5000.00")
+        self.settings.save(update_fields=["max_capital_per_stock"])
+
+        stock = self._create_synthetic_stock("CAPEXEC", base_price=100.0)
+        stock.latest_close_price = Decimal("100.00")
+
+        sig = TradingSignal(
+            stock=stock,
+            signal_date=self.today,
+            signal_type="BUY",
+            target_quantity=500,
+            target_value=Decimal("50000.00"),
+            order_type="MARKET",
+            reason="V7 Oversized Momentum",
+        )
+
+        res = self.engine.execute_v7_rebalance(self.portfolio, [sig], [])
+        self.assertEqual(res["bought_count"], 1)
+        self.assertEqual(sig.target_quantity, 50)
+        self.assertEqual(res["bought_trades"][0].quantity, 50)
+        self.assertLessEqual(res["bought_trades"][0].quantity * Decimal("100.00"), Decimal("5000.00"))
+
+    def test_execution_blocks_buy_when_cap_already_held(self):
+        """A pyramid add is refused when the existing holding already fills the cap."""
+        self.settings.max_capital_per_stock = Decimal("5000.00")
+        self.settings.save(update_fields=["max_capital_per_stock"])
+
+        stock = self._create_synthetic_stock("CAPHELD", base_price=100.0)
+        Position.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            quantity=50,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("100.00"),
+            current_value=Decimal("5000.00"),
+        )
+        sig = TradingSignal(
+            stock=stock,
+            signal_date=self.today,
+            signal_type="BUY",
+            target_quantity=30,
+            target_value=Decimal("3000.00"),
+            order_type="MARKET",
+            reason="V7 Pyramid Tranche 2",
+        )
+
+        res = self.engine.execute_v7_rebalance(self.portfolio, [sig], [])
+        self.assertEqual(res["bought_count"], 0)
+        self.assertTrue(sig.is_executed)
+        self.assertIn("per-stock capital cap", sig.reason)
+
     # =========================================================================
     # 9. SECTOR CONCENTRATION & NORMALIZATION
     # =========================================================================

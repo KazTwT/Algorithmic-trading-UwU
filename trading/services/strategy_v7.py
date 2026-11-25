@@ -2738,6 +2738,45 @@ class StrategyV7Engine:
             p_trough=p_trough,
         )
 
+    def _apply_per_stock_capital_cap(
+        self, candidates: List[V7Candidate], total_equity: Decimal
+    ) -> List[V7Candidate]:
+        """
+        Clamp percentage-based sizing to SystemSettings.max_capital_per_stock.
+
+        RiskGatekeeper rejects any BUY whose projected holding exceeds that dollar
+        cap, so a 25% equity allocation on a small account is guaranteed to be
+        rejected. Sizing must honour the same cap the gatekeeper enforces.
+        """
+        cap = getattr(self.settings, "max_capital_per_stock", None)
+        if not cap:
+            return candidates
+        cap = Decimal(str(cap))
+        if cap <= Decimal("0"):
+            return candidates
+
+        kept: List[V7Candidate] = []
+        for cand in candidates:
+            if cand.target_value > cap:
+                capped_qty = int(cap // cand.current_price) if cand.current_price > 0 else 0
+                if capped_qty <= 0:
+                    logger.info(
+                        f"[StrategyV7] {cand.stock.ticker} skipped: one share (${cand.current_price:,.2f}) "
+                        f"exceeds the ${cap:,.2f} per-stock cap."
+                    )
+                    continue
+                cand.target_quantity = capped_qty
+                cand.target_value = (Decimal(str(capped_qty)) * cand.current_price).quantize(
+                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                )
+                if total_equity > 0:
+                    cand.weight_pct = (cand.target_value / total_equity).quantize(
+                        Decimal("0.0001"), rounding=ROUND_HALF_UP
+                    )
+                cand.reason += f" [Capped at ${cap:,.2f} per-stock limit]"
+            kept.append(cand)
+        return kept
+
     def screen_v7_candidates(
         self,
         portfolio: Optional[Portfolio] = None,
@@ -2907,6 +2946,9 @@ class StrategyV7Engine:
                     cand.target_value = (total_equity * new_w).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
                     cand.target_quantity = int(cand.target_value // cand.current_price)
                     cand.reason += f" [Apex Leader {DEFAULT_V7_CONFIG['apex_conviction_mult']}x Conviction]"
+
+        # Respect the absolute per-stock dollar cap enforced by RiskGatekeeper.
+        eligible_candidates = self._apply_per_stock_capital_cap(eligible_candidates, total_equity)
 
         # Enforce operational phase gross exposure cap across selected candidate batch (Flaw 4)
         if phase in (1, 2):
@@ -4081,6 +4123,42 @@ class StrategyV7Engine:
                 price = Decimal(str(price)) if not isinstance(price, Decimal) else price
                 qty = sig.target_quantity or 1
 
+                # Never submit a buy the RiskGatekeeper's per-stock capital cap will reject.
+                max_cap = getattr(self.settings, "max_capital_per_stock", None)
+                if not is_short_cover and max_cap:
+                    cap = Decimal(str(max_cap))
+                    held_val = Decimal("0.00")
+                    held_pos = p.positions.filter(stock=sig.stock, quantity__gt=0).first()
+                    if held_pos:
+                        held_val = Decimal(str(
+                            getattr(held_pos, "current_value", None)
+                            or (Decimal(str(held_pos.quantity)) * (held_pos.current_price or price))
+                        ))
+                    headroom = cap - held_val
+                    max_qty = int(headroom // price) if price > 0 and headroom > 0 else 0
+                    if max_qty <= 0:
+                        logger.warning(
+                            f"[StrategyV7] Skipping buy for {sig.stock.ticker}: holding ${held_val:,.2f} "
+                            f"already meets the ${cap:,.2f} per-stock cap."
+                        )
+                        sig.is_executed = True
+                        sig.executed_at = timezone.now()
+                        sig.reason = f"Blocked: per-stock capital cap ${cap:,.2f} reached (holding ${held_val:,.2f})"
+                        _persist_sig(sig, ["is_executed", "executed_at", "reason"])
+                        cache.delete(inflight_lock_key)
+                        continue
+                    if qty > max_qty:
+                        logger.info(
+                            f"[StrategyV7] Trimming {sig.stock.ticker} buy from {qty} to {max_qty} shares "
+                            f"to respect the ${cap:,.2f} per-stock cap."
+                        )
+                        qty = max_qty
+                        sig.target_quantity = qty
+                        sig.target_value = (Decimal(str(qty)) * price).quantize(
+                            Decimal("0.01"), rounding=ROUND_HALF_UP
+                        )
+                        sig.reason = f"{sig.reason} [Trimmed to ${cap:,.2f} per-stock cap]"
+
                 trade = router.route_order(
                     portfolio=p,
                     stock=sig.stock,
@@ -4098,7 +4176,7 @@ class StrategyV7Engine:
                     recent_orders += 1
                     sig.is_executed = True
                     sig.executed_at = timezone.now()
-                    _persist_sig(sig, ["is_executed", "executed_at"])
+                    _persist_sig(sig, ["is_executed", "executed_at", "target_quantity", "target_value", "reason"])
 
                     if is_pyramid:
                         pyr_key = f"v7_pyr_{p.id}_{sig.stock.id}"

@@ -566,6 +566,20 @@ class QuantPlatformComprehensiveTestCase(TestCase):
         self.settings.refresh_from_db()
         self.assertEqual(self.settings.execution_mode, "paper")
 
+    def test_autotrader_service_respects_operator_toggles(self):
+        """Instantiating the service must not silently re-enable auto-trading, rapid-fire, or broker mode."""
+        self.settings.auto_trading_enabled = False
+        self.settings.rapid_fire_enabled = False
+        self.settings.execution_mode = "paper"
+        self.settings.save()
+
+        AutoTraderService(portfolio=self.portfolio)
+
+        self.settings.refresh_from_db()
+        self.assertFalse(self.settings.auto_trading_enabled)
+        self.assertFalse(self.settings.rapid_fire_enabled)
+        self.assertEqual(self.settings.execution_mode, "paper")
+
     def test_asymmetric_ratchet_stops_in_autotrader(self):
         """BUG-R2-06: evaluate_position_risk calculates asymmetric ATR ratchet stops."""
         service = AutoTraderService(portfolio=self.portfolio)

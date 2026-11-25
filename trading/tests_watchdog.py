@@ -26,6 +26,28 @@ from trading.services.watchdog import (
 from trading.services.autotrader import AutoTraderService
 
 
+class AutoTradeSupervisorTests(TransactionTestCase):
+    """The web process must keep the autotrader loop alive without a standalone daemon."""
+
+    def setUp(self):
+        from trading import middleware
+        middleware._supervisor_started = False
+
+    def tearDown(self):
+        from trading import middleware
+        middleware._supervisor_started = False
+
+    def test_supervisor_thread_starts_only_once(self):
+        from trading import middleware
+
+        with patch("trading.middleware.threading.Thread") as thread_cls:
+            self.assertTrue(middleware._start_autotrader_supervisor())
+            self.assertTrue(middleware._start_autotrader_supervisor())
+
+        self.assertEqual(thread_cls.call_count, 1)
+        self.assertEqual(thread_cls.return_value.start.call_count, 1)
+
+
 class WatchdogAndHealthcheckTestCase(TransactionTestCase):
     def setUp(self):
         reset_watchdog_state()

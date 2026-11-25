@@ -207,22 +207,13 @@ class AutoTraderService:
                 and aid != "00000000-0000-0000-0000-000000000000" and not aid.lower().startswith("mock")
             )
             update_fields = []
-            if is_real_broker and self.settings.execution_mode != "broker":
-                self.settings.execution_mode = "broker"
-                update_fields.append("execution_mode")
-            elif not is_real_broker and self.settings.execution_mode == "broker":
-                # Fall back to simulated paper execution for mock or paper portfolios
+            if not is_real_broker and self.settings.execution_mode == "broker":
+                # Never route a mock or paper portfolio to a live broker.
                 self.settings.execution_mode = "paper"
                 update_fields.append("execution_mode")
             if self.settings.target_portfolio_id != self.portfolio.id:
                 self.settings.target_portfolio = self.portfolio
                 update_fields.append("target_portfolio")
-            if not self.settings.auto_trading_enabled:
-                self.settings.auto_trading_enabled = True
-                update_fields.append("auto_trading_enabled")
-            if not self.settings.rapid_fire_enabled:
-                self.settings.rapid_fire_enabled = True
-                update_fields.append("rapid_fire_enabled")
             if update_fields:
                 self.settings.save(update_fields=update_fields)
 
