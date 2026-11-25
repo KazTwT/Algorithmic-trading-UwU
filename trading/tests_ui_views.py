@@ -156,6 +156,19 @@ class UIViewTests(TestCase):
         trade = response.context["recent_trades"][0]
         self.assertEqual(trade.why, "Exit reason: trailing stop hit")
 
+    def test_signals_empty_state_explains_last_engine_run(self):
+        """When V7 buys nothing, the queue says why instead of implying the engine never ran."""
+        from trading.models import AutomationLog
+
+        AutomationLog.objects.create(
+            action="CYCLE_RUN",
+            status="SUCCESS",
+            details="[StrategyV7 Titan] V7 Cycle complete: 0 sold, 0 bought. Regime: CHOPPY_CONSOLIDATION (RHI 66.5).",
+        )
+        response = self.client.get(reverse("trading:trading_signals"))
+        self.assertContains(response, "V7 Cycle complete: 0 sold, 0 bought")
+        self.assertContains(response, "CHOPPY_CONSOLIDATION")
+
     def test_portfolio_header_shows_configured_per_stock_cap(self):
         """The header must show the real max_capital_per_stock, not a hardcoded $5,000."""
         self.settings.max_capital_per_stock = Decimal("12345.00")

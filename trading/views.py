@@ -713,6 +713,7 @@ def trading_signals(request):
         'slot_capacity_pct': slot_capacity_pct,
         'planned_fill_count': planned_fill_count,
         'planned_fill_pct': planned_fill_pct,
+        'last_cycle_log': AutomationLog.objects.filter(action='CYCLE_RUN').order_by('-timestamp').first(),
     }
 
     return render(request, 'trading/trading_signals.html', context)
