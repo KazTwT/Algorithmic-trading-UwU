@@ -1,0 +1,538 @@
+{% extends 'trading/base.html' %}
+{% load static %}
+
+{% block title %}Strategy V7 Titan &mdash; Quantitative Specification{% endblock %}
+
+{% block extra_css %}
+<style>
+    .spec-card {
+        background: var(--card-bg);
+        border: 1px solid var(--card-border);
+        border-radius: 10px;
+        padding: 20px 24px;
+        margin-bottom: 16px;
+        box-shadow: var(--card-shadow);
+    }
+    .spec-card:hover {
+        border-color: var(--border-subtle);
+    }
+    .spec-module-badge {
+        font-size: 10.5px;
+        font-weight: 600;
+        color: var(--text-muted);
+        background: var(--bg-surface-2);
+        border: 1px solid var(--border-subtle);
+        padding: 3px 8px;
+        border-radius: 5px;
+        font-family: ui-monospace, Menlo, monospace;
+        letter-spacing: 0.03em;
+    }
+    .spec-title {
+        font-size: 15px;
+        font-weight: 650;
+        color: var(--text-primary);
+        margin: 8px 0 6px;
+        letter-spacing: -0.01em;
+    }
+    .spec-desc {
+        font-size: 13px;
+        color: var(--text-muted);
+        line-height: 1.6;
+        margin-bottom: 12px;
+    }
+    .formula-box {
+        background: var(--bg-surface-2);
+        border: 1px solid var(--border-subtle);
+        border-left: 3px solid var(--brand-primary);
+        border-radius: 6px;
+        padding: 12px 16px;
+        margin: 10px 0;
+        font-family: ui-monospace, Menlo, monospace;
+        font-size: 12.5px;
+        color: var(--text-primary);
+        overflow-x: auto;
+    }
+    .formula-box .formula-label {
+        font-size: 10.5px;
+        color: var(--text-muted);
+        font-weight: 500;
+        margin-bottom: 4px;
+        font-family: inherit;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+    table.spec-table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 12.5px;
+    }
+    table.spec-table th {
+        color: var(--text-muted);
+        font-weight: 600;
+        font-size: 10.5px;
+        padding: 8px 10px;
+        text-align: left;
+        border-bottom: 1px solid var(--card-border);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+    table.spec-table td {
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--border-subtle);
+        color: var(--text-primary);
+        vertical-align: top;
+    }
+    table.spec-table tr:last-child td {
+        border-bottom: none;
+    }
+    .spec-pill {
+        display: inline-block;
+        font-size: 10.5px;
+        font-weight: 500;
+        padding: 2px 7px;
+        border-radius: 4px;
+        font-family: ui-monospace, Menlo, monospace;
+    }
+    .spec-pill.green {
+        background: var(--surface-muted);
+        color: var(--brand-green);
+    }
+    .spec-pill.amber {
+        background: #fdf6e8;
+        color: var(--accent-amber);
+    }
+    .spec-pill.red {
+        background: #fdf0ed;
+        color: var(--brand-red);
+    }
+    .spec-pill.gray {
+        background: var(--bg-surface-2);
+        color: var(--text-muted);
+    }
+    .nav-pill {
+        display: inline-flex;
+        align-items: center;
+        padding: 5px 12px;
+        border-radius: 6px;
+        background: var(--bg-surface-2);
+        border: 1px solid var(--border-subtle);
+        color: var(--text-primary);
+        font-size: 12px;
+        font-weight: 500;
+        text-decoration: none;
+        transition: all 0.12s ease;
+    }
+    .nav-pill:hover {
+        background: var(--card-bg);
+        border-color: var(--brand-primary);
+        color: var(--brand-primary);
+    }
+    .nav-pill.active {
+        background: var(--brand-primary);
+        color: white;
+        border-color: var(--brand-primary);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="py-2" style="max-width: 1160px; margin: 0 auto;">
+
+    <!-- Navigation Header -->
+    <div class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom flex-wrap gap-2">
+        <a href="{% url 'trading:how_it_works' %}" class="btn-white-pill">
+            <i class="bi bi-arrow-left"></i>
+            <span>Portfolio Overview</span>
+        </a>
+        <div class="d-flex align-items-center gap-2">
+            <span class="spec-pill green font-mono">
+                <i class="bi bi-check-circle-fill me-1"></i> Strategy V7 Titan
+            </span>
+            <span class="spec-pill gray font-mono">
+                Active Engine Spec
+            </span>
+        </div>
+    </div>
+
+    <!-- Title Banner -->
+    <div class="mb-5 pb-2">
+        <div class="small fw-bold font-mono text-uppercase" style="font-size: 11px; letter-spacing: 0.08em; color: var(--brand-primary);">
+            Quantitative Finance &middot; Institutional Momentum
+        </div>
+        <h1 class="display-6 fw-bold mt-1 text-dark" style="letter-spacing: -0.03em;">
+            Strategy V7 Titan &mdash; Quantitative Specification
+        </h1>
+        <p class="text-secondary lead mt-2" style="font-size: 1.05rem; line-height: 1.7;">
+            A rigorous specification of the Regime Health Index (RHI) multi-factor regime detection, 5-tier convex pyramiding into monster runners, bi-directional short alpha harvesting, sacred capital reserve ring-fencing, waterline risk budgeting, and circuit-breaker protection that drive the active Strategy V7 engine.
+        </p>
+    </div>
+
+    <!-- Quick Navigation Pills -->
+    <div class="spec-card p-4 mb-4">
+        <div class="fw-semibold text-dark small text-uppercase font-mono mb-3" style="font-size: 11px; letter-spacing: 0.05em;">
+            Specification Modules
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="#module-1" class="nav-pill">1. Regime Health Index</a>
+            <a href="#module-2" class="nav-pill">2. 5-Regime Classification</a>
+            <a href="#module-3" class="nav-pill">3. Waterline Risk Budget</a>
+            <a href="#module-4" class="nav-pill">4. Long Alpha Engine</a>
+            <a href="#module-5" class="nav-pill">5. 5-Tier Convex Pyramiding</a>
+            <a href="#module-6" class="nav-pill">6. Short Alpha Engine</a>
+            <a href="#module-7" class="nav-pill">7. Sacred Capital Reserve</a>
+            <a href="#module-8" class="nav-pill">8. Circuit Breakers</a>
+        </div>
+    </div>
+
+    <!-- MODULE 1: Regime Health Index -->
+    <div class="spec-card" id="module-1">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="spec-module-badge">MODULE 01</span>
+            <span class="text-secondary small font-mono">Regime Detection</span>
+        </div>
+        <h3 class="spec-title">Regime Health Index (RHI) &mdash; Multi-Factor Market Regime Detection</h3>
+        <p class="spec-desc">
+            Strategy V7 classifies market regime daily by evaluating S&amp;P 500 (SPY) price location relative to moving averages, trend slope, market breadth, and realized volatility. The RHI produces a composite score (0-100) and a regime label that gates position sizing, capacity, and short-selling permissions.
+        </p>
+
+        <div class="formula-box">
+            <div class="formula-label">Input Signals</div>
+            <span style="color: var(--text-muted);">SPY</span> price relative to <span style="color: var(--text-muted);">SMA<sub>50</sub></span> and <span style="color: var(--text-muted);">SMA<sub>200</sub></span> &middot;
+            <span style="color: var(--text-muted);">Slope<sub>50</sub></span> = (SMA<sub>50,t</sub> &minus; SMA<sub>50,t&minus;10</sub>) / 10 &middot;
+            <span style="color: var(--text-muted);">Breadth</span> = % of universe above SMA<sub>50</sub> &middot;
+            <span style="color: var(--text-muted);">Realized Vol<sub>20</sub></span> = 20-day annualized volatility
+        </div>
+
+        <p class="spec-desc" style="margin-top: 8px;">
+            The RHI score aggregates these factors into a single health metric. Higher RHI indicates strong, broad-based institutional momentum; lower RHI indicates choppy, narrow, or defensive conditions.
+        </p>
+
+        <div class="formula-box">
+            <div class="formula-label">RHI Score Components</div>
+            Regime classification hinges on SPY trend structure, breadth strength, and volatility regime. The engine caches the result by date to avoid recomputing on every cycle.
+        </div>
+    </div>
+
+    <!-- MODULE 2: 5-Regime Classification -->
+    <div class="spec-card" id="module-2">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="spec-module-badge">MODULE 02</span>
+            <span class="text-secondary small font-mono">State Machine</span>
+        </div>
+        <h3 class="spec-title">5-Regime Classification &amp; Capacity Gating</h3>
+        <p class="spec-desc">
+            Each regime gates maximum capacity, position count, cash buffer, leverage, and short-selling permissions. The engine adapts its target position count and risk posture to the current regime.
+        </p>
+
+        <table class="spec-table">
+            <thead>
+                <tr>
+                    <th>Regime</th>
+                    <th>Market Condition</th>
+                    <th>Target Positions</th>
+                    <th>Cash Buffer</th>
+                    <th>Max Leverage</th>
+                    <th>Short Alpha</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><span class="spec-pill green">BULL_EXPANSION</span></td>
+                    <td>SPY &gt; SMA<sub>50</sub> &gt; SMA<sub>200</sub>, positive slope, broad breadth</td>
+                    <td>25 &ndash; 30</td>
+                    <td>5%</td>
+                    <td>2.00x &ndash; 2.50x</td>
+                    <td>Disabled</td>
+                </tr>
+                <tr>
+                    <td><span class="spec-pill amber">CHOPPY_CONSOLIDATION</span></td>
+                    <td>Range-bound, low breadth, elevated volatility</td>
+                    <td>15 &ndash; 20</td>
+                    <td>20%</td>
+                    <td>1.00x</td>
+                    <td>Disabled</td>
+                </tr>
+                <tr>
+                    <td><span class="spec-pill red">DEFENSIVE_CAPITAL_PRESERVATION</span></td>
+                    <td>SPY &lt; SMA<sub>200</sub>, negative slope, low breadth</td>
+                    <td>5 &ndash; 10</td>
+                    <td>50%</td>
+                    <td>0.50x</td>
+                    <td>Enabled (3 slots)</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- MODULE 3: Waterline Risk Budget -->
+    <div class="spec-card" id="module-3">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="spec-module-badge">MODULE 03</span>
+            <span class="text-secondary small font-mono">Risk Allocation</span>
+        </div>
+        <h3 class="spec-title">Waterline Allowable Risk Budget</h3>
+        <p class="spec-desc">
+            Every new position must fit within the remaining risk budget. The waterline theorem computes how much capital impairment risk the portfolio can absorb given current equity, phase, and sacred reserve constraints. Positions are sized so that a stop-out does not breach the budget.
+        </p>
+
+        <div class="formula-box">
+            <div class="formula-label">Risk Budget Computation</div>
+            Allowable Risk = f(Total Equity, Phase, Sacred Reserve) + Accumulated Profits (above base equity)<br>
+            Remaining Budget = Allowable Risk &minus; Current Open Risk (sum of all active position risks)<br>
+            Position Qty = min(Target Qty, Remaining Budget / Risk per Share)
+        </div>
+
+        <p class="spec-desc" style="margin-top: 8px;">
+            This ensures the portfolio cannot commit new capital when risk budget is exhausted, preventing over-leveraging during drawdowns.
+        </p>
+    </div>
+
+    <!-- MODULE 4: Long Alpha Engine -->
+    <div class="spec-card" id="module-4">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="spec-module-badge">MODULE 04</span>
+            <span class="text-secondary small font-mono">Entry Engine</span>
+        </div>
+        <h3 class="spec-title">Concentrated Long Alpha Engine</h3>
+        <p class="spec-desc">
+            In bull and recovery regimes, the long alpha engine screens candidate stocks, evaluates them against regime health, and generates BUY signals sized to fit the remaining risk budget and open slot capacity. The engine respects a 30% maximum single-stock concentration cap.
+        </p>
+
+        <div class="formula-box">
+            <div class="formula-label">Entry Constraints</div>
+            Max Positions = Regime-dependent (25-30 in BULL_EXPANSION)<br>
+            Max Single-Stock Concentration = 30% of Total Equity<br>
+            Minimum Capital to Enter = $1,000<br>
+            New entries frozen when circuit breaker active or risk budget exhausted
+        </div>
+    </div>
+
+    <!-- MODULE 5: 5-Tier Convex Pyramiding -->
+    <div class="spec-card" id="module-5">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="spec-module-badge">MODULE 05</span>
+            <span class="text-secondary small font-mono">Compounding</span>
+        </div>
+        <h3 class="spec-title">5-Tier Convex Pyramiding into Monster Runners</h3>
+        <p class="spec-desc">
+            The centerpiece of V7's alpha generation. Rather than closing positions at arbitrary targets, winning positions are compounded through 5 gain-based tiers. Each tier adds a percentage of the base position notional, with a dynamic floor stop that locks in gains.
+        </p>
+
+        <table class="spec-table">
+            <thead>
+                <tr>
+                    <th>Tier</th>
+                    <th>Gain Trigger</th>
+                    <th>Add Size</th>
+                    <th>Floor Stop</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>Entry</strong></td>
+                    <td>Fill (t = 0)</td>
+                    <td>100% base position</td>
+                    <td>&minus;4.5% max or 2.0x ATR</td>
+                </tr>
+                <tr>
+                    <td><span class="spec-pill green">Tier 2</span></td>
+                    <td>+10.00% gain</td>
+                    <td>+0.35x base notional</td>
+                    <td>+1.0% floor locked</td>
+                </tr>
+                <tr>
+                    <td><span class="spec-pill green">Tier 3</span></td>
+                    <td>+25.00% gain</td>
+                    <td>+0.25x base notional</td>
+                    <td>+5.0% floor locked</td>
+                </tr>
+                <tr>
+                    <td><span class="spec-pill green">Tier 4</span></td>
+                    <td>+45.00% gain</td>
+                    <td>+0.35x base notional</td>
+                    <td>+15.0% floor locked</td>
+                </tr>
+                <tr>
+                    <td><span class="spec-pill green">Tier 5</span></td>
+                    <td>+100.00% gain</td>
+                    <td>+0.35x base notional</td>
+                    <td>Chandelier trail (22% drop from peak)</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="formula-box" style="margin-top: 10px;">
+            <div class="formula-label">Pyramiding Notional</div>
+            Add Notional = min(Base Notional &times; Tier Multiplier, Available Capital &times; 0.35, Allowed Concentration Headroom)<br>
+            Blended Cost = Weighted average of all tranche entry prices<br>
+            Floor Stop = Dynamic stop anchored to blended cost basis, ratcheting up with each tier
+        </div>
+    </div>
+
+    <!-- MODULE 6: Short Alpha Engine -->
+    <div class="spec-card" id="module-6">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="spec-module-badge">MODULE 06</span>
+            <span class="text-secondary small font-mono">Bear Harvesting</span>
+        </div>
+        <h3 class="spec-title">Bi-Directional Short Alpha Engine</h3>
+        <p class="spec-desc">
+            In defensive/crash regimes, the long alpha engine freezes and the short alpha engine activates. Up to 3 short slots are deployed on technical breakdown candidates, with 2-tier pyramiding as the breakdown extends.
+        </p>
+
+        <table class="spec-table">
+            <thead>
+                <tr>
+                    <th>Tranche</th>
+                    <th>Breakdown Trigger</th>
+                    <th>Add Size</th>
+                    <th>Stop</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>Entry</strong></td>
+                    <td>Initial short fill</td>
+                    <td>100% base short</td>
+                    <td>Anchored to breakdown price</td>
+                </tr>
+                <tr>
+                    <td><span class="spec-pill red">Tier 2</span></td>
+                    <td>Price &le; 0.82 &times; P<sub>0</sub></td>
+                    <td>+0.40x base notional</td>
+                    <td>Lowered collective floor</td>
+                </tr>
+                <tr>
+                    <td><span class="spec-pill red">Tier 3</span></td>
+                    <td>Price &le; 0.55 &times; P<sub>0</sub></td>
+                    <td>+0.40x base notional</td>
+                    <td>Further lowered floor</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="formula-box" style="margin-top: 10px;">
+            <div class="formula-label">Short Risk Budget</div>
+            Short entries only when regime permits and cash buffer is sufficient ($2,000 minimum)<br>
+            Each short sized so that stop-out risk fits within remaining waterline budget<br>
+            Maximum 3 concurrent short positions in defensive regime
+        </div>
+    </div>
+
+    <!-- MODULE 7: Sacred Capital Reserve -->
+    <div class="spec-card" id="module-7">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="spec-module-badge">MODULE 07</span>
+            <span class="text-secondary small font-mono">Capital Preservation</span>
+        </div>
+        <h3 class="spec-title">Sacred Capital Reserve &amp; Phase Gates</h3>
+        <p class="spec-desc">
+            60% of equity is ring-fenced as a sacred capital reserve that cannot be deployed for trading. This reserve acts as a hard floor: if equity falls to the reserve level, the kill switch engages and trading halts. The engine operates in 3 phases with escalating capital bases.
+        </p>
+
+        <table class="spec-table">
+            <thead>
+                <tr>
+                    <th>Phase</th>
+                    <th>Base Equity</th>
+                    <th>Sacred Reserve (60%)</th>
+                    <th>Kill Switch Floor</th>
+                    <th>Max Gross Exposure</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><span class="spec-pill gray">Phase 1</span></td>
+                    <td>$10,000</td>
+                    <td>$6,000</td>
+                    <td>$6,000</td>
+                    <td>0.20x</td>
+                </tr>
+                <tr>
+                    <td><span class="spec-pill gray">Phase 2</span></td>
+                    <td>$30,000</td>
+                    <td>$18,000</td>
+                    <td>$18,000</td>
+                    <td>0.40x</td>
+                </tr>
+                <tr>
+                    <td><span class="spec-pill green">Phase 3</span></td>
+                    <td>$100,000</td>
+                    <td>$60,000</td>
+                    <td>$60,000</td>
+                    <td>1.00x &ndash; 1.55x</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <div class="formula-box" style="margin-top: 10px;">
+            <div class="formula-label">Sacred Reserve Rule</div>
+            Trading Capital = Total Equity &minus; Sacred Reserve<br>
+            Kill Switch = Triggered when Equity &le; Sacred Reserve<br>
+            Profit-funded margin = Available only after equity exceeds base phase equity + 10%
+        </div>
+    </div>
+
+    <!-- MODULE 8: Circuit Breakers -->
+    <div class="spec-card" id="module-8">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="spec-module-badge">MODULE 08</span>
+            <span class="text-secondary small font-mono">Safety Systems</span>
+        </div>
+        <h3 class="spec-title">Circuit Breakers &amp; Emergency Protection</h3>
+        <p class="spec-desc">
+            Multiple layers of circuit breakers protect the portfolio from catastrophic drawdowns. When triggered, entries are halted, stops are ratcheted tighter, and in extreme cases the kill switch engages.
+        </p>
+
+        <table class="spec-table">
+            <thead>
+                <tr>
+                    <th>Circuit Breaker</th>
+                    <th>Trigger</th>
+                    <th>Action</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><span class="spec-pill red">Level 1 &mdash; Daily Drawdown</span></td>
+                    <td>Daily drawdown exceeds 4.00% of peak</td>
+                    <td>Halt new entries, ratchet all stops tighter</td>
+                </tr>
+                <tr>
+                    <td><span class="spec-pill red">Level 2 &mdash; Emergency Ratchet</span></td>
+                    <td>Severe drawdown threshold breached</td>
+                    <td>Emergency defensive stop on all positions at max(avg cost, 0.97 &times; current)</td>
+                </tr>
+                <tr>
+                    <td><span class="spec-pill red">Kill Switch</span></td>
+                    <td>Equity &le; Sacred Reserve</td>
+                    <td>Trading halted entirely; capital preservation mode</td>
+                </tr>
+                <tr>
+                    <td><span class="spec-pill amber">Self-Throttling</span></td>
+                    <td>25+ orders in last 60 seconds</td>
+                    <td>Halt buy execution to prevent runaway loop</td>
+                </tr>
+                <tr>
+                    <td><span class="spec-pill amber">Per-Stock Cap</span></td>
+                    <td>Holding value &ge; $5,000 per stock</td>
+                    <td>Skip new entry (meets cap)</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <!-- Navigation Footer -->
+    <div class="d-flex justify-content-between align-items-center py-4 border-top">
+        <a href="{% url 'trading:how_it_works' %}" class="btn-exec-buy">
+            <i class="bi bi-book"></i>
+            <span>Portfolio Overview</span>
+        </a>
+        <a href="{% url 'trading:dashboard' %}" class="btn-white-pill">
+            <span>Open Dashboard</span>
+            <i class="bi bi-arrow-right"></i>
+        </a>
+    </div>
+
+</div>
+{% endblock %}

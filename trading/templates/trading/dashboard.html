@@ -37,7 +37,7 @@
   .kpi-grid,
   .telemetry-card {
     display: grid !important;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 1px !important;
     margin-bottom: 20px !important;
     background: var(--card-border) !important;
@@ -46,15 +46,11 @@
     overflow: hidden;
     box-shadow: none !important;
   }
-  @media (max-width: 1200px) {
-    .kpi-grid, .telemetry-card { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  }
-  @media (max-width: 768px) {
+  @media (max-width: 900px) {
     .kpi-grid, .telemetry-card { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 480px) {
-    /* Two compact KPI columns still fit a phone and halve the scroll length. */
-    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .kpi-grid { grid-template-columns: 1fr; }
     .telemetry-card:not(.kpi-grid) { grid-template-columns: 1fr; }
   }
 
@@ -149,116 +145,6 @@
     font-weight: 500;
   }
 
-  /* ---- Kelly / alpha strip ---- */
-  .cupertino-kelly-banner {
-    background: var(--card-bg);
-    border: 1px solid var(--card-border);
-    border-radius: 10px;
-    padding: 12px 18px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 14px;
-    margin-bottom: 16px;
-    box-shadow: var(--card-shadow);
-  }
-  .kelly-icon-box {
-    width: 30px;
-    height: 30px;
-    border-radius: 7px;
-    background: var(--brand-blue-soft);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-  }
-  .kelly-meter-track {
-    width: 88px;
-    height: 4px;
-    background: var(--bg-surface-3);
-    border-radius: 999px;
-    overflow: hidden;
-  }
-  .kelly-meter-fill {
-    height: 100%;
-    background: var(--accent-blue);
-    border-radius: 999px;
-  }
-
-  /* ---- Capacity indicators ---- */
-  .holding-slot-indicator {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    background: var(--bg-surface-2);
-    border: 1px solid var(--border-subtle);
-    border-radius: 6px;
-    padding: 2px 8px;
-    box-shadow: none;
-  }
-  .holding-slot-label {
-    font-size: 11px;
-    font-weight: 600;
-    color: var(--text-primary);
-    display: inline-flex;
-    align-items: baseline;
-    gap: 3px;
-  }
-  .holding-slot-track {
-    width: 56px;
-    height: 4px;
-    background: var(--bg-surface-3);
-    border-radius: 999px;
-    overflow: hidden;
-  }
-  .holding-slot-fill {
-    height: 100%;
-    background: var(--brand-green);
-    border-radius: 999px;
-    transition: width 0.3s ease;
-  }
-  .holding-slot-pill {
-    font-size: 9.5px;
-    font-weight: 600;
-    padding: 1px 5px;
-    border-radius: 4px;
-    background: var(--bg-surface-3);
-    color: var(--text-muted);
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-  }
-
-  /* ---- Slot matrix ---- */
-  .slot-matrix-strip {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    margin-bottom: 14px;
-  }
-  .slot-pill-cell {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 38px;
-    height: 22px;
-    padding: 0 6px;
-    border-radius: 4px;
-    font-size: 9.5px;
-    font-weight: 600;
-    font-family: ui-monospace, "SF Mono", Menlo, monospace;
-    letter-spacing: 0.02em;
-    border: 1px solid transparent;
-  }
-  .slot-pill-cell.gold { background: var(--brand-gold-soft); color: var(--brand-gold-text); }
-  .slot-pill-cell.green { background: var(--brand-green-badge-bg); color: var(--brand-green-badge-text); }
-  .slot-pill-cell.blue { background: var(--brand-blue-soft); color: var(--brand-blue-text); }
-  .slot-pill-cell.empty {
-    background: transparent;
-    color: var(--text-disabled);
-    border: 1px dashed var(--card-border);
-  }
-
   /* ---- Position cards ---- */
   .position-cards-grid {
     display: grid;
@@ -284,12 +170,12 @@
   .pos-card-stats {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 6px 10px;
+    gap: 4px 8px;
     font-size: 11px;
-    padding: 8px 0;
+    padding: 6px 0;
     border-top: 1px solid var(--border-subtle);
     border-bottom: 1px solid var(--border-subtle);
-    margin: 8px 0;
+    margin: 6px 0;
   }
   .pos-card-footer {
     display: flex;
@@ -399,13 +285,10 @@
 {% block content %}
 <div class="py-2">
 
-    <!-- Header: Portfolio Overview & Clean Hierarchy -->
+    <!-- Header -->
     <div class="exec-header">
         <div>
             <h1 class="exec-title mb-0">Portfolio Overview</h1>
-            <div class="text-secondary small mt-1" style="font-weight: 500; max-width: 640px;">
-                Strategy V7 Titan &middot; Half-Kelly 0.42x &middot; Vol-Targeted 15% &middot; 25 Normal + 5 Long-Term
-            </div>
         </div>
         <div class="exec-actions">
             {% if main_portfolio %}
@@ -418,7 +301,7 @@
                     <polygon points="5 3 19 12 5 21 5 3"></polygon>
                 </svg>
                 <span id="dashCycleSpinner"></span>
-                <span>Run V7 Cycle</span>
+                <span>Run Cycle</span>
             </button>
             <button type="button" class="btn-white-pill" id="dashSyncBtn" onclick="syncBrokerDashboard()">
                 <svg style="width:13px; height:13px; stroke:currentColor; fill:none; stroke-width:2;" viewBox="0 0 24 24">
@@ -427,47 +310,12 @@
                     <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
                 </svg>
                 <span id="dashSyncSpinner"></span>
-                <span>Sync Broker</span>
+                <span>Sync</span>
             </button>
         </div>
     </div>
 
-    <!-- Cupertino Kelly Fraction & Alpha Engine Banner -->
-    <div class="cupertino-kelly-banner">
-        <div class="d-flex align-items-center gap-3">
-            <div class="kelly-icon-box" title="Kelly Criterion Optimal Allocation">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" style="color: var(--accent-blue);" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
-                </svg>
-            </div>
-            <div>
-                <div class="d-flex align-items-center gap-2 flex-wrap">
-                    <span style="font-size: 14px; font-weight: 700; color: var(--text-primary, #111827); letter-spacing: -0.01em;">
-                        Kelly Fraction &amp; Alpha Engine
-                    </span>
-                    <span class="text-secondary small" style="font-weight: 500;">
-                        {{ kelly_utilization_label|default:"Half-Kelly 0.42x • Optimal Growth" }} • {{ vol_target_label|default:"Vol-Targeted Diversification" }}
-                    </span>
-                </div>
-                <div class="tele-sub-text" style="font-size: 11px; margin-top: 2px;">
-                    Formula: <span style="color: var(--text-primary, #111827); font-weight: 600;">f* = (p·b - q)/b</span> • 
-                    <span>{{ vol_target_detail|default:"15% Target Volatility • ATR Inverse-Weighted" }}</span>
-                </div>
-            </div>
-        </div>
-
-        <div class="d-flex align-items-center gap-3">
-            <div class="text-end d-none d-sm-block">
-                <div style="font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.03em;">Kelly Utilization</div>
-                <div style="font-size: 14px; font-weight: 700; color: var(--accent-blue); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-variant-numeric: tabular-nums;">42.0% <span style="font-size: 11px; font-weight: 500; color: var(--text-muted);">(Half-Kelly)</span></div>
-            </div>
-            <div class="kelly-meter-track" title="Current Allocation at Half-Kelly (42%)">
-                <div class="kelly-meter-fill" style="width: 42%;"></div>
-            </div>
-        </div>
-    </div>
-
-    <!-- 5 Top KPI Cards (Equal Height, Uniform 18px-20px Padding, 16px Gaps) -->
+    <!-- 4 KPI Cards: Total Equity / Unrealized P&L / Buying Power / Win Rate & Open Orders -->
     <div class="kpi-grid telemetry-card">
         <!-- 1. Total Equity -->
         <div class="kpi-card tele-cell">
@@ -480,16 +328,16 @@
 
         <!-- 2. Unrealized P&L -->
         <div class="kpi-card tele-cell">
-            <div class="kpi-label tele-label">Unrealized P&L</div>
+            <div class="kpi-label tele-label">Unrealized P&amp;L</div>
             <div class="kpi-val tele-val {% if total_unrealized_pnl >= 0 %}green{% else %}red{% endif %}">
                 {% if total_unrealized_pnl >= 0 %}+{% endif %}${{ total_unrealized_pnl|floatformat:2|intcomma }}
             </div>
             <div class="kpi-sub-text tele-sub-text">Session alpha {% if session_alpha >= 0 %}+{% endif %}{{ session_alpha|floatformat:1 }}%</div>
         </div>
 
-        <!-- 3. Buying Power (supporting margin accounts) -->
+        <!-- 3. Buying Power -->
         <div class="kpi-card tele-cell">
-            <div class="kpi-label tele-label">Buying Power <span class="visually-hidden">Available Cash</span></div>
+            <div class="kpi-label tele-label">Buying Power</div>
             <div class="kpi-val tele-val">
                 {% if main_portfolio %}${{ main_portfolio.broker_buying_power|default:main_portfolio.current_cash|floatformat:2|intcomma }}{% else %}$0.00{% endif %}
             </div>
@@ -502,22 +350,9 @@
             </div>
         </div>
 
-        <!-- 4. RHI Regime Status -->
+        <!-- 4. Win Rate & Open Orders -->
         <div class="kpi-card tele-cell">
-            <div class="kpi-label tele-label">RHI Regime Status</div>
-            <div class="kpi-val tele-val d-flex align-items-center gap-2">
-                <span>{{ market_regime_data.rhi_category|default:"Neutral" }}</span>
-                <span class="text-muted" style="font-size: 14px; font-weight: 600;">(RHI {{ market_regime_data.rhi_score|default:"-" }})</span>
-            </div>
-            <div class="kpi-sub-text tele-sub-text">
-                SPY ${{ market_regime_data.spy_price|floatformat:2|default:"-" }} • {% if market_regime_data.rhi_category == 'Defensive' %}Cash Preservation{% elif market_regime_data.rhi_category == 'Choppy' %}Choppy (50% Sizing){% elif market_regime_data.rhi_category == 'Bull' %}Bull Macro (100% Sizing){% else %}Standard Sizing{% endif %}
-                {% if market_regime_data.has_spy_data == False %}<span class="text-warning">• SPY history missing: baseline</span>{% endif %}
-            </div>
-        </div>
-
-        <!-- 5. Win Rate -->
-        <div class="kpi-card tele-cell">
-            <div class="kpi-label tele-label">Win Rate <span class="visually-hidden">Realized Win Rate Open Orders</span></div>
+            <div class="kpi-label tele-label">Win Rate / Open Orders</div>
             <div class="kpi-val tele-val">
                 {% if win_rate %}{{ win_rate|floatformat:1 }}%{% else %}0.0%{% endif %} <span style="font-size: 13px; font-weight: 500; color: var(--text-muted);">(90-day)</span>
             </div>
@@ -529,25 +364,14 @@
     <!-- Two-Column Layout (3fr : 2fr, gap: 28px) -->
     <div class="two-col-layout">
 
-        <!-- Left Column: Active Holdings (3fr) - Scalable to 25 concurrent holdings -->
+                <!-- Left Column: Active Holdings (3fr) -->
         <div class="sub-card">
             <div class="sub-header flex-wrap gap-2">
                 <div class="d-flex align-items-center gap-2 flex-wrap">
-                    <div class="sub-title">Active Holdings <span class="visually-hidden">Active Position Cards</span></div>
-                    <div class="holding-slot-indicator font-mono" title="Strategy V7 capacity: 25 normal rotation slots + 5 long-term holdings">
-                        <span class="holding-slot-label">
-                            <span class="text-dark fw-bold">{{ active_positions_count|default:"0" }}</span><span class="text-muted fw-normal">/30</span>
-                            <span class="text-muted fw-normal" style="font-size: 11px;">Slots</span>
-                        </span>
-                        <div class="holding-slot-track" aria-label="Holding Slot Capacity Utilization" title="Allocation Capacity Utilization">
-                            <div class="holding-slot-fill" style="width: {% widthratio active_positions_count|default:0 30 100 %}%;"></div>
-                        </div>
-                        <span class="holding-slot-pill">30 Max</span>
-                    </div>
-                    <div class="d-flex align-items-center gap-2 font-mono" style="font-size: 11px;">
-                        <span><span class="pill-green-badge mono">Long-term</span> {{ long_term_count|default:0 }}/{{ long_term_slots|default:5 }}</span>
-                        <span><span class="pill-blue-badge mono">Normal</span> {{ normal_trade_count|default:0 }}/{{ normal_slots|default:25 }}</span>
-                    </div>
+                    <div class="sub-title">Active Holdings</div>
+                    <span class="text-secondary small font-mono d-none d-md-inline-flex" style="font-size: 11.5px;">
+                        {{ active_positions_count|default:0 }} positions
+                    </span>
                 </div>
                 <div class="d-flex align-items-center gap-2">
                     <div class="btn-group btn-group-sm font-mono" role="group" aria-label="Holdings Display View">
@@ -558,26 +382,7 @@
                             <i class="bi bi-list-ul me-1"></i> Table
                         </button>
                     </div>
-                    <span class="text-secondary small font-mono d-none d-md-inline-flex" style="font-size: 11.5px;">
-                        Target: 25 Positions • 4.0% Sizing
-                    </span>
                 </div>
-            </div>
-            <!-- 25-Holding Slot Matrix Strip with Colored Fill States -->
-            <div class="slot-matrix-strip" title="25-Holding Slot Matrix: Gold (Pyramided >=25%), Green (Runner >10%), Blue (Active Base), Dashed (Open Cash)">
-                {% if dashboard_slots %}
-                    {% for slot in dashboard_slots %}
-                        {% if slot.is_occupied %}
-                            <span class="slot-pill-cell {{ slot.state }}" title="Slot #{{ slot.slot_number|stringformat:'02d' }}: {{ slot.ticker }} ({{ slot.state_label }}) · {{ slot.allocation_pct }}% Alloc">
-                                {{ slot.ticker|slice:":3" }}
-                            </span>
-                        {% else %}
-                            <span class="slot-pill-cell empty" title="Slot #{{ slot.slot_number|stringformat:'02d' }}: Open Cash ({{ slot.allocation_pct }}% Cap)">
-                                {{ slot.slot_number|stringformat:"02d" }}
-                            </span>
-                        {% endif %}
-                    {% endfor %}
-                {% endif %}
             </div>
 
             <!-- Dedicated Position Cards View Container (Default or Toggled) -->
@@ -588,23 +393,10 @@
                         <div class="pos-card-header">
                             <div>
                                 <span class="badge font-mono text-dark fw-bold border" style="font-size: 12px; background: var(--bg-surface-2, #f3f4f6);">{{ pos.stock.ticker }}</span>
-                                {% if pos.is_long_term %}
-                                <span class="pill-green-badge mono ms-1" title="Long-term holding: held through normal rotation">Long-term</span>
-                                {% else %}
-                                <span class="pill-blue-badge mono ms-1" title="Normal trade: managed by the V7 rotation cycle">Normal</span>
-                                {% endif %}
                                 <div class="text-secondary text-truncate font-mono" style="font-size: 11px; max-width: 140px; margin-top: 2px;" title="{{ pos.stock.name|default:pos.stock.ticker }}">{{ pos.stock.name|default:pos.stock.ticker }}</div>
                             </div>
-                            <div>
-                                {% if pos.unrealized_pnl_percent >= 25.0 %}
-                                <span class="pill-gold-badge mono" title="Pyramided Moonbag Runner">+{{ pos.unrealized_pnl_percent|floatformat:1 }}%</span>
-                                {% elif pos.unrealized_pnl_percent >= 10.0 %}
-                                <span class="pill-green-badge mono" title="Momentum Runner">+{{ pos.unrealized_pnl_percent|floatformat:1 }}%</span>
-                                {% elif pos.unrealized_pnl >= 0 %}
-                                <span class="pill-blue-badge mono" title="Active Base Holding">+{{ pos.unrealized_pnl_percent|floatformat:1 }}%</span>
-                                {% else %}
-                                <span class="pill-red-badge mono">{{ pos.unrealized_pnl_percent|floatformat:1 }}%</span>
-                                {% endif %}
+                            <div class="{% if pos.unrealized_pnl >= 0 %}text-success{% else %}text-danger{% endif %} fw-semibold">
+                                {% if pos.unrealized_pnl >= 0 %}+{% endif %}${{ pos.unrealized_pnl|floatformat:2 }}
                             </div>
                         </div>
 
@@ -626,13 +418,6 @@
                                 <span class="fw-bold text-dark d-block">${{ pos.current_value|floatformat:2 }}</span>
                             </div>
                         </div>
-
-                        <div class="d-flex justify-content-between align-items-center mb-2 font-mono" style="font-size: 10.5px;">
-                            <span class="text-secondary"><i class="bi bi-shield-check text-success me-1"></i>ATR Stop:</span>
-                            <span class="{% if pos.unrealized_pnl >= 0 %}text-success{% else %}text-danger{% endif %} fw-semibold">
-                                {% if pos.unrealized_pnl >= 0 %}+{% endif %}${{ pos.unrealized_pnl|floatformat:2 }}
-                            </span>
-                        </div>
                     </div>
 
                     <div class="pos-card-footer font-mono pt-1">
@@ -647,11 +432,10 @@
                 {% empty %}
                 <div class="p-4 text-center text-secondary font-mono small w-100" style="grid-column: 1 / -1; border: 1px dashed var(--border-color, #e5e7eb); border-radius: 12px;">
                     <div class="mb-2"><i class="bi bi-wallet2 fs-3 text-muted opacity-50"></i></div>
-                    <div class="fw-semibold text-dark">No open positions held in this portfolio.</div>
-                    <div class="text-muted small mt-1">Submit an order or trigger Strategy V7 to allocate capital.</div>
+                    <div class="fw-semibold text-dark">No open positions held.</div>
                     <div class="mt-3">
                         <button type="button" class="btn-black-pill btn-sm" onclick="runAutotradeCycleFromDashboard()">
-                            <i class="bi bi-play-circle-fill me-1"></i> Run Strategy V7 Cycle
+                            <i class="bi bi-play-circle-fill me-1"></i> Run Cycle
                         </button>
                     </div>
                 </div>
@@ -708,17 +492,17 @@
                                 </button>
                             </td>
                         </tr>
-                        {% empty %}
+                                                {% empty %}
                         <tr>
                             <td colspan="6" class="text-center py-4 text-secondary font-mono small">
                                 <div class="mb-2"><i class="bi bi-wallet2 fs-4 text-muted opacity-50"></i></div>
                                 <div>No open positions held.</div>
                                 <div class="mt-2">
                                     <button type="button" class="btn btn-sm btn-black-pill" onclick="runAutotradeCycleFromDashboard()">
-                                        <i class="bi bi-play-circle-fill me-1"></i> Run Strategy V7 Cycle
+                                        <i class="bi bi-play-circle-fill me-1"></i> Run Cycle
                                     </button>
                                 </div>
-                            </td>
+                        </td>
                         </tr>
                         {% endfor %}
                     </tbody>
@@ -729,8 +513,7 @@
         <!-- Right Column: Strategy V7 Signals Desk -->
         <div class="sub-card">
             <div class="sub-header flex-wrap gap-2">
-                <div class="sub-title">Strategy V7 Signals Desk</div>
-                <span class="text-secondary small font-mono" style="font-size: 11.5px;">Alpha Rank • 12-1M Momentum</span>
+                <div class="sub-title">Signals</div>
             </div>
             <div class="signals-table-container">
                 <table class="clean-table">
@@ -838,8 +621,7 @@
         <!-- Left: Order History & Executed Trades -->
         <div class="sub-card">
             <div class="sub-header">
-                <div class="sub-title"><i class="bi bi-clock-history me-2 text-secondary"></i>Order History &amp; Executed Trades</div>
-                <span class="text-secondary small font-mono" style="">Real-Time Ledger</span>
+                <div class="sub-title">Order History</div>
             </div>
             <div class="table-responsive" style="max-height: 380px; overflow-y: auto;">
                 <table class="clean-table">
@@ -896,8 +678,7 @@
         <!-- Right: Quick Trade Placement -->
         <div class="sub-card">
             <div class="sub-header">
-                <div class="sub-title"><i class="bi bi-arrow-left-right text-primary me-2"></i>Quick Trade Placement</div>
-                <span class="text-secondary small font-mono" style="">Live Broker OMS</span>
+                <div class="sub-title">Quick Trade</div>
             </div>
 
             <form id="dashboardTradeForm" onsubmit="submitDashboardTrade(event)">
@@ -981,33 +762,15 @@
                 <div class="d-flex align-items-center gap-2">
                     <span class="fw-bold text-dark fs-6">System &amp; Trading Activity</span>
                 </div>
-                <div class="text-secondary small font-mono mt-1" style="font-size: 0.75rem;">
-                    Multi-page execution telemetry • Audit trail
-                </div>
-            </div>
-            <!-- High-Level Metric Labels (Clean inline metadata separated by •) -->
-            <div class="d-flex align-items-center gap-2 flex-wrap text-secondary small font-mono" style="font-size: 12px;">
-                <span><strong>{{ total_signals_executed }}</strong> Signals Executed</span>
-                <span class="text-muted">•</span>
-                <span><strong>{{ total_orders_placed }}</strong> Orders Placed</span>
             </div>
         </div>
 
-        <!-- 28-Day GitHub-Style Heatmap Matrix -->
+                <!-- 28-Day Activity Matrix -->
         <div class="mb-3 p-3 rounded-3 border" style="background: var(--bg-surface-2, #f9fafb); border-color: var(--border-color, #e5e7eb) !important;">
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <span class="fw-semibold text-dark small font-mono" style="font-size: 11px;">
-                    <i class="bi bi-grid-3x3 me-1 text-secondary"></i> 28-Day Execution &amp; Signal Activity Matrix
+                    <i class="bi bi-grid-3x3 me-1 text-secondary"></i> 28-Day Activity
                 </span>
-                <div class="d-flex align-items-center gap-1 font-mono text-secondary" style="font-size: 9px;">
-                    <span>Less</span>
-                    <span style="display:inline-block; width:8px; height:8px; background:#E5E7EB; border-radius:2px;"></span>
-                    <span style="display:inline-block; width:8px; height:8px; background:#A7F3D0; border-radius:2px;"></span>
-                    <span style="display:inline-block; width:8px; height:8px; background:#34D399; border-radius:2px;"></span>
-                    <span style="display:inline-block; width:8px; height:8px; background:#059669; border-radius:2px;"></span>
-                    <span style="display:inline-block; width:8px; height:8px; background:#047857; border-radius:2px;"></span>
-                    <span>More</span>
-                </div>
             </div>
             <div class="d-flex gap-1 align-items-center justify-content-between py-1">
                 {% for day in activity_grid %}

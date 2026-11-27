@@ -628,11 +628,10 @@ class QuantPlatformComprehensiveTestCase(TestCase):
         content = response.content.decode("utf-8")
         self.assertIn("Total Equity", content)
         self.assertIn("Unrealized P&L", content)
-        self.assertIn("Available Cash", content)
-        self.assertIn("Open Orders", content)
-        self.assertIn("Realized Win Rate", content)
-        self.assertIn("Quick Trade Placement", content)
-        self.assertIn("Active Position Cards", content)
+        self.assertIn("Buying Power", content)
+        self.assertIn("Win Rate / Open Orders", content)
+        self.assertIn("Quick Trade", content)
+        self.assertIn("Active Holdings", content)
         self.assertIn("Order History", content)
 
     def test_dashboard_open_orders_and_win_rate_calculation(self):

@@ -32,7 +32,7 @@ class UIViewTests(TestCase):
         content = response.content.decode("utf-8")
 
         # Authentic empty state text should be rendered
-        self.assertIn("No open positions held in this portfolio", content)
+        self.assertIn("No open positions held", content)
         # Should not have fake table mockup rows with COST, SMCI, LLY as fallback positions
         self.assertNotIn("<td><span class=\"ticker-symbol\">SMCI</span>", content)
         self.assertNotIn("<td><span class=\"ticker-symbol\">COST</span>", content)

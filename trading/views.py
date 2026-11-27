@@ -68,8 +68,8 @@ def home_portfolio(request):
 
 
 def how_it_works_math(request):
-    """Redirect to the unified How It Works guide with Math & Formulas tab opened."""
-    return redirect('/how-it-works/?tab=math#math-spec')
+    """Render the Strategy V7 Titan quantitative specification."""
+    return render(request, 'trading/how_it_works_v7.html')
 
 
 def dashboard(request):
@@ -334,12 +334,6 @@ def dashboard(request):
                 s.display_score = 75
         cache.set("dashboard_unexecuted_signals", signals, 15)
 
-    # Kelly Fraction & Vol-Targeted Diversification Metrics
-    half_kelly = Decimal("0.42")
-    kelly_utilization_label = "Half-Kelly 0.42x | Optimal Growth"
-    vol_target_label = "Vol-Targeted Diversification"
-    vol_target_detail = "15% Target Volatility · ATR Inverse-Weighted"
-
     # Build the slot matrix: 25 normal rotation slots + 5 long-term holdings
     dashboard_slots = []
     total_slots = 30
@@ -448,10 +442,6 @@ def dashboard(request):
         'system_activity_count': system_activity_count,
         'activity_grid': activity_grid,
         'activity_timeline': activity_timeline,
-        'half_kelly': half_kelly,
-        'kelly_utilization_label': kelly_utilization_label,
-        'vol_target_label': vol_target_label,
-        'vol_target_detail': vol_target_detail,
         'dashboard_slots': dashboard_slots,
     }
     
@@ -543,12 +533,6 @@ def portfolio_detail(request, portfolio_id):
             'target_allocation': target_slot_cap,
         })
     
-    # Kelly Fraction & Vol-Targeted Diversification Metrics
-    half_kelly = Decimal("0.42")
-    kelly_utilization_label = "Half-Kelly 0.42x | Optimal Growth"
-    vol_target_label = "Vol-Targeted Diversification"
-    vol_target_detail = "15% Target Volatility · ATR Inverse-Weighted"
-
     from trading.services.order_router import _is_broker_connected
     portfolio_broker_connected = _is_broker_connected(portfolio)
 
@@ -568,10 +552,6 @@ def portfolio_detail(request, portfolio_id):
         'target_slot_cap': target_slot_cap,
         'per_stock_cap': per_stock_cap,
         'open_slots': open_slots,
-        'half_kelly': half_kelly,
-        'kelly_utilization_label': kelly_utilization_label,
-        'vol_target_label': vol_target_label,
-        'vol_target_detail': vol_target_detail,
     }
     
     return render(request, 'trading/portfolio_detail.html', context)

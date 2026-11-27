@@ -1,442 +1,115 @@
 {% extends 'trading/base.html' %}
-{% load static %}
 
-{% block title %}How It Works &mdash; Strategy V7 Titan Algorithmic Architecture{% endblock %}
-
-{% block extra_css %}
-<!-- KaTeX Typography for mathematical formulas -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css" integrity="sha384-n8MVd4RsNIU0tAv4ct0nTaAbDJwPJzDEaqSD1odI+WdtXRGWt2kTvGFasHpSy3SV" crossorigin="anonymous">
-<style>
-    .concept-card {
-        background: #FFFFFF !important;
-        border: 1px solid #E5E7EB !important;
-        border-radius: 14px !important;
-        box-shadow: 0 1px 3px rgba(0,0,0,0.02), 0 1px 2px rgba(0,0,0,0.04) !important;
-        transition: transform 0.15s ease, box-shadow 0.15s ease;
-    }
-    .concept-card:hover {
-        box-shadow: 0 4px 14px rgba(0,0,0,0.05) !important;
-    }
-    [data-bs-theme="dark"] .concept-card {
-        background: #11141A !important;
-        border-color: rgba(255, 255, 255, 0.08) !important;
-        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3) !important;
-    }
-    .step-number {
-        width: 38px;
-        height: 38px;
-        border-radius: 10px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-weight: 700;
-        font-family: var(--font-mono, monospace);
-        font-size: 1.1rem;
-        flex-shrink: 0;
-    }
-    .ladder-step {
-        background: #F8FAFC;
-        border: 1px solid #E2E8F0;
-        border-radius: 10px;
-        padding: 1.15rem;
-        position: relative;
-        height: 100%;
-        transition: transform 0.15s ease, border-color 0.15s ease;
-    }
-    .ladder-step:hover {
-        transform: translateY(-2px);
-    }
-    [data-bs-theme="dark"] .ladder-step {
-        background: #151922;
-        border-color: rgba(255, 255, 255, 0.08);
-    }
-    .ladder-step.active-ladder {
-        background: #F0FDF4;
-        border-color: #86EFAC;
-    }
-    [data-bs-theme="dark"] .ladder-step.active-ladder {
-        background: rgba(16, 185, 129, 0.08);
-        border-color: rgba(52, 211, 153, 0.3);
-    }
-    .math-formula-box {
-        background: #F8FAFC;
-        border: 1px solid #E2E8F0;
-        border-left: 4px solid #6366F1;
-        border-radius: 10px;
-        padding: 1.25rem 1.5rem;
-        margin: 1.25rem 0;
-        overflow-x: auto;
-    }
-    [data-bs-theme="dark"] .math-formula-box {
-        background: #151922;
-        border-color: rgba(255, 255, 255, 0.08);
-        border-left-color: #818CF8;
-    }
-    .math-table th {
-        background: #F1F5F9;
-        font-family: var(--font-mono, monospace);
-        font-size: 0.78rem;
-        text-transform: uppercase;
-        letter-spacing: 0.04em;
-        color: #475569;
-    }
-    [data-bs-theme="dark"] .math-table th {
-        background: #181D26;
-        color: #94A3B8;
-        border-color: rgba(255, 255, 255, 0.08);
-    }
-    .math-table td {
-        font-size: 0.85rem;
-        vertical-align: middle;
-    }
-    [data-bs-theme="dark"] .math-table td {
-        border-color: rgba(255, 255, 255, 0.05);
-    }
-    .variable-pill {
-        display: inline-block;
-        padding: 0.15rem 0.5rem;
-        border-radius: 4px;
-        background: #EEF2F6;
-        font-family: var(--font-mono, monospace);
-        font-size: 0.82rem;
-        font-weight: 600;
-        color: #1E293B;
-    }
-    [data-bs-theme="dark"] .variable-pill {
-        background: #1E293B;
-        color: #E2E8F0;
-    }
-    .hr-button-divider {
-        position: relative;
-        text-align: center;
-        margin: 3.5rem 0 2rem 0;
-        cursor: pointer;
-        user-select: none;
-    }
-    .hr-button-divider .hr-line {
-        position: absolute;
-        top: 50%;
-        left: 0;
-        right: 0;
-        margin: 0;
-        display: block;
-        height: 1px;
-        border: none;
-        border-top: 1px solid #E2E8F0;
-        transition: border-color 0.2s ease;
-    }
-    [data-bs-theme="dark"] .hr-button-divider .hr-line {
-        border-top-color: rgba(255, 255, 255, 0.12);
-    }
-    .hr-button-divider:hover .hr-line,
-    .hr-button-divider:focus-visible .hr-line {
-        border-top-color: #6366F1;
-    }
-    [data-bs-theme="dark"] .hr-button-divider:hover .hr-line,
-    [data-bs-theme="dark"] .hr-button-divider:focus-visible .hr-line {
-        border-top-color: #818CF8;
-    }
-    .hr-button-badge {
-        position: relative;
-        z-index: 2;
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        padding: 6px 18px;
-        border-radius: 9999px;
-        font-family: var(--font-mono, monospace);
-        font-size: 0.82rem;
-        font-weight: 600;
-        background: #FFFFFF;
-        color: #64748B;
-        border: 1px solid #E2E8F0;
-        box-shadow: 0 1px 2px rgba(0,0,0,0.03);
-        transition: all 0.2s ease;
-    }
-    [data-bs-theme="dark"] .hr-button-badge {
-        background: var(--bs-body-bg, #0B0E14);
-        color: #94A3B8;
-        border-color: rgba(255, 255, 255, 0.12);
-    }
-    .hr-button-divider:hover .hr-button-badge,
-    .hr-button-divider:focus-visible .hr-button-badge {
-        color: #4338CA;
-        border-color: #C7D2FE;
-        background: #EEF2FF;
-        transform: translateY(-1px);
-        box-shadow: 0 4px 12px rgba(99, 102, 241, 0.15);
-    }
-    [data-bs-theme="dark"] .hr-button-divider:hover .hr-button-badge,
-    [data-bs-theme="dark"] .hr-button-divider:focus-visible .hr-button-badge {
-        color: #A5B4FC;
-        border-color: rgba(129, 140, 248, 0.4);
-        background: #181D26;
-        box-shadow: 0 4px 12px rgba(129, 140, 248, 0.2);
-    }
-    .pill-green-badge {
-        background: #DCFCE7;
-        color: #15803D;
-        font-size: 11px;
-        font-weight: 600;
-        padding: 3px 9px;
-        border-radius: 6px;
-        display: inline-block;
-    }
-    [data-bs-theme="dark"] .pill-green-badge {
-        background: rgba(16, 185, 129, 0.15);
-        color: #34D399;
-    }
-    .pill-blue-badge {
-        background: #E0E7FF;
-        color: #4338CA;
-        font-size: 11px;
-        font-weight: 600;
-        padding: 3px 9px;
-        border-radius: 6px;
-        display: inline-block;
-    }
-    [data-bs-theme="dark"] .pill-blue-badge {
-        background: rgba(99, 102, 241, 0.15);
-        color: #A5B4FC;
-    }
-    .pill-gray-badge {
-        background: #F1F5F9;
-        color: #475569;
-        font-size: 11px;
-        font-weight: 500;
-        padding: 3px 9px;
-        border-radius: 6px;
-        display: inline-block;
-    }
-    [data-bs-theme="dark"] .pill-gray-badge {
-        background: rgba(255, 255, 255, 0.08);
-        color: #94A3B8;
-    }
-    #mathDrawerSection {
-        transition: opacity 0.3s ease, transform 0.3s ease;
-    }
-</style>
-{% endblock %}
+{% block title %}Personal Portfolio &mdash; QuantTrader{% endblock %}
 
 {% block content %}
-<div class="py-3 mx-auto" style="max-width: 980px;">
+{% with default_cash=0 %}
 
-    <!-- Header -->
-    <div class="text-center pt-2 pb-4 mb-4">
-        <div class="d-inline-flex align-items-center gap-2 mb-3 flex-wrap justify-content-center">
-            <span class="badge font-mono px-3 py-1" style="background: #EEF2FF; border: 1px solid #C7D2FE; color: #4338CA; font-size: 12px; font-weight: 600;">
-                <i class="bi bi-cpu-fill me-1"></i> Strategy V7 Titan
+{% if main_portfolio %}
+
+<div class="py-3">
+
+    <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-3">
+        <div>
+            <div class="text-secondary small mb-1" style="color: var(--text-muted);">QuantTrader &middot; Systematic Equity</div>
+            <h1 class="exec-title mb-1" style="font-size: 22px;">Personal Portfolio</h1>
+            <div class="text-secondary small">What you hold and how you are doing.</div>
+        </div>
+        <div class="text-secondary small">Cash ${{ main_portfolio.current_cash|default:default_cash }}</div>
+    </div>
+
+    <div class="card p-3 mb-4">
+        <div>
+            <div class="text-secondary small mb-1">Total Equity</div>
+            <div class="fw-semibold" style="font-size: 22px;">${{ main_portfolio.total_value|default:default_cash }}</div>
+        </div>
+        <div class="text-secondary small mt-2">
+            <span class="fw-semibold">Holdings</span> ${{ main_portfolio.total_positions_value|default:0 }} &middot;
+            Unrealized P&amp;L
+            <span class="fw-semibold {% if main_portfolio.total_unrealized_pnl|default:0 >= 0 %}text-success{% else %}text-danger{% endif %}">
+                {% if main_portfolio.total_unrealized_pnl|default:0 >= 0 %}+{% endif %}${{ main_portfolio.total_unrealized_pnl|default:0 }}
             </span>
-            <span class="pill-green-badge font-mono">
-                <i class="bi bi-shield-check me-1"></i> Regime-Adaptive
-            </span>
-        </div>
-        <h1 class="display-6 fw-bold mb-3 text-dark" style="letter-spacing: -0.03em;">
-            How the System Works
-        </h1>
-        <p class="lead mx-auto text-secondary" style="max-width: 700px; font-size: 1.05rem; line-height: 1.7;">
-            One engine, one job: measure the market, buy the strongest quality names, size them by risk,
-            and protect every position with a broker-side stop.
-        </p>
-    </div>
-
-    <!-- The four pillars -->
-    <div class="row g-4 mb-4">
-
-        <div class="col-md-6">
-            <div class="card p-4 h-100 concept-card">
-                <div class="d-flex align-items-center gap-3 mb-3">
-                    <div class="step-number bg-primary text-white">1</div>
-                    <div>
-                        <h4 class="h6 fw-bold text-dark mb-0">Market Regime Gate</h4>
-                        <div class="text-secondary small">Should we be buying at all?</div>
-                    </div>
-                </div>
-                <p class="text-secondary small mb-3" style="line-height: 1.7;">
-                    A Regime Health Index from 0 to 100 scores trend, breadth, volatility and credit conditions.
-                    A healthy market opens the buy window; a weak market shrinks exposure or stands aside.
-                </p>
-                <div class="p-2 px-3 rounded bg-light border font-mono small text-dark mt-auto">
-                    RHI &ge; 55 &rarr; full exposure &nbsp;&bull;&nbsp; RHI &lt; 35 &rarr; capital preservation
-                </div>
-            </div>
-        </div>
-
-        <div class="col-md-6">
-            <div class="card p-4 h-100 concept-card">
-                <div class="d-flex align-items-center gap-3 mb-3">
-                    <div class="step-number bg-success text-white">2</div>
-                    <div>
-                        <h4 class="h6 fw-bold text-dark mb-0">Relative Strength Screen</h4>
-                        <div class="text-secondary small">Which names deserve capital?</div>
-                    </div>
-                </div>
-                <p class="text-secondary small mb-3" style="line-height: 1.7;">
-                    Every stock in the S&amp;P 500 universe is ranked against the index using 52-week Mansfield
-                    Relative Strength, trend structure and liquidity. Only leaders with positive relative
-                    strength are eligible.
-                </p>
-                <div class="p-2 px-3 rounded bg-light border font-mono small text-dark mt-auto">
-                    Mansfield RS = (Stock / SPY) &minus; 1, measured over 52 weeks
-                </div>
-            </div>
-        </div>
-
-        <div class="col-md-6">
-            <div class="card p-4 h-100 concept-card">
-                <div class="d-flex align-items-center gap-3 mb-3">
-                    <div class="step-number bg-info text-white">3</div>
-                    <div>
-                        <h4 class="h6 fw-bold text-dark mb-0">Risk-Parity Sizing</h4>
-                        <div class="text-secondary small">How much of each name?</div>
-                    </div>
-                </div>
-                <p class="text-secondary small mb-3" style="line-height: 1.7;">
-                    Capital is spread across up to 25 slots. Calmer stocks receive a larger weight and volatile
-                    stocks a smaller one, so each position contributes a similar amount of risk. The per-stock
-                    dollar cap is always enforced.
-                </p>
-                <div class="p-2 px-3 rounded bg-light border font-mono small text-dark mt-auto">
-                    W<sub>i</sub> = (1 / &sigma;<sub>i</sub>) / &Sigma;(1 / &sigma;<sub>j</sub>)
-                </div>
-            </div>
-        </div>
-
-        <div class="col-md-6">
-            <div class="card p-4 h-100 concept-card">
-                <div class="d-flex align-items-center gap-3 mb-3">
-                    <div class="step-number bg-warning text-dark">4</div>
-                    <div>
-                        <h4 class="h6 fw-bold text-dark mb-0">Stops &amp; Pyramiding</h4>
-                        <div class="text-secondary small">How is the downside capped?</div>
-                    </div>
-                </div>
-                <p class="text-secondary small mb-3" style="line-height: 1.7;">
-                    Each entry gets an ATR-based stop placed at the broker. When a winner reaches +10%, the stop
-                    ratchets to break-even and a portion of the gain is locked in. Further strength trails the
-                    stop upward while the core position keeps running.
-                </p>
-                <div class="p-2 px-3 rounded bg-light border font-mono small text-dark mt-auto">
-                    Stop<sub>t</sub> = max(previous stop, highest price &times; (1 &minus; trail))
-                </div>
-            </div>
-        </div>
-
-    </div>
-
-    <!-- A cycle in plain English -->
-    <div class="card p-4 mb-4 concept-card">
-        <h3 class="h6 fw-bold text-dark mb-3">What happens on every cycle</h3>
-        <ol class="text-secondary small mb-0 ps-3" style="line-height: 1.9;">
-            <li>Load the latest prices and recompute the market regime.</li>
-            <li>Screen the universe and score every eligible candidate.</li>
-            <li>Rank the best setups and size them against available capital and the per-stock cap.</li>
-            <li>Send market or limit orders, then attach the protective stop.</li>
-            <li>Re-check open orders and positions, ratcheting stops as winners advance.</li>
-        </ol>
-    </div>
-
-    <!-- Risk controls -->
-    <div class="card p-4 mb-4 concept-card">
-        <h3 class="h6 fw-bold text-dark mb-3">Built-in guardrails</h3>
-        <div class="row g-3 text-secondary small">
-            <div class="col-md-4">
-                <div class="fw-semibold text-dark mb-1">Per-stock cap</div>
-                No single position can exceed the configured dollar limit, regardless of signal strength.
-            </div>
-            <div class="col-md-4">
-                <div class="fw-semibold text-dark mb-1">Circuit breaker</div>
-                A sharp drawdown pauses new entries until conditions normalise.
-            </div>
-            <div class="col-md-4">
-                <div class="fw-semibold text-dark mb-1">Broker-side stops</div>
-                Protective orders live at the broker, so they still work when the app is offline.
-            </div>
         </div>
     </div>
 
-    <p class="text-center text-secondary small mb-0">
-        Past performance does not guarantee future results. This is an automated research system, not financial advice.
-    </p>
+    {% with positions=main_portfolio.positions.all %}
+    {% if positions %}
+    <div class="card p-3">
+        <div>
+            <div class="sub-title">Current Holdings</div>
+            <div class="text-secondary small float-end">{{ positions|length }} positions</div>
+        </div>
+        <div class="table-responsive" style="max-height: 420px; overflow-y: auto;">
+            <table class="table positions-table">
+                <thead>
+                    <tr>
+                        <th>Ticker</th>
+                        <th style="text-align:right;">Shares</th>
+                        <th style="text-align:right;">Avg Cost</th>
+                        <th style="text-align:right;">Price</th>
+                        <th style="text-align:right;">Value</th>
+                        <th style="text-align:right;">P&amp;L</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for pos in positions %}
+                    <tr>
+                        <td>
+                            <span class="text-primary fw-semibold">{{ pos.stock.ticker }}</span>
+                            <span class="text-muted small">{{ pos.stock.name|default:pos.stock.ticker }}</span>
+                        </td>
+                        <td style="text-align:right;">{{ pos.quantity }}</td>
+                        <td style="text-align:right;" class="font-mono">${{ pos.average_cost|default:0 }}</td>
+                        <td style="text-align:right;" class="font-mono">${{ pos.current_price|default:0 }}</td>
+                        <td style="text-align:right;" class="font-mono fw-semibold">${{ pos.current_value|default:0 }}</td>
+                        <td style="text-align:right;">
+                            <span class="font-mono fw-semibold {% if pos.unrealized_pnl|default:0 >= 0 %}text-success{% else %}text-danger{% endif %}">
+                                {% if pos.unrealized_pnl|default:0 >= 0 %}+{% endif %}${{ pos.unrealized_pnl|default:0 }}
+                            </span>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% else %}
+    <div class="card p-4 text-center">
+        <div class="text-secondary">
+            <div class="mb-2">
+                <svg class="text-muted" style="width: 28px; height: 28px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                    <path d="M3 10h18M7 15h1m4 0h1M10 7h4" stroke-linecap="round" stroke-linejoin="round"></path>
+                </svg>
+            </div>
+            <div class="fw-semibold">No open positions yet.</div>
+            <div class="text-secondary small mt-1">Positions will appear here once the bot or you open trades.</div>
+        </div>
+    </div>
+    {% endif %}
+    {% endwith %}
+
+    <div class="text-secondary small mt-4 text-center">
+        <span class="text-muted">Past performance does not guarantee future results.</span>
+    </div>
 
 </div>
-{% endblock %}
 
-{% block extra_js %}
-<!-- KaTeX LaTeX Formula Render Script -->
-<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js" integrity="sha384-XjKyOOlGwcjNTAIQHIpgOno0Hl1YQqzUOEleOLALmuqehneUG+vnGctmUb0ZY0l8" crossorigin="anonymous"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/contrib/auto-render.min.js" integrity="sha384-+VBxd3r6XgURycqtZ117nYw44OOcIax56Z4dCRWbxyPt0Koah1uHoK0o4+/RRE05" crossorigin="anonymous"></script>
+{% else %}
 
-<script>
-let mathRendered = false;
+<div class="py-4">
+    <div class="card p-4 text-center">
+        <div class="mb-2">
+            <svg class="text-muted" style="width: 28px; height: 28px;" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <circle cx="12" cy="12" r="10"></circle>
+                <path d="M12 8v4l3 3" stroke-linecap="round" stroke-linejoin="round"></path>
+            </svg>
+        </div>
+        <div class="fw-semibold">Portfolio not available</div>
+        <div class="text-secondary small mt-1">There is no active portfolio to show right now.</div>
+    </div>
+</div>
 
-function renderKaTeX() {
-    const mathSec = document.getElementById('mathDrawerSection');
-    if (!mathSec) return;
-    if (window.renderMathInElement) {
-        renderMathInElement(mathSec, {
-            delimiters: [
-                {left: '$$', right: '$$', display: true},
-                {left: '\\(', right: '\\)', display: false},
-                {left: '\\[', right: '\\]', display: true}
-            ],
-            throwOnError: false
-        });
-        mathRendered = true;
-    }
-}
+{% endif %}
 
-function toggleMathDrawer() {
-    const mathSec = document.getElementById('mathDrawerSection');
-    const toggleIcon = document.getElementById('mathToggleIcon');
-    const toggleText = document.getElementById('mathToggleText');
-    const triggerWrap = document.getElementById('mathDrawerTriggerWrap');
-
-    if (!mathSec) return;
-
-    const isHidden = (mathSec.style.display === 'none' || mathSec.style.display === '');
-
-    if (isHidden) {
-        mathSec.style.display = 'block';
-        if (triggerWrap) triggerWrap.setAttribute('aria-expanded', 'true');
-        if (toggleIcon) toggleIcon.className = 'bi bi-chevron-up';
-        if (toggleText) toggleText.innerHTML = 'Hide Quantitative Mathematics &amp; Formulas';
-
-        // Render KaTeX if not rendered or if script loaded
-        if (!mathRendered) {
-            renderKaTeX();
-            setTimeout(renderKaTeX, 300);
-        }
-
-        // Smooth scroll to the expanded section
-        setTimeout(() => {
-            const mathSpecHeading = document.getElementById('math-spec');
-            if (mathSpecHeading) {
-                mathSpecHeading.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }
-        }, 100);
-    } else {
-        mathSec.style.display = 'none';
-        if (triggerWrap) triggerWrap.setAttribute('aria-expanded', 'false');
-        if (toggleIcon) toggleIcon.className = 'bi bi-chevron-down';
-        if (toggleText) toggleText.innerHTML = 'Quantitative Mathematics &amp; Full Formulas';
-
-        // Scroll back to trigger wrap smoothly
-        if (triggerWrap) {
-            triggerWrap.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        }
-    }
-}
-
-// Auto-expand if URL query param or hash requests math
-document.addEventListener('DOMContentLoaded', () => {
-    const urlParams = new URLSearchParams(window.location.search);
-    const hasMathParam = urlParams.get('tab') === 'math' || urlParams.get('expand_math') === 'true';
-    const hasMathHash = window.location.hash === '#math' || window.location.hash === '#math-spec';
-
-    if (hasMathParam || hasMathHash) {
-        toggleMathDrawer();
-    }
-});
-</script>
+{% endwith %}
 {% endblock %}
