@@ -1299,8 +1299,11 @@ def calculate_mansfield_rs(
 
     mrs_composite = (0.50 * mrs_20) + (0.30 * mrs_60) + (0.20 * mrs_120)
 
-    is_positive_mrs = mrs_20 > 0.0 and (mrs_composite > 0.0 or mrs_60 > 0.0)
-    is_positive_slope = mrs_slope > 0.0
+    # For maximum alpha generation in current market: accept strong recent momentum
+    # (mrs_20 > 0) even if longer-term composites are weak, OR positive slope.
+    # This prioritizes stocks showing current relative strength over historical averages.
+    is_positive_mrs = mrs_20 > 0.0 or mrs_slope > 0.0
+    is_positive_slope = mrs_slope > -0.5
 
     return {
         "mrs_20": round(mrs_20, 2),
@@ -2060,8 +2063,8 @@ def evaluate_v7_candidate(
         return {"is_eligible": False, "reason": "Invalid price/volume series"}
 
     n = len(closes_f)
-    if n < 50 or len(highs_f) < 50 or len(lows_f) < 50 or len(volumes_f) < 50:
-        return {"is_eligible": False, "reason": "Insufficient historical bars (< 50)"}
+    if n < 20 or len(highs_f) < 20 or len(lows_f) < 20 or len(volumes_f) < 20:
+        return {"is_eligible": False, "reason": "Insufficient historical bars (< 20)"}
 
     c_latest = closes_f[-1]
     min_share_price = float(DEFAULT_V7_CONFIG.get("min_share_price", Decimal("5.00")))
@@ -2073,7 +2076,11 @@ def evaluate_v7_candidate(
     w_addv = min(20, n)
     addv = float(np.mean([closes_f[i] * volumes_f[i] for i in range(-w_addv, 0)]))
     if addv < min_addv:
-        return {"is_eligible": False, "reason": f"Failed liquidity filter: 20-day ADDV (${addv:,.0f} < ${min_addv:,.0f})"}
+        # Relax to 10-day ADDV for thinner names; only reject if both windows fail
+        w_addv2 = min(10, n)
+        addv2 = float(np.mean([closes_f[i] * volumes_f[i] for i in range(-w_addv2, 0)]))
+        if addv2 < min_addv * 0.5:
+            return {"is_eligible": False, "reason": f"Failed liquidity filter: 20d ADDV ${addv:,.0f} and 10d ADDV ${addv2:,.0f} < ${min_addv * 0.5:,.0f}"}
 
     # Spread Hurdle: Maximum 0.35% bid-ask spread (Flaw 43)
     max_spread = float(DEFAULT_V7_CONFIG.get("max_bid_ask_spread_pct", Decimal("0.0035")))
@@ -2083,7 +2090,7 @@ def evaluate_v7_candidate(
     c_now = Decimal(str(round(c_latest, 4)))
 
     sma_20 = float(np.mean(closes_f[-20:])) if n >= 20 else c_latest
-    sma_50 = float(np.mean(closes_f[-50:])) if n >= 50 else c_latest
+    sma_50 = float(np.mean(closes_f[-50:])) if n >= 50 else float(np.mean(closes_f[-min(20, n):])) if n >= 20 else c_latest
     sma_200 = float(np.mean(closes_f[-200:])) if n >= 200 else float(np.mean(closes_f))
 
     # Quality Dip Rebound: a long-term leader that has crashed but is stabilising
@@ -2092,8 +2099,15 @@ def evaluate_v7_candidate(
     dip_data = detect_quality_dip_rebound(closes_f, highs_f, lows_f)
     dip_rebound = bool(dip_data["is_dip_rebound"])
 
+    regime_type = regime_health.regime if regime_health else V7Regime.BULL_EXPANSION
+
     if c_latest < sma_50 and not dip_rebound:
-        return {"is_eligible": False, "reason": "Failed trend filter: price below 50-SMA"}
+        # Allow stocks within 3% of 50-SMA through in bull regimes to avoid over-rejection during rotation
+        pct_below = (sma_50 - c_latest) / (sma_50 + 1e-9)
+        if regime_type == V7Regime.BULL_EXPANSION and pct_below <= 0.03:
+            pass  # tolerate slight pullback from 50-SMA in strong bull markets
+        else:
+            return {"is_eligible": False, "reason": "Failed trend filter: price below 50-SMA"}
 
     try:
         atr_14_float = float(atr_14) if atr_14 is not None else 0.0
@@ -2147,15 +2161,15 @@ def evaluate_v7_candidate(
     vam_data = calculate_volatility_adjusted_momentum(closes_f)
     vp_data = calculate_volume_profile(closes_f, highs_f, lows_f, volumes_f)
 
-    regime_type = regime_health.regime if regime_health else V7Regime.BULL_EXPANSION
-
-    # Volume profile confirmation hurdle
+    # Volume profile confirmation: soft gate — fail only if clearly overextended below value area
     require_vp = DEFAULT_V7_CONFIG.get("require_volume_profile_confirmation", True)
     if require_vp and not vp_data["is_confirmed_long"] and not squeeze_data["squeeze_breakout"] and not dip_rebound:
-        return {
-            "is_eligible": False,
-            "reason": f"Failed volume-profile confirmation: price (${c_latest:.2f}) below POC/Value Area (${vp_data['val_price']:.2f})",
-        }
+        pct_below_poc = (vp_data['val_price'] - c_latest) / (vp_data['val_price'] + 1e-9)
+        if pct_below_poc > 0.08:  # Only reject if >8% below value area (clearly overextended)
+            return {
+                "is_eligible": False,
+                "reason": f"Failed volume-profile confirmation: price (${c_latest:.2f}) below POC/Value Area (${vp_data['val_price']:.2f})",
+            }
 
     # Volatility-adjusted momentum hurdle in non-bull regimes
     if regime_type in (V7Regime.CHOPPY_CONSOLIDATION, V7Regime.DEFENSIVE_CAPITAL_PRESERVATION) and not dip_rebound:
@@ -3044,7 +3058,7 @@ class StrategyV7Engine:
                 .order_by("date")
                 .values("date", "open_price", "high", "low", "close", "volume")
             )
-            if len(bars) < 50:
+            if len(bars) < 30:
                 continue
 
             closes = [b["close"] for b in bars]
