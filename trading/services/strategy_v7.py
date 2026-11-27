@@ -3437,6 +3437,8 @@ class StrategyV7Engine:
         in_mem_peak = getattr(position, "peak_price", None)
         in_mem_peak = Decimal(str(in_mem_peak)) if in_mem_peak is not None else None
 
+        p_obj = getattr(position, "portfolio", None)
+
         candidates_peak = [cur_p]
         if cached_peak is not None:
             candidates_peak.append(Decimal(str(cached_peak)))
@@ -3449,9 +3451,13 @@ class StrategyV7Engine:
         _safe_cache_set(peak_cache_key, peak_p, timeout=86400 * 90)
         position.peak_price = peak_p
 
-        p_obj = getattr(position, "portfolio", None)
-        if p_obj and hasattr(p_obj, "trades"):
-            Trade.objects.filter(portfolio=p_obj, stock=stock, trade_type="BUY").update(peak_price=peak_p)
+        # This runs for every open position on every cycle: rewrite the trade
+        # watermark only when the peak advances (or on the first evaluation).
+        if cached_peak is None or peak_p > Decimal(str(cached_peak)):
+            if p_obj and hasattr(p_obj, "trades"):
+                Trade.objects.filter(portfolio=p_obj, stock=stock, trade_type="BUY").update(
+                    peak_price=peak_p
+                )
 
         peak_pnl_pct = ((peak_p - cost) / cost) * Decimal("100")
         peak_pnl_float = float(peak_pnl_pct)
@@ -3948,7 +3954,7 @@ class StrategyV7Engine:
                     p_cfg = get_phase_config(phase)
                     base_eq = p_cfg.get("base_equity", Decimal("100000.00"))
                     accumulated_profits = max(Decimal("0.00"), total_equity - base_eq)
-                    allowable_cap_risk = max(allowable_cap_risk, allowable_cap_risk + accumulated_profits)
+                    allowable_cap_risk = allowable_cap_risk + accumulated_profits
 
                 current_open_risk = Decimal("0.00")
                 if p:
@@ -4025,9 +4031,10 @@ class StrategyV7Engine:
                     p_cfg = get_phase_config(phase)
                     base_eq = p_cfg.get("base_equity", Decimal("100000.00"))
                     accumulated_profits = max(Decimal("0.00"), total_equity - base_eq)
-                    allowable_cap_risk = max(allowable_cap_risk, allowable_cap_risk + accumulated_profits)
+                    allowable_cap_risk = allowable_cap_risk + accumulated_profits
 
                 current_open_risk = Decimal("0.00")
+                sector_map: Dict[str, str] = {}
                 if p:
                     for pos in active_positions:
                         if pos.quantity != 0:
@@ -4039,6 +4046,11 @@ class StrategyV7Engine:
                                 current_open_risk += max(cap_risk, mtm_risk)
                             else:
                                 current_open_risk += cap_risk
+                        sector_map[pos.stock.ticker] = normalize_v7_sector(
+                            getattr(pos.stock, "sector", None),
+                            ticker=pos.stock.ticker,
+                            broad_grouping=self.broad_sector_grouping,
+                        )
                 remaining_risk_budget = max(Decimal("0.00"), allowable_cap_risk - current_open_risk)
 
                 candidates = self.screen_v7_candidates(
@@ -4083,6 +4095,7 @@ class StrategyV7Engine:
                         new_ticker=cand.stock.ticker,
                         new_sector=cand.sector,
                         new_notional=cand.target_value,
+                        sector_map=sector_map,
                         regime=regime_health.regime,
                     )
                     if not exp_check["is_allowed"]:
@@ -4469,8 +4482,10 @@ class StrategyV7Engine:
             except Exception as pe:
                 logger.debug(f"[StrategyV7] Note evaluating pending orders: {pe}")
 
-            # Auto-update all held position valuations and portfolio equity for autonomous trading
-            positions = list(p.positions.filter(quantity__gt=0).select_related("stock"))
+            # Auto-update all held position valuations and portfolio equity for autonomous trading.
+            # Shorts must be included: their negative market value is a real liability, and
+            # excluding them inflates equity exactly when the short sleeve is active (crashes).
+            positions = list(p.positions.exclude(quantity=0).select_related("stock"))
             changed_pos = []
             for pos in positions:
                 cur_p = pos.stock.latest_close_price or pos.current_price or pos.average_cost

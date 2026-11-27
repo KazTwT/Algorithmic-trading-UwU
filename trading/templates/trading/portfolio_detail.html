@@ -702,11 +702,42 @@
     .clean-table td { border-bottom-color: var(--border-subtle); color: var(--text-primary); }
     .clean-table tbody tr:hover td.sticky-ticker { background: var(--bg-surface-2); }
     .cupertino-card { padding: 20px 22px; }
+    /* Flat action buttons: no gradients, glows or lift */
+    .btn-exec-buy,
+    [data-bs-theme="dark"] .btn-exec-buy {
+        background: var(--ink);
+        color: var(--card-bg);
+        border: 1px solid var(--card-border);
+        box-shadow: none;
+    }
+    .btn-exec-buy:hover,
+    [data-bs-theme="dark"] .btn-exec-buy:hover {
+        background: var(--ink-soft);
+        color: var(--card-bg);
+        transform: none;
+        box-shadow: none;
+    }
+    .btn-exec-rebalance {
+        background: #067647;
+        color: #ffffff;
+        box-shadow: none;
+    }
+    .btn-exec-rebalance:hover {
+        background: #05603a;
+        opacity: 1;
+        transform: none;
+        color: #ffffff;
+    }
+    .btn-exec-sell {
+        background: #b42318;
+        box-shadow: none;
+    }
+    .btn-exec-sell:hover { background: #912018; opacity: 1; color: #ffffff; }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="mx-auto" style="max-width: 1400px;">
+<div class="mx-auto w-100" style="max-width: 1400px;">
     <!-- Header Bar -->
     <div class="d-flex justify-content-between flex-wrap align-items-center pb-4 mb-4 border-bottom gap-3">
         <div>

@@ -603,6 +603,7 @@ def momentum_scores(request):
     
     context = {
         'scores': scores,
+        'top_quintile_count': scores.filter(quintile=1).count(),
         'calculation_date': calculation_date,
         'available_dates': available_dates,
         'system_settings': SystemSettings.get_settings(),

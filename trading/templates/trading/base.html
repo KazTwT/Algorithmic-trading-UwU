@@ -171,7 +171,7 @@
             {% if sidebar_portfolios %}
             <div class="nav-section-title">Portfolios</div>
             <nav class="nav-list">
-                {% for p in sidebar_portfolios %}
+                {% for p in sidebar_portfolios %}{% if forloop.counter <= 6 %}
                 <a href="{% url 'trading:portfolio_detail' p.id %}" class="nav-item {% if request.resolver_match.url_name == 'portfolio_detail' and request.resolver_match.kwargs.portfolio_id == p.id %}active{% endif %}" title="{{ p.name }}">
                     <svg class="icon-svg" viewBox="0 0 24 24">
                         <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
@@ -179,7 +179,17 @@
                     </svg>
                     <span class="sidebar-label text-truncate">{{ p.name }}</span>
                 </a>
-                {% endfor %}
+                {% endif %}{% endfor %}
+                {% if sidebar_portfolios|length > 6 %}
+                <a href="{% url 'trading:portfolio_list' %}" class="nav-item nav-item-muted" title="All portfolios">
+                    <svg class="icon-svg" viewBox="0 0 24 24">
+                        <circle cx="5" cy="12" r="1.6"></circle>
+                        <circle cx="12" cy="12" r="1.6"></circle>
+                        <circle cx="19" cy="12" r="1.6"></circle>
+                    </svg>
+                    <span class="sidebar-label">All portfolios ({{ sidebar_portfolios|length }})</span>
+                </a>
+                {% endif %}
             </nav>
             {% endif %}
         </aside>

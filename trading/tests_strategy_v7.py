@@ -1434,3 +1434,111 @@ class LongTermSleeveTests(TestCase):
         self.assertEqual(self.portfolio.positions.filter(is_long_term=True).count(), 3)
         engine.classify_long_term_positions(self.portfolio)
         self.assertEqual(self.portfolio.positions.filter(is_long_term=True).count(), 5)
+
+
+class StrategyV7DurableStateTests(TestCase):
+    """The cycle must mark every open position (longs and shorts) to market
+    before sizing, because short liabilities are excluded from equity otherwise."""
+
+    def setUp(self):
+        cache.clear()
+        TradingSignal.objects.all().delete()
+        self.today = timezone.now().date()
+        self.settings = SystemSettings.get_settings()
+        self.settings.strategy = "v7"
+        self.settings.execution_mode = "paper"
+        self.settings.save()
+        self.portfolio = Portfolio.objects.create(
+            name="Durable State Portfolio",
+            initial_cash=Decimal("100000.00"),
+            current_cash=Decimal("100000.00"),
+            total_value=Decimal("100000.00"),
+            is_active=True,
+        )
+        self.engine = StrategyV7Engine(
+            portfolio_or_settings=self.portfolio, settings=self.settings
+        )
+
+    def _flat_stock(self, ticker: str, price: float, bars: int = 40, low: float = None) -> Stock:
+        stock, _ = Stock.objects.get_or_create(
+            ticker=ticker, defaults={"name": ticker, "is_active": True, "sector": "Technology"}
+        )
+        stock.price_data.all().delete()
+        rows = []
+        for i in range(bars):
+            d = self.today - timedelta(days=(bars - i))
+            lo = low if low is not None else price * 0.995
+            rows.append(
+                PriceData(
+                    stock=stock,
+                    date=d,
+                    open_price=Decimal(str(price)),
+                    high=Decimal(str(price * 1.005)),
+                    low=Decimal(str(lo)),
+                    close=Decimal(str(price)),
+                    volume=2_000_000,
+                )
+            )
+        PriceData.objects.bulk_create(rows)
+        stock.latest_close_price = Decimal(str(price))
+        return stock
+
+    def test_cycle_marks_shorts_to_market_and_counts_their_liability(self):
+        long_stock = self._flat_stock("LONGMARK", 120.0)
+        short_stock = self._flat_stock("SHORTMARK", 90.0)
+        Position.objects.create(
+            portfolio=self.portfolio,
+            stock=long_stock,
+            quantity=10,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("100.00"),
+            current_value=Decimal("1000.00"),
+        )
+        Position.objects.create(
+            portfolio=self.portfolio,
+            stock=short_stock,
+            quantity=-5,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("100.00"),
+            current_value=Decimal("-500.00"),
+        )
+
+        regime = V7RegimeHealth(
+            rhi_score=80.0,
+            regime=V7Regime.BULL_EXPANSION,
+            spy_price=Decimal("400"),
+            spy_sma_50=Decimal("390"),
+            spy_sma_200=Decimal("380"),
+            spy_sma_50_slope=1.0,
+            spy_sma_200_slope=1.0,
+            breadth_pct=70.0,
+            realized_vol_20=12.0,
+            min_positions=25,
+            target_positions=28,
+            max_positions=30,
+            cash_buffer_pct=Decimal("0.05"),
+            summary="test regime",
+        )
+
+        with patch("trading.services.strategy_v7.get_order_router") as mock_router, \
+             patch.object(StrategyV7Engine, "calculate_regime", return_value=regime), \
+             patch.object(StrategyV7Engine, "generate_trading_signals", return_value=([], [])), \
+             patch.object(
+                 StrategyV7Engine,
+                 "execute_v7_rebalance",
+                 return_value={"success": True, "sold_count": 0, "bought_count": 0},
+             ):
+            mock_router.return_value.evaluate_pending_orders.return_value = []
+            result = self.engine.execute_v7_cycle(self.portfolio, self.today)
+
+        self.assertTrue(result["success"])
+        short_pos = self.portfolio.positions.get(stock=short_stock)
+        long_pos = self.portfolio.positions.get(stock=long_stock)
+        self.assertEqual(short_pos.current_price, Decimal("90.0000"))
+        self.assertEqual(short_pos.current_value, Decimal("-450.00"))
+        self.assertEqual(long_pos.current_value, Decimal("1200.00"))
+        self.assertEqual(
+            self.portfolio.total_value,
+            Decimal("100750.00"),
+            "equity must net the short liability: 100000 cash + 1200 long - 450 short",
+        )

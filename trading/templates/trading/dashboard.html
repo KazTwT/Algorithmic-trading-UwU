@@ -53,7 +53,9 @@
     .kpi-grid, .telemetry-card { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
   @media (max-width: 480px) {
-    .kpi-grid, .telemetry-card { grid-template-columns: 1fr; }
+    /* Two compact KPI columns still fit a phone and halve the scroll length. */
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .telemetry-card:not(.kpi-grid) { grid-template-columns: 1fr; }
   }
 
   .kpi-card,
@@ -257,51 +259,10 @@
     border: 1px dashed var(--card-border);
   }
 
-  /* ---- Slot cards ---- */
-  .slots-grid-container {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
-    gap: 8px;
-    margin-bottom: 16px;
-  }
-  @media (max-width: 576px) {
-    .slots-grid-container { grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); }
-  }
-  .slot-card-item {
-    background: var(--bg-surface-2);
-    border: 1px solid var(--border-subtle);
-    border-radius: 7px;
-    padding: 8px 10px;
-    font-size: 11px;
-    transition: border-color 0.12s ease;
-  }
-  .slot-card-item:hover { border-color: var(--border-strong); }
-  .slot-card-item.gold { border-left: 2px solid var(--brand-gold-text); }
-  .slot-card-item.green { border-left: 2px solid var(--brand-green); }
-  .slot-card-item.blue { border-left: 2px solid var(--accent-blue); }
-  .slot-card-item.empty {
-    background: transparent;
-    border-style: dashed;
-    color: var(--text-muted);
-  }
-  .slot-alloc-badge {
-    font-size: 9px;
-    font-weight: 600;
-    color: var(--text-muted);
-    background: var(--card-bg);
-    border: 1px solid var(--border-subtle);
-    padding: 0 4px;
-    border-radius: 4px;
-  }
-  .slot-vol-badge {
-    font-size: 9px;
-    color: var(--text-muted);
-  }
-
   /* ---- Position cards ---- */
   .position-cards-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
     gap: 10px;
   }
   .pos-card-box {
@@ -377,7 +338,14 @@
   }
 
   .signals-table-container,
-  .holdings-table-container { max-height: 420px; overflow-y: auto; }
+  .holdings-table-container { max-height: 420px; overflow-y: auto; overflow-x: auto; }
+  /* Activity heat-map cells must be able to shrink below their date label,
+     otherwise 30 date strings set the min width of the whole page. */
+  .activity-day-cell { min-width: 0; }
+  .activity-date { white-space: nowrap; overflow: hidden; }
+  @media (max-width: 575.98px) {
+    .activity-date { display: none; }
+  }
   .signals-table-container thead th { position: sticky; top: 0; background: var(--card-bg); z-index: 1; }
 
   .prog-track {
@@ -435,14 +403,8 @@
     <div class="exec-header">
         <div>
             <h1 class="exec-title mb-0">Portfolio Overview</h1>
-            <div class="text-secondary small d-flex align-items-center gap-2 mt-1" style="font-weight: 500;">
-                <span>Strategy V7 Titan</span>
-                <span class="text-muted">•</span>
-                <span>Half-Kelly 0.42x</span>
-                <span class="text-muted">•</span>
-                <span>Vol-Targeted 15%</span>
-                <span class="text-muted">•</span>
-                <span>25 Normal + 5 Long-Term</span>
+            <div class="text-secondary small mt-1" style="font-weight: 500; max-width: 640px;">
+                Strategy V7 Titan &middot; Half-Kelly 0.42x &middot; Vol-Targeted 15% &middot; 25 Normal + 5 Long-Term
             </div>
         </div>
         <div class="exec-actions">
@@ -520,9 +482,9 @@
         <div class="kpi-card tele-cell">
             <div class="kpi-label tele-label">Unrealized P&L</div>
             <div class="kpi-val tele-val {% if total_unrealized_pnl >= 0 %}green{% else %}red{% endif %}">
-                {% if total_unrealized_pnl >= 0 %}+{% endif %}${{ total_unrealized_pnl|floatformat:2|intcomma }} ({% if session_alpha >= 0 %}+{% endif %}{{ session_alpha|floatformat:2 }}%)
+                {% if total_unrealized_pnl >= 0 %}+{% endif %}${{ total_unrealized_pnl|floatformat:2|intcomma }}
             </div>
-            <div class="kpi-sub-text tele-sub-text">Session Alpha Return</div>
+            <div class="kpi-sub-text tele-sub-text">Session alpha {% if session_alpha >= 0 %}+{% endif %}{{ session_alpha|floatformat:1 }}%</div>
         </div>
 
         <!-- 3. Buying Power (supporting margin accounts) -->
@@ -615,51 +577,6 @@
                             </span>
                         {% endif %}
                     {% endfor %}
-                {% endif %}
-            </div>
-
-            <!-- 25-Holding Slot Grid with Truthful Allocations & Dynamic Volatility Indicators -->
-            <div class="slots-grid-container" id="holdingSlotsGrid">
-                {% if dashboard_slots %}
-                    {% for slot in dashboard_slots %}
-                        {% if slot.is_occupied %}
-                            <div class="slot-card-item {{ slot.state }}" title="Slot #{{ slot.slot_number|stringformat:'02d' }}: {{ slot.ticker }} &bull; {{ slot.state_label }} &bull; Allocation: {{ slot.allocation_pct }}% &bull; Volatility ν: {{ slot.vol_pct }}%">
-                                <div class="d-flex justify-content-between align-items-center">
-                                    <span class="font-mono text-muted" style="font-size: 10px; font-weight: 700;">#{{ slot.slot_number|stringformat:"02d" }}</span>
-                                    <span class="slot-alloc-badge font-mono">{{ slot.allocation_pct }}% Alloc</span>
-                                </div>
-                                <div class="d-flex justify-content-between align-items-baseline my-1">
-                                    <span class="fw-bold font-mono text-dark" style="font-size: 13.5px;">{{ slot.ticker }}</span>
-                                    <span class="font-mono fw-bold {% if slot.pnl_percent >= 0 %}text-success{% else %}text-danger{% endif %}" style="font-size: 11.5px;">
-                                        {% if slot.pnl_percent >= 0 %}+{% endif %}{{ slot.pnl_percent|floatformat:1 }}%
-                                    </span>
-                                </div>
-                                <div class="d-flex justify-content-between align-items-center">
-                                    <span class="slot-vol-badge font-mono" title="Normalized Volatility (ATR%)">ν: {{ slot.vol_pct }}%</span>
-                                    <span class="badge {% if slot.state == 'gold' %}bg-warning-subtle text-warning-emphasis{% elif slot.state == 'green' %}bg-success-subtle text-success{% else %}bg-primary-subtle text-primary{% endif %}" style="font-size: 9px; padding: 2px 5px;">
-                                        {{ slot.state_label|slice:":8" }}
-                                    </span>
-                                </div>
-                            </div>
-                        {% else %}
-                            <div class="slot-card-item empty" title="Slot #{{ slot.slot_number|stringformat:'02d' }}: Open Cash Allocation Slot ({{ slot.allocation_pct }}% Target)">
-                                <div class="d-flex justify-content-between align-items-center">
-                                    <span class="font-mono text-muted" style="font-size: 10px; font-weight: 600;">#{{ slot.slot_number|stringformat:"02d" }}</span>
-                                    <span class="font-mono text-muted" style="font-size: 9.5px;">{{ slot.allocation_pct }}% Cap</span>
-                                </div>
-                                <div class="my-auto text-center py-1">
-                                    <span class="font-mono text-muted" style="font-size: 11px; letter-spacing: 0.02em;">Available Cash</span>
-                                </div>
-                                <div class="text-end">
-                                    <span class="badge bg-light text-secondary border font-mono" style="font-size: 8.5px; padding: 1px 4px;">Open Slot</span>
-                                </div>
-                            </div>
-                        {% endif %}
-                    {% endfor %}
-                {% else %}
-                    <div class="p-3 text-center text-secondary font-mono small rounded-2 my-2 border w-100" style="grid-column: 1 / -1; background: var(--bg-surface-2, #f9fafb); border-color: var(--border-color, #e5e7eb) !important;">
-                        <span class="pulse-dot-glow me-1"></span> 25 Allocation Slots Available • 100% Cash Ready for Strategy V7 Deployment
-                    </div>
                 {% endif %}
             </div>
 
@@ -1094,13 +1011,13 @@
             </div>
             <div class="d-flex gap-1 align-items-center justify-content-between py-1">
                 {% for day in activity_grid %}
-                <div class="text-center" style="flex: 1;">
+                <div class="text-center activity-day-cell" style="flex: 1;">
                     <div class="activity-square rounded-1 mx-auto" 
                          style="width: 14px; height: 14px; {% if day.level == 0 %}background-color: #E5E7EB;{% elif day.level == 1 %}background-color: #A7F3D0;{% elif day.level == 2 %}background-color: #34D399;{% elif day.level == 3 %}background-color: #059669;{% else %}background-color: #047857;{% endif %} cursor: pointer;"
                          title="{{ day.date }}: {{ day.actions_count }} actions">
                     </div>
                     {% if forloop.counter0|divisibleby:7 or day.is_today %}
-                    <div class="font-mono text-secondary" style="font-size: 8px; margin-top: 2px;">{{ day.short_date }}</div>
+                    <div class="font-mono text-secondary activity-date" style="font-size: 8px; margin-top: 2px;">{{ day.short_date }}</div>
                     {% else %}
                     <div style="height: 12px;"></div>
                     {% endif %}

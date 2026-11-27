@@ -1102,7 +1102,7 @@ body {
 }
 
 .time-btn.active {
-    background: var(--search-bg);
+    background: var(--bg-surface-3);
     color: var(--text-primary);
     font-weight: 600;
 }
@@ -1116,6 +1116,7 @@ body {
 .two-col-layout {
     display: grid;
     grid-template-columns: 3fr 2fr;
+    align-items: start;
     gap: 28px;
 }
 
@@ -2304,4 +2305,104 @@ button:focus-visible,
 .card:hover,
 .card:focus-within {
     border-color: var(--card-border) !important;
+}
+
+/* =========================================================================
+   Responsive shell
+   -------------------------------------------------------------------------
+   Two structural fixes that made whole pages scroll sideways on small screens:
+   1. `mx-auto` sets auto margins, which cancels flex stretching, so a page
+      wrapper shrink-wrapped to its max-content width (wider than the phone).
+   2. Grid/flex children default to `min-width: auto`, letting wide tables and
+      forms push their card past the viewport instead of scrolling inside it.
+   ========================================================================= */
+
+.page-view > .mx-auto,
+.page-view > .container,
+.page-view > .container-fluid {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+}
+
+.page-view > *,
+.sub-card,
+.apple-card,
+.quant-card,
+.settings-section-card,
+.strategy-hero-card {
+    min-width: 0;
+}
+
+.table-responsive {
+    max-width: 100%;
+    -webkit-overflow-scrolling: touch;
+}
+
+@media (max-width: 767.98px) {
+    /* One compact status row: hamburger, connection dot, clock, alerts. */
+    .window-topbar {
+        gap: 8px;
+        padding: 10px 12px !important;
+    }
+
+    .window-topbar .status-group {
+        flex-wrap: nowrap;
+        gap: 8px;
+        min-width: 0;
+        overflow: hidden;
+    }
+
+    .window-topbar .status-group .status-divider {
+        display: none;
+    }
+
+    #liveMarketClockPill {
+        gap: 6px !important;
+        padding: 3px 9px !important;
+        font-size: 11px !important;
+        white-space: nowrap;
+        min-width: 0;
+    }
+
+    /* Keep the dot, the connection state and the clock; drop the venue label
+       and its separators, which are what forced the pill onto three lines. */
+    #liveMarketClockPill > .text-muted,
+    #liveMarketClockPill > .text-secondary {
+        display: none !important;
+    }
+
+    /* Page telemetry strips stack; the dashboard's KPI grid keeps its own
+       two-column phone layout. */
+    .telemetry-card:not(.kpi-grid) {
+        grid-template-columns: 1fr !important;
+    }
+
+    /* Telemetry separators are vertical dividers on desktop only. */
+    .tele-cell + .tele-cell::before {
+        display: none;
+    }
+
+    .tele-cell + .tele-cell {
+        border-top: 1px solid var(--border-divider);
+    }
+}
+
+/* Sidebar "All portfolios" overflow link */
+.nav-item-muted {
+    color: var(--text-muted) !important;
+    font-size: 12.5px;
+}
+
+.nav-item-muted .icon-svg {
+    opacity: 0.7;
+}
+
+/* In dark mode --bs-primary is the light ink tone, so "ink" pills that force
+   white text became white-on-white. Flip their text to the dark stage colour. */
+[data-bs-theme="dark"] .bg-primary,
+[data-bs-theme="dark"] .bg-primary.text-white,
+[data-bs-theme="dark"] .bg-primary.text-white i,
+[data-bs-theme="dark"] .bg-primary .text-white {
+    color: #0b1220 !important;
 }

@@ -376,9 +376,9 @@
         <form onsubmit="submitInlineAddStock(event)">
             {% csrf_token %}
             <div class="ios-input-card mb-3">
-                <div class="d-flex justify-content-between align-items-center mb-2">
+                <div class="d-flex justify-content-between align-items-center mb-2 flex-wrap gap-2">
                     <label class="small text-secondary fw-semibold mb-0">Enter or Paste Tickers (Commas, Spaces, or Lines)</label>
-                    <div class="d-flex gap-1">
+                    <div class="d-flex gap-1 flex-wrap">
                         <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none text-secondary small font-mono" onclick="loadInlinePreset('SP100')">S&amp;P 100</button>
                         <span class="text-muted small">&bull;</span>
                         <button type="button" class="btn btn-sm btn-link p-0 text-decoration-none text-secondary small font-mono" onclick="loadInlinePreset('TECH')">Tech 30</button>
@@ -454,12 +454,12 @@
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-3 mb-2 border-bottom">
             <div class="d-flex align-items-center gap-2">
                 <h2 class="h5 fw-bold mb-0 text-dark" style="letter-spacing: -0.02em;">Tracked Equities <span class="visually-hidden">Tracked Stock Universe</span></h2>
-                <span class="pill-gray-badge font-mono">{{ stocks.count }} entries</span>
+                <span class="pill-gray-badge font-mono">{{ stocks|length }} entries</span>
             </div>
 
             <!-- Search & Filter Controls -->
-            <div class="d-flex align-items-center gap-2">
-                <div class="input-group input-group-sm" style="width: 220px;">
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <div class="input-group input-group-sm" style="width: 220px; max-width: 100%;">
                     <span class="input-group-text bg-white border-end-0" style="border-radius: 9px 0 0 9px; border-color: #e5e7eb;"><i class="bi bi-search text-secondary"></i></span>
                     <input type="text" class="form-control border-start-0 ps-0" id="universeSearch" placeholder="Search ticker or sector..." oninput="filterUniverseTable()" style="border-radius: 0 9px 9px 0; border-color: #e5e7eb;">
                 </div>
@@ -574,6 +574,21 @@
                     {% endfor %}
                 </tbody>
             </table>
+        </div>
+
+        <!-- Pagination: 547 rows in one column is unreadable, so the table
+             pages at 50 rows and the pager follows the active filters. -->
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pt-3 mt-2 border-top">
+            <span class="text-secondary small" id="universeRangeLabel">Showing all tracked equities</span>
+            <div class="d-flex align-items-center gap-2">
+                <span class="text-secondary small font-mono" id="universePageLabel">Page 1 of 1</span>
+                <button type="button" class="btn-white-pill px-3" id="universePrevBtn" onclick="universeGoToPage(-1)">
+                    <i class="bi bi-chevron-left"></i> Prev
+                </button>
+                <button type="button" class="btn-white-pill px-3" id="universeNextBtn" onclick="universeGoToPage(1)">
+                    Next <i class="bi bi-chevron-right"></i>
+                </button>
+            </div>
         </div>
     </div>
 </div>
@@ -798,22 +813,66 @@ function appendInlineTicker(tk) {
     updateInlineTickerCount();
 }
 
-function filterUniverseTable() {
-    const query = document.getElementById('universeSearch').value.toLowerCase().trim();
-    const sector = document.getElementById('sectorFilter').value;
-    const rows = document.querySelectorAll('.universe-row');
+const UNIVERSE_PAGE_SIZE = 50;
+let universePage = 1;
 
-    rows.forEach(r => {
-        const tk = r.getAttribute('data-ticker').toLowerCase();
+function matchingUniverseRows() {
+    const searchEl = document.getElementById('universeSearch');
+    const sectorEl = document.getElementById('sectorFilter');
+    const query = searchEl ? searchEl.value.toLowerCase().trim() : '';
+    const sector = sectorEl ? sectorEl.value : 'ALL';
+
+    return Array.from(document.querySelectorAll('.universe-row')).filter(r => {
+        const tk = (r.getAttribute('data-ticker') || '').toLowerCase();
         const sec = r.getAttribute('data-sector');
         const text = r.innerText.toLowerCase();
-
         const matchesQuery = !query || text.includes(query) || tk.includes(query);
         const matchesSector = sector === 'ALL' || sec === sector;
-
-        r.style.display = (matchesQuery && matchesSector) ? '' : 'none';
+        return matchesQuery && matchesSector;
     });
 }
+
+function renderUniversePage() {
+    const matches = matchingUniverseRows();
+    const total = matches.length;
+    const pages = Math.max(1, Math.ceil(total / UNIVERSE_PAGE_SIZE));
+    universePage = Math.min(Math.max(1, universePage), pages);
+
+    const start = (universePage - 1) * UNIVERSE_PAGE_SIZE;
+    const end = Math.min(start + UNIVERSE_PAGE_SIZE, total);
+
+    document.querySelectorAll('.universe-row').forEach(r => { r.style.display = 'none'; });
+    matches.slice(start, end).forEach(r => { r.style.display = ''; });
+
+    const rangeLabel = document.getElementById('universeRangeLabel');
+    if (rangeLabel) {
+        rangeLabel.textContent = total
+            ? `Showing ${start + 1}\u2013${end} of ${total} tracked equities`
+            : 'No equities match the current filters';
+    }
+    const pageLabel = document.getElementById('universePageLabel');
+    if (pageLabel) pageLabel.textContent = `Page ${universePage} of ${pages}`;
+
+    const prevBtn = document.getElementById('universePrevBtn');
+    const nextBtn = document.getElementById('universeNextBtn');
+    if (prevBtn) prevBtn.disabled = universePage <= 1;
+    if (nextBtn) nextBtn.disabled = universePage >= pages;
+}
+
+function universeGoToPage(delta) {
+    universePage += delta;
+    renderUniversePage();
+
+    const table = document.getElementById('universeTable');
+    if (table) table.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+function filterUniverseTable() {
+    universePage = 1;
+    renderUniversePage();
+}
+
+document.addEventListener('DOMContentLoaded', renderUniversePage);
 
 function openAddStockModal() {
     const el = document.getElementById('addStockModal');
