@@ -3660,14 +3660,15 @@ class StrategyV7Engine:
                     }
 
         # 6. Opportunity Cost Stale Capital Rotation / Pruning
-        # Extend stale pruning to 25 days if CMF > 0 to allow healthy base consolidation
+        # Rotate flat/underwater positions held beyond threshold to free capital for new entries.
+        # In bull markets where price > 20-SMA, also rotate if held too long and flat.
         active_count = p_obj.positions.filter(quantity__gt=0).count() if p_obj else 0
         min_prune_capacity = 18
+        open_slots = max(0, self.custom_target_positions or (regime_health.target_positions if regime_health else 28) - active_count)
 
         if (
-            active_count >= min_prune_capacity
-            and position.quantity > 0
-            and -2.0 <= pnl_float <= 2.5
+            position.quantity > 0
+            and -3.0 <= pnl_float <= 3.0
             and not getattr(position, "is_long_term", False)
         ):
             created_dt = getattr(position, "created_at", None)
@@ -3679,6 +3680,7 @@ class StrategyV7Engine:
                 .values("high", "low", "close", "volume")
             )
             cmf_val = 0.0
+            sma_20_val = cur_p
             if len(recent_bars) >= 10:
                 h_b = [float(b["high"]) for b in reversed(recent_bars)]
                 l_b = [float(b["low"]) for b in reversed(recent_bars)]
@@ -3686,26 +3688,54 @@ class StrategyV7Engine:
                 v_b = [float(b["volume"]) for b in reversed(recent_bars)]
                 sq = detect_ttm_squeeze(h_b, l_b, c_b, v_b)
                 cmf_val = sq.get("cmf_20", 0.0)
+                recent_closes = [float(b["close"]) for b in recent_bars[:20]]
+                if len(recent_closes) >= 10:
+                    sma_20_val = Decimal(str(round(float(np.mean(recent_closes)), 4)))
 
             stale_threshold_days = DEFAULT_V7_CONFIG["stale_prune_cmf_grace_days"] if cmf_val > 0.0 else DEFAULT_V7_CONFIG["stale_prune_base_days"]
 
-            if holding_days >= stale_threshold_days:
-                recent_closes = [float(b["close"]) for b in recent_bars[:20]]
-                sma_20_val = Decimal(str(round(float(np.mean(recent_closes)), 4))) if len(recent_closes) >= 10 else cur_p
-                if cur_p < sma_20_val:
-                    _safe_cache_delete(peak_cache_key)
-                    _safe_cache_delete(f"v7_pyr_{p_id}_{s_id}")
-                    return {
-                        "action": "SELL",
-                        "trigger_type": "STALE_CAPITAL_ROTATION",
-                        "order_type": "MARKET",
-                        "current_price": cur_p,
-                        "shares_to_sell": position.quantity,
-                        "reason": (
-                            f"V7 Stale Capital Rotation: pruning flat position ({pnl_pct:+.1f}% after {holding_days}d "
-                            f"[CMF {cmf_val:.3f}, grace {stale_threshold_days}d] below 20-SMA) to redeploy capital into apex leader."
-                        ),
-                    }
+            rotate = False
+            rotate_reason = ""
+
+            # Standard stale rotation: price below 20-SMA after holding too long
+            if holding_days >= stale_threshold_days and cur_p < sma_20_val:
+                rotate = True
+                rotate_reason = (
+                    f"V7 Stale Capital Rotation: pruning flat position ({pnl_pct:+.1f}% after {holding_days}d "
+                    f"[CMF {cmf_val:.3f}, grace {stale_threshold_days}d] below 20-SMA ${float(sma_20_val):.2f}) to redeploy capital."
+                )
+
+            # Bull market rotation: held too long, flat, price above 20-SMA but no momentum
+            # Rotate to free slots for fresh apex leaders when we have open slots or are at capacity.
+            if not rotate and holding_days >= stale_threshold_days and open_slots > 0 and cur_p >= sma_20_val:
+                # Check if the position has any momentum upside: price near or below entry, no new highs
+                if pnl_float <= 1.0:  # Flat or tiny gain — no momentum to justify holding
+                    rotate = True
+                    rotate_reason = (
+                        f"V7 Bull Market Rotation: freeing flat position held {holding_days}d "
+                        f"(PnL {pnl_pct:+.1f}%, no momentum) to deploy capital into new apex candidates "
+                        f"({open_slots} open slots available)."
+                    )
+
+            # Capacity pressure rotation: at or near target count, rotate worst flat performers
+            if not rotate and active_count >= min_prune_capacity and holding_days >= stale_threshold_days and pnl_float <= 0.5:
+                rotate = True
+                rotate_reason = (
+                    f"V7 Capacity Rotation: at {active_count} positions (target {self.custom_target_positions or (regime_health.target_positions if regime_health else 28)}), "
+                    f"pruning oldest flat position held {holding_days}d (PnL {pnl_pct:+.1f}%) to maintain capacity."
+                )
+
+            if rotate:
+                _safe_cache_delete(peak_cache_key)
+                _safe_cache_delete(f"v7_pyr_{p_id}_{s_id}")
+                return {
+                    "action": "SELL",
+                    "trigger_type": "STALE_CAPITAL_ROTATION",
+                    "order_type": "MARKET",
+                    "current_price": cur_p,
+                    "shares_to_sell": position.quantity,
+                    "reason": rotate_reason,
+                }
 
     def _calculate_position_atr_pct(
         self, stock: Stock, calculation_date: Optional[date], current_price: Decimal
