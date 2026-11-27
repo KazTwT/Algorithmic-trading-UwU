@@ -285,6 +285,22 @@ class Command(BaseCommand):
             self.stdout.write(self.style.NOTICE(f"[Log Pruner] Pruned {pruned} old automation log records."))
         pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_prune")
 
+        # Remove legacy "BUY 0 shares" ledger rows so the trade lists stay clean.
+        # New zero/negative orders are already rejected by OrderRouter.route_order.
+        try:
+            from portfolio.models import Trade
+            legacy_zero_qty = Trade.objects.filter(quantity__lte=0).count()
+            if legacy_zero_qty:
+                Trade.objects.filter(quantity__lte=0).delete()
+                self.stdout.write(
+                    self.style.NOTICE(
+                        f"[Ledger Cleanup] Removed {legacy_zero_qty} zero/negative-quantity trades."
+                    )
+                )
+        except Exception as zero_err:
+            logger.debug(f"[AutoTrader Startup] Zero-quantity cleanup note: {zero_err}")
+        pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_ledger")
+
         if options.get("prune_logs"):
             return
 

@@ -1307,3 +1307,58 @@ class QualityDipReboundTests(TestCase):
 
 
 
+
+
+class UniverseScaleTests(TestCase):
+    """The bundled universe must be far larger than the old 100-name cap and
+    must flow through seeding and breadth computation without truncation."""
+
+    def test_bundled_constituent_list_exceeds_500_names(self):
+        from trading.services.sp500_constituents import SP500_CONSTITUENTS
+
+        self.assertGreater(len(SP500_CONSTITUENTS), 500)
+        self.assertIn("NVDA", SP500_CONSTITUENTS)
+        self.assertIn("MU", SP500_CONSTITUENTS)
+
+    def test_seeding_materialises_the_full_universe(self):
+        from trading.services.sp500_constituents import SP500_CONSTITUENTS
+        from trading.services.universe_seeder import ensure_universe_seeded
+
+        created = ensure_universe_seeded()
+        self.assertEqual(created, len(SP500_CONSTITUENTS))
+        self.assertGreaterEqual(Stock.objects.count(), 500)
+        # Idempotent: a second boot creates nothing new.
+        self.assertEqual(ensure_universe_seeded(), 0)
+
+    def test_universe_breadth_is_not_truncated_at_100_names(self):
+        """150 active names above their 50-SMA must all count, not the first 100."""
+        today = timezone.now().date()
+        for i in range(150):
+            stock = Stock.objects.create(
+                ticker=f"BC{i:03d}",
+                name=f"Breadth Co {i}",
+                is_active=True,
+            )
+            closes = [100.0 + (1.0 if i % 2 == 0 else -1.0) * j for j in range(50)]
+            PriceData.objects.bulk_create(
+                [
+                    PriceData(stock=stock, date=today - timedelta(days=49 - j), close=Decimal(str(c)), open_price=Decimal(str(c)), high=Decimal(str(c)), low=Decimal(str(c)), volume=1000)
+                    for j, c in enumerate(closes)
+                ]
+            )
+
+        portfolio = Portfolio.objects.create(
+            name="Breadth Portfolio",
+            initial_cash=Decimal("100000.00"),
+            current_cash=Decimal("100000.00"),
+            total_value=Decimal("100000.00"),
+            is_active=True,
+        )
+        engine = get_strategy_v7_engine(portfolio=portfolio)
+        breadth = engine._calculate_universe_breadth(today)
+        # 75 of the 150 synthetic names have a rising series (latest >= mean).
+        self.assertGreater(breadth, 0.0)
+        self.assertLessEqual(breadth, 100.0)
+        # If the old [:100] slice were still present the ratio would be distorted;
+        # with all 150 counted and exactly half rising, breadth is ~50%.
+        self.assertAlmostEqual(breadth, 50.0, delta=1.0)

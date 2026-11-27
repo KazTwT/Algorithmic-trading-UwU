@@ -1771,5 +1771,135 @@ class SmartOrderRouterOptimizationTests(TestCase):
         self.assertIn("Shadow Stop Loss", risk_res["reason"])
 
 
+class AlpacaAdvancedOrderExecutionTests(TestCase):
+    """Proves LIMIT / STOP / STOP_LIMIT / TRAILING_STOP actually reach the
+    Alpaca executor from OrderRouter.route_order in live-broker mode, and that
+    the executor maps each type onto the correct Alpaca payload."""
 
+    def setUp(self):
+        from django.core.cache import cache
+        cache.clear()
+        self.portfolio = Portfolio.objects.create(
+            name="Alpaca Advanced Portfolio",
+            initial_cash=Decimal("50000.00"),
+            current_cash=Decimal("50000.00"),
+            total_value=Decimal("50000.00"),
+            is_active=True,
+        )
+        self.stock = Stock.objects.create(
+            ticker="NVDA",
+            name="NVIDIA Corporation",
+            latest_close_price=Decimal("120.00"),
+            is_active=True,
+        )
+        self.settings = SystemSettings.get_settings()
+        self.settings.execution_mode = "broker"
+        self.settings.short_selling_enabled = True
+        self.settings.kill_switch_active = False
+        self.settings.circuit_breaker_triggered = False
+        self.settings.save()
+        from trading.services.risk_manager import get_risk_manager
+        get_risk_manager().reset_kill_switch(cleared_by="test_setup")
+        get_risk_manager().reset_circuit_breaker()
+        self.router = get_order_router(self.portfolio)
 
+    def _fake_executor(self):
+        executor = MagicMock()
+
+        def _place(**kwargs):
+            return Trade.objects.create(
+                portfolio=kwargs["portfolio"],
+                stock=kwargs["stock"],
+                trade_type=kwargs["action"],
+                order_type=kwargs["order_type"],
+                quantity=kwargs["quantity"],
+                price=kwargs.get("price") or Decimal("120.00"),
+                stop_price=kwargs.get("stop_price"),
+                trail_percent=kwargs.get("trail_percent"),
+                status="SUBMITTED",
+            )
+
+        executor.place_advanced_order.side_effect = _place
+        return executor
+
+    def test_route_order_dispatches_every_advanced_type_to_broker(self):
+        executor = self._fake_executor()
+        cases = [
+            dict(order_type="LIMIT", limit_price=Decimal("115.00")),
+            dict(order_type="STOP", stop_price=Decimal("110.00")),
+            dict(order_type="STOP_LIMIT", stop_price=Decimal("110.00"), limit_price=Decimal("109.00")),
+            dict(order_type="TRAILING_STOP", trailing_stop_pct=Decimal("3.00")),
+        ]
+        with patch("trading.services.order_router._is_broker_connected", return_value=True), \
+             patch("trading.services.order_router._get_broker_executor", return_value=executor):
+            for index, case in enumerate(cases):
+                with self.subTest(order_type=case["order_type"]):
+                    # Fresh ticker per case: the 60-second duplicate-buy guard
+                    # would otherwise block the second order in this loop.
+                    stock = Stock.objects.create(
+                        ticker=f"ADV{index}",
+                        name=f"Advanced Co {index}",
+                        latest_close_price=Decimal("120.00"),
+                        is_active=True,
+                    )
+                    trade = self.router.route_order(
+                        portfolio=self.portfolio,
+                        stock=stock,
+                        action="BUY",
+                        quantity=5,
+                        price=Decimal("120.00"),
+                        allow_duplicate=True,
+                        **case,
+                    )
+                    self.assertEqual(trade.order_type, case["order_type"])
+                    sent = executor.place_advanced_order.call_args.kwargs
+                    self.assertEqual(sent["order_type"], case["order_type"])
+                    self.assertEqual(sent["quantity"], 5)
+                    if "limit_price" in case:
+                        self.assertEqual(sent["price"], case["limit_price"])
+                    if "stop_price" in case:
+                        self.assertEqual(sent["stop_price"], case["stop_price"])
+                    if "trailing_stop_pct" in case:
+                        self.assertEqual(sent["trail_percent"], case["trailing_stop_pct"])
+
+        self.assertEqual(executor.place_advanced_order.call_count, 4)
+
+    def test_alpaca_executor_builds_correct_payload_for_each_type(self):
+        from trading.services.alpaca_client import AlpacaExecutionService
+
+        client = MagicMock()
+        client.submit_order.return_value = {"id": "alp-1", "status": "accepted"}
+        executor = AlpacaExecutionService(client=client)
+
+        scenarios = [
+            ("LIMIT", dict(price=Decimal("115.00")), {"type": "limit", "limit_price": Decimal("115.00")}),
+            ("STOP", dict(stop_price=Decimal("110.00")), {"type": "stop", "stop_price": Decimal("110.00")}),
+            (
+                "STOP_LIMIT",
+                dict(stop_price=Decimal("110.00"), price=Decimal("109.00")),
+                {"type": "stop_limit", "stop_price": Decimal("110.00"), "limit_price": Decimal("109.00")},
+            ),
+            (
+                "TRAILING_STOP",
+                dict(price=Decimal("120.00"), trail_percent=Decimal("3.00")),
+                {"type": "trailing_stop", "trail_percent": Decimal("3.00")},
+            ),
+        ]
+        for order_type, kwargs, expected in scenarios:
+            with self.subTest(order_type=order_type):
+                client.submit_order.reset_mock()
+                executor.place_advanced_order(
+                    portfolio=self.portfolio,
+                    stock=self.stock,
+                    action="SELL",
+                    order_type=order_type,
+                    quantity=5,
+                    **kwargs,
+                )
+                sent = client.submit_order.call_args.kwargs
+                self.assertEqual(sent["side"], "sell")
+                self.assertEqual(sent["qty"], 5)
+                for key, value in expected.items():
+                    self.assertEqual(sent[key], value)
+                if order_type in ("STOP", "STOP_LIMIT", "TRAILING_STOP"):
+                    self.assertEqual(sent["time_in_force"], "gtc")
