@@ -239,7 +239,7 @@ class UIViewTests(TestCase):
         self.assertEqual(s.profit_target_pct, Decimal("8.00"))
         self.assertTrue(s.auto_trading_enabled)
 
-        # Test switching strategy to v6
+        # Strategy V6 was removed; an unknown strategy must not overwrite V7.
         res2 = self.client.post(
             url,
             {"strategy": "v6"},
@@ -247,7 +247,7 @@ class UIViewTests(TestCase):
         )
         self.assertEqual(res2.status_code, 200)
         s.refresh_from_db()
-        self.assertEqual(s.strategy, "v6")
+        self.assertEqual(s.strategy, "v7")
 
     def test_broker_error_does_not_fake_filled_trade(self):
         """When in broker mode and connected, a broker error must be returned to the user and never fake a paper fill."""

@@ -353,6 +353,11 @@ class AlpacaExecutionService:
         order_type = str(order_type).upper().strip()
         side = "buy" if action == "BUY" else "sell"
 
+        if quantity is not None and quantity <= 0:
+            raise ValueError(
+                f"Alpaca order rejected for {stock.ticker}: quantity must be >= 1 (got {quantity})."
+            )
+
         ot_map = {
             "MARKET": "market",
             "LIMIT": "limit",

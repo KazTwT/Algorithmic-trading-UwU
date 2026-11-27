@@ -14,7 +14,7 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='systemsettings',
             name='strategy',
-            field=models.CharField(choices=[('v7', 'Strategy V7 Titan (Institutional Regime-Adaptive + Mansfield RS + Zero-Risk Pyramiding)'), ('v6', 'Strategy V6 Elite (Multi-Factor Runner + Diversified Capacity)'), ('v5', 'Strategy V5 (Macro Regime Adaptive + Advanced Orders + Multi-Tier Momentum)'), ('mega', 'Mega Strategy (All-Weather Alpha + Concentrated Breakouts)'), ('short_alpha', 'Short Alpha (Bear Breakdown with Hard Risk Guardrails)')], default='v7', help_text="The quantitative algorithm used for screening and signal generation. Must be 'v7'.", max_length=50),
+            field=models.CharField(choices=[('v7', 'Strategy V7 Titan (Institutional Regime-Adaptive + Mansfield RS + Zero-Risk Pyramiding)'), ('v5', 'Strategy V5 (Macro Regime Adaptive + Advanced Orders + Multi-Tier Momentum)'), ('mega', 'Mega Strategy (All-Weather Alpha + Concentrated Breakouts)'), ('short_alpha', 'Short Alpha (Bear Breakdown with Hard Risk Guardrails)')], default='v7', help_text="The quantitative algorithm used for screening and signal generation. Must be 'v7'.", max_length=50),
         ),
         migrations.CreateModel(
             name='StrategyHeartbeat',

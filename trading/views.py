@@ -205,12 +205,14 @@ def dashboard(request):
 
     # Get recent automated activity & trades (materialize as lists)
     recent_logs = list(AutomationLog.objects.order_by('-timestamp')[:15])
-    recent_trades = list(Trade.objects.select_related('portfolio', 'stock').order_by('-created_at')[:8])
+    recent_trades = list(Trade.objects.filter(quantity__gt=0).select_related('portfolio', 'stock').order_by('-created_at')[:8])
     system_settings = SystemSettings.get_settings()
 
-    # Dynamic Macro Market Regime
-    from trading.services.market_regime import get_market_regime_service
-    market_regime_data = get_market_regime_service().get_current_regime(calculation_date=calculation_date)
+    # Dynamic Macro Market Regime (matches the engine the bot actually trades)
+    from trading.services.market_regime import get_display_regime
+    market_regime_data = get_display_regime(
+        calculation_date=calculation_date, strategy=system_settings.strategy
+    )
 
     # Dynamic Session Alpha
     session_alpha = Decimal("0.00")
@@ -474,7 +476,7 @@ def portfolio_detail(request, portfolio_id):
     portfolio.calculate_total_value(positions)
     
     # Get recent trades
-    recent_trades = list(portfolio.trades.select_related('stock').order_by('-created_at')[:20])
+    recent_trades = list(portfolio.trades.filter(quantity__gt=0).select_related('stock').order_by('-created_at')[:20])
 
     # Attach a plain-language "why" to each trade: the most recent strategy
     # signal for that stock at or before the trade. Falls back to the broker
@@ -2360,7 +2362,7 @@ def add_custom_stock(request):
             Stock.objects.all()
             .annotate(num_bars=Count('price_data'))
             .filter(num_bars__lt=500)
-            .values_list('ticker', flat=True)[:60]
+            .values_list('ticker', flat=True)
         )
         if not tickers:
             msg = 'All universe stocks already have complete price history (500+ bars).'
@@ -2987,7 +2989,7 @@ def save_settings(request):
 
         if "strategy" in request.POST:
             chosen_strat = str(request.POST.get("strategy", "v7")).strip().lower()
-            if chosen_strat in ("v5", "v6", "v7"):
+            if chosen_strat in ("v5", "v7"):
                 s.strategy = chosen_strat
         if "execution_interval_minutes" in request.POST:
             val = str(request.POST.get("execution_interval_minutes", "15")).strip().lower()

@@ -254,11 +254,30 @@ class Command(BaseCommand):
         finally:
             lock.release()
 
+    def _ensure_schema(self):
+        """Apply migrations when the database has not been initialised yet."""
+        try:
+            tables = connection.introspection.table_names()
+            if "trading_systemsettings" in tables:
+                return
+            from django.core.management import call_command
+
+            self.stdout.write(self.style.NOTICE("[Boot] Empty schema detected. Applying migrations..."))
+            call_command("migrate", interactive=False, verbosity=1)
+        except Exception as exc:
+            logger.warning(f"[Boot] Schema check/migration note: {exc}")
+
     def _execute_supervised(self, *args, **options):
         self.stdout.write(self.style.SUCCESS("Starting QuantTrader Automation Engine & Watchdog Supervisor..."))
         # Pulse before any slow startup work so /health/ reports progress (and a
         # genuine hang shows the exact stage) instead of falling back to "init".
         pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_start")
+
+        # Make this command self-sufficient as a Render start command: apply
+        # migrations only when the schema is missing, so repeated deploys and a
+        # concurrently running web process do not race on every boot.
+        self._ensure_schema()
+        pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_schema")
 
         # Prune old logs on startup to ensure database file size stays bounded
         pruned = prune_old_automation_logs()
@@ -278,6 +297,30 @@ class Command(BaseCommand):
         except Exception as r_err:
             logger.debug(f"[AutoTrader Startup] Portfolio restore note: {r_err}")
         pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_restore")
+
+        # Seed the SPY benchmark so the regime engine never has to guess a market
+        try:
+            from trading.services.market_regime import ensure_benchmark_history
+            spy_bars = ensure_benchmark_history()
+            logger.info(f"[AutoTrader Startup] SPY benchmark bars available: {spy_bars}")
+        except Exception as bench_err:
+            logger.warning(f"[AutoTrader Startup] SPY benchmark seed note: {bench_err}")
+        pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_benchmark")
+
+        # Materialise the full bundled S&P 500 universe, then hydrate any missing
+        # daily history in the background (Yahoo fast path, ~0.15s per ticker).
+        try:
+            from trading.services.universe_seeder import (
+                ensure_universe_seeded,
+                start_universe_hydration_thread,
+            )
+            seeded = ensure_universe_seeded()
+            if seeded:
+                self.stdout.write(self.style.SUCCESS(f"[Universe] Seeded {seeded} missing stocks."))
+            start_universe_hydration_thread()
+        except Exception as uni_err:
+            logger.warning(f"[AutoTrader Startup] Universe seed/hydration note: {uni_err}")
+        pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_universe")
 
         # Start 24/7 background keep-alive pinger so Render container never sleeps with tab closed
         try:

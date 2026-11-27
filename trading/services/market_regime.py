@@ -15,6 +15,40 @@ from trading.models import Stock, PriceData
 
 logger = logging.getLogger(__name__)
 
+BENCHMARK_TICKER = "SPY"
+
+
+def ensure_benchmark_history(days_back: int = 420, min_bars: int = 200) -> int:
+    """
+    Guarantee the SPY benchmark exists with enough history for regime filters.
+
+    SPY is deliberately kept inactive so it is never a momentum candidate, but the
+    regime engine and relative-strength maths need its bars. Called once from the
+    autotrader boot thread; network failures are non-fatal.
+    """
+    try:
+        spy, created = Stock.objects.get_or_create(
+            ticker=BENCHMARK_TICKER,
+            defaults={
+                "name": "SPDR S&P 500 ETF Trust",
+                "sector": "Index",
+                "is_active": False,
+            },
+        )
+        if not created and spy.is_active:
+            spy.is_active = False
+            spy.save(update_fields=["is_active"])
+        existing = spy.price_data.count()
+        if existing >= min_bars:
+            return existing
+        from trading.services.momentum_calculator import get_momentum_calculator
+
+        get_momentum_calculator().backfill_price_data(spy, days_back=days_back)
+        return spy.price_data.count()
+    except Exception as exc:
+        logger.warning(f"[MarketRegime] SPY benchmark seed failed: {exc}")
+        return 0
+
 
 class MacroRegime:
     STRONG_BULL = "STRONG_BULL"
@@ -203,24 +237,8 @@ class MarketRegimeService:
                 .values("date", "open_price", "high", "low", "close", "volume")
             )
 
-        # Fallback: if SPY not found or has insufficient history, attempt proxy from available active stocks
-        if len(bars) < 20:
-            logger.warning(
-                f"[MarketRegime] Insufficient {self.ticker} bars ({len(bars)}) for {calculation_date}. Checking market proxy..."
-            )
-            # Find any active stock with deep history
-            proxy_stock = (
-                Stock.objects.filter(is_active=True, price_data__isnull=False)
-                .distinct()
-                .first()
-            )
-            if proxy_stock:
-                bars = list(
-                    proxy_stock.price_data.filter(date__lte=calculation_date)
-                    .order_by("date")
-                    .values("date", "open_price", "high", "low", "close", "volume")
-                )
-
+        # No proxy substitution: another stock's bars are not the market. If SPY
+        # history is missing, fall through to the clearly-labelled baseline below.
         if len(bars) < 20:
             # Baseline graceful default with clear disclosure (e.g. fresh DB before seeding)
             nominal_price = Decimal("500.00")
@@ -498,3 +516,47 @@ def get_market_regime(
 
 def get_market_regime_service() -> MarketRegimeService:
     return _DEFAULT_SERVICE
+
+
+def get_display_regime(
+    calculation_date: Optional[date] = None, strategy: str = "v7"
+) -> Dict[str, Any]:
+    """
+    Regime shown in the UI.
+
+    Strategy V7 gates entries on its own Regime Health Index, so the dashboard
+    must report that same score. Showing the legacy macro engine's RHI next to a
+    V7 engine that refuses to trade is what made a "Bull (82)" card coexist with
+    "Choppy (66.5)" in the cycle log.
+    """
+    if strategy != "v7":
+        return get_market_regime_service().get_current_regime(
+            calculation_date=calculation_date
+        )
+
+    from trading.services.strategy_v7 import StrategyV7Engine, V7Regime
+
+    regime = StrategyV7Engine().calculate_regime(calculation_date=calculation_date)
+    if regime.regime == V7Regime.BULL_EXPANSION:
+        category = "Bull"
+        badge_css = "bg-success-subtle text-success border border-success-subtle"
+    elif regime.regime == V7Regime.DEFENSIVE_CAPITAL_PRESERVATION:
+        category = "Defensive"
+        badge_css = "bg-danger-subtle text-danger border border-danger-subtle"
+    else:
+        category = "Choppy"
+        badge_css = "bg-warning-subtle text-warning-emphasis border border-warning-subtle"
+
+    return {
+        "rhi_score": round(regime.rhi_score, 1),
+        "rhi_category": category,
+        "rhi_badge_css": badge_css,
+        "spy_price": regime.spy_price,
+        "label": regime.regime.replace("_", " ").title(),
+        "status": regime.regime,
+        "description": regime.summary,
+        "long_entry_allowed": regime.regime != V7Regime.DEFENSIVE_CAPITAL_PRESERVATION,
+        "breadth_pct": regime.breadth_pct,
+        "realized_vol_20": regime.realized_vol_20,
+        "has_spy_data": regime.has_spy_data,
+    }

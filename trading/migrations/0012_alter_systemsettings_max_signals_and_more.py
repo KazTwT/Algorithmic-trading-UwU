@@ -18,6 +18,6 @@ class Migration(migrations.Migration):
         migrations.AlterField(
             model_name='systemsettings',
             name='strategy',
-            field=models.CharField(choices=[('v6', 'Strategy V6 (Institutional Multi-Factor Runner + Diversified Capacity)'), ('v5', 'Strategy V5 (Macro Regime Adaptive + Advanced Orders + Multi-Tier Momentum)'), ('mega', 'Mega Strategy (All-Weather Alpha + Concentrated Breakouts)'), ('short_alpha', 'Short Alpha (Bear Breakdown with Hard Risk Guardrails)')], default='v5', help_text='The quantitative algorithm used for screening and signal generation.', max_length=50),
+            field=models.CharField(choices=[('v5', 'Strategy V5 (Macro Regime Adaptive + Advanced Orders + Multi-Tier Momentum)'), ('mega', 'Mega Strategy (All-Weather Alpha + Concentrated Breakouts)'), ('short_alpha', 'Short Alpha (Bear Breakdown with Hard Risk Guardrails)')], default='v5', help_text='The quantitative algorithm used for screening and signal generation.', max_length=50),
         ),
     ]

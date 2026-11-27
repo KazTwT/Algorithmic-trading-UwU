@@ -1,7 +1,7 @@
 {% extends "trading/base.html" %}
 {% load static %}
 
-{% block title %}System Settings & Automation | Strategy V7 Titan &amp; V6 Elite{% endblock %}
+{% block title %}System Settings & Automation | Strategy V7 Titan{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -67,8 +67,8 @@
         to { opacity: 1; transform: translateY(0); }
     }
 
-    /* Strategy V6 & V7 Hero Cards */
-    .v6-hero-card {
+    /* Strategy Hero Cards */
+    .strategy-hero-card {
         background: linear-gradient(135deg, rgba(79, 70, 229, 0.05) 0%, rgba(16, 185, 129, 0.05) 100%);
         border: 1.5px solid rgba(79, 70, 229, 0.25);
         border-radius: 16px;
@@ -77,12 +77,12 @@
         transition: all 0.2s ease;
     }
 
-    [data-bs-theme="dark"] .v6-hero-card {
+    [data-bs-theme="dark"] .strategy-hero-card {
         background: linear-gradient(135deg, rgba(79, 70, 229, 0.12) 0%, rgba(16, 185, 129, 0.08) 100%);
         border-color: rgba(129, 140, 248, 0.35);
     }
 
-    .v6-pillar-badge {
+    .strategy-pillar-badge {
         display: inline-flex;
         align-items: center;
         gap: 6px;
@@ -96,13 +96,13 @@
         color: #3730a3;
     }
 
-    [data-bs-theme="dark"] .v6-pillar-badge {
+    [data-bs-theme="dark"] .strategy-pillar-badge {
         background: rgba(20, 23, 31, 0.8);
         border-color: rgba(129, 140, 248, 0.25);
         color: #a5b4fc;
     }
 
-    /* Strategy V7 Titan & V6 Selection Architecture */
+    /* Strategy V7 Titan Selection Architecture */
     .strategy-select-grid {
         display: grid;
         grid-template-columns: 1fr 1fr;
@@ -263,8 +263,8 @@
     <div class="d-flex justify-content-between align-items-center mb-4 pb-2 border-bottom flex-wrap gap-3">
         <div>
             <div class="d-flex align-items-center gap-2 mb-1">
-                <span class="badge {% if settings.strategy == 'v6' %}bg-secondary text-white{% else %}bg-primary text-white{% endif %} font-mono" id="headerStrategyBadge" style="font-size: 11px;">
-                    <i class="bi bi-shield-check me-1"></i>{% if settings.strategy == 'v6' %}STRATEGY V6 ELITE{% else %}STRATEGY V7 TITAN &bull; FLAGSHIP{% endif %}
+                <span class="badge bg-primary text-white font-mono" id="headerStrategyBadge" style="font-size: 11px;">
+                    <i class="bi bi-shield-check me-1"></i>STRATEGY V7 TITAN &bull; FLAGSHIP
                 </span>
                 <span class="badge bg-light text-secondary border font-mono" style="font-size: 11px;">SYSTEM CONTROLS</span>
             </div>
@@ -272,7 +272,7 @@
                 System Settings
             </h1>
             <p class="text-secondary small mb-0">
-                Configure institutional execution cadence, Strategy V7 Titan / V6 Elite models, automated risk limits, and broker connections.
+                Configure institutional execution cadence, the Strategy V7 Titan model, automated risk limits, and broker connections.
             </p>
         </div>
 
@@ -307,14 +307,14 @@
     {% endif %}
 
     <!-- Strategy Hero Card with Live Regime Telemetry -->
-    <div class="v6-hero-card" id="strategyHeroCard">
+    <div class="strategy-hero-card" id="strategyHeroCard">
         <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
             <div class="d-flex align-items-center gap-2">
-                <span class="badge {% if settings.strategy == 'v6' %}bg-secondary{% else %}bg-primary{% endif %} text-white font-mono px-2 py-1" id="heroModelBadge" style="font-size: 11px;">
-                    <i class="bi bi-shield-check me-1"></i>{% if settings.strategy == 'v6' %}STRATEGY V6 ELITE{% else %}STRATEGY V7 TITAN &bull; RECOMMENDED{% endif %}
+                <span class="badge bg-primary text-white font-mono px-2 py-1" id="heroModelBadge" style="font-size: 11px;">
+                    <i class="bi bi-shield-check me-1"></i>STRATEGY V7 TITAN &bull; RECOMMENDED
                 </span>
                 <h5 class="fw-bold text-dark mb-0 font-mono" id="heroModelTitle" style="letter-spacing: -0.02em;">
-                    {% if settings.strategy == 'v6' %}Strategy V6 Elite Engine{% else %}Strategy V7 Titan Engine (Flagship){% endif %}
+                    Strategy V7 Titan Engine (Flagship)
                 </h5>
             </div>
             <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -326,11 +326,7 @@
             </div>
         </div>
         <p class="text-secondary small mb-3" id="heroModelDesc" style="line-height: 1.6; max-width: 860px;">
-            {% if settings.strategy == 'v6' %}
-            The system executes on <strong>Strategy V6 Elite</strong>: institutional multi-factor momentum persistence, empirical Half-Kelly capital allocation (<span class="font-mono">f* = 8.31%</span>), and multi-tier winner pyramiding.
-            {% else %}
             The system operates on <strong>Strategy V7 Titan (Institutional Flagship)</strong>: macro Regime Health Index (RHI 0-100) gating, Mansfield Relative Strength vs S&amp;P 500, dynamic 25-holding slot inverse-volatility weighting (<span class="font-mono">W_i = \frac{1/\sigma_i}{\sum 1/\sigma_j}</span>), and zero-risk pyramiding ratchets.
-            {% endif %}
         </p>
 
         <!-- Dynamic Regime Telemetry Ribbon -->
@@ -358,33 +354,18 @@
         </div>
 
         <div class="d-flex flex-wrap gap-2 mt-3" id="heroPillarBadges">
-            {% if settings.strategy == 'v6' %}
-            <span class="v6-pillar-badge" title="25 Concurrent Position Slots">
-                <i class="bi bi-grid-3x3-gap-fill text-success"></i> 25 Holding Capacity (15–35 Band)
-            </span>
-            <span class="v6-pillar-badge" title="Empirical Half-Kelly Allocation Formula">
-                <i class="bi bi-pie-chart-fill text-primary"></i> Half-Kelly Sizing (f* = 8.31%)
-            </span>
-            <span class="v6-pillar-badge" title="Winner Pyramiding at +10% and +25%">
-                <i class="bi bi-rocket-takeoff-fill text-warning"></i> Multi-Tier Pyramiding (+10% &amp; +25%)
-            </span>
-            <span class="v6-pillar-badge" title="Dynamic Parabolic ATR Ratchet">
-                <i class="bi bi-shield-check text-info"></i> Parabolic Chandelier Ratchet
-            </span>
-            {% else %}
-            <span class="v6-pillar-badge" title="Regime Health Index Macro Gating">
+            <span class="strategy-pillar-badge" title="Regime Health Index Macro Gating">
                 <i class="bi bi-shield-fill-check text-primary"></i> Regime Health Index (RHI 0-100)
             </span>
-            <span class="v6-pillar-badge" title="52-Week Mansfield Relative Strength vs SPY">
+            <span class="strategy-pillar-badge" title="52-Week Mansfield Relative Strength vs SPY">
                 <i class="bi bi-graph-up-arrow text-success"></i> Mansfield RS (52-week vs SPY)
             </span>
-            <span class="v6-pillar-badge" title="Inverse-Volatility Risk Parity Allocation">
+            <span class="strategy-pillar-badge" title="Inverse-Volatility Risk Parity Allocation">
                 <i class="bi bi-pie-chart-fill text-info"></i> Inverse-Vol Sizing (25 Holding Slots)
             </span>
-            <span class="v6-pillar-badge" title="Zero Net Risk Chandelier Ratchet">
+            <span class="strategy-pillar-badge" title="Zero Net Risk Chandelier Ratchet">
                 <i class="bi bi-lock-fill text-warning"></i> Zero-Risk Pyramiding Ratchet
             </span>
-            {% endif %}
         </div>
     </div>
 
@@ -417,7 +398,7 @@
         {% csrf_token %}
 
         <!-- Dynamic Strategy Selection Input (Defaults to V7 Titan) -->
-        <input type="hidden" name="strategy" id="strategy" value="{% if settings.strategy == 'v6' %}v6{% else %}v7{% endif %}">
+        <input type="hidden" name="strategy" id="strategy" value="v7">
         <input type="hidden" id="developer_mode_field" name="developer_mode" value="{% if settings.developer_mode %}true{% else %}false{% endif %}">
         <input type="hidden" id="rapid_fire_enabled_field" name="rapid_fire_enabled" value="{% if settings.rapid_fire_enabled %}true{% else %}false{% endif %}">
 
@@ -440,7 +421,7 @@
 
                 <div class="strategy-select-grid">
                     <!-- Option 1: Strategy V7 Titan (Institutional Flagship) - RECOMMENDED DEFAULT -->
-                    <div class="strategy-card-option {% if settings.strategy != 'v6' %}active{% endif %}" id="strategyCardV7" onclick="selectStrategy('v7')" role="button" tabindex="0">
+                    <div class="strategy-card-option active" id="strategyCardV7" onclick="selectStrategy('v7')" role="button" tabindex="0">
                         <div>
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <span class="badge bg-primary text-white font-mono px-2 py-1" style="font-size: 10.5px;">
@@ -465,33 +446,6 @@
                             <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">Zero-Risk Ratchet</span>
                         </div>
                     </div>
-
-                    <!-- Option 2: Strategy V6 Elite (Runner Compounding) -->
-                    <div class="strategy-card-option {% if settings.strategy == 'v6' %}active{% endif %}" id="strategyCardV6" onclick="selectStrategy('v6')" role="button" tabindex="0">
-                        <div>
-                            <div class="d-flex justify-content-between align-items-center mb-2">
-                                <span class="badge bg-secondary-subtle text-secondary border font-mono px-2 py-1" style="font-size: 10.5px;">
-                                    RUNNER COMPOUNDING
-                                </span>
-                                <div class="strategy-check-indicator" id="checkV6">
-                                    <i class="bi bi-check-lg" style="font-size: 13px;"></i>
-                                </div>
-                            </div>
-                            <h6 class="fw-bold text-dark mb-1 font-mono d-flex align-items-center gap-2">
-                                Strategy V6 Elite
-                                <span class="badge bg-secondary-subtle text-secondary border" style="font-size: 10px;">High-Beta</span>
-                            </h6>
-                            <div class="text-secondary small mb-3" style="font-size: 12px; line-height: 1.55;">
-                                High-beta runner compounding &bull; Multi-horizon Sharpe momentum persistence across 20d/63d/126d lookbacks, empirical Half-Kelly capital sizing (<span class="font-mono">f* = 8.31%</span>), and multi-tier winner pyramiding at +10% &amp; +25%.
-                            </div>
-                        </div>
-                        <div class="d-flex flex-wrap gap-1 mt-2">
-                            <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">Trend Sharpe</span>
-                            <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">Half-Kelly (8.31%)</span>
-                            <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">+10%/+25% Pyramiding</span>
-                            <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">25 Capacity Slots</span>
-                        </div>
-                    </div>
                 </div>
             </div>
 
@@ -508,7 +462,7 @@
                     <div>
                         <label class="fw-bold text-dark mb-1 cursor-pointer" for="auto_trading_enabled">Trade Automatically</label>
                         <div class="text-secondary small">
-                            Master switch. When active, the background engine screens Strategy V6 setups and dispatches orders.
+                            Master switch. When active, the background engine screens Strategy V7 setups and dispatches orders.
                         </div>
                     </div>
                     <label class="apple-toggle" title="Toggle Autonomous Trading">
@@ -607,7 +561,7 @@
             <div class="settings-section-card">
                 <div class="d-flex justify-content-between align-items-center mb-3">
                     <h5 class="fw-bold text-dark mb-0">Quantitative Sizing &amp; Stop Guardrails</h5>
-                    <span class="badge bg-light text-secondary border font-mono" style="font-size: 11px;">V6 RISK PARITY</span>
+                    <span class="badge bg-light text-secondary border font-mono" style="font-size: 11px;">V7 RISK PARITY</span>
                 </div>
 
                 <!-- Max Dollar Allocation -->
@@ -877,7 +831,7 @@
                 <div class="d-flex align-items-center gap-2">
                     <span class="pulse-dot"></span>
                     <span class="small fw-bold text-dark">
-                        Model: <strong class="text-success font-mono">Strategy V6 Elite</strong>
+                        Model: <strong class="text-success font-mono">Strategy V7 Titan</strong>
                     </span>
                 </div>
                 <span class="status-divider d-none d-sm-inline">|</span>
@@ -1125,58 +1079,8 @@ async function clearAuditLogs() {
 function selectStrategy(strat) {
     const input = document.getElementById('strategy');
     const cardV7 = document.getElementById('strategyCardV7');
-    const cardV6 = document.getElementById('strategyCardV6');
-    const heroBadge = document.getElementById('heroModelBadge');
-    const headerBadge = document.getElementById('headerStrategyBadge');
-    const heroTitle = document.getElementById('heroModelTitle');
-    const heroDesc = document.getElementById('heroModelDesc');
-    const heroPillars = document.getElementById('heroPillarBadges');
-
-    if (input) input.value = strat;
-
-    if (strat === 'v7') {
-        if (cardV7) cardV7.classList.add('active');
-        if (cardV6) cardV6.classList.remove('active');
-        if (headerBadge) {
-            headerBadge.className = 'badge bg-primary text-white font-mono';
-            headerBadge.innerHTML = '<i class="bi bi-shield-check me-1"></i>STRATEGY V7 TITAN &bull; FLAGSHIP';
-        }
-        if (heroBadge) {
-            heroBadge.className = 'badge bg-primary text-white font-mono px-2 py-1';
-            heroBadge.innerHTML = '<i class="bi bi-shield-check me-1"></i>STRATEGY V7 TITAN &bull; RECOMMENDED';
-        }
-        if (heroTitle) heroTitle.textContent = 'Strategy V7 Titan Engine (Flagship)';
-        if (heroDesc) heroDesc.innerHTML = 'The system operates on <strong>Strategy V7 Titan (Institutional Flagship)</strong>: macro Regime Health Index (RHI 0-100) gating, Mansfield Relative Strength vs S&P 500, dynamic 25-holding slot inverse-volatility weighting (<span class="font-mono">W_i = \\frac{1/\\sigma_i}{\\sum 1/\\sigma_j}</span>), and zero-risk pyramiding ratchets.';
-        if (heroPillars) {
-            heroPillars.innerHTML = `
-                <span class="v6-pillar-badge" title="Regime Health Index Macro Gating"><i class="bi bi-shield-fill-check text-primary"></i> Regime Health Index (RHI 0-100)</span>
-                <span class="v6-pillar-badge" title="52-Week Mansfield Relative Strength vs SPY"><i class="bi bi-graph-up-arrow text-success"></i> Mansfield RS (52-week vs SPY)</span>
-                <span class="v6-pillar-badge" title="Inverse-Volatility Risk Parity Allocation"><i class="bi bi-pie-chart-fill text-info"></i> Inverse-Vol Sizing (25 Holding Slots)</span>
-                <span class="v6-pillar-badge" title="Zero Net Risk Chandelier Ratchet"><i class="bi bi-lock-fill text-warning"></i> Zero-Risk Pyramiding Ratchet</span>
-            `;
-        }
-    } else {
-        if (cardV6) cardV6.classList.add('active');
-        if (cardV7) cardV7.classList.remove('active');
-        if (headerBadge) {
-            headerBadge.className = 'badge bg-secondary text-white font-mono';
-            headerBadge.innerHTML = '<i class="bi bi-shield-check me-1"></i>STRATEGY V6 ELITE';
-        }
-        if (heroBadge) {
-            heroBadge.className = 'badge bg-secondary text-white font-mono px-2 py-1';
-            heroBadge.innerHTML = '<i class="bi bi-shield-check me-1"></i>STRATEGY V6 ELITE';
-        }
-        if (heroTitle) heroTitle.textContent = 'Strategy V6 Elite Engine';
-        if (heroDesc) heroDesc.innerHTML = 'The system executes on <strong>Strategy V6 Elite</strong>: institutional multi-factor momentum persistence, empirical Half-Kelly capital allocation (<span class="font-mono">f* = 8.31%</span>), and multi-tier winner pyramiding.';
-        if (heroPillars) {
-            heroPillars.innerHTML = `
-                <span class="v6-pillar-badge" title="25 Concurrent Position Slots"><i class="bi bi-grid-3x3-gap-fill text-success"></i> 25 Holding Capacity (15–35 Band)</span>
-                <span class="v6-pillar-badge" title="Empirical Half-Kelly Allocation Formula"><i class="bi bi-pie-chart-fill text-primary"></i> Half-Kelly Sizing (f* = 8.31%)</span>
-                <span class="v6-pillar-badge" title="Winner Pyramiding at +10% and +25%"><i class="bi bi-rocket-takeoff-fill text-warning"></i> Multi-Tier Pyramiding (+10% &amp; +25%)</span>
-                <span class="v6-pillar-badge" title="Dynamic Parabolic ATR Ratchet"><i class="bi bi-shield-check text-info"></i> Parabolic Chandelier Ratchet</span>
-            `;
-        }
-    }
+    if (input) input.value = 'v7';
+    if (cardV7) cardV7.classList.add('active');
 }
 window.selectStrategy = selectStrategy;
 
@@ -1228,14 +1132,10 @@ document.addEventListener('DOMContentLoaded', () => {
         hiddenField.value = active ? 'true' : 'false';
     }
 
-    // Strategy selection listeners
+    // Strategy selection listener
     const cardV7 = document.getElementById('strategyCardV7');
     if (cardV7) {
         cardV7.addEventListener('click', () => selectStrategy('v7'));
-    }
-    const cardV6 = document.getElementById('strategyCardV6');
-    if (cardV6) {
-        cardV6.addEventListener('click', () => selectStrategy('v6'));
     }
 
     // Sync sound alert toggle from localStorage

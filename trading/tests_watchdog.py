@@ -68,6 +68,7 @@ class AutoTradeSupervisorTests(TransactionTestCase):
 
         with patch("trading.middleware.threading.Thread") as thread_cls, \
              patch("trading.management.commands.run_autotrader.SingleInstanceLock", FakeLock), \
+             patch("trading.services.market_regime.ensure_benchmark_history", return_value=0), \
              patch("trading.services.autotrader.AutoTraderService", FakeService):
             self.assertTrue(middleware._start_autotrader_supervisor())
             target = thread_cls.call_args.kwargs["target"]

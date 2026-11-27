@@ -1200,26 +1200,7 @@ class AutoTraderService:
             )
             return v7_res
 
-        if strat == "v6":
-            from trading.services.strategy_v6 import StrategyV6Engine
-            v6_res = StrategyV6Engine(
-                portfolio_or_settings=self.portfolio,
-                settings=self.settings,
-                target_positions=getattr(self.settings, "target_positions", 25),
-            ).execute_v6_cycle(portfolio=self.portfolio, calculation_date=calculation_date, force=force)
-            self.settings.last_autotrade_at = timezone.now()
-            self.settings.save(update_fields=["last_autotrade_at"])
-            v6_res["mode"] = self.settings.execution_mode
-            AutomationLog.objects.create(
-                action="CYCLE_RUN",
-                status="SUCCESS" if v6_res.get("success") else "ERROR",
-                details=f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | Strategy: V6 | {v6_res.get('message', '')}",
-                signals_count=len(v6_res.get("bought", [])) + len(v6_res.get("sold", [])),
-                trades_count=v6_res.get("total_executed", len(v6_res.get("bought", [])) + len(v6_res.get("sold", []))),
-                total_value=self.portfolio.total_value,
-            )
-            return v6_res
-        elif strat in ("v5", "mega"):
+        if strat in ("v5", "mega"):
             from trading.services.strategy_v5 import StrategyV5Engine
             logger.info(f"[AutoTrader] Executing Strategy V5 cycle for '{self.portfolio.name}'...")
             v5_res = StrategyV5Engine(self.portfolio).execute_v5_cycle(calculation_date=calculation_date)

@@ -226,7 +226,7 @@ class MomentumTradingStrategy:
                 momentum_scores__calculation_date=calculation_date
             ).exclude(
                 id__in=[s.id for s in current_positions]
-            ).order_by('-momentum_scores__momentum_score')[:100])
+            ).order_by('-momentum_scores__momentum_score'))
             for s in next_tier:
                 if s not in pool_stocks:
                     pool_stocks.append(s)

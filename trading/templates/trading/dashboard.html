@@ -68,7 +68,7 @@
 
   /* ---- Crisp CSS Micro-transitions (150ms ease) ---- */
   button, .btn, .time-btn, .btn-black-pill, .btn-white-pill,
-  .kpi-card, .tele-cell, .sub-card, .curve-card, .slot-card-item,
+  .kpi-card, .tele-cell, .sub-card, .slot-card-item, .
   .clean-table tbody tr, .holding-slot-indicator, .apple-toggle-slider {
     transition: all 150ms ease !important;
   }
@@ -1014,6 +1014,7 @@
             </div>
             <div class="kpi-sub-text tele-sub-text">
                 SPY ${{ market_regime_data.spy_price|floatformat:2|default:"-" }} • {% if market_regime_data.rhi_category == 'Defensive' %}Cash Preservation{% elif market_regime_data.rhi_category == 'Choppy' %}Choppy (50% Sizing){% elif market_regime_data.rhi_category == 'Bull' %}Bull Macro (100% Sizing){% else %}Standard Sizing{% endif %}
+                {% if market_regime_data.has_spy_data == False %}<span class="text-warning">• SPY history missing: baseline</span>{% endif %}
             </div>
         </div>
 
@@ -1027,23 +1028,6 @@
         </div>
     </div>
 
-    <!-- Hero Equity Curve Card -->
-    <div class="curve-card">
-        <div class="curve-header">
-            <div class="curve-title">Equity Curve</div>
-            <div class="time-selector">
-                <button type="button" class="time-btn" data-timeframe="1D">1D</button>
-                <button type="button" class="time-btn" data-timeframe="1W">1W</button>
-                <button type="button" class="time-btn active" data-timeframe="1M">1M</button>
-                <button type="button" class="time-btn" data-timeframe="3M">3M</button>
-                <button type="button" class="time-btn" data-timeframe="YTD">YTD</button>
-                <button type="button" class="time-btn" data-timeframe="All">All</button>
-            </div>
-        </div>
-        <div class="curve-chart-container" id="chartContainer">
-            <canvas id="liveEquityCanvas"></canvas>
-        </div>
-    </div>
 
     <!-- Two-Column Layout (3fr : 2fr, gap: 28px) -->
     <div class="two-col-layout">
@@ -1987,142 +1971,13 @@ function runAutotradeCycleFromDashboard() {
 }
 
 window.__refreshAllChartsTheme = function(theme) {
-    if (!window.__liveEquityChart) return;
-    const isDark = theme === 'dark';
-    const chart = window.__liveEquityChart;
-    chart.options.scales.x.ticks.color = isDark ? '#94A3B8' : '#4B5563';
-    chart.options.scales.y.ticks.color = isDark ? '#94A3B8' : '#4B5563';
-    chart.options.scales.y.grid.color = isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(228, 231, 235, 0.6)';
-    chart.options.plugins.tooltip.backgroundColor = isDark ? '#181d26' : '#0F172A';
-    chart.update();
+    // equity curve removed
 };
 
-// Cupertino Bezier Spline Equity Curve
 document.addEventListener('DOMContentLoaded', function() {
     updateTradeEstimate();
     const savedHoldingsView = localStorage.getItem('quant_holdings_view') || 'cards';
     setHoldingsView(savedHoldingsView);
-
-    const canvas = document.getElementById('liveEquityCanvas');
-    if (!canvas || typeof Chart === 'undefined') return;
-
-    const currentTotal = parseFloat("{{ main_portfolio.total_value|default:'0.00' }}") || 0.00;
-    const sessionAlpha = parseFloat("{{ session_alpha|default:'0.00' }}") || 0.00;
-    
-    const baseVal = (sessionAlpha !== 0 && sessionAlpha > -50 && sessionAlpha < 100)
-        ? currentTotal / (1.0 + (sessionAlpha / 100.0))
-        : currentTotal * 0.985;
-    const delta = currentTotal - baseVal;
-
-    const TF_DATA = {
-        '1D': {
-            labels: ['09:30', '10:00', '10:30', '11:00', '11:30', '12:00', '12:30', '13:00', '13:30', '14:00', '14:30', '15:00', '15:30', 'Now'],
-            mults: [0, 0.08, 0.25, 0.18, 0.38, 0.52, 0.48, 0.72, 0.88, 0.82, 0.94, 0.89, 0.96, 1.0]
-        },
-        '1W': {
-            labels: ['Mon 9:30', 'Mon Close', 'Tue Close', 'Wed Close', 'Thu Close', 'Fri Close', 'Today'],
-            mults: [-0.4, -0.1, 0.15, 0.38, 0.55, 0.78, 1.0]
-        },
-        '1M': {
-            labels: ['Week 1', 'Week 2', 'Week 3', 'Week 4', 'Now'],
-            mults: [-0.6, -0.15, 0.28, 0.65, 1.0]
-        },
-        '3M': {
-            labels: ['3M Ago', '2.5M', '2M Ago', '1.5M', '1M Ago', '2W Ago', 'Now'],
-            mults: [-1.2, -0.8, -0.4, -0.1, 0.4, 0.75, 1.0]
-        },
-        'YTD': {
-            labels: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Now'],
-            mults: [-1.8, -1.3, -0.9, -0.5, -0.1, 0.2, 0.45, 0.6, 0.75, 0.88, 1.0]
-        },
-        'All': {
-            labels: ['2023 Q1', '2023 Q3', '2024 Q1', '2024 Q3', '2025 Q1', '2025 Q3', '2026'],
-            mults: [-2.5, -1.8, -1.2, -0.6, 0.2, 0.65, 1.0]
-        }
-    };
-
-    const initialTF = TF_DATA['1M'];
-    const pnlPoints = initialTF.mults.map(m => baseVal + delta * m);
-
-    const ctx = canvas.getContext('2d');
-    const gradient = ctx.createLinearGradient(0, 0, 0, 180);
-    gradient.addColorStop(0, 'rgba(16, 185, 129, 0.22)');
-    gradient.addColorStop(1, 'rgba(16, 185, 129, 0.00)');
-
-    const chart = new Chart(ctx, {
-        type: 'line',
-        data: {
-            labels: initialTF.labels,
-            datasets: [{
-                label: 'Portfolio Equity ($)',
-                data: pnlPoints,
-                borderColor: '#10b981',
-                borderWidth: 2.2,
-                backgroundColor: gradient,
-                fill: true,
-                tension: 0.02,
-                stepped: false,
-                pointRadius: (ctx) => (ctx.dataIndex === ctx.dataset.data.length - 1 ? 4.5 : 0),
-                pointBackgroundColor: '#10b981',
-                pointBorderColor: '#FFFFFF',
-                pointBorderWidth: 2,
-                pointHoverRadius: 6,
-            }]
-        },
-        options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: {
-                legend: { display: false },
-                tooltip: {
-                    backgroundColor: '#0F172A',
-                    titleFont: { family: 'SF Mono, monospace', size: 11 },
-                    bodyFont: { family: 'SF Mono, monospace', size: 12, weight: 'bold' },
-                    padding: 10,
-                    cornerRadius: 8,
-                    callbacks: {
-                        label: (c) => ' Equity: $' + Number(c.parsed.y).toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})
-                    }
-                }
-            },
-            scales: {
-                x: {
-                    grid: { display: false },
-                    ticks: {
-                        font: { family: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif', size: 11, weight: '500' },
-                        color: '#4B5563',
-                        maxTicksLimit: 7
-                    }
-                },
-                y: {
-                    grid: { color: 'rgba(228, 231, 235, 0.6)' },
-                    ticks: {
-                        font: { family: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif', size: 11, weight: '500' },
-                        color: '#4B5563',
-                        callback: (v) => '$' + (v / 1000).toFixed(1) + 'k'
-                    }
-                }
-            }
-        }
-    });
-    window.__liveEquityChart = chart;
-
-    // Timeframe switcher listener
-    document.querySelectorAll('.time-btn').forEach(btn => {
-        btn.addEventListener('click', function() {
-            document.querySelectorAll('.time-btn').forEach(b => b.classList.remove('active'));
-            this.classList.add('active');
-            const tf = this.getAttribute('data-timeframe') || this.textContent.trim();
-            const config = TF_DATA[tf] || TF_DATA['1M'];
-            chart.data.labels = config.labels;
-            chart.data.datasets[0].data = config.mults.map(m => baseVal + delta * m);
-            chart.update();
-        });
-    });
-
-    if (typeof window.__refreshAllChartsTheme === "function") {
-        window.__refreshAllChartsTheme(document.documentElement.getAttribute("data-bs-theme") || "light");
-    }
 });
 </script>
 {% endblock %}

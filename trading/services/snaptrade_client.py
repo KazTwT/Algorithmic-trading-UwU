@@ -177,6 +177,59 @@ def _extract_snaptrade_float(obj, key=None, default=None):
     return default
 
 
+def _balance_entries(balance_data):
+    """Normalise SnapTrade balance payloads into a list of dict-like entries.
+
+    The API is inconsistent: it may return a bare list, a single dict, or a dict
+    wrapping the list under ``balances``/``data``/``results``. Only reading the
+    first element (or only the top-level dict) is what made buying power read
+    ``None`` for accounts that actually do report it.
+    """
+    if balance_data is None:
+        return []
+    if isinstance(balance_data, (list, tuple)):
+        return [e for e in balance_data if e is not None]
+    wrapped = None
+    for key in ("balances", "data", "results", "items"):
+        candidate = _extract_snaptrade_val(balance_data, key)
+        if isinstance(candidate, (list, tuple)):
+            wrapped = candidate
+            break
+    if wrapped is not None:
+        return [e for e in wrapped if e is not None]
+    return [balance_data]
+
+
+def _best_buying_power(entries, reference_equity=None):
+    """Largest broker-reported buying power across entries.
+
+    ``regt_buying_power`` is the margin figure (the one brokers label
+    "Buying Power"), while ``cash_buying_power`` only reflects settled cash. We
+    take the largest real value so a margin account is not reported as cash-only,
+    but reject absurd outliers such as a foreign-currency balance quoted in cents.
+    """
+    candidates = []
+    for entry in entries:
+        for key in (
+            "regt_buying_power",
+            "buying_power",
+            "effective_buying_power",
+            "non_marginable_buying_power",
+            "cash_buying_power",
+        ):
+            val = _extract_snaptrade_float(entry, key)
+            if val is not None and val > 0:
+                candidates.append(val)
+    if not candidates:
+        return None
+    best = max(candidates)
+    if reference_equity is not None and reference_equity > 0 and best > reference_equity * 10:
+        # Keep the largest value that is still plausible for a margin account.
+        plausible = [c for c in candidates if c <= reference_equity * 10]
+        best = max(plausible) if plausible else None
+    return best
+
+
 def _extract_ticker_and_name(pos_data):
     """
     Safely extract ticker symbol and company name from any SnapTrade position payload structure.
@@ -669,47 +722,23 @@ class TradingExecutor:
                     )
                 )
                 balance_data = balance_response.body if hasattr(balance_response, "body") else balance_response
-                if balance_data and isinstance(balance_data, list) and len(balance_data) > 0:
-                    balance_item = balance_data[0]
-                    c = _extract_snaptrade_float(balance_item, "cash")
-                    if c is not None:
-                        cash_balance = c
-                    tot = (
-                        _extract_snaptrade_float(balance_item, "total")
-                        or _extract_snaptrade_float(balance_item, "equity")
-                        or _extract_snaptrade_float(balance_item, "total_value")
-                        or _extract_snaptrade_float(balance_item, "portfolio_value")
-                    )
-                    if tot is not None and tot > 0:
-                        total_equity = tot
-                    bp = (
-                        _extract_snaptrade_float(balance_item, "regt_buying_power")
-                        or _extract_snaptrade_float(balance_item, "non_marginable_buying_power")
-                        or _extract_snaptrade_float(balance_item, "effective_buying_power")
-                        or _extract_snaptrade_float(balance_item, "cash_buying_power")
-                        or _extract_snaptrade_float(balance_item, "buying_power")
-                    )
-                    if bp is not None:
-                        buying_power = bp
-                elif balance_data:
-                    c = _extract_snaptrade_float(balance_data, "cash")
-                    if c is not None:
-                        cash_balance = c
-                    tot = (
-                        _extract_snaptrade_float(balance_data, "total")
-                        or _extract_snaptrade_float(balance_data, "equity")
-                        or _extract_snaptrade_float(balance_data, "total_value")
-                        or _extract_snaptrade_float(balance_data, "portfolio_value")
-                    )
-                    if tot is not None and tot > 0:
-                        total_equity = tot
-                    bp = (
-                        _extract_snaptrade_float(balance_data, "regt_buying_power")
-                        or _extract_snaptrade_float(balance_data, "non_marginable_buying_power")
-                        or _extract_snaptrade_float(balance_data, "effective_buying_power")
-                        or _extract_snaptrade_float(balance_data, "cash_buying_power")
-                        or _extract_snaptrade_float(balance_data, "buying_power")
-                    )
+                entries = _balance_entries(balance_data)
+                for balance_item in entries:
+                    if cash_balance is None:
+                        c = _extract_snaptrade_float(balance_item, "cash")
+                        if c is not None:
+                            cash_balance = c
+                    if not total_equity or total_equity <= 0:
+                        tot = (
+                            _extract_snaptrade_float(balance_item, "total")
+                            or _extract_snaptrade_float(balance_item, "equity")
+                            or _extract_snaptrade_float(balance_item, "total_value")
+                            or _extract_snaptrade_float(balance_item, "portfolio_value")
+                        )
+                        if tot is not None and tot > 0:
+                            total_equity = tot
+                if entries:
+                    bp = _best_buying_power(entries, reference_equity=total_equity)
                     if bp is not None:
                         buying_power = bp
             except Exception as bex:
@@ -751,14 +780,9 @@ class TradingExecutor:
                                     total_equity = tot
                                 if cash_balance is None:
                                     cash_balance = _extract_snaptrade_float(bal, "cash")
-                                if buying_power is None or (buying_power > 100000 and _extract_snaptrade_float(bal, "regt_buying_power")):
-                                    bp = (
-                                        _extract_snaptrade_float(bal, "regt_buying_power")
-                                        or _extract_snaptrade_float(bal, "non_marginable_buying_power")
-                                        or _extract_snaptrade_float(bal, "effective_buying_power")
-                                        or _extract_snaptrade_float(bal, "cash_buying_power")
-                                        or _extract_snaptrade_float(bal, "buying_power")
-                                        or _extract_snaptrade_float(acc, "buying_power")
+                                if buying_power is None:
+                                    bp = _best_buying_power(
+                                        [bal, acc], reference_equity=total_equity
                                     )
                                     if bp is not None:
                                         buying_power = bp
@@ -1425,7 +1449,12 @@ class TradingExecutor:
         if nominal_p <= Decimal("0"):
             nominal_p = Decimal("100.00")
 
-        if quantity is None or quantity <= 0:
+        if quantity is not None and quantity <= 0:
+            raise ValueError(
+                f"SnapTrade order rejected for {stock.ticker}: quantity must be >= 1 (got {quantity})."
+            )
+
+        if quantity is None:
             if notional_value and notional_value > 0:
                 quantity = max(1, int(float(notional_value) / float(nominal_p)))
             else:

@@ -1100,3 +1100,210 @@ class StrategyV7CoreTests(TestCase):
         self.assertEqual(eval_res["weight_pct"], Decimal("0.08"))
 
 
+class BenchmarkRegimeHonestyTests(TestCase):
+    """The regime must come from SPY, never from a stand-in stock's bars."""
+
+    def setUp(self):
+        cache.clear()
+        self.today = date(2026, 10, 16)
+
+    def _seed_bars(self, stock, bars=60, start=Decimal("100.00")):
+        PriceData.objects.bulk_create(
+            [
+                PriceData(
+                    stock=stock,
+                    date=self.today - timedelta(days=i),
+                    open_price=start + i,
+                    high=start + i + 1,
+                    low=start + i - 1,
+                    close=start + i,
+                    volume=1_000_000,
+                )
+                for i in range(bars)
+            ]
+        )
+
+    def test_regime_refuses_to_substitute_another_stock_for_spy(self):
+        decoy = Stock.objects.create(ticker="AAPL", name="Apple", is_active=True)
+        self._seed_bars(decoy)
+
+        regime = StrategyV7Engine().calculate_regime(calculation_date=self.today)
+
+        self.assertFalse(regime.has_spy_data)
+        # Baseline RHI, not a bullish reading borrowed from AAPL's uptrend.
+        self.assertEqual(regime.rhi_score, 60.0)
+
+    def test_regime_reports_real_spy_history_as_present(self):
+        spy = Stock.objects.create(ticker="SPY", name="SPY", is_active=False)
+        self._seed_bars(spy, bars=250)
+
+        regime = StrategyV7Engine().calculate_regime(calculation_date=self.today)
+
+        self.assertTrue(regime.has_spy_data)
+
+    def test_display_regime_uses_the_v7_score_the_engine_trades_on(self):
+        from trading.services.market_regime import get_display_regime
+
+        health = calculate_regime_health_index(
+            spy_closes=[100.0 + i * 0.1 for i in range(250)],
+            universe_breadth_pct=50.0,
+        )
+        health.rhi_score = 66.5
+        health.regime = V7Regime.CHOPPY_CONSOLIDATION
+
+        with patch.object(StrategyV7Engine, "calculate_regime", return_value=health):
+            data = get_display_regime(strategy="v7")
+
+        self.assertEqual(data["rhi_score"], 66.5)
+        self.assertEqual(data["rhi_category"], "Choppy")
+        self.assertEqual(data["status"], V7Regime.CHOPPY_CONSOLIDATION)
+
+    def test_benchmark_seed_creates_an_inactive_spy(self):
+        from trading.services.market_regime import ensure_benchmark_history
+
+        with patch(
+            "trading.services.momentum_calculator.get_momentum_calculator"
+        ) as get_calc:
+            get_calc.return_value.backfill_price_data.return_value = 0
+            ensure_benchmark_history()
+
+        spy = Stock.objects.get(ticker="SPY")
+        self.assertFalse(spy.is_active)
+
+    def test_benchmark_seed_never_leaves_an_active_spy(self):
+        from trading.services.market_regime import ensure_benchmark_history
+
+        Stock.objects.create(ticker="SPY", name="SPY", is_active=True)
+        with patch(
+            "trading.services.momentum_calculator.get_momentum_calculator"
+        ) as get_calc:
+            get_calc.return_value.backfill_price_data.return_value = 0
+            ensure_benchmark_history()
+
+        self.assertFalse(Stock.objects.get(ticker="SPY").is_active)
+
+
+class QualityDipReboundTests(TestCase):
+    """V7 must be able to buy a crashed long-term leader without buying a knife."""
+
+    def setUp(self):
+        cache.clear()
+
+    def _regime(self):
+        return V7RegimeHealth(
+            rhi_score=55,
+            regime=V7Regime.CHOPPY_CONSOLIDATION,
+            spy_price=Decimal("500"),
+            spy_sma_50=Decimal("490"),
+            spy_sma_200=Decimal("470"),
+            spy_sma_50_slope=0.1,
+            spy_sma_200_slope=0.1,
+            breadth_pct=50,
+            realized_vol_20=0.2,
+            min_positions=15,
+            target_positions=17,
+            max_positions=20,
+            cash_buffer_pct=Decimal("0.05"),
+            summary="chop",
+        )
+
+    def _leader_series(self):
+        # Long base, sharp leadership run, then a ~20% crash that stabilises.
+        closes = [100.0] * 150
+        for i in range(1, 51):
+            closes.append(100.0 + 100.0 * i / 50.0)
+        for i in range(1, 21):
+            closes.append(200.0 - 40.0 * i / 20.0)
+        closes[-2] = 159.5
+        closes[-1] = 160.5
+        highs = [c + 1.0 for c in closes]
+        lows = [c - 1.0 for c in closes]
+        highs[-1] = 163.0
+        lows[-1] = 158.0
+        return closes, highs, lows
+
+    def test_crashed_leader_is_bought_in_choppy_regime(self):
+        closes, highs, lows = self._leader_series()
+        spy_closes = [100.0 + i * 0.2 for i in range(len(closes))]
+
+        result = evaluate_v7_candidate(
+            closes=closes,
+            highs=highs,
+            lows=lows,
+            volumes=[2_000_000] * len(closes),
+            atr_14=Decimal("3.00"),
+            portfolio_equity=Decimal("100000.00"),
+            regime_health=self._regime(),
+            spy_closes=spy_closes,
+            ticker="NVDA",
+            sector="Semiconductors",
+        )
+
+        self.assertTrue(result["is_eligible"], result.get("reason"))
+        self.assertTrue(result["is_dip_rebound"])
+        self.assertEqual(result["archetype"], V7Archetype.QUALITY_DIP_REBOUND)
+        self.assertIn("Quality dip", result["reason"])
+        # Half-size entry: 6% risk-parity cap becomes 3%.
+        self.assertLessEqual(result["weight_pct"], Decimal("0.03"))
+        self.assertGreaterEqual(result["target_quantity"], 1)
+
+    def test_falling_knife_is_rejected(self):
+        closes, highs, lows = self._leader_series()
+        closes[-1] = 157.0
+        highs[-1] = 161.0
+        lows[-1] = 157.0  # closes exactly at the low, and makes a new 5-day low
+        spy_closes = [100.0 + i * 0.2 for i in range(len(closes))]
+
+        result = evaluate_v7_candidate(
+            closes=closes,
+            highs=highs,
+            lows=lows,
+            volumes=[2_000_000] * len(closes),
+            atr_14=Decimal("3.00"),
+            portfolio_equity=Decimal("100000.00"),
+            regime_health=self._regime(),
+            spy_closes=spy_closes,
+            ticker="NVDA",
+            sector="Semiconductors",
+        )
+
+        self.assertFalse(result["is_eligible"])
+        self.assertNotEqual(result.get("archetype"), V7Archetype.QUALITY_DIP_REBOUND)
+
+    def test_crash_below_200_sma_is_rejected(self):
+        closes = [100.0] * 150
+        for i in range(1, 51):
+            closes.append(100.0 + 100.0 * i / 50.0)
+        for i in range(1, 41):
+            closes.append(200.0 - 100.0 * i / 40.0)
+        closes[-2] = 101.0
+        closes[-1] = 102.0
+        highs = [c + 1.0 for c in closes]
+        lows = [c - 1.0 for c in closes]
+        highs[-1] = 104.0
+        lows[-1] = 100.0
+        spy_closes = [100.0 + i * 0.2 for i in range(len(closes))]
+
+        result = evaluate_v7_candidate(
+            closes=closes,
+            highs=highs,
+            lows=lows,
+            volumes=[2_000_000] * len(closes),
+            atr_14=Decimal("3.00"),
+            portfolio_equity=Decimal("100000.00"),
+            regime_health=self._regime(),
+            spy_closes=spy_closes,
+            ticker="MU",
+            sector="Semiconductors",
+        )
+
+        self.assertFalse(result["is_eligible"])
+
+    def test_mean_reversion_filter_exposes_rsi_2(self):
+        from trading.services.strategy_v7 import evaluate_mean_reversion_filter
+
+        data = evaluate_mean_reversion_filter([100.0] * 30)
+        self.assertIn("rsi_2", data)
+
+
+

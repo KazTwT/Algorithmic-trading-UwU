@@ -315,6 +315,23 @@ class OrderRouterService:
             else:
                 quantity = 1
 
+        # Never route a zero/negative quantity. This is what produced the
+        # "BUY 0 shares" rows users saw: a caller passed an empty position size
+        # and the broker executor silently coerced it (or recorded it as-is).
+        try:
+            quantity = int(quantity)
+        except (TypeError, ValueError):
+            raise RiskViolationError(
+                f"Invalid order quantity for {stock.ticker}: {quantity!r}",
+                "INVALID_QUANTITY",
+            )
+        if quantity <= 0:
+            raise RiskViolationError(
+                f"Order quantity must be at least 1 share for {stock.ticker} "
+                f"({action} {order_type}); received {quantity}.",
+                "ZERO_QUANTITY",
+            )
+
         # 0C. Concurrency Mutex & Check-Then-Act Race Prevention
         # Acquires distributed lock per (portfolio, stock, action) to serialize concurrent routing
         lock_key = f"sor_lock_{portfolio.id}_{stock.id}_{action}"

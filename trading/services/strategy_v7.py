@@ -73,6 +73,7 @@ class V7Archetype:
     DEFENSIVE_LEADER = "DEFENSIVE_LEADER"
     SHORT_BREAKDOWN = "SHORT_BREAKDOWN"
     MEAN_REVERSION_PULLBACK = "MEAN_REVERSION_PULLBACK"
+    QUALITY_DIP_REBOUND = "QUALITY_DIP_REBOUND"
 
 
 DEFAULT_V7_CONFIG: Dict[str, Any] = {
@@ -264,6 +265,17 @@ DEFAULT_V7_CONFIG: Dict[str, Any] = {
     "mean_reversion_pct_b_max": 1.05,                   # Reject long if Bollinger %B > 1.05 (outside upper 2.5-band)
     "mean_reversion_z_short_min": -2.8,                 # Reject short if price < -2.8 sigma below 20-SMA (oversold climax)
     "enable_mean_reversion_pullbacks": True,            # Allow high-conviction dip entries on pullback to 20/50 SMA
+    # Quality Dip Rebound (buying crashed long-term leaders, e.g. NVDA/MU)
+    # A leader that is deeply below its 252-day high but still above a rising
+    # 200-SMA and has stopped falling is a high-probability mean-reversion buy.
+    "enable_quality_dip_rebound": True,
+    "dip_rebound_min_drawdown_pct": Decimal("0.15"),     # Must be >= 15% below the 252-day closing high
+    "dip_rebound_rsi2_max": 25.0,                        # Short-term washout threshold
+    "dip_rebound_rsi14_max": 40.0,                       # Slower oversold threshold (multi-week crash)
+    "dip_rebound_sma200_tolerance_pct": Decimal("0.03"), # Allow price up to 3% below the 200-SMA
+    "dip_rebound_sma200_rising_bars": 20,                # 200-SMA must be higher than 20 bars ago
+    "dip_rebound_weight_mult": Decimal("0.50"),          # Half-size entries: crash catching is risky
+    "dip_rebound_stop_atr_mult": Decimal("2.50"),        # Wider stop for elevated post-crash volatility
     # Volume-Profile Confirmation
     "volume_profile_bins": 20,                          # Number of price bins for Volume Profile histogram
     "volume_profile_lookback": 50,                      # Lookback period for volume profile calculation
@@ -488,6 +500,7 @@ class V7RegimeHealth:
     can_short: bool = False
     concentrated_apex_mode: bool = False
     is_apex_triggered: bool = False
+    has_spy_data: bool = True
 
 
 @dataclass
@@ -1046,6 +1059,7 @@ def calculate_regime_health_index(
             max_positions=20,
             cash_buffer_pct=Decimal("0.20"),
             summary="Default baseline (insufficient historical SPY bars).",
+            has_spy_data=False,
         )
 
     c_now = closes[-1]
@@ -1571,11 +1585,11 @@ def evaluate_mean_reversion_filter(
     try:
         c = [float(p) for p in closes]
     except (TypeError, ValueError):
-        return {"z_score_20": 0.0, "bollinger_pct_b": 0.5, "rsi_14": 50.0, "is_overextended": False, "is_oversold_short": False, "is_constructive_pullback": False, "filter_passed": True, "reason": "Insufficient data"}
+        return {"z_score_20": 0.0, "bollinger_pct_b": 0.5, "rsi_14": 50.0, "rsi_2": 50.0, "is_overextended": False, "is_oversold_short": False, "is_constructive_pullback": False, "filter_passed": True, "reason": "Insufficient data"}
 
     n = len(c)
     if n < 22:
-        return {"z_score_20": 0.0, "bollinger_pct_b": 0.5, "rsi_14": 50.0, "is_overextended": False, "is_oversold_short": False, "is_constructive_pullback": False, "filter_passed": True, "reason": "Insufficient history"}
+        return {"z_score_20": 0.0, "bollinger_pct_b": 0.5, "rsi_14": 50.0, "rsi_2": 50.0, "is_overextended": False, "is_oversold_short": False, "is_constructive_pullback": False, "filter_passed": True, "reason": "Insufficient history"}
 
     c_now = c[-1]
     sma_20 = float(np.mean(c[-20:]))
@@ -1602,6 +1616,18 @@ def evaluate_mean_reversion_filter(
             rsi_14 = 100.0 - (100.0 / (1.0 + rs))
         else:
             rsi_14 = 100.0 if avg_gain > 0 else 50.0
+
+    # 2-period RSI: a fast washout gauge used by the quality dip-rebound path.
+    rsi_2 = 50.0
+    if len(deltas) >= 2:
+        sub_d2 = deltas[-2:]
+        gains_2 = sum(d for d in sub_d2 if d > 0) / 2.0
+        losses_2 = sum(-d for d in sub_d2 if d < 0) / 2.0
+        if losses_2 > 1e-9:
+            rs_2 = gains_2 / losses_2
+            rsi_2 = 100.0 - (100.0 / (1.0 + rs_2))
+        else:
+            rsi_2 = 100.0 if gains_2 > 0 else 50.0
 
     z_max = float(DEFAULT_V7_CONFIG.get("mean_reversion_z_max", 2.8))
     pct_b_max = float(DEFAULT_V7_CONFIG.get("mean_reversion_pct_b_max", 1.05))
@@ -1631,10 +1657,114 @@ def evaluate_mean_reversion_filter(
         "z_score_20": round(z_score, 2),
         "bollinger_pct_b": round(pct_b, 3),
         "rsi_14": round(rsi_14, 1),
+        "rsi_2": round(rsi_2, 1),
         "is_overextended": is_overextended,
         "is_oversold_short": is_oversold_short,
         "is_constructive_pullback": is_constructive_pullback,
         "filter_passed": filter_passed,
+        "reason": reason,
+    }
+
+
+def detect_quality_dip_rebound(
+    closes: List[Union[float, Decimal]],
+    highs: List[Union[float, Decimal]],
+    lows: List[Union[float, Decimal]],
+) -> Dict[str, Any]:
+    """
+    Detects a high-probability dip in a long-term leader.
+
+    The setup is deliberately strict so V7 does not buy a falling knife:
+      1. Price is at least ``dip_rebound_min_drawdown_pct`` below its 252-day high.
+      2. The long-term trend is intact: price is at/above (or only slightly below)
+         a 200-SMA that is itself rising.
+      3. Momentum is washed out (RSI-2 or RSI-14 oversold).
+      4. The latest bar has stabilised (closed off the low and either up on the
+         day or in the upper half of the day's range) and is not a fresh 5-day
+         closing low.
+    """
+    neutral: Dict[str, Any] = {
+        "is_dip_rebound": False,
+        "drawdown_pct": 0.0,
+        "rsi_2": 50.0,
+        "rsi_14": 50.0,
+        "sma_200": 0.0,
+        "reason": "No quality dip setup",
+    }
+    if not DEFAULT_V7_CONFIG.get("enable_quality_dip_rebound", True):
+        return neutral
+
+    try:
+        c = [float(p) for p in closes]
+        h = [float(p) for p in highs]
+        l = [float(p) for p in lows]
+    except (TypeError, ValueError):
+        return neutral
+
+    n = len(c)
+    if n < 60 or len(h) < n or len(l) < n:
+        return neutral
+
+    c_now = c[-1]
+    window = min(252, n)
+    high_252 = max(c[-window:])
+    if high_252 <= 0:
+        return neutral
+
+    drawdown = (c_now - high_252) / high_252
+    min_dd = float(DEFAULT_V7_CONFIG.get("dip_rebound_min_drawdown_pct", Decimal("0.15")))
+    if drawdown > -min_dd:
+        return {**neutral, "drawdown_pct": round(drawdown, 4), "reason": f"Drawdown {drawdown * 100:.1f}% is shallower than -{min_dd * 100:.0f}%"}
+
+    sma_200 = float(np.mean(c[-200:])) if n >= 200 else float(np.mean(c))
+    rise_bars = int(DEFAULT_V7_CONFIG.get("dip_rebound_sma200_rising_bars", 20))
+    if n >= 200 + rise_bars:
+        sma_200_prev = float(np.mean(c[-(200 + rise_bars):-rise_bars]))
+    else:
+        sma_200_prev = float(np.mean(c[: max(1, n - rise_bars)]))
+    sma_200_rising = sma_200 > sma_200_prev
+
+    tolerance = float(DEFAULT_V7_CONFIG.get("dip_rebound_sma200_tolerance_pct", Decimal("0.03")))
+    above_200 = c_now >= sma_200 * (1.0 - tolerance)
+
+    mr = evaluate_mean_reversion_filter(c, h, l)
+    rsi_2 = float(mr.get("rsi_2", 50.0))
+    rsi_14 = float(mr.get("rsi_14", 50.0))
+    rsi2_max = float(DEFAULT_V7_CONFIG.get("dip_rebound_rsi2_max", 25.0))
+    rsi14_max = float(DEFAULT_V7_CONFIG.get("dip_rebound_rsi14_max", 40.0))
+    oversold = (rsi_2 <= rsi2_max) or (rsi_14 <= rsi14_max)
+
+    day_range = max(h[-1] - l[-1], 1e-9)
+    upper_half = c_now >= l[-1] + (0.5 * day_range)
+    up_day = c_now >= c[-2]
+    stabilized = (c_now > l[-1]) and (up_day or upper_half)
+    new_low_close = (n >= 6) and (c_now < min(c[-6:-1]))
+
+    blockers = []
+    if not above_200:
+        blockers.append(f"below 200-SMA (${sma_200:.2f})")
+    if not sma_200_rising:
+        blockers.append("200-SMA is falling")
+    if not oversold:
+        blockers.append(f"not oversold (RSI2 {rsi_2:.1f}, RSI14 {rsi_14:.1f})")
+    if not stabilized:
+        blockers.append("no stabilisation (closed at the low)")
+    if new_low_close:
+        blockers.append("fresh 5-day closing low")
+
+    is_dip = not blockers
+    reason = (
+        f"Quality dip: {drawdown * 100:.1f}% off 252d high, RSI2 {rsi_2:.1f}, "
+        f"RSI14 {rsi_14:.1f}, above rising 200-SMA"
+        if is_dip
+        else "Quality dip rejected: " + ", ".join(blockers)
+    )
+    return {
+        "is_dip_rebound": is_dip,
+        "drawdown_pct": round(drawdown, 4),
+        "rsi_2": round(rsi_2, 1),
+        "rsi_14": round(rsi_14, 1),
+        "sma_200": round(sma_200, 4),
         "reason": reason,
     }
 
@@ -1950,7 +2080,13 @@ def evaluate_v7_candidate(
     sma_50 = float(np.mean(closes_f[-50:])) if n >= 50 else c_latest
     sma_200 = float(np.mean(closes_f[-200:])) if n >= 200 else float(np.mean(closes_f))
 
-    if c_latest < sma_50:
+    # Quality Dip Rebound: a long-term leader that has crashed but is stabilising
+    # above a rising 200-SMA. This path intentionally bypasses the momentum /
+    # accumulation gates that would otherwise reject every oversold crash.
+    dip_data = detect_quality_dip_rebound(closes_f, highs_f, lows_f)
+    dip_rebound = bool(dip_data["is_dip_rebound"])
+
+    if c_latest < sma_50 and not dip_rebound:
         return {"is_eligible": False, "reason": "Failed trend filter: price below 50-SMA"}
 
     try:
@@ -1968,16 +2104,17 @@ def evaluate_v7_candidate(
     # 1. Mansfield Relative Strength vs SPY
     if spy_closes and len(spy_closes) >= 25:
         mrs_data = calculate_mansfield_rs(closes_f, spy_closes)
-        if not mrs_data["is_positive_mrs"]:
-            return {
-                "is_eligible": False,
-                "reason": f"Failed Mansfield Relative Strength: negative MRS ({mrs_data['mrs_20']:.2f})",
-            }
-        if not mrs_data["is_positive_slope"]:
-            return {
-                "is_eligible": False,
-                "reason": f"Failed Mansfield Relative Strength: negative MRS slope ({mrs_data['mrs_slope']:.2f})",
-            }
+        if not dip_rebound:
+            if not mrs_data["is_positive_mrs"]:
+                return {
+                    "is_eligible": False,
+                    "reason": f"Failed Mansfield Relative Strength: negative MRS ({mrs_data['mrs_20']:.2f})",
+                }
+            if not mrs_data["is_positive_slope"]:
+                return {
+                    "is_eligible": False,
+                    "reason": f"Failed Mansfield Relative Strength: negative MRS slope ({mrs_data['mrs_slope']:.2f})",
+                }
     else:
         mrs_data = {
             "mrs_20": 2.5,
@@ -1995,7 +2132,7 @@ def evaluate_v7_candidate(
 
     # 3. Institutional Quantitative Engine: Mean-Reversion, VAM, and Volume-Profile Confirmation
     mr_data = evaluate_mean_reversion_filter(closes_f, highs_f, lows_f, atr_14_float)
-    if mr_data["is_overextended"] and not squeeze_data["squeeze_breakout"]:
+    if mr_data["is_overextended"] and not squeeze_data["squeeze_breakout"] and not dip_rebound:
         return {
             "is_eligible": False,
             "reason": f"Failed mean-reversion filter: price overextended ({mr_data['reason']})",
@@ -2008,14 +2145,14 @@ def evaluate_v7_candidate(
 
     # Volume profile confirmation hurdle
     require_vp = DEFAULT_V7_CONFIG.get("require_volume_profile_confirmation", True)
-    if require_vp and not vp_data["is_confirmed_long"] and not squeeze_data["squeeze_breakout"]:
+    if require_vp and not vp_data["is_confirmed_long"] and not squeeze_data["squeeze_breakout"] and not dip_rebound:
         return {
             "is_eligible": False,
             "reason": f"Failed volume-profile confirmation: price (${c_latest:.2f}) below POC/Value Area (${vp_data['val_price']:.2f})",
         }
 
     # Volatility-adjusted momentum hurdle in non-bull regimes
-    if regime_type in (V7Regime.CHOPPY_CONSOLIDATION, V7Regime.DEFENSIVE_CAPITAL_PRESERVATION):
+    if regime_type in (V7Regime.CHOPPY_CONSOLIDATION, V7Regime.DEFENSIVE_CAPITAL_PRESERVATION) and not dip_rebound:
         min_vam = float(DEFAULT_V7_CONFIG.get("vam_min_score", 0.0))
         if vam_data["vam_composite"] < min_vam:
             return {
@@ -2024,17 +2161,20 @@ def evaluate_v7_candidate(
             }
 
     if regime_type == V7Regime.CHOPPY_CONSOLIDATION:
-        if cmf_val <= 0.0:
-            return {
-                "is_eligible": False,
-                "reason": f"Choppy regime quality filter: non-positive CMF ({cmf_val:.4f} <= 0.00)",
-            }
-        if not squeeze_data["squeeze_breakout"]:
-            return {
-                "is_eligible": False,
-                "reason": "Choppy regime quality filter: Carter TTM squeeze breakout required",
-            }
-        archetype = V7Archetype.SQUEEZE_BREAKOUT
+        if dip_rebound:
+            archetype = V7Archetype.QUALITY_DIP_REBOUND
+        else:
+            if cmf_val <= 0.0:
+                return {
+                    "is_eligible": False,
+                    "reason": f"Choppy regime quality filter: non-positive CMF ({cmf_val:.4f} <= 0.00)",
+                }
+            if not squeeze_data["squeeze_breakout"]:
+                return {
+                    "is_eligible": False,
+                    "reason": "Choppy regime quality filter: Carter TTM squeeze breakout required",
+                }
+            archetype = V7Archetype.SQUEEZE_BREAKOUT
 
     elif regime_type == V7Regime.DEFENSIVE_CAPITAL_PRESERVATION:
         is_defensive_sec = norm_sector in DEFENSIVE_SECTORS
@@ -2047,12 +2187,14 @@ def evaluate_v7_candidate(
         archetype = V7Archetype.DEFENSIVE_LEADER
 
     else:
-        if cmf_val < DEFAULT_V7_CONFIG["cmf_threshold"] and not squeeze_data["squeeze_breakout"]:
+        if dip_rebound:
+            archetype = V7Archetype.QUALITY_DIP_REBOUND
+        elif cmf_val < DEFAULT_V7_CONFIG["cmf_threshold"] and not squeeze_data["squeeze_breakout"]:
             return {
                 "is_eligible": False,
                 "reason": f"Failed institutional accumulation filter: CMF ({cmf_val:.4f} < 0.05)",
             }
-        if mr_data["is_constructive_pullback"]:
+        elif mr_data["is_constructive_pullback"]:
             archetype = V7Archetype.MEAN_REVERSION_PULLBACK
         elif squeeze_data["squeeze_breakout"]:
             archetype = V7Archetype.SQUEEZE_BREAKOUT
@@ -2077,7 +2219,12 @@ def evaluate_v7_candidate(
     vol_surge = calculate_rvol_intraday(volumes_f[-1], expected_vol)
 
     # 3. Synchronized Stop & Risk Parity Sizing (Resolves SIZ-04)
-    raw_stop_pct = (atr_dec / c_now) * DEFAULT_V7_CONFIG["initial_stop_atr_mult"]
+    stop_atr_mult = (
+        DEFAULT_V7_CONFIG["dip_rebound_stop_atr_mult"]
+        if dip_rebound
+        else DEFAULT_V7_CONFIG["initial_stop_atr_mult"]
+    )
+    raw_stop_pct = (atr_dec / c_now) * stop_atr_mult
     stop_pct = max(DEFAULT_V7_CONFIG["stop_loss_min_pct"] / Decimal("100.0"),
                    min(DEFAULT_V7_CONFIG["stop_loss_max_pct"] / Decimal("100.0"), raw_stop_pct))
     stop_dist = (c_now * stop_pct).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
@@ -2169,6 +2316,14 @@ def evaluate_v7_candidate(
     max_stock_conc = DEFAULT_V7_CONFIG.get("max_single_stock_concentration_pct", Decimal("0.30"))
     clamped_weight = min(clamped_weight, max_stock_conc)
 
+    # Crash-catching is inherently riskier than trend following: half-size it.
+    if dip_rebound:
+        clamped_weight = (
+            clamped_weight * DEFAULT_V7_CONFIG.get("dip_rebound_weight_mult", Decimal("0.50"))
+        ).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
+        if clamped_weight <= Decimal("0.0000"):
+            return {"is_eligible": False, "reason": "Quality dip sizing reduced to zero"}
+
     target_dollars = total_eq * clamped_weight
 
     if available_capital is not None and available_capital > Decimal("0"):
@@ -2200,10 +2355,24 @@ def evaluate_v7_candidate(
 
     score = velocity_score + (cmf_val * 30.0)
 
+    if dip_rebound:
+        # Reward deeper, well-stabilised washouts without letting the bonus
+        # dominate the momentum ranking.
+        score += 30.0 + min(25.0, abs(float(dip_data["drawdown_pct"])) * 100.0 * 0.75)
+
+    reason = (
+        f"V7 {archetype} ({dip_data['reason']}; "
+        f"MRS +{mrs_data['mrs_20']:.1f}%, VAM {vam_data['vam_composite']:.2f}, "
+        f"CMF {cmf_val:.3f}, RiskParity {clamped_weight * 100:.1f}%)"
+        if dip_rebound
+        else f"V7 {archetype} (MRS +{mrs_data['mrs_20']:.1f}%, VAM {vam_data['vam_composite']:.2f}, CMF {cmf_val:.3f}, POC ${vp_data['poc_price']:.2f}, RiskParity {clamped_weight * 100:.1f}%)"
+    )
+
     return {
         "is_eligible": True,
         "score": round(score, 2),
         "archetype": archetype,
+        "is_dip_rebound": dip_rebound,
         "current_price": c_now,
         "pivot_price": c_now,
         "stop_price": initial_stop,
@@ -2219,7 +2388,7 @@ def evaluate_v7_candidate(
         "cmf_20": cmf_val,
         "vam_score": vam_data["vam_composite"],
         "squeeze_status": "FIRED" if squeeze_data["squeeze_breakout"] else ("COMPRESSED" if squeeze_data["squeeze_on"] else "NORMAL"),
-        "reason": f"V7 {archetype} (MRS +{mrs_data['mrs_20']:.1f}%, VAM {vam_data['vam_composite']:.2f}, CMF {cmf_val:.3f}, POC ${vp_data['poc_price']:.2f}, RiskParity {clamped_weight * 100:.1f}%)",
+        "reason": reason,
         "sector": norm_sector,
         "indicators": {
             "sma_20": sma_20,
@@ -2230,6 +2399,7 @@ def evaluate_v7_candidate(
             "vam": vam_data,
             "mean_reversion": mr_data,
             "volume_profile": vp_data,
+            "quality_dip": dip_data,
         },
     }
 
@@ -2459,6 +2629,7 @@ class StrategyV7Engine:
                         is_bear_crash=bool(cached.get("is_bear_crash", False)),
                         is_rebound=bool(cached.get("is_rebound", False)),
                         can_short=bool(cached.get("can_short", False)),
+                        has_spy_data=bool(cached.get("has_spy_data", True)),
                     )
                 except Exception:
                     pass
@@ -2473,14 +2644,9 @@ class StrategyV7Engine:
             )
         spy_closes = [c for _, c in spy_data]
 
-        if len(spy_closes) < 20:
-            proxy_stock = Stock.objects.filter(is_active=True, price_data__isnull=False).distinct().first()
-            if proxy_stock:
-                spy_closes = list(
-                    proxy_stock.price_data.filter(date__lte=calculation_date)
-                    .order_by("date")
-                    .values_list("close", flat=True)
-                )
+        # Never substitute another stock's bars for SPY: that produces a
+        # plausible-looking but wrong regime. Missing history is reported instead.
+        has_spy_data = len(spy_closes) >= 20
 
         breadth_pct = self._calculate_universe_breadth(calculation_date)
 
@@ -2490,6 +2656,7 @@ class StrategyV7Engine:
             calculation_date=calculation_date,
             concentrated_apex_mode=is_conc,
         )
+        regime_result.has_spy_data = has_spy_data
 
         _safe_cache_set(
             cache_key,
@@ -2511,6 +2678,7 @@ class StrategyV7Engine:
                 "is_bear_crash": regime_result.is_bear_crash,
                 "is_rebound": regime_result.is_rebound,
                 "can_short": regime_result.can_short,
+                "has_spy_data": regime_result.has_spy_data,
             },
             timeout=300,
         )
@@ -2523,7 +2691,7 @@ class StrategyV7Engine:
         total_stocks = 0
         above_sma50_count = 0
 
-        for s in active_stocks[:100]:
+        for s in active_stocks:
             bars = list(s.price_data.filter(date__lte=calculation_date).order_by("-date")[:50].values_list("close", flat=True))
             if len(bars) >= 20:
                 total_stocks += 1

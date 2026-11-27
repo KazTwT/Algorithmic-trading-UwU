@@ -46,6 +46,11 @@ def _start_autotrader_supervisor() -> bool:
                 continue
             try:
                 settings_obj = SystemSettings.get_settings()
+                try:
+                    from trading.services.market_regime import ensure_benchmark_history
+                    ensure_benchmark_history()
+                except Exception as bench_err:
+                    logger.warning(f"[AutoTradeSupervisor] SPY benchmark seed note: {bench_err}")
                 pulse_heartbeat(
                     source="run_autotrader",
                     mode="rapid_fire",
