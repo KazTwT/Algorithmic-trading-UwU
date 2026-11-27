@@ -190,6 +190,9 @@ class Position(models.Model):
     last_updated = models.DateTimeField(auto_now=True)
     created_at = models.DateTimeField(auto_now_add=True)
     tranches = models.JSONField(default=list, blank=True)
+    # Long-term sleeve: a small set of durable leaders held through normal
+    # rotation. The remainder of the book trades on the standard V7 cycle.
+    is_long_term = models.BooleanField(default=False)
 
     class Meta:
         db_table = "positions"

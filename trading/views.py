@@ -340,9 +340,9 @@ def dashboard(request):
     vol_target_label = "Vol-Targeted Diversification"
     vol_target_detail = "15% Target Volatility · ATR Inverse-Weighted"
 
-    # Build 25 holding slot matrix for Cupertino telemetry strip with truthful allocations
+    # Build the slot matrix: 25 normal rotation slots + 5 long-term holdings
     dashboard_slots = []
-    total_slots = 25
+    total_slots = 30
     portfolio_equity = float(main_portfolio.total_value) if (main_portfolio and main_portfolio.total_value and main_portfolio.total_value > 0) else (float(total_positions_val) if total_positions_val > 0 else 100000.0)
 
     if active_positions:
@@ -425,6 +425,10 @@ def dashboard(request):
         'active_positions': active_positions,
         'active_positions_count': len(active_positions),
         'positions': active_positions,
+        'long_term_count': len([p for p in active_positions if p.is_long_term]),
+        'normal_trade_count': len([p for p in active_positions if not p.is_long_term]),
+        'long_term_slots': 5,
+        'normal_slots': 25,
         'signals': signals,
         'total_positions_val': total_positions_val,
         'total_unrealized_pnl': total_unrealized_pnl,

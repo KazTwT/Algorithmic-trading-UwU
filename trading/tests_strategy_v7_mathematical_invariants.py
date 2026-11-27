@@ -668,13 +668,17 @@ class StrategyV7CategoryESoftwareArchitectureTests(TestCase):
 
     def test_flaw_66_gpu_optimized_glassmorphism_css(self):
         """
-        Flaw 66: CSS liquid glass blur optimized to GPU-efficient blur(12px) saturate(150%).
+        Flaw 66: the heavy liquid-glass GPU load is gone. The calm design uses
+        opaque surfaces, no backdrop blur, no glow animations, and system fonts.
         """
         css_path = os.path.join(settings.BASE_DIR, "trading", "static", "trading", "css", "app.css")
         with open(css_path, "r", encoding="utf-8") as f:
             css_content = f.read()
-        self.assertIn("--liquid-glass-blur: blur(12px) saturate(150%)", css_content)
+        self.assertIn("--liquid-glass-blur: none;", css_content)
         self.assertNotIn("blur(28px) saturate(210%)", css_content)
+        self.assertNotIn("backdrop-filter: blur", css_content)
+        self.assertNotIn("fonts.googleapis.com", css_content)
+        self.assertNotIn("liquidGlowPulse", css_content)
 
 
 class StrategyV7FlawResolutionProofTests(TestCase):

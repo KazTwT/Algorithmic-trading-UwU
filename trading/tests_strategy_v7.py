@@ -1362,3 +1362,75 @@ class UniverseScaleTests(TestCase):
         # If the old [:100] slice were still present the ratio would be distorted;
         # with all 150 counted and exactly half rising, breadth is ~50%.
         self.assertAlmostEqual(breadth, 50.0, delta=1.0)
+
+
+class LongTermSleeveTests(TestCase):
+    """Positions split into a 5-name long-term sleeve and normal rotation."""
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        self.portfolio = Portfolio.objects.create(
+            name="Long Term Portfolio",
+            initial_cash=Decimal("100000.00"),
+            current_cash=Decimal("100000.00"),
+            total_value=Decimal("100000.00"),
+            is_active=True,
+        )
+        start = date.today() - timedelta(days=300)
+        # Seven durable leaders (above rising 200-SMA, positive 12m return).
+        for i in range(7):
+            stock = Stock.objects.create(ticker=f"DUR{i}", name=f"Durable {i}", is_active=True)
+            rows = []
+            price = 100.0
+            for j in range(260):
+                price *= 1.0012 + (0.004 if j % 2 else -0.004)
+                d = start + timedelta(days=j)
+                rows.append(PriceData(stock=stock, date=d, open_price=Decimal(str(round(price, 4))),
+                                      high=Decimal(str(round(price, 4))), low=Decimal(str(round(price, 4))),
+                                      close=Decimal(str(round(price, 4))), volume=1_000_000))
+            PriceData.objects.bulk_create(rows, batch_size=500)
+            Position.objects.create(portfolio=self.portfolio, stock=stock, quantity=10,
+                                    average_cost=Decimal("100.00"), current_price=Decimal("120.00"),
+                                    current_value=Decimal("1200.00"))
+
+        # Two broken names: below a falling 200-SMA and negative over 12 months.
+        for i in range(2):
+            stock = Stock.objects.create(ticker=f"BRK{i}", name=f"Broken {i}", is_active=True)
+            rows = []
+            price = 200.0
+            for j in range(260):
+                price *= 0.998
+                d = start + timedelta(days=j)
+                rows.append(PriceData(stock=stock, date=d, open_price=Decimal(str(round(price, 4))),
+                                      high=Decimal(str(round(price, 4))), low=Decimal(str(round(price, 4))),
+                                      close=Decimal(str(round(price, 4))), volume=1_000_000))
+            PriceData.objects.bulk_create(rows, batch_size=500)
+            Position.objects.create(portfolio=self.portfolio, stock=stock, quantity=10,
+                                    average_cost=Decimal("200.00"), current_price=Decimal("120.00"),
+                                    current_value=Decimal("1200.00"))
+
+    def test_positions_default_to_normal(self):
+        pos = self.portfolio.positions.first()
+        self.assertFalse(pos.is_long_term)
+
+    def test_only_five_durable_leaders_are_tagged_long_term(self):
+        engine = get_strategy_v7_engine(portfolio=self.portfolio)
+        tagged = engine.classify_long_term_positions(self.portfolio)
+
+        self.assertEqual(len(tagged), 5)
+        self.assertEqual(self.portfolio.positions.filter(is_long_term=True).count(), 5)
+        self.assertEqual(
+            self.portfolio.positions.filter(stock__ticker__startswith="BRK", is_long_term=True).count(),
+            0,
+            "a broken downtrend must never enter the long-term sleeve",
+        )
+        self.assertTrue(all(t.startswith("DUR") for t in tagged))
+
+    def test_rerun_is_idempotent_and_caps_at_five(self):
+        engine = get_strategy_v7_engine(portfolio=self.portfolio)
+        engine.classify_long_term_positions(self.portfolio, max_slots=3)
+        self.assertEqual(self.portfolio.positions.filter(is_long_term=True).count(), 3)
+        engine.classify_long_term_positions(self.portfolio)
+        self.assertEqual(self.portfolio.positions.filter(is_long_term=True).count(), 5)

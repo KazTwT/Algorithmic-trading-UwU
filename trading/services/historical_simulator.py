@@ -23,6 +23,7 @@ from trading.services.strategy_v7 import (
     check_portfolio_exposure_caps,
     calculate_mansfield_rs,
     detect_ttm_squeeze,
+    detect_quality_dip_rebound,
     normalize_v7_sector,
     V7Regime,
     V7Archetype,
@@ -1462,10 +1463,19 @@ class HistoricalSimulator:
                 s_trend = 100.0 if (now_spy >= sma_50 and s50_slope >= 0) else (60.0 if now_spy >= sma_50 else (25.0 if now_spy >= sma_200 else 0.0))
                 # Volatility component
                 s_vol = 100.0 if realized_vol_spy < 0.14 else (70.0 if realized_vol_spy < 0.20 else (40.0 if realized_vol_spy < 0.28 else 10.0))
-                # Breadth approximation
-                breadth_count = sum(1 for sid, bars in stock_prices.items() if current_date in bars and bars[current_date]["close"] >= (bars[current_date].get("sma50") or bars[current_date]["close"]))
-                total_active = max(1, len(stock_prices))
-                breadth_pct = (breadth_count / total_active) * 100.0
+                # Breadth: percentage of names with history trading at/above
+                # their own 50-day mean. (Previously compared the close to
+                # itself because an "sma50" key was never populated, which
+                # pinned breadth at 100% and biased the regime bullish.)
+                breadth_total = 0
+                breadth_count = 0
+                for _sid, _bars in stock_prices.items():
+                    _hist = [_b["close"] for _d, _b in _bars.items() if _d <= current_date]
+                    if len(_hist) >= 50:
+                        breadth_total += 1
+                        if _hist[-1] >= (sum(_hist[-50:]) / 50.0):
+                            breadth_count += 1
+                breadth_pct = (breadth_count / breadth_total * 100.0) if breadth_total else 50.0
                 s_breadth = max(0.0, min(100.0, breadth_pct))
 
                 rhi_score = (0.45 * s_trend) + (0.35 * s_breadth) + (0.20 * s_vol)
@@ -1592,9 +1602,9 @@ class HistoricalSimulator:
                 if day_low <= effective_stop:
                     should_exit = True
                     exit_reason = f"Trailing Stop Triggered (${effective_stop:.2f})"
-                elif (current_date - pos["entry_date"]).days >= 18 and pnl_pct < 0.02 and current_regime == V7Regime.BULL_EXPANSION:
+                elif (current_date - pos["entry_date"]).days >= 45 and pnl_pct < 0.02 and current_regime == V7Regime.BULL_EXPANSION:
                     should_exit = True
-                    exit_reason = "Stale Position Prune (18d < 2% gain)"
+                    exit_reason = "Stale Position Prune (45d < 2% gain)"
 
                 if should_exit:
                     addv_20 = sum(stk_hist[i][1] * stk_hist[i][4] for i in range(-min(20, n_hist), 0)) / float(min(20, n_hist)) if n_hist > 0 else 5000000.0
@@ -1650,7 +1660,8 @@ class HistoricalSimulator:
                 if day_high >= effective_stop_short:
                     stk_bars = stock_prices.get(sid, {})
                     stk_hist = [(d, bar["close"], bar.get("volume", 0)) for d, bar in stk_bars.items() if d <= current_date]
-                    addv_20 = sum(stk_hist[i][0] * stk_hist[i][1] for i in range(-min(20, len(stk_hist)), 0)) / float(min(20, len(stk_hist))) if stk_hist else 5000000.0
+                    # tuple layout is (date, close, volume): use close * volume, not date * close
+                    addv_20 = sum(stk_hist[i][1] * stk_hist[i][2] for i in range(-min(20, len(stk_hist)), 0)) / float(min(20, len(stk_hist))) if stk_hist else 5000000.0
                     fill_p, spread_p, slip_p = calc_execution_price(max(c_now, effective_stop_short), is_buy=True, addv=addv_20, order_value=spos["shares"] * c_now)
                     cost_to_cover = spos["shares"] * fill_p
                     realized_short_pnl = (spos["shares"] * spos["avg_price"]) - cost_to_cover
@@ -1759,36 +1770,46 @@ class HistoricalSimulator:
                     addv_20 = sum(closes_hist[i] * vols_hist[i] for i in range(-20, 0)) / 20.0
                     if addv_20 < 5000000.0:
                         continue  # Liquidity filter
+                    # Quality dip rebound: a washed-out long-term leader is
+                    # allowed through even though it is below its 50-SMA and
+                    # failing the momentum/volume-profile gates by definition.
+                    dip_res = detect_quality_dip_rebound(closes_hist, highs_hist, lows_hist)
+                    is_dip = bool(dip_res.get("is_dip_rebound"))
 
-                    # 50-SMA trend filter
-                    sma_50 = sum(closes_hist[-50:]) / 50.0
-                    if c_now < sma_50:
-                        continue
-
-                    # Mansfield RS vs SPY
-                    if len(spy_closes) >= 50:
-                        mrs_res = calculate_mansfield_rs(closes_hist, spy_closes)
-                        if not mrs_res.get("is_positive_mrs") or not mrs_res.get("is_positive_slope"):
-                            continue
-                        mrs_comp = float(mrs_res.get("mrs_composite", 0.0))
-                    else:
-                        mrs_comp = 2.0
-
-                    # Mean-Reversion Filter
                     mr_res = evaluate_mean_reversion_filter(closes_hist, highs_hist, lows_hist)
-                    if mr_res.get("is_overextended"):
-                        continue  # Reject overextended tops
+                    if is_dip:
+                        vp_res = calculate_volume_profile(closes_hist, highs_hist, lows_hist, vols_hist)
+                        mrs_comp = 0.0
+                        vam_score = 0.0
+                    else:
+                        # 50-SMA trend filter
+                        sma_50 = sum(closes_hist[-50:]) / 50.0
+                        if c_now < sma_50:
+                            continue
 
-                    # Volume-Profile Acceptance
-                    vp_res = calculate_volume_profile(closes_hist, highs_hist, lows_hist, vols_hist)
-                    if not vp_res.get("is_confirmed_long"):
-                        continue  # Price below POC/VAL support
+                        # Mansfield RS vs SPY
+                        if len(spy_closes) >= 50:
+                            mrs_res = calculate_mansfield_rs(closes_hist, spy_closes)
+                            if not mrs_res.get("is_positive_mrs") or not mrs_res.get("is_positive_slope"):
+                                continue
+                            mrs_comp = float(mrs_res.get("mrs_composite", 0.0))
+                        else:
+                            mrs_comp = 2.0
 
-                    # Volatility-Adjusted Momentum (VAM)
-                    vam_res = calculate_volatility_adjusted_momentum(closes_hist)
-                    vam_score = float(vam_res.get("vam_composite", 0.0))
-                    if current_regime == V7Regime.CHOPPY_CONSOLIDATION and vam_score < 0.0:
-                        continue
+                        # Mean-Reversion Filter
+                        if mr_res.get("is_overextended"):
+                            continue  # Reject overextended tops
+
+                        # Volume-Profile Acceptance
+                        vp_res = calculate_volume_profile(closes_hist, highs_hist, lows_hist, vols_hist)
+                        if not vp_res.get("is_confirmed_long"):
+                            continue  # Price below POC/VAL support
+
+                        # Volatility-Adjusted Momentum (VAM)
+                        vam_res = calculate_volatility_adjusted_momentum(closes_hist)
+                        vam_score = float(vam_res.get("vam_composite", 0.0))
+                        if current_regime == V7Regime.CHOPPY_CONSOLIDATION and vam_score < 0.0:
+                            continue
 
                     # ATR 14
                     trs = [max(highs_hist[i] - lows_hist[i], abs(highs_hist[i] - closes_hist[i-1]), abs(lows_hist[i] - closes_hist[i-1])) for i in range(-14, 0)]
@@ -1801,6 +1822,8 @@ class HistoricalSimulator:
                         cand_score += 20.0
                     if mr_res.get("is_constructive_pullback"):
                         cand_score += 25.0
+                    if is_dip:
+                        cand_score += 30.0 + min(25.0, abs(float(dip_res.get("drawdown_pct", 0.0))) * 100.0 * 0.75)
 
                     scored_candidates.append({
                         "sid": sid,
@@ -1811,6 +1834,7 @@ class HistoricalSimulator:
                         "atr_14": atr_14,
                         "atr_pct": atr_pct,
                         "addv": addv_20,
+                        "is_dip": is_dip,
                     })
 
                 scored_candidates.sort(key=lambda x: x["score"], reverse=True)
@@ -1837,13 +1861,16 @@ class HistoricalSimulator:
 
                     # Dynamic ATR Sizing: Target risk 0.5% - 1.5%
                     target_risk = current_equity * 0.01
-                    stop_dist = max(cand["price"] * 0.05, min(cand["price"] * 0.085, cand["atr_14"] * 2.0))
+                    atr_stop_mult = 2.5 if cand.get("is_dip") else 2.0
+                    stop_dist = max(cand["price"] * 0.05, min(cand["price"] * (0.11 if cand.get("is_dip") else 0.085), cand["atr_14"] * atr_stop_mult))
                     raw_notional = (target_risk / (stop_dist / cand["price"])) if stop_dist > 0 else (current_equity * 0.04)
 
                     # Clamp weight between 2.0% and 6.0% (scaled by leverage up to 8.0%)
                     max_notional = current_equity * min(0.08, 0.06 * max_leverage)
                     min_notional = current_equity * 0.02
                     clamped_notional = max(min_notional, min(max_notional, raw_notional))
+                    if cand.get("is_dip"):
+                        clamped_notional *= 0.5  # crash-catching is half-size
                     clamped_notional = min(clamped_notional, free_cash)
 
                     shares_to_buy = int(clamped_notional // cand["price"])

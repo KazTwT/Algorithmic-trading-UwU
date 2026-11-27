@@ -1037,15 +1037,19 @@
             <div class="sub-header flex-wrap gap-2">
                 <div class="d-flex align-items-center gap-2 flex-wrap">
                     <div class="sub-title">Active Holdings <span class="visually-hidden">Active Position Cards</span></div>
-                    <div class="holding-slot-indicator font-mono" title="Strategy V7 Portfolio Capacity: 25 Target Positions">
+                    <div class="holding-slot-indicator font-mono" title="Strategy V7 capacity: 25 normal rotation slots + 5 long-term holdings">
                         <span class="holding-slot-label">
-                            <span class="text-dark fw-bold">{{ active_positions_count|default:"0" }}</span><span class="text-muted fw-normal">/25</span>
+                            <span class="text-dark fw-bold">{{ active_positions_count|default:"0" }}</span><span class="text-muted fw-normal">/30</span>
                             <span class="text-muted fw-normal" style="font-size: 11px;">Slots</span>
                         </span>
                         <div class="holding-slot-track" aria-label="Holding Slot Capacity Utilization" title="Allocation Capacity Utilization">
-                            <div class="holding-slot-fill" style="width: {% widthratio active_positions_count|default:0 25 100 %}%;"></div>
+                            <div class="holding-slot-fill" style="width: {% widthratio active_positions_count|default:0 30 100 %}%;"></div>
                         </div>
-                        <span class="holding-slot-pill">25 Max</span>
+                        <span class="holding-slot-pill">30 Max</span>
+                    </div>
+                    <div class="d-flex align-items-center gap-2 font-mono" style="font-size: 11px;">
+                        <span><span class="pill-green-badge mono">Long-term</span> {{ long_term_count|default:0 }}/{{ long_term_slots|default:5 }}</span>
+                        <span><span class="pill-blue-badge mono">Normal</span> {{ normal_trade_count|default:0 }}/{{ normal_slots|default:25 }}</span>
                     </div>
                 </div>
                 <div class="d-flex align-items-center gap-2">
@@ -1132,6 +1136,11 @@
                         <div class="pos-card-header">
                             <div>
                                 <span class="badge font-mono text-dark fw-bold border" style="font-size: 12px; background: var(--bg-surface-2, #f3f4f6);">{{ pos.stock.ticker }}</span>
+                                {% if pos.is_long_term %}
+                                <span class="pill-green-badge mono ms-1" title="Long-term holding: held through normal rotation">Long-term</span>
+                                {% else %}
+                                <span class="pill-blue-badge mono ms-1" title="Normal trade: managed by the V7 rotation cycle">Normal</span>
+                                {% endif %}
                                 <div class="text-secondary text-truncate font-mono" style="font-size: 11px; max-width: 140px; margin-top: 2px;" title="{{ pos.stock.name|default:pos.stock.ticker }}">{{ pos.stock.name|default:pos.stock.ticker }}</div>
                             </div>
                             <div>
@@ -1216,6 +1225,13 @@
                             <td>
                                 <span class="ticker-symbol">{{ pos.stock.ticker }}</span>
                                 <span class="ticker-desc">{{ pos.stock.name|default:pos.stock.ticker }}</span>
+                                <div class="mt-1">
+                                    {% if pos.is_long_term %}
+                                    <span class="pill-green-badge mono" title="Long-term holding: held through normal rotation">Long-term</span>
+                                    {% else %}
+                                    <span class="pill-blue-badge mono" title="Normal trade: managed by the V7 rotation cycle">Normal</span>
+                                    {% endif %}
+                                </div>
                             </td>
                             <td style="text-align:right;" class="mono">{{ pos.quantity }}</td>
                             <td style="text-align:right;" class="mono">${{ pos.average_cost|default:pos.current_price|floatformat:2 }}</td>

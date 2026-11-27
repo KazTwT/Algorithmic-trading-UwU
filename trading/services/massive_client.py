@@ -534,8 +534,8 @@ class MassiveAPIClient:
                             logger.debug(
                                 f"Found 12m price for {agg.ticker} on {fallback_12m_date}"
                             )
-            except:
-                pass
+            except Exception as exc:
+                logger.debug(f"[MassiveClient] 12m fallback price lookup note: {exc}")
 
             # Try 1-month fallback
             fallback_1m_date = one_month_ago + timedelta(days=days_offset)
@@ -552,8 +552,8 @@ class MassiveAPIClient:
                             logger.debug(
                                 f"Found 1m price for {agg.ticker} on {fallback_1m_date}"
                             )
-            except:
-                pass
+            except Exception as exc:
+                logger.debug(f"[MassiveClient] 1m fallback price lookup note: {exc}")
 
             # Update missing tickers list
             missing_tickers = [
