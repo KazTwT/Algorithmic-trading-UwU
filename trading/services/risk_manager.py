@@ -377,7 +377,7 @@ class RiskGuardrailService:
         sixty_secs_ago = now - timedelta(seconds=60)
 
         # Anomaly 1: Runaway Order Rate (counts primary orders, excluding attached bracket safeguards)
-        order_rate_ceiling = 60 if getattr(sys_settings, "rapid_fire_enabled", False) else 35
+        order_rate_ceiling = 150 if getattr(sys_settings, "rapid_fire_enabled", False) else 35
         recent_trade_count = Trade.objects.filter(
             portfolio=portfolio,
             created_at__gte=sixty_secs_ago,

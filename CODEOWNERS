@@ -1,0 +1,4 @@
+# trading
+trading/services/strategy_v7.py  @buffy
+trading/services/risk_manager.py  @buffy
+trading/tests_v7_cycle_regression.py  @buffy

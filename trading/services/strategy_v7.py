@@ -4214,6 +4214,20 @@ class StrategyV7Engine:
                         _persist_sig(sig, ["is_executed"])
                         continue
 
+                # Idempotency guard: do not re-fence a stock the V7 engine has already liquidated in this cycle.
+                has_recent_buys = Trade.objects.filter(
+                    portfolio=p,
+                    stock=sig.stock,
+                    trade_type="SELL",
+                    status__in=["FILLED", "PARTIAL_FILL"],
+                    filled_at__gte=timezone.now() - timedelta(minutes=2),
+                ).exists()
+                if has_recent_buys:
+                    logger.info(f"[StrategyV7] Recent sell already settled for {sig.stock.ticker}. Skipping duplicate.")
+                    sig.is_executed = True
+                    _persist_sig(sig, ["is_executed"])
+                    continue
+
                     qty = sig.target_quantity or 1
                     price = sig.limit_price or sig.stop_price or getattr(sig.stock, "latest_close_price", None) or Decimal("100.00")
                     trade = router.route_order(
