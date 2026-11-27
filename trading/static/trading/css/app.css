@@ -1,51 +1,68 @@
 /* ==========================================================================
-   QuantTrader & Strategy V5 - Institutional Cupertino / macOS Quant UI
-   Design System matching macOS Desktop & ui_preview blueprint
-   Dual-Theme (Cupertino Minimalist Light / macOS Graphite Dark)
+   QuantTrader - Institutional Research Terminal
+   Dual theme: warm-white "desk paper" light / deep slate dark
+   Principles: hairline structure, one accent, tabular numbers, calm surfaces
    ========================================================================== */
 
 
 :root,
 [data-bs-theme="light"],
 [data-theme="light"] {
-    /* macOS Cupertino Canvas & Surface System */
-    --canvas-bg: #f0f2f5;
-    --window-bg: #fafbfb;
+    /* Canvas & surface system */
+    --canvas-bg: #f4f5f7;
+    --window-bg: #f6f7f9;
     --stage-bg: #ffffff;
-    --sidebar-bg: #edf3ef;
-    --sidebar-border: rgba(0, 0, 0, 0.05);
+    --sidebar-bg: #ffffff;
+    --sidebar-border: #e4e7ec;
 
     --card-bg: #ffffff;
-    --card-border: #e5e7eb;
-    --card-shadow: 0 1px 3px rgba(0, 0, 0, 0.02), 0 4px 16px rgba(0, 0, 0, 0.02);
+    --card-border: #e4e7ec;
+    --card-shadow: 0 1px 2px rgba(16, 24, 40, 0.04);
 
-    --text-primary: #111827;
-    --text-secondary: #4b5563;
-    --text-muted: #6b7280;
-    --text-disabled: #9ca3af;
+    /* Legacy surface aliases used across templates */
+    --bg-surface: #ffffff;
+    --bg-surface-2: #f7f8fa;
+    --bg-surface-3: #eff1f4;
+    --border-color: #e4e7ec;
+    --border-strong: #d0d5dd;
 
-    --brand-green: #10b981;
-    --brand-green-soft: #d8edd9;
-    --brand-green-text: #134e2a;
-    --brand-green-badge-bg: #dcfce7;
-    --brand-green-badge-text: #15803d;
+    --text-primary: #0b1220;
+    --text-secondary: #475467;
+    --text-muted: #667085;
+    --text-disabled: #98a2b3;
 
-    --brand-red: #f43f5e;
-    --brand-red-soft: #fee2e2;
-    --brand-red-text: #b91c1c;
+    --ink: #0b1220;
+    --ink-soft: #1d2939;
+    --accent-blue: #1d4ed8;
 
-    --border-divider: #f0f2f1;
-    --border-subtle: #f3f4f6;
+    --brand-green: #079455;
+    --brand-green-soft: #e7f6ef;
+    --brand-green-text: #05603a;
+    --brand-green-badge-bg: #e7f7ef;
+    --brand-green-badge-text: #067647;
 
-    --search-bg: #f3f4f6;
-    --search-border: #e5e7eb;
+    --brand-red: #d92d20;
+    --brand-red-soft: #fef3f2;
+    --brand-red-text: #b42318;
 
-    /* iOS 26 Liquid Glass Design System Tokens */
+    --brand-gold-soft: #fffaeb;
+    --brand-gold-text: #b54708;
+    --brand-gold-border: #fde68a;
+    --brand-blue-soft: #eff4ff;
+    --brand-blue-text: #1d4ed8;
+
+    --border-divider: #f0f1f4;
+    --border-subtle: #eceef2;
+
+    --search-bg: #f7f8fa;
+    --search-border: #e4e7ec;
+
+    /* Opaque surface tokens kept for legacy markup */
     --liquid-glass-bg: #ffffff;
-    --liquid-glass-bg-hover: #f9fafb;
+    --liquid-glass-bg-hover: #f7f8fa;
     --liquid-glass-card: #ffffff;
-    --liquid-glass-border: #e5e7eb;
-    --liquid-glass-border-subtle: #f3f4f6;
+    --liquid-glass-border: #e4e7ec;
+    --liquid-glass-border-subtle: #eceef2;
     --liquid-glass-specular: transparent;
     --liquid-glass-blur: none;
     --liquid-glass-shadow: none;
@@ -61,50 +78,67 @@
     --bs-body-color: var(--text-primary);
     --bs-border-color: var(--card-border);
     --bs-card-bg: var(--card-bg);
-    --bs-primary: var(--brand-green);
-    --bs-primary-rgb: 16, 185, 129;
+    --bs-primary: var(--ink);
+    --bs-primary-rgb: 11, 18, 32;
+    --bs-link-color: var(--accent-blue);
+    --bs-link-color-rgb: 29, 78, 216;
 }
 
 [data-bs-theme="dark"],
 [data-theme="dark"] {
-    /* macOS Graphite / Dark Mode */
-    --canvas-bg: #0c0e12;
-    --window-bg: #14171f;
-    --stage-bg: #161922;
-    --sidebar-bg: rgba(24, 29, 38, 0.75);
-    --sidebar-border: rgba(255, 255, 255, 0.08);
+    /* Deep slate */
+    --canvas-bg: #080b11;
+    --window-bg: #0a0e14;
+    --stage-bg: #0d1219;
+    --sidebar-bg: #0b1017;
+    --sidebar-border: #1d2634;
 
-    --card-bg: rgba(27, 32, 44, 0.75);
-    --card-border: rgba(255, 255, 255, 0.1);
-    --card-shadow: 0 8px 32px rgba(0, 0, 0, 0.45);
+    --card-bg: #111823;
+    --card-border: #1f2a37;
+    --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
 
-    --text-primary: #f9fafb;
-    --text-secondary: #d1d5db;
-    --text-muted: #9ca3af;
-    --text-disabled: #6b7280;
+    --bg-surface: #111823;
+    --bg-surface-2: #151d29;
+    --bg-surface-3: #1a2331;
+    --border-color: #1f2a37;
+    --border-strong: #344054;
 
-    --brand-green: #10b981;
-    --brand-green-soft: rgba(16, 185, 129, 0.18);
-    --brand-green-text: #34d399;
-    --brand-green-badge-bg: rgba(16, 185, 129, 0.2);
-    --brand-green-badge-text: #34d399;
+    --text-primary: #e6e9ef;
+    --text-secondary: #aeb7c4;
+    --text-muted: #8a94a3;
+    --text-disabled: #667085;
 
-    --brand-red: #f43f5e;
-    --brand-red-soft: rgba(244, 63, 94, 0.2);
-    --brand-red-text: #f87171;
+    --ink: #e6e9ef;
+    --ink-soft: #cfd6e1;
+    --accent-blue: #84adff;
 
-    --border-divider: rgba(255, 255, 255, 0.08);
-    --border-subtle: rgba(255, 255, 255, 0.05);
+    --brand-green: #32d583;
+    --brand-green-soft: rgba(50, 213, 131, 0.12);
+    --brand-green-text: #6ce9a6;
+    --brand-green-badge-bg: rgba(50, 213, 131, 0.14);
+    --brand-green-badge-text: #6ce9a6;
 
-    --search-bg: #1f2533;
-    --search-border: rgba(255, 255, 255, 0.12);
+    --brand-red: #f97066;
+    --brand-red-soft: rgba(249, 112, 102, 0.14);
+    --brand-red-text: #fda29b;
 
-    /* iOS 26 Liquid Glass Design System Tokens (Dark Mode) */
-    --liquid-glass-bg: #141924;
-    --liquid-glass-bg-hover: #1b2130;
-    --liquid-glass-card: #181d26;
-    --liquid-glass-border: #2a3140;
-    --liquid-glass-border-subtle: #222836;
+    --brand-gold-soft: rgba(247, 144, 9, 0.14);
+    --brand-gold-text: #fec84b;
+    --brand-gold-border: rgba(247, 144, 9, 0.32);
+    --brand-blue-soft: rgba(132, 173, 255, 0.14);
+    --brand-blue-text: #84adff;
+
+    --border-divider: #161f2b;
+    --border-subtle: #1a2331;
+
+    --search-bg: #151d29;
+    --search-border: #1f2a37;
+
+    --liquid-glass-bg: #111823;
+    --liquid-glass-bg-hover: #151d29;
+    --liquid-glass-card: #111823;
+    --liquid-glass-border: #1f2a37;
+    --liquid-glass-border-subtle: #1a2331;
     --liquid-glass-specular: transparent;
     --liquid-glass-blur: none;
     --liquid-glass-shadow: none;
@@ -120,8 +154,10 @@
     --bs-body-color: var(--text-primary);
     --bs-border-color: var(--card-border);
     --bs-card-bg: var(--card-bg);
-    --bs-primary: var(--brand-green);
-    --bs-primary-rgb: 16, 185, 129;
+    --bs-primary: var(--ink);
+    --bs-primary-rgb: 230, 233, 239;
+    --bs-link-color: var(--accent-blue);
+    --bs-link-color-rgb: 132, 173, 255;
 }
 
 * {
@@ -203,6 +239,8 @@ body {
     gap: 0;
 }
 
+.sidebar.collapsed .brand-sub { display: none !important; }
+
 .sidebar.collapsed .brand-header {
     justify-content: center;
     padding: 0;
@@ -236,6 +274,8 @@ body {
     padding: 10px 0 !important;
     gap: 0 !important;
 }
+
+.sidebar-initially-collapsed .sidebar .brand-sub { display: none !important; }
 
 .sidebar-initially-collapsed .sidebar .brand-header {
     justify-content: center !important;
@@ -866,67 +906,19 @@ body {
     border-top-right-radius: 16px !important;
 }
 
-/* ---- 6-Stat Telemetry Card with Generous Padding ---- */
+/* ---- Telemetry Card (column count is set per page) ---- */
 .telemetry-card {
     background: var(--card-bg);
     border: 1px solid var(--card-border);
     border-radius: 16px;
     box-shadow: var(--card-shadow);
     display: grid;
-    grid-template-columns: repeat(6, 1fr);
     overflow: hidden;
-    transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
-}
-
-.telemetry-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 10px 30px -4px rgba(0, 0, 0, 0.06), 0 2px 8px -2px rgba(0, 0, 0, 0.03);
-    border-color: rgba(16, 185, 129, 0.3);
-}
-
-[data-bs-theme="dark"] .telemetry-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 14px 34px -4px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.12);
-    border-color: rgba(255, 255, 255, 0.16);
-}
-
-@media (max-width: 1200px) {
-    .telemetry-card {
-        grid-template-columns: repeat(3, 1fr);
-    }
-    .tele-cell:nth-child(3n + 1)::before {
-        display: none;
-    }
-    .tele-cell {
-        border-bottom: 1px solid var(--border-divider);
-    }
-    .tele-cell:nth-last-child(-n+3) {
-        border-bottom: none;
-    }
 }
 
 @media (max-width: 640px) {
-    .telemetry-card {
-        grid-template-columns: repeat(2, 1fr);
-    }
-    .tele-cell:nth-child(3n + 1)::before {
-        display: block;
-    }
-    .tele-cell:nth-child(2n + 1)::before {
-        display: none;
-    }
     .tele-cell {
         padding: 14px 16px;
-        border-bottom: 1px solid var(--border-divider);
-    }
-    .tele-cell:nth-last-child(-n+2) {
-        border-bottom: none;
-    }
-    .tele-val {
-        font-size: 16px;
-    }
-    .tele-label {
-        font-size: 10px;
     }
 }
 
@@ -1802,4 +1794,514 @@ body {
 .sidebar-backdrop {
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
+}
+
+/* ==========================================================================
+   INSTITUTIONAL POLISH LAYER
+   The final cascade owner for type, spacing, structure and colour usage.
+   Reads as a research terminal: quiet chrome, dense-but-legible data.
+   ========================================================================== */
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+        "Helvetica Neue", Arial, sans-serif;
+    font-size: 13.5px;
+    line-height: 1.5;
+    letter-spacing: -0.006em;
+    background: var(--window-bg);
+    color: var(--text-primary);
+}
+
+::selection {
+    background: var(--brand-green-soft);
+    color: var(--brand-green-text);
+}
+
+/* ---- Brand: solid ink mark + disciplined wordmark ---- */
+.brand-box {
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    background: var(--ink);
+    color: var(--window-bg);
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    box-shadow: none;
+    border: none;
+}
+
+[data-theme="dark"] .brand-box {
+    background: var(--ink) !important;
+    color: #0b1220 !important;
+    border: none !important;
+}
+
+.brand-title {
+    font-size: 14px !important;
+    font-weight: 650 !important;
+    letter-spacing: -0.02em !important;
+}
+
+.brand-sub {
+    display: block;
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    line-height: 1.2;
+    margin-top: 1px;
+}
+
+/* ---- Navigation ---- */
+.sidebar {
+    padding: 18px 12px !important;
+}
+
+.sidebar .nav-item {
+    border-radius: 7px !important;
+    padding: 8px 10px !important;
+    gap: 10px !important;
+    font-size: 13px !important;
+    font-weight: 500 !important;
+    color: var(--text-secondary) !important;
+}
+
+.sidebar .nav-item:hover {
+    background: var(--bg-surface-2) !important;
+    color: var(--text-primary) !important;
+}
+
+.sidebar .nav-item.active {
+    background: var(--bg-surface-3) !important;
+    border-color: transparent !important;
+    color: var(--text-primary) !important;
+    font-weight: 600 !important;
+}
+
+[data-theme="dark"] .sidebar .nav-item.active {
+    background: var(--bg-surface-3) !important;
+    color: var(--text-primary) !important;
+}
+
+.sidebar .nav-item.active .icon-svg {
+    color: var(--brand-green-text);
+}
+
+.nav-section-title {
+    font-size: 9.5px !important;
+    letter-spacing: 0.1em !important;
+    font-weight: 600 !important;
+    color: var(--text-muted) !important;
+    padding-left: 10px !important;
+    margin-top: 22px !important;
+}
+
+/* ---- Top bar ---- */
+.window-topbar {
+    padding: 10px 28px !important;
+    min-height: 56px;
+    background: var(--stage-bg) !important;
+    border-bottom: 1px solid var(--card-border) !important;
+}
+
+.market-badge {
+    background: transparent !important;
+    border: 1px solid var(--card-border) !important;
+    border-radius: 999px !important;
+    padding: 4px 11px !important;
+    box-shadow: none !important;
+}
+
+/* ---- Page rhythm ---- */
+.page-view {
+    padding: 26px 30px 40px !important;
+    gap: 22px !important;
+    background: var(--window-bg) !important;
+}
+
+@media (max-width: 768px) {
+    .window-topbar { padding: 10px 14px !important; }
+    .page-view { padding: 16px 14px 32px !important; gap: 16px !important; }
+}
+
+/* ---- Headings ---- */
+.exec-header { margin-bottom: 20px !important; }
+
+.exec-title,
+h1.h3,
+h2.h5,
+h4.fw-bold {
+    letter-spacing: -0.025em !important;
+    color: var(--text-primary) !important;
+    font-weight: 650 !important;
+}
+
+.exec-title { font-size: 23px !important; }
+
+.sub-title {
+    font-size: 14px !important;
+    font-weight: 650 !important;
+    letter-spacing: -0.015em !important;
+    color: var(--text-primary) !important;
+}
+
+.curve-title {
+    font-size: 13.5px !important;
+    font-weight: 650 !important;
+    letter-spacing: -0.01em !important;
+}
+
+.text-secondary { color: var(--text-secondary) !important; }
+.text-muted { color: var(--text-muted) !important; }
+
+/* ---- Structure: hairline panels, no floating cards ---- */
+.apple-card,
+.curve-card,
+.sub-card,
+.card,
+.quant-card,
+.telemetry-card,
+.portfolio-card,
+.cupertino-card,
+.kpi-card,
+.pos-card-box {
+    border-radius: 10px !important;
+    border: 1px solid var(--card-border) !important;
+    background: var(--card-bg) !important;
+    box-shadow: var(--card-shadow) !important;
+}
+
+.apple-card,
+.curve-card,
+.sub-card,
+.cupertino-card {
+    padding: 20px 22px !important;
+}
+
+.sub-header {
+    margin-bottom: 14px !important;
+    padding-bottom: 12px;
+    border-bottom: 1px solid var(--border-subtle);
+}
+
+/* ---- Typographic data scale ---- */
+.kpi-label,
+.tele-label,
+.curve-stat-label {
+    font-size: 10.5px !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.07em !important;
+    text-transform: uppercase !important;
+    color: var(--text-muted) !important;
+}
+
+.kpi-val,
+.tele-val {
+    font-variant-numeric: tabular-nums lining-nums;
+    font-feature-settings: "tnum" 1, "lnum" 1;
+    letter-spacing: -0.02em !important;
+    font-weight: 650 !important;
+}
+
+.kpi-sub-text,
+.tele-sub-text {
+    font-size: 11.5px !important;
+    color: var(--text-muted) !important;
+    font-variant-numeric: tabular-nums;
+}
+
+.mono,
+.font-mono {
+    font-family: ui-monospace, "SF Mono", "Roboto Mono", Menlo, Consolas, monospace !important;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+}
+
+/* ---- Tables: research-desk density ---- */
+.clean-table {
+    font-size: 12.5px !important;
+    font-variant-numeric: tabular-nums;
+}
+
+.clean-table th {
+    font-size: 10.5px !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.06em !important;
+    color: var(--text-muted) !important;
+    padding: 0 10px 9px !important;
+    border-bottom: 1px solid var(--card-border) !important;
+}
+
+.clean-table tbody tr {
+    height: 46px !important;
+}
+
+.clean-table td {
+    padding: 0 10px !important;
+    border-bottom: 1px solid var(--border-subtle) !important;
+    color: var(--text-primary) !important;
+}
+
+.clean-table tbody tr:hover td {
+    background: var(--bg-surface-2) !important;
+}
+
+.ticker-symbol {
+    font-weight: 650 !important;
+    letter-spacing: -0.01em;
+}
+
+.ticker-desc {
+    font-size: 11.5px !important;
+    color: var(--text-muted) !important;
+}
+
+/* ---- Badges & pills ---- */
+.pill-green-badge,
+.pill-red-badge,
+.pill-blue-badge,
+.pill-gold-badge,
+.pill-gray-badge,
+.badge-ticker {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    border-radius: 5px !important;
+    font-size: 11px !important;
+    font-weight: 600 !important;
+    padding: 2px 7px !important;
+    letter-spacing: 0.01em !important;
+    line-height: 1.5;
+    border: none;
+}
+
+.pill-green-badge {
+    background: var(--brand-green-badge-bg) !important;
+    color: var(--brand-green-badge-text) !important;
+}
+
+.pill-red-badge {
+    background: var(--brand-red-soft) !important;
+    color: var(--brand-red-text) !important;
+}
+
+.pill-blue-badge {
+    background: var(--brand-blue-soft) !important;
+    color: var(--brand-blue-text) !important;
+}
+
+.pill-gold-badge {
+    background: var(--brand-gold-soft) !important;
+    color: var(--brand-gold-text) !important;
+}
+
+.pill-gray-badge {
+    background: var(--bg-surface-3) !important;
+    color: var(--text-secondary) !important;
+}
+
+.ratio-badge {
+    background: var(--bg-surface-2) !important;
+    border: 1px solid var(--border-subtle);
+    color: var(--text-muted) !important;
+    font-size: 10.5px !important;
+    border-radius: 5px !important;
+    padding: 2px 7px !important;
+}
+
+/* ---- Buttons: one ink primary, quiet secondary ---- */
+.btn-black-pill {
+    background: var(--ink) !important;
+    color: var(--window-bg) !important;
+    border: 1px solid var(--ink) !important;
+    border-radius: 7px !important;
+    padding: 8px 15px !important;
+    font-size: 12.5px !important;
+    font-weight: 600 !important;
+    box-shadow: none !important;
+}
+
+.btn-black-pill:hover {
+    background: var(--ink-soft) !important;
+    border-color: var(--ink-soft) !important;
+    opacity: 1 !important;
+    color: var(--window-bg) !important;
+}
+
+[data-theme="dark"] .btn-black-pill {
+    background: #e6e9ef !important;
+    border-color: #e6e9ef !important;
+    color: #0b1220 !important;
+}
+
+[data-theme="dark"] .btn-black-pill:hover {
+    background: #f2f4f7 !important;
+    border-color: #f2f4f7 !important;
+    color: #0b1220 !important;
+}
+
+.btn-white-pill {
+    background: var(--card-bg) !important;
+    color: var(--text-primary) !important;
+    border: 1px solid var(--card-border) !important;
+    border-radius: 7px !important;
+    padding: 8px 14px !important;
+    font-size: 12.5px !important;
+    font-weight: 550 !important;
+    box-shadow: none !important;
+}
+
+.btn-white-pill:hover {
+    background: var(--bg-surface-2) !important;
+    border-color: var(--border-strong) !important;
+    color: var(--text-primary) !important;
+}
+
+.btn-exec-buy {
+    background: var(--ink) !important;
+    color: var(--window-bg) !important;
+    border-radius: 6px !important;
+    font-size: 11.5px !important;
+    font-weight: 600 !important;
+    padding: 4px 13px !important;
+}
+
+[data-theme="dark"] .btn-exec-buy {
+    background: #e6e9ef !important;
+    color: #0b1220 !important;
+}
+
+.btn-exec-dismiss {
+    font-size: 11.5px !important;
+    color: var(--text-muted) !important;
+}
+
+.btn-outline-secondary {
+    border-color: var(--card-border) !important;
+    color: var(--text-secondary) !important;
+}
+
+.btn-outline-secondary:hover,
+.btn-outline-secondary.active {
+    background: var(--bg-surface-3) !important;
+    border-color: var(--border-strong) !important;
+    color: var(--text-primary) !important;
+}
+
+/* ---- Forms ---- */
+.form-control,
+.form-select,
+.input-group-text {
+    border-radius: 7px !important;
+    border-color: var(--card-border) !important;
+    background: var(--card-bg) !important;
+    color: var(--text-primary) !important;
+    font-size: 12.5px !important;
+    min-height: 36px;
+}
+
+.form-control::placeholder {
+    color: var(--text-disabled) !important;
+}
+
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--text-secondary) !important;
+    box-shadow: 0 0 0 3px rgba(11, 18, 32, 0.08) !important;
+}
+
+[data-theme="dark"] .form-control:focus,
+[data-theme="dark"] .form-select:focus {
+    box-shadow: 0 0 0 3px rgba(230, 233, 239, 0.12) !important;
+}
+
+.form-label {
+    font-size: 11.5px !important;
+    font-weight: 500 !important;
+    color: var(--text-secondary) !important;
+    margin-bottom: 4px !important;
+}
+
+/* ---- Dark-theme safety net for utility classes ---- */
+[data-theme="dark"] .text-dark,
+[data-theme="dark"] .text-black-50 {
+    color: var(--text-primary) !important;
+}
+
+[data-theme="dark"] .text-body {
+    color: var(--text-primary) !important;
+}
+
+[data-theme="dark"] .bg-white,
+[data-theme="dark"] .bg-light {
+    background-color: var(--card-bg) !important;
+}
+
+[data-theme="dark"] .border {
+    border-color: var(--card-border) !important;
+}
+
+[data-theme="dark"] .border-top,
+[data-theme="dark"] .border-bottom {
+    border-color: var(--border-subtle) !important;
+}
+
+[data-theme="dark"] .btn-close {
+    filter: invert(1) grayscale(100%) brightness(200%);
+}
+
+[data-theme="dark"] .table-light,
+[data-theme="dark"] .table > :not(caption) > * > * {
+    --bs-table-bg: transparent;
+    color: var(--text-primary);
+}
+
+/* ---- Scrollbars ---- */
+* {
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+}
+
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: 999px;
+}
+
+/* ---- Focus visibility ---- */
+a:focus-visible,
+button:focus-visible,
+.btn:focus-visible,
+.nav-item:focus-visible {
+    outline: 2px solid var(--text-secondary);
+    outline-offset: 2px;
+}
+
+/* ---- Keep the old pulsing dot calm ---- */
+.pulse-dot,
+.pulse-dot-glow {
+    box-shadow: none !important;
+    animation: none !important;
+}
+
+/* ---- No lift, no scale, anywhere ---- */
+.btn:hover,
+.btn:focus,
+.btn:active {
+    transform: none !important;
+}
+
+.card:hover,
+.card:focus-within {
+    border-color: var(--card-border) !important;
 }

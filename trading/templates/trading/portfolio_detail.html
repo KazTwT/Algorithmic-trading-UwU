@@ -656,6 +656,52 @@
         background: #222834;
         color: #ffffff;
     }
+    /* ---- Design-system alignment: flat surfaces, token colours ---- */
+    .cupertino-kelly-banner,
+    .broker-status-banner {
+        background: var(--card-bg);
+        border: 1px solid var(--card-border);
+        border-radius: 10px;
+        padding: 12px 18px;
+        box-shadow: var(--card-shadow);
+    }
+    .cupertino-kelly-banner:hover { transform: none; box-shadow: var(--card-shadow); border-color: var(--card-border); }
+    .kelly-icon-box {
+        width: 30px;
+        height: 30px;
+        border-radius: 7px;
+        background: var(--brand-blue-soft);
+        border: none;
+    }
+    .kelly-meter-track { width: 96px; height: 4px; background: var(--bg-surface-3); }
+    .kelly-meter-fill { background: var(--accent-blue); }
+    .slot-card {
+        background: var(--card-bg);
+        border: 1px solid var(--card-border);
+        border-radius: 8px;
+        padding: 12px 13px;
+        min-height: 104px;
+    }
+    .slot-card.occupied:hover,
+    .slot-card.slot-gold:hover,
+    .slot-card.slot-green:hover,
+    .slot-card.slot-blue:hover {
+        transform: none;
+        box-shadow: none;
+        border-color: var(--card-border);
+    }
+    .slot-card.slot-gold { background: var(--card-bg); border-left: 2px solid var(--brand-gold-text); }
+    .slot-card.slot-green { background: var(--card-bg); border-left: 2px solid var(--brand-green); }
+    .slot-card.slot-blue { background: var(--card-bg); border-left: 2px solid var(--accent-blue); }
+    .slot-capacity-meter { height: 6px; background: var(--bg-surface-3); }
+    .slot-capacity-meter .meter-fill { background: var(--brand-green); }
+    .clean-table thead th,
+    .clean-table thead th.sticky-ticker,
+    .clean-table td.sticky-ticker { background: var(--card-bg); }
+    .clean-table thead th { box-shadow: none; border-bottom-color: var(--card-border); color: var(--text-muted); }
+    .clean-table td { border-bottom-color: var(--border-subtle); color: var(--text-primary); }
+    .clean-table tbody tr:hover td.sticky-ticker { background: var(--bg-surface-2); }
+    .cupertino-card { padding: 20px 22px; }
 </style>
 {% endblock %}
 

@@ -6,889 +6,424 @@
 {% block extra_css %}
 <style>
   .mono {
-    font-family: 'JetBrains Mono', 'SF Mono', ui-monospace, Menlo, Consolas, monospace !important;
+    font-family: ui-monospace, "SF Mono", "Roboto Mono", Menlo, Consolas, monospace !important;
     font-variant-numeric: tabular-nums lining-nums;
+    letter-spacing: -0.01em;
   }
 
-  /* ---- Cupertino Executive Header ---- */
+  /* ---- Header ---- */
   .exec-header {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 14px;
-    margin-bottom: 24px;
+    margin-bottom: 18px;
   }
   .exec-title {
-    font-size: 26px;
-    font-weight: 700;
-    color: var(--text-primary, #111827);
-    letter-spacing: -0.03em;
+    font-size: 23px;
+    font-weight: 650;
+    letter-spacing: -0.025em;
+    color: var(--text-primary);
     margin: 0;
   }
   .exec-actions {
     display: flex;
     align-items: center;
-    gap: 10px;
-  }
-  .btn-black-pill {
-    background: #000000;
-    color: #ffffff !important;
-    border: 1px solid #000000;
-    border-radius: 9px;
-    padding: 8px 18px;
-    font-size: 13px;
-    font-weight: 600;
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    cursor: pointer;
-    box-shadow: 0 1px 2px rgba(0,0,0,0.08);
-    transition: opacity 0.15s, transform 0.15s;
-    text-decoration: none;
-  }
-  .btn-black-pill:hover { opacity: 0.88; transform: translateY(-1px); }
-  .btn-white-pill {
-    background: var(--bg-surface, #ffffff);
-    color: var(--text-primary, #111827) !important;
-    border: 1px solid var(--border-color, #e5e7eb);
-    border-radius: 9px;
-    padding: 8px 16px;
-    font-size: 13px;
-    font-weight: 500;
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    cursor: pointer;
-    box-shadow: 0 1px 2px rgba(0,0,0,0.03);
-    transition: background 0.12s;
-    text-decoration: none;
-  }
-  .btn-white-pill:hover { background: var(--bg-surface-2, #f9fafb); }
-
-  /* ---- Crisp CSS Micro-transitions (150ms ease) ---- */
-  button, .btn, .time-btn, .btn-black-pill, .btn-white-pill,
-  .kpi-card, .tele-cell, .sub-card, .slot-card-item, .
-  .clean-table tbody tr, .holding-slot-indicator, .apple-toggle-slider {
-    transition: all 150ms ease !important;
+    gap: 8px;
   }
 
-  /* ---- 5-Column KPI Stat Strip (Equal Height, 18px-20px Padding, 16px Gaps) ---- */
+  /* ---- KPI strip ---- */
   .kpi-grid,
   .telemetry-card {
     display: grid !important;
-    grid-template-columns: repeat(5, 1fr) !important;
-    gap: 16px !important;
-    margin-bottom: 24px !important;
-    width: 100% !important;
-    background: transparent !important;
-    border: none !important;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 1px !important;
+    margin-bottom: 20px !important;
+    background: var(--card-border) !important;
+    border: 1px solid var(--card-border) !important;
+    border-radius: 10px;
+    overflow: hidden;
     box-shadow: none !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
   }
   @media (max-width: 1200px) {
-    .kpi-grid,
-    .telemetry-card {
-      grid-template-columns: repeat(3, 1fr) !important;
-    }
+    .kpi-grid, .telemetry-card { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
   @media (max-width: 768px) {
-    .kpi-grid,
-    .telemetry-card {
-      grid-template-columns: repeat(2, 1fr) !important;
-    }
+    .kpi-grid, .telemetry-card { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   }
-  @media (max-width: 576px) {
-    .kpi-grid,
-    .telemetry-card {
-      grid-template-columns: 1fr !important;
-    }
+  @media (max-width: 480px) {
+    .kpi-grid, .telemetry-card { grid-template-columns: 1fr; }
   }
 
   .kpi-card,
   .tele-cell {
-    background: var(--bg-surface, #ffffff) !important;
-    border: 1px solid var(--border-color, #e5e7eb) !important;
-    border-radius: 16px !important;
-    padding: 18px 20px !important;
-    min-height: 114px !important;
-    height: 100% !important;
-    display: flex !important;
-    flex-direction: column !important;
-    justify-content: space-between !important;
-    position: relative !important;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02), 0 4px 16px rgba(0, 0, 0, 0.02) !important;
-    transition: transform 150ms ease, box-shadow 150ms ease, border-color 150ms ease !important;
+    background: var(--card-bg);
+    border: none;
+    border-radius: 0;
+    padding: 16px 18px;
+    min-height: 102px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-shadow: none;
   }
-  .tele-cell + .tele-cell::before {
-    display: none !important;
-  }
-  .kpi-card:hover,
-  .tele-cell:hover {
-    transform: translateY(-2px) !important;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.05) !important;
-    border-color: rgba(16, 185, 129, 0.35) !important;
-  }
-  [data-bs-theme="dark"] .kpi-card,
-  [data-bs-theme="dark"] .tele-cell {
-    background: #151922 !important;
-    border-color: rgba(255, 255, 255, 0.08) !important;
-  }
-  [data-bs-theme="dark"] .kpi-card:hover,
-  [data-bs-theme="dark"] .tele-cell:hover {
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4) !important;
-    border-color: rgba(255, 255, 255, 0.2) !important;
-  }
+  .tele-cell + .tele-cell::before { display: none !important; }
 
   .kpi-label,
   .tele-label {
-    font-size: 11px !important;
-    color: #4B5563 !important;
-    font-weight: 600 !important;
-    margin-bottom: 4px !important;
-    text-transform: uppercase !important;
-    letter-spacing: 0.03em !important;
-  }
-  [data-bs-theme="dark"] .kpi-label,
-  [data-bs-theme="dark"] .tele-label {
-    color: #94A3B8 !important;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--text-muted);
+    margin-bottom: 6px;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
   }
 
-  /* Clean sans-serif KPI numbers with tabular numbers */
   .kpi-val,
   .tele-val {
-    font-size: 20px !important;
-    font-weight: 700 !important;
-    color: var(--text-primary, #111827) !important;
-    letter-spacing: -0.01em !important;
-    line-height: 1.2 !important;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
-    font-variant-numeric: tabular-nums !important;
-    font-feature-settings: "tnum" !important;
+    font-size: 21px;
+    font-weight: 650;
+    color: var(--text-primary);
+    letter-spacing: -0.025em;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums lining-nums;
   }
-  .kpi-val.green,
-  .tele-val.green {
-    color: var(--brand-green, #16a34a) !important;
-  }
-  .kpi-val.red,
-  .tele-val.red {
-    color: var(--brand-red, #dc2626) !important;
-  }
+  .kpi-val.green, .tele-val.green { color: var(--brand-green-text); }
+  .kpi-val.red, .tele-val.red { color: var(--brand-red-text); }
 
-  /* High contrast subtitles (WCAG AA >= 4.5:1 ratio) */
   .kpi-sub-text,
   .tele-sub-text {
-    font-size: 12px !important;
-    color: #4B5563 !important;
-    font-weight: 500 !important;
-    margin-top: 3px !important;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif !important;
-    font-variant-numeric: tabular-nums !important;
-    font-feature-settings: "tnum" !important;
-  }
-  [data-bs-theme="dark"] .kpi-sub-text,
-  [data-bs-theme="dark"] .tele-sub-text {
-    color: #94A3B8 !important;
+    font-size: 11.5px;
+    color: var(--text-muted);
+    font-weight: 450;
+    margin-top: 5px;
+    font-variant-numeric: tabular-nums;
   }
 
-  /* ---- Tightened Vertical Equity Curve Card ---- */
-  .curve-card {
-    background: var(--bg-surface, #ffffff) !important;
-    border: 1px solid var(--border-color, #e5e7eb) !important;
-    border-radius: 16px !important;
-    padding: 20px 24px 18px !important;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.02), 0 4px 16px rgba(0,0,0,0.02) !important;
-    margin-bottom: 24px !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    transition: transform 150ms ease, box-shadow 150ms ease, border-color 150ms ease !important;
-  }
-  .curve-card:hover {
-    transform: translateY(-2px) !important;
-    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.05) !important;
-    border-color: rgba(16, 185, 129, 0.35) !important;
-  }
-  [data-bs-theme="dark"] .curve-card {
-    background: #151922 !important;
-    border-color: rgba(255, 255, 255, 0.08) !important;
-  }
-  [data-bs-theme="dark"] .curve-card:hover {
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4) !important;
-    border-color: rgba(255, 255, 255, 0.2) !important;
-  }
-  @media (max-width: 576px) {
-    .curve-card {
-      padding: 16px 14px 14px !important;
-    }
-  }
-  .curve-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    margin-bottom: 14px;
-  }
-  .curve-title {
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--text-primary, #111827);
-  }
-  .time-selector {
-    display: flex;
-    border: 1px solid var(--border-color, #e5e7eb);
-    border-radius: 8px;
-    overflow: hidden;
-    background: var(--bg-surface, #ffffff);
-  }
-  .time-btn {
-    padding: 4px 11px;
-    font-size: 12px;
-    font-weight: 500;
-    color: #4B5563;
-    border-right: 1px solid var(--border-color, #e5e7eb);
-    cursor: pointer;
-    background: transparent;
-    border-top: none;
-    border-bottom: none;
-    border-left: none;
-    transition: all 150ms ease;
-  }
-  .time-btn:last-child { border-right: none; }
-  .time-btn:hover { background: var(--bg-surface-2, #f9fafb); color: var(--text-primary, #111827); }
-  .time-btn.active {
-    background: var(--bg-surface-2, #f3f4f6);
-    color: var(--text-primary, #111827);
-    font-weight: 600;
-  }
-  .curve-chart-container {
-    width: 100%;
-    height: 210px;
-    position: relative;
-  }
-
-  /* ---- Two Column Section with Consistent 24px Alignment ---- */
+  /* ---- Panels ---- */
   .two-col-layout {
     display: grid;
-    grid-template-columns: 3fr 2fr;
-    gap: 24px;
-    margin-bottom: 24px;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 16px;
+    margin-bottom: 16px;
   }
   @media (max-width: 992px) {
-    .two-col-layout {
-      grid-template-columns: 1fr;
-    }
+    .two-col-layout { grid-template-columns: 1fr; }
   }
+
   .sub-card {
-    background: var(--bg-surface, #ffffff);
-    border: 1px solid var(--border-color, #e5e7eb);
-    border-radius: 16px;
-    padding: 24px 28px;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.02), 0 4px 16px rgba(0,0,0,0.02);
-    transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
-  }
-  .sub-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 26px rgba(0,0,0,0.05), 0 2px 6px rgba(0,0,0,0.02);
-    border-color: rgba(16, 185, 129, 0.3);
-  }
-  [data-bs-theme="dark"] .sub-card:hover {
-    box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45);
-    border-color: rgba(255, 255, 255, 0.16);
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    padding: 18px 20px;
+    box-shadow: var(--card-shadow);
   }
   @media (max-width: 576px) {
-    .sub-card {
-      padding: 18px 16px;
-    }
+    .sub-card { padding: 14px 14px; }
   }
+
   .sub-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 18px;
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border-subtle);
   }
   .sub-title {
-    font-size: 14.5px;
-    font-weight: 600;
-    color: var(--text-primary, #111827);
+    font-size: 13.5px;
+    font-weight: 650;
+    letter-spacing: -0.015em;
+    color: var(--text-primary);
   }
   .ratio-badge {
-    font-size: 11px;
-    color: var(--text-muted, #6b7280);
-    background: var(--bg-surface-2, #f3f4f6);
-    padding: 3px 8px;
-    border-radius: 6px;
+    font-size: 10.5px;
+    color: var(--text-muted);
+    background: var(--bg-surface-2);
+    border: 1px solid var(--border-subtle);
+    padding: 2px 7px;
+    border-radius: 5px;
     font-weight: 500;
   }
 
-  /* ---- 25-Holding Slot Indicator & Capacity Meter ---- */
+  /* ---- Kelly / alpha strip ---- */
+  .cupertino-kelly-banner {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 10px;
+    padding: 12px 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 14px;
+    margin-bottom: 16px;
+    box-shadow: var(--card-shadow);
+  }
+  .kelly-icon-box {
+    width: 30px;
+    height: 30px;
+    border-radius: 7px;
+    background: var(--brand-blue-soft);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .kelly-meter-track {
+    width: 88px;
+    height: 4px;
+    background: var(--bg-surface-3);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .kelly-meter-fill {
+    height: 100%;
+    background: var(--accent-blue);
+    border-radius: 999px;
+  }
+
+  /* ---- Capacity indicators ---- */
   .holding-slot-indicator {
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    background: var(--bg-surface-2, #f9fafb);
-    border: 1px solid var(--border-color, #e5e7eb);
-    border-radius: 8px;
-    padding: 3px 10px;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.02);
-    transition: all 0.18s cubic-bezier(0.16, 1, 0.3, 1);
-  }
-  .holding-slot-indicator:hover {
-    border-color: rgba(16, 185, 129, 0.35);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
-  }
-  [data-bs-theme="dark"] .holding-slot-indicator {
-    background: rgba(255, 255, 255, 0.04);
-    border-color: rgba(255, 255, 255, 0.08);
+    background: var(--bg-surface-2);
+    border: 1px solid var(--border-subtle);
+    border-radius: 6px;
+    padding: 2px 8px;
+    box-shadow: none;
   }
   .holding-slot-label {
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 600;
-    color: var(--text-primary, #111827);
+    color: var(--text-primary);
     display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    letter-spacing: -0.01em;
-  }
-  [data-bs-theme="dark"] .holding-slot-label {
-    color: #f9fafb;
+    align-items: baseline;
+    gap: 3px;
   }
   .holding-slot-track {
-    width: 64px;
-    height: 6px;
-    background: rgba(0, 0, 0, 0.07);
+    width: 56px;
+    height: 4px;
+    background: var(--bg-surface-3);
     border-radius: 999px;
     overflow: hidden;
-    position: relative;
-  }
-  [data-bs-theme="dark"] .holding-slot-track {
-    background: rgba(255, 255, 255, 0.12);
   }
   .holding-slot-fill {
     height: 100%;
-    background: linear-gradient(90deg, #10b981 0%, #059669 100%);
+    background: var(--brand-green);
     border-radius: 999px;
-    transition: width 0.35s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: width 0.3s ease;
   }
   .holding-slot-pill {
-    font-size: 10px;
+    font-size: 9.5px;
     font-weight: 600;
-    padding: 1px 6px;
+    padding: 1px 5px;
     border-radius: 4px;
-    background: #dcfce7;
-    color: #15803d;
-    letter-spacing: 0.02em;
+    background: var(--bg-surface-3);
+    color: var(--text-muted);
+    letter-spacing: 0.03em;
     text-transform: uppercase;
   }
-  [data-bs-theme="dark"] .holding-slot-pill {
-    background: rgba(16, 185, 129, 0.18);
-    color: #34d399;
-  }
-  /* ---- Cupertino Kelly Fraction & Alpha Engine Widget ---- */
-  .cupertino-kelly-banner {
-    background: var(--bg-surface, #ffffff);
-    border: 1px solid var(--border-color, #e5e7eb);
-    border-radius: 16px;
-    padding: 16px 24px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 16px;
-    margin-bottom: 24px;
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02), 0 4px 16px rgba(0, 0, 0, 0.02);
-    transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease;
-  }
-  .cupertino-kelly-banner:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.05);
-    border-color: rgba(2, 132, 199, 0.35);
-  }
-  [data-bs-theme="dark"] .cupertino-kelly-banner {
-    background: #11141a;
-    border-color: rgba(255, 255, 255, 0.08);
-    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
-  }
-  .kelly-icon-box {
-    width: 38px;
-    height: 38px;
-    border-radius: 10px;
-    background: linear-gradient(135deg, rgba(2, 132, 199, 0.12) 0%, rgba(16, 185, 129, 0.12) 100%);
-    border: 1px solid rgba(2, 132, 199, 0.2);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 18px;
-  }
-  [data-bs-theme="dark"] .kelly-icon-box {
-    background: linear-gradient(135deg, rgba(2, 132, 199, 0.22) 0%, rgba(16, 185, 129, 0.22) 100%);
-    border-color: rgba(255, 255, 255, 0.1);
-  }
-  .kelly-meter-track {
-    width: 120px;
-    height: 7px;
-    background: rgba(0, 0, 0, 0.07);
-    border-radius: 999px;
-    overflow: hidden;
-  }
-  [data-bs-theme="dark"] .kelly-meter-track {
-    background: rgba(255, 255, 255, 0.12);
-  }
-  .kelly-meter-fill {
-    height: 100%;
-    background: linear-gradient(90deg, #0284c7 0%, #10b981 100%);
-    border-radius: 999px;
-    transition: width 0.4s ease;
-  }
 
-  /* ---- Pill Badges with Cupertino Precision ---- */
-  .pill-gold-badge {
-    background: #fef3c7;
-    color: #92400e;
-    border: 1px solid rgba(245, 158, 11, 0.3);
-    font-size: 11px;
-    font-weight: 600;
-    padding: 3px 8px;
-    border-radius: 6px;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    transition: all 0.15s ease;
-  }
-  [data-bs-theme="dark"] .pill-gold-badge {
-    background: rgba(245, 158, 11, 0.16);
-    color: #fbbf24;
-    border-color: rgba(245, 158, 11, 0.35);
-  }
-  .pill-blue-badge {
-    background: #e0f2fe;
-    color: #0369a1;
-    border: 1px solid rgba(2, 132, 199, 0.25);
-    font-size: 11px;
-    font-weight: 600;
-    padding: 3px 8px;
-    border-radius: 6px;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    transition: all 0.15s ease;
-  }
-  [data-bs-theme="dark"] .pill-blue-badge {
-    background: rgba(2, 132, 199, 0.16);
-    color: #38bdf8;
-    border-color: rgba(2, 132, 199, 0.35);
-  }
-  .pill-green-badge {
-    background: #dcfce7;
-    color: #15803d;
-    border: 1px solid rgba(16, 185, 129, 0.25);
-    font-size: 11px;
-    font-weight: 600;
-    padding: 3px 8px;
-    border-radius: 6px;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    transition: all 0.15s ease;
-  }
-  [data-bs-theme="dark"] .pill-green-badge {
-    background: rgba(16, 185, 129, 0.15);
-    color: #34d399;
-    border-color: rgba(16, 185, 129, 0.3);
-  }
-  .pill-red-badge {
-    background: #fee2e2;
-    color: #b91c1c;
-    border: 1px solid rgba(239, 68, 68, 0.25);
-    font-size: 11px;
-    font-weight: 600;
-    padding: 3px 8px;
-    border-radius: 6px;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    transition: all 0.15s ease;
-  }
-  [data-bs-theme="dark"] .pill-red-badge {
-    background: rgba(239, 68, 68, 0.16);
-    color: #f87171;
-    border-color: rgba(239, 68, 68, 0.35);
-  }
-
-  /* ---- Enhanced Holding Slot Matrix Fill States ---- */
+  /* ---- Slot matrix ---- */
   .slot-matrix-strip {
     display: flex;
-    align-items: center;
-    gap: 4px;
-    margin: 10px 0 14px;
     flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 14px;
   }
   .slot-pill-cell {
-    width: 28px;
-    height: 18px;
-    border-radius: 4px;
-    font-size: 9px;
-    font-weight: 700;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    transition: transform 0.15s ease, box-shadow 0.15s ease;
-    cursor: default;
-    font-family: var(--font-mono, monospace);
+    min-width: 38px;
+    height: 22px;
+    padding: 0 6px;
+    border-radius: 4px;
+    font-size: 9.5px;
+    font-weight: 600;
+    font-family: ui-monospace, "SF Mono", Menlo, monospace;
+    letter-spacing: 0.02em;
+    border: 1px solid transparent;
   }
-  .slot-pill-cell:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
-  }
-  .slot-pill-cell.gold {
-    background: #fef3c7;
-    color: #92400e;
-    border: 1px solid #f59e0b;
-  }
-  [data-bs-theme="dark"] .slot-pill-cell.gold {
-    background: rgba(245, 158, 11, 0.22);
-    color: #fbbf24;
-    border-color: #fbbf24;
-  }
-  .slot-pill-cell.green {
-    background: #dcfce7;
-    color: #15803d;
-    border: 1px solid #10b981;
-  }
-  [data-bs-theme="dark"] .slot-pill-cell.green {
-    background: rgba(16, 185, 129, 0.22);
-    color: #34d399;
-    border-color: #34d399;
-  }
-  .slot-pill-cell.blue {
-    background: #e0f2fe;
-    color: #0369a1;
-    border: 1px solid #0284c7;
-  }
-  [data-bs-theme="dark"] .slot-pill-cell.blue {
-    background: rgba(2, 132, 199, 0.22);
-    color: #38bdf8;
-    border-color: #38bdf8;
-  }
+  .slot-pill-cell.gold { background: var(--brand-gold-soft); color: var(--brand-gold-text); }
+  .slot-pill-cell.green { background: var(--brand-green-badge-bg); color: var(--brand-green-badge-text); }
+  .slot-pill-cell.blue { background: var(--brand-blue-soft); color: var(--brand-blue-text); }
   .slot-pill-cell.empty {
-    background: rgba(0, 0, 0, 0.03);
-    color: #9ca3af;
-    border: 1px dashed #d1d5db;
-  }
-  [data-bs-theme="dark"] .slot-pill-cell.empty {
-    background: rgba(255, 255, 255, 0.04);
-    color: #64748b;
-    border-color: rgba(255, 255, 255, 0.14);
+    background: transparent;
+    color: var(--text-disabled);
+    border: 1px dashed var(--card-border);
   }
 
-  /* ---- 25-Holding Slot Grid Architecture ---- */
+  /* ---- Slot cards ---- */
   .slots-grid-container {
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
     gap: 8px;
-    margin: 12px 0 16px;
-  }
-  @media (max-width: 992px) {
-    .slots-grid-container {
-      grid-template-columns: repeat(3, 1fr);
-    }
+    margin-bottom: 16px;
   }
   @media (max-width: 576px) {
-    .slots-grid-container {
-      grid-template-columns: repeat(2, 1fr);
-    }
+    .slots-grid-container { grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); }
   }
   .slot-card-item {
-    background: var(--bg-surface, #ffffff);
-    border: 1px solid var(--border-color, #e5e7eb);
-    border-radius: 10px;
-    padding: 10px 12px;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
-    min-height: 80px;
+    background: var(--bg-surface-2);
+    border: 1px solid var(--border-subtle);
+    border-radius: 7px;
+    padding: 8px 10px;
+    font-size: 11px;
+    transition: border-color 0.12s ease;
   }
-  .slot-card-item:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
-  }
-  [data-bs-theme="dark"] .slot-card-item {
-    background: #151922;
-    border-color: rgba(255, 255, 255, 0.08);
-  }
-  [data-bs-theme="dark"] .slot-card-item:hover {
-    border-color: rgba(255, 255, 255, 0.2);
-    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
-  }
-  .slot-card-item.gold {
-    border-color: rgba(245, 158, 11, 0.4);
-    background: linear-gradient(135deg, rgba(245, 158, 11, 0.05) 0%, rgba(255, 255, 255, 0.5) 100%);
-  }
-  [data-bs-theme="dark"] .slot-card-item.gold {
-    background: linear-gradient(135deg, rgba(245, 158, 11, 0.12) 0%, #151922 100%);
-    border-color: rgba(245, 158, 11, 0.4);
-  }
-  .slot-card-item.green {
-    border-color: rgba(16, 185, 129, 0.4);
-    background: linear-gradient(135deg, rgba(16, 185, 129, 0.05) 0%, rgba(255, 255, 255, 0.5) 100%);
-  }
-  [data-bs-theme="dark"] .slot-card-item.green {
-    background: linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, #151922 100%);
-    border-color: rgba(16, 185, 129, 0.4);
-  }
-  .slot-card-item.blue {
-    border-color: rgba(2, 132, 199, 0.35);
-    background: linear-gradient(135deg, rgba(2, 132, 199, 0.04) 0%, rgba(255, 255, 255, 0.5) 100%);
-  }
-  [data-bs-theme="dark"] .slot-card-item.blue {
-    background: linear-gradient(135deg, rgba(2, 132, 199, 0.1) 0%, #151922 100%);
-    border-color: rgba(2, 132, 199, 0.35);
-  }
+  .slot-card-item:hover { border-color: var(--border-strong); }
+  .slot-card-item.gold { border-left: 2px solid var(--brand-gold-text); }
+  .slot-card-item.green { border-left: 2px solid var(--brand-green); }
+  .slot-card-item.blue { border-left: 2px solid var(--accent-blue); }
   .slot-card-item.empty {
-    border: 1px dashed rgba(156, 163, 175, 0.4);
-    background: rgba(0, 0, 0, 0.015);
-    opacity: 0.8;
-  }
-  [data-bs-theme="dark"] .slot-card-item.empty {
-    background: rgba(255, 255, 255, 0.02);
-    border-color: rgba(255, 255, 255, 0.1);
-    opacity: 0.7;
+    background: transparent;
+    border-style: dashed;
+    color: var(--text-muted);
   }
   .slot-alloc-badge {
-    font-size: 10px;
+    font-size: 9px;
     font-weight: 600;
-    padding: 1px 6px;
+    color: var(--text-muted);
+    background: var(--card-bg);
+    border: 1px solid var(--border-subtle);
+    padding: 0 4px;
     border-radius: 4px;
-    background: rgba(0, 0, 0, 0.05);
-    color: var(--text-secondary, #4b5563);
-  }
-  [data-bs-theme="dark"] .slot-alloc-badge {
-    background: rgba(255, 255, 255, 0.08);
-    color: #94a3b8;
   }
   .slot-vol-badge {
-    font-size: 9.5px;
-    font-weight: 500;
-    color: var(--text-muted, #6b7280);
+    font-size: 9px;
+    color: var(--text-muted);
   }
 
-  /* ---- Dedicated Interactive Position Card Component ---- */
+  /* ---- Position cards ---- */
   .position-cards-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-    gap: 12px;
-    margin: 12px 0 16px;
-    max-height: 480px;
-    overflow-y: auto;
-    padding-right: 4px;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 10px;
   }
   .pos-card-box {
-    background: var(--bg-surface, #ffffff);
-    border: 1px solid var(--border-color, #e5e7eb);
-    border-radius: 12px;
-    padding: 14px 16px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    transition: transform 0.16s ease, box-shadow 0.16s ease, border-color 0.16s ease;
-    box-shadow: 0 1px 3px rgba(0,0,0,0.02);
-  }
-  .pos-card-box:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 18px rgba(0,0,0,0.05);
-    border-color: rgba(16, 185, 129, 0.35);
-  }
-  [data-bs-theme="dark"] .pos-card-box {
-    background: #151922;
-    border-color: rgba(255, 255, 255, 0.08);
-  }
-  [data-bs-theme="dark"] .pos-card-box:hover {
-    border-color: rgba(255, 255, 255, 0.2);
-    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    gap: 10px;
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 8px;
+    padding: 12px 14px;
   }
   .pos-card-header {
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
-    margin-bottom: 8px;
+    gap: 6px;
   }
   .pos-card-stats {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 4px 10px;
+    gap: 6px 10px;
     font-size: 11px;
     padding: 8px 0;
-    border-top: 1px solid var(--border-subtle, #f3f4f6);
-    border-bottom: 1px solid var(--border-subtle, #f3f4f6);
-    margin-bottom: 8px;
-  }
-  [data-bs-theme="dark"] .pos-card-stats {
-    border-color: rgba(255, 255, 255, 0.06);
+    border-top: 1px solid var(--border-subtle);
+    border-bottom: 1px solid var(--border-subtle);
+    margin: 8px 0;
   }
   .pos-card-footer {
     display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-  }
-  .holdings-table-container,
-  .signals-table-container {
-    max-height: 480px;
-    overflow-y: auto;
-    overflow-x: auto;
-    border-radius: 8px;
-    scrollbar-width: thin;
-    scrollbar-color: rgba(0, 0, 0, 0.16) transparent;
-    -webkit-overflow-scrolling: touch;
-  }
-  .holdings-table-container .clean-table {
-    min-width: 520px;
-  }
-  .signals-table-container .clean-table {
-    min-width: 320px;
-  }
-  .holdings-table-container::-webkit-scrollbar,
-  .signals-table-container::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-  .holdings-table-container::-webkit-scrollbar-track,
-  .signals-table-container::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  .holdings-table-container::-webkit-scrollbar-thumb,
-  .signals-table-container::-webkit-scrollbar-thumb {
-    background: rgba(0, 0, 0, 0.16);
-    border-radius: 999px;
-  }
-  .holdings-table-container thead th,
-  .signals-table-container thead th {
-    position: sticky;
-    top: 0;
-    background: var(--bg-surface, #ffffff);
-    z-index: 3;
-    box-shadow: 0 1px 0 var(--border-subtle, #f3f4f6);
+    gap: 6px;
+    border-top: 1px solid var(--border-subtle);
+    margin-top: 2px;
   }
 
-  /* ---- Sleek Clean Tables with 54px Row Height ---- */
+  /* ---- Tables ---- */
   .clean-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 13px;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
   }
   .clean-table th {
-    color: var(--text-muted, #6b7280);
-    font-weight: 500;
-    font-size: 11.5px;
-    padding: 10px 10px 12px;
+    color: var(--text-muted);
+    font-weight: 600;
+    font-size: 10.5px;
+    padding: 0 10px 9px;
     text-align: left;
-    border-bottom: 1px solid var(--border-subtle, #f3f4f6);
+    border-bottom: 1px solid var(--card-border);
     text-transform: uppercase;
-    letter-spacing: 0.03em;
+    letter-spacing: 0.06em;
+    white-space: nowrap;
   }
-  .clean-table tbody tr {
-    height: 54px;
-    transition: background 0.12s;
-  }
-  .clean-table tbody tr:hover {
-    background: rgba(0, 0, 0, 0.015);
-  }
+  .clean-table tbody tr { height: 46px; }
   .clean-table td {
     padding: 0 10px;
-    border-bottom: 1px solid var(--border-subtle, #f8f9fa);
-    color: var(--text-primary, #111827);
+    border-bottom: 1px solid var(--border-subtle);
+    color: var(--text-primary);
     vertical-align: middle;
   }
-  .clean-table tr:last-child td {
-    border-bottom: none;
-  }
+  .clean-table tbody tr:hover td { background: var(--bg-surface-2); }
+  .clean-table tr:last-child td { border-bottom: none; }
 
   .ticker-symbol {
-    font-weight: 600;
-    color: var(--text-primary, #111827);
+    font-weight: 650;
+    color: var(--text-primary);
     margin-right: 6px;
+    letter-spacing: -0.01em;
   }
   .ticker-desc {
-    color: var(--text-muted, #6b7280);
-    font-size: 12px;
+    color: var(--text-muted);
+    font-size: 11.5px;
   }
 
-  .pill-green-badge {
-    background: #dcfce7;
-    color: #15803d;
-    font-size: 12px;
-    font-weight: 600;
-    padding: 3px 9px;
-    border-radius: 6px;
-    display: inline-block;
-  }
-  .pill-red-badge {
-    background: #fee2e2;
-    color: #b91c1c;
-    font-size: 12px;
-    font-weight: 600;
-    padding: 3px 9px;
-    border-radius: 6px;
-    display: inline-block;
-  }
+  .signals-table-container,
+  .holdings-table-container { max-height: 420px; overflow-y: auto; }
+  .signals-table-container thead th { position: sticky; top: 0; background: var(--card-bg); z-index: 1; }
 
-  /* ---- Momentum Bars ---- */
   .prog-track {
-    width: 70px;
-    height: 5px;
-    background: var(--bg-surface-3, #e5e7eb);
+    width: 72px;
+    height: 4px;
+    background: var(--bg-surface-3);
     border-radius: 999px;
     overflow: hidden;
   }
   .prog-fill {
     height: 100%;
-    background: #10b981;
+    background: var(--brand-green);
     border-radius: 999px;
   }
 
-  /* ---- Execution Buttons ---- */
   .btn-exec-buy {
-    background: #000000;
-    color: #ffffff !important;
-    font-size: 12px;
+    background: var(--ink);
+    color: var(--window-bg);
+    font-size: 11.5px;
     font-weight: 600;
-    padding: 5px 16px;
-    border-radius: 7px;
+    padding: 4px 13px;
+    border-radius: 6px;
     border: none;
     cursor: pointer;
-    transition: opacity 0.15s;
-    text-decoration: none;
-    display: inline-block;
   }
-  .btn-exec-buy:hover { opacity: 0.88; }
+  .btn-exec-buy:hover { opacity: 0.85; }
+  [data-theme="dark"] .btn-exec-buy { background: #e6e9ef; color: #0b1220; }
+
   .btn-exec-dismiss {
     background: transparent;
-    color: var(--text-muted, #6b7280);
-    font-size: 12px;
+    color: var(--text-muted);
+    font-size: 11.5px;
     font-weight: 500;
-    padding: 5px 12px;
+    padding: 4px 10px;
     border: none;
     cursor: pointer;
-    transition: color 0.12s;
   }
-  .btn-exec-dismiss:hover {
-    color: var(--text-primary, #111827);
-  }
+  .btn-exec-dismiss:hover { color: var(--text-primary); }
 
-  /* ---- Glowing Pulse Dot ---- */
   .pulse-dot-glow {
-    width: 7px;
-    height: 7px;
+    width: 6px;
+    height: 6px;
     border-radius: 50%;
-    background: #10b981;
+    background: var(--brand-green);
     display: inline-block;
-    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25);
-    animation: pulse-dot-glow 2s infinite ease-in-out;
-    vertical-align: middle;
-  }
-  @keyframes pulse-dot-glow {
-    0%, 100% { box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.25); }
-    50% { box-shadow: 0 0 0 7px rgba(16, 185, 129, 0.08); }
+    flex-shrink: 0;
   }
 </style>
 {% endblock %}
@@ -900,19 +435,19 @@
     <div class="exec-header">
         <div>
             <h1 class="exec-title mb-0">Portfolio Overview</h1>
-            <div class="text-secondary small d-flex align-items-center gap-2 mt-1" style="color: #4B5563 !important; font-weight: 500;">
+            <div class="text-secondary small d-flex align-items-center gap-2 mt-1" style="font-weight: 500;">
                 <span>Strategy V7 Titan</span>
                 <span class="text-muted">•</span>
                 <span>Half-Kelly 0.42x</span>
                 <span class="text-muted">•</span>
                 <span>Vol-Targeted 15%</span>
                 <span class="text-muted">•</span>
-                <span>Max 25 Slots</span>
+                <span>25 Normal + 5 Long-Term</span>
             </div>
         </div>
         <div class="exec-actions">
             {% if main_portfolio %}
-            <div class="text-secondary small me-1 d-none d-md-inline" style="font-size: 11.5px; color: #4B5563 !important; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-variant-numeric: tabular-nums;">
+            <div class="text-secondary small me-1 d-none d-md-inline" style="font-size: 11.5px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-variant-numeric: tabular-nums;">
                 <span class="text-muted">Last Synced:</span> <strong id="brokerSyncTimestamp" class="text-dark" style="font-variant-numeric: tabular-nums;">{{ main_portfolio.last_synced_at|date:"H:i:s"|default:"Just now" }}</strong>
             </div>
             {% endif %}
@@ -939,7 +474,7 @@
     <div class="cupertino-kelly-banner">
         <div class="d-flex align-items-center gap-3">
             <div class="kelly-icon-box" title="Kelly Criterion Optimal Allocation">
-                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" style="color: var(--accent-blue);" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/>
                 </svg>
             </div>
@@ -948,11 +483,11 @@
                     <span style="font-size: 14px; font-weight: 700; color: var(--text-primary, #111827); letter-spacing: -0.01em;">
                         Kelly Fraction &amp; Alpha Engine
                     </span>
-                    <span class="text-secondary small" style="color: #4B5563 !important; font-weight: 500;">
+                    <span class="text-secondary small" style="font-weight: 500;">
                         {{ kelly_utilization_label|default:"Half-Kelly 0.42x • Optimal Growth" }} • {{ vol_target_label|default:"Vol-Targeted Diversification" }}
                     </span>
                 </div>
-                <div class="tele-sub-text" style="font-size: 11px; margin-top: 2px; color: #4B5563 !important;">
+                <div class="tele-sub-text" style="font-size: 11px; margin-top: 2px;">
                     Formula: <span style="color: var(--text-primary, #111827); font-weight: 600;">f* = (p·b - q)/b</span> • 
                     <span>{{ vol_target_detail|default:"15% Target Volatility • ATR Inverse-Weighted" }}</span>
                 </div>
@@ -961,8 +496,8 @@
 
         <div class="d-flex align-items-center gap-3">
             <div class="text-end d-none d-sm-block">
-                <div style="font-size: 11px; font-weight: 600; color: #4B5563; text-transform: uppercase; letter-spacing: 0.03em;">Kelly Utilization</div>
-                <div style="font-size: 14px; font-weight: 700; color: #0284c7; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-variant-numeric: tabular-nums;">42.0% <span style="font-size: 11px; font-weight: 500; color: #4B5563;">(Half-Kelly)</span></div>
+                <div style="font-size: 11px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.03em;">Kelly Utilization</div>
+                <div style="font-size: 14px; font-weight: 700; color: var(--accent-blue); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-variant-numeric: tabular-nums;">42.0% <span style="font-size: 11px; font-weight: 500; color: var(--text-muted);">(Half-Kelly)</span></div>
             </div>
             <div class="kelly-meter-track" title="Current Allocation at Half-Kelly (42%)">
                 <div class="kelly-meter-fill" style="width: 42%;"></div>
@@ -1022,7 +557,7 @@
         <div class="kpi-card tele-cell">
             <div class="kpi-label tele-label">Win Rate <span class="visually-hidden">Realized Win Rate Open Orders</span></div>
             <div class="kpi-val tele-val">
-                {% if win_rate %}{{ win_rate|floatformat:1 }}%{% else %}0.0%{% endif %} <span style="font-size: 13px; font-weight: 500; color: #4B5563;">(90-day)</span>
+                {% if win_rate %}{{ win_rate|floatformat:1 }}%{% else %}0.0%{% endif %} <span style="font-size: 13px; font-weight: 500; color: var(--text-muted);">(90-day)</span>
             </div>
             <div class="kpi-sub-text tele-sub-text">{{ open_orders_count }} Open Orders Pending</div>
         </div>
@@ -1061,7 +596,7 @@
                             <i class="bi bi-list-ul me-1"></i> Table
                         </button>
                     </div>
-                    <span class="text-secondary small font-mono d-none d-md-inline-flex" style="color: #4B5563 !important; font-size: 11.5px;">
+                    <span class="text-secondary small font-mono d-none d-md-inline-flex" style="font-size: 11.5px;">
                         Target: 25 Positions • 4.0% Sizing
                     </span>
                 </div>
@@ -1278,7 +813,7 @@
         <div class="sub-card">
             <div class="sub-header flex-wrap gap-2">
                 <div class="sub-title">Strategy V7 Signals Desk</div>
-                <span class="text-secondary small font-mono" style="color: #4B5563 !important; font-size: 11.5px;">Alpha Rank • 12-1M Momentum</span>
+                <span class="text-secondary small font-mono" style="font-size: 11.5px;">Alpha Rank • 12-1M Momentum</span>
             </div>
             <div class="signals-table-container">
                 <table class="clean-table">
@@ -1387,7 +922,7 @@
         <div class="sub-card">
             <div class="sub-header">
                 <div class="sub-title"><i class="bi bi-clock-history me-2 text-secondary"></i>Order History &amp; Executed Trades</div>
-                <span class="text-secondary small font-mono" style="color: #4B5563 !important;">Real-Time Ledger</span>
+                <span class="text-secondary small font-mono" style="">Real-Time Ledger</span>
             </div>
             <div class="table-responsive" style="max-height: 380px; overflow-y: auto;">
                 <table class="clean-table">
@@ -1445,7 +980,7 @@
         <div class="sub-card">
             <div class="sub-header">
                 <div class="sub-title"><i class="bi bi-arrow-left-right text-primary me-2"></i>Quick Trade Placement</div>
-                <span class="text-secondary small font-mono" style="color: #4B5563 !important;">Live Broker OMS</span>
+                <span class="text-secondary small font-mono" style="">Live Broker OMS</span>
             </div>
 
             <form id="dashboardTradeForm" onsubmit="submitDashboardTrade(event)">
@@ -1529,12 +1064,12 @@
                 <div class="d-flex align-items-center gap-2">
                     <span class="fw-bold text-dark fs-6">System &amp; Trading Activity</span>
                 </div>
-                <div class="text-secondary small font-mono mt-1" style="font-size: 0.75rem; color: #4B5563 !important;">
+                <div class="text-secondary small font-mono mt-1" style="font-size: 0.75rem;">
                     Multi-page execution telemetry • Audit trail
                 </div>
             </div>
             <!-- High-Level Metric Labels (Clean inline metadata separated by •) -->
-            <div class="d-flex align-items-center gap-2 flex-wrap text-secondary small font-mono" style="color: #4B5563 !important; font-size: 12px;">
+            <div class="d-flex align-items-center gap-2 flex-wrap text-secondary small font-mono" style="font-size: 12px;">
                 <span><strong>{{ total_signals_executed }}</strong> Signals Executed</span>
                 <span class="text-muted">•</span>
                 <span><strong>{{ total_orders_placed }}</strong> Orders Placed</span>

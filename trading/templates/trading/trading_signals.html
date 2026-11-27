@@ -488,6 +488,19 @@
         font-size: 12px;
     }
     [data-bs-theme="dark"] .ticker-desc { color: #94a3b8; }
+    /* ---- Design-system alignment ---- */
+    .apple-card,
+    .telemetry-card {
+        border-radius: 10px !important;
+        border-color: var(--card-border) !important;
+        background: var(--card-bg) !important;
+        box-shadow: var(--card-shadow) !important;
+    }
+    .apple-card { padding: 20px 22px; }
+    .apple-card:hover,
+    .telemetry-card:hover { transform: none !important; border-color: var(--card-border) !important; }
+    .prog-fill,
+    .meter-fill { background: var(--brand-green) !important; }
 </style>
 {% endblock %}
 

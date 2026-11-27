@@ -11,8 +11,6 @@
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
     
-    <!-- Apple Pro Typography & Modern Layout System -->
-    <link rel="stylesheet" href="{% static 'trading/css/app.css' %}">
     <script>
         (function() {
             const savedTheme = localStorage.getItem('quant_theme');
@@ -33,39 +31,23 @@
         body.dev-mode-enabled .dev-only.d-flex { display: flex !important; }
         body.dev-mode-enabled .dev-only-inline { display: inline-block !important; }
 
-        /* Solid Notification Popover (100% Solid, No Frosted Glass) */
+        /* Solid Notification Popover */
         .trade-notification-menu,
         #tradeNotificationMenu,
         #tradeNotificationBtn + .dropdown-menu {
-            background: #FFFFFF !important;
-            border: 1px solid #E5E7EB !important;
-            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1) !important;
-            backdrop-filter: none !important;
-            -webkit-backdrop-filter: none !important;
-            border-radius: 12px !important;
+            background: var(--card-bg) !important;
+            border: 1px solid var(--card-border) !important;
+            box-shadow: 0 12px 28px -8px rgba(16, 24, 40, 0.18) !important;
+            border-radius: 10px !important;
         }
 
-        [data-bs-theme="dark"] .trade-notification-menu,
-        [data-bs-theme="dark"] #tradeNotificationMenu,
-        [data-bs-theme="dark"] #tradeNotificationBtn + .dropdown-menu {
-            background: #151922 !important;
-            border-color: rgba(255, 255, 255, 0.12) !important;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5) !important;
-        }
-        [data-bs-theme="dark"] #tradeNotificationMenu .border-bottom,
-        [data-bs-theme="dark"] #tradeNotificationMenu .border-top {
-            border-color: rgba(255, 255, 255, 0.08) !important;
-            background: #11141a !important;
-        }
-        [data-bs-theme="dark"] #tradeNotificationMenu .text-dark {
-            color: #F9FAFB !important;
-        }
         [data-bs-theme="dark"] .trade-popup {
-            background: #151922 !important;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5) !important;
+            background: var(--card-bg) !important;
+            box-shadow: 0 16px 36px rgba(0, 0, 0, 0.5) !important;
         }
-        [data-bs-theme="dark"] .trade-popup .text-dark {
-            color: #F9FAFB !important;
+        [data-bs-theme="dark"] .trade-popup .text-dark,
+        [data-bs-theme="dark"] #tradeNotificationMenu .text-dark {
+            color: var(--text-primary) !important;
         }
 
         /* Crisp 150ms ease micro-transitions */
@@ -81,6 +63,10 @@
     </style>
     
     {% block extra_css %}{% endblock %}
+
+    <!-- Design system loads last so page styles compose on top of the same tokens
+         without re-declaring surfaces, type and spacing. -->
+    <link rel="stylesheet" href="{% static 'trading/css/app.css' %}">
 </head>
 <body>
     <!-- Mobile Backdrop Overlay -->
@@ -95,7 +81,10 @@
             <div class="brand-header">
                 <a href="{% url 'trading:dashboard' %}" class="brand-link">
                     <div class="brand-box">Q</div>
-                    <span class="brand-title">QuantTrader</span>
+                    <span>
+                        <span class="brand-title">QuantTrader</span>
+                        <span class="brand-sub">Systematic Equity</span>
+                    </span>
                 </a>
                 <button type="button" class="sidebar-toggle-btn d-none d-lg-inline-flex" id="desktopSidebarToggleBtn" onclick="toggleSidebar(event)" title="Toggle Sidebar (Collapse / Expand)" aria-label="Toggle Sidebar">
                     <svg class="icon-svg sidebar-toggle-chevron" style="width: 14px; height: 14px;" viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"></polyline></svg>
@@ -213,12 +202,12 @@
                         <span class="text-muted">•</span>
                         <span class="text-secondary">{% if is_broker_connected %}{% if main_portfolio.is_paper_broker %}Alpaca (Paper){% else %}Alpaca (Live){% endif %}{% else %}Paper Ledger{% endif %}</span>
                         <span class="text-muted">•</span>
-                        <span id="marketClockDisplay" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-variant-numeric: tabular-nums; color: #4B5563; font-weight: 500; contain: content;">--:--:-- ET</span>
+                        <span id="marketClockDisplay" class="font-mono" style="font-size: 11px; color: var(--text-secondary); font-weight: 500; contain: content;">--:--:-- ET</span>
                     </div>
 
                     {% if system_settings.auto_trading_enabled %}
-                    <span class="status-divider d-none d-md-inline" style="color: #e5e7eb;">|</span>
-                    <span class="d-none d-md-inline-flex align-items-center gap-1 font-mono" style="font-size: 11.5px; color: #059669; font-weight: 500;" title="Rapid-Fire Risk Engine: Polling positions every 5s for stop-loss and profit-target exits. Strategy V7 Titan: Active.">
+                    <span class="status-divider d-none d-md-inline">|</span>
+                    <span class="d-none d-md-inline-flex align-items-center gap-1 font-mono" style="font-size: 11px; color: var(--brand-green-text); font-weight: 500;" title="Rapid-Fire Risk Engine: Polling positions every 5s for stop-loss and profit-target exits. Strategy V7 Titan: Active.">
                         <span class="spinner-grow spinner-grow-sm text-success" style="width: 5px; height: 5px;" role="status"></span>
                         <span id="autoTradeLabelText">{% if system_settings.rapid_fire_enabled %}Rapid Risk:{% else %}Auto-Trade:{% endif %}</span> <span id="topAutoCountdown" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-variant-numeric: tabular-nums;">--:--</span>
                         <button type="button" class="btn btn-sm btn-link p-0 text-success" onclick="triggerTopBarAutoTrade(this)" title="Execute Strategy V7 Trading Cycle" style="line-height: 1;">
@@ -227,13 +216,13 @@
                     </span>
                     {% endif %}
 
-                    <span class="status-divider" style="color: #e5e7eb;">|</span>
+                    <span class="status-divider">|</span>
 
                     <!-- Trade Notifications Dropdown (Positioned left in Status Group to NEVER block right-side primary actions) -->
                     <div class="dropdown d-inline-flex align-items-center">
                         <button class="btn btn-sm position-relative d-inline-flex align-items-center justify-content-center p-1 text-secondary" 
                                 id="tradeNotificationBtn" data-bs-toggle="dropdown" aria-expanded="false" 
-                                style="border-radius: 50%; width: 28px; height: 28px; border: 1px solid #e5e7eb; background: #ffffff;"
+                                style="border-radius: 50%; width: 28px; height: 28px; border: 1px solid var(--card-border); background: var(--card-bg);"
                                 title="Trade Notifications & Activity">
                             <svg class="icon-svg" style="width:13px; height:13px;" viewBox="0 0 24 24">
                                 <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
@@ -246,9 +235,9 @@
                             </span>
                         </button>
                         <div class="dropdown-menu dropdown-menu-start p-0 rounded-3 mt-2 trade-notification-menu" id="tradeNotificationMenu"
-                             style="width: 380px; max-width: 92vw; font-size: 13px; z-index: 1080; background: #FFFFFF !important; border: 1px solid #E5E7EB !important; box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; border-radius: 12px !important;" 
+                             style="width: 380px; max-width: 92vw; font-size: 13px; z-index: 1080; background: var(--card-bg); border: 1px solid var(--card-border); box-shadow: 0 12px 28px -8px rgba(16, 24, 40, 0.18); border-radius: 10px;" 
                              aria-labelledby="tradeNotificationBtn">
-                            <div class="p-3 border-bottom d-flex align-items-center justify-content-between rounded-top" style="background: #F9FAFB !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;">
+                            <div class="p-3 border-bottom d-flex align-items-center justify-content-between rounded-top" style="background: var(--bg-surface-2);">
                                 <div class="fw-bold d-flex align-items-center gap-2 text-dark">
                                     <i class="bi bi-activity text-primary"></i>
                                     <span>Trade Notifications</span>
@@ -268,7 +257,7 @@
                                     Listening for new trades...
                                 </div>
                             </div>
-                            <div class="p-2 border-top text-center rounded-bottom" style="background: #F9FAFB !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important;">
+                            <div class="p-2 border-top text-center rounded-bottom" style="background: var(--bg-surface-2);">
                                 <span class="small text-muted" style="font-size: 11px;">Real-time trade notifications active</span>
                             </div>
                         </div>
@@ -276,14 +265,6 @@
                 </div>
 
                 <div class="topbar-right">
-                    <div class="search-pill d-none d-sm-flex">
-                        <svg class="icon-svg" style="width:13px; height:13px; color:#9ca3af;" viewBox="0 0 24 24">
-                            <circle cx="11" cy="11" r="8"></circle>
-                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
-                        </svg>
-                        <input type="text" placeholder="Search..." style="border:none; background:transparent; font-size:12px; outline:none; color:inherit; width:100%;" />
-                    </div>
-
                     <!-- Theme Toggle (Dark / Light) -->
                     <button type="button" class="btn btn-sm btn-link text-secondary p-1 d-inline-flex align-items-center justify-content-center" 
                             id="themeToggleBtn" onclick="toggleTheme()" title="Switch Theme (Dark/Light)" style="border-radius: 50%; width: 30px; height: 30px; text-decoration: none;">
@@ -295,7 +276,7 @@
             <!-- Page Content View -->
             <main class="page-view">
                 {% if not is_market_open %}
-                <div class="d-flex align-items-center px-3 py-2 rounded-2" style="background: #FEF7E0; border: 1px solid #FDE68A; color: #B06000; font-size: 12.5px;" role="alert">
+                <div class="d-flex align-items-center px-3 py-2 rounded-2" style="background: var(--brand-gold-soft); border: 1px solid var(--brand-gold-border); color: var(--brand-gold-text); font-size: 12.5px;" role="alert">
                     <i class="bi bi-clock-history me-2 fs-6"></i>
                     <div>
                         <strong>US Stock Markets are Closed</strong> (Trading Hours: Mon-Fri 9:30 AM – 4:00 PM ET). Orders will queue for market open.

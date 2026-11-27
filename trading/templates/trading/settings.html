@@ -253,6 +253,66 @@
         max-width: 220px;
         min-width: 140px;
     }
+    /* ---- Design-system alignment: neutral surfaces, ink accents ---- */
+    .settings-nav-segment {
+        background: var(--bg-surface-2) !important;
+        border: 1px solid var(--card-border) !important;
+        border-radius: 8px !important;
+        padding: 4px;
+        gap: 2px;
+        box-shadow: none !important;
+    }
+    .settings-tab-btn {
+        border-radius: 6px;
+        padding: 7px 14px;
+        font-size: 12.5px;
+        font-weight: 500;
+        color: var(--text-secondary);
+    }
+    .settings-tab-btn.active {
+        background: var(--card-bg);
+        color: var(--text-primary);
+        font-weight: 600;
+        box-shadow: 0 1px 2px rgba(16, 24, 40, 0.06);
+    }
+    [data-bs-theme="dark"] .settings-tab-btn.active {
+        background: var(--bg-surface-3);
+        color: var(--text-primary);
+        box-shadow: none;
+    }
+    .strategy-hero-card {
+        background: var(--card-bg);
+        border: 1px solid var(--card-border);
+        border-radius: 10px;
+        padding: 16px 20px;
+        margin-bottom: 16px;
+    }
+    .strategy-pillar-badge {
+        background: var(--bg-surface-3);
+        border: 1px solid var(--border-subtle);
+        color: var(--text-secondary);
+        border-radius: 5px;
+        padding: 3px 8px;
+        font-size: 10.5px;
+    }
+    .strategy-select-grid { gap: 12px; margin-bottom: 16px; }
+    .strategy-card-option {
+        background: var(--card-bg);
+        border: 1px solid var(--card-border);
+        border-radius: 10px;
+        padding: 16px 18px;
+    }
+    .strategy-card-option:hover { border-color: var(--border-strong); }
+    .strategy-card-option.active { border-color: var(--text-primary); }
+    .settings-section-card {
+        background: var(--card-bg);
+        border: 1px solid var(--card-border);
+        border-radius: 10px;
+        padding: 18px 20px;
+        margin-bottom: 14px;
+        box-shadow: var(--card-shadow);
+    }
+    .settings-tab-pane { animation: none; }
 </style>
 {% endblock %}
 
