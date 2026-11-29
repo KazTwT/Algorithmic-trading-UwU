@@ -522,6 +522,41 @@ class V101UpgradeTests(SimpleTestCase):
         self.assertEqual(off.targets[0].ticker, "BIL")
 
 
+class V10DataGapTests(SimpleTestCase):
+    """An unevaluable session must break the consecutive-session counters."""
+
+    def test_missing_frame_resets_both_counters(self):
+        state = V10State(below_count=4, above_count=2)
+        gap = generate_v10_decision(None, state, dict(DEFAULT_V10_CONFIG))
+        self.assertEqual(gap.regime, RISK_OFF)
+        self.assertEqual(gap.state.above_count, 0)
+        self.assertEqual(gap.state.below_count, 0)
+
+    def test_not_ready_frame_resets_both_counters(self):
+        state = V10State(below_count=4, above_count=2)
+        gap = decide(frame(ready=False), state)
+        self.assertEqual(gap.regime, RISK_OFF)
+        self.assertEqual(gap.state.above_count, 0)
+        self.assertEqual(gap.state.below_count, 0)
+
+    def test_one_reclaim_after_a_gap_does_not_re_enter(self):
+        # Before the reset this re-entered at 3x: the two pre-gap reclaims plus
+        # the fresh one completed ``reentry_confirm`` on stale evidence.
+        stale = V10State(below_count=0, above_count=2)
+        gap = generate_v10_decision(None, stale, dict(DEFAULT_V10_CONFIG))
+        reclaim = decide(frame(close=95.0, slow=90.0), gap.state)
+        self.assertEqual(reclaim.regime, RISK_OFF)
+        self.assertIn("reentry_confirm", reclaim.notes)
+        self.assertEqual(reclaim.state.above_count, 1)
+
+    def test_three_reclaims_after_a_gap_still_re_enter(self):
+        state = generate_v10_decision(None, V10State(), dict(DEFAULT_V10_CONFIG)).state
+        clear = frame(close=95.0, slow=90.0, vol20=0.15)
+        for _ in range(2):
+            state = decide(clear, state).state
+        self.assertEqual(decide(clear, state).regime, CALM)
+
+
 class V10TargetTests(SimpleTestCase):
     def test_target_weights_are_fully_invested_and_single_position(self):
         for vol in (0.10, 0.26, 0.45):

@@ -229,10 +229,15 @@ def generate_v10_decision(
 
     cfg = dict(config or DEFAULT_V10_CONFIG)
     if frame is None or not frame.ready:
-        # Not enough history: stay in cash rather than guess.
+        # Not enough history (or a hole in the regime series): stay in cash
+        # rather than guess.  Both counters reset, because they count
+        # *consecutive* private sessions and an unevaluable session breaks the
+        # chain.  Freezing them instead would let a stale count finish a
+        # confirmation window early -- e.g. two old reclaims plus one fresh one
+        # would re-enter at full 3x on a single verified session.
         new_state = V10State(
-            below_count=state.below_count,
-            above_count=state.above_count,
+            below_count=0,
+            above_count=0,
             sessions_since_exit=state.sessions_since_exit,
             regime=RISK_OFF,
             ladder=state.ladder,

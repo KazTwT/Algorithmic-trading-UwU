@@ -766,3 +766,115 @@ V10_SET="A3B2a,B2aC1,A3B2aC1"             python manage.py shell -c "$(cat tmp/v
 ```
 
 Raw results: `tmp/v10_11_results.json`, `tmp/v10_final_{oos10,recent,full16}.json`.
+## 16. Code, math and state-machine audit (V10.1)
+
+A second audit pass, run after §15, looking only for implementation defects —
+not for a better strategy. Every rule, threshold and `reentry_buffer = 0.0125`
+is unchanged; the question was whether the code computes what §1 and §15 say it
+computes.
+
+### 16.1 Method
+
+`tmp/v10_bugaudit.py` re-derives everything from the CSVs with plain Python
+loops (no shared code with `v10_simulator.py`) and compares against the
+simulator's own 16-year run:
+
+| # | Check | Result |
+|---|---|---|
+| A | `SMA50` / `SMA200` / `vol20` / `vol60` / `high252` at 9 probe indices on QQQ and TQQQ vs brute-force means and population std of log returns × √252 | exact (≤1e-9) |
+| A | window lengths: `vol20[19]` NaN and `vol20[20]` finite; `sma_slow[198]` NaN and `sma_slow[199]` finite | correct, no off-by-one |
+| B | lookahead: re-fitting the series truncated at 4 cut points reproduces `sma_fast`, `sma_slow`, `vol20`, `vol60`, `rsi2`, `high252` at the cut | identical |
+| C | state machine: an independent re-implementation of §1's ladder (below/above counters, `reentry_confirm`, dead cross, panic, ladder rungs) labels all **4,021** sessions of the full run | 0 mismatches |
+| D | ledger: cash rebuilt from every fill and fee vs reported cash; every closed trade's PnL recomputed FIFO-average from the raw fills | **0.00** drift; PnL 21,871,855.91 vs 21,871,855.94 |
+| E | per-session invariants over 4,022 sessions: `equity == cash + long_value`, `cash ≥ 0`, `gross ≤ 1.0` | all hold |
+| F | CAGR, Sharpe and MaxDD recomputed from the equity curve | 32.46 % / 0.93 / 37.95 % — match to the printed digit |
+| G | every one of the 255 fills sits inside its own session's high/low and has a bar | all pass |
+
+The 351 exactly-flat equity sessions in (F) are the cash proxy, not a stale
+mark: BIL's adjusted close is unchanged on 1,653 of its 4,225 sessions, and a
+BIL book marks exactly flat on those days.
+
+The 3-cent gap in (D) is the micro-cent rounding of the blended `entry_price`
+(6 dp) accumulated over 255 fills on a $22 M book; it does not touch cash, which
+reconciles exactly. Left alone deliberately — "fixing" it would rewrite the
+realised-PnL line of every closed trade for a sub-cent effect.
+
+### 16.2 The one defect found and fixed
+
+**Consecutive-session counters were frozen, not reset, across an unevaluable
+session.** When a session had no frame (`frame is None`, or `frame.ready` false
+— a hole in the regime series, or history below `min_history`),
+`generate_v10_decision` returned cash but carried `below_count` and
+`above_count` over unchanged. Those counters are documented as counting
+*consecutive* closes, so a session that could not be evaluated breaks the chain
+and must reset them.
+
+Impact of the freeze was in the unsafe direction on re-entry: two pre-gap
+reclaims plus one fresh reclaim reached `reentry_confirm = 3` and bought the
+full 3× TQQQ book on a single verified session. Measured on the same state
+(`above_count = 2`, one clear reclaim):
+
+| | `above_count` | regime |
+|---|---|---|
+| old (frozen counters) | 3 | **CALM — 100 % TQQQ** |
+| fixed (counters reset) | 1 | RISK_OFF, `reentry_confirm` |
+
+Fix: both counters reset in the not-ready branch (`strategy_v10.py`), with
+`regime`, `ladder` and the (inert) cooldown clock left as they were. Four
+regression tests in `V10DataGapTests` pin it: reset on `frame is None`, reset on
+`ready=False`, one reclaim after a gap does **not** re-enter, three still do.
+
+**Metric impact: exactly zero.** The 16-year cache has identical session
+calendars for all seven funds and no frame is ever missing inside a run
+(`decision_errors = 0` in every leg), so the branch is never taken. All six
+stress legs below are bit-identical — CAGR, MaxDD, Sharpe, final equity, trade
+count — to the §15.8 numbers. This is a latent correctness fix, not a
+performance change, and it is reported that way.
+
+### 16.3 Stress test after the fix
+
+Same cache, same frozen config, both cost legs, no overrides
+(`frozen_cfg=True` on every run):
+
+| Window | Costs | CAGR | Sharpe | MaxDD | Calmar | PF | Trades | Turnover | Final | Costs paid |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 2010-12-01 → 2019-12-31 | 1× | 28.76 % | 0.89 | 37.95 % | 0.76 | 2.99 | 47 | 8.41× | $2,473,565 | $49,996 |
+| 2010-12-01 → 2019-12-31 | 2× | 27.63 % | 0.87 | 38.35 % | 0.72 | 2.89 | 47 | 8.40× | $2,283,910 | $93,966 |
+| 2020-01-01 → 2026-11-27 | 1× | 37.90 % | 0.98 | 33.35 % | 1.14 | 1.91 | 71 | 18.25× | $2,284,906 | $80,830 |
+| 2020-01-01 → 2026-11-27 | 2× | 36.23 % | 0.95 | 33.48 % | 1.08 | 1.88 | 71 | 18.19× | $2,100,747 | $151,252 |
+| 2010-12-01 → 2026-11-27 | 1× | 32.46 % | 0.93 | 37.95 % | 0.86 | 1.96 | 125 | 16.91× | $22,167,702 | $941,724 |
+| 2010-12-01 → 2026-11-27 | 2× | 31.59 % | 0.91 | 38.35 % | 0.82 | 1.95 | 124 | 16.81× | $19,959,784 | $1,679,596 |
+
+Benchmarks over the full span, for scale (1× or 2× makes no difference to them):
+
+| | CAGR | Sharpe | MaxDD |
+|---|---|---|---|
+| SPY buy & hold | 13.89 % | 0.85 | 33.72 % |
+| QQQ buy & hold | 18.00 % | 0.90 | 35.12 % |
+| TQQQ buy & hold | 36.56 % | 0.82 | 81.66 % |
+
+So V10.1 in the full window still gives up **4.1 pp of CAGR to TQQQ buy &
+hold** and buys a **43.7 pp smaller drawdown** (38.0 % vs 81.7 %) for it —
+Sharpe 0.93 vs 0.82, Calmar 0.86 vs 0.45. In 2020–2026 it beats TQQQ outright
+(37.90 % vs 24.51 %, DD 33.35 % vs 81.66 %); in 2010–2019 it does not
+(28.76 % vs 45.73 %), which is the honest weak spot and has not changed.
+
+Every leg: `margin_interest = $0.00`, `max_gross = 0.9978 / 0.9966 / 0.9961 /
+0.9939`, `decision_errors = 0`, no debit-cash assertion raised.
+
+### 16.4 Gates
+
+* `python manage.py check` → exit 0, no issues.
+* `python manage.py test trading.tests -v 1` → **70 tests, OK** (66 + the 4 new
+  gap tests).
+
+### 16.5 Reproduce
+
+```bash
+python manage.py shell -c "$(cat tmp/v10_bugaudit.py)"    # A-G audit, 0 failures
+V10_ARGS="full16 1.0,2.0 recheck_full16" python manage.py shell -c "$(cat tmp/v10_run16.py)"
+V10_ARGS="oos10 1.0,2.0 recheck_oos10"   python manage.py shell -c "$(cat tmp/v10_run16.py)"
+V10_ARGS="recent 1.0,2.0 recheck_recent" python manage.py shell -c "$(cat tmp/v10_run16.py)"
+```
+
+Raw output: `tmp/v10_recheck_{oos10,recent,full16}.json`.
