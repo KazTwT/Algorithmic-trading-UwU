@@ -1,12 +1,22 @@
 # Strategy V10 — Leveraged ETF Rotation Scorecard
 
-**Status:** locked and verified. Built 2026-11-29 as a single experiment, measured
-on real adjusted OHLCV at 1× and 2× costs with a 10,000-path Monte Carlo.
+**Status:** locked, verified, then audited end-to-end on **16 years** of real
+history (§14). Built 2026-11-29 as a single experiment, measured on real
+adjusted OHLCV at 1× and 2× costs with a 10,000-path Monte Carlo.
 
-**Verdict in one line:** V10 delivers **36.6 % CAGR over the full 6.9 years**
-(1× costs, MaxDD 34.3 %) versus V9's 18.0 % — but it does **not** hit 35 % out
-of sample: the untouched 2024–2026 holdout is **22.9 % CAGR** with a 34.3 %
-drawdown. The 35 %+ target is a full-sample number, carried by 2020–2021.
+**Verdict in one line:** over 16 years V10 compounds **28.3 % CAGR** (1× costs,
+MaxDD 57.8 %) against QQQ's 18.0 % / 35.1 % and buy-and-hold TQQQ's
+36.6 % / 81.7 % — but it does **not** hit 35 % anywhere out of sample: the
+untouched 2010–2019 decade is **22.3 %** and the 2024–2026 holdout is **22.6 %**.
+The 35 %+ target is a full-sample number carried by 2020–2021, and the real cost
+of the strategy is a **~58 % drawdown**, not the 34 % the 2020–2026 window
+suggested. §3–§9 are the pre-audit numbers; §14 is current.
+
+> **16-year audit, 2026-11-29:** four genuine defects found and fixed (a sizing
+> lookahead at the execution session's close, cent-quantised share marks, a
+> one-cent quoting tick applied to split-adjusted sub-dollar series, and a
+> fixed worst-case fill bound that a cheap quote could breach). Results here and
+> in §14 are post-fix; §14.5 has the before/after.
 
 ---
 
@@ -248,3 +258,246 @@ python manage.py test trading.tests -v 1
   model a halted or gapping market where the next open is far from the signal.
 * One holdout, one run, no peeking. The 2025 shortfall was found *after* the
   holdout was opened and was deliberately not tuned away.
+
+---
+
+# 14. 16-Year Stress Test & Forensic Bug Audit (2026-11-29)
+
+Frozen code, no parameter was touched. The 2010–2019 decade and the 2024–2026
+holdout are reported exactly as the locked config produced them.
+
+## 14.1 Data
+
+Isolated cache `tmp/v10_etf_ohlcv_16y/`: `TQQQ`, `QLD`, `QQQ`, `SPY`, `BIL`,
+2010-02-11 (TQQQ inception) → 2026-11-27, Yahoo adjusted OHLC
+(`adjclose/close` scaling on O/H/L, adjusted close kept, volume unscaled).
+
+| Check | Result |
+|---|---|
+| Rows per ticker | 4,225 each |
+| Date sets identical to QQQ | 5 / 5 exact — 0 missing, 0 extra, 0 duplicates |
+| Single-day moves > 45 % | 0 in every ticker (no fake split cliffs) |
+| OHLC / volume violations | 0 in every ticker (high ≥ max(o,c), low ≤ min(o,c)) |
+| Largest real moves | TQQQ −34.47 % and +35.24 %, QLD −24.28 % / +23.49 % (2020-03-16, 2025-04-09) |
+| BIL | never moves more than 0.08 % in a session (cash-like) |
+
+Warmup: the 200-day SMA is fully populated at 2010-12-01 (202 QQQ sessions from
+2010-02-11), so the OOS decade starts exactly where the data permits.
+
+## 14.2 Untouched 10-year OOS — 2010-12-01 → 2019-12-31
+
+| Engine | CAGR | Sharpe | Sortino | MaxDD | Calmar | Turnover | Costs | $250k → |
+|---|---|---|---|---|---|---|---|---|
+| **V10 1×** | **22.33 %** | 0.73 | 0.62 | **57.84 %** | 0.39 | 10.03× | $41,612 | $1,554,176 |
+| **V10 2×** | **21.18 %** | 0.70 | 0.60 | 58.18 % | 0.36 | 10.01× | $78,175 | $1,427,515 |
+| SPY | 13.70 % | 0.97 | — | 19.35 % | 0.71 | — | — | — |
+| QQQ | 17.77 % | 1.05 | — | 22.80 % | 0.78 | — | — | — |
+| TQQQ B&H | 45.73 % | 1.00 | — | 58.08 % | 0.79 | — | — | — |
+
+This is the decisive table. V10 beat QQQ by 4.6 pp of CAGR but with **2.5× the
+drawdown**, and it delivered **half of buy-and-hold TQQQ's return with the same
+58 % peak-to-trough loss**. The trend filter did not buy crash protection in
+this decade; it bought whipsaw.
+
+Choppy-year detail (V10 1× vs the underlying):
+
+| Year | V10 | MaxDD in year | SPY | QQQ | TQQQ |
+|---|---|---|---|---|---|
+| 2011 | **−24.45 %** | 37.63 % | +0.85 % | +1.89 % | −12.02 % |
+| 2015 | **−22.29 %** | 43.83 % | +1.29 % | +9.77 % | +18.20 % |
+| 2016 | **−3.62 %** | 23.67 % | +13.59 % | +9.41 % | +18.63 % |
+| 2018 | **+0.51 %** | 31.58 % | −5.25 % | −1.85 % | −23.70 % |
+
+2011 and 2015 are the honest failure modes: exiting five sessions *after* the
+SMA200 break put the sell on 2015-08-24, the single worst open of the decade,
+and re-entering three sessions after the reclaim bought back 25 % higher. In
+both years the account lost money while the 3× fund it was rotating into made
+money.
+
+## 14.3 Full 16 years — 2010-12-01 → 2026-11-27
+
+| Engine | CAGR | Sharpe | Sortino | MaxDD | Calmar | Vol | Turnover | Trades | Win | PF | Costs |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| **V10 1×** | **28.32 %** | 0.83 | 0.70 | **57.84 %** | 0.49 | 40.1 % | 16.53× | 127 | 52.8 % | 1.77 | $596,776 |
+| **V10 2×** | **26.75 %** | 0.80 | 0.67 | 58.18 % | 0.46 | 39.9 % | 16.43× | 125 | 51.2 % | 1.73 | $1,013,092 |
+| SPY | 13.89 % | 0.85 | — | 33.72 % | 0.41 | — | — | — | — | — | — |
+| QQQ | 18.00 % | 0.90 | — | 35.12 % | 0.51 | — | — | — | — | — | — |
+| TQQQ B&H | 36.56 % | 0.82 | — | 81.66 % | 0.45 | — | — | — | — | — | — |
+
+$250,000 → **$13,356,712** at 1×, **$10,980,851** at 2×. Doubling costs costs
+1.57 pp of CAGR (2× drag). Margin interest charged: **$0.00** in both legs, by
+construction.
+
+Against TQQQ buy-and-hold V10 trades 8.2 pp of CAGR for 23.8 pp of MaxDD and
+wins Calmar (0.49 vs 0.45) while ending dead level on Sharpe (0.83 vs 0.82).
+Against QQQ it has *lower* risk-adjusted return over the full span — this is a
+levered-beta engine with partial crash protection, not an alpha engine.
+
+10,000-path Monte Carlo (full span, dispersion only — see §5):
+
+| Leg | CAGR p5 / p50 / p95 | MaxDD p5 / p50 / p95 |
+|---|---|---|
+| 1× | 26.69 / 33.87 / 37.96 % | 48.60 / 66.01 / 97.83 % |
+| 2× | 24.85 / 32.26 / 36.40 % | 50.27 / 67.90 / 99.43 % |
+
+The bootstrap median drawdown (66 %) is far worse than the realised 57.8 %: the
+single historical path is a favourable sample of the strategy's own sequence
+risk.
+
+Year by year (V10 1×, full 16-year run):
+
+| Year | V10 | MaxDD | Sharpe | SPY | QQQ | TQQQ |
+|---|---|---|---|---|---|---|
+| 2010* | +3.32 % | 2.20 % | 2.73 | +4.46 % | +2.59 % | +7.95 % |
+| 2011 | −24.45 % | 37.63 % | −0.56 | +0.85 % | +1.89 % | −12.02 % |
+| 2012 | +22.64 % | 31.80 % | 0.71 | +14.17 % | +15.89 % | +44.09 % |
+| 2013 | +114.55 % | 17.22 % | 2.38 | +29.00 % | +32.43 % | +119.28 % |
+| 2014 | +47.83 % | 23.27 % | 1.18 | +14.56 % | +20.12 % | +60.85 % |
+| 2015 | −22.29 % | 43.83 % | −0.33 | +1.29 % | +9.77 % | +18.20 % |
+| 2016 | −3.62 % | 23.67 % | 0.01 | +13.59 % | +9.41 % | +18.63 % |
+| 2017 | +112.23 % | 14.61 % | 2.67 | +20.78 % | +31.49 % | +112.91 % |
+| 2018 | +0.51 % | 31.58 % | 0.24 | −5.25 % | −1.85 % | −23.70 % |
+| 2019 | +25.75 % | 29.04 % | 0.82 | +31.09 % | +38.41 % | +130.54 % |
+| 2020 | +72.47 % | 30.51 % | 1.35 | +17.24 % | +45.97 % | +100.13 % |
+| 2021 | +74.43 % | 25.95 % | 1.44 | +30.51 % | +29.24 % | +91.35 % |
+| 2022 | −19.11 % | 20.25 % | −1.87 | −18.65 % | −33.22 % | −79.68 % |
+| 2023 | +112.08 % | 33.01 % | 1.99 | +26.71 % | +55.91 % | +204.92 % |
+| 2024 | +64.95 % | 32.53 % | 1.28 | +25.59 % | +27.74 % | +66.72 % |
+| 2025 | +7.68 % | 27.31 % | 0.39 | +18.01 % | +21.01 % | +35.21 % |
+| 2026 YTD | −2.34 % | 34.82 % | 0.20 | +7.44 % | +6.54 % | −6.14 % |
+
+\* 2010 is 19 sessions (from 2010-12-01). Worst realised drawdown of the whole
+16 years: **−57.84 %**, 2015-07-20 → 2016-06-27, 564 sessions underwater.
+
+Regime attribution (sessions / PnL): CALM 2,629 / +$6.68M, ELEVATED 479 /
++$5.81M, RISK_OFF 867 / +$1.09M, CHOPPY 46 / −$0.47M. The RISK_OFF sleeve is
+genuinely additive over 16 years (+$1.09M) — it simply does not pay for itself
+in a V-shaped year.
+
+## 14.4 Bugs found and fixed
+
+Audited line-by-line against the 16-year run. Four genuine defects, all in
+execution/accounting — none in the decision ladder.
+
+**Bug 1 — sizing read the execution session's close (lookahead).**
+`run()` called `_mark(session)` (close prices) before `_reconcile()`, which fills
+at that session's *open*. Every target weight, trim quantity and `gross_cap` was
+therefore computed from equity that already included the rest of the day's move.
+Fixed by marking at the open before the reconcile (`_mark(session, at_open=True)`)
+and re-marking at the close afterwards. Isolated effect on the 2020–2026 window:
+**+0.68 pp of phantom CAGR** (36.64 % → 35.96 %).
+*Test:* `test_trim_uses_the_open_mark_not_the_execution_close` — a trim executed
+on a session that closes 60 % higher must be identical to one that closes flat;
+on the old code it sold 130 shares where it should sell 329.
+
+**Bug 2 — share marks were quantised to cents.**
+`_mark()` stored `_money(price)`, i.e. two decimals, on a split-adjusted series
+that quotes at $0.30–$1.00 in 2010–2016. A $0.3669 TQQQ mark became $0.37 — a
+**0.85 % equity error** feeding sizing, trims and the reported curve. Fixed with
+a micro-cent `_price()` helper: money is still rounded to cents at the cash
+level, prices are not.
+*Test:* `test_adjusted_marks_keep_sub_cent_precision`.
+
+**Bug 3 — the cent quoting tick invented slippage on cheap adjusted quotes.**
+`CostModel.execution_price()` rounded the fill to `0.01`. On an adjusted $0.3669
+quote that is ~136 bps of rounding *per fill*, dwarfing the 5 bps spread it was
+meant to model: 2010–2019 total costs were **$86,139 (34 % of starting capital)**
+when the honest figure is **$41,612**. Fixed by adding an explicit `price_tick`
+field to `CostModel` (**default unchanged at one cent**, so V8/V9 and live order
+estimates are bit-identical) and quoting the adjusted backtest at a 1e-6 tick.
+*Test:* `test_price_tick_controls_fill_rounding` — 5 bps of modelled spread must
+not become 85 bps of rounding.
+
+**Bug 4 — the worst-case fill bound was a hardcoded 0.4 %.**
+`_reconcile()` sized buys with `price_bound = 1.004` while one cent on a $0.37
+quote is 2.7 %. The cash cushion could be eaten, and it was: **101 sessions with
+a debit cash balance**, worst **−$993.39**, i.e. account gross above 1.0× — the
+one invariant V10 claims. Fixed by deriving the bound from the cost model itself
+(widest half-spread + full impact + one quoting tick) and by asserting
+non-negative cash after *every* reconcile instead of only at the end.
+*Tests:* `test_cash_stays_positive_on_a_sub_dollar_quote_with_a_cent_tick`,
+`test_buy_fill_never_exceeds_the_cash_on_hand`.
+
+Not bugs, confirmed clean: no future-bar reads anywhere in `V10Feed` (indicators
+are cumulative up to `as_of`, ADV uses `index-1`), exact N-close → N+1-open fills
+(`reference_price` equals that session's open in all 253 trades), no same-day
+flip on one ticker, no wash trades while a target is unchanged, warmup frames
+report `ready=False` and sit in BIL, and a missing bar skips the trade rather
+than fabricating a price. After the fixes an independent recomputation of equity
+from open prices matches the simulator's own equity to the cent on
+**4,021 / 4,021 reconciles** (max gap 0.000 %), with **0** cash and **0** gross
+breaches.
+
+## 14.5 Before vs after (all figures 1× / 2×)
+
+| Window | Pre-audit CAGR | Post-fix CAGR | Pre MaxDD | Post MaxDD | Pre costs | Post costs |
+|---|---|---|---|---|---|---|
+| 2010–2019 OOS | 22.18 / 21.18 % | **22.33 / 21.18 %** | 58.30 / 58.77 % | **57.84 / 58.18 %** | $86,139 / $111,670 | **$41,612 / $78,175** |
+| 2010–2026 full | 28.50 / 27.19 % | **28.32 / 26.75 %** | 58.30 / 58.77 % | **57.84 / 58.18 %** | $661,939 / $1,082,608 | **$596,776 / $1,013,092** |
+| 2020–2023 dev | 51.31 / 49.56 % | **50.35 / 48.37 %** | 32.67 / 32.70 % | **33.01 / 32.94 %** | — | — |
+| 2024–2026 holdout | 22.91 / 21.76 % | **22.58 / 21.34 %** | 34.29 / 34.39 % | **35.05 / 35.00 %** | — | — |
+| 2020–2026 full | 36.62 / 35.18 % | **35.96 / 34.37 %** | 34.30 / 34.42 % | **35.05 / 35.01 %** | — | — |
+
+The fixes are not flattering: the 2010s improve (cheap-quote slippage was pure
+fiction) while 2020–2026 gets *worse* by ~0.7 pp, because that is what removing
+a beneficial lookahead does. The 35 %+ full-period claim survives at 1×
+(35.96 %) and dies at 2× (34.37 %).
+
+## 14.6 Whipsaw diagnostics (report only — nothing tuned)
+
+Over 4,022 sessions: **122 regime changes**, of which **84 are vol-ladder-only**
+flips between CALM / ELEVATED / CHOPPY with the trend intact. `vol20` sits within
+±2 pp of the 20 % threshold on **12.8 %** of all sessions and within ±2 pp of the
+32 % threshold on **4.1 %**. **23 ladder round-trips revert within five
+sessions**, and those windows own **92 of 253 trades and 43.8 % of all traded
+notional**.
+
+Concrete: 2016-01-04 → 01-07 churned TQQQ → QLD → TQQQ → BIL in four sessions;
+2011-03-22 → 03-23 sold TQQQ for QLD and bought TQQQ back the next day. Each
+round trip pays two spreads plus impact, and with a 3× fund the move between the
+two fills is often larger than the spread. Roughly two fifths of the strategy's
+turnover is threshold chatter, not trend following. A hysteresis band or a
+minimum dwell time would remove it — that is a *new hypothesis for a new
+strategy*, not a fix, and it was deliberately not applied to frozen V10.
+
+## 14.7 Does V10 survive 16 years? Honest verdict
+
+**It survives, but not as advertised.**
+
+* It never blew up, never borrowed, never exceeded 1.0× gross, and compounded
+  $250k into $13.4M at 1× costs — 28.3 % CAGR over 16 years on real dividends,
+  1× and 2× costs and a 10k-path bootstrap.
+* It beat QQQ by 10.3 pp of CAGR and SPY by 14.4 pp.
+* It beat buy-and-hold TQQQ on Calmar (0.49 vs 0.45) with 23.8 pp less drawdown.
+* **It does not earn 35 %.** Not out of sample in 2010–2019 (22.3 %), not in
+  2024–2026 (22.6 %), and not at 2× costs over the full span (26.8 %).
+* Its worst drawdown is **−57.8 %**, not the −34 % the 2020–2026 window showed.
+  A 58 % loss is beyond what most mandates tolerate, and the bootstrap median is
+  66 %.
+* Its crash protection is real but narrow: it saved the account in 2022
+  (−19.1 % vs TQQQ −79.7 %) and cost it dearly in 2011, 2015 and 2016, when the
+  5-session exit and 3-session re-entry sold the low and bought the recovery.
+
+V10 as frozen is a defensible levered-beta rotation with genuine bear-market
+protection and a fat left tail. It is not a 35 % CAGR machine, and no accounting
+fix changes that — the four bugs above were worth about one percentage point and
+all of them moved the numbers in the *favourable* direction, so fixing them
+lowered the headline rather than rescuing it.
+
+Harnesses (not committed — `tmp/` is untracked): `v10_fetch16.py` (16-year
+ingest), `v10_run16.py` (split runner with optional curve/trade dump),
+`tmp_v10_stats.py` (shared cost model and stats), `v10_dq16.py` (data quality),
+`v10_audit.py` (reconcile-by-reconcile forensic audit + whipsaw attribution),
+`v10_inspect16.py` (yearly/drawdown inspection). Results:
+`tmp/v10_oos10_fix.json`, `tmp/v10_full16_fix.json`, plus the pre-fix
+`tmp/v10_oos10.json`, `tmp/v10_full16.json` for the §14.5 deltas.
+
+Reproduce:
+
+```bash
+python tmp/v10_fetch16.py
+python tmp/v10_dq16.py
+V10_ARGS="oos10 1.0,2.0 oos10_fix"   V10_DUMP=1 python manage.py shell -c "$(cat tmp/v10_run16.py)"
+V10_ARGS="full16 1.0,2.0 full16_fix" V10_DUMP=1 V10_MC=10000 python manage.py shell -c "$(cat tmp/v10_run16.py)"
+python manage.py shell -c "$(cat tmp/v10_audit.py)"
+```

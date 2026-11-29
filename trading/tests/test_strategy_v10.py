@@ -320,6 +320,133 @@ class V10ExecutionTests(SimpleTestCase):
         self.assertEqual(result.benchmark, {})
 
 
+class V10AccountingPrecisionTests(SimpleTestCase):
+    """Regressions for the 16-year audit: marks, sizing, ticks, cash."""
+
+    def _long(self, count=230, tqqq_start=50.0, tqqq_step=0.5, bil=80.0, qqq=300.0):
+        """Enough sessions for the 200-day SMA to exist (slow_sma is fixed)."""
+        days = _business_days(count)
+        bars = {
+            "QQQ": _rising_bars(qqq, 1.0, days),
+            "TQQQ": _rising_bars(tqqq_start, tqqq_step, days),
+            "BIL": _rising_bars(bil, 0.0, days),
+        }
+        return bars, days
+
+    def _run(self, bars, days, costs=None, capital="100000", **overrides):
+        config = dict(DEFAULT_V10_CONFIG)
+        config.update({"min_history": 5})
+        config.update(overrides)
+        feed = V10Feed(bars, config)
+        sim = V10Simulator(
+            feed,
+            V10SimConfig(
+                initial_capital=Decimal(capital),
+                start=days[0],
+                end=days[-1],
+                strategy_config=feed.config,
+                costs=costs or CostModel(),
+            ),
+        )
+        return sim.run(days[0], days[-1])
+
+    def test_trim_uses_the_open_mark_not_the_execution_close(self):
+        """A trim sized at the N+1 open must not read N+1's close."""
+        base, days = self._long()
+        signal = days[210]  # the close that asks for the 50/50 book
+        execution = days[211]  # the open that must execute it
+
+        def spiked_feed():
+            bars = {ticker: list(rows) for ticker, rows in base.items()}
+            bar = bars["TQQQ"][211]
+            # Same open, 60% higher close on the session the trim executes in.
+            bars["TQQQ"][211] = _Bar(
+                bar.date, bar.open, bar.close * 1.6, bar.open * 0.99,
+                bar.close * 1.6, bar.volume,
+            )
+            return bars
+
+        def decision_fn(frame_, state):
+            cfg = dict(DEFAULT_V10_CONFIG)
+            cfg.update({"min_history": 5, "reentry_confirm": 0, "vol_calm": 9.9})
+            if frame_ is not None and frame_.as_of >= signal:
+                cfg["calm_blend"] = {"TQQQ": 0.5, "BIL": 0.5}
+            return generate_v10_decision(frame_, state, cfg)
+
+        def trims(bars):
+            feed_cfg = dict(DEFAULT_V10_CONFIG)
+            feed_cfg["min_history"] = 5
+            feed = V10Feed(bars, feed_cfg)
+            sim = V10Simulator(
+                feed,
+                V10SimConfig(
+                    initial_capital=Decimal("100000"),
+                    start=days[0],
+                    end=days[-1],
+                    strategy_config=feed_cfg,
+                ),
+                decision_fn=decision_fn,
+            )
+            sim.run(days[0], days[-1])
+            return [
+                t
+                for t in sim.trades
+                if t["ticker"] == "TQQQ"
+                and t["side"] == "SELL"
+                and t["date"] == execution
+            ]
+
+        quiet = trims(base)
+        noisy = trims(spiked_feed())
+        self.assertTrue(quiet, "the trim to 50% never happened")
+        self.assertEqual(len(noisy), len(quiet))
+        self.assertEqual(quiet[0]["quantity"], noisy[0]["quantity"])
+        self.assertEqual(quiet[0]["price"], noisy[0]["price"])
+
+    def test_cash_stays_positive_on_a_sub_dollar_quote_with_a_cent_tick(self):
+        bars, days = self._long(tqqq_start=0.3669, tqqq_step=0.0004, qqq=3.0)
+        # The default (cent) tick is deliberately harsh on a cheap quote: it
+        # must still never push the account into debit or above 1.0x gross.
+        result = self._run(bars, days, costs=CostModel(), capital="250000")
+        self.assertGreaterEqual(min(row["cash"] for row in result.equity_curve), 0.0)
+        self.assertLessEqual(
+            max(row["gross_leverage"] for row in result.equity_curve), 1.0001
+        )
+        self.assertEqual(result.costs["margin_interest"], 0.0)
+
+    def test_adjusted_marks_keep_sub_cent_precision(self):
+        bars, days = self._long(tqqq_start=0.3669, tqqq_step=0.0, qqq=3.0)
+        result = self._run(bars, days)
+        held = result.diagnostics["final_positions"]["TQQQ"]
+        self.assertAlmostEqual(held["last_price"], 0.3669, places=6)
+        last = result.equity_curve[-1]
+        self.assertAlmostEqual(
+            last["long_value"], held["quantity"] * 0.3669, places=2
+        )
+
+    def test_price_tick_controls_fill_rounding(self):
+        reference = Decimal("0.3669")
+        adv = Decimal("50000000")
+        cent = CostModel().execution_price(
+            reference, is_buy=True, shares=1000, adv_usd=adv
+        )
+        fine = CostModel(price_tick=Decimal("0.000001")).execution_price(
+            reference, is_buy=True, shares=1000, adv_usd=adv
+        )
+        # A cent tick turns 5 bps of modelled spread into ~85 bps of rounding.
+        self.assertEqual(cent, Decimal("0.37"))
+        self.assertLess(abs(fine - reference), Decimal("0.0002"))
+        self.assertGreaterEqual(fine, reference)
+
+    def test_buy_fill_never_exceeds_the_cash_on_hand(self):
+        bars, days = self._long(tqqq_start=0.3669, tqqq_step=0.0004, qqq=3.0)
+        result = self._run(bars, days, capital="10000")
+        for trade in result.trades:
+            if trade["side"] == "BUY":
+                self.assertGreater(trade["notional"], 0)
+        self.assertGreaterEqual(min(row["cash"] for row in result.equity_curve), 0.0)
+
+
 class V10TargetTests(SimpleTestCase):
     def test_target_weights_are_fully_invested_and_single_position(self):
         for vol in (0.10, 0.26, 0.45):

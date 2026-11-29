@@ -38,6 +38,10 @@ from trading.services.strategy_v10 import (
 from trading.services.v8_costs import CostModel
 
 MONEY = Decimal("0.01")
+# Per-share prices are kept at micro-cent precision.  A split/dividend adjusted
+# series quotes far below a dollar in the 2010s, where rounding the mark to a
+# cent would misstate equity by almost a percent.
+PRICE = Decimal("0.000001")
 BUY = "BUY"
 SELL = "SELL"
 TRADING_DAYS = 252
@@ -51,6 +55,10 @@ def _d(value: Any) -> Decimal:
 
 def _money(value: Decimal) -> Decimal:
     return value.quantize(MONEY, rounding=ROUND_HALF_UP)
+
+
+def _price(value: Decimal) -> Decimal:
+    return value.quantize(PRICE, rounding=ROUND_HALF_UP)
 
 
 # ---------------------------------------------------------------------------
@@ -364,11 +372,21 @@ class V10Simulator:
 
     # -- accounting --------------------------------------------------------
 
-    def _mark(self, session: date) -> None:
+    def _mark(self, session: date, *, at_open: bool = False) -> None:
+        """Mark positions at a session's open or close.
+
+        The pre-trade mark **must** be the open: the reconcile that follows
+        fills at the open, so sizing off the close would quietly use the rest
+        of the session's move to decide how many shares to buy at its start.
+        """
         for position in self.positions.values():
-            price = self.feed.close(position.ticker, session)
+            if at_open:
+                bar = self.feed.bar(position.ticker, session)
+                price = bar.open if bar is not None and bar.open > 0 else None
+            else:
+                price = self.feed.close(position.ticker, session)
             if price is not None and price > 0:
-                position.last_price = _money(_d(price))
+                position.last_price = _price(_d(price))
 
     def long_value(self) -> Decimal:
         total = Decimal("0.00")
@@ -436,7 +454,7 @@ class V10Simulator:
                     position.entry_price * Decimal(position.quantity)
                     + fill * Decimal(quantity)
                 ) / Decimal(total)
-                position.entry_price = _money(blended)
+                position.entry_price = _price(blended)
                 position.quantity = total
                 position.entry_fees += fees
             else:
@@ -546,9 +564,13 @@ class V10Simulator:
         # at that moment: V10 must never run a debit balance, and a 0.3%
         # cushion absorbs the open-gap plus spread/impact on the fill itself.
         gross_cap = float(decision.gross_target) * equity_ref * 0.997
-        # Size every buy at the worst-case fill (max half-spread plus impact)
-        # so the cushion can never be eaten by the spread itself.
-        price_bound = 1.004
+        # Size every buy at the worst-case fill: the model's widest half-spread
+        # plus its full impact allowance plus one whole quoting tick.  A
+        # cushion that is narrower than the tick would let the cent rounding of
+        # a cheap quote eat the cash buffer and push the account into debit.
+        worst_bps = float(
+            self.costs.max_half_spread_bps + self.costs.impact_coefficient_bps
+        ) / 10000.0
         for target in sorted(decision.targets, key=lambda t: t.weight, reverse=True):
             bar = self.feed.bar(target.ticker, session)
             if bar is None:
@@ -556,6 +578,7 @@ class V10Simulator:
             price = _d(bar.open)
             if price <= 0:
                 continue
+            price_bound = 1.0 + worst_bps + float(self.costs.price_tick) / float(price)
             position = self.positions.get(target.ticker)
             held = position.quantity if position is not None else 0
             want = int(target.weight * equity_ref / (float(price) * price_bound))
@@ -618,9 +641,16 @@ class V10Simulator:
 
         for index, session in enumerate(sessions):
             self._session_index = index
-            self._mark(session)
+            self._mark(session, at_open=True)
             if self.pending is not None:
                 self._reconcile(session, self.pending)
+                # Gross > 1.0x is the same fact as a negative cash balance, so
+                # this single guard pins both invariants for every session.
+                if self.cash < Decimal("-0.01"):
+                    raise AssertionError(
+                        f"{session}: debit cash balance {self.cash} after "
+                        "reconcile; V10 must never exceed 1.0x gross"
+                    )
             self._mark(session)
 
             equity = self.equity()
