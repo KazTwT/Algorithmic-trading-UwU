@@ -1,7 +1,7 @@
 """Seed and hydrate the tradable universe.
 
 A fresh deployment starts with only the handful of stocks that were manually
-created. V7 can only trade what exists in the ``Stock`` table, so the bundled
+created. The strategy can only trade what exists in the ``Stock`` table, so the bundled
 S&P 500 list is materialised at boot and missing daily history is filled in by
 a low-priority background thread.
 """
@@ -24,7 +24,7 @@ _HYDRATION_STOP = threading.Event()
 _HYDRATION_LOCK = threading.Lock()
 
 # The regime engine needs 200+ bars; a stock with fewer than this many bars is
-# not a usable V7 candidate yet.
+# not a usable rotation candidate yet.
 MIN_USABLE_BARS = 60
 
 
@@ -51,7 +51,7 @@ def ensure_universe_seeded() -> int:
 
 
 def stocks_missing_history(limit: int = 25):
-    """Active stocks that do not yet have enough daily bars for V7."""
+    """Active stocks that do not yet have enough daily bars for rotation."""
     return list(
         Stock.objects.filter(is_active=True)
         .annotate(bar_count=Count("price_data"))

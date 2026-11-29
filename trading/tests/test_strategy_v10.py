@@ -23,7 +23,7 @@ from trading.services.strategy_v10 import (
     V10Target,
     generate_v10_decision,
 )
-from trading.services.v8_costs import CostModel
+from trading.services.execution_costs import CostModel
 from trading.services.v10_simulator import V10Feed, V10SimConfig, V10Simulator
 
 

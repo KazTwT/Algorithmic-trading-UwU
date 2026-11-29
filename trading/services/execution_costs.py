@@ -1,10 +1,10 @@
-"""Shared execution cost model for Strategy V8.
+"""Shared execution cost model for Strategy V10.1.
 
 The simulator and the live execution path both use this module so that the
 "costs" line in a backtest report means the same thing as the cost estimate
 attached to a live order.  All money math is ``Decimal``.
 
-Models implemented (strategy-v8-spec.md §12.2):
+Models implemented (see docs/strategy_v10_scorecard.md):
 
 * per-share commission with an optional minimum
 * SEC Section 31 fee on sales
@@ -39,7 +39,8 @@ def _quantize_money(value: Decimal) -> Decimal:
 class CostModel:
     """Configurable transaction-cost assumptions.
 
-    Defaults are the free-brokerage, US-equity assumptions in the V8 spec.  A
+    Defaults are the free-brokerage, US-equity assumptions behind the V10.1
+    audit.  A
     caller can raise ``commission_per_share`` or ``half_spread_bps`` to run the
     cost-sensitivity gate (G8).
     """

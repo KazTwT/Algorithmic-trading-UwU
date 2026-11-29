@@ -338,23 +338,6 @@ class Command(BaseCommand):
             logger.warning(f"[AutoTrader Startup] Universe seed/hydration note: {uni_err}")
         pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_universe")
 
-        # Tag the 5-name long-term sleeve immediately so the dashboard is
-        # truthful before the first trading cycle runs.
-        try:
-            from portfolio.models import Portfolio
-            from trading.services.strategy_v7 import get_strategy_v7_engine
-
-            settings_obj = SystemSettings.get_settings()
-            target = getattr(settings_obj, "target_portfolio", None) or Portfolio.objects.filter(is_active=True).first()
-            if target:
-                tagged = get_strategy_v7_engine(portfolio=target).classify_long_term_positions(target)
-                if tagged:
-                    self.stdout.write(
-                        self.style.SUCCESS(f"[Long-Term Sleeve] Holding: {', '.join(tagged)}")
-                    )
-        except Exception as lt_err:
-            logger.debug(f"[AutoTrader Startup] Long-term classification note: {lt_err}")
-        pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_longterm")
 
         # Start 24/7 background keep-alive pinger so Render container never sleeps with tab closed
         try:

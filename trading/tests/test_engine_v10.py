@@ -1,0 +1,190 @@
+"""Tests for the live V10.1 dispatch host (the only strategy in the system)."""
+
+from datetime import date, timedelta
+from decimal import Decimal
+
+from django.test import TestCase
+
+from portfolio.models import Portfolio, Position
+from trading.models import PriceData, Stock, SystemSettings
+from trading.services.engine_v10 import STRATEGY_KEY, V10Engine
+from trading.services.strategy_v10 import CALM, RISK_OFF
+
+
+def _weekdays(count, start=date(2023, 1, 2)):
+    days, cursor = [], start
+    while len(days) < count:
+        if cursor.weekday() < 5:
+            days.append(cursor)
+        cursor += timedelta(days=1)
+    return days
+
+
+def _series(days, base, drift, wobble=0.0015):
+    """A trending series with a small alternating wobble so vol20 is non-zero."""
+    prices = []
+    for index in range(len(days)):
+        price = base * ((1.0 + drift) ** index) * (1.0 + (wobble if index % 2 else -wobble))
+        prices.append(price)
+    return prices
+
+
+class V10EngineTestCase(TestCase):
+    def setUp(self):
+        self.days = _weekdays(260)
+        self.portfolio = Portfolio.objects.create(
+            name="V10 Test",
+            initial_cash=Decimal("250000.00"),
+            current_cash=Decimal("250000.00"),
+        )
+
+    def write_ticker(self, ticker, prices):
+        stock, _ = Stock.objects.get_or_create(ticker=ticker, defaults={"name": ticker})
+        PriceData.objects.bulk_create(
+            [
+                PriceData(
+                    stock=stock,
+                    date=day,
+                    open_price=round(price, 4),
+                    high=round(price * 1.01, 4),
+                    low=round(price * 0.99, 4),
+                    close=round(price, 4),
+                    volume=1_000_000,
+                )
+                for day, price in zip(self.days, prices)
+            ]
+        )
+        return stock
+
+    def write_uptrend(self):
+        self.write_ticker("QQQ", _series(self.days, 300.0, 0.0008))
+        self.write_ticker("TQQQ", _series(self.days, 50.0, 0.0024))
+        self.write_ticker("QLD", _series(self.days, 70.0, 0.0016))
+        self.write_ticker("BIL", [100.0] * len(self.days))
+        self.write_ticker("SPY", _series(self.days, 400.0, 0.0006))
+
+    def engine(self):
+        return V10Engine(portfolio=self.portfolio, settings=SystemSettings())
+
+
+class V10EnginePlanTests(V10EngineTestCase):
+    def test_calm_uptrend_targets_the_three_x_fund(self):
+        self.write_uptrend()
+        plan = self.engine().plan()
+        self.assertTrue(plan["ready"])
+        self.assertEqual(plan["strategy"], STRATEGY_KEY)
+        self.assertEqual(plan["regime"], CALM)
+        self.assertEqual(plan["holdings"], "TQQQ 100%")
+        self.assertEqual(plan["targets"][0]["ticker"], "TQQQ")
+        self.assertGreater(plan["targets"][0]["quantity"], 0)
+        self.assertEqual(
+            [stock.ticker for stock in plan["allocations"]], ["TQQQ"]
+        )
+
+    def test_sizing_never_commits_more_than_equity(self):
+        self.write_uptrend()
+        plan = self.engine().plan()
+        committed = sum(
+            Decimal(entry["quantity"]) * Decimal(str(entry["price"]))
+            for entry in plan["targets"]
+        )
+        self.assertLessEqual(committed, plan["equity"])
+        self.assertAlmostEqual(float(committed / plan["equity"]), 1.0, places=2)
+
+    def test_state_machine_is_replayed_not_persisted(self):
+        self.write_uptrend()
+        engine = V10Engine(portfolio=self.portfolio, settings=SystemSettings())
+        first = engine.plan()
+        second = V10Engine(portfolio=self.portfolio, settings=SystemSettings()).plan()
+        self.assertEqual(
+            [(t["ticker"], t["quantity"]) for t in first["targets"]],
+            [(t["ticker"], t["quantity"]) for t in second["targets"]],
+        )
+        self.assertEqual(first["regime"], second["regime"])
+
+    def test_missing_price_history_is_reported_not_traded(self):
+        plan = self.engine().plan()
+        self.assertFalse(plan["ready"])
+        self.assertIn("QQQ", plan["message"])
+        self.assertEqual(plan["allocations"], {})
+
+    def test_warmup_history_refuses_to_trade(self):
+        # 60 sessions cannot produce a 200-day SMA. The strategy's own default
+        # is cash, but the host must not execute that as "liquidate": an
+        # unevaluable session is a no-op, not a sell signal.
+        short_days = self.days[:60]
+        self.days = short_days
+        self.write_ticker("QQQ", _series(short_days, 300.0, 0.0008))
+        self.write_ticker("BIL", [100.0] * len(short_days))
+        held = self.write_ticker("AAPL", [180.0] * len(short_days))
+        Position.objects.create(
+            portfolio=self.portfolio,
+            stock=held,
+            quantity=10,
+            average_cost=Decimal("180.00"),
+            current_price=Decimal("180.00"),
+            current_value=Decimal("1800.00"),
+        )
+        plan = self.engine().plan()
+        self.assertFalse(plan["ready"])
+        self.assertIn("not enough QQQ history", plan["message"])
+        self.assertEqual(plan["allocations"], {})
+
+    def test_missing_target_price_refuses_to_rebalance(self):
+        # QQQ decides fine, but there is no BIL quote to buy in risk-off: a
+        # half-executed rotation is worse than none.
+        self.write_ticker("QQQ", _series(self.days, 300.0, 0.0008))
+        plan = self.engine().plan()
+        self.assertFalse(plan["ready"])
+        self.assertIn("no usable price", plan["message"])
+        self.assertEqual(plan["allocations"], {})
+
+    def test_risk_off_holds_cash_and_sells_a_stale_holding(self):
+        rising = self.days[:210]
+        falling = self.days[210:]
+        prices = _series(rising, 300.0, 0.0012) + [
+            _series(rising, 300.0, 0.0012)[-1] * (0.985 ** (index + 1))
+            for index in range(len(falling))
+        ]
+        self.write_ticker("QQQ", prices)
+        self.write_ticker("TQQQ", [price * 0.3 for price in prices])
+        self.write_ticker("QLD", [price * 0.55 for price in prices])
+        self.write_ticker("BIL", [100.0] * len(self.days))
+        stale = self.write_ticker("AAPL", [180.0] * len(self.days))
+        Position.objects.create(
+            portfolio=self.portfolio,
+            stock=stale,
+            quantity=10,
+            average_cost=Decimal("180.00"),
+            current_price=Decimal("180.00"),
+            current_value=Decimal("1800.00"),
+        )
+
+        plan = self.engine().plan()
+        self.assertEqual(plan["regime"], RISK_OFF)
+        self.assertEqual(plan["holdings"], "BIL 100%")
+        allocation = {stock.ticker: quantity for stock, quantity in plan["allocations"].items()}
+        self.assertGreater(allocation["BIL"], 0)
+        self.assertEqual(allocation["AAPL"], 0)
+
+    def test_universe_is_created_for_the_etf_basket(self):
+        engine = self.engine()
+        stocks = engine.ensure_universe()
+        self.assertEqual(
+            sorted(stocks), ["BIL", "QLD", "QQQ", "SPY", "TQQQ"]
+        )
+        self.assertTrue(Stock.objects.filter(ticker="TQQQ", sector="ETF").exists())
+
+
+class V10SoleStrategySettingsTests(TestCase):
+    def test_v10_is_the_only_choice_and_the_default(self):
+        choices = [key for key, _ in SystemSettings.STRATEGY_CHOICES]
+        self.assertEqual(choices, ["v10"])
+        self.assertEqual(SystemSettings._meta.get_field("strategy").default, "v10")
+
+    def test_legacy_strategy_value_is_coerced_on_save(self):
+        # A row still holding a removed choice must never be persisted as one.
+        settings = SystemSettings(strategy="v7")
+        settings.save()
+        settings.refresh_from_db()
+        self.assertEqual(settings.strategy, "v10")

@@ -1,7 +1,7 @@
 """Event-driven backtest host for Strategy V10.
 
-Same discipline as V9: the simulator owns the clock and the accounting, the
-strategy owns the decision.  A decision made from session ``N``'s close is
+The simulator owns the clock and the accounting, the strategy owns the
+decision.  A decision made from session ``N``'s close is
 executed at session ``N+1``'s open — structurally, because ``pending`` is only
 ever consumed on the session after it was produced.
 
@@ -15,7 +15,7 @@ Per-session timeline for session ``t``:
 Because V10 never exceeds 1.0x account gross (leverage lives inside the fund),
 a debit cash balance cannot occur; margin interest is therefore exactly zero
 and is asserted rather than accrued.  Costs come from the shared
-:class:`trading.services.v8_costs.CostModel`.
+:class:`trading.services.execution_costs.CostModel`.
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ from trading.services.strategy_v10 import (
     V10State,
     generate_v10_decision,
 )
-from trading.services.v8_costs import CostModel
+from trading.services.execution_costs import CostModel
 
 MONEY = Decimal("0.01")
 # Per-share prices are kept at micro-cent precision.  A split/dividend adjusted

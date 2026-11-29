@@ -1,0 +1,103 @@
+{% extends 'trading/base.html' %}
+{% load static %}
+
+{% block title %}Strategy V10.1 &mdash; Quantitative Specification{% endblock %}
+
+{% block content %}
+<div class="mx-auto pb-5" style="max-width: 980px;">
+
+    <div class="mb-4 pb-2 border-bottom">
+        <span class="badge bg-primary text-white font-mono mb-2" style="font-size: 11px;">STRATEGY V10.1 &bull; SOLE STRATEGY</span>
+        <h1 class="h3 fw-bold mb-1">Leveraged ETF Rotation</h1>
+        <p class="text-secondary small mb-0">
+            One fund at a time. Leverage lives inside the fund, never in the account.
+        </p>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <h2 class="h6 fw-bold">The idea</h2>
+            <p class="small text-secondary mb-2">
+                Risk is defined by one thing the market cannot hide: does the Nasdaq-100 sit above its own
+                200-day average, and how violent has the last month been? When the trend is intact and
+                realised volatility is low the strategy takes full 3x exposure through TQQQ. As volatility
+                rises it steps down the ladder to QLD (2x) and then QQQ (1x). When the trend breaks it
+                moves to the BIL cash proxy.
+            </p>
+            <p class="small text-secondary mb-0">
+                Because the leverage is embedded in the fund, account gross exposure never exceeds 1.0x.
+                There is no margin, no borrow and no financing cost on top of the fund's own.
+            </p>
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <h2 class="h6 fw-bold mb-3">The ladder</h2>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle small mb-0">
+                    <thead>
+                        <tr><th>Condition (evaluated on the session close)</th><th>Holding</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>QQQ below its 200-day SMA for 5 closes, or SMA50 &lt; SMA200, or 20-day vol &ge; 60%</td><td class="font-mono">BIL &mdash; cash proxy</td></tr>
+                        <tr><td>Above the SMA200 and 20-day vol &le; 20%</td><td class="font-mono">TQQQ &mdash; 3x</td></tr>
+                        <tr><td>Above the SMA200 and 20-day vol &le; 32%</td><td class="font-mono">QLD &mdash; 2x</td></tr>
+                        <tr><td>Above the SMA200 and 20-day vol &gt; 32%</td><td class="font-mono">QQQ &mdash; 1x</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <h2 class="h6 fw-bold mb-3">The three rules that matter</h2>
+            <ol class="small text-secondary mb-0" style="line-height: 1.7;">
+                <li>
+                    <strong>Close to next open.</strong> A decision is made from session N's close and filled
+                    at session N+1's open. The signal never sees the session it trades in.
+                </li>
+                <li>
+                    <strong>Re-entry needs clearance.</strong> A reclaim of the 200-day average only counts
+                    once QQQ closes 1.25% above it for three consecutive sessions. This is what removed the
+                    bear-market-rally whipsaws that cost the earlier version most of its money.
+                </li>
+                <li>
+                    <strong>Never borrow.</strong> Target gross is at most 100% of equity; the execution host
+                    sizes every buy against settled cash, so a debit balance cannot occur and margin interest
+                    is always exactly zero.
+                </li>
+            </ol>
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <h2 class="h6 fw-bold mb-3">What the backtest says</h2>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle small mb-2">
+                    <thead>
+                        <tr><th>2010-12 &rarr; 2026-11</th><th>1x costs</th><th>2x costs</th></tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>CAGR</td><td class="font-mono">32.46%</td><td class="font-mono">31.59%</td></tr>
+                        <tr><td>Max drawdown</td><td class="font-mono">37.95%</td><td class="font-mono">38.35%</td></tr>
+                        <tr><td>Sharpe</td><td class="font-mono">0.93</td><td class="font-mono">0.91</td></tr>
+                        <tr><td>Annual turnover</td><td class="font-mono">16.9x</td><td class="font-mono">16.8x</td></tr>
+                        <tr><td>Margin interest paid</td><td class="font-mono">$0.00</td><td class="font-mono">$0.00</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <p class="small text-secondary mb-0">
+                For scale over the same window: SPY 13.89% (drawdown 33.7%), QQQ 18.00% (35.1%),
+                TQQQ buy-and-hold 36.56% (81.7%). V10.1 gives up about 4 points of return to holding
+                TQQQ outright and takes a drawdown less than half as deep. It does not reach the 35%
+                target over the full period; that is the honest number, and the full audit lives in
+                <span class="font-mono">docs/strategy_v10_scorecard.md</span>.
+            </p>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

@@ -4,7 +4,7 @@ import time
 import uuid
 from decimal import Decimal
 from datetime import datetime, timedelta, date
-from typing import Dict, List, Optional, Any
+from typing import Any, Dict, List, Optional, Tuple
 import concurrent.futures
 import threading
 from django.utils import timezone
@@ -29,6 +29,42 @@ from trading.services.momentum_calculator import get_momentum_calculator
 from trading.services.snaptrade_client import get_trading_executor
 
 logger = logging.getLogger(__name__)
+
+# V10.1 starts from a fixed capital base and has no capital phases, so the
+# portfolio guard rails scale off starting capital instead of a phase table.
+FALLBACK_CAPITAL = Decimal("250000.00")
+
+
+def capital_guard(portfolio: Optional[Portfolio] = None) -> Tuple[Decimal, Decimal, Decimal]:
+    """Return ``(base_equity, waterline, protected_floor)`` for the book.
+
+    ``base_equity`` is the portfolio's own starting capital (V10.1's backtest
+    used $250,000 when a portfolio carries no starting balance), ``waterline``
+    is that same number -- the level a graduated account must not fall back
+    through -- and ``protected_floor`` is 60 % of it, the emergency kill line.
+    """
+
+    base = Decimal("0.00")
+    initial = getattr(portfolio, "initial_cash", None) if portfolio is not None else None
+    if initial is not None:
+        try:
+            base = Decimal(str(initial))
+        except Exception:
+            base = Decimal("0.00")
+    if base <= Decimal("0.00"):
+        base = FALLBACK_CAPITAL
+    floor = (base * Decimal("0.60")).quantize(Decimal("0.01"))
+    return base, base, floor
+
+
+def _trade_ticker(trade: Any) -> str:
+    """Ticker of an executed ``Trade`` for cycle reporting."""
+
+    stock = getattr(trade, "stock", None)
+    ticker = getattr(stock, "ticker", None)
+    if ticker:
+        return str(ticker)
+    return str(getattr(trade, "id", "?"))
 
 
 class MarketDataStreamer:
@@ -275,17 +311,15 @@ class AutoTraderService:
     def check_emergency_kill_switch(
         self,
         portfolio: Optional[Portfolio] = None,
-        operational_phase: Optional[int] = None,
         current_equity: Optional[Decimal] = None,
         engage_kill_switch: bool = True,
     ) -> KillSwitchResult:
         """
-        Emergency Kill Switch Phase Scaling (Flaw 5 / Requirement R1):
-        Scales emergency kill switch threshold to active phase (E_t <= R_sacred(Phase)):
-          Phase 1: E_t <= $6,000.00 (60% of $10,000)
-          Phase 2: E_t <= $18,000.00 (60% of $30,000)
-          Phase 3: E_t <= $60,000.00 (60% of $100,000)
-        If breached, halts trading, triggers RiskManager kill switch, and initiates emergency liquidation.
+        Emergency Kill Switch:
+        Halts trading when equity falls to 60 % of the account's starting
+        capital (E_t <= 0.60 * E_base), then triggers the RiskManager kill switch
+        and liquidates. V10.1 has no capital phases, so the threshold is derived
+        from the portfolio's own starting balance.
         """
         p = portfolio or self.portfolio
         if not p:
@@ -298,24 +332,14 @@ class AutoTraderService:
         else:
             eq = Decimal(str(eq))
 
-        from trading.services.strategy_v7 import get_phase_config
-        phase = operational_phase or getattr(self.settings, "operational_phase", None) or 3
-        phase_cfg = get_phase_config(phase)
-        if operational_phase is not None:
-            base_eq = phase_cfg["base_equity"]
-            kill_threshold = phase_cfg.get("kill_switch_threshold", phase_cfg["sacred_reserve"])
-        elif p and p.initial_cash and p.initial_cash > Decimal("0.00"):
-            base_eq = p.initial_cash
-            kill_threshold = (base_eq * Decimal("0.60")).quantize(Decimal("0.01"))
-        else:
-            base_eq = phase_cfg["base_equity"]
-            kill_threshold = phase_cfg.get("kill_switch_threshold", phase_cfg["sacred_reserve"])
+        base_eq, _waterline, kill_threshold = capital_guard(p)
 
         if eq > Decimal("0.00") and eq <= kill_threshold:
             reason = (
-                f"Emergency Kill-Switch triggered for Phase {phase}: "
-                f"Equity ${eq:,.2f} <= Sacred Capital Reserve ${kill_threshold:,.2f} "
-                f"(60% of ${base_eq:,.2f}). Halting trading and engaging emergency preservation."
+                "Emergency Kill-Switch triggered: "
+                f"equity ${eq:,.2f} <= protected floor ${kill_threshold:,.2f} "
+                f"(60% of starting capital ${base_eq:,.2f}). "
+                "Halting trading and engaging emergency preservation."
             )
             logger.critical(f"[AutoTrader] {reason}")
             if engage_kill_switch:
@@ -347,29 +371,6 @@ class AutoTraderService:
         self.portfolio.calculate_total_value()
         self.portfolio.save(update_fields=["total_value", "updated_at"])
         return res
-
-    def submit_v5_oto_entry(
-        self,
-        stock: Stock,
-        campaign_id: str,
-        quantity: int,
-        sl_price: Decimal,
-        executor: Optional[Any] = None,
-    ) -> Dict[str, Any]:
-        """
-        Submits an advanced OTO bracket entry with explicit GTC hardware stop leg via OrderRouter.
-        """
-        if not self.portfolio:
-            raise ValueError("No active portfolio configured for AutoTraderService.")
-        exec_client = executor or self.trading_executor
-        return self.order_router.submit_v5_oto_entry(
-            stock=stock,
-            campaign_id=campaign_id,
-            quantity=quantity,
-            sl_price=sl_price,
-            portfolio=self.portfolio,
-            executor=exec_client,
-        )
 
     def should_run(self, force: bool = False) -> bool:
 
@@ -609,10 +610,14 @@ class AutoTraderService:
             cur_p = Decimal("100.00")
 
         if pos.quantity < 0:
-            from trading.services.short_strategy import ShortStrategyEngine
-            return ShortStrategyEngine(self.portfolio).evaluate_short_position_risk(
-                pos, current_price=cur_p, calculation_date=calculation_date
+            # V10.1 never opens a short. A legacy short left in the book is not
+            # something this strategy will manage, so it is reported for the
+            # operator to cover rather than guessed at by the risk loop.
+            logger.warning(
+                "[AutoTrader] Short position %s is outside Strategy V10.1; cover it manually.",
+                stock.ticker,
             )
+            return None
 
         prior_price = pos.current_price
         # Update position valuation if price changed
@@ -1066,14 +1071,13 @@ class AutoTraderService:
 
     def run_cycle(self, force: bool = False) -> Dict:
         """
-        Executes one full automated trading cycle:
-        1. Validates portfolio and settings
-        2. Syncs live broker positions (if in broker mode)
-        3. Scans current holdings for Stop-Loss, Take-Profit, and Trend Breakdown
-        4. Cleanses/unpends outdated pending signals
-        5. Generates new signals conforming to selected strategy and max limits
-        6. Executes Sells first (freeing capital) then Buys (within dollar caps)
-        7. Logs audit trail in AutomationLog
+        Executes one full Strategy V10.1 cycle:
+        1. Validates portfolio, settings and the kill-switch state
+        2. Syncs live broker positions (if in broker mode) and pending orders
+        3. Replays the V10.1 state machine over stored bars for today's regime
+        4. Sizes that target against portfolio equity (gross <= 1.0x, no margin)
+        5. Reconciles the book to it: sells first, then buys
+        6. Logs the audit trail in AutomationLog
         """
         if not self.should_run(force=force):
             return {
@@ -1146,19 +1150,12 @@ class AutoTraderService:
             if unpended_count > 0:
                 logger.info(f"[AutoTrader] Unpended {unpended_count} outdated pending signals.")
 
-        # Real-time continuous intraday floor monitoring & Phase Emergency Kill Switch (Flaw 5 / R1)
+        # Real-time continuous intraday floor monitoring & emergency kill switch
         self.portfolio.calculate_total_value()
         port_equity = self.portfolio.total_value or Decimal("0.00")
+        base_eq, panic_threshold, _protected_floor = capital_guard(self.portfolio)
 
-        from trading.services.strategy_v7 import get_phase_config
-        phase = getattr(self.settings, "operational_phase", None) or 3
-        phase_cfg = get_phase_config(phase)
-        base_eq = phase_cfg["base_equity"]
-        panic_threshold = phase_cfg.get("realtime_panic_threshold", phase_cfg.get("panic_threshold", Decimal("100500.00")))
-        sacred_reserve = phase_cfg.get("sacred_reserve_equity", phase_cfg.get("sacred_reserve", Decimal("60000.00")))
-
-        # Check phase-scaled emergency kill switch first
-        kill_res = self.check_emergency_kill_switch(portfolio=self.portfolio, operational_phase=phase, current_equity=port_equity)
+        kill_res = self.check_emergency_kill_switch(portfolio=self.portfolio, current_equity=port_equity)
         if kill_res["triggered"]:
             msg = f"Trading cycle halted by Emergency Kill-Switch: {kill_res['reason']}"
             logger.critical(f"[AutoTrader] {msg}")
@@ -1178,469 +1175,72 @@ class AutoTraderService:
                 )
                 TradingSignal.objects.filter(is_executed=False, signal_type="BUY").delete()
 
-        # Strategy Dispatch: Strategy V7 Titan Engine ONLY - no other strategies allowed
-        strat = "v7"
-        if strat == "v7":
-            from trading.services.strategy_v7 import StrategyV7Engine
-            v7_res = StrategyV7Engine(
-                portfolio_or_settings=self.portfolio,
-                settings=self.settings,
-                target_positions=getattr(self.settings, "target_positions", 25),
-            ).execute_v7_cycle(portfolio=self.portfolio, calculation_date=calculation_date, force=force)
-            self.settings.last_autotrade_at = timezone.now()
-            self.settings.save(update_fields=["last_autotrade_at"])
-            v7_res["mode"] = self.settings.execution_mode
-            AutomationLog.objects.create(
-                action="CYCLE_RUN",
-                status="SUCCESS" if v7_res.get("success") else "ERROR",
-                details=f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | Strategy: V7 | {v7_res.get('message', '')}",
-                signals_count=len(v7_res.get("bought", [])) + len(v7_res.get("sold", [])),
-                trades_count=v7_res.get("total_executed", len(v7_res.get("bought", [])) + len(v7_res.get("sold", []))),
-                total_value=self.portfolio.total_value,
-            )
-            return v7_res
+        # Strategy Dispatch: Strategy V10.1 is the only strategy in the system.
+        from trading.services.engine_v10 import STRATEGY_KEY, V10Engine
 
-        if strat in ("v5", "mega"):
-            from trading.services.strategy_v5 import StrategyV5Engine
-            logger.info(f"[AutoTrader] Executing Strategy V5 cycle for '{self.portfolio.name}'...")
-            v5_res = StrategyV5Engine(self.portfolio).execute_v5_cycle(calculation_date=calculation_date)
-            self.settings.last_autotrade_at = timezone.now()
-            self.settings.save(update_fields=["last_autotrade_at"])
-            v5_res["mode"] = self.settings.execution_mode
-            AutomationLog.objects.create(
-                action="CYCLE_RUN",
-                status="SUCCESS" if v5_res.get("success") else "ERROR",
-                details=f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | Strategy: V5 | {v5_res.get('message', '')}",
-                signals_count=len(v5_res.get("bought", [])) + len(v5_res.get("sold", [])),
-                trades_count=v5_res.get("total_executed", len(v5_res.get("bought", [])) + len(v5_res.get("sold", []))),
-                total_value=self.portfolio.total_value,
-            )
-            return v5_res
-
-        # Strategy Dispatch: Short Alpha Strategy
-        if getattr(self.settings, "strategy", "mega") == "short_alpha":
-            from trading.services.short_strategy import ShortStrategyEngine
-            logger.info(f"[AutoTrader] Strategy is SHORT ALPHA. Executing short cycle for '{self.portfolio.name}'...")
-            short_res = ShortStrategyEngine(self.portfolio).execute_short_cycle(calculation_date=calculation_date)
-            active_tkrs = [p.stock.ticker for p in self.portfolio.positions.exclude(quantity=0)]
-            if active_tkrs:
-                ticks = self.poll_live_prices(active_tkrs)
-                self.order_router.evaluate_pending_orders(self.portfolio, ticks)
-            short_res["mode"] = self.settings.execution_mode
-            AutomationLog.objects.create(
-                action="CYCLE_RUN",
-                status="SUCCESS" if short_res.get("success") else "ERROR",
-                details=f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | Strategy: SHORT_ALPHA | {short_res.get('message', '')}",
-                signals_count=len(short_res.get("bought", [])) + len(short_res.get("sold", [])),
-                trades_count=short_res.get("total_executed", 0),
-                total_value=self.portfolio.total_value,
-            )
-            return short_res
-
-
-        # Step 3: Risk Evaluation on Current Holdings (Stop-Loss, Take-Profit, Trailing-Stop Lock)
-        positions = list(self.portfolio.positions.exclude(quantity=0).select_related("stock"))
-        sell_signals = []
-
-        # Empty Portfolio Protection:
-        # Automated background cycles allow auto-buys when portfolio has sufficient capital (>= $500.00)
-        effective_cap = (
-            self.portfolio.broker_buying_power
-            if (self.portfolio.broker_buying_power and self.portfolio.broker_buying_power > Decimal("0"))
-            else (self.portfolio.broker_total_equity if (self.portfolio.broker_total_equity and self.portfolio.broker_total_equity > Decimal("0")) else self.portfolio.current_cash)
-        )
-        if not force and len(positions) == 0:
-            if effective_cap < Decimal("500.00"):
-                msg = (
-                    f"Portfolio '{self.portfolio.name}' is empty (0 positions) and has insufficient capital "
-                    f"(${effective_cap:,.2f} < $500.00) for initial allocation. "
-                    "Cycle skipped auto-buys."
-                )
-                logger.info(f"[AutoTrader] {msg}")
-                AutomationLog.objects.create(action="CYCLE_RUN", status="INFO", details=msg)
-                self.settings.last_autotrade_at = timezone.now()
-                self.settings.save(update_fields=["last_autotrade_at"])
-                return {
-                    "success": True,
-                    "message": msg,
-                    "portfolio": self.portfolio.name,
-                    "mode": self.settings.execution_mode,
-                    "sold": [],
-                    "bought": [],
-                    "unpended_count": unpended_count,
-                }
-            else:
-                logger.info(
-                    f"[AutoTrader] Portfolio '{self.portfolio.name}' is empty (0 positions) but has ${effective_cap:,.2f} available capital. "
-                    "Proceeding with candidate screening to establish initial positions."
-                )
-
-        for pos in positions:
-            # Skip if there is an in-flight pending sell for this position
-            if Trade.objects.filter(portfolio=self.portfolio, stock=pos.stock, trade_type="SELL", status__in=["PENDING", "SUBMITTED"]).exists():
-                continue
-            risk_res = self.evaluate_position_risk(pos, calculation_date=calculation_date)
-            if risk_res and risk_res["action"] == "SELL":
-                trig = risk_res.get("trigger_type", "MARKET")
-                ot = "MARKET"
-                lim_p = None
-                stp_p = None
-                tp_pct = None
-                if trig == "TAKE_PROFIT":
-                    ot = "LIMIT"
-                    lim_p = risk_res["current_price"]
-                elif trig == "TRAILING_STOP":
-                    ot = "TRAILING_STOP"
-                    tp_pct = Decimal(str(self.settings.trailing_stop_pct))
-                elif trig == "STOP_LOSS":
-                    ot = "STOP"
-                    stp_p = risk_res["current_price"]
-
-                signal = TradingSignal.objects.create(
-                    stock=pos.stock,
-                    signal_date=calculation_date,
-                    signal_type="SELL",
-                    order_type=ot,
-                    limit_price=lim_p,
-                    stop_price=stp_p,
-                    trail_percent=tp_pct,
-                    target_quantity=pos.quantity,
-                    target_value=pos.current_value,
-                    reason=risk_res["reason"],
-                )
-                sell_signals.append(signal)
-
-        # Step 4: Macro Regime Check & Buy Signal Generation
-        current_holding_stocks = {pos.stock.id: pos for pos in positions}
-        buy_signals = []
-        max_buys = max(0, self.settings.max_signals - len(positions) + len(sell_signals))
-        max_cap = self.settings.max_capital_per_stock
-
-        # Circuit Breaker Evaluation: Halt all buying if portfolio dropped > 15% in a single day
-        circuit_breaker = self.check_circuit_breaker(calculation_date=calculation_date)
-        if circuit_breaker["triggered"]:
-            logger.warning(f"[AutoTrader] CIRCUIT BREAKER TRIGGERED: {circuit_breaker['reason']}")
-            # Immediately halt all buying and cancel any pending unexecuted BUY signals
-            TradingSignal.objects.filter(is_executed=False, signal_type="BUY").delete()
-            candidate_list = []
-            buy_signals = []
-        else:
-            # Macro Market Regime Filter: Evaluated via MarketRegimeService
-            from trading.services.market_regime import get_market_regime, MacroRegime
-            regime_res = get_market_regime(calculation_date=calculation_date)
-            market_is_bullish = regime_res.allow_long_buys
-            market_is_strong_bull = (regime_res.regime == MacroRegime.STRONG_BULL)
-
-            candidate_list = []
-
-            if not market_is_bullish:
-                logger.info("[AutoTrader] Macro Warning: Bear market regime. Cash preservation mode: skipping new BUY entries.")
-            elif max_buys <= 0:
-                logger.info(f"[AutoTrader] Portfolio at maximum capacity ({len(positions)}/{self.settings.max_signals} positions). Skipping new BUY entries.")
-            else:
-                # Get top ranked stocks
-                top_stocks = self.momentum_calculator.get_top_quintile_stocks(calculation_date)
-
-                for stock in top_stocks:
-                    if stock.id in current_holding_stocks:
-                        continue
-
-                    strat_info = self.momentum_calculator.calculate_multi_strategy_momentum_for_stock(stock, calculation_date)
-                    if not strat_info:
-                        continue
-
-                    score_raw = strat_info.get("score")
-                    score = float(score_raw) if score_raw is not None else 0.0
-                    
-                    # The momentum_calculator does the heavy lifting filtering out bad stocks (returns score 0.0)
-                    if math.isnan(score) or math.isinf(score) or score < 25.0:
-                        continue
-                        
-                    if market_is_strong_bull:
-                        score *= 1.15
-
-                    candidate_list.append((stock, strat_info, Decimal(str(score)), f"[MEGA Score: {score:.1f}]"))
-
-                candidate_list.sort(key=lambda x: x[2], reverse=True)
-
-            # Available capital with Guarded Margin
-            if self.portfolio.broker_buying_power is not None and self.portfolio.broker_buying_power > Decimal("0"):
-                total_buying_power = self.portfolio.broker_buying_power * Decimal("0.98")
-            else:
-                available_cash = self.trading_executor.get_available_cash_for_trading(self.portfolio)
-                open_pos_value = sum(pos.current_value for pos in positions)
-                sell_expected = sum(s.target_value for s in sell_signals if s.target_value)
-                total_equity = max(Decimal("0"), available_cash) + open_pos_value
-                
-                margin_ceiling = getattr(self.settings, "max_portfolio_margin_ratio", Decimal("1.50")) or Decimal("1.50")
-                dynamic_margin = Decimal("1.0")
-                if market_is_strong_bull: dynamic_margin = min(Decimal("3.0"), margin_ceiling)
-                elif market_is_bullish: dynamic_margin = min(Decimal("2.0"), margin_ceiling)
-                dynamic_margin = min(dynamic_margin, margin_ceiling)
-                
-                total_buying_power = min(
-                    (total_equity * dynamic_margin) - open_pos_value + sell_expected,
-                    total_equity * margin_ceiling
-                )
-                total_buying_power = max(Decimal("0.00"), total_buying_power)
-            
-            if total_buying_power <= Decimal("100.00") or max_buys <= 0:
-                if total_buying_power <= Decimal("100.00"):
-                    logger.info(f"[AutoTrader] Insufficient buying power (${total_buying_power:,.2f}) for new entries.")
-                candidate_list = []
-
-            open_slots = max(1, max_buys)
-            per_slot_cap = total_buying_power / Decimal(str(open_slots))
-
-            for stock, strat_info, score, tag in candidate_list[:max_buys]:
-                if total_buying_power < Decimal("500.00"):
-                    break
-                    
-                alloc = min(max_cap, per_slot_cap)
-                alloc = min(alloc, total_buying_power)
-                total_buying_power -= alloc
-
-                price = stock.latest_close_price or Decimal("100.00")
-                if price <= Decimal("0"):
-                    price = Decimal("100.00")
-                qty = max(1, int(float(alloc) / float(price)))
-
-                ot = "MARKET"
-                lim_p = None
-                stp_p = None
-                tp_pct = Decimal(str(self.settings.trailing_stop_pct))
-                if strat_info.get("is_dip_buy"):
-                    ot = "LIMIT"
-                    lim_p = round(price * Decimal("0.99"), 2)
-                elif strat_info.get("is_breakout"):
-                    ot = "STOP_LIMIT"
-                    stp_p = round(price * Decimal("1.002"), 2)
-                    lim_p = round(price * Decimal("1.01"), 2)
-
-                reason = f"{tag} ({ot}) Rank score {float(score):.2f} • RSI: {strat_info.get('rsi', 50)} • Position Cap: ${alloc:,.2f}"
-                sig = TradingSignal.objects.create(
-                    stock=stock,
-                    signal_date=calculation_date,
-                    signal_type="BUY",
-                    order_type=ot,
-                    limit_price=lim_p,
-                    stop_price=stp_p,
-                    trail_percent=tp_pct,
-                    target_value=alloc,
-                    target_quantity=qty,
-                    reason=reason,
-                )
-                buy_signals.append(sig)
-
-        # Step 5: Order Execution (Execute Sells first, then Buys)
-        executed_sells = []
-        executed_buys = []
-        total_trade_volume = Decimal("0.00")
-
-        # Execute Sells
-        for signal in sell_signals:
-            try:
-                pos = self.portfolio.positions.filter(stock=signal.stock, quantity__gt=0).first()
-                if pos:
-                    trade = self._execute_sell(signal, pos)
-                    if trade and trade.status in ("FILLED", "PENDING", "SUBMITTED"):
-                        executed_sells.append(signal.stock.ticker)
-                        vol = (trade.quantity * trade.price) if trade and trade.price else (signal.target_value or Decimal("0"))
-                        total_trade_volume += Decimal(str(vol))
-                else:
-                    logger.warning(f"[AutoTrader] Skipping sell signal for {signal.stock.ticker}: no active open position held.")
-            except Exception as e:
-                logger.error(f"[AutoTrader] Sell order failed for {signal.stock.ticker}: {e}")
-
-        # Execute Buys
-        for signal in buy_signals:
-            trade = None
-            try:
-                # Anti-Churn / Duplicate Guardrail: check active position and in-flight pending buys
-                has_pos = self.portfolio.positions.filter(stock=signal.stock, quantity__gt=0).exists()
-                has_pending_buy = self.portfolio.trades.filter(
-                    stock=signal.stock,
-                    trade_type="BUY",
-                    status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
-                ).exists()
-                if has_pos or has_pending_buy:
-                    logger.warning(
-                        f"[AutoTrader] Skipping duplicate buy for {signal.stock.ticker}: "
-                        f"already active (position={has_pos}, pending_buy={has_pending_buy})."
-                    )
-                    signal.is_executed = True
-                    signal.executed_at = timezone.now()
-                    signal.save(update_fields=["is_executed", "executed_at"])
-                    continue
-
-                amt = min(signal.target_value or Decimal("500.00"), max_cap)
-                ot = getattr(signal, "order_type", "MARKET") or "MARKET"
-                if is_broker_mode and is_broker_connected and ot == "MARKET":
-                    trades = self.trading_executor.execute_buy_orders(
-                        portfolio=self.portfolio,
-                        buy_list=[signal.stock],
-                        total_value=amt,
-                        user_secret=self.portfolio.snaptrade_user_secret,
-                    )
-                    if trades:
-                        trade = trades[0]
-                        executed_buys.append(signal.stock.ticker)
-                        total_trade_volume += amt
-                elif is_broker_mode and is_broker_connected:
-                    # Non-market advanced order in broker mode
-                    price = signal.stock.latest_close_price or Decimal("100.00")
-                    if price <= Decimal("0"):
-                        price = Decimal("100.00")
-                    qty = signal.target_quantity or max(1, int(amt / price))
-                    trade = self.order_router.route_order(
-                        portfolio=self.portfolio,
-                        stock=signal.stock,
-                        action="BUY",
-                        order_type=ot,
-                        quantity=qty,
-                        price=signal.limit_price or price,
-                        limit_price=signal.limit_price,
-                        stop_price=signal.stop_price,
-                        trail_percent=signal.trail_percent,
-                    )
-                    if trade and trade.status in ("FILLED", "PENDING", "SUBMITTED"):
-                        executed_buys.append(signal.stock.ticker)
-                        total_trade_volume += amt
-                else:
-                    from trading.services.db_concurrency import atomic_transaction
-                    with atomic_transaction():
-                        port = Portfolio.objects.select_for_update().get(pk=self.portfolio.pk)
-                        price = signal.stock.latest_close_price or Decimal("100.00")
-                        if price <= Decimal("0"):
-                            price = Decimal("100.00")
-                        qty = signal.target_quantity or max(1, int(amt / price))
-                        total_buy_cost = Decimal(str(qty)) * Decimal(str(price))
-
-                        if not (is_broker_mode and is_broker_connected) and port.current_cash < total_buy_cost:
-                            logger.warning(
-                                f"[AutoTrader] Insufficient cash to buy {signal.stock.ticker} "
-                                f"(Required: ${total_buy_cost:,.2f}, Available: ${port.current_cash:,.2f}). Skipping order."
-                            )
-                            continue
-
-                        # Pre-Trade Risk Gatekeeper Validation
-                        from trading.services.risk_manager import get_risk_manager
-                        risk_mgr = get_risk_manager()
-                        risk_res = risk_mgr.validate_order(
-                            portfolio=port,
-                            stock=signal.stock,
-                            order_type=ot,
-                            quantity=qty,
-                            price=price,
-                            total_value=total_buy_cost,
-                        )
-                        if not risk_res.is_approved:
-                            logger.warning(
-                                f"[AutoTrader] Risk gatekeeper REJECTED {ot} BUY {signal.stock.ticker}: {risk_res.rejection_reason} [{risk_res.risk_code}]"
-                            )
-                            continue
-
-                        take_profit_target = price * (Decimal("1.00") + (Decimal(str(self.settings.profit_target_pct)) / Decimal("100.00")))
-                        trailing_stop_pct = Decimal(str(self.settings.trailing_stop_pct))
-                        stop_loss_target = price * (Decimal("1.00") - (Decimal(str(self.settings.stop_loss_pct)) / Decimal("100.00")))
-
-                        trade = self.order_router.route_order(
-                            portfolio=port,
-                            stock=signal.stock,
-                            action="BUY",
-                            order_type=getattr(signal, "order_type", "MARKET") or "MARKET",
-                            quantity=qty,
-                            price=signal.limit_price or price,
-                            limit_price=signal.limit_price,
-                            stop_price=signal.stop_price,
-                            trail_percent=signal.trail_percent,
-                            take_profit_price=take_profit_target,
-                            trailing_stop_pct=trailing_stop_pct,
-                            stop_loss_price=stop_loss_target,
-                        )
-                        executed_buys.append(signal.stock.ticker)
-                        total_trade_volume += total_buy_cost
-                        self.portfolio.current_cash = port.current_cash
-                        self.portfolio.total_value = port.total_value
-
-                if trade and trade.status in ("FILLED", "PENDING", "SUBMITTED"):
-                    signal.is_executed = True
-                    signal.executed_at = timezone.now()
-                    signal.save(update_fields=["is_executed", "executed_at"])
-
-                    try:
-                        from trading.services.notification_service import get_notification_publisher
-                        get_notification_publisher().publish_trade(trade)
-                    except Exception as pe:
-                        logger.debug(f"[AutoTrader] Publish buy trade note: {pe}")
-
-                    try:
-                        from trading.services.notification_queue import broadcast_trade
-                        broadcast_trade(trade)
-                    except Exception as be:
-                        logger.debug(f"[AutoTrader] Broadcast buy trade note: {be}")
-
-            except Exception as e:
-                logger.error(f"[AutoTrader] Buy order failed for {signal.stock.ticker}: {e}")
-
-        # Update last run timestamp
+        plan = V10Engine(portfolio=self.portfolio, settings=self.settings).plan()
         self.settings.last_autotrade_at = timezone.now()
         self.settings.save(update_fields=["last_autotrade_at"])
 
-        # Recalculate portfolio value
-        self.portfolio.calculate_total_value()
-        self.portfolio.save(update_fields=["total_value", "updated_at"])
+        if not plan["ready"]:
+            msg = plan["message"]
+            logger.warning(f"[AutoTrader] V10.1 cycle skipped: {msg}")
+            AutomationLog.objects.create(
+                action="CYCLE_RUN",
+                status="ERROR",
+                details=(
+                    f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | "
+                    f"Strategy: V10.1 | {msg}"
+                ),
+                signals_count=0,
+                trades_count=0,
+                total_value=self.portfolio.total_value,
+            )
+            return {
+                "success": False,
+                "message": msg,
+                "error": msg,
+                "strategy": STRATEGY_KEY,
+                "regime": plan["regime"],
+            }
 
-        # Step 6: Create Audit Log
-        total_executed = len(executed_sells) + len(executed_buys)
-        detail_msg = (
-            f"Mode: {self.settings.execution_mode.upper()} | "
-            f"Strategy: {self.settings.strategy} | "
-            f"Sold ({len(executed_sells)}): {', '.join(executed_sells) if executed_sells else 'None'} | "
-            f"Bought ({len(executed_buys)}): {', '.join(executed_buys) if executed_buys else 'None'} | "
-            f"Unpended: {unpended_count} old signals."
+        executed = self.rebalance(plan["allocations"]) if plan["allocations"] else {"sells": [], "buys": []}
+        bought = [_trade_ticker(trade) for trade in executed.get("buys", [])]
+        sold = [_trade_ticker(trade) for trade in executed.get("sells", [])]
+
+        message = plan["message"]
+        message += (
+            f"; rebalanced {len(bought)} buys / {len(sold)} sells"
+            if (bought or sold)
+            else "; already at target"
         )
-
-        status_flag = "SUCCESS" if total_executed > 0 else "INFO"
         AutomationLog.objects.create(
             action="CYCLE_RUN",
-            status=status_flag,
-            details=detail_msg,
-            signals_count=len(sell_signals) + len(buy_signals),
-            trades_count=total_executed,
-            total_value=total_trade_volume,
+            status="SUCCESS",
+            details=(
+                f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | "
+                f"Strategy: V10.1 | {message}"
+            ),
+            signals_count=len(bought) + len(sold),
+            trades_count=len(bought) + len(sold),
+            total_value=self.portfolio.total_value,
         )
-
-        if total_executed > 0:
-            try:
-                from trading.services.notification_service import get_notification_publisher
-                get_notification_publisher().publish_alert(
-                    title=f"Autotrader Executed {total_executed} Trade{'s' if total_executed > 1 else ''}",
-                    message=detail_msg,
-                    alert_type="SUCCESS",
-                )
-            except Exception:
-                pass
-
-        if total_executed > 0:
-            summary_msg = f"Executed {total_executed} trades ({len(executed_buys)} buys, {len(executed_sells)} sells) totaling ${total_trade_volume:,.2f}."
-        elif len(buy_signals) == 0 and len(sell_signals) == 0:
-            summary_msg = "Portfolio checked: risk thresholds satisfied, 0 rebalances needed."
-        else:
-            summary_msg = f"Generated {len(buy_signals)} buys, {len(sell_signals)} sells (waiting on execution criteria)."
-
         return {
             "success": True,
-            "message": summary_msg,
+            "message": message,
             "portfolio": self.portfolio.name,
             "mode": self.settings.execution_mode,
+            "strategy": STRATEGY_KEY,
+            "regime": plan["regime"],
+            "holding": plan["holdings"],
+            "targets": plan["targets"],
+            "equity": float(plan["equity"]),
+            "decision_date": str(plan["as_of"]),
+            "notes": list(plan["notes"]),
+            "bought": bought,
+            "sold": sold,
+            "total_executed": len(bought) + len(sold),
             "unpended_signals": unpended_count,
-            "sell_signals": len(sell_signals),
-            "buy_signals": len(buy_signals),
-            "executed_sells": executed_sells,
-            "executed_buys": executed_buys,
-            "total_executed": total_executed,
-            "total_volume": float(total_trade_volume),
             "timestamp": self.settings.last_autotrade_at.strftime("%Y-%m-%d %H:%M:%S"),
         }
 
@@ -1743,16 +1343,11 @@ class AutoTraderService:
             # Cancel pending unexecuted buy signals
             TradingSignal.objects.filter(is_executed=False, signal_type="BUY").delete()
 
-        # Real-time continuous intraday floor monitoring & Phase Emergency Kill Switch (Flaw 5 / R1)
+        # Real-time continuous intraday floor monitoring & emergency kill switch
         port_equity = self.portfolio.total_value or Decimal("0.00")
+        base_eq, panic_threshold, _protected_floor = capital_guard(self.portfolio)
 
-        from trading.services.strategy_v7 import get_phase_config
-        phase = getattr(self.settings, "operational_phase", None) or 3
-        phase_cfg = get_phase_config(phase)
-        base_eq = phase_cfg["base_equity"]
-        panic_threshold = phase_cfg.get("realtime_panic_threshold", phase_cfg.get("panic_threshold", Decimal("100500.00")))
-
-        kill_res = self.check_emergency_kill_switch(portfolio=self.portfolio, operational_phase=phase, current_equity=port_equity)
+        kill_res = self.check_emergency_kill_switch(portfolio=self.portfolio, current_equity=port_equity)
         if kill_res["triggered"]:
             TradingSignal.objects.filter(is_executed=False, signal_type="BUY").delete()
             return {"success": False, "message": kill_res["reason"], "kill_switch": True}

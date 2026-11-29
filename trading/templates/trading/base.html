@@ -217,10 +217,10 @@
 
                     {% if system_settings.auto_trading_enabled %}
                     <span class="status-divider d-none d-md-inline">|</span>
-                    <span class="d-none d-md-inline-flex align-items-center gap-1 font-mono" style="font-size: 11px; color: var(--brand-green-text); font-weight: 500;" title="Rapid-Fire Risk Engine: Polling positions every 5s for stop-loss and profit-target exits. Strategy V7 Titan: Active.">
+                    <span class="d-none d-md-inline-flex align-items-center gap-1 font-mono" style="font-size: 11px; color: var(--brand-green-text); font-weight: 500;" title="Rapid-Fire Risk Engine: Polling positions every 5s for stop-loss and profit-target exits. Strategy V10.1: Active.">
                         <span class="spinner-grow spinner-grow-sm text-success" style="width: 5px; height: 5px;" role="status"></span>
                         <span id="autoTradeLabelText">{% if system_settings.rapid_fire_enabled %}Rapid Risk:{% else %}Auto-Trade:{% endif %}</span> <span id="topAutoCountdown" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-variant-numeric: tabular-nums;">--:--</span>
-                        <button type="button" class="btn btn-sm btn-link p-0 text-success" onclick="triggerTopBarAutoTrade(this)" title="Execute Strategy V7 Trading Cycle" style="line-height: 1;">
+                        <button type="button" class="btn btn-sm btn-link p-0 text-success" onclick="triggerTopBarAutoTrade(this)" title="Execute Strategy V10.1 Cycle" style="line-height: 1;">
                             <i class="bi bi-play-circle-fill" style="font-size: 12px;"></i>
                         </button>
                     </span>

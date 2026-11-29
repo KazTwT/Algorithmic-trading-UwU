@@ -99,7 +99,7 @@ class UIViewTests(TestCase):
             stock=stock,
             signal_date=timezone.now().date(),
             signal_type="BUY",
-            reason="[V7 Momentum] Rank score 91.5 RSI: 58 Position Cap: $5,000.00",
+            reason="[V10.1 Rotation] Target TQQQ 100% Position Cap: $5,000.00",
         )
         Trade.objects.create(
             portfolio=self.portfolio,
@@ -157,16 +157,16 @@ class UIViewTests(TestCase):
         self.assertEqual(trade.why, "Exit reason: trailing stop hit")
 
     def test_signals_empty_state_explains_last_engine_run(self):
-        """When V7 buys nothing, the queue says why instead of implying the engine never ran."""
+        """When V10.1 trades nothing, the queue says why instead of implying the engine never ran."""
         from trading.models import AutomationLog
 
         AutomationLog.objects.create(
             action="CYCLE_RUN",
             status="SUCCESS",
-            details="[StrategyV7 Titan] V7 Cycle complete: 0 sold, 0 bought. Regime: CHOPPY_CONSOLIDATION (RHI 66.5).",
+            details="[Strategy V10.1] Cycle complete: 0 sold, 0 bought. Regime: CHOPPY.",
         )
         response = self.client.get(reverse("trading:trading_signals"))
-        self.assertContains(response, "V7 Cycle complete: 0 sold, 0 bought")
+        self.assertContains(response, "V10.1 Cycle complete: 0 sold, 0 bought")
         self.assertContains(response, "CHOPPY_CONSOLIDATION")
 
     def test_portfolio_header_shows_configured_per_stock_cap(self):
@@ -217,7 +217,7 @@ class UIViewTests(TestCase):
             {
                 "max_capital_per_stock": "7500.00",
                 "max_signals": "15",
-                "strategy": "v7",
+                "strategy": "v10",
                 "execution_interval_minutes": "30",
                 "execution_mode": "paper",
                 "stop_loss_pct": "3.50",
@@ -239,7 +239,7 @@ class UIViewTests(TestCase):
         self.assertEqual(s.profit_target_pct, Decimal("8.00"))
         self.assertTrue(s.auto_trading_enabled)
 
-        # Strategy V6 was removed; an unknown strategy must not overwrite V7.
+        # V10.1 is the only choice; an unknown strategy must not overwrite it.
         res2 = self.client.post(
             url,
             {"strategy": "v6"},
@@ -247,7 +247,7 @@ class UIViewTests(TestCase):
         )
         self.assertEqual(res2.status_code, 200)
         s.refresh_from_db()
-        self.assertEqual(s.strategy, "v7")
+        self.assertEqual(s.strategy, "v10")
 
     def test_broker_error_does_not_fake_filled_trade(self):
         """When in broker mode and connected, a broker error must be returned to the user and never fake a paper fill."""

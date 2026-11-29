@@ -1,7 +1,7 @@
 {% extends 'trading/base.html' %}
 {% load static humanize %}
 
-{% block title %}Strategy V7 Titan &mdash; Autonomous Momentum Terminal{% endblock %}
+{% block title %}Strategy V10.1 &mdash; Leveraged ETF Rotation Terminal{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -465,7 +465,7 @@
                                     {% if pos.is_long_term %}
                                     <span class="pill-green-badge mono" title="Long-term holding: held through normal rotation">Long-term</span>
                                     {% else %}
-                                    <span class="pill-blue-badge mono" title="Normal trade: managed by the V7 rotation cycle">Normal</span>
+                                    <span class="pill-blue-badge mono" title="Normal trade: managed by the V10.1 rotation cycle">Normal</span>
                                     {% endif %}
                                 </div>
                             </td>
@@ -510,7 +510,7 @@
             </div>
         </div>
 
-        <!-- Right Column: Strategy V7 Signals Desk -->
+        <!-- Right Column: Strategy V10.1 Signals Desk -->
         <div class="sub-card">
             <div class="sub-header flex-wrap gap-2">
                 <div class="sub-title">Signals</div>

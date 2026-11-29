@@ -519,44 +519,57 @@ def get_market_regime_service() -> MarketRegimeService:
 
 
 def get_display_regime(
-    calculation_date: Optional[date] = None, strategy: str = "v7"
+    calculation_date: Optional[date] = None, strategy: str = "v10"
 ) -> Dict[str, Any]:
     """
     Regime shown in the UI.
 
-    Strategy V7 gates entries on its own Regime Health Index, so the dashboard
-    must report that same score. Showing the legacy macro engine's RHI next to a
-    V7 engine that refuses to trade is what made a "Bull (82)" card coexist with
-    "Choppy (66.5)" in the cycle log.
+    V10.1 trades a QQQ regime ladder, so the dashboard reports the rung the
+    strategy itself will act on -- read from the same replay the execution host
+    uses -- instead of a separate score that could disagree with the cycle log.
+    The macro engine still supplies the generic fields the template renders.
     """
-    if strategy != "v7":
-        return get_market_regime_service().get_current_regime(
+    payload = dict(
+        get_market_regime_service().get_current_regime(
             calculation_date=calculation_date
         )
+    )
+    try:
+        from trading.services.engine_v10 import V10Engine
 
-    from trading.services.strategy_v7 import StrategyV7Engine, V7Regime
+        decision, _error = V10Engine().decision()
+    except Exception:
+        decision = None
+    if decision is None:
+        return payload
 
-    regime = StrategyV7Engine().calculate_regime(calculation_date=calculation_date)
-    if regime.regime == V7Regime.BULL_EXPANSION:
-        category = "Bull"
-        badge_css = "bg-success-subtle text-success border border-success-subtle"
-    elif regime.regime == V7Regime.DEFENSIVE_CAPITAL_PRESERVATION:
-        category = "Defensive"
-        badge_css = "bg-danger-subtle text-danger border border-danger-subtle"
-    else:
-        category = "Choppy"
-        badge_css = "bg-warning-subtle text-warning-emphasis border border-warning-subtle"
-
-    return {
-        "rhi_score": round(regime.rhi_score, 1),
-        "rhi_category": category,
-        "rhi_badge_css": badge_css,
-        "spy_price": regime.spy_price,
-        "label": regime.regime.replace("_", " ").title(),
-        "status": regime.regime,
-        "description": regime.summary,
-        "long_entry_allowed": regime.regime != V7Regime.DEFENSIVE_CAPITAL_PRESERVATION,
-        "breadth_pct": regime.breadth_pct,
-        "realized_vol_20": regime.realized_vol_20,
-        "has_spy_data": regime.has_spy_data,
+    labels = {
+        "CALM": "Calm - 3x trend",
+        "ELEVATED": "Elevated - 2x trend",
+        "CHOPPY": "Choppy - 1x trend",
+        "RISK_OFF": "Risk off - cash proxy",
+        "DIP": "Dip - partial",
     }
+    defensive = decision.regime in ("RISK_OFF", "DIP")
+    holding = ", ".join(f"{t.ticker} {t.weight:.0%}" for t in decision.targets)
+    payload.update(
+        {
+            "label": labels.get(decision.regime, decision.regime.replace("_", " ").title()),
+            "status": decision.regime,
+            "description": (
+                f"V10.1 regime from QQQ vs its 200-day SMA "
+                f"({decision.qqq_close:,.2f} vs {decision.qqq_sma_slow:,.2f}, "
+                f"20-day vol {decision.qqq_vol20:.1%}). Target: {holding}."
+            ),
+            "long_entry_allowed": not defensive,
+            "rhi_category": "Defensive" if defensive else ("Bull" if decision.regime == "CALM" else "Choppy"),
+            "rhi_badge_css": (
+                "bg-danger-subtle text-danger border border-danger-subtle"
+                if defensive
+                else "bg-success-subtle text-success border border-success-subtle"
+                if decision.regime == "CALM"
+                else "bg-warning-subtle text-warning-emphasis border border-warning-subtle"
+            ),
+        }
+    )
+    return payload

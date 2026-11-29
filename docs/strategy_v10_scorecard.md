@@ -221,17 +221,18 @@ and 2021 twice.
 
 ## 11. Files
 
+Active strategy:
+
 * `trading/services/strategy_v10.py` — regime ladder, pure decision function.
 * `trading/services/v10_simulator.py` — clock, broker, costs, metrics, feed.
-* `trading/tests/test_strategy_v10.py` — 19 tests: regime transitions, Next-open
-  execution, no wash trades, no debit balance, cost monotonicity.
-* `tmp/v10_fetch.py` — isolated adjusted-OHLCV ingest.
-* `tmp/v10_run.py` — split runner (1×/2×, MC, yearly).
-* `tmp/v10_sweep.py`, `tmp/v10_grid.py`, `tmp/v10_why.py` — experiment harnesses.
-* Results: `tmp/v10_dev.json`, `tmp/v10_holdout.json`, `tmp/v10_full.json`.
+* `trading/services/engine_v10.py` — live dispatch host: replay, sizing, plan.
+* `trading/services/execution_costs.py` — shared cost model (was `v8_costs.py`).
+* `trading/tests/test_strategy_v10.py` — regime, accounting and upgrade tests.
+* `trading/tests/test_engine_v10.py` — live host and sole-strategy settings tests.
 
-V7, V8, V9, `autotrader.py`, `STRATEGY_CHOICES`, live dispatch and
-`trading_pricedata` were not modified.
+Research harnesses live in `tmp/` and are never committed: `v10_fetch.py`,
+`v10_run16.py`, `v10_bugaudit.py`, `v10_11_experiments.py`, with the raw JSON
+next to them.
 
 ## 12. Reproducing
 
@@ -878,3 +879,95 @@ V10_ARGS="recent 1.0,2.0 recheck_recent" python manage.py shell -c "$(cat tmp/v1
 ```
 
 Raw output: `tmp/v10_recheck_{oos10,recent,full16}.json`.
+## 17. Cutover — V10.1 is now the only strategy
+
+Everything the system can trade is in §1. The strategies this scorecard was
+measured against have been deleted rather than left dormant, and the live
+dispatch that used to run V7 now runs V10.1.
+
+### 17.1 Removed
+
+| Removed | What it was |
+|---|---|
+| `services/strategy_v7.py` | V7 Titan engine: RHI gating, Mansfield RS, 25 slots, pyramid ratchets |
+| `services/strategy_v5.py` | V5 macro-regime momentum engine + advanced-order bracket entries |
+| `services/strategy_v8.py`, `v8_data.py`, `v8_simulator.py`, `test_fixtures_v8.py`, `v8_coverage_probe.py` | V8 portfolio-construction strategy, its data loader, simulator and probe |
+| `services/strategy_v9.py`, `v9_simulator.py` | V9 strategy and simulator |
+| `services/short_strategy.py` | Short Alpha engine (bear breakdown / short book) |
+| `services/strategy_engine.py`, `signal_generator.py` | legacy `MomentumTradingStrategy` and its rank-weighting helper |
+| `services/historical_simulator.py` | the V5/V7 walk-forward simulator behind the Time Machine |
+| `services/walk_forward_backtester.py` | unreferenced legacy walk-forward backtester |
+| `commands/v7_backtest.py`, `backtest.py`, `v8_backtest.py`, `v8_shadow_run.py`, `v8_data_sync.py`, `v8_coverage_probe.py`, `research_ingest.py`, `execute_rebalance.py` | every strategy-specific / V8-research command |
+| `services/research_models.py`, `research_loader.py`, `migrations/0015_add_research_models.py` | V8 research tables and loader |
+| `tests/test_parity_v8.py`, `test_shadow_run_v8.py`, `test_research_loader_v8.py`, `test_strategy_v9.py`, `tests_strategy_v5/6/7/8.py`, `tests_v7_*`, `tests_e2e_v7_titan.py`, `tests_v8_simulator.py`, `tests_walk_forward_backtester.py`, `tests_adversarial.py`, `tests.py` | strategy and simulator test suites for the removed engines |
+| `docs/strategy_v7_*` (2), `docs/strategy_v8_gate_scorecard.md`, `docs/strategy_v9_scorecard.md`, `strategy-v8-spec.md` | specifications and scorecards for the removed strategies |
+| `templates/trading/how_it_works_v7.html` | the V7 specification page |
+
+`STRATEGY_CHOICES` is now `[("v10", "Strategy V10.1 (Leveraged ETF Rotation)")]`,
+the field default is `v10`, and migration `0015_v10_sole_strategy` rewrites any
+stored legacy value to `v10` before altering the field.
+
+### 17.2 How V10.1 replaced V7
+
+`trading/services/engine_v10.py` is the new live host. It:
+
+1. reads the ETF basket's daily bars from `trading_pricedata` (adjusted close
+   for the regime, raw close for sizing) — read-only, the table is never written;
+2. **replays** the `strategy_v10` state machine over the stored history on every
+   cycle, so the decision is a pure function of the bars and no counter can go
+   stale across a restart, a missed cycle or a manual run;
+3. sizes the target weights against portfolio equity, capped at 100 % gross;
+4. hands the whole-share allocation to `AutoTraderService.rebalance()`, which
+   sells first, then buys — so the account can never borrow.
+
+`AutoTraderService.run_cycle()` no longer has a strategy switch: the V7 branch,
+the V5/`mega` branch and the `short_alpha` branch are gone, and every cycle is a
+V10.1 cycle. The kill switch and the intraday floor no longer read the V7 phase
+table; they derive from the portfolio's own starting capital
+(`capital_guard`: floor = 60 % of starting capital). `check_emergency_kill_switch`
+lost its now meaningless `operational_phase` argument, and `submit_v5_oto_entry`
+and the V5 bracket path were deleted with V5.
+
+The Time Machine simulator (`/test/`) now runs `v10_simulator` over the stored
+window instead of the deleted `HistoricalSimulator`, and the dashboard's regime
+card reports the V10.1 rung the strategy will act on rather than a separate RHI
+score that could disagree with the cycle log.
+
+### 17.3 A safety bug the cutover exposed
+
+`V10Engine.plan()` originally treated "not enough history" as the strategy's own
+cash default and returned `BIL 100 %`. Wiring that into the live host meant the
+first smoke run **liquidated all 20 open positions** because the ETF basket had
+no priced history yet (rolled back in the smoke test, but real in production).
+
+The strategy's not-ready branch is right to say "no risk"; the host is wrong to
+execute it. `plan()` now returns `ready: False` — and therefore trades nothing —
+when the last session's frame is unevaluable, or when any target in the ladder
+has no usable price. "I cannot see the market" is a no-op, never a sell signal.
+Both cases are pinned by tests (`test_warmup_history_refuses_to_trade`,
+`test_missing_target_price_refuses_to_rebalance`).
+
+### 17.4 Gates
+
+* `python manage.py check` → exit 0.
+* `python manage.py test trading.tests -v 1` → **44 tests, OK**: the strategy,
+  accounting and upgrade suites plus the new live-host and settings tests (the
+  suites for the removed strategies were deleted with them).
+* `python manage.py makemigrations --check --dry-run` → *No changes detected*.
+* `python manage.py migrate --plan` → only `0015_v10_sole_strategy` pending.
+* grep across `trading/` for `V7 | v7 | V8 | v8_ | V9 | v9_ | strategy_v5/7/8/9 |
+  historical_simulator | short_strategy` → only historical migration `0014`
+  (immutable history) and one deliberate legacy-coercion assertion in
+  `test_engine_v10.py`.
+* Paper-mode dispatch smoke (rolled back): cycle reports
+  `strategy=v10, regime=RISK_OFF, "no usable price for target BIL; refusing to
+  rebalance", total_executed=None` — i.e. it refuses rather than liquidates.
+
+### 17.5 What is deliberately left
+
+Not strategies, and untouched: order routing, risk manager, kill switch,
+notifications, broker clients, market calendar, momentum scores (an input the UI
+displayed before this work and still displays), the persistence state engine,
+and the V10.1 backtest/metrics code itself. `tmp/` remains untracked and out of
+Git. Untracked developer scratch scripts under `scratch/` and notes under
+`.agents/` are not application code; they were left alone.

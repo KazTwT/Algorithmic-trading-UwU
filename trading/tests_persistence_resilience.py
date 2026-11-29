@@ -129,7 +129,7 @@ class PersistenceResilienceTests(TestCase):
         )
         sys_settings = SystemSettings.get_settings()
         sys_settings.auto_trading_enabled = True
-        sys_settings.strategy = "v7"
+        sys_settings.strategy = "v10"
         sys_settings.save()
 
         engine = StateEngine(state_file_path=self.state_file)

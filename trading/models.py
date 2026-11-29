@@ -208,11 +208,10 @@ class RebalanceEvent(models.Model):
 
 class SystemSettings(models.Model):
     """Global system configuration for quant trading, position sizing, auto-execution, and risk rules."""
+    # Strategy V10.1 is the only strategy: a leveraged-ETF rotation on a QQQ
+    # regime ladder. See docs/strategy_v10_scorecard.md.
     STRATEGY_CHOICES = [
-        ("v7", "Strategy V7 Titan (Institutional Regime-Adaptive + Mansfield RS + Zero-Risk Pyramiding)"),
-        ("v5", "Strategy V5 (Macro Regime Adaptive + Advanced Orders + Multi-Tier Momentum)"),
-        ("mega", "Mega Strategy (All-Weather Alpha + Concentrated Breakouts)"),
-        ("short_alpha", "Short Alpha (Bear Breakdown with Hard Risk Guardrails)"),
+        ("v10", "Strategy V10.1 (Leveraged ETF Rotation)"),
     ]
 
     EXECUTION_MODE_CHOICES = [
@@ -228,10 +227,9 @@ class SystemSettings(models.Model):
         default=10,
         help_text="Maximum number of active buy signals to generate per cycle."
     )
-    # Enforce exclusive use of Strategy V7 Titan Engine
     strategy = models.CharField(
-        max_length=50, choices=STRATEGY_CHOICES, default="v7",
-        help_text="The quantitative algorithm used for screening and signal generation. Must be 'v7'."
+        max_length=50, choices=STRATEGY_CHOICES, default="v10",
+        help_text="The quantitative algorithm used for screening and signal generation. Must be 'v10'."
     )
     developer_mode = models.BooleanField(
         default=False,
@@ -374,7 +372,7 @@ class SystemSettings(models.Model):
 
     def save(self, *args, **kwargs):
         if not self.strategy or self.strategy not in [c[0] for c in self.STRATEGY_CHOICES]:
-            self.strategy = "v7"
+            self.strategy = "v10"
         from django.core.cache import cache
         cache.delete("system_settings_singleton")
         super().save(*args, **kwargs)

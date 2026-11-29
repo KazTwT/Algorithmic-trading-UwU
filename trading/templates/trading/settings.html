@@ -1,7 +1,7 @@
 {% extends "trading/base.html" %}
 {% load static %}
 
-{% block title %}System Settings & Automation | Strategy V7 Titan{% endblock %}
+{% block title %}System Settings & Automation | Strategy V10.1{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -102,7 +102,7 @@
         color: #a5b4fc;
     }
 
-    /* Strategy V7 Titan Selection Architecture */
+    /* Strategy V10.1 Selection Architecture */
     .strategy-select-grid {
         display: grid;
         grid-template-columns: 1fr 1fr;
@@ -324,7 +324,7 @@
         <div>
             <div class="d-flex align-items-center gap-2 mb-1">
                 <span class="badge bg-primary text-white font-mono" id="headerStrategyBadge" style="font-size: 11px;">
-                    <i class="bi bi-shield-check me-1"></i>STRATEGY V7 TITAN &bull; FLAGSHIP
+                    <i class="bi bi-shield-check me-1"></i>STRATEGY V10.1 &bull; SOLE STRATEGY
                 </span>
                 <span class="badge bg-light text-secondary border font-mono" style="font-size: 11px;">SYSTEM CONTROLS</span>
             </div>
@@ -332,7 +332,7 @@
                 System Settings
             </h1>
             <p class="text-secondary small mb-0">
-                Configure institutional execution cadence, the Strategy V7 Titan model, automated risk limits, and broker connections.
+                Configure execution cadence, the Strategy V10.1 leveraged-ETF rotation model, automated risk limits, and broker connections.
             </p>
         </div>
 
@@ -371,10 +371,10 @@
         <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
             <div class="d-flex align-items-center gap-2 flex-wrap">
                 <span class="badge bg-primary text-white font-mono px-2 py-1" id="heroModelBadge" style="font-size: 11px;">
-                    <i class="bi bi-shield-check me-1"></i>STRATEGY V7 TITAN &bull; RECOMMENDED
+                    <i class="bi bi-shield-check me-1"></i>STRATEGY V10.1 &bull; ACTIVE
                 </span>
                 <h5 class="fw-bold text-dark mb-0 font-mono" id="heroModelTitle" style="letter-spacing: -0.02em;">
-                    Strategy V7 Titan Engine (Flagship)
+                    Strategy V10.1 (Leveraged ETF Rotation)
                 </h5>
             </div>
             <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -382,11 +382,11 @@
                     <span class="pulse-dot-glow me-1" style="width: 6px; height: 6px;"></span>
                     RHI {{ market_regime_data.rhi_score|default:"88" }} &bull; {{ market_regime_data.rhi_category|default:"Bull" }}
                 </span>
-                <span class="badge bg-light text-secondary border font-mono" style="font-size: 11px;">85-Stock Universe</span>
+                <span class="badge bg-light text-secondary border font-mono" style="font-size: 11px;">TQQQ / QLD / QQQ / BIL</span>
             </div>
         </div>
         <p class="text-secondary small mb-3" id="heroModelDesc" style="line-height: 1.6; max-width: 860px;">
-            The system operates on <strong>Strategy V7 Titan (Institutional Flagship)</strong>: macro Regime Health Index (RHI 0-100) gating, Mansfield Relative Strength vs S&amp;P 500, dynamic 25-holding slot inverse-volatility weighting (<span class="font-mono">W<sub>i</sub> = (1/&sigma;<sub>i</sub>) / &Sigma;(1/&sigma;<sub>j</sub>)</span>), and zero-risk pyramiding ratchets.
+            The system operates on <strong>Strategy V10.1 (Leveraged ETF Rotation)</strong>: a QQQ regime ladder against its 200-day SMA and 20-day realised volatility, holding exactly one of TQQQ (3x), QLD (2x), QQQ (1x) or the BIL cash proxy. Signals are taken on the close and executed at the next open; account gross exposure never exceeds 1.0x, so no margin is ever borrowed.
         </p>
 
         <!-- Dynamic Regime Telemetry Ribbon -->
@@ -415,16 +415,16 @@
 
         <div class="d-flex flex-wrap gap-2 mt-3" id="heroPillarBadges">
             <span class="strategy-pillar-badge" title="Regime Health Index Macro Gating">
-                <i class="bi bi-shield-fill-check text-primary"></i> Regime Health Index (RHI 0-100)
+                <i class="bi bi-shield-fill-check text-primary"></i> QQQ 200-day SMA Regime Ladder
             </span>
             <span class="strategy-pillar-badge" title="52-Week Mansfield Relative Strength vs SPY">
-                <i class="bi bi-graph-up-arrow text-success"></i> Mansfield RS (52-week vs SPY)
+                <i class="bi bi-bar-chart-line text-success"></i> 20-Day Volatility Ladder (20% / 32% / 60%)
             </span>
             <span class="strategy-pillar-badge" title="Inverse-Volatility Risk Parity Allocation">
-                <i class="bi bi-pie-chart-fill text-info"></i> Inverse-Vol Sizing (25 Holding Slots)
+                <i class="bi bi-cash-coin text-info"></i> BIL Cash Proxy In Risk-Off
             </span>
             <span class="strategy-pillar-badge" title="Zero Net Risk Chandelier Ratchet">
-                <i class="bi bi-lock-fill text-warning"></i> Zero-Risk Pyramiding Ratchet
+                <i class="bi bi-lock-fill text-warning"></i> Close-to-Next-Open Execution
             </span>
         </div>
     </div>
@@ -457,8 +457,8 @@
     <form id="settingsForm" method="post" action="{% url 'trading:save_settings' %}" onsubmit="handleSettingsSubmit(event)">
         {% csrf_token %}
 
-        <!-- Dynamic Strategy Selection Input (Defaults to V7 Titan) -->
-        <input type="hidden" name="strategy" id="strategy" value="v7">
+        <!-- Strategy Selection: V10.1 is the only strategy -->
+        <input type="hidden" name="strategy" id="strategy" value="v10">
         <input type="hidden" id="developer_mode_field" name="developer_mode" value="{% if settings.developer_mode %}true{% else %}false{% endif %}">
         <input type="hidden" id="rapid_fire_enabled_field" name="rapid_fire_enabled" value="{% if settings.rapid_fire_enabled %}true{% else %}false{% endif %}">
 
@@ -472,7 +472,7 @@
                 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                     <div>
                         <h5 class="fw-bold text-dark mb-1">Quantitative Strategy Engine Selection</h5>
-                        <p class="text-secondary small mb-0">Select the execution algorithm governing universe screening, multi-factor scoring, sizing, and position ratchets.</p>
+                        <p class="text-secondary small mb-0">Strategy V10.1 is the only algorithm the system can run; there is nothing else to select.</p>
                     </div>
                     <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-mono" style="font-size: 11px;">
                         <i class="bi bi-cpu-fill me-1"></i>CORE QUANT ENGINE
@@ -480,30 +480,30 @@
                 </div>
 
                 <div class="strategy-select-grid">
-                    <!-- Option 1: Strategy V7 Titan (Institutional Flagship) - RECOMMENDED DEFAULT -->
-                    <div class="strategy-card-option active" id="strategyCardV7" onclick="selectStrategy('v7')" role="button" tabindex="0">
+                    <!-- Strategy V10.1 - the only strategy -->
+                    <div class="strategy-card-option active" id="strategyCardV10" onclick="selectStrategy('v10')" role="button" tabindex="0">
                         <div>
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <span class="badge bg-primary text-white font-mono px-2 py-1" style="font-size: 10.5px;">
-                                    <i class="bi bi-stars me-1"></i>RECOMMENDED DEFAULT
+                                    <i class="bi bi-stars me-1"></i>SOLE STRATEGY
                                 </span>
-                                <div class="strategy-check-indicator" id="checkV7">
+                                <div class="strategy-check-indicator" id="checkV10">
                                     <i class="bi bi-check-lg" style="font-size: 13px;"></i>
                                 </div>
                             </div>
                             <h6 class="fw-bold text-dark mb-1 font-mono d-flex align-items-center gap-2">
-                                Strategy V7 Titan
-                                <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 10px;">Flagship</span>
+                                Strategy V10.1
+                                <span class="badge bg-success-subtle text-success border border-success-subtle" style="font-size: 10px;">Leveraged ETF Rotation</span>
                             </h6>
                             <div class="text-secondary small mb-3" style="font-size: 12px; line-height: 1.55;">
-                                Institutional Flagship &bull; Macro Regime Health Index (RHI 0-100) gating, Mansfield Relative Strength vs S&amp;P 500 benchmark, Inverse-Volatility parity sizing (<span class="font-mono">W<sub>i</sub> = (1/&sigma;<sub>i</sub>) / &Sigma;(1/&sigma;<sub>j</sub>)</span>), and zero-risk pyramiding ratchets across 25 concurrent holding slots.
+                                Single-fund leveraged rotation: QQQ versus its 200-day SMA sets risk-on/risk-off, 20-day realised volatility selects TQQQ (3x), QLD (2x) or QQQ (1x), a 1.25% re-entry clearance filters marginal reclaims, and BIL is held whenever the trend or volatility ladder says risk off.
                             </div>
                         </div>
                         <div class="d-flex flex-wrap gap-1 mt-2">
-                            <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">RHI Macro Gating</span>
-                            <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">Mansfield RS &gt; 0</span>
-                            <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">Inverse-Vol Sizing</span>
-                            <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">Zero-Risk Ratchet</span>
+                            <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">SMA200 Regime</span>
+                            <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">Vol Ladder</span>
+                            <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">1.25% Re-entry</span>
+                            <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">Zero Margin</span>
                         </div>
                     </div>
                 </div>
@@ -522,7 +522,7 @@
                     <div>
                         <label class="fw-bold text-dark mb-1 cursor-pointer" for="auto_trading_enabled">Trade Automatically</label>
                         <div class="text-secondary small">
-                            Master switch. When active, the background engine screens Strategy V7 setups and dispatches orders.
+                            Master switch. When active, the background engine evaluates the V10.1 regime and rebalances the ETF book.
                         </div>
                     </div>
                     <label class="apple-toggle" title="Toggle Autonomous Trading">
@@ -621,7 +621,7 @@
             <div class="settings-section-card">
                 <div class="d-flex justify-content-between align-items-center mb-3">
                     <h5 class="fw-bold text-dark mb-0">Quantitative Sizing &amp; Stop Guardrails</h5>
-                    <span class="badge bg-light text-secondary border font-mono" style="font-size: 11px;">V7 RISK PARITY</span>
+                    <span class="badge bg-light text-secondary border font-mono" style="font-size: 11px;">V10.1 RISK RULES</span>
                 </div>
 
                 <!-- Max Dollar Allocation -->
@@ -891,7 +891,7 @@
                 <div class="d-flex align-items-center gap-2">
                     <span class="pulse-dot"></span>
                     <span class="small fw-bold text-dark">
-                        Model: <strong class="text-success font-mono">Strategy V7 Titan</strong>
+                        Model: <strong class="text-success font-mono">Strategy V10.1</strong>
                     </span>
                 </div>
                 <span class="status-divider d-none d-sm-inline">|</span>
@@ -984,7 +984,7 @@ async function handleSettingsSubmit(e) {
     const devActive = isDeveloperModeActive();
     formData.set('developer_mode', devActive ? 'true' : 'false');
     const stratInput = document.getElementById('strategy');
-    formData.set('strategy', stratInput ? stratInput.value : 'v7');
+    formData.set('strategy', stratInput ? stratInput.value : 'v10');
 
     const intervalSel = document.getElementById('execution_interval_minutes');
     if (intervalSel) {
@@ -1138,9 +1138,9 @@ async function clearAuditLogs() {
 
 function selectStrategy(strat) {
     const input = document.getElementById('strategy');
-    const cardV7 = document.getElementById('strategyCardV7');
-    if (input) input.value = 'v7';
-    if (cardV7) cardV7.classList.add('active');
+    const cardV10 = document.getElementById('strategyCardV10');
+    if (input) input.value = 'v10';
+    if (cardV10) cardV10.classList.add('active');
 }
 window.selectStrategy = selectStrategy;
 
@@ -1193,9 +1193,9 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Strategy selection listener
-    const cardV7 = document.getElementById('strategyCardV7');
-    if (cardV7) {
-        cardV7.addEventListener('click', () => selectStrategy('v7'));
+    const cardV10 = document.getElementById('strategyCardV10');
+    if (cardV10) {
+        cardV10.addEventListener('click', () => selectStrategy('v10'));
     }
 
     // Sync sound alert toggle from localStorage

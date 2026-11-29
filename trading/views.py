@@ -67,9 +67,9 @@ def home_portfolio(request):
     return render(request, 'trading/personal_portfolio.html')
 
 
-def how_it_works_math(request):
-    """Render the Strategy V7 Titan quantitative specification."""
-    return render(request, 'trading/how_it_works_v7.html')
+def v10_how_it_works_math(request):
+    """Render the Strategy V10.1 quantitative specification."""
+    return render(request, 'trading/how_it_works_v10.html')
 
 
 def dashboard(request):
@@ -115,7 +115,7 @@ def dashboard(request):
             portfolios = [restored]
         else:
             default_port, _ = Portfolio.objects.get_or_create(
-                name="Strategy V7 Titan Master Portfolio",
+                name="Strategy V10.1 Master Portfolio",
                 defaults={
                     "initial_cash": Decimal("100000.00"),
                     "current_cash": Decimal("100000.00"),
@@ -1592,11 +1592,16 @@ def execute_signal_trade(request, signal_id):
 
 
 def generate_signals(request):
-    """Generate new trading signals based on current momentum data with rank-weighted sizing"""
+    """Run a Strategy V10.1 cycle now.
+
+    V10.1 has no screening stage: it maps the QQQ regime ladder to one target
+    allocation and reconciles the book to it.  This endpoint is the operator's
+    "run the strategy now" button, so it forces one full cycle.
+    """
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
 
-    from trading.services.strategy_engine import MomentumTradingStrategy
+    from trading.services.autotrader import AutoTraderService
 
     active_portfolios = Portfolio.objects.filter(is_active=True)
     if not active_portfolios.exists():
@@ -1613,42 +1618,31 @@ def generate_signals(request):
     else:
         portfolio = active_portfolios.first()
 
-    # 1. Sync live portfolio positions so signals reflect exact current holdings
     try:
-        from trading.services.snaptrade_client import get_trading_executor
-        executor = get_trading_executor()
-        if portfolio.snaptrade_user_id and portfolio.snaptrade_account_id:
-            executor.sync_portfolio_positions(portfolio)
-    except Exception as ex:
-        logger.warning(f"Auto-sync before signals failed: {ex}")
-
-    # 2. Clear out old unexecuted pending signals so outdated signals are unpended
-    TradingSignal.objects.filter(is_executed=False).delete()
-
-    try:
-        strategy = MomentumTradingStrategy(portfolio)
-        buy_signals, sell_signals = strategy.generate_trading_signals()
+        result = AutoTraderService(portfolio=portfolio).run_cycle(force=True)
     except Exception as e:
-        logger.error(f"Error generating signals for portfolio {portfolio.name}: {e}")
+        logger.error(f"V10.1 cycle failed for portfolio {portfolio.name}: {e}")
         return JsonResponse({
             'success': False,
-            'error': f'Failed to generate trading signals: {str(e)}'
+            'error': f'Failed to run the V10.1 cycle: {str(e)}'
         })
-    total_signals = len(buy_signals) + len(sell_signals)
 
-    if total_signals == 0:
+    if not result.get('success'):
         return JsonResponse({
             'success': False,
-            'error': 'No trading signals generated. Ensure momentum scores have been calculated for the current date.'
+            'error': result.get('error') or result.get('message') or 'The V10.1 cycle did not trade.',
+            'regime': result.get('regime'),
         })
 
     return JsonResponse({
         'success': True,
-        'message': f'Successfully generated {total_signals} rank-weighted trading signals ({len(buy_signals)} buy, {len(sell_signals)} sell)',
-        'signals_count': total_signals,
-        'buy_signals': len(buy_signals),
-        'sell_signals': len(sell_signals),
-        'portfolio': portfolio.name
+        'message': result.get('message', 'V10.1 cycle complete.'),
+        'portfolio': portfolio.name,
+        'regime': result.get('regime'),
+        'targets': result.get('targets', []),
+        'signals_count': result.get('total_executed', 0),
+        'buy_signals': len(result.get('bought', [])),
+        'sell_signals': len(result.get('sold', [])),
     })
 
 
@@ -2973,9 +2967,11 @@ def save_settings(request):
             s.max_signals = 10
 
         if "strategy" in request.POST:
-            chosen_strat = str(request.POST.get("strategy", "v7")).strip().lower()
-            if chosen_strat in ("v5", "v7"):
-                s.strategy = chosen_strat
+            # V10.1 is the only strategy; anything else is ignored rather than
+            # written into the settings row.
+            chosen_strat = str(request.POST.get("strategy", "v10")).strip().lower()
+            if chosen_strat == "v10":
+                s.strategy = "v10"
         if "execution_interval_minutes" in request.POST:
             val = str(request.POST.get("execution_interval_minutes", "15")).strip().lower()
             if val.endswith("s") or val.startswith("sec"):
@@ -3139,15 +3135,6 @@ def api_risk_status(request):
             "max_capital_per_stock": float(s.max_capital_per_stock),
             "max_position_pct_portfolio": float(s.max_position_pct_portfolio),
         },
-        "short_strategy": {
-            "enabled": s.short_selling_enabled,
-            "max_short_exposure_pct": float(s.max_short_exposure_pct),
-            "current_short_exposure_pct": float(round(short_ratio, 2)),
-            "current_short_value": float(total_short_val),
-            "circuit_breaker_active": getattr(s, "short_circuit_breaker_active", False),
-            "max_concurrent_shorts": getattr(s, "max_concurrent_shorts", 3),
-            "max_short_capital_per_stock": float(getattr(s, "max_short_capital_per_stock", Decimal("15000.00"))),
-        },
         "portfolio": {
             "id": portfolio.id if portfolio else None,
             "name": portfolio.name if portfolio else "None",
@@ -3283,14 +3270,24 @@ def clear_automation_logs(request):
 
 
 # ---------------------------------------------------------------------------
-# Time Machine / Historical Testing & Accuracy Simulator
+# Time Machine / Historical Testing & Accuracy Simulator (Strategy V10.1)
 # ---------------------------------------------------------------------------
 
-def simulator_view(request):
-    """View the Time Machine Historical Market Simulator."""
-    from trading.services.historical_simulator import HistoricalSimulator
+def _v10_sim_bounds():
+    """First and last QQQ session stored in the operational price table."""
 
-    bounds = HistoricalSimulator.get_simulation_date_bounds()
+    from django.db.models import Max, Min
+
+    agg = PriceData.objects.filter(stock__ticker="QQQ").aggregate(
+        first=Min("date"), last=Max("date")
+    )
+    today = timezone.now().date()
+    return {"min": agg["first"] or today, "max": agg["last"] or today}
+
+
+def simulator_view(request):
+    """The Time Machine simulator, now running Strategy V10.1."""
+    bounds = _v10_sim_bounds()
     recent_simulations = SimulationRun.objects.order_by("-created_at")[:10]
     system_settings = SystemSettings.get_settings()
 
@@ -3303,24 +3300,41 @@ def simulator_view(request):
 
 
 def api_random_simulation_date(request):
-    """Returns a random historical start date with ample prior and forward trading history."""
-    from trading.services.historical_simulator import HistoricalSimulator
+    """Random start date with enough warmup behind it for a V10.1 decision."""
+    import random
+    from datetime import timedelta
+
     duration = int(request.GET.get("duration", "60"))
-    random_date = HistoricalSimulator.pick_random_start_date(test_duration_days=duration)
+    bounds = _v10_sim_bounds()
+    span = (bounds["max"] - bounds["min"]).days
+    warmup_days = 300  # ~200 sessions of SMA200 warmup plus the confirmation
+    if span <= duration + warmup_days:
+        return JsonResponse({
+            "success": False,
+            "error": "Not enough stored QQQ history to run a V10.1 simulation.",
+        })
+    offset = random.randint(warmup_days, span - duration)
+    start = bounds["min"] + timedelta(days=offset)
     return JsonResponse({
         "success": True,
-        "random_date": random_date.strftime("%Y-%m-%d"),
+        "random_date": start.strftime("%Y-%m-%d"),
     })
 
 
 @csrf_exempt
 def api_run_simulation(request):
-    """Execute a historical zero-lookahead simulation and return metrics & equity curve."""
+    """Run Strategy V10.1 over a historical window and return its metrics."""
+    import json
+    from datetime import datetime, timedelta
+    from decimal import Decimal as _Decimal
+
+    from trading.services.engine_v10 import V10Engine
+    from trading.services.execution_costs import CostModel
+    from trading.services.strategy_v10 import DEFAULT_V10_CONFIG
+    from trading.services.v10_simulator import V10Feed, V10SimConfig, V10Simulator
+
     if request.method != "POST":
         return JsonResponse({"success": False, "error": "Method not allowed"}, status=405)
-
-    from trading.services.historical_simulator import HistoricalSimulator
-    import json
 
     try:
         data = request.POST
@@ -3331,46 +3345,88 @@ def api_run_simulation(request):
         if not start_date_str:
             return JsonResponse({"success": False, "error": "Start date is required."})
 
-        from datetime import datetime
         start_date = datetime.strptime(start_date_str, "%Y-%m-%d").date()
-        system_settings = SystemSettings.get_settings()
         duration_days = int(data.get("duration_days", "60"))
-        initial_capital = float(data.get("initial_capital", "100000.00"))
-        max_capital_per_stock = float(data.get("max_capital_per_stock", system_settings.max_capital_per_stock))
-        stop_loss_pct = float(data.get("stop_loss_pct", system_settings.stop_loss_pct))
-        profit_target_pct = float(data.get("profit_target_pct", system_settings.profit_target_pct))
-        trailing_stop_pct = float(data.get("trailing_stop_pct", system_settings.trailing_stop_pct))
-        slippage_mode = str(data.get("slippage_mode", "false")).lower() in ("true", "1", "yes")
-        strategy_type = system_settings.strategy or data.get("strategy", "v5")
+        initial_capital = float(data.get("initial_capital", "250000.00"))
 
-        sim = HistoricalSimulator(
-            initial_capital=initial_capital,
-            max_capital_per_stock=max_capital_per_stock,
-            stop_loss_pct=stop_loss_pct,
-            profit_target_pct=profit_target_pct,
-            trailing_stop_pct=trailing_stop_pct,
-            strategy_type=strategy_type,
-            slippage_mode=slippage_mode,
+        bars = V10Engine().load_bars()
+        if not bars.get("QQQ"):
+            return JsonResponse({
+                "success": False,
+                "error": "No QQQ price history stored; load price data before simulating.",
+            })
+
+        bounds = _v10_sim_bounds()
+        end_date = min(start_date + timedelta(days=duration_days), bounds["max"])
+        feed = V10Feed(bars, DEFAULT_V10_CONFIG)
+        sim = V10Simulator(
+            feed,
+            V10SimConfig(
+                initial_capital=_Decimal(str(initial_capital)),
+                start=start_date,
+                end=end_date,
+                costs=CostModel(price_tick=_Decimal("0.000001")),
+                strategy_config=DEFAULT_V10_CONFIG,
+            ),
         )
+        result = sim.run(start_date, end_date)
+        metrics = result.metrics
+        benchmark = result.benchmark.get("SPY", {})
 
-        res = sim.run_simulation(start_date=start_date, duration_days=duration_days)
+        res = {
+            "initial_capital": float(result.initial_capital),
+            "final_equity": float(result.final_equity),
+            "total_return_pct": metrics["total_return_pct"],
+            "benchmark_return_pct": benchmark.get("total_return_pct", 0.0),
+            "win_rate_pct": metrics["win_rate_pct"],
+            "total_trades": metrics["trades"],
+            "winning_trades": metrics["wins"],
+            "losing_trades": metrics["losses"],
+            "max_drawdown_pct": metrics["max_drawdown_pct"],
+            "cagr_pct": metrics["cagr_pct"],
+            "sharpe": metrics["sharpe"],
+            "duration_days": result.sessions,
+            "end_date": str(result.end),
+            "equity_curve": [
+                {
+                    "date": str(row["date"]),
+                    "equity": row["equity"],
+                    "benchmark": row.get("spy", 0.0),
+                    "drawdown": round(row["drawdown"] * 100.0, 2),
+                    "regime": row["regime"],
+                }
+                for row in result.equity_curve
+            ],
+            "trade_log": [
+                {
+                    "date": str(trade["exit_date"]),
+                    "ticker": trade["ticker"],
+                    "action": "SELL",
+                    "quantity": trade["quantity"],
+                    "price": trade["exit_price"],
+                    "pnl": trade["pnl"],
+                    "reason": trade["reason"],
+                }
+                for trade in result.closed_trades
+            ],
+            "regime_attribution": result.regime_attribution,
+        }
 
-        # Save to database for history
         sim_run = SimulationRun.objects.create(
-            name=f"{strategy_type.title()} ({start_date_str} +{res['duration_days']}d)",
-            strategy=strategy_type,
+            name=f"V10.1 ({start_date_str} +{result.sessions}d)",
+            strategy="v10",
             start_date=start_date,
-            end_date=datetime.strptime(res["end_date"], "%Y-%m-%d").date(),
-            duration_days=res["duration_days"],
-            initial_capital=Decimal(str(res["initial_capital"])),
-            final_equity=Decimal(str(res["final_equity"])),
-            total_return_pct=Decimal(str(res["total_return_pct"])),
-            benchmark_return_pct=Decimal(str(res["benchmark_return_pct"])),
-            win_rate_pct=Decimal(str(res["win_rate_pct"])),
+            end_date=result.end,
+            duration_days=result.sessions,
+            initial_capital=_Decimal(str(res["initial_capital"])),
+            final_equity=_Decimal(str(res["final_equity"])),
+            total_return_pct=_Decimal(str(res["total_return_pct"])),
+            benchmark_return_pct=_Decimal(str(res["benchmark_return_pct"])),
+            win_rate_pct=_Decimal(str(res["win_rate_pct"])),
             total_trades=res["total_trades"],
             winning_trades=res["winning_trades"],
             losing_trades=res["losing_trades"],
-            max_drawdown_pct=Decimal(str(res["max_drawdown_pct"])),
+            max_drawdown_pct=_Decimal(str(res["max_drawdown_pct"])),
             equity_curve_json=json.dumps(res["equity_curve"]),
             trade_log_json=json.dumps(res["trade_log"]),
         )
@@ -3379,7 +3435,7 @@ def api_run_simulation(request):
         return JsonResponse({"success": True, "result": res})
 
     except Exception as e:
-        logger.error(f"Historical simulation failed: {e}", exc_info=True)
+        logger.error(f"V10.1 simulation failed: {e}", exc_info=True)
         return JsonResponse({"success": False, "error": str(e)})
 
 
