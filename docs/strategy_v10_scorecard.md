@@ -1,16 +1,16 @@
 # Strategy V10 — Leveraged ETF Rotation Scorecard
 
-**Status:** locked, verified, then audited end-to-end on **16 years** of real
-history (§14). Built 2026-11-29 as a single experiment, measured on real
-adjusted OHLCV at 1× and 2× costs with a 10,000-path Monte Carlo.
+**Status:** locked, verified, audited end-to-end on **16 years** of real history
+(§14), then upgraded once and re-audited (**V10.1**, §15). Measured on real
+adjusted OHLCV at 1× and 2× costs.
 
-**Verdict in one line:** over 16 years V10 compounds **28.3 % CAGR** (1× costs,
-MaxDD 57.8 %) against QQQ's 18.0 % / 35.1 % and buy-and-hold TQQQ's
-36.6 % / 81.7 % — but it does **not** hit 35 % anywhere out of sample: the
-untouched 2010–2019 decade is **22.3 %** and the 2024–2026 holdout is **22.6 %**.
-The 35 %+ target is a full-sample number carried by 2020–2021, and the real cost
-of the strategy is a **~58 % drawdown**, not the 34 % the 2020–2026 window
-suggested. §3–§9 are the pre-audit numbers; §14 is current.
+**Verdict in one line:** V10.1 compounds **32.5 % CAGR at 1× costs (31.6 % at
+2×)** over 16 years with a **38.0 % worst drawdown**, against QQQ's 18.0 % /
+35.1 % and buy-and-hold TQQQ's 36.6 % / 81.7 %. That is +4.1 pp of CAGR and
+−20 pp of drawdown versus the locked V10 baseline (28.3 % / 57.8 %). It still
+does **not** reach 35 % out of sample — 2010–2019 is 28.8 %, 2024–2026 is 22.6 %
+— and the target is met only in the 2020–2026 window (37.9 % / 36.2 %).
+§3–§9 are the pre-audit numbers, §14 the 16-year audit, **§15 is current**.
 
 > **16-year audit, 2026-11-29:** four genuine defects found and fixed (a sizing
 > lookahead at the execution session's close, cent-quantised share marks, a
@@ -38,13 +38,17 @@ open**, structurally enforced by the simulator.
 | `CHOPPY` | trend OK and vol20 > 32 % | 100 % QQQ |
 | `DIP` *(off by default)* | risk-off, RSI2 ≤ 12, within 6 % of SMA200 | 50 % QLD / 50 % BIL |
 
-Re-entry needs **3 consecutive closes above the SMA200** after a fresh cross.
-That single rule is what removed the 2022 bear-rally whipsaws.
+Re-entry needs **3 consecutive closes at least 1.25 % above the SMA200** after
+being risk-off. That rule is what removed the 2022 bear-rally whipsaws; the
+1.25 % clearance band is V10.1's single change (§15).
 
 Locked parameters: `slow_sma 200`, `fast_sma 50`, `use_dual_sma true`,
-`confirm_sessions 5`, `reentry_confirm 3`, `vol_window 20`, `vol_calm 0.20`,
-`vol_high 0.32`, `panic_vol 0.60`, `calm_asset TQQQ`, `elevated_asset QLD`,
-`choppy_asset QQQ`, `cash_asset BIL`, `min_history 200`.
+`confirm_sessions 5`, `reentry_confirm 3`, `reentry_buffer 0.0125`,
+`vol_window 20`, `vol_calm 0.20`, `vol_high 0.32`, `panic_vol 0.60`,
+`calm_asset TQQQ`, `elevated_asset QLD`, `choppy_asset QQQ`, `cash_asset BIL`,
+`min_history 200`. Inert switches kept for reproducibility: `vol_band 0.0`,
+`exit_buffer 0.0`, `risk_off_asset BIL`, `risk_off_trend false` (all rejected in
+§15).
 
 Every threshold is a round number chosen from a plateau, not a peak (§10).
 
@@ -501,3 +505,264 @@ V10_ARGS="oos10 1.0,2.0 oos10_fix"   V10_DUMP=1 python manage.py shell -c "$(cat
 V10_ARGS="full16 1.0,2.0 full16_fix" V10_DUMP=1 V10_MC=10000 python manage.py shell -c "$(cat tmp/v10_run16.py)"
 python manage.py shell -c "$(cat tmp/v10_audit.py)"
 ```
+---
+
+# 15. V10.1 — Upgrade Audit (2026-11-29)
+
+One continuous autonomous run: three candidate upgrades, each ablated alone,
+each swept across a neighbouring parameter plateau, everything compared at 1×
+and 2× costs. Exactly one mechanism survived; the default config carries that
+mechanism and nothing else.
+
+## 15.1 Protocol and the gates that were applied
+
+Data: `GLD` and `TLT` were added to the existing 16-year cache
+(`tmp/v10_etf_ohlcv_16y/`) with the same fetch, scaling and integrity checks as
+§14.1 — 4,225 rows each, date sets identical to QQQ, zero missing/extra/dupe
+bars, zero |move| > 45 %, zero OHLC/volume violations. Nothing in `tmp/` is
+staged in Git.
+
+Every candidate was measured on 2010-12-01 → 2019-12-31, 2020-01-01 →
+2026-11-27 and 2010-12-01 → 2026-11-27 at 1× and 2× costs, against the locked
+baseline (`28.32 % / 26.75 %` CAGR, `57.84 % / 58.18 %` MaxDD, `16.53× /
+16.43×` turnover over the full span). A candidate is kept only if it clears all
+of:
+
+| Gate | Requirement |
+|---|---|
+| G1 | Full-period CAGR beats the baseline at **both** 1× and 2× costs |
+| G2 | Full-period MaxDD no worse than baseline + 2.0 pp |
+| G3 | Full-period Sharpe no worse than baseline − 0.02 |
+| G4 | Plateau: the improvement has the same sign on at least 2 of 3 neighbouring parameter values |
+| G5 | No window loses CAGR at 2× costs (cross-window sign stability) |
+
+G5 is the guard against exactly the thing this mission forbids: a rule that
+wins on the aggregate by being fitted to the 2015 or 2024 hole we already know
+about. A parameter is never locked at its grid maximum; where a plateau exists,
+the middle value is locked.
+
+## 15.2 Locked baseline (re-measured, no overrides)
+
+| Window | Leg | CAGR | Sharpe | Sortino | MaxDD | Calmar | Turnover | Costs |
+|---|---|---|---|---|---|---|---|---|
+| 2010–2019 | 1× | 22.33 % | 0.73 | 0.62 | 57.84 % | 0.39 | 10.03× | $41,612 |
+| 2010–2019 | 2× | 21.18 % | 0.70 | 0.60 | 58.18 % | 0.36 | 10.01× | $78,175 |
+| 2020–2026 | 1× | 35.96 % | 0.93 | 0.79 | 35.05 % | 1.03 | 17.57× | $79,046 |
+| 2020–2026 | 2× | 34.37 % | 0.91 | 0.76 | 35.01 % | 0.98 | 17.52× | $148,135 |
+| 2010–2026 | 1× | 28.32 % | 0.83 | 0.70 | 57.84 % | 0.49 | 16.53× | $596,776 |
+| 2010–2026 | 2× | 26.75 % | 0.80 | 0.67 | 58.18 % | 0.46 | 16.43× | $1,013,092 |
+
+## 15.3 Upgrade A — volatility-ladder hysteresis: REJECTED
+
+`vol_band` widens both ladder thresholds: the rung only steps *up* once vol20
+clears the line by the band, and only steps *down* once it falls short of it.
+
+Full 16 years, 1× / 2×:
+
+| `vol_band` | CAGR 1× | CAGR 2× | MaxDD 1× / 2× | Turnover 1× | Costs 1× |
+|---|---|---|---|---|---|
+| 0 (locked) | 28.32 % | 26.75 % | 57.84 / 58.18 % | 16.53× | $596,776 |
+| 1 pp | 27.49 % | 26.46 % | 58.46 / 58.69 % | 13.25× | $432,365 |
+| 2 pp | 28.11 % | 27.05 % | 58.46 / 58.69 % | 9.69× | $339,771 |
+| **3 pp** | **28.44 %** | **27.58 %** | 58.56 / 58.85 % | 6.80× | $258,258 |
+| 4 pp | 27.67 % | 26.86 % | 58.56 / 58.85 % | 6.39× | $207,192 |
+| 5 pp | 27.69 % | 26.94 % | 58.56 / 58.85 % | 5.88× | $194,759 |
+| 10 pp | 27.47 % | 26.80 % | 55.34 / 55.68 % | 4.96× | $157,857 |
+
+Turnover falls monotonically with the band — 16.5× → 5.0× — and that part is
+real and robust: **the ladder chatter costs roughly $340k at 1× and $415k at 2×
+over 16 years**. But the CAGR response is a hump with its maximum at exactly
+3 pp: 2 pp (28.11 %) and 4 pp (27.67 %) are both *below* the locked baseline,
+and 1 pp is clearly worse. That is the textbook "only one exact number works"
+pattern — G4 fails, and 3 pp is also the grid maximum, so locking it would be
+curve-fitting a threshold to the 2019–2021 vol path. MaxDD is slightly worse at
+every band that helps.
+
+**Verdict: reject.** `vol_band` stays 0.0. The honest takeaway is a cost
+diagnostic, not a CAGR upgrade: the ladder's own whipsaw is the single largest
+addressable cost in V10, and buying the saving requires a rule that is not
+identifiable from this data.
+
+## 15.4 Upgrade B1 — SMA200 downside buffer: NO-OP
+
+`exit_buffer` requires a close below `SMA200 × (1 − buffer)` before the
+risk-off counter advances. 1 %, 2 % and 3 % all reproduce the baseline **to the
+dollar**, in all three windows, at both cost legs (28.32 / 26.75 %).
+
+The reason is structural and worth recording: the `SMA50 < SMA200` dead cross
+always fires before five consecutive closes below the SMA200, so the confirmed-
+below counter never decides a single exit in 16 years. Widening the SMA200 line
+changes nothing; the dead cross owns the exit. (An earlier coupled version of
+this test also lowered the re-entry bar as a side effect and did move the
+numbers — that is B2's mechanism leaking into B1, and the two were decoupled
+before any conclusion was drawn.)
+
+**Verdict: reject as a no-op.** `exit_buffer` stays 0.0 (the switch is kept in
+the config only so this ablation reproduces).
+
+## 15.5 Upgrade B2 — re-entry clearance band: KEPT at 1.25 %
+
+A reclaim now has to clear the SMA200 by `reentry_buffer` for the three
+consecutive sessions that re-arm risk. Full 16 years, 1× / 2×:
+
+| `reentry_buffer` | CAGR 1× | CAGR 2× | MaxDD 1× / 2× | Sharpe 1× | Turnover 1× |
+|---|---|---|---|---|---|
+| 0 (locked) | 28.32 % | 26.75 % | 57.84 / 58.18 % | 0.83 | 16.53× |
+| 0.5 % | 29.86 % | 28.62 % | 53.25 / 53.46 % | 0.86 | 16.42× |
+| 1.0 % | 34.57 % | 32.68 % | 38.39 / 38.94 % | 0.97 | 16.33× |
+| **1.25 % (locked)** | **32.46 %** | **31.59 %** | **37.95 / 38.35 %** | **0.93** | **16.91×** |
+| 1.5 % | 31.46 % | 30.17 % | 36.58 / 36.99 % | 0.90 | 16.94× |
+| 2.0 % | 29.55 % | 27.95 % | 41.73 / 41.95 % | 0.87 | 17.52× |
+| 3.0 % | 22.71 % | 20.95 % | 53.59 / 55.91 % | 0.73 | 20.06× |
+
+Five of six tested values beat the baseline at both cost legs, with MaxDD lower
+in every one of them: a genuine sign plateau from 0.5 % to 2.0 %. Above 2 % the
+rule starts missing real recoveries and collapses (3 % → 22.71 %).
+
+The *magnitude* peaks at exactly 1.0 %, and 1.0 % is **not** what got locked.
+Following the same rule that produced `reentry_confirm = 3` (middle of the
+plateau, not the peak), the locked value is **1.25 %**, the centre of the
+positive range. It is also locally flat: 1.25 % and 1.5 % produce identical
+2020–2026 results (37.90 % / 36.23 %), which is what plateau stability looks
+like; the 1.0 % peak buys a further 2.1 pp of full-period CAGR that its
+neighbours do not confirm.
+
+Mechanism, stated before the numbers were read: a reclaim that is still inside
+~1 % of the SMA200 is inside one ordinary day's noise, and those are precisely
+the reclaims that fail within a week. Requiring clearance filters them without
+changing anything about the exit or the bear-market protection.
+
+**Verdict: keep the mechanism at 1.25 %.** It does not change risk: margin
+interest is $0.00, max gross seen 0.9978×, zero decision errors, and the
+per-session cash assertion never fires.
+
+## 15.6 Upgrade C — defensive RISK_OFF sleeve: REJECTED
+
+`risk_off_asset` = `GLD` or `TLT` while that fund is above its own SMA200,
+falling back to BIL otherwise. Full 16 years, 1× / 2×:
+
+| Sleeve | CAGR 1× | CAGR 2× | MaxDD 1× / 2× | Turnover 1× | Costs 1× |
+|---|---|---|---|---|---|
+| BIL (locked) | 28.32 % | 26.75 % | 57.84 / 58.18 % | 16.53× | $596,776 |
+| GLD + trend | 29.17 % | 27.09 % | 55.88 / 56.67 % | 21.58× | $779,222 |
+| TLT + trend | 28.54 % | 26.81 % | 58.15 / 59.29 % | 19.47× | $743,419 |
+| GLD, trend switch off (control) | 28.32 % | 26.75 % | 57.84 / 58.18 % | 16.53× | $596,776 |
+
+The control is exact, so the trend switch is what does the work. On the
+aggregate GLD clears G1–G4 (+0.85 pp at 1×, +0.34 pp at 2×, MaxDD −2 pp), but it
+fails G5 outright: **2010–2019 loses 0.56 pp at 1× and 1.05 pp at 2×**, while
+2020–2026 gains 2.7 pp. That is a bet on the post-2020 gold bull dressed as a
+defensive rule, and it costs +31 % turnover and +31 % in fees to make it. TLT is
+flat-to-negative with a *worse* drawdown.
+
+**Verdict: reject.** `risk_off_asset` stays `BIL`; the sleeve does not earn its
+turnover.
+
+## 15.7 Combined candidates (deliberately not adopted)
+
+| Combination | CAGR 1× / 2× | MaxDD 1× / 2× | Turnover 1× |
+|---|---|---|---|
+| B2 1.0 % + GLD (B2aC1) | 35.13 / 32.99 % | 38.22 / 38.97 % | 21.61× |
+| A 3 pp + B2 1.0 % (A3B2a) | 34.06 / 33.56 % | 40.86 / 41.37 % | 6.87× |
+| A 3 pp + B2 1.0 % + GLD (A3B2aC1) | 34.88 / 34.07 % | 40.69 / 41.41 % | 12.20× |
+
+The only configurations that approach 35 % over 16 years are built from
+components that already failed their own plateau or cross-window test — A's 3 pp
+peak band and C's window-flipping GLD sleeve. Stacking two rejected peaks until
+the aggregate number looks good is precisely the curve fitting this protocol
+exists to prevent, so none of them was adopted. V10.1 carries B2 only.
+
+## 15.8 V10.1 — what it is, and its numbers
+
+**V10.1 = locked V10 + `reentry_buffer = 0.0125`.** Nothing else changed:
+`vol_band` 0.0, `exit_buffer` 0.0, `risk_off_asset` BIL, `risk_off_trend`
+false, every original threshold untouched.
+
+| Window | Leg | CAGR | Sharpe | Sortino | MaxDD | Calmar | Turnover | Costs |
+|---|---|---|---|---|---|---|---|---|
+| 2010–2019 | 1× | 28.76 % | 0.89 | 0.77 | 37.95 % | 0.76 | 8.41× | $49,996 |
+| 2010–2019 | 2× | 27.63 % | 0.87 | 0.75 | 38.35 % | 0.72 | 8.40× | $93,966 |
+| 2020–2026 | 1× | 37.90 % | 0.98 | 0.81 | 33.35 % | 1.14 | 18.25× | $80,830 |
+| 2020–2026 | 2× | 36.23 % | 0.95 | 0.78 | 33.48 % | 1.08 | 18.19× | $151,252 |
+| 2010–2026 | 1× | **32.46 %** | 0.93 | 0.79 | **37.95 %** | 0.86 | 16.91× | $941,724 |
+| 2010–2026 | 2× | **31.59 %** | 0.91 | 0.77 | 38.35 % | 0.82 | 16.81× | $1,679,596 |
+
+$250,000 → **$22,167,702** (1×) / **$19,959,784** (2×); 125 / 124 closed trades,
+win rate 56.8 % / 56.5 %, profit factor 1.96 / 1.95, margin interest $0.00.
+
+Versus the locked baseline over the full span: **+4.14 pp of CAGR at 1×, +4.84 pp
+at 2×, MaxDD −19.9 / −19.8 pp, Calmar 0.49 → 0.86, Sharpe 0.83 → 0.93** — and
+the improvement holds in both halves independently (+6.4 pp in 2010–2019,
++1.9 pp in 2020–2026).
+
+Year by year (V10.1 1×, full 16-year run):
+
+| Year | V10.1 | V10 | Δ | SPY | QQQ | TQQQ |
+|---|---|---|---|---|---|---|
+| 2010* | +3.32 % | +3.32 % | 0.0 | +4.46 % | +2.59 % | +7.95 % |
+| 2011 | −12.65 % | −24.45 % | +11.8 | +0.85 % | +1.89 % | −12.02 % |
+| 2012 | +41.90 % | +22.64 % | +19.3 | +14.17 % | +15.89 % | +44.09 % |
+| 2013 | +95.95 % | +114.55 % | −18.6 | +29.00 % | +32.43 % | +119.28 % |
+| 2014 | +19.19 % | +47.83 % | −28.6 | +14.56 % | +20.12 % | +60.85 % |
+| 2015 | +3.79 % | −22.29 % | +26.1 | +1.29 % | +9.77 % | +18.20 % |
+| 2016 | +10.44 % | −3.62 % | +14.1 | +13.59 % | +9.41 % | +18.63 % |
+| 2017 | +112.23 % | +112.23 % | 0.0 | +20.78 % | +31.49 % | +112.91 % |
+| 2018 | +8.34 % | +0.51 % | +7.8 | −5.25 % | −1.85 % | −23.70 % |
+| 2019 | +23.15 % | +25.75 % | −2.6 | +31.09 % | +38.41 % | +130.54 % |
+| 2020 | +69.77 % | +72.47 % | −2.7 | +17.24 % | +45.97 % | +100.13 % |
+| 2021 | +74.37 % | +74.43 % | −0.1 | +30.51 % | +29.24 % | +91.35 % |
+| 2022 | −14.48 % | −19.11 % | +4.6 | −18.65 % | −33.22 % | −79.68 % |
+| 2023 | +97.15 % | +112.08 % | −14.9 | +26.71 % | +55.91 % | +204.92 % |
+| 2024 | +51.31 % | +64.95 % | −13.6 | +25.59 % | +27.74 % | +66.72 % |
+| 2025 | +11.57 % | +7.68 % | +3.9 | +18.01 % | +21.01 % | +35.21 % |
+| 2026 YTD | +10.31 % | −2.34 % | +12.7 | +7.44 % | +6.54 % | −6.14 % |
+
+\* 19 sessions. Worst drawdown moved from 2015-07→2016-06 (the old −57.8 %) to
+**2018-08-29 → 2019-10-02** (−37.95 %), so the gain is not a single-episode
+artifact: the rule changes the shape of the whole path, not just the 2015 hole.
+2022 protection is preserved and improved: −14.48 % versus TQQQ −79.68 %.
+
+## 15.9 Verdict
+
+**V10.1 gets materially closer to 35 % but does not reach it.** Full-period
+32.46 % at 1× and 31.59 % at 2×; 37.90 % / 36.23 % in the 2020–2026 window, and
+28.76 % / 27.63 % in the 2010–2019 decade. It clears 35 % only in the modern
+window.
+
+What it really buys is not return but shape: **the drawdown goes from 57.8 % to
+38.0 % while CAGR rises 4.1 pp** — Calmar nearly doubles (0.49 → 0.86) and the
+strategy stops losing money in the whipsaw years (2011, 2015, 2016) that were
+V10's worst behaviour. The price is paid in clean bull years: −28.6 pp in 2014,
+−14.9 pp in 2023, −13.6 pp in 2024, because waiting for a 1.25 % clearance
+means occasionally buying the recovery a little higher.
+
+Two of the three requested upgrades were rejected and one mechanism was kept:
+
+* **A (hysteresis)** — real cost saving, no identifiable CAGR rule; the response
+  peaks at exactly one band width. Rejected.
+* **B1 (exit buffer)** — a literal no-op: the dead cross always fires first.
+  Rejected, and recorded so nobody re-tests it.
+* **B2 (re-entry clearance)** — kept, at the plateau centre rather than the
+  peak. This is the only change in the default config.
+* **C (GLD/TLT sleeve)** — wins on the aggregate, loses in 2010–2019, costs 31 %
+  more turnover. Rejected.
+
+Every configuration that crests 35 % over 16 years requires the rejected peak
+parameters; 34.88 % is available only by stacking two of them. The defensible
+number is **32.5 % / 31.6 % with a 38 % drawdown**, and it is honestly
+in-sample: the whole 2010–2026 span has been seen, so 1.25 % is a plateau-centre
+choice, not an out-of-sample confirmation. The clean next test is a different
+universe (the same rule on SPY/SSO or a single 2× fund) — that is a new
+experiment, not more tuning here.
+
+Reproduce:
+
+```bash
+python tmp/v10_fetch_defensive.py                       # GLD, TLT into the 16y cache
+V10_SET="base,A1,A2,A3,A4,A5,A6"          python manage.py shell -c "$(cat tmp/v10_11_experiments.py)"
+V10_SET="B1a,B1b,B1c,B2d,B2a,B2f,B2e,B2b,B2c" python manage.py shell -c "$(cat tmp/v10_11_experiments.py)"
+V10_SET="C1,C2,C3"                        python manage.py shell -c "$(cat tmp/v10_11_experiments.py)"
+V10_SET="A3B2a,B2aC1,A3B2aC1"             python manage.py shell -c "$(cat tmp/v10_11_experiments.py)"
+```
+
+Raw results: `tmp/v10_11_results.json`, `tmp/v10_final_{oos10,recent,full16}.json`.

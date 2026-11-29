@@ -5,6 +5,7 @@ pin the properties that must never regress: no lookahead, no wash trades, no
 debit balance, and the regime ladder mapping one state to one target.
 """
 
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 
@@ -445,6 +446,80 @@ class V10AccountingPrecisionTests(SimpleTestCase):
             if trade["side"] == "BUY":
                 self.assertGreater(trade["notional"], 0)
         self.assertGreaterEqual(min(row["cash"] for row in result.equity_curve), 0.0)
+
+
+class V101UpgradeTests(SimpleTestCase):
+    """V10.1: the re-entry clearance band plus the three inert switches."""
+
+    def test_locked_config_has_the_clearance_and_inert_switches(self):
+        cfg = DEFAULT_V10_CONFIG
+        self.assertAlmostEqual(cfg["reentry_buffer"], 0.0125)
+        self.assertEqual(cfg["exit_buffer"], 0.0)
+        self.assertEqual(cfg["vol_band"], 0.0)
+        self.assertEqual(cfg["risk_off_asset"], "BIL")
+        self.assertFalse(cfg["risk_off_trend"])
+
+    def test_reentry_clearance_filters_a_marginal_reclaim(self):
+        state = V10State(below_count=0, above_count=5)
+        marginal = frame(close=90.4, slow=90.0, fast=95.0, vol20=0.15)
+        decision = decide(marginal, state)
+        self.assertEqual(decision.regime, RISK_OFF)
+        self.assertIn("reentry_confirm", decision.notes)
+        clear = frame(close=92.0, slow=90.0, fast=95.0, vol20=0.15)
+        self.assertEqual(decide(clear, state).regime, CALM)
+        # With the band off the marginal reclaim is good enough: the switch is
+        # what changes the behaviour, not the state.
+        self.assertEqual(decide(marginal, state, reentry_buffer=0.0).regime, CALM)
+
+    def test_exit_buffer_delays_the_risk_off_counter(self):
+        state = V10State(below_count=0, above_count=5)
+        shallow = frame(close=89.5, slow=90.0, fast=95.0, vol20=0.15)
+        self.assertEqual(decide(shallow, state, use_dual_sma=False).state.below_count, 1)
+        buffered = decide(shallow, state, use_dual_sma=False, exit_buffer=0.02)
+        self.assertEqual(buffered.state.below_count, 0)
+
+    def test_exit_buffer_does_not_loosen_the_reentry_bar(self):
+        state = V10State(below_count=0, above_count=5)
+        # 1 % under the SMA200: outside a 2 % exit buffer, so not "below", but
+        # still no reclaim -- the re-entry counter must reset, not increment.
+        inside = frame(close=89.1, slow=90.0, fast=95.0, vol20=0.15)
+        decision = decide(inside, state, exit_buffer=0.02)
+        self.assertEqual(decision.regime, RISK_OFF)
+        self.assertEqual(decision.state.above_count, 0)
+        self.assertEqual(decision.state.below_count, 0)
+
+    def test_vol_band_holds_the_rung_until_the_band_is_cleared(self):
+        calm = V10State(below_count=0, above_count=5, ladder=0)
+        self.assertEqual(decide(frame(vol20=0.21), calm, vol_band=0.02).regime, CALM)
+        self.assertEqual(
+            decide(frame(vol20=0.225), calm, vol_band=0.02).regime, ELEVATED
+        )
+        self.assertEqual(decide(frame(vol20=0.21), calm, vol_band=0.02).state.ladder, 0)
+        elevated = V10State(below_count=0, above_count=5, ladder=1)
+        self.assertEqual(
+            decide(frame(vol20=0.19), elevated, vol_band=0.02).regime, ELEVATED
+        )
+        self.assertEqual(
+            decide(frame(vol20=0.175), elevated, vol_band=0.02).regime, CALM
+        )
+        # Band off is the plain threshold ladder.
+        self.assertEqual(decide(frame(vol20=0.21), calm).regime, ELEVATED)
+
+    def test_defensive_sleeve_needs_its_own_uptrend(self):
+        deep = V10State(below_count=8, above_count=0)
+        washout = frame(close=80.0, slow=90.0, fast=85.0, vol20=0.30)
+        up = replace(washout, def_ticker="GLD", def_above_slow=True)
+        down = replace(washout, def_ticker="GLD", def_above_slow=False)
+        self.assertEqual(
+            decide(up, deep, risk_off_asset="GLD", risk_off_trend=True).targets[0].ticker,
+            "GLD",
+        )
+        self.assertEqual(
+            decide(down, deep, risk_off_asset="GLD", risk_off_trend=True).targets[0].ticker,
+            "BIL",
+        )
+        off = decide(up, deep, risk_off_asset="GLD", risk_off_trend=False)
+        self.assertEqual(off.targets[0].ticker, "BIL")
 
 
 class V10TargetTests(SimpleTestCase):

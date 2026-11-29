@@ -21,10 +21,14 @@ ELEVATED                above SMA200 and vol20 <= ``vol_high``: 100% QLD.
 CHOPPY                  above SMA200 and vol20 > ``vol_high``: 100% QQQ.
 ======================  =============================================
 
-Every threshold is a single round number, the state machine has one counter
-(consecutive closes below the SMA200), and there is no cross-sectional scoring,
-no per-name fit and no tuned constant that is not visible in
-``DEFAULT_V10_CONFIG``.
+Every threshold is a single round number, the state machine keeps two counters
+(consecutive closes below the SMA200, and consecutive closes clear of it by
+``reentry_buffer``), and there is no cross-sectional scoring, no per-name fit
+and no tuned constant that is not visible in ``DEFAULT_V10_CONFIG``.
+
+The optional switches (``vol_band`` hysteresis, ``exit_buffer``,
+``risk_off_asset``/``risk_off_trend``) are inert at their defaults; they exist
+so the ablations in the scorecard are reproducible.
 """
 
 from __future__ import annotations
@@ -48,17 +52,31 @@ DEFAULT_V10_CONFIG: Dict[str, Any] = {
     "reentry_confirm": 3,  # consecutive closes above slow_sma before re-entering
     "fast_exit_enabled": False,  # de-risk when price closes below fast_sma
     "fast_exit_asset": "QQQ",
+    # SMA200 buffers.  ``exit_buffer`` widens the exit trigger (it is inert in
+    # practice: the SMA50 < SMA200 dead cross always fires first).
+    # ``reentry_buffer`` requires a reclaim to clear the SMA200 by this much,
+    # which is what filters marginal reclaims that fail within days.
+    "exit_buffer": 0.0,
+    "reentry_buffer": 0.0125,
     # -- volatility ladder ---------------------------------------------------
     "vol_window": 20,
     "vol_calm": 0.20,  # <= this: full 3x
     "vol_high": 0.32,  # <= this: 2x, above: 1x
     "panic_vol": 0.60,  # instantaneous risk-off regardless of trend
+    # Hysteresis band around both ladder thresholds.  Zero reproduces the
+    # plain ladder exactly; a positive value only steps up once vol20 exceeds
+    # the threshold by the band and only steps down once it falls short by it.
+    "vol_band": 0.0,
     # -- assets --------------------------------------------------------------
     "calm_asset": "TQQQ",
     "elevated_asset": "QLD",
     "choppy_asset": "QQQ",
     "cash_asset": "BIL",
     "calm_blend": None,  # optional {"TQQQ": 0.6, "UPRO": 0.4}
+    # Optional defensive sleeve for RISK_OFF: hold this instead of cash while
+    # it is above its own SMA200, otherwise fall back to the cash proxy.
+    "risk_off_asset": "BIL",
+    "risk_off_trend": False,
     # -- optional dip re-entry ----------------------------------------------
     "dip_enabled": False,
     "dip_rsi": 12.0,
@@ -88,6 +106,8 @@ class V10Frame:
     qqq_ret20: float
     qqq_dist_high: float
     ready: bool
+    def_ticker: str = ""  # the RISK_OFF fallback asset, if configured
+    def_above_slow: bool = False  # ... and whether it is above its SMA200
 
 
 @dataclass
@@ -98,6 +118,7 @@ class V10State:
     above_count: int = 0
     sessions_since_exit: int = -1  # -1 = never exited
     regime: str = RISK_OFF
+    ladder: int = -1  # 0 CALM, 1 ELEVATED, 2 CHOPPY; -1 = not yet evaluated
 
 
 @dataclass(frozen=True)
@@ -125,6 +146,61 @@ def _cash(cfg: Mapping[str, Any]) -> Tuple[V10Target, ...]:
 
 def _single(ticker: str) -> Tuple[V10Target, ...]:
     return (V10Target(ticker, 1.0),)
+
+
+def _ladder_level(vol20: float, cfg: Mapping[str, Any], current: int) -> int:
+    """Map vol20 to a ladder rung, optionally with a hysteresis band.
+
+    ``0`` = CALM, ``1`` = ELEVATED, ``2`` = CHOPPY.  With ``vol_band <= 0``
+    this is the plain threshold ladder (``<= vol_calm``, ``<= vol_high``,
+    else).  With a band the rung only steps *up* once vol20 clears the
+    threshold by the band and only steps *down* once it falls short of it, so
+    a vol20 hovering on a boundary no longer flips the book every session.
+    """
+
+    calm = float(cfg["vol_calm"])
+    high = float(cfg["vol_high"])
+    band = max(0.0, float(cfg.get("vol_band", 0.0) or 0.0))
+    if band <= 0 or current not in (0, 1, 2):
+        if vol20 <= calm:
+            return 0
+        if vol20 <= high:
+            return 1
+        return 2
+    if current == 0:
+        if vol20 <= calm + band:
+            return 0
+        if vol20 <= high + band:
+            return 1
+        return 2
+    if current == 1:
+        if vol20 > high + band:
+            return 2
+        if vol20 <= calm - band:
+            return 0
+        return 1
+    if vol20 <= calm - band:
+        return 0
+    if vol20 <= high - band:
+        return 1
+    return 2
+
+
+def _risk_off_targets(
+    cfg: Mapping[str, Any], frame: V10Frame
+) -> Tuple[V10Target, ...]:
+    """Cash proxy, or an optional defensive sleeve while its own trend is up."""
+
+    cash = str(cfg["cash_asset"])
+    asset = str(cfg.get("risk_off_asset") or cash)
+    if (
+        bool(cfg.get("risk_off_trend"))
+        and asset != cash
+        and str(getattr(frame, "def_ticker", "")) == asset
+        and bool(getattr(frame, "def_above_slow", False))
+    ):
+        return _single(asset)
+    return _cash(cfg)
 
 
 def _risk_targets(cfg: Mapping[str, Any], asset: str) -> Tuple[V10Target, ...]:
@@ -159,6 +235,7 @@ def generate_v10_decision(
             above_count=state.above_count,
             sessions_since_exit=state.sessions_since_exit,
             regime=RISK_OFF,
+            ladder=state.ladder,
         )
         return V10Decision(
             as_of=getattr(frame, "as_of", None),
@@ -179,9 +256,20 @@ def generate_v10_decision(
     if not (vol20 > 0):
         vol20 = float(frame.qqq_vol60) if frame.qqq_vol60 > 0 else 0.20
 
-    below = close <= slow
+    exit_buffer = max(0.0, float(cfg.get("exit_buffer", 0.0) or 0.0))
+    reentry_buffer = max(0.0, float(cfg.get("reentry_buffer", 0.0) or 0.0))
+    below = close <= slow * (1.0 - exit_buffer) if exit_buffer > 0 else close <= slow
+    if exit_buffer <= 0 and reentry_buffer <= 0:
+        # The locked behaviour, including the close == SMA200 tie.
+        above = not below
+    else:
+        # Keep the two buffers independent: widening the exit trigger must not
+        # quietly lower the re-entry bar.  A close inside the band is neither
+        # "below" nor "above", so both counters reset there.
+        above = close >= slow * (1.0 + reentry_buffer)
     below_count = state.below_count + 1 if below else 0
-    above_count = state.above_count + 1 if not below else 0
+    above_count = state.above_count + 1 if above else 0
+    level = _ladder_level(vol20, cfg, state.ladder)
 
     dual_bad = bool(cfg["use_dual_sma"]) and fast < slow
     panic = vol20 >= float(cfg["panic_vol"])
@@ -218,8 +306,10 @@ def generate_v10_decision(
             regime = DIP
             notes.append("dip")
         else:
-            targets = _cash(cfg)
+            targets = _risk_off_targets(cfg, frame)
             regime = RISK_OFF
+            if targets[0].ticker != str(cfg["cash_asset"]):
+                notes.append("defensive")
         # A full exit stamps session 0 of the cooldown; a partial dip trade is
         # not an exit and leaves the cooldown clock alone.
         since = 0 if regime == RISK_OFF else state.sessions_since_exit
@@ -228,12 +318,13 @@ def generate_v10_decision(
             above_count=above_count,
             sessions_since_exit=since,
             regime=regime,
+            ladder=level,
         )
     else:
-        if vol20 <= float(cfg["vol_calm"]):
+        if level == 0:
             regime = CALM
             targets = _risk_targets(cfg, str(cfg["calm_asset"]))
-        elif vol20 <= float(cfg["vol_high"]):
+        elif level == 1:
             regime = ELEVATED
             targets = _risk_targets(cfg, str(cfg["elevated_asset"]))
         else:
@@ -272,6 +363,7 @@ def generate_v10_decision(
             above_count=above_count,
             sessions_since_exit=since + 1 if since >= 0 else -1,
             regime=regime,
+            ladder=level,
         )
 
     gross = sum(target.weight for target in targets)

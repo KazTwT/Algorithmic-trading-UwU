@@ -253,6 +253,19 @@ class V10Feed:
             and close > 0
             and vol20 > 0
         )
+        def_ticker = str(self.config.get("risk_off_asset") or "")
+        def_above = False
+        if def_ticker and def_ticker != str(self.config["cash_asset"]):
+            sleeve = self.series.get(def_ticker)
+            sleeve_index = sleeve.position.get(as_of) if sleeve is not None else None
+            if sleeve_index is not None and sleeve_index >= 199:
+                sleeve_close = float(sleeve.close[sleeve_index])
+                sleeve_sma = float(sleeve.sma_slow[sleeve_index])
+                def_above = bool(
+                    math.isfinite(sleeve_sma)
+                    and sleeve_sma > 0
+                    and sleeve_close > sleeve_sma
+                )
         frame = V10Frame(
             as_of=as_of,
             qqq_close=close,
@@ -266,6 +279,8 @@ class V10Feed:
                 close / high252 - 1.0 if math.isfinite(high252) and high252 > 0 else 0.0
             ),
             ready=bool(ready),
+            def_ticker=def_ticker,
+            def_above_slow=def_above,
         )
         self._frame_cache[as_of] = frame
         return frame
