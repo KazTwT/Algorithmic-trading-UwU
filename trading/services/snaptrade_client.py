@@ -573,103 +573,9 @@ class TradingExecutor:
             buying_power = None
             raw_orders_from_holdings = []
 
-            # Strategy 1: get_user_holdings (provides full holdings + exact equity + balances in one call)
-            try:
-                holdings_resp = self.snaptrade.account_information.get_user_holdings(
-                    user_id=portfolio.snaptrade_user_id,
-                    user_secret=user_secret,
-                    account_id=portfolio.snaptrade_account_id,
-                )
-                h_body = holdings_resp.body if hasattr(holdings_resp, "body") else holdings_resp
-
-                def _process_holdings_item(item):
-                    nonlocal total_equity, cash_balance, buying_power, positions_data, api_positions_success, raw_orders_from_holdings
-                    acc_obj = _extract_snaptrade_val(item, "account")
-                    acc_id = _extract_snaptrade_val(acc_obj, "id") or _extract_snaptrade_val(item, "id")
-                    acc_num = _extract_snaptrade_val(acc_obj, "number") or _extract_snaptrade_val(item, "number")
-                    target_id = str(portfolio.snaptrade_account_id or "").strip().lower()
-                    is_target = (
-                        not portfolio.snaptrade_account_id
-                        or str(acc_id or "").strip().lower() == target_id
-                        or str(acc_num or "").strip().lower() == target_id
-                        or not isinstance(h_body, list)
-                        or len(h_body) == 1
-                    )
-                    if not is_target:
-                        return
-
-                    is_paper = bool(_extract_snaptrade_val(acc_obj, "is_paper")) or ("PA" in str(acc_num or "").upper())
-                    if is_paper or ("PAPER" in str(portfolio.name or "").upper()):
-                        paper_label = f"Alpaca Paper Trading Account ({acc_num or 'PA'})"
-                        if not portfolio.description:
-                            portfolio.description = paper_label
-                        elif "paper" not in portfolio.description.lower() and "pa" not in portfolio.description.lower():
-                            portfolio.description = f"{paper_label} • {portfolio.description}"
-                        if portfolio.name and portfolio.name.strip().lower() == "alpaca live":
-                            if not Portfolio.objects.filter(name="Alpaca Paper").exclude(pk=portfolio.pk).exists():
-                                portfolio.name = "Alpaca Paper"
-
-                    tot = (
-                        _extract_snaptrade_float(item, "total_value")
-                        or _extract_snaptrade_float(acc_obj, "total_value")
-                        or _extract_snaptrade_float(_extract_snaptrade_val(item, "total_value"), "value")
-                        or _extract_snaptrade_float(_extract_snaptrade_val(item, "total_value"), "amount")
-                        or _extract_snaptrade_float(_extract_snaptrade_val(acc_obj, "balance"), "total")
-                        or _extract_snaptrade_float(acc_obj, "portfolio_value")
-                        or _extract_snaptrade_float(item, "total")
-                        or _extract_snaptrade_float(acc_obj, "total")
-                    )
-                    if tot is not None and tot > 0:
-                        total_equity = tot
-
-                    h_pos = _extract_snaptrade_val(item, "positions")
-                    if isinstance(h_pos, list) and not hasattr(h_pos, "_mock_return_value"):
-                        # An explicitly empty holdings list is still authoritative:
-                        # it means the account holds nothing. Previously only a
-                        # non-empty list set this flag, so liquidating the last
-                        # position at the broker left a stale local position.
-                        positions_data.extend(h_pos)
-                        api_positions_success = True
-
-                    h_options = _extract_snaptrade_val(item, "option_positions") or _extract_snaptrade_val(acc_obj, "option_positions")
-                    if isinstance(h_options, list) and not hasattr(h_options, "_mock_return_value"):
-                        positions_data.extend(h_options)
-                        api_positions_success = True
-
-                    h_bals = _extract_snaptrade_val(item, "balances")
-                    if isinstance(h_bals, list) and h_bals and not hasattr(h_bals, "_mock_return_value"):
-                        for b_item in h_bals:
-                            c = _extract_snaptrade_float(b_item, "cash")
-                            if c is not None and cash_balance is None:
-                                cash_balance = c
-                            b_tot = (
-                                _extract_snaptrade_float(b_item, "total")
-                                or _extract_snaptrade_float(b_item, "total_value")
-                                or _extract_snaptrade_float(b_item, "equity")
-                            )
-                            if b_tot is not None and b_tot > 0 and (total_equity is None or total_equity <= 0):
-                                total_equity = b_tot
-                            bp = (
-                                _extract_snaptrade_float(b_item, "regt_buying_power")
-                                or _extract_snaptrade_float(b_item, "non_marginable_buying_power")
-                                or _extract_snaptrade_float(b_item, "effective_buying_power")
-                                or _extract_snaptrade_float(b_item, "cash_buying_power")
-                                or _extract_snaptrade_float(b_item, "buying_power")
-                            )
-                            if bp is not None and buying_power is None:
-                                buying_power = bp
-
-                    h_orders = _extract_snaptrade_val(item, "orders")
-                    if isinstance(h_orders, list) and h_orders and not hasattr(h_orders, "_mock_return_value"):
-                        raw_orders_from_holdings.extend(h_orders)
-
-                if isinstance(h_body, dict):
-                    _process_holdings_item(h_body)
-                elif isinstance(h_body, list) and not hasattr(h_body, "_mock_return_value"):
-                    for item in h_body:
-                        _process_holdings_item(item)
-            except Exception as h_err:
-                logger.debug(f"[SnapTrade] get_user_holdings note: {h_err}")
+            # The combined holdings endpoint is deprecated (HTTP 410 for new
+            # customers) and duplicated the balance/positions/orders calls
+            # below, so it is intentionally not queried anymore.
 
             # Strategy 2: get_all_account_positions (always query and merge to capture all positions)
             try:
@@ -813,10 +719,10 @@ class TradingExecutor:
                 except Exception as acc_ex:
                     logger.debug(f"Account list balance inspection note: {acc_ex}")
 
-            # Strategy 4: get_user_account_details fallback for total equity
+            # Strategy 4: get_account_details fallback for total equity
             if not total_equity or total_equity <= 0:
                 try:
-                    detail_resp = self.snaptrade.account_information.get_user_account_details(
+                    detail_resp = self.snaptrade.account_information.get_account_details(
                         user_id=portfolio.snaptrade_user_id,
                         user_secret=user_secret,
                         account_id=portfolio.snaptrade_account_id,
@@ -854,12 +760,20 @@ class TradingExecutor:
             orders_data = list(raw_orders_from_holdings)
             try:
                 if hasattr(self.snaptrade, "account_information"):
-                    orders_func = getattr(self.snaptrade.account_information, "get_user_account_orders", None) or getattr(self.snaptrade.account_information, "get_user_account_recent_orders", None)
+                    # The 24-hour recent-orders endpoint is the supported,
+                    # real-time replacement for the deprecated orders call.
+                    # ``only_executed=False`` keeps open orders in the sync.
+                    orders_func = getattr(
+                        self.snaptrade.account_information,
+                        "get_user_account_recent_orders",
+                        None,
+                    )
                     if orders_func:
                         ord_resp = orders_func(
                             user_id=portfolio.snaptrade_user_id,
                             user_secret=user_secret,
                             account_id=portfolio.snaptrade_account_id,
+                            only_executed=False,
                         )
                         o_body = ord_resp.body if hasattr(ord_resp, "body") else ord_resp
                         if isinstance(o_body, dict):

@@ -41,21 +41,16 @@ class _Response:
 class _EmptySnapTradeAccountInfo:
     """Broker that reports a flat account: no positions, cash only."""
 
-    def get_user_holdings(self, **kwargs):
-        return _Response(
-            {
-                "positions": [],
-                "balances": [{"cash": 5000.0, "total": 5000.0}],
-            }
-        )
-
     def get_all_account_positions(self, **kwargs):
         return _Response({"results": []})
 
     def get_user_account_balance(self, **kwargs):
         return _Response([{"cash": 5000.0, "total": 5000.0, "buying_power": 5000.0}])
 
-    def get_user_account_orders(self, **kwargs):
+    def get_account_details(self, **kwargs):
+        return _Response({"balance": {"cash": 5000.0, "total": 5000.0}})
+
+    def get_user_account_recent_orders(self, **kwargs):
         return _Response({"orders": []})
 
 
