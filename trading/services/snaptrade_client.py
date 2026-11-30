@@ -623,12 +623,16 @@ class TradingExecutor:
                         total_equity = tot
 
                     h_pos = _extract_snaptrade_val(item, "positions")
-                    if isinstance(h_pos, list) and h_pos and not hasattr(h_pos, "_mock_return_value"):
+                    if isinstance(h_pos, list) and not hasattr(h_pos, "_mock_return_value"):
+                        # An explicitly empty holdings list is still authoritative:
+                        # it means the account holds nothing. Previously only a
+                        # non-empty list set this flag, so liquidating the last
+                        # position at the broker left a stale local position.
                         positions_data.extend(h_pos)
                         api_positions_success = True
 
                     h_options = _extract_snaptrade_val(item, "option_positions") or _extract_snaptrade_val(acc_obj, "option_positions")
-                    if isinstance(h_options, list) and h_options and not hasattr(h_options, "_mock_return_value"):
+                    if isinstance(h_options, list) and not hasattr(h_options, "_mock_return_value"):
                         positions_data.extend(h_options)
                         api_positions_success = True
 
@@ -678,6 +682,11 @@ class TradingExecutor:
                 )
                 body = positions_response.body if hasattr(positions_response, "body") else positions_response
                 extra_pos = []
+                if body is not None:
+                    # The positions endpoint answered successfully. Even an
+                    # empty list is a valid answer and must be allowed to close
+                    # local rows; only an exception should preserve them.
+                    api_positions_success = True
                 if isinstance(body, dict):
                     extra_pos = (
                         body.get("results")

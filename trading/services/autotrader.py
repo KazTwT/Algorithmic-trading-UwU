@@ -254,12 +254,8 @@ class AutoTraderService:
         # already guard on execution_mode / is_broker_connected, so the live
         # executor is only constructed when the system is actually in broker
         # mode.  Use the configured backend (SnapTrade or Alpaca direct).
-        if self.settings.execution_mode == "broker":
-            from trading.services.order_router import _get_broker_executor
-
-            self.trading_executor = _get_broker_executor(self.portfolio)
-        else:
-            self.trading_executor = None
+        self.trading_executor = None
+        self._refresh_execution_context()
         from trading.services.order_router import get_order_router
         self.order_router = get_order_router(self.portfolio)
         self._peak_price_cache = {}
@@ -267,6 +263,24 @@ class AutoTraderService:
         self._circuit_breaker_baseline = {}
         self._live_price_cache = {}
         self._strat_info_cache = {}
+
+    def _refresh_execution_context(self) -> None:
+        """Re-bind the broker executor after settings/portfolio may have changed.
+
+        The rapid-fire loop reloads ``SystemSettings`` and re-resolves the
+        target portfolio on every iteration.  Before this helper existed the
+        executor captured at construction time survived those reloads: a
+        paper-mode process that switched to broker mode kept ``None`` (so
+        position/order sync silently failed), and a retargeted portfolio kept
+        executing against the previous account's credentials.  Rebuilding only
+        in broker mode also guarantees paper mode never holds a live executor.
+        """
+        if self.settings.execution_mode == "broker" and self.portfolio is not None:
+            from trading.services.order_router import _get_broker_executor
+
+            self.trading_executor = _get_broker_executor(self.portfolio)
+        else:
+            self.trading_executor = None
 
     def sync_and_evaluate_pending_orders(
         self, ticks: Optional[Dict[str, Decimal]] = None
@@ -547,7 +561,10 @@ class AutoTraderService:
             for pb in pending_buys:
                 try:
                     if hasattr(self, "order_router") and self.order_router:
-                        self.order_router.cancel_order(pb)
+                        # cancel_order takes the local Trade primary key; passing
+                        # the model instance made every call raise inside the
+                        # broad except below, so the broker order stayed live.
+                        self.order_router.cancel_order(pb.id, reason="Cancelled by emergency circuit breaker")
                 except Exception:
                     pass
                 pb.status = "CANCELLED"
@@ -1033,12 +1050,13 @@ class AutoTraderService:
         ).exclude(external_order_id="")
 
         updated_count = 0
-        for trade in pending_trades:
-            try:
-                if self.trading_executor.update_trade_status(trade):
-                    updated_count += 1
-            except Exception as e:
-                logger.debug(f"[AutoTrader] Error syncing trade {trade.id}: {e}")
+        if self.trading_executor is not None and self.settings.execution_mode == "broker":
+            for trade in pending_trades:
+                try:
+                    if self.trading_executor.update_trade_status(trade):
+                        updated_count += 1
+                except Exception as e:
+                    logger.debug(f"[AutoTrader] Error syncing trade {trade.id}: {e}")
 
         # Sweeper 1: Reconcile orphaned pending trades (no broker ID, older than 5 minutes)
         orphaned_cutoff = timezone.now() - timedelta(minutes=5)
@@ -1136,6 +1154,8 @@ class AutoTraderService:
 
         is_broker_mode = (self.settings.execution_mode == "broker")
         is_broker_connected = _is_broker_connected(self.portfolio)
+        # Settings/target may have changed since construction; rebind before sync.
+        self._refresh_execution_context()
 
         if is_broker_mode and is_broker_connected:
             try:
@@ -1332,6 +1352,7 @@ class AutoTraderService:
         total_freed_capital = Decimal("0.00")
 
         # Step 0: Evaluate pending Limit, Stop, StopLimit, TrailingStop orders via OrderRouter
+        filled_pending = []
         try:
             filled_pending = self.order_router.evaluate_pending_orders(self.portfolio, ticks)
             for f_trade in filled_pending:
@@ -1618,6 +1639,9 @@ class AutoTraderService:
                     self.portfolio = resolve_target_portfolio(self.settings)
                     from trading.services.order_router import get_order_router
                     self.order_router = get_order_router(self.portfolio)
+                    # A UI mode/portfolio change must rebind the executor, not
+                    # leave the one captured at process start in place.
+                    self._refresh_execution_context()
 
                     if not self.settings.auto_trading_enabled:
                         pulse_heartbeat(

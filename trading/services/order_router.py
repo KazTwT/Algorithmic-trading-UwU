@@ -492,11 +492,20 @@ class OrderRouterService:
                     )
                     # For live broker portfolios, never fake a filled paper trade!
                     # Mark trade REJECTED so the user sees the real broker rejection and no phantom state is created.
+                    # The executor created its own PENDING record with this client
+                    # order id before calling the broker; reuse it instead of
+                    # minting a second rejection row for the same attempt.
                     trade = Trade.objects.filter(
                         portfolio=portfolio,
-                        stock=stock,
-                        status="PENDING",
+                        external_order_id=tracking_client_order_id,
                     ).order_by("-created_at").first()
+                    if not trade:
+                        trade = Trade.objects.filter(
+                            portfolio=portfolio,
+                            stock=stock,
+                            status="PENDING",
+                            created_at__gte=submission_start,
+                        ).order_by("-created_at").first()
                     if not trade:
                         trade = Trade.objects.create(
                             portfolio=portfolio,
@@ -957,11 +966,12 @@ class OrderRouterService:
                                 trade_db.save(update_fields=["error_message"])
                                 continue
                         else:
-                            # Resting broker order: broker matching engine is the sole source of fill truth
+                            # Resting broker order: the broker matching engine is the sole
+                            # source of fill truth.  Use the executor already selected for
+                            # this portfolio (Alpaca direct or SnapTrade); importing the
+                            # SnapTrade executor here made Alpaca resting orders invisible.
                             try:
-                                from trading.services.snaptrade_client import get_trading_executor
-                                executor = get_trading_executor()
-                                is_updated = executor.update_trade_status(trade_db)
+                                executor.update_trade_status(trade_db)
                                 trade_db.refresh_from_db()
                                 if trade_db.status != "FILLED":
                                     # Never ghost-fill resting broker orders until broker confirms fill

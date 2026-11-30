@@ -577,8 +577,17 @@ class AlpacaExecutionService:
                 fill_p = alpaca_resp.get("filled_avg_price") or nominal_p
                 trade.filled_price = Decimal(str(fill_p))
                 trade.order_value = Decimal(str(trade.filled_quantity)) * trade.filled_price
-            elif raw_status in ("rejected", "canceled", "expired"):
-                trade.status = raw_status.upper()
+            elif raw_status in ("rejected", "canceled", "cancelled", "expired"):
+                # Alpaca spells the terminal state "canceled" (one L) but the
+                # ledger status vocabulary is "CANCELLED". Persisting the raw
+                # spelling produced rows that no CANCELLED filter or OCO
+                # cleanup could ever find.
+                trade.status = {
+                    "canceled": "CANCELLED",
+                    "cancelled": "CANCELLED",
+                    "expired": "EXPIRED",
+                    "rejected": "REJECTED",
+                }[raw_status]
                 trade.error_message = f"Alpaca order {raw_status}: {alpaca_resp.get('failed_at', '')}"
             else:
                 trade.status = "SUBMITTED"
@@ -627,7 +636,11 @@ class AlpacaExecutionService:
                 trade.save(update_fields=["status", "filled_at", "filled_quantity", "filled_price", "order_value"])
                 return True
             elif raw_status in ("canceled", "cancelled", "rejected", "expired"):
-                trade.status = raw_status.upper()
+                trade.status = (
+                    "CANCELLED"
+                    if raw_status in ("canceled", "cancelled")
+                    else raw_status.upper()
+                )
                 trade.save(update_fields=["status"])
                 return True
             return False
