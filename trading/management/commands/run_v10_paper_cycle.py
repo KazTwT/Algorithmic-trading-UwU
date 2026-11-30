@@ -12,7 +12,7 @@ from django.core.management.base import BaseCommand
 from trading.models import SystemSettings
 from trading.services.autotrader import resolve_target_portfolio
 from trading.services.engine_v10 import V10Engine
-from trading.services.alpaca_client import ALPACA_PAPER_BASE_URL, ALPACA_LIVE_BASE_URL
+from trading.services.alpaca_client import ALPACA_PAPER_BASE_URL
 
 
 class Command(BaseCommand):
@@ -50,8 +50,8 @@ class Command(BaseCommand):
 
         self.stdout.write(self.style.SUCCESS(f"Portfolio: {portfolio.name} (id={portfolio.id})"))
         self.stdout.write(f"Execution mode: {SystemSettings.get_settings().execution_mode}")
-        self.stdout.write(f"Alpaca paper base URL: {ALPACA_PAPER_BASE_URL}")
-        self.stdout.write(f"Alpaca live base URL:  {ALPACA_LIVE_BASE_URL}")
+        self.stdout.write(f"Alpaca paper base URL (reference only): {ALPACA_PAPER_BASE_URL}")
+        self.stdout.write("Live endpoint is never contacted by this dry-run command.")
 
         engine = V10Engine(portfolio=portfolio, settings=SystemSettings.get_settings())
         plan = engine.plan()

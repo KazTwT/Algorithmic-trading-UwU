@@ -159,7 +159,10 @@ class V10Feed:
         *,
         regime_ticker: str = "QQQ",
     ):
-        self.config = dict(config or DEFAULT_V10_CONFIG)
+        merged = dict(DEFAULT_V10_CONFIG)
+        if config:
+            merged.update(dict(config))
+        self.config = merged
         self.regime_ticker = regime_ticker
         self.series: Dict[str, V10Series] = {
             ticker: V10Series(ticker, bars)
@@ -173,7 +176,24 @@ class V10Feed:
 
     # -- helpers -----------------------------------------------------------
 
-    def sessions_between(self, start: date, end: date) -> List[date]:
+    def sessions_between(
+        self, start: date, end: date, *, calendar: str = "regime"
+    ) -> List[date]:
+        """Sessions to run, in ascending order.
+
+        The strategy can only be evaluated on sessions the *regime* fund
+        actually traded: a date that exists only in another series (a stale or
+        extra bar in BIL/SPY) is not a V10 session and must never produce a
+        decision.  Passing ``calendar="union"`` keeps the old union-of-series
+        behaviour for diagnostics that deliberately want every date.
+        """
+
+        if calendar == "regime":
+            return [day for day in self.regime_series.dates if start <= day <= end]
+        if calendar != "union":
+            raise ValueError(
+                f"unknown session calendar {calendar!r}; expected 'regime' or 'union'"
+            )
         days = set()
         for series in self.series.values():
             for day in series.dates:
@@ -219,6 +239,23 @@ class V10Feed:
         # Not enough history for a 20-day average: fall back to this bar's own
         # dollar volume rather than pretending the fund is illiquid.
         return float(series.close[index]) * float(series.volume[index])
+
+    def volume_before(self, ticker: str, session: date) -> float:
+        """Prior-session share volume, known before the current open.
+
+        The execution cap must not use the current session's full volume: that
+        number is only known at the close, while the order is filled at the
+        open.  Use the immediately preceding session's volume instead.
+        """
+
+        series = self.series.get(ticker)
+        if series is None:
+            return 0.0
+        index = series.position.get(session)
+        if index is None or index <= 0:
+            return 0.0
+        return float(series.volume[index - 1])
+
 
     # -- frame -------------------------------------------------------------
 
@@ -322,9 +359,15 @@ class V10SimConfig:
     start: Optional[date] = None
     end: Optional[date] = None
     strategy_config: Mapping[str, Any] = field(
-        default_factory=lambda: DEFAULT_V10_CONFIG
+        default_factory=lambda: dict(DEFAULT_V10_CONFIG)
     )
-    costs: CostModel = field(default_factory=CostModel)
+    # The simulator is always fed a split/dividend adjusted series, so the
+    # default fill tick must be the micro-cent one.  Leaving this at the live
+    # one-cent tick would make a sub-dollar adjusted quote pay hundreds of bps
+    # of fake rounding slippage (scorecard §14, bug 3).
+    costs: CostModel = field(
+        default_factory=lambda: CostModel(price_tick=Decimal("0.000001"))
+    )
     max_participation: Decimal = Decimal("0.05")
     rebalance_band: float = 0.15
     min_trade_pct: float = 0.01
@@ -359,7 +402,8 @@ class V10Simulator:
     ):
         self.feed = feed
         self.config = config or V10SimConfig()
-        self.cfg = dict(self.config.strategy_config)
+        self.cfg = dict(DEFAULT_V10_CONFIG)
+        self.cfg.update(dict(self.config.strategy_config))
         self.costs = self.config.costs
         self._decision_fn = decision_fn or (
             lambda frame, state: generate_v10_decision(frame, state, self.cfg)
@@ -434,7 +478,14 @@ class V10Simulator:
         bar = self.feed.bar(ticker, session)
         if bar is None or bar.volume <= 0:
             return 0
-        cap = self.costs.volume_cap(bar.volume, self.config.max_participation)
+        cap_volume = self.feed.volume_before(ticker, session)
+        if cap_volume <= 0:
+            # No prior-session volume means the tradable size is unknown at
+            # this session's open.  Filling on the execution session's own
+            # volume would be a look-ahead, so the order is refused instead.
+            # (A missing bar skips the trade rather than inventing liquidity.)
+            return 0
+        cap = self.costs.volume_cap(cap_volume, self.config.max_participation)
         quantity = min(quantity, cap)
         if quantity <= 0:
             return 0
@@ -629,7 +680,13 @@ class V10Simulator:
     def _decide(self, session: date) -> Optional[V10Decision]:
         frame = self.feed.frame(session)
         if frame is None:
-            self.decision_errors.append(f"{session}: no frame")
+            # A frame can only be missing inside a run for a warm-up session:
+            # the simulator's clock is the regime fund's own calendar, so an
+            # in-range session always has a frame.  Warm-up is expected, not a
+            # decision error, and must not pollute the diagnostics count.
+            index = self.feed.regime_series.position.get(session)
+            if index is not None and index >= int(self.cfg["min_history"]):
+                self.decision_errors.append(f"{session}: no frame")
             decision = generate_v10_decision(None, self.state, self.cfg)
             self.state = decision.state
             return decision

@@ -656,9 +656,12 @@ def trading_signals(request):
 
     total_to_invest = sum((s.target_value or Decimal('0')) for s in pending_buys)
 
-    # Market regime: dynamic quantitative check via MarketRegimeService
-    from trading.services.market_regime import get_market_regime_service
-    market_regime_data = get_market_regime_service().get_current_regime()
+    # Market regime reported by the same V10.1 replay the execution host uses.
+    from trading.services.market_regime import get_display_regime
+    market_regime_data = get_display_regime(
+        calculation_date=timezone.now().date(),
+        strategy=SystemSettings.get_settings().strategy,
+    )
     market_regime = market_regime_data["label"]
 
     settings_obj = SystemSettings.get_settings()

@@ -29,6 +29,11 @@ and no tuned constant that is not visible in ``DEFAULT_V10_CONFIG``.
 The optional switches (``vol_band`` hysteresis, ``exit_buffer``,
 ``risk_off_asset``/``risk_off_trend``) are inert at their defaults; they exist
 so the ablations in the scorecard are reproducible.
+
+A caller may pass a **partial** config: it is merged over
+``DEFAULT_V10_CONFIG``, so an override such as ``{"reentry_buffer": 0.02}``
+keeps every other locked threshold.  Before this merge a partial mapping
+raised ``KeyError`` on the first missing key.
 """
 
 from __future__ import annotations
@@ -227,7 +232,9 @@ def generate_v10_decision(
 ) -> V10Decision:
     """Map one session's close to the targets to hold from the next open."""
 
-    cfg = dict(config or DEFAULT_V10_CONFIG)
+    cfg = dict(DEFAULT_V10_CONFIG)
+    if config:
+        cfg.update(dict(config))
     if frame is None or not frame.ready:
         # Not enough history (or a hole in the regime series): stay in cash
         # rather than guess.  Both counters reset, because they count

@@ -83,7 +83,10 @@ class V10Engine:
     ):
         self.portfolio = portfolio
         self.settings = settings
-        self.config: Dict[str, Any] = dict(config or DEFAULT_V10_CONFIG)
+        merged = dict(DEFAULT_V10_CONFIG)
+        if config:
+            merged.update(dict(config))
+        self.config: Dict[str, Any] = merged
         self.last_frame_ready = False
         self.sessions_available = 0
 
@@ -109,12 +112,19 @@ class V10Engine:
     # -- data --------------------------------------------------------------
 
     def load_bars(self) -> Dict[str, List[V10LiveBar]]:
-        """Read the universe's daily bars; adjusted close drives the regime.
+        """Read the universe's daily bars as one fully adjusted OHLC series.
 
-        The strategy was calibrated on split/dividend-adjusted closes, so the
-        regime inputs use ``adjusted_close`` when the row carries one.  Sizing
-        uses the raw close (see :meth:`sizing_prices`), because that is the
-        price a share actually trades at.
+        The strategy was calibrated on split/dividend-adjusted bars, so every
+        price field is put on the adjusted scale: ``open``/``high``/``low`` are
+        multiplied by ``adjusted_close / close`` and volume is divided by that
+        same factor (which preserves dollar volume).  Without this the live
+        table -- raw OHLC plus an adjusted close -- would hand the simulator a
+        mixed series, and a window that straddles a fund split would mark equity
+        at the raw open and the adjusted close and be wrong by the split factor.
+
+        Sizing is different: a share actually trades at the **raw** close, which
+        is what :meth:`latest_quotes` returns.  This method only feeds the
+        regime/backtest series.
         """
 
         tickers = self.tickers()
@@ -136,33 +146,55 @@ class V10Engine:
         for ticker, day, open_, high, low, close, adjusted, volume in rows:
             if close is None or float(close) <= 0:
                 continue
-            adjusted_close = float(adjusted) if adjusted is not None and float(adjusted) > 0 else float(close)
+            raw_close = float(close)
+            adjusted_close = (
+                float(adjusted)
+                if adjusted is not None and float(adjusted) > 0
+                else raw_close
+            )
+            # One factor for the whole bar: the adjusted series must stay
+            # internally consistent (high >= max(open, close), low <= min(...)).
+            factor = adjusted_close / raw_close
+            share_volume = int(volume or 0)
+            if factor > 0 and share_volume:
+                share_volume = int(share_volume / factor)
             bars.setdefault(ticker, []).append(
                 V10LiveBar(
                     date=day,
-                    open=float(open_ or close),
-                    high=float(high or close),
-                    low=float(low or close),
+                    open=float(open_ or close) * factor,
+                    high=float(high or close) * factor,
+                    low=float(low or close) * factor,
                     close=adjusted_close,
-                    volume=int(volume or 0),
+                    volume=share_volume,
                 )
             )
         return bars
 
+    def latest_quotes(self) -> Dict[str, Tuple[date, Decimal]]:
+        """Most recent raw close per ticker, with the date it was struck.
+
+        Sizing uses the raw close because that is the price a share trades at.
+        The date is returned as well so :meth:`plan` can refuse a stale quote
+        instead of sizing an order off a bar from an older session.  One query
+        replaces the six per-ticker lookups the old ``sizing_prices`` made.
+        """
+
+        quotes: Dict[str, Tuple[date, Decimal]] = {}
+        rows = (
+            PriceData.objects.filter(stock__ticker__in=self.tickers())
+            .exclude(close__isnull=True)
+            .values_list("stock__ticker", "date", "close")
+            .order_by("stock__ticker", "date")
+        )
+        for ticker, day, close in rows:
+            if close is not None and float(close) > 0:
+                quotes[ticker] = (day, Decimal(str(close)))
+        return quotes
+
     def sizing_prices(self) -> Dict[str, Decimal]:
         """Latest raw close per ticker — what a share is worth today."""
 
-        prices: Dict[str, Decimal] = {}
-        for ticker in self.tickers():
-            latest = (
-                PriceData.objects.filter(stock__ticker=ticker)
-                .order_by("-date")
-                .values_list("close", flat=True)
-                .first()
-            )
-            if latest is not None and float(latest) > 0:
-                prices[ticker] = Decimal(str(latest))
-        return prices
+        return {ticker: price for ticker, (_day, price) in self.latest_quotes().items()}
 
     # -- decision ----------------------------------------------------------
 
@@ -185,9 +217,13 @@ class V10Engine:
         except ValueError as exc:
             return None, f"cannot build the V10 feed: {exc}"
 
-        days = sorted({day for series in feed.series.values() for day in series.dates})
+        # The regime fund's own sessions *are* the strategy clock.  A date that
+        # exists only in another series (an extra/stale BIL or SPY bar) must not
+        # produce a V10 decision: a frame would be missing there and the replay
+        # would sit in cash for a day the market never offered.
+        days = list(feed.regime_series.dates)
         if not days:
-            return None, "no sessions available for the V10 universe"
+            return None, f"no sessions available for {REGIME_TICKER}"
         self.sessions_available = len(days)
 
         state = V10State()
@@ -240,24 +276,33 @@ class V10Engine:
             }
 
         equity = self.equity()
-        prices = self.sizing_prices()
+        quotes = self.latest_quotes()
         stocks = self.ensure_universe()
         budget = equity * CASH_CUSHION
         allocations: Dict[Stock, int] = {}
         sized: List[Dict[str, Any]] = []
         missing: List[str] = []
+        stale: List[str] = []
+        unaffordable: List[str] = []
 
         for target in sorted(decision.targets, key=lambda item: item.weight, reverse=True):
             if target.weight <= 0:
                 continue
             stock = stocks.get(target.ticker)
-            price = prices.get(target.ticker)
-            if stock is None or price is None or price <= 0:
+            quote = quotes.get(target.ticker)
+            if stock is None or quote is None or quote[1] <= 0:
                 missing.append(target.ticker)
+                continue
+            price_day, price = quote
+            if price_day != decision.as_of:
+                # A quote from an older session cannot size an order against
+                # today's decision: the whole cycle is refused below.
+                stale.append(f"{target.ticker} ({price_day:%Y-%m-%d})")
                 continue
             notional = min(budget, equity * Decimal(str(target.weight)))
             quantity = int(notional / price)
             if quantity <= 0:
+                unaffordable.append(target.ticker)
                 continue
             allocations[stock] = quantity
             budget -= Decimal(quantity) * price
@@ -272,13 +317,29 @@ class V10Engine:
 
         # A target the book cannot be priced into is a data problem, not a
         # trade: refuse the whole cycle rather than half-executing a rotation.
-        if missing:
-            return {
-                "ready": False,
-                "message": (
+        # A quote from an older session is the same category of problem.  A
+        # target that cannot buy even one share is a sizing problem: selling
+        # the existing book would leave the account in cash, so refuse too.
+        if missing or stale or unaffordable:
+            if missing:
+                reason = (
                     "no usable price for target "
                     f"{', '.join(sorted(set(missing)))}; refusing to rebalance"
-                ),
+                )
+            elif stale:
+                reason = (
+                    "stale price for target "
+                    f"{', '.join(sorted(set(stale)))}; decision is "
+                    f"{decision.as_of}; refusing to rebalance"
+                )
+            else:
+                reason = (
+                    "cannot afford one share of target "
+                    f"{', '.join(sorted(set(unaffordable)))}; refusing to rebalance"
+                )
+            return {
+                "ready": False,
+                "message": reason,
                 "strategy": STRATEGY_KEY,
                 "regime": decision.regime,
                 "holdings": ", ".join(

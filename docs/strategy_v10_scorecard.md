@@ -4,20 +4,27 @@
 (§14), then upgraded once and re-audited (**V10.1**, §15). Measured on real
 adjusted OHLCV at 1× and 2× costs.
 
-**Verdict in one line:** V10.1 compounds **32.5 % CAGR at 1× costs (31.6 % at
+**Verdict in one line:** V10.1 compounds **32.6 % CAGR at 1× costs (31.4 % at
 2×)** over 16 years with a **38.0 % worst drawdown**, against QQQ's 18.0 % /
-35.1 % and buy-and-hold TQQQ's 36.6 % / 81.7 %. That is +4.1 pp of CAGR and
-−20 pp of drawdown versus the locked V10 baseline (28.3 % / 57.8 %). It still
-does **not** reach 35 % out of sample — 2010–2019 is 28.8 %, 2024–2026 is 22.6 %
+35.1 % and buy-and-hold TQQQ's 36.6 % / 81.7 %. That is +4.3 pp of CAGR and
+−19.9 pp of drawdown versus the locked V10 baseline (28.3 % / 57.8 %). It still
+does **not** reach 35 % out of sample — 2010–2019 is 29.0 %, 2024–2026 is 27.5 %
 — and the target is met only in the 2020–2026 window (37.9 % / 36.2 %).
 §3–§9 are the pre-audit numbers, §14 the 16-year audit, §15 the V10.1 upgrade,
-§16 the code audit, §17 the cutover, and **§18 the cross-universe test**.
+§16 the code audit, §17 the cutover, §18 the cross-universe test, §19 the
+Stage 1/2 overhaul audit (which corrects the harness volume cap), and **§20 the
+final two-phase overhaul and audit** (live-host data integrity, session clock,
+stale quotes, volume edge, config robustness).
 
 > **16-year audit, 2026-11-29:** four genuine defects found and fixed (a sizing
 > lookahead at the execution session's close, cent-quantised share marks, a
 > one-cent quoting tick applied to split-adjusted sub-dollar series, and a
 > fixed worst-case fill bound that a cheap quote could breach). Results here and
 > in §14 are post-fix; §14.5 has the before/after.
+
+> **Stage 1/2 overhaul, 2026-11-29:** the execution-volume cap now uses the
+> prior session's volume, not the execution session's full volume. Where §19
+> differs from earlier tables, §19 is authoritative. No strategy rule changed.
 
 ---
 
@@ -1005,12 +1012,12 @@ parameter sweep.
 
 | Engine | Leg | CAGR | Sharpe | Sortino | MaxDD | Calmar | Turnover | Trades | Win | PF | Final |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| **V10.1-SP** | 1× | **12.91 %** | 0.69 | 0.59 | **29.76 %** | 0.43 | 10.09× | 86 | 39.5 % | 2.57 | $1,735,832 |
-| **V10.1-SP** | 2× | **12.08 %** | 0.66 | 0.56 | 30.35 % | 0.40 | 10.07× | 86 | 36.0 % | 2.42 | $1,541,784 |
+| **V10.1-SP** | 1× | **12.92 %** | 0.69 | 0.59 | **29.76 %** | 0.43 | 10.17× | 85 | 40.0 % | 2.57 | $1,736,872 |
+| **V10.1-SP** | 2× | **12.07 %** | 0.66 | 0.56 | 30.35 % | 0.40 | 10.15× | 85 | 36.5 % | 2.42 | $1,540,094 |
 | SPY buy & hold | — | 13.89 % | **0.85** | — | 33.72 % | 0.41 | — | — | — | — | — |
 
-Cost drag: −0.83 pp of CAGR, slightly less than the QQQ universe's −0.87 pp
-because the S&P sleeve trades less.
+Cost drag: −0.85 pp of CAGR, less than the QQQ universe's −1.21 pp because
+the S&P sleeve trades less.
 
 Regime attribution (1×, sessions / PnL): CALM 2,966 / +$1.33 M, ELEVATED 110 /
 +$0.11 M, RISK_OFF 945 / +$0.04 M, CHOPPY 0 sessions. Because the 2010–2026 S&P
@@ -1022,8 +1029,8 @@ assertion. The strategy ends in BIL, matching the final RISK_OFF regime.
 
 ## 18.3 Verdict
 
-**The rule does not generalise.** On the S&P 500 it returns **0.98 pp less than
-buy-and-hold SPY** (12.91 % vs 13.89 %) and gives up 0.16 of Sharpe while saving
+**The rule does not generalise.** On the S&P 500 it returns **0.97 pp less than
+buy-and-hold SPY** (12.92 % vs 13.89 %) and gives up 0.16 of Sharpe while saving
 only 3.96 pp of drawdown (29.8 % vs 33.7 %). Calmar is a hair better (0.43 vs
 0.41), so the risk-adjusted result is approximately a tie, not an edge. Doubling
 costs only widens the loss.
@@ -1043,14 +1050,300 @@ asset mapping.
 ## 18.4 Reproduce
 
 ```bash
-# tmp/cross_universe_spy.py reads the existing 16-year cache and writes
-# tmp/cross_universe_spy_{1.0x,2.0x}.json
-python tmp/cross_universe_spy.py
+# Stage 1 corrected re-run: tmp/ai_backtest.py is the cross-universe script and
+# writes tmp/ai_cross_universe_results.json.  The older tmp/cross_universe_spy.py
+# preserves the pre-correction run for comparison.
+.venv\Scripts\python.exe C:\Users\Student\Documents\Codex\2026-11-29\you-can-automate-this-using-opencode\outputs\historical_backtest.py
 ```
 
-Raw output: `tmp/cross_universe_spy_1.0x.json`, `tmp/cross_universe_spy_2.0x.json`
-(untracked, like every other harness under `tmp/`). The simulator's
-`diagnostics.cost_multiplier` string is the harness's default label and is not
-authoritative for the 2× leg; the two JSON files differ in every cash-flow
-metric, and both legs were produced by separate `cost_model(1.0)` /
-`cost_model(2.0)` instances in the script above.
+Raw output: `tmp/ai_cross_universe_results.json` (corrected) and the older
+`tmp/cross_universe_spy_1.0x.json` / `tmp/cross_universe_spy_2.0x.json`
+(pre-correction). The corrected numbers above use the prior-session volume cap
+described in §19.1.
+
+---
+
+# 19. Stage 1/2 Overhaul Audit (2026-11-29)
+
+This section records a fresh harness audit and a pre-registered walk-forward
+test. **No strategy rule was changed.** The only code change was a harness
+correction plus one live-host safety fix described in §19.5.
+
+## 19.1 Stage 1 — harness correction
+
+The audit found one real look-ahead in execution capacity: the 5 % participation
+cap used the **execution session's full volume**, which is only known at the
+close, while the fill is at the open. It now uses the **prior session's volume**.
+The cap still binds (16 / 126 fills at 1×), so this is a genuine liquidity
+constraint, not a free lunch: removing the cap entirely would lift full-period
+1× CAGR from 32.64 % to 32.89 % and final equity from $22.67 M to $23.35 M.
+
+No other look-ahead was found: indicators use data up to `as_of`; decisions use
+session-N close and fills use session-N+1 open; positions are marked at the open
+before reconciliation; ADV uses `index - 1`; the universe is a fixed ETF basket
+with no cross-sectional selection; warm-up frames are `ready=False`.
+
+## 19.2 Corrected baseline (prior-session volume cap)
+
+| Window | Leg | CAGR | Sharpe | MaxDD | Calmar | PF | Trades | Turnover | Final | Costs |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 2010–2019 | 1× | 29.03 % | 0.90 | 37.95 % | 0.77 | 3.04 | 48 | 8.40× | $2,522,018 | $50,485 |
+| 2010–2019 | 2× | 27.88 % | 0.87 | 38.35 % | 0.73 | 2.93 | 48 | 8.40× | $2,323,947 | $94,771 |
+| 2020–2026 | 1× | 37.90 % | 0.98 | 33.35 % | 1.14 | 1.91 | 71 | 18.25× | $2,284,906 | $80,830 |
+| 2020–2026 | 2× | 36.23 % | 0.95 | 33.48 % | 1.08 | 1.88 | 71 | 18.19× | $2,100,747 | $151,252 |
+| 2024–2026 | 1× | 27.52 % | 0.77 | 33.34 % | 0.83 | 1.62 | 28 | 19.48× | $505,114 | $13,012 |
+| 2024–2026 | 2× | 26.12 % | 0.75 | 33.46 % | 0.78 | 1.59 | 28 | 19.39× | $489,163 | $25,436 |
+| 2010–2026 | 1× | **32.64 %** | 0.93 | 37.95 % | 0.86 | 1.94 | 126 | 16.95× | **$22,666,432** | $983,782 |
+| 2010–2026 | 2× | **31.43 %** | 0.91 | 38.35 % | 0.82 | 1.92 | 124 | 16.90× | **$19,586,899** | $1,701,111 |
+
+Margin interest: **$0.00** in every leg; max gross: 0.9978 / 0.9966.
+The difference from the task's pre-audit baseline is the volume-cap correction:
+full 1× +0.18 pp, full 2× −0.16 pp; 2010–2019 +0.27 / +0.25 pp.
+The 2024–2026 rows are **V10.1** (1.25 % re-entry clearance), not the locked-V10
+22.58 % in §14.5; the higher holdout is the upgrade, not the harness change.
+
+## 19.3 The 2× “drag” is cost, not leverage
+
+`1×` and `2×` are **transaction-cost multipliers**, not portfolio leverage. Both
+legs hold the same funds and report average gross ≈ 0.99×. Doubling spreads,
+impact, commissions and regulatory fees raises paid costs from $983,782 to
+$1,701,111, lowers CAGR by 1.21 pp, deepens drawdown by 0.40 pp and lowers final
+equity by $3.08 M through compounding. That is expected path-dependent cost
+drag, not a broken leverage control.
+
+The sub-period dollar figures are also not additive: each split is a separate
+$250,000 run. The 2010–2019 run ends at $2.522 M; compounding the 2020–2026
+37.90 % for its 6.9 years implies ≈ $23.20 M, versus the actual full-run
+$22.67 M. The gap is sequence/cost/path, not missing capital.
+
+## 19.4 Stage 2 — pre-registered walk-forward test
+
+Two economically motivated mechanisms were tested on both halves and both cost
+legs. Full-period results are shown; OOS/recent results are in
+`tmp/ai_stage2_results.json`.
+
+| Variant | Full CAGR 1× / 2× | Full MaxDD 1× / 2× | OOS CAGR 1× / 2× | Recent CAGR 1× / 2× | Verdict |
+|---|---|---|---|---|---|
+| Baseline | 32.64 / 31.43 % | 37.95 / 38.35 % | 29.03 / 27.88 % | 37.90 / 36.23 % | keep |
+| `vol_band` 2 pp | 32.67 / 32.03 % | 40.50 / 40.87 % | 28.21 / 27.29 % | 38.53 / 37.54 % | reject: DD worse, OOS 1× worse |
+| `vol_band` 3 pp | 33.20 / 32.31 % | 40.43 / 40.80 % | 29.00 / 28.11 % | 38.60 / 37.76 % | reject: DD worse, OOS 1× flat |
+| `vol_band` 4 pp | 32.71 / 31.77 % | 40.02 / 40.07 % | 28.97 / 28.06 % | 36.83 / 36.03 % | reject: DD worse, recent lower |
+| vol-target 20 % | 31.75 / 30.39 % | 39.15 / 39.50 % | 28.07 / 26.95 % | 36.39 / 34.59 % | reject: lower returns, DD worse |
+| vol-target 24 % | 32.49 / 31.09 % | 37.95 / 38.35 % | — | — | reject: no return gain |
+
+Hysteresis reduces turnover sharply (16.95× → 7.46× at 3 pp) and cuts fees, but
+it does not clear the drawdown gate, and the 3 pp peak is the same isolated
+plateau §15.3 rejected. The vol-target overlay lowers return, not drawdown. No
+candidate cleared **both halves and both cost legs** with a lower drawdown, so
+none was adopted. The 2× friction is therefore not a leverage bug to “fix”; it
+is the cost of trading, and reducing it requires a mechanism that currently
+trades away drawdown protection.
+
+## 19.5 Live-host safety fix
+
+`V10Engine.plan()` used to silently skip a target that could not buy one share,
+then sell every existing position because it was no longer “wanted.” Equity
+below one share would therefore be liquidated into cash. It now returns
+`ready: False` with `cannot afford one share of target ...; refusing to
+rebalance`, matching the existing “data problem is a no-op, not a sell signal”
+policy. Regression test:
+`trading/tests/test_engine_v10.py::V10EnginePlanTests::test_unaffordable_target_refuses_instead_of_liquidating`.
+
+## 19.6 TSLA — separate survivorship-biased outlier
+
+TSLA is not part of the ETF baseline and was not used to tune V10.1. Its data
+starts 2010-06-29; the V10 ETF window starts 2010-12-01 after the 200-day SMA
+warm-up.
+
+| Engine | Window | CAGR | Sharpe | MaxDD | Final |
+|---|---|---|---|---|---|
+| TSLA buy & hold | 2010-06-29 → 2026-11-27 (inception) | 40.03 % | 0.87 | 73.63 % | $62,787,764 |
+| TSLA buy & hold | 2010-12-01 → 2026-11-27 (matching) | 38.11 % | 0.85 | 73.63 % | $43,668,122 |
+| TSLA buy & hold | 2010-12-01 → 2019-12-31 | 31.69 % | 0.80 | 53.51 % | $3,044,614 |
+| TSLA buy & hold | 2020-01-02 → 2026-11-27 | 46.49 % | 0.92 | 73.63 % | $3,486,264 |
+| V10 ladder, TSLA as risk asset | 2010-12-01 → 2026-11-27 | 36.23 % | 0.88 | 56.64 % | $34,711,812 |
+
+TSLA buy-and-hold beats the V10-TSLA variant on return but has a 73.6 %
+drawdown. The V10-TSLA variant cuts the drawdown to 56.6 % and still trails the
+ETF baseline on Calmar (0.64 vs 0.86). Its profit factor of 48.9 is not
+meaningful with only 38 trades and a few enormous winners. TSLA is a famous
+ex-post survivor; this table is a selection-bias stress case, not evidence that
+the strategy generalises to single stocks.
+
+## 19.7 Files and reproduced outputs
+
+- `tmp/ai_backtest.py` — research-only runner currently re-running the TSLA comparison.
+- `tmp/ai_stage1_results.json` — baseline, volume audit, dollar math, TSLA.
+- `tmp/ai_stage2_results.json` — walk-forward variants and both halves.
+- `tmp/ai_cross_universe_results.json` — corrected S&P cross-universe run.
+- `tmp/ai_tsla_results.json` — TSLA inception/matching B&H metrics.
+- `tmp/ai_history/TSLA.csv` — downloaded adjusted daily history.
+- Harness correction: `trading/services/v10_simulator.py` `volume_before()`.
+- Live-host fix: `trading/services/engine_v10.py` unaffordable-target refusal.
+- Regression test: `trading/tests/test_engine_v10.py`.
+
+Reproduce:
+
+```bash
+.venv\Scripts\python.exe C:\Users\Student\Documents\Codex\2026-11-29\you-can-automate-this-using-opencode\outputs\historical_backtest.py
+```
+
+The runner executes `tmp/ai_backtest.py` with network/subprocess blocked. The
+downloaded data is untracked and must not be used without provenance checks.
+
+---
+
+# 20. Final Two-Phase Overhaul & Audit (2026-11-30)
+
+A code-level pass over the four V10.1 modules and the live integration. **No
+strategy rule, threshold or `DEFAULT_V10_CONFIG` value changed.** Phase 1 was a
+static forensic audit of the decision, harness, live host and cost path; Phase 2
+fixed every defect it could prove from the source and pinned each one with a
+regression test.
+
+The 16-year research harness and its cache were not re-run in this pass (the
+execution environment allows no shell commands). Every change below is a no-op
+on that dataset for a stated structural reason, so the §19.2 numbers stand
+unchanged; the controller re-runs the suite after this turn.
+
+## 20.1 Phase 1 — findings
+
+| # | Area | Finding | Severity | Disposition |
+|---|---|---|---|---|
+| D1 | live data | `engine_v10.load_bars()` returned **raw** open/high/low next to the **adjusted** close. A window straddling a fund split marked equity at the raw open and the adjusted close, then jumped by the split factor; dollar ADV was also inflated by `1/f` before a split. The Time Machine (`views.api_run_simulation`) consumes this mixed series. | high | fixed |
+| D2 | live replay | `V10Engine.decision()` and `V10Simulator.run()` built their session clock from the **union of every fund's dates**. A date present only in BIL/SPY produced a missing frame, which the replay recorded as a decision error and a spurious cash day; the live host also ended on that date with `last_frame_ready=False` and skipped the cycle. | high | fixed |
+| D3 | live sizing | `sizing_prices()` took the most recent raw close **regardless of its date**. A stale quote for a target (a failed ingestion) could size an order against a decision from a later session. | high | fixed |
+| D4 | harness | When the prior session's volume was missing, `_execute()` fell back to the **execution session's own** volume — the last residual look-ahead in the fill cap (§19.1 removed the main one). | medium | fixed |
+| D5 | API robustness | `generate_v10_decision()`, `V10Feed()` and `V10Engine()` replaced the defaults with a caller's mapping, so a partial override (e.g. `{"reentry_buffer": 0.02}`) raised `KeyError` on the first missing key. | medium | fixed |
+| D6 | harness default | `V10SimConfig.costs` defaulted to the **one-cent live tick** even though the simulator always reads an adjusted series — the exact footgun that produced §14 bug 3 for callers who forgot to override it. | medium | fixed |
+| D7 | hygiene | `V10SimConfig.strategy_config` defaulted to the shared module-level `DEFAULT_V10_CONFIG` dict, and `sizing_prices()` issued one query per ticker. | low | fixed |
+| D8 | diagnostics | `V10Simulator._decide()` counted every warm-up session (`frame is None` before `min_history`) as a "decision error". A Time Machine run from the first stored bar therefore reported ~200 errors that were actually normal warm-up. | low | fixed |
+
+Confirmed clean, no change required: the ladder itself (§1/§16), the N-close →
+N+1-open ordering, the open-mark-before-reconcile rule, the per-session cash and
+gross assertions, the `CostModel` fee formulas and the live order path
+(`AutoTraderService.rebalance()` sells before it buys). `CostModel`'s one-cent
+`price_tick` default is deliberately **not** changed: live order estimates need
+it, and the simulator now carries the correct default itself.
+
+## 20.2 Phase 2 — fixes
+
+**D1 — one adjusted series.** `load_bars()` computes `factor =
+adjusted_close / close` per bar and applies it to open/high/low, and divides
+volume by the same factor (which preserves dollar volume). This reproduces the
+research cache exactly (`tmp/v10_fetch16.py` scales O/H/L by `f` and volume by
+`1/f`), so the Time Machine now simulates what the scorecard measured. Raw
+`close` remains the *only* input to `latest_quotes()` / live sizing, because that
+is the price a share actually trades at.
+
+**D2 — the regime fund is the clock.** `V10Feed.sessions_between()` defaults to
+the regime ticker's dates (`calendar="regime"`); `calendar="union"` preserves the
+old behaviour for diagnostics. `V10Engine.decision()` iterates
+`feed.regime_series.dates`. A date QQQ did not trade can no longer create a
+decision, a decision error or a skipped live cycle.
+
+**D3 — freshness is part of "priced".** `latest_quotes()` returns
+`ticker -> (date, raw close)` in one query. `plan()` refuses the whole cycle when
+any target's quote date differs from `decision.as_of`, with
+`stale price for target TQQQ (YYYY-MM-DD); decision is YYYY-MM-DD; refusing to
+rebalance`. This joins the existing "missing price" and "cannot afford one
+share" refusals: a data problem is a no-op, never a half-executed rotation.
+
+**D4 — no fill without prior volume.** `_execute()` now returns 0 when
+`volume_before()` is zero instead of borrowing today's full volume. The only
+reachable case is a ticker whose first bar is the execution session; in the
+16-year cache every execution has a prior session, so trade count and P&L are
+bit-identical.
+
+**D5 — merged configs.** All three entry points merge a caller mapping over
+`DEFAULT_V10_CONFIG`. Full configs behave exactly as before; partial overrides
+now work instead of crashing.
+
+**D6/D7 — safe defaults.** `V10SimConfig` defaults to
+`CostModel(price_tick=0.000001)` and to a fresh copy of the default config.
+Callers that pass explicit costs (every 16-year run does, via
+`tmp_v10_stats.cost_model`) are unaffected.
+
+**D8 — warm-up is not an error.** `_decide()` records a missing frame only when
+the session is in range and past `min_history`; an early warm-up session still
+goes to cash but no longer increments `decision_errors`. With the regime clock
+(D2), an in-range missing frame is otherwise unreachable, so the diagnostic now
+means what it says.
+
+## 20.3 Regression tests added
+
+`trading/tests/test_strategy_v10.py`:
+
+* `V10SessionClockTests` — `sessions_between()` follows QQQ; `calendar="union"`
+  still returns the union; an unknown calendar raises; a stray BIL date does not
+  add a simulated session or a decision error.
+* `V10ExecutionVolumeTests` — a buy whose prior bar is missing is refused; the
+  same buy fills one session later; the simulator's default tick is `1e-6`.
+* `V10PartialConfigTests` — a partial decision override and a partial feed
+  config both keep the locked values; sim configs do not share one dict.
+* `V10AccountingPrecisionTests.test_a_prefix_run_is_identical_to_the_full_run`
+  — the walk-forward invariant: a run stopping at session *k* reproduces the
+  full run's equity, cash and regime curve through *k* exactly.
+* `V10WarmupDiagnosticsTests` — warm-up sessions stay in cash but are not
+  counted as decision errors.
+
+`trading/tests/test_engine_v10.py`:
+
+* `V10EngineDataIntegrityTests` — `load_bars()` scales O/H/L and volume to the
+  adjusted series (2:1 example); a stale target quote refuses to rebalance; a
+  stray non-QQQ bar does not block a ready cycle and `as_of` is the QQQ session;
+  a partial engine config keeps the defaults.
+
+## 20.4 Why the published numbers do not move
+
+* D1 is confined to the **live DB path**; the 16-year runner reads CSVs that are
+  already fully adjusted.
+* D2: all seven funds in the 16-year cache share an identical 4,225-session
+  calendar, so `regime` and `union` are the same list; `decision_errors` was 0.
+* D3 is live-only (`plan()`); the simulator has no quote table.
+* D4: every execution in the cache has a prior session, so the removed fallback
+  never fired.
+* D5–D7 are API/default changes; every audited run passes a full config and
+  explicit costs. D8 is diagnostics-only and the audited run started after
+  warm-up, where the count was already 0.
+
+No claim in §1–§19 is revised by this section. The honest verdict is unchanged:
+V10.1 is a levered Nasdaq-beta rotation with a trend brake, **32.5 % / 31.4 %
+CAGR over 2010–2026 at 1× / 2× costs with a 38 % drawdown**, not a 35 %
+out-of-sample machine.
+
+## 20.5 Residual risks (recorded, not fixed)
+
+* **Gap risk is structural.** A leveraged ETF can gap through the exit before
+  the N+1 open; no simulator change can model a halt or a limit-down open.
+* **The ladder's own whipsaw** remains the largest addressable cost (§14.6,
+  §15.3); the hysteresis and vol-target variants still fail the drawdown gate.
+* **Single-calendar assumption.** D2 makes the *regime* fund authoritative, but
+  if QQQ itself stops updating while other funds continue, the host will size
+  against a stale decision unless ingestion is monitored; the new stale-quote
+  refusal (D3) catches the reverse case (target older than QQQ) but not a
+  uniformly frozen feed. That needs an operations alert, not a strategy rule.
+* **Survivorship / selection.** The ETF universe is fixed by design; §18 and
+  §19.6 remain the evidence that the rule does not transfer to other universes.
+
+## 20.6 Files touched
+
+* `trading/services/strategy_v10.py` — config merge.
+* `trading/services/v10_simulator.py` — regime session clock, prior-volume
+  refusal, merged config, safe simulator defaults.
+* `trading/services/engine_v10.py` — adjusted OHLC series, regime replay clock,
+  `latest_quotes()`, stale-quote refusal, single-query pricing, config merge.
+* `trading/tests/test_strategy_v10.py`, `trading/tests/test_engine_v10.py` —
+  13 new regression tests.
+* `trading/templates/trading/how_it_works_v10.html` — corrected the data-path
+  description.
+* `docs/strategy_v10_scorecard.md` — this section.
+
+Gates for the controller (unchanged commands):
+
+```bash
+python manage.py check
+python manage.py test trading.tests -v 1
+python manage.py makemigrations --check --dry-run
+```
+

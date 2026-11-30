@@ -167,6 +167,30 @@ class V10EnginePlanTests(V10EngineTestCase):
         self.assertGreater(allocation["BIL"], 0)
         self.assertEqual(allocation["AAPL"], 0)
 
+    def test_unaffordable_target_refuses_instead_of_liquidating(self):
+        # Equity below one share of the target must be a no-op, not a sell of
+        # the existing book. Before the fix the engine emitted AAPL -> 0.
+        self.portfolio.current_cash = Decimal("0.00")
+        self.portfolio.total_value = Decimal("100.00")
+        self.portfolio.save()
+        held = self.write_ticker("AAPL", [10.0] * len(self.days))
+        Position.objects.create(
+            portfolio=self.portfolio,
+            stock=held,
+            quantity=10,
+            average_cost=Decimal("10.00"),
+            current_price=Decimal("10.00"),
+            current_value=Decimal("100.00"),
+        )
+        self.write_ticker("QQQ", _series(self.days, 300.0, 0.0008))
+        self.write_ticker("TQQQ", _series(self.days, 5000.0, 0.0001))
+        self.write_ticker("BIL", [100.0] * len(self.days))
+
+        plan = self.engine().plan()
+        self.assertFalse(plan["ready"])
+        self.assertIn("cannot afford one share", plan["message"])
+        self.assertEqual(plan["allocations"], {})
+
     def test_universe_is_created_for_the_etf_basket(self):
         engine = self.engine()
         stocks = engine.ensure_universe()
@@ -188,3 +212,74 @@ class V10SoleStrategySettingsTests(TestCase):
         settings.save()
         settings.refresh_from_db()
         self.assertEqual(settings.strategy, "v10")
+
+
+class V10EngineDataIntegrityTests(V10EngineTestCase):
+    """The live table's raw OHLC + adjusted close must become one adjusted series."""
+
+    def test_load_bars_puts_the_whole_bar_on_the_adjusted_scale(self):
+        stock, _ = Stock.objects.get_or_create(
+            ticker="QQQ", defaults={"name": "QQQ"}
+        )
+        PriceData.objects.create(
+            stock=stock,
+            date=date(2024, 1, 2),
+            open_price=Decimal("100"),
+            high=Decimal("102"),
+            low=Decimal("98"),
+            close=Decimal("100"),
+            adjusted_close=Decimal("50"),
+            volume=1000,
+        )
+        bar = V10Engine().load_bars()["QQQ"][0]
+        # A 2:1 split (or any adjustment) must move open/high/low with the
+        # close; otherwise the simulator marks equity at a raw open and an
+        # adjusted close and jumps by the split factor on the split date.
+        self.assertAlmostEqual(bar.open, 50.0)
+        self.assertAlmostEqual(bar.high, 51.0)
+        self.assertAlmostEqual(bar.low, 49.0)
+        self.assertAlmostEqual(bar.close, 50.0)
+        self.assertEqual(bar.volume, 2000)
+        # Sizing is the opposite view: a share trades at the raw close.
+        self.assertEqual(
+            V10Engine().sizing_prices()["QQQ"], Decimal("100")
+        )
+
+    def test_stale_target_price_refuses_to_rebalance(self):
+        self.write_uptrend()
+        # TQQQ's newest bar is one session behind the QQQ decision.
+        PriceData.objects.filter(
+            stock__ticker="TQQQ", date=self.days[-1]
+        ).delete()
+        plan = self.engine().plan()
+        self.assertFalse(plan["ready"])
+        self.assertIn("stale price for target TQQQ", plan["message"])
+        self.assertEqual(plan["allocations"], {})
+
+    def test_a_stray_bar_in_another_fund_does_not_block_the_cycle(self):
+        self.write_uptrend()
+        extra = self.days[-1] + timedelta(days=1)
+        while extra.weekday() >= 5:
+            extra += timedelta(days=1)
+        bil = Stock.objects.get(ticker="BIL")
+        PriceData.objects.create(
+            stock=bil,
+            date=extra,
+            open_price=Decimal("100"),
+            high=Decimal("100"),
+            low=Decimal("100"),
+            close=Decimal("100"),
+            volume=1000,
+        )
+        plan = self.engine().plan()
+        # QQQ did not trade that date, so it is not a V10 session and the
+        # replay must not end on it (which used to mark the frame not-ready and
+        # skip the cycle for a day the market never offered).
+        self.assertTrue(plan["ready"])
+        self.assertEqual(plan["as_of"], self.days[-1])
+
+    def test_partial_engine_config_merges_over_defaults(self):
+        engine = V10Engine(config={"reentry_buffer": 0.02})
+        self.assertEqual(engine.config["reentry_buffer"], 0.02)
+        self.assertEqual(engine.config["vol_calm"], 0.20)
+        self.assertEqual(engine.config["cash_asset"], "BIL")

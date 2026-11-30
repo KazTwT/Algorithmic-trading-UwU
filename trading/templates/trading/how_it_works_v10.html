@@ -81,10 +81,10 @@
                         <tr><th>2010-12 &rarr; 2026-11</th><th>1x costs</th><th>2x costs</th></tr>
                     </thead>
                     <tbody>
-                        <tr><td>CAGR</td><td class="font-mono">32.46%</td><td class="font-mono">31.59%</td></tr>
+                        <tr><td>CAGR</td><td class="font-mono">32.64%</td><td class="font-mono">31.43%</td></tr>
                         <tr><td>Max drawdown</td><td class="font-mono">37.95%</td><td class="font-mono">38.35%</td></tr>
                         <tr><td>Sharpe</td><td class="font-mono">0.93</td><td class="font-mono">0.91</td></tr>
-                        <tr><td>Annual turnover</td><td class="font-mono">16.9x</td><td class="font-mono">16.8x</td></tr>
+                        <tr><td>Annual turnover</td><td class="font-mono">16.95x</td><td class="font-mono">16.90x</td></tr>
                         <tr><td>Margin interest paid</td><td class="font-mono">$0.00</td><td class="font-mono">$0.00</td></tr>
                     </tbody>
                 </table>
@@ -98,7 +98,7 @@
             </p>
             <p class="small text-secondary mb-0 mt-3">
                 <strong>Cross-universe check.</strong> The same frozen rule on an S&amp;P 500 basket
-                (SSO in the calm rung, SPY above it, BIL in cash) returned 12.91% against SPY's
+                (SSO in the calm rung, SPY above it, BIL in cash) returned 12.92% against SPY's
                 13.89% with a 29.8% drawdown. The edge is specific to the Nasdaq universe, not a
                 transferable timing signal; §18 of the scorecard has the full result. Keep V10.1 on
                 QQQ/TQQQ.
@@ -118,10 +118,13 @@
                 <strong>raw close</strong>, because that is the price a share actually trades at.
             </p>
             <p class="small text-secondary mb-0">
-                Adjusted close feeds <span class="font-mono">engine_v10.load_bars()</span> and the
-                decision state machine; raw close feeds <span class="font-mono">sizing_prices()</span>.
-                A target that cannot be priced (missing raw quote) refuses the whole cycle
-                instead of half-executing a rotation.
+                <span class="font-mono">engine_v10.load_bars()</span> returns the <strong>whole bar</strong>
+                — open, high, low, close and volume — on that adjusted scale, so a backtest window
+                that spans a fund split stays internally consistent. Raw close feeds
+                <span class="font-mono">latest_quotes()</span> / <span class="font-mono">sizing_prices()</span>,
+                and only sessions QQQ actually traded are replayed. A target that cannot be priced,
+                or whose quote is older than the decision session, refuses the whole cycle instead of
+                half-executing a rotation.
             </p>
         </div>
     </div>
@@ -176,10 +179,12 @@
                     is reconciled to 0 shares, so stale holdings from earlier strategies are flushed.
                 </li>
                 <li>
-                    <strong>Paper isolation.</strong> Dry-runs and paper cycles use the Alpaca paper endpoint
-                    (<span class="font-mono">https://paper-api.alpaca.markets</span>) and never route live orders;
-                    <span class="font-mono">run_v10_paper_cycle --dry-run</span> prints targets and deltas without
-                    submitting anything.
+                    <strong>Paper isolation.</strong> <span class="font-mono">run_v10_paper_cycle</span>
+                    is a local dry run: it computes the regime, target weights and share deltas and
+                    prints them without submitting anything or contacting a broker. It prints the
+                    configured paper endpoint (<span class="font-mono">https://paper-api.alpaca.markets</span>)
+                    for reference, but never calls it. Paper execution uses the local ledger; only
+                    broker mode with valid Alpaca/SnapTrade credentials routes orders to a broker.
                 </li>
             </ul>
         </div>

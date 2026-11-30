@@ -6,7 +6,7 @@ debit balance, and the regime ladder mapping one state to one target.
 """
 
 from dataclasses import replace
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 from django.test import SimpleTestCase
@@ -447,6 +447,26 @@ class V10AccountingPrecisionTests(SimpleTestCase):
                 self.assertGreater(trade["notional"], 0)
         self.assertGreaterEqual(min(row["cash"] for row in result.equity_curve), 0.0)
 
+    def test_a_prefix_run_is_identical_to_the_full_run(self):
+        """Walk-forward invariant: stopping early cannot change earlier equity.
+
+        A run over [start, mid] must reproduce the full run's curve through
+        ``mid`` exactly.  If any indicator, size or fill read a bar after the
+        run's end, the two curves would diverge.
+        """
+
+        bars, days = self._long(230)
+        mid = days[210]
+        full = self._run(bars, days)
+        prefix = self._run(bars, days[:211])
+        head = [row for row in full.equity_curve if row["date"] <= mid]
+        self.assertEqual(len(head), len(prefix.equity_curve))
+        for full_row, prefix_row in zip(head, prefix.equity_curve):
+            self.assertEqual(full_row["date"], prefix_row["date"])
+            self.assertAlmostEqual(full_row["equity"], prefix_row["equity"], places=6)
+            self.assertAlmostEqual(full_row["cash"], prefix_row["cash"], places=6)
+            self.assertEqual(full_row["regime"], prefix_row["regime"])
+
 
 class V101UpgradeTests(SimpleTestCase):
     """V10.1: the re-entry clearance band plus the three inert switches."""
@@ -557,6 +577,26 @@ class V10DataGapTests(SimpleTestCase):
         self.assertEqual(decide(clear, state).regime, CALM)
 
 
+class V10FeedVolumeTests(SimpleTestCase):
+    def test_volume_before_uses_the_prior_session_not_the_current_bar(self):
+        # The fill cap is evaluated at the open; using the execution session's
+        # full volume would be a look-ahead. The prior bar is the only volume
+        # known at that point.
+        from trading.services.v10_simulator import V10Feed
+
+        days = _business_days(5)
+        bars = {
+            "QQQ": [
+                _Bar(day, 1.0, 1.0, 1.0, 1.0, 1000 + index * 1000)
+                for index, day in enumerate(days)
+            ]
+        }
+        feed = V10Feed(bars)
+        self.assertEqual(feed.volume_before("QQQ", days[0]), 0.0)
+        self.assertEqual(feed.volume_before("QQQ", days[1]), 1000.0)
+        self.assertEqual(feed.volume_before("QQQ", days[2]), 2000.0)
+
+
 class V10TargetTests(SimpleTestCase):
     def test_target_weights_are_fully_invested_and_single_position(self):
         for vol in (0.10, 0.26, 0.45):
@@ -567,3 +607,154 @@ class V10TargetTests(SimpleTestCase):
     def test_cash_target_is_the_configured_proxy(self):
         decision = decide(frame(close=50, slow=90, fast=80, vol20=0.5))
         self.assertEqual(decision.targets, (V10Target("BIL", 1.0),))
+
+
+class V10PartialConfigTests(SimpleTestCase):
+    """An override mapping must merge over the locked defaults, not replace them."""
+
+    def test_partial_override_keeps_every_other_threshold(self):
+        # Before the merge this raised KeyError on the first missing key.
+        decision = generate_v10_decision(
+            frame(),
+            V10State(below_count=0, above_count=10),
+            {"reentry_buffer": 0.0},
+        )
+        self.assertEqual(decision.regime, CALM)
+        self.assertEqual(decision.targets[0].ticker, "TQQQ")
+
+    def test_feed_accepts_a_partial_config(self):
+        days = _business_days(5)
+        bars = {
+            "QQQ": _rising_bars(300.0, 1.0, days),
+            "TQQQ": _rising_bars(50.0, 0.5, days),
+            "BIL": _rising_bars(80.0, 0.0, days),
+        }
+        feed = V10Feed(bars, {"min_history": 2})
+        self.assertEqual(feed.config["min_history"], 2)
+        self.assertEqual(feed.config["reentry_buffer"], 0.0125)
+        self.assertEqual(feed.config["cash_asset"], "BIL")
+
+    def test_simulator_default_config_is_not_shared_or_mutated(self):
+        first = V10SimConfig()
+        second = V10SimConfig()
+        self.assertIsNot(first.strategy_config, second.strategy_config)
+        self.assertIsNot(first.strategy_config, DEFAULT_V10_CONFIG)
+
+
+class V10SessionClockTests(SimpleTestCase):
+    """A date only one fund traded is not a V10 session."""
+
+    @staticmethod
+    def _flat(days, price=100.0, volume=1_000_000):
+        return [
+            _Bar(day, price, price * 1.01, price * 0.99, price, volume)
+            for day in days
+        ]
+
+    def _feed(self):
+        days = _business_days(10)
+        stray = days[-1] + timedelta(days=3)  # a later weekday, QQQ absent
+        while stray.weekday() >= 5:
+            stray += timedelta(days=1)
+        bars = {
+            "QQQ": self._flat(days),
+            "TQQQ": self._flat(days, 50.0),
+            "BIL": self._flat(days + [stray], 80.0),
+        }
+        return bars, days, stray
+
+    def test_sessions_between_defaults_to_the_regime_calendar(self):
+        bars, days, stray = self._feed()
+        feed = V10Feed(bars, {"min_history": 2})
+        self.assertEqual(feed.sessions_between(days[0], stray), list(days))
+        self.assertEqual(
+            feed.sessions_between(days[0], stray, calendar="union"),
+            sorted(days + [stray]),
+        )
+        with self.assertRaises(ValueError):
+            feed.sessions_between(days[0], stray, calendar="nonsense")
+
+    def test_simulator_does_not_run_a_stray_non_regime_session(self):
+        bars, days, stray = self._feed()
+        # min_history 0 keeps every session framed (no warm-up hole), so the
+        # only possible decision error is the stray date itself.
+        feed = V10Feed(bars, {"min_history": 0})
+        sim = V10Simulator(
+            feed,
+            V10SimConfig(
+                initial_capital=Decimal("100000"),
+                start=days[0],
+                end=stray,
+                strategy_config={"min_history": 0},
+            ),
+        )
+        result = sim.run(days[0], stray)
+        self.assertEqual(result.sessions, len(days))
+        # The union clock used to add one session with no QQQ frame, which the
+        # replay recorded as a decision error and a spurious cash day.
+        self.assertEqual(result.diagnostics["decision_errors"], 0)
+
+
+class V10ExecutionVolumeTests(SimpleTestCase):
+    """A fill with no prior-session volume is refused, never sized off today."""
+
+    def test_order_refused_when_the_prior_session_is_missing(self):
+        days = _business_days(6)
+        bars = {
+            "QQQ": _rising_bars(300.0, 1.0, days),
+            # TQQQ's first bar is days[2], so days[2] has no prior volume.
+            "TQQQ": _rising_bars(50.0, 0.5, days[2:]),
+            "BIL": _rising_bars(80.0, 0.0, days),
+        }
+        feed = V10Feed(bars, {"min_history": 2})
+        sim = V10Simulator(
+            feed,
+            V10SimConfig(
+                initial_capital=Decimal("100000"),
+                start=days[0],
+                end=days[-1],
+                strategy_config={"min_history": 2},
+            ),
+        )
+        self.assertEqual(feed.volume_before("TQQQ", days[2]), 0.0)
+        refused = sim._execute(
+            "BUY", "TQQQ", days[2], 1, Decimal("50.0"), "TEST"
+        )
+        self.assertEqual(refused, 0)
+        self.assertEqual(sim.trades, [])
+        # One session later the prior volume is known and the same order fills.
+        filled = sim._execute(
+            "BUY", "TQQQ", days[3], 1, Decimal("50.0"), "TEST"
+        )
+        self.assertEqual(filled, 1)
+
+    def test_simulator_default_fill_tick_is_micro_cent(self):
+        # The simulator always reads an adjusted series; a one-cent default
+        # would reintroduce the fake rounding slippage fixed in scorecard §14.
+        self.assertEqual(V10SimConfig().costs.price_tick, Decimal("0.000001"))
+
+
+class V10WarmupDiagnosticsTests(SimpleTestCase):
+    def test_warmup_is_not_a_decision_error(self):
+        days = _business_days(30)
+        bars = {
+            "QQQ": _rising_bars(300.0, 1.0, days),
+            "TQQQ": _rising_bars(50.0, 0.5, days),
+            "BIL": _rising_bars(80.0, 0.0, days),
+        }
+        feed = V10Feed(bars, {"min_history": 10})
+        sim = V10Simulator(
+            feed,
+            V10SimConfig(
+                initial_capital=Decimal("100000"),
+                start=days[0],
+                end=days[-1],
+                strategy_config={"min_history": 10},
+            ),
+        )
+        result = sim.run(days[0], days[-1])
+        # The first 10 sessions have no frame by design. That is warm-up, not a
+        # data defect; counting it as an error made a normal Time Machine run
+        # from the first stored bar report ~200 "decision errors".
+        self.assertEqual(result.diagnostics["decision_errors"], 0)
+        self.assertEqual(result.equity_curve[0]["regime"], RISK_OFF)
