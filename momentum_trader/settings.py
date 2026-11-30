@@ -11,8 +11,28 @@ https://docs.djangoproject.com/en/5.2/ref/settings/
 """
 
 import os
+import secrets
+import sys
 from pathlib import Path
 from decouple import config
+
+
+def _env_flag(name: str, default: bool = False) -> bool:
+    """Read a boolean environment variable without treating unknown values as truthy."""
+    raw = config(name, default="1" if default else "0")
+    return str(raw).strip().lower() in ("1", "true", "yes", "on")
+
+
+def _parse_allowed_hosts(raw: str, render_hostname: str = "") -> list:
+    """Build the allowed-host list without ever implicitly allowing every host."""
+    hosts = [host.strip() for host in str(raw or "").split(",") if host.strip()]
+    render_hostname = str(render_hostname or "").strip()
+    if render_hostname and render_hostname not in hosts:
+        hosts.append(render_hostname)
+    if not hosts:
+        hosts = ["localhost", "127.0.0.1", "testserver"]
+    return hosts
+
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -21,13 +41,26 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/5.2/howto/deployment/checklist/
 
-# SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = "django-insecure-*nsq=xk-&1zu4h-y&lj@3!47o^wq8og+=+7#cp!e3%=$xedrl@"
-
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+# Debug is opt-in for local development (DEBUG=1); deployments default to off.
+DEBUG = _env_flag("DEBUG", default=False)
 
-ALLOWED_HOSTS = ["localhost", "127.0.0.1", "testserver", "*"]
+# SECURITY WARNING: keep the secret key used in production secret!
+# Never commit a key. Local/CI runs get an ephemeral key; production must set
+# SECRET_KEY so sessions and CSRF tokens survive worker restarts.
+SECRET_KEY = config("SECRET_KEY", default="").strip()
+if not SECRET_KEY:
+    if not DEBUG:
+        sys.stderr.write(
+            "[Security Warning] SECRET_KEY is not set; using an ephemeral key. "
+            "Sessions and CSRF tokens will not survive restarts. Set SECRET_KEY in production.\n"
+        )
+    SECRET_KEY = secrets.token_urlsafe(64)
+
+ALLOWED_HOSTS = _parse_allowed_hosts(
+    config("ALLOWED_HOSTS", default="localhost,127.0.0.1,testserver"),
+    render_hostname=config("RENDER_EXTERNAL_HOSTNAME", default=""),
+)
 
 
 # Application definition
@@ -238,9 +271,9 @@ try:
 except ImportError:
     pass
 
-MASSIVE_API_KEY = config("MASSIVE_API_KEY", default="jlNY3Kc5Rp5dSH6Wqn9TM12ISEO0feqf")
-SNAPTRADE_CLIENT_SECRET = config("SNAPTRADE_CLIENT_SECRET", default="OPb0KiJnQErOilnOMVrEYa0gEpxi1mdme60pjVFcBflcN9WIRD")
-SNAPTRADE_CLIENT_ID = config("SNAPTRADE_CLIENT_ID", default="TEST-TEST-JLRCM")
+MASSIVE_API_KEY = config("MASSIVE_API_KEY", default="").strip()
+SNAPTRADE_CLIENT_SECRET = config("SNAPTRADE_CLIENT_SECRET", default="").strip()
+SNAPTRADE_CLIENT_ID = config("SNAPTRADE_CLIENT_ID", default="").strip()
 MOMENTUM_LOOKBACK_MONTHS = 12
 MOMENTUM_SKIP_MONTHS = 1
 MAX_PER_STOCK_CAPITAL = 5000.00  # Strict maximum capital allocation per individual stock

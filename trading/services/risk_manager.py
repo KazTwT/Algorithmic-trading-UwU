@@ -100,7 +100,16 @@ class RiskGuardrailService:
                 reason = sys_settings.kill_switch_reason or "Emergency kill switch engaged by system or operator."
                 return True, f"Kill-Switch active via database configuration: {reason}"
         except Exception as e:
-            logger.debug(f"[RiskManager] Note reading DB kill switch: {e}")
+            # A database read failure must not be interpreted as "kill switch off".
+            # Failing closed prevents trading from silently resuming when the
+            # authoritative switch state cannot be verified.
+            logger.error(
+                "[RiskManager] Unable to read DB kill-switch state; failing closed: %s", e
+            )
+            return True, (
+                "Kill-Switch state could not be verified from the database "
+                f"({type(e).__name__}); failing closed and blocking orders."
+            )
 
         return False, ""
 

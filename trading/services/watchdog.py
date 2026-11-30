@@ -483,7 +483,10 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
             db_ok = bool(row and row[0] == 1)
         db_latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
     except Exception as e:
-        db_error = str(e)
+        # Health endpoints are public; never echo raw driver errors (they can
+        # include database hosts and usernames). Keep the full detail server-side.
+        logger.error("[HealthCheck] Database connectivity check failed: %s", e)
+        db_error = type(e).__name__
         db_latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
     finally:
         try:
