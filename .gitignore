@@ -19,6 +19,8 @@ wheels/
 .installed.cfg
 *.egg
 .env
+.env.*
+!.env.example
 .venv/
 .venv_local/
 env/
@@ -27,6 +29,10 @@ ENV/
 env.bak/
 venv.bak/
 db.sqlite3
+*.sqlite3
+*.sqlite3-journal
+*.sqlite3-wal
+*.sqlite3-shm
 test_db.sqlite3
 test_*.sqlite3
 .django_cache/
