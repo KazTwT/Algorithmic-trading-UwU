@@ -11,12 +11,14 @@ from unittest import mock
 
 from django.conf import settings
 from django.db.utils import OperationalError
-from django.test import TestCase
+from django.test import RequestFactory, TestCase, override_settings
 
 from momentum_trader.settings import _env_flag, _parse_allowed_hosts
 from trading.models import SystemSettings
+from trading.services.massive_client import MassiveAPIClient
 from trading.services.risk_manager import RiskGuardrailService
 from trading.services.watchdog import check_system_health
+from trading.views import initiate_snaptrade_auth
 
 
 SECRET_SETTINGS = (
@@ -171,3 +173,48 @@ class HealthCheckRedactionTests(TestCase):
         self.assertFalse(health["database"]["connected"])
         self.assertEqual(health["database"]["error"], "OperationalError")
         self.assertNotIn("prod_admin", json.dumps(health))
+
+
+class CredentialFallbackRemovalTests(TestCase):
+    """The API clients must fail explicitly instead of silently using a
+    committed test key when the environment is not configured."""
+
+    def test_massive_client_without_key_fails_loudly(self):
+        with override_settings(MASSIVE_API_KEY=""):
+            with self.assertRaises(ValueError):
+                MassiveAPIClient()
+
+    def test_snaptrade_initiation_rejects_missing_credentials(self):
+        request = RequestFactory().post("/snaptrade/initiate/")
+        with override_settings(SNAPTRADE_CLIENT_ID="", SNAPTRADE_CLIENT_SECRET=""):
+            response = initiate_snaptrade_auth(request)
+
+        payload = json.loads(response.content)
+        self.assertFalse(payload["success"])
+        self.assertIn("not configured", payload["error"])
+
+
+class CommittedCredentialScanTests(TestCase):
+    def test_previous_literal_credentials_are_gone_from_source(self):
+        # Split so this regression test does not itself contain the secrets.
+        banned = (
+            "TEST-" + "TEST-JLRCM",
+            "jlNY3Kc5" + "Rp5dSH6Wqn9TM12ISEO0feqf",
+            "OPb0KiJn" + "QErOilnOMVrEYa0gEpxi1mdme60pjVFcBflcN9WIRD",
+        )
+        root = Path(settings.BASE_DIR)
+        scanned = [root / "momentum_trader" / "settings.py"]
+        scanned.extend(
+            path
+            for path in (root / "trading").rglob("*.py")
+            if "tests" not in path.parts
+        )
+
+        offenders = []
+        for path in scanned:
+            text = path.read_text(encoding="utf-8", errors="ignore")
+            for secret in banned:
+                if secret in text:
+                    offenders.append(f"{path.relative_to(root)} contains a banned literal")
+
+        self.assertFalse(offenders, offenders)

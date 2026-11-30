@@ -1033,8 +1033,8 @@ def initiate_snaptrade_auth(request):
     
     try:
         # Check if SnapTrade credentials are configured
-        client_id = getattr(settings, 'SNAPTRADE_CLIENT_ID', '') or 'TEST-TEST-JLRCM'
-        consumer_key = getattr(settings, 'SNAPTRADE_CLIENT_SECRET', '') or 'OPb0KiJnQErOilnOMVrEYa0gEpxi1mdme60pjVFcBflcN9WIRD'
+        client_id = getattr(settings, 'SNAPTRADE_CLIENT_ID', '')
+        consumer_key = getattr(settings, 'SNAPTRADE_CLIENT_SECRET', '')
         
         if not client_id or not consumer_key:
             return JsonResponse({
