@@ -757,6 +757,29 @@ class RiskGuardrailService:
             max_capital_per_stock = sys_settings.max_capital_per_stock or Decimal("300000.00")
             max_position_pct = getattr(sys_settings, "max_position_pct_portfolio", Decimal("30.00"))
 
+            # V10.1 is deliberately a one-ETF strategy: the ladder can target
+            # 100 % TQQQ/QLD/QQQ or the BIL cash proxy.  The 30 % single-stock
+            # concentration rule must not reject the audited strategy's own
+            # allocation, but it must continue to apply to ordinary equities.
+            # This is an explicit strategy-asset carve-out, not a blanket
+            # bypass: unknown tickers and every non-V10 strategy still use the
+            # configured 30 %/$ cap.
+            try:
+                from trading.services.engine_v10 import ASSET_TICKERS as V10_ASSETS
+
+                is_v10_rotation_asset = (
+                    str(getattr(sys_settings, "strategy", "v10")).lower() == "v10"
+                    and stock.ticker.upper() in V10_ASSETS
+                )
+            except Exception:
+                is_v10_rotation_asset = False
+
+            if is_v10_rotation_asset:
+                max_position_pct = Decimal("100.00")
+                max_capital_per_stock = max(
+                    max_capital_per_stock, portfolio.total_value or Decimal("0.00")
+                )
+
             existing_pos = portfolio.positions.filter(stock=stock, quantity__gt=0).first()
             existing_pos_val = existing_pos.current_value if existing_pos else Decimal("0.00")
             projected_pos_val = existing_pos_val + order_val
