@@ -278,6 +278,14 @@ class V10Engine:
         equity = self.equity()
         quotes = self.latest_quotes()
         stocks = self.ensure_universe()
+        existing_by_ticker = {}
+        if self.portfolio is not None:
+            for position in (
+                self.portfolio.positions.exclude(quantity=0).select_related("stock")
+            ):
+                existing_by_ticker.setdefault(
+                    position.stock.ticker.upper(), position.stock
+                )
         budget = equity * CASH_CUSHION
         allocations: Dict[Stock, int] = {}
         sized: List[Dict[str, Any]] = []
@@ -289,6 +297,12 @@ class V10Engine:
             if target.weight <= 0:
                 continue
             stock = stocks.get(target.ticker)
+            existing_stock = existing_by_ticker.get(target.ticker.upper())
+            if existing_stock is not None:
+                # Reuse the row that actually holds the shares.  Otherwise a
+                # duplicate Stock row with the same ticker would be sold to
+                # zero while the target row is bought in the same cycle.
+                stock = existing_stock
             quote = quotes.get(target.ticker)
             if stock is None or quote is None or quote[1] <= 0:
                 missing.append(target.ticker)
@@ -353,11 +367,13 @@ class V10Engine:
             }
 
         # Anything the ladder no longer names is a sell to zero: the order
-        # router only visits the tickers it is given.
-        wanted = {stock.id for stock in allocations}
+        # router only visits the tickers it is given.  Compare by ticker, not
+        # stock id, so a duplicate row for a target symbol is not liquidated
+        # alongside the target order.
+        wanted = {stock.ticker.upper() for stock in allocations}
         if self.portfolio is not None:
             for position in self.portfolio.positions.exclude(quantity=0).select_related("stock"):
-                if position.stock_id not in wanted:
+                if position.stock.ticker.upper() not in wanted:
                     allocations[position.stock] = 0
 
         holdings = ", ".join(

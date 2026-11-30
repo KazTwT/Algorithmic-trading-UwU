@@ -405,18 +405,28 @@ class AutoTraderService:
         """
         if not self.portfolio:
             return {"sells": [], "buys": []}
-        res = self.order_router.rebalance(target_allocations=target_allocations, portfolio=self.portfolio)
-        from trading.services.multi_slot import is_multi_slot_enabled
+        lock_key = f"autotrader_rebalance_lock_{getattr(self.portfolio, 'pk', 'none')}"
+        if not cache.add(lock_key, True, timeout=120):
+            logger.warning(
+                "[AutoTrader] Rebalance already in progress for portfolio %s; skipping overlapping cycle.",
+                getattr(self.portfolio, "name", "?"),
+            )
+            return {"sells": [], "buys": []}
+        try:
+            res = self.order_router.rebalance(target_allocations=target_allocations, portfolio=self.portfolio)
+            from trading.services.multi_slot import is_multi_slot_enabled
 
-        auto_source = "multi_slot" if is_multi_slot_enabled(self.settings) else "v10"
-        for trade in list(res.get("sells", [])) + list(res.get("buys", [])):
-            if getattr(trade, "source", "manual") == "manual":
-                trade.source = auto_source
-                trade.save(update_fields=["source"])
-        self.portfolio.refresh_from_db()
-        self.portfolio.calculate_total_value()
-        self.portfolio.save(update_fields=["total_value", "updated_at"])
-        return res
+            auto_source = "multi_slot" if is_multi_slot_enabled(self.settings) else "v10"
+            for trade in list(res.get("sells", [])) + list(res.get("buys", [])):
+                if getattr(trade, "source", "manual") == "manual":
+                    trade.source = auto_source
+                    trade.save(update_fields=["source"])
+            self.portfolio.refresh_from_db()
+            self.portfolio.calculate_total_value()
+            self.portfolio.save(update_fields=["total_value", "updated_at"])
+            return res
+        finally:
+            cache.delete(lock_key)
 
     def should_run(self, force: bool = False) -> bool:
 

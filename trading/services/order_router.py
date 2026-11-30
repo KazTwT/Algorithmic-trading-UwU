@@ -15,6 +15,10 @@ from portfolio.models import Portfolio, Position, Trade
 from trading.models import Stock, SystemSettings, AutomationLog
 from trading.services.risk_manager import get_risk_manager, RiskViolationError
 
+
+# Small deltas are noise: one-share churn just pays the bid-ask spread.
+MIN_REBALANCE_SHARES = 2
+
 logger = logging.getLogger(__name__)
 
 _local = threading.local()
@@ -1228,45 +1232,91 @@ class OrderRouterService:
         if not p:
             return {"sells": [], "buys": []}
 
-        current_positions = {pos.stock_id: pos.quantity for pos in p.positions.all()}
+        current_by_ticker: Dict[str, int] = {}
+        canonical_stock: Dict[str, Stock] = {}
+        for pos in p.positions.all().select_related("stock"):
+            key = pos.stock.ticker.upper()
+            current_by_ticker[key] = current_by_ticker.get(key, 0) + pos.quantity
+            canonical_stock.setdefault(key, pos.stock)
+
+        # Collapse duplicate Stock rows onto one ticker target so the same
+        # symbol can never receive both a BUY and a SELL in one cycle.
+        targets_by_ticker: Dict[str, Tuple[Stock, int]] = {}
+        for stock, target_qty in target_allocations.items():
+            key = stock.ticker.upper()
+            previous = targets_by_ticker.get(key)
+            if previous is None or target_qty > previous[1]:
+                targets_by_ticker[key] = (stock, target_qty)
+
+        open_tickers = {
+            ticker.upper()
+            for ticker in Trade.objects.filter(
+                portfolio=p,
+                status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
+                is_settled=False,
+            ).values_list("stock__ticker", flat=True)
+        }
+
+        pending_deltas: List[Tuple[str, Stock, int]] = []
+        for ticker, (target_stock, target_qty) in targets_by_ticker.items():
+            current_qty = current_by_ticker.get(ticker, 0)
+            delta = target_qty - current_qty
+            if delta == 0:
+                continue
+            if ticker in open_tickers:
+                logger.info(
+                    "[OrderRouter] Skipping %s rebalance: an open order is already pending.",
+                    ticker,
+                )
+                continue
+            if abs(delta) < MIN_REBALANCE_SHARES:
+                logger.info(
+                    "[OrderRouter] Skipping %s rebalance: delta %s is below the %s-share minimum.",
+                    ticker,
+                    delta,
+                    MIN_REBALANCE_SHARES,
+                )
+                continue
+            stock = canonical_stock.get(ticker) or target_stock
+            pending_deltas.append((ticker, stock, delta))
+
         sell_trades = []
         buy_trades = []
 
-        # 1. Execute required Sells first
-        for stock, target_qty in target_allocations.items():
-            current_qty = current_positions.get(stock.id, 0)
-            if current_qty > target_qty:
-                excess_qty = current_qty - target_qty
-                cur_p = stock.latest_close_price or Decimal("100.00")
-                trade = self.route_order(
-                    portfolio=p,
-                    stock=stock,
-                    action="SELL",
-                    order_type="MARKET",
-                    quantity=excess_qty,
-                    price=cur_p,
-                )
-                if trade:
-                    sell_trades.append(trade)
+        # 1. Execute required Sells first (one net order per ticker)
+        for ticker, stock, delta in pending_deltas:
+            if delta >= 0:
+                continue
+            cur_p = stock.latest_close_price or Decimal("100.00")
+            trade = self.route_order(
+                portfolio=p,
+                stock=stock,
+                action="SELL",
+                order_type="MARKET",
+                quantity=-delta,
+                price=cur_p,
+            )
+            if trade:
+                sell_trades.append(trade)
 
-        # 2. Execute required Buys second
-        p.refresh_from_db()
-        for stock, target_qty in target_allocations.items():
-            current_qty = current_positions.get(stock.id, 0)
-            if target_qty > current_qty:
-                deficit_qty = target_qty - current_qty
-                cur_p = stock.latest_close_price or Decimal("100.00")
-                trade = self.route_order(
-                    portfolio=p,
-                    stock=stock,
-                    action="BUY",
-                    order_type="MARKET",
-                    quantity=deficit_qty,
-                    price=cur_p,
-                    allow_duplicate=True,
-                )
-                if trade:
-                    buy_trades.append(trade)
+        # 2. Execute required Buys second, using the precomputed net deltas
+        if sell_trades:
+            p.refresh_from_db()
+        for ticker, stock, delta in pending_deltas:
+            if delta <= 0:
+                continue
+            cur_p = stock.latest_close_price or Decimal("100.00")
+            trade = self.route_order(
+                portfolio=p,
+                stock=stock,
+                action="BUY",
+                order_type="MARKET",
+                quantity=delta,
+                price=cur_p,
+                allow_duplicate=True,
+            )
+            if trade:
+                buy_trades.append(trade)
 
         return {"sells": sell_trades, "buys": buy_trades}
 
