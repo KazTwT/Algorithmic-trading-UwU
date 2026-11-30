@@ -1436,7 +1436,13 @@ def execute_trade(request, portfolio_id):
             except Exception:
                 pass
     if not current_price or current_price <= 0:
-        current_price = Decimal("150.00")
+        # Never invent a fill price.  The old $150 fallback let a ticker with
+        # no quote be "bought" in the paper ledger at a price the market never
+        # traded, and made the risk notional meaningless.
+        return _err_res(
+            f'No usable market price for {stock_ticker}. Refresh the quote/history and retry.',
+            status=400,
+        )
 
     effective_price = limit_price or stop_price or current_price
     total_cost = effective_price * Decimal(str(quantity))

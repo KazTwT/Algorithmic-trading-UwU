@@ -552,16 +552,29 @@ def get_display_regime(
     }
     defensive = decision.regime in ("RISK_OFF", "DIP")
     holding = ", ".join(f"{t.ticker} {t.weight:.0%}" for t in decision.targets)
+
+    from trading.services.market_calendar import expected_decision_session
+
+    expected = expected_decision_session()
+    data_stale = decision.as_of != expected
+    description = (
+        f"V10.1 regime from QQQ vs its 200-day SMA "
+        f"({decision.qqq_close:,.2f} vs {decision.qqq_sma_slow:,.2f}, "
+        f"20-day vol {decision.qqq_vol20:.1%}). Target: {holding}."
+    )
+    if data_stale:
+        description += (
+            f" Data stale: latest session {decision.as_of}; expected {expected}. "
+            "The execution host will not trade until the missing session is ingested."
+        )
     payload.update(
         {
             "label": labels.get(decision.regime, decision.regime.replace("_", " ").title()),
             "status": decision.regime,
-            "description": (
-                f"V10.1 regime from QQQ vs its 200-day SMA "
-                f"({decision.qqq_close:,.2f} vs {decision.qqq_sma_slow:,.2f}, "
-                f"20-day vol {decision.qqq_vol20:.1%}). Target: {holding}."
-            ),
-            "long_entry_allowed": not defensive,
+            "description": description,
+            "data_stale": data_stale,
+            "expected_session": str(expected),
+            "long_entry_allowed": not defensive and not data_stale,
             # V10.1 telemetry (the template no longer has to borrow V7's SPY
             # benchmark / RHI score, which described a different strategy).
             "qqq_close": decision.qqq_close,

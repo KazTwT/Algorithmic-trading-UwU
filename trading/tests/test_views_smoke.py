@@ -50,3 +50,35 @@ class V10ViewSmokeTests(TestCase):
     def test_how_it_works_math_alias_returns_200(self):
         resp = self.client.get(reverse("trading:how_it_works_math"))
         self.assertEqual(resp.status_code, 200)
+
+class DisplayRegimeFreshnessTests(TestCase):
+    def test_stale_replay_is_labelled_and_disables_entries(self):
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from trading.services.market_regime import get_display_regime
+
+        decision = SimpleNamespace(
+            regime="CALM",
+            targets=[SimpleNamespace(ticker="TQQQ", weight=1.0)],
+            qqq_close=650.0,
+            qqq_sma_slow=680.0,
+            qqq_vol20=0.2,
+            as_of=date(2026, 11, 20),
+        )
+        with (
+            patch(
+                "trading.services.engine_v10.V10Engine.decision",
+                return_value=(decision, ""),
+            ),
+            patch(
+                "trading.services.market_calendar.expected_decision_session",
+                return_value=date(2026, 11, 27),
+            ),
+        ):
+            payload = get_display_regime()
+
+        self.assertTrue(payload["data_stale"])
+        self.assertFalse(payload["long_entry_allowed"])
+        self.assertIn("Data stale", payload["description"])
+        self.assertEqual(payload["expected_session"], "2026-11-27")

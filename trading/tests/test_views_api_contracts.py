@@ -231,3 +231,21 @@ class DashboardDismissAndCopyTests(TestCase):
         content = response.content.decode("utf-8")
         self.assertIn("Clear unexecuted signals at the start of each", content)
         self.assertNotIn("stock momentum score falls below cutoff quintile", content)
+
+class ManualTradePriceGuardTests(TestCase):
+    def test_trade_without_a_quote_is_refused_not_filled_at_a_fake_price(self):
+        portfolio = Portfolio.objects.create(
+            name="No Quote Portfolio",
+            initial_cash=Decimal("100000.00"),
+            current_cash=Decimal("100000.00"),
+            total_value=Decimal("100000.00"),
+            is_active=True,
+        )
+        resp = self.client.post(
+            reverse("trading:execute_trade", args=[portfolio.id]),
+            {"ticker": "NOQUOTE", "trade_type": "BUY", "quantity": "1"},
+        )
+        self.assertEqual(resp.status_code, 400)
+        self.assertFalse(resp.json()["success"])
+        self.assertIn("No usable market price", resp.json()["error"])
+        self.assertEqual(portfolio.trades.count(), 0)
