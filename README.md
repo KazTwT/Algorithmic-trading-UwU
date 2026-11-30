@@ -197,21 +197,6 @@ the canonical command above runs the `trading.tests` package.
 For a guarded offline run, the review loop uses `mission_checks.py`, which wraps
 `manage.py check` and the test suite. See `CONTRIBUTING.md`.
 
-## Known operational risks
-
-The following are tracked in GitHub Issues and are intentionally **not** changed
-by documentation work:
-
-- #1 cross-process rebalance locking
-- #2 test writes into the production audit log
-- #3 legacy S&P 500 universe hydration at daemon boot
-- #4 history backfill not triggered for a missing target quote
-- #5 post-close completed session classified as stale
-- #6 SnapTrade RegT buying-power display versus the cash-only policy
-- #7 never-synced portfolio shown as "Last synced: Just now"
-- #8 legacy momentum fields and labels on the Signals page
-- #9 mobile dashboard header overflow
-
 ## Deployment notes
 
 - `build.sh` installs dependencies and collects static files for WhiteNoise.
