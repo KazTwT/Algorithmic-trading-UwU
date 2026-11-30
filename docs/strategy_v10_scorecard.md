@@ -1508,9 +1508,13 @@ Current live check (`run_v10_paper_cycle --portfolio Biggy`):
 ```
 python manage.py check                         # exit 0
 python manage.py makemigrations --check --dry-run  # No changes detected
-python manage.py test trading.tests -v 1       # 171 tests, OK
+python manage.py test trading.tests -v 1       # 173 tests, OK
 python manage.py run_v10_paper_cycle --portfolio Biggy  # ready True, no orders
 ```
+
+Settings input validation rejects an unknown `execution_mode` (falls back to
+`paper`) and an unknown `rapid_fire_mode` (falls back to `hybrid`); both paths
+are covered by regression tests.
 
 UI smoke: `/`, `/settings/`, `/simulator/`, `/how-it-works/`, `/portfolios/`,
 `/signals/` all return 200; rendered HTML has no duplicate ids, unbalanced tags

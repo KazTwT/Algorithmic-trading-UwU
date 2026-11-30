@@ -3174,7 +3174,8 @@ def save_settings(request):
             else:
                 s.target_portfolio = None
         if "execution_mode" in request.POST:
-            s.execution_mode = request.POST.get("execution_mode", "paper")
+            chosen_mode = str(request.POST.get("execution_mode", "paper")).strip().lower()
+            s.execution_mode = chosen_mode if chosen_mode in ("paper", "broker") else "paper"
         if "stop_loss_pct" in request.POST:
             s.stop_loss_pct = Decimal(request.POST.get("stop_loss_pct", "2.50"))
         if "profit_target_pct" in request.POST:
@@ -3185,7 +3186,12 @@ def save_settings(request):
         if "rapid_fire_interval_seconds" in request.POST:
             s.rapid_fire_interval_seconds = max(1, min(3600, int(request.POST.get("rapid_fire_interval_seconds", "3"))))
         if "rapid_fire_mode" in request.POST:
-            s.rapid_fire_mode = request.POST.get("rapid_fire_mode", "hybrid")
+            chosen_stream = str(request.POST.get("rapid_fire_mode", "hybrid")).strip().lower()
+            s.rapid_fire_mode = (
+                chosen_stream
+                if chosen_stream in ("hybrid", "polling", "websocket")
+                else "hybrid"
+            )
 
         # Risk Guardrail Parameters
         if "circuit_breaker_drawdown_pct" in request.POST:

@@ -249,3 +249,21 @@ class ManualTradePriceGuardTests(TestCase):
         self.assertFalse(resp.json()["success"])
         self.assertIn("No usable market price", resp.json()["error"])
         self.assertEqual(portfolio.trades.count(), 0)
+
+class SettingsInputValidationTests(TestCase):
+    def test_unknown_execution_mode_cannot_be_persisted(self):
+        response = self.client.post(
+            reverse("trading:save_settings"),
+            {"execution_mode": "yolo", "format": "json"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["success"])
+        self.assertEqual(SystemSettings.get_settings().execution_mode, "paper")
+
+    def test_unknown_stream_mode_falls_back_to_hybrid(self):
+        response = self.client.post(
+            reverse("trading:save_settings"),
+            {"rapid_fire_mode": "carrier-pigeon", "format": "json"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(SystemSettings.get_settings().rapid_fire_mode, "hybrid")
