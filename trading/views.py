@@ -62,6 +62,28 @@ def get_latest_close_prices(stock_ids):
     return result
 
 
+def _coerce_int(value, default, minimum=None, maximum=None):
+    """Parse an untrusted query/form integer, falling back instead of raising 500."""
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError):
+        parsed = default
+    if minimum is not None:
+        parsed = max(minimum, parsed)
+    if maximum is not None:
+        parsed = min(maximum, parsed)
+    return parsed
+
+
+def _parse_portfolio_id(raw):
+    """Return a positive integer portfolio id, or None for malformed input."""
+    try:
+        portfolio_id = int(raw)
+    except (TypeError, ValueError):
+        return None
+    return portfolio_id if portfolio_id > 0 else None
+
+
 def home_portfolio(request):
     """Render the ultra-minimalist personal portfolio and architecture index."""
     return render(request, 'trading/personal_portfolio.html')
@@ -710,7 +732,7 @@ def trading_signals(request):
 
 def api_momentum_data(request):
     """API endpoint for momentum chart data"""
-    days = int(request.GET.get('days', 30))
+    days = _coerce_int(request.GET.get('days'), 30, minimum=1, maximum=3650)
     end_date = timezone.now().date()
     start_date = end_date - timedelta(days=days)
     
@@ -736,7 +758,7 @@ def api_momentum_data(request):
 def api_portfolio_performance(request, portfolio_id):
     """API endpoint for portfolio performance chart"""
     portfolio = get_object_or_404(Portfolio, id=portfolio_id)
-    days = int(request.GET.get('days', 30))
+    days = _coerce_int(request.GET.get('days'), 30, minimum=1, maximum=3650)
     
     end_date = timezone.now().date()
     start_date = end_date - timedelta(days=days)
@@ -1471,9 +1493,12 @@ def execute_signal_trade(request, signal_id):
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
 
-    portfolio_id = request.POST.get('portfolio_id')
+    portfolio_id = _parse_portfolio_id(request.POST.get('portfolio_id'))
     if not portfolio_id:
-        return JsonResponse({'success': False, 'error': 'Portfolio not specified'})
+        return JsonResponse(
+            {'success': False, 'error': 'A valid portfolio must be specified.'},
+            status=400,
+        )
 
     try:
         portfolio = Portfolio.objects.get(id=portfolio_id, is_active=True)
@@ -1973,9 +1998,12 @@ def execute_all_signals(request):
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
 
-    portfolio_id = request.POST.get('portfolio_id')
+    portfolio_id = _parse_portfolio_id(request.POST.get('portfolio_id'))
     if not portfolio_id:
-        return JsonResponse({'success': False, 'error': 'Please select a portfolio'})
+        return JsonResponse(
+            {'success': False, 'error': 'A valid portfolio must be specified.'},
+            status=400,
+        )
 
     portfolio = get_object_or_404(Portfolio, id=portfolio_id, is_active=True)
 
@@ -2049,9 +2077,12 @@ def execute_all_sells(request):
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
 
-    portfolio_id = request.POST.get('portfolio_id')
+    portfolio_id = _parse_portfolio_id(request.POST.get('portfolio_id'))
     if not portfolio_id:
-        return JsonResponse({'success': False, 'error': 'Please select a portfolio'})
+        return JsonResponse(
+            {'success': False, 'error': 'A valid portfolio must be specified.'},
+            status=400,
+        )
 
     portfolio = get_object_or_404(Portfolio, id=portfolio_id, is_active=True)
 
@@ -2118,9 +2149,12 @@ def execute_all_rebalance(request):
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
 
-    portfolio_id = request.POST.get('portfolio_id')
+    portfolio_id = _parse_portfolio_id(request.POST.get('portfolio_id'))
     if not portfolio_id:
-        return JsonResponse({'success': False, 'error': 'Please select a portfolio'})
+        return JsonResponse(
+            {'success': False, 'error': 'A valid portfolio must be specified.'},
+            status=400,
+        )
 
     portfolio = get_object_or_404(Portfolio, id=portfolio_id, is_active=True)
 
@@ -3281,11 +3315,16 @@ def _v10_sim_bounds():
 def simulator_view(request):
     """The Time Machine simulator, now running Strategy V10.1."""
     bounds = _v10_sim_bounds()
+    # The template's date input and label read min_date/max_date; keep the
+    # original min/max keys for any other callers.
+    bounds_context = dict(bounds)
+    bounds_context["min_date"] = bounds["min"]
+    bounds_context["max_date"] = bounds["max"]
     recent_simulations = SimulationRun.objects.order_by("-created_at")[:10]
     system_settings = SystemSettings.get_settings()
 
     context = {
-        "bounds": bounds,
+        "bounds": bounds_context,
         "recent_simulations": recent_simulations,
         "settings": system_settings,
     }
@@ -3297,7 +3336,17 @@ def api_random_simulation_date(request):
     import random
     from datetime import timedelta
 
-    duration = int(request.GET.get("duration", "60"))
+    raw_duration = request.GET.get("duration")
+    try:
+        duration = int(raw_duration) if raw_duration is not None else 60
+    except (TypeError, ValueError):
+        duration = 0
+    if duration < 1 or duration > 3650:
+        return JsonResponse({
+            "success": False,
+            "error": "Simulation duration must be between 1 and 3650 days.",
+        }, status=400)
+
     bounds = _v10_sim_bounds()
     span = (bounds["max"] - bounds["min"]).days
     warmup_days = 300  # ~200 sessions of SMA200 warmup plus the confirmation
@@ -3312,6 +3361,95 @@ def api_random_simulation_date(request):
         "success": True,
         "random_date": start.strftime("%Y-%m-%d"),
     })
+
+
+def _v10_simulation_payload(result):
+    """Serialize a V10SimResult into the JSON shape simulator.html renders.
+
+    The simulator JavaScript expects dollar return, alpha, Sharpe/Sortino,
+    profit factor, win/loss averages and a richer trade log than the raw
+    V10SimResult dataclass exposes.  Keeping the mapping here ensures the API
+    and the template cannot drift apart again.
+    """
+    metrics = result.metrics or {}
+    closed_trades = list(result.closed_trades or [])
+    benchmark = (result.benchmark or {}).get("SPY", {}) or {}
+
+    initial_capital = float(result.initial_capital)
+    final_equity = float(result.final_equity)
+    total_return_pct = float(metrics.get("total_return_pct", 0.0) or 0.0)
+    benchmark_return_pct = float(benchmark.get("total_return_pct", 0.0) or 0.0)
+
+    def _average(items, key):
+        if not items:
+            return 0.0
+        return sum(float(item.get(key) or 0.0) for item in items) / len(items)
+
+    wins = [t for t in closed_trades if float(t.get("pnl") or 0.0) > 0]
+    losses = [t for t in closed_trades if float(t.get("pnl") or 0.0) <= 0]
+    total_pnl = sum(float(t.get("pnl") or 0.0) for t in closed_trades)
+
+    equity_curve = [
+        {
+            "date": str(row["date"]),
+            "equity": row["equity"],
+            "benchmark": row.get("spy", 0.0),
+            "drawdown": round(row["drawdown"] * 100.0, 2),
+            "regime": row["regime"],
+            "open_positions": int(row.get("positions") or 0),
+        }
+        for row in result.equity_curve
+    ]
+
+    trade_log = []
+    for trade in closed_trades:
+        pnl = float(trade.get("pnl") or 0.0)
+        pnl_pct = float(trade.get("pnl_pct") or 0.0) * 100.0
+        trade_log.append({
+            "date": str(trade.get("exit_date", "")),
+            "entry_date": str(trade.get("entry_date", "")),
+            "exit_date": str(trade.get("exit_date", "")),
+            "ticker": trade.get("ticker", ""),
+            "action": "SELL",
+            "quantity": trade.get("quantity", 0),
+            "shares": trade.get("quantity", 0),
+            "price": float(trade.get("exit_price") or 0.0),
+            "buy_price": float(trade.get("entry_price") or 0.0),
+            "sell_price": float(trade.get("exit_price") or 0.0),
+            "pnl": pnl,
+            "pnl_pct": round(pnl_pct, 2),
+            "is_win": pnl > 0,
+            "reason": trade.get("reason", ""),
+        })
+
+    return {
+        "initial_capital": initial_capital,
+        "final_equity": final_equity,
+        "total_return_pct": total_return_pct,
+        "total_return_usd": round(final_equity - initial_capital, 2),
+        "benchmark_return_pct": benchmark_return_pct,
+        "alpha_pct": round(total_return_pct - benchmark_return_pct, 2),
+        "win_rate_pct": float(metrics.get("win_rate_pct", 0.0) or 0.0),
+        "total_trades": int(metrics.get("trades", 0) or 0),
+        "winning_trades": int(metrics.get("wins", 0) or 0),
+        "losing_trades": int(metrics.get("losses", 0) or 0),
+        "max_drawdown_pct": float(metrics.get("max_drawdown_pct", 0.0) or 0.0),
+        "cagr_pct": float(metrics.get("cagr_pct", 0.0) or 0.0),
+        "sharpe": float(metrics.get("sharpe", 0.0) or 0.0),
+        "sharpe_ratio": float(metrics.get("sharpe", 0.0) or 0.0),
+        "sortino_ratio": float(metrics.get("sortino", 0.0) or 0.0),
+        "profit_factor": float(metrics.get("profit_factor", 0.0) or 0.0),
+        "expectancy_usd": round(total_pnl / len(closed_trades), 2) if closed_trades else 0.0,
+        "avg_win_usd": round(_average(wins, "pnl"), 2),
+        "avg_loss_usd": round(abs(_average(losses, "pnl")), 2),
+        "avg_win_pct": round(_average(wins, "pnl_pct") * 100.0, 2),
+        "avg_loss_pct": round(abs(_average(losses, "pnl_pct") * 100.0), 2),
+        "duration_days": result.sessions,
+        "end_date": str(result.end),
+        "equity_curve": equity_curve,
+        "trade_log": trade_log,
+        "regime_attribution": result.regime_attribution,
+    }
 
 
 @csrf_exempt
@@ -3363,47 +3501,7 @@ def api_run_simulation(request):
             ),
         )
         result = sim.run(start_date, end_date)
-        metrics = result.metrics
-        benchmark = result.benchmark.get("SPY", {})
-
-        res = {
-            "initial_capital": float(result.initial_capital),
-            "final_equity": float(result.final_equity),
-            "total_return_pct": metrics["total_return_pct"],
-            "benchmark_return_pct": benchmark.get("total_return_pct", 0.0),
-            "win_rate_pct": metrics["win_rate_pct"],
-            "total_trades": metrics["trades"],
-            "winning_trades": metrics["wins"],
-            "losing_trades": metrics["losses"],
-            "max_drawdown_pct": metrics["max_drawdown_pct"],
-            "cagr_pct": metrics["cagr_pct"],
-            "sharpe": metrics["sharpe"],
-            "duration_days": result.sessions,
-            "end_date": str(result.end),
-            "equity_curve": [
-                {
-                    "date": str(row["date"]),
-                    "equity": row["equity"],
-                    "benchmark": row.get("spy", 0.0),
-                    "drawdown": round(row["drawdown"] * 100.0, 2),
-                    "regime": row["regime"],
-                }
-                for row in result.equity_curve
-            ],
-            "trade_log": [
-                {
-                    "date": str(trade["exit_date"]),
-                    "ticker": trade["ticker"],
-                    "action": "SELL",
-                    "quantity": trade["quantity"],
-                    "price": trade["exit_price"],
-                    "pnl": trade["pnl"],
-                    "reason": trade["reason"],
-                }
-                for trade in result.closed_trades
-            ],
-            "regime_attribution": result.regime_attribution,
-        }
+        res = _v10_simulation_payload(result)
 
         sim_run = SimulationRun.objects.create(
             name=f"V10.1 ({start_date_str} +{result.sessions}d)",
@@ -3572,8 +3670,17 @@ def api_watchdog_status(request):
     Telemetry endpoint returning granular watchdog state:
     heartbeat age, PID, loop iteration count, recent errors, and process stage.
     """
+    import math
+
     from trading.services.watchdog import get_watchdog_status
-    stale_threshold = float(request.GET.get("threshold", 60.0))
+
+    try:
+        stale_threshold = float(request.GET.get("threshold", 60.0))
+    except (TypeError, ValueError):
+        stale_threshold = 60.0
+    if not math.isfinite(stale_threshold) or stale_threshold <= 0:
+        stale_threshold = 60.0
+    stale_threshold = min(stale_threshold, 86400.0)
     status = get_watchdog_status(stale_threshold_seconds=stale_threshold)
     return JsonResponse({
         "success": True,
@@ -3583,7 +3690,7 @@ def api_watchdog_status(request):
 
 def api_bot_activity(request):
     """API endpoint providing the latest bot audit logs for the dashboard live console."""
-    limit = min(50, int(request.GET.get('limit', 20)))
+    limit = _coerce_int(request.GET.get('limit'), 20, minimum=1, maximum=50)
     action_filter = request.GET.get('action')
     qs = AutomationLog.objects.all()
     if action_filter:

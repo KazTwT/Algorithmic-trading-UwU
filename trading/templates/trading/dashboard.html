@@ -922,12 +922,37 @@ function quickFillTrade(ticker, action) {
 
 function dismissSignal(sigId) {
     const row = document.getElementById('sig-row-' + sigId);
-    if (row) {
-        row.style.transition = 'opacity 0.2s, transform 0.2s';
-        row.style.opacity = '0';
-        row.style.transform = 'translateX(20px)';
-        setTimeout(() => row.remove(), 200);
-    }
+    const btn = row ? row.querySelector('button') : null;
+    if (btn) btn.disabled = true;
+
+    const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]')?.value || getCookie('csrftoken') || '{{ csrf_token }}';
+
+    fetch(`/signal/${sigId}/unpend/`, {
+        method: 'POST',
+        headers: {
+            'X-CSRFToken': csrfToken,
+            'X-Requested-With': 'XMLHttpRequest'
+        }
+    })
+    .then(res => res.json())
+    .then(data => {
+        if (data.success) {
+            if (row) {
+                row.style.transition = 'opacity 0.2s, transform 0.2s';
+                row.style.opacity = '0';
+                row.style.transform = 'translateX(20px)';
+                setTimeout(() => row.remove(), 200);
+            }
+            if (typeof showToast === 'function') showToast(data.message || 'Signal dismissed.', true);
+        } else {
+            if (btn) btn.disabled = false;
+            if (typeof showToast === 'function') showToast(data.error || 'Failed to dismiss signal.', false);
+        }
+    })
+    .catch(err => {
+        if (btn) btn.disabled = false;
+        if (typeof showToast === 'function') showToast('Error dismissing signal: ' + err.message, false);
+    });
 }
 
 function quickLiquidate(ticker, quantity) {
