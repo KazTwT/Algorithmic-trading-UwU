@@ -22,6 +22,12 @@ from trading.services.watchdog import (
 
 logger = logging.getLogger(__name__)
 
+def configured_session_mode() -> str:
+    """The session window the daemon and the service both honour."""
+
+    return str(getattr(settings, "TRADING_SESSION_MODE", "regular") or "regular")
+
+
 _KEEP_ALIVE_THREAD: Optional[threading.Thread] = None
 _KEEP_ALIVE_STOP_EVENT = threading.Event()
 _KEEP_ALIVE_LOCK = threading.Lock()
@@ -254,15 +260,39 @@ class Command(BaseCommand):
         finally:
             lock.release()
 
+    def _pending_migrations(self):
+        """Return the unapplied migration plan for the current database."""
+
+        from django.db.migrations.executor import MigrationExecutor
+
+        executor = MigrationExecutor(connection)
+        return executor.migration_plan(executor.loader.graph.leaf_nodes())
+
     def _ensure_schema(self):
-        """Apply migrations when the database has not been initialised yet."""
+        """Apply migrations when the database is empty or behind.
+
+        A row that predates a migration (the live DB had seven pending after
+        the V10.1 cutover) makes every cycle fail with an OperationalError.
+        The daemon is started as a supervisor, so it must self-heal the schema
+        instead of assuming an external build step ran.
+        """
         try:
             tables = connection.introspection.table_names()
-            if "trading_systemsettings" in tables:
+            pending = self._pending_migrations()
+            if "trading_systemsettings" in tables and not pending:
                 return
             from django.core.management import call_command
 
-            self.stdout.write(self.style.NOTICE("[Boot] Empty schema detected. Applying migrations..."))
+            if pending:
+                self.stdout.write(
+                    self.style.NOTICE(
+                        f"[Boot] {len(pending)} pending migration(s) detected. Applying..."
+                    )
+                )
+            else:
+                self.stdout.write(
+                    self.style.NOTICE("[Boot] Empty schema detected. Applying migrations...")
+                )
             call_command("migrate", interactive=False, verbosity=1)
         except Exception as exc:
             logger.warning(f"[Boot] Schema check/migration note: {exc}")
@@ -323,6 +353,28 @@ class Command(BaseCommand):
             logger.warning(f"[AutoTrader Startup] SPY benchmark seed note: {bench_err}")
         pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_benchmark")
 
+        # Keep the four V10.1 funds current.  The strategy cannot decide until
+        # the previous completed session is stored; a boot after a weekend or
+        # a data outage must fetch it before the first cycle instead of
+        # silently skipping every RapidFire iteration.
+        try:
+            from trading.services.v10_history import (
+                refresh_v10_history_if_stale,
+                start_v10_history_refresh_thread,
+            )
+
+            history_boot = refresh_v10_history_if_stale()
+            if history_boot.get("attempted"):
+                logger.info(
+                    "[AutoTrader Startup] V10.1 history sync: missing=%s fetched=%s",
+                    history_boot.get("missing"),
+                    history_boot.get("fetched"),
+                )
+            start_v10_history_refresh_thread()
+        except Exception as hist_err:
+            logger.warning(f"[AutoTrader Startup] V10.1 history sync note: {hist_err}")
+        pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_v10_history")
+
         # Materialise the full bundled S&P 500 universe, then hydrate any missing
         # daily history in the background (Yahoo fast path, ~0.15s per ticker).
         try:
@@ -352,7 +404,7 @@ class Command(BaseCommand):
         pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_service")
 
         # Check NYSE Market Hours
-        market_open = is_market_open()
+        market_open = is_market_open(session=configured_session_mode())
         ignore_hours = options.get("ignore_market_hours") or options.get("force") or not getattr(service.settings, "market_hours_only", True)
         pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_market")
 
@@ -406,10 +458,10 @@ class Command(BaseCommand):
 
             while True:
                 # Market hours enforcement in continuous loop
-                if not is_market_open() and not ignore_hours:
+                if not is_market_open(session=configured_session_mode()) and not ignore_hours:
                     self.stdout.write(
                         self.style.WARNING(
-                            "[MarketGatekeeper] US Equity Market is closed. Sleeping 60s until next check..."
+                            "[MarketGatekeeper] US Equity session is closed. Sleeping 60s until next check..."
                         )
                     )
                     time.sleep(60.0)
@@ -497,7 +549,7 @@ class Command(BaseCommand):
                 break
 
             # Market hours enforcement in polling loop
-            if not is_market_open() and not ignore_hours:
+            if not is_market_open(session=configured_session_mode()) and not ignore_hours:
                 self.stdout.write(
                     self.style.WARNING(
                         "[MarketGatekeeper] US Equity Market is closed. Sleeping 60s until next check..."

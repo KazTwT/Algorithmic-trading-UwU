@@ -40,3 +40,8 @@ staticfiles/
 .codegraph/
 logs/
 data/
+tmp/
+project-1/
+v8_*.json
+127.0.0.1
+autotrader.lock

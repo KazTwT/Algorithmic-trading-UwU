@@ -562,6 +562,14 @@ def get_display_regime(
                 f"20-day vol {decision.qqq_vol20:.1%}). Target: {holding}."
             ),
             "long_entry_allowed": not defensive,
+            # V10.1 telemetry (the template no longer has to borrow V7's SPY
+            # benchmark / RHI score, which described a different strategy).
+            "qqq_close": decision.qqq_close,
+            "qqq_sma200": decision.qqq_sma_slow,
+            "qqq_vol20": decision.qqq_vol20,
+            "qqq_vol20_pct": decision.qqq_vol20 * 100.0,
+            "target": holding,
+            "as_of": str(decision.as_of),
             "rhi_category": "Defensive" if defensive else ("Bull" if decision.regime == "CALM" else "Choppy"),
             "rhi_badge_css": (
                 "bg-danger-subtle text-danger border border-danger-subtle"

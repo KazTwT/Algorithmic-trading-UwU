@@ -620,7 +620,7 @@
                 <div class="row g-2 mb-2">
                     <div class="col-sm-6">
                         <label class="form-label small text-secondary mb-1">Asset Ticker</label>
-                        <input type="text" class="form-control font-mono fw-bold text-uppercase" id="dashTradeTicker" placeholder="e.g. NVDA, AAPL" value="NVDA" required oninput="updateTradeEstimate()">
+                        <input type="text" class="form-control font-mono fw-bold text-uppercase" id="dashTradeTicker" placeholder="BIL, QQQ, QLD, TQQQ" value="BIL" required oninput="updateTradeEstimate()">
                     </div>
                     <div class="col-sm-6">
                         <label class="form-label small text-secondary mb-1">Action</label>
@@ -770,6 +770,7 @@
 {% endblock %}
 
 {% block extra_js %}
+{{ trade_prices|json_script:"v10-trade-prices" }}
 <script>
 // Helper to extract CSRF token reliably from cookie
 function getCookie(name) {
@@ -787,19 +788,10 @@ function getCookie(name) {
     return cookieValue;
 }
 
-// Map of recent estimated prices for quick client calculation
-const KNOWN_PRICES = {
-    'NVDA': 128.50,
-    'AAPL': 224.25,
-    'MSFT': 428.10,
-    'AMZN': 186.40,
-    'GOOGL': 165.70,
-    'META': 505.30,
-    'TSLA': 245.80,
-    'AMD': 156.20,
-    'SPY': 560.10,
-    'QQQ': 480.20
-};
+// Current raw closes (V10.1 ETF basket + anything held), rendered by the view.
+const KNOWN_PRICES = JSON.parse(
+    document.getElementById('v10-trade-prices').textContent
+);
 
 function setHoldingsView(mode) {
     const cardsContainer = document.getElementById('holdingsCardsContainer');
@@ -847,17 +839,21 @@ function updateTradeEstimate() {
     const ticker = tickerInput.value.trim().toUpperCase();
     const qty = parseInt(qtyInput.value, 10) || 0;
     
-    // Look up known price or fallback
-    let price = KNOWN_PRICES[ticker] || 150.00;
+    // Only price a ticker we actually have a quote for.  Falling back to a
+    // fictitious $150 made an unknown legacy ticker look affordable.
+    let price = KNOWN_PRICES[ticker];
     const limInp = document.getElementById('dashTradeLimitPrice');
     const otEl = document.getElementById('dashTradeOrderType');
     if (otEl && (otEl.value === 'LIMIT' || otEl.value === 'STOP_LIMIT') && limInp && parseFloat(limInp.value) > 0) {
         price = parseFloat(limInp.value);
     }
-    const total = price * qty;
+    const hasPrice = Number.isFinite(price) && price > 0;
+    const total = hasPrice ? price * qty : 0;
 
-    estPriceEl.textContent = '$' + price.toFixed(2);
-    estTotalEl.textContent = '$' + total.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    estPriceEl.textContent = hasPrice ? '$' + price.toFixed(2) : '—';
+    estTotalEl.textContent = hasPrice
+        ? '$' + total.toLocaleString(undefined, {minimumFractionDigits: 2, maximumFractionDigits: 2})
+        : '—';
 
     const isBuy = document.getElementById('actionBuy')?.checked;
     const availableCash = parseFloat("{{ main_portfolio.current_cash|default:'0' }}") || 0;

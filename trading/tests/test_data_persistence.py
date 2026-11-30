@@ -155,9 +155,15 @@ class V10HistoryAdjustedTests(TestCase):
                 (day, 100.0, 101.0, 99.0, 100.0, 1000, 100.0) for day in self.days
             ]
 
-        result = ensure_v10_history(
-            min_rows=200, end=self.days[-1], fetcher=fetcher
-        )
+        # Pin the completed session to the fixture end so only QQQ's missing
+        # adjusted close (not the fixture's age) selects a backfill.
+        with patch(
+            "trading.services.v10_history.expected_decision_session",
+            return_value=self.days[-1],
+        ):
+            result = ensure_v10_history(
+                min_rows=200, end=self.days[-1], fetcher=fetcher
+            )
 
         self.assertEqual(calls, ["QQQ"])
         self.assertEqual(result["missing"], ["QQQ"])

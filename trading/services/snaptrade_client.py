@@ -604,6 +604,13 @@ class TradingExecutor:
         if not user_secret:
             raise ValueError("SnapTrade user secret is required for API operations")
 
+        # Freshness marker for the execution host.  The caller must not size a
+        # rotation against a portfolio that still holds last-seen local values
+        # because the broker positions endpoint failed.
+        portfolio._broker_sync_ok = False
+        portfolio._broker_sync_at = timezone.now()
+        portfolio._broker_sync_error = None
+
         try:
             positions_data = []
             api_positions_success = False
@@ -679,6 +686,7 @@ class TradingExecutor:
             except Exception as e:
                 logger.warning(f"get_all_account_positions error (rate limit or network): {e}")
                 if not api_positions_success and not positions_data:
+                    portfolio._broker_sync_error = f"positions endpoint failed: {e}"
                     return list(portfolio.positions.filter(quantity__gt=0).select_related("stock"))
 
             # Strategy 3: Fetch live balance details
@@ -1200,9 +1208,14 @@ class TradingExecutor:
             except Exception as at_err:
                 logger.debug(f"[AutoTrader] trade sync note: {at_err}")
 
+            portfolio._broker_sync_ok = bool(api_positions_success)
+            if not api_positions_success:
+                portfolio._broker_sync_error = "positions endpoint did not confirm the book"
+            portfolio._broker_sync_at = timezone.now()
             return synced_positions
 
         except (ValueError, TypeError, KeyError) as e:
+            portfolio._broker_sync_error = str(e)
             logger.error(f"Error syncing portfolio positions: {str(e)}")
             raise
 

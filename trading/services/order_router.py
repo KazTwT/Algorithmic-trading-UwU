@@ -15,6 +15,19 @@ from portfolio.models import Portfolio, Position, Trade
 from trading.models import Stock, SystemSettings, AutomationLog
 from trading.services.risk_manager import get_risk_manager, RiskViolationError
 
+# Any non-terminal order state that still holds shares or reserved cash at the
+# broker.  ``PARTIALLY_FILLED`` is deliberately included: the remainder is
+# still working even though part of the quantity has settled.
+OPEN_ORDER_STATUSES = (
+    "PENDING",
+    "SUBMITTED",
+    "TRIGGERED",
+    "ACCEPTED",
+    "NEW",
+    "HELD",
+    "PARTIALLY_FILLED",
+)
+
 
 # Small deltas are noise: one-share churn just pays the bid-ask spread.
 MIN_REBALANCE_SHARES = 2
@@ -256,6 +269,7 @@ class OrderRouterService:
         ema_21: Optional[Decimal] = None,
         client_order_id: Optional[str] = None,
         extra_params: Optional[Dict[str, Any]] = None,
+        strategy_context: Optional[str] = None,
         **kwargs,
     ) -> Trade:
         """
@@ -364,7 +378,7 @@ class OrderRouterService:
                         trade_type="BUY",
                         parent_trade__isnull=True,
                     ).filter(
-                        Q(status__in=["PENDING", "SUBMITTED", "TRIGGERED", "ACCEPTED", "NEW", "HELD"], is_settled=False)
+                        Q(status__in=OPEN_ORDER_STATUSES, is_settled=False)
                         | Q(created_at__gte=sixty_secs_ago)
                     ).exclude(status__in=["REJECTED", "CANCELLED", "EXPIRED"]).first()
 
@@ -389,7 +403,7 @@ class OrderRouterService:
                         portfolio=portfolio,
                         stock=stock,
                         trade_type="SELL",
-                        status__in=["PENDING", "SUBMITTED", "TRIGGERED", "ACCEPTED", "NEW", "HELD"],
+                        status__in=OPEN_ORDER_STATUSES,
                         is_settled=False,
                         parent_trade__isnull=True,
                     )
@@ -426,6 +440,7 @@ class OrderRouterService:
                 trail_percent=tp_pct,
                 is_short_authorized=is_short_authorized,
                 parent_trade=parent_trade,
+                strategy_context=strategy_context,
             )
             if not risk_res.is_approved:
                 logger.warning(
@@ -453,7 +468,7 @@ class OrderRouterService:
                         portfolio=portfolio,
                         stock=stock,
                         trade_type=action,
-                        status__in=["PENDING", "SUBMITTED", "ACCEPTED", "TRIGGERED", "NEW"]
+                        status__in=OPEN_ORDER_STATUSES
                     ).exclude(order_type="MARKET")
                     if conflicting_trades.exists():
                         logger.info(f"[OrderRouter] Cancelling {conflicting_trades.count()} open orders for {stock.ticker} to release held shares prior to {action}")
@@ -1132,7 +1147,7 @@ class OrderRouterService:
             return Trade.objects.none()
         return Trade.objects.filter(
             portfolio=p,
-            status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
+            status__in=OPEN_ORDER_STATUSES,
             is_settled=False,
         ).order_by("-created_at")
 
@@ -1162,7 +1177,7 @@ class OrderRouterService:
         open_orders = Trade.objects.filter(
             portfolio=p,
             stock=stock,
-            status__in=["PENDING", "SUBMITTED", "ACCEPTED", "TRIGGERED", "NEW"]
+            status__in=OPEN_ORDER_STATUSES
         )
         for oo in open_orders:
             try:
@@ -1195,12 +1210,21 @@ class OrderRouterService:
         if not p:
             return []
 
-        # 1. Cancel in-flight pending buy orders to prevent new capital commitments
-        open_buys = Trade.objects.filter(portfolio=p, trade_type="BUY", status__in=["PENDING", "SUBMITTED"])
+        # 1. Cancel in-flight pending buy orders to prevent new capital
+        # commitments.  This must reach the broker too: flipping only the local
+        # row would leave a live buy working while the book is being liquidated.
+        open_buys = Trade.objects.filter(
+            portfolio=p, trade_type="BUY", status__in=OPEN_ORDER_STATUSES
+        )
         for ob in open_buys:
-            ob.status = "CANCELLED"
-            ob.error_message = f"Cancelled by panic liquidation: {reason}"
-            ob.save(update_fields=["status", "error_message"])
+            try:
+                self.cancel_order(ob.id, reason=f"Cancelled by panic liquidation: {reason}")
+            except Exception as cancel_err:
+                logger.warning(
+                    "[OrderRouter] Panic cancel failed for Trade #%s: %s",
+                    ob.id,
+                    cancel_err,
+                )
 
         # 2. Liquidate all active positions
         positions = list(p.positions.exclude(quantity=0).select_related("stock"))
@@ -1223,6 +1247,7 @@ class OrderRouterService:
         self,
         target_allocations: Dict[Stock, int],
         portfolio: Optional[Portfolio] = None,
+        strategy_context: Optional[str] = None,
     ) -> Dict[str, List[Trade]]:
         """
         Executes portfolio rebalancing by calculating difference between target share counts
@@ -1248,16 +1273,22 @@ class OrderRouterService:
             if previous is None or target_qty > previous[1]:
                 targets_by_ticker[key] = (stock, target_qty)
 
+        # An unsettled order holds shares/cash at the broker.  Age is not a
+        # reason to ignore it: sending a second order for the same symbol is a
+        # double-order, not a recovery.  Stale rows are surfaced for the
+        # operator/reconciler, and the symbol stays locked until they settle or
+        # are explicitly cancelled.
         stale_cutoff = timezone.now() - timedelta(minutes=30)
         stale_orders = Trade.objects.filter(
             portfolio=p,
-            status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
+            status__in=OPEN_ORDER_STATUSES,
             is_settled=False,
             created_at__lt=stale_cutoff,
         )
         for stale in stale_orders[:10]:
             logger.warning(
-                "[OrderRouter] Ignoring stale %s order #%s for %s in rebalance; reconcile or cancel it.",
+                "[OrderRouter] Stale %s order #%s for %s is still open in rebalance; "
+                "reconcile it and keeping the symbol locked.",
                 stale.status,
                 stale.id,
                 stale.stock.ticker,
@@ -1267,9 +1298,8 @@ class OrderRouterService:
             ticker.upper()
             for ticker in Trade.objects.filter(
                 portfolio=p,
-                status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
+                status__in=OPEN_ORDER_STATUSES,
                 is_settled=False,
-                created_at__gte=stale_cutoff,
             ).values_list("stock__ticker", flat=True)
         }
 
@@ -1311,6 +1341,7 @@ class OrderRouterService:
                 order_type="MARKET",
                 quantity=-delta,
                 price=cur_p,
+                strategy_context=strategy_context,
             )
             if trade:
                 sell_trades.append(trade)
@@ -1330,6 +1361,7 @@ class OrderRouterService:
                 quantity=delta,
                 price=cur_p,
                 allow_duplicate=True,
+                strategy_context=strategy_context,
             )
             if trade:
                 buy_trades.append(trade)

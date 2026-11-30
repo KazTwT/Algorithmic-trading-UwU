@@ -1372,3 +1372,153 @@ stocks are in the cache; delisted names are absent) and covers barely one year
 of live rebalancing. Multi-slot stays an explicit operator opt-in and should
 not be enabled for real money without a survivorship-free multi-year test.
 The research script lives only under untracked `tmp/`.
+
+# 22. V10.1 Zero-Defect / Market-Open Readiness Mission (2026-11-30)
+
+This pass was driven by the live failure report:
+
+> RapidFire repeatedly fails when a V10.1 cycle tries to buy BIL:
+> `Concentration Limit Exceeded: Order for BIL would represent 99.6% of total
+> portfolio value (maximum allowed: 30.0%)` (`PORTFOLIO_CONCENTRATION_EXCEEDED`).
+
+The root cause was not a bad rule in V10.1: **100 % BIL is the intended
+RISK_OFF allocation** when QQQ is below its 200-day SMA. It was a policy /
+plumbing conflict between a one-ETF strategy and a 30 % single-stock cap.
+
+## 22.1 Execution and risk
+
+### BIL / V10 concentration (root cause and fix)
+`RiskGuardrailService.validate_order()` already carved out the four V10 funds,
+but the decision depended only on the **stored** `SystemSettings.strategy`
+value. A deployment can hold a stale/legacy row while the running process is
+V10.1-only, and the carve-out then disappears.
+
+The rebalance path now carries an explicit `strategy_context` from
+`AutoTraderService.rebalance()` -> `OrderRouterService.rebalance()` ->
+`route_order()` -> `validate_order()`. The risk gate treats that context as
+authoritative **only** when the symbol is one of `BIL/QQQ/QLD/TQQQ` and the
+target comes from the V10.1 planner. Manual/API orders do not pass the context,
+so a hand-entered BIL order is still capped at the configured 30 %. This is a
+narrow capability, not a blanket bypass.
+
+`tests/test_risk_v10_concentration.py` pins all four cases:
+* V10 context + stale settings row -> 100 % BIL/TQQQ allowed;
+* no context + stale settings row -> 30 % cap still rejects 99 % BIL;
+* `multi_slot` context -> 30 % cap still applies;
+* non-V10 equity -> 30 % cap still applies.
+
+### Double-order / stale-open-order lockout
+`OrderRouterService.rebalance()` used to ignore an unsettled order older than 30
+minutes and then place a fresh order for the same symbol. That is a double-order
+under a slow broker. All non-terminal statuses now lock the symbol regardless of
+age: `PENDING`, `SUBMITTED`, `TRIGGERED`, `ACCEPTED`, `NEW`, `HELD` and
+`PARTIALLY_FILLED` (`OPEN_ORDER_STATUSES`). Stale rows are logged for
+reconciliation/cancellation but never bypassed.
+
+`panic_liquidate_all()` now cancels pending buys **at the broker** as well as in
+the local ledger; the previous local-only status flip could leave a live buy
+working while the book was being liquidated.
+
+### Broker sync freshness
+`SnapTradeExecutionClient.sync_portfolio_positions()` marks the portfolio with
+`_broker_sync_ok` / `_broker_sync_at` / `_broker_sync_error`. A broker-mode cycle
+now refuses to plan when the positions endpoint did not confirm the book; it
+logs one `CYCLE_RUN` error and returns instead of sizing against stale local
+values. Paper mode is unchanged.
+
+### Session-window consistency
+`run_autotrader` and the RapidFire loop now use the same
+`settings.TRADING_SESSION_MODE` as `should_run()` instead of a hard-coded
+regular-session check. Regular is still the default; extended / 23-hour modes
+are explicit opt-ins and no longer disagree between the outer supervisor and the
+service.
+
+## 22.2 Data readiness and the two meanings of "ready"
+
+The live DB had **seven unapplied migrations** (portfolio 0008/0009, trading
+0016-0020), including `broker_is_paper`, `Trade.source`, the V10 slot fields and
+the manual-liquidation cooldown. `manage.py check` did not catch this because it
+does not compare the schema, and the test suite builds a fresh database. The
+daemon would have failed on its first model query. They are applied now, and
+`run_autotrader` detects a pending migration plan at boot (not only an empty
+schema) and migrates before starting. The Windows launchers also run
+`migrate --noinput` first.
+
+There are two different questions in `engine_v10.plan()` and they are now
+reported separately:
+
+* `decision_ready` -- did the state machine produce a decision from the stored
+  bars?
+* `data_ready` / `ready` -- is that decision based on the **previous completed
+  NYSE session**, with every target priced on the same date?
+
+A replay always produces a `decision`, even from a week-old bar. That is why a
+log could say `RISK_OFF` while the cycle must still refuse to trade. The host
+now requires `decision.as_of == previous_trading_session(today ET)`; a missing
+session or a partial same-day bar returns `ready: False`, `data_ready: False`,
+and the message `stale data: latest QQQ session is ...; expected ...`.
+
+Data path fixes:
+* `completed_sessions_only()` drops a same-day partial Yahoo bar until the
+  regular/early close; the seed command and the on-demand backfill both use it.
+* `ensure_v10_history()` treats "latest < previous completed session" as stale
+  (the old 7-day window let a Monday run Friday's decision for two more days).
+* `start_v10_history_refresh_thread()` refreshes the four funds once at boot and
+  then every 15 minutes; `refresh_v10_history_if_stale()` has a 10-minute
+  cooldown so an outage cannot hammer the provider.
+* The paper-mode cycle can now self-heal missing history too; the old backfill
+  was broker-mode only.
+
+Current live check (`run_v10_paper_cycle --portfolio Biggy`):
+`ready: True`, `as_of: 2026-11-27`, `RISK_OFF`, QQQ 650.99 vs SMA200 682.74,
+20-day vol 47.9 %, target `BIL 100%`, 4,252 QQQ sessions, zero deltas.
+
+## 22.3 UI and signals
+
+* Dashboard Quick Trade defaulted to `NVDA` and estimated it at a fictitious
+  `$150`; only BIL/QQQ/QLD/TQQQ are executable. It now defaults to BIL and uses
+  the view's real raw closes (`BIL 91.67`, `QLD 71.75`, `QQQ 650.99`,
+  `TQQQ 48.85`). Unknown tickers show `—` instead of a made-up price.
+* Settings still rendered V7 telemetry (`RHI`, `SPY Benchmark`, ATR, "50 %
+  Anti-Churn") on the V10.1 page. It now renders `RISK_OFF`, QQQ vs SMA200,
+  20-day realised volatility and the target allocation, from the same V10 replay
+  as the host.
+* All state-changing endpoints (trade, unpend, cycle, rapid-fire, kill switch,
+  circuit breaker reset, simulation) no longer use `@csrf_exempt`. The bundled
+  JS already sends `X-CSRFToken`; a cross-site page can no longer POST a trade or
+  trip the kill switch against localhost.
+* Zombie signal rows are purged by migration 0016 and filtered by the dashboard
+  queries; the live DB currently has zero trading signals.
+
+## 22.4 Repository hygiene
+
+* `.env` and `autotrader.lock` were tracked. They are now removed from the
+  index; `.env` remains local and ignored. The secrets in the historical commit
+  must still be rotated, because untracking does not erase Git history.
+* `tmp/`, `project-1/`, `v8_*.json` and the stray `127.0.0.1` file are ignored.
+  `git ls-files tmp` is empty.
+
+## 22.5 Verification
+
+```
+python manage.py check                         # exit 0
+python manage.py makemigrations --check --dry-run  # No changes detected
+python manage.py test trading.tests -v 1       # 169 tests, OK
+python manage.py run_v10_paper_cycle --portfolio Biggy  # ready True, no orders
+```
+
+UI smoke: `/`, `/settings/`, `/simulator/`, `/how-it-works/`, `/portfolios/`,
+`/signals/` all return 200; rendered HTML has no duplicate ids, unbalanced tags
+or broken local assets. Headless Chrome screenshots of the dashboard and
+settings were inspected after the fixes.
+
+## 22.6 Residual limitations (not fixed)
+
+* The strategy is still a levered Nasdaq-beta rotation with a structural gap
+  risk through the exit; no code change removes that.
+* A uniformly frozen feed (QQQ and every fund stop updating together) is now
+  detected by the freshness check only up to the next expected session; alerting
+  remains an operations concern.
+* Historical secrets in Git require rotation outside this repository.
+* The running daemon loaded its code before this pass; restart it to pick up the
+  new cycle gates.

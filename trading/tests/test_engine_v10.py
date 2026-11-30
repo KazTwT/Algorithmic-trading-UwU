@@ -64,7 +64,13 @@ class V10EngineTestCase(TestCase):
         self.write_ticker("SPY", _series(self.days, 400.0, 0.0006))
 
     def engine(self):
-        return V10Engine(portfolio=self.portfolio, settings=SystemSettings())
+        # The host acts on the last completed session in the fixture; the live
+        # default (previous real NYSE session) is exercised separately.
+        return V10Engine(
+            portfolio=self.portfolio,
+            settings=SystemSettings(),
+            decision_date=self.days[-1],
+        )
 
 
 class V10EnginePlanTests(V10EngineTestCase):
@@ -93,9 +99,17 @@ class V10EnginePlanTests(V10EngineTestCase):
 
     def test_state_machine_is_replayed_not_persisted(self):
         self.write_uptrend()
-        engine = V10Engine(portfolio=self.portfolio, settings=SystemSettings())
+        engine = V10Engine(
+            portfolio=self.portfolio,
+            settings=SystemSettings(),
+            decision_date=self.days[-1],
+        )
         first = engine.plan()
-        second = V10Engine(portfolio=self.portfolio, settings=SystemSettings()).plan()
+        second = V10Engine(
+            portfolio=self.portfolio,
+            settings=SystemSettings(),
+            decision_date=self.days[-1],
+        ).plan()
         self.assertEqual(
             [(t["ticker"], t["quantity"]) for t in first["targets"]],
             [(t["ticker"], t["quantity"]) for t in second["targets"]],
@@ -244,6 +258,72 @@ class V10EngineDataIntegrityTests(V10EngineTestCase):
         self.assertEqual(
             V10Engine().sizing_prices()["QQQ"], Decimal("100")
         )
+
+    def test_missing_last_session_is_reported_as_not_ready(self):
+        # The synthetic book ends on Friday.  If Friday's QQQ bar never arrived
+        # the replay ends on Thursday; trading Thursday's decision on Monday
+        # would silently skip a whole session, so the host must refuse.
+        self.write_uptrend()
+        PriceData.objects.filter(
+            stock__ticker="QQQ", date=self.days[-1]
+        ).delete()
+        plan = self.engine().plan()
+        self.assertFalse(plan["ready"])
+        self.assertFalse(plan["data_ready"])
+        self.assertTrue(plan["decision_ready"])
+        self.assertIn("stale data", plan["message"])
+        self.assertEqual(plan["expected_session"], self.days[-1].isoformat())
+        self.assertEqual(plan["allocations"], {})
+
+    def test_partial_same_day_bar_is_not_traded(self):
+        # A data feed can write today's partial bar before the close.  The
+        # decision then ends on a session that is not complete yet; it must not
+        # be executed as if it were a closing print.
+        self.write_uptrend()
+        extra = self.days[-1] + timedelta(days=1)
+        while extra.weekday() >= 5:
+            extra += timedelta(days=1)
+        qqq = Stock.objects.get(ticker="QQQ")
+        PriceData.objects.create(
+            stock=qqq,
+            date=extra,
+            open_price=Decimal("999"),
+            high=Decimal("999"),
+            low=Decimal("999"),
+            close=Decimal("999"),
+            volume=1000,
+        )
+        plan = self.engine().plan()
+        self.assertFalse(plan["ready"])
+        self.assertIn("stale data", plan["message"])
+        self.assertEqual(plan["as_of"], extra)
+        self.assertEqual(plan["allocations"], {})
+
+    def test_live_default_expects_the_previous_nyse_session(self):
+        from trading.services.market_calendar import (
+            expected_decision_session,
+            previous_trading_session,
+        )
+        from django.utils import timezone as dj_timezone
+
+        # 2026-11-30 is a Monday; the completed close is Friday 2026-11-27.
+        self.assertEqual(
+            previous_trading_session(date(2026, 11, 30)), date(2026, 11, 27)
+        )
+        # A weekend/holiday still resolves to the prior trading day.
+        self.assertEqual(
+            previous_trading_session(date(2026, 11, 28)), date(2026, 11, 27)
+        )
+        # A holiday Monday resolves to the prior Friday, not the holiday.
+        self.assertEqual(
+            previous_trading_session(date(2026, 9, 7)), date(2026, 9, 4)
+        )
+        engine = V10Engine(portfolio=self.portfolio, settings=SystemSettings())
+        self.assertEqual(
+            engine.decision_date,
+            None,
+        )
+        self.assertIsInstance(expected_decision_session(), date)
 
     def test_stale_target_price_refuses_to_rebalance(self):
         self.write_uptrend()

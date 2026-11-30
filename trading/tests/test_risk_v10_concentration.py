@@ -104,3 +104,56 @@ class V10ConcentrationPolicyTests(TestCase):
             total_value=Decimal("495000.00"),
         )
         self.assertTrue(result.is_approved, result.rejection_reason)
+
+    def test_stale_strategy_row_does_not_block_a_v10_cycle(self):
+        # A deployment can hold a legacy settings row while the only strategy
+        # the daemon runs is V10.1.  The internal rebalance context must be
+        # authoritative, otherwise the audited BIL/TQQQ allocation is rejected
+        # every RapidFire iteration with PORTFOLIO_CONCENTRATION_EXCEEDED.
+        SystemSettings.objects.filter(pk=self.settings.pk).update(strategy="v7")
+        stock = Stock.objects.create(
+            ticker="BIL", name="BIL", latest_close_price=Decimal("100.00")
+        )
+        result = self.risk.validate_order(
+            portfolio=self.portfolio,
+            stock=stock,
+            order_type="BUY",
+            quantity=990,
+            price=Decimal("100.00"),
+            total_value=Decimal("99000.00"),
+            strategy_context="v10",
+        )
+        self.assertTrue(result.is_approved, result.rejection_reason)
+
+    def test_manual_bil_order_without_context_still_hits_the_30_percent_limit(self):
+        # The carve-out is a strategy capability, not a ticker-wide bypass.
+        SystemSettings.objects.filter(pk=self.settings.pk).update(strategy="v7")
+        stock = Stock.objects.create(
+            ticker="BIL", name="BIL", latest_close_price=Decimal("100.00")
+        )
+        result = self.risk.validate_order(
+            portfolio=self.portfolio,
+            stock=stock,
+            order_type="BUY",
+            quantity=990,
+            price=Decimal("100.00"),
+            total_value=Decimal("99000.00"),
+        )
+        self.assertFalse(result.is_approved)
+        self.assertEqual(result.risk_code, PORTFOLIO_CONCENTRATION_EXCEEDED)
+
+    def test_non_v10_context_cannot_unlock_a_100_percent_equity_order(self):
+        stock = Stock.objects.create(
+            ticker="AAPL", name="AAPL", latest_close_price=Decimal("100.00")
+        )
+        result = self.risk.validate_order(
+            portfolio=self.portfolio,
+            stock=stock,
+            order_type="BUY",
+            quantity=990,
+            price=Decimal("100.00"),
+            total_value=Decimal("99000.00"),
+            strategy_context="multi_slot",
+        )
+        self.assertFalse(result.is_approved)
+        self.assertEqual(result.risk_code, PORTFOLIO_CONCENTRATION_EXCEEDED)

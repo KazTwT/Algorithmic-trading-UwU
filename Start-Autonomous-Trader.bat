@@ -1,9 +1,16 @@
 @echo off
-title Autonomous Strategy V7 Trader Daemon
+title Autonomous Strategy V10.1 Trader Daemon
 echo ========================================================
-echo   Strategy V7 Titan Autonomous Trading Daemon
+echo   Strategy V10.1 Autonomous Trading Daemon
 echo   Runs 24/7 in background even when browser is closed
 echo ========================================================
 cd /d "%~dp0"
+echo Applying pending database migrations...
+.venv\Scripts\python.exe manage.py migrate --noinput
+if errorlevel 1 (
+  echo Migration failed. Fix the database before starting the daemon.
+  pause
+  exit /b 1
+)
 .venv\Scripts\python.exe manage.py run_autotrader --rapid-fire
 pause

@@ -1,5 +1,6 @@
 from datetime import date
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.test import TestCase
 
@@ -94,14 +95,20 @@ class V10HistoryBackfillTests(TestCase):
         self.assertEqual(diag["QQQ"]["missing_adjusted"], 0)
 
     def test_ensure_history_noop_when_rows_are_sufficient_and_fresh(self):
-        ensure_v10_history(
-            min_rows=2,
-            end=date(2024, 1, 10),
-            fetcher=lambda ticker, start, end: self._bars(ticker),
-        )
-        second = ensure_v10_history(
-            min_rows=2,
-            end=date(2024, 1, 10),
-            fetcher=lambda ticker, start, end: self._bars(ticker),
-        )
+        # The fixture's last session is 2024-01-03, so that is the completed
+        # session the live host would expect to act on.
+        with patch(
+            "trading.services.v10_history.expected_decision_session",
+            return_value=date(2024, 1, 3),
+        ):
+            ensure_v10_history(
+                min_rows=2,
+                end=date(2024, 1, 10),
+                fetcher=lambda ticker, start, end: self._bars(ticker),
+            )
+            second = ensure_v10_history(
+                min_rows=2,
+                end=date(2024, 1, 10),
+                fetcher=lambda ticker, start, end: self._bars(ticker),
+            )
         self.assertFalse(second["attempted"])

@@ -428,6 +428,7 @@ class RiskGuardrailService:
         trail_percent: Optional[Decimal] = None,
         is_short_authorized: bool = False,
         parent_trade: Optional[Any] = None,
+        strategy_context: Optional[str] = None,
     ) -> RiskValidationResult:
         """
         Unified Pre-Dispatch Gatekeeper for all trading orders.
@@ -765,14 +766,20 @@ class RiskGuardrailService:
             # 100 % TQQQ/QLD/QQQ or the BIL cash proxy.  The 30 % single-stock
             # concentration rule must not reject the audited strategy's own
             # allocation, but it must continue to apply to ordinary equities.
-            # This is an explicit strategy-asset carve-out, not a blanket
-            # bypass: unknown tickers and every non-V10 strategy still use the
-            # configured 30 %/$ cap.
+            #
+            # The caller's context is authoritative here, not just the stored
+            # settings row: a deployment can hold a stale/legacy strategy value
+            # (or no row at all) while the only strategy the process runs is
+            # V10.1.  Manual/API orders do not pass a context, so a user buying
+            # BIL by hand is still capped at the configured 30 %.  This is an
+            # explicit strategy-asset carve-out, not a blanket bypass.
             try:
                 from trading.services.engine_v10 import ASSET_TICKERS as V10_ASSETS
 
+                context_key = str(strategy_context or "").strip().lower()
+                settings_key = str(getattr(sys_settings, "strategy", "") or "").strip().lower()
                 is_v10_rotation_asset = (
-                    str(getattr(sys_settings, "strategy", "v10")).lower() == "v10"
+                    (context_key == "v10" or settings_key == "v10")
                     and stock.ticker.upper() in V10_ASSETS
                 )
             except Exception:

@@ -380,7 +380,7 @@
             <div class="d-flex align-items-center gap-2 flex-wrap">
                 <span class="badge {{ market_regime_data.rhi_badge_css|default:'bg-success-subtle text-success border border-success-subtle' }} font-mono px-2 py-1" style="font-size: 11px;">
                     <span class="pulse-dot-glow me-1" style="width: 6px; height: 6px;"></span>
-                    RHI {{ market_regime_data.rhi_score|default:"88" }} &bull; {{ market_regime_data.rhi_category|default:"Bull" }}
+                    {{ market_regime_data.status|default:"RISK_OFF" }} &bull; {{ market_regime_data.target|default:"BIL 100%" }}
                 </span>
                 <span class="badge bg-light text-secondary border font-mono" style="font-size: 11px;">TQQQ / QLD / QQQ / BIL</span>
             </div>
@@ -394,22 +394,22 @@
             <div class="regime-stat-item">
                 <span class="regime-stat-label">Regime Telemetry</span>
                 <span class="regime-stat-val text-success">
-                    <i class="bi bi-activity me-1"></i>{{ market_regime_data.rhi_category|default:"Bull" }} ({{ market_regime_data.rhi_score|default:"88" }}/100)
+                    <i class="bi bi-activity me-1"></i>{{ market_regime_data.status|default:"RISK_OFF" }} &bull; as of {{ market_regime_data.as_of|default:"—" }}
                 </span>
             </div>
             <div class="regime-stat-item">
-                <span class="regime-stat-label">SPY Benchmark</span>
-                <span class="regime-stat-val">${{ market_regime_data.spy_price|floatformat:2|default:"779.09" }}</span>
-            </div>
-            <div class="regime-stat-item">
-                <span class="regime-stat-label">Volatility Normalization</span>
-                <span class="regime-stat-val">ATR ${{ market_regime_data.atr_14|floatformat:2|default:"6.95" }} ({{ market_regime_data.atr_pct|default:"0.89" }}%)</span>
-            </div>
-            <div class="regime-stat-item">
-                <span class="regime-stat-label">Capital Deployment</span>
-                <span class="regime-stat-val text-primary">
-                    {% if market_regime_data.rhi_category == 'Defensive' %}0% Cash Preservation{% elif market_regime_data.rhi_category == 'Choppy' %}50% Anti-Churn{% else %}100% Equity / 25 Slots{% endif %}
+                <span class="regime-stat-label">QQQ vs SMA200</span>
+                <span class="regime-stat-val">
+                    ${{ market_regime_data.qqq_close|floatformat:2|default:"—" }} vs ${{ market_regime_data.qqq_sma200|floatformat:2|default:"—" }}
                 </span>
+            </div>
+            <div class="regime-stat-item">
+                <span class="regime-stat-label">20-Day Realised Vol</span>
+                <span class="regime-stat-val">{{ market_regime_data.qqq_vol20_pct|floatformat:1|default:"—" }}%</span>
+            </div>
+            <div class="regime-stat-item">
+                <span class="regime-stat-label">Target Allocation</span>
+                <span class="regime-stat-val text-primary">{{ market_regime_data.target|default:"BIL 100%" }}</span>
             </div>
         </div>
 

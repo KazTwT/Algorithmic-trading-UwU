@@ -5,7 +5,6 @@ from django.utils import timezone
 from django.conf import settings
 from django.urls import reverse
 from django.core.cache import cache
-from django.views.decorators.csrf import csrf_exempt
 from datetime import timedelta
 
 import uuid
@@ -202,15 +201,17 @@ def dashboard(request):
     win_rate = None
 
     if main_portfolio:
+        from trading.services.order_router import OPEN_ORDER_STATUSES
+
         open_orders = list(Trade.objects.filter(
             portfolio=main_portfolio,
-            status__in=['PENDING', 'SUBMITTED']
+            status__in=OPEN_ORDER_STATUSES,
         ).select_related('stock').order_by('-created_at')[:10])
         open_orders_count = len(open_orders)
         if open_orders_count == 10:
             open_orders_count = Trade.objects.filter(
                 portfolio=main_portfolio,
-                status__in=['PENDING', 'SUBMITTED']
+                status__in=OPEN_ORDER_STATUSES,
             ).count()
 
         filled_sells = Trade.objects.filter(portfolio=main_portfolio, trade_type='SELL', status='FILLED')
@@ -445,7 +446,27 @@ def dashboard(request):
                 'is_occupied': False,
             })
 
+    # Real prices for the quick-trade estimate.  The old template carried a
+    # hardcoded legacy ticker table (NVDA/AAPL/MSFT...) which made a V10.1 BIL
+    # order look like a $150 stock and mis-stated the cash requirement.
+    from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSET_TICKERS
+
+    trade_prices = {}
+    for pos in active_positions:
+        px = pos.current_price or getattr(pos.stock, "_cached_latest_close", None)
+        if px and float(px) > 0:
+            trade_prices[pos.stock.ticker.upper()] = float(px)
+    for ticker, close in (
+        PriceData.objects.filter(stock__ticker__in=_V10_ASSET_TICKERS)
+        .exclude(close__isnull=True)
+        .values_list("stock__ticker", "close")
+        .order_by("stock__ticker", "date")
+    ):
+        if close is not None and float(close) > 0:
+            trade_prices[ticker.upper()] = float(close)
+
     context = {
+        'trade_prices': trade_prices,
         'calculation_date': calculation_date,
         'momentum_stats': momentum_stats,
         'top_performers': top_performers,
@@ -1726,7 +1747,6 @@ def delete_pending_signals(request):
     })
 
 
-@csrf_exempt
 def unpend_signal(request, signal_id):
     """Dismiss/unpend a single pending signal."""
     if request.method != 'POST':
@@ -3040,11 +3060,23 @@ def settings_view(request):
         } if first_log else None,
     }
 
-    from trading.services.market_regime import get_market_regime_service
-    market_regime_data = get_market_regime_service().get_current_regime()
+    # Report the same V10.1 replay the execution host uses, not the retired
+    # V7 RHI/SPY score.  The header also needs the active portfolio so the
+    # paper/live pill is correct.
+    from trading.services.market_regime import get_display_regime
+    from trading.services.order_router import _is_broker_connected
+
+    market_regime_data = get_display_regime(strategy=system_settings.strategy)
+    main_portfolio = (
+        system_settings.target_portfolio
+        or next((p for p in portfolios if _is_broker_connected(p)), None)
+        or (portfolios[0] if portfolios else None)
+    )
 
     context = {
         "settings": system_settings,
+        "main_portfolio": main_portfolio,
+        "is_broker_connected": bool(main_portfolio and _is_broker_connected(main_portfolio)),
         "market_regime_data": market_regime_data,
         "automation_logs": automation_logs,
         "portfolios": portfolios,
@@ -3278,7 +3310,6 @@ def api_risk_status(request):
     })
 
 
-@csrf_exempt
 def api_toggle_kill_switch(request):
     """API endpoint to engage or disengage the emergency kill switch."""
     if request.method != "POST":
@@ -3314,7 +3345,6 @@ def api_toggle_kill_switch(request):
             return JsonResponse({"success": True, "kill_switch_active": True, "message": "Kill-switch ENGAGED."})
 
 
-@csrf_exempt
 def api_reset_circuit_breaker(request):
     """API endpoint to reset a tripped circuit breaker after review."""
     if request.method != "POST":
@@ -3330,7 +3360,6 @@ def api_reset_circuit_breaker(request):
     })
 
 
-@csrf_exempt
 def trigger_autotrade_cycle(request):
     """Manually trigger an automated trading cycle on demand."""
     if request.method != "POST":
@@ -3362,7 +3391,6 @@ def trigger_autotrade_cycle(request):
         cache.delete("manual_autotrade_lock")
 
 
-@csrf_exempt
 def trigger_rapid_fire_cycle(request):
     """Manually trigger a Rapid-Fire continuous risk evaluation cycle on demand."""
     if request.method != "POST":
@@ -3559,7 +3587,6 @@ def _v10_simulation_payload(result):
     }
 
 
-@csrf_exempt
 def api_run_simulation(request):
     """Run Strategy V10.1 over a historical window and return its metrics."""
     import json

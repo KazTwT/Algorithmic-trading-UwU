@@ -90,6 +90,28 @@ def to_eastern_time(dt: datetime) -> datetime:
     return dt.astimezone(tz)
 
 
+def previous_trading_session(day: date) -> date:
+    """Return the last completed NYSE session strictly before ``day``.
+
+    Weekends and the holiday table are skipped.  Used by the V10.1 host to
+    pin the decision to the session whose close it is allowed to act on, so a
+    stale feed (or an incomplete same-day bar) is reported as *not ready*
+    instead of being traded as if it were yesterday's close.
+    """
+
+    cursor = day - timedelta(days=1)
+    while cursor.weekday() >= 5 or cursor in US_MARKET_HOLIDAYS:
+        cursor -= timedelta(days=1)
+    return cursor
+
+
+def expected_decision_session(now: Optional[datetime] = None) -> date:
+    """The completed close a live cycle may act on: the prior session."""
+
+    now_et = to_eastern_time(now) if now is not None else get_eastern_time()
+    return previous_trading_session(now_et.date())
+
+
 def get_market_close_minute(d: date, session: str = "regular") -> int:
     """Returns the closing minute of the day in ET for the selected session."""
     if session == "twenty_three_hour":

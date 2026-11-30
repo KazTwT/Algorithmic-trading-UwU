@@ -30,6 +30,7 @@ from decimal import Decimal
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from trading.models import PriceData, Stock
+from trading.services.market_calendar import expected_decision_session
 from trading.services.strategy_v10 import (
     DEFAULT_V10_CONFIG,
     V10Decision,
@@ -80,6 +81,7 @@ class V10Engine:
         portfolio: Any = None,
         settings: Any = None,
         config: Optional[Mapping[str, Any]] = None,
+        decision_date: Optional[date] = None,
     ):
         self.portfolio = portfolio
         self.settings = settings
@@ -87,6 +89,11 @@ class V10Engine:
         if config:
             merged.update(dict(config))
         self.config: Dict[str, Any] = merged
+        # The session whose completed close the decision must use.  Live
+        # cycles default to the previous NYSE session; tests and replays pass
+        # an explicit date.  A later bar (e.g. a partial same-day bar) makes
+        # the projection stale and the cycle refuses to trade.
+        self.decision_date = decision_date
         self.last_frame_ready = False
         self.sessions_available = 0
 
@@ -253,6 +260,7 @@ class V10Engine:
     def plan(self) -> Dict[str, Any]:
         """Target allocation for the next open, with no side effects."""
 
+        expected = self.decision_date or expected_decision_session()
         decision, error = self.decision()
         if decision is None or not self.last_frame_ready:
             # An unevaluable session is not a sell signal. Falling back to the
@@ -264,6 +272,8 @@ class V10Engine:
             )
             return {
                 "ready": False,
+                "data_ready": False,
+                "decision_ready": decision is not None and self.last_frame_ready,
                 "message": message,
                 "strategy": STRATEGY_KEY,
                 "regime": "RISK_OFF",
@@ -272,7 +282,38 @@ class V10Engine:
                 "allocations": {},
                 "equity": self.equity(),
                 "as_of": None,
+                "expected_session": expected.isoformat(),
                 "notes": (),
+            }
+
+        # Freshness is part of "ready".  The strategy reads session-N close and
+        # trades session-N+1, so the only valid decision at any time during a
+        # session is the previous completed session's close.  A missing week of
+        # bars, or a partial bar for today already ingested by the data feed,
+        # must be a no-op -- never a rotation on stale/incomplete prices.
+        if decision.as_of != expected:
+            reason = (
+                f"stale data: latest {REGIME_TICKER} session is "
+                f"{decision.as_of}; expected the completed {expected} session; "
+                "refusing to rebalance"
+            )
+            return {
+                "ready": False,
+                "data_ready": False,
+                "decision_ready": True,
+                "message": reason,
+                "strategy": STRATEGY_KEY,
+                "regime": decision.regime,
+                "holdings": ", ".join(
+                    f"{target.ticker} {target.weight:.0%}"
+                    for target in decision.targets
+                ),
+                "targets": [],
+                "allocations": {},
+                "equity": self.equity(),
+                "as_of": decision.as_of,
+                "expected_session": expected.isoformat(),
+                "notes": decision.notes,
             }
 
         equity = self.equity()
@@ -353,6 +394,8 @@ class V10Engine:
                 )
             return {
                 "ready": False,
+                "data_ready": False,
+                "decision_ready": True,
                 "message": reason,
                 "strategy": STRATEGY_KEY,
                 "regime": decision.regime,
@@ -363,6 +406,7 @@ class V10Engine:
                 "allocations": {},
                 "equity": equity,
                 "as_of": decision.as_of,
+                "expected_session": expected.isoformat(),
                 "notes": decision.notes,
             }
 
@@ -384,6 +428,8 @@ class V10Engine:
             message += f" (no price for {', '.join(sorted(set(missing)))})"
         return {
             "ready": True,
+            "data_ready": True,
+            "decision_ready": True,
             "message": message,
             "strategy": STRATEGY_KEY,
             "regime": decision.regime,
@@ -392,6 +438,7 @@ class V10Engine:
             "allocations": allocations,
             "equity": equity,
             "as_of": decision.as_of,
+            "expected_session": expected.isoformat(),
             "notes": decision.notes,
             "weight_gross": round(sum(t.weight for t in decision.targets), 4),
             "qqq_close": decision.qqq_close,

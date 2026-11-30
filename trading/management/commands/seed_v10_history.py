@@ -141,6 +141,17 @@ class Command(BaseCommand):
                 self.stdout.write(self.style.WARNING(f"{ticker}: NO BARS RETURNED"))
                 continue
             bars = normalize_bars(bars)
+            # Never persist a live same-day partial bar as a close.  The
+            # strategy would read an unfinished session and size an order from
+            # it; the daily refresher stores it once the session is complete.
+            from trading.services.v10_history import completed_sessions_only
+
+            bars = completed_sessions_only(bars)
+            if not bars:
+                self.stdout.write(
+                    self.style.WARNING(f"{ticker}: only an incomplete same-day bar returned")
+                )
+                continue
 
             stock, _ = Stock.objects.get_or_create(
                 ticker=ticker, defaults={"name": f"{ticker} ETF", "sector": "ETF"}

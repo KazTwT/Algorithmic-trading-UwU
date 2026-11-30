@@ -218,3 +218,39 @@ class CommittedCredentialScanTests(TestCase):
                     offenders.append(f"{path.relative_to(root)} contains a banned literal")
 
         self.assertFalse(offenders, offenders)
+
+class CsrfProtectionOnTradingActionsTests(TestCase):
+    """State-changing endpoints must not be reachable cross-site.
+
+    The dashboard and settings JS already send X-CSRFToken.  A malicious page
+    in the same browser could otherwise POST to localhost and place a trade or
+    trip the kill switch.
+    """
+
+    def setUp(self):
+        from django.test import Client
+        from portfolio.models import Portfolio
+
+        self.client = Client(enforce_csrf_checks=True)
+        self.portfolio = Portfolio.objects.create(
+            name="CSRF Portfolio",
+            initial_cash=100000,
+            current_cash=100000,
+            total_value=100000,
+            is_active=True,
+        )
+
+    def test_trade_endpoint_requires_csrf(self):
+        resp = self.client.post(
+            f"/portfolio/{self.portfolio.id}/trade/",
+            {"ticker": "BIL", "trade_type": "BUY", "quantity": "1"},
+        )
+        self.assertEqual(resp.status_code, 403)
+
+    def test_cycle_endpoint_requires_csrf(self):
+        resp = self.client.post("/api/autotrade/cycle/")
+        self.assertEqual(resp.status_code, 403)
+
+    def test_kill_switch_endpoint_requires_csrf(self):
+        resp = self.client.post("/api/kill-switch/toggle/", {"action": "engage"})
+        self.assertEqual(resp.status_code, 403)

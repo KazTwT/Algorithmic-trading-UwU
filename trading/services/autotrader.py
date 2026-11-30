@@ -397,9 +397,18 @@ class AutoTraderService:
 
         return KillSwitchResult(triggered=False, threshold=kill_threshold, equity=eq, reason="")
 
-    def rebalance(self, target_allocations: Dict[Stock, int]) -> Dict[str, List[Trade]]:
+    def rebalance(
+        self,
+        target_allocations: Dict[Stock, int],
+        strategy_context: Optional[str] = None,
+    ) -> Dict[str, List[Trade]]:
         """
         Executes manual portfolio rebalancing across target share allocations.
+
+        ``strategy_context`` identifies which strategy produced the target
+        (``"v10"`` or ``"multi_slot"``).  It is forwarded to the risk gate so
+        V10.1's audited 100 % single-ETF allocation is distinguishable from a
+        manual order for the same ticker.
         """
         if not self.portfolio:
             return {"sells": [], "buys": []}
@@ -411,10 +420,18 @@ class AutoTraderService:
             )
             return {"sells": [], "buys": []}
         try:
-            res = self.order_router.rebalance(target_allocations=target_allocations, portfolio=self.portfolio)
+            res = self.order_router.rebalance(
+                target_allocations=target_allocations,
+                portfolio=self.portfolio,
+                strategy_context=strategy_context,
+            )
             from trading.services.multi_slot import is_multi_slot_enabled
 
-            auto_source = "multi_slot" if is_multi_slot_enabled(self.settings) else "v10"
+            context_key = str(strategy_context or "").strip().lower()
+            if context_key in ("v10", "multi_slot"):
+                auto_source = context_key
+            else:
+                auto_source = "multi_slot" if is_multi_slot_enabled(self.settings) else "v10"
             for trade in list(res.get("sells", [])) + list(res.get("buys", [])):
                 if getattr(trade, "source", "manual") == "manual":
                     trade.source = auto_source
@@ -1215,11 +1232,35 @@ class AutoTraderService:
         self._refresh_execution_context()
 
         if is_broker_mode and is_broker_connected:
+            sync_ok = False
             try:
                 self.trading_executor.sync_portfolio_positions(self.portfolio)
-                logger.info("[AutoTrader] Live broker positions successfully synced.")
+                sync_ok = bool(getattr(self.portfolio, "_broker_sync_ok", True))
+                if sync_ok:
+                    logger.info("[AutoTrader] Live broker positions successfully synced.")
+                else:
+                    logger.warning(
+                        "[AutoTrader] Broker positions were not confirmed (%s); "
+                        "refusing to calculate a target from stale state.",
+                        getattr(self.portfolio, "_broker_sync_error", "unknown"),
+                    )
             except Exception as e:
-                logger.warning(f"[AutoTrader] Live broker sync warning: {e}")
+                logger.warning(f"[AutoTrader] Live broker sync failed: {e}")
+
+            if not sync_ok:
+                msg = (
+                    "Broker position sync failed or was not confirmed; "
+                    "skipping the V10.1 cycle rather than trading on stale state."
+                )
+                AutomationLog.objects.create(
+                    action="CYCLE_RUN",
+                    status="ERROR",
+                    details=f"[AutoTrader Cycle] Mode: BROKER | Strategy: V10.1 | {msg}",
+                    signals_count=0,
+                    trades_count=0,
+                    total_value=self.portfolio.total_value,
+                )
+                return {"success": False, "message": msg, "error": msg}
 
             try:
                 self.sync_pending_trades()
@@ -1324,27 +1365,26 @@ class AutoTraderService:
         # A live broker deployment can start before the ETF history has been
         # seeded. Try one on-demand backfill, then re-plan; never fetch during
         # the test suite or paper cycles.
-        if (
-            not multi_slot
-            and not plan["ready"]
-            and self.settings.execution_mode == "broker"
-            and (
-                "QQQ price history" in str(plan.get("message", ""))
-                or "not enough QQQ history" in str(plan.get("message", ""))
-            )
-        ):
+        plan_message = str(plan.get("message", ""))
+        needs_history = (
+            "QQQ price history" in plan_message
+            or "not enough QQQ history" in plan_message
+            or "stale data" in plan_message
+        )
+        if not multi_slot and not plan["ready"] and needs_history:
             try:
-                from trading.services.v10_history import ensure_v10_history
+                from trading.services.v10_history import refresh_v10_history_if_stale
 
-                sync_result = ensure_v10_history()
+                sync_result = refresh_v10_history_if_stale()
                 if sync_result.get("attempted"):
                     logger.info(
-                        "[AutoTrader] V10.1 history backfill attempted: %s",
+                        "[AutoTrader] V10.1 history sync attempted: missing=%s fetched=%s",
                         sync_result.get("missing"),
+                        sync_result.get("fetched"),
                     )
                     plan = engine.plan()
             except Exception as history_exc:
-                logger.warning("[AutoTrader] V10.1 history backfill failed: %s", history_exc)
+                logger.warning("[AutoTrader] V10.1 history sync failed: %s", history_exc)
 
         if not plan["ready"]:
             msg = plan["message"]
@@ -1419,7 +1459,14 @@ class AutoTraderService:
             self.settings.execution_mode,
         )
 
-        executed = self.rebalance(plan["allocations"]) if plan["allocations"] else {"sells": [], "buys": []}
+        executed = (
+            self.rebalance(
+                plan["allocations"],
+                strategy_context=plan.get("strategy", STRATEGY_KEY),
+            )
+            if plan["allocations"]
+            else {"sells": [], "buys": []}
+        )
         bought = [_trade_ticker(trade) for trade in executed.get("buys", [])]
         sold = [_trade_ticker(trade) for trade in executed.get("sells", [])]
         for trade in executed.get("buys", []):
@@ -1779,7 +1826,9 @@ class AutoTraderService:
                 # Market Hours Safety Guard: In continuous daemon mode, sleep cleanly until open rather than killing thread
                 if max_iterations is None and getattr(self.settings, "market_hours_only", True):
                     from trading.services.market_calendar import is_market_open
-                    if not is_market_open():
+
+                    session_mode = getattr(settings, "TRADING_SESSION_MODE", "regular")
+                    if not is_market_open(session=session_mode):
                         pulse_heartbeat(
                             source="run_autotrader",
                             mode=mode,

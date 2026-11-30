@@ -10,13 +10,20 @@ the four-fund ETF history with the same Yahoo downloader as
 from __future__ import annotations
 
 import logging
-from datetime import date, timedelta
+import threading
+import time
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Any, Callable, Dict, Iterable, List, Optional
 
 from django.db.models import Count, Max, Min
 
 from trading.models import PriceData, Stock
+from trading.services.market_calendar import (
+    expected_decision_session,
+    get_eastern_time,
+    get_market_close_minute,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +31,46 @@ HISTORY_TICKERS = ("QQQ", "TQQQ", "QLD", "BIL")
 DEFAULT_START = date(2010, 1, 1)
 DEFAULT_END = date(2030, 1, 1)
 MIN_HISTORY_ROWS = 200
+
+
+def completed_sessions_only(
+    bars: List[Any], now: Optional[datetime] = None
+) -> List[Any]:
+    """Drop a same-day bar until that session has actually closed.
+
+    Yahoo (and most daily feeds) return a live partial bar while the market is
+    open.  Storing it as a closing price makes the V10.1 ladder read an
+    unfinished session and size an order against it.  After the regular/early
+    close the bar is final and is kept.
+    """
+
+    now_et = now or get_eastern_time()
+    today = now_et.date()
+    minute = now_et.hour * 60 + now_et.minute
+    today_complete = minute >= get_market_close_minute(today)
+    return [
+        bar
+        for bar in bars
+        if bar[0] < today or (bar[0] == today and today_complete)
+    ]
+
+
+def history_is_stale(diagnostics: Optional[Dict[str, Dict[str, Any]]] = None) -> bool:
+    """True when any V10 fund lacks the previous completed session."""
+
+    diag = diagnostics or history_diagnostics()
+    expected = expected_decision_session().isoformat()
+    for ticker in HISTORY_TICKERS:
+        row = diag.get(ticker) or {}
+        last = row.get("last")
+        if (
+            int(row.get("rows") or 0) < MIN_HISTORY_ROWS
+            or last is None
+            or str(last) < expected
+            or int(row.get("missing_adjusted") or 0) > 0
+        ):
+            return True
+    return False
 
 
 def history_diagnostics(tickers: Iterable[str] = HISTORY_TICKERS) -> Dict[str, Dict[str, Any]]:
@@ -96,17 +143,20 @@ def ensure_v10_history(
     network call. A failed ticker is reported and does not abort the others.
     """
 
-    end = end or date.today()
+    end = end or get_eastern_time().date()
     diag = history_diagnostics()
-    stale_cutoff = end - timedelta(days=7)
+    # The host acts on the previous completed NYSE session.  Comparing to a
+    # fixed 7-day window let a Monday open run Friday's decision for two more
+    # days before a backfill was considered necessary.
+    expected = expected_decision_session().isoformat()
     missing = []
     for ticker in HISTORY_TICKERS:
         row = diag[ticker]
-        last = date.fromisoformat(row["last"]) if row["last"] else None
+        last = row["last"]
         if (
             row["rows"] < min_rows
             or last is None
-            or last < stale_cutoff
+            or str(last) < expected
             # A row without an adjusted close is raw-only.  The V10 feed would
             # silently treat it as already adjusted, so a split in the series
             # would look like a real crash. It is incomplete history and must
@@ -127,6 +177,7 @@ def ensure_v10_history(
     for ticker in missing:
         try:
             bars = normalize_bars(fetcher(ticker, start, end))
+            bars = completed_sessions_only(bars)
             if not bars:
                 logger.warning("[V10History] %s returned no bars", ticker)
                 fetched[ticker] = 0
@@ -144,11 +195,110 @@ def ensure_v10_history(
     }
 
 
+_REFRESH_LOCK = threading.Lock()
+_REFRESH_THREAD: Optional[threading.Thread] = None
+_REFRESH_STOP = threading.Event()
+_REFRESH_STARTED_LOCK = threading.Lock()
+_LAST_REFRESH_ATTEMPT = 0.0
+_LAST_REFRESH_RESULT: Optional[Dict[str, Any]] = None
+REFRESH_COOLDOWN_SECONDS = 600.0
+
+
+def refresh_v10_history_if_stale(
+    *,
+    fetcher: Optional[Callable[[str, date, date], List[Any]]] = None,
+    cooldown_seconds: float = REFRESH_COOLDOWN_SECONDS,
+) -> Dict[str, Any]:
+    """Fetch the V10 basket only when the previous session is missing.
+
+    A successful no-op is cheap (four aggregate queries).  Attempts are
+    cooldown-limited so a network outage cannot turn every RapidFire cycle
+    into another Yahoo request.
+    """
+
+    global _LAST_REFRESH_ATTEMPT, _LAST_REFRESH_RESULT
+    diag = history_diagnostics()
+    if not history_is_stale(diag):
+        return {
+            "attempted": False,
+            "missing": [],
+            "reason": "up_to_date",
+            "diagnostics": diag,
+        }
+
+    now = time.monotonic()
+    with _REFRESH_LOCK:
+        if now - _LAST_REFRESH_ATTEMPT < cooldown_seconds:
+            return {
+                "attempted": False,
+                "missing": [],
+                "reason": "cooldown",
+                "diagnostics": diag,
+            }
+        _LAST_REFRESH_ATTEMPT = now
+        try:
+            result = ensure_v10_history(fetcher=fetcher)
+        except Exception as exc:  # network/parse failure must not kill a cycle
+            logger.warning("[V10History] refresh failed: %s", exc)
+            result = {
+                "attempted": True,
+                "missing": [],
+                "error": str(exc),
+                "diagnostics": diag,
+            }
+        _LAST_REFRESH_RESULT = result
+        return result
+
+
+def start_v10_history_refresh_thread(interval_seconds: float = 900.0) -> threading.Thread:
+    """Background worker that keeps the V10 basket current each session."""
+
+    global _REFRESH_THREAD
+    with _REFRESH_STARTED_LOCK:
+        if _REFRESH_THREAD is not None and _REFRESH_THREAD.is_alive():
+            return _REFRESH_THREAD
+        _REFRESH_STOP.clear()
+
+        def _worker():
+            # One attempt immediately at boot, then once per interval.  The
+            # call is a no-op when the previous session is already stored.
+            while not _REFRESH_STOP.is_set():
+                try:
+                    refresh_v10_history_if_stale()
+                except Exception as exc:
+                    logger.debug("[V10History] background refresh note: %s", exc)
+                if _REFRESH_STOP.wait(max(60.0, float(interval_seconds))):
+                    break
+
+        thread = threading.Thread(
+            target=_worker, daemon=True, name="V10HistoryRefreshThread"
+        )
+        thread.start()
+        _REFRESH_THREAD = thread
+        logger.info("[V10History] Daily refresh worker started.")
+        return thread
+
+
+def stop_v10_history_refresh_thread(timeout: float = 2.0) -> None:
+    global _REFRESH_THREAD
+    with _REFRESH_STARTED_LOCK:
+        _REFRESH_STOP.set()
+        if _REFRESH_THREAD is not None and _REFRESH_THREAD.is_alive():
+            _REFRESH_THREAD.join(timeout=timeout)
+        _REFRESH_THREAD = None
+
+
 __all__ = [
     "DEFAULT_END",
     "DEFAULT_START",
     "HISTORY_TICKERS",
     "MIN_HISTORY_ROWS",
+    "REFRESH_COOLDOWN_SECONDS",
+    "completed_sessions_only",
     "ensure_v10_history",
     "history_diagnostics",
+    "history_is_stale",
+    "refresh_v10_history_if_stale",
+    "start_v10_history_refresh_thread",
+    "stop_v10_history_refresh_thread",
 ]
