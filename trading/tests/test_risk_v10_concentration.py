@@ -2,9 +2,10 @@ from decimal import Decimal
 
 from django.test import TestCase
 
-from portfolio.models import Portfolio
+from portfolio.models import Portfolio, Position
 from trading.models import Stock, SystemSettings
 from trading.services.risk_manager import (
+    MARGIN_CEILING_EXCEEDED,
     PORTFOLIO_CONCENTRATION_EXCEEDED,
     get_risk_manager,
 )
@@ -53,6 +54,37 @@ class V10ConcentrationPolicyTests(TestCase):
         result = self._validate("AAPL")
         self.assertFalse(result.is_approved)
         self.assertEqual(result.risk_code, PORTFOLIO_CONCENTRATION_EXCEEDED)
+
+    def test_v10_ignores_a_stale_higher_margin_setting(self):
+        self.settings.max_portfolio_margin_ratio = Decimal("1.50")
+        self.settings.max_position_pct_portfolio = Decimal("200.00")
+        self.settings.save()
+        stock = Stock.objects.create(
+            ticker="AAPL", name="Apple Inc.", latest_close_price=Decimal("100.00")
+        )
+        Position.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            quantity=1000,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("100.00"),
+            current_value=Decimal("100000.00"),
+        )
+        self.portfolio.current_cash = Decimal("0.00")
+        self.portfolio.total_value = Decimal("100000.00")
+        self.portfolio.save()
+
+        result = self.risk.validate_order(
+            portfolio=self.portfolio,
+            stock=stock,
+            order_type="BUY",
+            quantity=200,
+            price=Decimal("100.00"),
+            total_value=Decimal("20000.00"),
+            strict_cash_check=False,
+        )
+        self.assertFalse(result.is_approved)
+        self.assertEqual(result.risk_code, MARGIN_CEILING_EXCEEDED)
 
     def test_v10_etf_can_exceed_the_legacy_dollar_cap(self):
         # The old $300k per-stock cap would also reject a 100% ETF allocation

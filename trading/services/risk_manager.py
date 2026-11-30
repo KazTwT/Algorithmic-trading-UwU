@@ -729,7 +729,11 @@ class RiskGuardrailService:
         # =====================================================================
         if order_type == "BUY" and strict_cash_check:
             # Check if execution mode is paper or cash account without margin
-            margin_ceiling = getattr(sys_settings, "max_portfolio_margin_ratio", Decimal("1.50"))
+            margin_ceiling = getattr(sys_settings, "max_portfolio_margin_ratio", Decimal("1.00"))
+            if str(getattr(sys_settings, "strategy", "v10")).lower() == "v10":
+                # V10.1 is a 1.0x cash strategy; never let a stale settings row
+                # re-enable margin.
+                margin_ceiling = min(margin_ceiling, Decimal("1.00"))
             available_cash = portfolio.current_cash
             committed_cash = sum(
                 (t.order_value or (t.quantity * (t.limit_price or t.price or Decimal("0"))))
@@ -819,7 +823,9 @@ class RiskGuardrailService:
         # CHECK 7: OVERALL PORTFOLIO MARGIN CEILING & LEVERAGE RATIO (FOR BUY ORDERS)
         # =====================================================================
         if order_type == "BUY":
-            max_margin_ratio = getattr(sys_settings, "max_portfolio_margin_ratio", Decimal("1.50"))
+            max_margin_ratio = getattr(sys_settings, "max_portfolio_margin_ratio", Decimal("1.00"))
+            if str(getattr(sys_settings, "strategy", "v10")).lower() == "v10":
+                max_margin_ratio = min(max_margin_ratio, Decimal("1.00"))
             open_positions_val = sum(
                 p.current_value for p in portfolio.positions.filter(quantity__gt=0)
             )

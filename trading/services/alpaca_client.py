@@ -438,6 +438,7 @@ class AlpacaExecutionService:
                 port.broker_buying_power = buying_power.quantize(Decimal("0.01"))
             port.last_synced_at = timezone.now()
             port.sync_status = "OK"
+            port.broker_is_paper = bool(getattr(self.client, "is_paper", True))
             port.calculate_total_value()
             port.save(
                 update_fields=[
@@ -445,6 +446,7 @@ class AlpacaExecutionService:
                     "total_value",
                     "broker_total_equity",
                     "broker_buying_power",
+                    "broker_is_paper",
                     "last_synced_at",
                     "sync_status",
                     "updated_at",
@@ -454,6 +456,7 @@ class AlpacaExecutionService:
             portfolio.total_value = port.total_value
             portfolio.broker_total_equity = port.broker_total_equity
             portfolio.broker_buying_power = port.broker_buying_power
+            portfolio.broker_is_paper = port.broker_is_paper
             portfolio.last_synced_at = port.last_synced_at
             portfolio.sync_status = port.sync_status
             return synced

@@ -80,5 +80,6 @@ class SnapTradeDeprecationTests(TestCase):
             "get_user_holdings",
             "get_user_account_details",
             "get_user_account_orders",
+            "get_user_account_order_detail",
         ):
             self.assertNotIn(f".{name}(", source)

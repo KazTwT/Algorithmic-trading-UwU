@@ -20,6 +20,10 @@ class Portfolio(models.Model):
     last_synced_at = models.DateTimeField(null=True, blank=True)
     broker_total_equity = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
     broker_buying_power = models.DecimalField(max_digits=15, decimal_places=2, null=True, blank=True)
+    # Explicit broker environment reported by the adapter.  Null means the
+    # broker has not answered yet, so the legacy name/description heuristic is
+    # used as a fallback.
+    broker_is_paper = models.BooleanField(null=True, blank=True)
     sync_status = models.CharField(max_length=50, default="OK")
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -67,6 +71,11 @@ class Portfolio(models.Model):
 
     @property
     def is_paper_broker(self) -> bool:
+        # The adapter's explicit answer is authoritative.  The old name /
+        # description guessing stays only as a compatibility fallback for
+        # portfolios that have not synced since this field was added.
+        if self.broker_is_paper is not None:
+            return bool(self.broker_is_paper)
         if not self.snaptrade_account_id:
             return True
         uid = (self.snaptrade_user_id or "").lower()

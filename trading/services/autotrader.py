@@ -1284,9 +1284,60 @@ class AutoTraderService:
                 "regime": plan["regime"],
             }
 
+        from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
+
+        bad_targets = [
+            stock.ticker
+            for stock, qty in plan["allocations"].items()
+            if qty > 0 and stock.ticker.upper() not in _V10_ASSETS
+        ]
+        if bad_targets:
+            msg = (
+                "refusing to buy non-V10 target(s): "
+                + ", ".join(sorted(set(bad_targets)))
+            )
+            logger.error("[AutoTrader] V10.1 cycle blocked: %s", msg)
+            AutomationLog.objects.create(
+                action="CYCLE_RUN",
+                status="ERROR",
+                details=(
+                    f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | "
+                    f"Strategy: V10.1 | {msg}"
+                ),
+                signals_count=0,
+                trades_count=0,
+                total_value=self.portfolio.total_value,
+            )
+            return {
+                "success": False,
+                "message": msg,
+                "error": msg,
+                "strategy": STRATEGY_KEY,
+                "regime": plan["regime"],
+            }
+
+        logger.info(
+            "[AutoTrader] V10.1 target=%s equity=$%s cash=$%s buying_power=$%s mode=%s",
+            plan["holdings"],
+            plan["equity"],
+            self.portfolio.current_cash,
+            self.portfolio.broker_buying_power,
+            self.settings.execution_mode,
+        )
+
         executed = self.rebalance(plan["allocations"]) if plan["allocations"] else {"sells": [], "buys": []}
         bought = [_trade_ticker(trade) for trade in executed.get("buys", [])]
         sold = [_trade_ticker(trade) for trade in executed.get("sells", [])]
+        for trade in executed.get("buys", []):
+            logger.info(
+                "[AutoTrader] BUY %s qty=%s notional=$%s equity=$%s cash=$%s mode=%s",
+                _trade_ticker(trade),
+                trade.quantity,
+                trade.order_value or (Decimal(str(trade.quantity)) * (trade.price or Decimal("0"))),
+                plan["equity"],
+                self.portfolio.current_cash,
+                self.settings.execution_mode,
+            )
 
         message = plan["message"]
         message += (

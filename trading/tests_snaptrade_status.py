@@ -67,7 +67,7 @@ class SnaptradeStatusUpdateSafetyTest(TestCase):
         executor.snaptrade = MagicMock()
         with patch.object(
             executor.snaptrade.account_information,
-            "get_user_account_order_detail",
+            "get_user_account_order_detail_v2",
             return_value=mock_resp,
         ):
             first = executor.update_trade_status(self.trade)

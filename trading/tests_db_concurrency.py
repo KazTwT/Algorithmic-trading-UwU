@@ -356,7 +356,7 @@ class DatabaseConcurrencyTestCase(TransactionTestCase):
 
         with patch.object(
             executor.snaptrade.account_information,
-            "get_user_account_order_detail",
+            "get_user_account_order_detail_v2",
             return_value=mock_order_response,
         ):
             # Calling update_trade_status on already FILLED trade

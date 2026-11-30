@@ -320,8 +320,8 @@ class SystemSettings(models.Model):
         help_text="Timestamp when the kill-switch was engaged."
     )
     max_portfolio_margin_ratio = models.DecimalField(
-        max_digits=4, decimal_places=2, default=Decimal("1.50"),
-        help_text="Maximum allowable portfolio leverage / margin ceiling (e.g. 1.50 = 150% of equity)."
+        max_digits=4, decimal_places=2, default=Decimal("1.00"),
+        help_text="Maximum allowable portfolio leverage / margin ceiling (e.g. 1.50 = 150% of equity). V10.1 is enforced at 1.00."
     )
     max_position_pct_portfolio = models.DecimalField(
         max_digits=5, decimal_places=2, default=Decimal("30.00"),

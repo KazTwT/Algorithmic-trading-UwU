@@ -343,7 +343,7 @@
             </div>
             <div class="kpi-sub-text tele-sub-text">
                 {% if is_broker_connected %}
-                    Cash: ${{ main_portfolio.current_cash|default:0|floatformat:2|intcomma }} • {% if main_portfolio and main_portfolio.current_cash < 0 %}<span class="text-danger fw-semibold">Margin Debit</span>{% else %}No margin (1.0× max){% endif %}
+                    Cash: ${{ main_portfolio.current_cash|default:0|floatformat:2|intcomma }} • {% if main_portfolio.current_cash < 0 %}<span class="text-danger fw-semibold">Margin debit ${{ main_portfolio.margin_debit|floatformat:2|intcomma }}</span>{% else %}No margin · 1.0× max{% endif %}
                 {% else %}
                     Cash: ${{ main_portfolio.current_cash|default:0|floatformat:2|intcomma }} • No margin (1.0× max)
                 {% endif %}

@@ -177,6 +177,45 @@ def _extract_snaptrade_float(obj, key=None, default=None):
     return default
 
 
+def _snaptrade_order_payload(body):
+    """Normalise V2 order-detail responses into a flat dict.
+
+    The V2 endpoint returns an order with a ``legs`` list; older callers
+    expected a single ``order_record`` dict.  Keep the order-level fields and
+    merge the first leg's execution fields so existing status/quantity parsing
+    keeps working.
+    """
+
+    if hasattr(body, "to_dict"):
+        try:
+            body = body.to_dict()
+        except Exception:
+            pass
+    if not isinstance(body, dict):
+        return {}
+    data = body.get("order_record") or body
+    if hasattr(data, "to_dict"):
+        try:
+            data = data.to_dict()
+        except Exception:
+            pass
+    if not isinstance(data, dict):
+        return {}
+    legs = data.get("legs")
+    if not (data.get("state") or data.get("status")) and isinstance(legs, list) and legs:
+        leg = legs[0]
+        if hasattr(leg, "to_dict"):
+            try:
+                leg = leg.to_dict()
+            except Exception:
+                pass
+        if isinstance(leg, dict):
+            merged = dict(data)
+            merged.update(leg)
+            return merged
+    return data
+
+
 def _balance_entries(balance_data):
     """Normalise SnapTrade balance payloads into a list of dict-like entries.
 
@@ -571,6 +610,7 @@ class TradingExecutor:
             cash_balance = None
             total_equity = None
             buying_power = None
+            broker_is_paper = getattr(portfolio, "broker_is_paper", None)
             raw_orders_from_holdings = []
 
             # The combined holdings endpoint is deprecated (HTTP 410 for new
@@ -719,8 +759,9 @@ class TradingExecutor:
                 except Exception as acc_ex:
                     logger.debug(f"Account list balance inspection note: {acc_ex}")
 
-            # Strategy 4: get_account_details fallback for total equity
-            if not total_equity or total_equity <= 0:
+            # Strategy 4: get_account_details supplies the missing total equity
+            # and the explicit paper/live flag the header needs.
+            if (not total_equity or total_equity <= 0) or broker_is_paper is None:
                 try:
                     detail_resp = self.snaptrade.account_information.get_account_details(
                         user_id=portfolio.snaptrade_user_id,
@@ -728,6 +769,12 @@ class TradingExecutor:
                         account_id=portfolio.snaptrade_account_id,
                     )
                     det = detail_resp.body if hasattr(detail_resp, "body") else detail_resp
+                    is_paper = _extract_snaptrade_val(det, "is_paper")
+                    acc_num = str(_extract_snaptrade_val(det, "number") or "")
+                    if is_paper is not None:
+                        broker_is_paper = bool(is_paper) or acc_num.upper().startswith("PA")
+                    elif acc_num:
+                        broker_is_paper = acc_num.upper().startswith("PA")
                     bal = _extract_snaptrade_val(det, "balance", {})
                     tot = (
                         _extract_snaptrade_float(bal, "total")
@@ -964,13 +1011,16 @@ class TradingExecutor:
                 port.last_synced_at = timezone.now()
                 port.sync_status = "OK"
                 port.calculate_total_value()
-                port.save(update_fields=["current_cash", "total_value", "broker_total_equity", "broker_buying_power", "last_synced_at", "sync_status", "description", "name", "updated_at"])
+                if broker_is_paper is not None:
+                    port.broker_is_paper = bool(broker_is_paper)
+                port.save(update_fields=["current_cash", "total_value", "broker_total_equity", "broker_buying_power", "broker_is_paper", "last_synced_at", "sync_status", "description", "name", "updated_at"])
 
                 portfolio.current_cash = port.current_cash
                 portfolio.total_value = port.total_value
                 portfolio.last_synced_at = port.last_synced_at
                 portfolio.broker_total_equity = port.broker_total_equity
                 portfolio.broker_buying_power = port.broker_buying_power
+                portfolio.broker_is_paper = port.broker_is_paper
                 portfolio.sync_status = port.sync_status
                 portfolio.description = port.description
                 portfolio.name = port.name
@@ -1886,17 +1936,16 @@ class TradingExecutor:
             order_data = {}
             target_order_id = trade.external_order_id or trade.snaptrade_order_id
             try:
-                order_resp = self.snaptrade.account_information.get_user_account_order_detail(
+                order_resp = self.snaptrade.account_information.get_user_account_order_detail_v2(
                     user_id=trade.portfolio.snaptrade_user_id,
                     user_secret=user_secret,
                     account_id=trade.portfolio.snaptrade_account_id,
                     brokerage_order_id=target_order_id,
                 )
                 body = order_resp.body if hasattr(order_resp, "body") else order_resp
-                if isinstance(body, dict):
-                    order_data = body.get("order_record", body)
+                order_data = _snaptrade_order_payload(body)
             except Exception as e:
-                logger.debug(f"get_user_account_order_detail error: {e}, falling back to recent orders")
+                logger.debug(f"get_user_account_order_detail_v2 error: {e}, falling back to recent orders")
                 # Fallback: check recent orders for matching ID
                 try:
                     recent_resp = self.snaptrade.account_information.get_user_account_recent_orders(
@@ -2089,16 +2138,14 @@ class TradingExecutor:
 
         user_secret = user_secret or port.snaptrade_user_secret
         try:
-            resp = self.snaptrade.account_information.get_user_account_order_detail(
+            resp = self.snaptrade.account_information.get_user_account_order_detail_v2(
                 user_id=port.snaptrade_user_id,
                 user_secret=user_secret,
                 account_id=port.snaptrade_account_id,
                 brokerage_order_id=order_id,
             )
             body = resp.body if hasattr(resp, "body") else resp
-            if isinstance(body, dict):
-                return body.get("order_record", body)
-            return body
+            return _snaptrade_order_payload(body) or body
         except Exception as e:
             logger.debug(f"[TradingExecutor] get_order_by_id broker lookup error: {e}")
             return Trade.objects.filter(external_order_id=order_id).first() or Trade.objects.filter(snaptrade_order_id=order_id).first()
