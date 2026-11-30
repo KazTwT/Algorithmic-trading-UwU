@@ -482,15 +482,29 @@ class TradingExecutor:
         except Exception as e:
             logger.debug(f"[SnapTrade] Note during UUID stock cleanup: {e}")
 
+
     def __init__(self):
-        consumer_key = getattr(settings, "SNAPTRADE_CLIENT_SECRET", "") or "OPb0KiJnQErOilnOMVrEYa0gEpxi1mdme60pjVFcBflcN9WIRD"
-        client_id = getattr(settings, "SNAPTRADE_CLIENT_ID", "") or "TEST-TEST-JLRCM"
+        consumer_key = getattr(settings, "SNAPTRADE_CLIENT_SECRET", "")
+        client_id = getattr(settings, "SNAPTRADE_CLIENT_ID", "")
+        if not consumer_key or not client_id:
+            raise ValueError(
+                "SnapTrade client is not configured. Set SNAPTRADE_CLIENT_SECRET and SNAPTRADE_CLIENT_ID."
+            )
         self.snaptrade = SnapTrade(
             auth=SnapTradeAuth.commercial_api_key(
                 consumer_key=consumer_key,
                 client_id=client_id,
             )
         )
+
+    def _check_configured(self):
+        # Fails fast if the hardcoded credential default was removed and the app still
+        # starts without the required SnapTrade Django settings.
+        if not getattr(settings, "SNAPTRADE_CLIENT_SECRET", ""):
+            raise ValueError("SNAPTRADE_CLIENT_SECRET is not configured.")
+        if not getattr(settings, "SNAPTRADE_CLIENT_ID", ""):
+            raise ValueError("SNAPTRADE_CLIENT_ID is not configured.")
+
 
     def get_universal_symbol_id(self, ticker: str) -> Optional[str]:
         """

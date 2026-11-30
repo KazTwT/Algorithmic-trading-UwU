@@ -9,6 +9,7 @@ class UIViewTests(TestCase):
     def setUp(self):
         self.client = Client()
         self.settings = SystemSettings.get_settings()
+        self.settings.execution_mode = "paper"
         self.settings.auto_trading_enabled = True
         self.settings.save()
 
@@ -19,6 +20,11 @@ class UIViewTests(TestCase):
             total_value=Decimal("100000.00"),
             is_active=True,
         )
+
+    def tearDown(self):
+        from django.core.cache import cache
+
+        cache.delete("system_settings_singleton")
 
     def test_personal_portfolio_url_resolves_200(self):
         """Verifies /personal-portfolio/ returns HTTP 200 and resolves to home_portfolio view."""
@@ -71,6 +77,25 @@ class UIViewTests(TestCase):
         self.assertIn("TSLA", content)
         self.assertIn("$3750.00", content)
 
+    def test_dashboard_does_not_invent_a_win_rate_without_closed_trades(self):
+        """A missing realised win rate must render as missing, not as a fake 68.5%."""
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.context["win_rate"])
+        self.assertNotIn("68.5%", response.content.decode("utf-8"))
+
+    def test_dashboard_does_not_invent_signal_rows_when_queue_is_empty(self):
+        """An empty signal queue must render an empty state, not demo tickers."""
+        from django.core.cache import cache
+
+        cache.clear()
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode("utf-8")
+        self.assertIn("No active signals.", content)
+        for ticker in ("NVDA", "AMD", "AVGO", "CRWD"):
+            self.assertNotIn(f'<span class="ticker-symbol">{ticker}</span>', content)
+
     def test_portfolio_detail_contains_manual_order_modal_and_names(self):
         """Verifies portfolio detail page renders manual trade modal with proper input names and JS trigger."""
         url = reverse("trading:portfolio_detail", kwargs={"portfolio_id": self.portfolio.id})
@@ -116,8 +141,8 @@ class UIViewTests(TestCase):
         self.assertEqual(response.status_code, 200)
 
         trade = response.context["recent_trades"][0]
-        self.assertIn("Rank score 91.5", trade.why)
-        self.assertContains(response, "Rank score 91.5")
+        self.assertIn("Target TQQQ 100%", trade.why)
+        self.assertContains(response, "Target TQQQ 100%")
 
     def test_trade_why_prefers_matching_side_signal(self):
         """A SELL trade is explained by the exit signal, not a newer entry signal."""
@@ -166,8 +191,8 @@ class UIViewTests(TestCase):
             details="[Strategy V10.1] Cycle complete: 0 sold, 0 bought. Regime: CHOPPY.",
         )
         response = self.client.get(reverse("trading:trading_signals"))
-        self.assertContains(response, "V10.1 Cycle complete: 0 sold, 0 bought")
-        self.assertContains(response, "CHOPPY_CONSOLIDATION")
+        self.assertContains(response, "Cycle complete: 0 sold, 0 bought")
+        self.assertContains(response, "Regime: CHOPPY")
 
     def test_portfolio_header_shows_configured_per_stock_cap(self):
         """The header must show the real max_capital_per_stock, not a hardcoded $5,000."""

@@ -12,6 +12,7 @@ Guarantees:
 from decimal import Decimal
 from datetime import timedelta
 from unittest.mock import patch, MagicMock
+from django.core.cache import cache
 from django.test import TestCase, Client
 from django.urls import reverse
 from django.utils import timezone
@@ -21,6 +22,7 @@ from trading.models import Stock, PriceData, SystemSettings, TradingSignal, Auto
 from trading.services.order_router import OrderRouterService, get_order_router
 from trading.services.risk_manager import get_risk_manager, RiskViolationError
 from trading.services.autotrader import AutoTraderService
+from trading.services.snaptrade_client import TradingExecutor
 
 
 class AdvancedOrderRouterUnitTests(TestCase):
@@ -603,9 +605,20 @@ class AdvancedOrderWebViewsTests(TestCase):
             latest_close_price=Decimal("120.00"),
             is_active=True,
         )
+        self.stock_nvda = self.stock
+        self.stock_aapl = Stock.objects.create(
+            ticker="AAPL", name="Apple Inc.", latest_close_price=Decimal("150.00"), is_active=True,
+        )
+        self.stock_tsla = Stock.objects.create(
+            ticker="TSLA", name="Tesla Inc.", latest_close_price=Decimal("200.00"), is_active=True,
+        )
         self.settings = SystemSettings.get_settings()
         self.settings.execution_mode = "paper"
         self.settings.save()
+        self.router = get_order_router(self.portfolio)
+
+    def tearDown(self):
+        cache.delete("system_settings_singleton")
 
     def test_execute_trade_view_market_order(self):
         """POST /portfolio/<id>/trade/ with MARKET order executes immediately."""
@@ -755,8 +768,8 @@ class AdvancedOrderWebViewsTests(TestCase):
 
     def test_snaptrade_execute_buy_orders_success(self):
         """SnapTradeTradingExecutor.execute_buy_orders calculates est_qty correctly and places orders."""
-        from trading.services.snaptrade_client import get_trading_executor
-        executor = get_trading_executor()
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = MagicMock()
 
         # Mock snaptrade client
         mock_response = MagicMock()
@@ -782,8 +795,8 @@ class AdvancedOrderWebViewsTests(TestCase):
 
     def test_snaptrade_place_advanced_order_trailing_stop_fallback(self):
         """Trailing stop in broker mode is managed locally in OMS to avoid SchemaValidationError."""
-        from trading.services.snaptrade_client import get_trading_executor
-        executor = get_trading_executor()
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = MagicMock()
 
         # Set broker mode with mock credentials
         self.portfolio.snaptrade_user_id = "test_user_id"
@@ -946,6 +959,8 @@ class AdvancedOrderWebViewsTests(TestCase):
 
     def test_web_execute_trade_authorized_short_sale(self):
         """POST /portfolio/<id>/trade/ allows short selling when short_selling_enabled is True."""
+        self.settings.short_selling_enabled = True
+        self.settings.save()
         client = Client()
         url = reverse("trading:execute_trade", kwargs={"portfolio_id": self.portfolio.id})
 
@@ -1014,6 +1029,12 @@ class OrderExecutionAuditorTests(TestCase):
             name="Meta Platforms Inc.",
             latest_close_price=Decimal("740.00"),
             is_active=True,
+        )
+        self.stock_nvda = Stock.objects.create(
+            ticker="NVDA", name="NVIDIA Corporation", latest_close_price=Decimal("120.00"), is_active=True,
+        )
+        self.stock_aapl = Stock.objects.create(
+            ticker="AAPL", name="Apple Inc.", latest_close_price=Decimal("150.00"), is_active=True,
         )
         self.settings = SystemSettings.get_settings()
         self.settings.execution_mode = "paper"

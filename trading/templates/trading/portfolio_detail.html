@@ -657,14 +657,23 @@
         color: #ffffff;
     }
     /* ---- Design-system alignment: flat surfaces, token colours ---- */
+    .apple-card,
+    [data-bs-theme="dark"] .apple-card,
+    .telemetry-card,
+    [data-bs-theme="dark"] .telemetry-card,
+    .broker-status-banner,
+    [data-bs-theme="dark"] .broker-status-banner,
     .cupertino-kelly-banner,
-    .broker-status-banner {
+    [data-bs-theme="dark"] .cupertino-kelly-banner {
         background: var(--card-bg);
         border: 1px solid var(--card-border);
         border-radius: 10px;
-        padding: 12px 18px;
         box-shadow: var(--card-shadow);
     }
+    .apple-card { padding: 20px 22px; }
+    .broker-status-banner,
+    .cupertino-kelly-banner { padding: 12px 18px; }
+    .cupertino-kelly-banner { transition: none; }
     .cupertino-kelly-banner:hover { transform: none; box-shadow: var(--card-shadow); border-color: var(--card-border); }
     .kelly-icon-box {
         width: 30px;
@@ -675,12 +684,35 @@
     }
     .kelly-meter-track { width: 96px; height: 4px; background: var(--bg-surface-3); }
     .kelly-meter-fill { background: var(--accent-blue); }
-    .slot-card {
+    [data-bs-theme="dark"] .kelly-icon-box { background: var(--brand-blue-soft); border: none; }
+    [data-bs-theme="dark"] .kelly-meter-track { background: var(--bg-surface-3); }
+    .slot-card,
+    [data-bs-theme="dark"] .slot-card {
         background: var(--card-bg);
         border: 1px solid var(--card-border);
         border-radius: 8px;
         padding: 12px 13px;
         min-height: 104px;
+        transition: none;
+    }
+    [data-bs-theme="dark"] .slot-card.slot-gold,
+    [data-bs-theme="dark"] .slot-card.slot-green,
+    [data-bs-theme="dark"] .slot-card.slot-blue {
+        background: var(--card-bg);
+        border: 1px solid var(--card-border);
+        border-radius: 8px;
+        padding: 12px 13px;
+        min-height: 104px;
+        transition: none;
+    }
+    [data-bs-theme="dark"] .slot-card.slot-gold { border-left: 2px solid var(--brand-gold-text); }
+    [data-bs-theme="dark"] .slot-card.slot-green { border-left: 2px solid var(--brand-green); }
+    [data-bs-theme="dark"] .slot-card.slot-blue { border-left: 2px solid var(--accent-blue); }
+    .slot-card.open-slot,
+    [data-bs-theme="dark"] .slot-card.open-slot {
+        background: var(--bg-surface-2);
+        border-color: var(--border-subtle);
+        border-style: dashed;
     }
     .slot-card.occupied:hover,
     .slot-card.slot-gold:hover,
@@ -702,6 +734,13 @@
     .clean-table td { border-bottom-color: var(--border-subtle); color: var(--text-primary); }
     .clean-table tbody tr:hover td.sticky-ticker { background: var(--bg-surface-2); }
     .cupertino-card { padding: 20px 22px; }
+    .tele-cell + .tele-cell::before { background: var(--border-subtle); }
+    .tele-label,
+    .tele-sub-text,
+    .ticker-desc { color: var(--text-muted); }
+    .tele-val,
+    .ticker-symbol { color: var(--text-primary); }
+    .pulse-dot { animation: none; box-shadow: none; }
     /* Flat action buttons: no gradients, glows or lift */
     .btn-exec-buy,
     [data-bs-theme="dark"] .btn-exec-buy {
@@ -732,7 +771,49 @@
         background: #b42318;
         box-shadow: none;
     }
-    .btn-exec-sell:hover { background: #912018; opacity: 1; color: #ffffff; }
+    .btn-exec-sell:hover {
+        background: #912018;
+        opacity: 1;
+        transform: none;
+        color: #ffffff;
+    }
+    .btn-white-pill,
+    [data-bs-theme="dark"] .btn-white-pill {
+        background: var(--card-bg);
+        border-color: var(--card-border);
+        color: var(--text-primary);
+        box-shadow: none;
+    }
+    .btn-white-pill:hover,
+    [data-bs-theme="dark"] .btn-white-pill:hover {
+        background: var(--bg-surface-2);
+        color: var(--text-primary);
+    }
+    .pill-green-badge,
+    [data-bs-theme="dark"] .pill-green-badge {
+        background: var(--brand-green-badge-bg);
+        color: var(--brand-green-badge-text);
+    }
+    .pill-red-badge,
+    [data-bs-theme="dark"] .pill-red-badge {
+        background: var(--brand-red-soft);
+        color: var(--brand-red-text);
+    }
+    .pill-gold-badge,
+    [data-bs-theme="dark"] .pill-gold-badge {
+        background: var(--brand-gold-soft);
+        color: var(--brand-gold-text);
+    }
+    .pill-blue-badge,
+    [data-bs-theme="dark"] .pill-blue-badge {
+        background: var(--brand-blue-soft);
+        color: var(--brand-blue-text);
+    }
+    .pill-gray-badge,
+    [data-bs-theme="dark"] .pill-gray-badge {
+        background: var(--bg-surface-2);
+        color: var(--text-muted);
+    }
 </style>
 {% endblock %}
 
@@ -917,7 +998,7 @@
                                 <td class="text-end font-mono text-dark">{{ trade.filled_quantity|default:trade.quantity }}</td>
                                 <td class="text-end font-mono text-secondary">${{ trade.filled_price|default:trade.price|floatformat:2 }}</td>
                                 <td>
-                                    {% if trade.status == 'REJECTED' %}
+ {% if trade.status == 'REJECTED' %}
                                         <span class="pill-red-badge font-mono" style="font-size: 0.72rem;">{{ trade.status }}</span>
                                     {% elif trade.status == 'FILLED' %}
                                         <span class="pill-green-badge font-mono" style="font-size: 0.72rem;">{{ trade.status }}</span>

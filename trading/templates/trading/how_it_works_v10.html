@@ -96,6 +96,104 @@
                 target over the full period; that is the honest number, and the full audit lives in
                 <span class="font-mono">docs/strategy_v10_scorecard.md</span>.
             </p>
+            <p class="small text-secondary mb-0 mt-3">
+                <strong>Cross-universe check.</strong> The same frozen rule on an S&amp;P 500 basket
+                (SSO in the calm rung, SPY above it, BIL in cash) returned 12.91% against SPY's
+                13.89% with a 29.8% drawdown. The edge is specific to the Nasdaq universe, not a
+                transferable timing signal; §18 of the scorecard has the full result. Keep V10.1 on
+                QQQ/TQQQ.
+            </p>
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <h2 class="h6 fw-bold mb-3">Universe and price inputs</h2>
+            <p class="small text-secondary mb-2">
+                The ladder reads four funds: <span class="font-mono">TQQQ</span> (3x),
+                <span class="font-mono">QLD</span> (2x), <span class="font-mono">QQQ</span> (1x) and
+                <span class="font-mono">BIL</span> (cash / T-bills). Regime detection uses the
+                <strong>split- and dividend-adjusted close</strong> of QQQ, because that is the
+                series the 200-day average was calibrated on. Whole-share sizing uses the
+                <strong>raw close</strong>, because that is the price a share actually trades at.
+            </p>
+            <p class="small text-secondary mb-0">
+                Adjusted close feeds <span class="font-mono">engine_v10.load_bars()</span> and the
+                decision state machine; raw close feeds <span class="font-mono">sizing_prices()</span>.
+                A target that cannot be priced (missing raw quote) refuses the whole cycle
+                instead of half-executing a rotation.
+            </p>
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <h2 class="h6 fw-bold mb-3">Regime filter and re-entry clearance</h2>
+            <ul class="small text-secondary mb-0" style="line-height: 1.7;">
+                <li>
+                    <strong>200-day SMA trend.</strong> Risk-off is declared after
+                    <span class="font-mono">confirm_sessions = 5</span> consecutive closes at or
+                    below the SMA200 (or when SMA50 &lt; SMA200, or 20-day vol &ge; 60%).
+                </li>
+                <li>
+                    <strong>Re-entry clearance band.</strong>
+                    <span class="font-mono">reentry_buffer = 0.0125</span> means a reclaim only counts
+                    once QQQ closes at least <span class="font-mono">SMA200 * 1.0125</span> (1.25% above) for
+                    <span class="font-mono">reentry_confirm = 3</span> consecutive sessions. Marginal reclaims
+                    that fail within days reset the counter.
+                </li>
+                <li>
+                    <strong>Counters reset on un-evaluable bars.</strong> An unevaluable session
+                    (missing data, warm-up, a hole in the series) is not a sell signal and not a
+                    reclaim: both the below-SMA and above-SMA counters reset to zero, so a stale
+                    count can never finish a confirmation window early. <span class="font-mono">ready: False</span>
+                    blocks rebalancing entirely.
+                </li>
+                <li>
+                    <strong>20-day volatility ladder.</strong> With QQQ above its SMA200:
+                    vol20 &le; 20% &rarr; TQQQ, &le; 32% &rarr; QLD, &gt; 32% &rarr; QQQ.
+                </li>
+            </ul>
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <h2 class="h6 fw-bold mb-3">Execution and safety</h2>
+            <ul class="small text-secondary mb-0" style="line-height: 1.7;">
+                <li>
+                    <strong>Sell first, buy second.</strong> <span class="font-mono">OrderRouter.rebalance()</span>
+                    liquidates excess and unwanted positions before any buy, so released cash funds
+                    the new allocation.
+                </li>
+                <li>
+                    <strong>Zero margin borrowing.</strong> Target gross is capped at 100% of equity
+                    (<span class="font-mono">CASH_CUSHION = 0.997</span>); sizing uses settled cash, so no debit
+                    balance can occur and margin interest is always $0.00.
+                </li>
+                <li>
+                    <strong>Legacy positions sell to zero.</strong> Anything the ladder no longer names
+                    is reconciled to 0 shares, so stale holdings from earlier strategies are flushed.
+                </li>
+                <li>
+                    <strong>Paper isolation.</strong> Dry-runs and paper cycles use the Alpaca paper endpoint
+                    (<span class="font-mono">https://paper-api.alpaca.markets</span>) and never route live orders;
+                    <span class="font-mono">run_v10_paper_cycle --dry-run</span> prints targets and deltas without
+                    submitting anything.
+                </li>
+            </ul>
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <h2 class="h6 fw-bold mb-3">ready: False blocks rebalancing</h2>
+            <p class="small text-secondary mb-0">
+                The engine refuses to act when history is too short (fewer than 200 sessions), when a
+                target cannot be priced, or when the regime frame is not evaluable. An unevaluable
+                session is a no-op, not a sell signal: falling back to the strategy's cash default on
+                a data outage would liquidate the whole book, so the host does nothing instead.
+            </p>
         </div>
     </div>
 

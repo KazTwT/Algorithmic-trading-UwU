@@ -87,6 +87,7 @@ class WatchdogAndHealthcheckTestCase(TransactionTestCase):
         self.client = Client()
         self.settings = SystemSettings.get_settings()
         self.settings.auto_trading_enabled = True
+        self.settings.execution_mode = "paper"
         self.settings.save()
 
         self.portfolio, _ = Portfolio.objects.get_or_create(
@@ -104,9 +105,11 @@ class WatchdogAndHealthcheckTestCase(TransactionTestCase):
         )
 
     def tearDown(self):
+        from django.core.cache import cache
         from trading.services.watchdog import stop_watchdog
         stop_watchdog(timeout=2.0)
         reset_watchdog_state()
+        cache.delete("system_settings_singleton")
 
 
 

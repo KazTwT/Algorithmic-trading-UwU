@@ -17,7 +17,8 @@ import json
 import re
 from unittest.mock import patch, MagicMock
 
-from django.test import TestCase
+from django.core.cache import cache
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from portfolio.models import Portfolio, Position, Trade
@@ -26,6 +27,7 @@ from trading.services.snaptrade_client import (
     TradingExecutor,
     get_trading_executor,
     _UNIVERSAL_SYMBOL_CACHE,
+    _UNIVERSAL_SYMBOL_BY_TICKER_CACHE,
 )
 from trading.services.notification_service import (
     get_notification_publisher,
@@ -116,10 +118,18 @@ class SnapTradeRequestSignatureSerializationTests(TestCase):
         self.assertEqual(sig_empty, sig_unset)
 
 
+@override_settings(
+    SNAPTRADE_CLIENT_ID="test-client",
+    SNAPTRADE_CLIENT_SECRET="test-secret",
+)
 class TradingExecutorOrderSanitizationTests(TestCase):
     """Verifies that TradingExecutor order submission functions sanitize Decimals to int/float."""
 
     def setUp(self):
+        # These are process-global lookup caches; isolate this class from
+        # other broker tests that populate them with different symbol IDs.
+        _UNIVERSAL_SYMBOL_BY_TICKER_CACHE.clear()
+        _UNIVERSAL_SYMBOL_CACHE.clear()
         self.portfolio = Portfolio.objects.create(
             name="Broker Execution Portfolio",
             initial_cash=Decimal("50000.00"),
@@ -147,8 +157,13 @@ class TradingExecutorOrderSanitizationTests(TestCase):
         self.settings.short_selling_enabled = True
         self.settings.save()
 
-        self.executor = get_trading_executor()
+        self.executor = TradingExecutor.__new__(TradingExecutor)
         self.executor.snaptrade = MagicMock()
+
+    def tearDown(self):
+        _UNIVERSAL_SYMBOL_BY_TICKER_CACHE.clear()
+        _UNIVERSAL_SYMBOL_CACHE.clear()
+        cache.delete("system_settings_singleton")
 
     def test_place_advanced_order_sanitizes_decimal_quantities_and_prices(self):
         """place_advanced_order must convert Decimal units, prices, stops to float/int."""

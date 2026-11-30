@@ -177,7 +177,7 @@ def dashboard(request):
     # Metric Calculations: Open Orders & Realized Win Rate
     open_orders = []
     open_orders_count = 0
-    win_rate = Decimal("68.5")
+    win_rate = None
 
     if main_portfolio:
         open_orders = list(Trade.objects.filter(
@@ -191,7 +191,6 @@ def dashboard(request):
                 status__in=['PENDING', 'SUBMITTED']
             ).count()
 
-        win_rate = Decimal("68.5")
         filled_sells = Trade.objects.filter(portfolio=main_portfolio, trade_type='SELL', status='FILLED')
         if filled_sells.exists():
             latest_perf = PerformanceMetric.objects.filter(portfolio=main_portfolio).order_by('-date').first()
@@ -1478,12 +1477,6 @@ def execute_signal_trade(request, signal_id):
     except Portfolio.DoesNotExist:
         return JsonResponse({'success': False, 'error': f'Portfolio with ID {portfolio_id} not found or not active'})
 
-    user_secret = portfolio.snaptrade_user_secret
-    is_broker_connected = bool(portfolio.snaptrade_user_id and portfolio.snaptrade_account_id and user_secret)
-
-    from trading.services.snaptrade_client import get_trading_executor
-    trading_executor = get_trading_executor()
-
     # Determine trade amount (custom override or rank-weighted target_value, max $5,000 per stock)
     custom_amount = request.POST.get('trade_value') or request.POST.get('custom_amount')
     trade_amount = None
@@ -1502,9 +1495,6 @@ def execute_signal_trade(request, signal_id):
     sys_settings = SystemSettings.get_settings()
     MAX_PER_STOCK = sys_settings.max_capital_per_stock
     trade_amount = min(trade_amount, MAX_PER_STOCK)
-
-    is_broker_mode = (sys_settings.execution_mode == "broker")
-    use_broker = is_broker_mode and is_broker_connected
 
     # Pre-Trade Risk Gatekeeper Validation
     price = signal.stock.latest_close_price or Decimal('150.00')
@@ -1993,7 +1983,7 @@ def execute_all_signals(request):
     use_broker = is_broker_mode and is_broker_connected
 
     from trading.services.snaptrade_client import get_trading_executor
-    trading_executor = get_trading_executor()
+    trading_executor = get_trading_executor() if use_broker else None
 
     from trading.services.risk_manager import get_risk_manager
     risk_mgr = get_risk_manager()
@@ -2069,7 +2059,7 @@ def execute_all_sells(request):
     use_broker = is_broker_mode and is_broker_connected
 
     from trading.services.snaptrade_client import get_trading_executor
-    trading_executor = get_trading_executor()
+    trading_executor = get_trading_executor() if use_broker else None
 
     from trading.services.risk_manager import get_risk_manager
     risk_mgr = get_risk_manager()
@@ -2138,7 +2128,7 @@ def execute_all_rebalance(request):
     use_broker = is_broker_mode and is_broker_connected
 
     from trading.services.snaptrade_client import get_trading_executor
-    trading_executor = get_trading_executor()
+    trading_executor = get_trading_executor() if use_broker else None
 
     from trading.services.risk_manager import get_risk_manager
     risk_mgr = get_risk_manager()

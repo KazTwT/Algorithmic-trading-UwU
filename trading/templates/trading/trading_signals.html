@@ -6,57 +6,27 @@
 {% block extra_css %}
 <style>
     .apple-card {
-        background: var(--liquid-glass-card, #ffffff) !important;
-        backdrop-filter: var(--liquid-glass-blur, blur(28px) saturate(210%)) !important;
-        -webkit-backdrop-filter: var(--liquid-glass-blur, blur(28px) saturate(210%)) !important;
-        border: 1px solid var(--liquid-glass-border, #e5e7eb) !important;
+        background: var(--card-bg);
+        border: 1px solid var(--card-border);
         border-radius: 20px !important;
         padding: 28px 32px;
-        box-shadow: var(--liquid-glass-shadow) !important;
+        box-shadow: var(--card-shadow);
         margin-bottom: 24px;
-        transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.28s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease !important;
     }
     .apple-card:hover {
-        transform: translateY(-3px) scale(1.003) !important;
-        box-shadow: var(--liquid-glass-shadow-hover) !important;
-        border-color: rgba(16, 185, 129, 0.4) !important;
-    }
-    [data-bs-theme="dark"] .apple-card {
-        background: var(--liquid-glass-card, #11141a) !important;
-        border-color: var(--liquid-glass-border, rgba(255, 255, 255, 0.12)) !important;
-    }
-    [data-bs-theme="dark"] .apple-card:hover {
-        transform: translateY(-3px) scale(1.003) !important;
-        box-shadow: 0 16px 44px rgba(0, 0, 0, 0.6) !important;
-        border-color: rgba(255, 255, 255, 0.2) !important;
+        border-color: var(--card-border);
+        box-shadow: var(--card-shadow);
     }
 
     .telemetry-card {
-        background: var(--liquid-glass-card, #ffffff) !important;
-        backdrop-filter: var(--liquid-glass-blur, blur(28px) saturate(210%)) !important;
-        -webkit-backdrop-filter: var(--liquid-glass-blur, blur(28px) saturate(210%)) !important;
-        border: 1px solid var(--liquid-glass-border, #e5e7eb) !important;
+        background: var(--card-bg);
+        border: 1px solid var(--card-border);
         border-radius: 20px !important;
-        box-shadow: var(--liquid-glass-shadow) !important;
+        box-shadow: var(--card-shadow);
         display: grid;
         grid-template-columns: repeat(4, 1fr);
         overflow: hidden;
         margin-bottom: 24px;
-        transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.28s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.25s ease !important;
-    }
-    .telemetry-card:hover {
-        transform: translateY(-3px) scale(1.003) !important;
-        box-shadow: var(--liquid-glass-shadow-hover) !important;
-        border-color: rgba(16, 185, 129, 0.4) !important;
-    }
-    [data-bs-theme="dark"] .telemetry-card {
-        background: var(--liquid-glass-card, #11141a) !important;
-        border-color: var(--liquid-glass-border, rgba(255, 255, 255, 0.12)) !important;
-    }
-    [data-bs-theme="dark"] .telemetry-card:hover {
-        transform: translateY(-3px) scale(1.003) !important;
-        box-shadow: 0 16px 44px rgba(0, 0, 0, 0.6) !important;
-        border-color: rgba(255, 255, 255, 0.2) !important;
     }
     @media (max-width: 992px) {
         .telemetry-card { grid-template-columns: repeat(2, 1fr); }
@@ -501,6 +471,118 @@
     .telemetry-card:hover { transform: none !important; border-color: var(--card-border) !important; }
     .prog-fill,
     .meter-fill { background: var(--brand-green) !important; }
+
+    /* Flat controls and quiet indicators (no lift, scale or glow) */
+    .pulse-dot { animation: none; box-shadow: none; }
+    .btn-exec-buy,
+    [data-bs-theme="dark"] .btn-exec-buy {
+        background: var(--ink);
+        color: var(--card-bg);
+        border: 1px solid var(--card-border);
+        box-shadow: none;
+    }
+    .btn-exec-buy:hover,
+    [data-bs-theme="dark"] .btn-exec-buy:hover {
+        background: var(--ink-soft);
+        color: var(--card-bg);
+        transform: none;
+        opacity: 1;
+        box-shadow: none;
+    }
+    .btn-exec-rebalance {
+        background: #067647;
+        color: #ffffff;
+        box-shadow: none;
+    }
+    .btn-exec-rebalance:hover {
+        background: #05603a;
+        opacity: 1;
+        transform: none;
+        color: #ffffff;
+    }
+    .btn-exec-sell {
+        background: #b42318;
+        box-shadow: none;
+    }
+    .btn-exec-sell:hover {
+        background: #912018;
+        opacity: 1;
+        transform: none;
+        color: #ffffff;
+    }
+    .btn-white-pill,
+    [data-bs-theme="dark"] .btn-white-pill {
+        background: var(--card-bg);
+        border-color: var(--card-border);
+        color: var(--text-primary);
+        box-shadow: none;
+    }
+    .btn-white-pill:hover,
+    [data-bs-theme="dark"] .btn-white-pill:hover {
+        background: var(--bg-surface-2);
+        color: var(--text-primary);
+    }
+    .tele-label,
+    .tele-sub-text { color: var(--text-muted); }
+    .tele-val,
+    .ticker-symbol { color: var(--text-primary); }
+    .ticker-desc { color: var(--text-muted); }
+    .filter-pill-group,
+    [data-bs-theme="dark"] .filter-pill-group { background: var(--bg-surface-2); }
+    .filter-pill-btn,
+    [data-bs-theme="dark"] .filter-pill-btn { color: var(--text-secondary); }
+    .filter-pill-btn:hover,
+    [data-bs-theme="dark"] .filter-pill-btn:hover { color: var(--text-primary); }
+    .filter-pill-btn.active,
+    [data-bs-theme="dark"] .filter-pill-btn.active {
+        background: var(--card-bg);
+        color: var(--text-primary);
+        box-shadow: none;
+    }
+    .clean-table thead th,
+    [data-bs-theme="dark"] .clean-table thead th {
+        background: var(--card-bg);
+        color: var(--text-muted);
+        box-shadow: none;
+        border-bottom-color: var(--card-border);
+    }
+    .clean-table td,
+    [data-bs-theme="dark"] .clean-table td {
+        border-bottom-color: var(--border-subtle);
+        color: var(--text-primary);
+    }
+    .clean-table tbody tr:hover,
+    [data-bs-theme="dark"] .clean-table tbody tr:hover { background: var(--bg-surface-2); }
+    .slot-capacity-meter,
+    [data-bs-theme="dark"] .slot-capacity-meter { background: var(--bg-surface-3); }
+    .slot-capacity-meter .meter-fill { background: var(--brand-green); }
+    .slot-capacity-meter .meter-queued { background: var(--accent-blue); }
+    .slot-capacity-meter .meter-reserve {
+        background: var(--bg-surface-3);
+    }
+    .prog-track,
+    [data-bs-theme="dark"] .prog-track { background: var(--bg-surface-3); }
+    .broker-pill,
+    [data-bs-theme="dark"] .broker-pill {
+        background: var(--brand-green-soft);
+        border: 1px solid var(--card-border);
+        color: var(--brand-green-text);
+    }
+    .pill-green-badge,
+    [data-bs-theme="dark"] .pill-green-badge {
+        background: var(--brand-green-badge-bg);
+        color: var(--brand-green-badge-text);
+    }
+    .pill-red-badge,
+    [data-bs-theme="dark"] .pill-red-badge {
+        background: var(--brand-red-soft);
+        color: var(--brand-red-text);
+    }
+    .pill-gray-badge,
+    [data-bs-theme="dark"] .pill-gray-badge {
+        background: var(--bg-surface-2);
+        color: var(--text-muted);
+    }
 </style>
 {% endblock %}
 

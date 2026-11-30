@@ -267,7 +267,8 @@ class DatabaseConcurrencyTestCase(TransactionTestCase):
         - Closes out unlisted positions
         - Accurately synchronizes cash balance
         """
-        executor = TradingExecutor()
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = MagicMock()
 
         mock_positions_response = MagicMock()
         mock_positions_response.body = [
@@ -344,7 +345,8 @@ class DatabaseConcurrencyTestCase(TransactionTestCase):
         pos = Position.objects.get(portfolio=self.portfolio, stock=self.stock_aapl)
         self.assertEqual(pos.quantity, 10)
 
-        executor = TradingExecutor()
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = MagicMock()
         mock_order_response = MagicMock()
         mock_order_response.body = {
             "status": "FILLED",

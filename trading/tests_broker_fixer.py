@@ -3,7 +3,8 @@ import datetime
 from unittest.mock import MagicMock, patch
 from decimal import Decimal
 
-from django.test import TestCase
+from django.core.cache import cache
+from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from portfolio.models import Portfolio, Position, Trade
@@ -11,15 +12,21 @@ from trading.models import Stock, SystemSettings
 from trading.services.snaptrade_client import (
     TradingExecutor,
     get_trading_executor,
+    _UNIVERSAL_SYMBOL_CACHE,
     _UNIVERSAL_SYMBOL_BY_TICKER_CACHE,
 )
 from trading.services.order_router import OrderRouterService
 import snaptrade_client.request_after_hook as rah
 
 
+@override_settings(
+    SNAPTRADE_CLIENT_ID="test-client",
+    SNAPTRADE_CLIENT_SECRET="test-secret",
+)
 class SnapTradeBrokerFixerTests(TestCase):
     def setUp(self):
         _UNIVERSAL_SYMBOL_BY_TICKER_CACHE.clear()
+        _UNIVERSAL_SYMBOL_CACHE.clear()
         self.settings = SystemSettings.get_settings()
         self.settings.execution_mode = "broker"
         self.settings.save()
@@ -42,6 +49,11 @@ class SnapTradeBrokerFixerTests(TestCase):
             is_active=True,
         )
 
+    def tearDown(self):
+        _UNIVERSAL_SYMBOL_BY_TICKER_CACHE.clear()
+        _UNIVERSAL_SYMBOL_CACHE.clear()
+        cache.delete("system_settings_singleton")
+
     def test_compute_request_signature_monkey_patch_decimal_and_datetime(self):
         """compute_request_signature handles Decimal, datetime, and date without TypeError."""
         body = {
@@ -62,7 +74,8 @@ class SnapTradeBrokerFixerTests(TestCase):
 
     def test_place_advanced_order_payload_sanitization_and_universal_symbol_id(self):
         """place_advanced_order sanitizes units/price/stop to int/float and attaches universal_symbol_id."""
-        executor = TradingExecutor()
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = MagicMock()
         mock_resp = MagicMock()
         mock_resp.body = {"id": "snap_ord_1", "status": "SUBMITTED"}
 
@@ -117,7 +130,8 @@ class SnapTradeBrokerFixerTests(TestCase):
 
     def test_execute_buy_orders_sanitizes_units_and_notional(self):
         """execute_buy_orders uses float notional_value and int units fallback."""
-        executor = TradingExecutor()
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = MagicMock()
         mock_resp = MagicMock()
         mock_resp.body = {"id": "snap_buy_1", "status": "SUBMITTED"}
 
@@ -142,7 +156,8 @@ class SnapTradeBrokerFixerTests(TestCase):
             current_price=Decimal("120.00"),
             current_value=Decimal("1800.00"),
         )
-        executor = TradingExecutor()
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = MagicMock()
         mock_resp = MagicMock()
         mock_resp.body = {"id": "snap_sell_1", "status": "SUBMITTED"}
 
@@ -166,7 +181,8 @@ class SnapTradeBrokerFixerTests(TestCase):
 
     def test_replace_broker_order_sanitizes_units_stop_price(self):
         """replace_broker_order passes int/float units, price, and stop."""
-        executor = TradingExecutor()
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = MagicMock()
         mock_rep = MagicMock()
         mock_rep.body = {"id": "rep_1", "status": "SUBMITTED"}
 
@@ -190,8 +206,10 @@ class SnapTradeBrokerFixerTests(TestCase):
     def test_order_router_handles_broker_error_cleanly(self):
         """route_order records error_message on Trade, marks it REJECTED, and raises to the caller on broker failure."""
         router = OrderRouterService(portfolio=self.portfolio)
+        fake_executor = MagicMock()
+        fake_executor.place_advanced_order.side_effect = Exception("Alpaca 422: Insufficient Buying Power")
 
-        with patch("trading.services.snaptrade_client.TradingExecutor.place_advanced_order", side_effect=Exception("Alpaca 422: Insufficient Buying Power")):
+        with patch("trading.services.order_router._get_broker_executor", return_value=fake_executor):
             with self.assertRaises(Exception) as ctx:
                 router.route_order(
                     portfolio=self.portfolio,

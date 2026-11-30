@@ -254,7 +254,14 @@ class AutoTraderService:
                 self.settings.save(update_fields=update_fields)
 
         self.momentum_calculator = get_momentum_calculator()
-        self.trading_executor = get_trading_executor()
+        # Paper mode must not require SnapTrade credentials.  Broker methods
+        # already guard on execution_mode / is_broker_connected, so the live
+        # executor is only constructed when the system is actually in broker
+        # mode.
+        if self.settings.execution_mode == "broker":
+            self.trading_executor = get_trading_executor()
+        else:
+            self.trading_executor = None
         from trading.services.order_router import get_order_router
         self.order_router = get_order_router(self.portfolio)
         self._peak_price_cache = {}

@@ -10,7 +10,8 @@ adjusted OHLCV at 1× and 2× costs.
 −20 pp of drawdown versus the locked V10 baseline (28.3 % / 57.8 %). It still
 does **not** reach 35 % out of sample — 2010–2019 is 28.8 %, 2024–2026 is 22.6 %
 — and the target is met only in the 2020–2026 window (37.9 % / 36.2 %).
-§3–§9 are the pre-audit numbers, §14 the 16-year audit, **§15 is current**.
+§3–§9 are the pre-audit numbers, §14 the 16-year audit, §15 the V10.1 upgrade,
+§16 the code audit, §17 the cutover, and **§18 the cross-universe test**.
 
 > **16-year audit, 2026-11-29:** four genuine defects found and fixed (a sizing
 > lookahead at the execution session's close, cent-quantised share marks, a
@@ -971,3 +972,85 @@ displayed before this work and still displays), the persistence state engine,
 and the V10.1 backtest/metrics code itself. `tmp/` remains untracked and out of
 Git. Untracked developer scratch scripts under `scratch/` and notes under
 `.agents/` are not application code; they were left alone.
+
+---
+
+# 18. Cross-Universe Test — same rule on the S&P 500 (2026-11-29)
+
+§15.9 named the clean next experiment: run the frozen V10.1 rule on a different
+universe. This section reports that test. **Nothing was tuned, and the result is
+negative**: the Nasdaq edge does not transfer to the S&P 500.
+
+## 18.1 Setup
+
+Frozen config, exact defaults from `strategy_v10.py`
+(`reentry_buffer = 0.0125`, `vol_band = 0`, `exit_buffer = 0`), only the asset
+mapping changed:
+
+| Slot | QQQ universe (V10.1) | S&P universe (this test) |
+|---|---|---|
+| regime ticker | `QQQ` | `SPY` |
+| `calm_asset` | `TQQQ` (3×) | `SSO` (2×) |
+| `elevated_asset` | `QLD` (2×) | `SPY` (1×) |
+| `choppy_asset` | `QQQ` (1×) | `SPY` (1×) |
+| `cash_asset` | `BIL` | `BIL` |
+
+Data: the same 16-year cache at `tmp/v10_etf_ohlcv_16y/` with `SSO` added using
+the identical fetch, adjustment and integrity checks as §14.1. Window:
+2010-12-01 → 2026-11-27 (4,022 sessions), $250,000 start, the same shared
+`CostModel` at 1× and 2×, SPY as the benchmark. One run per cost leg, no
+parameter sweep.
+
+## 18.2 Results
+
+| Engine | Leg | CAGR | Sharpe | Sortino | MaxDD | Calmar | Turnover | Trades | Win | PF | Final |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| **V10.1-SP** | 1× | **12.91 %** | 0.69 | 0.59 | **29.76 %** | 0.43 | 10.09× | 86 | 39.5 % | 2.57 | $1,735,832 |
+| **V10.1-SP** | 2× | **12.08 %** | 0.66 | 0.56 | 30.35 % | 0.40 | 10.07× | 86 | 36.0 % | 2.42 | $1,541,784 |
+| SPY buy & hold | — | 13.89 % | **0.85** | — | 33.72 % | 0.41 | — | — | — | — | — |
+
+Cost drag: −0.83 pp of CAGR, slightly less than the QQQ universe's −0.87 pp
+because the S&P sleeve trades less.
+
+Regime attribution (1×, sessions / PnL): CALM 2,966 / +$1.33 M, ELEVATED 110 /
++$0.11 M, RISK_OFF 945 / +$0.04 M, CHOPPY 0 sessions. Because the 2010–2026 S&P
+drawdowns that broke the SMA200 also carried the vol spike, the ladder never
+selected the 1× choppy rung; it went from 2× SSO straight to BIL.
+
+Both legs: `decision_errors = 0`, `max_gross = 1.0000 / 0.9949`, no debit-cash
+assertion. The strategy ends in BIL, matching the final RISK_OFF regime.
+
+## 18.3 Verdict
+
+**The rule does not generalise.** On the S&P 500 it returns **0.98 pp less than
+buy-and-hold SPY** (12.91 % vs 13.89 %) and gives up 0.16 of Sharpe while saving
+only 3.96 pp of drawdown (29.8 % vs 33.7 %). Calmar is a hair better (0.43 vs
+0.41), so the risk-adjusted result is approximately a tie, not an edge. Doubling
+costs only widens the loss.
+
+This is exactly what the §14.7 verdict predicted and it strengthens it: the
+QQQ-universe result is **levered Nasdaq beta with a trend brake**, not a
+transferable timing signal. The S&P version holds 2× SSO only 74 % of sessions
+and spends 23 % in bills, and that de-risking did not pay for the lost exposure.
+A version with `calm_asset = SPY` (no leverage) would have been strictly worse.
+
+**Recommendation:** keep V10.1 on the Nasdaq universe. Do **not** deploy the
+S&P mapping; it is recorded here so nobody re-runs it expecting a free lunch.
+The test also closes the §15.9 open item — the next honest step would be a
+different *mechanism* (hysteresis or a minimum dwell time, §14.6), not another
+asset mapping.
+
+## 18.4 Reproduce
+
+```bash
+# tmp/cross_universe_spy.py reads the existing 16-year cache and writes
+# tmp/cross_universe_spy_{1.0x,2.0x}.json
+python tmp/cross_universe_spy.py
+```
+
+Raw output: `tmp/cross_universe_spy_1.0x.json`, `tmp/cross_universe_spy_2.0x.json`
+(untracked, like every other harness under `tmp/`). The simulator's
+`diagnostics.cost_multiplier` string is the harness's default label and is not
+authoritative for the 2× leg; the two JSON files differ in every cash-flow
+metric, and both legs were produced by separate `cost_model(1.0)` /
+`cost_model(2.0)` instances in the script above.

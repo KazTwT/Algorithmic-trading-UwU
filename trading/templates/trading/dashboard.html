@@ -343,9 +343,9 @@
             </div>
             <div class="kpi-sub-text tele-sub-text">
                 {% if is_broker_connected %}
-                    Cash: ${{ main_portfolio.current_cash|default:0|floatformat:2|intcomma }} • {% if main_portfolio and main_portfolio.current_cash < 0 %}<span class="text-danger fw-semibold">Margin Debit</span>{% else %}Margin 2:1{% endif %}
+                    Cash: ${{ main_portfolio.current_cash|default:0|floatformat:2|intcomma }} • {% if main_portfolio and main_portfolio.current_cash < 0 %}<span class="text-danger fw-semibold">Margin Debit</span>{% else %}No margin (1.0× max){% endif %}
                 {% else %}
-                    Cash: ${{ main_portfolio.current_cash|default:0|floatformat:2|intcomma }} • Margin Ready
+                    Cash: ${{ main_portfolio.current_cash|default:0|floatformat:2|intcomma }} • No margin (1.0× max)
                 {% endif %}
             </div>
         </div>
@@ -354,7 +354,7 @@
         <div class="kpi-card tele-cell">
             <div class="kpi-label tele-label">Win Rate / Open Orders</div>
             <div class="kpi-val tele-val">
-                {% if win_rate %}{{ win_rate|floatformat:1 }}%{% else %}0.0%{% endif %} <span style="font-size: 13px; font-weight: 500; color: var(--text-muted);">(90-day)</span>
+                {% if win_rate is not None %}{{ win_rate|floatformat:1 }}%{% else %}&mdash;{% endif %} <span style="font-size: 13px; font-weight: 500; color: var(--text-muted);">(closed trades)</span>
             </div>
             <div class="kpi-sub-text tele-sub-text">{{ open_orders_count }} Open Orders Pending</div>
         </div>
@@ -564,47 +564,8 @@
                             {% endfor %}
                         {% else %}
                             <tr>
-                                <td><span class="ticker-symbol">NVDA</span><span class="ticker-desc">Breakout</span></td>
-                                <td>
-                                    <div class="prog-track">
-                                        <div class="prog-fill" style="width: 82%;"></div>
-                                    </div>
-                                </td>
-                                <td style="text-align:right;">
-                                    <button type="button" class="btn-exec-buy" onclick="quickFillTrade('NVDA', 'BUY')">Buy</button>
-                                </td>
-                            </tr>
-                            <tr>
-                                <td><span class="ticker-symbol">AMD</span><span class="ticker-desc">Pullback</span></td>
-                                <td>
-                                    <div class="prog-track">
-                                        <div class="prog-fill" style="width: 58%;"></div>
-                                    </div>
-                                </td>
-                                <td style="text-align:right;">
-                                    <button type="button" class="btn-exec-dismiss">Dismiss</button>
-                                </td>
-                            </tr>
-                            <tr>
-                                <td><span class="ticker-symbol">AVGO</span><span class="ticker-desc">Trend</span></td>
-                                <td>
-                                    <div class="prog-track">
-                                        <div class="prog-fill" style="width: 44%;"></div>
-                                    </div>
-                                </td>
-                                <td style="text-align:right;">
-                                    <button type="button" class="btn-exec-dismiss">Dismiss</button>
-                                </td>
-                            </tr>
-                            <tr>
-                                <td><span class="ticker-symbol">CRWD</span><span class="ticker-desc">Rebalance</span></td>
-                                <td>
-                                    <div class="prog-track">
-                                        <div class="prog-fill" style="width: 25%;"></div>
-                                    </div>
-                                </td>
-                                <td style="text-align:right;">
-                                    <button type="button" class="btn-exec-dismiss">Dismiss</button>
+                                <td colspan="3" class="text-center py-4 text-secondary font-mono small">
+                                    No active signals. V10.1 will queue the next rotation when the QQQ regime changes.
                                 </td>
                             </tr>
                         {% endif %}
