@@ -1,4 +1,8 @@
-# trading
-trading/services/strategy_v7.py  @buffy
-trading/services/risk_manager.py  @buffy
-trading/tests_v7_cycle_regression.py  @buffy
+# Strategy V10.1 core
+trading/services/strategy_v10.py     @buffy
+trading/services/engine_v10.py       @buffy
+trading/services/autotrader.py       @buffy
+trading/services/order_router.py     @buffy
+trading/services/risk_manager.py     @buffy
+trading/services/v10_history.py      @buffy
+trading/tests/                       @buffy

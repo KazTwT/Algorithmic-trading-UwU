@@ -1,6 +1,8 @@
 # UI/UX Spec — Trading Bot Dashboard & Personal Portfolio
 
-> Brief spec, approved-by-interview style. Written for a calm, soft-modern, slightly warm interface that stays informative without shouting. Primary use: monitor the live bot, grow the tradable universe toward many stocks, and review how the bot is doing. Primary device: desktop browser.
+> **Status: historical design reference.** The current product is Strategy V10.1, a single-ETF QQQ/TQQQ/QLD/BIL rotation. Universe and multi-stock momentum surfaces described below are retained legacy UI, tracked in issues #3 and #8, and are not the current strategy model.
+>
+> Brief spec, approved-by-interview style. Written for a calm, soft-modern, slightly warm interface that stays informative without shouting. Primary use: monitor the live bot, review portfolio state, and operate the V10.1 rotation. Primary device: desktop browser.
 
 ## 1. Intent
 
