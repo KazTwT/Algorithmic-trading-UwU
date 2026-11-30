@@ -2936,6 +2936,26 @@ def liquidate_all_positions(request, portfolio_id):
         portfolio.refresh_from_db()
         portfolio.calculate_total_value()
 
+        # A manual emergency liquidation is an operator override.  Stop the
+        # automated V10.1 daemon from immediately re-establishing its target
+        # (e.g. BIL 100% in RISK_OFF) until the operator explicitly resumes.
+        manual_settings = SystemSettings.get_settings()
+        manual_settings.auto_trading_enabled = False
+        manual_settings.rapid_fire_enabled = False
+        manual_settings.save(
+            update_fields=["auto_trading_enabled", "rapid_fire_enabled", "updated_at"]
+        )
+        AutomationLog.objects.create(
+            action="ORDER_EXEC",
+            status="WARNING",
+            details=(
+                "[MANUAL OVERRIDE] Manual emergency liquidation completed. "
+                "Automated V10.1 re-entry paused; re-enable auto-trading to resume."
+            ),
+            trades_count=len(liquidated_trades),
+            total_value=portfolio.total_value,
+        )
+
         liquidated = []
         total_proceeds = Decimal('0.00')
         for t in liquidated_trades:
@@ -2952,9 +2972,14 @@ def liquidate_all_positions(request, portfolio_id):
 
         return JsonResponse({
             'success': True,
-            'message': f"Liquidated {len(liquidated_trades)} position(s) returning ${total_proceeds:,.2f} to cash.",
+            'message': (
+                f"Liquidated {len(liquidated_trades)} position(s) returning "
+                f"${total_proceeds:,.2f} to cash. Automated re-entry is paused; "
+                "re-enable auto-trading to resume V10.1."
+            ),
             'liquidated': liquidated,
-            'total_proceeds': float(total_proceeds)
+            'total_proceeds': float(total_proceeds),
+            'auto_trading_paused': True,
         })
     except Exception as e:
         logger.error(f"Error in emergency liquidation: {e}", exc_info=True)

@@ -325,6 +325,26 @@ class AutoTraderService:
         self.portfolio.refresh_from_db()
         self.portfolio.calculate_total_value()
         self.portfolio.save(update_fields=["total_value", "updated_at"])
+
+        if trades:
+            # Manual/internal panic liquidation is an override: do not let the
+            # next cycle silently re-establish the V10.1 target.
+            self.settings = SystemSettings.get_settings()
+            self.settings.auto_trading_enabled = False
+            self.settings.rapid_fire_enabled = False
+            self.settings.save(
+                update_fields=["auto_trading_enabled", "rapid_fire_enabled", "updated_at"]
+            )
+            AutomationLog.objects.create(
+                action="ORDER_EXEC",
+                status="WARNING",
+                details=(
+                    "[MANUAL OVERRIDE] Panic liquidation completed. "
+                    "Automated V10.1 re-entry paused; re-enable auto-trading to resume."
+                ),
+                trades_count=len(trades),
+                total_value=self.portfolio.total_value,
+            )
         return trades
 
     def check_emergency_kill_switch(
