@@ -1179,8 +1179,22 @@ class AutoTraderService:
 
         # Step 2: Unpend previous unexecuted signals
         unpended_count = 0
+        # V10.1 is the sole strategy.  Any pending signal for an individual
+        # equity is a stale row from a retired scanner and must never be
+        # executed, even when auto-unpend is disabled.
+        from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
+
+        legacy_purged = TradingSignal.objects.filter(is_executed=False).exclude(
+            stock__ticker__in=_V10_ASSETS
+        ).delete()[0]
+        if legacy_purged:
+            unpended_count += legacy_purged
+            logger.info(
+                "[AutoTrader] Purged %s legacy non-V10 signal(s) from the queue.",
+                legacy_purged,
+            )
         if self.settings.auto_unpend_signals:
-            unpended_count = TradingSignal.objects.filter(is_executed=False).delete()[0]
+            unpended_count += TradingSignal.objects.filter(is_executed=False).delete()[0]
             if unpended_count > 0:
                 logger.info(f"[AutoTrader] Unpended {unpended_count} outdated pending signals.")
 

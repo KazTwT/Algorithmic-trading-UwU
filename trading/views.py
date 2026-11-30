@@ -340,11 +340,20 @@ def dashboard(request):
     activity_timeline.sort(key=lambda x: x['timestamp'], reverse=True)
     activity_timeline = activity_timeline[:10]
 
-    signals = cache.get("dashboard_unexecuted_signals")
+    signals = cache.get("dashboard_unexecuted_signals_v10")
     if signals is None:
-        signals = list(TradingSignal.objects.filter(is_executed=False).select_related(
-            'stock', 'momentum_score'
-        ).order_by('-signal_date', 'signal_type', 'id')[:8])
+        # V10.1 is a single-ETF rotation.  Legacy momentum signals for
+        # individual equities are no longer strategy output and must never be
+        # presented as actionable trades.
+        from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
+
+        signals = list(
+            TradingSignal.objects.filter(
+                is_executed=False, stock__ticker__in=_V10_ASSETS
+            )
+            .select_related("stock", "momentum_score")
+            .order_by("-signal_date", "signal_type", "id")[:8]
+        )
         for s in signals:
             try:
                 if s.momentum_score and s.momentum_score.momentum_score:
@@ -353,7 +362,7 @@ def dashboard(request):
                     s.display_score = 75
             except Exception:
                 s.display_score = 75
-        cache.set("dashboard_unexecuted_signals", signals, 15)
+        cache.set("dashboard_unexecuted_signals_v10", signals, 15)
 
     # Build the slot matrix: 25 normal rotation slots + 5 long-term holdings
     dashboard_slots = []
@@ -642,9 +651,28 @@ def trading_signals(request):
         else:
             active_stock_ids = set(Stock.objects.filter(position__portfolio__in=target_portfolios, position__quantity__gt=0).values_list('id', flat=True))
 
-        all_signals = list(TradingSignal.objects.filter(is_executed=False).select_related(
-            'stock', 'momentum_score'
-        ).order_by('-signal_date', 'signal_type', 'momentum_score__rank', 'id'))
+        from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
+
+        # 1. Purge executed signals and orphan sell signals (debounced 60s to prevent locks on GET)
+        if not cache.get("signals_purged_recently"):
+            TradingSignal.objects.filter(is_executed=True).delete()
+            TradingSignal.objects.filter(is_executed=False).exclude(
+                stock__ticker__in=_V10_ASSETS
+            ).delete()
+            all_held_stock_ids = set(Stock.objects.filter(position__portfolio__in=active_portfolios, position__quantity__gt=0).values_list('id', flat=True))
+            TradingSignal.objects.filter(is_executed=False, signal_type='SELL').exclude(stock_id__in=all_held_stock_ids).delete()
+            cache.set("signals_purged_recently", True, 60)
+            active_stock_ids = all_held_stock_ids if (len(target_portfolios) == len(active_portfolios)) else set(Stock.objects.filter(position__portfolio__in=target_portfolios, position__quantity__gt=0).values_list('id', flat=True))
+        else:
+            active_stock_ids = set(Stock.objects.filter(position__portfolio__in=target_portfolios, position__quantity__gt=0).values_list('id', flat=True))
+
+        all_signals = list(
+            TradingSignal.objects.filter(
+                is_executed=False, stock__ticker__in=_V10_ASSETS
+            )
+            .select_related("stock", "momentum_score")
+            .order_by("-signal_date", "signal_type", "momentum_score__rank", "id")
+        )
         # In-memory filter out unexecuted SELL signals for stocks not held in target portfolio
         signals = [
             s for s in all_signals
@@ -1493,6 +1521,17 @@ def execute_signal_trade(request, signal_id):
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
 
+    from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
+
+    if signal.signal_type == "BUY" and signal.stock.ticker.upper() not in _V10_ASSETS:
+        return JsonResponse({
+            'success': False,
+            'error': (
+                f"{signal.stock.ticker} is not a V10.1 rotation asset. "
+                "Only BIL, QQQ, QLD, and TQQQ can be bought by Strategy V10.1."
+            ),
+        }, status=400)
+
     portfolio_id = _parse_portfolio_id(request.POST.get('portfolio_id'))
     if not portfolio_id:
         return JsonResponse(
@@ -1831,9 +1870,21 @@ def _execute_portfolio_sells_batch(portfolio, user_secret, use_broker, trading_e
 
 def _execute_portfolio_buys_batch(portfolio, user_secret, use_broker, trading_executor, risk_mgr, sys_settings):
     """Internal helper to execute pending BUY signals adhering to buying power / max cap."""
+    from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
+
+    # V10.1 is the sole strategy and only trades BIL/QQQ/QLD/TQQQ.  Pending
+    # signals for individual equities are stale legacy rows; purge them rather
+    # than letting a manual batch click buy them.
+    stale = TradingSignal.objects.filter(
+        signal_type="BUY", is_executed=False
+    ).exclude(stock__ticker__in=_V10_ASSETS)
+    if stale.exists():
+        stale.delete()
+
     pending_buys = list(TradingSignal.objects.filter(
         signal_type='BUY',
-        is_executed=False
+        is_executed=False,
+        stock__ticker__in=_V10_ASSETS,
     ).select_related('stock', 'momentum_score').order_by('momentum_score__rank', 'id'))
 
     if not pending_buys:
@@ -1841,12 +1892,9 @@ def _execute_portfolio_buys_batch(portfolio, user_secret, use_broker, trading_ex
 
     MAX_PER_STOCK = sys_settings.max_capital_per_stock
     if use_broker:
-        if portfolio.broker_buying_power is not None and portfolio.broker_buying_power > Decimal('0'):
-            available_capital = portfolio.broker_buying_power
-        elif portfolio.broker_total_equity and portfolio.broker_total_equity > Decimal('1000'):
-            available_capital = portfolio.broker_total_equity * Decimal('0.50')
-        else:
-            available_capital = max(Decimal('0.00'), portfolio.current_cash)
+        # V10.1 never borrows.  Size manual batches from settled cash, never
+        # from margin buying power.
+        available_capital = max(Decimal('0.00'), portfolio.current_cash)
     else:
         # Paper simulation mode
         if portfolio.current_cash > Decimal('10.00'):

@@ -510,68 +510,41 @@
             </div>
         </div>
 
-        <!-- Right Column: Strategy V10.1 Signals Desk -->
+        <!-- Right Column: Strategy V10.1 Rotation Desk -->
         <div class="sub-card">
             <div class="sub-header flex-wrap gap-2">
-                <div class="sub-title">Signals</div>
+                <div class="sub-title">V10.1 Rotation</div>
             </div>
-            <div class="signals-table-container">
-                <table class="clean-table">
-                    <thead>
-                        <tr>
-                            <th>Active Buy/Sell</th>
-                            <th>Momentum</th>
-                            <th style="text-align:right;">Execution</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for sig in signals %}
-                        <tr id="sig-row-{{ sig.id }}">
-                            <td>
-                                <span class="ticker-symbol">{{ sig.stock.ticker }}</span>
-                                <span class="ticker-desc">{% if sig.signal_type == 'BUY' %}Breakout{% else %}Pullback{% endif %}</span>
-                            </td>
-                            <td>
-                                <div class="prog-track">
-                                    <div class="prog-fill" style="width: {{ sig.display_score|default:75 }}%;"></div>
-                                </div>
-                            </td>
-                            <td style="text-align:right;">
-                                {% if sig.signal_type == 'SELL' %}
-                                <button type="button" class="btn-exec-dismiss" onclick="dismissSignal('{{ sig.id }}')">Dismiss</button>
-                                {% else %}
-                                <button type="button" class="btn-exec-buy" onclick="quickFillTrade('{{ sig.stock.ticker }}', 'BUY')">Buy</button>
-                                {% endif %}
-                            </td>
-                        </tr>
-                        {% empty %}
-                        {% if top_performers %}
-                            {% for score in top_performers|slice:":6" %}
-                            <tr id="sig-score-{{ score.stock.ticker }}">
-                                <td>
-                                    <span class="ticker-symbol">{{ score.stock.ticker }}</span>
-                                    <span class="ticker-desc">Breakout</span>
-                                </td>
-                                <td>
-                                    <div class="prog-track">
-                                        <div class="prog-fill" style="width: {{ score.momentum_score|floatformat:0|default:75 }}%;"></div>
-                                    </div>
-                                </td>
-                                <td style="text-align:right;">
-                                    <button type="button" class="btn-exec-buy" onclick="quickFillTrade('{{ score.stock.ticker }}', 'BUY')">Buy</button>
-                                </td>
-                            </tr>
-                            {% endfor %}
-                        {% else %}
-                            <tr>
-                                <td colspan="3" class="text-center py-4 text-secondary font-mono small">
-                                    No active signals. V10.1 will queue the next rotation when the QQQ regime changes.
-                                </td>
-                            </tr>
+            <div class="p-3">
+                <div class="d-flex align-items-center justify-content-between">
+                    <span class="fw-bold">{{ market_regime_data.label|default:"V10.1" }}</span>
+                    <span class="text-secondary font-mono small">{{ market_regime_data.status|default:"RISK_OFF" }}</span>
+                </div>
+                <div class="text-secondary small mt-2">
+                    {{ market_regime_data.description|default:"Waiting for QQQ history before the next rotation." }}
+                </div>
+                {% if signals %}
+                <div class="mt-3">
+                    {% for sig in signals %}
+                    <div class="d-flex justify-content-between align-items-center py-1" id="sig-row-{{ sig.id }}">
+                        <span>
+                            <span class="ticker-symbol">{{ sig.stock.ticker }}</span>
+                            <span class="ticker-desc">{% if sig.signal_type == 'BUY' %}V10.1 buy{% else %}V10.1 exit{% endif %}</span>
+                        </span>
+                        {% if sig.signal_type == 'SELL' %}
+                        <button type="button" class="btn-exec-dismiss" onclick="dismissSignal('{{ sig.id }}')">Dismiss</button>
                         {% endif %}
-                        {% endfor %}
-                    </tbody>
-                </table>
+                    </div>
+                    {% endfor %}
+                </div>
+                {% else %}
+                <div class="text-secondary small mt-3">
+                    No active signals. V10.1 will queue the next rotation when the QQQ regime changes.
+                </div>
+                {% endif %}
+                <div class="text-secondary small mt-3 font-mono">
+                    Single-fund rotation: BIL, QQQ, QLD or TQQQ only.
+                </div>
             </div>
         </div>
 
