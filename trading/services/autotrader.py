@@ -406,6 +406,13 @@ class AutoTraderService:
         if not self.portfolio:
             return {"sells": [], "buys": []}
         res = self.order_router.rebalance(target_allocations=target_allocations, portfolio=self.portfolio)
+        from trading.services.multi_slot import is_multi_slot_enabled
+
+        auto_source = "multi_slot" if is_multi_slot_enabled(self.settings) else "v10"
+        for trade in list(res.get("sells", [])) + list(res.get("buys", [])):
+            if getattr(trade, "source", "manual") == "manual":
+                trade.source = auto_source
+                trade.save(update_fields=["source"])
         self.portfolio.refresh_from_db()
         self.portfolio.calculate_total_value()
         self.portfolio.save(update_fields=["total_value", "updated_at"])
@@ -844,6 +851,13 @@ class AutoTraderService:
 
         return None
 
+    def _mark_trade_source(self, trade, source: str):
+        """Tag automatically generated trades so history never calls them manual."""
+        if trade is not None and getattr(trade, "source", "manual") == "manual":
+            trade.source = source
+            trade.save(update_fields=["source"])
+        return trade
+
     def _execute_sell(self, signal: TradingSignal, pos: Position, price: Optional[Decimal] = None) -> Optional[Trade]:
         """Executes a single sell order against live broker or paper ledger with atomic locking."""
         from trading.services.db_concurrency import atomic_transaction
@@ -891,7 +905,7 @@ class AutoTraderService:
                     signal.is_executed = True
                     signal.executed_at = timezone.now()
                     signal.save(update_fields=["is_executed", "executed_at"])
-                return trade
+                return self._mark_trade_source(trade, "risk")
 
         # Prevent liquidating positions that have already been closed
         if not pos_db or pos_db.quantity <= 0:
@@ -960,7 +974,7 @@ class AutoTraderService:
                 except Exception as e:
                     logger.debug(f"[AutoTrader] Broadcast sell trade note: {e}")
 
-            return trade
+            return self._mark_trade_source(trade, "risk")
 
     def poll_live_prices(self, tickers: List[str]) -> Dict[str, Decimal]:
         """
@@ -1243,11 +1257,17 @@ class AutoTraderService:
                 )
                 TradingSignal.objects.filter(is_executed=False, signal_type="BUY").delete()
 
-        # Strategy Dispatch: Strategy V10.1 is the only strategy in the system.
+        # Strategy Dispatch: V10.1 remains the default; multi-slot is opt-in.
         from trading.services.engine_v10 import STRATEGY_KEY, V10Engine
+        from trading.services.multi_slot import MultiSlotEngine, is_multi_slot_enabled
 
-        engine = V10Engine(portfolio=self.portfolio, settings=self.settings)
+        multi_slot = is_multi_slot_enabled(self.settings)
+        if multi_slot:
+            engine = MultiSlotEngine(portfolio=self.portfolio, settings=self.settings)
+        else:
+            engine = V10Engine(portfolio=self.portfolio, settings=self.settings)
         plan = engine.plan()
+        strategy_label = "Multi-Slot" if multi_slot else "V10.1"
         self.settings.last_autotrade_at = timezone.now()
         self.settings.save(update_fields=["last_autotrade_at"])
 
@@ -1255,7 +1275,8 @@ class AutoTraderService:
         # seeded. Try one on-demand backfill, then re-plan; never fetch during
         # the test suite or paper cycles.
         if (
-            not plan["ready"]
+            not multi_slot
+            and not plan["ready"]
             and self.settings.execution_mode == "broker"
             and (
                 "QQQ price history" in str(plan.get("message", ""))
@@ -1277,20 +1298,21 @@ class AutoTraderService:
 
         if not plan["ready"]:
             msg = plan["message"]
-            try:
-                from trading.services.v10_history import history_diagnostics
+            if not multi_slot:
+                try:
+                    from trading.services.v10_history import history_diagnostics
 
-                diagnostics = history_diagnostics()
-                msg = f"{msg} | history={diagnostics}"
-            except Exception:
-                pass
-            logger.warning(f"[AutoTrader] V10.1 cycle skipped: {msg}")
+                    diagnostics = history_diagnostics()
+                    msg = f"{msg} | history={diagnostics}"
+                except Exception:
+                    pass
+            logger.warning(f"[AutoTrader] {strategy_label} cycle skipped: {msg}")
             AutomationLog.objects.create(
                 action="CYCLE_RUN",
                 status="ERROR",
                 details=(
                     f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | "
-                    f"Strategy: V10.1 | {msg}"
+                    f"Strategy: {strategy_label} | {msg}"
                 ),
                 signals_count=0,
                 trades_count=0,
@@ -1300,44 +1322,46 @@ class AutoTraderService:
                 "success": False,
                 "message": msg,
                 "error": msg,
-                "strategy": STRATEGY_KEY,
+                "strategy": plan.get("strategy", STRATEGY_KEY),
                 "regime": plan["regime"],
             }
 
-        from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
+        if not multi_slot:
+            from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
 
-        bad_targets = [
-            stock.ticker
-            for stock, qty in plan["allocations"].items()
-            if qty > 0 and stock.ticker.upper() not in _V10_ASSETS
-        ]
-        if bad_targets:
-            msg = (
-                "refusing to buy non-V10 target(s): "
-                + ", ".join(sorted(set(bad_targets)))
-            )
-            logger.error("[AutoTrader] V10.1 cycle blocked: %s", msg)
-            AutomationLog.objects.create(
-                action="CYCLE_RUN",
-                status="ERROR",
-                details=(
-                    f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | "
-                    f"Strategy: V10.1 | {msg}"
-                ),
-                signals_count=0,
-                trades_count=0,
-                total_value=self.portfolio.total_value,
-            )
-            return {
-                "success": False,
-                "message": msg,
-                "error": msg,
-                "strategy": STRATEGY_KEY,
-                "regime": plan["regime"],
-            }
+            bad_targets = [
+                stock.ticker
+                for stock, qty in plan["allocations"].items()
+                if qty > 0 and stock.ticker.upper() not in _V10_ASSETS
+            ]
+            if bad_targets:
+                msg = (
+                    "refusing to buy non-V10 target(s): "
+                    + ", ".join(sorted(set(bad_targets)))
+                )
+                logger.error("[AutoTrader] V10.1 cycle blocked: %s", msg)
+                AutomationLog.objects.create(
+                    action="CYCLE_RUN",
+                    status="ERROR",
+                    details=(
+                        f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | "
+                        f"Strategy: V10.1 | {msg}"
+                    ),
+                    signals_count=0,
+                    trades_count=0,
+                    total_value=self.portfolio.total_value,
+                )
+                return {
+                    "success": False,
+                    "message": msg,
+                    "error": msg,
+                    "strategy": STRATEGY_KEY,
+                    "regime": plan["regime"],
+                }
 
         logger.info(
-            "[AutoTrader] V10.1 target=%s equity=$%s cash=$%s buying_power=$%s mode=%s",
+            "[AutoTrader] %s target=%s equity=$%s cash=$%s buying_power=$%s mode=%s",
+            strategy_label,
             plan["holdings"],
             plan["equity"],
             self.portfolio.current_cash,
@@ -1359,6 +1383,16 @@ class AutoTraderService:
                 self.settings.execution_mode,
             )
 
+        if multi_slot and plan.get("core_ids") is not None:
+            Position.objects.filter(
+                portfolio=self.portfolio,
+                stock_id__in=plan["core_ids"],
+                quantity__gt=0,
+            ).update(is_long_term=True)
+            Position.objects.filter(portfolio=self.portfolio).exclude(
+                stock_id__in=plan["core_ids"]
+            ).update(is_long_term=False)
+
         message = plan["message"]
         message += (
             f"; rebalanced {len(bought)} buys / {len(sold)} sells"
@@ -1370,7 +1404,7 @@ class AutoTraderService:
             status="SUCCESS",
             details=(
                 f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | "
-                f"Strategy: V10.1 | {message}"
+                f"Strategy: {strategy_label} | {message}"
             ),
             signals_count=len(bought) + len(sold),
             trades_count=len(bought) + len(sold),
@@ -1381,7 +1415,7 @@ class AutoTraderService:
             "message": message,
             "portfolio": self.portfolio.name,
             "mode": self.settings.execution_mode,
-            "strategy": STRATEGY_KEY,
+            "strategy": plan.get("strategy", STRATEGY_KEY),
             "regime": plan["regime"],
             "holding": plan["holdings"],
             "targets": plan["targets"],

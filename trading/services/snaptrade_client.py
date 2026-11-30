@@ -807,12 +807,12 @@ class TradingExecutor:
             orders_data = list(raw_orders_from_holdings)
             try:
                 if hasattr(self.snaptrade, "account_information"):
-                    # The 24-hour recent-orders endpoint is the supported,
-                    # real-time replacement for the deprecated orders call.
-                    # ``only_executed=False`` keeps open orders in the sync.
+                    # V2 orders is the current per-account orders endpoint.
+                    # ``days`` keeps the sync window bounded and includes open
+                    # as well as executed orders.
                     orders_func = getattr(
                         self.snaptrade.account_information,
-                        "get_user_account_recent_orders",
+                        "get_user_account_orders_v2",
                         None,
                     )
                     if orders_func:
@@ -820,7 +820,7 @@ class TradingExecutor:
                             user_id=portfolio.snaptrade_user_id,
                             user_secret=user_secret,
                             account_id=portfolio.snaptrade_account_id,
-                            only_executed=False,
+                            days=7,
                         )
                         o_body = ord_resp.body if hasattr(ord_resp, "body") else ord_resp
                         if isinstance(o_body, dict):
@@ -1948,10 +1948,11 @@ class TradingExecutor:
                 logger.debug(f"get_user_account_order_detail_v2 error: {e}, falling back to recent orders")
                 # Fallback: check recent orders for matching ID
                 try:
-                    recent_resp = self.snaptrade.account_information.get_user_account_recent_orders(
+                    recent_resp = self.snaptrade.account_information.get_user_account_orders_v2(
                         user_id=trade.portfolio.snaptrade_user_id,
                         user_secret=user_secret,
                         account_id=trade.portfolio.snaptrade_account_id,
+                        days=7,
                     )
                     recent_body = recent_resp.body if hasattr(recent_resp, "body") else recent_resp
                     orders_list = recent_body.get("orders", recent_body) if isinstance(recent_body, dict) else recent_body
@@ -1962,7 +1963,7 @@ class TradingExecutor:
                                 order_data = ord_item
                                 break
                 except Exception as ex2:
-                    logger.debug(f"get_user_account_recent_orders fallback error: {ex2}")
+                    logger.debug(f"get_user_account_orders_v2 fallback error: {ex2}")
 
             if not order_data:
                 return False
@@ -2172,10 +2173,11 @@ class TradingExecutor:
         if port and port.snaptrade_user_id:
             user_secret = user_secret or port.snaptrade_user_secret
             try:
-                resp = self.snaptrade.account_information.get_user_account_recent_orders(
+                resp = self.snaptrade.account_information.get_user_account_orders_v2(
                     user_id=port.snaptrade_user_id,
                     user_secret=user_secret,
                     account_id=port.snaptrade_account_id,
+                    days=7,
                 )
                 body = resp.body if hasattr(resp, "body") else resp
                 orders = body.get("orders", body) if isinstance(body, dict) else body

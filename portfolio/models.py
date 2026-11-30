@@ -506,6 +506,13 @@ class Trade(models.Model):
         ("EXPIRED", "Expired"),
     ]
 
+    SOURCE_CHOICES = [
+        ("manual", "Manual order"),
+        ("v10", "V10.1 automated"),
+        ("multi_slot", "Multi-slot automated"),
+        ("risk", "Risk exit"),
+    ]
+
     portfolio = models.ForeignKey(
         Portfolio, on_delete=models.CASCADE, related_name="trades"
     )
@@ -545,6 +552,9 @@ class Trade(models.Model):
         max_digits=15, decimal_places=2, null=True, blank=True
     )
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="PENDING")
+    source = models.CharField(
+        max_length=20, choices=SOURCE_CHOICES, default="manual", db_index=True
+    )
     external_order_id = models.CharField(max_length=100, blank=True)
     snaptrade_order_id = models.CharField(max_length=100, blank=True)
     commission = models.DecimalField(max_digits=10, decimal_places=2, default=0)
@@ -576,6 +586,10 @@ class Trade(models.Model):
                 if update_fields is not None and "order_value" not in update_fields:
                     kwargs["update_fields"] = list(update_fields) + ["order_value"]
         super().save(*args, **kwargs)
+
+    @property
+    def source_label(self) -> str:
+        return dict(self.SOURCE_CHOICES).get(self.source, "Manual order")
 
     @classmethod
     def record_filled_trade(

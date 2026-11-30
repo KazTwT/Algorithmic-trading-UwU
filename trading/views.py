@@ -364,9 +364,17 @@ def dashboard(request):
                 s.display_score = 75
         cache.set("dashboard_unexecuted_signals_v10", signals, 15)
 
-    # Build the slot matrix: 25 normal rotation slots + 5 long-term holdings
+    # Build the slot matrix. V10.1 reports the legacy 25+5 capacity view; the
+    # opt-in multi-slot mode reports its own core/active split.
     dashboard_slots = []
-    total_slots = 30
+    if str(getattr(system_settings, "slot_mode", "v10_single")).lower() == "multi_slot":
+        long_term_slots = max(0, int(getattr(system_settings, "core_slots", 5) or 5))
+        normal_slots = max(1, int(getattr(system_settings, "active_slots", 20) or 20))
+        total_slots = long_term_slots + normal_slots
+    else:
+        long_term_slots = 5
+        normal_slots = 25
+        total_slots = long_term_slots + normal_slots
     portfolio_equity = float(main_portfolio.total_value) if (main_portfolio and main_portfolio.total_value and main_portfolio.total_value > 0) else (float(total_positions_val) if total_positions_val > 0 else 100000.0)
 
     if active_positions:
@@ -451,8 +459,8 @@ def dashboard(request):
         'positions': active_positions,
         'long_term_count': len([p for p in active_positions if p.is_long_term]),
         'normal_trade_count': len([p for p in active_positions if not p.is_long_term]),
-        'long_term_slots': 5,
-        'normal_slots': 25,
+        'long_term_slots': long_term_slots,
+        'normal_slots': normal_slots,
         'signals': signals,
         'total_positions_val': total_positions_val,
         'total_unrealized_pnl': total_unrealized_pnl,
@@ -531,6 +539,8 @@ def portfolio_detail(request, portfolio_id):
                     break
         if not why:
             why = (trade.error_message or "").strip()
+        if not why and getattr(trade, "source", "manual") != "manual":
+            why = trade.source_label
         trade.why = why or "Manual order"
 
     # Get active open/pending orders
@@ -3072,6 +3082,29 @@ def save_settings(request):
             chosen_strat = str(request.POST.get("strategy", "v10")).strip().lower()
             if chosen_strat == "v10":
                 s.strategy = "v10"
+        if "slot_mode" in request.POST:
+            chosen_slot = str(request.POST.get("slot_mode", "v10_single")).strip().lower()
+            s.slot_mode = (
+                chosen_slot
+                if chosen_slot in ("v10_single", "multi_slot")
+                else "v10_single"
+            )
+        if "core_slots" in request.POST:
+            try:
+                s.core_slots = max(0, min(20, int(request.POST.get("core_slots", "5") or 5)))
+            except (ValueError, TypeError):
+                s.core_slots = 5
+        if "active_slots" in request.POST:
+            try:
+                s.active_slots = max(1, min(50, int(request.POST.get("active_slots", "20") or 20)))
+            except (ValueError, TypeError):
+                s.active_slots = 20
+        if "slot_max_weight" in request.POST:
+            try:
+                raw_weight = Decimal(str(request.POST.get("slot_max_weight", "0.04") or "0.04"))
+                s.slot_max_weight = max(Decimal("0.001"), min(Decimal("0.20"), raw_weight))
+            except (ArithmeticError, TypeError, ValueError):
+                s.slot_max_weight = Decimal("0.0400")
         if "execution_interval_minutes" in request.POST:
             val = str(request.POST.get("execution_interval_minutes", "15")).strip().lower()
             if val.endswith("s") or val.startswith("sec"):
@@ -3133,7 +3166,11 @@ def save_settings(request):
         def _parse_bool(val):
             return str(val).lower() in ("true", "1", "on", "yes")
 
-        is_full_form = "strategy" in request.POST or "max_capital_per_stock" in request.POST
+        is_full_form = (
+            "strategy" in request.POST
+            or "max_capital_per_stock" in request.POST
+            or "slot_mode" in request.POST
+        )
 
         if "developer_mode" in request.POST:
             s.developer_mode = _parse_bool(request.POST.get("developer_mode"))

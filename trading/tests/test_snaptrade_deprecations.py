@@ -26,6 +26,9 @@ class _DeprecatedGuardAccountInfo:
     def get_user_account_orders(self, **kwargs):
         raise AssertionError("get_user_account_orders is deprecated")
 
+    def get_user_account_recent_orders(self, **kwargs):
+        raise AssertionError("get_user_account_recent_orders is deprecated")
+
     def get_all_account_positions(self, **kwargs):
         return _Response({"results": []})
 
@@ -37,8 +40,7 @@ class _DeprecatedGuardAccountInfo:
     def get_account_details(self, **kwargs):
         return _Response({"balance": {"cash": 5000.0, "total": 5000.0}})
 
-    def get_user_account_recent_orders(self, **kwargs):
-        assert kwargs.get("only_executed") is False
+    def get_user_account_orders_v2(self, **kwargs):
         return _Response({"orders": []})
 
 
@@ -80,6 +82,7 @@ class SnapTradeDeprecationTests(TestCase):
             "get_user_holdings",
             "get_user_account_details",
             "get_user_account_orders",
+            "get_user_account_recent_orders",
             "get_user_account_order_detail",
         ):
             self.assertNotIn(f".{name}(", source)

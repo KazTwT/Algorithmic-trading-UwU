@@ -509,6 +509,40 @@
                 </div>
             </div>
 
+            <div class="settings-section-card mb-4">
+                <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
+                    <div>
+                        <h5 class="fw-bold text-dark mb-1">Portfolio Construction</h5>
+                        <p class="text-secondary small mb-0">
+                            V10.1's single-ETF rotation is the audited default. The opt-in multi-slot allocator holds five long-term core positions plus twenty active rotation positions, each capped at a fraction of equity.
+                        </p>
+                    </div>
+                </div>
+                <div class="settings-param-row">
+                    <div>
+                        <label class="fw-bold text-dark mb-1" for="slot_mode">Slot Mode</label>
+                        <div class="text-secondary small">
+                            Multi-slot never puts 100% of the portfolio into one stock; the per-slot cap and 95% gross ceiling are enforced by the engine.
+                        </div>
+                    </div>
+                    <select name="slot_mode" id="slot_mode" class="form-select form-select-sm" style="max-width: 320px;">
+                        <option value="v10_single" {% if settings.slot_mode == 'v10_single' %}selected{% endif %}>V10.1 single ETF (default)</option>
+                        <option value="multi_slot" {% if settings.slot_mode == 'multi_slot' %}selected{% endif %}>Multi-Slot: 5 core + 20 active</option>
+                    </select>
+                </div>
+                <div class="d-flex flex-wrap gap-3 mt-3">
+                    <label class="small text-secondary">Core slots
+                        <input type="number" name="core_slots" value="{{ settings.core_slots }}" min="0" max="20" class="form-control form-control-sm mt-1" style="width: 110px;">
+                    </label>
+                    <label class="small text-secondary">Active slots
+                        <input type="number" name="active_slots" value="{{ settings.active_slots }}" min="1" max="50" class="form-control form-control-sm mt-1" style="width: 110px;">
+                    </label>
+                    <label class="small text-secondary">Max weight / slot
+                        <input type="number" step="0.001" name="slot_max_weight" value="{{ settings.slot_max_weight }}" min="0.001" max="0.20" class="form-control form-control-sm mt-1" style="width: 130px;">
+                    </label>
+                </div>
+            </div>
+
             <div class="settings-section-card">
                 <div class="d-flex justify-content-between align-items-center mb-3">
                     <h5 class="fw-bold text-dark mb-0">Autonomous Execution Controls</h5>

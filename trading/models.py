@@ -219,6 +219,44 @@ class SystemSettings(models.Model):
         ("broker", "Live Brokerage (SnapTrade / Alpaca connected account)"),
     ]
 
+    SLOT_MODE_CHOICES = [
+        ("v10_single", "Strategy V10.1 (single leveraged ETF)"),
+        ("multi_slot", "Multi-Slot (5 core + 20 active equities)"),
+    ]
+
+    slot_mode = models.CharField(
+        max_length=20, choices=SLOT_MODE_CHOICES, default="v10_single",
+        help_text="V10.1 single-fund rotation (default) or the opt-in 5+20 equity slot allocator."
+    )
+    core_slots = models.PositiveSmallIntegerField(
+        default=5,
+        help_text="Long-term core slots held through regime changes in multi-slot mode."
+    )
+    active_slots = models.PositiveSmallIntegerField(
+        default=20,
+        help_text="Active rotation slots in multi-slot mode."
+    )
+    slot_max_weight = models.DecimalField(
+        max_digits=6, decimal_places=4, default=Decimal("0.0400"),
+        help_text="Maximum fraction of equity per slot (0.04 = 4%). Hard-capped at 95% / total slots."
+    )
+    core_keep_rank = models.PositiveSmallIntegerField(
+        default=10,
+        help_text="Keep an existing core holding while it stays inside this momentum rank."
+    )
+    active_keep_rank = models.PositiveSmallIntegerField(
+        default=40,
+        help_text="Keep an existing active holding while it stays inside this momentum rank."
+    )
+    active_min_hold_days = models.PositiveSmallIntegerField(
+        default=3,
+        help_text="Minimum hold before an active slot can be rotated out."
+    )
+    active_max_changes = models.PositiveSmallIntegerField(
+        default=5,
+        help_text="Maximum new active slots opened per rebalance (turnover guard)."
+    )
+
     max_capital_per_stock = models.DecimalField(
         max_digits=12, decimal_places=2, default=Decimal("300000.00"),
         help_text="Hard dollar cap per single stock position to eliminate concentration risk."

@@ -50,7 +50,7 @@ class _EmptySnapTradeAccountInfo:
     def get_account_details(self, **kwargs):
         return _Response({"balance": {"cash": 5000.0, "total": 5000.0}})
 
-    def get_user_account_recent_orders(self, **kwargs):
+    def get_user_account_orders_v2(self, **kwargs):
         return _Response({"orders": []})
 
 
