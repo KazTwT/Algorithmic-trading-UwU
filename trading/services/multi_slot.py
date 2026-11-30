@@ -144,6 +144,9 @@ class MultiSlotEngine:
                 continue
             core.append(score.stock)
             core_ids.add(score.stock_id)
+        core.sort(key=lambda stock: rank.get(stock.id, 10**9))
+        core = core[:core_slots]
+        core_ids = {stock.id for stock in core}
 
         active: List[Stock] = []
         active_ids: Set[int] = set()
@@ -160,6 +163,10 @@ class MultiSlotEngine:
                 if rank_val <= active_keep_rank or held_days < active_min_hold_days:
                     active.append(pos.stock)
                     active_ids.add(sid)
+
+        active.sort(key=lambda stock: rank.get(stock.id, 10**9))
+        active = active[:active_slots]
+        active_ids = {stock.id for stock in active}
 
         # Cap replacements, not the initial fill.  A flat book gets its full
         # active sleeve; an existing book only swaps up to active_max_changes.
