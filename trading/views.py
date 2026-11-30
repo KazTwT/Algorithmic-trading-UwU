@@ -2946,21 +2946,18 @@ def liquidate_all_positions(request, portfolio_id):
         portfolio.refresh_from_db()
         portfolio.calculate_total_value()
 
-        # A manual emergency liquidation is an operator override.  Stop the
-        # automated V10.1 daemon from immediately re-establishing its target
-        # (e.g. BIL 100% in RISK_OFF) until the operator explicitly resumes.
+        # A manual emergency liquidation is an operator override.  Pause
+        # automated re-entry briefly instead of stopping the daemon forever:
+        # the bot resumes after the cooldown or a fresh regime signal.
         manual_settings = SystemSettings.get_settings()
-        manual_settings.auto_trading_enabled = False
-        manual_settings.rapid_fire_enabled = False
-        manual_settings.save(
-            update_fields=["auto_trading_enabled", "rapid_fire_enabled", "updated_at"]
-        )
+        manual_settings.manual_liquidation_at = timezone.now()
+        manual_settings.save(update_fields=["manual_liquidation_at", "updated_at"])
         AutomationLog.objects.create(
             action="ORDER_EXEC",
             status="WARNING",
             details=(
                 "[MANUAL OVERRIDE] Manual emergency liquidation completed. "
-                "Automated V10.1 re-entry paused; re-enable auto-trading to resume."
+                "Automated V10.1 re-entry paused briefly; the next cycle resumes after the cooldown."
             ),
             trades_count=len(liquidated_trades),
             total_value=portfolio.total_value,
@@ -2984,8 +2981,8 @@ def liquidate_all_positions(request, portfolio_id):
             'success': True,
             'message': (
                 f"Liquidated {len(liquidated_trades)} position(s) returning "
-                f"${total_proceeds:,.2f} to cash. Automated re-entry is paused; "
-                "re-enable auto-trading to resume V10.1."
+                f"${total_proceeds:,.2f} to cash. Automated re-entry pauses for "
+                "a short cooldown, then resumes automatically."
             ),
             'liquidated': liquidated,
             'total_proceeds': float(total_proceeds),

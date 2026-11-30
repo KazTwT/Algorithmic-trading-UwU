@@ -85,3 +85,29 @@ class RebalanceNettingTests(TestCase):
 
         route.assert_not_called()
         self.assertEqual(result, {"sells": [], "buys": []})
+
+    def test_stale_open_order_does_not_block_forever(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        self._position(10)
+        stale = Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.bil,
+            trade_type="BUY",
+            quantity=1,
+            status="SUBMITTED",
+            is_settled=False,
+        )
+        Trade.objects.filter(pk=stale.pk).update(
+            created_at=timezone.now() - timedelta(minutes=31)
+        )
+        with patch.object(self.router, "route_order") as route:
+            route.side_effect = lambda **kwargs: type(
+                "T", (), {"stock": kwargs["stock"], "quantity": kwargs["quantity"]}
+            )()
+            result = self.router.rebalance({self.bil: 5}, portfolio=self.portfolio)
+
+        self.assertEqual(len(result["sells"]), 1)
+        self.assertEqual(result["sells"][0].quantity, 5)

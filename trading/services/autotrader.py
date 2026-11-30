@@ -32,6 +32,7 @@ logger = logging.getLogger(__name__)
 # V10.1 starts from a fixed capital base and has no capital phases, so the
 # portfolio guard rails scale off starting capital instead of a phase table.
 FALLBACK_CAPITAL = Decimal("250000.00")
+MANUAL_LIQUIDATION_COOLDOWN_MINUTES = 30
 
 
 def capital_guard(portfolio: Optional[Portfolio] = None) -> Tuple[Decimal, Decimal, Decimal]:
@@ -327,20 +328,17 @@ class AutoTraderService:
         self.portfolio.save(update_fields=["total_value", "updated_at"])
 
         if trades:
-            # Manual/internal panic liquidation is an override: do not let the
-            # next cycle silently re-establish the V10.1 target.
+            # Manual/internal panic liquidation is an override: pause
+            # automated re-entry briefly, then let the daemon resume.
             self.settings = SystemSettings.get_settings()
-            self.settings.auto_trading_enabled = False
-            self.settings.rapid_fire_enabled = False
-            self.settings.save(
-                update_fields=["auto_trading_enabled", "rapid_fire_enabled", "updated_at"]
-            )
+            self.settings.manual_liquidation_at = timezone.now()
+            self.settings.save(update_fields=["manual_liquidation_at", "updated_at"])
             AutomationLog.objects.create(
                 action="ORDER_EXEC",
                 status="WARNING",
                 details=(
                     "[MANUAL OVERRIDE] Panic liquidation completed. "
-                    "Automated V10.1 re-entry paused; re-enable auto-trading to resume."
+                    "Automated V10.1 re-entry paused briefly; the next cycle resumes after the cooldown."
                 ),
                 trades_count=len(trades),
                 total_value=self.portfolio.total_value,
@@ -427,6 +425,21 @@ class AutoTraderService:
             return res
         finally:
             cache.delete(lock_key)
+
+    def manual_liquidation_cooldown(self) -> Tuple[bool, str]:
+        """Return whether a recent manual liquidation should block re-entry."""
+
+        timestamp = getattr(self.settings, "manual_liquidation_at", None)
+        if not timestamp:
+            return False, ""
+        elapsed = (timezone.now() - timestamp).total_seconds()
+        cooldown = MANUAL_LIQUIDATION_COOLDOWN_MINUTES * 60
+        if elapsed < cooldown:
+            remaining = max(1, int((cooldown - elapsed) / 60))
+            return True, f"manual liquidation cooldown active ({remaining}m remaining)"
+        self.settings.manual_liquidation_at = None
+        self.settings.save(update_fields=["manual_liquidation_at"])
+        return False, ""
 
     def should_run(self, force: bool = False) -> bool:
 
@@ -1266,6 +1279,33 @@ class AutoTraderService:
                     f"Halting new BUY submissions and enforcing immediate defense."
                 )
                 TradingSignal.objects.filter(is_executed=False, signal_type="BUY").delete()
+
+        # Manual liquidation override: pause re-entry for a short cooldown, then
+        # resume automatically.  The daemon stays enabled (unlike the previous
+        # permanent disable) so the book does not go dormant forever.
+        cooldown_active, cooldown_msg = self.manual_liquidation_cooldown()
+        if cooldown_active:
+            logger.info("[AutoTrader] %s; skipping automated re-entry.", cooldown_msg)
+            AutomationLog.objects.create(
+                action="CYCLE_RUN",
+                status="INFO",
+                details=(
+                    f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | "
+                    f"Strategy: V10.1 | {cooldown_msg}"
+                ),
+                signals_count=0,
+                trades_count=0,
+                total_value=self.portfolio.total_value,
+            )
+            return {
+                "success": True,
+                "message": cooldown_msg,
+                "strategy": "V10.1",
+                "regime": "COOLDOWN",
+                "bought": [],
+                "sold": [],
+                "total_executed": 0,
+            }
 
         # Strategy Dispatch: V10.1 remains the default; multi-slot is opt-in.
         from trading.services.engine_v10 import STRATEGY_KEY, V10Engine

@@ -1248,12 +1248,28 @@ class OrderRouterService:
             if previous is None or target_qty > previous[1]:
                 targets_by_ticker[key] = (stock, target_qty)
 
+        stale_cutoff = timezone.now() - timedelta(minutes=30)
+        stale_orders = Trade.objects.filter(
+            portfolio=p,
+            status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
+            is_settled=False,
+            created_at__lt=stale_cutoff,
+        )
+        for stale in stale_orders[:10]:
+            logger.warning(
+                "[OrderRouter] Ignoring stale %s order #%s for %s in rebalance; reconcile or cancel it.",
+                stale.status,
+                stale.id,
+                stale.stock.ticker,
+            )
+
         open_tickers = {
             ticker.upper()
             for ticker in Trade.objects.filter(
                 portfolio=p,
                 status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
                 is_settled=False,
+                created_at__gte=stale_cutoff,
             ).values_list("stock__ticker", flat=True)
         }
 

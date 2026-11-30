@@ -361,6 +361,10 @@ class SystemSettings(models.Model):
         max_digits=4, decimal_places=2, default=Decimal("1.00"),
         help_text="Maximum allowable portfolio leverage / margin ceiling (e.g. 1.50 = 150% of equity). V10.1 is enforced at 1.00."
     )
+    manual_liquidation_at = models.DateTimeField(
+        null=True, blank=True,
+        help_text="Timestamp of the last manual emergency liquidation; automated re-entry pauses briefly afterwards."
+    )
     max_position_pct_portfolio = models.DecimalField(
         max_digits=5, decimal_places=2, default=Decimal("30.00"),
         help_text="Maximum single stock position size as a percentage of total portfolio value."

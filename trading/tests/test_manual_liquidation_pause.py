@@ -1,9 +1,11 @@
 from decimal import Decimal
+from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 from django.urls import reverse
+from django.utils import timezone
 
 from portfolio.models import Portfolio, Position
 from trading.models import AutomationLog, Stock, SystemSettings
@@ -50,7 +52,7 @@ class ManualLiquidationPauseTests(TestCase):
             current_value=Decimal("10000.00"),
         )
 
-    def test_web_liquidation_disables_automation_and_returns_pause_flag(self):
+    def test_web_liquidation_starts_cooldown_without_disabling_automation(self):
         router = MagicMock()
         router.panic_liquidate_all.return_value = [_filled_trade()]
         with patch(
@@ -69,15 +71,16 @@ class ManualLiquidationPauseTests(TestCase):
         self.assertTrue(payload["auto_trading_paused"])
 
         self.settings.refresh_from_db()
-        self.assertFalse(self.settings.auto_trading_enabled)
-        self.assertFalse(self.settings.rapid_fire_enabled)
+        self.assertTrue(self.settings.auto_trading_enabled)
+        self.assertTrue(self.settings.rapid_fire_enabled)
+        self.assertIsNotNone(self.settings.manual_liquidation_at)
         self.assertTrue(
             AutomationLog.objects.filter(
                 details__contains="[MANUAL OVERRIDE]"
             ).exists()
         )
 
-    def test_service_panic_liquidation_disables_automation(self):
+    def test_service_panic_liquidation_starts_cooldown_without_disabling_automation(self):
         service = AutoTraderService.__new__(AutoTraderService)
         service.portfolio = self.portfolio
         service.settings = self.settings
@@ -88,5 +91,25 @@ class ManualLiquidationPauseTests(TestCase):
 
         self.assertEqual(len(trades), 1)
         self.settings.refresh_from_db()
-        self.assertFalse(self.settings.auto_trading_enabled)
-        self.assertFalse(self.settings.rapid_fire_enabled)
+        self.assertTrue(self.settings.auto_trading_enabled)
+        self.assertTrue(self.settings.rapid_fire_enabled)
+        self.assertIsNotNone(self.settings.manual_liquidation_at)
+
+    def test_cooldown_blocks_then_expires(self):
+        service = AutoTraderService.__new__(AutoTraderService)
+        service.settings = self.settings
+        service.portfolio = self.portfolio
+
+        self.settings.manual_liquidation_at = timezone.now()
+        self.settings.save(update_fields=["manual_liquidation_at"])
+        active, message = service.manual_liquidation_cooldown()
+        self.assertTrue(active)
+        self.assertIn("cooldown", message)
+
+        self.settings.manual_liquidation_at = timezone.now() - timedelta(minutes=31)
+        self.settings.save(update_fields=["manual_liquidation_at"])
+        active, message = service.manual_liquidation_cooldown()
+        self.assertFalse(active)
+        self.assertEqual(message, "")
+        self.settings.refresh_from_db()
+        self.assertIsNone(self.settings.manual_liquidation_at)
