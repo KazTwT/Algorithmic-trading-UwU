@@ -1347,3 +1347,28 @@ python manage.py test trading.tests -v 1
 python manage.py makemigrations --check --dry-run
 ```
 
+
+## 21. Multi-slot short-window impact check
+
+The opt-in `slot_mode="multi_slot"` allocator (5 core + 20 active slots, 4 %
+per-slot cap, 95 % gross ceiling) was checked against the stored price cache.
+This is a **short-window sanity check, not a full audit**.
+
+* Window: 2024-10 to 2026-11 with a 12-1 momentum warm-up; the first live
+  rebalance is therefore late 2025. ~84 stocks have the full window; the
+  eligible universe grows to 521 as newer listings accumulate history.
+* Rules: monthly ranking, core keep-rank 10, active keep-rank 40, 3-month
+  minimum hold, at most 5 new active slots per month, integer shares, shared
+  `CostModel` (5 bp half-spread + square-root impact + regulatory fees).
+* Result: **44.86 % CAGR, 12.58 % MaxDD, 1.49 Sharpe, 1.93x annual turnover,
+  final equity $223,210 on $100,000**.
+* Same-universe equal-weight benchmark: **31.41 % CAGR, 7.96 % MaxDD**.
+* Rough reference only: audited V10.1 2024–2026 was 27.52 % CAGR with a 33.34 %
+  MaxDD over a different, ETF-only universe.
+
+**Decision:** keep `slot_mode="v10_single"` as the default. The result is
+encouraging but survivorship-biased (only currently listed, currently active
+stocks are in the cache; delisted names are absent) and covers barely one year
+of live rebalancing. Multi-slot stays an explicit operator opt-in and should
+not be enabled for real money without a survivorship-free multi-year test.
+The research script lives only under untracked `tmp/`.
