@@ -268,6 +268,11 @@ STATICFILES_DIRS = [
 try:
     import whitenoise
     STATICFILES_STORAGE = "whitenoise.storage.CompressedStaticFilesStorage"
+    # Serve app CSS/JS straight from the staticfiles finders.  DEBUG is off in
+    # production, so Django's dev static handler is not active; without this
+    # WhiteNoise only looks in STATIC_ROOT, and a deployment that has not run
+    # collectstatic renders every page with no stylesheet.
+    WHITENOISE_USE_FINDERS = True
 except ImportError:
     pass
 

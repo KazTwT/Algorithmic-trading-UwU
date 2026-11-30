@@ -16,3 +16,6 @@ if [ -d "project-1" ] && [ ! -e "Project-1" ]; then
 fi
 
 pip install -r requirements.txt
+
+echo "Collecting static assets for WhiteNoise..."
+python manage.py collectstatic --noinput
