@@ -27,10 +27,13 @@ except (ImportError, Exception):
     timezone = _FallbackTimezone()
 
 try:
-    from portfolio.models import Portfolio, Trade
+    from portfolio.models import Portfolio, Position, Trade
+    from trading.models import Stock
 except (ImportError, Exception):
     Portfolio = Any  # type: ignore
+    Position = Any  # type: ignore
     Trade = Any  # type: ignore
+    Stock = Any  # type: ignore
 
 logger = logging.getLogger(__name__)
 
@@ -326,6 +329,134 @@ class AlpacaExecutionService:
 
     def __init__(self, client: Optional[AlpacaClient] = None):
         self.client = client or AlpacaClient()
+
+    @staticmethod
+    def _decimal(value: Any) -> Optional[Decimal]:
+        if value is None or value == "":
+            return None
+        try:
+            return Decimal(str(value))
+        except (TypeError, ValueError):
+            return None
+
+    def sync_portfolio_positions(
+        self, portfolio: Portfolio, user_secret: Optional[str] = None
+    ) -> List[Position]:
+        """Reconcile Alpaca account cash/equity/positions into the local ledger.
+
+        This is the Alpaca-direct counterpart to
+        ``TradingExecutor.sync_portfolio_positions``.  It is called by the
+        autotrader before every broker-mode decision so rebalance sizing never
+        runs against a stale local book.
+        """
+
+        from trading.services.db_concurrency import atomic_transaction
+
+        account = self.client.get_account() or {}
+        broker_positions = self.client.list_positions() or []
+
+        with atomic_transaction():
+            port = Portfolio.objects.select_for_update().get(pk=portfolio.pk)
+            active_symbols = set()
+            synced = []
+
+            for item in broker_positions:
+                symbol = str(item.get("symbol") or "").upper().strip()
+                if not symbol:
+                    continue
+                qty_raw = self._decimal(item.get("qty") or item.get("quantity"))
+                if qty_raw is None:
+                    continue
+                qty = int(round(float(qty_raw)))
+                if qty == 0:
+                    continue
+                active_symbols.add(symbol)
+                stock, _ = Stock.objects.get_or_create(
+                    ticker=symbol, defaults={"name": symbol, "is_active": True}
+                )
+                avg = self._decimal(item.get("avg_entry_price")) or Decimal("0.00")
+                last = (
+                    self._decimal(item.get("current_price"))
+                    or self._decimal(item.get("price"))
+                    or avg
+                )
+                market_value = self._decimal(item.get("market_value"))
+                if market_value is None:
+                    market_value = Decimal(str(qty)) * last
+                if qty < 0:
+                    market_value = -abs(market_value)
+                pnl = self._decimal(item.get("unrealized_pl"))
+                if pnl is None:
+                    pnl = market_value - (Decimal(str(qty)) * avg)
+                cost_basis = abs(Decimal(str(qty)) * avg)
+                pnl_pct = (
+                    (pnl / cost_basis * Decimal("100"))
+                    if cost_basis > 0
+                    else Decimal("0.00")
+                )
+                position, _ = Position.objects.update_or_create(
+                    portfolio=port,
+                    stock=stock,
+                    defaults={
+                        "quantity": qty,
+                        "average_cost": avg.quantize(Decimal("0.0001")),
+                        "current_price": last.quantize(Decimal("0.0001")),
+                        "current_value": market_value.quantize(Decimal("0.01")),
+                        "unrealized_pnl": pnl.quantize(Decimal("0.01")),
+                        "unrealized_pnl_percent": pnl_pct.quantize(
+                            Decimal("0.0001")
+                        ),
+                    },
+                )
+                synced.append(position)
+
+            for old_pos in port.positions.select_for_update().exclude(
+                stock__ticker__in=active_symbols
+            ):
+                if old_pos.quantity != 0:
+                    old_pos.quantity = 0
+                    old_pos.current_value = Decimal("0.00")
+                    old_pos.unrealized_pnl = Decimal("0.00")
+                    old_pos.unrealized_pnl_percent = Decimal("0.0000")
+                    old_pos.save(
+                        update_fields=[
+                            "quantity",
+                            "current_value",
+                            "unrealized_pnl",
+                            "unrealized_pnl_percent",
+                        ]
+                    )
+
+            cash = self._decimal(account.get("cash"))
+            equity = self._decimal(account.get("equity"))
+            buying_power = self._decimal(account.get("buying_power"))
+            if cash is not None:
+                port.current_cash = cash.quantize(Decimal("0.01"))
+            if equity is not None and equity > 0:
+                port.broker_total_equity = equity.quantize(Decimal("0.01"))
+            if buying_power is not None and buying_power > 0:
+                port.broker_buying_power = buying_power.quantize(Decimal("0.01"))
+            port.last_synced_at = timezone.now()
+            port.sync_status = "OK"
+            port.calculate_total_value()
+            port.save(
+                update_fields=[
+                    "current_cash",
+                    "total_value",
+                    "broker_total_equity",
+                    "broker_buying_power",
+                    "last_synced_at",
+                    "sync_status",
+                    "updated_at",
+                ]
+            )
+            portfolio.current_cash = port.current_cash
+            portfolio.total_value = port.total_value
+            portfolio.broker_total_equity = port.broker_total_equity
+            portfolio.broker_buying_power = port.broker_buying_power
+            portfolio.last_synced_at = port.last_synced_at
+            portfolio.sync_status = port.sync_status
+            return synced
 
     def place_advanced_order(
         self,

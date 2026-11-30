@@ -92,6 +92,13 @@ DEFAULT_V10_CONFIG: Dict[str, Any] = {
     # -- optional post-exit cooldown ----------------------------------------
     "reentry_sessions": 0,  # first N sessions back use reentry_asset
     "reentry_asset": "QLD",
+    # Optional long-term core / active rotation split.  The audited default is
+    # "single" (one fund, 100 % target); enabling this requires explicit
+    # configuration and keeps the sum at the original target weight.
+    "slot_mode": "single",
+    "slot_core_asset": "",
+    "slot_active_asset": "",
+    "slot_core_weight": 0.60,
     # -- data ----------------------------------------------------------------
     "min_history": 200,
 }
@@ -223,6 +230,41 @@ def _risk_targets(cfg: Mapping[str, Any], asset: str) -> Tuple[V10Target, ...]:
                 for ticker, weight in sorted(clean.items())
             )
     return _single(asset)
+
+
+def _slot_split(
+    targets: Tuple[V10Target, ...], cfg: Mapping[str, Any]
+) -> Tuple[V10Target, ...]:
+    """Optionally split a single risk target into core and active sleeves.
+
+    Default ``slot_mode="single"`` is a no-op, so V10.1's audited single-fund
+    behavior is unchanged.  ``slot_mode="core_active"`` is an explicit opt-in
+    for a long-term core sleeve plus an active rotation sleeve; the two tickers
+    must differ and the weights must sum to the original target weight.  Cash
+    targets are never split.
+    """
+
+    if str(cfg.get("slot_mode", "single")).lower() != "core_active":
+        return targets
+    if len(targets) != 1:
+        return targets
+    base = targets[0]
+    if base.ticker == str(cfg["cash_asset"]):
+        return targets
+    core = str(cfg.get("slot_core_asset") or base.ticker).strip()
+    active = str(cfg.get("slot_active_asset") or base.ticker).strip()
+    if not core or not active or core == active:
+        return targets
+    try:
+        core_weight = float(cfg.get("slot_core_weight", 0.60))
+    except (TypeError, ValueError):
+        return targets
+    if not 0.0 < core_weight < 1.0:
+        return targets
+    return (
+        V10Target(core, base.weight * core_weight),
+        V10Target(active, base.weight * (1.0 - core_weight)),
+    )
 
 
 def generate_v10_decision(
@@ -378,6 +420,7 @@ def generate_v10_decision(
             ladder=level,
         )
 
+    targets = _slot_split(targets, cfg)
     gross = sum(target.weight for target in targets)
     return V10Decision(
         as_of=frame.as_of,

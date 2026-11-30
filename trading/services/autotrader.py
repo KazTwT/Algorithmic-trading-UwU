@@ -26,7 +26,6 @@ from trading.models import (
 )
 from portfolio.models import Portfolio, Position, Trade, PerformanceMetric
 from trading.services.momentum_calculator import get_momentum_calculator
-from trading.services.snaptrade_client import get_trading_executor
 
 logger = logging.getLogger(__name__)
 
@@ -236,12 +235,9 @@ class AutoTraderService:
 
         # Auto-switch execution mode and target portfolio only if genuine live broker credentials exist
         if self.portfolio:
-            uid = (getattr(self.portfolio, "snaptrade_user_id", "") or "").strip().lower()
-            aid = (getattr(self.portfolio, "snaptrade_account_id", "") or "").strip()
-            is_real_broker = bool(
-                uid and aid and not uid.startswith("mock") and not uid.startswith("test")
-                and aid != "00000000-0000-0000-0000-000000000000" and not aid.lower().startswith("mock")
-            )
+            from trading.services.order_router import _is_broker_connected
+
+            is_real_broker = _is_broker_connected(self.portfolio)
             update_fields = []
             if not is_real_broker and self.settings.execution_mode == "broker":
                 # Never route a mock or paper portfolio to a live broker.
@@ -254,12 +250,14 @@ class AutoTraderService:
                 self.settings.save(update_fields=update_fields)
 
         self.momentum_calculator = get_momentum_calculator()
-        # Paper mode must not require SnapTrade credentials.  Broker methods
+        # Paper mode must not require broker credentials.  Broker methods
         # already guard on execution_mode / is_broker_connected, so the live
         # executor is only constructed when the system is actually in broker
-        # mode.
+        # mode.  Use the configured backend (SnapTrade or Alpaca direct).
         if self.settings.execution_mode == "broker":
-            self.trading_executor = get_trading_executor()
+            from trading.services.order_router import _get_broker_executor
+
+            self.trading_executor = _get_broker_executor(self.portfolio)
         else:
             self.trading_executor = None
         from trading.services.order_router import get_order_router
@@ -392,10 +390,14 @@ class AutoTraderService:
         if not self.settings.auto_trading_enabled:
             return False
 
-        # Market Hours Safety Guard: Only run automated cycles during regular US trading hours
+        # Market Hours Safety Guard: the default is regular US equity hours;
+        # deployments that explicitly configure an extended/23-hour test
+        # session can opt in without changing V10.1's default.
         if getattr(self.settings, "market_hours_only", True) and not force:
             from trading.services.market_calendar import is_market_open
-            if not is_market_open():
+
+            session_mode = getattr(settings, "TRADING_SESSION_MODE", "regular")
+            if not is_market_open(session=session_mode):
                 return False
 
         # Only skip if portfolio has neither cash, buying power, nor total equity
@@ -810,9 +812,9 @@ class AutoTraderService:
         from trading.services.db_concurrency import atomic_transaction
 
         is_broker_mode = (self.settings.execution_mode == "broker")
-        is_broker_connected = bool(
-            self.portfolio.snaptrade_user_id and self.portfolio.snaptrade_account_id and self.portfolio.snaptrade_user_secret
-        )
+        from trading.services.order_router import _is_broker_connected
+
+        is_broker_connected = _is_broker_connected(self.portfolio)
 
         pos_db = Position.objects.filter(pk=pos.pk).first()
         if not pos_db:
@@ -965,8 +967,13 @@ class AutoTraderService:
         } if self.portfolio else {}
 
         # 1. Try broker positions if in broker mode (throttled to respect rate limit)
-        if self.settings.execution_mode == "broker" and self.portfolio and self.portfolio.snaptrade_user_id:
-            if not hasattr(self, "_last_broker_poll_time") or (now_ts - getattr(self, "_last_broker_poll_time", 0) >= 60.0):
+        if self.settings.execution_mode == "broker" and self.portfolio:
+            from trading.services.order_router import _is_broker_connected
+
+            if _is_broker_connected(self.portfolio) and (
+                not hasattr(self, "_last_broker_poll_time")
+                or (now_ts - getattr(self, "_last_broker_poll_time", 0) >= 60.0)
+            ):
                 self._last_broker_poll_time = now_ts
                 try:
                     synced = self.trading_executor.sync_portfolio_positions(self.portfolio)
@@ -1125,10 +1132,10 @@ class AutoTraderService:
         calculation_date = cycle_start.date()
 
         # Step 1: Sync broker positions if connected
+        from trading.services.order_router import _is_broker_connected
+
         is_broker_mode = (self.settings.execution_mode == "broker")
-        is_broker_connected = bool(
-            self.portfolio.snaptrade_user_id and self.portfolio.snaptrade_account_id and self.portfolio.snaptrade_user_secret
-        )
+        is_broker_connected = _is_broker_connected(self.portfolio)
 
         if is_broker_mode and is_broker_connected:
             try:
@@ -1185,12 +1192,44 @@ class AutoTraderService:
         # Strategy Dispatch: Strategy V10.1 is the only strategy in the system.
         from trading.services.engine_v10 import STRATEGY_KEY, V10Engine
 
-        plan = V10Engine(portfolio=self.portfolio, settings=self.settings).plan()
+        engine = V10Engine(portfolio=self.portfolio, settings=self.settings)
+        plan = engine.plan()
         self.settings.last_autotrade_at = timezone.now()
         self.settings.save(update_fields=["last_autotrade_at"])
 
+        # A live broker deployment can start before the ETF history has been
+        # seeded. Try one on-demand backfill, then re-plan; never fetch during
+        # the test suite or paper cycles.
+        if (
+            not plan["ready"]
+            and self.settings.execution_mode == "broker"
+            and (
+                "QQQ price history" in str(plan.get("message", ""))
+                or "not enough QQQ history" in str(plan.get("message", ""))
+            )
+        ):
+            try:
+                from trading.services.v10_history import ensure_v10_history
+
+                sync_result = ensure_v10_history()
+                if sync_result.get("attempted"):
+                    logger.info(
+                        "[AutoTrader] V10.1 history backfill attempted: %s",
+                        sync_result.get("missing"),
+                    )
+                    plan = engine.plan()
+            except Exception as history_exc:
+                logger.warning("[AutoTrader] V10.1 history backfill failed: %s", history_exc)
+
         if not plan["ready"]:
             msg = plan["message"]
+            try:
+                from trading.services.v10_history import history_diagnostics
+
+                diagnostics = history_diagnostics()
+                msg = f"{msg} | history={diagnostics}"
+            except Exception:
+                pass
             logger.warning(f"[AutoTrader] V10.1 cycle skipped: {msg}")
             AutomationLog.objects.create(
                 action="CYCLE_RUN",

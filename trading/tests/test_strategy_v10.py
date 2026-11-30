@@ -597,6 +597,33 @@ class V10FeedVolumeTests(SimpleTestCase):
         self.assertEqual(feed.volume_before("QQQ", days[2]), 2000.0)
 
 
+class V10SlotCadenceTests(SimpleTestCase):
+    def test_slot_mode_is_single_by_default(self):
+        decision = decide(frame())
+        self.assertEqual([(t.ticker, t.weight) for t in decision.targets], [("TQQQ", 1.0)])
+
+    def test_core_active_slot_split_is_opt_in(self):
+        decision = decide(
+            frame(),
+            slot_mode="core_active",
+            slot_core_asset="TQQQ",
+            slot_active_asset="QQQ",
+            slot_core_weight=0.60,
+        )
+        weights = {t.ticker: round(t.weight, 4) for t in decision.targets}
+        self.assertEqual(weights, {"TQQQ": 0.6, "QQQ": 0.4})
+        self.assertAlmostEqual(sum(weights.values()), 1.0)
+
+    def test_core_active_slot_never_splits_cash(self):
+        decision = decide(
+            frame(close=80.0, slow=90.0, fast=85.0, vol20=0.30),
+            slot_mode="core_active",
+            slot_core_asset="TQQQ",
+            slot_active_asset="QQQ",
+        )
+        self.assertEqual([(t.ticker, t.weight) for t in decision.targets], [("BIL", 1.0)])
+
+
 class V10TargetTests(SimpleTestCase):
     def test_target_weights_are_fully_invested_and_single_position(self):
         for vol in (0.10, 0.26, 0.45):

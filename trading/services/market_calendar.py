@@ -90,18 +90,41 @@ def to_eastern_time(dt: datetime) -> datetime:
     return dt.astimezone(tz)
 
 
-def get_market_close_minute(d: date) -> int:
-    """Returns the closing minute of the day in ET (1:00 PM on early closes, 4:00 PM otherwise) (Resolves CAL-03)."""
+def get_market_close_minute(d: date, session: str = "regular") -> int:
+    """Returns the closing minute of the day in ET for the selected session."""
+    if session == "twenty_three_hour":
+        return 23 * 60
+    if session == "extended":
+        return 20 * 60
     if d in US_MARKET_EARLY_CLOSES:
         return 13 * 60  # 1:00 PM ET early close
     return 16 * 60      # 4:00 PM ET regular close
 
 
-def is_market_open(dt: datetime = None) -> bool:
+def get_session_window(session: str = "regular", d: Optional[date] = None) -> Tuple[int, int]:
+    """Return ``(open_minute, close_minute)`` in ET for a session mode.
+
+    ``regular`` is the audited V10.1 execution window.  ``extended`` covers
+    pre-market through after-hours (04:00-20:00 ET).  ``twenty_three_hour`` is
+    an explicit near-continuous test mode (00:00-23:00 ET, one maintenance
+    hour); it never changes the default.
     """
-    Checks if the US stock market is currently open for regular trading.
-    Regular trading hours: Monday through Friday, 9:30 AM to 4:00 PM Eastern Time
-    (or 1:00 PM ET on official early close sessions), excluding NYSE holidays.
+
+    session = (session or "regular").lower()
+    if session == "twenty_three_hour":
+        return 0, 23 * 60
+    if session == "extended":
+        return 4 * 60, 20 * 60
+    return 9 * 60 + 30, get_market_close_minute(d or date.today(), "regular")
+
+
+def is_market_open(dt: datetime = None, session: str = "regular") -> bool:
+    """
+    Checks if the selected US equity session is currently open.
+    ``regular`` is 9:30 AM-4:00 PM ET, ``extended`` is 4:00 AM-8:00 PM ET,
+    and ``twenty_three_hour`` is 00:00-23:00 ET.  Weekends and NYSE holidays
+    remain closed in every mode; this is a trading-session window, not a claim
+    that the exchange itself trades 23 hours.
     """
     if dt is None:
         dt = get_eastern_time()
@@ -117,28 +140,35 @@ def is_market_open(dt: datetime = None) -> bool:
         return False
 
     minute_of_day = dt.hour * 60 + dt.minute
-    market_open_minute = 9 * 60 + 30   # 9:30 AM ET
-    market_close_minute = get_market_close_minute(dt.date())
+    market_open_minute, market_close_minute = get_session_window(session, dt.date())
 
     return market_open_minute <= minute_of_day < market_close_minute
 
 
-def get_market_session_info(dt: datetime = None) -> Dict[str, Any]:
-    """Returns comprehensive market session status, next open/close, elapsed minutes, and formatted strings."""
+def get_market_session_info(dt: datetime = None, session: str = "regular") -> Dict[str, Any]:
+    """Returns comprehensive market session status for the selected session mode."""
     if dt is not None:
         now_et = to_eastern_time(dt)
     else:
         now_et = get_eastern_time()
 
-    is_open = is_market_open(now_et)
+    session = (session or "regular").lower()
+    is_open = is_market_open(now_et, session=session)
     d = now_et.date()
     minute_of_day = now_et.hour * 60 + now_et.minute
-    market_open_minute = 9 * 60 + 30
-    market_close_minute = get_market_close_minute(d)
+    market_open_minute, market_close_minute = get_session_window(session, d)
     elapsed_minutes = max(0, minute_of_day - market_open_minute) if is_open else 0
-    is_early_close = d in US_MARKET_EARLY_CLOSES
+    is_early_close = session == "regular" and d in US_MARKET_EARLY_CLOSES
 
-    close_label = "1:00 PM ET (Early Close)" if is_early_close else "4:00 PM ET"
+    close_label = (
+        "11:00 PM ET (23-Hour Test)"
+        if session == "twenty_three_hour"
+        else "8:00 PM ET"
+        if session == "extended"
+        else "1:00 PM ET (Early Close)"
+        if is_early_close
+        else "4:00 PM ET"
+    )
 
     if is_open:
         remaining_minutes = market_close_minute - minute_of_day
@@ -154,7 +184,7 @@ def get_market_session_info(dt: datetime = None) -> Dict[str, Any]:
             until_open = market_open_minute - minute_of_day
             h = until_open // 60
             m = until_open % 60
-            status_detail = f"Pre-Market (Opens in {h}h {m}m at 9:30 AM ET)"
+            status_detail = f"Pre-Market (Opens in {h}h {m}m at {market_open_minute // 60:02d}:{market_open_minute % 60:02d} ET)"
         else:
             status_detail = "After Hours (Closed at " + close_label + ")"
 
@@ -166,11 +196,17 @@ def get_market_session_info(dt: datetime = None) -> Dict[str, Any]:
             cursor = cursor + timedelta(days=1)
         while cursor.weekday() >= 5 or cursor.date() in US_MARKET_HOLIDAYS:
             cursor = cursor + timedelta(days=1)
-        next_open = cursor.replace(hour=9, minute=30, second=0, microsecond=0)
+        next_open = cursor.replace(
+            hour=market_open_minute // 60,
+            minute=market_open_minute % 60,
+            second=0,
+            microsecond=0,
+        )
 
     status_text = status_detail if not is_open else ("Market Open (Early Close 1:00 PM)" if is_early_close else "Market Open")
     return {
         "is_open": is_open,
+        "session": session,
         "status_text": status_text,
         "status_detail": status_detail,
         "time_et": now_et.strftime("%I:%M %p ET"),
@@ -182,5 +218,5 @@ def get_market_session_info(dt: datetime = None) -> Dict[str, Any]:
         "is_early_close": is_early_close,
         "session_close_minute": market_close_minute,
         "session_progress_pct": round(min(100.0, max(0.0, (elapsed_minutes / max(1, market_close_minute - market_open_minute)) * 100.0)), 1) if is_open else 0.0,
-        "next_market_open": next_open.strftime("%a %b %d at 9:30 AM ET") if next_open else None,
+        "next_market_open": next_open.strftime("%a %b %d at %I:%M %p ET") if next_open else None,
     }
