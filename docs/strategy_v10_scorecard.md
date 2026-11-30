@@ -1422,9 +1422,9 @@ working while the book was being liquidated.
 ### Broker sync freshness
 `SnapTradeExecutionClient.sync_portfolio_positions()` marks the portfolio with
 `_broker_sync_ok` / `_broker_sync_at` / `_broker_sync_error`. A broker-mode cycle
-now refuses to plan when the positions endpoint did not confirm the book; it
-logs one `CYCLE_RUN` error and returns instead of sizing against stale local
-values. Paper mode is unchanged.
+now refuses to plan unless **both** the positions endpoint confirmed the book
+and the balance endpoint confirmed cash/equity. It logs one `CYCLE_RUN` error
+and returns instead of sizing against stale local values. Paper mode is unchanged.
 
 ### Session-window consistency
 `run_autotrader` and the RapidFire loop now use the same

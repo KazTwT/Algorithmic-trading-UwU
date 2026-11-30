@@ -1208,9 +1208,21 @@ class TradingExecutor:
             except Exception as at_err:
                 logger.debug(f"[AutoTrader] trade sync note: {at_err}")
 
-            portfolio._broker_sync_ok = bool(api_positions_success)
+            # Cash is as important as positions: a rotation sized against a
+            # stale cash figure can overdraft a cash account or skip a valid
+            # buy.  Both legs must confirm before the execution host may plan.
+            balance_confirmed = (
+                cash_balance is not None
+                and total_equity is not None
+                and total_equity > 0
+            )
+            portfolio._broker_sync_ok = bool(
+                api_positions_success and balance_confirmed
+            )
             if not api_positions_success:
                 portfolio._broker_sync_error = "positions endpoint did not confirm the book"
+            elif not balance_confirmed:
+                portfolio._broker_sync_error = "balance endpoint did not confirm cash/equity"
             portfolio._broker_sync_at = timezone.now()
             return synced_positions
 
