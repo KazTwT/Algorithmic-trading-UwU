@@ -17,6 +17,12 @@ SP500_UNIVERSE = {
     ticker: dict(details) for ticker, details in SP500_CONSTITUENTS.items()
 }
 
+# A local series is only reusable without a network call when it reaches the
+# requested end date.  The window absorbs weekends and exchange holidays, so a
+# Friday close still serves a Monday request (Three-day holiday weekend: four
+# calendar days).
+LOCAL_HISTORY_STALE_DAYS = 7
+
 
 class MassiveAPIClient:
     def __init__(self, api_key: str = None, requests_per_minute: int = 5):
@@ -192,20 +198,29 @@ class MassiveAPIClient:
                     .values("date", "open_price", "high", "low", "close", "volume")
                 )
                 if local_bars and len(local_bars) >= 50:
-                    res = [
-                        {
-                            "date": b["date"],
-                            "open": float(b["open_price"]),
-                            "high": float(b["high"]),
-                            "low": float(b["low"]),
-                            "close": float(b["close"]),
-                            "volume": b["volume"],
-                        }
-                        for b in local_bars
-                    ]
-                    if use_cache:
-                        self._cache[cache_key] = res
-                    return res
+                    # Only a cache that reaches the requested end is complete.
+                    # A stale local series used to short-circuit the network
+                    # here, so a backfill asked for the missing recent sessions
+                    # and got the old ones back: "no new records" forever.
+                    newest = local_bars[-1]["date"]
+                    if (
+                        e_date is None
+                        or (e_date - newest).days <= LOCAL_HISTORY_STALE_DAYS
+                    ):
+                        res = [
+                            {
+                                "date": b["date"],
+                                "open": float(b["open_price"]),
+                                "high": float(b["high"]),
+                                "low": float(b["low"]),
+                                "close": float(b["close"]),
+                                "volume": b["volume"],
+                            }
+                            for b in local_bars
+                        ]
+                        if use_cache:
+                            self._cache[cache_key] = res
+                        return res
 
                 sys_settings = SystemSettings.get_settings()
                 if getattr(settings, "TESTING", False):
@@ -626,7 +641,7 @@ class MassiveAPIClient:
     ) -> Optional[float]:
         # 1. Local Database Lookup First (Zero bandwidth / zero network)
         try:
-            from trading.models import Stock, PriceData, SystemSettings
+            from trading.models import PriceData, SystemSettings
             target_date_obj = target_date.date() if hasattr(target_date, "date") else target_date
             if isinstance(target_date_obj, datetime):
                 target_date_obj = target_date_obj.date()
@@ -646,10 +661,12 @@ class MassiveAPIClient:
             if local_bar and local_bar.close:
                 return float(local_bar.close)
 
-            # If no bar in tolerance window, check stock latest_close_price
-            stock = Stock.objects.filter(ticker=ticker).first()
-            if stock and stock.latest_close_price and stock.latest_close_price > 0:
-                return float(stock.latest_close_price)
+            # No bar in the tolerance window is a missing session, not a reason
+            # to return an unrelated price.  The old fallback returned the
+            # stock's *latest* close here, so a 12-month-ago lookup compared
+            # today's price with today's price (momentum 0) whenever the back
+            # bar was absent.  Fall through to the provider (or None in
+            # low-bandwidth mode) instead.
 
             # Check if low bandwidth mode is on or testing
             sys_settings = SystemSettings.get_settings()

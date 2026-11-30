@@ -79,6 +79,21 @@ def quantize(value):
     return Decimal(str(round(float(value), 4)))
 
 
+def normalize_bars(bars):
+    """Collapse repeated session dates and return them in ascending order.
+
+    Providers occasionally repeat a timestamp (a corrected bar, a DST-stamped
+    duplicate, a paging overlap).  A repeated date would hit the
+    ``(stock, date)`` unique constraint and abort the whole batch, so the last
+    copy of a session wins and the list is de-duplicated before the upsert.
+    """
+
+    by_day = {}
+    for bar in bars:
+        by_day[bar[0]] = bar
+    return [by_day[day] for day in sorted(by_day)]
+
+
 class Command(BaseCommand):
     help = "Seed V10.1 ETF history (QQQ, TQQQ, QLD, BIL) into trading_pricedata."
 
@@ -125,6 +140,7 @@ class Command(BaseCommand):
             if not bars:
                 self.stdout.write(self.style.WARNING(f"{ticker}: NO BARS RETURNED"))
                 continue
+            bars = normalize_bars(bars)
 
             stock, _ = Stock.objects.get_or_create(
                 ticker=ticker, defaults={"name": f"{ticker} ETF", "sector": "ETF"}

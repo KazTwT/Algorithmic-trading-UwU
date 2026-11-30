@@ -103,7 +103,16 @@ def ensure_v10_history(
     for ticker in HISTORY_TICKERS:
         row = diag[ticker]
         last = date.fromisoformat(row["last"]) if row["last"] else None
-        if row["rows"] < min_rows or last is None or last < stale_cutoff:
+        if (
+            row["rows"] < min_rows
+            or last is None
+            or last < stale_cutoff
+            # A row without an adjusted close is raw-only.  The V10 feed would
+            # silently treat it as already adjusted, so a split in the series
+            # would look like a real crash. It is incomplete history and must
+            # be re-fetched, not accepted because the row count is high.
+            or row["missing_adjusted"] > 0
+        ):
             missing.append(ticker)
 
     if not missing:
@@ -112,10 +121,12 @@ def ensure_v10_history(
     if fetcher is None:
         from trading.management.commands.seed_v10_history import fetch as fetcher
 
+    from trading.management.commands.seed_v10_history import normalize_bars
+
     fetched: Dict[str, int] = {}
     for ticker in missing:
         try:
-            bars = fetcher(ticker, start, end)
+            bars = normalize_bars(fetcher(ticker, start, end))
             if not bars:
                 logger.warning("[V10History] %s returned no bars", ticker)
                 fetched[ticker] = 0
