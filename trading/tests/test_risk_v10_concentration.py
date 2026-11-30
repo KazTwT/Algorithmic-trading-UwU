@@ -53,3 +53,22 @@ class V10ConcentrationPolicyTests(TestCase):
         result = self._validate("AAPL")
         self.assertFalse(result.is_approved)
         self.assertEqual(result.risk_code, PORTFOLIO_CONCENTRATION_EXCEEDED)
+
+    def test_v10_etf_can_exceed_the_legacy_dollar_cap(self):
+        # The old $300k per-stock cap would also reject a 100% ETF allocation
+        # once equity is above $300k; the V10 carve-out must cover both checks.
+        self.portfolio.current_cash = Decimal("500000.00")
+        self.portfolio.total_value = Decimal("500000.00")
+        self.portfolio.save()
+        stock = Stock.objects.create(
+            ticker="BIL", name="BIL", latest_close_price=Decimal("100.00")
+        )
+        result = self.risk.validate_order(
+            portfolio=self.portfolio,
+            stock=stock,
+            order_type="BUY",
+            quantity=4950,
+            price=Decimal("100.00"),
+            total_value=Decimal("495000.00"),
+        )
+        self.assertTrue(result.is_approved, result.rejection_reason)
