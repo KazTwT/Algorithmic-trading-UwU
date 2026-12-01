@@ -47,29 +47,46 @@ def get_latest_close_prices(stock_ids):
             missing_ids.append(sid)
 
     if missing_ids:
+        from datetime import date as _date
+
         from django.db import connection
+
+        from trading.services.overnight_policy import rth_close_problem
 
         placeholders = ",".join(["%s"] * len(missing_ids))
         to_cache = {}
+        best = {}
         with connection.cursor() as cursor:
-            # MAX(id) returns whichever row was inserted last, which is not the
-            # same as the newest session: a gap backfill for an old date would
-            # win and the UI/risk code would value the book at that old close.
+            # MAX(date) is not enough: a present night/partial print has a later
+            # date but cannot prove an RTH close.  Rank rows per stock and keep
+            # the newest bar the engine would actually accept.
             cursor.execute(
-                "SELECT p.stock_id, p.close "
-                "FROM trading_pricedata p "
-                "INNER JOIN ("
-                "  SELECT stock_id, MAX(date) AS max_date "
+                "SELECT stock_id, date, session_kind, close_minute_et, close "
+                "FROM ("
+                "  SELECT stock_id, date, session_kind, close_minute_et, close,"
+                "         ROW_NUMBER() OVER ("
+                "             PARTITION BY stock_id ORDER BY date DESC"
+                "         ) AS rn "
                 "  FROM trading_pricedata "
-                f"  WHERE stock_id IN ({placeholders}) "
-                "  GROUP BY stock_id"
-                ") latest "
-                "ON p.stock_id = latest.stock_id AND p.date = latest.max_date",
+                f"  WHERE stock_id IN ({placeholders}) AND close > 0"
+                ") ranked "
+                "WHERE rn <= 30 "
+                "ORDER BY stock_id, date DESC",
                 missing_ids,
             )
-            for sid, close in cursor.fetchall():
-                result[sid] = close
-                to_cache[cache_keys[sid]] = close
+            for sid, day, kind, minute, close in cursor.fetchall():
+                if sid in best:
+                    continue
+                if not hasattr(day, "year"):
+                    try:
+                        day = _date.fromisoformat(str(day)[:10])
+                    except ValueError:
+                        continue
+                if rth_close_problem(day, kind, minute) is None:
+                    best[sid] = close
+        for sid, close in best.items():
+            result[sid] = close
+            to_cache[cache_keys[sid]] = close
         if to_cache:
             cache.set_many(to_cache, 60)
 

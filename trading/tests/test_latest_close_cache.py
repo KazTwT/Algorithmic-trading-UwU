@@ -11,8 +11,8 @@ from trading.services.v10_history import _upsert
 from trading.views import get_latest_close_prices
 
 
-def _fields(stock, day, close):
-    return dict(
+def _fields(stock, day, close, **extra):
+    fields = dict(
         stock=stock,
         date=day,
         open_price=Decimal(str(close)),
@@ -22,6 +22,8 @@ def _fields(stock, day, close):
         adjusted_close=Decimal(str(close)),
         volume=1000,
     )
+    fields.update(extra)
+    return fields
 
 
 class LatestCloseResolverTests(TestCase):
@@ -63,3 +65,55 @@ class LatestCloseResolverTests(TestCase):
             get_latest_close_prices([self.stock.id])[self.stock.id],
             Decimal("105.0000"),
         )
+
+    def test_night_print_is_not_shown_as_the_daily_close(self):
+        PriceData.objects.create(
+            **_fields(
+                self.stock,
+                date(2026, 12, 7),
+                "110.00",
+                session_kind=PriceData.SESSION_RTH,
+                close_minute_et=16 * 60,
+            )
+        )
+        # A newer night-session print cannot prove an RTH close; it must not
+        # become the dashboard/quick-trade latest close.
+        PriceData.objects.create(
+            **_fields(
+                self.stock,
+                date(2026, 12, 8),
+                "111.00",
+                session_kind=PriceData.SESSION_OVERNIGHT,
+                close_minute_et=20 * 60,
+            )
+        )
+        cache.clear()
+
+        prices = get_latest_close_prices([self.stock.id])
+
+        self.assertEqual(prices[self.stock.id], Decimal("110.0000"))
+
+    def test_newer_verified_rth_session_still_wins(self):
+        PriceData.objects.create(
+            **_fields(
+                self.stock,
+                date(2026, 12, 7),
+                "110.00",
+                session_kind=PriceData.SESSION_RTH,
+                close_minute_et=16 * 60,
+            )
+        )
+        PriceData.objects.create(
+            **_fields(
+                self.stock,
+                date(2026, 12, 8),
+                "112.00",
+                session_kind=PriceData.SESSION_RTH,
+                close_minute_et=16 * 60,
+            )
+        )
+        cache.clear()
+
+        prices = get_latest_close_prices([self.stock.id])
+
+        self.assertEqual(prices[self.stock.id], Decimal("112.0000"))
