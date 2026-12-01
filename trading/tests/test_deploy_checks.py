@@ -43,6 +43,19 @@ class DeployCheckTests(TestCase):
 
         self.assertEqual([message.id for message in messages], ["trading.W002"])
 
+    def test_persistent_data_dir_that_is_a_file_is_reported(self):
+        import tempfile
+        from pathlib import Path
+
+        path = Path(tempfile.mkdtemp(prefix="audit-dir-check-")) / "not-a-dir"
+        path.write_text("x", encoding="utf-8")
+        with patch.dict(
+            os.environ, {"PERSISTENT_DATA_DIR": str(path)}, clear=False
+        ):
+            messages = checks.check_persistent_data_dir()
+
+        self.assertEqual([message.id for message in messages], ["trading.W002"])
+
     def test_malformed_database_url_is_reported(self):
         with patch.object(
             checks, "config", _config({"DATABASE_URL": "not-a-postgres-url"})

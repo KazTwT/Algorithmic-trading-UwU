@@ -6,7 +6,7 @@ import threading
 import urllib.request
 from datetime import timedelta
 from typing import Optional
-from django.core.management.base import BaseCommand
+from django.core.management.base import BaseCommand, CommandError
 from django.db import connection, connections
 from django.core.cache import cache
 from django.conf import settings
@@ -432,12 +432,12 @@ class Command(BaseCommand):
                         if maintenance_error
                         else f"{failed} night order(s) could not be cancelled"
                     )
-                    self.stdout.write(
-                        self.style.ERROR(
-                            "20:30 ET overnight cutoff FAILED: "
-                            f"{detail}; night orders may still be open."
-                        )
+                    message = (
+                        "20:30 ET overnight cutoff FAILED: "
+                        f"{detail}; night orders may still be open."
                     )
+                    self.stdout.write(self.style.ERROR(message))
+                    raise CommandError(message)
                 else:
                     cancelled = int(
                         maintenance_result.get("cancelled", 0) or 0

@@ -1,0 +1,96 @@
+"""#112: a failed --once overnight cutoff must exit non-zero, not report success."""
+
+from io import StringIO
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+from django.core.management.base import CommandError
+from django.test import TestCase
+
+from trading.management.commands.run_autotrader import Command
+
+
+class RunAutotraderCutoffCommandTests(TestCase):
+    def test_once_cutoff_failure_raises_command_error(self):
+        service = MagicMock()
+        service.settings = SimpleNamespace(
+            market_hours_only=True,
+            rapid_fire_enabled=False,
+        )
+        service.maintain_overnight_window.return_value = {
+            "cancelled": 0,
+            "failed": 1,
+            "failed_ids": [7],
+        }
+        service.overnight_window_active.return_value = False
+        service.overnight_maintenance_due.return_value = True
+
+        out = StringIO()
+        options = {
+            "once": True,
+            "force": False,
+            "ignore_market_hours": True,
+            "rapid_fire": False,
+            "max_iterations": None,
+            "interval": None,
+            "stream_mode": None,
+            "prune_logs": False,
+        }
+
+        with (
+            patch(
+                "trading.management.commands.run_autotrader.SingleInstanceLock"
+            ) as lock_cls,
+            patch.object(Command, "_ensure_schema", return_value=None),
+            patch(
+                "trading.management.commands.run_autotrader.prune_old_automation_logs",
+                return_value=0,
+            ),
+            patch(
+                "trading.services.portfolio_restorer.restore_connected_portfolio_if_missing",
+                return_value=None,
+            ),
+            patch(
+                "trading.services.market_regime.ensure_benchmark_history",
+                return_value=0,
+            ),
+            patch(
+                "trading.services.v10_history.refresh_v10_history_if_stale",
+                return_value={"attempted": False},
+            ),
+            patch(
+                "trading.services.v10_history.start_v10_history_refresh_thread",
+                return_value=None,
+            ),
+            patch(
+                "trading.management.commands.run_autotrader.start_render_keep_alive",
+                return_value=None,
+            ),
+            patch(
+                "trading.management.commands.run_autotrader.pulse_heartbeat",
+                return_value=None,
+            ),
+            patch(
+                "trading.management.commands.run_autotrader.is_market_open",
+                return_value=False,
+            ),
+            patch(
+                "trading.management.commands.run_autotrader.AutoTraderService",
+                return_value=service,
+            ),
+            patch(
+                "trading.management.commands.run_autotrader.stop_render_keep_alive",
+                return_value=None,
+            ),
+            patch(
+                "trading.management.commands.run_autotrader.record_watchdog_stop",
+                return_value=None,
+            ),
+        ):
+            lock_cls.return_value.acquire.return_value = True
+            with self.assertRaises(CommandError) as ctx:
+                Command().handle(**options)
+            lock_cls.return_value.release.assert_called_once()
+
+        self.assertIn("20:30 ET overnight cutoff FAILED", str(ctx.exception))
+        self.assertIn("night orders may still be open", str(ctx.exception))

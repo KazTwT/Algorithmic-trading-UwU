@@ -30,12 +30,14 @@ def check_persistent_data_dir(app_configs=None, **kwargs):
     raw = os.environ.get("PERSISTENT_DATA_DIR", "").strip()
     if not raw:
         return []
-    if Path(raw).exists():
+    path = Path(raw)
+    if path.is_dir():
         return []
     return [
         Warning(
-            f"PERSISTENT_DATA_DIR={raw!r} does not exist; audit logs and data "
-            "snapshots will fall back to the application filesystem.",
+            f"PERSISTENT_DATA_DIR={raw!r} is not an existing directory; audit "
+            "logs and data snapshots will fall back to the application "
+            "filesystem.",
             hint="Mount the persistent disk or correct PERSISTENT_DATA_DIR.",
             id="trading.W002",
         )
