@@ -279,10 +279,13 @@ class V10Engine:
         """Target allocation for the next open, with no side effects."""
 
         expected = self.decision_date or expected_decision_session()
+        # SPY is a display benchmark, not part of the V10 signal or sizing
+        # series.  A raw-only SPY row must not deadlock every cycle; the
+        # benchmark seeder repairs it independently.
         gapped = sorted(
             set(
                 PriceData.objects.filter(
-                    stock__ticker__in=self.tickers(),
+                    stock__ticker__in=ASSET_TICKERS,
                     date__lte=expected,
                     adjusted_close__isnull=True,
                 ).values_list("stock__ticker", flat=True)

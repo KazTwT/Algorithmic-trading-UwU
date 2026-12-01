@@ -728,10 +728,14 @@ class MomentumCalculator:
         start_date = end_date - timedelta(days=days_back)
 
         try:
-            # Check what data we already have
-            existing_data = stock.price_data.filter(date__gte=start_date).values_list(
-                "date", flat=True
-            )
+            # Existing dates must be updated too, not skipped: a raw-only row
+            # (NULL adjusted_close) is repaired by re-ingesting adjusted data.
+            existing = {
+                day: pk
+                for day, pk in stock.price_data.filter(
+                    date__gte=start_date
+                ).values_list("date", "id")
+            }
 
             # Fetch data from API
             api_data = self.massive_client.fetch_stock_data(
@@ -740,33 +744,61 @@ class MomentumCalculator:
                 end_date=end_date.strftime("%Y-%m-%d"),
             )
 
-            new_records = 0
             new_objs = []
+            update_objs = []
             for data_point in api_data:
-                if data_point["date"] not in existing_data:
-                    new_objs.append(PriceData(
-                        stock=stock,
-                        date=data_point["date"],
-                        open_price=Decimal(str(data_point["open"])),
-                        high=Decimal(str(data_point["high"])),
-                        low=Decimal(str(data_point["low"])),
-                        close=Decimal(str(data_point["close"])),
-                        volume=data_point["volume"],
-                        adjusted_close=(
-                            Decimal(str(data_point["adjusted_close"]))
-                            if data_point.get("adjusted_close") is not None
-                            else None
-                        ),
-                    ))
+                values = dict(
+                    open_price=Decimal(str(data_point["open"])),
+                    high=Decimal(str(data_point["high"])),
+                    low=Decimal(str(data_point["low"])),
+                    close=Decimal(str(data_point["close"])),
+                    volume=data_point["volume"],
+                    adjusted_close=(
+                        Decimal(str(data_point["adjusted_close"]))
+                        if data_point.get("adjusted_close") is not None
+                        else None
+                    ),
+                )
+                if data_point["date"] in existing:
+                    update_objs.append(
+                        PriceData(
+                            id=existing[data_point["date"]],
+                            stock=stock,
+                            date=data_point["date"],
+                            **values,
+                        )
+                    )
+                else:
+                    new_objs.append(
+                        PriceData(
+                            stock=stock,
+                            date=data_point["date"],
+                            **values,
+                        )
+                    )
+
             if new_objs:
                 PriceData.objects.bulk_create(new_objs)
+            if update_objs:
+                PriceData.objects.bulk_update(
+                    update_objs,
+                    [
+                        "open_price",
+                        "high",
+                        "low",
+                        "close",
+                        "volume",
+                        "adjusted_close",
+                    ],
+                )
+            written = len(new_objs) + len(update_objs)
+            if written:
                 from trading.services.price_cache import invalidate_latest_close_cache
 
                 invalidate_latest_close_cache(stock_ids=[stock.id])
-                new_records = len(new_objs)
 
-            logger.info(f"Backfilled {new_records} price records for {stock.ticker}")
-            return new_records
+            logger.info(f"Backfilled {written} price records for {stock.ticker}")
+            return written
 
         except (ValueError, TypeError):
             logger.error(

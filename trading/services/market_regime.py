@@ -40,7 +40,10 @@ def ensure_benchmark_history(days_back: int = 420, min_bars: int = 200) -> int:
             spy.is_active = False
             spy.save(update_fields=["is_active"])
         existing = spy.price_data.count()
-        if existing >= min_bars:
+        missing_adjusted = spy.price_data.filter(
+            adjusted_close__isnull=True
+        ).count()
+        if existing >= min_bars and missing_adjusted == 0:
             return existing
         from trading.services.momentum_calculator import get_momentum_calculator
 

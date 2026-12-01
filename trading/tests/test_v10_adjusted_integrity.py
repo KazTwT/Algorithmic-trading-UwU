@@ -8,9 +8,12 @@ from unittest.mock import patch
 from django.core.management import call_command
 from django.test import TestCase
 
+from portfolio.models import Portfolio
 from trading.management.commands import seed_v10_history as seed
 from trading.models import PriceData, Stock
 from trading.services.engine_v10 import V10Engine
+from trading.services.market_regime import ensure_benchmark_history
+from trading.services.momentum_calculator import get_momentum_calculator
 from trading.services.v10_history import (
     _upsert,
     history_diagnostics,
@@ -154,3 +157,142 @@ class EngineRefusesAdjustedGapsTests(TestCase):
         self.assertFalse(plan["ready"])
         self.assertIn("adjusted close missing", plan["message"])
         self.assertEqual(plan["allocations"], {})
+
+
+class BenchmarkRepairTests(TestCase):
+    def test_raw_only_spy_does_not_block_the_v10_plan(self):
+        days = _weekdays_ending(date(2026, 11, 27), 260)
+        for ticker, base, drift in (
+            ("QQQ", 300.0, 0.0008),
+            ("TQQQ", 50.0, 0.0024),
+            ("QLD", 70.0, 0.0016),
+        ):
+            stock, _ = Stock.objects.get_or_create(ticker=ticker)
+            PriceData.objects.bulk_create(
+                [
+                    PriceData(
+                        stock=stock,
+                        date=day,
+                        open_price=Decimal(str(round(base * ((1 + drift) ** i), 4))),
+                        high=Decimal(str(round(base * ((1 + drift) ** i) * 1.01, 4))),
+                        low=Decimal(str(round(base * ((1 + drift) ** i) * 0.99, 4))),
+                        close=Decimal(str(round(base * ((1 + drift) ** i), 4))),
+                        adjusted_close=Decimal(str(round(base * ((1 + drift) ** i), 4))),
+                        volume=1_000_000,
+                    )
+                    for i, day in enumerate(days)
+                ]
+            )
+        bil, _ = Stock.objects.get_or_create(ticker="BIL")
+        PriceData.objects.bulk_create(
+            [
+                PriceData(
+                    stock=bil,
+                    date=day,
+                    open_price=Decimal("100"),
+                    high=Decimal("100"),
+                    low=Decimal("100"),
+                    close=Decimal("100"),
+                    adjusted_close=Decimal("100"),
+                    volume=1000,
+                )
+                for day in days
+            ]
+        )
+        spy, _ = Stock.objects.get_or_create(ticker="SPY")
+        PriceData.objects.create(
+            stock=spy,
+            date=days[-1],
+            open_price=Decimal("400"),
+            high=Decimal("400"),
+            low=Decimal("400"),
+            close=Decimal("400"),
+            adjusted_close=None,
+            volume=1000,
+        )
+
+        portfolio = Portfolio.objects.create(
+            name="SPY Gap Portfolio",
+            initial_cash=Decimal("250000.00"),
+            current_cash=Decimal("250000.00"),
+            total_value=Decimal("250000.00"),
+        )
+        with patch(
+            "trading.services.engine_v10.expected_decision_session",
+            return_value=days[-1],
+        ):
+            plan = V10Engine(portfolio=portfolio).plan()
+
+        self.assertTrue(plan["ready"], plan["message"])
+        self.assertEqual(plan["as_of"], days[-1])
+
+    def test_benchmark_seeder_repairs_a_null_adjusted_row(self):
+        spy, _ = Stock.objects.get_or_create(ticker="SPY")
+        today = date.today()
+        PriceData.objects.bulk_create(
+            [
+                PriceData(
+                    stock=spy,
+                    date=today - timedelta(days=i),
+                    open_price=Decimal("400"),
+                    high=Decimal("400"),
+                    low=Decimal("400"),
+                    close=Decimal("400"),
+                    adjusted_close=(None if i == 0 else Decimal("400")),
+                    volume=1000,
+                )
+                for i in range(250)
+            ]
+        )
+
+        class _Calculator:
+            def __init__(self):
+                self.calls = 0
+
+            def backfill_price_data(self, stock, days_back=420):
+                self.calls += 1
+                return 1
+
+        calc = _Calculator()
+        with patch(
+            "trading.services.momentum_calculator.get_momentum_calculator",
+            return_value=calc,
+        ):
+            ensure_benchmark_history(min_bars=200)
+
+        self.assertEqual(calc.calls, 1)
+
+    def test_backfill_updates_an_existing_raw_row(self):
+        spy, _ = Stock.objects.get_or_create(ticker="SPY")
+        day = date.today() - timedelta(days=1)
+        PriceData.objects.create(
+            stock=spy,
+            date=day,
+            open_price=Decimal("400"),
+            high=Decimal("400"),
+            low=Decimal("400"),
+            close=Decimal("400"),
+            adjusted_close=None,
+            volume=1000,
+        )
+        calc = get_momentum_calculator()
+        with patch.object(
+            calc.massive_client,
+            "fetch_stock_data",
+            return_value=[
+                {
+                    "date": day,
+                    "open": 400.0,
+                    "high": 401.0,
+                    "low": 399.0,
+                    "close": 400.0,
+                    "adjusted_close": 200.0,
+                    "volume": 1000,
+                }
+            ],
+        ):
+            written = calc.backfill_price_data(spy, days_back=10)
+
+        self.assertGreaterEqual(written, 1)
+        row = PriceData.objects.get(stock=spy, date=day)
+        self.assertEqual(row.adjusted_close, Decimal("200.0000"))
