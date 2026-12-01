@@ -107,6 +107,46 @@ class AuditTornTailTests(SimpleTestCase):
             (directory / "audit.jsonl.corrupt").exists()
         )
 
+    def test_long_valid_final_record_is_not_mistaken_for_a_torn_tail(self):
+        directory = Path(tempfile.mkdtemp(prefix="audit-long-tail-"))
+        logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
+        first = logger.log_event(
+            "ORDER_CREATED",
+            trade=None,
+            data={"trade_id": 1, "metadata": {"blob": "x" * 6000}},
+        )
+        path = directory / "audit.jsonl"
+        self.assertGreater(len(path.read_bytes().splitlines()[-1]), 4096)
+
+        reopened = TradeAuditLogger(log_file=path)
+        second = reopened.log_event(
+            "ORDER_CREATED", trade=None, data={"trade_id": 2}
+        )
+
+        self.assertEqual(second["seq"], first["seq"] + 1)
+        self.assertEqual(second["prev_hash"], first["hash"])
+        self.assertTrue(reopened.verify_audit_trail()["valid"])
+        self.assertFalse((directory / "audit.jsonl.corrupt").exists())
+
+    def test_missing_trailing_newline_is_restored_before_append(self):
+        directory = Path(tempfile.mkdtemp(prefix="audit-no-newline-"))
+        logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
+        first = logger.log_event(
+            "ORDER_CREATED", trade=None, data={"trade_id": 1}
+        )
+        path = directory / "audit.jsonl"
+        path.write_bytes(path.read_bytes().rstrip(b"\n"))
+
+        reopened = TradeAuditLogger(log_file=path)
+        second = reopened.log_event(
+            "ORDER_CREATED", trade=None, data={"trade_id": 2}
+        )
+
+        self.assertEqual(second["seq"], first["seq"] + 1)
+        self.assertEqual(second["prev_hash"], first["hash"])
+        self.assertTrue(path.read_bytes().endswith(b"\n"))
+        self.assertTrue(reopened.verify_audit_trail()["valid"])
+
 
 class AuditContextTests(TestCase):
     def test_record_captures_strategy_context_and_correlation(self):
@@ -173,6 +213,51 @@ class AuditContextTests(TestCase):
 
         self.assertTrue(reopened.verify_audit_trail()["valid"])
         self.assertTrue((directory / "audit.jsonl.corrupt").exists())
+
+    def test_data_only_record_stays_self_contained_across_a_restart(self):
+        directory = Path(tempfile.mkdtemp(prefix="audit-selfcontained-"))
+        logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
+        logger.log_event(
+            "ORDER_FILLED",
+            trade=None,
+            data={
+                "trade_id": 9001,
+                "portfolio_id": 42,
+                "portfolio_name": "V10 Book",
+                "ticker": "QQQ",
+                "trade_type": "BUY",
+                "status": "FILLED",
+                "quantity": 2,
+                "filled_quantity": 2,
+                "filled_price": "400.0000",
+                "source": "v10",
+                "is_overnight": True,
+                "time_in_force": "GTC",
+                "decision_reference_price": "399.5000",
+                "decision_reference_source": "rth_close",
+                "slippage_bps": "12.5000",
+                "slippage_source": "decision",
+                "slippage_session": "overnight",
+                "correlation_id": "cycle-2026-12-01-open",
+            },
+        )
+        path = directory / "audit.jsonl"
+
+        reopened = TradeAuditLogger(log_file=path)
+        persisted = json.loads(path.read_text(encoding="utf-8").splitlines()[-1])
+
+        self.assertEqual(persisted["correlation_id"], "cycle-2026-12-01-open")
+        self.assertEqual(persisted["source"], "v10")
+        self.assertIs(persisted["is_overnight"], True)
+        self.assertEqual(persisted["decision_reference_price"], "399.5000")
+        self.assertEqual(persisted["slippage_bps"], "12.5000")
+        self.assertEqual(persisted["slippage_session"], "overnight")
+
+        replay = reopened.replay_audit_trail()
+        self.assertTrue(replay["success"])
+        self.assertEqual(replay["total_trades_reconstructed"], 1)
+        self.assertEqual(replay["total_fills_replayed"], 1)
+        self.assertEqual(replay["trades"][9001]["status"], "FILLED")
 
 
 class AuditLockHealthTests(TestCase):

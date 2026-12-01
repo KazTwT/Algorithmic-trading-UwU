@@ -163,6 +163,7 @@ class TradeAuditLogger:
         self._last_hash: Optional[str] = None
         self._last_seq: int = 0
         self._tail_corrupt = False
+        self._needs_separator = False
         self._ensure_log_file_ready()
 
     def _ensure_log_file_ready(self) -> None:
@@ -174,7 +175,7 @@ class TradeAuditLogger:
                 if not self.log_file.exists():
                     self._write_genesis_record()
         self._read_tail_state()
-        if self._tail_corrupt:
+        if self._tail_corrupt or self._needs_separator:
             # Repair on startup too, so verify/replay do not stay disabled
             # until the first new write.
             with FileLock(self.lock_file):
@@ -185,6 +186,7 @@ class TradeAuditLogger:
                         break
                     self._read_tail_state()
                     repairs += 1
+                self._ensure_separator_locked()
 
     MAX_LOG_BYTES = 50 * 1024 * 1024
     MAX_ARCHIVES = 5
@@ -264,33 +266,47 @@ class TradeAuditLogger:
     def _read_tail_state(self) -> None:
         """Reads the last line of the audit log to determine last_hash and last_seq."""
         self._tail_corrupt = False
+        self._needs_separator = False
         if not self.log_file.exists() or self.log_file.stat().st_size == 0:
             self._last_hash = GENESIS_HASH
             self._last_seq = 0
             return
 
         last_line = None
+        ends_with_newline = False
         try:
+            size = self.log_file.stat().st_size
             with open(self.log_file, "rb") as f:
-                # Seek backwards from end to find last newline
-                try:
-                    f.seek(-min(4096, self.log_file.stat().st_size), os.SEEK_END)
-                except OSError:
-                    f.seek(0)
-                lines = f.readlines()
-                for line in reversed(lines):
-                    stripped = line.strip()
-                    if stripped:
-                        last_line = stripped.decode("utf-8", errors="replace")
+                f.seek(size - 1)
+                ends_with_newline = f.read(1) in (b"\n", b"\r")
+                # Scan backwards in blocks until the newline that terminates
+                # the previous record, so a single record larger than the
+                # read window is never mistaken for a torn write.
+                pos = size
+                chunk = b""
+                while pos > 0:
+                    step = min(8192, pos)
+                    pos -= step
+                    f.seek(pos)
+                    chunk = f.read(step) + chunk
+                    stripped = chunk.rstrip(b"\r\n")
+                    split = stripped.rfind(b"\n")
+                    if split != -1:
+                        last_line = stripped[split + 1:]
                         break
+                    if pos == 0:
+                        last_line = stripped
         except Exception as e:
             logger.warning(f"[AuditLogger] Could not tail log file: {e}")
 
         if last_line:
             try:
-                rec = json.loads(last_line)
+                rec = json.loads(last_line.decode("utf-8", errors="replace"))
                 self._last_seq = int(rec.get("seq", 0))
                 self._last_hash = rec.get("hash")
+                # A complete final record that lost only its newline is not
+                # corrupt; the separator is restored before the next append.
+                self._needs_separator = not ends_with_newline
             except Exception:
                 # Do not pretend the log is empty: a torn/corrupt final line
                 # must be quarantined before the next append, otherwise the
@@ -302,6 +318,30 @@ class TradeAuditLogger:
             self._tail_corrupt = True
             self._last_seq = 0
             self._last_hash = GENESIS_HASH
+
+    def _ensure_separator_locked(self) -> None:
+        """Restore the newline ending a valid final record (called under lock)."""
+
+        if not self._needs_separator:
+            return
+        flags = os.O_APPEND | os.O_CREAT | os.O_WRONLY
+        if hasattr(os, "O_BINARY"):
+            flags |= os.O_BINARY
+        try:
+            fd = os.open(str(self.log_file), flags, 0o644)
+            try:
+                os.write(fd, b"\n")
+                os.fsync(fd)
+            finally:
+                os.close(fd)
+        except OSError as exc:
+            logger.error(
+                "[AuditLogger] Could not restore the missing audit line "
+                "separator: %s",
+                exc,
+            )
+            return
+        self._needs_separator = False
 
     def _recover_torn_tail(self) -> bool:
         """Quarantine and truncate an unparseable final line.
@@ -479,6 +519,7 @@ class TradeAuditLogger:
                     break
                 self._read_tail_state()
                 repairs += 1
+            self._ensure_separator_locked()
             next_seq = self._last_seq + 1
             prev_h = self._last_hash or GENESIS_HASH
 
