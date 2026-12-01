@@ -209,8 +209,9 @@ class InvalidCloseTests(TestCase):
 
         self.assertTrue(result["attempted"])
         self.assertEqual(result["missing"], ["QQQ"])
-        # Existing dates are updated in place, so created-row count is zero.
-        self.assertEqual(result["fetched"], {"QQQ": 0})
+        # Existing dates are updated in place; the count reports rows written
+        # (not just inserted), otherwise a repair looks like "fetched: 0".
+        self.assertEqual(result["fetched"], {"QQQ": 2})
         self.assertEqual(history_diagnostics()["QQQ"]["invalid_close"], 0)
 
 
@@ -239,3 +240,98 @@ class BackfillFreshnessTests(TestCase):
             PriceData.objects.filter(stock__ticker="QQQ").values_list("date", flat=True)
         )
         self.assertEqual(stored, {date(2026, 11, 27)})
+
+
+class AncientHistoryAndUpsertTests(TestCase):
+    """#57/#58: old bad rows must not block readiness and upserts must not erase."""
+
+    LAST = date(2026, 11, 27)
+
+    def _seed_recent(self, adjusted=True):
+        for ticker in v10_history.HISTORY_TICKERS:
+            stock, _ = Stock.objects.get_or_create(ticker=ticker)
+            objects = []
+            for offset in range(250):
+                day = self.LAST - timedelta(days=249 - offset)
+                objects.append(
+                    PriceData(
+                        stock=stock,
+                        date=day,
+                        open_price=Decimal("100.0000"),
+                        high=Decimal("101.0000"),
+                        low=Decimal("99.0000"),
+                        close=Decimal("100.0000"),
+                        adjusted_close=(
+                            Decimal("100.0000") if adjusted else None
+                        ),
+                        volume=1000,
+                    )
+                )
+            PriceData.objects.bulk_create(objects)
+
+    def test_ancient_raw_only_row_outside_the_window_is_ignored(self):
+        self._seed_recent()
+        qqq = Stock.objects.get(ticker="QQQ")
+        PriceData.objects.create(
+            stock=qqq,
+            date=date(2016, 6, 1),
+            open_price=Decimal("100.0000"),
+            high=Decimal("101.0000"),
+            low=Decimal("99.0000"),
+            close=Decimal("100.0000"),
+            adjusted_close=None,
+            volume=1000,
+        )
+
+        with patch.object(
+            v10_history,
+            "expected_decision_session",
+            return_value=self.LAST,
+        ):
+            diag = history_diagnostics()
+            self.assertEqual(diag["QQQ"]["missing_adjusted"], 0)
+            self.assertFalse(history_is_stale())
+
+    def test_upsert_reports_updates_and_keeps_existing_adjusted_close(self):
+        stock, _ = Stock.objects.get_or_create(ticker="QQQ")
+        existing = PriceData.objects.create(
+            stock=stock,
+            date=self.LAST,
+            open_price=Decimal("100.0000"),
+            high=Decimal("101.0000"),
+            low=Decimal("99.0000"),
+            close=Decimal("100.0000"),
+            adjusted_close=Decimal("400.0000"),
+            volume=1000,
+        )
+
+        written = v10_history._upsert(
+            "QQQ",
+            [(self.LAST, 100.0, 101.0, 99.0, 100.0, 1000, None)],
+        )
+
+        self.assertEqual(written, 1)
+        existing.refresh_from_db()
+        self.assertEqual(existing.adjusted_close, Decimal("400.0000"))
+
+    def test_refresh_fetch_window_is_bounded(self):
+        from unittest.mock import MagicMock
+
+        fake = MagicMock(return_value={})
+        with (
+            patch.object(
+                v10_history,
+                "expected_decision_session",
+                return_value=self.LAST,
+            ),
+            patch.object(v10_history, "history_is_stale", return_value=True),
+            patch.object(v10_history, "_LAST_REFRESH_ATTEMPT", 0.0),
+            patch.object(v10_history, "ensure_v10_history", fake),
+        ):
+            v10_history.refresh_v10_history_if_stale()
+
+        kwargs = fake.call_args.kwargs
+        self.assertGreaterEqual(
+            kwargs["start"],
+            self.LAST - timedelta(days=v10_history.REFRESH_LOOKBACK_DAYS),
+        )

@@ -731,10 +731,10 @@ class MomentumCalculator:
             # Existing dates must be updated too, not skipped: a raw-only row
             # (NULL adjusted_close) is repaired by re-ingesting adjusted data.
             existing = {
-                day: pk
-                for day, pk in stock.price_data.filter(
+                day: (pk, adjusted)
+                for day, pk, adjusted in stock.price_data.filter(
                     date__gte=start_date
-                ).values_list("date", "id")
+                ).values_list("date", "id", "adjusted_close")
             }
 
             # Fetch data from API
@@ -747,6 +747,14 @@ class MomentumCalculator:
             new_objs = []
             update_objs = []
             for data_point in api_data:
+                existing_id = None
+                adjusted = data_point.get("adjusted_close")
+                if data_point["date"] in existing:
+                    existing_id, existing_adjusted = existing[data_point["date"]]
+                    # A provider response without adjclose must not wipe the
+                    # valid adjusted close already stored for this session.
+                    if adjusted is None and existing_adjusted is not None:
+                        adjusted = existing_adjusted
                 values = dict(
                     open_price=Decimal(str(data_point["open"])),
                     high=Decimal(str(data_point["high"])),
@@ -754,15 +762,13 @@ class MomentumCalculator:
                     close=Decimal(str(data_point["close"])),
                     volume=data_point["volume"],
                     adjusted_close=(
-                        Decimal(str(data_point["adjusted_close"]))
-                        if data_point.get("adjusted_close") is not None
-                        else None
+                        Decimal(str(adjusted)) if adjusted is not None else None
                     ),
                 )
-                if data_point["date"] in existing:
+                if existing_id is not None:
                     update_objs.append(
                         PriceData(
-                            id=existing[data_point["date"]],
+                            id=existing_id,
                             stock=stock,
                             date=data_point["date"],
                             **values,

@@ -173,12 +173,21 @@ class Command(BaseCommand):
             stock.save(update_fields=["name", "sector", "is_active"])
 
             existing = {
-                row[0]: row[1]
-                for row in PriceData.objects.filter(stock=stock).values_list("date", "id")
+                row[0]: (row[1], row[2])
+                for row in PriceData.objects.filter(stock=stock).values_list(
+                    "date", "id", "adjusted_close"
+                )
             }
             to_create = []
             to_update = []
             for day, open_, high, low, close, volume, adj in bars:
+                existing_id = None
+                if day in existing:
+                    existing_id, existing_adj = existing[day]
+                    # Never erase a valid adjusted close because this provider
+                    # response omitted adjclose for an existing session.
+                    if adj is None and existing_adj is not None:
+                        adj = existing_adj
                 values = dict(
                     open_price=quantize(open_),
                     high=quantize(high),
@@ -189,8 +198,12 @@ class Command(BaseCommand):
                         quantize(adj) if adj is not None else None
                     ),
                 )
-                if day in existing:
-                    to_update.append(PriceData(id=existing[day], stock=stock, date=day, **values))
+                if existing_id is not None:
+                    to_update.append(
+                        PriceData(
+                            id=existing_id, stock=stock, date=day, **values
+                        )
+                    )
                 else:
                     to_create.append(PriceData(stock=stock, date=day, **values))
 

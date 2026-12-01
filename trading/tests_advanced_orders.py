@@ -1267,8 +1267,12 @@ class OrderExecutionAuditorTests(TestCase):
         self.assertEqual(trade.status, "PENDING")
 
     def test_alpaca_tif_stale_paper_day_orders_expire_in_evaluator(self):
-        """Paper DAY orders created on a prior date expire when evaluated rather than ghost-filling."""
-        yesterday = timezone.now() - timedelta(days=1)
+        """Paper DAY orders created on a prior session expire when evaluated."""
+        from datetime import date, datetime
+
+        from trading.services.market_calendar import get_eastern_tz_for_date
+
+        session_day = date(2026, 11, 27)  # a real (early-close) session
         stale_order = Trade.create_pending_order(
             portfolio=self.portfolio,
             stock=self.stock_nvda,
@@ -1279,14 +1283,59 @@ class OrderExecutionAuditorTests(TestCase):
             limit_price=Decimal("110.00"),
             time_in_force="DAY",
         )
-        Trade.objects.filter(pk=stale_order.pk).update(created_at=yesterday)
+        Trade.objects.filter(pk=stale_order.pk).update(
+            created_at=datetime(
+                2026, 11, 27, 10, 0, tzinfo=get_eastern_tz_for_date(session_day)
+            )
+        )
 
-        # Price drops to $105 (below limit $110), but order is from yesterday: must expire, NOT fill!
+        # Price drops to $105 (below limit $110), but the order's session is
+        # long past: it must expire, NOT fill.
         filled = self.router.evaluate_pending_orders(self.portfolio, ticks={"NVDA": Decimal("105.00")})
         self.assertEqual(len(filled), 0)
         stale_order.refresh_from_db()
         self.assertEqual(stale_order.status, "CANCELLED")
         self.assertIn("Expired", stale_order.error_message)
+
+    def test_after_hours_day_order_survives_the_next_open(self):
+        """#59: an 18:00 ET order belongs to the next session, not the prior one."""
+        from datetime import date, datetime
+
+        from trading.services.market_calendar import (
+            get_eastern_tz_for_date,
+        )
+
+        session_day = date(2026, 12, 2)
+        order = Trade.create_pending_order(
+            portfolio=self.portfolio,
+            stock=self.stock_nvda,
+            trade_type="BUY",
+            order_type="LIMIT",
+            quantity=5,
+            price=Decimal("110.00"),
+            limit_price=Decimal("110.00"),
+            time_in_force="DAY",
+        )
+        Trade.objects.filter(pk=order.pk).update(
+            created_at=datetime(
+                2026, 12, 1, 18, 0,
+                tzinfo=get_eastern_tz_for_date(date(2026, 12, 1)),
+            )
+        )
+
+        with patch(
+            "trading.services.market_calendar.get_eastern_time",
+            return_value=datetime(
+                2026, 12, 2, 9, 30, tzinfo=get_eastern_tz_for_date(session_day)
+            ),
+        ):
+            filled = self.router.evaluate_pending_orders(
+                self.portfolio, ticks={"NVDA": Decimal("105.00")}
+            )
+
+        self.assertEqual([t.pk for t in filled], [order.pk])
+        order.refresh_from_db()
+        self.assertEqual(order.status, "FILLED")
 
     def test_concurrency_lock_blocks_duplicate_in_flight_buys(self):
         """In-flight atomic lock and duplicate check prevents duplicate order submission."""

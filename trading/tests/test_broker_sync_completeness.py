@@ -11,6 +11,7 @@ from django.utils import timezone
 from portfolio.models import Portfolio, Position
 from trading.models import AutomationLog, SystemSettings
 from trading.services.alpaca_client import AlpacaExecutionService
+from trading.services.market_calendar import to_eastern_time
 from trading.services.snaptrade_client import TradingExecutor
 
 
@@ -161,7 +162,7 @@ class PartialSyncViewTests(TestCase):
         self.assertNotIn("fully synced", payload["message"].lower())
         self.assertEqual(
             payload["last_synced_at"],
-            old_sync.strftime("%I:%M:%S %p ET"),
+            to_eastern_time(old_sync).strftime("%I:%M:%S %p ET"),
         )
 
         settings.refresh_from_db()

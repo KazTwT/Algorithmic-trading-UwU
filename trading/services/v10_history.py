@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Callable, Dict, Iterable, List, Optional
 
@@ -32,6 +32,11 @@ HISTORY_TICKERS = ("QQQ", "TQQQ", "QLD", "BIL")
 DEFAULT_START = date(2010, 1, 1)
 DEFAULT_END = date(2030, 1, 1)
 MIN_HISTORY_ROWS = 200
+# Readiness only needs the sessions the V10 ladder can actually read (SMA200 +
+# 20-day vol).  Older rows must not block a cycle: one 2016 raw-only bar would
+# otherwise keep the host permanently not-ready and re-fetch all of history.
+DIAGNOSTIC_LOOKBACK_DAYS = 500
+REFRESH_LOOKBACK_DAYS = 500
 
 
 def completed_sessions_only(
@@ -92,19 +97,23 @@ def history_is_stale(diagnostics: Optional[Dict[str, Dict[str, Any]]] = None) ->
 def history_diagnostics(tickers: Iterable[str] = HISTORY_TICKERS) -> Dict[str, Dict[str, Any]]:
     diagnostics: Dict[str, Dict[str, Any]] = {}
     expected = expected_decision_session()
+    window_start = expected - timedelta(days=DIAGNOSTIC_LOOKBACK_DAYS)
     for ticker in tickers:
         qs = PriceData.objects.filter(stock__ticker=ticker)
         agg = qs.aggregate(rows=Count("id"), first=Min("date"), last=Max("date"))
+        # Only rows the V10 ladder can read matter for readiness.  An ancient
+        # raw-only bar outside the lookback window must not block trading.
+        recent = qs.filter(date__gte=window_start)
         diagnostics[ticker] = {
             "rows": int(agg["rows"] or 0),
             "first": agg["first"].isoformat() if agg["first"] else None,
             "last": agg["last"].isoformat() if agg["last"] else None,
             "expected_present": qs.filter(date=expected).exists(),
-            "missing_adjusted": qs.filter(adjusted_close__isnull=True).count(),
+            "missing_adjusted": recent.filter(adjusted_close__isnull=True).count(),
             # ``close`` is NOT NULL, so a null check is dead.  A stored close
             # of zero (or negative) is the real bad row: the V10 ladder would
             # read it as a valid session close.  Such a bar must be re-fetched.
-            "invalid_close": qs.filter(close__lte=0).count(),
+            "invalid_close": recent.filter(close__lte=0).count(),
         }
     return diagnostics
 
@@ -123,12 +132,23 @@ def _upsert(ticker: str, bars: List[Any]) -> int:
     stock.save(update_fields=["name", "sector", "is_active"])
 
     existing = {
-        row[0]: row[1]
-        for row in PriceData.objects.filter(stock=stock).values_list("date", "id")
+        row[0]: (row[1], row[2])
+        for row in PriceData.objects.filter(stock=stock).values_list(
+            "date", "id", "adjusted_close"
+        )
     }
     to_create = []
     to_update = []
     for day, open_, high, low, close, volume, adjusted in bars:
+        if day in existing:
+            existing_id, existing_adjusted = existing[day]
+            # A provider response that omits adjclose (e.g. a partial re-fetch
+            # or a transient upstream gap) must not erase a valid adjusted
+            # close already stored for that session.
+            if adjusted is None and existing_adjusted is not None:
+                adjusted = existing_adjusted
+        else:
+            existing_id = None
         values = dict(
             open_price=_quantize(open_),
             high=_quantize(high),
@@ -139,8 +159,10 @@ def _upsert(ticker: str, bars: List[Any]) -> int:
                 _quantize(adjusted) if adjusted is not None else None
             ),
         )
-        if day in existing:
-            to_update.append(PriceData(id=existing[day], stock=stock, date=day, **values))
+        if existing_id is not None:
+            to_update.append(
+                PriceData(id=existing_id, stock=stock, date=day, **values)
+            )
         else:
             to_create.append(PriceData(stock=stock, date=day, **values))
     if to_create:
@@ -155,7 +177,9 @@ def _upsert(ticker: str, bars: List[Any]) -> int:
         from trading.services.price_cache import invalidate_latest_close_cache
 
         invalidate_latest_close_cache(stock_ids=[stock.id])
-    return len(to_create)
+    # Rows written, not just inserted: a repair updates existing dates and
+    # must not report "fetched: 0".
+    return len(to_create) + len(to_update)
 
 
 def ensure_v10_history(
@@ -267,7 +291,13 @@ def refresh_v10_history_if_stale(
             }
         _LAST_REFRESH_ATTEMPT = now
         try:
-            result = ensure_v10_history(fetcher=fetcher)
+            # Bound the re-fetch to the sessions the strategy can read.  The
+            # old default start of 2010 re-downloaded ~15 years whenever a
+            # single readiness check failed.
+            refresh_start = expected_decision_session() - timedelta(
+                days=REFRESH_LOOKBACK_DAYS
+            )
+            result = ensure_v10_history(fetcher=fetcher, start=refresh_start)
         except Exception as exc:  # network/parse failure must not kill a cycle
             logger.warning("[V10History] refresh failed: %s", exc)
             result = {

@@ -44,6 +44,25 @@ class V10DashboardLabelTests(TestCase):
         self.assertIn("@media (max-width: 575.98px)", template)
         self.assertIn(".exec-actions { width: 100%; }", template)
 
+    def test_sync_timestamp_is_rendered_in_eastern_time(self):
+        """#60: the stored timestamp is UTC; the UI must shift it to ET."""
+        dashboard = (
+            Path(settings.BASE_DIR)
+            / "trading"
+            / "templates"
+            / "trading"
+            / "dashboard.html"
+        ).read_text(encoding="utf-8")
+        detail = (
+            Path(settings.BASE_DIR)
+            / "trading"
+            / "templates"
+            / "trading"
+            / "portfolio_detail.html"
+        ).read_text(encoding="utf-8")
+        self.assertIn('timezone:"America/New_York"', dashboard)
+        self.assertIn('timezone:"America/New_York"', detail)
+
     def test_sync_response_without_timestamp_never_uses_client_clock(self):
         """A partial sync must not relabel a never-synced book as 'just now'."""
         template = (

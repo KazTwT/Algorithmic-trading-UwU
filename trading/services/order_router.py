@@ -939,7 +939,15 @@ class OrderRouterService:
             # Time-in-force expiration check: DAY orders expire at end of session
             # If trade has DAY TIF and was created on a previous date, mark CANCELLED/EXPIRED
             if (trade.time_in_force or "DAY").upper().strip() == "DAY" and trade.created_at:
-                if trade.created_at.date() < timezone.now().date():
+                from trading.services.market_calendar import (
+                    day_order_session,
+                    get_eastern_time,
+                )
+
+                # Compare NYSE sessions, not UTC calendar dates: an order
+                # placed after the close belongs to the next session and must
+                # not be expired at that session's open.
+                if day_order_session(trade.created_at) < get_eastern_time().date():
                     with atomic_transaction():
                         trade_db = Trade.objects.select_for_update().get(pk=trade.pk)
                         if trade_db.status in (

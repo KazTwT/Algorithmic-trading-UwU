@@ -151,6 +151,31 @@ def previous_trading_session(day: date) -> date:
     return cursor
 
 
+def next_trading_session(day: date) -> date:
+    """Return the first NYSE session strictly after ``day``."""
+
+    cursor = day + timedelta(days=1)
+    while cursor.weekday() >= 5 or is_market_holiday(cursor):
+        cursor += timedelta(days=1)
+    return cursor
+
+
+def day_order_session(created_at: datetime) -> date:
+    """The session a DAY order belongs to.
+
+    An order placed after the close, on a weekend, or on a holiday belongs to
+    the *next* trading session.  Comparing raw UTC calendar dates expired such
+    an order at the next open, before it ever had a session to trade in.
+    """
+
+    created_et = to_eastern_time(created_at)
+    day = created_et.date()
+    minute = created_et.hour * 60 + created_et.minute
+    if is_trading_day(day) and minute < get_market_close_minute(day):
+        return day
+    return next_trading_session(day)
+
+
 def expected_decision_session(now: Optional[datetime] = None) -> date:
     """The completed close a live cycle may act on.
 

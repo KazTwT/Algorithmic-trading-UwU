@@ -2609,11 +2609,16 @@ def sync_portfolio(request, portfolio_id):
         active_positions = len([p for p in synced_positions if p.quantity > 0])
         holdings_val = sum((p.current_value for p in synced_positions if p.quantity > 0), Decimal("0.00"))
         orders_synced = getattr(portfolio, "_last_synced_orders_count", 0)
-        last_synced_at = (
-            portfolio.last_synced_at.strftime("%I:%M:%S %p ET")
-            if portfolio.last_synced_at
-            else "Never synced"
-        )
+        if portfolio.last_synced_at:
+            from trading.services.market_calendar import to_eastern_time
+
+            # The timestamp is stored in UTC (USE_TZ); label it with the real
+            # Eastern wall clock so the dashboard is not 4-5 hours off.
+            last_synced_at = to_eastern_time(
+                portfolio.last_synced_at
+            ).strftime("%I:%M:%S %p ET")
+        else:
+            last_synced_at = "Never synced"
 
         # The executor reports whether both the book and the cash/equity
         # balance were confirmed.  A partial response must not arm the bot or
