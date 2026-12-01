@@ -47,6 +47,61 @@ class V10DashboardLabelTests(TestCase):
         self.assertIn("@media (max-width: 575.98px)", template)
         self.assertIn(".exec-actions { width: 100%; }", template)
 
+    def test_warmup_history_is_data_pending_not_a_fabricated_risk_off(self):
+        from datetime import date, timedelta
+        from unittest.mock import patch
+
+        from django.core.cache import cache
+
+        from trading.models import PriceData, Stock
+        from trading.services.market_calendar import get_market_close_minute
+        from trading.services.market_regime import get_display_regime
+
+        end = date(2026, 12, 10)
+        days = []
+        cursor = end
+        while len(days) < 100:
+            if cursor.weekday() < 5:
+                days.append(cursor)
+            cursor -= timedelta(days=1)
+        days.reverse()
+        for ticker in ("QQQ", "TQQQ", "QLD", "BIL"):
+            stock, _ = Stock.objects.get_or_create(ticker=ticker)
+            PriceData.objects.bulk_create(
+                [
+                    PriceData(
+                        stock=stock,
+                        date=day,
+                        open_price=Decimal("300.0000"),
+                        high=Decimal("301.0000"),
+                        low=Decimal("299.0000"),
+                        close=Decimal("300.0000"),
+                        adjusted_close=Decimal("300.0000"),
+                        volume=1000,
+                        session_kind=PriceData.SESSION_RTH,
+                        close_minute_et=get_market_close_minute(day),
+                    )
+                    for day in days
+                ]
+            )
+        cache.clear()
+
+        with patch(
+            "trading.services.market_calendar.expected_decision_session",
+            return_value=end,
+        ):
+            payload = get_display_regime(
+                calculation_date=end, strategy="v10"
+            )
+
+        self.assertEqual(payload["label"], "Data pending")
+        self.assertEqual(payload["status"], "DATA_PENDING")
+        self.assertIsNone(payload["qqq_close"])
+        self.assertIsNone(payload["qqq_sma200"])
+        self.assertIsNone(payload["qqq_vol20"])
+        self.assertNotEqual(payload["target"], "BIL 100%")
+        self.assertIn("of 200 required", payload["description"])
+
     def test_sync_timestamp_is_rendered_in_eastern_time(self):
         """#60: the stored timestamp is UTC; the UI must shift it to ET."""
         dashboard = (
@@ -179,6 +234,28 @@ class V10SignalsPageTests(TestCase):
         for signal in response.context["signals"]:
             self.assertIsNone(getattr(signal, "computed_target_price", None))
             self.assertIsNone(getattr(signal, "computed_stop_price", None))
+
+    def test_signals_page_purges_non_v10_rows(self):
+        """#149: the reachable purge block must also drop retired-universe rows."""
+        from django.core.cache import cache
+        from django.utils import timezone
+        from trading.models import Stock, TradingSignal
+
+        cache.delete("signals_purged_recently")
+        legacy = Stock.objects.create(ticker="MSFT", name="Microsoft")
+        TradingSignal.objects.create(
+            stock=legacy,
+            signal_date=timezone.now().date(),
+            signal_type="BUY",
+            target_quantity=1,
+        )
+
+        response = self.client.get(reverse("trading:trading_signals"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(
+            TradingSignal.objects.filter(stock=legacy).exists()
+        )
 
     def test_signals_page_has_no_legacy_momentum_scanner_fields(self):
         response = self.client.get(reverse("trading:trading_signals"))

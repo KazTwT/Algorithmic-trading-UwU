@@ -632,19 +632,10 @@ def trading_signals(request):
         signals = []
     else:
         target_portfolios = [selected_portfolio] if selected_portfolio else active_portfolios
-        # 1. Purge executed signals and orphan sell signals (debounced 60s to prevent locks on GET)
-        if not cache.get("signals_purged_recently"):
-            TradingSignal.objects.filter(is_executed=True).delete()
-            all_held_stock_ids = set(Stock.objects.filter(position__portfolio__in=active_portfolios, position__quantity__gt=0).values_list('id', flat=True))
-            TradingSignal.objects.filter(is_executed=False, signal_type='SELL').exclude(stock_id__in=all_held_stock_ids).delete()
-            cache.set("signals_purged_recently", True, 60)
-            active_stock_ids = all_held_stock_ids if (len(target_portfolios) == len(active_portfolios)) else set(Stock.objects.filter(position__portfolio__in=target_portfolios, position__quantity__gt=0).values_list('id', flat=True))
-        else:
-            active_stock_ids = set(Stock.objects.filter(position__portfolio__in=target_portfolios, position__quantity__gt=0).values_list('id', flat=True))
-
         from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
 
-        # 1. Purge executed signals and orphan sell signals (debounced 60s to prevent locks on GET)
+        # Purge executed signals, non-V10 rows, and orphan sell signals
+        # (debounced 60s to prevent locks on GET).
         if not cache.get("signals_purged_recently"):
             TradingSignal.objects.filter(is_executed=True).delete()
             TradingSignal.objects.filter(is_executed=False).exclude(
@@ -723,16 +714,6 @@ def trading_signals(request):
             s.computed_target_price = None
             s.computed_stop_price = None
 
-    # 25-Holding Slot Structure Metrics for target portfolio
-    total_slots = 25
-    active_holdings_count = 0
-    if selected_portfolio:
-        active_holdings_count = selected_portfolio.positions.exclude(quantity=0).count()
-    open_slots_count = max(0, total_slots - active_holdings_count)
-    slot_capacity_pct = round((active_holdings_count / total_slots) * 100, 1)
-    planned_fill_count = min(total_slots, active_holdings_count + len(pending_buys))
-    planned_fill_pct = round((planned_fill_count / total_slots) * 100, 1)
-
     context = {
         'signals': signals,
         'buy_signals_count': buy_signals_count,
@@ -744,14 +725,7 @@ def trading_signals(request):
         'market_regime': market_regime,
         'market_regime_data': market_regime_data,
         'system_settings': settings_obj,
-        'max_stock_capital': getattr(settings, 'MAX_PER_STOCK_CAPITAL', 5000.00),
         'selected_portfolio': selected_portfolio,
-        'total_slots': total_slots,
-        'occupied_slots_count': active_holdings_count,
-        'open_slots_count': open_slots_count,
-        'slot_capacity_pct': slot_capacity_pct,
-        'planned_fill_count': planned_fill_count,
-        'planned_fill_pct': planned_fill_pct,
         'last_cycle_log': AutomationLog.objects.filter(action='CYCLE_RUN').order_by('-timestamp').first(),
     }
 
@@ -2679,7 +2653,18 @@ def add_custom_stock(request):
 
     tickers_raw = request.POST.get('tickers') or request.POST.get('ticker') or ''
     import re
-    if not tickers_raw or tickers_raw.strip().upper() in ('ALL_MISSING', 'BACKFILL', 'FETCH_ALL'):
+
+    # One request must not be able to ask for an unbounded download/DB fan-out,
+    # and random text must never become a Stock row.
+    max_add_tickers = 50
+    ticker_pattern = re.compile(r"^[A-Z][A-Z0-9.\-]{0,9}$")
+    invalid_tickers = []
+
+    repair_all = (
+        not tickers_raw
+        or tickers_raw.strip().upper() in ('ALL_MISSING', 'BACKFILL', 'FETCH_ALL')
+    )
+    if repair_all:
         from django.db.models import Count
         tickers = list(
             Stock.objects.all()
@@ -2695,11 +2680,28 @@ def add_custom_stock(request):
             return JsonResponse({'success': True, 'message': msg})
     else:
         tickers = [t.strip().upper() for t in re.split(r'[\s,;]+', tickers_raw.strip()) if t.strip()]
-        if not tickers:
+        tickers = list(dict.fromkeys(tickers))
+        if len(tickers) > max_add_tickers:
+            msg = (
+                f"Too many tickers in one request ({len(tickers)}); add at "
+                f"most {max_add_tickers} at a time."
+            )
             if is_native_html:
-                messages.error(request, 'No valid tickers entered.')
+                messages.error(request, msg)
                 return redirect('trading:universe')
-            return JsonResponse({'success': False, 'error': 'No valid tickers entered.'})
+            return JsonResponse({'success': False, 'error': msg}, status=400)
+        invalid_tickers = [
+            ticker for ticker in tickers if not ticker_pattern.fullmatch(ticker)
+        ]
+        tickers = [
+            ticker for ticker in tickers if ticker_pattern.fullmatch(ticker)
+        ]
+        if not tickers:
+            msg = 'No valid ticker symbols entered.'
+            if is_native_html:
+                messages.error(request, msg)
+                return redirect('trading:universe')
+            return JsonResponse({'success': False, 'error': msg})
 
     import time
     from trading.services.massive_client import get_massive_client, SP500_UNIVERSE
@@ -2712,7 +2714,10 @@ def add_custom_stock(request):
     end_date = timezone.now().date().isoformat()
 
     added_stocks = []
-    failed_stocks = []
+    failed_stocks = [
+        {'ticker': ticker[:10], 'error': 'invalid ticker symbol'}
+        for ticker in invalid_tickers
+    ]
     backfill_deferred = []
 
     # Merge SP500_UNIVERSE metadata with extra popular equities
@@ -2768,6 +2773,28 @@ def add_custom_stock(request):
             sector_val = meta[1] if meta else "Equities"
             mcap_val = meta[2] if meta else None
 
+            existing_stock = Stock.objects.filter(ticker=ticker).first()
+            existing_bars = (
+                existing_stock.price_data.count() if existing_stock else 0
+            )
+            rows = fetched_data.get(ticker)
+            if (existing_stock is None or existing_bars < 500) and rows is None:
+                rows = client.fetch_stock_data(
+                    ticker,
+                    start_date,
+                    end_date,
+                    use_cache=False,
+                    force_network=True,
+                )
+
+            # Never arm a ticker with an empty history: it would appear in the
+            # universe with no price data and silently break scoring/UI.
+            if existing_stock is None and not rows:
+                failed_stocks.append(
+                    {'ticker': ticker, 'error': 'no price history returned'}
+                )
+                continue
+
             stock, created = Stock.objects.get_or_create(
                 ticker=ticker,
                 defaults={'name': name_val, 'sector': sector_val, 'market_cap': mcap_val, 'is_active': True}
@@ -2780,10 +2807,7 @@ def add_custom_stock(request):
                 stock.save(update_fields=['name', 'sector', 'market_cap'])
 
             # Store price history if missing (< 500 bars)
-            if stock.price_data.count() < 500:
-                rows = fetched_data.get(ticker)
-                if rows is None:
-                    rows = client.fetch_stock_data(ticker, start_date, end_date, use_cache=False, force_network=True)
+            if rows and stock.price_data.count() < 500:
                 existing = set(stock.price_data.values_list('date', flat=True))
                 objs = [
                     PriceData(
@@ -2805,6 +2829,14 @@ def add_custom_stock(request):
                     latest_bar = stock.price_data.order_by("-date").first()
                     if latest_bar and latest_bar.close:
                         stock.latest_close_price = latest_bar.close
+
+            if not stock.price_data.exists():
+                failed_stocks.append(
+                    {'ticker': ticker, 'error': 'no price history available'}
+                )
+                if created:
+                    stock.delete()
+                continue
 
             stock.is_active = True
             stock.save(update_fields=['is_active'])

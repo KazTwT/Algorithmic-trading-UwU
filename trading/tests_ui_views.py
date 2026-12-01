@@ -414,12 +414,32 @@ class UIViewTests(TestCase):
 
     def test_add_custom_stock_persists_to_database(self):
         """Verifies POST /universe/add/ adds ticker to database."""
+        from datetime import date
+        from unittest.mock import patch
+
+        class _Client:
+            def fetch_stock_data(self, ticker, *args, **kwargs):
+                return [
+                    {
+                        "date": date(2026, 11, 25),
+                        "open": 100.0,
+                        "high": 101.0,
+                        "low": 99.0,
+                        "close": 100.0,
+                        "volume": 1000,
+                    }
+                ]
+
         url = reverse("trading:add_custom_stock")
-        response = self.client.post(
-            url,
-            {"tickers": "AAPL, GOOGL"},
-            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
-        )
+        with patch(
+            "trading.services.massive_client.get_massive_client",
+            return_value=_Client(),
+        ):
+            response = self.client.post(
+                url,
+                {"tickers": "AAPL, GOOGL"},
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            )
         self.assertEqual(response.status_code, 200)
         data = response.json()
         self.assertTrue(data.get("success"), data.get("error"))
