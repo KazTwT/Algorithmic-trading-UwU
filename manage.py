@@ -21,6 +21,8 @@ def main():
     port = os.environ.get("PORT")
     is_standalone = bool(os.environ.get("AUTOTRADER_STANDALONE")) or ("--standalone" in sys.argv)
     if port and "run_autotrader" in sys.argv and not is_standalone:
+        # Keep the autotrader argv before sys.argv is replaced for gunicorn.
+        autotrader_argv = list(sys.argv)
         print(f"[Render Production] PORT={port} detected. Synchronously pre-warming application...")
         import django
         django.setup()
@@ -48,12 +50,29 @@ def main():
         except Exception as e:
             print(f"[Render Migration Warning] {e}")
 
+        # Provision the first operator from DJANGO_SUPERUSER_* (idempotent).
+        try:
+            execute_from_command_line(["manage.py", "ensure_superuser"])
+        except Exception as e:
+            print(f"[Render Operator Warning] {e}")
+
+        # Render's build command does not collect static; collect once if the
+        # manifest directory is missing, otherwise ManifestStaticFilesStorage
+        # turns every dashboard template into a 500.
+        try:
+            from pathlib import Path
+            if not Path("staticfiles").is_dir():
+                print("[Render Production] Collecting static assets...")
+                execute_from_command_line(["manage.py", "collectstatic", "--noinput"])
+        except Exception as e:
+            print(f"[Render Static Warning] {e}")
+
         # Spawn autotrader in a daemon thread after warmup with a short startup buffer
         def run_autotrader_worker():
             import time
             time.sleep(2.5)
             try:
-                execute_from_command_line(sys.argv)
+                execute_from_command_line(autotrader_argv)
             except Exception as e:
                 print(f"[AutoTrader Daemon Error] {e}")
 
