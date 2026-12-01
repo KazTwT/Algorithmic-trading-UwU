@@ -61,6 +61,34 @@ class ExpectedDecisionSessionTests(SimpleTestCase):
             date(2026, 11, 27),
         )
 
+    def test_exact_regular_close_is_final(self):
+        self.assertEqual(
+            # 16:00 ET = 21:00 UTC.
+            expected_decision_session(datetime(2026, 11, 30, 21, 0, tzinfo=ET)),
+            date(2026, 11, 30),
+        )
+
+    def test_exact_early_close_is_final(self):
+        # 13:00 ET = 18:00 UTC.
+        self.assertEqual(
+            expected_decision_session(datetime(2026, 11, 27, 18, 0, tzinfo=ET)),
+            date(2026, 11, 27),
+        )
+
+    def test_minute_before_early_close_is_not_stale(self):
+        # 12:59 ET = 17:59 UTC; Thanksgiving Nov 26 means the prior session is Nov 25.
+        self.assertEqual(
+            expected_decision_session(datetime(2026, 11, 27, 17, 59, tzinfo=ET)),
+            date(2026, 11, 25),
+        )
+
+    def test_holiday_close_uses_the_last_session(self):
+        # Christmas 2026 is a holiday; 16:05 ET = 21:05 UTC.
+        self.assertEqual(
+            expected_decision_session(datetime(2026, 12, 25, 21, 5, tzinfo=ET)),
+            date(2026, 12, 24),
+        )
+
     def test_weekend_uses_friday(self):
         # Saturday 2026-11-28 12:00 ET.
         self.assertEqual(
