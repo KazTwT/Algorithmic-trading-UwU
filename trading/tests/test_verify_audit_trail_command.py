@@ -40,6 +40,27 @@ class VerifyAuditTrailCommandTests(TestCase):
         self.assertTrue(status["valid"])
         self.assertEqual(status["total_records"], 3)
 
+    def test_verification_is_read_only_for_a_torn_tail(self):
+        self.path.write_bytes(
+            self.path.read_bytes() + b'{"seq": 999, "broken": '
+        )
+        before = self.path.read_bytes()
+        sidecar = self.path.with_name(self.path.name + ".corrupt")
+
+        with self.assertRaises(CommandError):
+            call_command(
+                "verify_audit_trail",
+                "--file",
+                str(self.path),
+                stdout=StringIO(),
+            )
+
+        # The operational verifier must never quarantine/truncate: that is the
+        # logger constructor's repair behaviour, not a read-only audit.
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertFalse(sidecar.exists())
+        self.assertFalse(cache.get("audit_chain_status")["valid"])
+
     def test_tampered_chain_fails_and_marks_health_degraded(self):
         lines = self.path.read_text(encoding="utf-8").splitlines()
         last = json.loads(lines[-1])
@@ -68,4 +89,5 @@ class VerifyAuditTrailCommandTests(TestCase):
         self.assertEqual(health["status"], "degraded")
         self.assertEqual(health["http_status"], 503)
         self.assertFalse(health["audit_chain"]["valid"])
+        self.assertNotIn("file", health["audit_chain"])
         self.assertNotIn("TAMPERED", str(health))
