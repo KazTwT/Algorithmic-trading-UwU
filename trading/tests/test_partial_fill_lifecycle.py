@@ -1,0 +1,144 @@
+"""Partially filled broker orders must be polled and eventually settled."""
+
+from decimal import Decimal
+from unittest.mock import patch
+
+from django.test import TestCase
+
+from portfolio.models import Portfolio, Position, Trade
+from trading.models import Stock, SystemSettings
+from trading.services.autotrader import AutoTraderService
+from trading.services.order_router import get_order_router
+
+
+class _PartialExecutor:
+    def __init__(self, steps):
+        self.steps = list(steps)
+
+    def update_trade_status(self, trade):
+        status, filled_qty, price = self.steps.pop(0)
+        trade.status = status
+        trade.filled_quantity = filled_qty
+        trade.filled_price = Decimal(str(price))
+        trade.order_value = Decimal(str(filled_qty)) * trade.filled_price
+        trade.save(
+            update_fields=[
+                "status",
+                "filled_quantity",
+                "filled_price",
+                "order_value",
+            ]
+        )
+        return True
+
+    def cancel_order(self, *args, **kwargs):
+        return True
+
+
+class PartialFillLifecycleTests(TestCase):
+    def setUp(self):
+        self.settings = SystemSettings.get_settings()
+        self.settings.execution_mode = "broker"
+        self.settings.strategy = "v10"
+        self.settings.save()
+
+        self.portfolio = Portfolio.objects.create(
+            name="Partial Fill Portfolio",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            is_active=True,
+        )
+        self.stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust")
+
+    def _trade(self):
+        return Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            order_type="LIMIT",
+            quantity=10,
+            price=Decimal("110.00"),
+            limit_price=Decimal("110.00"),
+            status="SUBMITTED",
+            is_settled=False,
+            external_order_id="partial-1",
+        )
+
+    def _evaluate(self, executor):
+        router = get_order_router(self.portfolio)
+        with (
+            patch(
+                "trading.services.order_router._is_broker_connected",
+                return_value=True,
+            ),
+            patch(
+                "trading.services.order_router._get_broker_executor",
+                return_value=executor,
+            ),
+        ):
+            return router.evaluate_pending_orders(
+                self.portfolio, ticks={"QQQ": Decimal("100.00")}
+            )
+
+    def test_partial_is_polled_then_full_fill_settles_once(self):
+        trade = self._trade()
+        executor = _PartialExecutor(
+            [
+                ("PARTIALLY_FILLED", 4, "100.00"),
+                ("FILLED", 10, "100.00"),
+            ]
+        )
+
+        first = self._evaluate(executor)
+        self.assertEqual(first, [])
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "PARTIALLY_FILLED")
+        self.assertFalse(trade.is_settled)
+        self.assertFalse(Position.objects.filter(portfolio=self.portfolio).exists())
+
+        second = self._evaluate(executor)
+        self.assertEqual([t.pk for t in second], [trade.pk])
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "FILLED")
+        self.assertTrue(trade.is_settled)
+        position = Position.objects.get(portfolio=self.portfolio, stock=self.stock)
+        # Exactly the full quantity, not 4 + 10.
+        self.assertEqual(position.quantity, 10)
+        self.portfolio.refresh_from_db()
+        self.assertEqual(self.portfolio.current_cash, Decimal("9000.00"))
+
+    def test_partial_then_cancel_settles_the_filled_slice(self):
+        trade = self._trade()
+        executor = _PartialExecutor(
+            [
+                ("PARTIALLY_FILLED", 4, "100.00"),
+                ("CANCELLED", 4, "100.00"),
+            ]
+        )
+
+        self._evaluate(executor)
+        result = self._evaluate(executor)
+
+        self.assertEqual(result, [])
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "CANCELLED")
+        self.assertTrue(trade.is_settled)
+        position = Position.objects.get(portfolio=self.portfolio, stock=self.stock)
+        self.assertEqual(position.quantity, 4)
+        self.portfolio.refresh_from_db()
+        self.assertEqual(self.portfolio.current_cash, Decimal("9600.00"))
+
+    def test_sync_pending_trades_polls_partial_orders(self):
+        trade = self._trade()
+        executor = _PartialExecutor([("PARTIALLY_FILLED", 3, "100.00")])
+        service = AutoTraderService(portfolio=self.portfolio)
+        service.settings.execution_mode = "broker"
+        service.trading_executor = executor
+
+        updated = service.sync_pending_trades()
+
+        self.assertEqual(updated, 1)
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "PARTIALLY_FILLED")
+        self.assertEqual(trade.filled_quantity, 3)

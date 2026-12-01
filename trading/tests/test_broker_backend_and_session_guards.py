@@ -2,11 +2,8 @@
 
 import json
 import os
-import subprocess
-import sys
 from datetime import date, datetime, timedelta, timezone as dt_timezone
 from decimal import Decimal
-from pathlib import Path
 from unittest.mock import patch
 
 from django.conf import settings
@@ -76,30 +73,13 @@ class AlpacaDirectEnvTests(TestCase):
 
 class DatabaseFailFastTests(TestCase):
     def test_unreachable_postgres_is_not_silently_replaced_by_sqlite(self):
-        env = os.environ.copy()
-        env.update(
-            {
-                "DATABASE_URL": "postgres://user:pass@127.0.0.1:1/quanttrader",
-                "USE_SQLITE": "0",
-            }
-        )
-        env.pop("SQLITE_PATH", None)
-        code = (
-            "import momentum_trader.settings as s;"
-            "print(s.DATABASES['default']['ENGINE'])"
-        )
-        result = subprocess.run(
-            [sys.executable, "-c", code],
-            cwd=str(settings.BASE_DIR),
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=30,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(
-            result.stdout.strip(), "django.db.backends.postgresql"
-        )
+        from momentum_trader.settings import _database_backend
+
+        unreachable = "postgres://user:pass@127.0.0.1:1/quanttrader"
+        self.assertEqual(_database_backend(unreachable, False), "postgresql")
+        # A broken URL never falls back to SQLite unless the operator opts in.
+        self.assertEqual(_database_backend(unreachable, True), "sqlite3")
+        self.assertEqual(_database_backend("", False), "sqlite3")
 
 
 class RthBarPinningTests(TestCase):

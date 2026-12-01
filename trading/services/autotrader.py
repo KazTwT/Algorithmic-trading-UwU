@@ -297,7 +297,12 @@ class AutoTraderService:
         pending_trades = list(
             Trade.objects.filter(
                 portfolio=self.portfolio,
-                status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
+                status__in=[
+                    "PENDING",
+                    "SUBMITTED",
+                    "TRIGGERED",
+                    "PARTIALLY_FILLED",
+                ],
                 is_settled=False,
             ).select_related("stock")
         )
@@ -1153,7 +1158,8 @@ class AutoTraderService:
 
         pending_trades = Trade.objects.filter(
             portfolio=self.portfolio,
-            status__in=["PENDING", "SUBMITTED"],
+            status__in=["PENDING", "SUBMITTED", "PARTIALLY_FILLED"],
+            is_settled=False,
         ).exclude(external_order_id="")
 
         updated_count = 0
@@ -1162,6 +1168,16 @@ class AutoTraderService:
                 try:
                     if self.trading_executor.update_trade_status(trade):
                         updated_count += 1
+                        trade.refresh_from_db()
+                        if (
+                            trade.status in ("CANCELLED", "EXPIRED", "REJECTED")
+                            and trade.filled_quantity
+                            and trade.filled_quantity > 0
+                            and not trade.is_settled
+                        ):
+                            # A partial fill that ended in a cancel/expiry still
+                            # moved shares and cash; apply it once.
+                            trade.update_position()
                 except Exception as e:
                     logger.debug(f"[AutoTrader] Error syncing trade {trade.id}: {e}")
 
@@ -1794,7 +1810,12 @@ class AutoTraderService:
         pending_tickers = list(
             Trade.objects.filter(
                 portfolio=self.portfolio,
-                status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
+                status__in=[
+                    "PENDING",
+                    "SUBMITTED",
+                    "TRIGGERED",
+                    "PARTIALLY_FILLED",
+                ],
                 is_settled=False,
             ).values_list("stock__ticker", flat=True).distinct()
         )

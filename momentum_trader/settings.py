@@ -65,16 +65,35 @@ ALLOWED_HOSTS = _parse_allowed_hosts(
 # HTTPS hardening.  Enabled by default for non-debug, non-test deployments
 # (Render terminates TLS and forwards X-Forwarded-Proto); tests and explicit
 # local HTTP runs can set SECURE_HTTPS=0.
+def _default_secure_https(debug: bool, testing: bool) -> bool:
+    """Deploy-grade HTTPS defaults, off for tests and explicit local HTTP."""
+    return (not debug) and (not testing)
+
+
+def _https_hardening(enabled: bool) -> dict:
+    return {
+        "SECURE_SSL_REDIRECT": enabled,
+        "SESSION_COOKIE_SECURE": enabled,
+        "CSRF_COOKIE_SECURE": enabled,
+        "SECURE_HSTS_SECONDS": 31536000 if enabled else 0,
+        "SECURE_HSTS_INCLUDE_SUBDOMAINS": enabled,
+        "SECURE_HSTS_PRELOAD": enabled,
+        "SECURE_PROXY_SSL_HEADER": ("HTTP_X_FORWARDED_PROTO", "https"),
+    }
+
+
 _SECURE_HTTPS = _env_flag(
-    "SECURE_HTTPS", default=(not DEBUG and "test" not in sys.argv)
+    "SECURE_HTTPS",
+    default=_default_secure_https(DEBUG, "test" in sys.argv),
 )
-SECURE_SSL_REDIRECT = _SECURE_HTTPS
-SESSION_COOKIE_SECURE = _SECURE_HTTPS
-CSRF_COOKIE_SECURE = _SECURE_HTTPS
-SECURE_HSTS_SECONDS = 31536000 if _SECURE_HTTPS else 0
-SECURE_HSTS_INCLUDE_SUBDOMAINS = _SECURE_HTTPS
-SECURE_HSTS_PRELOAD = _SECURE_HTTPS
-SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+_SECURE_FLAGS = _https_hardening(_SECURE_HTTPS)
+SECURE_SSL_REDIRECT = _SECURE_FLAGS["SECURE_SSL_REDIRECT"]
+SESSION_COOKIE_SECURE = _SECURE_FLAGS["SESSION_COOKIE_SECURE"]
+CSRF_COOKIE_SECURE = _SECURE_FLAGS["CSRF_COOKIE_SECURE"]
+SECURE_HSTS_SECONDS = _SECURE_FLAGS["SECURE_HSTS_SECONDS"]
+SECURE_HSTS_INCLUDE_SUBDOMAINS = _SECURE_FLAGS["SECURE_HSTS_INCLUDE_SUBDOMAINS"]
+SECURE_HSTS_PRELOAD = _SECURE_FLAGS["SECURE_HSTS_PRELOAD"]
+SECURE_PROXY_SSL_HEADER = _SECURE_FLAGS["SECURE_PROXY_SSL_HEADER"]
 
 # Market session window used by both the supervisor and AutoTraderService.
 # ``regular`` is the audited V10.1 default; extended/23-hour modes are explicit
@@ -161,7 +180,12 @@ USE_SQLITE = config("USE_SQLITE", default="0", cast=str).strip().lower() in ("1"
 # to a fresh local SQLite file when it is unreachable: two processes would then
 # trade against split-brain ledgers.  An operator who wants SQLite must set
 # USE_SQLITE=1 explicitly.
-_use_postgres = bool(DATABASE_URL and not USE_SQLITE)
+def _database_backend(database_url: str, use_sqlite: bool) -> str:
+    """A configured PostgreSQL URL is authoritative; SQLite requires explicit opt-in."""
+    return "postgresql" if database_url and not use_sqlite else "sqlite3"
+
+
+_use_postgres = _database_backend(DATABASE_URL, USE_SQLITE) == "postgresql"
 
 if _use_postgres:
     import urllib.parse

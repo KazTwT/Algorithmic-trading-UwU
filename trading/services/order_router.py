@@ -809,7 +809,12 @@ class OrderRouterService:
         pending_orders = list(
             Trade.objects.filter(
                 portfolio=p,
-                status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
+                status__in=[
+                    "PENDING",
+                    "SUBMITTED",
+                    "TRIGGERED",
+                    "PARTIALLY_FILLED",
+                ],
                 is_settled=False,
             ).select_related("stock", "portfolio", "parent_trade")
         )
@@ -824,7 +829,12 @@ class OrderRouterService:
         for trade in pending_orders:
             # Check DB freshness to prevent evaluating orders cancelled by sibling OCO fills earlier in the loop
             trade_status = Trade.objects.filter(pk=trade.pk).values_list("status", flat=True).first()
-            if not trade_status or trade_status not in ("PENDING", "SUBMITTED", "TRIGGERED"):
+            if not trade_status or trade_status not in (
+                "PENDING",
+                "SUBMITTED",
+                "TRIGGERED",
+                "PARTIALLY_FILLED",
+            ):
                 continue
 
             # Double-fill prevention & partial-fill safety for OCO bracket child orders
@@ -863,7 +873,18 @@ class OrderRouterService:
                 if trade.created_at.date() < timezone.now().date():
                     with atomic_transaction():
                         trade_db = Trade.objects.select_for_update().get(pk=trade.pk)
-                        if trade_db.status in ("PENDING", "SUBMITTED", "TRIGGERED"):
+                        if trade_db.status in (
+                            "PENDING",
+                            "SUBMITTED",
+                            "TRIGGERED",
+                            "PARTIALLY_FILLED",
+                        ):
+                            if (
+                                trade_db.filled_quantity
+                                and trade_db.filled_quantity > 0
+                                and not trade_db.is_settled
+                            ):
+                                trade_db.update_position()
                             trade_db.status = "CANCELLED"
                             trade_db.error_message = "Expired: Paper DAY order expired at end of session."
                             trade_db.save(update_fields=["status", "error_message"])
@@ -1176,8 +1197,24 @@ class OrderRouterService:
                         try:
                             broker_executor.update_trade_status(trade_db)
                             trade_db.refresh_from_db()
+                            if trade_db.status in (
+                                "CANCELLED",
+                                "EXPIRED",
+                                "REJECTED",
+                            ):
+                                # The order died after a partial fill: apply the
+                                # shares that actually traded, then release the
+                                # ticker without waiting for a full fill.
+                                if (
+                                    trade_db.filled_quantity
+                                    and trade_db.filled_quantity > 0
+                                    and not trade_db.is_settled
+                                ):
+                                    trade_db.update_position()
+                                continue
                             if trade_db.status != "FILLED":
-                                # Never ghost-fill resting broker orders until broker confirms fill
+                                # PARTIALLY_FILLED stays working and is polled on
+                                # the next pass; never ghost-fill it.
                                 continue
                             broker_confirmed_fill = True
                             fill_price = trade_db.filled_price or fill_price
