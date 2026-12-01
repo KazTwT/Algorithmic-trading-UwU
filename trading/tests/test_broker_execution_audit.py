@@ -477,6 +477,37 @@ class AmbiguousBrokerSubmissionTests(BrokerageAuditTestCase):
         self.assertEqual(trade.status, "SUBMITTED")
         self.assertEqual(trade.external_order_id, "alpaca-order-9")
 
+    def test_no_reconciliation_api_keeps_the_ambiguous_order_open(self):
+        """An executor without a client-id lookup must still avoid REJECTED."""
+        from trading.services.risk_manager import RiskViolationError  # noqa: F401
+
+        class _NoLookupExecutor:
+            def place_advanced_order(self, **kwargs):
+                raise RuntimeError("503 gateway timeout")
+
+        router = get_order_router(self.portfolio)
+        with patch(
+            "trading.services.order_router._is_broker_connected",
+            return_value=True,
+        ), patch(
+            "trading.services.order_router._get_broker_executor",
+            return_value=_NoLookupExecutor(),
+        ):
+            with self.assertRaises(Exception):
+                router.route_order(
+                    portfolio=self.portfolio,
+                    stock=self.stock,
+                    action="BUY",
+                    order_type="MARKET",
+                    quantity=5,
+                    price=Decimal("100.00"),
+                    allow_duplicate=True,
+                )
+
+        trade = Trade.objects.get(portfolio=self.portfolio, stock=self.stock)
+        self.assertEqual(trade.status, "SUBMITTED")
+        self.assertTrue(trade.external_order_id.startswith("sor_"))
+
     def test_reconciliation_lookup_failure_does_not_become_rejected(self):
         executor = MagicMock()
         executor.get_order_by_client_order_id.side_effect = RuntimeError(

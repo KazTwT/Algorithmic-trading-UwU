@@ -130,16 +130,6 @@
                     <span class="sidebar-label">Universe</span>
                 </a>
 
-                <!-- Trend Strength -->
-                <a href="{% url 'trading:momentum_scores' %}" class="nav-item {% if request.resolver_match.url_name == 'momentum_scores' %}active{% endif %}" title="Tracked 12-1M Trend Strength Rankings">
-                    <svg class="icon-svg" viewBox="0 0 24 24">
-                        <line x1="18" y1="20" x2="18" y2="10"></line>
-                        <line x1="12" y1="20" x2="12" y2="4"></line>
-                        <line x1="6" y1="20" x2="6" y2="14"></line>
-                    </svg>
-                    <span class="sidebar-label">Trend Strength</span>
-                </a>
-
                 <!-- How It Works -->
                 <a href="{% url 'trading:how_it_works' %}" class="nav-item {% if request.resolver_match.url_name == 'how_it_works' or request.resolver_match.url_name == 'how_it_works_math' %}active{% endif %}" title="How It Works & Quantitative Guide">
                     <svg class="icon-svg" viewBox="0 0 24 24">

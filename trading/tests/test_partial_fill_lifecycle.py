@@ -176,6 +176,26 @@ class PartialFillLifecycleTests(TestCase):
 
         service.order_router.evaluate_pending_orders.assert_called_once()
 
+    def test_working_partial_is_polled_and_left_open(self):
+        """A partial that the broker still reports working must stay pollable."""
+        trade = self._trade()
+        trade.status = "PARTIALLY_FILLED"
+        trade.filled_quantity = 4
+        trade.save(update_fields=["status", "filled_quantity"])
+
+        executor = MagicMock()
+        executor.update_trade_status.return_value = False
+        service = AutoTraderService(portfolio=self.portfolio)
+        service.settings.execution_mode = "broker"
+        service.trading_executor = executor
+
+        service.sync_pending_trades()
+
+        executor.update_trade_status.assert_called_once()
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "PARTIALLY_FILLED")
+        self.assertFalse(trade.is_settled)
+
     def test_sync_pending_trades_settles_a_partial_that_the_broker_cancels(self):
         trade = self._trade()
         executor = _PartialExecutor([("CANCELLED", 4, "100.00")])

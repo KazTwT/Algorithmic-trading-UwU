@@ -139,3 +139,25 @@ class V10SignalsPageTests(TestCase):
                 self.assertNotIn(legacy, content)
         self.assertIn("V10.1 Rotation Target", content)
         self.assertIn("QQQ session close", content)
+
+
+class RetiredScannerSurfaceTests(TestCase):
+    """#64/#65: the V10.1 UI/deploy must not seed or link the old scanner."""
+
+    def test_sidebar_does_not_link_the_retired_momentum_scanner(self):
+        base = (
+            Path(settings.BASE_DIR)
+            / "trading"
+            / "templates"
+            / "trading"
+            / "base.html"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn("trading:momentum_scores", base)
+        self.assertNotIn("Trend Strength", base)
+
+    def test_deploy_script_does_not_seed_the_sp500_universe(self):
+        script = (Path(settings.BASE_DIR) / "render_start.sh").read_text(
+            encoding="utf-8"
+        )
+        self.assertNotIn("update_stock_universe", script)
+        self.assertIn("ensure_v10_history", script)

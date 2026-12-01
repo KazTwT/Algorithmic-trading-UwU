@@ -35,7 +35,9 @@ if ! python manage.py migrate --noinput; then
 fi
 
 echo "Checking and restoring connected portfolio state..."
-python manage.py shell -c "from trading.services.portfolio_restorer import restore_connected_portfolio_if_missing; restore_connected_portfolio_if_missing(); from trading.models import Stock; from trading.services.momentum_calculator import get_momentum_calculator; get_momentum_calculator().update_stock_universe() if not Stock.objects.exists() else None" 2>/dev/null || true
+# V10.1 is the only strategy: seed the four rotation ETFs' history, never the
+# retired 503-ticker S&P 500 momentum scanner universe.
+python manage.py shell -c "from trading.services.portfolio_restorer import restore_connected_portfolio_if_missing; restore_connected_portfolio_if_missing(); from trading.services.v10_history import ensure_v10_history; ensure_v10_history()" 2>/dev/null || true
 
 echo "Collecting static assets for WhiteNoise..."
 python manage.py collectstatic --noinput
