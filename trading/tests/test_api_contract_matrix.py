@@ -47,6 +47,49 @@ class PostOnlyAPIContractTests(TestCase):
             ("api_run_simulation", []),
         ]
 
+    def test_post_validation_failures_are_json_and_non_success(self):
+        cases = [
+            (
+                "api_run_simulation",
+                {},
+                400,
+            ),
+            (
+                "api_run_simulation",
+                {"start_date": "not-a-date"},
+                400,
+            ),
+            (
+                "add_custom_stock",
+                {"tickers": "$$$"},
+                200,
+            ),
+            (
+                "api_toggle_kill_switch",
+                {},
+                400,
+            ),
+        ]
+
+        for name, payload, expected_status in cases:
+            with self.subTest(endpoint=name, payload=payload):
+                response = self.client.post(
+                    reverse(f"trading:{name}"), payload
+                )
+
+                self.assertEqual(response.status_code, expected_status)
+                self.assertTrue(
+                    response.headers.get("Content-Type", "").startswith(
+                        "application/json"
+                    )
+                )
+                body = response.json()
+                self.assertFalse(body["success"])
+                self.assertIn("error", body)
+                text = response.content.decode("utf-8")
+                self.assertNotIn("Traceback", text)
+                self.assertNotIn('File "', text)
+
     def test_get_on_post_only_endpoints_is_json_405(self):
         for name, args in self._urls():
             with self.subTest(endpoint=name):

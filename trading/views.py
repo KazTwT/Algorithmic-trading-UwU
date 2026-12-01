@@ -4180,13 +4180,60 @@ def api_run_simulation(request):
         if request.content_type == "application/json" and request.body:
             data = json.loads(request.body.decode("utf-8"))
 
-        start_date_str = data.get("start_date")
+        start_date_str = str(data.get("start_date") or "").strip()
         if not start_date_str:
-            return JsonResponse({"success": False, "error": "Start date is required."})
+            return JsonResponse(
+                {"success": False, "error": "Start date is required."},
+                status=400,
+            )
+        try:
+            start_date = datetime.strptime(start_date_str, "%Y-%m-%d").date()
+        except (TypeError, ValueError):
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Start date must be a valid YYYY-MM-DD date.",
+                },
+                status=400,
+            )
+        try:
+            duration_days = int(data.get("duration_days", "60"))
+        except (TypeError, ValueError):
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "duration_days must be a positive integer.",
+                },
+                status=400,
+            )
+        if duration_days < 1 or duration_days > 3650:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "duration_days must be between 1 and 3650.",
+                },
+                status=400,
+            )
+        import math
 
-        start_date = datetime.strptime(start_date_str, "%Y-%m-%d").date()
-        duration_days = int(data.get("duration_days", "60"))
-        initial_capital = float(data.get("initial_capital", "250000.00"))
+        try:
+            initial_capital = float(data.get("initial_capital", "250000.00"))
+        except (TypeError, ValueError):
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "initial_capital must be a positive number.",
+                },
+                status=400,
+            )
+        if not math.isfinite(initial_capital) or initial_capital <= 0:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "initial_capital must be a positive number.",
+                },
+                status=400,
+            )
 
         bars = V10Engine().load_bars()
         if not bars.get("QQQ"):
@@ -4238,7 +4285,7 @@ def api_run_simulation(request):
         return JsonResponse({
             "success": False,
             "error": "Simulation failed. The details were written to the server log.",
-        })
+        }, status=500)
 
 
 def api_recent_trades(request):

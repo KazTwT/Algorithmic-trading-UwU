@@ -255,6 +255,34 @@ class Command(BaseCommand):
         finally:
             lock.release()
 
+    def _guard_market_hours_override(self, options, settings_obj):
+        """Require an explicit, audited override for the market-hours gate."""
+
+        if not options.get("ignore_market_hours") or not getattr(
+            settings_obj, "market_hours_only", True
+        ):
+            return
+        if not options.get("force"):
+            raise CommandError(
+                "Refusing --ignore-market-hours while market_hours_only is "
+                "enabled: use --force for an explicit, audited override or "
+                "turn off the setting first."
+            )
+        try:
+            AutomationLog.objects.create(
+                action="CYCLE_RUN",
+                status="WARNING",
+                details=(
+                    "[MarketGatekeeper] Explicit --ignore-market-hours "
+                    "override started while market_hours_only=True."
+                ),
+            )
+        except Exception as audit_err:
+            logger.warning(
+                "[MarketGatekeeper] Could not record the market-hours override: %s",
+                audit_err,
+            )
+
     def _pending_migrations(self):
         """Return the unapplied migration plan for the current database."""
 
@@ -386,6 +414,11 @@ class Command(BaseCommand):
         service = AutoTraderService()
         is_rapid_fire = options["rapid_fire"] or bool(getattr(service.settings, "rapid_fire_enabled", False))
         pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_service")
+
+        # An explicit --ignore-market-hours on top of the configured safety
+        # gate must be deliberate and auditable: refuse the silent combination,
+        # accept it only with --force, and record the override.
+        self._guard_market_hours_override(options, service.settings)
 
         # Check NYSE Market Hours
         market_open = is_market_open(session=configured_session_mode())

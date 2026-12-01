@@ -10,6 +10,41 @@ from django.test import TestCase
 from trading.management.commands.run_autotrader import Command
 
 
+class MarketHoursOverrideGuardTests(TestCase):
+    def test_ignore_flag_without_force_is_refused(self):
+        command = Command()
+
+        with self.assertRaises(CommandError) as ctx:
+            command._guard_market_hours_override(
+                {"ignore_market_hours": True, "force": False},
+                SimpleNamespace(market_hours_only=True),
+            )
+
+        self.assertIn("--force", str(ctx.exception))
+
+    def test_force_records_an_auditable_override(self):
+        from trading.models import AutomationLog
+
+        command = Command()
+        command._guard_market_hours_override(
+            {"ignore_market_hours": True, "force": True},
+            SimpleNamespace(market_hours_only=True),
+        )
+
+        log = AutomationLog.objects.filter(
+            details__contains="--ignore-market-hours"
+        ).first()
+        self.assertIsNotNone(log)
+        self.assertEqual(log.status, "WARNING")
+
+    def test_flag_is_allowed_when_the_setting_is_already_off(self):
+        command = Command()
+        command._guard_market_hours_override(
+            {"ignore_market_hours": True, "force": False},
+            SimpleNamespace(market_hours_only=False),
+        )
+
+
 class RunAutotraderCutoffCommandTests(TestCase):
     def test_once_cutoff_failure_raises_command_error(self):
         service = MagicMock()
@@ -28,7 +63,7 @@ class RunAutotraderCutoffCommandTests(TestCase):
         out = StringIO()
         options = {
             "once": True,
-            "force": False,
+            "force": True,
             "ignore_market_hours": True,
             "rapid_fire": False,
             "max_iterations": None,

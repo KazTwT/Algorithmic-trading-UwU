@@ -82,6 +82,32 @@ class TradeSyncObservabilityTests(TestCase):
             get_trade_sync_status()["consecutive_failures"], 0
         )
 
+    def test_successful_sync_restores_healthy_status(self):
+        for index in range(3):
+            record_failure(f"failure-{index}")
+
+        class _OkExecutor:
+            def update_trade_status(self, trade):
+                return False
+
+        service = AutoTraderService(portfolio=self.portfolio)
+        service.settings.execution_mode = "broker"
+        service.trading_executor = _OkExecutor()
+        service._sync_pending_trades_locked()
+
+        with patch(
+            "trading.services.watchdog.get_watchdog_status",
+            return_value={"status": "HEALTHY", "active": True},
+        ):
+            health = check_system_health()
+
+        self.assertEqual(health["status"], "healthy")
+        self.assertEqual(health["http_status"], 200)
+        self.assertEqual(
+            health["trade_sync"]["consecutive_failures"], 0
+        )
+        self.assertTrue(health["trade_sync"]["healthy"])
+
     def test_health_degrades_after_three_failed_settlements(self):
         for index in range(3):
             record_failure(f"failure-{index}")

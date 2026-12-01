@@ -66,7 +66,7 @@ if [ -f logs/autotrader.log ] && [ "$(wc -c < logs/autotrader.log)" -gt 52428800
     mv logs/autotrader.log "logs/autotrader.log.$(date +%Y%m%d%H%M%S)"
     ls -1t logs/autotrader.log.* 2>/dev/null | tail -n +4 | xargs -r rm -f
 fi
-nohup env AUTOTRADER_STANDALONE=1 python manage.py run_autotrader --rapid-fire --interval 5 --ignore-market-hours --standalone > logs/autotrader.log 2>&1 &
+nohup env AUTOTRADER_STANDALONE=1 python manage.py run_autotrader --rapid-fire --interval 5 --standalone > logs/autotrader.log 2>&1 &
 
 echo "Binding Gunicorn web server to port ${PORT:-8000} with high concurrency..."
 exec gunicorn momentum_trader.wsgi:application --bind 0.0.0.0:${PORT:-8000} --workers 1 --threads 4 --timeout 60 --keep-alive 5
