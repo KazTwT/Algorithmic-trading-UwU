@@ -103,3 +103,64 @@ class DocumentationFreshnessTests(SimpleTestCase):
         combined = readme + "\n" + contributing
         self.assertIn("manage.py test trading portfolio", combined)
         self.assertIn("manage.py check", combined)
+
+    def test_every_management_command_is_documented(self):
+        root = Path(settings.BASE_DIR)
+        command_dir = root / "trading" / "management" / "commands"
+        names = sorted(
+            path.stem
+            for path in command_dir.glob("*.py")
+            if not path.stem.startswith("__")
+        )
+        combined = self._text("README.md") + "\n" + self._text(
+            "CONTRIBUTING.md"
+        )
+        for name in names:
+            with self.subTest(command=name):
+                self.assertIn(f"`{name}`", combined)
+
+    def test_first_login_is_documented_for_local_and_render(self):
+        readme = self._text("README.md")
+        example = self._text(".env.example")
+
+        self.assertIn("manage.py createsuperuser", readme)
+        self.assertIn("ensure_superuser", readme)
+        for var in (
+            "DJANGO_SUPERUSER_USERNAME",
+            "DJANGO_SUPERUSER_PASSWORD",
+            "DJANGO_SUPERUSER_EMAIL",
+        ):
+            with self.subTest(var=var):
+                self.assertIn(var, readme)
+                self.assertIn(var, example)
+
+    def test_all_local_markdown_links_resolve(self):
+        import re
+
+        root = Path(settings.BASE_DIR)
+        files = [root / "README.md", root / "CONTRIBUTING.md"]
+        files.extend(sorted((root / "docs").glob("*.md")))
+        link = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+
+        for source in files:
+            if not source.exists():
+                continue
+            text = source.read_text(encoding="utf-8")
+            for target in link.findall(text):
+                target = target.strip().split("#", 1)[0]
+                if not target or target.startswith(
+                    ("http://", "https://", "mailto:", "#")
+                ):
+                    continue
+                with self.subTest(source=source.name, target=target):
+                    self.assertTrue((source.parent / target).exists())
+
+    def test_windows_launchers_use_the_pinned_python_and_lock(self):
+        root = Path(settings.BASE_DIR)
+        for launcher in sorted(root.glob("*.bat")):
+            text = launcher.read_text(encoding="utf-8", errors="replace")
+            with self.subTest(launcher=launcher.name):
+                self.assertIn("py -3.15", text)
+                self.assertIn("requirements.lock", text)
+                self.assertNotIn("3.12", text)
+                self.assertNotIn("requirements.txt", text)

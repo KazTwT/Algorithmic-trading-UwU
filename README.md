@@ -133,6 +133,8 @@ Copy-Item .env.example .env
 # Edit .env and set SECRET_KEY plus any broker/data credentials you use.
 
 .venv\Scripts\python.exe manage.py migrate --noinput
+# One-time operator login: every page and API requires authentication.
+.venv\Scripts\python.exe manage.py createsuperuser
 .venv\Scripts\python.exe manage.py seed_v10_history
 .venv\Scripts\python.exe manage.py check
 .venv\Scripts\python.exe manage.py test trading portfolio -v 1
@@ -145,6 +147,32 @@ the Windows paths.
 Open <http://127.0.0.1:8000/> for the dashboard. The health probe is available
 at `/health/` and `/healthz/`.
 
+On Render there is no interactive shell for `createsuperuser`. Set
+`DJANGO_SUPERUSER_USERNAME`, `DJANGO_SUPERUSER_PASSWORD`, and
+`DJANGO_SUPERUSER_EMAIL` in the service environment; `build.sh` and
+`render_start.sh` run `manage.py ensure_superuser`, which creates the operator
+only when missing and never resets an existing password (set
+`DJANGO_SUPERUSER_FORCE_PASSWORD=1` for one deploy if a reset is intended).
+
+## Management commands
+
+| Command | Purpose |
+|---|---|
+| `run_autotrader` | Long-lived daemon: cycles, pending-order evaluation, risk and overnight maintenance. |
+| `seed_v10_history` | Fetch/repair the four V10 ETFs' adjusted RTH daily history. |
+| `run_v10_paper_cycle` | Dry-run the V10.1 plan and share deltas; never submits an order. |
+| `execution_quality_report` | Print realized slippage versus the decision reference. |
+| `overnight_preflight` | Read-only broker/quote-feed/window/RTH-close check before enabling 23/5. |
+| `verify_audit_trail` | Read-only SHA-256 audit-chain verification; caches status for `/healthz/`. |
+| `check_data_integrity` | Read-only ledger/settings/V10-history audit. |
+| `ensure_superuser` | Create the first operator from `DJANGO_SUPERUSER_*` on deploy. |
+| `sync_portfolio` | Reconcile one portfolio with the connected broker. |
+| `pull_massive_data` | Backfill daily bars from the Massive provider. |
+| `backfill_data` | Retired momentum-scanner backfill, kept for research only. |
+| `update_momentum_scores` | Retired scanner scoring, kept for research only. |
+| `cleanup_zero_quantity_trades` | One-off cleanup of legacy zero/negative-quantity rows. |
+| `flush_demo_data` | Remove demo rows from a development database. |
+
 ## Environment configuration
 
 Start from [`.env.example`](.env.example). Only placeholders belong in that
@@ -153,6 +181,8 @@ file; never commit a real credential or `.env`.
 | Variable | Required | Purpose |
 |---|---|---|
 | `SECRET_KEY` | Production | Django session/CSRF signing key. If absent, an ephemeral key is generated and sessions do not survive restarts. |
+| `DJANGO_SUPERUSER_USERNAME` / `DJANGO_SUPERUSER_PASSWORD` / `DJANGO_SUPERUSER_EMAIL` | Deploy | First operator login: `ensure_superuser` creates it from these variables on Render. |
+| `DJANGO_SUPERUSER_FORCE_PASSWORD` | Deploy (one-off) | `1` resets an existing operator password from the deploy environment; omit otherwise. |
 | `DEBUG` | No | `1` enables Django debug mode. Defaults to off. |
 | `ALLOWED_HOSTS` | Production | Comma-separated hostnames. Defaults to localhost/testserver. |
 | `DATABASE_URL` | No | PostgreSQL URL. When set (and `USE_SQLITE` is not `1`) it is authoritative; an unreachable database fails startup instead of silently using SQLite. |

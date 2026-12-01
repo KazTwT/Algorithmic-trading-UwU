@@ -7,7 +7,7 @@ echo ========================================================
 cd /d "%~dp0"
 if not exist ".venv\Scripts\python.exe" (
   echo Python virtual environment not found at .venv.
-  echo Create it first: py -3.12 -m venv .venv ^&^& .venv\Scripts\python.exe -m pip install -r requirements.txt
+  echo Create it first: py -3.15 -m venv .venv ^&^& .venv\Scripts\python.exe -m pip install -r requirements.lock
   pause
   exit /b 1
 )
