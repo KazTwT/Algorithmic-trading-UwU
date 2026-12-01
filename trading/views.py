@@ -127,13 +127,19 @@ def dashboard(request):
         calculation_date = latest_momentum.calculation_date if latest_momentum else timezone.now().date()
         cache.set("latest_momentum_calculation_date", calculation_date, 60)
     
-    # Get momentum statistics (cached for 120s)
+    # Get momentum statistics (cached for 120s).  A missing market-data key
+    # must degrade to an empty panel, never a 500: the dashboard still renders
+    # the V10.1 state from the local history.
     momentum_stats = cache.get(f"dashboard_momentum_stats_{calculation_date}")
     if momentum_stats is None:
-        from trading.services.momentum_calculator import get_momentum_calculator
+        try:
+            from trading.services.momentum_calculator import get_momentum_calculator
 
-        momentum_calculator = get_momentum_calculator()
-        momentum_stats = momentum_calculator.get_momentum_statistics(calculation_date)
+            momentum_calculator = get_momentum_calculator()
+            momentum_stats = momentum_calculator.get_momentum_statistics(calculation_date)
+        except Exception as exc:
+            logger.warning("Dashboard momentum statistics unavailable: %s", exc)
+            momentum_stats = {}
         cache.set(f"dashboard_momentum_stats_{calculation_date}", momentum_stats, 120)
     
     # Get top and bottom performers (cached for 120s to eliminate DB query on every render)
