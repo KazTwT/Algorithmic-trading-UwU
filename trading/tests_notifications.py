@@ -1,6 +1,7 @@
 import asyncio
 import json
 import time
+from datetime import date
 from decimal import Decimal
 from django.core.cache import cache
 from django.test import Client
@@ -8,7 +9,7 @@ from trading.tests.support import AuthenticatedTestCase as TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from trading.models import Stock, SystemSettings
+from trading.models import MomentumScore, Stock, SystemSettings
 from portfolio.models import Portfolio, Position, Trade
 from trading.consumers import notification_websocket_application
 from trading.services.notification_service import (
@@ -651,18 +652,59 @@ class TradeUUIDAndOrderValueTestCase(TestCase):
             status="FILLED",
         )
 
+        # #116: both a conflicting and a unique score must survive the merge
+        # without dereferencing the nonexistent ``MomentumScore.date``.
+        conflict_date = date(2026, 11, 25)
+        unique_date = date(2026, 11, 26)
+        real_stock = self.stock_apple
+        conflicting = MomentumScore.objects.create(
+            stock=real_stock,
+            calculation_date=conflict_date,
+            momentum_score=Decimal("1.000000"),
+            period_start=date(2026, 1, 1),
+            period_end=conflict_date,
+        )
+        MomentumScore.objects.create(
+            stock=bad_stock,
+            calculation_date=conflict_date,
+            momentum_score=Decimal("2.000000"),
+            period_start=date(2026, 1, 1),
+            period_end=conflict_date,
+        )
+        MomentumScore.objects.create(
+            stock=bad_stock,
+            calculation_date=unique_date,
+            momentum_score=Decimal("3.000000"),
+            period_start=date(2026, 1, 1),
+            period_end=unique_date,
+        )
+
         TradingExecutor._merge_uuid_stock(bad_stock, "AAPL", "Apple Inc.")
 
         # Bad stock must be deleted
         self.assertFalse(Stock.objects.filter(ticker=uuid_sym).exists())
 
         # Real stock must exist and have the trade and position
-        real_stock = Stock.objects.get(ticker="AAPL")
         trade.refresh_from_db()
         self.assertEqual(trade.stock, real_stock)
 
         pos.refresh_from_db()
         self.assertEqual(pos.stock, real_stock)
+
+        self.assertFalse(
+            MomentumScore.objects.filter(stock__ticker=uuid_sym).exists()
+        )
+        self.assertEqual(
+            MomentumScore.objects.get(
+                stock=real_stock, calculation_date=conflict_date
+            ).pk,
+            conflicting.pk,
+        )
+        self.assertTrue(
+            MomentumScore.objects.filter(
+                stock=real_stock, calculation_date=unique_date
+            ).exists()
+        )
 
     def test_get_recent_trades_error_message_visibility(self):
         """Verifies get_recent_trades includes error_message (or empty string) on each trade record."""

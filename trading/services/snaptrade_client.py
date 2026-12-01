@@ -494,9 +494,13 @@ class TradingExecutor:
                 pd.stock = target_stock
                 pd.save(update_fields=["stock"])
 
-        # MomentumScore deduplication & re-pointing
+        # MomentumScore deduplication & re-pointing.  The model field is
+        # ``calculation_date`` (there is no ``date`` attribute); the old typo
+        # raised AttributeError and rolled back the entire broker sync.
         for ms in MomentumScore.objects.filter(stock=bad_stock):
-            if MomentumScore.objects.filter(stock=target_stock, date=ms.date).exists():
+            if MomentumScore.objects.filter(
+                stock=target_stock, calculation_date=ms.calculation_date
+            ).exists():
                 ms.delete()
             else:
                 ms.stock = target_stock

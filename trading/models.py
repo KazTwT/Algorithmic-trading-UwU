@@ -132,6 +132,14 @@ class MomentumScore(models.Model):
     period_end = models.DateField()
     created_at = models.DateTimeField(auto_now_add=True)
 
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["stock", "calculation_date"],
+                name="uniq_momentum_stock_date",
+            ),
+        ]
+
     @classmethod
     def calculate_quintiles_for_date(cls, calculation_date=None):
         if calculation_date is None:
