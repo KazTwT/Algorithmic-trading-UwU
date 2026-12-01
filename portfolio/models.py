@@ -251,7 +251,7 @@ class Position(models.Model):
             cur_p = self.current_price or self.average_cost
             base_tranche = {
                 "index": 1,
-                "quantity": int(abs(self.quantity)),
+                "quantity": float(abs(self.quantity)),
                 "entry_price": str(self.average_cost),
                 "peak_price": str(cur_p),
                 "trough_price": str(cur_p),
@@ -395,16 +395,16 @@ class Position(models.Model):
             ).quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
             # Top-down de-leveraging of tranches: LIFO tranche reduction (Resolves TST-02)
             if self.tranches:
-                to_remove = int(actual_removed)
+                to_remove = actual_removed
                 while to_remove > 0 and self.tranches:
                     top = self.tranches[-1]
-                    top_qty = int(top.get("quantity", 0))
+                    top_qty = Decimal(str(top.get("quantity", 0)))
                     if top_qty <= to_remove:
                         self.tranches.pop()
                         to_remove -= top_qty
                     else:
-                        top["quantity"] = top_qty - to_remove
-                        to_remove = 0
+                        top["quantity"] = float(top_qty - to_remove)
+                        to_remove = Decimal("0")
                 if self.tranches:
                     rem_qty = sum(Decimal(str(t["quantity"])) for t in self.tranches)
                     rem_cost = sum(Decimal(str(t["quantity"])) * Decimal(str(t["entry_price"])) for t in self.tranches)
@@ -460,16 +460,16 @@ class Position(models.Model):
             ).quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
             # Top-down de-leveraging of short tranches: LIFO tranche reduction (symmetric with remove_shares)
             if self.tranches:
-                to_remove = int(actual_covered)
+                to_remove = actual_covered
                 while to_remove > 0 and self.tranches:
                     top = self.tranches[-1]
-                    top_qty = int(top.get("quantity", 0))
+                    top_qty = Decimal(str(top.get("quantity", 0)))
                     if top_qty <= to_remove:
                         self.tranches.pop()
                         to_remove -= top_qty
                     else:
-                        top["quantity"] = top_qty - to_remove
-                        to_remove = 0
+                        top["quantity"] = float(top_qty - to_remove)
+                        to_remove = Decimal("0")
                 if self.tranches:
                     rem_qty = sum(Decimal(str(t["quantity"])) for t in self.tranches)
                     rem_cost = sum(Decimal(str(t["quantity"])) * Decimal(str(t["entry_price"])) for t in self.tranches)

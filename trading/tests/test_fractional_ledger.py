@@ -59,6 +59,20 @@ class FractionalLedgerTests(TestCase):
         self.assertEqual(position.quantity, Decimal("0"))
         self.assertEqual(position.average_cost, Decimal("0"))
 
+    def test_fractional_tranche_is_reduced_without_truncation(self):
+        position = self._position("1.4")
+        position.tranches = [
+            {"index": 1, "quantity": 1.4, "entry_price": "100.0000"}
+        ]
+        position.save(update_fields=["tranches"])
+
+        position.remove_shares(Decimal("1"), Decimal("110"))
+
+        self.assertEqual(position.quantity, Decimal("0.4"))
+        self.assertEqual(
+            Decimal(str(position.tranches[0]["quantity"])), Decimal("0.4")
+        )
+
     def test_short_cover_preserves_a_fractional_remainder(self):
         position = self._position("0")
         position.open_short(Decimal("0.4"), Decimal("100"))

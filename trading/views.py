@@ -841,16 +841,23 @@ def trading_signals(request):
 
 def api_momentum_data(request):
     """API endpoint for momentum chart data"""
-    days = _coerce_int(request.GET.get('days'), 30, minimum=1, maximum=3650)
+    # The legacy momentum chart was serialising every scanner ticker across up
+    # to ten years (tens of MB).  V10.1 only ever ranks its four ETFs, and one
+    # year is plenty for a trend chart.
+    days = _coerce_int(request.GET.get('days'), 30, minimum=1, maximum=365)
     end_date = timezone.now().date()
     start_date = end_date - timedelta(days=days)
-    
+    from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
+
     # Get momentum scores over time
     scores_by_date = {}
     scores = MomentumScore.objects.filter(
         calculation_date__gte=start_date,
-        calculation_date__lte=end_date
-    ).values('calculation_date', 'momentum_score', 'stock__ticker')
+        calculation_date__lte=end_date,
+        stock__ticker__in=_V10_ASSETS,
+    ).order_by('calculation_date').values(
+        'calculation_date', 'momentum_score', 'stock__ticker'
+    )[:3650]
     
     for score in scores:
         date_str = score['calculation_date'].isoformat()
@@ -1661,7 +1668,13 @@ def execute_signal_trade(request, signal_id):
     try:
         portfolio = Portfolio.objects.get(id=portfolio_id, is_active=True)
     except Portfolio.DoesNotExist:
-        return JsonResponse({'success': False, 'error': f'Portfolio with ID {portfolio_id} not found or not active'})
+        return JsonResponse(
+            {
+                'success': False,
+                'error': f'Portfolio with ID {portfolio_id} not found or not active',
+            },
+            status=404,
+        )
 
     # Determine trade amount (custom override or rank-weighted target_value, max $5,000 per stock)
     custom_amount = request.POST.get('trade_value') or request.POST.get('custom_amount')
@@ -1751,7 +1764,13 @@ def execute_signal_trade(request, signal_id):
             stop_loss_price=signal.stop_price or (price * (Decimal("1.00") - (Decimal(str(sys_settings.stop_loss_pct or "6.50")) / Decimal("100.00")))) if signal.signal_type == "BUY" else None,
         )
         if not trade:
-            return JsonResponse({'success': False, 'error': f'Failed to execute {ot} {signal.signal_type} order for {signal.stock.ticker}.'})
+            return JsonResponse(
+                {
+                    'success': False,
+                    'error': f'Failed to execute {ot} {signal.signal_type} order for {signal.stock.ticker}.',
+                },
+                status=400,
+            )
 
         if trade.status in ('REJECTED', 'FAILED', 'ERROR'):
             err_reason = getattr(trade, 'rejection_reason', None) or f"Broker order status: {trade.status}"
@@ -1822,7 +1841,10 @@ def generate_signals(request):
     if portfolio_id:
         portfolio = Portfolio.objects.filter(id=portfolio_id, is_active=True).first()
         if not portfolio:
-            return JsonResponse({'success': False, 'error': f'Portfolio with ID {portfolio_id} not found'})
+            return JsonResponse(
+            {'success': False, 'error': f'Portfolio with ID {portfolio_id} not found'},
+            status=404,
+        )
     else:
         portfolio = active_portfolios.first()
 
@@ -2851,7 +2873,7 @@ def add_custom_stock(request):
             added_stocks.append(ticker)
         except Exception as e:
             logger.error(f"Failed to add ticker {ticker}: {e}")
-            failed_stocks.append({'ticker': ticker, 'error': str(e)})
+            failed_stocks.append({'ticker': ticker, 'error': type(e).__name__})
 
     # Recalculate quintiles for today
     MomentumScore.calculate_quintiles_for_date(timezone.now().date())
@@ -2994,8 +3016,14 @@ def discover_market_momentum(request):
 
         return JsonResponse({'success': True, 'count': len(top_candidates), 'top_gainers': top_candidates})
     except Exception as e:
-        logger.error(f"Error scanning market momentum: {e}")
-        return JsonResponse({'success': False, 'error': f"Market scan error: {str(e)}"})
+        logger.exception("Error scanning market momentum: %s", e)
+        return JsonResponse(
+            {
+                'success': False,
+                'error': 'Market scan failed. The details were written to the server log.',
+            },
+            status=500,
+        )
 
 
 def universe_view(request):
@@ -3193,7 +3221,14 @@ def refresh_stock(request, ticker):
             'message': f"Updated {stock.ticker}: {total_count} bars available."
         })
     except Exception as e:
-        return JsonResponse({'success': False, 'error': str(e)})
+        logger.exception("Error refreshing %s: %s", ticker, e)
+        return JsonResponse(
+            {
+                'success': False,
+                'error': 'Price-history refresh failed. The details were written to the server log.',
+            },
+            status=500,
+        )
 
 
 def refresh_all_stocks(request):
@@ -3318,7 +3353,13 @@ def liquidate_all_positions(request, portfolio_id):
         })
     except Exception as e:
         logger.error(f"Error in emergency liquidation: {e}", exc_info=True)
-        return JsonResponse({'success': False, 'error': f'Liquidation error: {e}'}, status=500)
+        return JsonResponse(
+            {
+                'success': False,
+                'error': 'Liquidation failed. The details were written to the server log.',
+            },
+            status=500,
+        )
     finally:
         liquidation_lock.release()
 
