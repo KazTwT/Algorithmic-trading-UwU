@@ -6,6 +6,7 @@ import uuid
 from decimal import Decimal
 from typing import Dict, List, Optional, Tuple, Any
 from datetime import timedelta
+from django.conf import settings
 from django.utils import timezone
 from django.db import transaction
 from django.db.models import Q
@@ -31,6 +32,10 @@ OPEN_ORDER_STATUSES = (
 
 # Small deltas are noise: one-share churn just pays the bid-ask spread.
 MIN_REBALANCE_SHARES = 2
+
+# Thin extended/23-hour sessions cannot absorb market orders or resting DAY
+# orders, and a wide quote is a liquidity warning rather than a fill price.
+THIN_SESSION_SPREAD_LIMIT_PCT = Decimal("1.00")
 
 logger = logging.getLogger(__name__)
 
@@ -70,13 +75,17 @@ def _release_sor_lock(lock_key: str, token: str) -> None:
         pass
 
 
+def _env_flag_true(name: str) -> bool:
+    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
+
+
 def _get_broker_executor(portfolio: Portfolio):
     """Returns appropriate broker execution service (Alpaca Direct vs SnapTrade)."""
     sys_settings = SystemSettings.get_settings()
     use_direct_alpaca = bool(
         (getattr(portfolio, "broker_name", "") or "").upper() == "ALPACA_DIRECT"
         or (getattr(sys_settings, "broker_backend", "") or "").lower() == "alpaca"
-        or (os.environ.get("ALPACA_DIRECT_EXECUTION") == "true")
+        or _env_flag_true("ALPACA_DIRECT_EXECUTION")
     )
     if use_direct_alpaca:
         from trading.services.alpaca_client import get_alpaca_execution_service
@@ -91,7 +100,7 @@ def _is_broker_connected(portfolio: Portfolio) -> bool:
     use_direct_alpaca = bool(
         (getattr(portfolio, "broker_name", "") or "").upper() == "ALPACA_DIRECT"
         or (getattr(sys_settings, "broker_backend", "") or "").lower() == "alpaca"
-        or (os.environ.get("ALPACA_DIRECT_EXECUTION") == "true")
+        or _env_flag_true("ALPACA_DIRECT_EXECUTION")
     )
     if use_direct_alpaca:
         return bool(os.environ.get("APCA_API_KEY_ID") or os.environ.get("ALPACA_API_KEY"))
@@ -371,6 +380,40 @@ class OrderRouterService:
             time_in_force = "DAY"
         else:
             time_in_force = raw_tif
+
+        # Overnight/23-hour execution is a thin venue.  Market orders sweep a
+        # wide book and DAY orders expire at the RTH close, leaving the book
+        # unprotected; require a GTC limit/stop and a sane two-sided quote.
+        session_mode = str(
+            getattr(settings, "TRADING_SESSION_MODE", "regular") or "regular"
+        ).strip().lower()
+        if session_mode in ("extended", "twenty_three_hour"):
+            if order_type == "MARKET":
+                raise RiskViolationError(
+                    f"MARKET orders are disabled in the {session_mode} session; place a LIMIT order.",
+                    "THIN_SESSION_MARKET_ORDER",
+                )
+            if time_in_force == "DAY":
+                raise RiskViolationError(
+                    f"DAY orders are disabled in the {session_mode} session; use GTC.",
+                    "THIN_SESSION_DAY_ORDER",
+                )
+            bid_ref = bid_price or getattr(stock, "bid_price", None)
+            ask_ref = ask_price or getattr(stock, "ask_price", None)
+            if (
+                bid_ref is not None
+                and ask_ref is not None
+                and bid_ref > Decimal("0")
+                and ask_ref > Decimal("0")
+            ):
+                mid = (bid_ref + ask_ref) / Decimal("2")
+                spread_pct = ((ask_ref - bid_ref) / mid) * Decimal("100")
+                if spread_pct > THIN_SESSION_SPREAD_LIMIT_PCT:
+                    raise RiskViolationError(
+                        f"Quote spread {spread_pct:.2f}% for {stock.ticker} exceeds the "
+                        f"{THIN_SESSION_SPREAD_LIMIT_PCT:.2f}% overnight liquidity limit.",
+                        "THIN_SESSION_WIDE_SPREAD",
+                    )
 
         lim_p = limit_price if limit_price is not None else (price if order_type in ("LIMIT", "STOP_LIMIT") else None)
         stp_p = stop_price

@@ -130,26 +130,11 @@ WSGI_APPLICATION = "momentum_trader.wsgi.application"
 DATABASE_URL = config("DATABASE_URL", default="").strip()
 USE_SQLITE = config("USE_SQLITE", default="0", cast=str).strip().lower() in ("1", "true", "yes", "on")
 
-_use_postgres = False
-if DATABASE_URL and not USE_SQLITE:
-    import urllib.parse
-    import socket
-    parsed_db = urllib.parse.urlparse(DATABASE_URL)
-    db_host = parsed_db.hostname or "localhost"
-    db_port = int(parsed_db.port or 5432)
-
-    # Verify PostgreSQL connectivity with a 1.5-second timeout to handle Render closed/expired database
-    try:
-        sock = socket.create_connection((db_host, db_port), timeout=1.5)
-        sock.close()
-        _use_postgres = True
-    except Exception as _conn_err:
-        import sys
-        sys.stderr.write(
-            f"[Render SQL Limit / Fallback] Remote PostgreSQL at {db_host}:{db_port} is unreachable or closed: {_conn_err}.\n"
-            f"[Render SQL Limit / Fallback] Automatically falling back to local SQLite database (db.sqlite3).\n"
-        )
-        _use_postgres = False
+# A configured PostgreSQL database is authoritative.  Never silently fall back
+# to a fresh local SQLite file when it is unreachable: two processes would then
+# trade against split-brain ledgers.  An operator who wants SQLite must set
+# USE_SQLITE=1 explicitly.
+_use_postgres = bool(DATABASE_URL and not USE_SQLITE)
 
 if _use_postgres:
     import urllib.parse

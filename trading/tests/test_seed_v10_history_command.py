@@ -11,8 +11,14 @@ from trading.models import PriceData, Stock
 
 class SeedV10HistoryCommandTests(TestCase):
     def _bars(self, ticker):
-        # 5 synthetic daily bars
-        days = [date(2024, 1, 2 + i) for i in range(5)]
+        # 5 synthetic *session* bars (skip the weekend)
+        days = [
+            date(2024, 1, 2),
+            date(2024, 1, 3),
+            date(2024, 1, 4),
+            date(2024, 1, 5),
+            date(2024, 1, 8),
+        ]
         return [
             (d, 100.0 + i, 101.0 + i, 99.0 + i, 100.5 + i, 1000, 100.0 + i)
             for i, d in enumerate(days)

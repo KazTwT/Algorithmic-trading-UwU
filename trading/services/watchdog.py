@@ -246,6 +246,26 @@ def record_watchdog_stop(reason: str = "stopped") -> None:
         logger.debug(f"[Watchdog] Cache stop state note: {cache_err}")
 
 
+_PUBLIC_WATCHDOG_FIELDS = (
+    "source",
+    "status",
+    "active",
+    "age_seconds",
+    "mode",
+    "loop_count",
+    "stage",
+    "started_at",
+    "last_pulse_timestamp",
+)
+
+
+def public_watchdog_status(status: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """Redact process identity, thread dumps and raw error text for public probes."""
+    if not status:
+        return {}
+    return {key: status[key] for key in _PUBLIC_WATCHDOG_FIELDS if key in status}
+
+
 def get_watchdog_status(stale_threshold_seconds: float = 60.0) -> Dict[str, Any]:
     """
     Queries current watchdog status across process boundaries.
@@ -546,6 +566,8 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
     else:
         http_status = 200
 
+    # Health probes are public: expose liveness only, never account values,
+    # execution settings, process identity, or raw driver/exception text.
     return {
         "status": overall_status,
         "http_status": http_status,
@@ -560,11 +582,10 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
                 or str(connection.settings_dict.get("NAME", "")).startswith("/var/data")
             ),
         },
-        "autotrader": watchdog,
-        "portfolio": portfolio_info,
-        "settings": settings_info,
-        "process": {
-            "pid": os.getpid(),
-            "python_version": sys.version.split()[0],
-        },
+        "autotrader": public_watchdog_status(watchdog),
+        "portfolio": (
+            {"positions_count": portfolio_info["positions_count"]}
+            if portfolio_info
+            else None
+        ),
     }

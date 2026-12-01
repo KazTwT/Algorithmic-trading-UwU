@@ -23,6 +23,7 @@ from trading.services.market_calendar import (
     expected_decision_session,
     get_eastern_time,
     get_market_close_minute,
+    is_trading_day,
 )
 
 logger = logging.getLogger(__name__)
@@ -57,7 +58,11 @@ def completed_sessions_only(
     return [
         bar
         for bar in bars
-        if _bar_day(bar) < today or (_bar_day(bar) == today and today_complete)
+        if is_trading_day(_bar_day(bar))
+        and (
+            _bar_day(bar) < today
+            or (_bar_day(bar) == today and today_complete)
+        )
     ]
 
 

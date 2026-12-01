@@ -69,6 +69,7 @@ class MassiveAPIClient:
             import json
             import math
             from datetime import datetime, timezone as dt_tz, date as dt_date
+            from zoneinfo import ZoneInfo
 
             clean_ticker = ticker.replace(".", "-").upper().strip()
 
@@ -144,7 +145,12 @@ class MassiveAPIClient:
                 l = lows[i] if (i < len(lows) and lows[i] is not None and not math.isnan(lows[i])) else min(o, c)
                 v = volumes[i] if (i < len(volumes) and volumes[i] is not None) else 0
 
-                bar_date = datetime.fromtimestamp(ts, tz=dt_tz.utc).date()
+                # A daily bar belongs to its New York session date.  Using the
+                # UTC date lets an overnight timestamp surface as the next
+                # day's phantom session.
+                bar_date = datetime.fromtimestamp(
+                    ts, tz=ZoneInfo("America/New_York")
+                ).date()
                 if s_date and bar_date < s_date:
                     continue
                 if e_date and bar_date > e_date:

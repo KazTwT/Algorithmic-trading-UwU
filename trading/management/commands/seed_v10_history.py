@@ -10,6 +10,7 @@ import time
 import urllib.request
 from datetime import date, datetime, timezone as dt_timezone
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db.models import Count, Min, Max
@@ -69,7 +70,11 @@ def fetch(ticker, start, end):
         )
         bars.append(
             (
-                datetime.fromtimestamp(stamp, tz=dt_timezone.utc).date(),
+                # Pin a daily bar to the New York session date; an overnight
+                # timestamp must not become tomorrow's phantom session.
+                datetime.fromtimestamp(
+                    stamp, tz=ZoneInfo("America/New_York")
+                ).date(),
                 open_,
                 high,
                 low,

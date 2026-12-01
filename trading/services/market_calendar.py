@@ -99,6 +99,11 @@ def is_market_early_close(day: date) -> bool:
     return day in _market_early_closes(day.year)
 
 
+def is_trading_day(day: date) -> bool:
+    """A weekday NYSE session (not a weekend or exchange holiday)."""
+    return day.weekday() < 5 and not is_market_holiday(day)
+
+
 def _is_eastern_dst(d: date) -> bool:
     """Returns True if date is within US Daylight Saving Time (second Sunday of March to first Sunday of November)."""
     march_1 = date(d.year, 3, 1)

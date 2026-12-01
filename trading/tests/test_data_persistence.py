@@ -16,6 +16,7 @@ from django.core.management import call_command
 from trading.tests.support import AuthenticatedTestCase as TestCase
 from trading.management.commands import seed_v10_history as seed_cmd
 from trading.models import PriceData, Stock
+from trading.services.market_calendar import is_trading_day
 from trading.services.massive_client import MassiveAPIClient
 from trading.services.v10_history import ensure_v10_history, history_diagnostics
 
@@ -26,7 +27,7 @@ def _weekdays(count, end=date(2024, 1, 5)):
     days = []
     cursor = end
     while len(days) < count:
-        if cursor.weekday() < 5:
+        if is_trading_day(cursor):
             days.append(cursor)
         cursor = cursor - timedelta(days=1)
     return sorted(days)
@@ -93,7 +94,9 @@ class MassiveLocalFreshnessTests(TestCase):
     def test_fresh_local_bars_still_avoid_the_network(self, fetch):
         # The newest local bar is Friday 2024-01-05; Monday 2024-01-08 is only a
         # weekend away, so the cache is current enough to use as-is.
-        rows = self.client.fetch_stock_data("QQQ", "2023-10-01", "2024-01-08")
+        rows = self.client.fetch_stock_data(
+            "QQQ", self.days[0].isoformat(), "2024-01-08"
+        )
 
         fetch.assert_not_called()
         self.assertEqual(len(rows), len(self.days))

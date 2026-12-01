@@ -173,7 +173,9 @@ class InvalidCloseTests(TestCase):
             )
 
     def test_backfill_refetches_a_ticker_with_an_unusable_close(self):
-        bad_day = self.LAST - timedelta(days=1)
+        # LAST-1 is Thanksgiving 2026 (not a session); use a real trading day so
+        # the refetched bar actually repairs the stored row.
+        bad_day = self.LAST - timedelta(days=2)
         self._seed_basket(rows=3, bad_close_on=bad_day)
 
         def fetcher(ticker, start, end):

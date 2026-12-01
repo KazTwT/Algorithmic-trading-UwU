@@ -3999,7 +3999,10 @@ def api_watchdog_status(request):
     """
     import math
 
-    from trading.services.watchdog import get_watchdog_status
+    from trading.services.watchdog import (
+        get_watchdog_status,
+        public_watchdog_status,
+    )
 
     try:
         stale_threshold = float(request.GET.get("threshold", 60.0))
@@ -4011,7 +4014,7 @@ def api_watchdog_status(request):
     status = get_watchdog_status(stale_threshold_seconds=stale_threshold)
     return JsonResponse({
         "success": True,
-        "watchdog": status,
+        "watchdog": public_watchdog_status(status),
     })
 
 

@@ -1,0 +1,221 @@
+"""Broker backend flag, DB fail-fast, RTH pinning and thin-session guards."""
+
+import json
+import os
+import subprocess
+import sys
+from datetime import date, datetime, timedelta, timezone as dt_timezone
+from decimal import Decimal
+from pathlib import Path
+from unittest.mock import patch
+
+from django.conf import settings
+from django.test import TestCase, override_settings
+
+from portfolio.models import Portfolio
+from trading.models import Stock, SystemSettings
+from trading.services.market_calendar import is_trading_day
+from trading.services.massive_client import MassiveAPIClient
+from trading.services.order_router import (
+    _get_broker_executor,
+    _is_broker_connected,
+    get_order_router,
+)
+from trading.services.risk_manager import RiskViolationError
+from trading.services.v10_history import completed_sessions_only
+
+ET = dt_timezone(timedelta(hours=-5))
+
+
+class AlpacaDirectEnvTests(TestCase):
+    def setUp(self):
+        self.portfolio = Portfolio.objects.create(
+            name="Direct Env Portfolio",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            is_active=True,
+        )
+        self.settings = SystemSettings.get_settings()
+        self.settings.broker_backend = ""
+        self.settings.save()
+
+    def test_uppercase_env_flag_still_selects_alpaca_direct(self):
+        env = {
+            "ALPACA_DIRECT_EXECUTION": "TRUE",
+            "APCA_API_KEY_ID": "test-key",
+        }
+        with patch.dict(os.environ, env, clear=False):
+            self.assertTrue(_is_broker_connected(self.portfolio))
+            with patch(
+                "trading.services.alpaca_client.get_alpaca_execution_service",
+                return_value="alpaca-direct",
+            ):
+                self.assertEqual(_get_broker_executor(self.portfolio), "alpaca-direct")
+
+
+class DatabaseFailFastTests(TestCase):
+    def test_unreachable_postgres_is_not_silently_replaced_by_sqlite(self):
+        env = os.environ.copy()
+        env.update(
+            {
+                "DATABASE_URL": "postgres://user:pass@127.0.0.1:1/quanttrader",
+                "USE_SQLITE": "0",
+            }
+        )
+        env.pop("SQLITE_PATH", None)
+        code = (
+            "import momentum_trader.settings as s;"
+            "print(s.DATABASES['default']['ENGINE'])"
+        )
+        result = subprocess.run(
+            [sys.executable, "-c", code],
+            cwd=str(settings.BASE_DIR),
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout.strip(), "django.db.backends.postgresql"
+        )
+
+
+class RthBarPinningTests(TestCase):
+    def test_weekend_and_holiday_bars_are_rejected(self):
+        saturday = date(2026, 11, 28)
+        holiday = date(2026, 12, 25)
+        self.assertFalse(is_trading_day(saturday))
+        self.assertFalse(is_trading_day(holiday))
+        bars = [
+            (saturday, 100.0, 101.0, 99.0, 100.0, 1000, 100.0),
+            (holiday, 100.0, 101.0, 99.0, 100.0, 1000, 100.0),
+        ]
+        with patch(
+            "trading.services.v10_history.get_eastern_time",
+            return_value=datetime(2026, 12, 28, 10, 0, tzinfo=ET),
+        ):
+            self.assertEqual(completed_sessions_only(bars), [])
+
+    def test_overnight_timestamp_is_pinned_to_the_et_session_date(self):
+        # 02:00 UTC on Dec 1 is 21:00 ET on Nov 30.  The UTC date must not
+        # create a phantom Dec-1 session.
+        stamp = int(datetime(2026, 12, 1, 2, 0, tzinfo=dt_timezone.utc).timestamp())
+        payload = {
+            "chart": {
+                "result": [
+                    {
+                        "timestamp": [stamp],
+                        "indicators": {
+                            "quote": [
+                                {
+                                    "open": [100.0],
+                                    "high": [101.0],
+                                    "low": [99.0],
+                                    "close": [100.0],
+                                    "volume": [1000],
+                                }
+                            ],
+                            "adjclose": [{"adjclose": [100.0]}],
+                        },
+                    }
+                ]
+            }
+        }
+
+        class _Response:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read(self):
+                return json.dumps(payload).encode("utf-8")
+
+        client = MassiveAPIClient.__new__(MassiveAPIClient)
+        with (
+            patch("urllib.request.urlopen", return_value=_Response()),
+            patch(
+                "trading.services.v10_history.get_eastern_time",
+                return_value=datetime(2026, 12, 1, 10, 0, tzinfo=ET),
+            ),
+        ):
+            bars = client._fetch_from_yahoo_finance(
+                "QQQ", "2026-11-01", "2026-12-10"
+            )
+
+        self.assertEqual(len(bars), 1)
+        self.assertEqual(bars[0]["date"], date(2026, 11, 30))
+
+
+@override_settings(TRADING_SESSION_MODE="twenty_three_hour")
+class ThinSessionOrderGuardTests(TestCase):
+    def setUp(self):
+        self.portfolio = Portfolio.objects.create(
+            name="Thin Session Portfolio",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            is_active=True,
+        )
+        self.stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust")
+        self.router = get_order_router(self.portfolio)
+
+    def test_market_order_is_rejected(self):
+        with self.assertRaises(RiskViolationError) as ctx:
+            self.router.route_order(
+                portfolio=self.portfolio,
+                stock=self.stock,
+                action="BUY",
+                order_type="MARKET",
+                quantity=1,
+                price=Decimal("100.00"),
+            )
+        self.assertEqual(ctx.exception.risk_code, "THIN_SESSION_MARKET_ORDER")
+
+    def test_day_order_is_rejected(self):
+        with self.assertRaises(RiskViolationError) as ctx:
+            self.router.route_order(
+                portfolio=self.portfolio,
+                stock=self.stock,
+                action="BUY",
+                order_type="LIMIT",
+                quantity=1,
+                price=Decimal("100.00"),
+                limit_price=Decimal("100.00"),
+                time_in_force="DAY",
+            )
+        self.assertEqual(ctx.exception.risk_code, "THIN_SESSION_DAY_ORDER")
+
+    def test_wide_overnight_spread_is_rejected(self):
+        with self.assertRaises(RiskViolationError) as ctx:
+            self.router.route_order(
+                portfolio=self.portfolio,
+                stock=self.stock,
+                action="BUY",
+                order_type="LIMIT",
+                quantity=1,
+                price=Decimal("100.00"),
+                limit_price=Decimal("100.00"),
+                time_in_force="GTC",
+                ask_price=Decimal("102.00"),
+                bid_price=Decimal("98.00"),
+            )
+        self.assertEqual(ctx.exception.risk_code, "THIN_SESSION_WIDE_SPREAD")
+
+    def test_tight_gtc_limit_is_allowed(self):
+        trade = self.router.route_order(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            action="BUY",
+            order_type="LIMIT",
+            quantity=1,
+            price=Decimal("100.00"),
+            limit_price=Decimal("100.00"),
+            time_in_force="GTC",
+            ask_price=Decimal("100.20"),
+            bid_price=Decimal("99.90"),
+        )
+        self.assertIsNotNone(trade)
