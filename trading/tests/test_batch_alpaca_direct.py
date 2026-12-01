@@ -108,24 +108,20 @@ class AlpacaDirectBatchTests(TestCase):
     def test_direct_account_requires_both_halves_of_the_key(self):
         from trading.services.order_router import _is_broker_connected
 
-        # Explicitly clear every accepted alias: the harness environment may
-        # already export ALPACA_* credentials, and the fallback would otherwise
-        # mask the missing half.
+        # Replace the whole environment inside the context so no host-exported
+        # credential alias can mask the missing half.  Nothing inside these
+        # calls needs PATH/HOME: Django is already configured.
         both = {
             "ALPACA_DIRECT_EXECUTION": "1",
             "APCA_API_KEY_ID": "key",
             "APCA_API_SECRET_KEY": "secret",
-            "ALPACA_API_KEY": "",
-            "ALPACA_SECRET_KEY": "",
         }
         missing_secret = {
             "ALPACA_DIRECT_EXECUTION": "1",
             "APCA_API_KEY_ID": "key",
             "APCA_API_SECRET_KEY": "",
-            "ALPACA_API_KEY": "",
-            "ALPACA_SECRET_KEY": "",
         }
-        with patch.dict(os.environ, both):
+        with patch.dict(os.environ, both, clear=True):
             self.assertTrue(_is_broker_connected(self.portfolio))
-        with patch.dict(os.environ, missing_secret):
+        with patch.dict(os.environ, missing_secret, clear=True):
             self.assertFalse(_is_broker_connected(self.portfolio))
