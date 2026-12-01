@@ -13,13 +13,10 @@ if [ ! -f "manage.py" ]; then
 fi
 echo "Running Django from repository root..."
 
-# If DATABASE_URL is set, test if host is resolvable; if not, force USE_SQLITE=1 globally for all processes
-if [ -n "$DATABASE_URL" ]; then
-    if ! python -c "import urllib.parse, socket, os; u=urllib.parse.urlparse(os.environ['DATABASE_URL']); socket.gethostbyname(u.hostname or 'localhost')" 2>/dev/null; then
-        echo "[Render Notice] Remote SQL database host is unresolvable or closed by Render. Forcing USE_SQLITE=1 for all processes."
-        export USE_SQLITE=1
-    fi
-fi
+# A configured DATABASE_URL is authoritative.  A transient DNS/DB outage must
+# fail the deploy loudly, never silently switch the process to SQLite: two
+# ledgers trading the same account is worse than a failed release.  Operators
+# who really want SQLite set USE_SQLITE=1 explicitly.
 
 # Persist SQLite on the mounted Render disk so portfolios survive redeploys
 if [ -z "$SQLITE_PATH" ] && [ -d "/var/data" ]; then
@@ -28,11 +25,9 @@ if [ -z "$SQLITE_PATH" ] && [ -d "/var/data" ]; then
 fi
 
 echo "Applying database migrations..."
-if ! python manage.py migrate --noinput; then
-    echo "[Render Warning] Migration failed against primary database (SQL limit reached or Render closed database). Falling back to SQLite..."
-    export USE_SQLITE=1
-    python manage.py migrate --noinput
-fi
+# `set -e` aborts the deploy if the configured database is unreachable; do not
+# fall back to SQLite here (split-brain ledgers).
+python manage.py migrate --noinput
 
 echo "Checking and restoring connected portfolio state..."
 # V10.1 is the only strategy: seed the four rotation ETFs' history, never the

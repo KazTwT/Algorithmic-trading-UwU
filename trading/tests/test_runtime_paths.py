@@ -38,3 +38,14 @@ class TestRuntimePathIsolationTests(SimpleTestCase):
             Path(watchdog.HEARTBEAT_FILE).parent,
             Path(settings.BASE_DIR),
         )
+
+
+class DeployScriptDatabaseFailFastTests(SimpleTestCase):
+    def test_deploy_script_never_silently_falls_back_to_sqlite(self):
+        script = (
+            Path(settings.BASE_DIR) / "render_start.sh"
+        ).read_text(encoding="utf-8")
+        self.assertIn("set -e", script)
+        self.assertNotIn("export USE_SQLITE=1", script)
+        self.assertNotIn("Falling back to SQLite", script)
+        self.assertIn("python manage.py migrate --noinput", script)

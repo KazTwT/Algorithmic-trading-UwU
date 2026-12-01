@@ -369,7 +369,9 @@ class Position(models.Model):
         else:
             self.average_cost = prc.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
 
-        self.quantity = int(Decimal(str(self.quantity)) + qty)
+        self.quantity = (
+            Decimal(str(self.quantity)) + qty
+        ).quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
         self.update_current_value(prc)
 
     def remove_shares(self, quantity, price):
@@ -380,15 +382,17 @@ class Position(models.Model):
             return Decimal("0")
 
         actual_removed = min(qty, Decimal(str(self.quantity)))
-        if actual_removed >= self.quantity:
-            self.quantity = 0
+        if actual_removed >= Decimal(str(self.quantity)):
+            self.quantity = Decimal("0")
             self.average_cost = Decimal('0')
             self.current_value = Decimal('0')
             self.unrealized_pnl = Decimal('0')
             self.unrealized_pnl_percent = Decimal('0')
             self.tranches = []
         else:
-            self.quantity = int(Decimal(str(self.quantity)) - actual_removed)
+            self.quantity = (
+                Decimal(str(self.quantity)) - actual_removed
+            ).quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
             # Top-down de-leveraging of tranches: LIFO tranche reduction (Resolves TST-02)
             if self.tranches:
                 to_remove = int(actual_removed)
@@ -420,10 +424,14 @@ class Position(models.Model):
             total_cost = (current_abs * self.average_cost) + (qty * prc)
             total_shares = current_abs + qty
             self.average_cost = (total_cost / total_shares).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
-            self.quantity = -int(total_shares)
+            self.quantity = -total_shares.quantize(
+                Decimal("0.000001"), rounding=ROUND_HALF_UP
+            )
         else:
             self.average_cost = prc.quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP)
-            self.quantity = -int(qty)
+            self.quantity = -qty.quantize(
+                Decimal("0.000001"), rounding=ROUND_HALF_UP
+            )
 
         self.update_current_value(prc)
 
@@ -440,14 +448,16 @@ class Position(models.Model):
         actual_covered = min(qty, current_abs)
 
         if actual_covered >= current_abs:
-            self.quantity = 0
+            self.quantity = Decimal("0")
             self.average_cost = Decimal('0')
             self.current_value = Decimal('0')
             self.unrealized_pnl = Decimal('0')
             self.unrealized_pnl_percent = Decimal('0')
             self.tranches = []
         else:
-            self.quantity = -int(current_abs - actual_covered)
+            self.quantity = -(
+                current_abs - actual_covered
+            ).quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP)
             # Top-down de-leveraging of short tranches: LIFO tranche reduction (symmetric with remove_shares)
             if self.tranches:
                 to_remove = int(actual_covered)
