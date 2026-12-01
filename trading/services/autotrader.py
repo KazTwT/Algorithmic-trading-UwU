@@ -1360,14 +1360,21 @@ class AutoTraderService:
         if not is_market_open(session=session_mode) and self.overnight_maintenance_due():
             failed_count = int(maintenance_result.get("failed", 0) or 0)
             cancelled_count = int(maintenance_result.get("cancelled", 0) or 0)
+            failed_ids = maintenance_result.get("failed_ids") or []
             if maintenance_error or failed_count:
+                if maintenance_error:
+                    failure_detail = maintenance_error
+                else:
+                    failure_detail = (
+                        f"{failed_count} night order(s) could not be cancelled"
+                    )
+                    if failed_ids:
+                        failure_detail += ": " + ", ".join(
+                            f"#{trade_id}" for trade_id in failed_ids
+                        )
                 msg = (
                     "20:30 ET overnight cutoff FAILED: "
-                    + (
-                        maintenance_error
-                        if maintenance_error
-                        else f"{failed_count} night order(s) could not be cancelled"
-                    )
+                    + failure_detail
                     + "; night orders may still be open."
                 )
                 AutomationLog.objects.create(

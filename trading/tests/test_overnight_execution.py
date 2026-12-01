@@ -494,6 +494,7 @@ class OvernightCutoffRunCycleTests(TestCase):
         self.assertFalse(result["success"])
         self.assertIn("FAILED", result["message"])
         self.assertIn("may still be open", result["message"])
+        self.assertIn("#7", result["message"])
         log = (
             AutomationLog.objects.filter(action="CYCLE_RUN", status="ERROR")
             .order_by("-timestamp")
@@ -501,6 +502,7 @@ class OvernightCutoffRunCycleTests(TestCase):
         )
         self.assertIsNotNone(log)
         self.assertIn("FAILED", log.details)
+        self.assertIn("#7", log.details)
 
     def test_maintenance_exception_returns_failure_not_success(self):
         service = AutoTraderService(portfolio=self.portfolio)
