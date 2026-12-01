@@ -108,21 +108,24 @@ class AlpacaDirectBatchTests(TestCase):
     def test_direct_account_requires_both_halves_of_the_key(self):
         from trading.services.order_router import _is_broker_connected
 
-        with patch.dict(
-            os.environ,
-            {
-                "ALPACA_DIRECT_EXECUTION": "1",
-                "APCA_API_KEY_ID": "key",
-                "APCA_API_SECRET_KEY": "secret",
-            },
-        ):
+        # Explicitly clear every accepted alias: the harness environment may
+        # already export ALPACA_* credentials, and the fallback would otherwise
+        # mask the missing half.
+        both = {
+            "ALPACA_DIRECT_EXECUTION": "1",
+            "APCA_API_KEY_ID": "key",
+            "APCA_API_SECRET_KEY": "secret",
+            "ALPACA_API_KEY": "",
+            "ALPACA_SECRET_KEY": "",
+        }
+        missing_secret = {
+            "ALPACA_DIRECT_EXECUTION": "1",
+            "APCA_API_KEY_ID": "key",
+            "APCA_API_SECRET_KEY": "",
+            "ALPACA_API_KEY": "",
+            "ALPACA_SECRET_KEY": "",
+        }
+        with patch.dict(os.environ, both):
             self.assertTrue(_is_broker_connected(self.portfolio))
-        with patch.dict(
-            os.environ,
-            {
-                "ALPACA_DIRECT_EXECUTION": "1",
-                "APCA_API_KEY_ID": "key",
-                "APCA_API_SECRET_KEY": "",
-            },
-        ):
+        with patch.dict(os.environ, missing_secret):
             self.assertFalse(_is_broker_connected(self.portfolio))

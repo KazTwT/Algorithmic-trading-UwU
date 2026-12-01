@@ -77,6 +77,24 @@ class StopLimitTriggerRaceTests(TestCase):
         self.portfolio.refresh_from_db()
         self.assertEqual(self.portfolio.current_cash, Decimal("10000.00"))
 
+    def test_already_cancelled_order_is_never_triggered(self):
+        Trade.objects.filter(pk=self.trade.pk).update(status="CANCELLED")
+
+        router = get_order_router(self.portfolio)
+        filled = router.evaluate_pending_orders(
+            self.portfolio, ticks={"QQQ": Decimal("94.00")}
+        )
+
+        self.assertEqual(filled, [])
+        self.trade.refresh_from_db()
+        self.assertEqual(self.trade.status, "CANCELLED")
+        self.assertEqual(
+            Position.objects.get(
+                portfolio=self.portfolio, stock=self.stock
+            ).quantity,
+            5,
+        )
+
     def test_trigger_still_marks_an_open_order(self):
         router = get_order_router(self.portfolio)
         router.evaluate_pending_orders(

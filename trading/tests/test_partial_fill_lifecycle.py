@@ -1,7 +1,7 @@
 """Partially filled broker orders must be polled and eventually settled."""
 
 from decimal import Decimal
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 
@@ -158,6 +158,23 @@ class PartialFillLifecycleTests(TestCase):
         self.assertEqual(position.quantity, 10)
         self.portfolio.refresh_from_db()
         self.assertEqual(self.portfolio.current_cash, Decimal("9000.00"))
+
+    def test_sync_and_evaluate_keeps_a_partial_order_in_the_poll_set(self):
+        """A partial order with no holdings must still reach the evaluator."""
+        trade = self._trade()
+        trade.status = "PARTIALLY_FILLED"
+        trade.filled_quantity = 4
+        trade.save(update_fields=["status", "filled_quantity"])
+
+        service = AutoTraderService(portfolio=self.portfolio)
+        service.order_router = MagicMock()
+        service.order_router.evaluate_pending_orders.return_value = []
+
+        service.sync_and_evaluate_pending_orders(
+            ticks={"QQQ": Decimal("100.00")}
+        )
+
+        service.order_router.evaluate_pending_orders.assert_called_once()
 
     def test_sync_pending_trades_polls_partial_orders(self):
         trade = self._trade()
