@@ -3,12 +3,13 @@
 import json
 from decimal import Decimal
 from pathlib import Path
+from unittest.mock import patch
 
 from django.conf import settings
 from django.test import TestCase
 
 from portfolio.models import Portfolio, Position, Trade, TradeFill
-from trading.models import Stock, SystemSettings
+from trading.models import Stock, SystemSettings, AutomationLog
 from trading.services.order_router import get_order_router
 
 
@@ -70,6 +71,103 @@ class FractionalLiquidationTests(TestCase):
             portfolio=self.portfolio, stock=self.stock
         )
         self.assertEqual(position.quantity, Decimal("0"))
+
+
+class PanicLiquidationOrderSweepTests(TestCase):
+    """#132/#133: the emergency flat must cancel every resting order."""
+
+    def setUp(self):
+        self.settings = SystemSettings.get_settings()
+        self.settings.execution_mode = "paper"
+        self.settings.save()
+        self.portfolio = Portfolio.objects.create(
+            name="Panic Order Sweep",
+            initial_cash=Decimal("1000.00"),
+            current_cash=Decimal("1000.00"),
+            total_value=Decimal("1000.00"),
+            is_active=True,
+        )
+        self.held = Stock.objects.create(
+            ticker="QQQ",
+            name="Invesco QQQ Trust",
+            latest_close_price=Decimal("100.00"),
+        )
+        self.flat = Stock.objects.create(
+            ticker="BIL",
+            name="SPDR Bloomberg 1-3 Month T-Bill ETF",
+            latest_close_price=Decimal("91.50"),
+        )
+        Position.objects.create(
+            portfolio=self.portfolio,
+            stock=self.held,
+            quantity=Decimal("1"),
+            average_cost=Decimal("100.0000"),
+            current_price=Decimal("100.0000"),
+            current_value=Decimal("100.00"),
+        )
+
+    def _orphan_sell(self) -> Trade:
+        return Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.flat,
+            trade_type="SELL",
+            order_type="STOP",
+            quantity=3,
+            stop_price=Decimal("90.00"),
+            status="SUBMITTED",
+        )
+
+    def test_panic_liquidate_all_cancels_an_orphan_sell_on_a_flat_ticker(self):
+        orphan = self._orphan_sell()
+
+        report = get_order_router(self.portfolio).panic_liquidate_all_report(
+            portfolio=self.portfolio, reason="emergency"
+        )
+
+        orphan.refresh_from_db()
+        self.assertEqual(orphan.status, "CANCELLED")
+        self.assertEqual(report.cancel_failures, [])
+        self.assertEqual(report.remaining_open_orders, [])
+        self.assertTrue(report.complete)
+        self.assertEqual(
+            Position.objects.get(
+                portfolio=self.portfolio, stock=self.held
+            ).quantity,
+            Decimal("0"),
+        )
+
+    def test_panic_liquidate_cancels_orders_even_without_a_position(self):
+        orphan = self._orphan_sell()
+
+        result = get_order_router(self.portfolio).panic_liquidate(
+            stock=self.flat, portfolio=self.portfolio
+        )
+
+        self.assertIsNone(result)
+        orphan.refresh_from_db()
+        self.assertEqual(orphan.status, "CANCELLED")
+
+    def test_report_surfaces_cancel_failures_and_still_working_orders(self):
+        orphan = self._orphan_sell()
+        router = get_order_router(self.portfolio)
+
+        with patch.object(router, "cancel_order", return_value=False):
+            report = router.panic_liquidate_all_report(
+                portfolio=self.portfolio, reason="emergency"
+            )
+
+        self.assertEqual(report.cancel_failures, [orphan.id])
+        self.assertEqual(report.remaining_open_orders, [orphan.id])
+        self.assertFalse(report.complete)
+
+        log = (
+            AutomationLog.objects.filter(action="ORDER_EXEC")
+            .order_by("-timestamp")
+            .first()
+        )
+        self.assertEqual(log.status, "ERROR")
+        self.assertIn("Cancel failures", log.details)
+        self.assertIn("Orders still working", log.details)
 
 
 class FractionalBrokerSerializationTests(TestCase):

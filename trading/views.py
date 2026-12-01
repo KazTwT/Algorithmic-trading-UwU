@@ -3297,15 +3297,18 @@ def liquidate_all_positions(request, portfolio_id):
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
     portfolio = get_object_or_404(Portfolio, id=portfolio_id)
     positions = list(portfolio.positions.exclude(quantity=0).select_related('stock'))
-    
-    if not positions:
-        return JsonResponse({'success': False, 'error': 'Portfolio has no open positions to liquidate.'})
-    
-    from trading.services.order_router import get_order_router
+
+    from trading.services.order_router import OPEN_ORDER_STATUSES, get_order_router
     from trading.services.process_lock import (
         InterProcessLock,
         portfolio_rebalance_lock_name,
     )
+
+    has_open_orders = Trade.objects.filter(
+        portfolio=portfolio, status__in=OPEN_ORDER_STATUSES
+    ).exists()
+    if not positions and not has_open_orders:
+        return JsonResponse({'success': False, 'error': 'Portfolio has no open positions to liquidate.'})
 
     order_router = get_order_router(portfolio)
     liquidation_lock = InterProcessLock(
@@ -3317,11 +3320,12 @@ def liquidate_all_positions(request, portfolio_id):
             'error': 'A portfolio cycle or manual order is already running for this portfolio.',
         }, status=409)
     try:
-        liquidated_trades = order_router.panic_liquidate_all(
+        report = order_router.panic_liquidate_all_report(
             portfolio=portfolio,
             reason="Manual emergency liquidation from web terminal",
             already_locked=True,
         )
+        liquidated_trades = report.trades
         portfolio.refresh_from_db()
         portfolio.calculate_total_value()
 
@@ -3331,13 +3335,19 @@ def liquidate_all_positions(request, portfolio_id):
         manual_settings = SystemSettings.get_settings()
         manual_settings.manual_liquidation_at = timezone.now()
         manual_settings.save(update_fields=["manual_liquidation_at", "updated_at"])
+        detail = (
+            "[MANUAL OVERRIDE] Manual emergency liquidation completed. "
+            "Automated V10.1 re-entry paused briefly; the next cycle resumes after the cooldown."
+        )
+        if not report.complete:
+            detail += (
+                f" Cancellation failures: {report.cancel_failures};"
+                f" orders still working: {report.remaining_open_orders}."
+            )
         AutomationLog.objects.create(
             action="ORDER_EXEC",
-            status="WARNING",
-            details=(
-                "[MANUAL OVERRIDE] Manual emergency liquidation completed. "
-                "Automated V10.1 re-entry paused briefly; the next cycle resumes after the cooldown."
-            ),
+            status="WARNING" if report.complete else "ERROR",
+            details=detail,
             trades_count=len(liquidated_trades),
             total_value=portfolio.total_value,
         )
@@ -3356,16 +3366,26 @@ def liquidate_all_positions(request, portfolio_id):
                 'status': t.status,
             })
 
+        message = (
+            f"Liquidated {len(liquidated_trades)} position(s) returning "
+            f"${total_proceeds:,.2f} to cash. Automated re-entry pauses for "
+            "a short cooldown, then resumes automatically."
+        )
+        if not report.complete:
+            message += (
+                f" WARNING: {len(report.cancel_failures)} cancellation(s) "
+                f"failed and {len(report.remaining_open_orders)} order(s) "
+                "remain open; verify and cancel them at the broker."
+            )
         return JsonResponse({
             'success': True,
-            'message': (
-                f"Liquidated {len(liquidated_trades)} position(s) returning "
-                f"${total_proceeds:,.2f} to cash. Automated re-entry pauses for "
-                "a short cooldown, then resumes automatically."
-            ),
+            'message': message,
             'liquidated': liquidated,
             'total_proceeds': float(total_proceeds),
             'auto_trading_paused': True,
+            'complete': report.complete,
+            'cancel_failures': report.cancel_failures,
+            'remaining_open_orders': report.remaining_open_orders,
         })
     except Exception as e:
         logger.error(f"Error in emergency liquidation: {e}", exc_info=True)

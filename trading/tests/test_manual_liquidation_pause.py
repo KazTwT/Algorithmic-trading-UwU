@@ -10,6 +10,7 @@ from django.utils import timezone
 from portfolio.models import Portfolio, Position
 from trading.models import AutomationLog, Stock, SystemSettings
 from trading.services.autotrader import AutoTraderService
+from trading.services.order_router import LiquidationReport
 
 
 def _filled_trade(ticker="BIL", quantity=10, price=Decimal("100.00")):
@@ -54,7 +55,9 @@ class ManualLiquidationPauseTests(TestCase):
 
     def test_web_liquidation_starts_cooldown_without_disabling_automation(self):
         router = MagicMock()
-        router.panic_liquidate_all.return_value = [_filled_trade()]
+        router.panic_liquidate_all_report.return_value = LiquidationReport(
+            trades=[_filled_trade()]
+        )
         with patch(
             "trading.services.order_router.get_order_router", return_value=router
         ):

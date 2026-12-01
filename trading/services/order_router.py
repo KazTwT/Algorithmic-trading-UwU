@@ -4,6 +4,7 @@ import threading
 import time
 import uuid
 from decimal import ROUND_HALF_UP, Decimal
+from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Tuple, Any
 from datetime import timedelta
 from django.conf import settings
@@ -32,6 +33,25 @@ OPEN_ORDER_STATUSES = (
 
 # Small deltas are noise: one-share churn just pays the bid-ask spread.
 MIN_REBALANCE_SHARES = 2
+
+
+@dataclass
+class LiquidationReport:
+    """Outcome of an emergency flat, including anything still working."""
+
+    trades: List[Trade] = field(default_factory=list)
+    cancel_failures: List[int] = field(default_factory=list)
+    remaining_open_orders: List[int] = field(default_factory=list)
+    skipped: bool = False
+
+    @property
+    def complete(self) -> bool:
+        """True only when every order was cancelled and the book is flat."""
+        return (
+            not self.skipped
+            and not self.cancel_failures
+            and not self.remaining_open_orders
+        )
 
 # Thin extended/23-hour sessions cannot absorb market orders or resting DAY
 # orders, and a wide quote is a liquidity warning rather than a fill price.
@@ -1845,6 +1865,21 @@ class OrderRouterService:
             return None
 
         pos = p.positions.filter(stock=stock).first()
+
+        # Cancel resting orders for this symbol even when the position is
+        # already flat.  An orphan SELL/stop on a zero-quantity ticker must not
+        # keep working after the book is flattened.
+        open_orders = Trade.objects.filter(
+            portfolio=p,
+            stock=stock,
+            status__in=OPEN_ORDER_STATUSES
+        )
+        for oo in open_orders:
+            try:
+                self.cancel_order(oo.id, reason=f"Cancelled by panic liquidation: {reason}")
+            except Exception as e:
+                logger.warning(f"[OrderRouter] Could not cancel open order #{oo.id} for {stock.ticker}: {e}")
+
         if not pos or pos.quantity == 0:
             return None
 
@@ -1857,18 +1892,6 @@ class OrderRouterService:
                 stock.ticker,
             )
             return None
-
-        # Cancel in-flight pending/open orders for this stock first to ensure broker releases held shares
-        open_orders = Trade.objects.filter(
-            portfolio=p,
-            stock=stock,
-            status__in=OPEN_ORDER_STATUSES
-        )
-        for oo in open_orders:
-            try:
-                self.cancel_order(oo.id, reason=f"Cancelled by panic liquidation: {reason}")
-            except Exception as e:
-                logger.warning(f"[OrderRouter] Could not cancel open order #{oo.id} for {stock.ticker}: {e}")
 
         logger.warning(f"[OrderRouter] Panic liquidation dispatched for {stock.ticker} ({qty} shares): {reason}")
         return self.route_order(
@@ -1889,6 +1912,24 @@ class OrderRouterService:
         reason: str = "Emergency panic liquidation",
         already_locked: bool = False,
     ) -> List[Trade]:
+        """Liquidate the whole book and return the liquidation trades.
+
+        Kept as a list for existing callers; use
+        :meth:`panic_liquidate_all_report` when cancellation failures or
+        still-working orders must be surfaced.
+        """
+        return self.panic_liquidate_all_report(
+            portfolio=portfolio,
+            reason=reason,
+            already_locked=already_locked,
+        ).trades
+
+    def panic_liquidate_all_report(
+        self,
+        portfolio: Optional[Portfolio] = None,
+        reason: str = "Emergency panic liquidation",
+        already_locked: bool = False,
+    ) -> LiquidationReport:
         """Liquidate the whole book under the per-portfolio lock.
 
         The web endpoint already holds the lock and passes ``already_locked``;
@@ -1897,7 +1938,7 @@ class OrderRouterService:
         """
         p = portfolio or self.portfolio
         if not p:
-            return []
+            return LiquidationReport(skipped=True)
 
         if already_locked:
             return self._panic_liquidate_all_unlocked(p, reason)
@@ -1914,7 +1955,7 @@ class OrderRouterService:
                 "already in a rebalance/order cycle.",
                 p.pk,
             )
-            return []
+            return LiquidationReport(skipped=True)
         try:
             return self._panic_liquidate_all_unlocked(p, reason)
         finally:
@@ -1924,26 +1965,37 @@ class OrderRouterService:
         self,
         p: Portfolio,
         reason: str,
-    ) -> List[Trade]:
+    ) -> LiquidationReport:
         """Body of :meth:`panic_liquidate_all`; caller holds the portfolio lock."""
         if not p:
-            return []
+            return LiquidationReport(skipped=True)
 
-        # 1. Cancel in-flight pending buy orders to prevent new capital
-        # commitments.  This must reach the broker too: flipping only the local
-        # row would leave a live buy working while the book is being liquidated.
-        open_buys = Trade.objects.filter(
-            portfolio=p, trade_type="BUY", status__in=OPEN_ORDER_STATUSES
+        # 1. Cancel every in-flight order, BUY and SELL alike.  A resting SELL
+        # or stop on a flat ticker is still an order that can fire after the
+        # emergency flat; cancelling only BUYs leaves it working.  This must
+        # reach the broker too: flipping only the local row would leave a live
+        # order working while the book is being liquidated.
+        open_orders = list(
+            Trade.objects.filter(
+                portfolio=p, status__in=OPEN_ORDER_STATUSES
+            )
         )
-        for ob in open_buys:
+        cancel_failures: List[int] = []
+        for oo in open_orders:
             try:
-                self.cancel_order(ob.id, reason=f"Cancelled by panic liquidation: {reason}")
+                cancelled = self.cancel_order(
+                    oo.id,
+                    reason=f"Cancelled by panic liquidation: {reason}",
+                )
             except Exception as cancel_err:
                 logger.warning(
                     "[OrderRouter] Panic cancel failed for Trade #%s: %s",
-                    ob.id,
+                    oo.id,
                     cancel_err,
                 )
+                cancelled = False
+            if not cancelled:
+                cancel_failures.append(oo.id)
 
         # 2. Liquidate all active positions
         positions = list(p.positions.exclude(quantity=0).select_related("stock"))
@@ -1953,14 +2005,43 @@ class OrderRouterService:
             if trade:
                 liquidated_trades.append(trade)
 
+        # 3. Report anything the broker did not confirm as cancelled or that
+        # is still working after the flat; never claim a clean success.
+        remaining_open_orders = list(
+            Trade.objects.filter(
+                portfolio=p, status__in=OPEN_ORDER_STATUSES
+            ).values_list("id", flat=True)
+        )
+        report = LiquidationReport(
+            trades=liquidated_trades,
+            cancel_failures=cancel_failures,
+            remaining_open_orders=remaining_open_orders,
+        )
+        details = (
+            f"[PANIC LIQUIDATION] Closed {len(liquidated_trades)} positions and "
+            f"cancelled {len(open_orders) - len(cancel_failures)} orders. "
+            f"Reason: {reason}"
+        )
+        if cancel_failures:
+            details += f" Cancel failures: {cancel_failures}."
+        if remaining_open_orders:
+            details += f" Orders still working: {remaining_open_orders}."
         AutomationLog.objects.create(
             action="ORDER_EXEC",
-            status="WARNING",
-            details=f"[PANIC LIQUIDATION] Closed {len(liquidated_trades)} positions. Reason: {reason}",
+            status="ERROR" if not report.complete else "WARNING",
+            details=details,
             trades_count=len(liquidated_trades),
             total_value=sum((t.order_value or Decimal("0.00")) for t in liquidated_trades),
         )
-        return liquidated_trades
+        if remaining_open_orders:
+            logger.error(
+                "[OrderRouter] Panic liquidation left orders working for "
+                "portfolio %s: %s (cancel failures: %s).",
+                p.pk,
+                remaining_open_orders,
+                cancel_failures,
+            )
+        return report
 
     def rebalance(
         self,

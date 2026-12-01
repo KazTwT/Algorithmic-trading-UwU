@@ -357,6 +357,42 @@ class UIViewTests(TestCase):
         open_stop.refresh_from_db()
         self.assertEqual(open_stop.status, "CANCELLED")
 
+    def test_liquidate_all_cancels_orphan_orders_and_reports_completion(self):
+        """#132/#133: a flat book with a resting SELL still cancels it, and the UI response is truthful."""
+        from portfolio.models import Trade
+
+        stock = Stock.objects.create(
+            ticker="BIL",
+            name="SPDR Bloomberg 1-3 Month T-Bill ETF",
+            latest_close_price=Decimal("91.50"),
+            is_active=True,
+        )
+        orphan = Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            trade_type="SELL",
+            order_type="STOP",
+            quantity=5,
+            stop_price=Decimal("90.00"),
+            status="SUBMITTED",
+        )
+
+        response = self.client.post(
+            reverse(
+                "trading:liquidate_all_positions",
+                args=[self.portfolio.id],
+            )
+        )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["success"])
+        self.assertTrue(payload["complete"])
+        self.assertEqual(payload["cancel_failures"], [])
+        self.assertEqual(payload["remaining_open_orders"], [])
+        orphan.refresh_from_db()
+        self.assertEqual(orphan.status, "CANCELLED")
+
     def test_rename_portfolio_ajax_persists_to_database(self):
         """Verifies POST /portfolio/<id>/rename/ updates Portfolio name and persists in database."""
         url = reverse("trading:rename_portfolio", kwargs={"portfolio_id": self.portfolio.id})
