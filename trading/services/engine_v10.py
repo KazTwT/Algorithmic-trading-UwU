@@ -520,6 +520,36 @@ class V10Engine:
                 "notes": (),
             }
 
+        # A zero/negative close is dropped by load_bars, leaving a hole in the
+        # SMA200/vol20 series while the row count and dates still look complete.
+        # Refuse to plan until the repair path replaces it.
+        invalid_closes = sorted(
+            ticker
+            for ticker, row in session_diag.items()
+            if int(row.get("invalid_close") or 0) > 0
+        )
+        if invalid_closes:
+            return {
+                "ready": False,
+                "data_ready": False,
+                "decision_ready": False,
+                "message": (
+                    "unusable (zero/negative) close inside the indicator window "
+                    "for "
+                    + ", ".join(invalid_closes)
+                    + "; refusing to rebalance on corrupt history"
+                ),
+                "strategy": STRATEGY_KEY,
+                "regime": "RISK_OFF",
+                "holdings": "",
+                "targets": [],
+                "allocations": {},
+                "equity": self.equity(),
+                "as_of": None,
+                "expected_session": expected.isoformat(),
+                "notes": (),
+            }
+
         return {
             "ready": True,
             "data_ready": True,

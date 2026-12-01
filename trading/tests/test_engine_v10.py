@@ -90,6 +90,25 @@ class V10EnginePlanTests(V10EngineTestCase):
         self.assertIn("missing trading session", plan["message"])
         self.assertEqual(plan["allocations"], {})
 
+    def test_zero_close_in_the_indicator_window_blocks_plan(self):
+        self.write_uptrend()
+        qqq = Stock.objects.get(ticker="QQQ")
+        victim = self.days[-3]
+        PriceData.objects.filter(stock=qqq, date=victim).update(
+            close=Decimal("0")
+        )
+
+        plan = self.engine().plan()
+
+        self.assertFalse(plan["ready"])
+        self.assertIn("unusable", plan["message"])
+
+        PriceData.objects.filter(stock=qqq, date=victim).update(
+            close=Decimal("300.00")
+        )
+        repaired = self.engine().plan()
+        self.assertTrue(repaired["ready"], repaired["message"])
+
     def test_gap_outside_vol20_but_inside_confirmation_window_blocks_plan(self):
         """#63: a gap beyond the 20-day vol window still corrupts the ladder."""
         from trading.services.market_calendar import is_trading_day
