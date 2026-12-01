@@ -52,7 +52,16 @@ class RouterExtendedHoursFlagTests(TestCase):
         self.settings.execution_mode = "broker"
         self.settings.save()
 
-    def _route(self, executor):
+    def _route(self, executor, order_type="LIMIT", **overrides):
+        params = {
+            "quantity": 1,
+            "price": Decimal("100.00"),
+            "limit_price": Decimal("100.00"),
+            "time_in_force": "GTC",
+            "ask_price": Decimal("100.10"),
+            "bid_price": Decimal("99.90"),
+        }
+        params.update(overrides)
         router = get_order_router(self.portfolio)
         with patch(
             "trading.services.order_router._is_broker_connected",
@@ -68,19 +77,20 @@ class RouterExtendedHoursFlagTests(TestCase):
                 portfolio=self.portfolio,
                 stock=self.stock,
                 action="BUY",
-                order_type="LIMIT",
-                quantity=1,
-                price=Decimal("100.00"),
-                limit_price=Decimal("100.00"),
-                time_in_force="GTC",
-                ask_price=Decimal("100.10"),
-                bid_price=Decimal("99.90"),
+                order_type=order_type,
+                **params,
             )
 
     @override_settings(TRADING_SESSION_MODE="twenty_three_hour")
     def test_overnight_limit_sets_extended_hours(self):
         executor = _CapturingExecutor()
         self._route(executor)
+        self.assertTrue(executor.calls[0]["extended_hours"])
+
+    @override_settings(TRADING_SESSION_MODE="twenty_three_hour")
+    def test_overnight_stop_sets_extended_hours(self):
+        executor = _CapturingExecutor()
+        self._route(executor, order_type="STOP", stop_price=Decimal("100.00"))
         self.assertTrue(executor.calls[0]["extended_hours"])
 
     @override_settings(TRADING_SESSION_MODE="regular")
@@ -121,6 +131,40 @@ class AlpacaExtendedHoursPayloadTests(TestCase):
             price=Decimal("100.00"),
             time_in_force="GTC",
             extended_hours=True,
+        )
+
+        self.assertTrue(captured["extended_hours"])
+
+    def test_service_reads_the_flag_from_extra_params(self):
+        captured = {}
+
+        class _Client:
+            def submit_order(self, **kwargs):
+                captured.update(kwargs)
+                return {"id": "ord-2", "status": "accepted"}
+
+        portfolio = Portfolio.objects.create(
+            name="Alpaca Extended Params",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            is_active=True,
+        )
+        stock = Stock.objects.create(
+            ticker="QQQ",
+            name="Invesco QQQ Trust",
+            latest_close_price=Decimal("100.00"),
+        )
+        service = AlpacaExecutionService(client=_Client())
+        service.place_advanced_order(
+            portfolio=portfolio,
+            stock=stock,
+            action="BUY",
+            order_type="LIMIT",
+            quantity=1,
+            price=Decimal("100.00"),
+            time_in_force="GTC",
+            extra_params={"extended_hours": True},
         )
 
         self.assertTrue(captured["extended_hours"])

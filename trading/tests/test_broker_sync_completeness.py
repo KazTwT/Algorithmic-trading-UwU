@@ -163,7 +163,7 @@ class PartialSyncViewTests(TestCase):
         self.assertNotIn("fully synced", payload["message"].lower())
         self.assertEqual(
             payload["last_synced_at"],
-            to_eastern_time(old_sync).strftime("%I:%M:%S %p ET"),
+            to_eastern_time(old_sync).strftime("%Y-%m-%d %H:%M:%S ET"),
         )
 
         settings.refresh_from_db()

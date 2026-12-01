@@ -393,83 +393,6 @@ def dashboard(request):
                 s.display_score = 75
         cache.set("dashboard_unexecuted_signals_v10", signals, 15)
 
-    # Build the slot matrix. V10.1 is the only live strategy and reports the
-    # legacy 25+5 capacity view; the research-only multi-slot split must not
-    # rewrite the live dashboard.
-    dashboard_slots = []
-    long_term_slots = 5
-    normal_slots = 25
-    total_slots = long_term_slots + normal_slots
-    portfolio_equity = float(main_portfolio.total_value) if (main_portfolio and main_portfolio.total_value and main_portfolio.total_value > 0) else (float(total_positions_val) if total_positions_val > 0 else 100000.0)
-
-    if active_positions:
-        for idx, pos in enumerate(active_positions[:total_slots], start=1):
-            pnl_pct = float(pos.unrealized_pnl_percent or 0.0)
-            if pnl_pct >= 25.0:
-                state = 'gold'
-                state_label = 'Pyramided Runner'
-            elif pnl_pct >= 10.0:
-                state = 'green'
-                state_label = 'Runner >10%'
-            else:
-                state = 'blue'
-                state_label = 'Active Base'
-
-            pos_val = float(pos.current_value if pos.current_value is not None else (Decimal(str(pos.quantity)) * (pos.current_price or Decimal('0'))))
-            alloc_pct = round((pos_val / portfolio_equity * 100.0), 1) if portfolio_equity > 0 else 4.0
-
-            # Dynamic Volatility Indicator (Wilder's ATR% or price variance)
-            stock_atr = getattr(pos.stock, 'atr', None)
-            cur_price = float(pos.current_price or (pos.stock._cached_latest_close if hasattr(pos.stock, '_cached_latest_close') and pos.stock._cached_latest_close else 100.0))
-            if stock_atr and cur_price > 0:
-                vol_pct = round(float(stock_atr) / cur_price * 100.0, 1)
-            else:
-                vol_pct = 2.4
-
-            dashboard_slots.append({
-                'slot_number': idx,
-                'ticker': pos.stock.ticker,
-                'shares': pos.quantity,
-                'current_value': pos_val,
-                'current_price': cur_price,
-                'allocation_pct': alloc_pct,
-                'vol_pct': vol_pct,
-                'pnl_percent': pnl_pct,
-                'state': state,
-                'state_label': state_label,
-                'is_occupied': True,
-            })
-        for idx in range(len(dashboard_slots) + 1, total_slots + 1):
-            dashboard_slots.append({
-                'slot_number': idx,
-                'ticker': None,
-                'shares': 0,
-                'current_value': 0.0,
-                'current_price': 0.0,
-                'allocation_pct': round(100.0 / total_slots, 1),
-                'vol_pct': None,
-                'pnl_percent': None,
-                'state': 'empty',
-                'state_label': 'Available Cash',
-                'is_occupied': False,
-            })
-    else:
-        # All 25 capacity slots are available cash when no active positions exist
-        for idx in range(1, total_slots + 1):
-            dashboard_slots.append({
-                'slot_number': idx,
-                'ticker': None,
-                'shares': 0,
-                'current_value': 0.0,
-                'current_price': 0.0,
-                'allocation_pct': round(100.0 / total_slots, 1),
-                'vol_pct': None,
-                'pnl_percent': None,
-                'state': 'empty',
-                'state_label': 'Available Cash',
-                'is_occupied': False,
-            })
-
     # Real prices for the quick-trade estimate.  The old template carried a
     # hardcoded legacy ticker table (NVDA/AAPL/MSFT...) which made a V10.1 BIL
     # order look like a $150 stock and mis-stated the cash requirement.
@@ -504,8 +427,6 @@ def dashboard(request):
         'positions': active_positions,
         'long_term_count': len([p for p in active_positions if p.is_long_term]),
         'normal_trade_count': len([p for p in active_positions if not p.is_long_term]),
-        'long_term_slots': long_term_slots,
-        'normal_slots': normal_slots,
         'signals': signals,
         'total_positions_val': total_positions_val,
         'total_unrealized_pnl': total_unrealized_pnl,
@@ -525,7 +446,6 @@ def dashboard(request):
         'system_activity_count': system_activity_count,
         'activity_grid': activity_grid,
         'activity_timeline': activity_timeline,
-        'dashboard_slots': dashboard_slots,
     }
     
     return render(request, 'trading/dashboard.html', context)
@@ -610,21 +530,9 @@ def portfolio_detail(request, portfolio_id):
     total_positions_value = sum(pos.current_value for pos in positions)
     total_unrealized_pnl = sum(pos.unrealized_pnl for pos in positions)
 
-    # 25-Holding Slot Structure Metrics
-    total_slots = 25
-    occupied_slots_count = len(positions)
-    open_slots_count = max(0, total_slots - occupied_slots_count)
-    slot_capacity_pct = round((occupied_slots_count / total_slots) * 100, 1) if total_slots else 0
+    # V10.1 is a one-fund book; the retired 25-slot capacity view is gone.
     per_stock_cap = SystemSettings.get_settings().max_capital_per_stock or Decimal("5000.00")
-    target_slot_cap = min(per_stock_cap, (portfolio.total_value / Decimal(str(total_slots))) if (portfolio.total_value and portfolio.total_value > Decimal("0")) else per_stock_cap)
 
-    open_slots = []
-    for slot_idx in range(occupied_slots_count + 1, total_slots + 1):
-        open_slots.append({
-            'slot_number': slot_idx,
-            'target_allocation': target_slot_cap,
-        })
-    
     from trading.services.order_router import _is_broker_connected
     portfolio_broker_connected = _is_broker_connected(portfolio)
 
@@ -637,13 +545,7 @@ def portfolio_detail(request, portfolio_id):
         'recent_signals': recent_signals,
         'total_positions_value': total_positions_value,
         'total_unrealized_pnl': total_unrealized_pnl,
-        'total_slots': total_slots,
-        'occupied_slots_count': occupied_slots_count,
-        'open_slots_count': open_slots_count,
-        'slot_capacity_pct': slot_capacity_pct,
-        'target_slot_cap': target_slot_cap,
         'per_stock_cap': per_stock_cap,
-        'open_slots': open_slots,
     }
     
     return render(request, 'trading/portfolio_detail.html', context)
@@ -2641,7 +2543,7 @@ def sync_portfolio(request, portfolio_id):
             # Eastern wall clock so the dashboard is not 4-5 hours off.
             last_synced_at = to_eastern_time(
                 portfolio.last_synced_at
-            ).strftime("%I:%M:%S %p ET")
+            ).strftime("%Y-%m-%d %H:%M:%S ET")
         else:
             last_synced_at = "Never synced"
 
@@ -3137,19 +3039,42 @@ def toggle_stock_status(request, ticker):
 
 
 def delete_stock(request, ticker):
-    """Remove a stock and its cached price data / signals from universe."""
+    """Remove an unused stock; pause instead of cascading ledger/history rows."""
     if request.method != 'POST':
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
     stock = get_object_or_404(Stock, ticker=ticker.upper().strip())
     tk = stock.ticker
-    # Never delete a symbol that a portfolio still references: Position and
-    # Trade cascade on Stock, so a universe click would silently erase the
-    # ledger (and its cash/position accounting).  Pause it instead.
-    has_ledger = (
+    # Strategy V10.1's fixed basket is a production input.  Its bars are the
+    # regime history, needed even when the book currently holds BIL and no
+    # Position/Trade references the ETF.  Refuse the removal instead of
+    # cascading PriceData (and the whole SMA200/vol20 replay) away.
+    from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
+
+    if tk in _V10_ASSETS:
+        return JsonResponse(
+            {
+                'success': False,
+                'removed': False,
+                'paused': False,
+                'protected': True,
+                'ticker': tk,
+                'error': (
+                    f"{tk} is a locked Strategy V10.1 asset and cannot be "
+                    "removed from the universe."
+                ),
+            },
+            status=400,
+        )
+
+    # Never hard-delete a symbol that still has ledger rows or cached market
+    # history: Position/Trade/PriceData all cascade on Stock, so a universe
+    # click would silently erase accounting or the price series.  Pause it.
+    has_protected_data = (
         Trade.objects.filter(stock=stock).exists()
         or Position.objects.filter(stock=stock).exists()
+        or PriceData.objects.filter(stock=stock).exists()
     )
-    if has_ledger:
+    if has_protected_data:
         stock.is_active = False
         stock.save(update_fields=['is_active'])
         cache.delete("universe_view_cached_stocks")
@@ -3159,8 +3084,8 @@ def delete_stock(request, ticker):
             'paused': True,
             'ticker': tk,
             'message': (
-                f"{tk} has portfolio positions/trade history; paused it instead "
-                "of deleting the ledger."
+                f"{tk} has ledger or cached price history; paused it instead "
+                "of deleting the data."
             ),
         })
 

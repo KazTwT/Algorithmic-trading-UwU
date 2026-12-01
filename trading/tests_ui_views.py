@@ -206,8 +206,8 @@ class UIViewTests(TestCase):
         self.assertContains(response, "Max $12,345 / Stock")
         self.assertNotContains(response, "Max $5,000 / Stock")
 
-    def test_portfolio_detail_slot_counter_matches_holdings(self):
-        """The holdings badge must count real positions, not render '0 of 25' when one is held."""
+    def test_portfolio_detail_holding_counter_matches_positions(self):
+        """The holdings badge counts real positions in the V10.1 one-fund book."""
         stock = Stock.objects.create(
             ticker="ABBV", name="AbbVie Inc.", latest_close_price=Decimal("289.39"), is_active=True
         )
@@ -222,7 +222,8 @@ class UIViewTests(TestCase):
 
         url = reverse("trading:portfolio_detail", kwargs={"portfolio_id": self.portfolio.id})
         response = self.client.get(url)
-        self.assertContains(response, "1 of 25 slots used")
+        self.assertContains(response, "1 active position")
+        self.assertNotContains(response, "of 25 slots used")
 
     def test_universe_contains_add_stock_modal_and_names(self):
         """Verifies universe page renders add stock modal with proper input names and JS trigger."""

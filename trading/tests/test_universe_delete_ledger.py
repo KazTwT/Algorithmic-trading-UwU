@@ -20,7 +20,7 @@ class UniverseDeleteLedgerTests(TestCase):
             is_active=True,
         )
         self.stock = Stock.objects.create(
-            ticker="TQQQ", name="ProShares UltraPro QQQ", is_active=True
+            ticker="AAPL", name="Apple Inc.", is_active=True
         )
         self.position = Position.objects.create(
             portfolio=self.portfolio,
@@ -68,7 +68,7 @@ class UniverseDeleteLedgerTests(TestCase):
 
     def test_remove_held_ticker_pauses_instead_of_deleting_the_ledger(self):
         response = self.client.post(
-            reverse("trading:delete_stock", args=["TQQQ"])
+            reverse("trading:delete_stock", args=["AAPL"])
         )
 
         self.assertEqual(response.status_code, 200)
@@ -90,6 +90,64 @@ class UniverseDeleteLedgerTests(TestCase):
         self.portfolio.refresh_from_db()
         self.assertEqual(self.portfolio.current_cash, Decimal("0.00"))
         self.assertEqual(self.portfolio.total_value, Decimal("10000.00"))
+
+    def test_v10_etf_without_ledger_keeps_its_price_history(self):
+        # #102: QQQ while the book holds BIL has no Position/Trade, but its
+        # bars are the regime history.  The locked basket must not be deleted.
+        qqq = Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust", is_active=True)
+        for day in range(5):
+            PriceData.objects.create(
+                stock=qqq,
+                date=date(2026, 11, 20 + day),
+                open_price=Decimal("400.00"),
+                high=Decimal("401.00"),
+                low=Decimal("399.00"),
+                close=Decimal("400.00"),
+                adjusted_close=Decimal("400.00"),
+                volume=1000,
+            )
+
+        response = self.client.post(
+            reverse("trading:delete_stock", args=["QQQ"])
+        )
+
+        self.assertEqual(response.status_code, 400)
+        payload = response.json()
+        self.assertFalse(payload["success"])
+        self.assertFalse(payload["removed"])
+        self.assertFalse(payload["paused"])
+        self.assertTrue(payload["protected"])
+
+        qqq.refresh_from_db()
+        self.assertTrue(qqq.is_active)
+        self.assertEqual(PriceData.objects.filter(stock=qqq).count(), 5)
+
+    def test_history_bearing_non_v10_ticker_is_paused_not_deleted(self):
+        stock = Stock.objects.create(ticker="MSFT", name="Microsoft Corp.", is_active=True)
+        PriceData.objects.create(
+            stock=stock,
+            date=date(2026, 11, 25),
+            open_price=Decimal("200.00"),
+            high=Decimal("201.00"),
+            low=Decimal("199.00"),
+            close=Decimal("200.00"),
+            adjusted_close=Decimal("200.00"),
+            volume=1000,
+        )
+
+        response = self.client.post(
+            reverse("trading:delete_stock", args=["MSFT"])
+        )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["success"])
+        self.assertFalse(payload["removed"])
+        self.assertTrue(payload["paused"])
+
+        stock.refresh_from_db()
+        self.assertFalse(stock.is_active)
+        self.assertEqual(PriceData.objects.filter(stock=stock).count(), 1)
 
     def test_unreferenced_ticker_is_still_deleted(self):
         stock = Stock.objects.create(ticker="ZZZZ", name="Unused Ticker")

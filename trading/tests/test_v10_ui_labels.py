@@ -1,13 +1,16 @@
 """UI regressions for the V10.1 cockpit labels and responsive header."""
 
+from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 
 from django.conf import settings
+from django.utils import timezone
 from trading.tests.support import AuthenticatedTestCase as TestCase
 from django.urls import reverse
 
 from portfolio.models import Portfolio
+from trading.services.market_calendar import to_eastern_time
 
 
 class V10DashboardLabelTests(TestCase):
@@ -77,6 +80,60 @@ class V10DashboardLabelTests(TestCase):
             template,
         )
         self.assertNotIn("now.toTimeString()", template)
+
+    def test_dashboard_sync_timestamp_includes_the_date(self):
+        """#104: a three-day-old sync must not look like today's time."""
+        synced_at = timezone.now() - timedelta(days=3)
+        Portfolio.objects.filter(pk=self.portfolio.pk).update(
+            last_synced_at=synced_at
+        )
+
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode("utf-8")
+        expected_date = to_eastern_time(synced_at).strftime("%Y-%m-%d")
+        self.assertIn("Last Synced:", content)
+        self.assertIn(expected_date, content)
+
+
+class V10PortfolioDetailTests(TestCase):
+    def setUp(self):
+        self.portfolio = Portfolio.objects.create(
+            name="V10 One Fund Portfolio",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            is_active=True,
+        )
+
+    def test_detail_uses_v10_one_fund_language_instead_of_the_slot_matrix(self):
+        response = self.client.get(
+            reverse("trading:portfolio_detail", args=[self.portfolio.id])
+        )
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode("utf-8")
+        for legacy in (
+            "25-Holding Slot Architecture",
+            "of 25 slots used",
+            "Slot Grid (25)",
+            "All 25 Slots",
+            "Available Cash Slot",
+            "Open slots are ready for momentum signals",
+            "No Active Holdings in 25-Slot Matrix",
+        ):
+            with self.subTest(legacy=legacy):
+                self.assertNotIn(legacy, content)
+        self.assertIn("No active V10.1 position", content)
+        self.assertIn("cash proxy (BIL)", content)
+
+    def test_detail_shows_the_never_synced_state(self):
+        response = self.client.get(
+            reverse("trading:portfolio_detail", args=[self.portfolio.id])
+        )
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode("utf-8")
+        self.assertIn("Last Synced:", content)
+        self.assertIn("Never synced", content)
 
 
 class V10SignalsPageTests(TestCase):
