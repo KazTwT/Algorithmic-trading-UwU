@@ -37,6 +37,12 @@ def _lock_namespace() -> str:
     if override:
         return hashlib.sha256(override.encode("utf-8")).hexdigest()[:16]
     try:
+        from django.conf import settings
+
+        testing = bool(getattr(settings, "TESTING", False))
+    except Exception:
+        testing = "test" in " ".join(__import__("sys").argv)
+    try:
         from django.db import connection
 
         info = connection.settings_dict
@@ -46,6 +52,12 @@ def _lock_namespace() -> str:
         )
     except Exception:
         ident = os.environ.get("SQLITE_PATH") or os.getcwd()
+    if testing:
+        # Parallel guarded-suite runs share the same in-memory test database
+        # name; without a per-process component they would hold each other's
+        # order-fill locks and randomly skip fills.  Production keeps the
+        # per-database namespace so separate processes still coordinate.
+        ident = f"{ident}|test-pid:{os.getpid()}"
     return hashlib.sha256(ident.encode("utf-8")).hexdigest()[:16]
 
 

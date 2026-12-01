@@ -328,6 +328,19 @@ class CrossProcessRebalanceLockTests(TestCase):
         self.assertFalse(response.json()["success"])
         self.assertFalse(Trade.objects.filter(portfolio=portfolio).exists())
 
+    def test_test_runtime_lock_namespace_is_per_process(self):
+        """Parallel guarded runs must not hold each other's fill locks."""
+        from unittest.mock import patch
+
+        from trading.services import process_lock
+
+        with patch.object(process_lock.os, "getpid", return_value=11111):
+            first = process_lock._lock_path("rebalance:portfolio:1")
+        with patch.object(process_lock.os, "getpid", return_value=22222):
+            second = process_lock._lock_path("rebalance:portfolio:1")
+
+        self.assertNotEqual(first, second)
+
     def test_lock_namespace_is_scoped_to_the_database(self):
         from django.db import connection
 
