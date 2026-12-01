@@ -38,6 +38,27 @@ class FractionalLiquidationTests(TestCase):
             current_value=Decimal("40.00"),
         )
 
+    def test_panic_liquidation_skips_while_a_cycle_holds_the_lock(self):
+        from trading.services.process_lock import (
+            InterProcessLock,
+            portfolio_rebalance_lock_name,
+        )
+
+        lock = InterProcessLock(portfolio_rebalance_lock_name(self.portfolio.pk))
+        self.assertTrue(lock.acquire())
+        try:
+            trades = get_order_router(self.portfolio).panic_liquidate_all(
+                portfolio=self.portfolio, reason="overlap"
+            )
+        finally:
+            lock.release()
+
+        self.assertEqual(trades, [])
+        position = Position.objects.get(
+            portfolio=self.portfolio, stock=self.stock
+        )
+        self.assertEqual(position.quantity, Decimal("0.4"))
+
     def test_panic_liquidate_all_closes_a_sub_share_position(self):
         trades = get_order_router(self.portfolio).panic_liquidate_all(
             portfolio=self.portfolio, reason="test"

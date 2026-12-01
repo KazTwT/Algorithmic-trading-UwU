@@ -3304,7 +3304,8 @@ def liquidate_all_positions(request, portfolio_id):
     try:
         liquidated_trades = order_router.panic_liquidate_all(
             portfolio=portfolio,
-            reason="Manual emergency liquidation from web terminal"
+            reason="Manual emergency liquidation from web terminal",
+            already_locked=True,
         )
         portfolio.refresh_from_db()
         portfolio.calculate_total_value()

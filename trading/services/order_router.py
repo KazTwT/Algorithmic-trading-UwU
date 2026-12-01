@@ -1752,12 +1752,45 @@ class OrderRouterService:
         self,
         portfolio: Optional[Portfolio] = None,
         reason: str = "Emergency panic liquidation",
+        already_locked: bool = False,
     ) -> List[Trade]:
-        """
-        Executes immediate market liquidation for 100% of all active positions across the portfolio,
-        returning all capital to cash and cancelling any open pending BUY orders.
+        """Liquidate the whole book under the per-portfolio lock.
+
+        The web endpoint already holds the lock and passes ``already_locked``;
+        the automated kill-switch path does not, so it must acquire it here to
+        avoid tearing a concurrent rebalance.
         """
         p = portfolio or self.portfolio
+        if not p:
+            return []
+
+        if already_locked:
+            return self._panic_liquidate_all_unlocked(p, reason)
+
+        from trading.services.process_lock import (
+            InterProcessLock,
+            portfolio_rebalance_lock_name,
+        )
+
+        lock = InterProcessLock(portfolio_rebalance_lock_name(p.pk))
+        if not lock.acquire():
+            logger.warning(
+                "[OrderRouter] Panic liquidation skipped: portfolio %s is "
+                "already in a rebalance/order cycle.",
+                p.pk,
+            )
+            return []
+        try:
+            return self._panic_liquidate_all_unlocked(p, reason)
+        finally:
+            lock.release()
+
+    def _panic_liquidate_all_unlocked(
+        self,
+        p: Portfolio,
+        reason: str,
+    ) -> List[Trade]:
+        """Body of :meth:`panic_liquidate_all`; caller holds the portfolio lock."""
         if not p:
             return []
 
