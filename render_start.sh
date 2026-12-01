@@ -40,6 +40,13 @@ echo "Applying database migrations..."
 # fall back to SQLite here (split-brain ledgers).
 python manage.py migrate --noinput
 
+# Render's free plan has no interactive shell.  Provision the first operator
+# from environment variables (idempotent; does nothing when they are unset).
+if [ -n "${DJANGO_SUPERUSER_USERNAME:-}" ] && [ -n "${DJANGO_SUPERUSER_PASSWORD:-}" ]; then
+    echo "Ensuring the operator login from DJANGO_SUPERUSER_*..."
+    python manage.py ensure_superuser
+fi
+
 echo "Checking and restoring connected portfolio state..."
 # V10.1 is the only strategy: seed the four rotation ETFs' history, never the
 # retired 503-ticker S&P 500 momentum scanner universe.

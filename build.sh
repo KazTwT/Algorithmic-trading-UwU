@@ -35,3 +35,11 @@ USE_SQLITE=1 SQLITE_PATH="$PWD/build_test.sqlite3" python manage.py test trading
 
 echo "Collecting static assets for WhiteNoise..."
 python manage.py collectstatic --noinput
+
+# Render may run gunicorn directly instead of render_start.sh; try the
+# env-driven operator bootstrap here too.  Non-fatal: a fresh database may not
+# be migrated yet, in which case the start hook creates the account.
+if [ -n "${DJANGO_SUPERUSER_USERNAME:-}" ] && [ -n "${DJANGO_SUPERUSER_PASSWORD:-}" ]; then
+    echo "Ensuring the operator login from DJANGO_SUPERUSER_*..."
+    python manage.py ensure_superuser || echo "[Build Warning] operator bootstrap failed; the start hook will retry."
+fi
