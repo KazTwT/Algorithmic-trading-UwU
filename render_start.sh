@@ -18,10 +18,17 @@ echo "Running Django from repository root..."
 # ledgers trading the same account is worse than a failed release.  Operators
 # who really want SQLite set USE_SQLITE=1 explicitly.
 
-# Persist SQLite on the mounted Render disk so portfolios survive redeploys
-if [ -z "$SQLITE_PATH" ] && [ -d "/var/data" ]; then
-    export SQLITE_PATH="/var/data/db.sqlite3"
-    echo "[Render Notice] Using persistent SQLite database at $SQLITE_PATH"
+# Persist SQLite, audit logs and data snapshots on the mounted Render disk so
+# portfolios and the hash-chained audit trail survive redeploys.
+if [ -d "/var/data" ]; then
+    if [ -z "$SQLITE_PATH" ]; then
+        export SQLITE_PATH="/var/data/db.sqlite3"
+        echo "[Render Notice] Using persistent SQLite database at $SQLITE_PATH"
+    fi
+    export AUDIT_LOG_DIR="${AUDIT_LOG_DIR:-/var/data/logs}"
+    export DATA_DIR="${DATA_DIR:-/var/data/data}"
+    mkdir -p "$AUDIT_LOG_DIR" "$DATA_DIR"
+    echo "[Render Notice] Persisting audit/data under /var/data"
 fi
 
 echo "Applying database migrations..."
@@ -39,6 +46,11 @@ python manage.py collectstatic --noinput
 
 echo "Starting AutoTrader daemon in background (24/7 Rapid-Fire & Strategy V7 Titan)..."
 mkdir -p logs
+# Rotate the daemon log once it exceeds 50 MB; keep the three newest archives.
+if [ -f logs/autotrader.log ] && [ "$(wc -c < logs/autotrader.log)" -gt 52428800 ]; then
+    mv logs/autotrader.log "logs/autotrader.log.$(date +%Y%m%d%H%M%S)"
+    ls -1t logs/autotrader.log.* 2>/dev/null | tail -n +4 | xargs -r rm -f
+fi
 nohup env AUTOTRADER_STANDALONE=1 python manage.py run_autotrader --rapid-fire --interval 5 --ignore-market-hours --standalone > logs/autotrader.log 2>&1 &
 
 echo "Binding Gunicorn web server to port ${PORT:-8000} with high concurrency..."

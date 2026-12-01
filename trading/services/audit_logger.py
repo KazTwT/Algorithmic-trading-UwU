@@ -140,6 +140,36 @@ class TradeAuditLogger:
                     self._write_genesis_record()
         self._read_tail_state()
 
+    MAX_LOG_BYTES = 50 * 1024 * 1024
+    MAX_ARCHIVES = 5
+
+    def _maybe_rotate_locked(self) -> None:
+        """Rotate the JSONL once it exceeds the size cap (called under lock)."""
+        try:
+            if (
+                not self.log_file.exists()
+                or self.log_file.stat().st_size < self.MAX_LOG_BYTES
+            ):
+                return
+            stamp = timezone.now().strftime("%Y%m%d%H%M%S")
+            archive = self.log_file.with_name(
+                f"{self.log_file.stem}.{stamp}{self.log_file.suffix}"
+            )
+            os.replace(self.log_file, archive)
+            self._write_genesis_record()
+            archives = sorted(
+                self.log_file.parent.glob(
+                    f"{self.log_file.stem}.*{self.log_file.suffix}"
+                )
+            )
+            for old in archives[: -self.MAX_ARCHIVES]:
+                try:
+                    old.unlink()
+                except OSError:
+                    pass
+        except OSError as exc:
+            logger.warning("[AuditLogger] Log rotation failed: %s", exc)
+
     def _write_genesis_record(self) -> None:
         """Writes initial genesis record establishing the cryptographic chain."""
         now_iso = timezone.now().isoformat()
@@ -274,6 +304,7 @@ class TradeAuditLogger:
             meta.update(data["metadata"])
 
         with FileLock(self.lock_file):
+            self._maybe_rotate_locked()
             # Refresh tail state inside file lock to avoid sequence or hash collisions
             self._read_tail_state()
             next_seq = self._last_seq + 1
@@ -546,6 +577,21 @@ def auto_audit_trade_lifecycle(sender, instance, created, **kwargs):
         # Skip if raw model update or signal loop
         if kwargs.get("raw", False):
             return
+        # A partial save that only touches non-lifecycle fields (OCO error
+        # text, reconciled ids, etc.) must not append a duplicate ORDER_<STATUS>
+        # record for an unchanged trade.
+        update_fields = kwargs.get("update_fields")
+        if not created and update_fields is not None:
+            lifecycle_fields = {
+                "status",
+                "filled_quantity",
+                "filled_price",
+                "filled_at",
+                "is_settled",
+                "order_value",
+            }
+            if not (set(update_fields) & lifecycle_fields):
+                return
 
         get_audit_logger().log_event(
             event_type=ev_type,

@@ -1,0 +1,91 @@
+"""#77/#78/#79: audit de-duplication, persistence wiring, and retention."""
+
+import json
+import tempfile
+from pathlib import Path
+
+from django.conf import settings
+from django.test import SimpleTestCase, TestCase
+
+from portfolio.models import Portfolio, Trade
+from trading.models import Stock
+from trading.services import audit_logger as audit_module
+from trading.services.audit_logger import TradeAuditLogger
+
+
+class AuditRotationTests(SimpleTestCase):
+    def test_jsonl_rotates_and_keeps_the_chain_valid(self):
+        directory = Path(tempfile.mkdtemp(prefix="audit-rotate-"))
+        logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
+        original = logger.MAX_LOG_BYTES
+        logger.MAX_LOG_BYTES = 300
+        try:
+            for _ in range(12):
+                logger.log_event(
+                    "ORDER_CREATED", trade=None, data={"trade_id": 1}
+                )
+        finally:
+            logger.MAX_LOG_BYTES = original
+
+        files = list(directory.glob("audit*.jsonl"))
+        self.assertGreaterEqual(len(files), 2)
+        self.assertTrue(logger.verify_audit_trail()["valid"])
+
+
+class DeployPersistenceWiringTests(SimpleTestCase):
+    def test_render_script_persists_audit_and_data_on_the_disk(self):
+        script = (
+            Path(settings.BASE_DIR) / "render_start.sh"
+        ).read_text(encoding="utf-8")
+        self.assertIn("export AUDIT_LOG_DIR", script)
+        self.assertIn("export DATA_DIR", script)
+        self.assertIn("/var/data/logs", script)
+        self.assertIn("tail -n +4", script)  # daemon log retention
+
+
+class AuditHookDeduplicationTests(TestCase):
+    def _records_for(self, trade_id):
+        path = Path(settings.TRADE_AUDIT_LOG_FILE)
+        if not path.exists():
+            return []
+        records = []
+        for line in path.read_text(encoding="utf-8").splitlines():
+            line = line.strip()
+            if not line:
+                continue
+            record = json.loads(line)
+            if record.get("trade_id") == trade_id:
+                records.append(record)
+        return records
+
+    def test_non_lifecycle_save_does_not_append_an_order_record(self):
+        portfolio = Portfolio.objects.create(
+            name="Audit Dedup Portfolio",
+            initial_cash=10,
+            current_cash=10,
+            total_value=10,
+            is_active=True,
+        )
+        stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust")
+        trade = Trade.objects.create(
+            portfolio=portfolio,
+            stock=stock,
+            trade_type="BUY",
+            order_type="LIMIT",
+            quantity=1,
+            price=1,
+            limit_price=1,
+            status="SUBMITTED",
+        )
+        created_count = len(self._records_for(trade.id))
+
+        # A save that only touches a non-lifecycle field must not audit again.
+        trade.save(update_fields=["error_message"])
+        self.assertEqual(len(self._records_for(trade.id)), created_count)
+
+        # A real lifecycle change still appends exactly one record.
+        trade.status = "FILLED"
+        trade.save(update_fields=["status"])
+        self.assertEqual(
+            len(self._records_for(trade.id)), created_count + 1
+        )

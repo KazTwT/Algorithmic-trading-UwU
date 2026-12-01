@@ -1192,6 +1192,17 @@ class TradingExecutor:
                                 ).first()
 
                             if trade:
+                                # Snapshot to avoid re-saving unchanged rows:
+                                # every save fires an audit post_save hook.
+                                before = {
+                                    "external_order_id": trade.external_order_id,
+                                    "status": trade.status,
+                                    "filled_quantity": trade.filled_quantity,
+                                    "filled_price": trade.filled_price,
+                                    "filled_at": trade.filled_at,
+                                    "is_settled": trade.is_settled,
+                                    "order_value": trade.order_value,
+                                }
                                 trade.external_order_id = b_order_id
                                 trade.status = trade_status
                                 if filled_qty > 0:
@@ -1236,7 +1247,21 @@ class TradingExecutor:
                                 t_qty = trade.filled_quantity or trade.quantity or tot_qty
                                 if eff_price > Decimal("0") and t_qty:
                                     trade.order_value = (Decimal(str(t_qty)) * eff_price).quantize(Decimal("0.01"))
-                                trade.save()
+                                changed = [
+                                    field
+                                    for field in (
+                                        "external_order_id",
+                                        "status",
+                                        "filled_quantity",
+                                        "filled_price",
+                                        "filled_at",
+                                        "is_settled",
+                                        "order_value",
+                                    )
+                                    if getattr(trade, field) != before[field]
+                                ]
+                                if changed:
+                                    trade.save(update_fields=changed)
                                 synced_orders_count += 1
                             else:
                                 f_qty = filled_qty if filled_qty > 0 else (tot_qty if trade_status == "FILLED" else 0)

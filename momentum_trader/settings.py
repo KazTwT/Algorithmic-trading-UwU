@@ -269,8 +269,19 @@ if TESTING:
     DATA_DIR = _TEST_RUNTIME_DIR / "data"
 else:
     RUNTIME_DIR = BASE_DIR
-    AUDIT_LOG_DIR = BASE_DIR / "logs"
-    DATA_DIR = BASE_DIR / "data"
+    # A persistent disk (Render /var/data) must hold the hash-chained audit log
+    # and data snapshots; otherwise every redeploy destroys them.
+    _PERSISTENT_ROOT = Path(os.environ.get("PERSISTENT_DATA_DIR", "/var/data"))
+    if _PERSISTENT_ROOT.exists():
+        _default_log_dir = _PERSISTENT_ROOT / "logs"
+        _default_data_dir = _PERSISTENT_ROOT / "data"
+    else:
+        _default_log_dir = BASE_DIR / "logs"
+        _default_data_dir = BASE_DIR / "data"
+    AUDIT_LOG_DIR = Path(
+        os.environ.get("AUDIT_LOG_DIR") or _default_log_dir
+    )
+    DATA_DIR = Path(os.environ.get("DATA_DIR") or _default_data_dir)
 AUDIT_LOG_DIR.mkdir(parents=True, exist_ok=True)
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 TRADE_AUDIT_LOG_FILE = AUDIT_LOG_DIR / "trade_execution_audit.jsonl"
