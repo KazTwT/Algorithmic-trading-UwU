@@ -161,3 +161,51 @@ class RetiredScannerSurfaceTests(TestCase):
         )
         self.assertNotIn("update_stock_universe", script)
         self.assertIn("ensure_v10_history", script)
+
+
+class V10SignalsRegressionTests(TestCase):
+    """#8/#9/#14/#15: the V10.1 cockpit must not render retired scanner data."""
+
+    def setUp(self):
+        self.portfolio = Portfolio.objects.create(
+            name="Signals Regression Portfolio",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            is_active=True,
+        )
+
+    def test_signals_page_is_free_of_retired_fields_and_fake_prices(self):
+        from django.utils import timezone
+        from trading.models import Stock, TradingSignal
+
+        stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust")
+        TradingSignal.objects.create(
+            stock=stock,
+            signal_date=timezone.now().date(),
+            signal_type="BUY",
+            target_quantity=2,
+        )
+
+        response = self.client.get(reverse("trading:trading_signals"))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode("utf-8")
+        for legacy in (
+            "Momentum Ranking",
+            "Market Cap",
+            "12-1M",
+            "Systematic Baseline",
+            "Bull Trend",
+        ):
+            with self.subTest(legacy=legacy):
+                self.assertNotIn(legacy, content)
+        for signal in response.context["signals"]:
+            self.assertIsNone(getattr(signal, "computed_target_price", None))
+            self.assertIsNone(getattr(signal, "computed_stop_price", None))
+
+    def test_dashboard_header_wraps_on_mobile(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode("utf-8")
+        self.assertIn("flex-wrap: wrap", content)
+        self.assertIn("@media (max-width: 575.98px)", content)

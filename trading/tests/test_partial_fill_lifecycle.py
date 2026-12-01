@@ -176,6 +176,27 @@ class PartialFillLifecycleTests(TestCase):
 
         service.order_router.evaluate_pending_orders.assert_called_once()
 
+    def test_partial_then_expiry_settles_the_filled_slice(self):
+        trade = self._trade()
+        executor = _PartialExecutor(
+            [
+                ("PARTIALLY_FILLED", 4, "100.00"),
+                ("EXPIRED", 4, "100.00"),
+            ]
+        )
+
+        self._evaluate(executor)
+        result = self._evaluate(executor)
+
+        self.assertEqual(result, [])
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "EXPIRED")
+        self.assertTrue(trade.is_settled)
+        position = Position.objects.get(portfolio=self.portfolio, stock=self.stock)
+        self.assertEqual(position.quantity, 4)
+        self.portfolio.refresh_from_db()
+        self.assertEqual(self.portfolio.current_cash, Decimal("9600.00"))
+
     def test_working_partial_is_polled_and_left_open(self):
         """A partial that the broker still reports working must stay pollable."""
         trade = self._trade()

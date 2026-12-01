@@ -63,9 +63,8 @@ defaults. The locked defaults live in
   another order for the same ticker until it settles or is explicitly
   reconciled.
 - **Tests use a separate database.** The canonical suite runs against Django's
-  test database with mocked broker/network paths. The known audit-log isolation
-  gap is tracked as GitHub issue #2; do not assume test order activity is safe
-  to inspect as live trading history.
+  test database with mocked broker/network paths, and audits are redirected to a
+  temp runtime so tests never append to the production trade audit log.
 
 ## Stack
 
@@ -182,8 +181,9 @@ volatility windows are warm. Seed or refresh them with:
 ```
 
 The live cycle also performs an on-demand backfill when it can prove the V10
-history is stale. Missing target-price and post-close readiness gaps are tracked
-as issues #4 and #5.
+history is stale. Missing target-price, post-close readiness, mid-window gaps,
+and history-upsert behavior are covered by regression tests in
+`trading/tests/`.
 
 ## Testing and checks
 

@@ -65,8 +65,8 @@ zero issues and the full suite must pass.
 - Add regression tests to `trading/tests/` for canonical coverage.
 - Use Django's test database; never point tests at the live `db.sqlite3`.
 - Mock broker network calls. Tests must pass without live credentials.
-- Treat the audit log as production data. The known test-to-audit-log isolation
-  gap is tracked as issue #2.
+- Treat the audit log as production data. Tests redirect audits to a temp
+  runtime and must never append to `logs/trade_execution_audit.jsonl`.
 - Do not assert on wall-clock times without controlling the clock or patching
   the relevant helper.
 
@@ -99,7 +99,8 @@ standard GitHub labels. Include:
 - expected versus actual behavior;
 - the priority label.
 
-Known V10.1 issues are #1-#9. Documentation work must not silently fix them.
+Documentation must reflect the current code and test suite; do not leave fixed
+issues listed as open.
 
 ## Review checklist
 

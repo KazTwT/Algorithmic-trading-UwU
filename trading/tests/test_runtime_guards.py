@@ -664,6 +664,10 @@ class NoInventedExecutionPriceTests(TestCase):
         self.assertEqual(self.stock.formatted_market_cap, "ETF Fund")
         etf = Stock.objects.create(ticker="TQQQ", name="ProShares UltraPro QQQ")
         self.assertEqual(etf.formatted_market_cap, "ETF Fund")
+        zero_cap = Stock.objects.create(
+            ticker="ZZZZ", name="No Cap Metadata", market_cap=0
+        )
+        self.assertEqual(zero_cap.formatted_market_cap, "—")
 
     def test_snaptrade_executor_refuses_a_missing_price(self):
         from trading.services.snaptrade_client import TradingExecutor
