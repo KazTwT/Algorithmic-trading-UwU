@@ -620,8 +620,6 @@ class OrderRouterService:
                         trades_count=0,
                         total_value=portfolio.total_value,
                     )
-                    # For live broker portfolios, never fake a filled paper trade!
-                    # Mark trade REJECTED so the user sees the real broker rejection and no phantom state is created.
                     # The executor created its own PENDING record with this client
                     # order id before calling the broker; reuse it instead of
                     # minting a second rejection row for the same attempt.
@@ -636,21 +634,92 @@ class OrderRouterService:
                             status="PENDING",
                             created_at__gte=submission_start,
                         ).order_by("-created_at").first()
-                    if not trade:
-                        trade = Trade.objects.create(
-                            portfolio=portfolio,
-                            stock=stock,
-                            trade_type=action,
-                            order_type=order_type,
-                            quantity=quantity,
-                            price=nominal_p,
-                            status="REJECTED",
-                            error_message=err_msg[:500],
-                        )
+
+                    # A timeout/connection reset does not prove the broker
+                    # rejected the order: it may already be working.  Marking it
+                    # REJECTED released the symbol and let the next cycle submit
+                    # a duplicate.  Reconcile by client_order_id first; only a
+                    # deterministic broker rejection is terminal.
+                    ambiguous = not is_deterministic_rejection(broker_exc)
+                    broker_order_id = None
+                    if ambiguous and hasattr(
+                        executor, "get_order_by_client_order_id"
+                    ):
+                        try:
+                            found = executor.get_order_by_client_order_id(
+                                tracking_client_order_id
+                            )
+                            if isinstance(found, dict):
+                                broker_order_id = (
+                                    found.get("id")
+                                    or found.get("brokerage_order_id")
+                                    or found.get("order_id")
+                                )
+                            elif found is not None:
+                                broker_order_id = (
+                                    getattr(found, "external_order_id", None)
+                                    or getattr(found, "id", None)
+                                )
+                            if not isinstance(broker_order_id, (str, int)) or not broker_order_id:
+                                broker_order_id = None
+                        except Exception as rec_exc:
+                            logger.debug(
+                                f"[OrderRouter] client_order_id reconciliation failed for {tracking_client_order_id}: {rec_exc}"
+                            )
+
+                    if ambiguous:
+                        # Keep the row open so the broker poller settles the real
+                        # fill; the duplicate guard then blocks a resubmission.
+                        if not trade:
+                            trade = Trade.objects.create(
+                                portfolio=portfolio,
+                                stock=stock,
+                                trade_type=action,
+                                order_type=order_type,
+                                quantity=quantity,
+                                price=nominal_p,
+                                status="SUBMITTED",
+                                external_order_id=str(
+                                    broker_order_id or tracking_client_order_id
+                                ),
+                                error_message=err_msg[:500],
+                            )
+                        else:
+                            trade.status = "SUBMITTED"
+                            trade.external_order_id = str(
+                                broker_order_id or tracking_client_order_id
+                            )
+                            trade.error_message = (
+                                f"Broker submission result unknown ({err_msg}); "
+                                "pending reconciliation by client_order_id."
+                            )[:500]
+                            trade.save(
+                                update_fields=[
+                                    "status",
+                                    "external_order_id",
+                                    "error_message",
+                                ]
+                            )
                     else:
-                        trade.status = "REJECTED"
-                        trade.error_message = err_msg[:500]
-                        trade.save(update_fields=["status", "error_message"])
+                        # For live broker portfolios, never fake a filled paper
+                        # trade.  A deterministic rejection is terminal.
+                        if not trade:
+                            Trade.objects.create(
+                                portfolio=portfolio,
+                                stock=stock,
+                                trade_type=action,
+                                order_type=order_type,
+                                quantity=quantity,
+                                price=nominal_p,
+                                status="REJECTED",
+                                error_message=err_msg[:500],
+                            )
+                        else:
+                            trade.status = "REJECTED"
+                            trade.error_message = err_msg[:500]
+                            trade.save(
+                                update_fields=["status", "error_message"]
+                            )
                     raise Exception(f"Broker order submission failed for {stock.ticker}: {err_msg}")
             else:
                 # Paper Ledger Execution
@@ -1029,13 +1098,16 @@ class OrderRouterService:
             # ATOMIC EXECUTION & FILL
             # -----------------------------------------------------------------
             if should_fill:
-                from trading.services.process_lock import interprocess_lock
+                from trading.services.process_lock import (
+                    interprocess_lock,
+                    pending_order_fill_lock_name,
+                )
 
                 # One evaluator at a time may act on this order, across
-                # processes.  This OS lock is independent of the database
-                # write lock, so a slow broker call never blocks other writers.
+                # processes.  The name is per-portfolio (bounded file count)
+                # and the lock path is scoped to this database.
                 with interprocess_lock(
-                    f"pending_order_fill:{trade.pk}"
+                    pending_order_fill_lock_name(p.pk)
                 ) as fill_lock:
                     if not fill_lock:
                         logger.info(

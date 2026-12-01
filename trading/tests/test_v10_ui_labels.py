@@ -44,6 +44,21 @@ class V10DashboardLabelTests(TestCase):
         self.assertIn("@media (max-width: 575.98px)", template)
         self.assertIn(".exec-actions { width: 100%; }", template)
 
+    def test_sync_response_without_timestamp_never_uses_client_clock(self):
+        """A partial sync must not relabel a never-synced book as 'just now'."""
+        template = (
+            Path(settings.BASE_DIR)
+            / "trading"
+            / "templates"
+            / "trading"
+            / "dashboard.html"
+        ).read_text(encoding="utf-8")
+        self.assertIn(
+            "data.last_synced_at || 'Never synced'",
+            template,
+        )
+        self.assertNotIn("now.toTimeString()", template)
+
 
 class V10SignalsPageTests(TestCase):
     def setUp(self):

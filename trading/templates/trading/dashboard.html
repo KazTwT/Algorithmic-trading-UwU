@@ -1027,8 +1027,9 @@ function syncBrokerDashboard() {
         if (spinner) spinner.innerHTML = '';
         if (data.success) {
             if (typeof showToast === 'function') showToast(data.message || 'Broker successfully synced!', true);
-            const now = new Date();
-            if (timeEl) timeEl.textContent = data.last_synced_at || now.toTimeString().split(' ')[0];
+            // A partial sync returns no timestamp.  Never substitute the client
+            // clock: that reported a never-synced portfolio as "just now".
+            if (timeEl) timeEl.textContent = data.last_synced_at || 'Never synced';
             setTimeout(() => window.location.reload(), 800);
         } else {
             if (typeof showToast === 'function') showToast(data.error || 'Failed to sync broker', false);

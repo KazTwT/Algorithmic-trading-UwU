@@ -74,6 +74,70 @@ class LegacyYahooFetchTests(TestCase):
         self.assertEqual(bars[0]["close"], 100.0)
         self.assertEqual(bars[0]["adjusted_close"], 90.0)
 
+    def _two_day_payload(self):
+        friday = int(datetime(2026, 11, 27, 15, 0, tzinfo=dt_timezone.utc).timestamp())
+        monday = int(datetime(2026, 11, 30, 15, 0, tzinfo=dt_timezone.utc).timestamp())
+        return {
+            "chart": {
+                "result": [
+                    {
+                        "timestamp": [friday, monday],
+                        "indicators": {
+                            "quote": [
+                                {
+                                    "open": [100.0, 110.0],
+                                    "high": [101.0, 111.0],
+                                    "low": [99.0, 109.0],
+                                    "close": [100.0, 110.0],
+                                    "volume": [1000, 2000],
+                                }
+                            ],
+                            "adjclose": [{"adjclose": [90.0, 99.0]}],
+                        },
+                    }
+                ]
+            }
+        }
+
+    def test_exact_close_keeps_the_session_bar(self):
+        client = MassiveAPIClient.__new__(MassiveAPIClient)
+        with (
+            patch(
+                "urllib.request.urlopen",
+                return_value=_YahooResponse(self._two_day_payload()),
+            ),
+            patch(
+                "trading.services.v10_history.get_eastern_time",
+                return_value=datetime(2026, 11, 30, 16, 0, tzinfo=ET),
+            ),
+        ):
+            bars = client._fetch_from_yahoo_finance(
+                "QQQ", "2026-11-01", "2026-12-01"
+            )
+
+        self.assertEqual(
+            [bar["date"] for bar in bars],
+            [date(2026, 11, 27), date(2026, 11, 30)],
+        )
+
+    def test_minute_before_close_drops_the_session_bar(self):
+        client = MassiveAPIClient.__new__(MassiveAPIClient)
+        with (
+            patch(
+                "urllib.request.urlopen",
+                return_value=_YahooResponse(self._two_day_payload()),
+            ),
+            patch(
+                "trading.services.v10_history.get_eastern_time",
+                return_value=datetime(2026, 11, 30, 15, 59, tzinfo=ET),
+            ),
+        ):
+            bars = client._fetch_from_yahoo_finance(
+                "QQQ", "2026-11-01", "2026-12-01"
+            )
+
+        self.assertEqual([bar["date"] for bar in bars], [date(2026, 11, 27)])
+
     def test_missing_adjclose_stays_none_instead_of_copying_raw_close(self):
         friday = int(datetime(2026, 11, 27, 15, 0, tzinfo=dt_timezone.utc).timestamp())
         payload = {

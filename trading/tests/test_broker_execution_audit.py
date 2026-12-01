@@ -362,3 +362,111 @@ class PaperModeExecutorLeakTests(BrokerageAuditTestCase):
         trader.settings.execution_mode = "paper"
         trader._refresh_execution_context()
         self.assertIsNone(trader.trading_executor)
+
+
+class AmbiguousBrokerSubmissionTests(BrokerageAuditTestCase):
+    """#51: an unknown submission result must reconcile, not resubmit."""
+
+    def setUp(self):
+        super().setUp()
+        self.settings.execution_mode = "broker"
+        self.settings.save()
+
+    def _route(self, executor, allow_duplicate=True):
+        router = get_order_router(self.portfolio)
+        executor.place_advanced_order.side_effect = RuntimeError(
+            "read timeout: no response from broker"
+        )
+        with patch(
+            "trading.services.order_router._is_broker_connected",
+            return_value=True,
+        ), patch(
+            "trading.services.order_router._get_broker_executor",
+            return_value=executor,
+        ):
+            return router.route_order(
+                portfolio=self.portfolio,
+                stock=self.stock,
+                action="BUY",
+                order_type="MARKET",
+                quantity=5,
+                price=Decimal("100.00"),
+                allow_duplicate=allow_duplicate,
+            )
+
+    def test_timeout_without_broker_order_stays_pending_not_rejected(self):
+        executor = MagicMock()
+        executor.get_order_by_client_order_id.return_value = None
+
+        with self.assertRaises(Exception):
+            self._route(executor)
+
+        trade = Trade.objects.get(portfolio=self.portfolio, stock=self.stock)
+        self.assertEqual(trade.status, "SUBMITTED")
+        self.assertFalse(trade.is_settled)
+        self.assertTrue(trade.external_order_id.startswith("sor_"))
+
+    def test_next_cycle_is_blocked_instead_of_submitting_a_duplicate(self):
+        executor = MagicMock()
+        executor.get_order_by_client_order_id.return_value = None
+
+        with self.assertRaises(Exception):
+            self._route(executor)
+        executor.place_advanced_order.reset_mock()
+
+        from trading.services.risk_manager import RiskViolationError
+
+        with self.assertRaises(RiskViolationError) as ctx:
+            self._route(executor, allow_duplicate=False)
+
+        self.assertEqual(ctx.exception.risk_code, "DUPLICATE_ORDER")
+        executor.place_advanced_order.assert_not_called()
+        self.assertEqual(
+            Trade.objects.filter(
+                portfolio=self.portfolio, stock=self.stock
+            ).count(),
+            1,
+        )
+
+    def test_broker_order_found_by_client_id_is_attached(self):
+        executor = MagicMock()
+        executor.get_order_by_client_order_id.return_value = {
+            "id": "alpaca-order-9",
+            "status": "NEW",
+        }
+
+        with self.assertRaises(Exception):
+            self._route(executor)
+
+        trade = Trade.objects.get(portfolio=self.portfolio, stock=self.stock)
+        self.assertEqual(trade.status, "SUBMITTED")
+        self.assertEqual(trade.external_order_id, "alpaca-order-9")
+
+    def test_deterministic_rejection_is_still_terminal(self):
+        executor = MagicMock()
+        executor.get_order_by_client_order_id.return_value = None
+        router = get_order_router(self.portfolio)
+        executor.place_advanced_order.side_effect = RuntimeError(
+            "403 insufficient buying power"
+        )
+
+        with patch(
+            "trading.services.order_router._is_broker_connected",
+            return_value=True,
+        ), patch(
+            "trading.services.order_router._get_broker_executor",
+            return_value=executor,
+        ):
+            with self.assertRaises(Exception):
+                router.route_order(
+                    portfolio=self.portfolio,
+                    stock=self.stock,
+                    action="BUY",
+                    order_type="MARKET",
+                    quantity=5,
+                    price=Decimal("100.00"),
+                    allow_duplicate=True,
+                )
+
+        trade = Trade.objects.get(portfolio=self.portfolio, stock=self.stock)
+        self.assertEqual(trade.status, "REJECTED")

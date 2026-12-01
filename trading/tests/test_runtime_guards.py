@@ -12,10 +12,12 @@ from trading.tests.support import AuthenticatedTestCase as TestCase
 from django.utils import timezone
 
 from portfolio.models import Portfolio, Trade
-from trading.models import Stock, SystemSettings, TradingSignal
+from trading.models import PriceData, Stock, SystemSettings, TradingSignal
 from trading.services.market_calendar import expected_decision_session
 from trading.services.process_lock import (
     InterProcessLock,
+    _lock_path,
+    pending_order_fill_lock_name,
     portfolio_rebalance_lock_name,
 )
 from trading.services.snaptrade_client import (
@@ -118,6 +120,18 @@ class CashOnlyBuyingPowerTests(SimpleTestCase):
     def test_absurd_cash_value_is_rejected(self):
         entry = {"cash_buying_power": 50_000_000, "cash": 5_000}
         self.assertEqual(_best_buying_power([entry], reference_equity=10_000), 5_000)
+
+    def test_non_marginable_power_is_a_cash_source(self):
+        entry = {
+            "non_marginable_buying_power": 3_000,
+            "regt_buying_power": 60_000,
+        }
+        self.assertEqual(_best_buying_power([entry], reference_equity=10_000), 3_000)
+
+    def test_generic_buying_power_is_never_a_cash_source(self):
+        """Alpaca reports 2x equity here; it must not size a cash-only order."""
+        entry = {"buying_power": 20_000, "regt_buying_power": 20_000}
+        self.assertIsNone(_best_buying_power([entry], reference_equity=10_000))
 
 
 class AvailableCashPolicyTests(TestCase):
@@ -234,22 +248,126 @@ class CrossProcessRebalanceLockTests(TestCase):
             self.assertFalse(response.json()["success"])
             self.assertFalse(Trade.objects.filter(portfolio=portfolio).exists())
 
+    def test_manual_order_endpoint_returns_409_when_lock_is_held(self):
+        from django.urls import reverse
+
+        portfolio = Portfolio.objects.create(
+            name="Locked Manual Order Portfolio",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            is_active=True,
+        )
+        stock = Stock.objects.create(
+            ticker="MSFT",
+            name="Microsoft Corp.",
+        )
+        PriceData.objects.create(
+            stock=stock,
+            date="2026-11-30",
+            open_price=Decimal("400.00"),
+            high=Decimal("402.00"),
+            low=Decimal("398.00"),
+            close=Decimal("400.00"),
+            volume=1000,
+        )
+        lock = InterProcessLock(portfolio_rebalance_lock_name(portfolio.pk))
+        self.assertTrue(lock.acquire())
+        try:
+            response = self.client.post(
+                reverse("trading:execute_trade", args=[portfolio.id]),
+                {
+                    "ticker": stock.ticker,
+                    "trade_type": "BUY",
+                    "order_type": "MARKET",
+                    "quantity": 1,
+                },
+            )
+        finally:
+            lock.release()
+        self.assertEqual(
+            response.status_code, 409, response.content.decode("utf-8")
+        )
+        self.assertFalse(response.json()["success"])
+        self.assertFalse(Trade.objects.filter(portfolio=portfolio).exists())
+
+    def test_liquidation_endpoint_returns_409_when_lock_is_held(self):
+        from django.urls import reverse
+
+        from portfolio.models import Position
+
+        portfolio = Portfolio.objects.create(
+            name="Locked Liquidation Portfolio",
+            initial_cash=Decimal("0.00"),
+            current_cash=Decimal("0.00"),
+            total_value=Decimal("1000.00"),
+            is_active=True,
+        )
+        stock = Stock.objects.create(
+            ticker="NVDA",
+            name="NVIDIA Corp.",
+            latest_close_price=Decimal("100.00"),
+        )
+        Position.objects.create(
+            portfolio=portfolio,
+            stock=stock,
+            quantity=10,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("100.00"),
+            current_value=Decimal("1000.00"),
+        )
+        lock = InterProcessLock(portfolio_rebalance_lock_name(portfolio.pk))
+        self.assertTrue(lock.acquire())
+        try:
+            response = self.client.post(
+                reverse("trading:liquidate_all_positions", args=[portfolio.id])
+            )
+        finally:
+            lock.release()
+        self.assertEqual(response.status_code, 409)
+        self.assertFalse(response.json()["success"])
+        self.assertFalse(Trade.objects.filter(portfolio=portfolio).exists())
+
+    def test_lock_namespace_is_scoped_to_the_database(self):
+        from django.db import connection
+
+        original = connection.settings_dict.get("NAME")
+        try:
+            connection.settings_dict["NAME"] = "database-a"
+            first = _lock_path(portfolio_rebalance_lock_name(1))
+            connection.settings_dict["NAME"] = "database-b"
+            second = _lock_path(portfolio_rebalance_lock_name(1))
+        finally:
+            connection.settings_dict["NAME"] = original
+
+        self.assertNotEqual(first, second)
+        self.assertEqual(
+            pending_order_fill_lock_name(1),
+            pending_order_fill_lock_name(1),
+        )
+
     def test_lock_is_exclusive_across_real_os_processes(self):
         """The lock must stop the daemon and the web process, not just threads.
 
         Two handles in one interpreter do not prove cross-process exclusion:
         reproduce it with a child interpreter that really holds the OS lock.
         """
+        import os
         import subprocess
         import sys
         import uuid
 
         name = portfolio_rebalance_lock_name(f"xproc-{uuid.uuid4().hex}")
+        # The child interpreter uses its own database connection; pin both to
+        # one explicit namespace so the test still proves cross-process
+        # exclusion for a shared database.
+        os.environ["QUANTTRADER_LOCK_NAMESPACE"] = f"xproc-{uuid.uuid4().hex}"
+        child_env = os.environ.copy()
         module_path = (
             Path(settings.BASE_DIR) / "trading" / "services" / "process_lock.py"
         )
         script = (
-            "import runpy, sys\n"
+            "import os, runpy, sys\n"
             f"ns = runpy.run_path({str(module_path)!r})\n"
             f"lock = ns['InterProcessLock']({name!r})\n"
             "if not lock.acquire():\n"
@@ -263,6 +381,7 @@ class CrossProcessRebalanceLockTests(TestCase):
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,
+            env=child_env,
         )
         try:
             ready = proc.stdout.readline().strip()
@@ -283,6 +402,7 @@ class CrossProcessRebalanceLockTests(TestCase):
                     proc.wait(timeout=15)
                 except Exception:
                     pass
+            os.environ.pop("QUANTTRADER_LOCK_NAMESPACE", None)
             for stream in (proc.stdin, proc.stdout, proc.stderr):
                 try:
                     stream.close()

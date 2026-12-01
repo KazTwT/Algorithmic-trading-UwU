@@ -1523,6 +1523,20 @@ def execute_trade(request, portfolio_id):
     from trading.services.risk_manager import RiskViolationError
 
     order_router = get_order_router(portfolio)
+
+    # A manual order mutates the same book as an automated cycle.  It must take
+    # the portfolio lock, not race the daemon into an opposite order.
+    from trading.services.process_lock import (
+        InterProcessLock,
+        portfolio_rebalance_lock_name,
+    )
+
+    trade_lock = InterProcessLock(portfolio_rebalance_lock_name(portfolio.pk))
+    if not trade_lock.acquire():
+        return _err_res(
+            'A portfolio cycle or manual order is already running for this portfolio.',
+            status=409,
+        )
     try:
         trade = order_router.route_order(
             portfolio=portfolio,
@@ -1563,6 +1577,8 @@ def execute_trade(request, portfolio_id):
         if "closed" in err_msg.lower():
             err_msg = f"Broker note: Market is currently closed. Brokerage rejected the market order. Try again during market hours (Mon-Fri 9:30 AM - 4:00 PM ET) or orders will queue."
         return _err_res(f'Broker Error: {err_msg}')
+    finally:
+        trade_lock.release()
 
 
 def cancel_order_view(request, portfolio_id, trade_id):
@@ -1581,7 +1597,23 @@ def cancel_order_view(request, portfolio_id, trade_id):
             'error': f"Order #{trade_id} cannot be cancelled because it is already {trade.status}."
         })
 
-    success = router.cancel_order(trade_id, reason="Cancelled by user from portfolio console.")
+    from trading.services.process_lock import (
+        InterProcessLock,
+        portfolio_rebalance_lock_name,
+    )
+
+    cancel_lock = InterProcessLock(portfolio_rebalance_lock_name(portfolio.pk))
+    if not cancel_lock.acquire():
+        return JsonResponse({
+            'success': False,
+            'error': 'A portfolio cycle or manual order is already running for this portfolio.',
+        }, status=409)
+    try:
+        success = router.cancel_order(
+            trade_id, reason="Cancelled by user from portfolio console."
+        )
+    finally:
+        cancel_lock.release()
     if success:
         return JsonResponse({
             'success': True,
@@ -1681,6 +1713,17 @@ def execute_signal_trade(request, signal_id):
     ot = getattr(signal, "order_type", "MARKET") or "MARKET"
     is_short_auth = getattr(sys_settings, "short_selling_enabled", False)
 
+    from trading.services.process_lock import (
+        InterProcessLock,
+        portfolio_rebalance_lock_name,
+    )
+
+    signal_lock = InterProcessLock(portfolio_rebalance_lock_name(portfolio.pk))
+    if not signal_lock.acquire():
+        return JsonResponse({
+            'success': False,
+            'error': 'A portfolio cycle or manual order is already running for this portfolio.',
+        }, status=409)
     try:
         router = get_order_router(portfolio)
         trade = router.route_order(
@@ -1727,6 +1770,8 @@ def execute_signal_trade(request, signal_id):
             'success': False,
             'error': f'Order Error: {err_str}'
         })
+    finally:
+        signal_lock.release()
 
     # Auto-delete executed signal from active queue ONLY when order successfully placed/filled
     sig_ticker = signal.stock.ticker
@@ -3142,7 +3187,20 @@ def liquidate_all_positions(request, portfolio_id):
         return JsonResponse({'success': False, 'error': 'Portfolio has no open positions to liquidate.'})
     
     from trading.services.order_router import get_order_router
+    from trading.services.process_lock import (
+        InterProcessLock,
+        portfolio_rebalance_lock_name,
+    )
+
     order_router = get_order_router(portfolio)
+    liquidation_lock = InterProcessLock(
+        portfolio_rebalance_lock_name(portfolio.pk)
+    )
+    if not liquidation_lock.acquire():
+        return JsonResponse({
+            'success': False,
+            'error': 'A portfolio cycle or manual order is already running for this portfolio.',
+        }, status=409)
     try:
         liquidated_trades = order_router.panic_liquidate_all(
             portfolio=portfolio,
@@ -3196,6 +3254,8 @@ def liquidate_all_positions(request, portfolio_id):
     except Exception as e:
         logger.error(f"Error in emergency liquidation: {e}", exc_info=True)
         return JsonResponse({'success': False, 'error': f'Liquidation error: {e}'}, status=500)
+    finally:
+        liquidation_lock.release()
 
 
 # ---------------------------------------------------------------------------

@@ -25,8 +25,34 @@ from contextlib import contextmanager
 _LOCK_SUBDIR = "quanttrader-locks"
 
 
+def _lock_namespace() -> str:
+    """Identify the database this runtime is trading.
+
+    A host-global name let a test run, a second checkout, or a parallel test
+    database hold the same lock and make an unrelated runtime skip an order.
+    An explicit ``QUANTTRADER_LOCK_NAMESPACE`` override lets a test that
+    deliberately spawns a second interpreter point it at the same database.
+    """
+    override = os.environ.get("QUANTTRADER_LOCK_NAMESPACE")
+    if override:
+        return hashlib.sha256(override.encode("utf-8")).hexdigest()[:16]
+    try:
+        from django.db import connection
+
+        info = connection.settings_dict
+        ident = "|".join(
+            str(info.get(key) or "")
+            for key in ("ENGINE", "NAME", "HOST", "PORT")
+        )
+    except Exception:
+        ident = os.environ.get("SQLITE_PATH") or os.getcwd()
+    return hashlib.sha256(ident.encode("utf-8")).hexdigest()[:16]
+
+
 def _lock_path(name: str) -> Path:
-    digest = hashlib.sha256(str(name).encode("utf-8")).hexdigest()[:24]
+    digest = hashlib.sha256(
+        f"{_lock_namespace()}:{name}".encode("utf-8")
+    ).hexdigest()[:24]
     return Path(tempfile.gettempdir()) / _LOCK_SUBDIR / f"{digest}.lock"
 
 
@@ -112,8 +138,14 @@ def portfolio_rebalance_lock_name(portfolio_id: object) -> str:
     return f"rebalance:portfolio:{portfolio_id}"
 
 
+def pending_order_fill_lock_name(portfolio_id: object) -> str:
+    """One bounded lock per portfolio, not one permanent file per trade."""
+    return f"pending_order_fill:portfolio:{portfolio_id}"
+
+
 __all__ = [
     "InterProcessLock",
     "interprocess_lock",
+    "pending_order_fill_lock_name",
     "portfolio_rebalance_lock_name",
 ]
