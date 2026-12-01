@@ -1,6 +1,6 @@
 """Regression tests for the V10.1 runtime guards and cash-only policy."""
 
-from datetime import date, datetime, timezone as dt_timezone
+from datetime import date, datetime, timedelta, timezone as dt_timezone
 from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
@@ -22,7 +22,11 @@ from trading.services.snaptrade_client import (
     TradingExecutor,
     _best_buying_power,
 )
-from trading.services.v10_history import ensure_v10_history, history_is_stale
+from trading.services.v10_history import (
+    ensure_v10_history,
+    history_is_stale,
+    refresh_v10_history_if_stale,
+)
 
 ET = dt_timezone.utc  # explicit UTC inputs below avoid local-time ambiguity
 
@@ -303,6 +307,60 @@ class V10HistoryTargetBackfillTests(TestCase):
         self.assertEqual(result["missing"], ["TQQQ"])
         self.assertEqual(fetched, ["TQQQ"])
         self.assertEqual(result["fetched"], {"TQQQ": 1})
+
+    def test_refresh_path_backfills_a_missing_non_qqq_target(self):
+        from trading.models import PriceData
+        from trading.services import v10_history
+
+        expected = date(2024, 1, 3)
+        days = []
+        cursor = expected
+        while len(days) < 210:
+            if cursor.weekday() < 5:
+                days.append(cursor)
+            cursor -= timedelta(days=1)
+        days = sorted(days)
+
+        for ticker in ("QQQ", "QLD", "BIL"):
+            stock, _ = Stock.objects.get_or_create(ticker=ticker)
+            PriceData.objects.bulk_create(
+                [
+                    PriceData(
+                        stock=stock,
+                        date=day,
+                        open_price=Decimal("100.00"),
+                        high=Decimal("101.00"),
+                        low=Decimal("99.00"),
+                        close=Decimal("100.00"),
+                        adjusted_close=Decimal("100.00"),
+                        volume=1000,
+                    )
+                    for day in days
+                ]
+            )
+
+        bars = [
+            (day, 100.0, 101.0, 99.0, 100.0, 1000, 100.0) for day in days
+        ]
+        old_attempt = v10_history._LAST_REFRESH_ATTEMPT
+        try:
+            v10_history._LAST_REFRESH_ATTEMPT = 0.0
+            with patch(
+                "trading.services.v10_history.expected_decision_session",
+                return_value=expected,
+            ):
+                result = refresh_v10_history_if_stale(
+                    fetcher=lambda ticker, start, end: bars,
+                    cooldown_seconds=0,
+                )
+        finally:
+            v10_history._LAST_REFRESH_ATTEMPT = old_attempt
+
+        self.assertTrue(result["attempted"])
+        self.assertEqual(result["missing"], ["TQQQ"])
+        self.assertTrue(
+            PriceData.objects.filter(stock__ticker="TQQQ").exists()
+        )
 
 
 class BrokerSyncCashOnlyTests(TestCase):
