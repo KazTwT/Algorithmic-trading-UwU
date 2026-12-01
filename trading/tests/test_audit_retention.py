@@ -12,7 +12,11 @@ from django.test import SimpleTestCase, TestCase
 from portfolio.models import Portfolio, Trade
 from trading.models import Stock
 from trading.services import audit_logger as audit_module
-from trading.services.audit_logger import FileLock, TradeAuditLogger
+from trading.services.audit_logger import (
+    AuditTrailCorruptError,
+    FileLock,
+    TradeAuditLogger,
+)
 
 
 class AuditRotationTests(SimpleTestCase):
@@ -147,6 +151,47 @@ class AuditTornTailTests(SimpleTestCase):
         self.assertTrue(path.read_bytes().endswith(b"\n"))
         self.assertTrue(reopened.verify_audit_trail()["valid"])
 
+    def test_torn_tail_is_repaired_before_rotation(self):
+        directory = Path(tempfile.mkdtemp(prefix="audit-rotate-torn-"))
+        logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
+        first = logger.log_event(
+            "ORDER_CREATED", trade=None, data={"trade_id": 1}
+        )
+        path = directory / "audit.jsonl"
+        valid_size = path.stat().st_size
+        path.write_bytes(path.read_bytes() + b"x" * 1024)
+        # Over the cap only while the torn bytes are present.
+        logger.MAX_LOG_BYTES = valid_size + 512
+
+        second = logger.log_event(
+            "ORDER_CREATED", trade=None, data={"trade_id": 2}
+        )
+
+        self.assertEqual(second["seq"], first["seq"] + 1)
+        self.assertEqual(second["prev_hash"], first["hash"])
+        self.assertTrue(logger.verify_audit_trail()["valid"])
+        self.assertTrue((directory / "audit.jsonl.corrupt").exists())
+        self.assertEqual(list(directory.glob("audit.*.jsonl")), [])
+
+    def test_unrecoverable_torn_tail_refuses_to_append(self):
+        directory = Path(tempfile.mkdtemp(prefix="audit-unrecoverable-"))
+        logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
+        logger.log_event("ORDER_CREATED", trade=None, data={"trade_id": 1})
+        path = directory / "audit.jsonl"
+        path.write_bytes(path.read_bytes() + b'{"seq": 2, "broken": ')
+        before = path.read_bytes()
+
+        with patch.object(
+            TradeAuditLogger, "_recover_torn_tail", return_value=False
+        ):
+            with self.assertRaises(AuditTrailCorruptError):
+                logger.log_event(
+                    "ORDER_CREATED", trade=None, data={"trade_id": 2}
+                )
+
+        self.assertEqual(path.read_bytes(), before)
+        self.assertFalse(logger.verify_audit_trail()["valid"])
+
 
 class AuditContextTests(TestCase):
     def test_record_captures_strategy_context_and_correlation(self):
@@ -258,6 +303,44 @@ class AuditContextTests(TestCase):
         self.assertEqual(replay["total_trades_reconstructed"], 1)
         self.assertEqual(replay["total_fills_replayed"], 1)
         self.assertEqual(replay["trades"][9001]["status"], "FILLED")
+
+    def test_regular_session_record_keeps_false_overnight_and_zero_slippage(
+        self,
+    ):
+        directory = Path(tempfile.mkdtemp(prefix="audit-regular-"))
+        logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
+        logger.log_event(
+            "ORDER_FILLED",
+            trade=None,
+            data={
+                "trade_id": 9002,
+                "portfolio_id": 43,
+                "ticker": "BIL",
+                "trade_type": "BUY",
+                "status": "FILLED",
+                "quantity": 1,
+                "filled_quantity": 1,
+                "filled_price": "91.5000",
+                "source": "v10",
+                "is_overnight": False,
+                "slippage_bps": 0,
+                "slippage_source": "decision",
+                "slippage_session": "regular",
+            },
+        )
+        path = directory / "audit.jsonl"
+
+        reopened = TradeAuditLogger(log_file=path)
+        persisted = json.loads(path.read_text(encoding="utf-8").splitlines()[-1])
+
+        # A regular-session record is a measurement, not a missing value.
+        self.assertIs(persisted["is_overnight"], False)
+        self.assertEqual(persisted["slippage_bps"], "0")
+
+        replay = reopened.replay_audit_trail()
+        self.assertTrue(replay["success"])
+        self.assertEqual(replay["total_trades_reconstructed"], 1)
+        self.assertEqual(replay["trades"][9002]["status"], "FILLED")
 
 
 class AuditLockHealthTests(TestCase):

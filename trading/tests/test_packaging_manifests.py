@@ -55,6 +55,15 @@ class DeployManifestTests(SimpleTestCase):
         self.assertIn("manage.py check --deploy --fail-level WARNING", build)
         self.assertIn("manage.py test trading portfolio", build)
         self.assertIn("collectstatic", build)
+        # The gate must not touch the deployed DATABASE_URL: the managed role
+        # often cannot CREATE/DROP the test database, so the build would fail
+        # for the wrong reason.  It runs against an isolated SQLite database.
+        gate_line = next(
+            line
+            for line in build.splitlines()
+            if "manage.py test trading portfolio" in line
+        )
+        self.assertIn("USE_SQLITE=1", gate_line)
         # The release gate must run before assets are collected, so a red
         # suite blocks the deploy instead of only the final packaging step.
         self.assertLess(

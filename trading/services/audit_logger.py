@@ -38,6 +38,14 @@ DEFAULT_AUDIT_FILE = Path(getattr(settings, "TRADE_AUDIT_LOG_FILE", DEFAULT_LOG_
 GENESIS_HASH = "0" * 64
 
 
+class AuditTrailCorruptError(RuntimeError):
+    """The audit tail is unreadable and cannot be quarantined.
+
+    Appending after a failed repair would re-root the hash chain at seq=1, so
+    the logger refuses to write and lets the caller surface the incident.
+    """
+
+
 def _to_json_serializable(val: Any) -> Any:
     """Recursively converts objects to JSON-serializable types."""
     if isinstance(val, (datetime,)):
@@ -510,8 +518,9 @@ class TradeAuditLogger:
         with FileLock(self.lock_file) as lock:
             if lock.degraded:
                 meta["audit_lock_degraded"] = True
-            self._maybe_rotate_locked()
-            # Refresh tail state inside file lock to avoid sequence or hash collisions
+            # Repair the tail BEFORE rotation.  Rotating first would archive a
+            # torn/long final line as an invalid file and replace the live log
+            # with a fresh genesis, silently re-rooting the chain.
             self._read_tail_state()
             repairs = 0
             while self._tail_corrupt and repairs < 100:
@@ -519,6 +528,16 @@ class TradeAuditLogger:
                     break
                 self._read_tail_state()
                 repairs += 1
+            if self._tail_corrupt:
+                raise AuditTrailCorruptError(
+                    f"Audit log tail at {self.log_file} is unreadable and could "
+                    "not be quarantined; refusing to append a genesis-rooted "
+                    "record that would invalidate the hash chain."
+                )
+            self._ensure_separator_locked()
+            self._maybe_rotate_locked()
+            # Rotation starts a new file with its own genesis record.
+            self._read_tail_state()
             self._ensure_separator_locked()
             next_seq = self._last_seq + 1
             prev_h = self._last_hash or GENESIS_HASH
