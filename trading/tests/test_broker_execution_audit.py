@@ -442,6 +442,41 @@ class AmbiguousBrokerSubmissionTests(BrokerageAuditTestCase):
         self.assertEqual(trade.status, "SUBMITTED")
         self.assertEqual(trade.external_order_id, "alpaca-order-9")
 
+    def test_found_order_reuses_the_executor_pending_row(self):
+        """The executor already persisted a PENDING row; reconciliation must
+        attach the broker id to it, not mint a second row."""
+        executor = MagicMock()
+
+        def _place_then_timeout(**kwargs):
+            Trade.objects.create(
+                portfolio=kwargs["portfolio"],
+                stock=kwargs["stock"],
+                trade_type=kwargs["action"],
+                order_type=kwargs["order_type"],
+                quantity=kwargs["quantity"],
+                price=kwargs["price"],
+                status="PENDING",
+                external_order_id=kwargs["client_order_id"],
+            )
+            raise RuntimeError("read timeout: no response from broker")
+
+        executor.place_advanced_order.side_effect = _place_then_timeout
+        executor.get_order_by_client_order_id.return_value = {
+            "id": "alpaca-order-9",
+            "status": "NEW",
+        }
+
+        with self.assertRaises(Exception):
+            self._route(executor)
+
+        trades = Trade.objects.filter(
+            portfolio=self.portfolio, stock=self.stock
+        )
+        self.assertEqual(trades.count(), 1)
+        trade = trades.get()
+        self.assertEqual(trade.status, "SUBMITTED")
+        self.assertEqual(trade.external_order_id, "alpaca-order-9")
+
     def test_reconciliation_lookup_failure_does_not_become_rejected(self):
         executor = MagicMock()
         executor.get_order_by_client_order_id.side_effect = RuntimeError(

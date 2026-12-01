@@ -153,6 +153,14 @@ class RthBarPinningTests(TestCase):
 @override_settings(TRADING_SESSION_MODE="twenty_three_hour")
 class ThinSessionOrderGuardTests(TestCase):
     def setUp(self):
+        # Pin the clock to the thin session; the guard must not depend on the
+        # wall-clock time at which the suite happens to run.
+        self._clock = patch(
+            "trading.services.market_calendar.is_market_open",
+            return_value=False,
+        )
+        self._clock.start()
+        self.addCleanup(self._clock.stop)
         self.portfolio = Portfolio.objects.create(
             name="Thin Session Portfolio",
             initial_cash=Decimal("10000.00"),
@@ -204,6 +212,66 @@ class ThinSessionOrderGuardTests(TestCase):
                 bid_price=Decimal("98.00"),
             )
         self.assertEqual(ctx.exception.risk_code, "THIN_SESSION_WIDE_SPREAD")
+
+    def test_market_order_is_allowed_at_the_regular_open(self):
+        """#61: 23/5 mode must not forbid the next-open V10 rotation."""
+        with patch(
+            "trading.services.market_calendar.is_market_open",
+            return_value=True,
+        ):
+            trade = self.router.route_order(
+                portfolio=self.portfolio,
+                stock=self.stock,
+                action="BUY",
+                order_type="MARKET",
+                quantity=1,
+                price=Decimal("100.00"),
+            )
+        self.assertIsNotNone(trade)
+
+    def test_overnight_order_without_any_reference_is_rejected(self):
+        """#62: no quote and no close means the liquidity guard cannot run."""
+        with self.assertRaises(RiskViolationError) as ctx:
+            self.router.route_order(
+                portfolio=self.portfolio,
+                stock=self.stock,
+                action="BUY",
+                order_type="LIMIT",
+                quantity=1,
+                price=Decimal("100.00"),
+                limit_price=Decimal("100.00"),
+                time_in_force="GTC",
+            )
+        self.assertEqual(ctx.exception.risk_code, "THIN_SESSION_NO_QUOTE")
+
+    def test_overnight_limit_far_from_last_close_is_rejected(self):
+        self.stock._cached_latest_close = Decimal("100.00")
+        with self.assertRaises(RiskViolationError) as ctx:
+            self.router.route_order(
+                portfolio=self.portfolio,
+                stock=self.stock,
+                action="BUY",
+                order_type="LIMIT",
+                quantity=1,
+                price=Decimal("130.00"),
+                limit_price=Decimal("130.00"),
+                time_in_force="GTC",
+            )
+        self.assertEqual(ctx.exception.risk_code, "THIN_SESSION_WIDE_SPREAD")
+
+    def test_overnight_limit_near_last_close_is_allowed(self):
+        self.stock._cached_latest_close = Decimal("100.00")
+        trade = self.router.route_order(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            action="BUY",
+            order_type="LIMIT",
+            quantity=1,
+            price=Decimal("100.50"),
+            limit_price=Decimal("100.50"),
+            time_in_force="GTC",
+        )
+        self.assertIsNotNone(trade)
 
     def test_tight_gtc_limit_is_allowed(self):
         trade = self.router.route_order(

@@ -176,6 +176,23 @@ class PartialFillLifecycleTests(TestCase):
 
         service.order_router.evaluate_pending_orders.assert_called_once()
 
+    def test_sync_pending_trades_settles_a_partial_that_the_broker_cancels(self):
+        trade = self._trade()
+        executor = _PartialExecutor([("CANCELLED", 4, "100.00")])
+        service = AutoTraderService(portfolio=self.portfolio)
+        service.settings.execution_mode = "broker"
+        service.trading_executor = executor
+
+        self.assertEqual(service.sync_pending_trades(), 1)
+
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "CANCELLED")
+        self.assertTrue(trade.is_settled)
+        position = Position.objects.get(portfolio=self.portfolio, stock=self.stock)
+        self.assertEqual(position.quantity, 4)
+        self.portfolio.refresh_from_db()
+        self.assertEqual(self.portfolio.current_cash, Decimal("9600.00"))
+
     def test_sync_pending_trades_polls_partial_orders(self):
         trade = self._trade()
         executor = _PartialExecutor([("PARTIALLY_FILLED", 3, "100.00")])

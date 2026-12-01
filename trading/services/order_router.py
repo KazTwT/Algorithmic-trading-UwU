@@ -391,7 +391,13 @@ class OrderRouterService:
         session_mode = str(
             getattr(settings, "TRADING_SESSION_MODE", "regular") or "regular"
         ).strip().lower()
-        if session_mode in ("extended", "twenty_three_hour"):
+        # The mode enables an extended window; it does not make the venue thin
+        # around the clock.  The V10.1 rotation executes at the regular open,
+        # where a MARKET order is the normal, correct instrument.
+        from trading.services.market_calendar import is_market_open
+
+        in_regular_session = is_market_open(session="regular")
+        if session_mode in ("extended", "twenty_three_hour") and not in_regular_session:
             if order_type == "MARKET":
                 raise RiskViolationError(
                     f"MARKET orders are disabled in the {session_mode} session; place a LIMIT order.",
@@ -404,6 +410,7 @@ class OrderRouterService:
                 )
             bid_ref = bid_price or getattr(stock, "bid_price", None)
             ask_ref = ask_price or getattr(stock, "ask_price", None)
+            quote_ref = None
             if (
                 bid_ref is not None
                 and ask_ref is not None
@@ -411,6 +418,7 @@ class OrderRouterService:
                 and ask_ref > Decimal("0")
             ):
                 mid = (bid_ref + ask_ref) / Decimal("2")
+                quote_ref = mid
                 spread_pct = ((ask_ref - bid_ref) / mid) * Decimal("100")
                 if spread_pct > THIN_SESSION_SPREAD_LIMIT_PCT:
                     raise RiskViolationError(
@@ -418,6 +426,30 @@ class OrderRouterService:
                         f"{THIN_SESSION_SPREAD_LIMIT_PCT:.2f}% overnight liquidity limit.",
                         "THIN_SESSION_WIDE_SPREAD",
                     )
+            if quote_ref is None:
+                # No two-sided quote reached the router (Stock has no bid/ask
+                # columns).  Use the last completed close as the liquidity
+                # reference so an overnight limit far from the market cannot
+                # sweep a thin book unguarded.
+                reference = getattr(stock, "latest_close_price", None)
+                if reference is None or reference <= Decimal("0"):
+                    raise RiskViolationError(
+                        f"No two-sided quote or last close for {stock.ticker}; "
+                        "refusing an overnight order without a liquidity reference.",
+                        "THIN_SESSION_NO_QUOTE",
+                    )
+                effective = limit_price or stop_price or price
+                if effective is not None and effective > Decimal("0"):
+                    deviation_pct = (
+                        abs(effective - reference) / reference
+                    ) * Decimal("100")
+                    if deviation_pct > THIN_SESSION_SPREAD_LIMIT_PCT:
+                        raise RiskViolationError(
+                            f"Order price {effective} is {deviation_pct:.2f}% away from "
+                            f"the last close {reference} for {stock.ticker}; exceeds the "
+                            f"{THIN_SESSION_SPREAD_LIMIT_PCT:.2f}% overnight liquidity limit.",
+                            "THIN_SESSION_WIDE_SPREAD",
+                        )
 
         lim_p = limit_price if limit_price is not None else (price if order_type in ("LIMIT", "STOP_LIMIT") else None)
         stp_p = stop_price
