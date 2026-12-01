@@ -33,7 +33,10 @@ from trading.models import PriceData, Stock
 from trading.services.market_calendar import expected_decision_session, is_trading_day
 from trading.services.overnight_policy import rth_close_problem
 from trading.services.strategy_v10 import (
+    CALM,
+    CHOPPY,
     DEFAULT_V10_CONFIG,
+    ELEVATED,
     V10Decision,
     V10State,
     generate_v10_decision,
@@ -695,8 +698,29 @@ class V10Engine:
             "notes": decision.notes,
             "weight_gross": round(sum(t.weight for t in decision.targets), 4),
             "qqq_close": decision.qqq_close,
+            "qqq_sma50": decision.qqq_sma_fast,
             "qqq_sma200": decision.qqq_sma_slow,
             "qqq_vol20": decision.qqq_vol20,
+            "ladder": decision.state.ladder,
+            "ladder_name": {
+                0: CALM,
+                1: ELEVATED,
+                2: CHOPPY,
+            }.get(decision.state.ladder, decision.regime),
+            "distance_to_sma200_pct": (
+                round(
+                    (decision.qqq_close / decision.qqq_sma_slow - 1) * 100, 4
+                )
+                if decision.qqq_sma_slow > 0
+                else None
+            ),
+            "reentry_buffer_pct": round(
+                float(self.config.get("reentry_buffer", 0.0)) * 100, 4
+            ),
+            "dual_sma_enabled": bool(self.config.get("use_dual_sma", False)),
+            "fast_above_slow": (
+                decision.qqq_sma_fast > decision.qqq_sma_slow
+            ),
             "bar_provenance": "rth",
         }
 

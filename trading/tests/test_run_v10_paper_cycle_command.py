@@ -38,6 +38,8 @@ class RunV10PaperCycleCommandTests(TestCase):
         # command must report that and still finish with zero orders.
         self.assertIn("ready: False", text)
         self.assertIn("no QQQ price history", text)
+        self.assertIn("sma50:", text)
+        self.assertIn("dual_sma:", text)
         self.assertIn("DRY RUN: no orders submitted.", text)
         self.assertNotIn("order submitted", text.lower())
 

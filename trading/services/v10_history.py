@@ -113,6 +113,10 @@ def history_is_stale(
             # without changing the first/last row, so row counts alone cannot
             # detect it.
             or int(row.get("missing_sessions") or 0) > 0
+            # A present bar with unknown/extended/overnight provenance is
+            # dropped by the engine, shifting the SMA200 window.  Treat it as
+            # stale so the auto-repair re-fetches and stamps the session.
+            or int(row.get("unverified_recent") or 0) > 0
         ):
             return True
     return False
@@ -176,6 +180,22 @@ def history_diagnostics(
             .exists(),
         }
     return diagnostics
+
+
+def provider_daily_bar_fields(day: date) -> Dict[str, Any]:
+    """Provenance for a daily bar returned by the price providers.
+
+    ``massive_client.fetch_stock_data`` asks Yahoo/Polygon for ``timespan=day``
+    aggregates, which are regular-session bars.  Post-launch rows must say so
+    explicitly; the default ``unknown`` is refused by the V10 engine as an
+    unverified close, which used to leave a refreshed universe unable to plan
+    until an operator ran ``seed_v10_history`` manually.
+    """
+
+    return {
+        "session_kind": PriceData.SESSION_RTH,
+        "close_minute_et": get_market_close_minute(day),
+    }
 
 
 def _quantize(value: float) -> Decimal:
@@ -305,6 +325,10 @@ def ensure_v10_history(
             or row["missing_adjusted"] > 0
             or int(row.get("invalid_close") or 0) > 0
             or int(row.get("missing_sessions") or 0) > 0
+            # A present bar with unknown/extended/overnight provenance is
+            # dropped by the engine, shifting the SMA200 window.  Treat it as
+            # stale so the auto-repair re-fetches and stamps the session.
+            or int(row.get("unverified_recent") or 0) > 0
         ):
             missing.append(ticker)
 

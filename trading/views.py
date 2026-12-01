@@ -16,6 +16,7 @@ from decimal import Decimal, InvalidOperation
 from django.db.models import Count, Min, Max, F
 from trading.models import Stock, PriceData, MomentumScore, TradingSignal, RebalanceEvent, SystemSettings, AutomationLog, SimulationRun
 from trading.services.price_cache import invalidate_latest_close_cache
+from trading.services.v10_history import provider_daily_bar_fields
 from portfolio.models import Portfolio, Position, Trade, PerformanceMetric
 
 logger = logging.getLogger(__name__)
@@ -2793,7 +2794,8 @@ def add_custom_stock(request):
                         low=Decimal(str(r['low'])),
                         close=Decimal(str(r['close'])),
                         volume=int(r['volume'] or 0),
-                        adjusted_close=_row_adjusted_close(r)
+                        adjusted_close=_row_adjusted_close(r),
+                        **provider_daily_bar_fields(r['date']),
                     )
                     for r in rows if r['date'] not in existing
                 ]
@@ -2856,7 +2858,8 @@ def add_custom_stock(request):
                                 low=Decimal(str(r['low'])),
                                 close=Decimal(str(r['close'])),
                                 volume=int(r['volume'] or 0),
-                                adjusted_close=_row_adjusted_close(r)
+                                adjusted_close=_row_adjusted_close(r),
+                                **provider_daily_bar_fields(r['date']),
                             )
                             for r in rows if r['date'] not in existing
                         ]
@@ -3196,7 +3199,8 @@ def refresh_stock(request, ticker):
                     low=Decimal(str(r['low'])),
                     close=Decimal(str(r['close'])),
                     volume=int(r['volume'] or 0),
-                    adjusted_close=_row_adjusted_close(r)
+                    adjusted_close=_row_adjusted_close(r),
+                    **provider_daily_bar_fields(r['date']),
                 ))
         if new_objs:
             PriceData.objects.bulk_create(new_objs)
@@ -3290,7 +3294,8 @@ def refresh_all_stocks(request):
                         low=Decimal(str(r['low'])),
                         close=Decimal(str(r['close'])),
                         volume=int(r['volume'] or 0),
-                        adjusted_close=_row_adjusted_close(r)
+                        adjusted_close=_row_adjusted_close(r),
+                        **provider_daily_bar_fields(r['date']),
                     ) for r in rows if r['date'] not in existing
                 ]
                 if new_objs:

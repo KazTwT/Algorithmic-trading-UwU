@@ -62,7 +62,19 @@ class Command(BaseCommand):
         self.stdout.write(f"equity: {plan['equity']}")
         self.stdout.write(f"holdings: {plan['holdings']}")
         self.stdout.write(f"message: {plan['message']}")
-        self.stdout.write(f"qqq_close: {plan.get('qqq_close')}  sma200: {plan.get('qqq_sma200')}  vol20: {plan.get('qqq_vol20')}")
+        self.stdout.write(
+            f"qqq_close: {plan.get('qqq_close')}  "
+            f"sma50: {plan.get('qqq_sma50')}  "
+            f"sma200: {plan.get('qqq_sma200')}  "
+            f"vol20: {plan.get('qqq_vol20')}"
+        )
+        self.stdout.write(
+            f"ladder: {plan.get('ladder_name')} (rung {plan.get('ladder')})  "
+            f"distance_to_sma200: {plan.get('distance_to_sma200_pct')}%  "
+            f"reentry_buffer: {plan.get('reentry_buffer_pct')}%  "
+            f"dual_sma: enabled={plan.get('dual_sma_enabled')} "
+            f"fast>slow={plan.get('fast_above_slow')}"
+        )
         self.stdout.write("targets:")
         for t in plan.get("targets", []):
             self.stdout.write(f"  {t['ticker']}: weight={t['weight']} qty={t['quantity']} price={t['price']}")

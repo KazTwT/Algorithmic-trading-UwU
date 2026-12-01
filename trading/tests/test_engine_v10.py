@@ -164,6 +164,20 @@ class V10EnginePlanTests(V10EngineTestCase):
             [stock.ticker for stock in plan["allocations"]], ["TQQQ"]
         )
 
+    def test_regime_inputs_are_exposed_in_the_plan(self):
+        self.write_uptrend()
+        plan = self.engine().plan()
+
+        self.assertTrue(plan["ready"])
+        self.assertGreater(plan["qqq_sma50"], 0)
+        self.assertGreater(plan["qqq_sma200"], 0)
+        self.assertEqual(plan["ladder"], 0)
+        self.assertEqual(plan["ladder_name"], CALM)
+        self.assertAlmostEqual(plan["reentry_buffer_pct"], 1.25, places=2)
+        self.assertTrue(plan["dual_sma_enabled"])
+        self.assertTrue(plan["fast_above_slow"])
+        self.assertIsNotNone(plan["distance_to_sma200_pct"])
+
     def test_sizing_never_commits_more_than_equity(self):
         self.write_uptrend()
         plan = self.engine().plan()
