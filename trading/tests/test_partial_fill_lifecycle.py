@@ -176,6 +176,21 @@ class PartialFillLifecycleTests(TestCase):
 
         service.order_router.evaluate_pending_orders.assert_called_once()
 
+    def test_settled_fill_is_never_applied_twice(self):
+        trade = self._trade()
+        executor = _PartialExecutor(
+            [("FILLED", 10, "100.00"), ("FILLED", 10, "100.00")]
+        )
+
+        first = self._evaluate(executor)
+        self.assertEqual([t.pk for t in first], [trade.pk])
+        self._evaluate(executor)
+
+        position = Position.objects.get(portfolio=self.portfolio, stock=self.stock)
+        self.assertEqual(position.quantity, 10)
+        self.portfolio.refresh_from_db()
+        self.assertEqual(self.portfolio.current_cash, Decimal("9000.00"))
+
     def test_partial_then_rejection_settles_the_filled_slice(self):
         trade = self._trade()
         executor = _PartialExecutor(

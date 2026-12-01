@@ -26,8 +26,11 @@ class DashboardXssTests(SimpleTestCase):
         dashboard = self._template("dashboard.html")
         self.assertIn("${esc(l.details", dashboard)
         self.assertIn('title="${esc(l.details', dashboard)
+        self.assertIn("${esc(l.action)}", dashboard)
+        self.assertIn("${esc(l.timestamp)}", dashboard)
         self.assertNotIn('title="${l.details', dashboard)
         self.assertNotIn("${l.details || 'Quant engine routine completed.'}", dashboard)
+        self.assertNotIn(">${l.action}<", dashboard)
 
     def test_escape_function_covers_html_metacharacters(self):
         base = self._template("base.html")

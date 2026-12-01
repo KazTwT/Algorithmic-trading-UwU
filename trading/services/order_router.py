@@ -674,6 +674,7 @@ class OrderRouterService:
                     # deterministic broker rejection is terminal.
                     ambiguous = not is_deterministic_rejection(broker_exc)
                     broker_order_id = None
+                    terminal_status = None
                     if ambiguous and hasattr(
                         executor, "get_order_by_client_order_id"
                     ):
@@ -687,13 +688,32 @@ class OrderRouterService:
                                     or found.get("brokerage_order_id")
                                     or found.get("order_id")
                                 )
+                                found_status = str(
+                                    found.get("status") or ""
+                                ).upper()
                             elif found is not None:
                                 broker_order_id = (
                                     getattr(found, "external_order_id", None)
                                     or getattr(found, "id", None)
                                 )
+                                found_status = str(
+                                    getattr(found, "status", "") or ""
+                                ).upper()
+                            else:
+                                found_status = ""
                             if not isinstance(broker_order_id, (str, int)) or not broker_order_id:
                                 broker_order_id = None
+                            # The broker lookup can prove the order already
+                            # died; do not keep it open forever.
+                            if found_status in ("REJECTED", "FAILED"):
+                                terminal_status = "REJECTED"
+                                ambiguous = False
+                            elif found_status in ("CANCELED", "CANCELLED"):
+                                terminal_status = "CANCELLED"
+                                ambiguous = False
+                            elif found_status == "EXPIRED":
+                                terminal_status = "EXPIRED"
+                                ambiguous = False
                         except Exception as rec_exc:
                             logger.debug(
                                 f"[OrderRouter] client_order_id reconciliation failed for {tracking_client_order_id}: {rec_exc}"
@@ -734,7 +754,9 @@ class OrderRouterService:
                             )
                     else:
                         # For live broker portfolios, never fake a filled paper
-                        # trade.  A deterministic rejection is terminal.
+                        # trade.  A deterministic rejection (or a broker lookup
+                        # that proves the order is dead) is terminal.
+                        final_status = terminal_status or "REJECTED"
                         if not trade:
                             Trade.objects.create(
                                 portfolio=portfolio,
@@ -743,14 +765,21 @@ class OrderRouterService:
                                 order_type=order_type,
                                 quantity=quantity,
                                 price=nominal_p,
-                                status="REJECTED",
+                                status=final_status,
+                                external_order_id=str(broker_order_id or ""),
                                 error_message=err_msg[:500],
                             )
                         else:
-                            trade.status = "REJECTED"
+                            trade.status = final_status
+                            if broker_order_id:
+                                trade.external_order_id = str(broker_order_id)
                             trade.error_message = err_msg[:500]
                             trade.save(
-                                update_fields=["status", "error_message"]
+                                update_fields=[
+                                    "status",
+                                    "external_order_id",
+                                    "error_message",
+                                ]
                             )
                     raise Exception(f"Broker order submission failed for {stock.ticker}: {err_msg}")
             else:
