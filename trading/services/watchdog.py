@@ -523,6 +523,8 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
     # Portfolio status
     portfolio_info = None
     settings_info = None
+    broker_sync_info = None
+    broker_sync_stale = False
     try:
         from portfolio.models import Portfolio
         from trading.models import SystemSettings
@@ -548,6 +550,37 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
                 "current_cash": float(port.current_cash or Decimal("0")),
                 "positions_count": port.positions.filter(quantity__gt=0).count(),
             }
+            if settings_info.get("execution_mode") == "broker":
+                # A broker-mode daemon refuses to plan when positions/cash
+                # were not confirmed.  Liveness alone is not enough: a
+                # deployment that has been idle on a stale or partial sync
+                # must show as degraded to status-code probes.
+                sync_status = str(port.sync_status or "UNKNOWN").upper()
+                interval = max(
+                    1,
+                    int(settings_info.get("execution_interval_minutes") or 15),
+                )
+                stale_after = max(1800, interval * 60 * 3)
+                last_synced = port.last_synced_at
+                age = (
+                    (timezone.now() - last_synced).total_seconds()
+                    if last_synced
+                    else None
+                )
+                fresh = bool(
+                    last_synced
+                    and age is not None
+                    and age <= stale_after
+                    and sync_status == "OK"
+                )
+                broker_sync_stale = not fresh
+                broker_sync_info = {
+                    "required": True,
+                    "fresh": fresh,
+                    "status": sync_status,
+                    "age_seconds": round(age, 1) if age is not None else None,
+                    "stale_after_seconds": stale_after,
+                }
     except Exception as model_err:
         logger.debug(f"[HealthCheck] Model inspection note: {model_err}")
 
@@ -557,6 +590,8 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
     elif watchdog.get("status") in ("STALLED", "DEAD") and settings_info and settings_info.get("auto_trading_enabled"):
         overall_status = "degraded"
     elif not watchdog.get("active") and settings_info and settings_info.get("auto_trading_enabled"):
+        overall_status = "degraded"
+    elif broker_sync_stale and settings_info and settings_info.get("auto_trading_enabled"):
         overall_status = "degraded"
     else:
         overall_status = "healthy"
@@ -586,6 +621,7 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
             ),
         },
         "autotrader": public_watchdog_status(watchdog),
+        "broker_sync": broker_sync_info,
         "portfolio": (
             {"positions_count": portfolio_info["positions_count"]}
             if portfolio_info

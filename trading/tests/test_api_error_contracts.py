@@ -109,6 +109,16 @@ class JsonErrorContractTests(TestCase):
         self.assertEqual(PriceData.objects.filter(stock=stock).count(), 1)
         self.assertIn("left unchanged", response.json()["error"])
 
+    def test_refresh_all_stocks_with_no_active_stocks_is_an_error(self):
+        Stock.objects.create(ticker="ZZZI", name="Paused Ticker", is_active=False)
+
+        response = self.client.post(reverse("trading:refresh_all_stocks"))
+
+        self.assertEqual(response.status_code, 400)
+        payload = response.json()
+        self.assertFalse(payload["success"])
+        self.assertIn("No active stocks", payload["error"])
+
     def test_refresh_all_stocks_empty_provider_result_is_an_error(self):
         Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust", is_active=True)
 
