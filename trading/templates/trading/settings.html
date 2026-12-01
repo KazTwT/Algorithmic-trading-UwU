@@ -665,6 +665,59 @@
                         </select>
                     </div>
                 </div>
+
+                <!-- 23/5 Guardrail Caps -->
+                <div class="settings-param-row">
+                    <div>
+                        <label for="overnight_entry_tolerance_pct" class="fw-bold text-dark mb-1">Overnight Entry Premium Cap</label>
+                        <div class="text-secondary small">
+                            Maximum BUY limit above the last verified RTH close. Default 0.50%.
+                        </div>
+                    </div>
+                    <div class="input-group input-group-sm settings-field-input">
+                        <input type="number" step="0.01" min="0.01" max="5.00" class="form-control font-mono fw-bold" id="overnight_entry_tolerance_pct" name="overnight_entry_tolerance_pct" value="{{ settings.overnight_entry_tolerance_pct|stringformat:'.2f' }}">
+                        <span class="input-group-text bg-light text-dark fw-bold">%</span>
+                    </div>
+                </div>
+
+                <div class="settings-param-row">
+                    <div>
+                        <label for="overnight_exit_tolerance_pct" class="fw-bold text-dark mb-1">Overnight Risk-Exit Discount Cap</label>
+                        <div class="text-secondary small">
+                            Maximum SELL limit below the last verified RTH close when the regime is RISK_OFF. Default 2.00%.
+                        </div>
+                    </div>
+                    <div class="input-group input-group-sm settings-field-input">
+                        <input type="number" step="0.01" min="0.01" max="10.00" class="form-control font-mono fw-bold" id="overnight_exit_tolerance_pct" name="overnight_exit_tolerance_pct" value="{{ settings.overnight_exit_tolerance_pct|stringformat:'.2f' }}">
+                        <span class="input-group-text bg-light text-dark fw-bold">%</span>
+                    </div>
+                </div>
+
+                <div class="settings-param-row">
+                    <div>
+                        <label for="overnight_max_spread_bps" class="fw-bold text-dark mb-1">Overnight Entry Spread Cap</label>
+                        <div class="text-secondary small">
+                            Maximum quoted spread for entries and normal exits. Default 75 bps.
+                        </div>
+                    </div>
+                    <div class="input-group input-group-sm settings-field-input">
+                        <input type="number" step="1" min="1" max="1000" class="form-control font-mono fw-bold" id="overnight_max_spread_bps" name="overnight_max_spread_bps" value="{{ settings.overnight_max_spread_bps }}">
+                        <span class="input-group-text bg-light text-dark fw-bold">bps</span>
+                    </div>
+                </div>
+
+                <div class="settings-param-row">
+                    <div>
+                        <label for="overnight_exit_max_spread_bps" class="fw-bold text-dark mb-1">Overnight Risk-Exit Spread Cap</label>
+                        <div class="text-secondary small">
+                            Maximum quoted spread for a RISK_OFF exit. Default 300 bps.
+                        </div>
+                    </div>
+                    <div class="input-group input-group-sm settings-field-input">
+                        <input type="number" step="1" min="1" max="2000" class="form-control font-mono fw-bold" id="overnight_exit_max_spread_bps" name="overnight_exit_max_spread_bps" value="{{ settings.overnight_exit_max_spread_bps }}">
+                        <span class="input-group-text bg-light text-dark fw-bold">bps</span>
+                    </div>
+                </div>
             </div>
         </div>
 

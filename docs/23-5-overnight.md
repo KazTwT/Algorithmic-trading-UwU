@@ -324,7 +324,10 @@ audited defaults rather than silently widening the gates.
 * The daemon stays awake only through the **20:30-21:00** cleanup window, then
   re-arms for **09:30**.
 * The regular market-order rebalance is never allowed to run in this window.
-  The after-20:30 wake-up returns an `OVERNIGHT_CUTOFF` result after cancelling.
+  The guard takes precedence over `--ignore-market-hours` and rapid-fire, so
+  those flags cannot turn 20:00-20:30 ET into a market-order path.
+* The after-20:30 wake-up returns an `OVERNIGHT_CUTOFF` result after cancelling;
+  the 20:30-21:00 cleanup window does not run a rapid-fire risk cycle either.
 
 ### 6.3 Order shape
 
@@ -349,8 +352,8 @@ first line of defence.
 | Window | `OUTSIDE_OVERNIGHT_WINDOW` | 20:00 <= t < 20:30 |
 | Proven close | `UNVERIFIED_RTH_CLOSE` | last close proved RTH; positive |
 | Quote present | `NO_OVERNIGHT_QUOTE` | two-sided bid/ask |
-| Quote fresh | `STALE_OVERNIGHT_QUOTE` | <= 60 s old, not future-dated |
-| Quote sane | `MALFORMED_OVERNIGHT_QUOTE` | bid > 0, ask >= bid |
+| Quote fresh | `STALE_OVERNIGHT_QUOTE` | <= 60 s old, <= 5 s in the future |
+| Quote sane | `MALFORMED_OVERNIGHT_QUOTE` | bid/ask > 0, ask >= bid, timezone-aware |
 | Spread | `OVERNIGHT_SPREAD_TOO_WIDE` | 75 bps entry/normal exit, 300 bps risk exit |
 | Top of book | `OVERNIGHT_TOP_OF_BOOK_TOO_THIN` | >= min(qty, 100) shares at the touch |
 | Price bound | `OVERNIGHT_PRICE_OUTSIDE_TOLERANCE` | BUY limit <= RTH close + 0.5 %; SELL limit >= RTH close - 0.5 %; risk exit 2.0 % |
@@ -421,7 +424,7 @@ valid outcome, not an error.
 |---|---|---|
 | Thin book at the touch | top-of-book size < 100 (or < order) | `OVERNIGHT_TOP_OF_BOOK_TOO_THIN`; no order; 09:30 plan |
 | Wide spread | quoted spread > 75/300 bps | `OVERNIGHT_SPREAD_TOO_WIDE`; no order |
-| Stale/one-sided quote | quote age > 60 s, future-dated, bid/ask missing or crossed | `STALE_OVERNIGHT_QUOTE` / `MALFORMED_OVERNIGHT_QUOTE` / `NO_OVERNIGHT_QUOTE`; no order |
+| Stale/one-sided quote | quote age > 60 s, > 5 s in the future, bid/ask missing or crossed | `STALE_OVERNIGHT_QUOTE` / `MALFORMED_OVERNIGHT_QUOTE` / `NO_OVERNIGHT_QUOTE`; no order |
 | Price gap away from the RTH close | ask > close+0.5 % (or bid < close-0.5 % for a normal exit) | `OVERNIGHT_PRICE_OUTSIDE_TOLERANCE`; do not chase; 09:30 plan |
 | 23/5 vendor bar labelled as a daily close | `session_kind` not `rth`, wrong close minute, or new-era row without provenance | bar dropped; expected session is missing; `plan()` returns `ready=False`, `bar_provenance="unverified"`; no trade |
 | Partial same-day bar | same provenance rule / freshness cutoff | never stored as a close (`completed_sessions_only`); never replayed |
@@ -431,14 +434,14 @@ valid outcome, not an error.
 | Sell leg cannot be placed | router rejection / policy gate | `SELL_LEG_FAILED`; all buys skipped |
 | Broker lacks overnight support | `supports_extended_hours` flag | `OVERNIGHT_BROKER_UNSUPPORTED`; no order |
 | Paper account | `execution_mode != broker` | `DRY_RUN`; no order |
-| Daemon wakes after 21:00 | window phase `closed` | maintenance still cancels any `is_overnight` order; no cycle |
+| Daemon wakes after 21:00 | window phase `after_entry` (or `closed` on a weekend/holiday) | maintenance still cancels any `is_overnight` order; no cycle |
 | Kill switch / circuit breaker | existing risk layer | unchanged: the cycle stops before the overnight branch |
 
 ---
 
 ## 9. Configuration and operations
 
-`SystemSettings` fields (Django admin / settings screen):
+`SystemSettings` fields (all editable on the Settings screen):
 
 | Field | Default | Meaning |
 |---|---|---|
@@ -447,6 +450,13 @@ valid outcome, not an error.
 | `overnight_exit_tolerance_pct` | `2.00` | max exit discount for a risk exit |
 | `overnight_max_spread_bps` | `75` | entry/normal-exit spread cap |
 | `overnight_exit_max_spread_bps` | `300` | risk-exit spread cap |
+
+The Settings screen labels the default honestly as **Off (RTH only)** and exposes
+all five values. Invalid or non-positive submissions keep the previous value;
+the policy also revalidates them at runtime and falls back to the audited
+defaults for unparseable or non-positive values.
+The screen caps entry tolerance at 5.00 %, risk-exit tolerance at 10.00 %,
+entry/normal spread at 1,000 bps, and risk-exit spread at 2,000 bps.
 
 Environment:
 
@@ -482,11 +492,16 @@ regime (there is no historical 23/5 data yet):
   refused, night/partial refused, 13:00 early close;
 * every gate and the risk-exit widening;
 * the engine refuses an overnight/stale expected bar and cannot size from it;
-* guarded SELL+BUY legs carry `LIMIT`/`DAY`/`extended_hours`, no bracket;
-* wide spread skips the buy, failed sell blocks the buy, exits-only never buys;
+* guarded SELL+BUY legs carry `LIMIT`/`DAY`/`extended_hours`, no bracket, and
+  do not bypass the router's duplicate-order guard;
+* plan-not-ready, a missing quote, a wide spread, or a failed sell leg all skip
+  the buy leg; a `RISK_OFF` exit uses the wider caps while `CALM` refuses it;
+* an open (including partially filled) night order blocks a second buy leg;
 * paper is a dry run; 20:30 cancels only `is_overnight` orders;
 * the pending-order evaluator never fills a night order;
-* `should_run` wakes for the guarded window and stays closed when mode is off.
+* `should_run` wakes for the guarded window and stays closed when mode is off;
+* the Settings screen labels `off` as "Off (RTH only)", exposes all five fields,
+  clamps out-of-range caps, and never persists an unknown mode.
 
 Existing suites were extended, not weakened: `trading/tests/test_overnight_policy.py`,
 `test_overnight_execution.py`, `test_overnight_order_transport.py` and
@@ -500,7 +515,7 @@ Gate run (2026-12-01, this worktree):
 ```text
 python manage.py check                                  -> no issues
 python manage.py makemigrations --check --dry-run       -> no changes
-python manage.py test trading portfolio                 -> Ran 505 tests ... OK
+python manage.py test trading portfolio                 -> Ran 512 tests ... OK
 ```
 
 ---

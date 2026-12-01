@@ -3419,6 +3419,53 @@ def save_settings(request):
                 requested_mode if requested_mode in OVERNIGHT_MODES else "off"
             )
 
+        def _overnight_decimal(field: str, current, maximum: Decimal):
+            raw = request.POST.get(field)
+            if raw is None or str(raw).strip() == "":
+                return current
+            try:
+                value = Decimal(str(raw).strip())
+            except (InvalidOperation, TypeError, ValueError):
+                return current
+            if not value.is_finite() or value <= 0:
+                return current
+            return min(value, maximum)
+
+        def _overnight_bps(field: str, current, maximum: int):
+            raw = request.POST.get(field)
+            if raw is None or str(raw).strip() == "":
+                return current
+            try:
+                value = int(float(str(raw).strip()))
+            except (TypeError, ValueError, OverflowError):
+                return current
+            if value <= 0:
+                return current
+            return min(value, maximum)
+
+        if "overnight_entry_tolerance_pct" in request.POST:
+            s.overnight_entry_tolerance_pct = _overnight_decimal(
+                "overnight_entry_tolerance_pct",
+                s.overnight_entry_tolerance_pct,
+                Decimal("5.00"),
+            )
+        if "overnight_exit_tolerance_pct" in request.POST:
+            s.overnight_exit_tolerance_pct = _overnight_decimal(
+                "overnight_exit_tolerance_pct",
+                s.overnight_exit_tolerance_pct,
+                Decimal("10.00"),
+            )
+        if "overnight_max_spread_bps" in request.POST:
+            s.overnight_max_spread_bps = _overnight_bps(
+                "overnight_max_spread_bps", s.overnight_max_spread_bps, 1000
+            )
+        if "overnight_exit_max_spread_bps" in request.POST:
+            s.overnight_exit_max_spread_bps = _overnight_bps(
+                "overnight_exit_max_spread_bps",
+                s.overnight_exit_max_spread_bps,
+                2000,
+            )
+
         if is_full_form:
             s.auto_trading_enabled = _parse_bool(request.POST.get("auto_trading_enabled", ""))
             if "rapid_fire_enabled" in request.POST and "execution_interval_minutes" not in request.POST:

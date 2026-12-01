@@ -399,6 +399,13 @@ class Command(BaseCommand):
 
         # Single-run execution
         if options["once"]:
+            # Cancel a leftover night order even when this invocation exits on
+            # the market-hours gate or runs the rapid-fire risk loop.
+            try:
+                service.maintain_overnight_window()
+            except Exception as overnight_err:
+                logger.debug(f"[Overnight] maintenance note: {overnight_err}")
+
             if (
                 not market_open
                 and not ignore_hours
@@ -413,7 +420,20 @@ class Command(BaseCommand):
                 )
                 return
 
-            if is_rapid_fire:
+            if service.overnight_window_active():
+                # The guarded window takes precedence over --ignore-hours and
+                # rapid fire: no market-order path may run at 20:00-20:30 ET.
+                self.stdout.write("Executing single guarded overnight cycle...")
+                res = service.run_cycle(force=options["force"])
+                self.stdout.write(self.style.SUCCESS(f"Overnight Cycle Result: {res}"))
+            elif service.overnight_maintenance_due() and not market_open:
+                self.stdout.write(
+                    self.style.SUCCESS(
+                        "20:30 ET overnight cutoff: remaining night orders cancelled; "
+                        "V10.1 re-armed for 09:30."
+                    )
+                )
+            elif is_rapid_fire:
                 self.stdout.write("Executing single Rapid-Fire risk cycle...")
                 res = service.run_rapid_fire_cycle()
                 self.stdout.write(self.style.SUCCESS(f"Rapid-Fire Cycle Result: {res}"))
@@ -459,7 +479,9 @@ class Command(BaseCommand):
                 # Guarded 23/5 window: never let the rapid-fire market-order
                 # engine run while the regular session is closed.  The guarded
                 # path is limit-only and bounded by the last verified RTH close.
-                if not ignore_hours and service.overnight_window_active():
+                # It takes precedence even when the operator passed
+                # --ignore-market-hours.
+                if service.overnight_window_active():
                     try:
                         res = service.run_cycle()
                         self.stdout.write(
@@ -470,6 +492,14 @@ class Command(BaseCommand):
                             "[Overnight] guarded cycle failed: %s",
                             overnight_cycle_err,
                         )
+                    time.sleep(30.0)
+                    continue
+
+                # 20:30-21:00 ET is a cleanup window, not a trading window.
+                # This also applies when --ignore-market-hours is set.
+                if service.overnight_maintenance_due() and not is_market_open(
+                    session=configured_session_mode()
+                ):
                     time.sleep(30.0)
                     continue
 

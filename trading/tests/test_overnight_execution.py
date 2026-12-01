@@ -130,6 +130,100 @@ class OvernightExecutionTests(TestCase):
             self.assertEqual(call["time_in_force"], "DAY")
             self.assertIsNotNone(call["limit_price"])
             self.assertNotIn("take_profit_price", call)
+            # A night BUY must not bypass the router's duplicate-order guard.
+            self.assertIsNot(call.get("allow_duplicate"), True)
+
+    def test_off_mode_submits_nothing(self):
+        router = RecordingRouter()
+        result = self._service(router, mode="off").execute(
+            self.plan, prices=self.prices
+        )
+        self.assertEqual(router.calls, [])
+        self.assertTrue(result["success"])
+        self.assertIn("off", result["message"])
+
+    def test_plan_not_ready_submits_nothing(self):
+        router = RecordingRouter()
+        plan = dict(self.plan, ready=False, message="unverified daily close")
+        with patch(
+            "trading.services.order_router._is_broker_connected", return_value=True
+        ):
+            result = self._service(router).execute(plan, prices=self.prices)
+        self.assertEqual(router.calls, [])
+        self.assertEqual(result["code"], "PLAN_NOT_READY")
+
+    def test_missing_quote_skips_the_sell_and_its_funding_buy(self):
+        def provider(ticker):
+            if ticker == "TQQQ":
+                return None
+            return self._quotes(ticker)
+
+        router = RecordingRouter()
+        with patch(
+            "trading.services.order_router._is_broker_connected", return_value=True
+        ):
+            result = self._service(router, quote_provider=provider).execute(
+                self.plan, prices=self.prices
+            )
+        self.assertEqual(router.calls, [])
+        codes = {(item["action"], item["ticker"], item["code"]) for item in result["skipped"]}
+        self.assertIn(("SELL", "TQQQ", "NO_OVERNIGHT_QUOTE"), codes)
+        self.assertIn(("BUY", "BIL", "SELL_LEG_FAILED"), codes)
+
+    def test_risk_off_exit_uses_the_wide_caps(self):
+        def provider(ticker):
+            if ticker == "TQQQ":
+                # 1.6 % below the RTH close: refused at the 0.5 % normal exit
+                # floor, allowed at the 2.0 % risk-exit floor.
+                return _quote_payload(bid="49.20", ask="49.30")
+            return self._quotes(ticker)
+
+        calm_router = RecordingRouter()
+        with patch(
+            "trading.services.order_router._is_broker_connected", return_value=True
+        ):
+            calm = self._service(calm_router, quote_provider=provider).execute(
+                self.plan, prices=self.prices
+            )
+        self.assertEqual(calm_router.calls, [])
+        calm_codes = {(item["ticker"], item["code"]) for item in calm["skipped"]}
+        self.assertIn(("TQQQ", "OVERNIGHT_PRICE_OUTSIDE_TOLERANCE"), calm_codes)
+
+        risk_router = RecordingRouter()
+        risk_plan = dict(self.plan, regime="RISK_OFF")
+        with patch(
+            "trading.services.order_router._is_broker_connected", return_value=True
+        ):
+            result = self._service(risk_router, quote_provider=provider).execute(
+                risk_plan, prices=self.prices
+            )
+        self.assertTrue(result["success"], result)
+        self.assertEqual(risk_router.calls[0]["action"], "SELL")
+        self.assertEqual(risk_router.calls[0]["limit_price"], Decimal("49.20"))
+
+    def test_partially_filled_night_order_blocks_a_second_buy(self):
+        Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.bil,
+            trade_type="BUY",
+            order_type="LIMIT",
+            quantity=1000,
+            filled_quantity=100,
+            price=Decimal("100.00"),
+            limit_price=Decimal("100.00"),
+            status="PARTIALLY_FILLED",
+            is_settled=False,
+            is_overnight=True,
+        )
+        router = RecordingRouter()
+        with patch(
+            "trading.services.order_router._is_broker_connected", return_value=True
+        ):
+            result = self._service(router).execute(self.plan, prices=self.prices)
+        self.assertEqual([call["action"] for call in router.calls], ["SELL"])
+        self.assertFalse(
+            any(call["action"] == "BUY" for call in router.calls), result
+        )
 
     def test_exits_only_never_submits_the_buy_leg(self):
         router = RecordingRouter()

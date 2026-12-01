@@ -289,14 +289,15 @@ class OvernightExecutionService:
             return base
 
         priced: Dict[str, Tuple[Any, Decimal]] = {}
-        for ticker, _stock, _delta, _action in deltas:
+        sell_failed = False
+        for ticker, _stock, _delta, action in deltas:
             quote_price = prices.get(ticker)
             if quote_price is None:
-                self._skip(base, ticker, "SELL", "NO_VERIFIED_CLOSE", None)
+                self._skip(base, ticker, action, "NO_VERIFIED_CLOSE", None)
+                sell_failed = sell_failed or action == "SELL"
                 continue
             priced[ticker] = quote_price
 
-        sell_failed = False
         for ticker, stock, delta, action in deltas:
             price_day, price = priced.get(ticker, (None, None))  # type: ignore[assignment]
             if price is None:
@@ -355,7 +356,6 @@ class OvernightExecutionService:
                     time_in_force="DAY",
                     extended_hours=True,
                     strategy_context="v10",
-                    allow_duplicate=(action == "BUY"),
                 )
             except Exception as exc:
                 logger.warning(
@@ -417,7 +417,10 @@ class OvernightExecutionService:
     def _deltas(self, plan: Dict[str, Any]) -> List[Tuple[str, Any, int, str]]:
         """Net target deltas, sells first, mirroring the RTH router rules."""
 
-        from trading.services.order_router import MIN_REBALANCE_SHARES
+        from trading.services.order_router import (
+            MIN_REBALANCE_SHARES,
+            OPEN_ORDER_STATUSES,
+        )
 
         current: Dict[str, int] = {}
         stocks: Dict[str, Any] = {}
@@ -437,7 +440,7 @@ class OvernightExecutionService:
             ticker.upper()
             for ticker in Trade.objects.filter(
                 portfolio=self.portfolio,
-                status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
+                status__in=OPEN_ORDER_STATUSES,
                 is_settled=False,
             ).values_list("stock__ticker", flat=True)
         }

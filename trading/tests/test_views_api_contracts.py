@@ -267,3 +267,69 @@ class SettingsInputValidationTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(SystemSettings.get_settings().rapid_fire_mode, "hybrid")
+
+    def test_overnight_screen_defaults_off_and_exposes_caps(self):
+        settings_obj = SystemSettings.get_settings()
+        self.assertEqual(settings_obj.overnight_execution_mode, "off")
+
+        response = self.client.get(reverse("trading:settings"))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode("utf-8")
+        self.assertIn("Off (RTH only)", content)
+        for field in (
+            "overnight_execution_mode",
+            "overnight_entry_tolerance_pct",
+            "overnight_exit_tolerance_pct",
+            "overnight_max_spread_bps",
+            "overnight_exit_max_spread_bps",
+        ):
+            self.assertIn(f'name="{field}"', content)
+
+    def test_overnight_caps_persist_and_clamp(self):
+        response = self.client.post(
+            reverse("trading:save_settings"),
+            {
+                "overnight_execution_mode": "exits_only",
+                "overnight_entry_tolerance_pct": "1.25",
+                "overnight_exit_tolerance_pct": "3.50",
+                "overnight_max_spread_bps": "100",
+                "overnight_exit_max_spread_bps": "450",
+                "format": "json",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        settings_obj = SystemSettings.get_settings()
+        self.assertEqual(settings_obj.overnight_execution_mode, "exits_only")
+        self.assertEqual(
+            settings_obj.overnight_entry_tolerance_pct, Decimal("1.25")
+        )
+        self.assertEqual(
+            settings_obj.overnight_exit_tolerance_pct, Decimal("3.50")
+        )
+        self.assertEqual(settings_obj.overnight_max_spread_bps, 100)
+        self.assertEqual(settings_obj.overnight_exit_max_spread_bps, 450)
+
+        # Out-of-range values are clamped, malformed ones keep the last value,
+        # and an unknown mode can never enable overnight trading.
+        response = self.client.post(
+            reverse("trading:save_settings"),
+            {
+                "overnight_execution_mode": "turbo",
+                "overnight_entry_tolerance_pct": "99",
+                "overnight_exit_tolerance_pct": "-1",
+                "overnight_max_spread_bps": "99999",
+                "overnight_exit_max_spread_bps": "not-a-number",
+                "format": "json",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        settings_obj = SystemSettings.get_settings()
+        self.assertEqual(settings_obj.overnight_execution_mode, "off")
+        self.assertEqual(
+            settings_obj.overnight_entry_tolerance_pct, Decimal("5.00")
+        )
+        self.assertEqual(
+            settings_obj.overnight_exit_tolerance_pct, Decimal("3.50")
+        )
+        self.assertEqual(settings_obj.overnight_max_spread_bps, 1000)
+        self.assertEqual(settings_obj.overnight_exit_max_spread_bps, 450)
