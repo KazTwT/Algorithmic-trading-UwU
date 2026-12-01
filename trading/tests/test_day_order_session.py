@@ -44,6 +44,13 @@ class DayOrderSessionTests(TestCase):
         )
         self.assertEqual(day_order_session(created), date(2026, 12, 28))
 
+    def test_exact_early_close_boundary_belongs_to_next_session(self):
+        created = datetime(
+            2026, 12, 24, 13, 0,
+            tzinfo=get_eastern_tz_for_date(date(2026, 12, 24)),
+        )
+        self.assertEqual(day_order_session(created), date(2026, 12, 28))
+
     def test_after_christmas_eve_early_close_belongs_to_next_session(self):
         created = datetime(
             2026, 12, 24, 14, 0,

@@ -566,6 +566,19 @@ class AmbiguousBrokerSubmissionTests(BrokerageAuditTestCase):
         self.assertEqual(trade.status, "EXPIRED")
         self.assertEqual(trade.external_order_id, "alpaca-order-expired")
 
+    def test_terminal_lookup_without_an_id_keeps_the_client_id(self):
+        executor = MagicMock()
+        executor.get_order_by_client_order_id.return_value = {
+            "status": "CANCELED"
+        }
+
+        with self.assertRaises(Exception):
+            self._route(executor)
+
+        trade = Trade.objects.get(portfolio=self.portfolio, stock=self.stock)
+        self.assertEqual(trade.status, "CANCELLED")
+        self.assertTrue(trade.external_order_id.startswith("sor_"))
+
     def test_broker_lookup_proving_cancel_is_terminal(self):
         """If reconciliation finds the order already dead, close it out."""
         executor = MagicMock()

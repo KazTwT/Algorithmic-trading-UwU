@@ -91,6 +91,37 @@ class EquitySnapshotTests(TestCase):
             Decimal("100000"),
         )
 
+    def test_all_expired_snapshots_are_pruned_in_one_write(self):
+        expired = [
+            EquitySnapshot.objects.create(
+                portfolio=self.portfolio,
+                timestamp=timezone.now() - timedelta(days=days),
+                total_equity=Decimal("50000.00"),
+                cash_balance=Decimal("50000.00"),
+                positions_value=Decimal("0.00"),
+                source="legacy",
+            )
+            for days in (120, 150, 200)
+        ]
+        recent = EquitySnapshot.objects.create(
+            portfolio=self.portfolio,
+            timestamp=timezone.now() - timedelta(days=10),
+            total_equity=Decimal("100000.00"),
+            cash_balance=Decimal("100000.00"),
+            positions_value=Decimal("0.00"),
+            source="legacy",
+        )
+
+        EquitySnapshot.record_snapshot(self.portfolio)
+
+        remaining = set(
+            EquitySnapshot.objects.filter(portfolio=self.portfolio).values_list(
+                "pk", flat=True
+            )
+        )
+        self.assertTrue(all(snapshot.pk not in remaining for snapshot in expired))
+        self.assertIn(recent.pk, remaining)
+
     def test_snapshots_older_than_the_retention_window_are_pruned(self):
         old = EquitySnapshot.objects.create(
             portfolio=self.portfolio,

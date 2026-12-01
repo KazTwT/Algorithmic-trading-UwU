@@ -191,6 +191,25 @@ class PartialFillLifecycleTests(TestCase):
         self.portfolio.refresh_from_db()
         self.assertEqual(self.portfolio.current_cash, Decimal("9000.00"))
 
+    def test_growing_partial_reports_settle_the_final_quantity_once(self):
+        trade = self._trade()
+        executor = _PartialExecutor(
+            [
+                ("PARTIALLY_FILLED", 6, "100.00"),
+                ("FILLED", 10, "100.00"),
+            ]
+        )
+
+        self._evaluate(executor)
+        self._evaluate(executor)
+
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "FILLED")
+        self.assertTrue(trade.is_settled)
+        position = Position.objects.get(portfolio=self.portfolio, stock=self.stock)
+        # Exactly the order quantity, never the 6 + 10 partial reports.
+        self.assertEqual(position.quantity, 10)
+
     def test_zero_fill_rejection_moves_nothing(self):
         trade = self._trade()
         executor = _PartialExecutor([("REJECTED", 0, "100.00")])

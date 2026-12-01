@@ -766,7 +766,9 @@ class OrderRouterService:
                                 quantity=quantity,
                                 price=nominal_p,
                                 status=final_status,
-                                external_order_id=str(broker_order_id or ""),
+                                external_order_id=str(
+                                    broker_order_id or tracking_client_order_id
+                                ),
                                 error_message=err_msg[:500],
                             )
                         else:

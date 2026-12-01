@@ -23,6 +23,15 @@ class DocumentationFreshnessTests(SimpleTestCase):
             with self.subTest(stale=stale):
                 self.assertNotIn(stale, combined)
 
+    def test_scorecard_is_valid_utf8_with_readable_thresholds(self):
+        scorecard = self._text("docs/strategy_v10_scorecard.md")
+        self.assertNotIn("\ufffd", scorecard)
+        for glyph in ("—", "§", "≤", "≥", "×"):
+            with self.subTest(glyph=glyph):
+                self.assertIn(glyph, scorecard)
+        self.assertIn("1.25 %", scorecard)
+        self.assertIn("32.6", scorecard)
+
     def test_canonical_commands_are_documented(self):
         readme = self._text("README.md")
         contributing = self._text("CONTRIBUTING.md")
