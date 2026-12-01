@@ -44,18 +44,42 @@ class DeployManifestTests(SimpleTestCase):
         self.assertIn("mountPath: /var/data", manifest)
         self.assertIn("generateValue: true", manifest)
         self.assertIn("fromDatabase:", manifest)
+        # The disk is runtime-only on Render; build-time env must not point
+        # settings at an unmounted /var/data (settings mkdir/check fail there).
+        for key in ("PERSISTENT_DATA_DIR", "AUDIT_LOG_DIR", "DATA_DIR"):
+            with self.subTest(env=key):
+                self.assertNotIn(f"key: {key}", manifest)
 
         build = (root / "build.sh").read_text(encoding="utf-8")
         self.assertIn("requirements.lock", build)
-        self.assertIn("manage.py check --deploy", build)
+        self.assertIn("manage.py check --deploy --fail-level WARNING", build)
         self.assertIn("manage.py test trading portfolio", build)
         self.assertIn("collectstatic", build)
+        # The release gate must run before assets are collected, so a red
+        # suite blocks the deploy instead of only the final packaging step.
+        self.assertLess(
+            build.index("manage.py test trading portfolio"),
+            build.index("manage.py collectstatic"),
+        )
 
         script = (root / "render_start.sh").read_text(encoding="utf-8")
         self.assertIn("manage.py check --deploy", script)
         self.assertIn("manage.py migrate --noinput", script)
         self.assertIn("manage.py run_autotrader", script)
         self.assertIn("gunicorn momentum_trader.wsgi:application", script)
+        # Runtime export backs settings' PERSISTENT_DATA_DIR default.
+        self.assertIn(
+            'export PERSISTENT_DATA_DIR="${PERSISTENT_DATA_DIR:-/var/data}"',
+            script,
+        )
+        # A failed restore/seed must be loud, never discarded to /dev/null.
+        restore_line = next(
+            line
+            for line in script.splitlines()
+            if "ensure_v10_history()" in line
+        )
+        self.assertNotIn("2>/dev/null", restore_line)
+        self.assertIn("[Render Error] Portfolio restore", script)
 
     def test_dev_requirements_extend_the_resolved_lock(self):
         root = Path(settings.BASE_DIR)

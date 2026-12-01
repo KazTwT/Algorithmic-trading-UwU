@@ -16,12 +16,11 @@ services:
         fromDatabase:
           name: quanttrader-db
           property: connectionString
-      - key: PERSISTENT_DATA_DIR
-        value: /var/data
-      - key: AUDIT_LOG_DIR
-        value: /var/data/logs
-      - key: DATA_DIR
-        value: /var/data/data
+      # The disk is mounted only at runtime (Render does not expose persistent
+      # disks to build commands), so the runtime data paths are exported by
+      # render_start.sh after the mount is verified.  Setting them here would
+      # make build-time deploy checks (and settings import) depend on a path
+      # that does not exist yet.
       - key: TRADING_SESSION_MODE
         value: regular
       - key: USE_SQLITE

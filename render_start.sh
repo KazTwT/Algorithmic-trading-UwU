@@ -25,6 +25,7 @@ if [ -d "/var/data" ]; then
         export SQLITE_PATH="/var/data/db.sqlite3"
         echo "[Render Notice] Using persistent SQLite database at $SQLITE_PATH"
     fi
+    export PERSISTENT_DATA_DIR="${PERSISTENT_DATA_DIR:-/var/data}"
     export AUDIT_LOG_DIR="${AUDIT_LOG_DIR:-/var/data/logs}"
     export DATA_DIR="${DATA_DIR:-/var/data/data}"
     mkdir -p "$AUDIT_LOG_DIR" "$DATA_DIR"
@@ -42,7 +43,11 @@ python manage.py migrate --noinput
 echo "Checking and restoring connected portfolio state..."
 # V10.1 is the only strategy: seed the four rotation ETFs' history, never the
 # retired 503-ticker S&P 500 momentum scanner universe.
-python manage.py shell -c "from trading.services.portfolio_restorer import restore_connected_portfolio_if_missing; restore_connected_portfolio_if_missing(); from trading.services.v10_history import ensure_v10_history; ensure_v10_history()" 2>/dev/null || true
+# Never hide a failure here: the daemon refuses to plan without complete V10
+# history, and a bad restore alias must be visible in the deploy log.
+if ! python manage.py shell -c "from trading.services.portfolio_restorer import restore_connected_portfolio_if_missing; restore_connected_portfolio_if_missing(); from trading.services.v10_history import ensure_v10_history; ensure_v10_history()"; then
+    echo "[Render Error] Portfolio restore / V10 history seed failed; the daemon will refuse to plan until the history is repaired." >&2
+fi
 
 echo "Collecting static assets for WhiteNoise..."
 python manage.py collectstatic --noinput

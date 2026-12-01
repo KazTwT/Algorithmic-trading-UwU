@@ -56,6 +56,18 @@ class DeployCheckTests(TestCase):
 
         self.assertEqual([message.id for message in messages], ["trading.W002"])
 
+    def test_unset_persistent_data_dir_is_not_a_deploy_warning(self):
+        # Render build commands run without the persistent disk.  An unset
+        # (or unconfigured) root must stay warning-free so the build gate can
+        # keep --fail-level WARNING without breaking every deploy.
+        env = {
+            key: value
+            for key, value in os.environ.items()
+            if key != "PERSISTENT_DATA_DIR"
+        }
+        with patch.dict(os.environ, env, clear=True):
+            self.assertEqual(checks.check_persistent_data_dir(), [])
+
     def test_malformed_database_url_is_reported(self):
         with patch.object(
             checks, "config", _config({"DATABASE_URL": "not-a-postgres-url"})
