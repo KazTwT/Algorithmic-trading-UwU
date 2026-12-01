@@ -3,7 +3,9 @@
 from datetime import date, timedelta
 from decimal import Decimal
 
+from django.db import connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 
 from portfolio.models import Portfolio, Position
 from trading.models import PriceData, Stock, SystemSettings
@@ -333,6 +335,22 @@ class V10EngineDataIntegrityTests(V10EngineTestCase):
         self.assertEqual(
             V10Engine().sizing_prices()["QQQ"], Decimal("100")
         )
+
+    def test_latest_quotes_reads_only_a_bounded_tail_per_ticker(self):
+        self.write_uptrend()
+
+        with CaptureQueriesContext(connection) as captured:
+            quotes = self.engine().latest_quotes()
+
+        price_queries = [
+            query["sql"]
+            for query in captured.captured_queries
+            if "trading_pricedata" in query["sql"].lower()
+        ]
+        self.assertTrue(price_queries)
+        for sql in price_queries:
+            self.assertIn("LIMIT 10", sql.upper())
+        self.assertIn("QQQ", quotes)
 
     def test_missing_last_session_is_reported_as_not_ready(self):
         # The synthetic book ends on Friday.  If Friday's QQQ bar never arrived

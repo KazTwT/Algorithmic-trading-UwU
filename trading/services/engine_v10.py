@@ -51,6 +51,9 @@ BENCHMARK_TICKERS: Tuple[str, ...] = ("SPY",)
 # Fraction of equity that may be committed; the rest absorbs the open gap.
 CASH_CUSHION = Decimal("0.997")
 FALLBACK_CAPITAL = Decimal("250000.00")
+# Sizing only needs the newest usable RTH close.  Reading a small tail per
+# ticker skips night-session prints without scanning years of stored bars.
+LATEST_QUOTE_LOOKBACK_BARS = 10
 
 
 @dataclass(frozen=True)
@@ -229,25 +232,28 @@ class V10Engine:
         """
 
         quotes: Dict[str, Tuple[date, Decimal]] = {}
-        rows = (
-            PriceData.objects.filter(
-                stock__ticker__in=self.tickers(),
-                date__lte=self._decision_cutoff(),
+        cutoff = self._decision_cutoff()
+        for ticker in self.tickers():
+            rows = (
+                PriceData.objects.filter(
+                    stock__ticker=ticker,
+                    date__lte=cutoff,
+                )
+                .exclude(close__isnull=True)
+                .order_by("-date")
+                .values_list("date", "close", "session_kind", "close_minute_et")[
+                    :LATEST_QUOTE_LOOKBACK_BARS
+                ]
             )
-            .exclude(close__isnull=True)
-            .values_list(
-                "stock__ticker", "date", "close", "session_kind", "close_minute_et"
-            )
-            .order_by("stock__ticker", "date")
-        )
-        for ticker, day, close, session_kind, close_minute in rows:
-            if close is None or float(close) <= 0:
-                continue
-            # Sizing a share at a 20:00 or night-session print would size the
-            # order at a price that is not the audited daily close.
-            if rth_close_problem(day, session_kind, close_minute):
-                continue
-            quotes[ticker] = (day, Decimal(str(close)))
+            for day, close, session_kind, close_minute in rows:
+                if close is None or float(close) <= 0:
+                    continue
+                # Sizing a share at a 20:00 or night-session print would size
+                # the order at a price that is not the audited daily close.
+                if rth_close_problem(day, session_kind, close_minute):
+                    continue
+                quotes[ticker] = (day, Decimal(str(close)))
+                break
         return quotes
 
     def sizing_prices(self) -> Dict[str, Decimal]:

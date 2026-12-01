@@ -404,14 +404,16 @@ def dashboard(request):
         px = pos.current_price or getattr(pos.stock, "_cached_latest_close", None)
         if px and float(px) > 0:
             trade_prices[pos.stock.ticker.upper()] = float(px)
-    for ticker, close in (
-        PriceData.objects.filter(stock__ticker__in=_V10_ASSET_TICKERS)
-        .exclude(close__isnull=True)
-        .values_list("stock__ticker", "close")
-        .order_by("stock__ticker", "date")
-    ):
+    # Use the indexed MAX(date) resolver instead of walking every stored bar
+    # for the V10 ETF basket on each dashboard render.
+    v10_stocks = list(
+        Stock.objects.filter(ticker__in=_V10_ASSET_TICKERS).only("id", "ticker")
+    )
+    latest_v10_prices = get_latest_close_prices([s.id for s in v10_stocks])
+    for stock in v10_stocks:
+        close = latest_v10_prices.get(stock.id)
         if close is not None and float(close) > 0:
-            trade_prices[ticker.upper()] = float(close)
+            trade_prices[stock.ticker.upper()] = float(close)
 
     context = {
         'trade_prices': trade_prices,

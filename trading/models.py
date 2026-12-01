@@ -606,6 +606,7 @@ class AutomationLog(models.Model):
 
 class SimulationRun(models.Model):
     """Saved historical simulation runs for strategy accuracy testing."""
+    KEEP_LATEST = 10
     name = models.CharField(max_length=120)
     strategy = models.CharField(max_length=50)
     start_date = models.DateField(db_index=True)
@@ -629,6 +630,25 @@ class SimulationRun(models.Model):
 
     def __str__(self):
         return f"Sim {self.name}: {self.total_return_pct:+,.2f}% ({self.start_date} to {self.end_date})"
+
+    @classmethod
+    def prune_old_runs(cls, keep: int = KEEP_LATEST) -> int:
+        """Delete older runs (and their full JSON payloads) beyond the cap."""
+        keep = max(1, int(keep))
+        keep_ids = list(
+            cls.objects.order_by("-created_at", "-id")
+            .values_list("id", flat=True)[:keep]
+        )
+        if not keep_ids:
+            return 0
+        deleted, _ = cls.objects.exclude(id__in=keep_ids).delete()
+        return deleted
+
+    def save(self, *args, **kwargs):
+        adding = self._state.adding
+        super().save(*args, **kwargs)
+        if adding:
+            type(self).prune_old_runs()
 
 
 class StrategyHeartbeat(models.Model):

@@ -1,5 +1,6 @@
 from datetime import date
 from decimal import Decimal
+from unittest.mock import patch
 
 from trading.tests.support import AuthenticatedTestCase as TestCase
 from django.urls import reverse
@@ -29,6 +30,24 @@ class V10ViewSmokeTests(TestCase):
         self.assertIn('"BIL": 91.67', body)
         # The old hardcoded equity table would estimate a BIL buy at $150.
         self.assertNotIn("'NVDA': 128.50", body)
+
+    def test_dashboard_v10_prices_use_the_latest_close_resolver(self):
+        qqq, _ = Stock.objects.get_or_create(
+            ticker="QQQ", defaults={"name": "QQQ", "sector": "ETF"}
+        )
+
+        with patch(
+            "trading.views.get_latest_close_prices",
+            return_value={qqq.id: Decimal("200.00")},
+        ) as resolver:
+            response = self.client.get(reverse("trading:dashboard"))
+
+        self.assertEqual(response.status_code, 200)
+        v10_calls = [
+            call for call in resolver.call_args_list if qqq.id in call.args[0]
+        ]
+        self.assertTrue(v10_calls)
+        self.assertIn(b'"QQQ": 200.0', response.content)
 
     def test_settings_returns_200(self):
         resp = self.client.get(reverse("trading:settings"))
