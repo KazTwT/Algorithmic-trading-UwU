@@ -961,136 +961,249 @@ class OrderRouterService:
             # ATOMIC EXECUTION & FILL
             # -----------------------------------------------------------------
             if should_fill:
-                with atomic_transaction():
-                    if trade.parent_trade_id:
-                        # Lock all sibling trades under the parent trade to serialize bracket execution across threads
-                        _ = list(Trade.objects.select_for_update().filter(parent_trade_id=trade.parent_trade_id))
-                        sibling_filled = Trade.objects.filter(
-                            parent_trade_id=trade.parent_trade_id,
-                            status="FILLED",
-                        ).exclude(pk=trade.pk).first()
-                        if sibling_filled:
-                            trade_db = Trade.objects.select_for_update().get(pk=trade.pk)
-                            if trade_db.status in ("PENDING", "SUBMITTED", "TRIGGERED"):
+                from trading.services.process_lock import interprocess_lock
+
+                # One evaluator at a time may act on this order, across
+                # processes.  This OS lock is independent of the database
+                # write lock, so a slow broker call never blocks other writers.
+                with interprocess_lock(
+                    f"pending_order_fill:{trade.pk}"
+                ) as fill_lock:
+                    if not fill_lock:
+                        logger.info(
+                            "[OrderRouter] Pending order #%s (%s) is being evaluated "
+                            "in another process; skipping this pass.",
+                            trade.pk,
+                            ticker,
+                        )
+                        continue
+
+                    # ---------------------------------------------------------
+                    # PHASE 1 (short write transaction): validate the local
+                    # order and collect what the broker call needs.  No network.
+                    # ---------------------------------------------------------
+                    with atomic_transaction():
+                        trade_db = Trade.objects.select_for_update().get(pk=trade.pk)
+                        if trade_db.status in ("FILLED", "CANCELLED", "REJECTED") or trade_db.is_settled:
+                            continue
+
+                        if trade_db.parent_trade_id:
+                            # Lock all sibling trades under the parent trade to serialize bracket execution across threads
+                            _ = list(Trade.objects.select_for_update().filter(parent_trade_id=trade_db.parent_trade_id))
+                            sibling_filled = Trade.objects.filter(
+                                parent_trade_id=trade_db.parent_trade_id,
+                                status="FILLED",
+                            ).exclude(pk=trade_db.pk).first()
+                            if sibling_filled:
                                 trade_db.status = "CANCELLED"
                                 trade_db.error_message = f"Cancelled by OCO bracket completion: Sibling Trade #{sibling_filled.id} already filled."
                                 trade_db.save(update_fields=["status", "error_message"])
-                            continue
+                                continue
 
-                    trade_db = Trade.objects.select_for_update().get(pk=trade.pk)
-                    if trade_db.status in ("FILLED", "CANCELLED", "REJECTED") or trade_db.is_settled:
-                        continue
+                        # Carry over short authorization flag so update_position executes open_short
+                        is_short_auth = getattr(trade, "is_short_authorized", False) or bool(trade_db.error_message and "[SHORT]" in trade_db.error_message)
+                        if is_short_auth:
+                            trade_db.is_short_authorized = True
 
-                    # Carry over short authorization flag so update_position executes open_short
-                    is_short_auth = getattr(trade, "is_short_authorized", False) or bool(trade_db.error_message and "[SHORT]" in trade_db.error_message)
-                    if is_short_auth:
-                        trade_db.is_short_authorized = True
-
-                    # Pre-fill Naked Short / Position Guardrail:
-                    # Verify portfolio actually owns sufficient shares to fill this sell order
-                    if tt == "SELL" and not is_short_auth:
-                        pos = Position.objects.select_for_update().filter(portfolio=p, stock=trade_db.stock).first()
-                        owned_qty = pos.quantity if (pos and pos.quantity > 0) else 0
-                        if owned_qty < trade_db.quantity:
-                            logger.warning(
-                                f"[OrderRouter] BLOCKED SELL Trade #{trade_db.id} ({ticker}): "
-                                f"Owned {owned_qty} < order qty {trade_db.quantity}. Cancelling to prevent naked shorting / double fill."
-                            )
-                            trade_db.status = "CANCELLED"
-                            trade_db.error_message = (
-                                f"Cancelled by Risk Control: Insufficient shares owned ({owned_qty} < {trade_db.quantity}) "
-                                f"to fill sell order."
-                            )
-                            trade_db.save(update_fields=["status", "error_message"])
-                            continue
-
-                    # If in live broker mode:
-                    # 1) If order is internally managed (no external_order_id), dispatch market order to broker.
-                    #    If broker order fails or returns no ID, NEVER mark trade as FILLED locally.
-                    # 2) If order is already resting at broker (external_order_id exists), query broker matching engine.
-                    #    NEVER mark trade as FILLED locally unless broker matching engine confirms fill.
-                    sys_settings = SystemSettings.get_settings()
-                    is_broker_mode = (sys_settings.execution_mode == "broker")
-                    is_broker_connected = _is_broker_connected(p)
-                    if is_broker_mode and is_broker_connected:
-                        executor = _get_broker_executor(p)
-                        if not trade_db.external_order_id or trade_db.external_order_id.startswith("ORD-"):
-                            # If this order is part of an OCO bracket, cancel resting broker sibling orders first
-                            # to release shares locked by the broker matching engine before submitting the market order
-                            if trade_db.parent_trade_id:
-                                sibs = Trade.objects.filter(
-                                    parent_trade_id=trade_db.parent_trade_id,
-                                    status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
-                                ).exclude(pk=trade_db.pk)
-                                for sib in sibs:
-                                    broker_oid = sib.external_order_id or sib.snaptrade_order_id
-                                    if broker_oid and not broker_oid.startswith("ORD-"):
-                                        try:
-                                            executor.cancel_order(broker_oid, portfolio=p)
-                                            logger.info(f"[OrderRouter] Pre-emptively cancelled resting broker sibling {broker_oid} for Trade #{sib.id}.")
-                                        except Exception as sib_cx:
-                                            logger.warning(f"[OrderRouter] Failed to cancel broker resting sibling {broker_oid}: {sib_cx}")
-                            try:
-                                broker_trade = executor.place_advanced_order(
-                                    portfolio=p,
-                                    stock=trade_db.stock,
-                                    action=tt,
-                                    order_type="MARKET",
-                                    quantity=trade_db.quantity,
-                                    price=fill_price,
-                                    time_in_force="DAY",  # Alpaca requires DAY for market orders
-                                    is_short_authorized=is_short_auth,
+                        # Pre-fill Naked Short / Position Guardrail:
+                        # Verify portfolio actually owns sufficient shares to fill this sell order
+                        if tt == "SELL" and not is_short_auth:
+                            pos = Position.objects.select_for_update().filter(portfolio=p, stock=trade_db.stock).first()
+                            owned_qty = pos.quantity if (pos and pos.quantity > 0) else 0
+                            if owned_qty < trade_db.quantity:
+                                logger.warning(
+                                    f"[OrderRouter] BLOCKED SELL Trade #{trade_db.id} ({ticker}): "
+                                    f"Owned {owned_qty} < order qty {trade_db.quantity}. Cancelling to prevent naked shorting / double fill."
                                 )
-                                if (
-                                    broker_trade
-                                    and (broker_trade.external_order_id or broker_trade.snaptrade_order_id)
-                                    and getattr(broker_trade, "status", "") != "REJECTED"
-                                ):
-                                    trade_db.external_order_id = broker_trade.external_order_id
-                                    trade_db.snaptrade_order_id = broker_trade.snaptrade_order_id
-                                else:
-                                    logger.error(
-                                        f"[OrderRouter] Broker fill order was rejected or returned no ID for Trade #{trade_db.id} ({ticker})"
-                                    )
+                                trade_db.status = "CANCELLED"
+                                trade_db.error_message = (
+                                    f"Cancelled by Risk Control: Insufficient shares owned ({owned_qty} < {trade_db.quantity}) "
+                                    f"to fill sell order."
+                                )
+                                trade_db.save(update_fields=["status", "error_message"])
+                                continue
+
+                        sys_settings = SystemSettings.get_settings()
+                        is_broker_mode = (sys_settings.execution_mode == "broker")
+                        is_broker_connected = _is_broker_connected(p)
+                        broker_executor = (
+                            _get_broker_executor(p)
+                            if is_broker_mode and is_broker_connected
+                            else None
+                        )
+                        # Internally managed order -> dispatch a market order.
+                        # Order already resting at the broker -> query its status.
+                        dispatch_to_broker = bool(
+                            broker_executor
+                            and (
+                                not trade_db.external_order_id
+                                or trade_db.external_order_id.startswith("ORD-")
+                            )
+                        )
+                        query_broker_status = bool(
+                            broker_executor and not dispatch_to_broker
+                        )
+                        sibling_broker_orders = []
+                        if dispatch_to_broker and trade_db.parent_trade_id:
+                            for sib in Trade.objects.filter(
+                                parent_trade_id=trade_db.parent_trade_id,
+                                status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
+                            ).exclude(pk=trade_db.pk):
+                                broker_oid = sib.external_order_id or sib.snaptrade_order_id
+                                if broker_oid and not broker_oid.startswith("ORD-"):
+                                    sibling_broker_orders.append(broker_oid)
+
+                    # ---------------------------------------------------------
+                    # PHASE 2 (no DB transaction): broker HTTP calls and retries.
+                    # A slow or rate-limited broker must never hold SQLite's
+                    # write lock, or every other writer stalls behind it.
+                    # ---------------------------------------------------------
+                    broker_confirmed_fill = False
+                    broker_trade = None
+                    if dispatch_to_broker:
+                        # If this order is part of an OCO bracket, cancel resting
+                        # broker siblings first so the matching engine releases
+                        # shares held at the broker.
+                        for broker_oid in sibling_broker_orders:
+                            try:
+                                broker_executor.cancel_order(broker_oid, portfolio=p)
+                                logger.info(
+                                    f"[OrderRouter] Pre-emptively cancelled resting broker sibling {broker_oid} for Trade #{trade_db.id}."
+                                )
+                            except Exception as sib_cx:
+                                logger.warning(
+                                    f"[OrderRouter] Failed to cancel broker resting sibling {broker_oid}: {sib_cx}"
+                                )
+                        try:
+                            broker_trade = broker_executor.place_advanced_order(
+                                portfolio=p,
+                                stock=trade.stock,
+                                action=tt,
+                                order_type="MARKET",
+                                quantity=trade_db.quantity,
+                                price=fill_price,
+                                time_in_force="DAY",  # Alpaca requires DAY for market orders
+                                is_short_authorized=is_short_auth,
+                            )
+                        except Exception as broker_err:
+                            logger.error(
+                                f"[OrderRouter] Broker fill routing failed for Trade #{trade_db.id} ({ticker}): {broker_err}"
+                            )
+                            with atomic_transaction():
+                                trade_db = Trade.objects.select_for_update().get(pk=trade.pk)
+                                if trade_db.status in ("PENDING", "SUBMITTED", "TRIGGERED"):
+                                    trade_db.error_message = f"Broker fill routing failed: {broker_err}"
+                                    trade_db.save(update_fields=["error_message"])
+                            continue
+
+                        if (
+                            not broker_trade
+                            or getattr(broker_trade, "status", "") == "REJECTED"
+                            or not (
+                                getattr(broker_trade, "external_order_id", "")
+                                or getattr(broker_trade, "snaptrade_order_id", "")
+                            )
+                        ):
+                            logger.error(
+                                f"[OrderRouter] Broker fill order was rejected or returned no ID for Trade #{trade_db.id} ({ticker})"
+                            )
+                            with atomic_transaction():
+                                trade_db = Trade.objects.select_for_update().get(pk=trade.pk)
+                                if trade_db.status in ("PENDING", "SUBMITTED", "TRIGGERED"):
                                     trade_db.error_message = f"Broker fill order rejected or returned no ID: {getattr(broker_trade, 'error_message', '')}".strip()
                                     trade_db.save(update_fields=["error_message"])
-                                    continue
-                            except Exception as broker_err:
-                                logger.error(
-                                    f"[OrderRouter] Broker fill routing failed for Trade #{trade_db.id} ({ticker}): {broker_err}"
-                                )
-                                trade_db.error_message = f"Broker fill routing failed: {broker_err}"
-                                trade_db.save(update_fields=["error_message"])
-                                continue
-                        else:
-                            # Resting broker order: the broker matching engine is the sole
-                            # source of fill truth.  Use the executor already selected for
-                            # this portfolio (Alpaca direct or SnapTrade); importing the
-                            # SnapTrade executor here made Alpaca resting orders invisible.
-                            try:
-                                executor.update_trade_status(trade_db)
-                                trade_db.refresh_from_db()
-                                if trade_db.status != "FILLED":
-                                    # Never ghost-fill resting broker orders until broker confirms fill
-                                    continue
-                                else:
-                                    fill_price = trade_db.filled_price or fill_price
-                            except Exception as broker_sync_err:
-                                logger.error(
-                                    f"[OrderRouter] Broker status check failed for Trade #{trade_db.id} ({ticker}): {broker_sync_err}"
-                                )
-                                continue
+                            continue
 
-                    trade_db.status = "FILLED"
-                    trade_db.filled_at = timezone.now()
-                    trade_db.filled_quantity = trade_db.quantity
-                    trade_db.filled_price = fill_price
-                    trade_db.order_value = Decimal(str(trade_db.quantity)) * Decimal(str(fill_price))
-                    trade_db.save(update_fields=["status", "filled_at", "filled_quantity", "filled_price", "order_value", "external_order_id", "snaptrade_order_id"])
+                        broker_confirmed_fill = getattr(broker_trade, "status", "") in (
+                            "FILLED",
+                            "PARTIALLY_FILLED",
+                        )
+                        broker_fill_price = getattr(broker_trade, "filled_price", None)
+                        if broker_fill_price and broker_fill_price > Decimal("0"):
+                            fill_price = broker_fill_price
 
-                    if not trade_db.is_settled:
-                        trade_db.update_position()
-                    filled_trades.append(trade_db)
+                    elif query_broker_status:
+                        # Resting broker order: the broker matching engine is the
+                        # sole source of fill truth.  Use the executor already
+                        # selected for this portfolio (Alpaca direct or SnapTrade).
+                        try:
+                            broker_executor.update_trade_status(trade_db)
+                            trade_db.refresh_from_db()
+                            if trade_db.status != "FILLED":
+                                # Never ghost-fill resting broker orders until broker confirms fill
+                                continue
+                            broker_confirmed_fill = True
+                            fill_price = trade_db.filled_price or fill_price
+                        except Exception as broker_sync_err:
+                            logger.error(
+                                f"[OrderRouter] Broker status check failed for Trade #{trade_db.id} ({ticker}): {broker_sync_err}"
+                            )
+                            continue
+
+                    # ---------------------------------------------------------
+                    # PHASE 3 (short write transaction): apply the local fill and
+                    # cancel OCO siblings in the book.  No network here.
+                    # ---------------------------------------------------------
+                    sibling_broker_cancels = []
+                    with atomic_transaction():
+                        trade_db = Trade.objects.select_for_update().get(pk=trade.pk)
+                        if trade_db.status in ("CANCELLED", "REJECTED"):
+                            continue
+                        if trade_db.status == "FILLED" and not broker_confirmed_fill:
+                            continue
+                        if trade_db.is_settled and not broker_confirmed_fill:
+                            continue
+
+                        trade_db.status = "FILLED"
+                        trade_db.filled_at = timezone.now()
+                        trade_db.filled_quantity = trade_db.quantity
+                        trade_db.filled_price = fill_price
+                        trade_db.order_value = Decimal(str(trade_db.quantity)) * Decimal(str(fill_price))
+                        if dispatch_to_broker:
+                            trade_db.external_order_id = (
+                                getattr(broker_trade, "external_order_id", "")
+                                or trade_db.external_order_id
+                            )
+                            trade_db.snaptrade_order_id = (
+                                getattr(broker_trade, "snaptrade_order_id", "")
+                                or trade_db.snaptrade_order_id
+                            )
+                        trade_db.save(update_fields=["status", "filled_at", "filled_quantity", "filled_price", "order_value", "external_order_id", "snaptrade_order_id"])
+
+                        if not trade_db.is_settled:
+                            trade_db.update_position()
+                        filled_trades.append(trade_db)
+
+                        # Handle OCO (One-Cancels-the-Other) Bracket Cancellation:
+                        # If this trade has sibling child trades under the same parent
+                        # trade, cancel the opposite sibling in the book now and
+                        # collect broker IDs for cancellation after commit.
+                        if trade_db.parent_trade_id:
+                            sibling_orders = Trade.objects.filter(
+                                parent_trade_id=trade_db.parent_trade_id,
+                                status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
+                            ).exclude(pk=trade_db.pk)
+                            for sib in sibling_orders:
+                                sib.status = "CANCELLED"
+                                sib.error_message = f"Cancelled by OCO bracket completion: Trade #{trade_db.id} filled."
+                                sib.save(update_fields=["status", "error_message"])
+                                broker_oid = sib.external_order_id or sib.snaptrade_order_id
+                                if broker_oid:
+                                    sibling_broker_cancels.append(broker_oid)
+                                logger.info(f"[OrderRouter] OCO Bracket Cancelled Trade #{sib.id} due to Trade #{trade_db.id} fill.")
+
+                    # ---------------------------------------------------------
+                    # PHASE 4 (no DB transaction): broker cancellation of OCO
+                    # siblings, bracket attachment, notification and audit log.
+                    # ---------------------------------------------------------
+                    for broker_oid in sibling_broker_cancels:
+                        try:
+                            from trading.services.snaptrade_client import get_trading_executor
+                            executor = get_trading_executor()
+                            if hasattr(executor, "cancel_order"):
+                                executor.cancel_order(broker_oid, portfolio=p)
+                        except Exception as sib_cx:
+                            logger.warning(f"[OrderRouter] Failed to cancel broker order for OCO sibling {broker_oid}: {sib_cx}")
 
                     # Handle attached bracket orders for pending entries that just filled
                     if trade_db.error_message and "[ATTACH_BRACKET:" in trade_db.error_message:
@@ -1143,28 +1256,6 @@ class OrderRouterService:
                                 )
                         except Exception as b_err:
                             logger.error(f"[OrderRouter] Error attaching child bracket orders: {b_err}")
-
-                    # Handle OCO (One-Cancels-the-Other) Bracket Cancellation:
-                    # If this trade has sibling child trades under the same parent trade,
-                    # cancel the opposite sibling (e.g. profit target hit cancels stop loss)
-                    if trade_db.parent_trade_id:
-                        sibling_orders = Trade.objects.filter(
-                            parent_trade_id=trade_db.parent_trade_id,
-                            status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
-                        ).exclude(pk=trade_db.pk)
-                        for sib in sibling_orders:
-                            sib.status = "CANCELLED"
-                            sib.error_message = f"Cancelled by OCO bracket completion: Trade #{trade_db.id} filled."
-                            sib.save(update_fields=["status", "error_message"])
-                            if sib.external_order_id or sib.snaptrade_order_id:
-                                try:
-                                    from trading.services.snaptrade_client import get_trading_executor
-                                    executor = get_trading_executor()
-                                    if hasattr(executor, "cancel_order"):
-                                        executor.cancel_order(sib.external_order_id or sib.snaptrade_order_id, portfolio=p)
-                                except Exception as sib_cx:
-                                    logger.warning(f"[OrderRouter] Failed to cancel broker order for OCO sibling Trade #{sib.id}: {sib_cx}")
-                            logger.info(f"[OrderRouter] OCO Bracket Cancelled Trade #{sib.id} due to Trade #{trade_db.id} fill.")
 
                     # Broadcast trade execution
                     try:
