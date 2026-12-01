@@ -25,6 +25,7 @@ from trading.services.market_calendar import (
     get_market_close_minute,
     is_trading_day,
 )
+from trading.services.overnight_policy import OVERNIGHT_ERA_START
 
 logger = logging.getLogger(__name__)
 
@@ -157,6 +158,16 @@ def history_diagnostics(
             # of zero (or negative) is the real bad row: the V10 ladder would
             # read it as a valid session close.  Such a bar must be re-fetched.
             "invalid_close": recent.filter(close__lte=0).count(),
+            # Rows on/after the 23/5 launch that cannot prove an RTH close.
+            # They are deliberately not auto-refetched: a legacy daily feed
+            # cannot manufacture the missing provenance, so the engine must
+            # fail closed until a session-aware feed supplies it.
+            "unverified_close": qs.filter(date__gte=OVERNIGHT_ERA_START)
+            .exclude(session_kind=PriceData.SESSION_RTH, close_minute_et__isnull=False)
+            .count(),
+            "unverified_expected": qs.filter(date=expected)
+            .exclude(session_kind=PriceData.SESSION_RTH, close_minute_et__isnull=False)
+            .exists(),
         }
     return diagnostics
 
@@ -182,7 +193,24 @@ def _upsert(ticker: str, bars: List[Any]) -> int:
     }
     to_create = []
     to_update = []
-    for day, open_, high, low, close, volume, adjusted in bars:
+    for bar in bars:
+        day, open_, high, low, close, volume, adjusted = bar[:7]
+        if len(bar) >= 9:
+            session_kind, close_minute = bar[7], bar[8]
+        else:
+            # A test or legacy fetcher returned the old 7-tuple.  Pre-launch
+            # daily bars are RTH by construction; an unstamped post-launch bar
+            # is not proof of an RTH close, so fail closed.
+            session_kind = (
+                PriceData.SESSION_RTH
+                if day < OVERNIGHT_ERA_START
+                else PriceData.SESSION_UNKNOWN
+            )
+            close_minute = (
+                get_market_close_minute(day)
+                if session_kind == PriceData.SESSION_RTH
+                else None
+            )
         if day in existing:
             existing_id, existing_adjusted = existing[day]
             # A provider response that omits adjclose (e.g. a partial re-fetch
@@ -201,6 +229,8 @@ def _upsert(ticker: str, bars: List[Any]) -> int:
             adjusted_close=(
                 _quantize(adjusted) if adjusted is not None else None
             ),
+            session_kind=session_kind,
+            close_minute_et=close_minute,
         )
         if existing_id is not None:
             to_update.append(
@@ -213,7 +243,16 @@ def _upsert(ticker: str, bars: List[Any]) -> int:
     if to_update:
         PriceData.objects.bulk_update(
             to_update,
-            ["open_price", "high", "low", "close", "volume", "adjusted_close"],
+            [
+                "open_price",
+                "high",
+                "low",
+                "close",
+                "volume",
+                "adjusted_close",
+                "session_kind",
+                "close_minute_et",
+            ],
             batch_size=500,
         )
     if to_create or to_update:

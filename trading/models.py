@@ -58,6 +58,25 @@ class Stock(models.Model):
 
 
 class PriceData(models.Model):
+    # Where a daily bar came from.  V10.1's edge is defined on regular-session
+    # (09:30-16:00 ET) closes, so a bar that was aggregated from the 23/5 night
+    # session, pre/post market, or an unfinished intraday window must never be
+    # handed to the strategy as a daily close.  Rows written by the legacy
+    # daily feeds predate this field and keep ``unknown``; the engine treats
+    # those as RTH only for dates before the 23/5 launch (2026-12-06).
+    SESSION_UNKNOWN = "unknown"
+    SESSION_RTH = "rth"
+    SESSION_EXTENDED = "extended"
+    SESSION_OVERNIGHT = "overnight"
+    SESSION_PARTIAL = "partial"
+    SESSION_CHOICES = [
+        (SESSION_RTH, "Regular session (09:30-16:00 ET)"),
+        (SESSION_EXTENDED, "Pre/post market only"),
+        (SESSION_OVERNIGHT, "23/5 night session"),
+        (SESSION_PARTIAL, "Unfinished intraday bar"),
+        (SESSION_UNKNOWN, "Unknown provenance (legacy row)"),
+    ]
+
     stock = models.ForeignKey(
         Stock, on_delete=models.CASCADE, related_name="price_data"
     )
@@ -69,6 +88,25 @@ class PriceData(models.Model):
     volume = models.BigIntegerField()
     adjusted_close = models.DecimalField(
         max_digits=12, decimal_places=4, null=True, blank=True
+    )
+    session_kind = models.CharField(
+        max_length=16,
+        choices=SESSION_CHOICES,
+        default=SESSION_UNKNOWN,
+        db_index=True,
+        help_text=(
+            "Session the bar was aggregated from. Only an rth bar is a daily "
+            "close for Strategy V10.1."
+        ),
+    )
+    close_minute_et = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        help_text=(
+            "Minutes after midnight ET at which the bar closed (960 = 16:00, "
+            "780 = 13:00 early close). Null when the legacy feed did not "
+            "record it."
+        ),
     )
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -328,6 +366,50 @@ class SystemSettings(models.Model):
     market_hours_only = models.BooleanField(
         default=True,
         help_text="Restrict automated order execution to official US equity market hours (9:30 AM - 4:00 PM ET). Prevents off-hours order accumulation."
+    )
+    OVERNIGHT_MODE_CHOICES = [
+        ("off", "Off (regular session only)"),
+        ("exits_only", "Exits only (risk reduction before 09:30)"),
+        ("guarded", "Guarded (entries and exits 20:00-20:30 ET)"),
+    ]
+    overnight_execution_mode = models.CharField(
+        max_length=16,
+        choices=OVERNIGHT_MODE_CHOICES,
+        default="off",
+        help_text=(
+            "23/5 guarded execution policy. Off by default; 'guarded' submits "
+            "limit-only day orders in the 20:00-20:30 ET window with strict "
+            "price/spread/top-of-book gates, then cancels at 20:30 and re-arms "
+            "for the 09:30 regular session."
+        ),
+    )
+    overnight_entry_tolerance_pct = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=Decimal("0.50"),
+        help_text="Maximum entry limit premium over the last verified RTH close, in percent.",
+    )
+    overnight_exit_tolerance_pct = models.DecimalField(
+        max_digits=5,
+        decimal_places=2,
+        default=Decimal("2.00"),
+        help_text="Maximum exit limit discount to the last verified RTH close, in percent.",
+    )
+    overnight_max_spread_bps = models.PositiveSmallIntegerField(
+        default=75,
+        help_text="Maximum quoted bid/ask spread for an overnight entry, in basis points.",
+    )
+    overnight_exit_max_spread_bps = models.PositiveSmallIntegerField(
+        default=300,
+        help_text="Maximum quoted bid/ask spread for an overnight risk exit, in basis points.",
+    )
+    slippage_alert_cap_bps = models.PositiveSmallIntegerField(
+        default=25,
+        help_text=(
+            "Realized execution slippage above this many basis points logs an "
+            "execution-quality alert. Default 25 bps; this does not change "
+            "V10.1 signal, sizing, or the 23/5 policy defaults."
+        ),
     )
     low_bandwidth_mode = models.BooleanField(
         default=True,

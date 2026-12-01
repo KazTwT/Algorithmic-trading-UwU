@@ -3533,6 +3533,17 @@ def save_settings(request):
             elif not should_kill and s.kill_switch_active:
                 get_risk_manager().reset_kill_switch(cleared_by="settings_ui")
 
+        if "overnight_execution_mode" in request.POST:
+            from trading.services.overnight_policy import OVERNIGHT_MODES
+
+            requested_mode = (
+                (request.POST.get("overnight_execution_mode") or "off").strip().lower()
+            )
+            # Never accept an unknown value that could silently enable trading.
+            s.overnight_execution_mode = (
+                requested_mode if requested_mode in OVERNIGHT_MODES else "off"
+            )
+
         if is_full_form:
             s.auto_trading_enabled = _parse_bool(request.POST.get("auto_trading_enabled", ""))
             if "rapid_fire_enabled" in request.POST and "execution_interval_minutes" not in request.POST:

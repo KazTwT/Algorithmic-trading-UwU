@@ -304,6 +304,9 @@ class AutoTraderService:
                     "PARTIALLY_FILLED",
                 ],
                 is_settled=False,
+                # Night orders are reconciled by the broker sync, not by the
+                # local tick evaluator (which only knows regular-session prices).
+                is_overnight=False,
             ).select_related("stock")
         )
 
@@ -406,6 +409,7 @@ class AutoTraderService:
         self,
         target_allocations: Dict[Stock, int],
         strategy_context: Optional[str] = None,
+        decision_references: Optional[Dict[str, Decimal]] = None,
     ) -> Dict[str, List[Trade]]:
         """
         Executes manual portfolio rebalancing across target share allocations.
@@ -414,6 +418,10 @@ class AutoTraderService:
         (``"v10"`` or ``"multi_slot"``).  It is forwarded to the risk gate so
         V10.1's audited 100 % single-ETF allocation is distinguishable from a
         manual order for the same ticker.
+
+        ``decision_references`` carries the verified RTH close the signal used,
+        keyed by ticker, so realized slippage is measured against the decision
+        price rather than only the submit price.
         """
         if not self.portfolio:
             return {"sells": [], "buys": []}
@@ -448,6 +456,7 @@ class AutoTraderService:
                     target_allocations=target_allocations,
                     portfolio=self.portfolio,
                     strategy_context=strategy_context,
+                    decision_references=decision_references,
                 )
                 from trading.services.multi_slot import is_multi_slot_enabled
 
@@ -482,6 +491,34 @@ class AutoTraderService:
         self.settings.save(update_fields=["manual_liquidation_at"])
         return False, ""
 
+    def overnight_window(self):
+        """Current guarded 23/5 window state for this settings row."""
+
+        from trading.services.overnight_policy import overnight_window_state
+
+        return overnight_window_state(settings_obj=self.settings)
+
+    def overnight_window_active(self) -> bool:
+        """True only while the guarded night session may submit orders."""
+
+        return self.overnight_window().phase == "entry"
+
+    def overnight_maintenance_due(self) -> bool:
+        """True in the 20:30-21:00 ET cleanup window after the night cutoff."""
+
+        return self.overnight_window().maintenance_due
+
+    def maintain_overnight_window(self) -> Dict:
+        """Cancel night orders outside 20:00-20:30 ET (idempotent)."""
+
+        if not self.portfolio:
+            return {"cancelled": 0, "reason": "no portfolio"}
+        from trading.services.overnight_execution import OvernightExecutionService
+
+        return OvernightExecutionService(
+            self.portfolio, settings=self.settings
+        ).maintain()
+
     def should_run(self, force: bool = False) -> bool:
 
         """Determines if an automated cycle is due based on settings and time elapsed."""
@@ -497,12 +534,19 @@ class AutoTraderService:
 
         # Market Hours Safety Guard: the default is regular US equity hours;
         # deployments that explicitly configure an extended/23-hour test
-        # session can opt in without changing V10.1's default.
+        # session can opt in without changing V10.1's default.  The one
+        # deliberate exception is the guarded 23/5 window (issue #38): when the
+        # operator enables it, the daemon must be awake at 20:00-20:30 ET to
+        # cancel night orders even though the regular session is closed.
         if getattr(self.settings, "market_hours_only", True) and not force:
             from trading.services.market_calendar import is_market_open
 
             session_mode = getattr(settings, "TRADING_SESSION_MODE", "regular")
-            if not is_market_open(session=session_mode):
+            if (
+                not is_market_open(session=session_mode)
+                and not self.overnight_window_active()
+                and not self.overnight_maintenance_due()
+            ):
                 return False
 
         # Only skip if portfolio has neither cash, buying power, nor total equity
@@ -510,6 +554,11 @@ class AutoTraderService:
         has_liquidity = (self.portfolio.current_cash > Decimal("0")) or (self.portfolio.broker_buying_power and self.portfolio.broker_buying_power > Decimal("0"))
         if not has_equity and not has_liquidity:
             return False
+
+        # The 20:30-21:00 cleanup is a safety action, not a trading interval.
+        # It must run even when the normal execution interval has not elapsed.
+        if self.overnight_maintenance_due():
+            return True
 
         if not self.settings.last_autotrade_at:
             return True
@@ -1259,6 +1308,49 @@ class AutoTraderService:
             AutomationLog.objects.create(action="ERROR", status="ERROR", details=msg)
             return {"success": False, "message": msg, "error": msg}
 
+        # 23/5 maintenance: outside 20:00-20:30 ET, cancel any remaining night
+        # order so it cannot sit blind through the 21:00 exchange reopen.
+        try:
+            self.maintain_overnight_window()
+        except Exception as overnight_maint_err:
+            logger.warning(
+                "[AutoTrader] Overnight maintenance note: %s", overnight_maint_err
+            )
+
+        # After the 20:30 ET cutoff the only thing this wake-up is allowed to do
+        # is cancel remaining night orders.  Returning here prevents the normal
+        # market-order rebalance from leaking into the closed regular session.
+        from trading.services.market_calendar import is_market_open
+
+        session_mode = getattr(settings, "TRADING_SESSION_MODE", "regular")
+        if not is_market_open(session=session_mode) and self.overnight_maintenance_due():
+            msg = (
+                "20:30 ET overnight cutoff: remaining night orders cancelled; "
+                "V10.1 re-armed for the 09:30 ET regular session"
+            )
+            AutomationLog.objects.create(
+                action="CYCLE_RUN",
+                status="INFO",
+                details=(
+                    f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | "
+                    f"Strategy: V10.1 | {msg}"
+                ),
+                signals_count=0,
+                trades_count=0,
+                total_value=self.portfolio.total_value,
+            )
+            self.settings.last_autotrade_at = timezone.now()
+            self.settings.save(update_fields=["last_autotrade_at"])
+            return {
+                "success": True,
+                "message": msg,
+                "strategy": "V10.1",
+                "regime": "OVERNIGHT_CUTOFF",
+                "bought": [],
+                "sold": [],
+                "total_executed": 0,
+            }
+
         # Emergency Kill-Switch Gatekeeper Check
         from trading.services.risk_manager import get_risk_manager
         risk_mgr = get_risk_manager()
@@ -1517,6 +1609,15 @@ class AutoTraderService:
                     "regime": plan["regime"],
                 }
 
+        # 23/5 branch: during 20:00-20:30 ET the only permitted execution is the
+        # guarded limit-only night book.  The regular market-order rebalance
+        # must never run in this window.
+        from trading.services.overnight_policy import resolve_config
+
+        overnight_config = resolve_config(self.settings)
+        if overnight_config.enabled and self.overnight_window().entry_open:
+            return self._execute_guarded_overnight(plan, engine)
+
         logger.info(
             "[AutoTrader] %s target=%s equity=$%s cash=$%s buying_power=$%s mode=%s",
             strategy_label,
@@ -1527,10 +1628,29 @@ class AutoTraderService:
             self.settings.execution_mode,
         )
 
+        decision_references: Dict[str, Decimal] = {}
+        # The plan was sized against these verified RTH closes.  Ask the engine
+        # for the whole map (not only the targets) so a leg that sells an old
+        # holding is measured against the same session close the signal used.
+        try:
+            for ticker, (_session, price) in engine.latest_quotes().items():
+                decision_references[str(ticker).upper()] = Decimal(str(price))
+        except Exception:
+            decision_references = {}
+        for target in plan.get("targets") or []:
+            price = target.get("price")
+            ticker = str(target.get("ticker") or "").strip().upper()
+            if ticker and price is not None:
+                try:
+                    decision_references[ticker] = Decimal(str(price))
+                except Exception:
+                    continue
+
         executed = (
             self.rebalance(
                 plan["allocations"],
                 strategy_context=plan.get("strategy", STRATEGY_KEY),
+                decision_references=decision_references,
             )
             if plan["allocations"]
             else {"sells": [], "buys": []}
@@ -1592,6 +1712,52 @@ class AutoTraderService:
             "total_executed": len(bought) + len(sold),
             "unpended_signals": unpended_count,
             "timestamp": self.settings.last_autotrade_at.strftime("%Y-%m-%d %H:%M:%S"),
+        }
+
+    def _execute_guarded_overnight(self, plan: Dict, engine: Any) -> Dict:
+        """Run the guarded 23/5 path instead of the market-order rebalance."""
+
+        from trading.services.overnight_execution import OvernightExecutionService
+        from trading.services.overnight_policy import describe_policy, resolve_config
+
+        service = OvernightExecutionService(self.portfolio, settings=self.settings)
+        result = service.execute(plan, prices=engine.latest_quotes())
+        bought = [
+            leg["ticker"] for leg in result.get("executed", []) if leg["action"] == "BUY"
+        ]
+        sold = [
+            leg["ticker"] for leg in result.get("executed", []) if leg["action"] == "SELL"
+        ]
+        skipped = result.get("skipped", [])
+        message = result.get("message", "guarded overnight window processed")
+        return {
+            "success": bool(result.get("success")),
+            "message": message,
+            "portfolio": self.portfolio.name,
+            "mode": self.settings.execution_mode,
+            "strategy": plan.get("strategy", "v10"),
+            "regime": plan.get("regime", "RISK_OFF"),
+            "holding": plan.get("holdings", ""),
+            "targets": plan.get("targets", []),
+            "equity": float(plan.get("equity", 0)),
+            "decision_date": str(plan.get("as_of")),
+            "notes": list(plan.get("notes", ())),
+            "bought": bought,
+            "sold": sold,
+            "total_executed": len(bought) + len(sold),
+            "overnight": {
+                "phase": result.get("phase"),
+                "mode": result.get("mode"),
+                "code": result.get("code"),
+                "executed": result.get("executed", []),
+                "skipped": skipped,
+                "policy": describe_policy(resolve_config(self.settings)),
+            },
+            "timestamp": (
+                self.settings.last_autotrade_at.strftime("%Y-%m-%d %H:%M:%S")
+                if self.settings.last_autotrade_at
+                else None
+            ),
         }
 
     def evaluate_rapid_fire_ticks(

@@ -394,7 +394,12 @@ class Command(BaseCommand):
 
         # Single-run execution
         if options["once"]:
-            if not market_open and not ignore_hours:
+            if (
+                not market_open
+                and not ignore_hours
+                and not service.overnight_window_active()
+                and not service.overnight_maintenance_due()
+            ):
                 self.stdout.write(
                     self.style.WARNING(
                         "[MarketGatekeeper] US Equity Market is currently CLOSED outside regular trading hours (9:30 AM - 4:00 PM ET). "
@@ -441,8 +446,36 @@ class Command(BaseCommand):
             max_backoff = 30.0
 
             while True:
-                # Market hours enforcement in continuous loop
-                if not is_market_open(session=configured_session_mode()) and not ignore_hours:
+                try:
+                    service.maintain_overnight_window()
+                except Exception as overnight_err:
+                    logger.debug(f"[Overnight] maintenance note: {overnight_err}")
+
+                # Guarded 23/5 window: never let the rapid-fire market-order
+                # engine run while the regular session is closed.  The guarded
+                # path is limit-only and bounded by the last verified RTH close.
+                if not ignore_hours and service.overnight_window_active():
+                    try:
+                        res = service.run_cycle()
+                        self.stdout.write(
+                            self.style.SUCCESS(f"[Overnight] Guarded cycle: {res}")
+                        )
+                    except Exception as overnight_cycle_err:
+                        logger.warning(
+                            "[Overnight] guarded cycle failed: %s",
+                            overnight_cycle_err,
+                        )
+                    time.sleep(30.0)
+                    continue
+
+                # Market hours enforcement in continuous loop.  The guarded
+                # 23/5 window is the only exception: the daemon must be awake to
+                # submit/cancel night orders at 20:00-20:30 ET.
+                if (
+                    not is_market_open(session=configured_session_mode())
+                    and not ignore_hours
+                    and not service.overnight_window_active()
+                ):
                     self.stdout.write(
                         self.style.WARNING(
                             "[MarketGatekeeper] US Equity session is closed. Sleeping 60s until next check..."
@@ -532,8 +565,19 @@ class Command(BaseCommand):
                 stop_render_keep_alive(timeout=1.0)
                 break
 
+            # 23/5 maintenance must run even when the regular session gate is
+            # closed, so a night order is cancelled at the 20:30 cutoff.
+            try:
+                service.maintain_overnight_window()
+            except Exception as overnight_err:
+                logger.debug(f"[Overnight] maintenance note: {overnight_err}")
+
             # Market hours enforcement in polling loop
-            if not is_market_open(session=configured_session_mode()) and not ignore_hours:
+            if (
+                not is_market_open(session=configured_session_mode())
+                and not ignore_hours
+                and not service.overnight_window_active()
+            ):
                 self.stdout.write(
                     self.style.WARNING(
                         "[MarketGatekeeper] US Equity Market is closed. Sleeping 60s until next check..."
