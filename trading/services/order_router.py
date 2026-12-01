@@ -1020,8 +1020,23 @@ class OrderRouterService:
                 else:
                     # Check stop trigger
                     if (tt == "SELL" and stop_p and cur_p <= stop_p) or (tt == "BUY" and stop_p and cur_p >= stop_p):
+                        # The trigger is a write: re-read under a row lock so a
+                        # cancel that committed after our freshness check is
+                        # never overwritten back to TRIGGERED (and then filled).
+                        with atomic_transaction():
+                            trade_db = Trade.objects.select_for_update().get(
+                                pk=trade.pk
+                            )
+                            if trade_db.status not in (
+                                "PENDING",
+                                "SUBMITTED",
+                                "TRIGGERED",
+                            ):
+                                continue
+                            if trade_db.status != "TRIGGERED":
+                                trade_db.status = "TRIGGERED"
+                                trade_db.save(update_fields=["status"])
                         trade.status = "TRIGGERED"
-                        trade.save(update_fields=["status"])
                         triggered_now = True
                         # Immediately check limit condition if price satisfied
                         if tt == "SELL" and limit_p and cur_p >= limit_p:

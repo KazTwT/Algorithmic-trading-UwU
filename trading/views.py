@@ -1953,11 +1953,27 @@ def _execute_portfolio_sells_batch(portfolio, user_secret, use_broker, trading_e
 
         try:
             if use_broker:
-                trades = trading_executor.execute_sell_orders(
-                    portfolio=portfolio,
-                    sell_list=[signal.stock],
-                    user_secret=user_secret
-                )
+                if hasattr(trading_executor, "execute_sell_orders"):
+                    trades = trading_executor.execute_sell_orders(
+                        portfolio=portfolio,
+                        sell_list=[signal.stock],
+                        user_secret=user_secret
+                    )
+                else:
+                    # Alpaca-direct executor has no SnapTrade batch helper;
+                    # route through the backend-neutral order router so the
+                    # live account is actually traded, not the paper ledger.
+                    from trading.services.order_router import get_order_router
+
+                    direct = get_order_router(portfolio).route_order(
+                        portfolio=portfolio,
+                        stock=signal.stock,
+                        action="SELL",
+                        order_type="MARKET",
+                        quantity=qty,
+                        price=price,
+                    )
+                    trades = [direct] if direct else []
                 if trades:
                     valid_trades = [t for t in trades if t.status not in ('REJECTED', 'FAILED', 'ERROR')]
                     if valid_trades:
@@ -2126,12 +2142,27 @@ def _execute_portfolio_buys_batch(portfolio, user_secret, use_broker, trading_ex
 
         try:
             if use_broker:
-                trades = trading_executor.execute_buy_orders(
-                    portfolio=portfolio,
-                    buy_list=[signal.stock],
-                    total_value=target_amt,
-                    user_secret=user_secret
-                )
+                if hasattr(trading_executor, "execute_buy_orders"):
+                    trades = trading_executor.execute_buy_orders(
+                        portfolio=portfolio,
+                        buy_list=[signal.stock],
+                        total_value=target_amt,
+                        user_secret=user_secret
+                    )
+                else:
+                    # Alpaca-direct has no SnapTrade batch helper: use the
+                    # order router so the live broker receives the order.
+                    from trading.services.order_router import get_order_router
+
+                    direct = get_order_router(portfolio).route_order(
+                        portfolio=portfolio,
+                        stock=signal.stock,
+                        action="BUY",
+                        order_type="MARKET",
+                        quantity=qty,
+                        price=price,
+                    )
+                    trades = [direct] if direct else []
                 if trades:
                     valid_trades = [t for t in trades if t.status not in ('REJECTED', 'FAILED', 'ERROR')]
                     if valid_trades:
@@ -2205,13 +2236,20 @@ def execute_all_signals(request):
     portfolio = get_object_or_404(Portfolio, id=portfolio_id, is_active=True)
 
     user_secret = portfolio.snaptrade_user_secret
-    is_broker_connected = bool(portfolio.snaptrade_user_id and portfolio.snaptrade_account_id and user_secret)
+    # Backend-aware connectivity: an Alpaca-direct live desk has no SnapTrade
+    # ids but is absolutely a live account.  Testing only SnapTrade fields made
+    # these batches fill the paper ledger against real money.
+    from trading.services.order_router import (
+        _get_broker_executor,
+        _is_broker_connected,
+    )
+
+    is_broker_connected = _is_broker_connected(portfolio)
     sys_settings = SystemSettings.get_settings()
     is_broker_mode = (sys_settings.execution_mode == "broker")
     use_broker = is_broker_mode and is_broker_connected
 
-    from trading.services.snaptrade_client import get_trading_executor
-    trading_executor = get_trading_executor() if use_broker else None
+    trading_executor = _get_broker_executor(portfolio) if use_broker else None
 
     from trading.services.risk_manager import get_risk_manager
     risk_mgr = get_risk_manager()
@@ -2302,13 +2340,20 @@ def execute_all_sells(request):
     portfolio = get_object_or_404(Portfolio, id=portfolio_id, is_active=True)
 
     user_secret = portfolio.snaptrade_user_secret
-    is_broker_connected = bool(portfolio.snaptrade_user_id and portfolio.snaptrade_account_id and user_secret)
+    # Backend-aware connectivity: an Alpaca-direct live desk has no SnapTrade
+    # ids but is absolutely a live account.  Testing only SnapTrade fields made
+    # these batches fill the paper ledger against real money.
+    from trading.services.order_router import (
+        _get_broker_executor,
+        _is_broker_connected,
+    )
+
+    is_broker_connected = _is_broker_connected(portfolio)
     sys_settings = SystemSettings.get_settings()
     is_broker_mode = (sys_settings.execution_mode == "broker")
     use_broker = is_broker_mode and is_broker_connected
 
-    from trading.services.snaptrade_client import get_trading_executor
-    trading_executor = get_trading_executor() if use_broker else None
+    trading_executor = _get_broker_executor(portfolio) if use_broker else None
 
     from trading.services.risk_manager import get_risk_manager
     risk_mgr = get_risk_manager()
@@ -2391,13 +2436,20 @@ def execute_all_rebalance(request):
     portfolio = get_object_or_404(Portfolio, id=portfolio_id, is_active=True)
 
     user_secret = portfolio.snaptrade_user_secret
-    is_broker_connected = bool(portfolio.snaptrade_user_id and portfolio.snaptrade_account_id and user_secret)
+    # Backend-aware connectivity: an Alpaca-direct live desk has no SnapTrade
+    # ids but is absolutely a live account.  Testing only SnapTrade fields made
+    # these batches fill the paper ledger against real money.
+    from trading.services.order_router import (
+        _get_broker_executor,
+        _is_broker_connected,
+    )
+
+    is_broker_connected = _is_broker_connected(portfolio)
     sys_settings = SystemSettings.get_settings()
     is_broker_mode = (sys_settings.execution_mode == "broker")
     use_broker = is_broker_mode and is_broker_connected
 
-    from trading.services.snaptrade_client import get_trading_executor
-    trading_executor = get_trading_executor() if use_broker else None
+    trading_executor = _get_broker_executor(portfolio) if use_broker else None
 
     from trading.services.risk_manager import get_risk_manager
     risk_mgr = get_risk_manager()
@@ -2435,7 +2487,10 @@ def execute_all_rebalance(request):
         # Refresh portfolio state if broker is connected and sells executed
         if use_broker and sold_trades:
             try:
-                trading_executor.sync_portfolio_positions(portfolio, user_secret=user_secret)
+                if hasattr(trading_executor, "sync_portfolio_positions"):
+                    trading_executor.sync_portfolio_positions(
+                        portfolio, user_secret=user_secret
+                    )
                 portfolio.refresh_from_db()
             except Exception as sync_ex:
                 logger.warning(f"[Rebalance] Post-sell sync note: {sync_ex}")

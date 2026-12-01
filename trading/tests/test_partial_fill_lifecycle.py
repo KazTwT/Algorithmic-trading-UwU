@@ -129,6 +129,36 @@ class PartialFillLifecycleTests(TestCase):
         self.portfolio.refresh_from_db()
         self.assertEqual(self.portfolio.current_cash, Decimal("9600.00"))
 
+    def test_repeated_partial_reports_settle_only_the_final_quantity(self):
+        """A working order can report growth many times; never add each slice."""
+        trade = self._trade()
+        executor = _PartialExecutor(
+            [
+                ("PARTIALLY_FILLED", 2, "100.00"),
+                ("PARTIALLY_FILLED", 4, "100.00"),
+                ("PARTIALLY_FILLED", 6, "100.00"),
+                ("FILLED", 10, "100.00"),
+            ]
+        )
+
+        for _ in range(3):
+            self.assertEqual(self._evaluate(executor), [])
+            trade.refresh_from_db()
+            self.assertEqual(trade.status, "PARTIALLY_FILLED")
+            self.assertFalse(trade.is_settled)
+            self.assertFalse(
+                Position.objects.filter(portfolio=self.portfolio).exists()
+            )
+
+        settled = self._evaluate(executor)
+        self.assertEqual([t.pk for t in settled], [trade.pk])
+        trade.refresh_from_db()
+        self.assertTrue(trade.is_settled)
+        position = Position.objects.get(portfolio=self.portfolio, stock=self.stock)
+        self.assertEqual(position.quantity, 10)
+        self.portfolio.refresh_from_db()
+        self.assertEqual(self.portfolio.current_cash, Decimal("9000.00"))
+
     def test_sync_pending_trades_polls_partial_orders(self):
         trade = self._trade()
         executor = _PartialExecutor([("PARTIALLY_FILLED", 3, "100.00")])
