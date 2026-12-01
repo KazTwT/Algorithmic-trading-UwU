@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: quanttrader
+    runtime: python
+    plan: starter
+    buildCommand: "pip install --no-cache-dir -r requirements.lock && python manage.py check --deploy && python manage.py collectstatic --noinput"
+    startCommand: "bash render_start.sh"
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.15.0
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DATABASE_URL
+        fromDatabase:
+          name: quanttrader-db
+          property: connectionString
+      - key: PERSISTENT_DATA_DIR
+        value: /var/data
+      - key: AUDIT_LOG_DIR
+        value: /var/data/logs
+      - key: DATA_DIR
+        value: /var/data/data
+      - key: TRADING_SESSION_MODE
+        value: regular
+      - key: USE_SQLITE
+        value: "0"
+    disk:
+      name: quanttrader-data
+      mountPath: /var/data
+      sizeGB: 10
+
+databases:
+  - name: quanttrader-db
+    databaseName: quanttrader
+    user: quanttrader

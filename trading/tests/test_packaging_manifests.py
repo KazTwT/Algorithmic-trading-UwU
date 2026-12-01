@@ -6,6 +6,27 @@ from django.conf import settings
 from django.test import SimpleTestCase
 
 
+class DeployManifestTests(SimpleTestCase):
+    def test_render_blueprint_wires_build_start_and_persistent_disk(self):
+        root = Path(settings.BASE_DIR)
+        manifest = (root / "render.yaml").read_text(encoding="utf-8")
+
+        self.assertIn("buildCommand:", manifest)
+        self.assertIn("requirements.lock", manifest)
+        self.assertIn("manage.py check --deploy", manifest)
+        self.assertIn("collectstatic", manifest)
+        self.assertIn('startCommand: "bash render_start.sh"', manifest)
+        self.assertIn("mountPath: /var/data", manifest)
+        self.assertIn("generateValue: true", manifest)
+        self.assertIn("fromDatabase:", manifest)
+
+        script = (root / "render_start.sh").read_text(encoding="utf-8")
+        self.assertIn("manage.py check --deploy", script)
+        self.assertIn("manage.py migrate --noinput", script)
+        self.assertIn("manage.py run_autotrader", script)
+        self.assertIn("gunicorn momentum_trader.wsgi:application", script)
+
+
 class DependencyManifestTests(SimpleTestCase):
     def test_requirements_are_pinned_complete_and_lockable(self):
         root = Path(settings.BASE_DIR)

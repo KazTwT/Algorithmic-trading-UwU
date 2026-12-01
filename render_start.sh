@@ -31,6 +31,9 @@ if [ -d "/var/data" ]; then
     echo "[Render Notice] Persisting audit/data under /var/data"
 fi
 
+echo "Running deployment checks..."
+python manage.py check --deploy
+
 echo "Applying database migrations..."
 # `set -e` aborts the deploy if the configured database is unreachable; do not
 # fall back to SQLite here (split-brain ledgers).
