@@ -7,7 +7,7 @@ from django.test import TestCase, override_settings
 
 from portfolio.models import Portfolio
 from trading.models import Stock, SystemSettings
-from trading.services.alpaca_client import AlpacaExecutionService
+from trading.services.alpaca_client import AlpacaClient, AlpacaExecutionService
 from trading.services.order_router import get_order_router
 
 
@@ -93,6 +93,33 @@ class RouterExtendedHoursFlagTests(TestCase):
         self._route(executor, order_type="STOP", stop_price=Decimal("100.00"))
         self.assertTrue(executor.calls[0]["extended_hours"])
 
+    @override_settings(TRADING_SESSION_MODE="twenty_three_hour")
+    def test_overnight_stop_limit_sets_extended_hours(self):
+        executor = _CapturingExecutor()
+        self._route(
+            executor,
+            order_type="STOP_LIMIT",
+            stop_price=Decimal("100.00"),
+            limit_price=Decimal("100.00"),
+        )
+        self.assertTrue(executor.calls[0]["extended_hours"])
+
+    @override_settings(TRADING_SESSION_MODE="twenty_three_hour")
+    def test_overnight_trailing_stop_sets_extended_hours(self):
+        executor = _CapturingExecutor()
+        self._route(
+            executor,
+            order_type="TRAILING_STOP",
+            trail_percent=Decimal("2.00"),
+        )
+        self.assertTrue(executor.calls[0]["extended_hours"])
+
+    @override_settings(TRADING_SESSION_MODE="extended")
+    def test_extended_session_limit_sets_extended_hours(self):
+        executor = _CapturingExecutor()
+        self._route(executor)
+        self.assertTrue(executor.calls[0]["extended_hours"])
+
     @override_settings(TRADING_SESSION_MODE="regular")
     def test_regular_limit_does_not_set_extended_hours(self):
         executor = _CapturingExecutor()
@@ -134,6 +161,30 @@ class AlpacaExtendedHoursPayloadTests(TestCase):
         )
 
         self.assertTrue(captured["extended_hours"])
+
+    def test_client_serializes_the_flag_into_the_rest_payload(self):
+        captured = {}
+
+        def _transport(method, path, headers, payload):
+            captured.update(payload)
+            return 200, {"id": "ord-payload", "status": "accepted"}
+
+        client = AlpacaClient(
+            api_key="key",
+            secret_key="secret",
+            transport_override=_transport,
+        )
+        client.submit_order(
+            symbol="QQQ",
+            qty=1,
+            side="buy",
+            type="limit",
+            time_in_force="gtc",
+            limit_price=Decimal("100.00"),
+            extended_hours=True,
+        )
+
+        self.assertIs(captured["extended_hours"], True)
 
     def test_service_reads_the_flag_from_extra_params(self):
         captured = {}
