@@ -606,6 +606,74 @@ class AmbiguousBrokerSubmissionTests(BrokerageAuditTestCase):
         self.assertEqual(trade.status, "FILLED")
         self.assertEqual(trade.filled_quantity, 1)
 
+    def test_young_never_found_order_waits_for_reconciliation(self):
+        from datetime import timedelta
+
+        trade = Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            order_type="MARKET",
+            quantity=1,
+            price=Decimal("100.00"),
+            status="SUBMITTED",
+            external_order_id="sor_ambiguous_young",
+            is_settled=False,
+        )
+        Trade.objects.filter(pk=trade.pk).update(
+            created_at=timezone.now() - timedelta(minutes=1)
+        )
+        executor = MagicMock()
+        executor.update_trade_status.return_value = False
+        executor.get_order_by_client_order_id.return_value = None
+
+        with patch(
+            "trading.services.order_router._is_broker_connected",
+            return_value=True,
+        ), patch(
+            "trading.services.order_router._get_broker_executor",
+            return_value=executor,
+        ):
+            get_order_router(self.portfolio).evaluate_pending_orders(
+                self.portfolio, ticks={"AAPL": Decimal("100.00")}
+            )
+
+        trade.refresh_from_db()
+        # Inside the reconciliation window: keep waiting, do not release yet.
+        self.assertEqual(trade.status, "SUBMITTED")
+
+    def test_settled_partial_is_not_evaluated_again(self):
+        Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            order_type="MARKET",
+            quantity=1,
+            price=Decimal("100.00"),
+            status="PARTIALLY_FILLED",
+            external_order_id="alp-settled-partial",
+            filled_quantity=1,
+            is_settled=True,
+        )
+        executor = MagicMock()
+
+        with patch(
+            "trading.services.order_router._is_broker_connected",
+            return_value=True,
+        ), patch(
+            "trading.services.order_router._get_broker_executor",
+            return_value=executor,
+        ):
+            filled = get_order_router(self.portfolio).evaluate_pending_orders(
+                self.portfolio, ticks={"AAPL": Decimal("100.00")}
+            )
+
+        self.assertEqual(filled, [])
+        executor.update_trade_status.assert_not_called()
+        self.assertFalse(
+            self.portfolio.positions.filter(stock=self.stock).exists()
+        )
+
     def test_never_found_ambiguous_order_expires(self):
         from datetime import timedelta
 
