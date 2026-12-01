@@ -557,7 +557,7 @@ class OvernightExecutionTests(TestCase):
 
     def test_guarded_sell_and_buy_are_limit_only_and_bounded(self):
         quotes = {
-            "TQQQ": self.quote("TQQQ", "49.99", "50.01"),
+            "TQQQ": self.quote("TQQQ", "50.00", "50.10"),
             "QQQ": self.quote("QQQ", "299.90", "300.10"),
         }
         result = self.run_service(lambda ticker: quotes[ticker])
@@ -575,7 +575,7 @@ class OvernightExecutionTests(TestCase):
             self.assertIsNone(call.get("take_profit_price"))
             self.assertIsNone(call.get("trailing_stop_pct"))
 
-        self.assertEqual(sell["price"], Decimal("49.99"))
+        self.assertEqual(sell["price"], Decimal("50.00"))
         self.assertEqual(buy["price"], Decimal("300.10"))
         for trade in Trade.objects.filter(portfolio=self.portfolio):
             self.assertTrue(trade.is_overnight)
@@ -583,7 +583,7 @@ class OvernightExecutionTests(TestCase):
 
     def test_a_wide_buy_spread_skips_only_the_buy(self):
         quotes = {
-            "TQQQ": self.quote("TQQQ", "49.99", "50.01"),
+            "TQQQ": self.quote("TQQQ", "50.00", "50.02"),
             "QQQ": self.quote("QQQ", "295.00", "305.00"),  # ~332 bps
         }
         result = self.run_service(lambda ticker: quotes[ticker])

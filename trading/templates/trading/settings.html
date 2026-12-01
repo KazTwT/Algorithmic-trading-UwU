@@ -655,6 +655,10 @@
                         <div class="text-secondary small">
                             Limit-only orders in the 20:00&ndash;20:30 ET window, bounded by the last verified regular-session close,
                             with spread and top-of-book gates. Cancelled at 20:30 ET and re-armed for 09:30. Never bracket/OCO.
+                            <br>
+                            <span class="font-mono">Guarded entries</span> is the asymmetric pilot: it buys the overnight drift but defers
+                            every rotation sell to the 09:30 open, so a dip that recovers is not sold at the bottom. RISK_OFF exits
+                            still use the wide 2.00% / 300 bps budget.
                         </div>
                     </div>
                     <div class="d-flex align-items-center gap-2">
@@ -662,6 +666,7 @@
                             <option value="off" {% if settings.overnight_execution_mode == 'off' %}selected{% endif %}>Off (RTH only)</option>
                             <option value="exits_only" {% if settings.overnight_execution_mode == 'exits_only' %}selected{% endif %}>Exits only</option>
                             <option value="guarded" {% if settings.overnight_execution_mode == 'guarded' %}selected{% endif %}>Guarded (entries + exits)</option>
+                            <option value="guarded_entries" {% if settings.overnight_execution_mode == 'guarded_entries' %}selected{% endif %}>Guarded entries (buy only)</option>
                         </select>
                     </div>
                 </div>

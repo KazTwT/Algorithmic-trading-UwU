@@ -30,6 +30,7 @@ from django.utils import timezone
 from portfolio.models import Trade
 from trading.models import AutomationLog, SystemSettings
 from trading.services.overnight_policy import (
+    CODE_DEFERRED_EXIT,
     CODE_DISABLED,
     CODE_NO_QUOTE,
     CODE_OK,
@@ -324,10 +325,29 @@ class OvernightExecutionService:
                 )
                 continue
 
-            quote = self._quote(ticker)
             is_risk_exit = bool(
                 action == "SELL" and str(plan.get("regime", "")).upper() == "RISK_OFF"
             )
+            # guarded_entries: a rotation SELL is an exit, and exits are
+            # deferred to the 09:30 open.  Skip it before the quote lookup and
+            # the router so no night order is ever left working.  The funding
+            # buy is then skipped by the existing SELL_LEG_FAILED discipline.
+            if (
+                action == "SELL"
+                and not is_risk_exit
+                and self.config.defers_rotation_sells
+            ):
+                self._skip(
+                    base,
+                    ticker,
+                    action,
+                    CODE_DEFERRED_EXIT,
+                    "guarded_entries defers rotation sells to the 09:30 open",
+                )
+                sell_failed = True
+                continue
+
+            quote = self._quote(ticker)
             decision = assess_order(
                 action=action,
                 quantity=abs(int(delta)),

@@ -365,7 +365,7 @@ class RouterAndOvernightExecutionTests(TestCase):
 
         def quote(ticker):
             if ticker == "TQQQ":
-                bid, ask = "49.90", "50.00"
+                bid, ask = "50.00", "50.10"
             else:
                 bid, ask = "99.95", "100.05"
             return {
@@ -406,7 +406,7 @@ class RouterAndOvernightExecutionTests(TestCase):
 
         sell = Trade.objects.get(pk=result["executed"][0]["trade_id"])
         self.assertEqual(sell.decision_reference_price, Decimal("50.0000"))
-        self.assertEqual(sell.submit_reference_price, Decimal("49.9000"))
-        # Sell limit 49.90, filled 49.80, decision close 50.00 -> 40 bps.
-        self.assertEqual(sell.decision_slippage_bps, Decimal("40.0000"))
+        self.assertEqual(sell.submit_reference_price, Decimal("50.0000"))
+        # Sell limit 50.00, filled 49.90, decision close 50.00 -> 20 bps.
+        self.assertEqual(sell.decision_slippage_bps, Decimal("20.0000"))
         self.assertGreater(sell.submit_slippage_bps, Decimal("0"))

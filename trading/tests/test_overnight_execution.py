@@ -102,7 +102,7 @@ class OvernightExecutionTests(TestCase):
 
     def _quotes(self, ticker):
         if ticker == "TQQQ":
-            return _quote_payload(bid="49.90", ask="50.00")
+            return _quote_payload(bid="50.00", ask="50.10")
         return _quote_payload(bid="99.95", ask="100.05")
 
     def _service(self, router=None, mode="guarded", **kwargs):

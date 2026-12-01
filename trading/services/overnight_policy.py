@@ -58,7 +58,13 @@ OVERNIGHT_ERA_START = date(2026, 12, 6)
 MODE_OFF = "off"
 MODE_EXITS_ONLY = "exits_only"
 MODE_GUARDED = "guarded"
-OVERNIGHT_MODES = (MODE_OFF, MODE_EXITS_ONLY, MODE_GUARDED)
+MODE_GUARDED_ENTRIES = "guarded_entries"
+OVERNIGHT_MODES = (
+    MODE_OFF,
+    MODE_EXITS_ONLY,
+    MODE_GUARDED,
+    MODE_GUARDED_ENTRIES,
+)
 
 # Issue #38 window: 20:00-20:30 ET entries/exits, cancel at 20:30, re-arm 09:30.
 ENTRY_START_MINUTE = 20 * 60
@@ -71,6 +77,11 @@ REARM_MINUTE = 9 * 60 + 30
 
 DEFAULT_ENTRY_TOLERANCE_PCT = Decimal("0.50")
 DEFAULT_EXIT_TOLERANCE_PCT = Decimal("2.00")
+# A rotation (non-risk) sell must not fill below the last RTH close.  This is a
+# 0.0 % floor on purpose: a dip that has not recovered by 20:00 is left for the
+# 09:30 open instead of being sold at the low.  exits_only keeps its historical
+# 0.50 % floor so that existing behaviour is unchanged.
+ROTATION_SELL_FLOOR_PCT = Decimal("0.00")
 DEFAULT_MAX_SPREAD_BPS = 75
 DEFAULT_EXIT_MAX_SPREAD_BPS = 300
 
@@ -85,6 +96,11 @@ _CENT = Decimal("0.01")
 CODE_OK = "OK"
 CODE_DISABLED = "OVERNIGHT_DISABLED"
 CODE_EXITS_ONLY = "OVERNIGHT_EXITS_ONLY"
+CODE_DEFERRED_EXIT = "OVERNIGHT_EXIT_DEFERRED"
+# Aliases kept explicit so callers can use the vocabulary that reads best.
+CODE_DEFERRED = CODE_DEFERRED_EXIT
+CODE_EXIT_DEFERRED = CODE_DEFERRED_EXIT
+CODE_SELL_DEFERRED = CODE_DEFERRED_EXIT
 CODE_OUTSIDE_WINDOW = "OUTSIDE_OVERNIGHT_WINDOW"
 CODE_UNVERIFIED_CLOSE = "UNVERIFIED_RTH_CLOSE"
 CODE_NO_QUOTE = "NO_OVERNIGHT_QUOTE"
@@ -109,11 +125,26 @@ class OvernightConfig:
 
     @property
     def enabled(self) -> bool:
-        return self.mode in (MODE_EXITS_ONLY, MODE_GUARDED)
+        return self.mode in (MODE_EXITS_ONLY, MODE_GUARDED, MODE_GUARDED_ENTRIES)
 
     @property
     def allows_entries(self) -> bool:
-        return self.mode == MODE_GUARDED
+        return self.mode in (MODE_GUARDED, MODE_GUARDED_ENTRIES)
+
+    @property
+    def defers_rotation_sells(self) -> bool:
+        """True when a non-risk SELL is left for the 09:30 open.
+
+        ``guarded_entries`` takes the entry side of the overnight drift but
+        never sells a rotation into a dip.  RISK_OFF exits are still allowed
+        (they are a risk decision, not an expected-return trade).
+        """
+
+        return self.mode == MODE_GUARDED_ENTRIES
+
+    @property
+    def allows_risk_exits(self) -> bool:
+        return self.mode in (MODE_EXITS_ONLY, MODE_GUARDED, MODE_GUARDED_ENTRIES)
 
 
 @dataclass(frozen=True)
@@ -433,6 +464,16 @@ def assess_order(
     else:
         return refuse(CODE_BAD_QUANTITY, f"unsupported action {action!r}")
 
+    # guarded_entries takes the entry side only.  Defer the rotation SELL
+    # before any quote/router work so no order can be left working overnight.
+    # A RISK_OFF sell is a risk decision and continues to the wide exit gates.
+    if action == "SELL" and not is_risk_exit and cfg.defers_rotation_sells:
+        return refuse(
+            CODE_DEFERRED_EXIT,
+            "guarded_entries defers rotation SELL legs to the 09:30 open; "
+            "no night sell into a dip",
+        )
+
     if state.phase != "entry":
         return refuse(
             CODE_OUTSIDE_WINDOW,
@@ -526,7 +567,15 @@ def assess_order(
             limit_price=limit,
         )
 
-    tolerance = cfg.exit_tolerance_pct if is_risk_exit else cfg.entry_tolerance_pct
+    if is_risk_exit:
+        tolerance = cfg.exit_tolerance_pct
+    elif cfg.mode == MODE_GUARDED:
+        # A rotation sell must not fill below the last RTH close.  It may fill
+        # at/above it; otherwise the exit is cancelled and re-armed for 09:30.
+        tolerance = ROTATION_SELL_FLOOR_PCT
+    else:
+        # exits_only keeps its original 0.50 % floor byte-for-byte.
+        tolerance = cfg.entry_tolerance_pct
     floor = price * (Decimal("1") - tolerance / Decimal("100"))
     if bid < floor:
         return refuse(
@@ -554,6 +603,8 @@ def describe_policy(config: Optional[OvernightConfig] = None) -> dict:
         "mode": cfg.mode,
         "enabled": cfg.enabled,
         "allows_entries": cfg.allows_entries,
+        "defers_rotation_sells": cfg.defers_rotation_sells,
+        "allows_risk_exits": cfg.allows_risk_exits,
         "entry_window_et": "20:00-20:30",
         "cancel_at_et": "20:30",
         "rearm_at_et": "09:30",
@@ -575,12 +626,16 @@ __all__ = [
     "CODE_BAD_QUANTITY",
     "CODE_BAD_QUOTE",
     "CODE_BRACKET",
+    "CODE_DEFERRED",
+    "CODE_DEFERRED_EXIT",
     "CODE_DISABLED",
+    "CODE_EXIT_DEFERRED",
     "CODE_EXITS_ONLY",
     "CODE_NO_QUOTE",
     "CODE_OK",
     "CODE_OUTSIDE_WINDOW",
     "CODE_PRICE_OUTSIDE",
+    "CODE_SELL_DEFERRED",
     "CODE_STALE_QUOTE",
     "CODE_THIN_BOOK",
     "CODE_UNVERIFIED_CLOSE",
@@ -592,6 +647,7 @@ __all__ = [
     "MIN_TOP_OF_BOOK_SHARES",
     "MODE_EXITS_ONLY",
     "MODE_GUARDED",
+    "MODE_GUARDED_ENTRIES",
     "MODE_OFF",
     "OVERNIGHT_ERA_START",
     "OVERNIGHT_MODES",
@@ -600,6 +656,7 @@ __all__ = [
     "OvernightQuote",
     "OvernightWindow",
     "REARM_MINUTE",
+    "ROTATION_SELL_FLOOR_PCT",
     "assess_order",
     "describe_policy",
     "overnight_window_state",

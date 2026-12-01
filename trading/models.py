@@ -370,6 +370,10 @@ class SystemSettings(models.Model):
         ("off", "Off (regular session only)"),
         ("exits_only", "Exits only (risk reduction before 09:30)"),
         ("guarded", "Guarded (entries and exits 20:00-20:30 ET)"),
+        (
+            "guarded_entries",
+            "Guarded entries (buy the drift; rotation sells at 09:30)",
+        ),
     ]
     overnight_execution_mode = models.CharField(
         max_length=16,
@@ -379,7 +383,9 @@ class SystemSettings(models.Model):
             "23/5 guarded execution policy. Off by default; 'guarded' submits "
             "limit-only day orders in the 20:00-20:30 ET window with strict "
             "price/spread/top-of-book gates, then cancels at 20:30 and re-arms "
-            "for the 09:30 regular session."
+            "for the 09:30 regular session. 'guarded_entries' additionally "
+            "defers every non-risk rotation SELL to 09:30 while still allowing "
+            "guarded BUY legs and wide-cap RISK_OFF exits."
         ),
     )
     overnight_entry_tolerance_pct = models.DecimalField(
