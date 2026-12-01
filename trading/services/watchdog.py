@@ -587,6 +587,20 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
     except Exception as model_err:
         logger.debug(f"[HealthCheck] Model inspection note: {model_err}")
 
+    # Per-trade broker settlement failures are process-local.  Three failed
+    # cycles in a row means the ledger may no longer match the broker; expose
+    # the counter (never the raw error) and degrade status-code probes while
+    # automation is enabled.
+    trade_sync_info = None
+    trade_sync_stale = False
+    try:
+        from trading.services.trade_sync_status import get_trade_sync_status
+
+        trade_sync_info = get_trade_sync_status()
+        trade_sync_stale = int(trade_sync_info["consecutive_failures"]) >= 3
+    except Exception:
+        trade_sync_info = None
+
     # Determine overall status
     if not db_ok:
         overall_status = "unhealthy"
@@ -595,6 +609,8 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
     elif not watchdog.get("active") and settings_info and settings_info.get("auto_trading_enabled"):
         overall_status = "degraded"
     elif broker_sync_stale and settings_info and settings_info.get("auto_trading_enabled"):
+        overall_status = "degraded"
+    elif trade_sync_stale and settings_info and settings_info.get("auto_trading_enabled"):
         overall_status = "degraded"
     else:
         overall_status = "healthy"
@@ -634,6 +650,7 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
         },
         "autotrader": public_watchdog_status(watchdog),
         "broker_sync": broker_sync_info,
+        "trade_sync": trade_sync_info,
         "audit_lock_degraded": audit_lock_degraded,
         "portfolio": (
             {"positions_count": portfolio_info["positions_count"]}

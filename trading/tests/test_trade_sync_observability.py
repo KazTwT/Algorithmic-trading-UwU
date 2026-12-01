@@ -1,0 +1,101 @@
+"""#155: settlement failures are visible at WARNING and in /health/."""
+
+from decimal import Decimal
+from unittest.mock import patch
+
+from django.test import TestCase
+
+from portfolio.models import Portfolio, Trade
+from trading.models import Stock, SystemSettings
+from trading.services.autotrader import AutoTraderService
+from trading.services.trade_sync_status import (
+    get_trade_sync_status,
+    record_failure,
+    reset_trade_sync_status,
+)
+from trading.services.watchdog import check_system_health
+
+
+class TradeSyncObservabilityTests(TestCase):
+    def setUp(self):
+        reset_trade_sync_status()
+        self.settings = SystemSettings.get_settings()
+        self.settings.execution_mode = "broker"
+        self.settings.auto_trading_enabled = True
+        self.settings.save()
+        self.portfolio = Portfolio.objects.create(
+            name="Trade Sync Health",
+            initial_cash=Decimal("1000.00"),
+            current_cash=Decimal("1000.00"),
+            total_value=Decimal("1000.00"),
+            is_active=True,
+        )
+        self.stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust")
+
+    def tearDown(self):
+        reset_trade_sync_status()
+
+    def _pending_trade(self):
+        return Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            order_type="MARKET",
+            quantity=1,
+            status="SUBMITTED",
+            external_order_id="alp-settlement-1",
+            is_settled=False,
+        )
+
+    def test_settlement_failure_is_warned_and_counted(self):
+        self._pending_trade()
+
+        class _ExplodingExecutor:
+            def update_trade_status(self, trade):
+                raise RuntimeError("broker settle timeout")
+
+        service = AutoTraderService(portfolio=self.portfolio)
+        service.settings.execution_mode = "broker"
+        service.trading_executor = _ExplodingExecutor()
+
+        with self.assertLogs("trading.services.autotrader", level="WARNING"):
+            service._sync_pending_trades_locked()
+
+        status = get_trade_sync_status()
+        self.assertEqual(status["consecutive_failures"], 1)
+        self.assertFalse(status["healthy"])
+
+    def test_successful_sync_resets_the_counter(self):
+        record_failure("old failure")
+
+        class _OkExecutor:
+            def update_trade_status(self, trade):
+                return False
+
+        service = AutoTraderService(portfolio=self.portfolio)
+        service.settings.execution_mode = "broker"
+        service.trading_executor = _OkExecutor()
+
+        service._sync_pending_trades_locked()
+
+        self.assertEqual(
+            get_trade_sync_status()["consecutive_failures"], 0
+        )
+
+    def test_health_degrades_after_three_failed_settlements(self):
+        for index in range(3):
+            record_failure(f"failure-{index}")
+
+        with patch(
+            "trading.services.watchdog.get_watchdog_status",
+            return_value={"status": "HEALTHY", "active": True},
+        ):
+            health = check_system_health()
+
+        self.assertEqual(health["status"], "degraded")
+        self.assertEqual(health["http_status"], 503)
+        self.assertEqual(
+            health["trade_sync"]["consecutive_failures"], 3
+        )
+        self.assertFalse(health["trade_sync"]["healthy"])
+        self.assertNotIn("failure-0", str(health))

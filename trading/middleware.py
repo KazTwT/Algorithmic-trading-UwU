@@ -159,7 +159,7 @@ class AutoTradeBackgroundMiddleware(MiddlewareMixin):
                     t = threading.Thread(target=worker, daemon=True, name="AutoTraderDaemonThread")
                     t.start()
         except Exception as ex:
-            logger.debug(f"[AutoTradeMiddleware] Check error: {ex}")
+            logger.warning("[AutoTradeMiddleware] Trigger check failed: %s", ex)
 
         return None
 

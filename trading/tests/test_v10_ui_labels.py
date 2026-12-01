@@ -235,6 +235,31 @@ class V10SignalsPageTests(TestCase):
             self.assertIsNone(getattr(signal, "computed_target_price", None))
             self.assertIsNone(getattr(signal, "computed_stop_price", None))
 
+    def test_float_latest_close_is_coerced_for_pending_buy(self):
+        from unittest.mock import patch
+
+        from django.utils import timezone
+        from trading.models import Stock, TradingSignal
+
+        stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust")
+        signal = TradingSignal.objects.create(
+            stock=stock,
+            signal_date=timezone.now().date(),
+            signal_type="BUY",
+            target_quantity=2,
+            target_value=Decimal("0"),
+        )
+
+        with patch(
+            "trading.views.get_latest_close_prices",
+            return_value={stock.id: 100.0},
+        ):
+            response = self.client.get(reverse("trading:trading_signals"))
+
+        self.assertEqual(response.status_code, 200)
+        signal.refresh_from_db()
+        self.assertEqual(signal.target_value, Decimal("200.00"))
+
     def test_signals_page_purges_non_v10_rows(self):
         """#149: the reachable purge block must also drop retired-universe rows."""
         from django.core.cache import cache

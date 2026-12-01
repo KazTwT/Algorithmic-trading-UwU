@@ -1243,6 +1243,7 @@ class AutoTraderService:
         ).exclude(external_order_id="")
 
         updated_count = 0
+        sync_errors = []
         if self.trading_executor is not None and self.settings.execution_mode == "broker":
             for trade in pending_trades:
                 try:
@@ -1259,7 +1260,22 @@ class AutoTraderService:
                             # moved shares and cash; apply it once.
                             trade.update_position()
                 except Exception as e:
-                    logger.debug(f"[AutoTrader] Error syncing trade {trade.id}: {e}")
+                    sync_errors.append(str(e))
+                    logger.warning(
+                        "[AutoTrader] Broker settlement failed for trade "
+                        "#%s: %s. The ledger may be stale until the next sync.",
+                        trade.id,
+                        e,
+                    )
+
+        if sync_errors:
+            from trading.services.trade_sync_status import record_failure
+
+            record_failure(sync_errors[-1])
+        else:
+            from trading.services.trade_sync_status import record_success
+
+            record_success()
 
         # Sweeper 1: Reconcile orphaned pending trades (no broker ID, older than 5 minutes)
         orphaned_cutoff = timezone.now() - timedelta(minutes=5)
@@ -1516,7 +1532,9 @@ class AutoTraderService:
             if filled_pending:
                 logger.info(f"[AutoTrader] Filled {len(filled_pending)} pending orders prior to cycle run.")
         except Exception as pend_e:
-            logger.debug(f"[AutoTrader] Pending orders pre-evaluation note: {pend_e}")
+            logger.warning(
+                "[AutoTrader] Pending-order evaluation failed: %s", pend_e
+            )
 
         # Step 2: Unpend previous unexecuted signals
         unpended_count = 0
@@ -1956,7 +1974,7 @@ class AutoTraderService:
                     })
                     total_freed_capital += (f_trade.order_value or Decimal("0"))
         except Exception as e:
-            logger.debug(f"[RapidFire] Pending orders evaluation note: {e}")
+            logger.warning("[RapidFire] Pending-order evaluation failed: %s", e)
 
         # If any pending orders were filled in Step 0, reload positions from DB to prevent double liquidation
         if filled_pending or positions is None:
@@ -2290,7 +2308,9 @@ class AutoTraderService:
                         try:
                             self.sync_pending_trades()
                         except Exception as e:
-                            logger.debug(f"[RapidFire] Pending trades sync note: {e}")
+                            logger.warning(
+                                "[RapidFire] Pending-trade sync failed: %s", e
+                            )
 
                     # Step 1: Rapid-Fire Risk Cycle (Fast Loop)
                     pulse_heartbeat(

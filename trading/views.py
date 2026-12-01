@@ -43,7 +43,13 @@ def get_latest_close_prices(stock_ids):
     missing_ids = []
     for sid, k in cache_keys.items():
         if k in cached:
-            result[sid] = cached[k]
+            # Raw SQL / an older cache entry can yield a float; every caller
+            # multiplies this by a Decimal (signals target value), so normalize
+            # the public resolver contract to Decimal.
+            value = cached[k]
+            result[sid] = (
+                value if isinstance(value, Decimal) else Decimal(str(value))
+            )
         else:
             missing_ids.append(sid)
 
@@ -86,8 +92,9 @@ def get_latest_close_prices(stock_ids):
                 if rth_close_problem(day, kind, minute) is None:
                     best[sid] = close
         for sid, close in best.items():
-            result[sid] = close
-            to_cache[cache_keys[sid]] = close
+            value = close if isinstance(close, Decimal) else Decimal(str(close))
+            result[sid] = value
+            to_cache[cache_keys[sid]] = value
         if to_cache:
             cache.set_many(to_cache, 60)
 
@@ -685,7 +692,7 @@ def trading_signals(request):
             # empty so the execution path reports "price unavailable" instead
             # of inventing a $150 fill.
             if price and price > Decimal("0"):
-                s.target_value = Decimal(str(qty)) * price
+                s.target_value = Decimal(str(qty)) * Decimal(str(price))
                 signals_to_update.append(s)
     if signals_to_update:
         TradingSignal.objects.bulk_update(signals_to_update, ['target_value'])
@@ -907,7 +914,11 @@ def delete_portfolio(request, portfolio_id):
         if request.POST.get('confirm_delete') == 'yes':
             portfolio_name = portfolio.name
             
-            # SnapTrade user & connection cleanup
+            # SnapTrade user & connection cleanup.  A failed revoke must abort
+            # the deletion: wiping local credentials while the brokerage link
+            # remains active hides a live connection and falsely reports
+            # success.
+            revoke_error = None
             if portfolio.snaptrade_user_id:
                 try:
                     from trading.services.snaptrade_client import get_trading_executor
@@ -915,27 +926,21 @@ def delete_portfolio(request, portfolio_id):
 
                     # Try to disable/delete the brokerage authorization for this connection
                     if portfolio.snaptrade_user_secret and hasattr(executor.snaptrade, "connections"):
-                        try:
-                            auths_resp = executor.snaptrade.connections.list_brokerage_authorizations(
-                                user_id=portfolio.snaptrade_user_id,
-                                user_secret=portfolio.snaptrade_user_secret,
-                            )
-                            auths = auths_resp.body if hasattr(auths_resp, "body") else auths_resp
-                            if isinstance(auths, list):
-                                for auth in auths:
-                                    auth_id = getattr(auth, "id", None) or (auth.get("id") if isinstance(auth, dict) else None)
-                                    if auth_id:
-                                        try:
-                                            executor.snaptrade.connections.disable_brokerage_authorization(
-                                                authorization_id=str(auth_id),
-                                                user_id=portfolio.snaptrade_user_id,
-                                                user_secret=portfolio.snaptrade_user_secret,
-                                            )
-                                            logger.info(f"Disabled SnapTrade authorization {auth_id} for portfolio {portfolio.id}")
-                                        except Exception as d_ex:
-                                            logger.debug(f"Auth disable notice: {d_ex}")
-                        except Exception as list_ex:
-                            logger.debug(f"List auths notice: {list_ex}")
+                        auths_resp = executor.snaptrade.connections.list_brokerage_authorizations(
+                            user_id=portfolio.snaptrade_user_id,
+                            user_secret=portfolio.snaptrade_user_secret,
+                        )
+                        auths = auths_resp.body if hasattr(auths_resp, "body") else auths_resp
+                        if isinstance(auths, list):
+                            for auth in auths:
+                                auth_id = getattr(auth, "id", None) or (auth.get("id") if isinstance(auth, dict) else None)
+                                if auth_id:
+                                    executor.snaptrade.connections.disable_brokerage_authorization(
+                                        authorization_id=str(auth_id),
+                                        user_id=portfolio.snaptrade_user_id,
+                                        user_secret=portfolio.snaptrade_user_secret,
+                                    )
+                                    logger.info(f"Disabled SnapTrade authorization {auth_id} for portfolio {portfolio.id}")
 
                     other_ports = Portfolio.objects.filter(
                         snaptrade_user_id=portfolio.snaptrade_user_id,
@@ -945,7 +950,25 @@ def delete_portfolio(request, portfolio_id):
                         executor.snaptrade.authentication.delete_snap_trade_user(user_id=portfolio.snaptrade_user_id)
                         logger.info(f"Deleted SnapTrade user {portfolio.snaptrade_user_id}")
                 except Exception as ex:
-                    logger.warning(f"Error deregistering SnapTrade connection for portfolio {portfolio.id}: {ex}")
+                    revoke_error = str(ex)
+                    logger.error(
+                        "SnapTrade revoke failed for portfolio %s: %s",
+                        portfolio.id,
+                        ex,
+                        exc_info=True,
+                    )
+
+            if revoke_error:
+                messages.error(
+                    request,
+                    f'Portfolio "{portfolio_name}" was NOT deleted: the '
+                    "brokerage authorization could not be revoked. Retry, or "
+                    "revoke the connection in SnapTrade first. The details "
+                    "were written to the server log.",
+                )
+                return redirect(
+                    'trading:portfolio_detail', portfolio_id=portfolio.id
+                )
 
             # Disconnect and soft delete
             portfolio.is_active = False
