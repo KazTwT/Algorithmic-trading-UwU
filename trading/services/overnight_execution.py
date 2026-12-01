@@ -356,6 +356,8 @@ class OvernightExecutionService:
                     time_in_force="DAY",
                     extended_hours=True,
                     strategy_context="v10",
+                    decision_reference_price=price,
+                    decision_reference_source="rth_close",
                 )
             except Exception as exc:
                 logger.warning(

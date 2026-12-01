@@ -402,6 +402,14 @@ class SystemSettings(models.Model):
         default=300,
         help_text="Maximum quoted bid/ask spread for an overnight risk exit, in basis points.",
     )
+    slippage_alert_cap_bps = models.PositiveSmallIntegerField(
+        default=25,
+        help_text=(
+            "Realized execution slippage above this many basis points logs an "
+            "execution-quality alert. Default 25 bps; this does not change "
+            "V10.1 signal, sizing, or the 23/5 policy defaults."
+        ),
+    )
     low_bandwidth_mode = models.BooleanField(
         default=True,
         help_text="Aggressively prioritize local SQLite cached data to minimize internet and API consumption."

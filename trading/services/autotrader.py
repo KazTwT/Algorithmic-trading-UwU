@@ -404,6 +404,7 @@ class AutoTraderService:
         self,
         target_allocations: Dict[Stock, int],
         strategy_context: Optional[str] = None,
+        decision_references: Optional[Dict[str, Decimal]] = None,
     ) -> Dict[str, List[Trade]]:
         """
         Executes manual portfolio rebalancing across target share allocations.
@@ -412,6 +413,10 @@ class AutoTraderService:
         (``"v10"`` or ``"multi_slot"``).  It is forwarded to the risk gate so
         V10.1's audited 100 % single-ETF allocation is distinguishable from a
         manual order for the same ticker.
+
+        ``decision_references`` carries the verified RTH close the signal used,
+        keyed by ticker, so realized slippage is measured against the decision
+        price rather than only the submit price.
         """
         if not self.portfolio:
             return {"sells": [], "buys": []}
@@ -446,6 +451,7 @@ class AutoTraderService:
                     target_allocations=target_allocations,
                     portfolio=self.portfolio,
                     strategy_context=strategy_context,
+                    decision_references=decision_references,
                 )
                 from trading.services.multi_slot import is_multi_slot_enabled
 
@@ -1594,10 +1600,29 @@ class AutoTraderService:
             self.settings.execution_mode,
         )
 
+        decision_references: Dict[str, Decimal] = {}
+        # The plan was sized against these verified RTH closes.  Ask the engine
+        # for the whole map (not only the targets) so a leg that sells an old
+        # holding is measured against the same session close the signal used.
+        try:
+            for ticker, (_session, price) in engine.latest_quotes().items():
+                decision_references[str(ticker).upper()] = Decimal(str(price))
+        except Exception:
+            decision_references = {}
+        for target in plan.get("targets") or []:
+            price = target.get("price")
+            ticker = str(target.get("ticker") or "").strip().upper()
+            if ticker and price is not None:
+                try:
+                    decision_references[ticker] = Decimal(str(price))
+                except Exception:
+                    continue
+
         executed = (
             self.rebalance(
                 plan["allocations"],
                 strategy_context=plan.get("strategy", STRATEGY_KEY),
+                decision_references=decision_references,
             )
             if plan["allocations"]
             else {"sells": [], "buys": []}
