@@ -53,3 +53,22 @@ class EnsureSuperuserTests(TestCase):
         self.assertEqual(existing.email, "old@example.com")
         self.assertFalse(existing.is_superuser)
         self.assertTrue(existing.check_password("original-pass"))
+
+    def test_force_flag_resets_the_existing_password(self):
+        User = get_user_model()
+        existing = User.objects.create(username="deploy-operator")
+        existing.set_password("original-pass")
+        existing.save()
+
+        env = {
+            "DJANGO_SUPERUSER_USERNAME": "deploy-operator",
+            "DJANGO_SUPERUSER_PASSWORD": "S3cure-Deploy-Pass!",
+            "DJANGO_SUPERUSER_FORCE_PASSWORD": "1",
+        }
+        with patch.dict(os.environ, env, clear=False):
+            call_command("ensure_superuser", verbosity=0)
+
+        existing.refresh_from_db()
+        self.assertTrue(existing.check_password("S3cure-Deploy-Pass!"))
+        self.assertTrue(existing.is_staff)
+        self.assertTrue(existing.is_superuser)

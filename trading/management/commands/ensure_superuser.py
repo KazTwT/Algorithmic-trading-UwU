@@ -8,8 +8,9 @@ operator provision the first login through environment variables:
     DJANGO_SUPERUSER_EMAIL=operator@example.com
 
 It creates the account only when it is missing; an existing account is never
-modified or have its password reset.  Run on every deploy; with the variables
-unset it does nothing.
+modified or have its password reset.  Set ``DJANGO_SUPERUSER_FORCE_PASSWORD=1``
+for one deploy to reset an existing account's password and flags.  Run on every
+deploy; with the variables unset it does nothing.
 """
 
 import os
@@ -33,10 +34,22 @@ class Command(BaseCommand):
             return
 
         User = get_user_model()
-        if User.objects.filter(username=username).exists():
-            self.stdout.write(
-                f"Operator {username!r} already exists; leaving the account unchanged."
-            )
+        force = (os.environ.get("DJANGO_SUPERUSER_FORCE_PASSWORD") or "").strip() == "1"
+        existing = User.objects.filter(username=username).first()
+        if existing is not None:
+            if not force:
+                self.stdout.write(
+                    f"Operator {username!r} already exists; leaving the account unchanged. "
+                    "Set DJANGO_SUPERUSER_FORCE_PASSWORD=1 for one deploy to reset it."
+                )
+                return
+            existing.set_password(password)
+            existing.is_staff = True
+            existing.is_superuser = True
+            if email:
+                existing.email = email
+            existing.save()
+            self.stdout.write(f"Reset operator {username!r} from the deploy environment.")
             return
 
         user = User.objects.create(
