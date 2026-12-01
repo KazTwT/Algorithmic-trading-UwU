@@ -27,10 +27,20 @@
     color: var(--text-primary);
     margin: 0;
   }
+  .exec-header > div:first-child { min-width: 0; }
   .exec-actions {
     display: flex;
     align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
     gap: 8px;
+    min-width: 0;
+  }
+  @media (max-width: 575.98px) {
+    .exec-header { align-items: stretch; }
+    .exec-actions { width: 100%; }
+    .exec-actions > * { flex: 1 1 auto; justify-content: center; }
+    .exec-actions #brokerSyncTimestamp { white-space: nowrap; }
   }
 
   /* ---- KPI strip ---- */
@@ -293,7 +303,7 @@
         <div class="exec-actions">
             {% if main_portfolio %}
             <div class="text-secondary small me-1 d-none d-md-inline" style="font-size: 11.5px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-variant-numeric: tabular-nums;">
-                <span class="text-muted">Last Synced:</span> <strong id="brokerSyncTimestamp" class="text-dark" style="font-variant-numeric: tabular-nums;">{{ main_portfolio.last_synced_at|date:"H:i:s"|default:"Just now" }}</strong>
+                <span class="text-muted">Last Synced:</span> <strong id="brokerSyncTimestamp" class="text-dark" style="font-variant-numeric: tabular-nums;">{% if main_portfolio.last_synced_at %}{{ main_portfolio.last_synced_at|date:"H:i:s" }}{% else %}Never synced{% endif %}</strong>
             </div>
             {% endif %}
             <button type="button" class="btn-black-pill" id="dashCycleBtnTop" onclick="runAutotradeCycleFromDashboard()">
@@ -1018,7 +1028,7 @@ function syncBrokerDashboard() {
         if (data.success) {
             if (typeof showToast === 'function') showToast(data.message || 'Broker successfully synced!', true);
             const now = new Date();
-            if (timeEl) timeEl.textContent = now.toTimeString().split(' ')[0];
+            if (timeEl) timeEl.textContent = data.last_synced_at || now.toTimeString().split(' ')[0];
             setTimeout(() => window.location.reload(), 800);
         } else {
             if (typeof showToast === 'function') showToast(data.error || 'Failed to sync broker', false);

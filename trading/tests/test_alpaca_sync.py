@@ -61,7 +61,7 @@ class AlpacaSyncTests(TestCase):
         self.portfolio.refresh_from_db()
         self.assertEqual(self.portfolio.current_cash, Decimal("85000.50"))
         self.assertEqual(self.portfolio.broker_total_equity, Decimal("100000.00"))
-        self.assertEqual(self.portfolio.broker_buying_power, Decimal("170000.00"))
+        self.assertEqual(self.portfolio.broker_buying_power, Decimal("85000.50"))
         self.assertEqual(self.portfolio.sync_status, "OK")
 
         aapl = Position.objects.get(portfolio=self.portfolio, stock__ticker="AAPL")

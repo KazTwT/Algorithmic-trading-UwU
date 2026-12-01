@@ -728,10 +728,14 @@ def trading_signals(request):
     signals_to_update = []
     for s in pending_buys:
         if not s.target_value or s.target_value <= Decimal("0"):
-            price = s.stock._cached_latest_close or Decimal("150.00")
+            price = s.stock._cached_latest_close
             qty = s.target_quantity or 5
-            s.target_value = Decimal(str(qty)) * price
-            signals_to_update.append(s)
+            # Without a real quote the order cannot be sized. Leave the value
+            # empty so the execution path reports "price unavailable" instead
+            # of inventing a $150 fill.
+            if price and price > Decimal("0"):
+                s.target_value = Decimal(str(qty)) * price
+                signals_to_update.append(s)
     if signals_to_update:
         TradingSignal.objects.bulk_update(signals_to_update, ['target_value'])
 
@@ -750,9 +754,14 @@ def trading_signals(request):
     target_pct = float(settings_obj.profit_target_pct) / 100.0
 
     for s in signals:
-        price = float(latest_prices.get(s.stock_id) or 100.0)
-        s.computed_target_price = round(price * (1.0 + target_pct), 2)
-        s.computed_stop_price = round(price * (1.0 - stop_pct), 2)
+        price = latest_prices.get(s.stock_id)
+        if price and price > Decimal("0"):
+            s.computed_target_price = round(float(price) * (1.0 + target_pct), 2)
+            s.computed_stop_price = round(float(price) * (1.0 - stop_pct), 2)
+        else:
+            # No quote: do not invent target/stop levels from a $100 fallback.
+            s.computed_target_price = None
+            s.computed_stop_price = None
 
     # 25-Holding Slot Structure Metrics for target portfolio
     total_slots = 25
@@ -1592,23 +1601,42 @@ def execute_signal_trade(request, signal_id):
         except (ValueError, TypeError):
             pass
 
-    if trade_amount is None:
-        trade_amount = signal.target_value or Decimal('500.00')
-
-    # Max per-stock cap ceiling from dynamic SystemSettings
-    sys_settings = SystemSettings.get_settings()
+    if trade_amount is not None:
+        # Max per-stock cap ceiling from dynamic SystemSettings
+        sys_settings = SystemSettings.get_settings()
+        trade_amount = min(trade_amount, sys_settings.max_capital_per_stock)
+    else:
+        sys_settings = SystemSettings.get_settings()
     MAX_PER_STOCK = sys_settings.max_capital_per_stock
-    trade_amount = min(trade_amount, MAX_PER_STOCK)
 
-    # Pre-Trade Risk Gatekeeper Validation
-    price = signal.stock.latest_close_price or Decimal('150.00')
-    if price <= Decimal("0"):
-        price = Decimal("150.00")
+    # Pre-Trade Risk Gatekeeper Validation.  A signal without a real quote is
+    # not executable: the old $150 fallback sized a live order from a price the
+    # market never traded.
+    price = signal.stock.latest_close_price
+    if not price or price <= Decimal("0"):
+        return JsonResponse({
+            'success': False,
+            'error': (
+                f"No usable market price for {signal.stock.ticker}. "
+                "Refresh the quote/history and retry."
+            ),
+        }, status=400)
     if signal.signal_type == 'SELL':
         pos = portfolio.positions.filter(stock=signal.stock, quantity__gt=0).first()
         qty = signal.target_quantity or (pos.quantity if pos else 1)
         tot_val = Decimal(str(qty)) * price
     else:
+        if trade_amount is None:
+            if signal.target_value and signal.target_value > Decimal("0"):
+                trade_amount = signal.target_value
+            elif signal.target_quantity:
+                trade_amount = Decimal(str(signal.target_quantity)) * price
+            else:
+                return JsonResponse({
+                    'success': False,
+                    'error': f"No target size for {signal.stock.ticker}; signal cannot be executed.",
+                }, status=400)
+            trade_amount = min(trade_amount, MAX_PER_STOCK)
         qty = signal.target_quantity or max(1, int(trade_amount / price))
         tot_val = trade_amount
 
@@ -1822,7 +1850,13 @@ def _execute_portfolio_sells_batch(portfolio, user_secret, use_broker, trading_e
 
     for signal in owned_pending_sells:
         signal.stock._cached_latest_close = latest_prices.get(signal.stock_id)
-        price = latest_prices.get(signal.stock_id) or Decimal('150.00')
+        price = latest_prices.get(signal.stock_id)
+        if not price or price <= Decimal("0"):
+            failed_orders.append({
+                'ticker': signal.stock.ticker,
+                'error': f"No usable market price for {signal.stock.ticker}; refresh the quote/history and retry.",
+            })
+            continue
         pos = portfolio_positions.get(signal.stock_id)
         qty = min(signal.target_quantity or (pos.quantity if pos else 1), pos.quantity if pos else 1)
 
@@ -1870,9 +1904,6 @@ def _execute_portfolio_sells_batch(portfolio, user_secret, use_broker, trading_e
                 qty = min(signal.target_quantity or pos.quantity, pos.quantity)
                 if qty <= 0:
                     continue
-                price = latest_prices.get(signal.stock_id) or Decimal('150.00')
-                if price <= Decimal("0"):
-                    price = Decimal("150.00")
                 trade = Trade.record_filled_trade(
                     portfolio=portfolio,
                     stock=signal.stock,
@@ -1927,18 +1958,8 @@ def _execute_portfolio_buys_batch(portfolio, user_secret, use_broker, trading_ex
         return [], [], Decimal('0.00'), "No pending BUY signals available to execute."
 
     MAX_PER_STOCK = sys_settings.max_capital_per_stock
-    if use_broker:
-        # V10.1 never borrows.  Size manual batches from settled cash, never
-        # from margin buying power.
-        available_capital = max(Decimal('0.00'), portfolio.current_cash)
-    else:
-        # Paper simulation mode
-        if portfolio.current_cash > Decimal('10.00'):
-            available_capital = portfolio.current_cash
-        elif portfolio.total_value and portfolio.total_value > Decimal('1000'):
-            available_capital = max(Decimal('500.00'), portfolio.total_value * Decimal('0.25'))
-        else:
-            available_capital = max(Decimal('0.00'), portfolio.current_cash)
+    # Cash-only policy: no equity/notional fallback can create spending power.
+    available_capital = max(Decimal('0.00'), portfolio.current_cash or Decimal('0.00'))
 
     stock_ids = [signal.stock_id for signal in pending_buys]
     latest_prices = {}
@@ -1966,7 +1987,23 @@ def _execute_portfolio_buys_batch(portfolio, user_secret, use_broker, trading_ex
 
     for signal in pending_buys:
         signal.stock._cached_latest_close = latest_prices.get(signal.stock_id)
-        target_amt = signal.target_value or Decimal('500.00')
+        price = latest_prices.get(signal.stock_id)
+        if not price or price <= Decimal("0"):
+            failed_orders.append({
+                'ticker': signal.stock.ticker,
+                'error': f"No usable market price for {signal.stock.ticker}; refresh the quote/history and retry.",
+            })
+            continue
+        target_amt = signal.target_value
+        if not target_amt or target_amt <= Decimal("0"):
+            if signal.target_quantity:
+                target_amt = Decimal(str(signal.target_quantity)) * price
+            else:
+                failed_orders.append({
+                    'ticker': signal.stock.ticker,
+                    'error': f"No target size for {signal.stock.ticker}; signal cannot be executed.",
+                })
+                continue
         target_amt = min(target_amt, MAX_PER_STOCK)
 
         if available_capital <= Decimal('10.00'):
@@ -1986,9 +2023,6 @@ def _execute_portfolio_buys_batch(portfolio, user_secret, use_broker, trading_ex
             })
             continue
 
-        price = latest_prices.get(signal.stock_id) or Decimal('150.00')
-        if price <= Decimal("0"):
-            price = Decimal("150.00")
         qty = int(target_amt / price) if price > 0 else 0
         if qty <= 0:
             failed_orders.append({
@@ -2122,9 +2156,27 @@ def execute_all_signals(request):
             'failed': [],
         }, status=400)
 
-    executed_trades, failed_orders, total_invested, err_msg = _execute_portfolio_buys_batch(
-        portfolio, user_secret, use_broker, trading_executor, risk_mgr, sys_settings
+    # Bulk order execution mutates the same book as an automated rebalance.
+    # Take the cross-process lock so a manual click cannot submit orders
+    # opposite to a V10.1 cycle already running in the daemon.
+    from trading.services.process_lock import (
+        interprocess_lock,
+        portfolio_rebalance_lock_name,
     )
+
+    with interprocess_lock(portfolio_rebalance_lock_name(portfolio.pk)) as acquired:
+        if not acquired:
+            return JsonResponse({
+                'success': False,
+                'error': 'A rebalance or batch execution is already running for this portfolio in another process.',
+                'executed_count': 0,
+                'trades': [],
+                'failed': [],
+            }, status=409)
+
+        executed_trades, failed_orders, total_invested, err_msg = _execute_portfolio_buys_batch(
+            portfolio, user_secret, use_broker, trading_executor, risk_mgr, sys_settings
+        )
 
     if err_msg and not executed_trades:
         return JsonResponse({
@@ -2191,9 +2243,26 @@ def execute_all_sells(request):
             'failed': [],
         }, status=400)
 
-    executed_trades, failed_orders, err_msg = _execute_portfolio_sells_batch(
-        portfolio, user_secret, use_broker, trading_executor, risk_mgr
+    # Same cross-process guard as the rebalance endpoints: a batch sell cannot
+    # overlap a V10.1 rotation that is already sizing the opposite leg.
+    from trading.services.process_lock import (
+        interprocess_lock,
+        portfolio_rebalance_lock_name,
     )
+
+    with interprocess_lock(portfolio_rebalance_lock_name(portfolio.pk)) as acquired:
+        if not acquired:
+            return JsonResponse({
+                'success': False,
+                'error': 'A rebalance or batch execution is already running for this portfolio in another process.',
+                'executed_count': 0,
+                'trades': [],
+                'failed': [],
+            }, status=409)
+
+        executed_trades, failed_orders, err_msg = _execute_portfolio_sells_batch(
+            portfolio, user_secret, use_broker, trading_executor, risk_mgr
+        )
 
     if err_msg and not executed_trades:
         return JsonResponse({
@@ -2268,22 +2337,34 @@ def execute_all_rebalance(request):
         }, status=400)
 
     # 1. Execute SELLs first (harvest gains & free cash)
-    sold_trades, sell_fails, _ = _execute_portfolio_sells_batch(
-        portfolio, user_secret, use_broker, trading_executor, risk_mgr
+    from trading.services.process_lock import (
+        interprocess_lock,
+        portfolio_rebalance_lock_name,
     )
 
-    # Refresh portfolio state if broker is connected and sells executed
-    if use_broker and sold_trades:
-        try:
-            trading_executor.sync_portfolio_positions(portfolio, user_secret=user_secret)
-            portfolio.refresh_from_db()
-        except Exception as sync_ex:
-            logger.warning(f"[Rebalance] Post-sell sync note: {sync_ex}")
+    with interprocess_lock(portfolio_rebalance_lock_name(portfolio.pk)) as acquired:
+        if not acquired:
+            return JsonResponse({
+                'success': False,
+                'error': 'A rebalance is already running for this portfolio in another process.',
+            }, status=409)
 
-    # 2. Execute BUYs next
-    bought_trades, buy_fails, total_invested, _ = _execute_portfolio_buys_batch(
-        portfolio, user_secret, use_broker, trading_executor, risk_mgr, sys_settings
-    )
+        sold_trades, sell_fails, _ = _execute_portfolio_sells_batch(
+            portfolio, user_secret, use_broker, trading_executor, risk_mgr
+        )
+
+        # Refresh portfolio state if broker is connected and sells executed
+        if use_broker and sold_trades:
+            try:
+                trading_executor.sync_portfolio_positions(portfolio, user_secret=user_secret)
+                portfolio.refresh_from_db()
+            except Exception as sync_ex:
+                logger.warning(f"[Rebalance] Post-sell sync note: {sync_ex}")
+
+        # 2. Execute BUYs next
+        bought_trades, buy_fails, total_invested, _ = _execute_portfolio_buys_batch(
+            portfolio, user_secret, use_broker, trading_executor, risk_mgr, sys_settings
+        )
 
     total_executed = len(sold_trades) + len(bought_trades)
     all_fails = sell_fails + buy_fails
@@ -2415,7 +2496,7 @@ def sync_portfolio(request, portfolio_id):
             'total_value': float(portfolio.total_value),
             'holdings_value': float(holdings_val),
             'buying_power': float(portfolio.broker_buying_power or 0),
-            'last_synced_at': portfolio.last_synced_at.strftime("%I:%M:%S %p ET") if portfolio.last_synced_at else "Just now",
+            'last_synced_at': portfolio.last_synced_at.strftime("%I:%M:%S %p ET") if portfolio.last_synced_at else "Never synced",
             'sync_status': portfolio.sync_status or "OK",
         })
         

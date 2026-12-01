@@ -420,26 +420,45 @@ class AutoTraderService:
             )
             return {"sells": [], "buys": []}
         try:
-            res = self.order_router.rebalance(
-                target_allocations=target_allocations,
-                portfolio=self.portfolio,
-                strategy_context=strategy_context,
+            # The cache lock only excludes threads in this process.  A web
+            # "Run Cycle" request and the autotrader daemon are separate
+            # processes with separate LocMem caches; without the OS file lock
+            # both could read the same pre-trade book and submit opposite
+            # BIL orders.  Skip (never queue) the overlapping cycle.
+            from trading.services.process_lock import (
+                interprocess_lock,
+                portfolio_rebalance_lock_name,
             )
-            from trading.services.multi_slot import is_multi_slot_enabled
 
-            context_key = str(strategy_context or "").strip().lower()
-            if context_key in ("v10", "multi_slot"):
-                auto_source = context_key
-            else:
-                auto_source = "multi_slot" if is_multi_slot_enabled(self.settings) else "v10"
-            for trade in list(res.get("sells", [])) + list(res.get("buys", [])):
-                if getattr(trade, "source", "manual") == "manual":
-                    trade.source = auto_source
-                    trade.save(update_fields=["source"])
-            self.portfolio.refresh_from_db()
-            self.portfolio.calculate_total_value()
-            self.portfolio.save(update_fields=["total_value", "updated_at"])
-            return res
+            with interprocess_lock(
+                portfolio_rebalance_lock_name(getattr(self.portfolio, "pk", "none"))
+            ) as acquired:
+                if not acquired:
+                    logger.warning(
+                        "[AutoTrader] Cross-process rebalance lock is held for portfolio %s; skipping overlapping cycle.",
+                        getattr(self.portfolio, "name", "?"),
+                    )
+                    return {"sells": [], "buys": []}
+                res = self.order_router.rebalance(
+                    target_allocations=target_allocations,
+                    portfolio=self.portfolio,
+                    strategy_context=strategy_context,
+                )
+                from trading.services.multi_slot import is_multi_slot_enabled
+
+                context_key = str(strategy_context or "").strip().lower()
+                if context_key in ("v10", "multi_slot"):
+                    auto_source = context_key
+                else:
+                    auto_source = "multi_slot" if is_multi_slot_enabled(self.settings) else "v10"
+                for trade in list(res.get("sells", [])) + list(res.get("buys", [])):
+                    if getattr(trade, "source", "manual") == "manual":
+                        trade.source = auto_source
+                        trade.save(update_fields=["source"])
+                self.portfolio.refresh_from_db()
+                self.portfolio.calculate_total_value()
+                self.portfolio.save(update_fields=["total_value", "updated_at"])
+                return res
         finally:
             cache.delete(lock_key)
 
@@ -697,10 +716,14 @@ class AutoTraderService:
 
         stock = pos.stock
         cur_p = Decimal(str(current_price)) if current_price is not None else (
-            pos.current_price or stock.latest_close_price or pos.average_cost or Decimal("100.00")
+            pos.current_price or stock.latest_close_price or pos.average_cost
         )
-        if cur_p <= Decimal("0"):
-            cur_p = Decimal("100.00")
+        if not cur_p or cur_p <= Decimal("0"):
+            logger.warning(
+                "[AutoTrader] Cannot evaluate risk for %s: no usable price.",
+                stock.ticker,
+            )
+            return None
 
         if pos.quantity < 0:
             # V10.1 never opens a short. A legacy short left in the book is not
@@ -916,29 +939,26 @@ class AutoTraderService:
             or getattr(signal, "is_short_authorized", False)
         )
 
-        # Handle covering short positions through broker / order_router (Flaw 15)
+        # Handle covering short positions through order_router so the broker and
+        # paper paths share the same duplicate/risk/short-cover guards.
         if pos_db and pos_db.quantity < 0:
             cover_qty = min(abs(pos_db.quantity), signal.target_quantity or abs(pos_db.quantity))
-            cover_price = price or getattr(pos_db, "current_price", None) or pos.current_price or signal.stock.latest_close_price or Decimal("100.00")
-            
-            if self.settings.execution_mode == "LIVE" and self.trading_executor and self.portfolio.snaptrade_user_secret:
-                trades = self.trading_executor.execute_buy_orders(
-                    portfolio=self.portfolio,
-                    buy_list=[(signal.stock, cover_qty)],
-                    user_secret=self.portfolio.snaptrade_user_secret,
-                )
-                trade = trades[0] if trades else None
-            else:
-                trade = self.order_router.route_order(
-                    portfolio=self.portfolio,
-                    stock=signal.stock,
-                    action="BUY",
-                    order_type="MARKET",
-                    quantity=cover_qty,
-                    price=cover_price,
-                    is_short_cover=True,
-                    allow_duplicate=True,
-                )
+            cover_price = (
+                price
+                or getattr(pos_db, "current_price", None)
+                or getattr(pos, "current_price", None)
+                or signal.stock.latest_close_price
+            )
+            trade = self.order_router.route_order(
+                portfolio=self.portfolio,
+                stock=signal.stock,
+                action="BUY",
+                order_type="MARKET",
+                quantity=cover_qty,
+                price=cover_price,
+                is_short_cover=True,
+                allow_duplicate=True,
+            )
 
             if trade and trade.status in ("FILLED", "PENDING", "SUBMITTED"):
                 with atomic_transaction():
@@ -968,9 +988,7 @@ class AutoTraderService:
             sell_qty = signal.target_quantity or max(1, pos.quantity if pos.quantity > 0 else 1)
 
         ot = getattr(signal, "order_type", "MARKET") or "MARKET"
-        sell_price = price or getattr(pos_db, "current_price", None) or pos.current_price or signal.stock.latest_close_price or Decimal("100.00")
-        if sell_price <= Decimal("0"):
-            sell_price = Decimal("100.00")
+        sell_price = price or getattr(pos_db, "current_price", None) or pos.current_price or signal.stock.latest_close_price
 
         # Network broker HTTP calls executed OUTSIDE database transaction lock (Resolves AUT-01)
         trade = None
@@ -1103,7 +1121,9 @@ class AutoTraderService:
             }
             for tk in still_remaining:
                 cur_pos_price = local_positions.get(tk)
-                p = cur_pos_price or stk_prices.get(tk) or Decimal("100.00")
+                p = cur_pos_price or stk_prices.get(tk)
+                if not p or p <= Decimal("0"):
+                    continue
                 prices[tk] = p
                 self._live_price_cache[tk] = (p, now_ts)
                 cache.set(f"live_price_{tk}", str(p), timeout=60)
@@ -1363,26 +1383,26 @@ class AutoTraderService:
         self.settings.save(update_fields=["last_autotrade_at"])
 
         # A live broker deployment can start before the ETF history has been
-        # seeded. Try one on-demand backfill, then re-plan; never fetch during
-        # the test suite or paper cycles.
-        plan_message = str(plan.get("message", ""))
-        needs_history = (
-            "QQQ price history" in plan_message
-            or "not enough QQQ history" in plan_message
-            or "stale data" in plan_message
-        )
-        if not multi_slot and not plan["ready"] and needs_history:
+        # seeded. Try one on-demand backfill, then re-plan. The health check is
+        # ticker-agnostic: a missing TQQQ/QLD/BIL quote is just as fatal as a
+        # missing QQQ history, and the old message-prefix check silently
+        # skipped the fetch for those targets.
+        if not multi_slot and not plan["ready"]:
             try:
-                from trading.services.v10_history import refresh_v10_history_if_stale
+                from trading.services.v10_history import (
+                    history_is_stale,
+                    refresh_v10_history_if_stale,
+                )
 
-                sync_result = refresh_v10_history_if_stale()
-                if sync_result.get("attempted"):
-                    logger.info(
-                        "[AutoTrader] V10.1 history sync attempted: missing=%s fetched=%s",
-                        sync_result.get("missing"),
-                        sync_result.get("fetched"),
-                    )
-                    plan = engine.plan()
+                if history_is_stale():
+                    sync_result = refresh_v10_history_if_stale()
+                    if sync_result.get("attempted"):
+                        logger.info(
+                            "[AutoTrader] V10.1 history sync attempted: missing=%s fetched=%s",
+                            sync_result.get("missing"),
+                            sync_result.get("fetched"),
+                        )
+                        plan = engine.plan()
             except Exception as history_exc:
                 logger.warning("[AutoTrader] V10.1 history sync failed: %s", history_exc)
 

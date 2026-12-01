@@ -400,12 +400,14 @@
             <div class="regime-stat-item">
                 <span class="regime-stat-label">QQQ vs SMA200</span>
                 <span class="regime-stat-val">
-                    ${{ market_regime_data.qqq_close|floatformat:2|default:"—" }} vs ${{ market_regime_data.qqq_sma200|floatformat:2|default:"—" }}
+                    {% if market_regime_data.qqq_close is not None %}${{ market_regime_data.qqq_close|floatformat:2 }}{% else %}&mdash;{% endif %}
+                    vs
+                    {% if market_regime_data.qqq_sma200 is not None %}${{ market_regime_data.qqq_sma200|floatformat:2 }}{% else %}&mdash;{% endif %}
                 </span>
             </div>
             <div class="regime-stat-item">
                 <span class="regime-stat-label">20-Day Realised Vol</span>
-                <span class="regime-stat-val">{{ market_regime_data.qqq_vol20_pct|floatformat:1|default:"—" }}%</span>
+                <span class="regime-stat-val">{% if market_regime_data.qqq_vol20_pct is not None %}{{ market_regime_data.qqq_vol20_pct|floatformat:1 }}%{% else %}&mdash;{% endif %}</span>
             </div>
             <div class="regime-stat-item">
                 <span class="regime-stat-label">Target Allocation</span>

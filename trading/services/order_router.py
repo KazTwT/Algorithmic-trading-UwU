@@ -244,6 +244,65 @@ class OrderRouterService:
             **kwargs,
         )
 
+    def _confirm_broker_market_fill(
+        self,
+        executor: Any,
+        trade: Trade,
+        attempts: int = 10,
+        interval: float = 0.2,
+    ) -> Trade:
+        """Wait for a submitted MARKET order to fill and settle the local ledger.
+
+        Broker APIs commonly acknowledge a market order with ``accepted``/``new``
+        before the matching engine reports the fill.  A V10.1 rotation sells the
+        old ETF first and sizes the buy leg from the released cash, so returning
+        an acknowledged-but-unsettled sell leaves ``current_cash`` unchanged and
+        the buy leg is refused as INSUFFICIENT_CASH.  Poll the broker (bounded),
+        then apply the fill through ``Trade.update_position`` exactly once.
+        """
+        if trade is None:
+            return trade
+        if trade.status in ("REJECTED", "CANCELLED", "EXPIRED", "FAILED"):
+            return trade
+
+        if trade.status not in ("FILLED", "PARTIALLY_FILLED") and trade.external_order_id:
+            for attempt in range(max(1, attempts)):
+                try:
+                    executor.update_trade_status(trade)
+                except Exception as exc:
+                    logger.warning(
+                        "[OrderRouter] Could not confirm broker fill for Trade #%s (%s): %s",
+                        trade.pk,
+                        trade.stock.ticker,
+                        exc,
+                    )
+                    break
+                trade.refresh_from_db()
+                if trade.status in (
+                    "FILLED",
+                    "PARTIALLY_FILLED",
+                    "REJECTED",
+                    "CANCELLED",
+                    "EXPIRED",
+                ):
+                    break
+                if attempt < attempts - 1:
+                    time.sleep(interval)
+
+        if trade.status == "FILLED" and not trade.is_settled:
+            trade.update_position()
+            trade.refresh_from_db()
+
+        if trade.status != "FILLED":
+            logger.warning(
+                "[OrderRouter] Broker MARKET order #%s (%s) is still %s after confirmation; "
+                "cash/position stay unsettled until the broker fills it.",
+                trade.pk,
+                trade.stock.ticker,
+                trade.status,
+            )
+        return trade
+
     def route_order(
         self,
         portfolio: Portfolio,
@@ -322,10 +381,15 @@ class OrderRouterService:
             or (stp_p if (stp_p is not None and stp_p > Decimal("0")) else None)
             or (price if (price is not None and price > Decimal("0")) else None)
             or stock.latest_close_price
-            or Decimal("100.00")
         )
-        if nominal_p <= Decimal("0"):
-            nominal_p = Decimal("100.00")
+        if nominal_p is None or nominal_p <= Decimal("0"):
+            # Never invent a $100 fill price.  Without a real quote or a
+            # caller-supplied limit/stop, the order cannot be sized or risk
+            # checked and must be rejected.
+            raise RiskViolationError(
+                f"No usable market price for {stock.ticker}; refusing to route {action} {order_type}.",
+                "NO_MARKET_PRICE",
+            )
 
         if quantity is None:
             if notional_value and notional_value > 0:
@@ -581,6 +645,17 @@ class OrderRouterService:
                         f"Limit: {lim_p}, Stop: {stp_p}, Trail: {tp_pct}%, TIF: {time_in_force}"
                     )
 
+            # Market orders are the V10.1 rotation leg (sell releases cash for
+            # the buy).  Confirm the broker fill and settle locally before the
+            # caller computes the next leg's buying power.
+            if (
+                trade is not None
+                and is_broker_mode
+                and is_broker_connected
+                and order_type == "MARKET"
+            ):
+                trade = self._confirm_broker_market_fill(executor, trade)
+
             # 3. Handle Attached Bracket Orders (Take-Profit & Stop-Loss)
             has_bracket_params = bool(
                 (take_profit_price and take_profit_price > Decimal("0"))
@@ -750,7 +825,10 @@ class OrderRouterService:
 
             cur_price = ticks.get(ticker)
             if cur_price is None or cur_price <= Decimal("0"):
-                cur_price = trade.stock.latest_close_price or trade.price or Decimal("100.00")
+                # No quote for this ticker in the current evaluation pass.  Do
+                # not substitute $100 (or a stale close): that can trigger a
+                # stop/limit fill at a price the market never traded.
+                continue
 
             cur_p = Decimal(str(cur_price))
             ot = (trade.order_type or "MARKET").upper().strip()
@@ -1171,7 +1249,13 @@ class OrderRouterService:
 
         action = "SELL" if pos.quantity > 0 else "BUY"
         qty = abs(pos.quantity)
-        cur_p = pos.current_price or stock.latest_close_price or pos.average_cost or Decimal("100.00")
+        cur_p = pos.current_price or stock.latest_close_price
+        if not cur_p or cur_p <= Decimal("0"):
+            logger.warning(
+                "[OrderRouter] Panic liquidation blocked for %s: no usable market price.",
+                stock.ticker,
+            )
+            return None
 
         # Cancel in-flight pending/open orders for this stock first to ensure broker releases held shares
         open_orders = Trade.objects.filter(
@@ -1333,7 +1417,7 @@ class OrderRouterService:
         for ticker, stock, delta in pending_deltas:
             if delta >= 0:
                 continue
-            cur_p = stock.latest_close_price or Decimal("100.00")
+            cur_p = stock.latest_close_price
             trade = self.route_order(
                 portfolio=p,
                 stock=stock,
@@ -1352,7 +1436,7 @@ class OrderRouterService:
         for ticker, stock, delta in pending_deltas:
             if delta <= 0:
                 continue
-            cur_p = stock.latest_close_price or Decimal("100.00")
+            cur_p = stock.latest_close_price
             trade = self.route_order(
                 portfolio=p,
                 stock=stock,
@@ -1690,6 +1774,10 @@ def execute_tranche_scale_out(
             action="SELL",
             order_type="MARKET",
             quantity=tranche_shares,
+            price=(
+                getattr(pos, "current_price", None)
+                or pos.stock.latest_close_price
+            ),
             client_order_id=tranche_client_id,
         )
         if not sell_trade:

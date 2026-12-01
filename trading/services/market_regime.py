@@ -527,21 +527,46 @@ def get_display_regime(
     V10.1 trades a QQQ regime ladder, so the dashboard reports the rung the
     strategy itself will act on -- read from the same replay the execution host
     uses -- instead of a separate score that could disagree with the cycle log.
-    The macro engine still supplies the generic fields the template renders.
+    If QQQ history is not available yet there is no V10.1 regime: report a
+    neutral "Data pending" state rather than borrowing the legacy SPY macro
+    payload (which would render a fabricated green "Bull Trend" badge).
     """
-    payload = dict(
-        get_market_regime_service().get_current_regime(
-            calculation_date=calculation_date
-        )
-    )
     try:
         from trading.services.engine_v10 import V10Engine
 
         decision, _error = V10Engine().decision()
     except Exception:
         decision = None
+
+    from trading.services.market_calendar import expected_decision_session
+
+    expected = expected_decision_session()
     if decision is None:
-        return payload
+        return {
+            "label": "Data pending",
+            "status": "DATA_PENDING",
+            "description": (
+                "Waiting for QQQ history before the next V10.1 rotation. "
+                f"Expected completed session: {expected}."
+            ),
+            "data_stale": True,
+            "expected_session": str(expected),
+            "long_entry_allowed": False,
+            "qqq_close": None,
+            "qqq_sma200": None,
+            "qqq_vol20": None,
+            "qqq_vol20_pct": None,
+            "target": "Awaiting a completed session",
+            "as_of": None,
+            "rhi_category": "Pending",
+            "rhi_badge_css": "bg-secondary-subtle text-secondary border border-secondary-subtle",
+        }
+
+    payload = dict(
+        get_market_regime_service().get_current_regime(
+            calculation_date=calculation_date
+        )
+    )
 
     labels = {
         "CALM": "Calm - 3x trend",
@@ -553,9 +578,6 @@ def get_display_regime(
     defensive = decision.regime in ("RISK_OFF", "DIP")
     holding = ", ".join(f"{t.ticker} {t.weight:.0%}" for t in decision.targets)
 
-    from trading.services.market_calendar import expected_decision_session
-
-    expected = expected_decision_session()
     data_stale = decision.as_of != expected
     description = (
         f"V10.1 regime from QQQ vs its 200-day SMA "

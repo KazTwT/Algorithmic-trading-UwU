@@ -375,21 +375,10 @@ class Command(BaseCommand):
             logger.warning(f"[AutoTrader Startup] V10.1 history sync note: {hist_err}")
         pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_v10_history")
 
-        # Materialise the full bundled S&P 500 universe, then hydrate any missing
-        # daily history in the background (Yahoo fast path, ~0.15s per ticker).
-        try:
-            from trading.services.universe_seeder import (
-                ensure_universe_seeded,
-                start_universe_hydration_thread,
-            )
-            seeded = ensure_universe_seeded()
-            if seeded:
-                self.stdout.write(self.style.SUCCESS(f"[Universe] Seeded {seeded} missing stocks."))
-            start_universe_hydration_thread()
-        except Exception as uni_err:
-            logger.warning(f"[AutoTrader Startup] Universe seed/hydration note: {uni_err}")
-        pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_universe")
-
+        # The retired S&P 500 scanner universe is intentionally not seeded or
+        # hydrated here: V10.1 only ever reads QQQ/TQQQ/QLD/BIL, and materialising
+        # 500 stale scanner rows made every boot fetch hundreds of irrelevant
+        # histories.  ``ensure_v10_history`` above owns the only tradable universe.
 
         # Start 24/7 background keep-alive pinger so Render container never sleeps with tab closed
         try:

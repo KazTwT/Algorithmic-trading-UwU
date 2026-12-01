@@ -1,0 +1,564 @@
+"""Regression tests for the V10.1 runtime guards and cash-only policy."""
+
+from datetime import date, datetime, timezone as dt_timezone
+from decimal import Decimal
+from pathlib import Path
+from unittest.mock import patch
+
+from django.conf import settings
+from django.core.cache import cache
+from django.test import SimpleTestCase, TestCase
+from django.utils import timezone
+
+from portfolio.models import Portfolio, Trade
+from trading.models import Stock, SystemSettings, TradingSignal
+from trading.services.market_calendar import expected_decision_session
+from trading.services.process_lock import (
+    InterProcessLock,
+    portfolio_rebalance_lock_name,
+)
+from trading.services.snaptrade_client import (
+    TradingExecutor,
+    _best_buying_power,
+)
+from trading.services.v10_history import ensure_v10_history, history_is_stale
+
+ET = dt_timezone.utc  # explicit UTC inputs below avoid local-time ambiguity
+
+
+class ExpectedDecisionSessionTests(SimpleTestCase):
+    def test_pre_open_uses_prior_session(self):
+        # Monday 2026-11-30 09:00 ET = 14:00 UTC.
+        self.assertEqual(
+            expected_decision_session(datetime(2026, 11, 30, 14, 0, tzinfo=ET)),
+            date(2026, 11, 27),
+        )
+
+    def test_during_session_still_uses_prior_session(self):
+        # Monday 2026-11-30 12:00 ET = 17:00 UTC.
+        self.assertEqual(
+            expected_decision_session(datetime(2026, 11, 30, 17, 0, tzinfo=ET)),
+            date(2026, 11, 27),
+        )
+
+    def test_after_close_uses_just_completed_session(self):
+        # Monday 2026-11-30 16:05 ET = 21:05 UTC. The Monday close is final
+        # and is the signal for Tuesday's open.
+        self.assertEqual(
+            expected_decision_session(datetime(2026, 11, 30, 21, 5, tzinfo=ET)),
+            date(2026, 11, 30),
+        )
+
+    def test_early_close_is_final_at_one_pm(self):
+        # 2026-11-27 is a 13:00 ET early close; 18:05 UTC = 13:05 ET.
+        self.assertEqual(
+            expected_decision_session(datetime(2026, 11, 27, 18, 5, tzinfo=ET)),
+            date(2026, 11, 27),
+        )
+
+    def test_weekend_uses_friday(self):
+        # Saturday 2026-11-28 12:00 ET.
+        self.assertEqual(
+            expected_decision_session(datetime(2026, 11, 28, 17, 0, tzinfo=ET)),
+            date(2026, 11, 27),
+        )
+
+
+class CashOnlyBuyingPowerTests(SimpleTestCase):
+    def test_regt_margin_power_is_ignored(self):
+        entry = {
+            "cash": 4_000,
+            "cash_buying_power": 4_000,
+            "regt_buying_power": 20_000,
+            "buying_power": 20_000,
+        }
+        self.assertEqual(_best_buying_power([entry], reference_equity=10_000), 4_000)
+
+    def test_equity_is_not_a_cash_source(self):
+        self.assertIsNone(
+            _best_buying_power(
+                [{"regt_buying_power": 50_000, "buying_power": 50_000}],
+                reference_equity=100_000,
+            )
+        )
+
+    def test_absurd_cash_value_is_rejected(self):
+        entry = {"cash_buying_power": 50_000_000, "cash": 5_000}
+        self.assertEqual(_best_buying_power([entry], reference_equity=10_000), 5_000)
+
+
+class AvailableCashPolicyTests(TestCase):
+    def setUp(self):
+        self.portfolio = Portfolio.objects.create(
+            name="Cash Policy Portfolio",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("2500.00"),
+            total_value=Decimal("10000.00"),
+            broker_total_equity=Decimal("10000.00"),
+            broker_buying_power=Decimal("20000.00"),
+            is_active=True,
+        )
+        self.executor = TradingExecutor.__new__(TradingExecutor)
+
+    def test_positive_ledger_cash_wins_over_margin_power(self):
+        self.assertEqual(
+            self.executor.get_available_cash_for_trading(self.portfolio),
+            Decimal("2500.00"),
+        )
+
+    def test_negative_cash_does_not_fall_back_to_equity(self):
+        self.portfolio.current_cash = Decimal("-500.00")
+        self.portfolio.broker_buying_power = Decimal("0.00")
+        self.assertEqual(
+            self.executor.get_available_cash_for_trading(self.portfolio),
+            Decimal("0.00"),
+        )
+
+
+class CrossProcessRebalanceLockTests(TestCase):
+    def test_only_one_process_can_hold_the_same_lock(self):
+        name = portfolio_rebalance_lock_name("lock-test")
+        first = InterProcessLock(name)
+        second = InterProcessLock(name)
+        try:
+            self.assertTrue(first.acquire())
+            self.assertFalse(second.acquire())
+        finally:
+            first.release()
+            second.release()
+        third = InterProcessLock(name)
+        try:
+            self.assertTrue(third.acquire())
+        finally:
+            third.release()
+
+    def test_rebalance_skips_when_another_process_holds_the_lock(self):
+        from trading.services.autotrader import AutoTraderService
+
+        portfolio = Portfolio.objects.create(
+            name="Locked Rebalance Portfolio",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            is_active=True,
+        )
+        service = AutoTraderService(portfolio=portfolio)
+        cache.delete(f"autotrader_rebalance_lock_{portfolio.pk}")
+        lock = InterProcessLock(portfolio_rebalance_lock_name(portfolio.pk))
+        self.assertTrue(lock.acquire())
+        try:
+            with patch.object(service.order_router, "rebalance") as route:
+                result = service.rebalance({})
+            route.assert_not_called()
+            self.assertEqual(result, {"sells": [], "buys": []})
+        finally:
+            lock.release()
+
+    def test_manual_rebalance_endpoint_returns_409_when_lock_is_held(self):
+        from django.urls import reverse
+
+        portfolio = Portfolio.objects.create(
+            name="Locked Manual Rebalance Portfolio",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            is_active=True,
+        )
+        lock = InterProcessLock(portfolio_rebalance_lock_name(portfolio.pk))
+        self.assertTrue(lock.acquire())
+        try:
+            response = self.client.post(
+                reverse("trading:execute_all_rebalance"),
+                {"portfolio_id": portfolio.id},
+            )
+        finally:
+            lock.release()
+        self.assertEqual(response.status_code, 409)
+        self.assertFalse(response.json()["success"])
+        self.assertFalse(Trade.objects.filter(portfolio=portfolio).exists())
+
+    def test_batch_endpoints_share_the_rebalance_lock(self):
+        from django.urls import reverse
+
+        portfolio = Portfolio.objects.create(
+            name="Locked Batch Portfolio",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            is_active=True,
+        )
+        for url_name in ("trading:execute_all_signals", "trading:execute_all_sells"):
+            lock = InterProcessLock(portfolio_rebalance_lock_name(portfolio.pk))
+            self.assertTrue(lock.acquire())
+            try:
+                response = self.client.post(
+                    reverse(url_name),
+                    {"portfolio_id": portfolio.id},
+                )
+            finally:
+                lock.release()
+            self.assertEqual(response.status_code, 409, url_name)
+            self.assertFalse(response.json()["success"])
+            self.assertFalse(Trade.objects.filter(portfolio=portfolio).exists())
+
+    def test_lock_is_exclusive_across_real_os_processes(self):
+        """The lock must stop the daemon and the web process, not just threads.
+
+        Two handles in one interpreter do not prove cross-process exclusion:
+        reproduce it with a child interpreter that really holds the OS lock.
+        """
+        import subprocess
+        import sys
+        import uuid
+
+        name = portfolio_rebalance_lock_name(f"xproc-{uuid.uuid4().hex}")
+        module_path = (
+            Path(settings.BASE_DIR) / "trading" / "services" / "process_lock.py"
+        )
+        script = (
+            "import runpy, sys\n"
+            f"ns = runpy.run_path({str(module_path)!r})\n"
+            f"lock = ns['InterProcessLock']({name!r})\n"
+            "if not lock.acquire():\n"
+            "    sys.exit(3)\n"
+            "print('LOCKED', flush=True)\n"
+            "sys.stdin.read(1)\n"
+        )
+        proc = subprocess.Popen(
+            [sys.executable, "-c", script],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+        )
+        try:
+            ready = proc.stdout.readline().strip()
+            if ready != "LOCKED":
+                proc.kill()
+                self.fail(f"child lock process failed to start: {proc.stderr.read()}")
+            contender = InterProcessLock(name)
+            self.assertFalse(contender.acquire())
+            self.assertFalse(contender.is_locked)
+        finally:
+            try:
+                proc.stdin.write("x")
+                proc.stdin.flush()
+                proc.wait(timeout=15)
+            except Exception:
+                try:
+                    proc.kill()
+                    proc.wait(timeout=15)
+                except Exception:
+                    pass
+            for stream in (proc.stdin, proc.stdout, proc.stderr):
+                try:
+                    stream.close()
+                except Exception:
+                    pass
+        self.assertEqual(proc.returncode, 0)
+        after = InterProcessLock(name)
+        try:
+            self.assertTrue(after.acquire())
+        finally:
+            after.release()
+
+
+class V10HistoryTargetBackfillTests(TestCase):
+    def test_missing_target_etf_is_reported_and_fetched(self):
+        from trading.models import PriceData
+
+        expected = date(2024, 1, 3)
+        bar = (expected, 100.0, 101.0, 99.0, 100.0, 1000, 100.0)
+        for ticker in ("QQQ", "QLD", "BIL"):
+            stock, _ = Stock.objects.get_or_create(ticker=ticker)
+            PriceData.objects.create(
+                stock=stock,
+                date=expected,
+                open_price=Decimal("100.00"),
+                high=Decimal("101.00"),
+                low=Decimal("99.00"),
+                close=Decimal("100.00"),
+                adjusted_close=Decimal("100.00"),
+                volume=1000,
+            )
+
+        with patch(
+            "trading.services.v10_history.expected_decision_session",
+            return_value=expected,
+        ):
+            self.assertTrue(history_is_stale())
+            fetched = []
+
+            def fetcher(ticker, start, end):
+                fetched.append(ticker)
+                return [bar]
+
+            result = ensure_v10_history(
+                min_rows=1,
+                end=date(2024, 1, 10),
+                fetcher=fetcher,
+            )
+
+        self.assertEqual(result["missing"], ["TQQQ"])
+        self.assertEqual(fetched, ["TQQQ"])
+        self.assertEqual(result["fetched"], {"TQQQ": 1})
+
+
+class BrokerSyncCashOnlyTests(TestCase):
+    class _AccountInfo:
+        def get_all_account_positions(self, **kwargs):
+            class R:
+                body = {"results": []}
+            return R()
+
+        def get_user_account_balance(self, **kwargs):
+            class R:
+                body = [{
+                    "cash": 5000.0,
+                    "total": 10000.0,
+                    "regt_buying_power": 20000.0,
+                    "buying_power": 20000.0,
+                }]
+            return R()
+
+        def get_account_details(self, **kwargs):
+            class R:
+                body = {"balance": {"cash": 5000.0, "total": 10000.0}}
+            return R()
+
+        def get_user_account_orders_v2(self, **kwargs):
+            class R:
+                body = {"orders": []}
+            return R()
+
+    class _SnapTrade:
+        def __init__(self):
+            self.account_information = BrokerSyncCashOnlyTests._AccountInfo()
+
+    def test_sync_overwrites_stale_margin_buying_power_with_cash(self):
+        portfolio = Portfolio.objects.create(
+            name="Stale Margin Portfolio",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            snaptrade_user_id="snap-cash-user",
+            snaptrade_account_id="snap-cash-account",
+            snaptrade_user_secret="snap-cash-secret",
+            broker_buying_power=Decimal("20000.00"),
+            is_active=True,
+        )
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = self._SnapTrade()
+
+        with patch("trading.services.autotrader.AutoTrader"):
+            executor.sync_portfolio_positions(portfolio)
+
+        portfolio.refresh_from_db()
+        self.assertEqual(portfolio.current_cash, Decimal("5000.00"))
+        self.assertEqual(portfolio.broker_buying_power, Decimal("5000.00"))
+
+
+class NoInventedExecutionPriceTests(TestCase):
+    def setUp(self):
+        self.portfolio = Portfolio.objects.create(
+            name="No Quote Portfolio",
+            initial_cash=Decimal("100000.00"),
+            current_cash=Decimal("100000.00"),
+            total_value=Decimal("100000.00"),
+            is_active=True,
+        )
+        self.stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust")
+        self.signal = TradingSignal.objects.create(
+            stock=self.stock,
+            signal_date=timezone.now().date(),
+            signal_type="BUY",
+            target_value=Decimal("1000.00"),
+            target_quantity=2,
+        )
+
+    def test_signal_trade_refuses_missing_quote(self):
+        from django.urls import reverse
+
+        response = self.client.post(
+            reverse("trading:execute_signal_trade", args=[self.signal.id]),
+            {"portfolio_id": self.portfolio.id},
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("No usable market price", response.json()["error"])
+        self.assertFalse(Trade.objects.filter(portfolio=self.portfolio).exists())
+
+    def test_batch_buy_refuses_missing_quote_and_does_not_use_total_equity(self):
+        from trading.services.risk_manager import get_risk_manager
+        from trading.views import _execute_portfolio_buys_batch
+
+        executed, failed, _total, message = _execute_portfolio_buys_batch(
+            self.portfolio,
+            user_secret="",
+            use_broker=False,
+            trading_executor=None,
+            risk_mgr=get_risk_manager(),
+            sys_settings=SystemSettings.get_settings(),
+        )
+        self.assertEqual(executed, [])
+        self.assertTrue(any("No usable market price" in item["error"] for item in failed), failed)
+        self.assertFalse(Trade.objects.filter(portfolio=self.portfolio).exists())
+
+    def test_paper_batch_does_not_convert_total_equity_into_cash(self):
+        from datetime import date
+
+        from trading.models import PriceData
+        from trading.services.risk_manager import get_risk_manager
+        from trading.views import _execute_portfolio_buys_batch
+
+        broke = Portfolio.objects.create(
+            name="No Cash But Equity Portfolio",
+            initial_cash=Decimal("100000.00"),
+            current_cash=Decimal("0.00"),
+            total_value=Decimal("100000.00"),
+            is_active=True,
+        )
+        quoted = Stock.objects.create(ticker="QLD", name="ProShares Ultra QQQ")
+        PriceData.objects.create(
+            stock=quoted,
+            date=date.today(),
+            open_price=Decimal("80.00"),
+            high=Decimal("80.00"),
+            low=Decimal("80.00"),
+            close=Decimal("80.00"),
+            volume=1000,
+        )
+        TradingSignal.objects.create(
+            stock=quoted,
+            signal_date=date.today(),
+            signal_type="BUY",
+            target_value=Decimal("1000.00"),
+            target_quantity=10,
+        )
+
+        executed, failed, _total, _message = _execute_portfolio_buys_batch(
+            broke,
+            user_secret="",
+            use_broker=False,
+            trading_executor=None,
+            risk_mgr=get_risk_manager(),
+            sys_settings=SystemSettings.get_settings(),
+        )
+
+        self.assertEqual(executed, [])
+        self.assertTrue(
+            any("Insufficient available capital" in item["error"] for item in failed),
+            failed,
+        )
+        self.assertFalse(Trade.objects.filter(portfolio=broke).exists())
+
+    def test_market_cap_is_not_invented(self):
+        aapl = Stock.objects.create(ticker="AAPL", name="Apple Inc.")
+        self.assertEqual(aapl.formatted_market_cap, "—")
+        self.assertEqual(self.stock.formatted_market_cap, "ETF Fund")
+        etf = Stock.objects.create(ticker="TQQQ", name="ProShares UltraPro QQQ")
+        self.assertEqual(etf.formatted_market_cap, "ETF Fund")
+
+    def test_snaptrade_executor_refuses_a_missing_price(self):
+        from trading.services.snaptrade_client import TradingExecutor
+
+        executor = TradingExecutor.__new__(TradingExecutor)
+        unquoted = Stock.objects.create(ticker="NOQ", name="No Quote Corp")
+        with self.assertRaises(ValueError):
+            executor.place_advanced_order(
+                portfolio=self.portfolio,
+                stock=unquoted,
+                action="BUY",
+                order_type="MARKET",
+                quantity=1,
+            )
+        self.assertFalse(Trade.objects.filter(portfolio=self.portfolio).exists())
+
+    def test_pending_order_refuses_a_missing_price(self):
+        unquoted = Stock.objects.create(ticker="NOQ2", name="No Quote Corp 2")
+        with self.assertRaises(ValueError):
+            Trade.create_pending_order(
+                portfolio=self.portfolio,
+                stock=unquoted,
+                trade_type="BUY",
+                quantity=1,
+                order_type="LIMIT",
+            )
+        self.assertFalse(Trade.objects.filter(portfolio=self.portfolio).exists())
+
+    def test_order_router_refuses_a_missing_price(self):
+        from trading.services.order_router import get_order_router
+        from trading.services.risk_manager import RiskViolationError
+
+        router = get_order_router(self.portfolio)
+        with self.assertRaises(RiskViolationError) as ctx:
+            router.route_order(
+                portfolio=self.portfolio,
+                stock=self.stock,
+                action="BUY",
+                order_type="MARKET",
+                quantity=1,
+            )
+        self.assertEqual(ctx.exception.risk_code, "NO_MARKET_PRICE")
+        self.assertFalse(Trade.objects.filter(portfolio=self.portfolio).exists())
+
+
+class TestRuntimeIsolationTests(TestCase):
+    def test_autotrader_boot_does_not_seed_the_retired_scanner_universe(self):
+        source = (
+            Path(settings.BASE_DIR)
+            / "trading"
+            / "management"
+            / "commands"
+            / "run_autotrader.py"
+        ).read_text(encoding="utf-8")
+        self.assertNotIn("universe_seeder", source)
+        self.assertNotIn("ensure_universe_seeded", source)
+        self.assertFalse(
+            (Path(settings.BASE_DIR) / "trading" / "services" / "universe_seeder.py").exists()
+        )
+
+    def test_audit_and_state_files_are_not_in_the_production_tree(self):
+        self.assertNotEqual(Path(settings.AUDIT_LOG_DIR), Path(settings.BASE_DIR) / "logs")
+        self.assertNotEqual(Path(settings.DATA_DIR), Path(settings.BASE_DIR) / "data")
+        self.assertNotEqual(
+            Path(settings.TRADE_AUDIT_LOG_FILE),
+            Path(settings.BASE_DIR) / "logs" / "trade_execution_audit.jsonl",
+        )
+
+    def test_creating_a_trade_does_not_append_to_the_production_audit_log(self):
+        production_log = Path(settings.BASE_DIR) / "logs" / "trade_execution_audit.jsonl"
+        production_data_log = Path(settings.BASE_DIR) / "data" / "audit_trades.jsonl"
+        before = production_log.stat().st_size if production_log.exists() else 0
+        before_data = production_data_log.stat().st_size if production_data_log.exists() else 0
+
+        portfolio = Portfolio.objects.create(
+            name="Audit Isolation Portfolio",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            is_active=True,
+        )
+        stock = Stock.objects.create(ticker="BIL", name="BIL")
+        Trade.objects.create(
+            portfolio=portfolio,
+            stock=stock,
+            trade_type="BUY",
+            quantity=1,
+            status="FILLED",
+            is_settled=True,
+        )
+        # A filled trade also exercises the second, data/ audit writer.
+        Trade.record_filled_trade(
+            portfolio=portfolio,
+            stock=stock,
+            trade_type="BUY",
+            quantity=1,
+            price=Decimal("91.67"),
+        )
+
+        after = production_log.stat().st_size if production_log.exists() else 0
+        after_data = production_data_log.stat().st_size if production_data_log.exists() else 0
+        self.assertEqual(after, before)
+        self.assertEqual(after_data, before_data)
+        self.assertTrue(Path(settings.TRADE_AUDIT_LOG_FILE).exists())
+        self.assertTrue((Path(settings.DATA_DIR) / "audit_trades.jsonl").exists())

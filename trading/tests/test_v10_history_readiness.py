@@ -80,6 +80,16 @@ class HistoryStalenessTests(TestCase):
         ):
             self.assertTrue(history_is_stale(diag))
 
+    def test_null_close_row_is_stale(self):
+        diag = self._diag("2026-11-27")
+        diag["TQQQ"]["missing_close"] = 1
+        with patch.object(
+            v10_history,
+            "expected_decision_session",
+            return_value=date(2026, 11, 27),
+        ):
+            self.assertTrue(history_is_stale(diag))
+
 
 class BackfillFreshnessTests(TestCase):
     def test_backfill_stores_yesterday_but_not_todays_partial_bar(self):

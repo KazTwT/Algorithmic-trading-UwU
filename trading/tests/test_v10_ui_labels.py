@@ -1,0 +1,107 @@
+"""UI regressions for the V10.1 cockpit labels and responsive header."""
+
+from decimal import Decimal
+from pathlib import Path
+
+from django.conf import settings
+from django.test import TestCase
+from django.urls import reverse
+
+from portfolio.models import Portfolio
+
+
+class V10DashboardLabelTests(TestCase):
+    def setUp(self):
+        self.portfolio = Portfolio.objects.create(
+            name="Never Synced Portfolio",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            is_active=True,
+        )
+
+    def test_never_synced_portfolio_does_not_claim_just_now(self):
+        response = self.client.get("/")
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode("utf-8")
+        self.assertIn("Never synced", content)
+        self.assertNotIn("Just now", content)
+        # Scope the negative assertion to the status element itself; base.html
+        # legitimately uses "now" for an unrelated trade-age fallback.
+        start = content.index('id="brokerSyncTimestamp"')
+        element = content[start : start + 260]
+        self.assertNotIn("Just now", element)
+
+    def test_header_actions_wrap_and_keep_sync_visible_on_mobile(self):
+        template = (
+            Path(settings.BASE_DIR)
+            / "trading"
+            / "templates"
+            / "trading"
+            / "dashboard.html"
+        ).read_text(encoding="utf-8")
+        self.assertIn("flex-wrap: wrap", template)
+        self.assertIn("@media (max-width: 575.98px)", template)
+        self.assertIn(".exec-actions { width: 100%; }", template)
+
+
+class V10SignalsPageTests(TestCase):
+    def setUp(self):
+        self.portfolio = Portfolio.objects.create(
+            name="Signals Label Portfolio",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            is_active=True,
+        )
+
+    def test_signals_page_no_data_is_pending_without_fake_telemetry(self):
+        """A fresh DB with no QQQ/SPY bars must not render the legacy bull fallback."""
+        from django.utils import timezone
+        from trading.models import Stock, TradingSignal
+
+        stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust")
+        TradingSignal.objects.create(
+            stock=stock,
+            signal_date=timezone.now().date(),
+            signal_type="BUY",
+            target_quantity=2,
+        )
+
+        response = self.client.get(reverse("trading:trading_signals"))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode("utf-8")
+        payload = response.context["market_regime_data"]
+
+        self.assertEqual(payload["label"], "Data pending")
+        self.assertEqual(payload["status"], "DATA_PENDING")
+        self.assertTrue(payload["data_stale"])
+        self.assertFalse(payload["long_entry_allowed"])
+        self.assertIsNone(payload["qqq_close"])
+        self.assertIsNone(payload["qqq_sma200"])
+        self.assertIsNone(payload["qqq_vol20_pct"])
+
+        self.assertIn("Data pending", content)
+        self.assertNotIn("Systematic Baseline", content)
+        self.assertNotIn("<strong>$</strong>", content)
+        self.assertNotIn("<strong>%</strong>", content)
+        for signal in response.context["signals"]:
+            self.assertIsNone(getattr(signal, "computed_target_price", None))
+            self.assertIsNone(getattr(signal, "computed_stop_price", None))
+
+    def test_signals_page_has_no_legacy_momentum_scanner_fields(self):
+        response = self.client.get(reverse("trading:trading_signals"))
+        self.assertEqual(response.status_code, 200)
+        content = response.content.decode("utf-8")
+        for legacy in (
+            "Market Cap",
+            "Momentum Ranking",
+            "Quantitative Momentum Model",
+            "Rank-Weighted Signals",
+            "Legacy Display",
+            "25-slot capacity",
+        ):
+            with self.subTest(legacy=legacy):
+                self.assertNotIn(legacy, content)
+        self.assertIn("V10.1 Rotation Target", content)
+        self.assertIn("QQQ session close", content)

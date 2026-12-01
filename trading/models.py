@@ -37,9 +37,10 @@ class Stock(models.Model):
             elif mc >= 1e6:
                 return f"${mc / 1e6:.2f}M"
             return f"${mc:,.0f}"
-        if self.ticker in ("SPY", "SPCX", "KORU", "QQQ", "IWM", "DIA", "VTI"):
+        if self.ticker in ("SPY", "SPCX", "KORU", "QQQ", "TQQQ", "QLD", "BIL", "IWM", "DIA", "VTI"):
             return "ETF Fund"
-        return "$2.40B"
+        # Never invent a market cap for a ticker that has no real metadata.
+        return "—"
 
 
     @property

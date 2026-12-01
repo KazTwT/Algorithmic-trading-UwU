@@ -610,8 +610,25 @@ class AdvancedOrderWebViewsTests(TestCase):
             ticker="AAPL", name="Apple Inc.", latest_close_price=Decimal("150.00"), is_active=True,
         )
         self.stock_tsla = Stock.objects.create(
-            ticker="TSLA", name="Tesla Inc.", latest_close_price=Decimal("200.00"), is_active=True,
+            ticker="TSLA", name="Tesla Inc.", is_active=True,
         )
+        # ``Stock.latest_close_price`` is derived from persisted price history, so
+        # fixtures must seed PriceData rather than a transient model attribute.
+        today = timezone.now().date()
+        for stock, close in (
+            (self.stock, Decimal("120.00")),
+            (self.stock_aapl, Decimal("150.00")),
+            (self.stock_tsla, Decimal("200.00")),
+        ):
+            PriceData.objects.create(
+                stock=stock,
+                date=today,
+                open_price=close,
+                high=close,
+                low=close,
+                close=close,
+                volume=1_000_000,
+            )
         self.settings = SystemSettings.get_settings()
         self.settings.execution_mode = "paper"
         self.settings.save()
@@ -979,15 +996,21 @@ class AdvancedOrderWebViewsTests(TestCase):
 
     def test_web_execute_signal_trade_routes_advanced_orders(self):
         """POST /signal/<id>/trade/ routes advanced order signals through OrderRouterService."""
+        tqqq = Stock.objects.create(ticker="TQQQ", name="ProShares UltraPro QQQ", is_active=True)
+        PriceData.objects.create(
+            stock=tqqq, date=timezone.now().date(), open_price=Decimal("120.00"),
+            high=Decimal("120.00"), low=Decimal("120.00"), close=Decimal("120.00"),
+            volume=1_000_000,
+        )
         sig = TradingSignal.objects.create(
-            stock=self.stock_nvda,
+            stock=tqqq,
             signal_date=timezone.now().date(),
             signal_type="BUY",
             order_type="LIMIT",
             limit_price=Decimal("110.00"),
             target_quantity=10,
             target_value=Decimal("1100.00"),
-            reason="[Dip Buyer] (LIMIT) Rank #1",
+            reason="[V10.1 Rotation] Target TQQQ 100%",
         )
         client = Client()
         url = reverse("trading:execute_signal_trade", kwargs={"signal_id": sig.id})
@@ -998,7 +1021,7 @@ class AdvancedOrderWebViewsTests(TestCase):
         self.assertTrue(data.get("success"), data.get("error"))
 
         # Verify pending LIMIT order was created in DB
-        trade = Trade.objects.filter(portfolio=self.portfolio, stock=self.stock_nvda, order_type="LIMIT").first()
+        trade = Trade.objects.filter(portfolio=self.portfolio, stock=tqqq, order_type="LIMIT").first()
         self.assertIsNotNone(trade)
         self.assertEqual(trade.status, "PENDING")
         self.assertEqual(trade.limit_price, Decimal("110.00"))

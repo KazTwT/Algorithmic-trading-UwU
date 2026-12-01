@@ -206,13 +206,25 @@ else:
     }
 
 # Audit Logging Configuration
-AUDIT_LOG_DIR = BASE_DIR / "logs"
+#
+# The audit trail and the state-engine snapshots are production data.  Django's
+# test runner creates thousands of synthetic trades, and without an isolated
+# path those would be appended to the operator's real JSONL logs.  Route every
+# test run to a throw-away temp directory instead; production keeps BASE_DIR.
+if "test" in sys.argv:
+    import tempfile
+
+    _TEST_RUNTIME_DIR = Path(
+        tempfile.mkdtemp(prefix="quanttrader-test-runtime-")
+    )
+    AUDIT_LOG_DIR = _TEST_RUNTIME_DIR / "logs"
+    DATA_DIR = _TEST_RUNTIME_DIR / "data"
+else:
+    AUDIT_LOG_DIR = BASE_DIR / "logs"
+    DATA_DIR = BASE_DIR / "data"
 AUDIT_LOG_DIR.mkdir(parents=True, exist_ok=True)
-DATA_DIR = BASE_DIR / "data"
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 TRADE_AUDIT_LOG_FILE = AUDIT_LOG_DIR / "trade_execution_audit.jsonl"
-
-import sys
 
 CACHES = {
     "default": {

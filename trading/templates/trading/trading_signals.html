@@ -712,67 +712,32 @@
         </div>
     </div>
 
-    <!-- 25-Holding Slot Sizing & Capacity Cupertino Card -->
+    <!-- V10.1 target card: the strategy rotates one ETF at a time, so a
+         multi-slot capacity meter would be misleading. -->
     <div class="apple-card">
         <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 pb-3 mb-3 border-bottom">
             <div>
                 <div class="d-flex align-items-center gap-2 flex-wrap">
                     <h2 class="h5 fw-bold mb-0 text-dark" style="letter-spacing: -0.02em;">
-                        <i class="bi bi-grid-3x3-gap-fill text-dark me-1"></i>Account Capacity (Legacy Display)
+                        <i class="bi bi-arrow-left-right text-dark me-1"></i>V10.1 Rotation Target
                     </h2>
-                    <span class="pill-green-badge font-mono">{{ occupied_slots_count|default:0 }} / 25 Occupied</span>
-                    <span class="pill-gray-badge font-mono">{{ open_slots_count|default:25 }} Open Slots</span>
-                    {% if pending_buys_count > 0 %}
-                    <span class="pill-green-badge font-mono" style="background:#e0f2fe; color:#0369a1;">+{{ pending_buys_count }} Queue Fills</span>
-                    {% endif %}
-                    <span class="pill-gray-badge font-mono">Max ${{ system_settings.max_capital_per_stock|default:5000|floatformat:0 }} / Slot</span>
+                    <span class="pill-green-badge font-mono">{{ market_regime }}</span>
+                    <span class="pill-gray-badge font-mono">{{ selected_portfolio.name|default:"Primary Portfolio" }}</span>
                 </div>
                 <div class="text-secondary small mt-1 font-mono" style="font-size: 11.5px;">
-                    Target Portfolio: <strong class="text-dark">{{ selected_portfolio.name|default:"Primary Portfolio" }}</strong> &bull; Display-only 25-slot capacity from the pre-V10.1 layout &bull; V10.1 itself targets one ETF at a time
+                    QQQ session close &rarr; next open execution &bull; cash-only, no margin &bull; one leveraged ETF at a time
                 </div>
             </div>
-
-            <div class="d-flex align-items-center gap-2 flex-wrap">
-                {% if pending_signals_count > 0 %}
-                <button type="button" class="btn-exec-rebalance" onclick="executeRebalanceAll()">
-                    <i class="bi bi-lightning-charge-fill"></i>
-                    <span>Execute Rebalance ({{ pending_signals_count }})</span>
-                </button>
-                {% endif %}
+            <div class="text-end font-mono small">
+                <div class="text-secondary">Target allocation</div>
+                <div class="fw-bold text-dark">{{ market_regime_data.target|default:"Awaiting a completed session" }}</div>
             </div>
         </div>
-
-        <!-- Cupertino Segmented Slot Capacity Bar -->
-        <div class="mb-2">
-            <div class="d-flex justify-content-between align-items-center mb-2 font-mono small flex-wrap gap-2">
-                <div class="d-flex align-items-center gap-2">
-                    <span class="fw-semibold text-dark">Portfolio Slot Allocation Progress</span>
-                    <span class="text-secondary">({{ occupied_slots_count|default:0 }} held + {{ pending_buys_count|default:0 }} queued = {{ planned_fill_count|default:occupied_slots_count|default:0 }} / 25 target slots)</span>
-                </div>
-                <div class="d-flex align-items-center gap-3">
-                    <span class="text-success fw-bold">{{ slot_capacity_pct|default:"0" }}% Occupied</span>
-                    {% if pending_buys_count > 0 %}
-                    <span class="text-secondary small">|</span>
-                    <span class="text-primary font-mono small">+{{ pending_buys_count }} Pending Fills</span>
-                    {% endif %}
-                    <span class="text-secondary small">|</span>
-                    <span class="text-secondary small">{{ open_slots_count|default:25 }} Open Slots Available</span>
-                </div>
-            </div>
-            <div class="slot-capacity-meter">
-                <div class="meter-fill" style="width: {{ slot_capacity_pct|default:'0' }}%;"></div>
-                {% if pending_buys_count > 0 %}
-                <div class="meter-queued" style="width: calc(({{ pending_buys_count }} / 25) * 100%);"></div>
-                {% endif %}
-                <div class="meter-reserve" style="width: calc(100% - {{ planned_fill_pct|default:slot_capacity_pct|default:'0' }}%);"></div>
-            </div>
-            <div class="d-flex justify-content-between align-items-center mt-2 font-mono text-secondary flex-wrap gap-2" style="font-size: 11px;">
-                <span><i class="bi bi-circle-fill text-success me-1" style="font-size: 8px;"></i>Occupied Holdings ({{ occupied_slots_count|default:0 }})</span>
-                {% if pending_buys_count > 0 %}
-                <span><i class="bi bi-circle-fill text-primary me-1" style="font-size: 8px;"></i>Planned Signal Fills ({{ pending_buys_count }})</span>
-                {% endif %}
-                <span><i class="bi bi-circle-fill text-muted me-1" style="font-size: 8px;"></i>Remaining Cash Reserve ({{ open_slots_count|default:25 }} slots)</span>
-            </div>
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-3 font-mono small">
+            <span><i class="bi bi-graph-up-arrow text-success me-1"></i>QQQ close: <strong>{% if market_regime_data.qqq_close is not None %}${{ market_regime_data.qqq_close|floatformat:2 }}{% else %}&mdash;{% endif %}</strong></span>
+            <span><i class="bi bi-sliders text-secondary me-1"></i>200-SMA: <strong>{% if market_regime_data.qqq_sma200 is not None %}${{ market_regime_data.qqq_sma200|floatformat:2 }}{% else %}&mdash;{% endif %}</strong></span>
+            <span><i class="bi bi-activity text-secondary me-1"></i>20-day vol: <strong>{% if market_regime_data.qqq_vol20_pct is not None %}{{ market_regime_data.qqq_vol20_pct|floatformat:2 }}%{% else %}&mdash;{% endif %}</strong></span>
+            <span><i class="bi bi-calendar-check text-secondary me-1"></i>Decision session: <strong>{{ market_regime_data.as_of|default:"pending" }}</strong></span>
         </div>
     </div>
 
@@ -805,10 +770,10 @@
             <table class="clean-table" id="signalsTable">
                 <thead>
                     <tr>
-                        <th style="width: 70px;">Rank</th>
-                        <th>Asset &amp; Company</th>
-                        <th>Momentum</th>
-                        <th>Market Cap</th>
+                        <th style="width: 70px;">Signal</th>
+                        <th>ETF &amp; Fund</th>
+                        <th>Trigger</th>
+                        <th>Order Type</th>
                         <th>Action</th>
                         <th>Target Sizing</th>
                         <th class="text-end">Order Execution</th>
@@ -817,20 +782,18 @@
                 <tbody>
                     {% for signal in signals %}
                     <tr class="signal-row" data-type="{{ signal.signal_type }}">
-                        <!-- Rank -->
+                        <!-- Signal -->
                         <td>
                             {% if signal.signal_type == 'SELL' %}
                                 <span class="pill-red-badge font-mono">Exit</span>
-                            {% elif signal.momentum_score and signal.momentum_score.rank == 1 %}
-                                <span class="pill-green-badge font-mono" style="background:#fef08a; color:#854d0e; font-weight:700;">#1</span>
-                            {% elif signal.momentum_score %}
-                                <span class="pill-gray-badge font-mono">#{{ signal.momentum_score.rank }}</span>
+                            {% elif signal.signal_type == 'BUY' %}
+                                <span class="pill-green-badge font-mono">Entry</span>
                             {% else %}
                                 <span class="pill-gray-badge font-mono">-</span>
                             {% endif %}
                         </td>
 
-                        <!-- Asset & Company -->
+                        <!-- ETF & Fund -->
                         <td>
                             <div class="d-flex align-items-center gap-2">
                                 <span class="ticker-symbol">{{ signal.stock.ticker }}</span>
@@ -839,25 +802,25 @@
                                 </span>
                             </div>
                             <div class="text-muted small mt-1 font-mono" style="font-size: 0.72rem;">
-                                {{ signal.reason|default:"Quantitative Momentum Model" }}
+                                {{ signal.reason|default:"V10.1 rotation signal" }}
                             </div>
                         </td>
 
-                        <!-- Momentum Capsule -->
+                        <!-- Trigger -->
                         <td>
                             <div class="d-flex align-items-center gap-2">
-                                <div class="prog-track" title="Momentum Ranking">
-                                    <div class="prog-fill" style="width: {% if signal.signal_type == 'SELL' %}20%{% elif signal.momentum_score.rank == 1 %}95%{% elif signal.momentum_score.rank == 2 %}86%{% elif signal.momentum_score.rank == 3 %}78%{% elif signal.momentum_score.rank == 4 %}70%{% elif signal.momentum_score.rank <= 10 %}62%{% else %}48%{% endif %}; {% if signal.signal_type == 'SELL' %}background: #ef4444;{% endif %}"></div>
+                                <div class="prog-track" title="Signal source">
+                                    <div class="prog-fill" style="width: {% if signal.signal_type == 'SELL' %}100%{% else %}60%{% endif %}; {% if signal.signal_type == 'SELL' %}background: #ef4444;{% endif %}"></div>
                                 </div>
                                 <span class="font-mono text-secondary" style="font-size: 11px;">
-                                    {% if signal.signal_type == 'SELL' %}Exit{% elif signal.momentum_score.rank %}Top {{ signal.momentum_score.rank }}{% else %}Strong{% endif %}
+                                    {% if signal.signal_type == 'SELL' %}Risk exit{% else %}Rotation{% endif %}
                                 </span>
                             </div>
                         </td>
 
-                        <!-- Market Cap -->
+                        <!-- Order Type -->
                         <td>
-                            <span class="pill-gray-badge font-mono">{{ signal.stock.formatted_market_cap }}</span>
+                            <span class="pill-gray-badge font-mono">{{ signal.order_type|default:"MARKET" }}</span>
                         </td>
 
                         <!-- Action -->
@@ -872,10 +835,10 @@
                         <!-- Target Sizing -->
                         <td>
                             <div class="fw-bold font-mono text-dark" style="font-size: 0.92rem;">
-                                ${{ signal.target_value|default:"500.00"|floatformat:2 }}
+                                {% if signal.target_value %}${{ signal.target_value|floatformat:2 }}{% else %}&mdash;{% endif %}
                             </div>
                             <div class="text-secondary small font-mono" style="font-size: 0.72rem;">
-                                {{ signal.target_quantity|default:"1" }} shares @ ${{ signal.stock.latest_close_price|default:"150"|floatformat:2 }}
+                                {% if signal.target_quantity %}{{ signal.target_quantity }}{% else %}&mdash;{% endif %} shares{% if signal.stock.latest_close_price %} @ ${{ signal.stock.latest_close_price|floatformat:2 }}{% endif %}
                             </div>
                             {% if signal.signal_type == 'BUY' and signal.computed_target_price %}
                             <div class="d-flex align-items-center gap-2 mt-1 font-mono" style="font-size: 0.69rem;">
@@ -902,13 +865,13 @@
                                     </span>
                                     {% if signal.signal_type == 'BUY' %}
                                     <button type="button" class="btn-exec-buy"
-                                        onclick="openTradeModal('{{ signal.id }}', '{{ signal.stock.ticker }}', '{{ signal.signal_type }}', '{{ signal.target_value|default:"500.00" }}', '{{ signal.target_quantity|default:"1" }}', '{{ signal.stock.latest_close_price|default:"150.00" }}', '{{ signal.momentum_score.rank|default:"N/A" }}')">
+                                        onclick="openTradeModal('{{ signal.id }}', '{{ signal.stock.ticker }}', '{{ signal.signal_type }}', '{{ signal.target_value|default:"0" }}', '{{ signal.target_quantity|default:"0" }}', '{{ signal.stock.latest_close_price|default:"" }}')">
                                         <i class="bi bi-lightning-charge-fill"></i>
                                         <span>Buy</span>
                                     </button>
                                     {% else %}
                                     <button type="button" class="btn-exec-sell"
-                                        onclick="openTradeModal('{{ signal.id }}', '{{ signal.stock.ticker }}', '{{ signal.signal_type }}', '{{ signal.target_value|default:"500.00" }}', '{{ signal.target_quantity|default:"1" }}', '{{ signal.stock.latest_close_price|default:"150.00" }}', '{{ signal.momentum_score.rank|default:"N/A" }}')">
+                                        onclick="openTradeModal('{{ signal.id }}', '{{ signal.stock.ticker }}', '{{ signal.signal_type }}', '{{ signal.target_value|default:"0" }}', '{{ signal.target_quantity|default:"0" }}', '{{ signal.stock.latest_close_price|default:"" }}')">
                                         <i class="bi bi-arrow-down-right"></i>
                                         <span>Sell</span>
                                     </button>
@@ -925,8 +888,8 @@
                     <tr>
                         <td colspan="7" class="text-center py-5 text-secondary">
                             <i class="bi bi-lightning-charge fs-2 d-block mb-2 text-muted"></i>
-                            <div class="fw-semibold text-dark">No active trading signals in queue.</div>
-                            <div class="small text-secondary mt-1">Run the quantitative momentum engine to discover new leaders.</div>
+                            <div class="fw-semibold text-dark">No queued V10.1 orders.</div>
+                            <div class="small text-secondary mt-1">Run the V10.1 cycle to compute the QQQ regime target and reconcile the book.</div>
                             {% if last_cycle_log %}
                             <div class="small text-secondary mt-2">
                                 <i class="bi bi-info-circle me-1"></i>
@@ -936,7 +899,7 @@
                             {% endif %}
                             <button class="btn-exec-rebalance mt-3" onclick="generateSignals()">
                                 <i class="bi bi-arrow-clockwise"></i>
-                                <span>Generate Rank-Weighted Signals</span>
+                                <span>Run V10.1 Cycle</span>
                             </button>
                         </td>
                     </tr>
@@ -954,7 +917,7 @@
             <div class="modal-header border-bottom py-3 px-4">
                 <h6 class="modal-title fw-bold text-dark d-flex align-items-center gap-2 mb-0">
                     <i class="bi bi-lightning-charge-fill text-success"></i>
-                    Confirm Buy All Ranked Signals
+                    Confirm Pending V10.1 Orders
                 </h6>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
@@ -971,7 +934,7 @@
                 </div>
 
                 <p class="small text-secondary mb-3">
-                    Submits market buy orders for all {{ pending_buys_count }} pending BUY signals in priority order (Rank-weighted allocation based on momentum strength).
+                    Submits market buy orders for all {{ pending_buys_count }} pending BUY signals in priority order (V10.1 target allocation).
                 </p>
 
                 <div class="small text-muted mb-0">
@@ -1164,14 +1127,14 @@
         });
     }
 
-    function openTradeModal(id, ticker, type, value, qty, price, rank) {
+    function openTradeModal(id, ticker, type, value, qty, price) {
         document.getElementById('modalSignalId').value = id;
-        const rankSuffix = (rank && rank !== 'N/A' && rank !== 'None' && rank !== '-' && rank !== 'undefined') ? ` (Rank #${rank})` : '';
-        document.getElementById('modalTradeTitle').textContent = `Execute ${type} Order - ${ticker}${rankSuffix}`;
-        document.getElementById('modalTradeValue').value = parseFloat(value).toFixed(2);
+        document.getElementById('modalTradeTitle').textContent = `Execute ${type} Order - ${ticker}`;
+        document.getElementById('modalTradeValue').value = parseFloat(value || 0).toFixed(2);
+        const priceText = price ? `$${parseFloat(price).toFixed(2)}` : 'latest close unavailable';
         document.getElementById('modalOrderSummary').innerHTML = `
             <div><strong>${ticker}</strong> | Action: <span class="${type === 'BUY' ? 'text-success fw-bold' : 'text-danger fw-bold'}">${type}</span></div>
-            <div>Latest Price: $${parseFloat(price).toFixed(2)} | Target Shares: ~${qty} (Max ${{ system_settings.max_capital_per_stock|default:5000|floatformat:0 }} / stock)</div>
+            <div>Latest Price: ${priceText} | Target Shares: ~${qty || 0} (Max ${{ system_settings.max_capital_per_stock|default:5000|floatformat:0 }} / stock)</div>
         `;
         const modal = new bootstrap.Modal(document.getElementById('tradeModal'));
         modal.show();
@@ -1262,7 +1225,7 @@
                 showToast(data.message, true);
                 const tbody = document.querySelector('#signalsTable tbody');
                 if (tbody) {
-                    tbody.innerHTML = `<tr><td colspan="7" class="text-center py-5 text-secondary"><i class="bi bi-lightning-charge fs-2 d-block mb-2 text-muted"></i><div>No trading signals active.</div><button class="btn-exec-rebalance mt-2" onclick="generateSignals()">Generate Rank-Weighted Signals</button></td></tr>`;
+                    tbody.innerHTML = `<tr><td colspan="7" class="text-center py-5 text-secondary"><i class="bi bi-lightning-charge fs-2 d-block mb-2 text-muted"></i><div>No queued V10.1 orders.</div><button class="btn-exec-rebalance mt-2" onclick="generateSignals()">Run V10.1 Cycle</button></td></tr>`;
                 }
                 setTimeout(() => window.location.reload(), 600);
             } else {

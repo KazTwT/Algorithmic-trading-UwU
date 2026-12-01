@@ -288,7 +288,14 @@ class UIViewTests(TestCase):
         self.portfolio.snaptrade_user_secret = "test_secret"
         self.portfolio.save()
 
-        stock = Stock.objects.create(ticker="XOM", name="Exxon Mobil", latest_close_price=Decimal("160.00"), is_active=True)
+        stock = Stock.objects.create(ticker="XOM", name="Exxon Mobil", is_active=True)
+        from trading.models import PriceData
+        from django.utils import timezone
+        PriceData.objects.create(
+            stock=stock, date=timezone.now().date(), open_price=Decimal("160.00"),
+            high=Decimal("160.00"), low=Decimal("160.00"), close=Decimal("160.00"),
+            volume=1_000_000,
+        )
         Position.objects.create(
             portfolio=self.portfolio,
             stock=stock,

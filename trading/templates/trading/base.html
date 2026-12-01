@@ -942,7 +942,7 @@
                 const { ticker: displayTicker, tooltip: itemTooltip } = cleanTickerAndUuid(trade);
 
                 const priceFormatted = Number(trade.price || 0).toFixed(2);
-                let timeAgoFormatted = (trade.time_ago || 'Just now').trim();
+                let timeAgoFormatted = (trade.time_ago || 'now').trim();
                 if (timeAgoFormatted.startsWith('•')) timeAgoFormatted = timeAgoFormatted.substring(1).trim();
 
                 const card = document.createElement('div');
@@ -1066,7 +1066,7 @@
                 const { ticker: displayTicker, tooltip: itemTooltip } = cleanTickerAndUuid(trade);
 
                 const priceFormatted = Number(trade.price || 0).toFixed(2);
-                let timeAgoFormatted = (trade.time_ago || 'Just now').trim();
+                let timeAgoFormatted = (trade.time_ago || 'now').trim();
                 if (timeAgoFormatted.startsWith('•')) timeAgoFormatted = timeAgoFormatted.substring(1).trim();
 
                 const row = document.createElement('div');

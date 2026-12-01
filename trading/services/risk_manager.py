@@ -475,7 +475,11 @@ class RiskGuardrailService:
 
         price = Decimal(str(price))
         if price <= Decimal("0.00"):
-            price = Decimal("100.00")
+            return RiskValidationResult(
+                is_approved=False,
+                rejection_reason="Order price must be greater than 0; refresh the quote and retry.",
+                risk_code=INVALID_ORDER_PARAMS,
+            )
 
         # Specific order type parameter checks
         if execution_type in ("LIMIT", "STOP_LIMIT"):

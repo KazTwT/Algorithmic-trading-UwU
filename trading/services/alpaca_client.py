@@ -429,13 +429,17 @@ class AlpacaExecutionService:
 
             cash = self._decimal(account.get("cash"))
             equity = self._decimal(account.get("equity"))
-            buying_power = self._decimal(account.get("buying_power"))
             if cash is not None:
                 port.current_cash = cash.quantize(Decimal("0.01"))
+                # Alpaca's ``buying_power`` is the Reg T margin figure (often
+                # ~2x equity).  Strategy V10.1 is cash-only, so persist the
+                # settled cash as the spending limit instead of advertising
+                # borrowed capacity.
+                port.broker_buying_power = max(
+                    Decimal("0.00"), cash
+                ).quantize(Decimal("0.01"))
             if equity is not None and equity > 0:
                 port.broker_total_equity = equity.quantize(Decimal("0.01"))
-            if buying_power is not None and buying_power > 0:
-                port.broker_buying_power = buying_power.quantize(Decimal("0.01"))
             port.last_synced_at = timezone.now()
             port.sync_status = "OK"
             port.broker_is_paper = bool(getattr(self.client, "is_paper", True))
@@ -510,7 +514,11 @@ class AlpacaExecutionService:
         cid = client_order_id or f"alp_{portfolio.id}_{stock.ticker}_{uuid.uuid4().hex[:12]}"
 
         # Create Trade record in PENDING state first
-        nominal_p = price or stop_price or getattr(stock, "latest_close_price", None) or Decimal("100.00")
+        nominal_p = price or stop_price or getattr(stock, "latest_close_price", None)
+        if nominal_p is None or nominal_p <= Decimal("0"):
+            raise ValueError(
+                f"Alpaca order rejected for {stock.ticker}: no usable market price."
+            )
         qty = quantity if (quantity and quantity > 0) else 1
 
         trade = Trade.objects.create(
@@ -628,6 +636,11 @@ class AlpacaExecutionService:
                 trade.filled_price = Decimal(str(fill_p))
                 trade.order_value = Decimal(str(trade.filled_quantity)) * trade.filled_price
                 trade.save(update_fields=["status", "filled_at", "filled_quantity", "filled_price", "order_value"])
+                # A broker fill must reach the local ledger: persist cash and
+                # position changes before any caller sizes the next order.
+                if not trade.is_settled:
+                    trade.update_position()
+                    trade.refresh_from_db()
                 return True
             elif raw_status in ("partially_filled", "partial_fill"):
                 trade.status = "PARTIALLY_FILLED"
@@ -636,6 +649,8 @@ class AlpacaExecutionService:
                 fill_p = resp.get("filled_avg_price") or trade.price
                 trade.filled_price = Decimal(str(fill_p))
                 trade.order_value = Decimal(str(trade.filled_quantity)) * trade.filled_price
+                # Partial fills are only applied once the remainder fills;
+                # settling now would mark the row settled and lose the rest.
                 trade.save(update_fields=["status", "filled_at", "filled_quantity", "filled_price", "order_value"])
                 return True
             elif raw_status in ("canceled", "cancelled", "rejected", "expired"):

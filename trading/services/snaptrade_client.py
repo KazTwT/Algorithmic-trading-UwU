@@ -240,21 +240,22 @@ def _balance_entries(balance_data):
 
 
 def _best_buying_power(entries, reference_equity=None):
-    """Largest broker-reported buying power across entries.
+    """Broker-reported *cash* buying power across entries.
 
-    ``regt_buying_power`` is the margin figure (the one brokers label
-    "Buying Power"), while ``cash_buying_power`` only reflects settled cash. We
-    take the largest real value so a margin account is not reported as cash-only,
-    but reject absurd outliers such as a foreign-currency balance quoted in cents.
+    Strategy V10.1 is cash-only with $0 margin debt.  ``regt_buying_power`` and
+    the generic ``buying_power`` field are the broker's margin figures (Alpaca
+    reports about 2x equity for a margin account), so preferring them let the
+    sync advertise twice the spendable cash and the risk gate size purchases
+    the account could not settle.  Only settled/ cash fields are eligible.
+    ``reference_equity`` still rejects absurd outliers such as a foreign
+    currency quoted in cents.
     """
     candidates = []
     for entry in entries:
         for key in (
-            "regt_buying_power",
-            "buying_power",
-            "effective_buying_power",
-            "non_marginable_buying_power",
             "cash_buying_power",
+            "non_marginable_buying_power",
+            "cash",
         ):
             val = _extract_snaptrade_float(entry, key)
             if val is not None and val > 0:
@@ -262,9 +263,9 @@ def _best_buying_power(entries, reference_equity=None):
     if not candidates:
         return None
     best = max(candidates)
-    if reference_equity is not None and reference_equity > 0 and best > reference_equity * 10:
-        # Keep the largest value that is still plausible for a margin account.
-        plausible = [c for c in candidates if c <= reference_equity * 10]
+    if reference_equity is not None and reference_equity > 0 and best > reference_equity:
+        # Cash buying power can never exceed net equity in a cash-only account.
+        plausible = [c for c in candidates if c <= reference_equity]
         best = max(plausible) if plausible else None
     return best
 
@@ -797,11 +798,9 @@ class TradingExecutor:
                         cash_balance = _extract_snaptrade_float(bal, "cash")
                     if buying_power is None:
                         bp = (
-                            _extract_snaptrade_float(bal, "regt_buying_power")
+                            _extract_snaptrade_float(bal, "cash_buying_power")
                             or _extract_snaptrade_float(bal, "non_marginable_buying_power")
-                            or _extract_snaptrade_float(bal, "effective_buying_power")
-                            or _extract_snaptrade_float(bal, "cash_buying_power")
-                            or _extract_snaptrade_float(bal, "buying_power")
+                            or _extract_snaptrade_float(bal, "cash")
                         )
                         if bp is not None:
                             buying_power = bp
@@ -999,17 +998,21 @@ class TradingExecutor:
 
                 if cash_balance is not None:
                     port.current_cash = Decimal(str(round(cash_balance, 2)))
+                    # Cash-only policy: overwrite any previously stored margin
+                    # figure on every sync.  Keeping an old Reg T balance when a
+                    # later sync omits cash_buying_power advertised borrowed
+                    # capacity the account did not have.
+                    port.broker_buying_power = max(
+                        Decimal("0.00"), port.current_cash
+                    )
+                elif buying_power is not None and buying_power > 0:
+                    port.broker_buying_power = Decimal(str(round(buying_power, 2)))
                 if total_equity is not None and total_equity > 0:
                     port.broker_total_equity = Decimal(str(round(total_equity, 2)))
                 else:
                     # Fallback computed net equity from cash and holdings
                     pos_val = sum((p.current_value for p in synced_positions if p.quantity > 0), Decimal("0.00"))
                     port.broker_total_equity = max(Decimal("0.00"), port.current_cash + pos_val)
-
-                if buying_power is not None and buying_power > 0:
-                    port.broker_buying_power = Decimal(str(round(buying_power, 2)))
-                elif port.current_cash > Decimal("0") and (port.broker_buying_power is None or port.broker_buying_power <= Decimal("0")):
-                    port.broker_buying_power = port.current_cash
 
                 if portfolio.description and portfolio.description != port.description:
                     port.description = portfolio.description
@@ -1246,8 +1249,11 @@ class TradingExecutor:
         if not user_secret:
             raise ValueError("SnapTrade user secret is required for trading operations")
 
-        # Calculate equal fallback if allocations_map not specified
-        equal_allocation = (total_value / len(buy_list)) if total_value > 0 else Decimal("100.00")
+        # Calculate equal fallback only from a real cash budget.  The old
+        # $100 default manufactured an order when the caller supplied no cash.
+        if total_value <= 0 and not allocations_map:
+            raise ValueError("A positive total_value or allocations_map is required")
+        equal_allocation = (total_value / len(buy_list)) if total_value > 0 else Decimal("0.00")
         executed_trades = []
 
         for stock in buy_list:
@@ -1257,9 +1263,12 @@ class TradingExecutor:
                 else equal_allocation
             )
             allocation_per_stock = max(Decimal("1.00"), allocation_per_stock)
-            latest_p = stock.latest_close_price or Decimal("100.00")
-            if latest_p <= Decimal("0"):
-                latest_p = Decimal("100.00")
+            latest_p = stock.latest_close_price
+            if not latest_p or latest_p <= Decimal("0"):
+                logger.warning(
+                    f"[TradingExecutor] Skipping buy for {stock.ticker}: no usable market price."
+                )
+                continue
             est_qty = max(1, int(float(allocation_per_stock) / float(latest_p)))
 
             # In-Flight Deduplication: Ensure duplicate BUY orders cannot be submitted for the same ticker within 60s
@@ -1457,9 +1466,14 @@ class TradingExecutor:
             if time_in_force == "DAY" and not kwargs.get("force_day_stop", False):
                 time_in_force = "GTC"
 
-        nominal_p = price or stop_price or stock.latest_close_price or Decimal("100.00")
-        if nominal_p <= Decimal("0"):
-            nominal_p = Decimal("100.00")
+        # Never invent a nominal price.  It sizes notional-only orders and is
+        # persisted as the order value, so a fabricated $100 would misstate
+        # both.  Alpaca's executor already rejects this case.
+        nominal_p = price or stop_price or stock.latest_close_price
+        if nominal_p is None or nominal_p <= Decimal("0"):
+            raise ValueError(
+                f"SnapTrade order rejected for {stock.ticker}: no usable market price."
+            )
 
         if quantity is not None and quantity <= 0:
             raise ValueError(
@@ -1793,7 +1807,12 @@ class TradingExecutor:
                 continue
 
             units_qty = max(1, int(round(units_to_sell)))
-            sell_price = position.current_price or Decimal("100.00")
+            sell_price = position.current_price or stock.latest_close_price
+            if not sell_price or sell_price <= Decimal("0"):
+                logger.warning(
+                    f"[TradingExecutor] Skipping sell for {tk}: no usable market price."
+                )
+                continue
 
             trade = None
             try:
@@ -2099,15 +2118,13 @@ class TradingExecutor:
             return None
 
     def get_available_cash_for_trading(self, portfolio: Portfolio) -> Decimal:
-        # Check broker buying power first (crucial for margin accounts where cash is negative)
+        # Cash-only policy: never manufacture margin capacity from equity.
+        # Broker buying power is persisted as a cash figure by the sync; use it
+        # only when the ledger cash is unavailable or non-positive.
+        if portfolio.current_cash is not None and portfolio.current_cash > Decimal("0"):
+            return portfolio.current_cash
         if portfolio.broker_buying_power is not None and portfolio.broker_buying_power > Decimal("0"):
-            return portfolio.broker_buying_power * Decimal("0.98")
-        if portfolio.current_cash > Decimal("0"):
-            return portfolio.current_cash * Decimal("0.95")
-        if portfolio.broker_total_equity and portfolio.broker_total_equity > Decimal("1000"):
-            return portfolio.broker_total_equity * Decimal("0.50")
-        if portfolio.total_value and portfolio.total_value > Decimal("1000"):
-            return portfolio.total_value * Decimal("0.20")
+            return portfolio.broker_buying_power
         return Decimal("0.00")
 
     def replace_broker_order(

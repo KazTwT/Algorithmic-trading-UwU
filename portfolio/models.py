@@ -711,7 +711,11 @@ class Trade(models.Model):
         """
         from trading.services.db_concurrency import execute_atomic_with_retry
 
-        nominal_price = price or limit_price or stop_price or stock.latest_close_price or Decimal("100.00")
+        nominal_price = price or limit_price or stop_price or stock.latest_close_price
+        if nominal_price is None or nominal_price <= 0:
+            raise ValueError(
+                f"Cannot create a pending order for {stock.ticker} without a usable market price."
+            )
         order_val = Decimal(str(quantity)) * Decimal(str(nominal_price))
         ext_id = external_order_id or f"ORD-{uuid.uuid4().hex[:8].upper()}"
         if is_short_authorized:

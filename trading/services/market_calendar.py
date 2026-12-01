@@ -106,10 +106,21 @@ def previous_trading_session(day: date) -> date:
 
 
 def expected_decision_session(now: Optional[datetime] = None) -> date:
-    """The completed close a live cycle may act on: the prior session."""
+    """The completed close a live cycle may act on.
+
+    Before the close the only complete session is the prior one.  Once the
+    current session has closed (including the 13:00 early-close calendar), its
+    final bar is the signal for the next open.  Always returning "yesterday"
+    made a just-closed session look stale and blocked every post-close cycle.
+    """
 
     now_et = to_eastern_time(now) if now is not None else get_eastern_time()
-    return previous_trading_session(now_et.date())
+    today = now_et.date()
+    if today.weekday() < 5 and today not in US_MARKET_HOLIDAYS:
+        minute_of_day = now_et.hour * 60 + now_et.minute
+        if minute_of_day >= get_market_close_minute(today, "regular"):
+            return today
+    return previous_trading_session(today)
 
 
 def get_market_close_minute(d: date, session: str = "regular") -> int:
