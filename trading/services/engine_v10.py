@@ -393,6 +393,50 @@ class V10Engine:
                 "notes": (),
             }
 
+        # Corporate-action continuity and discontinuity guard.  A split that is
+        # reflected in the raw series but not in the adjusted series, or a
+        # single bar far outside the recent return distribution, is not
+        # "averaged away": the plan refuses this ticker until the history is
+        # re-fetched or an operator resolves it.  Dividends are informational
+        # (they change the adjusted total-return series consistently).
+        from trading.services.data_integrity import audit_price_histories
+
+        integrity = audit_price_histories(
+            tickers=ASSET_TICKERS,
+            expected=expected,
+            lookback_days=DIAGNOSTIC_LOOKBACK_DAYS,
+        )
+        suspect = {
+            ticker: row
+            for ticker, row in integrity.items()
+            if bool(row.get("suspect"))
+        }
+        if suspect:
+            reasons = []
+            for ticker, row in sorted(suspect.items()):
+                detail = "; ".join(row.get("suspect_reasons") or ["suspect history"])
+                reasons.append(f"{ticker}: {detail}")
+            message = (
+                "suspect price history for "
+                + " | ".join(reasons)
+                + "; refusing to rebalance (fail closed)"
+            )
+            return {
+                "ready": False,
+                "data_ready": False,
+                "decision_ready": False,
+                "message": message,
+                "strategy": STRATEGY_KEY,
+                "regime": "RISK_OFF",
+                "holdings": "",
+                "targets": [],
+                "allocations": {},
+                "equity": self.equity(),
+                "as_of": None,
+                "expected_session": expected.isoformat(),
+                "notes": (),
+            }
+
         decision, error = self.decision()
         if decision is None or not self.last_frame_ready:
             # An unevaluable session is not a sell signal. Falling back to the
