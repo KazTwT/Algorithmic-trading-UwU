@@ -330,6 +330,8 @@ class OrderRouterService:
         extra_params: Optional[Dict[str, Any]] = None,
         strategy_context: Optional[str] = None,
         extended_hours: bool = False,
+        decision_reference_price: Optional[Decimal] = None,
+        decision_reference_source: str = "rth_close",
         **kwargs,
     ) -> Trade:
         """
@@ -711,6 +713,23 @@ class OrderRouterService:
                 trade.is_overnight = True
                 trade.save(update_fields=["is_overnight"])
 
+            # 2c. Record the decision/submit references on the ledger row before
+            # any fill confirmation.  Execution quality is computed from these
+            # prices by the post-save hook when the broker reports the fill, so
+            # a partial or delayed fill is still measured against the same
+            # decision.  No reference -> the row stays explicitly unknown.
+            if trade is not None:
+                from trading.services.execution_quality import (
+                    apply_execution_quality,
+                )
+
+                apply_execution_quality(
+                    trade,
+                    decision_reference=decision_reference_price,
+                    decision_reference_source=decision_reference_source,
+                    submit_reference=(lim_p if lim_p is not None else nominal_p),
+                )
+
             # Market orders are the V10.1 rotation leg (sell releases cash for
             # the buy).  Confirm the broker fill and settle locally before the
             # caller computes the next leg's buying power.
@@ -721,6 +740,12 @@ class OrderRouterService:
                 and order_type == "MARKET"
             ):
                 trade = self._confirm_broker_market_fill(executor, trade)
+                if trade is not None:
+                    from trading.services.execution_quality import (
+                        recompute_trade_quality,
+                    )
+
+                    recompute_trade_quality(trade)
 
             # 3. Handle Attached Bracket Orders (Take-Profit & Stop-Loss)
             has_bracket_params = bool(
@@ -1529,10 +1554,17 @@ class OrderRouterService:
         target_allocations: Dict[Stock, int],
         portfolio: Optional[Portfolio] = None,
         strategy_context: Optional[str] = None,
+        decision_references: Optional[Dict[str, Decimal]] = None,
     ) -> Dict[str, List[Trade]]:
         """
         Executes portfolio rebalancing by calculating difference between target share counts
         and current holdings. Sells are executed first to release capital before buys.
+
+        ``decision_references`` optionally carries the verified RTH close the
+        signal used, keyed by ticker.  When omitted, the router records the
+        canonical close it already prices the order from (``latest_close_price``)
+        so the fill can still be measured; a genuinely missing close stays
+        unknown rather than being invented.
         """
         p = portfolio or self.portfolio
         if not p:
@@ -1615,6 +1647,7 @@ class OrderRouterService:
             if delta >= 0:
                 continue
             cur_p = stock.latest_close_price
+            reference = (decision_references or {}).get(ticker) or cur_p
             trade = self.route_order(
                 portfolio=p,
                 stock=stock,
@@ -1623,6 +1656,7 @@ class OrderRouterService:
                 quantity=-delta,
                 price=cur_p,
                 strategy_context=strategy_context,
+                decision_reference_price=reference,
             )
             if trade:
                 sell_trades.append(trade)
@@ -1634,6 +1668,7 @@ class OrderRouterService:
             if delta <= 0:
                 continue
             cur_p = stock.latest_close_price
+            reference = (decision_references or {}).get(ticker) or cur_p
             trade = self.route_order(
                 portfolio=p,
                 stock=stock,
@@ -1643,6 +1678,7 @@ class OrderRouterService:
                 price=cur_p,
                 allow_duplicate=True,
                 strategy_context=strategy_context,
+                decision_reference_price=reference,
             )
             if trade:
                 buy_trades.append(trade)

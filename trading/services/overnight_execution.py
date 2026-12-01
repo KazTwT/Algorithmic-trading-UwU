@@ -356,6 +356,8 @@ class OvernightExecutionService:
                     extended_hours=True,
                     strategy_context="v10",
                     allow_duplicate=(action == "BUY"),
+                    decision_reference_price=price,
+                    decision_reference_source="rth_close",
                 )
             except Exception as exc:
                 logger.warning(
