@@ -22,6 +22,22 @@ class MarketHoursOverrideGuardTests(TestCase):
 
         self.assertIn("--force", str(ctx.exception))
 
+    def test_refusal_does_not_record_an_authorization(self):
+        from trading.models import AutomationLog
+
+        command = Command()
+        with self.assertRaises(CommandError):
+            command._guard_market_hours_override(
+                {"ignore_market_hours": True, "force": False},
+                SimpleNamespace(market_hours_only=True),
+            )
+
+        self.assertFalse(
+            AutomationLog.objects.filter(
+                details__contains="--ignore-market-hours"
+            ).exists()
+        )
+
     def test_force_records_an_auditable_override(self):
         from trading.models import AutomationLog
 

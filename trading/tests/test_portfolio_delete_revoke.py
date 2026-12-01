@@ -114,6 +114,43 @@ class PortfolioDeleteRevokeTests(TestCase):
         self.assertEqual(self.portfolio.snaptrade_user_id, "snap-user")
         self.assertIn("NOT deleted", response.content.decode("utf-8"))
 
+    def test_partial_authorization_disable_failure_keeps_the_portfolio(self):
+        disabled = []
+
+        class _Connections:
+            def list_brokerage_authorizations(self, **kwargs):
+                return SimpleNamespace(
+                    body=[
+                        SimpleNamespace(id="auth-ok"),
+                        SimpleNamespace(id="auth-fail"),
+                    ]
+                )
+
+            def disable_brokerage_authorization(self, **kwargs):
+                auth_id = kwargs.get("authorization_id")
+                if auth_id == "auth-fail":
+                    raise RuntimeError("SnapTrade disable 503")
+                disabled.append(auth_id)
+                return None
+
+        executor = SimpleNamespace(
+            snaptrade=SimpleNamespace(
+                connections=_Connections(),
+                authentication=SimpleNamespace(
+                    delete_snap_trade_user=lambda **kwargs: None
+                ),
+            )
+        )
+
+        response = self._post_delete(executor)
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(disabled, ["auth-ok"])
+        self.portfolio.refresh_from_db()
+        self.assertTrue(self.portfolio.is_active)
+        self.assertEqual(self.portfolio.snaptrade_user_id, "snap-user")
+        self.assertIn("NOT deleted", response.content.decode("utf-8"))
+
     def test_successful_revoke_still_deletes(self):
         class _Connections:
             def list_brokerage_authorizations(self, **kwargs):

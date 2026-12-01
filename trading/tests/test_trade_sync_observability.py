@@ -35,7 +35,7 @@ class TradeSyncObservabilityTests(TestCase):
     def tearDown(self):
         reset_trade_sync_status()
 
-    def _pending_trade(self):
+    def _pending_trade(self, external_order_id="alp-settlement-1"):
         return Trade.objects.create(
             portfolio=self.portfolio,
             stock=self.stock,
@@ -43,7 +43,7 @@ class TradeSyncObservabilityTests(TestCase):
             order_type="MARKET",
             quantity=1,
             status="SUBMITTED",
-            external_order_id="alp-settlement-1",
+            external_order_id=external_order_id,
             is_settled=False,
         )
 
@@ -107,6 +107,26 @@ class TradeSyncObservabilityTests(TestCase):
             health["trade_sync"]["consecutive_failures"], 0
         )
         self.assertTrue(health["trade_sync"]["healthy"])
+
+    def test_one_failed_cycle_with_two_trades_counts_once(self):
+        class _ExplodingExecutor:
+            def update_trade_status(self, trade):
+                raise RuntimeError("settle still failing")
+
+        self._pending_trade("alp-a")
+        self._pending_trade("alp-b")
+        service = AutoTraderService(portfolio=self.portfolio)
+        service.settings.execution_mode = "broker"
+        service.trading_executor = _ExplodingExecutor()
+
+        with self.assertLogs("trading.services.autotrader", level="WARNING"):
+            service._sync_pending_trades_locked()
+
+        # The counter is per failed cycle, not per failed row: three cycles
+        # (health's threshold), not three individual trades, must alert.
+        self.assertEqual(
+            get_trade_sync_status()["consecutive_failures"], 1
+        )
 
     def test_two_failed_cycles_stay_below_the_health_threshold(self):
         class _ExplodingExecutor:

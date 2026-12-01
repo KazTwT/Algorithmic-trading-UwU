@@ -90,6 +90,39 @@ class PostOnlyAPIContractTests(TestCase):
                 self.assertNotIn("Traceback", text)
                 self.assertNotIn('File "', text)
 
+    def test_recent_trades_is_bounded_and_returns_the_stream_envelope(self):
+        from trading.models import Stock
+        from portfolio.models import Trade
+
+        stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ")
+        for _ in range(3):
+            Trade.objects.create(
+                portfolio=self.portfolio,
+                stock=stock,
+                trade_type="BUY",
+                order_type="MARKET",
+                quantity=1,
+                price=Decimal("100.00"),
+                status="FILLED",
+            )
+
+        response = self.client.get(
+            reverse("trading:api_recent_trades"), {"limit": "9999"}
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(
+            response.headers.get("Content-Type", "").startswith(
+                "application/json"
+            )
+        )
+        payload = response.json()
+        self.assertLessEqual(len(payload["trades"]), 100)
+        self.assertEqual(payload["count"], len(payload["trades"]))
+        for key in ("success", "latest_id", "has_more", "trades", "count"):
+            self.assertIn(key, payload)
+        self.assertNotIn("Traceback", response.content.decode("utf-8"))
+
     def test_maintenance_posts_return_a_json_success_envelope(self):
         for name in ("delete_pending_signals", "clear_automation_logs"):
             with self.subTest(endpoint=name):
