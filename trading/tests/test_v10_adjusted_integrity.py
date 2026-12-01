@@ -34,35 +34,64 @@ class _YahooResponse:
         return json.dumps(self.payload).encode("utf-8")
 
 
+def _yahoo_payload(stamp):
+    return {
+        "chart": {
+            "result": [
+                {
+                    "timestamp": [stamp],
+                    "indicators": {
+                        "quote": [
+                            {
+                                "open": [100.0],
+                                "high": [101.0],
+                                "low": [99.0],
+                                "close": [100.0],
+                                "volume": [1000],
+                            }
+                        ]
+                    },
+                }
+            ]
+        }
+    }
+
+
 class SeedFetcherAdjustedTests(TestCase):
     def test_fetch_emits_none_when_adjclose_is_absent(self):
         stamp = int(datetime(2026, 11, 25, 15, 0, tzinfo=UTC).timestamp())
-        payload = {
-            "chart": {
-                "result": [
-                    {
-                        "timestamp": [stamp],
-                        "indicators": {
-                            "quote": [
-                                {
-                                    "open": [100.0],
-                                    "high": [101.0],
-                                    "low": [99.0],
-                                    "close": [100.0],
-                                    "volume": [1000],
-                                }
-                            ]
-                        },
-                    }
-                ]
-            }
-        }
+        payload = _yahoo_payload(stamp)
 
         with patch("urllib.request.urlopen", return_value=_YahooResponse(payload)):
             bars = seed.fetch("QQQ", date(2026, 11, 20), date(2026, 11, 30))
 
         self.assertEqual(len(bars), 1)
         self.assertIsNone(bars[0][6])
+
+    def test_0930_et_stamp_proves_a_regular_session_close(self):
+        # 2026-12-07 09:30 EST = 14:30 UTC.
+        stamp = int(datetime(2026, 12, 7, 14, 30, tzinfo=UTC).timestamp())
+        with patch(
+            "urllib.request.urlopen",
+            return_value=_YahooResponse(_yahoo_payload(stamp)),
+        ):
+            bars = seed.fetch("QQQ", date(2026, 12, 7), date(2026, 12, 8))
+
+        self.assertEqual(bars[0][7], PriceData.SESSION_RTH)
+        self.assertEqual(bars[0][8], 16 * 60)
+
+    def test_other_stamps_cannot_prove_a_regular_session_close(self):
+        # 2026-12-07 14:00 ET = 19:00 UTC: not the 09:30 start, so a 24-hour or
+        # late aggregate must be refused by the engine.
+        stamp = int(datetime(2026, 12, 7, 19, 0, tzinfo=UTC).timestamp())
+        with patch(
+            "urllib.request.urlopen",
+            return_value=_YahooResponse(_yahoo_payload(stamp)),
+        ):
+            bars = seed.fetch("QQQ", date(2026, 12, 7), date(2026, 12, 8))
+
+        self.assertEqual(bars[0][7], PriceData.SESSION_UNKNOWN)
+        self.assertIsNone(bars[0][8])
 
     def test_seed_writer_stores_null_without_raising(self):
         day = date(2026, 11, 25)

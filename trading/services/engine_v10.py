@@ -31,6 +31,7 @@ from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from trading.models import PriceData, Stock
 from trading.services.market_calendar import expected_decision_session
+from trading.services.overnight_policy import rth_close_problem
 from trading.services.strategy_v10 import (
     DEFAULT_V10_CONFIG,
     V10Decision,
@@ -96,6 +97,10 @@ class V10Engine:
         self.decision_date = decision_date
         self.last_frame_ready = False
         self.sessions_available = 0
+        # Bars that were present but could not be proven to be regular-session
+        # closes.  They are never replayed; ``plan()`` reports them when they
+        # sit on a session the strategy needs.
+        self.unverified_bars: List[Dict[str, Any]] = []
 
     # -- universe ----------------------------------------------------------
 
@@ -146,6 +151,7 @@ class V10Engine:
 
         tickers = self.tickers()
         cutoff = self._decision_cutoff()
+        self.unverified_bars = []
         rows = (
             PriceData.objects.filter(
                 stock__ticker__in=tickers,
@@ -160,17 +166,38 @@ class V10Engine:
                 "close",
                 "adjusted_close",
                 "volume",
+                "session_kind",
+                "close_minute_et",
             )
             .order_by("date")
         )
         bars: Dict[str, List[V10LiveBar]] = {}
-        for ticker, day, open_, high, low, close, adjusted, volume in rows:
+        for (
+            ticker,
+            day,
+            open_,
+            high,
+            low,
+            close,
+            adjusted,
+            volume,
+            session_kind,
+            close_minute,
+        ) in rows:
             if close is None or float(close) <= 0:
                 continue
             # A NULL adjusted close means the row is raw-only.  Using it as if
             # it were adjusted hides split gaps; drop the session instead so the
             # replay cannot silently construct a mixed series.
             if adjusted is None or float(adjusted) <= 0:
+                continue
+            # Strategy V10.1 is calibrated on RTH closes.  From the 23/5 launch
+            # a daily bar that cannot prove an RTH close (a night-session or
+            # unfinished bar, or an unstamped new-era row) is dropped, never
+            # substituted with the newest available price.
+            problem = rth_close_problem(day, session_kind, close_minute)
+            if problem:
+                self.unverified_bars.append({"ticker": ticker, "reason": problem})
                 continue
             raw_close = float(close)
             adjusted_close = float(adjusted)
@@ -208,12 +235,19 @@ class V10Engine:
                 date__lte=self._decision_cutoff(),
             )
             .exclude(close__isnull=True)
-            .values_list("stock__ticker", "date", "close")
+            .values_list(
+                "stock__ticker", "date", "close", "session_kind", "close_minute_et"
+            )
             .order_by("stock__ticker", "date")
         )
-        for ticker, day, close in rows:
-            if close is not None and float(close) > 0:
-                quotes[ticker] = (day, Decimal(str(close)))
+        for ticker, day, close, session_kind, close_minute in rows:
+            if close is None or float(close) <= 0:
+                continue
+            # Sizing a share at a 20:00 or night-session print would size the
+            # order at a price that is not the audited daily close.
+            if rth_close_problem(day, session_kind, close_minute):
+                continue
+            quotes[ticker] = (day, Decimal(str(close)))
         return quotes
 
     def sizing_prices(self) -> Dict[str, Decimal]:
@@ -279,6 +313,41 @@ class V10Engine:
         """Target allocation for the next open, with no side effects."""
 
         expected = self.decision_date or expected_decision_session()
+        # The expected session's bars must themselves prove an RTH close.  A
+        # 23/5 feed can overwrite the date with an aggregate that closes at
+        # 20:00; refusing here is the difference between "no close yet" and
+        # "a close we are not allowed to use".
+        unverified = []
+        for ticker, kind, minute in PriceData.objects.filter(
+            stock__ticker__in=self.tickers(),
+            date=expected,
+        ).values_list("stock__ticker", "session_kind", "close_minute_et"):
+            problem = rth_close_problem(expected, kind, minute)
+            if problem:
+                unverified.append(f"{ticker}: {problem}")
+        if unverified:
+            message = (
+                "unverified daily close for "
+                + ", ".join(sorted(unverified))
+                + "; refusing to rebalance (fail closed)"
+            )
+            return {
+                "ready": False,
+                "data_ready": False,
+                "decision_ready": False,
+                "message": message,
+                "strategy": STRATEGY_KEY,
+                "regime": "RISK_OFF",
+                "holdings": "",
+                "targets": [],
+                "allocations": {},
+                "equity": self.equity(),
+                "as_of": None,
+                "expected_session": expected.isoformat(),
+                "notes": (),
+                "bar_provenance": "unverified",
+            }
+
         gapped = sorted(
             set(
                 PriceData.objects.filter(
@@ -493,6 +562,7 @@ class V10Engine:
             "qqq_close": decision.qqq_close,
             "qqq_sma200": decision.qqq_sma_slow,
             "qqq_vol20": decision.qqq_vol20,
+            "bar_provenance": "rth",
         }
 
 

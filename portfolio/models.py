@@ -556,6 +556,14 @@ class Trade(models.Model):
         db_index=True,
         help_text="Flag indicating whether trade shares and cash have already been applied to portfolio positions."
     )
+    is_overnight = models.BooleanField(
+        default=False,
+        db_index=True,
+        help_text=(
+            "True for a guarded 23/5 night-session order. These are "
+            "limit-only, never bracket/OCO, and are cancelled at 20:30 ET."
+        ),
+    )
     submitted_at = models.DateTimeField(null=True, blank=True)
     filled_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

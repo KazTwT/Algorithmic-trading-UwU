@@ -329,6 +329,7 @@ class OrderRouterService:
         client_order_id: Optional[str] = None,
         extra_params: Optional[Dict[str, Any]] = None,
         strategy_context: Optional[str] = None,
+        extended_hours: bool = False,
         **kwargs,
     ) -> Trade:
         """
@@ -337,6 +338,45 @@ class OrderRouterService:
         """
         action = str(action).upper().strip()
         raw_order_type = str(order_type).upper().strip()
+
+        # 0. 23/5 safety interlock.  An extended-hours order is *only* valid as
+        # a plain limit order: the venues reject unbounded/marketable orders in
+        # the night session and Alpaca rejects brackets with extended_hours.
+        # Enforce that here so no caller can accidentally attach a stop-loss or
+        # an OCO to a night order.
+        if extended_hours:
+            bracket_requested = bool(
+                take_profit_price
+                or stop_loss_price
+                or trailing_stop_pct
+                or extra_params
+                or parent_trade is not None
+                or (kwargs.get("order_class") in ("bracket", "oco", "oto"))
+            )
+            if bracket_requested:
+                raise RiskViolationError(
+                    "Bracket/OCO/stop attachments are prohibited with "
+                    "extended_hours=True; the 23/5 night session is limit-only.",
+                    "OVERNIGHT_BRACKET_PROHIBITED",
+                )
+            if raw_order_type != "LIMIT":
+                raise RiskViolationError(
+                    f"extended_hours=True requires a LIMIT order (got "
+                    f"{raw_order_type}); the night session does not accept "
+                    "market or stop orders.",
+                    "OVERNIGHT_LIMIT_ONLY",
+                )
+            if limit_price is None and price is None:
+                raise RiskViolationError(
+                    "an overnight LIMIT order needs an explicit limit price.",
+                    "OVERNIGHT_LIMIT_ONLY",
+                )
+            if str(time_in_force or "DAY").upper() not in ("DAY", "GTC"):
+                raise RiskViolationError(
+                    f"extended_hours=True supports DAY or GTC only (got "
+                    f"{time_in_force}); IOC/FOK are rejected overnight.",
+                    "OVERNIGHT_LIMIT_ONLY",
+                )
 
         # 0A. Optimize execution fill dynamics based on setup archetype
         opt_ot, opt_limit_p, opt_p = self.optimize_order_for_setup(
@@ -519,9 +559,28 @@ class OrderRouterService:
             is_broker_mode = (sys_settings.execution_mode == "broker")
             is_broker_connected = _is_broker_connected(portfolio)
 
+            if extended_hours and not (is_broker_mode and is_broker_connected):
+                # A paper ledger has no night book to gate on.  Creating a
+                # pending LIMIT row here would sit forever because the local
+                # tick evaluator deliberately ignores overnight orders.
+                raise RiskViolationError(
+                    "extended-hours orders require a connected live broker; "
+                    "the paper ledger has no overnight book.",
+                    "OVERNIGHT_REQUIRES_BROKER",
+                )
+
             trade = None
             if is_broker_mode and is_broker_connected:
                 executor = _get_broker_executor(portfolio)
+                if extended_hours and not getattr(
+                    executor, "supports_extended_hours", False
+                ):
+                    raise RiskViolationError(
+                        "The connected broker executor does not support "
+                        "extended-hours orders; refusing to submit a 23/5 "
+                        "night order through it.",
+                        "OVERNIGHT_BROKER_UNSUPPORTED",
+                    )
                 tracking_client_order_id = client_order_id or f"sor_{portfolio.id}_{stock.ticker}_{uuid.uuid4().hex[:12]}"
                 submission_start = timezone.now()
 
@@ -559,6 +618,7 @@ class OrderRouterService:
                         parent_trade=parent_trade,
                         client_order_id=tracking_client_order_id,
                         extra_params=extra_params,
+                        extended_hours=extended_hours,
                     )
                 except Exception as broker_exc:
                     logger.error(
@@ -644,6 +704,12 @@ class OrderRouterService:
                         f"[OrderRouter] Created PENDING {order_type} {action} {quantity} shs {stock.ticker} (Trade #{trade.id}) "
                         f"Limit: {lim_p}, Stop: {stp_p}, Trail: {tp_pct}%, TIF: {time_in_force}"
                     )
+
+            # 2b. Tag the ledger row.  The 20:30 cutoff and the dashboard both
+            # need to find night orders without inferring from timestamps.
+            if trade is not None and extended_hours and not trade.is_overnight:
+                trade.is_overnight = True
+                trade.save(update_fields=["is_overnight"])
 
             # Market orders are the V10.1 rotation leg (sell releases cash for
             # the buy).  Confirm the broker fill and settle locally before the
@@ -764,6 +830,11 @@ class OrderRouterService:
                 portfolio=p,
                 status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
                 is_settled=False,
+                # A guarded night order must be reconciled from the broker's
+                # overnight fills, never filled locally against a stale regular
+                # session print.  This loop has no overnight quote, so it would
+                # otherwise invent a fill at the RTH close.
+                is_overnight=False,
             ).select_related("stock", "portfolio", "parent_trade")
         )
 

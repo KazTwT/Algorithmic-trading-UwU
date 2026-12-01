@@ -647,6 +647,24 @@
                         </label>
                     </div>
                 </div>
+
+                <!-- 23/5 Guarded Overnight Execution -->
+                <div class="settings-param-row">
+                    <div>
+                        <div class="fw-bold text-dark mb-1">23/5 Overnight Execution</div>
+                        <div class="text-secondary small">
+                            Limit-only orders in the 20:00&ndash;20:30 ET window, bounded by the last verified regular-session close,
+                            with spread and top-of-book gates. Cancelled at 20:30 ET and re-armed for 09:30. Never bracket/OCO.
+                        </div>
+                    </div>
+                    <div class="d-flex align-items-center gap-2">
+                        <select name="overnight_execution_mode" class="form-select form-select-sm font-mono" style="min-width: 170px;">
+                            <option value="off" {% if settings.overnight_execution_mode == 'off' %}selected{% endif %}>Off (RTH only)</option>
+                            <option value="exits_only" {% if settings.overnight_execution_mode == 'exits_only' %}selected{% endif %}>Exits only</option>
+                            <option value="guarded" {% if settings.overnight_execution_mode == 'guarded' %}selected{% endif %}>Guarded (entries + exits)</option>
+                        </select>
+                    </div>
+                </div>
             </div>
         </div>
 

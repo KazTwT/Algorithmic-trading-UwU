@@ -159,6 +159,15 @@ Known data-path risks:
   or QLD quote.
 - #5: after the close, today's completed session can be classified as stale.
 
+### 23/5 overnight policy
+
+From 2026-12-06 Nasdaq and NYSE Arca trade a 23-hour weekday session. V10.1
+still reads only regular-session (09:30-16:00 ET) closes: `PriceData` rows carry
+`session_kind`/`close_minute_et`, and `V10Engine` refuses any bar it cannot
+prove is an RTH close. Optional overnight execution is a separate, default-off
+policy (limit-only, 20:00-20:30 ET, 20:30 cancel, no bracket/OCO). See
+[23-5-overnight.md](23-5-overnight.md) for the sourced design and failure modes.
+
 ## 6. Broker integration
 
 ### SnapTrade
