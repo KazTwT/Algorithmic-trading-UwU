@@ -425,8 +425,17 @@ class SystemSettings(models.Model):
     def get_settings(cls):
         from django.core.cache import cache
         cached = cache.get("system_settings_singleton")
-        if cached is not None and cls.objects.filter(pk=cached.pk).exists():
-            return cached
+        if cached is not None:
+            # A cached instance can outlive a TestCase rollback or another
+            # process's edit.  Only reuse it while the row's version stamp is
+            # unchanged; otherwise fetch fresh values.
+            current_updated = (
+                cls.objects.filter(pk=cached.pk)
+                .values_list("updated_at", flat=True)
+                .first()
+            )
+            if current_updated is not None and current_updated == cached.updated_at:
+                return cached
         obj = cls.objects.first()
         if not obj:
             obj, _ = cls.objects.get_or_create(id=1)

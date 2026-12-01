@@ -78,6 +78,32 @@ class DayOrderSessionTests(TestCase):
         Trade.objects.filter(pk=trade.pk).update(created_at=created_at)
         return trade
 
+    def test_saturday_order_fills_at_monday_open(self):
+        from unittest.mock import patch
+
+        from trading.services.order_router import get_order_router
+
+        saturday = datetime(
+            2026, 11, 28, 12, 0,
+            tzinfo=get_eastern_tz_for_date(date(2026, 11, 28)),
+        )
+        order = self._order(external_order_id="", created_at=saturday)
+
+        with patch(
+            "trading.services.market_calendar.get_eastern_time",
+            return_value=datetime(
+                2026, 11, 30, 9, 30,
+                tzinfo=get_eastern_tz_for_date(date(2026, 11, 30)),
+            ),
+        ):
+            filled = get_order_router(self.portfolio).evaluate_pending_orders(
+                self.portfolio, ticks={"QQQ": Decimal("99.00")}
+            )
+
+        self.assertEqual([t.pk for t in filled], [order.pk])
+        order.refresh_from_db()
+        self.assertEqual(order.status, "FILLED")
+
     def test_sweeper_does_not_locally_expire_a_broker_day_order(self):
         old = datetime(
             2026, 11, 27, 10, 0,

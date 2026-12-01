@@ -386,3 +386,23 @@ class AncientHistoryAndUpsertTests(TestCase):
                 stock=qqq, date=victim, adjusted_close__isnull=False
             ).exists()
         )
+
+    def test_gap_inside_the_confirmation_window_is_stale(self):
+        """A gap beyond the 20-day vol window still corrupts the ladder."""
+        from trading.services.market_calendar import is_trading_day
+
+        self._seed_recent()
+        qqq = Stock.objects.get(ticker="QQQ")
+        victim = self.LAST - timedelta(days=45)
+        while not is_trading_day(victim):
+            victim -= timedelta(days=1)
+        PriceData.objects.filter(stock=qqq, date=victim).delete()
+
+        with patch.object(
+            v10_history,
+            "expected_decision_session",
+            return_value=self.LAST,
+        ):
+            diag = history_diagnostics()
+            self.assertGreaterEqual(diag["QQQ"]["missing_sessions"], 1)
+            self.assertTrue(history_is_stale())

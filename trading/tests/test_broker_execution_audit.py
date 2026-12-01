@@ -523,6 +523,36 @@ class AmbiguousBrokerSubmissionTests(BrokerageAuditTestCase):
         self.assertEqual(trade.status, "SUBMITTED")
         self.assertTrue(trade.external_order_id.startswith("sor_"))
 
+    def test_connection_reset_is_ambiguous_and_stays_open(self):
+        executor = MagicMock()
+        executor.get_order_by_client_order_id.return_value = None
+        executor.place_advanced_order.side_effect = ConnectionResetError(
+            "connection reset by peer"
+        )
+        router = get_order_router(self.portfolio)
+
+        with patch(
+            "trading.services.order_router._is_broker_connected",
+            return_value=True,
+        ), patch(
+            "trading.services.order_router._get_broker_executor",
+            return_value=executor,
+        ):
+            with self.assertRaises(Exception):
+                router.route_order(
+                    portfolio=self.portfolio,
+                    stock=self.stock,
+                    action="BUY",
+                    order_type="MARKET",
+                    quantity=5,
+                    price=Decimal("100.00"),
+                    allow_duplicate=True,
+                )
+
+        trade = Trade.objects.get(portfolio=self.portfolio, stock=self.stock)
+        self.assertEqual(trade.status, "SUBMITTED")
+        self.assertTrue(trade.external_order_id.startswith("sor_"))
+
     def test_status_code_rejection_is_terminal_without_lookup(self):
         """A structured 422 is deterministic even if the text is terse."""
         executor = MagicMock()
