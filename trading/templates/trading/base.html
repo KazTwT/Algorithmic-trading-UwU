@@ -588,12 +588,25 @@
             return document.querySelector('[name=csrfmiddlewaretoken]')?.value || getCookie('csrftoken') || '{{ csrf_token }}';
         }
 
+        // Escape any server-provided text before interpolating it into HTML.
+        // Portfolio names, broker errors and log details are user-controlled
+        // and must never become markup.
+        function escapeHtml(value) {
+            return String(value == null ? '' : value)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+        window.escapeHtml = escapeHtml;
+
         function showToast(message, isSuccess = true) {
             const toastEl = document.getElementById('liveToast');
             const toastBody = document.getElementById('toastMessage');
             if (!toastEl || !toastBody) return;
             const icon = isSuccess ? '✓ ' : '⚠ ';
-            toastBody.innerHTML = `<span class="fw-bold me-1">${icon}</span><span>${message}</span>`;
+            toastBody.innerHTML = `<span class="fw-bold me-1">${icon}</span><span>${escapeHtml(message)}</span>`;
             toastEl.className = 'toast align-items-center border-0 shadow-lg text-white ' + (isSuccess ? 'bg-success' : 'bg-danger');
             const toast = new bootstrap.Toast(toastEl, { delay: 4500 });
             toast.show();

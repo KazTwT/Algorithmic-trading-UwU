@@ -1051,6 +1051,7 @@ function pollBotActivity() {
         const container = document.getElementById('botActivityContainer');
         if (!container) return;
 
+        const esc = window.escapeHtml || ((v) => String(v == null ? '' : v));
         let html = '';
         data.logs.forEach(l => {
             let statusBadge = 'bg-secondary-subtle text-secondary';
@@ -1062,12 +1063,12 @@ function pollBotActivity() {
             <div class="col-12">
                 <div class="p-2 px-3 rounded-2 d-flex justify-content-between align-items-center flex-wrap gap-2 border bg-light" style="font-size: 0.78rem;">
                     <div class="d-flex align-items-center gap-2 text-truncate" style="max-width: 80%;">
-                        <span class="badge ${statusBadge} font-mono px-2 py-0" style="font-size: 10px;">${l.action}</span>
-                        <span class="text-dark font-mono text-truncate" style="font-size: 11px;" title="${l.details || ''}">
-                            ${l.details || 'Quant engine routine completed.'}
+                        <span class="badge ${statusBadge} font-mono px-2 py-0" style="font-size: 10px;">${esc(l.action)}</span>
+                        <span class="text-dark font-mono text-truncate" style="font-size: 11px;" title="${esc(l.details || '')}">
+                            ${esc(l.details || 'Quant engine routine completed.')}
                         </span>
                     </div>
-                    <span class="text-secondary font-mono small" style="font-size: 10px;">${l.timestamp}</span>
+                    <span class="text-secondary font-mono small" style="font-size: 10px;">${esc(l.timestamp)}</span>
                 </div>
             </div>`;
         });

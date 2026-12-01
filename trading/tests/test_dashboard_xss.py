@@ -1,0 +1,41 @@
+"""#66: server text must never reach the dashboard's innerHTML sinks raw."""
+
+from pathlib import Path
+
+from django.conf import settings
+from django.test import SimpleTestCase
+
+
+class DashboardXssTests(SimpleTestCase):
+    def _template(self, name):
+        return (
+            Path(settings.BASE_DIR)
+            / "trading"
+            / "templates"
+            / "trading"
+            / name
+        ).read_text(encoding="utf-8")
+
+    def test_toast_escapes_message_before_innerhtml(self):
+        base = self._template("base.html")
+        self.assertIn("function escapeHtml", base)
+        self.assertIn("${escapeHtml(message)}", base)
+        self.assertNotIn("<span>${message}</span>", base)
+
+    def test_bot_activity_escapes_details_and_title(self):
+        dashboard = self._template("dashboard.html")
+        self.assertIn("${esc(l.details", dashboard)
+        self.assertIn('title="${esc(l.details', dashboard)
+        self.assertNotIn('title="${l.details', dashboard)
+        self.assertNotIn("${l.details || 'Quant engine routine completed.'}", dashboard)
+
+    def test_escape_function_covers_html_metacharacters(self):
+        base = self._template("base.html")
+        for needle in (
+            ".replace(/&/g, '&amp;')",
+            ".replace(/</g, '&lt;')",
+            ".replace(/>/g, '&gt;')",
+            ".replace(/\"/g, '&quot;')",
+        ):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, base)
