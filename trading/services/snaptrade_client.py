@@ -812,6 +812,8 @@ class TradingExecutor:
 
             # Pre-fetch broker orders OUTSIDE the database transaction to eliminate SQLite lock contention
             orders_data = list(raw_orders_from_holdings)
+            orders_confirmed = True
+            orders_error = None
             try:
                 if hasattr(self.snaptrade, "account_information"):
                     # V2 orders is the current per-account orders endpoint.
@@ -837,23 +839,36 @@ class TradingExecutor:
                         elif isinstance(o_body, list) and not hasattr(o_body, "_mock_return_value"):
                             orders_data.extend(o_body)
             except Exception as o_err:
-                logger.debug(f"[SnapTrade] orders fetch notice: {o_err}")
+                orders_confirmed = False
+                orders_error = str(o_err)
+                logger.warning(
+                    "[SnapTrade] orders/fills endpoint failed; sync will be "
+                    "reported as PARTIAL: %s",
+                    o_err,
+                )
 
-            # A sync is only complete when both the book and the cash/equity
-            # balance were confirmed.  Persisting "OK" and a fresh timestamp
-            # from a partial response told operators (and the audit trail) that
-            # stale cash was a successful sync.
+            # A sync is only complete when the book, the cash/equity balance,
+            # and the trade history were all confirmed.  Marking an orders
+            # outage as "OK" told operators the trade ledger was current when
+            # it could be stale.
             positions_confirmed = bool(api_positions_success)
             balance_confirmed = (
                 cash_balance is not None
                 and total_equity is not None
                 and total_equity > 0
             )
-            sync_complete = positions_confirmed and balance_confirmed
+            sync_complete = (
+                positions_confirmed and balance_confirmed and orders_confirmed
+            )
             if not positions_confirmed:
                 sync_error = "positions endpoint did not confirm the book"
             elif not balance_confirmed:
                 sync_error = "balance endpoint did not confirm cash/equity"
+            elif not orders_confirmed:
+                sync_error = (
+                    "orders/fills endpoint did not confirm trade history"
+                    + (f": {orders_error}" if orders_error else "")
+                )
             else:
                 sync_error = None
             portfolio._broker_sync_ok = sync_complete

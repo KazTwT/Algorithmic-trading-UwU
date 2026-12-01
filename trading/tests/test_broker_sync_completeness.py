@@ -197,3 +197,45 @@ class AlpacaPartialSyncTests(TestCase):
         self.assertEqual(portfolio.sync_status, "PARTIAL")
         self.assertEqual(portfolio.last_synced_at, old_sync)
         self.assertEqual(portfolio.broker_total_equity, Decimal("5000.00"))
+
+
+class _OrdersFailAccountInfo:
+    """Book and balance answer, but the trade-history endpoint fails."""
+
+    def get_all_account_positions(self, **kwargs):
+        return _Response({"results": []})
+
+    def get_user_account_balance(self, **kwargs):
+        return _Response([{"cash": 1000.0, "total": 1000.0}])
+
+    def get_user_account_orders_v2(self, **kwargs):
+        raise RuntimeError("orders endpoint 503")
+
+
+class _OrdersFailSnapTrade:
+    def __init__(self):
+        self.account_information = _OrdersFailAccountInfo()
+
+
+class SnapTradeOrdersOutageTests(TestCase):
+    def test_orders_outage_is_not_reported_as_a_full_sync(self):
+        portfolio = Portfolio.objects.create(
+            name="Orders Outage Portfolio",
+            initial_cash=Decimal("1000.00"),
+            current_cash=Decimal("1000.00"),
+            total_value=Decimal("1000.00"),
+            snaptrade_user_id="snap-orders-user",
+            snaptrade_account_id="snap-orders-account",
+            snaptrade_user_secret="snap-orders-secret",
+            is_active=True,
+        )
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = _OrdersFailSnapTrade()
+
+        with patch("trading.services.autotrader.AutoTrader"):
+            executor.sync_portfolio_positions(portfolio)
+
+        portfolio.refresh_from_db()
+        self.assertFalse(portfolio._broker_sync_ok)
+        self.assertIn("orders", portfolio._broker_sync_error)
+        self.assertEqual(portfolio.sync_status, "PARTIAL")

@@ -225,12 +225,12 @@ class WatchdogAndHealthcheckTestCase(TransactionTestCase):
         }
         write_heartbeat_file(mock_state)
 
-        # Non-strict mode should return HTTP 200 with degraded note so container doesn't fail port check
+        # A dead autotrader with auto-trading enabled must fail a default
+        # status-code-only probe, not only ?strict=true.
         res_lenient = self.client.get("/health/")
-        self.assertEqual(res_lenient.status_code, 200)
+        self.assertEqual(res_lenient.status_code, 503)
         self.assertEqual(res_lenient.json()["status"], "degraded")
 
-        # Strict mode returns 503 Service Unavailable
         res_strict = self.client.get("/health/?strict=true")
         self.assertEqual(res_strict.status_code, 503)
         self.assertEqual(res_strict.json()["status"], "degraded")

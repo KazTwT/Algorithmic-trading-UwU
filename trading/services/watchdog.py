@@ -561,9 +561,10 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
     else:
         overall_status = "healthy"
 
-    if strict and overall_status != "healthy":
-        http_status = 503
-    elif not db_ok:
+    # A dead/stalled autotrader while auto-trading is enabled is a production
+    # incident, not a 200 with a note: status-code-only probes must see it.
+    # ``strict`` remains accepted for API compatibility.
+    if overall_status != "healthy":
         http_status = 503
     else:
         http_status = 200
