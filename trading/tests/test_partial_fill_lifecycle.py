@@ -191,6 +191,18 @@ class PartialFillLifecycleTests(TestCase):
         self.portfolio.refresh_from_db()
         self.assertEqual(self.portfolio.current_cash, Decimal("9000.00"))
 
+    def test_zero_fill_rejection_moves_nothing(self):
+        trade = self._trade()
+        executor = _PartialExecutor([("REJECTED", 0, "100.00")])
+
+        self._evaluate(executor)
+
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "REJECTED")
+        self.assertFalse(Position.objects.filter(portfolio=self.portfolio).exists())
+        self.portfolio.refresh_from_db()
+        self.assertEqual(self.portfolio.current_cash, Decimal("10000.00"))
+
     def test_zero_fill_partial_remains_open_and_polled(self):
         trade = self._trade()
         trade.status = "PARTIALLY_FILLED"

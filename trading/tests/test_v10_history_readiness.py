@@ -423,3 +423,21 @@ class AncientHistoryAndUpsertTests(TestCase):
         ):
             diag = history_diagnostics()
             self.assertGreaterEqual(diag["QQQ"]["missing_sessions"], 3)
+
+    def test_gap_at_the_oldest_window_edge_is_stale(self):
+        from trading.services.market_calendar import is_trading_day
+
+        self._seed_recent()
+        qqq = Stock.objects.get(ticker="QQQ")
+        victim = self.LAST - timedelta(days=340)
+        while not is_trading_day(victim):
+            victim -= timedelta(days=1)
+        PriceData.objects.filter(stock=qqq, date=victim).delete()
+
+        with patch.object(
+            v10_history,
+            "expected_decision_session",
+            return_value=self.LAST,
+        ):
+            diag = history_diagnostics()
+            self.assertGreaterEqual(diag["QQQ"]["missing_sessions"], 1)

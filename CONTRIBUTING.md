@@ -21,9 +21,9 @@ mathematics.
 ## Development setup
 
 ```powershell
-py -3.12 -m venv .venv
+py -3.15 -m venv .venv
 .venv\Scripts\python.exe -m pip install --upgrade pip
-.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe -m pip install -r requirements.lock
 Copy-Item .env.example .env
 # Fill in local-only values. Never commit .env.
 .venv\Scripts\python.exe manage.py migrate --noinput

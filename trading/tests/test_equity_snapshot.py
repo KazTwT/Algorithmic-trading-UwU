@@ -42,6 +42,23 @@ class EquitySnapshotTests(TestCase):
             1,
         )
 
+    def test_recent_snapshot_is_reused_without_writing(self):
+        from unittest.mock import patch
+
+        first = EquitySnapshot.maybe_record_snapshot(self.portfolio)
+        with patch.object(
+            EquitySnapshot,
+            "record_snapshot",
+            side_effect=AssertionError("should not write"),
+        ):
+            second = EquitySnapshot.maybe_record_snapshot(self.portfolio)
+
+        self.assertEqual(first.pk, second.pk)
+        self.assertEqual(
+            EquitySnapshot.objects.filter(portfolio=self.portfolio).count(),
+            1,
+        )
+
     def test_drawdown_carries_the_peak_without_a_table_scan(self):
         first = EquitySnapshot.record_snapshot(self.portfolio)
         self.portfolio.current_cash = Decimal("90000.00")

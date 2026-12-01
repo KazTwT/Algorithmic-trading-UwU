@@ -15,7 +15,14 @@ if [ -d "project-1" ] && [ ! -e "Project-1" ]; then
     echo "Created case-insensitive symlink: Project-1 -> project-1"
 fi
 
-pip install -r requirements.txt
+# The lock is the reproducible runtime set; requirements.txt is only the
+# direct-dependency source used when regenerating it.
+if [ -f requirements.lock ]; then
+    pip install -r requirements.lock
+else
+    echo "[Build Warning] requirements.lock missing; falling back to unpinned direct dependencies."
+    pip install -r requirements.txt
+fi
 
 echo "Running Django deployment check..."
 python manage.py check --deploy --fail-level WARNING

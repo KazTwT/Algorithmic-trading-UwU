@@ -19,6 +19,7 @@ class DashboardXssTests(SimpleTestCase):
     def test_toast_escapes_message_before_innerhtml(self):
         base = self._template("base.html")
         self.assertIn("function escapeHtml", base)
+        self.assertIn("String(value == null ? '' : value)", base)
         self.assertIn("${escapeHtml(message)}", base)
         self.assertNotIn("<span>${message}</span>", base)
 

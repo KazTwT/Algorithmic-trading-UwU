@@ -70,7 +70,7 @@ defaults. The locked defaults live in
 
 | Layer | Technology |
 |---|---|
-| Runtime | Python 3.12.8 (3.11+ supported by the codebase) |
+| Runtime | Python 3.15.0 (matches `.python-version` and the resolved lock) |
 | Web | Django 5.2+, Bootstrap 5.3, Chart.js |
 | Persistence | SQLite by default; optional PostgreSQL via `DATABASE_URL` |
 | Market data | Yahoo daily bars through `seed_v10_history`; Massive optional |
@@ -103,9 +103,9 @@ docs/                         Strategy scorecard and architecture notes
 ## Quick start (Windows PowerShell)
 
 ```powershell
-py -3.12 -m venv .venv
+py -3.15 -m venv .venv
 .venv\Scripts\python.exe -m pip install --upgrade pip
-.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe -m pip install -r requirements.lock
 Copy-Item .env.example .env
 # Edit .env and set SECRET_KEY plus any broker/data credentials you use.
 
