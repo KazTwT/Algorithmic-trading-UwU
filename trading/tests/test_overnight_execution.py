@@ -6,10 +6,11 @@ limit orders, never a bracket/market order, and that a failed sell leg cannot
 fund an overnight buy.
 """
 
+import threading
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 from django.test import TestCase
 
@@ -456,6 +457,49 @@ class OvernightExecutionTests(TestCase):
         parsed = quote_from_broker_payload(_quote_payload())
         self.assertEqual(parsed.bid, Decimal("100.00"))
         self.assertEqual(parsed.ask, Decimal("100.10"))
+
+
+class RapidFireOvernightYieldTests(TestCase):
+    def test_rapid_fire_yields_instead_of_sleeping_through_the_guarded_window(self):
+        portfolio = Portfolio.objects.create(
+            name="Rapid Fire Overnight Portfolio",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            is_active=True,
+        )
+        settings_obj = SystemSettings.get_settings()
+        settings_obj.market_hours_only = True
+        settings_obj.save(update_fields=["market_hours_only"])
+        service = AutoTraderService(portfolio=portfolio)
+        stop_event = threading.Event()
+
+        def _fake_sleep(_seconds):
+            stop_event.set()
+
+        with (
+            patch(
+                "trading.services.market_calendar.is_market_open",
+                return_value=False,
+            ),
+            patch.object(service, "overnight_window_active", return_value=True),
+            patch.object(service, "overnight_maintenance_due", return_value=False),
+            patch("trading.services.autotrader.HybridMarketStreamer"),
+            patch("trading.services.autotrader.get_watchdog") as watchdog,
+            patch("trading.services.watchdog.stop_watchdog"),
+            patch("trading.services.autotrader.record_watchdog_stop"),
+            patch(
+                "trading.services.autotrader.time.sleep",
+                side_effect=_fake_sleep,
+            ),
+        ):
+            watchdog.return_value.is_alive.return_value = True
+            result = service.run_rapid_fire(poll_interval=0.01, stop_event=stop_event)
+
+        # Before the fix this slept (the fake sleep set the stop event) instead
+        # of returning to the supervisor's guarded overnight branch.
+        self.assertFalse(stop_event.is_set())
+        self.assertEqual(result["status"], "stopped")
 
 
 class OvernightCutoffRunCycleTests(TestCase):

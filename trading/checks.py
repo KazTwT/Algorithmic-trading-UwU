@@ -1,0 +1,125 @@
+"""Deployment safety checks for ``manage.py check --deploy``."""
+
+import os
+import urllib.parse
+from pathlib import Path
+
+from decouple import config
+from django.conf import settings
+from django.core.checks import Tags, Warning, register
+
+
+@register(Tags.security, deploy=True)
+def check_production_secret_key(app_configs=None, **kwargs):
+    if getattr(settings, "TESTING", False) or getattr(settings, "DEBUG", False):
+        return []
+    if config("SECRET_KEY", default="").strip():
+        return []
+    return [
+        Warning(
+            "SECRET_KEY is not set; an ephemeral key will invalidate sessions "
+            "and CSRF tokens on every restart.",
+            hint="Set SECRET_KEY in the deployment environment.",
+            id="trading.W001",
+        )
+    ]
+
+
+@register(Tags.security, deploy=True)
+def check_persistent_data_dir(app_configs=None, **kwargs):
+    raw = os.environ.get("PERSISTENT_DATA_DIR", "").strip()
+    if not raw:
+        return []
+    if Path(raw).exists():
+        return []
+    return [
+        Warning(
+            f"PERSISTENT_DATA_DIR={raw!r} does not exist; audit logs and data "
+            "snapshots will fall back to the application filesystem.",
+            hint="Mount the persistent disk or correct PERSISTENT_DATA_DIR.",
+            id="trading.W002",
+        )
+    ]
+
+
+@register(Tags.security, deploy=True)
+def check_database_url(app_configs=None, **kwargs):
+    raw = config("DATABASE_URL", default="").strip()
+    if not raw:
+        return []
+    parsed = urllib.parse.urlparse(raw)
+    if (
+        parsed.scheme not in ("postgres", "postgresql")
+        or not parsed.hostname
+        or not parsed.path.strip("/")
+    ):
+        return [
+            Warning(
+                "DATABASE_URL is malformed; the app expects a postgres:// URL "
+                "with a host and database name.",
+                hint="Example: postgres://user:pass@host:5432/dbname",
+                id="trading.W003",
+            )
+        ]
+    return []
+
+
+@register(Tags.security, deploy=True)
+def check_broker_credentials(app_configs=None, **kwargs):
+    try:
+        from trading.models import SystemSettings
+
+        mode = (
+            SystemSettings.objects.order_by("id")
+            .values_list("execution_mode", flat=True)
+            .first()
+        )
+    except Exception:
+        return []
+    if mode != "broker":
+        return []
+
+    snap_id = config("SNAPTRADE_CLIENT_ID", default="").strip()
+    snap_secret = config("SNAPTRADE_CLIENT_SECRET", default="").strip()
+    alpaca_key = (
+        os.environ.get("APCA_API_KEY_ID")
+        or os.environ.get("ALPACA_API_KEY")
+        or ""
+    ).strip()
+    alpaca_secret = (
+        os.environ.get("APCA_API_SECRET_KEY")
+        or os.environ.get("ALPACA_SECRET_KEY")
+        or ""
+    ).strip()
+
+    if (snap_id and not snap_secret) or (snap_secret and not snap_id):
+        return [
+            Warning(
+                "Only one SnapTrade client credential is configured; broker "
+                "mode cannot authenticate.",
+                hint="Set both SNAPTRADE_CLIENT_ID and SNAPTRADE_CLIENT_SECRET.",
+                id="trading.W004",
+            )
+        ]
+    if (alpaca_key and not alpaca_secret) or (alpaca_secret and not alpaca_key):
+        return [
+            Warning(
+                "Only one Alpaca API credential is configured; broker mode "
+                "cannot authenticate.",
+                hint="Set both APCA_API_KEY_ID and APCA_API_SECRET_KEY.",
+                id="trading.W004",
+            )
+        ]
+    if not (snap_id and snap_secret) and not (alpaca_key and alpaca_secret):
+        return [
+            Warning(
+                "Broker execution mode is enabled but no broker credentials "
+                "are configured.",
+                hint=(
+                    "Configure SnapTrade client credentials or Alpaca API keys, "
+                    "or switch execution_mode back to paper."
+                ),
+                id="trading.W004",
+            )
+        ]
+    return []

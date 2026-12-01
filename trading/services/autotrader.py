@@ -2158,6 +2158,16 @@ class AutoTraderService:
 
                     session_mode = getattr(settings, "TRADING_SESSION_MODE", "regular")
                     if not is_market_open(session=session_mode):
+                        # The guarded 23/5 path owns the daemon outside the
+                        # regular session.  Returning lets the supervisor run
+                        # the 20:00-20:30 entry cycle or the 20:30 cutoff;
+                        # sleeping here made those branches unreachable.
+                        if self.overnight_window_active() or self.overnight_maintenance_due():
+                            logger.info(
+                                "[RapidFire] Regular session closed; yielding to "
+                                "the guarded 23/5 window/cutoff."
+                            )
+                            break
                         pulse_heartbeat(
                             source="run_autotrader",
                             mode=mode,

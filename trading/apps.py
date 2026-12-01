@@ -36,6 +36,10 @@ class TradingConfig(AppConfig):
             import trading.signals  # noqa: F401
         except Exception:
             pass
+        try:
+            import trading.checks  # noqa: F401
+        except Exception:
+            pass
 
         # Autonomous trading daemon is completely decoupled from Django process lifecycle.
         # Run exclusively via standalone command: python manage.py run_autotrader
