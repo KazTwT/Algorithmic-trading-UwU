@@ -51,6 +51,60 @@ class FractionalLiquidationTests(TestCase):
         self.assertEqual(position.quantity, Decimal("0"))
 
 
+class KillSwitchLiquidationTests(TestCase):
+    def setUp(self):
+        self.settings = SystemSettings.get_settings()
+        self.settings.execution_mode = "paper"
+        self.settings.kill_switch_active = True
+        self.settings.kill_switch_reason = "[TEST] engaged"
+        self.settings.save()
+        self.portfolio = Portfolio.objects.create(
+            name="Kill Switch Liquidation",
+            initial_cash=Decimal("1000.00"),
+            current_cash=Decimal("1000.00"),
+            total_value=Decimal("1000.00"),
+            is_active=True,
+        )
+        self.stock = Stock.objects.create(
+            ticker="QQQ",
+            name="Invesco QQQ Trust",
+            latest_close_price=Decimal("100.00"),
+        )
+        Position.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            quantity=Decimal("1"),
+            average_cost=Decimal("100.0000"),
+            current_price=Decimal("100.0000"),
+            current_value=Decimal("100.00"),
+        )
+
+    def test_emergency_liquidation_can_close_positions_while_killed(self):
+        trades = get_order_router(self.portfolio).panic_liquidate_all(
+            portfolio=self.portfolio, reason="kill switch test"
+        )
+
+        self.assertEqual(len(trades), 1)
+        position = Position.objects.get(
+            portfolio=self.portfolio, stock=self.stock
+        )
+        self.assertEqual(position.quantity, Decimal("0"))
+
+    def test_regular_orders_are_still_blocked_while_killed(self):
+        from trading.services.risk_manager import RiskViolationError
+
+        with self.assertRaises(RiskViolationError) as ctx:
+            get_order_router(self.portfolio).route_order(
+                portfolio=self.portfolio,
+                stock=self.stock,
+                action="BUY",
+                order_type="MARKET",
+                quantity=1,
+                price=Decimal("100.00"),
+            )
+        self.assertEqual(ctx.exception.risk_code, "KILL_SWITCH_ACTIVE")
+
+
 class FractionalFillRecordingTests(TestCase):
     def setUp(self):
         self.portfolio = Portfolio.objects.create(

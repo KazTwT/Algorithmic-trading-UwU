@@ -515,6 +515,7 @@ class OrderRouterService:
             )
 
         allow_duplicate = kwargs.get("allow_duplicate", False)
+        is_liquidation = kwargs.get("is_liquidation", False)
         is_short_cover = kwargs.get("is_short_cover", False) or (portfolio.positions.filter(stock=stock, quantity__lt=0).exists())
         try:
             # Atomic in-flight duplicate order check inside critical section (60-second window)
@@ -593,6 +594,7 @@ class OrderRouterService:
                 is_short_authorized=is_short_authorized,
                 parent_trade=parent_trade,
                 strategy_context=strategy_context,
+                is_liquidation=is_liquidation,
             )
             if not risk_res.is_approved:
                 logger.warning(
@@ -1738,6 +1740,7 @@ class OrderRouterService:
             price=cur_p,
             time_in_force="DAY",
             is_short_authorized=(action == "BUY"),
+            is_liquidation=True,
         )
 
     def panic_liquidate_all(

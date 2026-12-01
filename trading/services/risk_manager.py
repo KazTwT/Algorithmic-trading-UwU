@@ -483,6 +483,7 @@ class RiskGuardrailService:
         is_short_authorized: bool = False,
         parent_trade: Optional[Any] = None,
         strategy_context: Optional[str] = None,
+        is_liquidation: bool = False,
     ) -> RiskValidationResult:
         """
         Unified Pre-Dispatch Gatekeeper for all trading orders.
@@ -572,7 +573,9 @@ class RiskGuardrailService:
         # CHECK 1: EMERGENCY KILL-SWITCH
         # =====================================================================
         is_killed, kill_reason = cls.is_kill_switch_active()
-        if is_killed:
+        # The emergency liquidation path must be able to close positions while
+        # the kill switch is engaged; otherwise the switch protects nothing.
+        if is_killed and not is_liquidation:
             logger.warning(f"[RiskGatekeeper] BLOCKED {order_type} {stock.ticker}: {kill_reason}")
             return RiskValidationResult(
                 is_approved=False,
@@ -595,7 +598,7 @@ class RiskGuardrailService:
         # CHECK 3: HARD CIRCUIT BREAKER (DAILY DRAWDOWN)
         # Halts all BUY orders immediately if triggered. (SELLs allowed for liquidation)
         # =====================================================================
-        if order_type == "BUY" and not bypass_circuit_breaker:
+        if order_type == "BUY" and not (bypass_circuit_breaker or is_liquidation):
             cb_result = cls.check_circuit_breaker(portfolio, log_alert=True)
             if cb_result["triggered"]:
                 reason = cb_result.get("reason") or (
