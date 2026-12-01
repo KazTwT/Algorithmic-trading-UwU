@@ -331,3 +331,72 @@ class SnapTradeUnchangedOrderTests(TestCase):
 
         self.assertEqual(trade.status, "FILLED")
         self.assertEqual(audit_count(), first_count)
+
+
+class _CancelledPartialAccountInfo:
+    def get_all_account_positions(self, **kwargs):
+        return _Response({"results": []})
+
+    def get_user_account_balance(self, **kwargs):
+        return _Response([{"cash": 1000.0, "total": 1000.0}])
+
+    def get_user_account_orders_v2(self, **kwargs):
+        return _Response(
+            {
+                "orders": [
+                    {
+                        "brokerage_order_id": "ord-cancel-1",
+                        "symbol": {"symbol": {"raw_symbol": "QQQ"}},
+                        "action": "BUY",
+                        "status": "CANCELED",
+                        "total_quantity": 1,
+                        "filled_quantity": 1,
+                        "execution_price": 100.0,
+                    }
+                ]
+            }
+        )
+
+
+class _CancelledPartialSnapTrade:
+    def __init__(self):
+        self.account_information = _CancelledPartialAccountInfo()
+
+
+class SnapTradeTerminalPartialTests(TestCase):
+    def test_terminal_partial_is_marked_settled_when_positions_confirm(self):
+        from trading.models import Stock
+
+        portfolio = Portfolio.objects.create(
+            name="Cancelled Partial Portfolio",
+            initial_cash=Decimal("1000.00"),
+            current_cash=Decimal("1000.00"),
+            total_value=Decimal("1000.00"),
+            snaptrade_user_id="snap-cancel-user",
+            snaptrade_account_id="snap-cancel-account",
+            snaptrade_user_secret="snap-cancel-secret",
+            is_active=True,
+        )
+        stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust")
+        trade = Trade.objects.create(
+            portfolio=portfolio,
+            stock=stock,
+            trade_type="BUY",
+            order_type="MARKET",
+            quantity=1,
+            price=Decimal("100.00"),
+            status="SUBMITTED",
+            external_order_id="ord-cancel-1",
+            filled_quantity=1,
+            filled_price=Decimal("100.00"),
+            is_settled=False,
+        )
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = _CancelledPartialSnapTrade()
+
+        with patch("trading.services.autotrader.AutoTrader"):
+            executor.sync_portfolio_positions(portfolio)
+
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "CANCELLED")
+        self.assertTrue(trade.is_settled)

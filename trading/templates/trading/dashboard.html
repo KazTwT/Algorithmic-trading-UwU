@@ -1051,7 +1051,14 @@ function pollBotActivity() {
         const container = document.getElementById('botActivityContainer');
         if (!container) return;
 
-        const esc = window.escapeHtml || ((v) => String(v == null ? '' : v));
+        const esc = window.escapeHtml || ((v) =>
+            String(v == null ? '' : v)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;')
+        );
         let html = '';
         data.logs.forEach(l => {
             let statusBadge = 'bg-secondary-subtle text-secondary';

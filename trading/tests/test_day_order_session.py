@@ -140,6 +140,42 @@ class DayOrderSessionTests(TestCase):
         order.refresh_from_db()
         self.assertEqual(order.status, "FILLED")
 
+    def test_evaluator_does_not_locally_expire_a_broker_day_order(self):
+        from unittest.mock import MagicMock, patch
+
+        from trading.services.order_router import get_order_router
+
+        old = datetime(
+            2026, 11, 27, 10, 0,
+            tzinfo=get_eastern_tz_for_date(date(2026, 11, 27)),
+        )
+        self.settings.execution_mode = "broker"
+        self.settings.save(update_fields=["execution_mode"])
+        order = self._order(external_order_id="alp-live-1", created_at=old)
+        executor = MagicMock()
+        executor.update_trade_status.return_value = False
+
+        with patch(
+            "trading.services.order_router._is_broker_connected",
+            return_value=True,
+        ), patch(
+            "trading.services.order_router._get_broker_executor",
+            return_value=executor,
+        ), patch(
+            "trading.services.market_calendar.get_eastern_time",
+            return_value=datetime(
+                2026, 12, 1, 10, 0,
+                tzinfo=get_eastern_tz_for_date(date(2026, 12, 1)),
+            ),
+        ):
+            get_order_router(self.portfolio).evaluate_pending_orders(
+                self.portfolio, ticks={"QQQ": Decimal("100.00")}
+            )
+
+        order.refresh_from_db()
+        # Not locally expired: the broker still owns the order.
+        self.assertEqual(order.status, "PENDING")
+
     def test_sweeper_does_not_locally_expire_a_broker_day_order(self):
         old = datetime(
             2026, 11, 27, 10, 0,

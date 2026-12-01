@@ -1005,9 +1005,16 @@ class EquitySnapshot(models.Model):
             )
             prev_peak = Decimal("0.00")
             if latest is not None:
-                prev_peak = Decimal(
-                    str((latest.metadata or {}).get("peak_equity") or 0)
-                )
+                latest_meta = latest.metadata or {}
+                if "peak_equity" in latest_meta:
+                    prev_peak = Decimal(str(latest_meta["peak_equity"] or 0))
+                else:
+                    # Legacy snapshots predate the carried peak.  Fall back to
+                    # the historical maximum once so a drawdown is not reset.
+                    legacy_max = cls.objects.filter(
+                        portfolio=portfolio
+                    ).aggregate(models.Max("total_equity"))["total_equity__max"]
+                    prev_peak = Decimal(str(legacy_max or 0))
                 prev_peak = max(prev_peak, latest.total_equity)
             peak = max(prev_peak, total_val)
             drawdown = Decimal("0.00")

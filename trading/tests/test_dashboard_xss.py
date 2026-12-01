@@ -37,6 +37,25 @@ class DashboardXssTests(SimpleTestCase):
         self.assertNotIn("${l.timestamp}", dashboard)
         self.assertNotIn("${l.action}", dashboard)
 
+    def test_trade_popups_escape_server_text(self):
+        base = self._template("base.html")
+        for needle in (
+            "${escapeHtml(trade.portfolio_name || 'Portfolio')}",
+            "${escapeHtml(timeAgoFormatted)}",
+            "${escapeHtml(itemTooltip)}",
+            "${escapeHtml(displayTicker)}",
+        ):
+            with self.subTest(needle=needle):
+                self.assertIn(needle, base)
+
+    def test_dashboard_fallback_escape_is_not_fail_open(self):
+        dashboard = self._template("dashboard.html")
+        self.assertIn("replace(/</g, '&lt;')", dashboard)
+        self.assertNotIn(
+            "window.escapeHtml || ((v) => String(v == null ? '' : v))",
+            dashboard,
+        )
+
     def test_escape_function_covers_html_metacharacters(self):
         base = self._template("base.html")
         for needle in (

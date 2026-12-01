@@ -1009,8 +1009,23 @@ class OrderRouterService:
 
                 # Compare NYSE sessions, not UTC calendar dates: an order
                 # placed after the close belongs to the next session and must
-                # not be expired at that session's open.
-                if day_order_session(trade.created_at) < get_eastern_time().date():
+                # not be expired at that session's open.  Broker orders expire
+                # at the broker; flipping them locally would release the symbol
+                # while the broker may still work the order.
+                # Paper/simulated ids start with ``ORD-``; only real broker
+                # ids are reconciled by the broker, not locally expired.
+                is_broker_order = bool(
+                    trade.snaptrade_order_id
+                    or (
+                        trade.external_order_id
+                        and not trade.external_order_id.startswith("ORD-")
+                    )
+                )
+                if (
+                    not is_broker_order
+                    and day_order_session(trade.created_at)
+                    < get_eastern_time().date()
+                ):
                     with atomic_transaction():
                         trade_db = Trade.objects.select_for_update().get(pk=trade.pk)
                         if trade_db.status in (
@@ -1355,6 +1370,72 @@ class OrderRouterService:
                         try:
                             broker_executor.update_trade_status(trade_db)
                             trade_db.refresh_from_db()
+                            # A timeout/ambiguous submission stores the client
+                            # id, which the broker's get-order endpoint does not
+                            # accept.  Poll by client id before giving up so the
+                            # row is not stuck until GTC/DAY expiry.
+                            if (
+                                trade_db.status in ("PENDING", "SUBMITTED")
+                                and (trade_db.external_order_id or "").startswith("sor_")
+                                and hasattr(
+                                    broker_executor,
+                                    "get_order_by_client_order_id",
+                                )
+                            ):
+                                found = None
+                                try:
+                                    found = broker_executor.get_order_by_client_order_id(
+                                        trade_db.external_order_id
+                                    )
+                                except Exception:
+                                    found = None
+                                if isinstance(found, dict):
+                                    st = str(found.get("status") or "").upper()
+                                    if st in ("FILLED", "EXECUTED"):
+                                        trade_db.status = "FILLED"
+                                        fq = found.get("filled_qty") or found.get(
+                                            "filled_quantity"
+                                        )
+                                        if fq:
+                                            trade_db.filled_quantity = int(float(fq))
+                                        fp = found.get("filled_avg_price") or found.get(
+                                            "filled_price"
+                                        )
+                                        if fp:
+                                            trade_db.filled_price = Decimal(str(fp))
+                                        trade_db.save(
+                                            update_fields=[
+                                                "status",
+                                                "filled_quantity",
+                                                "filled_price",
+                                            ]
+                                        )
+                                    elif st in ("CANCELED", "CANCELLED"):
+                                        trade_db.status = "CANCELLED"
+                                        trade_db.save(update_fields=["status"])
+                                    elif st == "EXPIRED":
+                                        trade_db.status = "EXPIRED"
+                                        trade_db.save(update_fields=["status"])
+                                    elif st in ("REJECTED", "FAILED"):
+                                        trade_db.status = "REJECTED"
+                                        trade_db.save(update_fields=["status"])
+                                elif (
+                                    found is None
+                                    and trade_db.created_at
+                                    < timezone.now() - timedelta(minutes=5)
+                                ):
+                                    # The broker never saw the submission and the
+                                    # reconciliation window expired: release the
+                                    # ticker instead of locking it forever.
+                                    trade_db.status = "EXPIRED"
+                                    trade_db.error_message = (
+                                        "Broker never confirmed the ambiguous "
+                                        "submission; expired after reconciliation "
+                                        "timeout."
+                                    )
+                                    trade_db.save(
+                                        update_fields=["status", "error_message"]
+                                    )
                             if trade_db.status in (
                                 "CANCELLED",
                                 "EXPIRED",

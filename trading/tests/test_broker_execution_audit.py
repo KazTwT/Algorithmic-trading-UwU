@@ -566,6 +566,81 @@ class AmbiguousBrokerSubmissionTests(BrokerageAuditTestCase):
         self.assertEqual(trade.status, "EXPIRED")
         self.assertEqual(trade.external_order_id, "alpaca-order-expired")
 
+    def test_client_id_poll_fills_an_ambiguous_order(self):
+        from datetime import timedelta
+
+        trade = Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            order_type="MARKET",
+            quantity=1,
+            price=Decimal("100.00"),
+            status="SUBMITTED",
+            external_order_id="sor_ambiguous_1",
+            is_settled=False,
+        )
+        Trade.objects.filter(pk=trade.pk).update(
+            created_at=timezone.now() - timedelta(minutes=1)
+        )
+        executor = MagicMock()
+        executor.update_trade_status.return_value = False
+        executor.get_order_by_client_order_id.return_value = {
+            "status": "FILLED",
+            "filled_qty": 1,
+            "filled_avg_price": "100.00",
+        }
+
+        with patch(
+            "trading.services.order_router._is_broker_connected",
+            return_value=True,
+        ), patch(
+            "trading.services.order_router._get_broker_executor",
+            return_value=executor,
+        ):
+            get_order_router(self.portfolio).evaluate_pending_orders(
+                self.portfolio, ticks={"AAPL": Decimal("100.00")}
+            )
+
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "FILLED")
+        self.assertEqual(trade.filled_quantity, 1)
+
+    def test_never_found_ambiguous_order_expires(self):
+        from datetime import timedelta
+
+        trade = Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            order_type="MARKET",
+            quantity=1,
+            price=Decimal("100.00"),
+            status="SUBMITTED",
+            external_order_id="sor_ambiguous_2",
+            is_settled=False,
+        )
+        Trade.objects.filter(pk=trade.pk).update(
+            created_at=timezone.now() - timedelta(minutes=10)
+        )
+        executor = MagicMock()
+        executor.update_trade_status.return_value = False
+        executor.get_order_by_client_order_id.return_value = None
+
+        with patch(
+            "trading.services.order_router._is_broker_connected",
+            return_value=True,
+        ), patch(
+            "trading.services.order_router._get_broker_executor",
+            return_value=executor,
+        ):
+            get_order_router(self.portfolio).evaluate_pending_orders(
+                self.portfolio, ticks={"AAPL": Decimal("100.00")}
+            )
+
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "EXPIRED")
+
     def test_terminal_lookup_without_an_id_keeps_the_client_id(self):
         executor = MagicMock()
         executor.get_order_by_client_order_id.return_value = {

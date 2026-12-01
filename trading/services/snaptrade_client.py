@@ -1243,6 +1243,16 @@ class TradingExecutor:
                                                     self.cancel_order(b_oid, portfolio=port)
                                                 except Exception:
                                                     pass
+                                elif trade_status in (
+                                    "CANCELLED",
+                                    "EXPIRED",
+                                    "REJECTED",
+                                ):
+                                    # If positions came from the broker, the
+                                    # partial slice is already in the local book;
+                                    # do not let the evaluator apply it again.
+                                    if api_positions_success and not trade.is_settled:
+                                        trade.is_settled = True
                                 eff_price = trade.filled_price or trade.price or trade.limit_price or trade.stop_price or Decimal("0")
                                 t_qty = trade.filled_quantity or trade.quantity or tot_qty
                                 if eff_price > Decimal("0") and t_qty:
