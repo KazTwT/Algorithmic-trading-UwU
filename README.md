@@ -74,7 +74,10 @@ The guarded overnight book is **off by default**. When enabled in Settings, it
 may submit only simple LIMIT orders in the 20:00-20:30 ET window, using a fresh
 two-sided quote and a verified prior RTH close; every remaining night order is
 cancelled at 20:30 ET. MARKET, DAY, bracket/OCO/OTO, and stop/trailing orders
-are never sent into the night book. See
+are never sent into the night book. Before enabling it, run
+`python manage.py overnight_preflight`; the read-only check verifies the broker
+connection, quote feed, current window, and a proven RTH close for every V10
+ticker. See
 [docs/23-5-overnight.md](docs/23-5-overnight.md) for the policy and
 [docs/overnight-asymmetry.md](docs/overnight-asymmetry.md) for the measured
 asymmetry.

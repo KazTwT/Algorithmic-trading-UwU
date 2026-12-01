@@ -416,6 +416,21 @@ class OvernightExecutionService:
                 continue
 
             if trade is not None:
+                status = str(getattr(trade, "status", "") or "").upper()
+                if status in ("REJECTED", "CANCELLED", "CANCELED", "EXPIRED", "FAILED"):
+                    # The router can persist a terminal row instead of raising
+                    # (broker rejection, immediate cancel/expiry).  That order
+                    # was not placed: a SELL must not fund the BUY leg and the
+                    # run must not report success on it.
+                    self._skip(
+                        base,
+                        ticker,
+                        action,
+                        f"ORDER_{status}",
+                        f"router returned a terminal {status} order",
+                    )
+                    sell_failed = sell_failed or action == "SELL"
+                    continue
                 if (
                     getattr(trade, "source", "manual") == "manual"
                     and hasattr(trade, "save")
