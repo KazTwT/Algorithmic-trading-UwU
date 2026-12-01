@@ -68,7 +68,7 @@ def history_is_stale(diagnostics: Optional[Dict[str, Dict[str, Any]]] = None) ->
             or last is None
             or str(last) < expected
             or int(row.get("missing_adjusted") or 0) > 0
-            or int(row.get("missing_close") or 0) > 0
+            or int(row.get("invalid_close") or 0) > 0
         ):
             return True
     return False
@@ -84,7 +84,10 @@ def history_diagnostics(tickers: Iterable[str] = HISTORY_TICKERS) -> Dict[str, D
             "first": agg["first"].isoformat() if agg["first"] else None,
             "last": agg["last"].isoformat() if agg["last"] else None,
             "missing_adjusted": qs.filter(adjusted_close__isnull=True).count(),
-            "missing_close": qs.filter(close__isnull=True).count(),
+            # ``close`` is NOT NULL, so a null check is dead.  A stored close
+            # of zero (or negative) is the real bad row: the V10 ladder would
+            # read it as a valid session close.  Such a bar must be re-fetched.
+            "invalid_close": qs.filter(close__lte=0).count(),
         }
     return diagnostics
 
@@ -164,7 +167,7 @@ def ensure_v10_history(
             # would look like a real crash. It is incomplete history and must
             # be re-fetched, not accepted because the row count is high.
             or row["missing_adjusted"] > 0
-            or int(row.get("missing_close") or 0) > 0
+            or int(row.get("invalid_close") or 0) > 0
         ):
             missing.append(ticker)
 

@@ -8,15 +8,17 @@ the two failure modes that produced silent skips and stale trades:
 """
 
 from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
 from unittest.mock import patch
 
 from django.test import TestCase
 
-from trading.models import PriceData
+from trading.models import PriceData, Stock
 from trading.services import v10_history
 from trading.services.v10_history import (
     completed_sessions_only,
     ensure_v10_history,
+    history_diagnostics,
     history_is_stale,
 )
 
@@ -80,15 +82,102 @@ class HistoryStalenessTests(TestCase):
         ):
             self.assertTrue(history_is_stale(diag))
 
-    def test_null_close_row_is_stale(self):
-        diag = self._diag("2026-11-27")
-        diag["TQQQ"]["missing_close"] = 1
+class InvalidCloseTests(TestCase):
+    """A stored zero close is unusable history and must trigger a re-fetch."""
+
+    LAST = date(2026, 11, 27)
+
+    def _seed(self, ticker, *, rows=250, bad_close_on=None):
+        stock, _ = Stock.objects.get_or_create(ticker=ticker)
+        objects = []
+        for offset in range(rows):
+            day = self.LAST - timedelta(days=rows - 1 - offset)
+            close = Decimal("0.0000") if day == bad_close_on else Decimal("100.0000")
+            objects.append(
+                PriceData(
+                    stock=stock,
+                    date=day,
+                    open_price=Decimal("100.0000"),
+                    high=Decimal("101.0000"),
+                    low=Decimal("99.0000"),
+                    close=close,
+                    adjusted_close=Decimal("100.0000"),
+                    volume=1000,
+                )
+            )
+        PriceData.objects.bulk_create(objects)
+
+    def _seed_basket(self, *, rows=250, bad_close_on=None):
+        for ticker in v10_history.HISTORY_TICKERS:
+            self._seed(
+                ticker,
+                rows=rows,
+                bad_close_on=bad_close_on if ticker == "QQQ" else None,
+            )
+
+    def test_real_zero_close_row_makes_history_stale(self):
+        bad_day = self.LAST - timedelta(days=5)
+        self._seed_basket(bad_close_on=bad_day)
+
+        diag = history_diagnostics()
+        self.assertEqual(diag["QQQ"]["invalid_close"], 1)
+
         with patch.object(
             v10_history,
             "expected_decision_session",
-            return_value=date(2026, 11, 27),
+            return_value=self.LAST,
         ):
-            self.assertTrue(history_is_stale(diag))
+            self.assertTrue(history_is_stale())
+            self.assertFalse(
+                history_is_stale(
+                    {
+                        ticker: {
+                            **diag[ticker],
+                            "invalid_close": 0,
+                        }
+                        for ticker in v10_history.HISTORY_TICKERS
+                    }
+                )
+            )
+
+    def test_backfill_refetches_a_ticker_with_an_unusable_close(self):
+        bad_day = self.LAST - timedelta(days=1)
+        self._seed_basket(rows=3, bad_close_on=bad_day)
+
+        def fetcher(ticker, start, end):
+            return [
+                (day, 100.0, 101.0, 99.0, 100.0, 1000, 100.0)
+                for day in (
+                    self.LAST - timedelta(days=2),
+                    self.LAST - timedelta(days=1),
+                    self.LAST,
+                )
+            ]
+
+        with (
+            patch.object(
+                v10_history,
+                "get_eastern_time",
+                return_value=datetime(2026, 11, 30, 9, 45, tzinfo=ET),
+            ),
+            patch.object(
+                v10_history,
+                "expected_decision_session",
+                return_value=self.LAST,
+            ),
+        ):
+            result = ensure_v10_history(
+                min_rows=3,
+                start=date(2026, 11, 1),
+                end=datetime(2026, 11, 30, tzinfo=ET).date(),
+                fetcher=fetcher,
+            )
+
+        self.assertTrue(result["attempted"])
+        self.assertEqual(result["missing"], ["QQQ"])
+        # Existing dates are updated in place, so created-row count is zero.
+        self.assertEqual(result["fetched"], {"QQQ": 0})
+        self.assertEqual(history_diagnostics()["QQQ"]["invalid_close"], 0)
 
 
 class BackfillFreshnessTests(TestCase):
