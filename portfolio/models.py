@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import uuid
+from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -836,7 +837,9 @@ class Trade(models.Model):
             portfolio.calculate_total_value()
             portfolio.save(update_fields=["current_cash", "total_value", "updated_at"])
             try:
-                EquitySnapshot.record_snapshot(portfolio, source="trade_fill")
+                EquitySnapshot.maybe_record_snapshot(
+                    portfolio, source="trade_fill"
+                )
             except Exception:
                 pass
 
@@ -940,6 +943,34 @@ class EquitySnapshot(models.Model):
     def __str__(self):
         return f"[{self.timestamp:%Y-%m-%d %H:%M:%S}] {self.portfolio.name} Equity: ${self.total_equity:,.2f} (Source: {self.source})"
 
+    SNAPSHOT_MIN_INTERVAL_SECONDS = 60
+    SNAPSHOT_RETENTION_DAYS = 90
+
+    @classmethod
+    def maybe_record_snapshot(
+        cls,
+        portfolio: Portfolio,
+        source: str = "system",
+        metadata: Optional[Dict[str, Any]] = None,
+        min_interval_seconds: int = SNAPSHOT_MIN_INTERVAL_SECONDS,
+    ) -> Optional["EquitySnapshot"]:
+        """Write at most one snapshot per interval instead of one per fill.
+
+        The equity curve does not need fill-level resolution, and each write
+        previously ran a full-table MAX.  Repeated fills now reuse the recent
+        snapshot; the (portfolio, -timestamp) index makes the check cheap.
+        """
+        latest = (
+            cls.objects.filter(portfolio=portfolio)
+            .order_by("-timestamp")
+            .first()
+        )
+        if latest is not None:
+            age = (timezone.now() - latest.timestamp).total_seconds()
+            if age < min_interval_seconds:
+                return latest
+        return cls.record_snapshot(portfolio, source=source, metadata=metadata)
+
     @classmethod
     def record_snapshot(
         cls,
@@ -955,14 +986,27 @@ class EquitySnapshot(models.Model):
             margin_deb = portfolio.margin_debit
             unrealized = sum((p.unrealized_pnl for p in portfolio.positions.all()), Decimal("0.00"))
 
-            # Calculate high-watermark drawdown
-            prev_max = cls.objects.filter(portfolio=portfolio).aggregate(models.Max("total_equity"))["total_equity__max"]
-            peak = max(Decimal(str(prev_max or "0.00")), total_val)
+            # Carry the high-watermark forward from the newest snapshot
+            # instead of scanning the whole table for MAX(total_equity).
+            latest = (
+                cls.objects.filter(portfolio=portfolio)
+                .order_by("-timestamp")
+                .first()
+            )
+            prev_peak = Decimal("0.00")
+            if latest is not None:
+                prev_peak = Decimal(
+                    str((latest.metadata or {}).get("peak_equity") or 0)
+                )
+                prev_peak = max(prev_peak, latest.total_equity)
+            peak = max(prev_peak, total_val)
             drawdown = Decimal("0.00")
             if peak > Decimal("0.00") and total_val < peak:
                 drawdown = ((peak - total_val) / peak * Decimal("100.00")).quantize(Decimal("0.01"))
 
-            return cls.objects.create(
+            snapshot_meta = dict(metadata or {})
+            snapshot_meta["peak_equity"] = str(peak)
+            snapshot = cls.objects.create(
                 portfolio=portfolio,
                 timestamp=timezone.now(),
                 total_equity=total_val,
@@ -973,8 +1017,16 @@ class EquitySnapshot(models.Model):
                 unrealized_pnl=unrealized,
                 drawdown_pct=drawdown,
                 source=source,
-                metadata=metadata or {},
+                metadata=snapshot_meta,
             )
+            # Bounded retention: keep roughly a quarter of the curve.
+            cutoff = timezone.now() - timedelta(
+                days=cls.SNAPSHOT_RETENTION_DAYS
+            )
+            cls.objects.filter(
+                portfolio=portfolio, timestamp__lt=cutoff
+            ).delete()
+            return snapshot
 
         return execute_atomic_with_retry(_worker)
 

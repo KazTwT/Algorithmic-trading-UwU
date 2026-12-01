@@ -1,0 +1,77 @@
+"""#71: equity snapshots are throttled, index-backed, and retained."""
+
+from datetime import timedelta
+from decimal import Decimal
+
+from django.test import TestCase
+from django.utils import timezone
+
+from portfolio.models import EquitySnapshot, Portfolio, Trade
+from trading.models import Stock
+
+
+class EquitySnapshotTests(TestCase):
+    def setUp(self):
+        self.portfolio = Portfolio.objects.create(
+            name="Snapshot Portfolio",
+            initial_cash=Decimal("100000.00"),
+            current_cash=Decimal("100000.00"),
+            total_value=Decimal("100000.00"),
+            is_active=True,
+        )
+        self.stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust")
+
+    def test_repeated_fills_write_at_most_one_snapshot(self):
+        Trade.record_filled_trade(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            quantity=10,
+            price=Decimal("100.00"),
+        )
+        Trade.record_filled_trade(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            quantity=10,
+            price=Decimal("100.00"),
+        )
+
+        self.assertEqual(
+            EquitySnapshot.objects.filter(portfolio=self.portfolio).count(),
+            1,
+        )
+
+    def test_drawdown_carries_the_peak_without_a_table_scan(self):
+        first = EquitySnapshot.record_snapshot(self.portfolio)
+        self.portfolio.current_cash = Decimal("90000.00")
+        self.portfolio.total_value = Decimal("90000.00")
+        self.portfolio.save(update_fields=["current_cash", "total_value"])
+        second = EquitySnapshot.record_snapshot(self.portfolio)
+
+        self.assertEqual(first.drawdown_pct, Decimal("0.00"))
+        self.assertEqual(second.drawdown_pct, Decimal("10.00"))
+        self.assertEqual(
+            Decimal(str(second.metadata["peak_equity"])),
+            Decimal("100000"),
+        )
+
+    def test_snapshots_older_than_the_retention_window_are_pruned(self):
+        old = EquitySnapshot.objects.create(
+            portfolio=self.portfolio,
+            timestamp=timezone.now() - timedelta(days=200),
+            total_equity=Decimal("50000.00"),
+            cash_balance=Decimal("50000.00"),
+            positions_value=Decimal("0.00"),
+            source="legacy",
+        )
+
+        EquitySnapshot.record_snapshot(self.portfolio)
+
+        self.assertFalse(
+            EquitySnapshot.objects.filter(pk=old.pk).exists()
+        )
+        self.assertEqual(
+            EquitySnapshot.objects.filter(portfolio=self.portfolio).count(),
+            1,
+        )
