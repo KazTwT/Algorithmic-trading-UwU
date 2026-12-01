@@ -491,6 +491,50 @@ class V101UpgradeTests(SimpleTestCase):
         # what changes the behaviour, not the state.
         self.assertEqual(decide(marginal, state, reentry_buffer=0.0).regime, CALM)
 
+    def test_inside_clearance_band_does_not_exit_an_existing_calm_book(self):
+        # #101: 401 vs SMA200 400 is inside the 1.25 % band, but it is still
+        # *above* the SMA200 and no session ever closed below it.  A CALM book
+        # must not be forced to cash by the re-entry confirmation gate.
+        calm = V10State(regime=CALM, below_count=0, above_count=10)
+        marginal = frame(close=401.0, slow=400.0, fast=405.0, vol20=0.15)
+        decision = decide(marginal, calm)
+        self.assertEqual(decision.regime, CALM)
+        self.assertEqual(decision.targets[0].ticker, "TQQQ")
+        self.assertEqual(decision.state.above_count, 0)
+        self.assertEqual(decision.state.below_count, 0)
+        self.assertNotIn("reentry_confirm", decision.notes)
+
+    def test_five_consecutive_closes_below_sma_are_required_to_exit(self):
+        # #101: the documented 5-session confirmation must actually run.  Each
+        # close is only 0.25 % under the SMA200 but the counters accumulate.
+        state = V10State(regime=CALM, below_count=0, above_count=10)
+        low = frame(close=399.0, slow=400.0, fast=405.0, vol20=0.15)
+        for expected in range(1, 5):
+            decision = decide(low, state, use_dual_sma=False)
+            self.assertEqual(decision.regime, CALM, decision.notes)
+            self.assertEqual(decision.state.below_count, expected)
+            state = decision.state
+        final = decide(low, state, use_dual_sma=False)
+        self.assertEqual(final.regime, RISK_OFF)
+        self.assertIn("below_slow", final.notes)
+        self.assertEqual(final.targets[0].ticker, "BIL")
+
+    def test_reentry_after_a_confirmed_exit_still_needs_three_clear_closes(self):
+        state = V10State(regime=RISK_OFF, below_count=5, above_count=0)
+        inside = frame(close=401.0, slow=400.0, fast=405.0, vol20=0.15)
+        decision = decide(inside, state)
+        self.assertEqual(decision.regime, RISK_OFF)
+        self.assertIn("reentry_confirm", decision.notes)
+        self.assertEqual(decision.state.above_count, 0)
+
+        clear = frame(close=406.0, slow=400.0, fast=405.0, vol20=0.15)
+        for expected in range(1, 3):
+            decision = decide(clear, decision.state)
+            self.assertEqual(decision.regime, RISK_OFF)
+            self.assertEqual(decision.state.above_count, expected)
+        decision = decide(clear, decision.state)
+        self.assertEqual(decision.regime, CALM)
+
     def test_exit_buffer_delays_the_risk_off_counter(self):
         state = V10State(below_count=0, above_count=5)
         shallow = frame(close=89.5, slow=90.0, fast=95.0, vol20=0.15)

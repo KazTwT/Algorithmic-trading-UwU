@@ -403,11 +403,17 @@ def generate_v10_decision(
             targets = _risk_targets(cfg, str(cfg["reentry_asset"]))
             notes.append("reentry")
 
-        # Fresh crosses need a few sessions above the slow SMA before risk is
-        # taken again; that is what kills the 2022 bear-rally whipsaws.  This
-        # only gates the risk-on branch -- it must never override a decision
-        # the risk-off branch already made.
-        if above_count < int(cfg["reentry_confirm"]) and regime != DIP:
+        # Fresh crosses need a few sessions clear of the slow SMA before risk
+        # is taken again; that is what kills the 2022 bear-rally whipsaws.  It
+        # only gates *re-entry* from a defensive state: a book that is already
+        # risk-on must not be forced to cash merely because a close sits inside
+        # the 1.25 % clearance band but never went below the SMA200.  Applying
+        # the gate unconditionally bypassed ``confirm_sessions`` entirely.
+        if (
+            state.regime in (RISK_OFF, DIP)
+            and above_count < int(cfg["reentry_confirm"])
+            and regime != DIP
+        ):
             targets = _cash(cfg)
             regime = RISK_OFF
             notes.append("reentry_confirm")
