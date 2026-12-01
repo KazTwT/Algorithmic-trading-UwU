@@ -1,16 +1,27 @@
 ﻿{
-    "ignore":  [
-                   "**/node_modules",
-                   "**/__pycache__",
-                   "**/.venv",
-                   "**/scratch"
-               ],
-    "useLibraryCodeForTypes":  false,
-    "exclude":  [
-                    "**/node_modules",
-                    "**/__pycache__",
-                    "**/.venv",
-                    "**/scratch",
-                    "**/.git"
-                ]
+    "include": [
+        "trading",
+        "portfolio",
+        "momentum_trader"
+    ],
+    "pythonVersion": "3.12",
+    "typeCheckingMode": "basic",
+    "ignore": [
+        "**/node_modules",
+        "**/__pycache__",
+        "**/.venv",
+        "**/scratch",
+        "**/tmp",
+        "**/staticfiles"
+    ],
+    "exclude": [
+        "**/node_modules",
+        "**/__pycache__",
+        "**/.venv",
+        "**/scratch",
+        "**/tmp",
+        "**/staticfiles",
+        "**/.git"
+    ],
+    "useLibraryCodeForTypes": false
 }

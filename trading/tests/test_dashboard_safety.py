@@ -56,6 +56,7 @@ class AlpacaDirectDashboardFlagTests(TestCase):
         env = {
             "ALPACA_DIRECT_EXECUTION": "true",
             "APCA_API_KEY_ID": "test-key",
+            "APCA_API_SECRET_KEY": "test-secret",
         }
         with patch.dict(os.environ, env, clear=False):
             response = self.client.get(reverse("trading:dashboard"))

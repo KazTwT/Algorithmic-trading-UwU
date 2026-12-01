@@ -52,6 +52,7 @@ class AlpacaDirectEnvTests(TestCase):
         env = {
             "ALPACA_DIRECT_EXECUTION": "TRUE",
             "APCA_API_KEY_ID": "test-key",
+            "APCA_API_SECRET_KEY": "test-secret",
         }
         with patch.dict(os.environ, env, clear=False):
             self.assertTrue(_is_broker_connected(self.portfolio))
@@ -60,6 +61,17 @@ class AlpacaDirectEnvTests(TestCase):
                 return_value="alpaca-direct",
             ):
                 self.assertEqual(_get_broker_executor(self.portfolio), "alpaca-direct")
+
+    def test_key_without_secret_is_not_connected(self):
+        env = {
+            "ALPACA_DIRECT_EXECUTION": "true",
+            "APCA_API_KEY_ID": "test-key",
+            "APCA_API_SECRET_KEY": "",
+            "ALPACA_API_KEY": "",
+            "ALPACA_SECRET_KEY": "",
+        }
+        with patch.dict(os.environ, env, clear=False):
+            self.assertFalse(_is_broker_connected(self.portfolio))
 
 
 class DatabaseFailFastTests(TestCase):

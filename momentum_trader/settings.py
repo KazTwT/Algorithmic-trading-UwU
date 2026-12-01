@@ -62,6 +62,20 @@ ALLOWED_HOSTS = _parse_allowed_hosts(
     render_hostname=config("RENDER_EXTERNAL_HOSTNAME", default=""),
 )
 
+# HTTPS hardening.  Enabled by default for non-debug, non-test deployments
+# (Render terminates TLS and forwards X-Forwarded-Proto); tests and explicit
+# local HTTP runs can set SECURE_HTTPS=0.
+_SECURE_HTTPS = _env_flag(
+    "SECURE_HTTPS", default=(not DEBUG and "test" not in sys.argv)
+)
+SECURE_SSL_REDIRECT = _SECURE_HTTPS
+SESSION_COOKIE_SECURE = _SECURE_HTTPS
+CSRF_COOKIE_SECURE = _SECURE_HTTPS
+SECURE_HSTS_SECONDS = 31536000 if _SECURE_HTTPS else 0
+SECURE_HSTS_INCLUDE_SUBDOMAINS = _SECURE_HTTPS
+SECURE_HSTS_PRELOAD = _SECURE_HTTPS
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
 # Market session window used by both the supervisor and AutoTraderService.
 # ``regular`` is the audited V10.1 default; extended/23-hour modes are explicit
 # opt-in test modes.

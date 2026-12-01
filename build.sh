@@ -17,5 +17,8 @@ fi
 
 pip install -r requirements.txt
 
+echo "Running Django deployment check..."
+python manage.py check --deploy --fail-level WARNING
+
 echo "Collecting static assets for WhiteNoise..."
 python manage.py collectstatic --noinput

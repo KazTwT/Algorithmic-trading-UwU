@@ -103,7 +103,11 @@ def _is_broker_connected(portfolio: Portfolio) -> bool:
         or _env_flag_true("ALPACA_DIRECT_EXECUTION")
     )
     if use_direct_alpaca:
-        return bool(os.environ.get("APCA_API_KEY_ID") or os.environ.get("ALPACA_API_KEY"))
+        # Both halves are required; a key without its secret cannot place a
+        # single order and must not make the desk look "connected".
+        api_key = os.environ.get("APCA_API_KEY_ID") or os.environ.get("ALPACA_API_KEY")
+        api_secret = os.environ.get("APCA_API_SECRET_KEY") or os.environ.get("ALPACA_SECRET_KEY")
+        return bool(api_key and api_secret)
     uid = (getattr(portfolio, "snaptrade_user_id", "") or "").strip()
     aid = (getattr(portfolio, "snaptrade_account_id", "") or "").strip()
     sec = (getattr(portfolio, "snaptrade_user_secret", "") or "").strip()
