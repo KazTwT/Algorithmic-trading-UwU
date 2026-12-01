@@ -352,3 +352,37 @@ class AncientHistoryAndUpsertTests(TestCase):
             diag = history_diagnostics()
             self.assertGreaterEqual(diag["QQQ"]["missing_sessions"], 1)
             self.assertTrue(history_is_stale())
+
+    def test_refresher_repairs_a_midwindow_gap(self):
+        """#63: a detected gap must be reported and re-fetched, not ignored."""
+        self._seed_recent()
+        qqq = Stock.objects.get(ticker="QQQ")
+        victim = self.LAST - timedelta(days=2)
+        PriceData.objects.filter(stock=qqq, date=victim).delete()
+        fetched = []
+
+        def fetcher(ticker, start, end):
+            fetched.append(ticker)
+            return [
+                (victim, 100.0, 101.0, 99.0, 100.0, 1000, 100.0)
+            ]
+
+        with patch.object(
+            v10_history,
+            "expected_decision_session",
+            return_value=self.LAST,
+        ):
+            result = ensure_v10_history(
+                min_rows=200,
+                start=self.LAST - timedelta(days=500),
+                end=self.LAST,
+                fetcher=fetcher,
+            )
+
+        self.assertIn("QQQ", result["missing"])
+        self.assertIn("QQQ", fetched)
+        self.assertTrue(
+            PriceData.objects.filter(
+                stock=qqq, date=victim, adjusted_close__isnull=False
+            ).exists()
+        )

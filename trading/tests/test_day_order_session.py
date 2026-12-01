@@ -36,6 +36,14 @@ class DayOrderSessionTests(TestCase):
         )
         self.assertEqual(day_order_session(created), date(2026, 12, 2))
 
+    def test_after_an_early_close_belongs_to_the_next_session(self):
+        # Black Friday 2026-11-27 closes at 13:00 ET; 14:00 is after the close.
+        created = datetime(
+            2026, 11, 27, 14, 0,
+            tzinfo=get_eastern_tz_for_date(date(2026, 11, 27)),
+        )
+        self.assertEqual(day_order_session(created), date(2026, 11, 30))
+
     def test_pre_open_order_belongs_to_that_same_session(self):
         monday = datetime(
             2026, 11, 30, 8, 0,
