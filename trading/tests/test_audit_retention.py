@@ -3,6 +3,7 @@
 import json
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 from django.conf import settings
 from django.test import SimpleTestCase, TestCase
@@ -10,7 +11,7 @@ from django.test import SimpleTestCase, TestCase
 from portfolio.models import Portfolio, Trade
 from trading.models import Stock
 from trading.services import audit_logger as audit_module
-from trading.services.audit_logger import TradeAuditLogger
+from trading.services.audit_logger import FileLock, TradeAuditLogger
 
 
 class AuditRotationTests(SimpleTestCase):
@@ -49,6 +50,54 @@ class AuditRotationTests(SimpleTestCase):
 
         archives = list(directory.glob("audit.*.jsonl"))
         self.assertLessEqual(len(archives), 2)
+
+
+class AuditLockDegradationTests(SimpleTestCase):
+    def setUp(self):
+        audit_module.reset_audit_lock_degraded_count()
+
+    def tearDown(self):
+        audit_module.reset_audit_lock_degraded_count()
+
+    def test_lock_contention_warns_counts_and_marks_the_record(self):
+        directory = Path(tempfile.mkdtemp(prefix="audit-lock-"))
+        logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
+
+        with (
+            patch.object(FileLock, "_acquire", side_effect=OSError("busy")),
+            patch.object(audit_module.time, "sleep", return_value=None),
+            self.assertLogs(
+                "trading.services.audit_logger", level="WARNING"
+            ) as captured,
+        ):
+            record = logger.log_event(
+                "ORDER_CREATED", trade=None, data={"trade_id": 1}
+            )
+
+        self.assertTrue(record["metadata"]["audit_lock_degraded"])
+        self.assertEqual(audit_module.get_audit_lock_degraded_count(), 1)
+        self.assertIn(
+            "WITHOUT cross-process exclusion", "\n".join(captured.output)
+        )
+        self.assertTrue(logger.verify_audit_trail()["valid"])
+
+
+class AuditLockHealthTests(TestCase):
+    def setUp(self):
+        audit_module.reset_audit_lock_degraded_count()
+
+    def tearDown(self):
+        audit_module.reset_audit_lock_degraded_count()
+
+    def test_health_exposes_the_degraded_counter(self):
+        with FileLock._counter_lock:
+            FileLock.degraded_acquisitions = 3
+
+        from trading.services.watchdog import check_system_health
+
+        health = check_system_health()
+
+        self.assertEqual(health["audit_lock_degraded"], 3)
 
 
 class DeployPersistenceWiringTests(SimpleTestCase):

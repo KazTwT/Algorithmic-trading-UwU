@@ -604,6 +604,15 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
     else:
         http_status = 200
 
+    # Expose the audit logger's degraded-lock counter so operators can see a
+    # silent loss of cross-process hash-chain exclusivity.
+    try:
+        from trading.services.audit_logger import get_audit_lock_degraded_count
+
+        audit_lock_degraded = get_audit_lock_degraded_count()
+    except Exception:
+        audit_lock_degraded = None
+
     # Health probes are public: expose liveness only, never account values,
     # execution settings, process identity, or raw driver/exception text.
     return {
@@ -622,6 +631,7 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
         },
         "autotrader": public_watchdog_status(watchdog),
         "broker_sync": broker_sync_info,
+        "audit_lock_degraded": audit_lock_degraded,
         "portfolio": (
             {"positions_count": portfolio_info["positions_count"]}
             if portfolio_info

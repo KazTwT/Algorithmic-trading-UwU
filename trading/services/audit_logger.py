@@ -15,6 +15,7 @@ import json
 import logging
 import os
 import sys
+import threading
 import time
 import uuid
 import hashlib
@@ -66,23 +67,32 @@ def compute_record_hash(record_dict: Dict[str, Any], prev_hash: str) -> str:
 class FileLock:
     """Cross-platform advisory file lock for multi-process safety."""
 
+    degraded_acquisitions = 0
+    _counter_lock = threading.Lock()
+
     def __init__(self, lock_file_path: Path):
         self.lock_file_path = lock_file_path
         self._fd: Optional[int] = None
+        self.degraded = False
+        self.attempts = 0
+
+    def _acquire(self) -> None:
+        if os.name == "nt":
+            import msvcrt
+            self._fd = os.open(str(self.lock_file_path), os.O_RDWR | os.O_CREAT | os.O_BINARY)
+            msvcrt.locking(self._fd, msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            self._fd = os.open(str(self.lock_file_path), os.O_RDWR | os.O_CREAT)
+            fcntl.flock(self._fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
 
     def __enter__(self):
         self.lock_file_path.parent.mkdir(parents=True, exist_ok=True)
         # Attempt to acquire lock with retry
         for attempt in range(50):
+            self.attempts = attempt + 1
             try:
-                if os.name == "nt":
-                    import msvcrt
-                    self._fd = os.open(str(self.lock_file_path), os.O_RDWR | os.O_CREAT | os.O_BINARY)
-                    msvcrt.locking(self._fd, msvcrt.LK_NBLCK, 1)
-                else:
-                    import fcntl
-                    self._fd = os.open(str(self.lock_file_path), os.O_RDWR | os.O_CREAT)
-                    fcntl.flock(self._fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                self._acquire()
                 return self
             except (OSError, IOError, BlockingIOError):
                 if self._fd is not None:
@@ -92,7 +102,17 @@ class FileLock:
                         pass
                     self._fd = None
                 time.sleep(0.01 + (attempt * 0.002))
-        # If lock couldn't be acquired, proceed with degraded concurrency protection
+        # The caller still appends (data loss is worse than a possible hash
+        # chain fork), but it must never be a silent degradation.
+        self.degraded = True
+        with FileLock._counter_lock:
+            FileLock.degraded_acquisitions += 1
+        logger.warning(
+            "[AuditLogger] Audit lock not acquired after %s attempts; "
+            "continuing WITHOUT cross-process exclusion; the hash chain may "
+            "fork under concurrent writers.",
+            self.attempts,
+        )
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
@@ -115,6 +135,20 @@ class FileLock:
             except Exception:
                 pass
             self._fd = None
+
+
+def get_audit_lock_degraded_count() -> int:
+    """Number of audit writes that proceeded without cross-process exclusion."""
+
+    with FileLock._counter_lock:
+        return FileLock.degraded_acquisitions
+
+
+def reset_audit_lock_degraded_count() -> None:
+    """Test helper: clear the process-local degraded-acquisition counter."""
+
+    with FileLock._counter_lock:
+        FileLock.degraded_acquisitions = 0
 
 
 class TradeAuditLogger:
@@ -303,7 +337,9 @@ class TradeAuditLogger:
         if "metadata" in data and isinstance(data["metadata"], dict):
             meta.update(data["metadata"])
 
-        with FileLock(self.lock_file):
+        with FileLock(self.lock_file) as lock:
+            if lock.degraded:
+                meta["audit_lock_degraded"] = True
             self._maybe_rotate_locked()
             # Refresh tail state inside file lock to avoid sequence or hash collisions
             self._read_tail_state()
