@@ -156,8 +156,12 @@ def portfolio_rebalance_lock_name(portfolio_id: object) -> str:
 
 
 def pending_order_fill_lock_name(portfolio_id: object) -> str:
-    """One bounded lock per portfolio, not one permanent file per trade."""
-    return f"pending_order_fill:portfolio:{portfolio_id}"
+    """Fills serialize on the same per-portfolio lock as rebalance/manual runs.
+
+    A separate fill namespace let a settlement land between a rebalance's
+    position and open-order snapshots, duplicating sells and inflating cash.
+    """
+    return portfolio_rebalance_lock_name(portfolio_id)
 
 
 __all__ = [

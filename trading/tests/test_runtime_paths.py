@@ -49,3 +49,25 @@ class DeployScriptDatabaseFailFastTests(SimpleTestCase):
         self.assertNotIn("export USE_SQLITE=1", script)
         self.assertNotIn("Falling back to SQLite", script)
         self.assertIn("python manage.py migrate --noinput", script)
+
+
+class SingleInstanceLockPersistenceTests(SimpleTestCase):
+    def test_release_keeps_the_lock_file(self):
+        import tempfile
+        from pathlib import Path
+
+        from trading.management.commands.run_autotrader import (
+            SingleInstanceLock,
+        )
+
+        path = Path(tempfile.mkdtemp(prefix="daemon-lock-")) / "autotrader.lock"
+        lock = SingleInstanceLock(str(path))
+        self.assertTrue(lock.acquire())
+        lock.release()
+
+        # The inode must stay stable across restarts; deleting it lets a
+        # second and third daemon lock different files.
+        self.assertTrue(path.exists())
+        again = SingleInstanceLock(str(path))
+        self.assertTrue(again.acquire())
+        again.release()

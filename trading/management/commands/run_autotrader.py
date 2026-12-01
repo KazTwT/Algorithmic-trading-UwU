@@ -98,8 +98,10 @@ class SingleInstanceLock:
     """
     def __init__(self, lockfile_path: Optional[str] = None):
         if not lockfile_path:
-            base_dir = getattr(settings, "BASE_DIR", os.getcwd())
-            lockfile_path = os.path.join(base_dir, "autotrader.lock")
+            runtime_dir = getattr(
+                settings, "RUNTIME_DIR", getattr(settings, "BASE_DIR", os.getcwd())
+            )
+            lockfile_path = os.path.join(runtime_dir, "autotrader.lock")
         self.lockfile_path = lockfile_path
         self.fp = None
         self.is_locked = False
@@ -149,11 +151,9 @@ class SingleInstanceLock:
                 logger.debug(f"[SingleInstanceLock] Close note: {close_err}")
             self.fp = None
             self.is_locked = False
-            try:
-                if os.path.exists(self.lockfile_path):
-                    os.remove(self.lockfile_path)
-            except Exception as rm_err:
-                logger.debug(f"[SingleInstanceLock] Lockfile remove note: {rm_err}")
+            # Never unlink the lock file: on POSIX a restart could lock the
+            # unlinked inode while a third process creates and locks a fresh
+            # file, producing two daemons.  The OS releases the lock on close.
 
     def __enter__(self):
         if not self.acquire():

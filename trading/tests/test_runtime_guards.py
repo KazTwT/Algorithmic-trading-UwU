@@ -328,6 +328,51 @@ class CrossProcessRebalanceLockTests(TestCase):
         self.assertFalse(response.json()["success"])
         self.assertFalse(Trade.objects.filter(portfolio=portfolio).exists())
 
+    def test_pending_fills_share_the_rebalance_lock(self):
+        self.assertEqual(
+            pending_order_fill_lock_name(7),
+            portfolio_rebalance_lock_name(7),
+        )
+        portfolio = Portfolio.objects.create(
+            name="Shared Fill Lock Portfolio",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            is_active=True,
+        )
+        stock = Stock.objects.create(
+            ticker="QQQ",
+            name="Invesco QQQ Trust",
+            latest_close_price=Decimal("100.00"),
+        )
+        Trade.objects.create(
+            portfolio=portfolio,
+            stock=stock,
+            trade_type="BUY",
+            order_type="LIMIT",
+            quantity=1,
+            price=Decimal("100.00"),
+            limit_price=Decimal("100.00"),
+            status="PENDING",
+            time_in_force="GTC",
+        )
+        from trading.services.order_router import get_order_router
+
+        router = get_order_router(portfolio)
+        lock = InterProcessLock(portfolio_rebalance_lock_name(portfolio.pk))
+        self.assertTrue(lock.acquire())
+        try:
+            filled = router.evaluate_pending_orders(
+                portfolio, ticks={"QQQ": Decimal("99.00")}
+            )
+        finally:
+            lock.release()
+        self.assertEqual(filled, [])
+        self.assertEqual(
+            Trade.objects.filter(portfolio=portfolio, status="PENDING").count(),
+            1,
+        )
+
     def test_test_runtime_lock_namespace_is_per_process(self):
         """Parallel guarded runs must not hold each other's fill locks."""
         from unittest.mock import patch
