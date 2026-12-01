@@ -153,12 +153,14 @@ counts, first/last dates and missing adjusted closes for QQQ, TQQQ, QLD and BIL.
 `completed_sessions_only()` prevents a live same-day Yahoo bar from being stored
 as a close.
 
-Known data-path risks:
+Data-path guarantees:
 
-- #3: daemon boot still seeds the retired S&P 500 universe.
-- #4: on-demand backfill is keyed to QQQ-specific messages, not a missing BIL
-  or QLD quote.
-- #5: after the close, today's completed session can be classified as stale.
+- Daemon boot seeds only the four V10.1 ETFs, never the retired S&P 500
+  scanner universe.
+- On-demand backfill runs per missing ticker (QQQ, TQQQ, QLD or BIL), with a
+  bounded lookback and a cooldown.
+- `expected_decision_session()` returns the just-completed session after the
+  regular/early close, so a post-close cycle is not misclassified as stale.
 
 ## 6. Broker integration
 
@@ -189,14 +191,14 @@ The dashboard is a Django-rendered Bootstrap application:
 - `dashboard.html` - equity, P/L, buying power, open orders, holdings, rotation
   desk, order history and operational controls.
 - `portfolio_detail.html` - per-portfolio holdings and trades.
-- `trading_signals.html` - signal queue. It still contains legacy momentum
-  columns; tracked as issue #8.
+- `trading_signals.html` - V10.1 rotation signal queue (no legacy momentum
+  scanner columns).
 - `settings.html` - execution mode, risk settings and automation controls.
 - `simulator.html` - historical simulation tools.
 - `universe.html` / `momentum_scores.html` - retained legacy research surfaces.
 
-The current desktop layout is the authoritative presentation. Mobile header
-overflow is tracked as issue #9.
+The current desktop layout is the authoritative presentation; the header
+actions wrap on narrow viewports.
 
 ## 8. Deployment
 

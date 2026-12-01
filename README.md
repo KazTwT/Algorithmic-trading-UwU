@@ -136,7 +136,6 @@ file; never commit a real credential or `.env`.
 | `USE_SQLITE` | No | `1` forces the local SQLite ledger even when `DATABASE_URL` is set. |
 | `TRADING_SESSION_MODE` | No | `regular` (default), `extended`, or `twenty_three_hour` test window. |
 | `ALPACA_DIRECT_EXECUTION` | Alpaca direct | `true` routes execution through the Alpaca API. |
-| `USE_SQLITE` | No | Force SQLite with `1` even when `DATABASE_URL` is set. |
 | `SQLITE_PATH` | No | SQLite file path. Defaults to `db.sqlite3` in the project root. |
 | `MASSIVE_API_KEY` | Optional | Massive market-data access. |
 | `SNAPTRADE_CLIENT_ID` | Broker only | SnapTrade application client ID. |
@@ -144,9 +143,14 @@ file; never commit a real credential or `.env`.
 | `APCA_API_KEY_ID` | Alpaca only | Alpaca API key ID. |
 | `APCA_API_SECRET_KEY` | Alpaca only | Alpaca API secret. |
 | `SAVED_SNAPTRADE_*` | Optional | Optional boot-time restore of an existing SnapTrade connection. |
+| `TRADING_KILL_SWITCH` | No | `1`/`true` halts all order emission without touching the database or filesystem. |
+| `EMERGENCY_HALT` | No | Alias for `TRADING_KILL_SWITCH`. |
+| `AUDIT_LOG_DIR` | No | Directory for the hash-chained `trade_execution_audit.jsonl`. Defaults to `/var/data/logs` when the persistent disk exists, else `logs/`. |
+| `DATA_DIR` | No | Directory for runtime snapshots. Defaults to `/var/data/data` when the persistent disk exists, else `data/`. |
+| `PERSISTENT_DATA_DIR` | No | Root of the persistent data mount used to derive the audit/data defaults (default `/var/data`). |
+| `QUANTTRADER_LOCK_NAMESPACE` | No | Overrides the cross-process lock namespace; use only when two interpreters must agree on a lock for the same database. |
 
-Additional optional variables used by specific deployment paths are documented
-with comments in `.env.example`.
+All of the variables above are also listed with comments in `.env.example`.
 
 ## Running the trader
 

@@ -5,10 +5,11 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from trading.tests.support import AuthenticatedTestCase as TestCase
+from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
 
-from portfolio.models import Portfolio, Position
+from portfolio.models import Portfolio, Position, Trade
 from trading.models import AutomationLog, SystemSettings
 from trading.services.alpaca_client import AlpacaExecutionService
 from trading.services.market_calendar import to_eastern_time
@@ -239,3 +240,94 @@ class SnapTradeOrdersOutageTests(TestCase):
         self.assertFalse(portfolio._broker_sync_ok)
         self.assertIn("orders", portfolio._broker_sync_error)
         self.assertEqual(portfolio.sync_status, "PARTIAL")
+
+
+class _StableOrdersAccountInfo:
+    """Positions and balance confirm; the same FILLED order is returned."""
+
+    def get_all_account_positions(self, **kwargs):
+        return _Response({"results": []})
+
+    def get_user_account_balance(self, **kwargs):
+        return _Response([{"cash": 1000.0, "total": 1000.0}])
+
+    def get_user_account_orders_v2(self, **kwargs):
+        return _Response(
+            {
+                "orders": [
+                    {
+                        "brokerage_order_id": "ord-777",
+                        "symbol": {"symbol": {"raw_symbol": "QQQ"}},
+                        "action": "BUY",
+                        "status": "EXECUTED",
+                        "total_quantity": 1,
+                        "filled_quantity": 1,
+                        "execution_price": 100.0,
+                    }
+                ]
+            }
+        )
+
+
+class _StableOrdersSnapTrade:
+    def __init__(self):
+        self.account_information = _StableOrdersAccountInfo()
+
+
+class SnapTradeUnchangedOrderTests(TestCase):
+    def test_unchanged_order_is_not_re_saved(self):
+        from trading.models import Stock
+
+        portfolio = Portfolio.objects.create(
+            name="Stable Orders Portfolio",
+            initial_cash=Decimal("1000.00"),
+            current_cash=Decimal("1000.00"),
+            total_value=Decimal("1000.00"),
+            snaptrade_user_id="snap-stable-user",
+            snaptrade_account_id="snap-stable-account",
+            snaptrade_user_secret="snap-stable-secret",
+            is_active=True,
+        )
+        stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust")
+        trade = Trade.objects.create(
+            portfolio=portfolio,
+            stock=stock,
+            trade_type="BUY",
+            order_type="MARKET",
+            quantity=1,
+            price=Decimal("100.00"),
+            status="SUBMITTED",
+            external_order_id="ord-777",
+            is_settled=False,
+        )
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = _StableOrdersSnapTrade()
+
+        def audit_count():
+            import json
+            from pathlib import Path
+
+            path = Path(settings.TRADE_AUDIT_LOG_FILE)
+            if not path.exists():
+                return 0
+            count = 0
+            for line in path.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                record = json.loads(line)
+                if record.get("trade_id") == trade.id:
+                    count += 1
+            return count
+
+        with patch("trading.services.autotrader.AutoTrader"):
+            executor.sync_portfolio_positions(portfolio)
+            trade.refresh_from_db()
+            self.assertEqual(trade.status, "FILLED")
+            first_count = audit_count()
+
+            executor.sync_portfolio_positions(portfolio)
+            trade.refresh_from_db()
+
+        self.assertEqual(trade.status, "FILLED")
+        self.assertEqual(audit_count(), first_count)
