@@ -14,7 +14,8 @@ from unittest.mock import patch
 from django.test import TestCase
 
 from portfolio.models import Portfolio, Position, Trade
-from trading.models import Stock, SystemSettings
+from trading.models import AutomationLog, Stock, SystemSettings
+from trading.services.autotrader import AutoTraderService
 from trading.services.overnight_execution import (
     OvernightExecutionService,
     quote_from_broker_payload,
@@ -26,11 +27,19 @@ NOW = datetime(2026, 12, 7, 20, 5, tzinfo=ET)
 
 
 class RecordingRouter:
-    def __init__(self, fail_tickers=(), none_tickers=()):
+    def __init__(
+        self,
+        fail_tickers=(),
+        none_tickers=(),
+        cancel_result=True,
+        cancel_exception=None,
+    ):
         self.calls = []
         self.cancelled = []
         self.fail_tickers = set(fail_tickers)
         self.none_tickers = set(none_tickers)
+        self.cancel_result = cancel_result
+        self.cancel_exception = cancel_exception
 
     def route_order(self, **kwargs):
         self.calls.append(kwargs)
@@ -42,8 +51,10 @@ class RecordingRouter:
         return SimpleNamespace(id=len(self.calls), source="manual")
 
     def cancel_order(self, trade_id, reason=""):
+        if self.cancel_exception is not None:
+            raise self.cancel_exception
         self.cancelled.append((trade_id, reason))
-        return True
+        return self.cancel_result
 
 
 def _settings(mode="guarded"):
@@ -320,6 +331,61 @@ class OvernightExecutionTests(TestCase):
         regular.refresh_from_db()
         self.assertEqual(regular.status, "SUBMITTED")
 
+    def test_cutoff_reports_failed_cancellations(self):
+        overnight = Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.tqqq,
+            trade_type="SELL",
+            order_type="LIMIT",
+            quantity=10,
+            price=Decimal("50.00"),
+            status="SUBMITTED",
+            is_overnight=True,
+        )
+        router = RecordingRouter(cancel_result=False)
+        service = self._service(
+            router, now=datetime(2026, 12, 7, 20, 31, tzinfo=ET)
+        )
+
+        result = service.maintain()
+
+        self.assertEqual(result["cancelled"], 0)
+        self.assertEqual(result["failed"], 1)
+        self.assertEqual(result["failed_ids"], [overnight.id])
+        self.assertFalse(result["success"])
+        overnight.refresh_from_db()
+        self.assertEqual(overnight.status, "SUBMITTED")
+        log = (
+            AutomationLog.objects.filter(action="ORDER_EXEC", status="ERROR")
+            .order_by("-timestamp")
+            .first()
+        )
+        self.assertIsNotNone(log)
+        self.assertIn("failed to cancel", log.details)
+        self.assertIn(f"#{overnight.id}", log.details)
+
+    def test_cutoff_reports_cancel_exceptions_without_claiming_success(self):
+        Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.tqqq,
+            trade_type="SELL",
+            order_type="LIMIT",
+            quantity=10,
+            price=Decimal("50.00"),
+            status="SUBMITTED",
+            is_overnight=True,
+        )
+        router = RecordingRouter(cancel_exception=RuntimeError("broker offline"))
+        service = self._service(
+            router, now=datetime(2026, 12, 7, 20, 31, tzinfo=ET)
+        )
+
+        result = service.maintain()
+
+        self.assertEqual(result["cancelled"], 0)
+        self.assertEqual(result["failed"], 1)
+        self.assertFalse(result["success"])
+
     def test_turning_the_mode_off_cancels_an_existing_night_order(self):
         overnight = Trade.objects.create(
             portfolio=self.portfolio,
@@ -347,3 +413,70 @@ class OvernightExecutionTests(TestCase):
         parsed = quote_from_broker_payload(_quote_payload())
         self.assertEqual(parsed.bid, Decimal("100.00"))
         self.assertEqual(parsed.ask, Decimal("100.10"))
+
+
+class OvernightCutoffRunCycleTests(TestCase):
+    def setUp(self):
+        self.portfolio = Portfolio.objects.create(
+            name="Cutoff Failure Portfolio",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            is_active=True,
+        )
+
+    def _run(self, service, maintenance):
+        with (
+            patch.object(service, "should_run", return_value=True),
+            patch.object(
+                service,
+                "maintain_overnight_window",
+                return_value=maintenance,
+            ),
+            patch.object(service, "overnight_maintenance_due", return_value=True),
+            patch(
+                "trading.services.market_calendar.is_market_open",
+                return_value=False,
+            ),
+        ):
+            return service.run_cycle()
+
+    def test_failed_night_cancel_returns_failure_not_success(self):
+        service = AutoTraderService(portfolio=self.portfolio)
+
+        result = self._run(
+            service, {"cancelled": 0, "failed": 1, "failed_ids": [7]}
+        )
+
+        self.assertFalse(result["success"])
+        self.assertIn("FAILED", result["message"])
+        self.assertIn("may still be open", result["message"])
+        log = (
+            AutomationLog.objects.filter(action="CYCLE_RUN", status="ERROR")
+            .order_by("-timestamp")
+            .first()
+        )
+        self.assertIsNotNone(log)
+        self.assertIn("FAILED", log.details)
+
+    def test_maintenance_exception_returns_failure_not_success(self):
+        service = AutoTraderService(portfolio=self.portfolio)
+
+        with (
+            patch.object(service, "should_run", return_value=True),
+            patch.object(
+                service,
+                "maintain_overnight_window",
+                side_effect=RuntimeError("broker offline"),
+            ),
+            patch.object(service, "overnight_maintenance_due", return_value=True),
+            patch(
+                "trading.services.market_calendar.is_market_open",
+                return_value=False,
+            ),
+        ):
+            result = service.run_cycle()
+
+        self.assertFalse(result["success"])
+        self.assertIn("broker offline", result["message"])
+        self.assertIn("FAILED", result["message"])

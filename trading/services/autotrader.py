@@ -1341,11 +1341,14 @@ class AutoTraderService:
 
         # 23/5 maintenance: outside 20:00-20:30 ET, cancel any remaining night
         # order so it cannot sit blind through the 21:00 exchange reopen.
+        maintenance_error = None
+        maintenance_result = {"cancelled": 0, "failed": 0}
         try:
-            self.maintain_overnight_window()
+            maintenance_result = self.maintain_overnight_window() or {}
         except Exception as overnight_maint_err:
-            logger.warning(
-                "[AutoTrader] Overnight maintenance note: %s", overnight_maint_err
+            maintenance_error = str(overnight_maint_err)
+            logger.error(
+                "[AutoTrader] Overnight maintenance failed: %s", overnight_maint_err
             )
 
         # After the 20:30 ET cutoff the only thing this wake-up is allowed to do
@@ -1355,9 +1358,50 @@ class AutoTraderService:
 
         session_mode = getattr(settings, "TRADING_SESSION_MODE", "regular")
         if not is_market_open(session=session_mode) and self.overnight_maintenance_due():
+            failed_count = int(maintenance_result.get("failed", 0) or 0)
+            cancelled_count = int(maintenance_result.get("cancelled", 0) or 0)
+            if maintenance_error or failed_count:
+                msg = (
+                    "20:30 ET overnight cutoff FAILED: "
+                    + (
+                        maintenance_error
+                        if maintenance_error
+                        else f"{failed_count} night order(s) could not be cancelled"
+                    )
+                    + "; night orders may still be open."
+                )
+                AutomationLog.objects.create(
+                    action="CYCLE_RUN",
+                    status="ERROR",
+                    details=(
+                        f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | "
+                        f"Strategy: V10.1 | {msg}"
+                    ),
+                    signals_count=0,
+                    trades_count=0,
+                    total_value=self.portfolio.total_value,
+                )
+                self.settings.last_autotrade_at = timezone.now()
+                self.settings.save(update_fields=["last_autotrade_at"])
+                return {
+                    "success": False,
+                    "message": msg,
+                    "error": msg,
+                    "strategy": "V10.1",
+                    "regime": "OVERNIGHT_CUTOFF_FAILED",
+                    "bought": [],
+                    "sold": [],
+                    "total_executed": 0,
+                }
+
             msg = (
-                "20:30 ET overnight cutoff: remaining night orders cancelled; "
-                "V10.1 re-armed for the 09:30 ET regular session"
+                "20:30 ET overnight cutoff: "
+                + (
+                    f"{cancelled_count} night order(s) cancelled"
+                    if cancelled_count
+                    else "no night orders remained open"
+                )
+                + "; V10.1 re-armed for the 09:30 ET regular session"
             )
             AutomationLog.objects.create(
                 action="CYCLE_RUN",
@@ -1367,7 +1411,7 @@ class AutoTraderService:
                     f"Strategy: V10.1 | {msg}"
                 ),
                 signals_count=0,
-                trades_count=0,
+                trades_count=cancelled_count,
                 total_value=self.portfolio.total_value,
             )
             self.settings.last_autotrade_at = timezone.now()

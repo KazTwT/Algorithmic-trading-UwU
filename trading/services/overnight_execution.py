@@ -188,17 +188,22 @@ class OvernightExecutionService:
             )
         )
         cancelled = 0
+        failed_ids = []
         for trade in open_orders:
             try:
                 if self.router.cancel_order(
                     trade.id, reason="20:30 ET overnight cutoff; re-armed for 09:30"
                 ):
                     cancelled += 1
+                else:
+                    failed_ids.append(trade.id)
             except Exception as exc:
+                failed_ids.append(trade.id)
                 logger.warning(
                     "[Overnight] failed to cancel night order #%s: %s", trade.id, exc
                 )
 
+        total_value = getattr(self.portfolio, "total_value", Decimal("0.00"))
         if cancelled:
             AutomationLog.objects.create(
                 action="ORDER_EXEC",
@@ -210,9 +215,29 @@ class OvernightExecutionService:
                 ),
                 signals_count=0,
                 trades_count=cancelled,
-                total_value=getattr(self.portfolio, "total_value", Decimal("0.00")),
+                total_value=total_value,
             )
-        return {"cancelled": cancelled, "phase": self.window.phase}
+        if failed_ids:
+            AutomationLog.objects.create(
+                action="ORDER_EXEC",
+                status="ERROR",
+                details=(
+                    "[Overnight] 20:30 ET cutoff: failed to cancel "
+                    f"{len(failed_ids)} night order(s): "
+                    f"{', '.join(f'#{trade_id}' for trade_id in failed_ids)}. "
+                    "They remain open; manual intervention may be required."
+                ),
+                signals_count=0,
+                trades_count=0,
+                total_value=total_value,
+            )
+        return {
+            "cancelled": cancelled,
+            "failed": len(failed_ids),
+            "failed_ids": failed_ids,
+            "phase": self.window.phase,
+            "success": not failed_ids,
+        }
 
     # -- execution ---------------------------------------------------------
 
