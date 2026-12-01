@@ -15,6 +15,7 @@ from django.db.models import Count, Min, Max, F
 from snaptrade_client import SnapTrade, SnapTradeAuth
 from trading.models import Stock, PriceData, MomentumScore, TradingSignal, RebalanceEvent, SystemSettings, AutomationLog, SimulationRun
 from trading.services.momentum_calculator import get_momentum_calculator
+from trading.services.price_cache import invalidate_latest_close_cache
 from portfolio.models import Portfolio, Position, Trade, PerformanceMetric
 
 logger = logging.getLogger(__name__)
@@ -32,7 +33,9 @@ def get_latest_close_prices(stock_ids):
     if not cleaned_ids:
         return {}
 
-    cache_keys = {sid: f"stock_latest_close_{sid}" for sid in cleaned_ids}
+    from trading.services.price_cache import latest_close_cache_key
+
+    cache_keys = {sid: latest_close_cache_key(sid) for sid in cleaned_ids}
     cached = cache.get_many(cache_keys.values())
 
     result = {}
@@ -45,12 +48,24 @@ def get_latest_close_prices(stock_ids):
 
     if missing_ids:
         from django.db import connection
-        sids_str = ",".join(str(sid) for sid in missing_ids)
+
+        placeholders = ",".join(["%s"] * len(missing_ids))
         to_cache = {}
         with connection.cursor() as cursor:
+            # MAX(id) returns whichever row was inserted last, which is not the
+            # same as the newest session: a gap backfill for an old date would
+            # win and the UI/risk code would value the book at that old close.
             cursor.execute(
-                f"SELECT stock_id, close FROM trading_pricedata WHERE id IN "
-                f"(SELECT MAX(id) FROM trading_pricedata WHERE stock_id IN ({sids_str}) GROUP BY stock_id)"
+                "SELECT p.stock_id, p.close "
+                "FROM trading_pricedata p "
+                "INNER JOIN ("
+                "  SELECT stock_id, MAX(date) AS max_date "
+                "  FROM trading_pricedata "
+                f"  WHERE stock_id IN ({placeholders}) "
+                "  GROUP BY stock_id"
+                ") latest "
+                "ON p.stock_id = latest.stock_id AND p.date = latest.max_date",
+                missing_ids,
             )
             for sid, close in cursor.fetchall():
                 result[sid] = close
@@ -2640,12 +2655,13 @@ def add_custom_stock(request):
                         low=Decimal(str(r['low'])),
                         close=Decimal(str(r['close'])),
                         volume=int(r['volume'] or 0),
-                        adjusted_close=Decimal(str(r['close']))
+                        adjusted_close=Decimal(str(r.get('adjusted_close') or r['close']))
                     )
                     for r in rows if r['date'] not in existing
                 ]
                 if objs:
                     PriceData.objects.bulk_create(objs)
+                    invalidate_latest_close_cache(stock_ids=[stock.id])
                     latest_bar = stock.price_data.order_by("-date").first()
                     if latest_bar and latest_bar.close:
                         stock.latest_close_price = latest_bar.close
@@ -2698,12 +2714,13 @@ def add_custom_stock(request):
                                 low=Decimal(str(r['low'])),
                                 close=Decimal(str(r['close'])),
                                 volume=int(r['volume'] or 0),
-                                adjusted_close=Decimal(str(r['close']))
+                                adjusted_close=Decimal(str(r.get('adjusted_close') or r['close']))
                             )
                             for r in rows if r['date'] not in existing
                         ]
                         if objs:
                             PriceData.objects.bulk_create(objs)
+                            invalidate_latest_close_cache(stock_ids=[stk.id])
                             latest_bar = stk.price_data.order_by("-date").first()
                             if latest_bar and latest_bar.close:
                                 stk.latest_close_price = latest_bar.close
@@ -2969,10 +2986,11 @@ def refresh_stock(request, ticker):
                     low=Decimal(str(r['low'])),
                     close=Decimal(str(r['close'])),
                     volume=int(r['volume'] or 0),
-                    adjusted_close=Decimal(str(r['close']))
+                    adjusted_close=Decimal(str(r.get('adjusted_close') or r['close']))
                 ))
         if new_objs:
             PriceData.objects.bulk_create(new_objs)
+            invalidate_latest_close_cache(stock_ids=[stock.id])
         total_count = stock.price_data.count()
         latest = stock.price_data.order_by('-date').first()
         latest_close = float(latest.close) if latest and latest.close else 0.0
@@ -3014,12 +3032,13 @@ def refresh_all_stocks(request):
                         low=Decimal(str(r['low'])),
                         close=Decimal(str(r['close'])),
                         volume=int(r['volume'] or 0),
-                        adjusted_close=Decimal(str(r['close']))
+                        adjusted_close=Decimal(str(r.get('adjusted_close') or r['close']))
                     ) for r in rows if r['date'] not in existing
                 ]
                 if new_objs:
                     PriceData.objects.bulk_create(new_objs)
-                latest = st.price_data.order_by('-date').first()
+                    invalidate_latest_close_cache(stock_ids=[st.id])
+                latest = st.price_data.order_by("-date").first()
                 if latest and latest.close:
                     st.latest_close_price = latest.close
             except Exception as e:

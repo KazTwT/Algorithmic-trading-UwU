@@ -189,6 +189,10 @@ class Command(BaseCommand):
                     ["open_price", "high", "low", "close", "volume", "adjusted_close"],
                     batch_size=500,
                 )
+            if to_create or to_update:
+                from trading.services.price_cache import invalidate_latest_close_cache
+
+                invalidate_latest_close_cache(stock_ids=[stock.id])
             created_total += len(to_create)
             updated_total += len(to_update)
             self.stdout.write(

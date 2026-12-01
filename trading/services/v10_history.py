@@ -48,10 +48,16 @@ def completed_sessions_only(
     today = now_et.date()
     minute = now_et.hour * 60 + now_et.minute
     today_complete = minute >= get_market_close_minute(today)
+
+    def _bar_day(bar):
+        # Support both the tuple bars used by the V10 fetchers and the dict
+        # bars returned by the legacy provider client.
+        return bar.get("date") if isinstance(bar, dict) else bar[0]
+
     return [
         bar
         for bar in bars
-        if bar[0] < today or (bar[0] == today and today_complete)
+        if _bar_day(bar) < today or (_bar_day(bar) == today and today_complete)
     ]
 
 
@@ -67,6 +73,10 @@ def history_is_stale(diagnostics: Optional[Dict[str, Dict[str, Any]]] = None) ->
             int(row.get("rows") or 0) < MIN_HISTORY_ROWS
             or last is None
             or str(last) < expected
+            # A newer partial bar can hide the fact that the completed session
+            # itself is missing.  Check for that date explicitly instead of
+            # trusting MAX(date) alone.
+            or not row.get("expected_present", True)
             or int(row.get("missing_adjusted") or 0) > 0
             or int(row.get("invalid_close") or 0) > 0
         ):
@@ -76,6 +86,7 @@ def history_is_stale(diagnostics: Optional[Dict[str, Dict[str, Any]]] = None) ->
 
 def history_diagnostics(tickers: Iterable[str] = HISTORY_TICKERS) -> Dict[str, Dict[str, Any]]:
     diagnostics: Dict[str, Dict[str, Any]] = {}
+    expected = expected_decision_session()
     for ticker in tickers:
         qs = PriceData.objects.filter(stock__ticker=ticker)
         agg = qs.aggregate(rows=Count("id"), first=Min("date"), last=Max("date"))
@@ -83,6 +94,7 @@ def history_diagnostics(tickers: Iterable[str] = HISTORY_TICKERS) -> Dict[str, D
             "rows": int(agg["rows"] or 0),
             "first": agg["first"].isoformat() if agg["first"] else None,
             "last": agg["last"].isoformat() if agg["last"] else None,
+            "expected_present": qs.filter(date=expected).exists(),
             "missing_adjusted": qs.filter(adjusted_close__isnull=True).count(),
             # ``close`` is NOT NULL, so a null check is dead.  A stored close
             # of zero (or negative) is the real bad row: the V10 ladder would
@@ -132,6 +144,10 @@ def _upsert(ticker: str, bars: List[Any]) -> int:
             ["open_price", "high", "low", "close", "volume", "adjusted_close"],
             batch_size=500,
         )
+    if to_create or to_update:
+        from trading.services.price_cache import invalidate_latest_close_cache
+
+        invalidate_latest_close_cache(stock_ids=[stock.id])
     return len(to_create)
 
 
@@ -162,6 +178,7 @@ def ensure_v10_history(
             row["rows"] < min_rows
             or last is None
             or str(last) < expected
+            or not row.get("expected_present", True)
             # A row without an adjusted close is raw-only.  The V10 feed would
             # silently treat it as already adjusted, so a split in the series
             # would look like a real crash. It is incomplete history and must

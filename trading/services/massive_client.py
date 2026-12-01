@@ -119,12 +119,18 @@ class MassiveAPIClient:
 
             res_item = chart_res[0]
             timestamps = res_item.get("timestamp", [])
-            quotes = res_item.get("indicators", {}).get("quote", [{}])[0]
+            indicators = res_item.get("indicators", {})
+            quotes = (indicators.get("quote") or [{}])[0]
             opens = quotes.get("open", [])
             highs = quotes.get("high", [])
             lows = quotes.get("low", [])
             closes = quotes.get("close", [])
             volumes = quotes.get("volume", [])
+            # The chart API returns split/dividend-adjusted closes alongside
+            # the raw OHLC arrays.  Persisting the raw close as adjusted (the
+            # old fallback) makes a split look like a real crash to the V10
+            # adjustment reader.
+            adjcloses = (indicators.get("adjclose") or [{}])[0].get("adjclose") or []
 
             bars = []
             for i, ts in enumerate(timestamps):
@@ -144,17 +150,33 @@ class MassiveAPIClient:
                 if e_date and bar_date > e_date:
                     continue
 
+                adj = (
+                    adjcloses[i]
+                    if i < len(adjcloses)
+                    and adjcloses[i] is not None
+                    and not math.isnan(adjcloses[i])
+                    and adjcloses[i] > 0
+                    else c
+                )
+
                 bars.append({
                     "date": bar_date,
                     "open": float(o),
                     "high": float(h),
                     "low": float(l),
                     "close": float(c),
+                    "adjusted_close": float(adj),
                     "volume": int(v or 0),
                     "vwap": float(c),
                     "transactions": None,
                 })
 
+            # Never hand today's unfinished bar to a writer: persisting it as a
+            # close makes the V10 host believe the completed session moved to a
+            # date that has not closed yet.
+            from trading.services.v10_history import completed_sessions_only
+
+            bars = completed_sessions_only(bars)
             logger.info(f"[FastDataHydration] Successfully fetched {len(bars)} historical bars for {clean_ticker} from Yahoo Finance.")
             return bars
         except Exception as e:
@@ -290,6 +312,13 @@ class MassiveAPIClient:
         # If Polygon failed or yielded no bars and we didn't try Yahoo Finance yet:
         if (not aggs or len(aggs) < 10) and not (timespan == "day" and multiplier == 1):
             aggs = self._fetch_from_yahoo_finance(ticker, start_date, end_date)
+
+        # Daily closes are only usable after that session has closed.  Apply the
+        # same completeness rule to every provider, not just the V10 seeder.
+        if aggs and timespan == "day" and multiplier == 1:
+            from trading.services.v10_history import completed_sessions_only
+
+            aggs = completed_sessions_only(aggs)
 
         if aggs:
             if use_cache:

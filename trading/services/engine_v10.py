@@ -104,6 +104,16 @@ class V10Engine:
         ordered = (REGIME_TICKER,) + ASSET_TICKERS + BENCHMARK_TICKERS
         return tuple(dict.fromkeys(ordered))
 
+    def _decision_cutoff(self) -> date:
+        """Newest session whose close is final and usable by V10.1.
+
+        Any stored bar newer than this is an unfinished same-day bar (or a
+        foreign future timestamp).  The legacy ingestion paths did not filter
+        those, and letting one into the replay moved the strategy clock off the
+        completed session.
+        """
+        return self.decision_date or expected_decision_session()
+
     def ensure_universe(self) -> Dict[str, Stock]:
         """Return ``ticker -> Stock`` for the V10 universe, creating rows."""
 
@@ -135,8 +145,12 @@ class V10Engine:
         """
 
         tickers = self.tickers()
+        cutoff = self._decision_cutoff()
         rows = (
-            PriceData.objects.filter(stock__ticker__in=tickers)
+            PriceData.objects.filter(
+                stock__ticker__in=tickers,
+                date__lte=cutoff,
+            )
             .values_list(
                 "stock__ticker",
                 "date",
@@ -188,7 +202,10 @@ class V10Engine:
 
         quotes: Dict[str, Tuple[date, Decimal]] = {}
         rows = (
-            PriceData.objects.filter(stock__ticker__in=self.tickers())
+            PriceData.objects.filter(
+                stock__ticker__in=self.tickers(),
+                date__lte=self._decision_cutoff(),
+            )
             .exclude(close__isnull=True)
             .values_list("stock__ticker", "date", "close")
             .order_by("stock__ticker", "date")

@@ -87,11 +87,12 @@ class InvalidCloseTests(TestCase):
 
     LAST = date(2026, 11, 27)
 
-    def _seed(self, ticker, *, rows=250, bad_close_on=None):
+    def _seed(self, ticker, *, rows=250, bad_close_on=None, last=None):
         stock, _ = Stock.objects.get_or_create(ticker=ticker)
+        last = last or self.LAST
         objects = []
         for offset in range(rows):
-            day = self.LAST - timedelta(days=rows - 1 - offset)
+            day = last - timedelta(days=rows - 1 - offset)
             close = Decimal("0.0000") if day == bad_close_on else Decimal("100.0000")
             objects.append(
                 PriceData(
@@ -119,14 +120,13 @@ class InvalidCloseTests(TestCase):
         bad_day = self.LAST - timedelta(days=5)
         self._seed_basket(bad_close_on=bad_day)
 
-        diag = history_diagnostics()
-        self.assertEqual(diag["QQQ"]["invalid_close"], 1)
-
         with patch.object(
             v10_history,
             "expected_decision_session",
             return_value=self.LAST,
         ):
+            diag = history_diagnostics()
+            self.assertEqual(diag["QQQ"]["invalid_close"], 1)
             self.assertTrue(history_is_stale())
             self.assertFalse(
                 history_is_stale(
@@ -138,6 +138,38 @@ class InvalidCloseTests(TestCase):
                         for ticker in v10_history.HISTORY_TICKERS
                     }
                 )
+            )
+
+    def test_newer_partial_cannot_mask_a_missing_completed_session(self):
+        before = self.LAST - timedelta(days=1)
+        for ticker in v10_history.HISTORY_TICKERS:
+            self._seed(ticker, rows=250, last=before)
+        # A legacy refresh stored the current session's unfinished bar.  It is
+        # newer than the expected close, so MAX(date) alone used to report the
+        # feed as ready even though the required session was absent.
+        self._seed_basket_partial_after()
+        with patch.object(
+            v10_history,
+            "expected_decision_session",
+            return_value=self.LAST,
+        ):
+            diag = history_diagnostics()
+            self.assertGreater(diag["QQQ"]["last"], self.LAST.isoformat())
+            self.assertFalse(diag["QQQ"]["expected_present"])
+            self.assertTrue(history_is_stale())
+
+    def _seed_basket_partial_after(self):
+        for ticker in v10_history.HISTORY_TICKERS:
+            stock, _ = Stock.objects.get_or_create(ticker=ticker)
+            PriceData.objects.create(
+                stock=stock,
+                date=self.LAST + timedelta(days=3),
+                open_price=Decimal("100.0000"),
+                high=Decimal("101.0000"),
+                low=Decimal("99.0000"),
+                close=Decimal("100.0000"),
+                adjusted_close=Decimal("100.0000"),
+                volume=1000,
             )
 
     def test_backfill_refetches_a_ticker_with_an_unusable_close(self):

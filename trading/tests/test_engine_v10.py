@@ -275,10 +275,10 @@ class V10EngineDataIntegrityTests(V10EngineTestCase):
         self.assertEqual(plan["expected_session"], self.days[-1].isoformat())
         self.assertEqual(plan["allocations"], {})
 
-    def test_partial_same_day_bar_is_not_traded(self):
-        # A data feed can write today's partial bar before the close.  The
-        # decision then ends on a session that is not complete yet; it must not
-        # be executed as if it were a closing print.
+    def test_partial_same_day_bar_is_ignored_not_traded(self):
+        # A data feed can write today's partial bar before the close.  It must
+        # not enter the decision (or block the completed session's decision):
+        # the strategy acts on the last finished close only.
         self.write_uptrend()
         extra = self.days[-1] + timedelta(days=1)
         while extra.weekday() >= 5:
@@ -294,10 +294,10 @@ class V10EngineDataIntegrityTests(V10EngineTestCase):
             volume=1000,
         )
         plan = self.engine().plan()
-        self.assertFalse(plan["ready"])
-        self.assertIn("stale data", plan["message"])
-        self.assertEqual(plan["as_of"], extra)
-        self.assertEqual(plan["allocations"], {})
+        self.assertTrue(plan["ready"], plan["message"])
+        self.assertEqual(plan["as_of"], self.days[-1])
+        self.assertTrue(plan["targets"])
+        self.assertTrue(all(target["price"] < 900 for target in plan["targets"]))
 
     def test_live_default_expects_the_previous_nyse_session(self):
         from trading.services.market_calendar import (

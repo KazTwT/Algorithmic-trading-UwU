@@ -752,10 +752,15 @@ class MomentumCalculator:
                         low=Decimal(str(data_point["low"])),
                         close=Decimal(str(data_point["close"])),
                         volume=data_point["volume"],
-                        adjusted_close=Decimal(str(data_point["close"])),
+                        adjusted_close=Decimal(
+                            str(data_point.get("adjusted_close") or data_point["close"])
+                        ),
                     ))
             if new_objs:
                 PriceData.objects.bulk_create(new_objs)
+                from trading.services.price_cache import invalidate_latest_close_cache
+
+                invalidate_latest_close_cache(stock_ids=[stock.id])
                 new_records = len(new_objs)
 
             logger.info(f"Backfilled {new_records} price records for {stock.ticker}")
