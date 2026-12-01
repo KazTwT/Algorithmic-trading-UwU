@@ -406,3 +406,19 @@ class AncientHistoryAndUpsertTests(TestCase):
             diag = history_diagnostics()
             self.assertGreaterEqual(diag["QQQ"]["missing_sessions"], 1)
             self.assertTrue(history_is_stale())
+
+    def test_multiple_missing_recent_sessions_are_counted(self):
+        self._seed_recent()
+        qqq = Stock.objects.get(ticker="QQQ")
+        victims = [
+            self.LAST - timedelta(days=offset) for offset in (2, 3, 4)
+        ]
+        PriceData.objects.filter(stock=qqq, date__in=victims).delete()
+
+        with patch.object(
+            v10_history,
+            "expected_decision_session",
+            return_value=self.LAST,
+        ):
+            diag = history_diagnostics()
+            self.assertGreaterEqual(diag["QQQ"]["missing_sessions"], 3)

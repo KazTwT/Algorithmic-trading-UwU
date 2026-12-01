@@ -565,11 +565,18 @@ def portfolio_detail(request, portfolio_id):
     trade_stock_ids = {t.stock_id for t in recent_trades if t.stock_id}
     signals_by_stock = {}
     if trade_stock_ids:
+        # Bound the lookup: only recent signals can explain a recent trade,
+        # and the row cap keeps a long multi-slot signal history from being
+        # loaded into memory on every page view.
+        signal_cutoff = timezone.now() - timedelta(days=60)
         for sig in (
-            TradingSignal.objects.filter(stock_id__in=trade_stock_ids)
+            TradingSignal.objects.filter(
+                stock_id__in=trade_stock_ids,
+                created_at__gte=signal_cutoff,
+            )
             .exclude(reason="")
             .select_related("stock")
-            .order_by("stock_id", "-created_at")
+            .order_by("stock_id", "-created_at")[:500]
         ):
             signals_by_stock.setdefault(sig.stock_id, []).append(sig)
     for trade in recent_trades:

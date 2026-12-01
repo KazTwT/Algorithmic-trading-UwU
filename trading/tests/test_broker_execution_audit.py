@@ -523,6 +523,22 @@ class AmbiguousBrokerSubmissionTests(BrokerageAuditTestCase):
         self.assertEqual(trade.status, "SUBMITTED")
         self.assertTrue(trade.external_order_id.startswith("sor_"))
 
+    def test_broker_lookup_filled_order_is_left_for_the_poller(self):
+        executor = MagicMock()
+        executor.get_order_by_client_order_id.return_value = {
+            "id": "alpaca-order-filled",
+            "status": "FILLED",
+        }
+
+        with self.assertRaises(Exception):
+            self._route(executor)
+
+        trade = Trade.objects.get(portfolio=self.portfolio, stock=self.stock)
+        # The fill details are settled by update_trade_status, not inferred
+        # from the reconciliation snapshot.
+        self.assertEqual(trade.status, "SUBMITTED")
+        self.assertEqual(trade.external_order_id, "alpaca-order-filled")
+
     def test_broker_lookup_proving_cancel_is_terminal(self):
         """If reconciliation finds the order already dead, close it out."""
         executor = MagicMock()

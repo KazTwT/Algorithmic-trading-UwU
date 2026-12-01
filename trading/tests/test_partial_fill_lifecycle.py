@@ -191,6 +191,19 @@ class PartialFillLifecycleTests(TestCase):
         self.portfolio.refresh_from_db()
         self.assertEqual(self.portfolio.current_cash, Decimal("9000.00"))
 
+    def test_cancel_with_no_fill_moves_nothing(self):
+        trade = self._trade()
+        executor = _PartialExecutor([("CANCELLED", 0, "100.00")])
+
+        result = self._evaluate(executor)
+
+        self.assertEqual(result, [])
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "CANCELLED")
+        self.assertFalse(Position.objects.filter(portfolio=self.portfolio).exists())
+        self.portfolio.refresh_from_db()
+        self.assertEqual(self.portfolio.current_cash, Decimal("10000.00"))
+
     def test_partial_then_rejection_settles_the_filled_slice(self):
         trade = self._trade()
         executor = _PartialExecutor(

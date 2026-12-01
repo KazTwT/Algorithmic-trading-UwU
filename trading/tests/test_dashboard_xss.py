@@ -39,6 +39,7 @@ class DashboardXssTests(SimpleTestCase):
             ".replace(/</g, '&lt;')",
             ".replace(/>/g, '&gt;')",
             ".replace(/\"/g, '&quot;')",
+            ".replace(/'/g, '&#39;')",
         ):
             with self.subTest(needle=needle):
                 self.assertIn(needle, base)
