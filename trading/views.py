@@ -10,7 +10,7 @@ from datetime import timedelta
 import uuid
 import re
 import logging
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from django.db.models import Count, Min, Max, F
 from snaptrade_client import SnapTrade, SnapTradeAuth
 from trading.models import Stock, PriceData, MomentumScore, TradingSignal, RebalanceEvent, SystemSettings, AutomationLog, SimulationRun
@@ -176,24 +176,17 @@ def dashboard(request):
         connected_ports = [p for p in portfolios if _is_broker_connected(p)]
     except Exception:
         connected_ports = [p for p in portfolios if p.snaptrade_account_id and p.snaptrade_user_id]
-    main_portfolio = connected_ports[0] if connected_ports else (portfolios[0] if portfolios else None)
+    # Prefer the configured execution target for display, but never rewrite the
+    # setting from a GET.
+    preferred_portfolio = SystemSettings.get_settings().target_portfolio
+    if preferred_portfolio is not None and preferred_portfolio in portfolios:
+        main_portfolio = preferred_portfolio
+    else:
+        main_portfolio = connected_ports[0] if connected_ports else (portfolios[0] if portfolios else None)
 
-    # Automatically synchronize SystemSettings to active broker portfolio
-    if connected_ports and main_portfolio:
-        s_settings = SystemSettings.get_settings()
-        s_updates = []
-        if s_settings.target_portfolio_id != main_portfolio.id:
-            s_settings.target_portfolio = main_portfolio
-            s_updates.append("target_portfolio")
-        if s_settings.execution_mode != "broker":
-            s_settings.execution_mode = "broker"
-            s_updates.append("execution_mode")
-        if not s_settings.auto_trading_enabled:
-            s_settings.auto_trading_enabled = True
-            s_updates.append("auto_trading_enabled")
-        if s_updates:
-            s_settings.save(update_fields=s_updates)
-
+    # Rendering the dashboard is a read-only operation.  It must never retarget
+    # the execution settings or arm auto-trading just because a broker is
+    # connected; those mutations belong to an explicit POST (settings/save).
     active_positions = []
     total_positions_val = Decimal("0.00")
     total_unrealized_pnl = Decimal("0.00")
@@ -267,9 +260,18 @@ def dashboard(request):
         session_alpha = ((main_portfolio.total_value - main_portfolio.initial_cash) / main_portfolio.initial_cash) * Decimal("100.00")
     
     is_broker_connected = False
-    if main_portfolio and main_portfolio.snaptrade_account_id:
-        user_secret = getattr(main_portfolio, 'snaptrade_user_secret', '')
-        is_broker_connected = bool(user_secret and main_portfolio.snaptrade_account_id)
+    if main_portfolio:
+        # Use the same backend-aware check as execution.  Testing only the
+        # SnapTrade fields labelled Alpaca-direct deployments "Paper Mode" and
+        # hid the live broker panel.
+        try:
+            from trading.services.order_router import _is_broker_connected
+            is_broker_connected = _is_broker_connected(main_portfolio)
+        except Exception:
+            is_broker_connected = bool(
+                getattr(main_portfolio, 'snaptrade_user_secret', '')
+                and main_portfolio.snaptrade_account_id
+            )
     
     # Activity Tracker (GitHub & Claude Style) - Cached with 30s TTL for fast rendering
     cached_counts = cache.get("dashboard_activity_counts")
@@ -649,7 +651,13 @@ def momentum_scores(request):
     latest_date = request.GET.get('date')
     if latest_date:
         from datetime import datetime
-        calculation_date = datetime.strptime(latest_date, '%Y-%m-%d').date()
+        try:
+            calculation_date = datetime.strptime(latest_date, '%Y-%m-%d').date()
+        except (ValueError, TypeError):
+            # Untrusted query input: fall back to the latest stored score
+            # instead of raising a 500.
+            latest_date = None
+            calculation_date = timezone.now().date()
     else:
         calculation_date = timezone.now().date()
     
@@ -1428,21 +1436,21 @@ def execute_trade(request, portfolio_id):
     if request.POST.get('limit_price'):
         try:
             limit_price = Decimal(str(request.POST.get('limit_price')).strip())
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, InvalidOperation):
             limit_price = None
 
     stop_price = None
     if request.POST.get('stop_price'):
         try:
             stop_price = Decimal(str(request.POST.get('stop_price')).strip())
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, InvalidOperation):
             stop_price = None
 
     trail_percent = None
     if request.POST.get('trail_percent'):
         try:
             trail_percent = Decimal(str(request.POST.get('trail_percent')).strip())
-        except (ValueError, TypeError):
+        except (ValueError, TypeError, InvalidOperation):
             trail_percent = None
 
     from trading.services.massive_client import get_massive_client, SP500_UNIVERSE
