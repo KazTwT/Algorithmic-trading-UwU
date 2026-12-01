@@ -636,13 +636,25 @@ class OrderRouterService:
                     getattr(settings, "TRADING_SESSION_MODE", "regular")
                     or "regular"
                 ).strip().lower()
-                extended_hours = bool(
-                    kwargs.get("extended_hours")
-                    or (
-                        session_mode in ("extended", "twenty_three_hour")
-                        and order_type
-                        in ("LIMIT", "STOP", "STOP_LIMIT", "TRAILING_STOP")
+                # Alpaca's extended_hours contract is limited to simple LIMIT
+                # orders.  Bracket/OCO/OTO parents and stop/trailing types must
+                # not be marked eligible for the overnight book.
+                advanced_legs = bool(
+                    extra_params
+                    and (
+                        str(extra_params.get("order_class") or "").strip().lower()
+                        in ("bracket", "oco", "oto")
+                        or extra_params.get("take_profit")
+                        or extra_params.get("stop_loss")
+                        or extra_params.get("bracket")
+                        or extra_params.get("trailing_stop")
                     )
+                )
+                extended_hours = bool(
+                    (kwargs.get("extended_hours")
+                     or session_mode in ("extended", "twenty_three_hour"))
+                    and order_type == "LIMIT"
+                    and not advanced_legs
                 )
                 try:
                     trade = executor.place_advanced_order(

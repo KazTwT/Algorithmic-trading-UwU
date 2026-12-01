@@ -2,7 +2,6 @@ import asyncio
 import json
 import time
 from decimal import Decimal
-from unittest import IsolatedAsyncioTestCase
 from django.core.cache import cache
 from django.test import Client
 from trading.tests.support import AuthenticatedTestCase as TestCase
@@ -310,18 +309,25 @@ class NotificationIntegrationTestCase(TestCase):
         self.assertEqual(res_b["trades"][0]["id"], trade_b1.id)
 
 
-class NotificationWebSocketTestCase(IsolatedAsyncioTestCase):
-    """Verifies pure ASGI3 WebSocket streaming, zero-latency broadcasting, and backpressure."""
+class NotificationWebSocketTestCase(TestCase):
+    """Verifies pure ASGI3 WebSocket streaming, zero-latency broadcasting, and backpressure.
 
-    async def asyncSetUp(self):
+    These cases run the async application through ``asyncio.run`` so the class
+    remains a plain, picklable TestCase for Django's ``--parallel`` runner.
+    """
+
+    def setUp(self):
         self.bus = get_notification_bus()
         self.bus.reset()
 
-    async def asyncTearDown(self):
+    def tearDown(self):
         self.bus.reset()
 
-    async def test_websocket_application_handshake_and_broadcast(self):
+    def test_websocket_application_handshake_and_broadcast(self):
         """Verifies WebSocket connection acceptance and sub-millisecond trade broadcast."""
+        asyncio.run(self._websocket_application_handshake_and_broadcast())
+
+    async def _websocket_application_handshake_and_broadcast(self):
         in_queue = asyncio.Queue()
         out_queue = asyncio.Queue()
 
@@ -384,8 +390,11 @@ class NotificationWebSocketTestCase(IsolatedAsyncioTestCase):
         stats = self.bus.get_stats()
         self.assertEqual(stats["active_subscribers"], 0)
 
-    async def test_websocket_application_history_replay(self):
+    def test_websocket_application_history_replay(self):
         """Verifies reconnecting WebSocket client receives missed events from ring buffer."""
+        asyncio.run(self._websocket_application_history_replay())
+
+    async def _websocket_application_history_replay(self):
         in_queue = asyncio.Queue()
         out_queue = asyncio.Queue()
 
@@ -428,6 +437,22 @@ class NotificationWebSocketTestCase(IsolatedAsyncioTestCase):
         # Clean disconnect
         await in_queue.put({"type": "websocket.disconnect"})
         await asyncio.wait_for(consumer_task, timeout=2.0)
+
+
+class NotificationParallelSafetyTestCase(TestCase):
+    def test_async_websocket_case_is_parallel_picklable(self):
+        # #109: Django's --parallel runner pickles the test suite.  An
+        # IsolatedAsyncioTestCase carries an unpicklable _contextvars.Context.
+        import pickle
+
+        case = NotificationWebSocketTestCase(
+            "test_websocket_application_handshake_and_broadcast"
+        )
+        clone = pickle.loads(pickle.dumps(case))
+        self.assertEqual(
+            clone._testMethodName,
+            "test_websocket_application_handshake_and_broadcast",
+        )
 
 
 class NotificationPublisherTestCase(TestCase):

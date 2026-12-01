@@ -1101,11 +1101,6 @@ def initiate_snaptrade_auth(request):
         request.session['snaptrade_user_id'] = user_id
         request.session['snaptrade_user_secret'] = user_secret
         request.session['portfolio_creation_data'] = portfolio_creation_data
-        cache.set(f'snaptrade_oauth_{oauth_state}', {
-            'user_id': user_id,
-            'user_secret': user_secret,
-            'portfolio_data': portfolio_creation_data
-        }, timeout=600)
         
         logger.info("SnapTrade user registered successfully.")
         
@@ -1185,15 +1180,9 @@ def snaptrade_callback(request):
         user_secret = session.get('snaptrade_user_secret')
         portfolio_data = session.get('portfolio_creation_data')
 
-        # Retry-safe fallback for a popup whose cookies were dropped, scoped
-        # strictly to the validated state nonce.
-        if not user_id or not user_secret or not portfolio_data:
-            cached_data = cache.get(f'snaptrade_oauth_{provided_state}')
-            if cached_data:
-                user_id = user_id or cached_data.get('user_id')
-                user_secret = user_secret or cached_data.get('user_secret')
-                portfolio_data = portfolio_data or cached_data.get('portfolio_data')
-
+        # Credentials live only in the initiating session, never in a
+        # process-global cache: a state nonce alone must not be enough to
+        # resurrect a broker secret.
         if not user_id or not user_secret:
             logger.warning(
                 "SnapTrade callback missing credentials after state validation."
@@ -1315,7 +1304,6 @@ def snaptrade_callback(request):
         request.session.pop('snaptrade_user_id', None)
         request.session.pop('snaptrade_user_secret', None)
         request.session.pop('portfolio_creation_data', None)
-        cache.delete(f'snaptrade_oauth_{provided_state}')
         
         brokerage_name = (portfolio_data.get('selected_brokerage') or 'Brokerage').title()
         context = {

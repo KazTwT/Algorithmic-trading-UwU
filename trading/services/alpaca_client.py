@@ -597,10 +597,12 @@ class AlpacaExecutionService:
                 f"Alpaca order rejected for {stock.ticker}: no usable market price."
             )
         qty = quantity if (quantity and quantity > 0) else 1
-        extended_hours = bool(
-            kwargs.get("extended_hours")
-            or (extra_params or {}).get("extended_hours")
-        )
+        # An explicit router decision wins over any extra_params fallback, so a
+        # stop/trailing/bracket order cannot sneak into the extended book.
+        if "extended_hours" in kwargs:
+            extended_hours = bool(kwargs["extended_hours"])
+        else:
+            extended_hours = bool((extra_params or {}).get("extended_hours"))
 
         trade = Trade.objects.create(
             portfolio=portfolio,

@@ -88,13 +88,13 @@ class RouterExtendedHoursFlagTests(TestCase):
         self.assertTrue(executor.calls[0]["extended_hours"])
 
     @override_settings(TRADING_SESSION_MODE="twenty_three_hour")
-    def test_overnight_stop_sets_extended_hours(self):
+    def test_overnight_stop_does_not_set_extended_hours(self):
         executor = _CapturingExecutor()
         self._route(executor, order_type="STOP", stop_price=Decimal("100.00"))
-        self.assertTrue(executor.calls[0]["extended_hours"])
+        self.assertFalse(executor.calls[0]["extended_hours"])
 
     @override_settings(TRADING_SESSION_MODE="twenty_three_hour")
-    def test_overnight_stop_limit_sets_extended_hours(self):
+    def test_overnight_stop_limit_does_not_set_extended_hours(self):
         executor = _CapturingExecutor()
         self._route(
             executor,
@@ -102,17 +102,41 @@ class RouterExtendedHoursFlagTests(TestCase):
             stop_price=Decimal("100.00"),
             limit_price=Decimal("100.00"),
         )
-        self.assertTrue(executor.calls[0]["extended_hours"])
+        self.assertFalse(executor.calls[0]["extended_hours"])
 
     @override_settings(TRADING_SESSION_MODE="twenty_three_hour")
-    def test_overnight_trailing_stop_sets_extended_hours(self):
+    def test_overnight_trailing_stop_does_not_set_extended_hours(self):
         executor = _CapturingExecutor()
         self._route(
             executor,
             order_type="TRAILING_STOP",
             trail_percent=Decimal("2.00"),
         )
-        self.assertTrue(executor.calls[0]["extended_hours"])
+        self.assertFalse(executor.calls[0]["extended_hours"])
+
+    @override_settings(TRADING_SESSION_MODE="twenty_three_hour")
+    def test_overnight_bracket_parent_does_not_set_extended_hours(self):
+        executor = _CapturingExecutor()
+        self._route(
+            executor,
+            extra_params={
+                "order_class": "bracket",
+                "take_profit": {"limit_price": "110.00"},
+                "stop_loss": {"stop_price": "90.00"},
+            },
+        )
+        self.assertFalse(executor.calls[0]["extended_hours"])
+
+    @override_settings(TRADING_SESSION_MODE="twenty_three_hour")
+    def test_explicit_flag_cannot_extend_unsupported_stop(self):
+        executor = _CapturingExecutor()
+        self._route(
+            executor,
+            order_type="STOP",
+            stop_price=Decimal("100.00"),
+            extended_hours=True,
+        )
+        self.assertFalse(executor.calls[0]["extended_hours"])
 
     @override_settings(TRADING_SESSION_MODE="extended")
     def test_extended_session_limit_sets_extended_hours(self):

@@ -3,6 +3,7 @@
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
+from urllib.parse import parse_qs, urlparse
 
 from django.core.cache import cache
 from django.test import override_settings
@@ -30,21 +31,27 @@ class _FakeAccountInfo:
 
 class _FakeSnapTrade:
     instance = None
+    last_login_body = None
 
     def __init__(self, *args, **kwargs):
         self.account_information = _FakeAccountInfo()
-        self.authentication = SimpleNamespace(
-            register_snap_trade_user=lambda **kw: SimpleNamespace(
-                body={"userSecret": "legit-user-secret"}
-            ),
-            login_snap_trade_user=lambda **kw: SimpleNamespace(
+
+        def _login(**kw):
+            _FakeSnapTrade.last_login_body = kw.get("body")
+            return SimpleNamespace(
                 body={
                     "redirectURI": (
                         "https://portal.snaptrade.test/connect"
                         "?token=ONE-TIME-PORTAL-TOKEN"
                     )
                 }
+            )
+
+        self.authentication = SimpleNamespace(
+            register_snap_trade_user=lambda **kw: SimpleNamespace(
+                body={"userSecret": "legit-user-secret"}
             ),
+            login_snap_trade_user=_login,
         )
         _FakeSnapTrade.instance = self
 
@@ -126,15 +133,6 @@ class SnapTradeOAuthStateTests(TestCase):
             "selected_brokerage": "ALPACA",
         }
         session.save()
-        cache.set(
-            f"snaptrade_oauth_{state}",
-            {
-                "user_id": "legit-user",
-                "user_secret": "legit-user-secret",
-                "portfolio_data": session["portfolio_creation_data"],
-            },
-            timeout=600,
-        )
 
         response = self._callback(f"?state={state}")
 
@@ -146,8 +144,59 @@ class SnapTradeOAuthStateTests(TestCase):
         self.assertEqual(self.settings.execution_mode, "broker")
         self.assertIsNone(cache.get(f"snaptrade_oauth_{state}"))
 
+    def test_state_keyed_cache_cannot_resurrect_broker_credentials(self):
+        # #105: even a cache entry keyed by the correct state must not be
+        # enough to complete the flow without the initiating session creds.
+        state = "cache-only-state"
+        session = self.client.session
+        session["snaptrade_oauth_state"] = state
+        session.save()
+        cache.set(
+            f"snaptrade_oauth_{state}",
+            {
+                "user_id": "attacker-user",
+                "user_secret": "ATTACKER-SECRET",
+                "portfolio_data": {
+                    "name": "Attacker Portfolio",
+                    "description": "attacker",
+                    "selected_brokerage": "ALPACA",
+                },
+            },
+            timeout=600,
+        )
+
+        response = self._callback(f"?state={state}")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(
+            Portfolio.objects.filter(snaptrade_user_id="attacker-user").exists()
+        )
+        self.settings.refresh_from_db()
+        self.assertIsNone(self.settings.target_portfolio)
+        self.assertEqual(self.settings.execution_mode, "paper")
+
 
 class SnapTradePortalLoggingTests(TestCase):
+    @override_settings(
+        SNAPTRADE_CLIENT_ID="test-client-id",
+        SNAPTRADE_CLIENT_SECRET="test-client-secret",
+    )
+    def test_initiation_binds_state_to_the_session_without_a_global_cache(self):
+        with (
+            patch("trading.views.SnapTrade", _FakeSnapTrade),
+            patch("trading.views.SnapTradeAuth") as auth,
+        ):
+            auth.commercial_api_key.return_value = "fake-auth"
+            response = self.client.post(reverse("trading:snaptrade_auth"))
+
+        self.assertEqual(response.status_code, 200)
+        body = _FakeSnapTrade.last_login_body
+        self.assertIsNotNone(body)
+        redirect = body["customRedirect"]
+        state = parse_qs(urlparse(redirect).query)["state"][0]
+        self.assertEqual(self.client.session["snaptrade_oauth_state"], state)
+        self.assertIsNone(cache.get(f"snaptrade_oauth_{state}"))
+
     @override_settings(
         SNAPTRADE_CLIENT_ID="test-client-id",
         SNAPTRADE_CLIENT_SECRET="test-client-secret",
