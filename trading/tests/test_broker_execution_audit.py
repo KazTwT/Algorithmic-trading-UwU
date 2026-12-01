@@ -523,6 +523,19 @@ class AmbiguousBrokerSubmissionTests(BrokerageAuditTestCase):
         self.assertEqual(trade.status, "SUBMITTED")
         self.assertTrue(trade.external_order_id.startswith("sor_"))
 
+    def test_lookup_without_an_id_keeps_the_client_order_id(self):
+        executor = MagicMock()
+        executor.get_order_by_client_order_id.return_value = {
+            "status": "NEW"
+        }
+
+        with self.assertRaises(Exception):
+            self._route(executor)
+
+        trade = Trade.objects.get(portfolio=self.portfolio, stock=self.stock)
+        self.assertEqual(trade.status, "SUBMITTED")
+        self.assertTrue(trade.external_order_id.startswith("sor_"))
+
     def test_broker_lookup_filled_order_is_left_for_the_poller(self):
         executor = MagicMock()
         executor.get_order_by_client_order_id.return_value = {

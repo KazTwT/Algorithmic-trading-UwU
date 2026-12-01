@@ -191,6 +191,25 @@ class PartialFillLifecycleTests(TestCase):
         self.portfolio.refresh_from_db()
         self.assertEqual(self.portfolio.current_cash, Decimal("9000.00"))
 
+    def test_zero_fill_partial_remains_open_and_polled(self):
+        trade = self._trade()
+        trade.status = "PARTIALLY_FILLED"
+        trade.filled_quantity = 0
+        trade.save(update_fields=["status", "filled_quantity"])
+
+        executor = MagicMock()
+        executor.update_trade_status.return_value = False
+        service = AutoTraderService(portfolio=self.portfolio)
+        service.settings.execution_mode = "broker"
+        service.trading_executor = executor
+
+        service.sync_pending_trades()
+
+        executor.update_trade_status.assert_called_once()
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "PARTIALLY_FILLED")
+        self.assertFalse(trade.is_settled)
+
     def test_cancel_with_no_fill_moves_nothing(self):
         trade = self._trade()
         executor = _PartialExecutor([("CANCELLED", 0, "100.00")])

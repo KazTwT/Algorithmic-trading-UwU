@@ -56,6 +56,24 @@ class EquitySnapshotTests(TestCase):
             Decimal("100000"),
         )
 
+    def test_peak_persists_across_a_recovery(self):
+        EquitySnapshot.record_snapshot(self.portfolio)
+        self.portfolio.current_cash = Decimal("90000.00")
+        self.portfolio.total_value = Decimal("90000.00")
+        self.portfolio.save(update_fields=["current_cash", "total_value"])
+        EquitySnapshot.record_snapshot(self.portfolio)
+        self.portfolio.current_cash = Decimal("95000.00")
+        self.portfolio.total_value = Decimal("95000.00")
+        self.portfolio.save(update_fields=["current_cash", "total_value"])
+        recovered = EquitySnapshot.record_snapshot(self.portfolio)
+
+        # 95k against the 100k peak is still a 5% drawdown.
+        self.assertEqual(recovered.drawdown_pct, Decimal("5.00"))
+        self.assertEqual(
+            Decimal(str(recovered.metadata["peak_equity"])),
+            Decimal("100000"),
+        )
+
     def test_snapshots_older_than_the_retention_window_are_pruned(self):
         old = EquitySnapshot.objects.create(
             portfolio=self.portfolio,

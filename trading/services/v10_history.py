@@ -35,12 +35,11 @@ MIN_HISTORY_ROWS = 200
 # Readiness only needs the sessions the V10 ladder can actually read (SMA200 +
 # 20-day vol).  Older rows must not block a cycle: one 2016 raw-only bar would
 # otherwise keep the host permanently not-ready and re-fetch all of history.
-DIAGNOSTIC_LOOKBACK_DAYS = 500
-REFRESH_LOOKBACK_DAYS = 500
-# A gap inside the recent signal window is what flips the volatility ladder.
-# Check the most recent quarter of sessions for missing trading days; older
-# gaps are covered by the row-count/edge checks.
-GAP_CHECK_SESSIONS = 60
+# Covers the full SMA200 (≈280 calendar days) plus the vol20 window.  A gap
+# anywhere the ladder can read must block the plan, but an older raw-only bar
+# outside this range must not (see #57).
+DIAGNOSTIC_LOOKBACK_DAYS = 350
+REFRESH_LOOKBACK_DAYS = 350
 
 
 def completed_sessions_only(
@@ -75,15 +74,15 @@ def completed_sessions_only(
     ]
 
 
-def _required_sessions(expected: date, count: int) -> List[date]:
-    """The last ``count`` NYSE sessions ending at ``expected`` (inclusive)."""
+def _required_sessions(start: date, end: date) -> List[date]:
+    """Every NYSE session in ``[start, end]`` inclusive."""
 
     sessions: List[date] = []
-    cursor = expected
-    while len(sessions) < count:
+    cursor = start
+    while cursor <= end:
         if is_trading_day(cursor):
             sessions.append(cursor)
-        cursor -= timedelta(days=1)
+        cursor += timedelta(days=1)
     return sessions
 
 
@@ -124,8 +123,6 @@ def history_diagnostics(
 ) -> Dict[str, Dict[str, Any]]:
     diagnostics: Dict[str, Dict[str, Any]] = {}
     expected = expected or expected_decision_session()
-    required_sessions = _required_sessions(expected, GAP_CHECK_SESSIONS)
-    required_set = set(required_sessions)
     window_start = expected - timedelta(days=DIAGNOSTIC_LOOKBACK_DAYS)
     for ticker in tickers:
         qs = PriceData.objects.filter(stock__ticker=ticker)
@@ -134,18 +131,21 @@ def history_diagnostics(
         # raw-only bar outside the lookback window must not block trading.
         recent = qs.filter(date__gte=window_start)
         rows_count = int(agg["rows"] or 0)
-        # Gap checking is only meaningful once the ticker has the full row
-        # count; a short series is already reported stale by ``rows`` and is
-        # repaired from scratch.
-        if rows_count >= MIN_HISTORY_ROWS:
-            present = set(
-                qs.filter(date__in=required_set).values_list("date", flat=True)
-            )
-            missing_sessions = sum(
-                1 for day in required_sessions if day not in present
-            )
-        else:
-            missing_sessions = 0
+        # A gap anywhere inside the stored indicator range is fatal to SMA200 /
+        # vol20.  Check every session in [max(window_start, first_row), expected]
+        # so a gap in the SMA200 tail (not just the last 60 sessions) is caught.
+        range_start = window_start
+        first_seen = agg["first"]
+        if first_seen and first_seen > range_start:
+            range_start = first_seen
+        required_sessions = _required_sessions(range_start, expected)
+        required_set = set(required_sessions)
+        present = set(
+            qs.filter(date__in=required_set).values_list("date", flat=True)
+        )
+        missing_sessions = sum(
+            1 for day in required_sessions if day not in present
+        )
         diagnostics[ticker] = {
             "rows": rows_count,
             "first": agg["first"].isoformat() if agg["first"] else None,

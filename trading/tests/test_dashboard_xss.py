@@ -24,6 +24,7 @@ class DashboardXssTests(SimpleTestCase):
 
     def test_bot_activity_escapes_details_and_title(self):
         dashboard = self._template("dashboard.html")
+        self.assertIn("const esc = window.escapeHtml", dashboard)
         self.assertIn("${esc(l.details", dashboard)
         self.assertIn('title="${esc(l.details', dashboard)
         self.assertIn("${esc(l.action)}", dashboard)

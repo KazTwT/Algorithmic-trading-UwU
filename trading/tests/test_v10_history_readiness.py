@@ -252,8 +252,9 @@ class AncientHistoryAndUpsertTests(TestCase):
         for ticker in v10_history.HISTORY_TICKERS:
             stock, _ = Stock.objects.get_or_create(ticker=ticker)
             objects = []
-            for offset in range(250):
-                day = self.LAST - timedelta(days=249 - offset)
+            # Cover the full 350-day diagnostic window contiguously.
+            for offset in range(380):
+                day = self.LAST - timedelta(days=379 - offset)
                 objects.append(
                     PriceData(
                         stock=stock,
