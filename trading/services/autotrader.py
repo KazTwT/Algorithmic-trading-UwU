@@ -643,11 +643,14 @@ class AutoTraderService:
         if not has_positions and current_value > Decimal("0"):
             return {
                 "triggered": False,
+                "baseline_missing": False,
                 "drop_pct": Decimal("0"),
                 "baseline_value": current_value,
                 "current_value": current_value,
                 "reason": f"Portfolio '{self.portfolio.name}' is 100% cash with 0 open positions. Circuit breaker not active.",
             }
+
+        threshold_pct = getattr(self.settings, "circuit_breaker_drawdown_pct", Decimal("5.00")) or Decimal("5.00")
 
         # Cached single-day baseline:
         baseline_value = self._circuit_breaker_baseline.get(calculation_date)
@@ -678,13 +681,70 @@ class AutoTraderService:
             if baseline_value is not None:
                 self._circuit_breaker_baseline[calculation_date] = baseline_value
 
-        # 4. If no baseline can be established, default to current value (no drop)
+        # 4. No baseline can be established: fail closed.  Defaulting the
+        # baseline to the current value would make the daily brake unable to
+        # trip, which is the silent-failure mode this guard exists to prevent.
         if baseline_value is None or baseline_value <= Decimal("0"):
-            baseline_value = current_value
+            reason = (
+                f"Daily drawdown baseline unavailable for portfolio "
+                f"'{self.portfolio.name}': no previous-session PerformanceMetric "
+                f"and no local initial-cash fallback. Failing closed; all BUY "
+                f"operations are halted until a verified baseline exists."
+            )
+            logger.error(f"[AutoTrader] {reason}")
+            newly_triggered = not self.settings.circuit_breaker_triggered
+            if newly_triggered:
+                self.settings.circuit_breaker_triggered = True
+                self.settings.circuit_breaker_triggered_at = timezone.now()
+                self.settings.save(
+                    update_fields=[
+                        "circuit_breaker_triggered",
+                        "circuit_breaker_triggered_at",
+                        "updated_at",
+                    ]
+                )
+            TradingSignal.objects.filter(
+                is_executed=False, signal_type="BUY"
+            ).delete()
+            pending_buys = Trade.objects.filter(
+                portfolio=self.portfolio,
+                status__in=["PENDING", "SUBMITTED"],
+                trade_type="BUY",
+            )
+            for pb in pending_buys:
+                try:
+                    if hasattr(self, "order_router") and self.order_router:
+                        self.order_router.cancel_order(
+                            pb.id,
+                            reason="Cancelled by emergency circuit breaker (baseline unavailable)",
+                        )
+                except Exception as cancel_err:
+                    logger.warning(
+                        "[AutoTrader] Baseline-missing breaker cancel failed for Trade #%s: %s",
+                        pb.id,
+                        cancel_err,
+                    )
+            if log_alert and newly_triggered:
+                AutomationLog.objects.create(
+                    action="CIRCUIT_BREAKER",
+                    status="ERROR",
+                    details=reason,
+                    signals_count=0,
+                    trades_count=0,
+                    total_value=current_value,
+                )
+            return {
+                "triggered": True,
+                "baseline_missing": True,
+                "drop_pct": Decimal("0"),
+                "threshold_pct": threshold_pct,
+                "baseline_value": Decimal("0"),
+                "current_value": current_value,
+                "reason": reason,
+            }
 
         drop_amount = baseline_value - current_value
         drop_pct = (drop_amount / baseline_value) * Decimal("100")
-        threshold_pct = getattr(self.settings, "circuit_breaker_drawdown_pct", Decimal("5.00")) or Decimal("5.00")
         is_triggered = drop_pct >= threshold_pct
         reason = ""
 
@@ -748,17 +808,31 @@ class AutoTraderService:
                 except Exception:
                     pass
         else:
+            # Cooldown: only a new calculation date re-arms the breaker.  A
+            # same-day recovery must not erase a breach.
             if self.settings.circuit_breaker_triggered:
-                from trading.services.risk_manager import get_risk_manager
-                get_risk_manager().reset_circuit_breaker()
-                self.settings.refresh_from_db()
-                logger.info(
-                    f"[AutoTrader] Circuit breaker auto-cleared for '{self.portfolio.name}' "
-                    f"(current drop: {drop_pct:.2f}% vs threshold {threshold_pct:.2f}%)."
-                )
+                cb_time = self.settings.circuit_breaker_triggered_at
+                if cb_time and cb_time.date() < calculation_date:
+                    from trading.services.risk_manager import get_risk_manager
+                    get_risk_manager().reset_circuit_breaker()
+                    self.settings.refresh_from_db()
+                    logger.info(
+                        f"[AutoTrader] Circuit breaker re-armed for '{self.portfolio.name}' "
+                        f"on a new session (current drop: {drop_pct:.2f}% vs threshold "
+                        f"{threshold_pct:.2f}%)."
+                    )
+                else:
+                    is_triggered = True
+                    reason = (
+                        f"Circuit breaker cooldown active for portfolio "
+                        f"'{self.portfolio.name}': drawdown is {drop_pct:.2f}% "
+                        f"(below the {threshold_pct:.2f}% threshold) but the breaker "
+                        f"remains tripped for the rest of this calculation date."
+                    )
 
         return {
             "triggered": is_triggered,
+            "baseline_missing": False,
             "drop_pct": drop_pct,
             "threshold_pct": threshold_pct,
             "baseline_value": baseline_value,

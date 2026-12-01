@@ -37,6 +37,12 @@ MIN_REBALANCE_SHARES = 2
 # orders, and a wide quote is a liquidity warning rather than a fill price.
 THIN_SESSION_SPREAD_LIMIT_PCT = Decimal("1.00")
 
+# A position mark older than this cannot be trusted for an emergency exit.  The
+# fallback is the last verified RTH close; if even that is absent, the
+# liquidation fails loudly instead of silently leaving risk open or pretending
+# the book is flat.  Seven days covers a long weekend plus a holiday.
+LIQUIDATION_MARK_MAX_AGE = timedelta(days=7)
+
 logger = logging.getLogger(__name__)
 
 _local = threading.local()
@@ -120,6 +126,25 @@ def _is_broker_connected(portfolio: Portfolio) -> bool:
     return True
 
 
+def _latest_verified_close(stock: Stock) -> Tuple[Optional[object], Optional[Decimal]]:
+    """Newest stored close that is proven to be a usable daily close.
+
+    Used only as the explicit fallback for an emergency liquidation when the
+    live position mark is missing or stale.  A 23/5 night print is excluded by
+    the same provenance rule the V10 signal uses.
+    """
+
+    from trading.services.overnight_policy import rth_close_problem
+
+    for row in stock.price_data.order_by("-date")[:20]:
+        if row.close is None or row.close <= Decimal("0"):
+            continue
+        if rth_close_problem(row.date, row.session_kind, row.close_minute_et):
+            continue
+        return row.date, Decimal(str(row.close))
+    return None, None
+
+
 class SetupArchetype:
     """Trading setup archetypes for Smart Order Router execution fill optimization."""
     BREAKOUT = "BREAKOUT"
@@ -148,6 +173,9 @@ class OrderRouterService:
 
     def __init__(self, portfolio: Optional[Portfolio] = None):
         self.portfolio = portfolio or Portfolio.objects.filter(is_active=True).first()
+        # Populated by panic_liquidate_all() so a caller/UI can distinguish a
+        # completed emergency exit from a failed one without parsing log text.
+        self.last_liquidation_failures: List[str] = []
 
     @staticmethod
     def optimize_order_for_setup(
@@ -1850,13 +1878,49 @@ class OrderRouterService:
 
         action = "SELL" if pos.quantity > 0 else "BUY"
         qty = abs(pos.quantity)
-        cur_p = pos.current_price or stock.latest_close_price
-        if not cur_p or cur_p <= Decimal("0"):
-            logger.warning(
-                "[OrderRouter] Panic liquidation blocked for %s: no usable market price.",
-                stock.ticker,
-            )
-            return None
+
+        # An emergency exit must never silently skip because the quote is
+        # missing/stale.  Prefer a fresh position mark; otherwise fall back to
+        # the last verified RTH close and record *why* on the trade.  If even
+        # that is unavailable, fail loudly and leave the position visibly open.
+        cur_p = pos.current_price
+        fallback_reason = ""
+        mark_stale = False
+        if cur_p and cur_p > Decimal("0") and pos.last_updated:
+            mark_stale = (timezone.now() - pos.last_updated) > LIQUIDATION_MARK_MAX_AGE
+        if not cur_p or cur_p <= Decimal("0") or mark_stale:
+            quote_day, verified = _latest_verified_close(stock)
+            if verified is not None:
+                source = (
+                    f"last verified RTH close {quote_day.isoformat()}"
+                    if quote_day
+                    else "last verified close"
+                )
+                if not cur_p or cur_p <= Decimal("0"):
+                    fallback_reason = (
+                        f"[LIQUIDATION_PRICE_FALLBACK] no usable position mark; "
+                        f"using {source} at ${verified}."
+                    )
+                else:
+                    fallback_reason = (
+                        f"[LIQUIDATION_PRICE_FALLBACK] position mark ${cur_p} is stale "
+                        f"(last updated {pos.last_updated.isoformat()}); using {source} "
+                        f"at ${verified}."
+                    )
+                logger.warning(
+                    "[OrderRouter] Panic liquidation for %s %s",
+                    stock.ticker,
+                    fallback_reason,
+                )
+                cur_p = verified
+            else:
+                self._record_liquidation_failure(
+                    p,
+                    stock,
+                    qty,
+                    "no fresh position mark and no verified RTH close",
+                )
+                return None
 
         # Cancel in-flight pending/open orders for this stock first to ensure broker releases held shares
         open_orders = Trade.objects.filter(
@@ -1871,17 +1935,79 @@ class OrderRouterService:
                 logger.warning(f"[OrderRouter] Could not cancel open order #{oo.id} for {stock.ticker}: {e}")
 
         logger.warning(f"[OrderRouter] Panic liquidation dispatched for {stock.ticker} ({qty} shares): {reason}")
-        return self.route_order(
-            portfolio=p,
-            stock=stock,
-            action=action,
-            order_type="MARKET",
-            quantity=qty,
-            price=cur_p,
-            time_in_force="DAY",
-            is_short_authorized=(action == "BUY"),
-            is_liquidation=True,
+        try:
+            trade = self.route_order(
+                portfolio=p,
+                stock=stock,
+                action=action,
+                order_type="MARKET",
+                quantity=qty,
+                price=cur_p,
+                time_in_force="DAY",
+                is_short_authorized=(action == "BUY"),
+                is_liquidation=True,
+            )
+        except Exception as exc:
+            self._record_liquidation_failure(
+                p,
+                stock,
+                qty,
+                f"order routing failed: {exc}",
+            )
+            return None
+
+        if trade is None:
+            self._record_liquidation_failure(
+                p,
+                stock,
+                qty,
+                "router returned no liquidation order",
+            )
+            return None
+
+        if fallback_reason:
+            trade.error_message = (
+                f"{trade.error_message or ''} {fallback_reason}".strip()
+            )
+            trade.save(update_fields=["error_message"])
+        if trade.status in ("REJECTED", "CANCELLED", "EXPIRED"):
+            self._record_liquidation_failure(
+                p,
+                stock,
+                qty,
+                f"liquidation order ended {trade.status}",
+            )
+        return trade
+
+    def _record_liquidation_failure(
+        self,
+        portfolio: Portfolio,
+        stock: Stock,
+        quantity,
+        reason: str,
+    ) -> None:
+        """Make a failed emergency exit operator-visible, never silently flat."""
+
+        detail = (
+            f"[LIQUIDATION_FAILED] {stock.ticker}: {reason}. "
+            f"The position of {quantity} shares remains open; no flat state was recorded."
         )
+        logger.critical("[OrderRouter] %s", detail)
+        try:
+            AutomationLog.objects.create(
+                action="ERROR",
+                status="ERROR",
+                details=detail,
+                signals_count=0,
+                trades_count=0,
+                total_value=portfolio.total_value or Decimal("0.00"),
+            )
+        except Exception as log_err:  # pragma: no cover - audit DB failure
+            logger.error(
+                "[OrderRouter] Could not persist liquidation failure for %s: %s",
+                stock.ticker,
+                log_err,
+            )
 
     def panic_liquidate_all(
         self,
@@ -1948,16 +2074,36 @@ class OrderRouterService:
         # 2. Liquidate all active positions
         positions = list(p.positions.exclude(quantity=0).select_related("stock"))
         liquidated_trades = []
+        failed_tickers = []
+        self.last_liquidation_failures = []
         for pos in positions:
             trade = self.panic_liquidate(stock=pos.stock, portfolio=p, reason=reason)
             if trade:
                 liquidated_trades.append(trade)
+                if trade.status in ("REJECTED", "CANCELLED", "EXPIRED"):
+                    failed_tickers.append(pos.stock.ticker)
+            else:
+                failed_tickers.append(pos.stock.ticker)
+
+        self.last_liquidation_failures = list(dict.fromkeys(failed_tickers))
+
+        closed = sum(1 for t in liquidated_trades if t.status == "FILLED")
+        working = len(liquidated_trades) - closed
+        detail = f"[PANIC LIQUIDATION] Closed {closed} position(s)"
+        if working:
+            detail += f"; {working} liquidation order(s) still working"
+        if failed_tickers:
+            detail += (
+                f"; FAILED for {', '.join(sorted(set(failed_tickers)))} - "
+                "position(s) remain open and require operator action"
+            )
+        detail += f". Reason: {reason}"
 
         AutomationLog.objects.create(
             action="ORDER_EXEC",
-            status="WARNING",
-            details=f"[PANIC LIQUIDATION] Closed {len(liquidated_trades)} positions. Reason: {reason}",
-            trades_count=len(liquidated_trades),
+            status="ERROR" if failed_tickers else "WARNING",
+            details=detail,
+            trades_count=closed,
             total_value=sum((t.order_value or Decimal("0.00")) for t in liquidated_trades),
         )
         return liquidated_trades

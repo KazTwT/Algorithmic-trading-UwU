@@ -252,27 +252,12 @@ class RiskGuardrailService:
                 "reason": f"Portfolio '{portfolio.name}' valuation is uninitialized or non-positive. Circuit breaker inactive.",
             }
 
-        # Ensure the daily baseline table exists even if the autotrader cycle
-        # has not run yet (orders can be placed from the UI / API).  This only
-        # creates today's row; the previous session's row remains the baseline.
-        try:
-            from portfolio.models import PerformanceMetric
-
-            if (
-                portfolio.snaptrade_account_id
-                and not PerformanceMetric.objects.filter(
-                    portfolio=portfolio, date=calculation_date
-                ).exists()
-            ):
-                PerformanceMetric.record_daily(portfolio, calculation_date)
-        except Exception as metric_err:
-            logger.debug("[RiskManager] Daily baseline note: %s", metric_err)
-
         # If portfolio is 100% in cash (0 open positions), do not trigger circuit breaker on cash-only balance changes
         has_positions = portfolio.positions.filter(quantity__gt=0).exists()
         if not has_positions and current_value > Decimal("0"):
             return {
                 "triggered": False,
+                "baseline_missing": False,
                 "drop_pct": Decimal("0.00"),
                 "threshold_pct": threshold_pct,
                 "baseline_value": current_value,
@@ -283,36 +268,64 @@ class RiskGuardrailService:
         # Baseline determination:
         # 1. Previous day's closing metric (date < calculation_date)
         baseline_value = None
+        baseline_source = ""
         prev_metric = portfolio.performance_metrics.filter(
             date__lt=calculation_date
         ).order_by("-date").first()
         if prev_metric and prev_metric.total_value and prev_metric.total_value > Decimal("0"):
             baseline_value = prev_metric.total_value
+            baseline_source = f"previous session metric {prev_metric.date.isoformat()}"
 
-        # 2. Today's recorded metric / intraday high
+        # 2. Today's recorded metric / intraday high.  It is only used if a row
+        # already exists; this method must never create today's baseline from
+        # the *current* (possibly already drawn-down) value.  That was the
+        # silent no-trip: baseline := current_value always produced 0%.
         today_metric = portfolio.performance_metrics.filter(
             date=calculation_date
         ).first()
         if today_metric and today_metric.total_value and today_metric.total_value > Decimal("0"):
             if baseline_value is None or today_metric.total_value > baseline_value:
                 baseline_value = today_metric.total_value
+                baseline_source = f"intraday high {calculation_date.isoformat()}"
 
         # 3. Fallback to portfolio initial cash ONLY for local paper portfolios (never for live broker accounts)
-        if baseline_value is None and not portfolio.snaptrade_account_id and portfolio.initial_cash and portfolio.initial_cash > Decimal("0"):
+        if (
+            baseline_value is None
+            and not portfolio.snaptrade_account_id
+            and portfolio.initial_cash
+            and portfolio.initial_cash > Decimal("0")
+        ):
             baseline_value = portfolio.initial_cash
+            baseline_source = "portfolio initial cash"
 
-        # 4. Fallback to current value if no historical baseline exists
+        # 4. No usable baseline: fail closed.  Never compare today's value with
+        # itself, because that can never trip and silently disables the daily
+        # drawdown brake exactly when the account is newest or the feed broke.
         if baseline_value is None or baseline_value <= Decimal("0"):
-            baseline_value = current_value
-
-        if baseline_value <= Decimal("0"):
+            reason = (
+                f"Daily drawdown baseline unavailable for portfolio '{portfolio.name}': "
+                "no previous-session PerformanceMetric and no local initial-cash "
+                "fallback. Failing closed; all BUY operations are halted until a "
+                "verified baseline exists."
+            )
+            logger.error(f"[RiskManager] {reason}")
+            cls._engage_circuit_breaker(
+                portfolio,
+                sys_settings,
+                reason,
+                current_value,
+                log_alert=log_alert,
+                status="ERROR",
+            )
             return {
-                "triggered": False,
+                "triggered": True,
+                "baseline_missing": True,
                 "drop_pct": Decimal("0.00"),
                 "threshold_pct": threshold_pct,
                 "baseline_value": Decimal("0.00"),
                 "current_value": current_value,
-                "reason": "Baseline value is non-positive.",
+                "reason": reason,
+                "baseline_source": "",
             }
 
         drop_amount = baseline_value - current_value
@@ -327,82 +340,132 @@ class RiskGuardrailService:
                 f"breaching {threshold_pct:.2f}% limit). All BUY operations halted."
             )
             logger.warning(f"[RiskManager] {reason}")
-
-            # Persist circuit breaker triggered state
-            if not sys_settings.circuit_breaker_triggered:
-                sys_settings.circuit_breaker_triggered = True
-                sys_settings.circuit_breaker_triggered_at = timezone.now()
-                sys_settings.save(update_fields=["circuit_breaker_triggered", "circuit_breaker_triggered_at", "updated_at"])
-
-            # Purge pending unexecuted BUY signals
-            TradingSignal.objects.filter(is_executed=False, signal_type="BUY").delete()
-
-            # Cancel BUY orders already working at the broker/book too.  The
-            # AutoTrader copy did this; the shared risk gate did not, so an
-            # in-flight buy could still fill after the breaker tripped.
-            try:
-                from trading.services.order_router import (
-                    OPEN_ORDER_STATUSES,
-                    get_order_router,
-                )
-
-                router = get_order_router(portfolio)
-                pending_buys = Trade.objects.filter(
-                    portfolio=portfolio,
-                    trade_type="BUY",
-                    status__in=OPEN_ORDER_STATUSES,
-                    is_settled=False,
-                )
-                for pending_buy in pending_buys:
-                    try:
-                        router.cancel_order(
-                            pending_buy.id,
-                            reason="Cancelled by emergency circuit breaker",
-                        )
-                    except Exception as cancel_err:
-                        logger.warning(
-                            "[RiskManager] Could not cancel in-flight BUY #%s (%s): %s",
-                            pending_buy.id,
-                            pending_buy.stock.ticker,
-                            cancel_err,
-                        )
-            except Exception as cancel_err:
-                logger.warning(
-                    "[RiskManager] In-flight BUY cancellation pass failed: %s",
-                    cancel_err,
-                )
-
-            if log_alert:
-                AutomationLog.objects.create(
-                    action="CIRCUIT_BREAKER",
-                    status="WARNING",
-                    details=reason,
-                    signals_count=0,
-                    trades_count=0,
-                    total_value=current_value,
-                )
+            cls._engage_circuit_breaker(
+                portfolio,
+                sys_settings,
+                reason,
+                current_value,
+                log_alert=log_alert,
+                status="WARNING",
+            )
         else:
-            # If circuit breaker was previously triggered but drawdown is now cleared or it's a new day, auto-clear
+            # Cooldown: a tripped breaker re-arms only on a *new* calculation
+            # date.  A same-day bounce does not clear it, so a breach cannot be
+            # undone by marking the book back up before the next session.
             if sys_settings.circuit_breaker_triggered:
                 cb_time = sys_settings.circuit_breaker_triggered_at
                 is_prior_day = bool(cb_time and cb_time.date() < calculation_date)
-                is_recovered = bool(drop_pct < (threshold_pct * Decimal("0.80")))
-                if is_prior_day or is_recovered:
+                if is_prior_day:
                     cls.reset_circuit_breaker()
                     sys_settings.refresh_from_db()
                     logger.info(
-                        f"[RiskManager] Circuit breaker auto-cleared for '{portfolio.name}' "
-                        f"(current drawdown: {drop_pct:.2f}% vs threshold {threshold_pct:.2f}%)."
+                        f"[RiskManager] Circuit breaker re-armed for '{portfolio.name}' "
+                        f"on a new session (current drawdown: {drop_pct:.2f}% vs threshold "
+                        f"{threshold_pct:.2f}%)."
+                    )
+                else:
+                    # The drawdown has recovered, but the breaker is still in
+                    # its same-session cooldown.  Report `triggered=True` so the
+                    # pre-trade gate keeps blocking new BUYs; only the next
+                    # calculation date (or an explicit operator reset) re-arms.
+                    is_triggered = True
+                    reason = (
+                        f"Circuit breaker cooldown active for portfolio '{portfolio.name}': "
+                        f"drawdown is {drop_pct:.2f}% (below the {threshold_pct:.2f}% "
+                        "threshold) but the breaker remains tripped for the rest of "
+                        "this calculation date. New BUY operations stay halted until "
+                        "the next session or an explicit operator reset."
                     )
 
         return {
             "triggered": is_triggered,
+            "baseline_missing": False,
             "drop_pct": drop_pct,
             "threshold_pct": threshold_pct,
             "baseline_value": baseline_value,
             "current_value": current_value,
             "reason": reason,
+            "baseline_source": baseline_source,
         }
+
+    @classmethod
+    def _engage_circuit_breaker(
+        cls,
+        portfolio: Portfolio,
+        sys_settings: SystemSettings,
+        reason: str,
+        current_value: Decimal,
+        *,
+        log_alert: bool,
+        status: str,
+    ) -> None:
+        """Persist the tripped state, cancel new buys, and write one audit row.
+
+        The breaker blocks *entries*; it deliberately does not force-liquidate
+        the book.  V10.1's own next-session target (or an operator/kill-switch
+        liquidation) owns the exit.  Keeping the exit path separate means a
+        data/price outage cannot turn a drawdown brake into a blind market sell.
+        """
+
+        newly_triggered = not sys_settings.circuit_breaker_triggered
+        if newly_triggered:
+            sys_settings.circuit_breaker_triggered = True
+            sys_settings.circuit_breaker_triggered_at = timezone.now()
+            sys_settings.save(
+                update_fields=[
+                    "circuit_breaker_triggered",
+                    "circuit_breaker_triggered_at",
+                    "updated_at",
+                ]
+            )
+
+        # Purge pending unexecuted BUY signals.
+        TradingSignal.objects.filter(is_executed=False, signal_type="BUY").delete()
+
+        # Cancel BUY orders already working at the broker/book too.  The
+        # AutoTrader copy did this; the shared risk gate did not, so an
+        # in-flight buy could still fill after the breaker tripped.
+        try:
+            from trading.services.order_router import (
+                OPEN_ORDER_STATUSES,
+                get_order_router,
+            )
+
+            router = get_order_router(portfolio)
+            pending_buys = Trade.objects.filter(
+                portfolio=portfolio,
+                trade_type="BUY",
+                status__in=OPEN_ORDER_STATUSES,
+                is_settled=False,
+            )
+            for pending_buy in pending_buys:
+                try:
+                    router.cancel_order(
+                        pending_buy.id,
+                        reason="Cancelled by emergency circuit breaker",
+                    )
+                except Exception as cancel_err:
+                    logger.warning(
+                        "[RiskManager] Could not cancel in-flight BUY #%s (%s): %s",
+                        pending_buy.id,
+                        pending_buy.stock.ticker,
+                        cancel_err,
+                    )
+        except Exception as cancel_err:
+            logger.warning(
+                "[RiskManager] In-flight BUY cancellation pass failed: %s",
+                cancel_err,
+            )
+
+        if log_alert and newly_triggered:
+            AutomationLog.objects.create(
+                action="CIRCUIT_BREAKER",
+                status=status,
+                details=reason,
+                signals_count=0,
+                trades_count=0,
+                total_value=current_value,
+            )
 
     @classmethod
     def reset_circuit_breaker(cls) -> None:

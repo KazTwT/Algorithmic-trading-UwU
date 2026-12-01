@@ -3317,16 +3317,6 @@ def liquidate_all_positions(request, portfolio_id):
         manual_settings = SystemSettings.get_settings()
         manual_settings.manual_liquidation_at = timezone.now()
         manual_settings.save(update_fields=["manual_liquidation_at", "updated_at"])
-        AutomationLog.objects.create(
-            action="ORDER_EXEC",
-            status="WARNING",
-            details=(
-                "[MANUAL OVERRIDE] Manual emergency liquidation completed. "
-                "Automated V10.1 re-entry paused briefly; the next cycle resumes after the cooldown."
-            ),
-            trades_count=len(liquidated_trades),
-            total_value=portfolio.total_value,
-        )
 
         liquidated = []
         total_proceeds = Decimal('0.00')
@@ -3341,6 +3331,45 @@ def liquidate_all_positions(request, portfolio_id):
                 'proceeds': float(trade_val),
                 'status': t.status,
             })
+
+        failed_tickers = getattr(order_router, "last_liquidation_failures", None)
+        if not isinstance(failed_tickers, list):
+            failed_tickers = []
+        if failed_tickers:
+            error_message = (
+                "Liquidation incomplete: no fill could be proven for "
+                f"{', '.join(failed_tickers)}. The position(s) remain open; "
+                "check the automation log and retry after the quote/feed is fixed."
+            )
+            AutomationLog.objects.create(
+                action="ORDER_EXEC",
+                status="ERROR",
+                details=f"[MANUAL OVERRIDE] {error_message}",
+                trades_count=len(liquidated_trades),
+                total_value=portfolio.total_value,
+            )
+            return JsonResponse(
+                {
+                    'success': False,
+                    'error': error_message,
+                    'liquidated': liquidated,
+                    'failed_tickers': failed_tickers,
+                    'total_proceeds': float(total_proceeds),
+                    'auto_trading_paused': True,
+                },
+                status=500,
+            )
+
+        AutomationLog.objects.create(
+            action="ORDER_EXEC",
+            status="WARNING",
+            details=(
+                "[MANUAL OVERRIDE] Manual emergency liquidation completed. "
+                "Automated V10.1 re-entry paused briefly; the next cycle resumes after the cooldown."
+            ),
+            trades_count=len(liquidated_trades),
+            total_value=portfolio.total_value,
+        )
 
         return JsonResponse({
             'success': True,
