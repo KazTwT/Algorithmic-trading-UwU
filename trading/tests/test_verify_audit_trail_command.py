@@ -1,0 +1,71 @@
+"""#166: operational hash-chain verification and cached health status."""
+
+import json
+import tempfile
+from io import StringIO
+from pathlib import Path
+from unittest.mock import patch
+
+from django.core.cache import cache
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.test import TestCase
+
+from trading.services.audit_logger import TradeAuditLogger
+from trading.services.watchdog import check_system_health
+
+
+class VerifyAuditTrailCommandTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        directory = Path(tempfile.mkdtemp(prefix="audit-verify-"))
+        self.path = directory / "audit.jsonl"
+        logger = TradeAuditLogger(log_file=self.path)
+        logger.log_event("ORDER_CREATED", trade=None, data={"trade_id": 1})
+        logger.log_event("ORDER_FILLED", trade=None, data={"trade_id": 1})
+
+    def tearDown(self):
+        cache.clear()
+
+    def test_valid_chain_is_reported_and_cached(self):
+        out = StringIO()
+
+        call_command("verify_audit_trail", "--file", str(self.path), stdout=out)
+
+        text = out.getvalue()
+        self.assertIn("[OK] audit_chain", text)
+        self.assertIn("Audit hash chain verified.", text)
+        status = cache.get("audit_chain_status")
+        self.assertIsNotNone(status)
+        self.assertTrue(status["valid"])
+        self.assertEqual(status["total_records"], 3)
+
+    def test_tampered_chain_fails_and_marks_health_degraded(self):
+        lines = self.path.read_text(encoding="utf-8").splitlines()
+        last = json.loads(lines[-1])
+        last["status"] = "TAMPERED"
+        lines[-1] = json.dumps(last, sort_keys=True)
+        self.path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+        with self.assertRaises(CommandError):
+            call_command(
+                "verify_audit_trail",
+                "--file",
+                str(self.path),
+                stdout=StringIO(),
+            )
+
+        status = cache.get("audit_chain_status")
+        self.assertFalse(status["valid"])
+        self.assertGreater(status["corrupted_records_count"], 0)
+
+        with patch(
+            "trading.services.watchdog.get_watchdog_status",
+            return_value={"status": "HEALTHY", "active": True},
+        ):
+            health = check_system_health()
+
+        self.assertEqual(health["status"], "degraded")
+        self.assertEqual(health["http_status"], 503)
+        self.assertFalse(health["audit_chain"]["valid"])
+        self.assertNotIn("TAMPERED", str(health))

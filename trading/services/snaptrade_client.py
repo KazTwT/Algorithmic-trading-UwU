@@ -2192,6 +2192,18 @@ class TradingExecutor:
                 return False
 
             old_status = trade.status
+            before = {
+                field: getattr(trade, field, None)
+                for field in (
+                    "status",
+                    "filled_quantity",
+                    "filled_price",
+                    "filled_at",
+                    "is_settled",
+                    "order_value",
+                    "error_message",
+                )
+            }
             raw_state = str(order_data.get("state") or order_data.get("status") or "").strip().upper()
 
             if raw_state in ("EXECUTED", "FILLED", "COMPLETE", "COMPLETED", "ALL_DONE"):
@@ -2263,7 +2275,16 @@ class TradingExecutor:
                                 except Exception:
                                     pass
 
-                trade.save()
+                # Persist only a real status/fill change.  Saving an unchanged
+                # row fires the post_save audit hook and appends a duplicate
+                # ORDER_<STATUS> record on every pending-order poll (#165).
+                changed = [
+                    field
+                    for field, previous in before.items()
+                    if getattr(trade, field, None) != previous
+                ]
+                if changed:
+                    trade.save(update_fields=changed)
 
             if old_status != trade.status:
                 logger.info(

@@ -601,6 +601,13 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
     except Exception:
         trade_sync_info = None
 
+    # Set by the read-only `verify_audit_trail` command (never computed on the
+    # public probe: the full chain scan is too expensive here).
+    audit_chain_info = cache.get("audit_chain_status")
+    audit_chain_invalid = bool(
+        audit_chain_info and not audit_chain_info.get("valid", True)
+    )
+
     # Determine overall status
     if not db_ok:
         overall_status = "unhealthy"
@@ -611,6 +618,8 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
     elif broker_sync_stale and settings_info and settings_info.get("auto_trading_enabled"):
         overall_status = "degraded"
     elif trade_sync_stale and settings_info and settings_info.get("auto_trading_enabled"):
+        overall_status = "degraded"
+    elif audit_chain_invalid:
         overall_status = "degraded"
     else:
         overall_status = "healthy"
@@ -651,6 +660,20 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
         "autotrader": public_watchdog_status(watchdog),
         "broker_sync": broker_sync_info,
         "trade_sync": trade_sync_info,
+        "audit_chain": (
+            {
+                key: audit_chain_info.get(key)
+                for key in (
+                    "valid",
+                    "total_records",
+                    "corrupted_records_count",
+                    "head_seq",
+                    "checked_at",
+                )
+            }
+            if audit_chain_info
+            else None
+        ),
         "audit_lock_degraded": audit_lock_degraded,
         "portfolio": (
             {"positions_count": portfolio_info["positions_count"]}

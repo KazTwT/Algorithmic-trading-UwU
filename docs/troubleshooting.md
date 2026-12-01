@@ -93,8 +93,13 @@ cancel it at the broker and verify the position before the next session.
 ## Audit trail is invalid or lock-degraded
 
 ```bash
-python manage.py shell -c "from trading.services.audit_logger import TradeAuditLogger; a=TradeAuditLogger(); print(a.verify_audit_trail()); print(a.replay_audit_trail())"
+python manage.py verify_audit_trail
+python manage.py verify_audit_trail --json
 ```
+
+The command is read-only (it does not repair a torn tail), exits non-zero when the
+chain is invalid, and caches the result under `audit_chain_status`, which
+`/healthz/` exposes as `audit_chain` and uses to degrade the probe.
 
 A torn final JSONL line is quarantined to `trade_execution_audit.jsonl.corrupt`
 and the chain continues from the last valid hash. If `audit_lock_degraded` is
