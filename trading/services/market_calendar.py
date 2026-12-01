@@ -1,4 +1,4 @@
-"""
+﻿"""
 Market Calendar & Trading Session Service
 Provides authoritative US equity market session status (NYSE/NASDAQ 9:30 AM - 4:00 PM ET).
 Prevents off-hours order accumulation and opening bell queue floods.
@@ -10,52 +10,93 @@ import logging
 
 logger = logging.getLogger(__name__)
 
-# Standard US Equity Market Holidays (observed dates for 2025 - 2027, Resolves CAL-04)
-US_MARKET_HOLIDAYS = {
-    # 2025
-    date(2025, 1, 1),   # New Year's Day
-    date(2025, 1, 20),  # Martin Luther King Jr. Day
-    date(2025, 2, 17),  # Washington's Birthday (Presidents Day)
-    date(2025, 4, 18),  # Good Friday
-    date(2025, 5, 26),  # Memorial Day
-    date(2025, 6, 19),  # Juneteenth
-    date(2025, 7, 4),   # Independence Day
-    date(2025, 9, 1),   # Labor Day
-    date(2025, 11, 27), # Thanksgiving Day
-    date(2025, 12, 25), # Christmas Day
-    # 2026
-    date(2026, 1, 1),   # New Year's Day
-    date(2026, 1, 19),  # Martin Luther King Jr. Day
-    date(2026, 2, 16),  # Washington's Birthday
-    date(2026, 4, 3),   # Good Friday
-    date(2026, 5, 25),  # Memorial Day
-    date(2026, 6, 19),  # Juneteenth
-    date(2026, 7, 3),   # Independence Day (observed)
-    date(2026, 9, 7),   # Labor Day
-    date(2026, 11, 26), # Thanksgiving Day
-    date(2026, 12, 25), # Christmas Day
-    # 2027
-    date(2027, 1, 1),   # New Year's Day
-    date(2027, 1, 18),  # Martin Luther King Jr. Day
-    date(2027, 2, 15),  # Washington's Birthday
-    date(2027, 3, 26),  # Good Friday
-    date(2027, 5, 31),  # Memorial Day
-    date(2027, 6, 18),  # Juneteenth (observed)
-    date(2027, 7, 5),   # Independence Day (observed)
-    date(2027, 9, 6),   # Labor Day
-    date(2027, 11, 25), # Thanksgiving Day
-    date(2027, 12, 24), # Christmas Day (observed)
-}
+from functools import lru_cache
 
-# Official NYSE Early 1:00 PM ET Closes (Resolves CAL-03)
-US_MARKET_EARLY_CLOSES = {
-    date(2025, 7, 3),   # Day before Independence Day
-    date(2025, 11, 28), # Black Friday
-    date(2025, 12, 24), # Christmas Eve
-    date(2026, 11, 27), # Black Friday
-    date(2026, 12, 24), # Christmas Eve
-    date(2027, 11, 26), # Black Friday
-}
+# NYSE holiday and early-close rules, computed for any year.  The old static
+# tables ended in 2027 and silently treated every later holiday as a trading
+# day, so the live gate would submit orders on an exchange holiday.
+
+
+def _nth_weekday(year: int, month: int, weekday: int, n: int) -> date:
+    """The n-th ``weekday`` (Mon=0) of a month."""
+    first = date(year, month, 1)
+    return first + timedelta(days=((weekday - first.weekday()) % 7) + 7 * (n - 1))
+
+
+def _last_weekday(year: int, month: int, weekday: int) -> date:
+    if month == 12:
+        last = date(year, 12, 31)
+    else:
+        last = date(year, month + 1, 1) - timedelta(days=1)
+    return last - timedelta(days=(last.weekday() - weekday) % 7)
+
+
+def _observed_fixed(year: int, month: int, day: int) -> date:
+    d = date(year, month, day)
+    if d.weekday() == 5:  # Saturday -> Friday
+        return d - timedelta(days=1)
+    if d.weekday() == 6:  # Sunday -> Monday
+        return d + timedelta(days=1)
+    return d
+
+
+def _easter_sunday(year: int) -> date:
+    """Gregorian Easter Sunday (anonymous computus)."""
+    a = year % 19
+    b, c = divmod(year, 100)
+    d, e = divmod(b, 4)
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = divmod(c, 4)
+    l = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * l) // 451
+    month = (h + l - 7 * m + 114) // 31
+    day = ((h + l - 7 * m + 114) % 31) + 1
+    return date(year, month, day)
+
+
+@lru_cache(maxsize=64)
+def _market_holidays(year: int) -> frozenset:
+    days = set()
+    # New Year's observed can fall on Dec 31 of the previous calendar year.
+    for check_year in (year, year + 1):
+        observed = _observed_fixed(check_year, 1, 1)
+        if observed.year == year:
+            days.add(observed)
+    days.update(
+        {
+            _nth_weekday(year, 1, 0, 3),          # MLK
+            _nth_weekday(year, 2, 0, 3),          # Washington's Birthday
+            _easter_sunday(year) - timedelta(days=2),  # Good Friday
+            _last_weekday(year, 5, 0),            # Memorial Day
+            _observed_fixed(year, 6, 19),         # Juneteenth
+            _observed_fixed(year, 7, 4),          # Independence Day
+            _nth_weekday(year, 9, 0, 1),          # Labor Day
+            _nth_weekday(year, 11, 3, 4),         # Thanksgiving
+            _observed_fixed(year, 12, 25),        # Christmas
+        }
+    )
+    return frozenset(days)
+
+
+@lru_cache(maxsize=64)
+def _market_early_closes(year: int) -> frozenset:
+    days = set()
+    holidays = _market_holidays(year)
+    for candidate in (date(year, 7, 3), date(year, 12, 24)):
+        if candidate.weekday() < 5 and candidate not in holidays:
+            days.add(candidate)
+    days.add(_nth_weekday(year, 11, 3, 4) + timedelta(days=1))  # Black Friday
+    return frozenset(days)
+
+
+def is_market_holiday(day: date) -> bool:
+    return day in _market_holidays(day.year)
+
+
+def is_market_early_close(day: date) -> bool:
+    return day in _market_early_closes(day.year)
 
 
 def _is_eastern_dst(d: date) -> bool:
@@ -100,7 +141,7 @@ def previous_trading_session(day: date) -> date:
     """
 
     cursor = day - timedelta(days=1)
-    while cursor.weekday() >= 5 or cursor in US_MARKET_HOLIDAYS:
+    while cursor.weekday() >= 5 or is_market_holiday(cursor):
         cursor -= timedelta(days=1)
     return cursor
 
@@ -116,7 +157,7 @@ def expected_decision_session(now: Optional[datetime] = None) -> date:
 
     now_et = to_eastern_time(now) if now is not None else get_eastern_time()
     today = now_et.date()
-    if today.weekday() < 5 and today not in US_MARKET_HOLIDAYS:
+    if today.weekday() < 5 and not is_market_holiday(today):
         minute_of_day = now_et.hour * 60 + now_et.minute
         if minute_of_day >= get_market_close_minute(today, "regular"):
             return today
@@ -129,7 +170,7 @@ def get_market_close_minute(d: date, session: str = "regular") -> int:
         return 23 * 60
     if session == "extended":
         return 20 * 60
-    if d in US_MARKET_EARLY_CLOSES:
+    if is_market_early_close(d):
         return 13 * 60  # 1:00 PM ET early close
     return 16 * 60      # 4:00 PM ET regular close
 
@@ -169,7 +210,7 @@ def is_market_open(dt: datetime = None, session: str = "regular") -> bool:
         return False
 
     # Check holidays
-    if dt.date() in US_MARKET_HOLIDAYS:
+    if is_market_holiday(dt.date()):
         return False
 
     minute_of_day = dt.hour * 60 + dt.minute
@@ -191,7 +232,7 @@ def get_market_session_info(dt: datetime = None, session: str = "regular") -> Di
     minute_of_day = now_et.hour * 60 + now_et.minute
     market_open_minute, market_close_minute = get_session_window(session, d)
     elapsed_minutes = max(0, minute_of_day - market_open_minute) if is_open else 0
-    is_early_close = session == "regular" and d in US_MARKET_EARLY_CLOSES
+    is_early_close = session == "regular" and is_market_early_close(d)
 
     close_label = (
         "11:00 PM ET (23-Hour Test)"
@@ -211,7 +252,7 @@ def get_market_session_info(dt: datetime = None, session: str = "regular") -> Di
     else:
         if now_et.weekday() >= 5:
             status_detail = "Closed (Opens Monday 9:30 AM ET)"
-        elif d in US_MARKET_HOLIDAYS:
+        elif is_market_holiday(d):
             status_detail = "Closed (US Market Holiday)"
         elif minute_of_day < market_open_minute:
             until_open = market_open_minute - minute_of_day
@@ -225,9 +266,9 @@ def get_market_session_info(dt: datetime = None, session: str = "regular") -> Di
     next_open = None
     if not is_open:
         cursor = now_et
-        if minute_of_day >= market_close_minute or now_et.weekday() >= 5 or d in US_MARKET_HOLIDAYS:
+        if minute_of_day >= market_close_minute or now_et.weekday() >= 5 or is_market_holiday(d):
             cursor = cursor + timedelta(days=1)
-        while cursor.weekday() >= 5 or cursor.date() in US_MARKET_HOLIDAYS:
+        while cursor.weekday() >= 5 or is_market_holiday(cursor.date()):
             cursor = cursor + timedelta(days=1)
         next_open = cursor.replace(
             hour=market_open_minute // 60,

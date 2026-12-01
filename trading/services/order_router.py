@@ -1197,11 +1197,18 @@ class OrderRouterService:
                     # siblings, bracket attachment, notification and audit log.
                     # ---------------------------------------------------------
                     for broker_oid in sibling_broker_cancels:
+                        # Internal book IDs never exist at a broker, and the
+                        # cancellation must go back through the same backend
+                        # that owns the order (Alpaca direct or SnapTrade).
+                        if (
+                            not broker_oid
+                            or broker_oid.startswith("ORD-")
+                            or broker_executor is None
+                            or not hasattr(broker_executor, "cancel_order")
+                        ):
+                            continue
                         try:
-                            from trading.services.snaptrade_client import get_trading_executor
-                            executor = get_trading_executor()
-                            if hasattr(executor, "cancel_order"):
-                                executor.cancel_order(broker_oid, portfolio=p)
+                            broker_executor.cancel_order(broker_oid, portfolio=p)
                         except Exception as sib_cx:
                             logger.warning(f"[OrderRouter] Failed to cancel broker order for OCO sibling {broker_oid}: {sib_cx}")
 

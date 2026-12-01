@@ -150,14 +150,16 @@ class MassiveAPIClient:
                 if e_date and bar_date > e_date:
                     continue
 
-                adj = (
-                    adjcloses[i]
-                    if i < len(adjcloses)
+                has_adjusted = (
+                    i < len(adjcloses)
                     and adjcloses[i] is not None
                     and not math.isnan(adjcloses[i])
                     and adjcloses[i] > 0
-                    else c
                 )
+                # Never substitute the raw close for a missing adjusted close.
+                # That marks the row as adjusted and hides a split from the V10
+                # reader; leaving it NULL lets missing_adjusted force a re-fetch.
+                adj = float(adjcloses[i]) if has_adjusted else None
 
                 bars.append({
                     "date": bar_date,
@@ -165,7 +167,7 @@ class MassiveAPIClient:
                     "high": float(h),
                     "low": float(l),
                     "close": float(c),
-                    "adjusted_close": float(adj),
+                    "adjusted_close": adj,
                     "volume": int(v or 0),
                     "vwap": float(c),
                     "transactions": None,

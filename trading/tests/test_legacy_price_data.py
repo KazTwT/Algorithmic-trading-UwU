@@ -10,8 +10,10 @@ from django.urls import reverse
 
 from portfolio.models import Portfolio
 from trading.models import PriceData, Stock
+from trading.services import v10_history
 from trading.services.engine_v10 import V10Engine
 from trading.services.massive_client import MassiveAPIClient
+from trading.services.v10_history import history_diagnostics, history_is_stale
 
 ET = dt_timezone(timedelta(hours=-5))
 
@@ -72,6 +74,38 @@ class LegacyYahooFetchTests(TestCase):
         self.assertEqual(bars[0]["close"], 100.0)
         self.assertEqual(bars[0]["adjusted_close"], 90.0)
 
+    def test_missing_adjclose_stays_none_instead_of_copying_raw_close(self):
+        friday = int(datetime(2026, 11, 27, 15, 0, tzinfo=dt_timezone.utc).timestamp())
+        payload = {
+            "chart": {
+                "result": [
+                    {
+                        "timestamp": [friday],
+                        "indicators": {
+                            "quote": [
+                                {
+                                    "open": [100.0],
+                                    "high": [101.0],
+                                    "low": [99.0],
+                                    "close": [100.0],
+                                    "volume": [1000],
+                                }
+                            ]
+                        },
+                    }
+                ]
+            }
+        }
+        client = MassiveAPIClient.__new__(MassiveAPIClient)
+
+        with patch("urllib.request.urlopen", return_value=_YahooResponse(payload)):
+            bars = client._fetch_from_yahoo_finance(
+                "QQQ", "2026-11-01", "2026-12-01"
+            )
+
+        self.assertEqual(len(bars), 1)
+        self.assertIsNone(bars[0]["adjusted_close"])
+
 
 class LegacyWriterAdjustedCloseTests(TestCase):
     def test_refresh_stores_provider_adjusted_close(self):
@@ -117,6 +151,73 @@ def _series(days, base, drift, wobble=0.0015):
         base * ((1.0 + drift) ** index) * (1.0 + (wobble if index % 2 else -wobble))
         for index in range(len(days))
     ]
+
+
+class MissingAdjustedCloseReadinessTests(TestCase):
+    LAST = date(2026, 11, 27)
+
+    def _seed(self, ticker, days):
+        stock, _ = Stock.objects.get_or_create(ticker=ticker, defaults={"name": ticker})
+        PriceData.objects.bulk_create(
+            [
+                PriceData(
+                    stock=stock,
+                    date=day,
+                    open_price=Decimal("100.0000"),
+                    high=Decimal("101.0000"),
+                    low=Decimal("99.0000"),
+                    close=Decimal("100.0000"),
+                    adjusted_close=Decimal("100.0000"),
+                    volume=1000,
+                )
+                for day in days
+            ]
+        )
+
+    def test_refresh_stores_none_and_forces_backfill(self):
+        days = _weekdays_ending(self.LAST, 250)
+        for ticker in v10_history.HISTORY_TICKERS:
+            # QQQ is missing the expected session until the refresh below;
+            # the other funds are complete so only QQQ can make us stale.
+            self._seed(ticker, days[:-1] if ticker == "QQQ" else days)
+
+        last = self.LAST
+
+        class _Client:
+            def fetch_stock_data(self, *args, **kwargs):
+                return [
+                    {
+                        "date": last,
+                        "open": 100.0,
+                        "high": 101.0,
+                        "low": 99.0,
+                        "close": 100.0,
+                        "volume": 1000,
+                    }
+                ]
+
+        with patch(
+            "trading.services.massive_client.get_massive_client",
+            return_value=_Client(),
+        ):
+            response = self.client.post(
+                reverse("trading:refresh_stock", args=["QQQ"])
+            )
+        self.assertEqual(response.status_code, 200)
+
+        row = PriceData.objects.get(stock__ticker="QQQ", date=self.LAST)
+        self.assertIsNone(row.adjusted_close)
+
+        with patch.object(
+            v10_history,
+            "expected_decision_session",
+            return_value=self.LAST,
+        ):
+            diag = history_diagnostics()
+            self.assertEqual(diag["QQQ"]["missing_adjusted"], 1)
+            self.assertEqual(diag["TQQQ"]["missing_adjusted"], 0)
+            self.assertTrue(diag["QQQ"]["expected_present"])
+            self.assertTrue(history_is_stale())
 
 
 class EngineIgnoresStoredPartialBarTests(TestCase):

@@ -1664,8 +1664,19 @@ class AutoTraderService:
                 )
                 TradingSignal.objects.filter(is_executed=False, signal_type="BUY").delete()
 
+        # V10.1 has exactly one exit: the target computed from session-N close
+        # and executed at session-N+1 open.  The per-position ATR, trailing,
+        # take-profit and momentum-death rules belong to the retired V5 engine;
+        # running them intraday liquidates a V10 holding against its own signal.
+        is_v10 = str(getattr(self.settings, "strategy", "v10")).strip().lower() == "v10"
+        risk_positions = [] if is_v10 else positions
+        if is_v10 and positions:
+            logger.debug(
+                "[RapidFire] V10.1: skipping retired per-position ATR/take-profit exits."
+            )
+
         # Evaluate risk for each active holding (sub-millisecond evaluation with cached momentum & ATR)
-        for pos in positions:
+        for pos in risk_positions:
             # Skip if there is an in-flight pending sell for this position
             if Trade.objects.filter(
                 portfolio=self.portfolio,

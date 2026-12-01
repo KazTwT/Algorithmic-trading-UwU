@@ -76,6 +76,16 @@ def get_latest_close_prices(stock_ids):
     return result
 
 
+def _row_adjusted_close(row):
+    """Provider-adjusted close, or ``None`` when the provider did not supply it.
+
+    Never falls back to the raw close: a populated ``adjusted_close`` is what
+    marks a bar as split/dividend-adjusted, and faking it hides split gaps.
+    """
+    value = row.get("adjusted_close")
+    return Decimal(str(value)) if value is not None else None
+
+
 def _coerce_int(value, default, minimum=None, maximum=None):
     """Parse an untrusted query/form integer, falling back instead of raising 500."""
     try:
@@ -2488,18 +2498,54 @@ def sync_portfolio(request, portfolio_id):
         # Refresh updated portfolio totals from database
         portfolio.refresh_from_db()
 
-        # Lock target portfolio and broker execution mode
+        # Count active positions and synced orders
+        active_positions = len([p for p in synced_positions if p.quantity > 0])
+        holdings_val = sum((p.current_value for p in synced_positions if p.quantity > 0), Decimal("0.00"))
+        orders_synced = getattr(portfolio, "_last_synced_orders_count", 0)
+        last_synced_at = (
+            portfolio.last_synced_at.strftime("%I:%M:%S %p ET")
+            if portfolio.last_synced_at
+            else "Never synced"
+        )
+
+        # The executor reports whether both the book and the cash/equity
+        # balance were confirmed.  A partial response must not arm the bot or
+        # tell the operator the broker was fully synced; only a confirmed sync
+        # may change the execution settings.
+        sync_ok = bool(getattr(portfolio, "_broker_sync_ok", False))
+        sync_status = portfolio.sync_status or ("OK" if sync_ok else "PARTIAL")
+        if not sync_ok:
+            sync_error = getattr(
+                portfolio, "_broker_sync_error", "broker response was incomplete"
+            )
+            return JsonResponse({
+                'success': False,
+                'partial': True,
+                'error': f'Broker sync incomplete: {sync_error}. Trading settings were left unchanged.',
+                'message': (
+                    f'Broker sync incomplete: {sync_error}. '
+                    'Positions may be partly updated, but cash/equity were not confirmed; '
+                    'auto-trading was not enabled.'
+                ),
+                'positions_synced': len(synced_positions),
+                'active_positions': active_positions,
+                'orders_synced': orders_synced,
+                'current_cash': float(portfolio.current_cash),
+                'total_value': float(portfolio.total_value),
+                'holdings_value': float(holdings_val),
+                'buying_power': float(portfolio.broker_buying_power or 0),
+                'last_synced_at': last_synced_at,
+                'sync_status': "PARTIAL",
+            })
+
+        # Lock target portfolio and broker execution mode only after a fully
+        # confirmed sync.
         s_set = SystemSettings.get_settings()
         s_set.target_portfolio = portfolio
         s_set.execution_mode = "broker"
         s_set.auto_trading_enabled = True
         s_set.rapid_fire_enabled = True
         s_set.save(update_fields=["target_portfolio", "execution_mode", "auto_trading_enabled", "rapid_fire_enabled"])
-        
-        # Count active positions and synced orders
-        active_positions = len([p for p in synced_positions if p.quantity > 0])
-        holdings_val = sum((p.current_value for p in synced_positions if p.quantity > 0), Decimal("0.00"))
-        orders_synced = getattr(portfolio, "_last_synced_orders_count", 0)
 
         return JsonResponse({
             'success': True,
@@ -2511,8 +2557,8 @@ def sync_portfolio(request, portfolio_id):
             'total_value': float(portfolio.total_value),
             'holdings_value': float(holdings_val),
             'buying_power': float(portfolio.broker_buying_power or 0),
-            'last_synced_at': portfolio.last_synced_at.strftime("%I:%M:%S %p ET") if portfolio.last_synced_at else "Never synced",
-            'sync_status': portfolio.sync_status or "OK",
+            'last_synced_at': last_synced_at,
+            'sync_status': sync_status,
         })
         
     except ValueError as e:
@@ -2655,7 +2701,7 @@ def add_custom_stock(request):
                         low=Decimal(str(r['low'])),
                         close=Decimal(str(r['close'])),
                         volume=int(r['volume'] or 0),
-                        adjusted_close=Decimal(str(r.get('adjusted_close') or r['close']))
+                        adjusted_close=_row_adjusted_close(r)
                     )
                     for r in rows if r['date'] not in existing
                 ]
@@ -2714,7 +2760,7 @@ def add_custom_stock(request):
                                 low=Decimal(str(r['low'])),
                                 close=Decimal(str(r['close'])),
                                 volume=int(r['volume'] or 0),
-                                adjusted_close=Decimal(str(r.get('adjusted_close') or r['close']))
+                                adjusted_close=_row_adjusted_close(r)
                             )
                             for r in rows if r['date'] not in existing
                         ]
@@ -2953,10 +2999,34 @@ def delete_stock(request, ticker):
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
     stock = get_object_or_404(Stock, ticker=ticker.upper().strip())
     tk = stock.ticker
+    # Never delete a symbol that a portfolio still references: Position and
+    # Trade cascade on Stock, so a universe click would silently erase the
+    # ledger (and its cash/position accounting).  Pause it instead.
+    has_ledger = (
+        Trade.objects.filter(stock=stock).exists()
+        or Position.objects.filter(stock=stock).exists()
+    )
+    if has_ledger:
+        stock.is_active = False
+        stock.save(update_fields=['is_active'])
+        cache.delete("universe_view_cached_stocks")
+        return JsonResponse({
+            'success': True,
+            'removed': False,
+            'paused': True,
+            'ticker': tk,
+            'message': (
+                f"{tk} has portfolio positions/trade history; paused it instead "
+                "of deleting the ledger."
+            ),
+        })
+
     stock.delete()
     cache.delete("universe_view_cached_stocks")
     return JsonResponse({
         'success': True,
+        'removed': True,
+        'paused': False,
         'ticker': tk,
         'message': f"Removed {tk} from universe."
     })
@@ -2986,7 +3056,7 @@ def refresh_stock(request, ticker):
                     low=Decimal(str(r['low'])),
                     close=Decimal(str(r['close'])),
                     volume=int(r['volume'] or 0),
-                    adjusted_close=Decimal(str(r.get('adjusted_close') or r['close']))
+                    adjusted_close=_row_adjusted_close(r)
                 ))
         if new_objs:
             PriceData.objects.bulk_create(new_objs)
@@ -3032,7 +3102,7 @@ def refresh_all_stocks(request):
                         low=Decimal(str(r['low'])),
                         close=Decimal(str(r['close'])),
                         volume=int(r['volume'] or 0),
-                        adjusted_close=Decimal(str(r.get('adjusted_close') or r['close']))
+                        adjusted_close=_row_adjusted_close(r)
                     ) for r in rows if r['date'] not in existing
                 ]
                 if new_objs:

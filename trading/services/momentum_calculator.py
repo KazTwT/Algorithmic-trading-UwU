@@ -752,8 +752,10 @@ class MomentumCalculator:
                         low=Decimal(str(data_point["low"])),
                         close=Decimal(str(data_point["close"])),
                         volume=data_point["volume"],
-                        adjusted_close=Decimal(
-                            str(data_point.get("adjusted_close") or data_point["close"])
+                        adjusted_close=(
+                            Decimal(str(data_point["adjusted_close"]))
+                            if data_point.get("adjusted_close") is not None
+                            else None
                         ),
                     ))
             if new_objs:

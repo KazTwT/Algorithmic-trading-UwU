@@ -5,10 +5,11 @@ from decimal import Decimal
 from unittest.mock import patch
 
 from django.test import TestCase
+from django.urls import reverse
 from django.utils import timezone
 
 from portfolio.models import Portfolio, Position
-from trading.models import AutomationLog
+from trading.models import AutomationLog, SystemSettings
 from trading.services.alpaca_client import AlpacaExecutionService
 from trading.services.snaptrade_client import TradingExecutor
 
@@ -114,6 +115,62 @@ class SnapTradePartialSyncTests(TestCase):
         self.assertIsNotNone(latest)
         self.assertEqual(latest.status, "WARNING")
         self.assertIn("Partial broker sync", latest.details)
+
+
+class PartialSyncViewTests(TestCase):
+    def test_sync_view_does_not_arm_partial_sync(self):
+        settings = SystemSettings.get_settings()
+        settings.execution_mode = "paper"
+        settings.auto_trading_enabled = False
+        settings.rapid_fire_enabled = False
+        settings.target_portfolio = None
+        settings.save()
+
+        old_sync = timezone.now().replace(microsecond=0) - timedelta(hours=2)
+        portfolio = Portfolio.objects.create(
+            name="Partial View Portfolio",
+            initial_cash=Decimal("534.21"),
+            current_cash=Decimal("534.21"),
+            total_value=Decimal("1534.21"),
+            broker_total_equity=Decimal("2000.00"),
+            last_synced_at=old_sync,
+            snaptrade_user_id="snap-view-user",
+            snaptrade_account_id="snap-view-account",
+            snaptrade_user_secret="snap-view-secret",
+            is_active=True,
+        )
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = _PartialBalanceSnapTrade()
+
+        with (
+            patch(
+                "trading.services.snaptrade_client.get_trading_executor",
+                return_value=executor,
+            ),
+            patch("trading.services.autotrader.AutoTrader"),
+        ):
+            response = self.client.post(
+                reverse("trading:sync_portfolio", args=[portfolio.id])
+            )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertFalse(payload["success"])
+        self.assertTrue(payload["partial"])
+        self.assertEqual(payload["sync_status"], "PARTIAL")
+        self.assertNotIn("fully synced", payload["message"].lower())
+        self.assertEqual(
+            payload["last_synced_at"],
+            old_sync.strftime("%I:%M:%S %p ET"),
+        )
+
+        settings.refresh_from_db()
+        self.assertFalse(settings.auto_trading_enabled)
+        self.assertFalse(settings.rapid_fire_enabled)
+        self.assertEqual(settings.execution_mode, "paper")
+        self.assertIsNone(settings.target_portfolio_id)
+        portfolio.refresh_from_db()
+        self.assertEqual(portfolio.last_synced_at, old_sync)
 
 
 class AlpacaPartialSyncTests(TestCase):
