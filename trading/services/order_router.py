@@ -1880,11 +1880,26 @@ class OrderRouterService:
         sell_trades = []
         buy_trades = []
 
+        from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
+
         # 1. Execute required Sells first (one net order per ticker)
         for ticker, stock, delta in pending_deltas:
             if delta >= 0:
                 continue
             cur_p = stock.latest_close_price
+            if not cur_p or cur_p <= Decimal("0"):
+                held = p.positions.filter(stock=stock).first()
+                cur_p = getattr(held, "current_price", None)
+            if not cur_p or cur_p <= Decimal("0"):
+                if ticker not in _V10_ASSETS:
+                    # A stray broker holding without local history must not
+                    # abort the V10 rotation; leave it for the operator/broker.
+                    logger.warning(
+                        "[OrderRouter] Skipping non-V10 holding %s: no price "
+                        "history; rotation continues.",
+                        ticker,
+                    )
+                    continue
             trade = self.route_order(
                 portfolio=p,
                 stock=stock,
