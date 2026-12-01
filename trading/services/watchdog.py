@@ -28,8 +28,10 @@ from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
-# Heartbeat file location in project root
-HEARTBEAT_FILE = Path(settings.BASE_DIR) / ".autotrader_heartbeat.json"
+# Heartbeat file location (temp runtime in tests, project root in production)
+HEARTBEAT_FILE = Path(
+    getattr(settings, "RUNTIME_DIR", settings.BASE_DIR)
+) / ".autotrader_heartbeat.json"
 CACHE_KEY_ACTIVE = "autotrader_daemon_active"
 CACHE_KEY_STATE = "autotrader_watchdog_state"
 

@@ -264,9 +264,11 @@ if TESTING:
     _TEST_RUNTIME_DIR = Path(
         tempfile.mkdtemp(prefix="quanttrader-test-runtime-")
     )
+    RUNTIME_DIR = _TEST_RUNTIME_DIR
     AUDIT_LOG_DIR = _TEST_RUNTIME_DIR / "logs"
     DATA_DIR = _TEST_RUNTIME_DIR / "data"
 else:
+    RUNTIME_DIR = BASE_DIR
     AUDIT_LOG_DIR = BASE_DIR / "logs"
     DATA_DIR = BASE_DIR / "data"
 AUDIT_LOG_DIR.mkdir(parents=True, exist_ok=True)

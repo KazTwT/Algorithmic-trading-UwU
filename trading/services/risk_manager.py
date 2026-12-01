@@ -66,8 +66,11 @@ class RiskGuardrailService:
 
     @classmethod
     def get_kill_switch_file_path(cls) -> Path:
-        base_dir = getattr(settings, "BASE_DIR", Path.cwd())
-        return Path(base_dir) / cls.KILL_SWITCH_FILENAME
+        # Tests must never delete or create the real emergency flag.
+        runtime_dir = getattr(
+            settings, "RUNTIME_DIR", getattr(settings, "BASE_DIR", Path.cwd())
+        )
+        return Path(runtime_dir) / cls.KILL_SWITCH_FILENAME
 
     @classmethod
     def is_kill_switch_active(cls) -> Tuple[bool, str]:

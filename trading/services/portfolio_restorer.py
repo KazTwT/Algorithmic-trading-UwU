@@ -7,7 +7,9 @@ from portfolio.models import Portfolio
 
 logger = logging.getLogger(__name__)
 
-SNAPSHOT_PATH = settings.BASE_DIR / "saved_portfolio_snapshot.json"
+SNAPSHOT_PATH = getattr(
+    settings, "RUNTIME_DIR", settings.BASE_DIR
+) / "saved_portfolio_snapshot.json"
 
 
 def save_portfolio_snapshot(portfolio):
