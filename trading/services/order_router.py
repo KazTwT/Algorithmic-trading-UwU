@@ -53,6 +53,33 @@ class LiquidationReport:
             and not self.remaining_open_orders
         )
 
+
+def _latest_verified_close(stock: Any) -> Optional[Decimal]:
+    """Newest stored close that proves an RTH session, or ``None``.
+
+    ``Stock.latest_close_price`` is a denormalized field that a night/partial
+    print can overwrite.  V10 sizes and risk-checks an order against the close
+    the engine replayed, so pricing must prefer a provenance-verified row.
+    """
+
+    from trading.models import PriceData
+    from trading.services.engine_v10 import LATEST_QUOTE_LOOKBACK_BARS
+    from trading.services.overnight_policy import rth_close_problem
+
+    rows = (
+        PriceData.objects.filter(stock=stock, close__isnull=False)
+        .order_by("-date")
+        .values_list("date", "close", "session_kind", "close_minute_et")[
+            :LATEST_QUOTE_LOOKBACK_BARS
+        ]
+    )
+    for day, close, kind, minute in rows:
+        if close is None or close <= Decimal("0"):
+            continue
+        if rth_close_problem(day, kind, minute) is None:
+            return Decimal(str(close))
+    return None
+
 # Thin extended/23-hour sessions cannot absorb market orders or resting DAY
 # orders, and a wide quote is a liquidity warning rather than a fill price.
 THIN_SESSION_SPREAD_LIMIT_PCT = Decimal("1.00")
@@ -2153,7 +2180,12 @@ class OrderRouterService:
         for ticker, stock, delta in pending_deltas:
             if delta >= 0:
                 continue
-            cur_p = stock.latest_close_price
+            # Price at the verified close the engine sized against, never at a
+            # newer night/partial print sitting in Stock.latest_close_price.
+            reference = (decision_references or {}).get(ticker)
+            cur_p = reference or _latest_verified_close(stock)
+            if not cur_p or cur_p <= Decimal("0"):
+                cur_p = stock.latest_close_price
             if not cur_p or cur_p <= Decimal("0"):
                 held = p.positions.filter(stock=stock).first()
                 cur_p = getattr(held, "current_price", None)
@@ -2167,7 +2199,7 @@ class OrderRouterService:
                         ticker,
                     )
                     continue
-            reference = (decision_references or {}).get(ticker) or cur_p
+            reference = reference or cur_p
             trade = self.route_order(
                 portfolio=p,
                 stock=stock,
@@ -2187,7 +2219,10 @@ class OrderRouterService:
         for ticker, stock, delta in pending_deltas:
             if delta <= 0:
                 continue
-            cur_p = stock.latest_close_price
+            reference = (decision_references or {}).get(ticker)
+            cur_p = reference or _latest_verified_close(stock)
+            if not cur_p or cur_p <= Decimal("0"):
+                cur_p = stock.latest_close_price
             if not cur_p or cur_p <= Decimal("0"):
                 held = p.positions.filter(stock=stock).first()
                 cur_p = getattr(held, "current_price", None)
@@ -2199,7 +2234,7 @@ class OrderRouterService:
                         ticker,
                     )
                     continue
-            reference = (decision_references or {}).get(ticker) or cur_p
+            reference = reference or cur_p
             trade = self.route_order(
                 portfolio=p,
                 stock=stock,
