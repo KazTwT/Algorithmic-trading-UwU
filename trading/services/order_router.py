@@ -1178,16 +1178,18 @@ class OrderRouterService:
             if (trade.time_in_force or "DAY").upper().strip() == "DAY" and trade.created_at:
                 from trading.services.market_calendar import (
                     day_order_session,
-                    get_eastern_time,
+                    session_close_passed,
                 )
 
-                # Compare NYSE sessions, not UTC calendar dates: an order
-                # placed after the close belongs to the next session and must
-                # not be expired at that session's open.  Broker orders expire
-                # at the broker; flipping them locally would release the symbol
-                # while the broker may still work the order.
-                # Paper/simulated ids start with ``ORD-``; only real broker
-                # ids are reconciled by the broker, not locally expired.
+                # Compare against the order's own session close, not the ET
+                # calendar date: after 16:00 the evening evaluator must expire
+                # the DAY order instead of filling it at a night print, and the
+                # order stays queued until its session (which may be the next
+                # one for an after-hours submission).  Broker orders expire at
+                # the broker; flipping them locally would release the symbol
+                # while the broker may still work the order.  Paper/simulated
+                # ids start with ``ORD-``; only real broker ids are reconciled
+                # by the broker, not locally expired.
                 is_broker_order = bool(
                     trade.snaptrade_order_id
                     or (
@@ -1197,8 +1199,9 @@ class OrderRouterService:
                 )
                 if (
                     not is_broker_order
-                    and day_order_session(trade.created_at)
-                    < get_eastern_time().date()
+                    and session_close_passed(
+                        day_order_session(trade.created_at)
+                    )
                 ):
                     with atomic_transaction():
                         trade_db = Trade.objects.select_for_update().get(pk=trade.pk)

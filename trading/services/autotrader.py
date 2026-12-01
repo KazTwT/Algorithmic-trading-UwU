@@ -1277,17 +1277,18 @@ class AutoTraderService:
             updated_count += 1
             logger.warning(f"[AutoTrader] Swept orphaned pending trade #{ot.id} ({ot.stock.ticker}) -> REJECTED.")
 
-        # Sweeper 2: Expire stale *paper* DAY orders past their session.
+        # Sweeper 2: Expire stale *paper* DAY orders past their session close
+        # (16:00/13:00 ET), not at ET midnight: the evening evaluator must not
+        # keep working an order after the session it belongs to has closed.
         # Broker orders are expired by the broker and reconciled through
         # update_trade_status; flipping them locally would release the symbol
         # while the broker still works the order.  The session comparison also
         # keeps an after-hours order queued for the next session.
         from trading.services.market_calendar import (
             day_order_session,
-            get_eastern_time,
+            session_close_passed,
         )
 
-        current_session_day = get_eastern_time().date()
         expired_paper = Trade.objects.filter(
             portfolio=self.portfolio,
             status__in=["PENDING", "SUBMITTED"],
@@ -1297,7 +1298,7 @@ class AutoTraderService:
             is_settled=False,
         )
         for et in expired_paper:
-            if day_order_session(et.created_at) >= current_session_day:
+            if not session_close_passed(day_order_session(et.created_at)):
                 continue
             et.status = "EXPIRED"
             et.error_message = (et.error_message + " [EXPIRED] Paper DAY order expired at end of session.").strip()

@@ -140,6 +140,114 @@ class DayOrderSessionTests(TestCase):
         order.refresh_from_db()
         self.assertEqual(order.status, "FILLED")
 
+    def test_paper_day_order_expires_at_its_session_close(self):
+        from unittest.mock import patch
+
+        from trading.services.order_router import get_order_router
+
+        created = datetime(
+            2026, 12, 1, 10, 0,
+            tzinfo=get_eastern_tz_for_date(date(2026, 12, 1)),
+        )
+        order = self._order(external_order_id="", created_at=created)
+
+        with patch(
+            "trading.services.market_calendar.get_eastern_time",
+            return_value=datetime(
+                2026, 12, 1, 17, 0,
+                tzinfo=get_eastern_tz_for_date(date(2026, 12, 1)),
+            ),
+        ):
+            filled = get_order_router(self.portfolio).evaluate_pending_orders(
+                self.portfolio, ticks={"QQQ": Decimal("99.00")}
+            )
+
+        self.assertEqual(filled, [])
+        order.refresh_from_db()
+        self.assertEqual(order.status, "CANCELLED")
+        self.assertIn("end of session", order.error_message)
+
+    def test_paper_day_order_still_fills_before_its_session_close(self):
+        from unittest.mock import patch
+
+        from trading.services.order_router import get_order_router
+
+        created = datetime(
+            2026, 12, 1, 10, 0,
+            tzinfo=get_eastern_tz_for_date(date(2026, 12, 1)),
+        )
+        order = self._order(external_order_id="", created_at=created)
+
+        with patch(
+            "trading.services.market_calendar.get_eastern_time",
+            return_value=datetime(
+                2026, 12, 1, 15, 0,
+                tzinfo=get_eastern_tz_for_date(date(2026, 12, 1)),
+            ),
+        ):
+            filled = get_order_router(self.portfolio).evaluate_pending_orders(
+                self.portfolio, ticks={"QQQ": Decimal("99.00")}
+            )
+
+        self.assertEqual([t.pk for t in filled], [order.pk])
+        order.refresh_from_db()
+        self.assertEqual(order.status, "FILLED")
+
+    def test_paper_day_order_expires_at_an_early_close(self):
+        from unittest.mock import patch
+
+        from trading.services.order_router import get_order_router
+
+        # Black Friday 2026-11-27 closes at 13:00 ET.
+        created = datetime(
+            2026, 11, 27, 10, 0,
+            tzinfo=get_eastern_tz_for_date(date(2026, 11, 27)),
+        )
+        order = self._order(external_order_id="", created_at=created)
+
+        with patch(
+            "trading.services.market_calendar.get_eastern_time",
+            return_value=datetime(
+                2026, 11, 27, 14, 0,
+                tzinfo=get_eastern_tz_for_date(date(2026, 11, 27)),
+            ),
+        ):
+            filled = get_order_router(self.portfolio).evaluate_pending_orders(
+                self.portfolio, ticks={"QQQ": Decimal("99.00")}
+            )
+
+        self.assertEqual(filled, [])
+        order.refresh_from_db()
+        self.assertEqual(order.status, "CANCELLED")
+
+    def test_day_expiry_sweeper_uses_the_session_close_not_midnight(self):
+        from unittest.mock import patch
+
+        created = datetime(
+            2026, 12, 1, 10, 10,
+            tzinfo=get_eastern_tz_for_date(date(2026, 12, 1)),
+        )
+        order = self._order(external_order_id="", created_at=created)
+
+        with patch(
+            "trading.services.autotrader.timezone.now",
+            return_value=datetime(
+                2026, 12, 1, 10, 12,
+                tzinfo=get_eastern_tz_for_date(date(2026, 12, 1)),
+            ),
+        ), patch(
+            "trading.services.market_calendar.get_eastern_time",
+            return_value=datetime(
+                2026, 12, 1, 17, 0,
+                tzinfo=get_eastern_tz_for_date(date(2026, 12, 1)),
+            ),
+        ):
+            AutoTraderService(portfolio=self.portfolio).sync_pending_trades()
+
+        order.refresh_from_db()
+        self.assertEqual(order.status, "EXPIRED")
+        self.assertIn("end of session", order.error_message)
+
     def test_evaluator_does_not_locally_expire_a_broker_day_order(self):
         from unittest.mock import MagicMock, patch
 

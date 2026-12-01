@@ -208,6 +208,26 @@ def get_market_close_minute(d: date, session: str = "regular") -> int:
     return 16 * 60      # 4:00 PM ET regular close
 
 
+def session_close_passed(
+    session: date,
+    now: Optional[datetime] = None,
+) -> bool:
+    """True once ``session``'s regular close (16:00/13:00 ET) has passed.
+
+    A DAY order expires with its session, not at ET midnight: after the close
+    the evening evaluator must expire it instead of filling it at a night
+    print, and before the session starts it is still queued for that session.
+    """
+
+    now_et = to_eastern_time(now) if now is not None else get_eastern_time()
+    if now_et.date() > session:
+        return True
+    if now_et.date() < session:
+        return False
+    minute = now_et.hour * 60 + now_et.minute
+    return minute >= get_market_close_minute(session, "regular")
+
+
 def get_session_window(session: str = "regular", d: Optional[date] = None) -> Tuple[int, int]:
     """Return ``(open_minute, close_minute)`` in ET for a session mode.
 
