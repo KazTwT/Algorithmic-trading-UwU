@@ -1,6 +1,7 @@
 from django.db import models
 from django.utils import timezone
 import logging
+from datetime import timedelta
 from decimal import Decimal
 
 
@@ -458,6 +459,46 @@ class AutomationLog(models.Model):
     signals_count = models.IntegerField(default=0)
     trades_count = models.IntegerField(default=0)
     total_value = models.DecimalField(max_digits=12, decimal_places=2, default=Decimal("0.00"))
+
+    ROUTINE_ACTIONS = ("BROKER_SYNC", "CYCLE_RUN")
+    ROUTINE_RETENTION_DAYS = 2
+    ROUTINE_MAX_ROWS = 2000
+    AUDIT_RETENTION_DAYS = 365
+
+    @classmethod
+    def prune(cls) -> int:
+        """Prune noisy routine rows without evicting the trading audit trail.
+
+        BROKER_SYNC runs every few minutes and CYCLE_RUN every interval; an
+        undifferentiated row cap let those bury order/risk history.  Routine
+        rows get a short age/row bound, while execution, risk, kill-switch and
+        error records are retained for a year.
+        """
+        now = timezone.now()
+        routine_cutoff = now - timedelta(days=cls.ROUTINE_RETENTION_DAYS)
+        audit_cutoff = now - timedelta(days=cls.AUDIT_RETENTION_DAYS)
+
+        routine = cls.objects.filter(
+            models.Q(action="BROKER_SYNC")
+            | models.Q(action="CYCLE_RUN", status__in=("SUCCESS", "INFO"))
+        )
+        deleted = routine.filter(timestamp__lt=routine_cutoff).delete()[0]
+
+        routine_count = routine.count()
+        if routine_count > cls.ROUTINE_MAX_ROWS:
+            excess = routine_count - cls.ROUTINE_MAX_ROWS
+            oldest_ids = list(
+                routine.order_by("timestamp")[:excess].values_list("id", flat=True)
+            )
+            deleted += cls.objects.filter(id__in=oldest_ids).delete()[0]
+
+        deleted += cls.objects.filter(
+            timestamp__lt=audit_cutoff
+        ).exclude(
+            models.Q(action="BROKER_SYNC")
+            | models.Q(action="CYCLE_RUN", status__in=("SUCCESS", "INFO"))
+        ).delete()[0]
+        return deleted
 
     class Meta:
         ordering = ["-timestamp"]

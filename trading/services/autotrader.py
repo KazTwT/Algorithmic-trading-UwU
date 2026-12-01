@@ -1912,6 +1912,15 @@ class AutoTraderService:
                     # leave the one captured at process start in place.
                     self._refresh_execution_context()
 
+                    # Bound routine BROKER_SYNC/CYCLE_RUN rows even in the
+                    # rapid-fire path (the macro loop used to be the only one
+                    # that pruned).
+                    if iteration % 200 == 0:
+                        try:
+                            AutomationLog.prune()
+                        except Exception as prune_err:
+                            logger.debug("[RapidFire] Log prune note: %s", prune_err)
+
                     if not self.settings.auto_trading_enabled:
                         pulse_heartbeat(
                             source="run_autotrader",

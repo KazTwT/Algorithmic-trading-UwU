@@ -36,16 +36,16 @@ On macOS/Linux, replace `.venv\Scripts\python.exe` with `.venv/bin/python`.
 
 ```powershell
 .venv\Scripts\python.exe manage.py check
-.venv\Scripts\python.exe manage.py test trading.tests -v 1
+.venv\Scripts\python.exe manage.py test trading portfolio -v 1
 ```
 
-The canonical suite currently contains 173 tests. It covers the strategy state
-machine, sizing, netting, broker sync gates, market calendar, signal hygiene,
-API contracts, and template/CSS contracts.
+`manage.py test trading portfolio` is the canonical suite: the `trading.tests`
+package plus the root-level broker/UI regression modules. It covers the strategy
+state machine, sizing, netting, broker sync gates, market calendar, data
+readiness, signal hygiene, API contracts, security and template/CSS contracts.
 
-The review loop's guarded runner also executes both checks through
-`mission_checks.py`. It is the preferred command for an unattended loop because
-it blocks network access and prints a compact failure digest.
+Run both commands before opening a pull request; `manage.py check` must report
+zero issues and the full suite must pass.
 
 ## Code standards
 
@@ -106,7 +106,7 @@ Known V10.1 issues are #1-#9. Documentation work must not silently fix them.
 Before opening a pull request, confirm:
 
 - [ ] `manage.py check` passes.
-- [ ] `manage.py test trading.tests -v 1` passes.
+- [ ] `manage.py test trading portfolio -v 1` passes.
 - [ ] `git status` contains only the intended files.
 - [ ] No `.env`, database, log, cache, `tmp/`, `scratch/`, or `.agents/` file is
       staged.

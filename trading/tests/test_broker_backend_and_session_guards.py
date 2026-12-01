@@ -27,6 +27,14 @@ from trading.services.v10_history import completed_sessions_only
 ET = dt_timezone(timedelta(hours=-5))
 
 
+class SessionModeConfigTests(TestCase):
+    def test_trading_session_mode_is_defined_and_valid(self):
+        self.assertIn(
+            settings.TRADING_SESSION_MODE,
+            ("regular", "extended", "twenty_three_hour"),
+        )
+
+
 class AlpacaDirectEnvTests(TestCase):
     def setUp(self):
         self.portfolio = Portfolio.objects.create(

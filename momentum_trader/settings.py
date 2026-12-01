@@ -62,6 +62,19 @@ ALLOWED_HOSTS = _parse_allowed_hosts(
     render_hostname=config("RENDER_EXTERNAL_HOSTNAME", default=""),
 )
 
+# Market session window used by both the supervisor and AutoTraderService.
+# ``regular`` is the audited V10.1 default; extended/23-hour modes are explicit
+# opt-in test modes.
+TRADING_SESSION_MODE = config(
+    "TRADING_SESSION_MODE", default="regular"
+).strip().lower()
+if TRADING_SESSION_MODE not in ("regular", "extended", "twenty_three_hour"):
+    sys.stderr.write(
+        f"[Config Warning] Unknown TRADING_SESSION_MODE={TRADING_SESSION_MODE!r}; "
+        "using 'regular'.\n"
+    )
+    TRADING_SESSION_MODE = "regular"
+
 
 # Application definition
 

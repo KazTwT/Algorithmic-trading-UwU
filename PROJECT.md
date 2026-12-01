@@ -117,7 +117,7 @@ Every change must pass:
 
 ```powershell
 .venv\Scripts\python.exe manage.py check
-.venv\Scripts\python.exe manage.py test trading.tests -v 1
+.venv\Scripts\python.exe manage.py test trading portfolio -v 1
 ```
 
 Documentation-only changes should leave `manage.py check` clean. Trading-rule
@@ -139,11 +139,11 @@ current product model.
 
 ## Open operational risks
 
-GitHub issues #1-#9 record the current known risks, including cross-process
-rebalance locking (#1), audit-log isolation (#2), legacy universe hydration
-(#3), history backfill gaps (#4), post-close readiness (#5), buying-power
-display (#6), sync freshness display (#7), legacy signal UI (#8), and mobile
-header overflow (#9).
+Cross-process rebalance locking is enforced on every rebalance, batch and
+pending-order path. Audit-log isolation, legacy universe hydration, history
+backfill gaps, post-close readiness, buying-power display, sync freshness and
+legacy UI items are tracked separately in GitHub. Cross-process locking is no
+longer an open operational risk.
 
 Do not mix issue fixes into documentation-only changes.
 

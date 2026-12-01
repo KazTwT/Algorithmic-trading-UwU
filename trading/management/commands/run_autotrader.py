@@ -165,23 +165,18 @@ class SingleInstanceLock:
 
 
 def prune_old_automation_logs(max_days: int = 7, max_records: int = 2000) -> int:
-    """
-    Automated rolling log pruner: Deletes AutomationLog entries older than max_days
-    and limits total entries to max_records, keeping SQLite db under 10 MB.
+    """Delegate to the noise-aware AutomationLog retention policy.
+
+    The old age+global-cap pruner deleted real order/risk history when
+    per-minute BROKER_SYNC rows exceeded the cap.  Args are kept for the
+    existing CLI flag but the model policy owns the bounds.
     """
     try:
         from trading.services.db_concurrency import retry_on_db_lock
 
         @retry_on_db_lock(max_retries=3, initial_delay=0.1)
         def _prune():
-            cutoff = timezone.now() - timedelta(days=max_days)
-            deleted = AutomationLog.objects.filter(timestamp__lt=cutoff).delete()[0]
-            total_count = AutomationLog.objects.count()
-            if total_count > max_records:
-                excess = total_count - max_records
-                oldest_ids = list(AutomationLog.objects.order_by("timestamp")[:excess].values_list("id", flat=True))
-                deleted += AutomationLog.objects.filter(id__in=oldest_ids).delete()[0]
-            return deleted
+            return AutomationLog.prune()
 
         return _prune()
     except Exception as e:

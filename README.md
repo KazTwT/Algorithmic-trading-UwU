@@ -1,4 +1,4 @@
-# QuantTrader: Strategy V10.1
+﻿# QuantTrader: Strategy V10.1
 
 A Django-based, cash-only ETF rotation system for QQQ, TQQQ, QLD, and BIL.
 V10.1 is the only trading model in this repository: it holds one fund at a time,
@@ -113,7 +113,7 @@ Copy-Item .env.example .env
 .venv\Scripts\python.exe manage.py migrate --noinput
 .venv\Scripts\python.exe manage.py seed_v10_history
 .venv\Scripts\python.exe manage.py check
-.venv\Scripts\python.exe manage.py test trading.tests -v 1
+.venv\Scripts\python.exe manage.py test trading portfolio -v 1
 .venv\Scripts\python.exe manage.py runserver 127.0.0.1:8000
 ```
 
@@ -133,7 +133,10 @@ file; never commit a real credential or `.env`.
 | `SECRET_KEY` | Production | Django session/CSRF signing key. If absent, an ephemeral key is generated and sessions do not survive restarts. |
 | `DEBUG` | No | `1` enables Django debug mode. Defaults to off. |
 | `ALLOWED_HOSTS` | Production | Comma-separated hostnames. Defaults to localhost/testserver. |
-| `DATABASE_URL` | No | PostgreSQL URL. When absent or unreachable, SQLite is used. |
+| `DATABASE_URL` | No | PostgreSQL URL. When set (and `USE_SQLITE` is not `1`) it is authoritative; an unreachable database fails startup instead of silently using SQLite. |
+| `USE_SQLITE` | No | `1` forces the local SQLite ledger even when `DATABASE_URL` is set. |
+| `TRADING_SESSION_MODE` | No | `regular` (default), `extended`, or `twenty_three_hour` test window. |
+| `ALPACA_DIRECT_EXECUTION` | Alpaca direct | `true` routes execution through the Alpaca API. |
 | `USE_SQLITE` | No | Force SQLite with `1` even when `DATABASE_URL` is set. |
 | `SQLITE_PATH` | No | SQLite file path. Defaults to `db.sqlite3` in the project root. |
 | `MASSIVE_API_KEY` | Optional | Massive market-data access. |
@@ -163,9 +166,10 @@ On Windows, the checked-in launchers apply pending migrations first:
 - `Start-Web-And-Trader.bat` starts the web server and the daemon.
 - `Start-Autonomous-Trader.bat` starts the daemon only.
 
-The daemon uses an OS-level single-instance lock. A dashboard-triggered cycle is
-a separate process; the cross-process rebalance lock is a known open risk
-tracked as GitHub issue #1.
+The daemon uses an OS-level single-instance lock, and every rebalance path
+(daemon, dashboard, batch execution, pending-order fills) shares the
+cross-process portfolio lock, so overlapping cycles cannot submit opposite
+orders.
 
 ## Data
 
@@ -185,17 +189,17 @@ as issues #4 and #5.
 
 ```powershell
 .venv\Scripts\python.exe manage.py check
-.venv\Scripts\python.exe manage.py test trading.tests -v 1
+.venv\Scripts\python.exe manage.py test trading portfolio -v 1
 ```
 
-The current canonical suite contains 173 tests and covers the V10 state machine,
-sizing, netting, broker sync gates, market calendar, signal hygiene, API
-contracts, and template/CSS contracts. A separate set of root-level
-`trading/tests_*.py` modules is retained for broker and UI regression coverage;
-the canonical command above runs the `trading.tests` package.
+`manage.py test trading portfolio` is the canonical guarded suite: it runs the
+`trading.tests` package plus the root-level broker/UI regression modules. The
+suite covers the V10 state machine, sizing, netting, broker sync gates, market
+calendar, data readiness, signal hygiene, API contracts, security and
+template/CSS contracts.
 
-For a guarded offline run, the review loop uses `mission_checks.py`, which wraps
-`manage.py check` and the test suite. See `CONTRIBUTING.md`.
+`manage.py check` plus the full test command above are the release gate. See
+`CONTRIBUTING.md`.
 
 ## Deployment notes
 
@@ -203,10 +207,11 @@ For a guarded offline run, the review loop uses `mission_checks.py`, which wraps
 - `render_start.sh` starts Gunicorn and the background daemon on Render.
 - On Render, attach a persistent disk at `/var/data` or set `SQLITE_PATH`;
   otherwise SQLite data is lost on redeploy.
-- `DATABASE_URL` is optional. If PostgreSQL is unreachable, settings fall back
-  to SQLite and log a warning.
-- Keep one daemon per database. The OS lock prevents duplicate daemons, but not
-  overlapping web-triggered cycles (issue #1).
+- `DATABASE_URL` is optional. When configured it is authoritative: an
+  unreachable PostgreSQL fails startup rather than falling back to a second
+  SQLite ledger. Set `USE_SQLITE=1` to explicitly choose SQLite.
+- Keep one daemon per database. The OS lock prevents duplicate daemons and the
+  shared portfolio lock prevents overlapping web-triggered cycles.
 
 ## Security
 

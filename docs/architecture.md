@@ -40,8 +40,9 @@ known risks, see [PROJECT.md](../PROJECT.md) and the GitHub issue tracker.
 ```
 
 The web process and the daemon are separate processes. They share the database
-but not a process-local cache. Cross-process rebalance locking is a known open
-risk tracked as issue #1.
+but not a process-local cache; every rebalance, batch and pending-order path
+takes the same OS-level portfolio lock, so overlapping cycles cannot submit
+opposite orders.
 
 ## 2. Request and cycle paths
 
@@ -128,8 +129,8 @@ The account is never intentionally leveraged. TQQQ and QLD provide embedded
 fund leverage; the portfolio itself remains at or below 1.0x gross. A stale
 `SystemSettings` row cannot raise the V10 margin ceiling above 1.0x.
 
-The SnapTrade display path can still prefer a RegT buying-power figure. That is
-a known UI/sync defect tracked as issue #6, not a change to the execution cap.
+Broker sync persists settled cash as the spending limit and ignores RegT
+buying-power figures, matching the execution cap.
 
 ## 5. Data layer
 
