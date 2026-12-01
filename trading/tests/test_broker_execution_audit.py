@@ -442,6 +442,21 @@ class AmbiguousBrokerSubmissionTests(BrokerageAuditTestCase):
         self.assertEqual(trade.status, "SUBMITTED")
         self.assertEqual(trade.external_order_id, "alpaca-order-9")
 
+    def test_reconciliation_lookup_failure_does_not_become_rejected(self):
+        executor = MagicMock()
+        executor.get_order_by_client_order_id.side_effect = RuntimeError(
+            "broker lookup unavailable"
+        )
+
+        with self.assertRaises(Exception):
+            self._route(executor)
+
+        trade = Trade.objects.get(portfolio=self.portfolio, stock=self.stock)
+        # The submission outcome is still unknown, so the row stays open and
+        # the duplicate guard prevents a second submission.
+        self.assertEqual(trade.status, "SUBMITTED")
+        self.assertTrue(trade.external_order_id.startswith("sor_"))
+
     def test_deterministic_rejection_is_still_terminal(self):
         executor = MagicMock()
         executor.get_order_by_client_order_id.return_value = None

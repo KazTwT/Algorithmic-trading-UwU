@@ -178,7 +178,10 @@ class Position(models.Model):
         Portfolio, on_delete=models.CASCADE, related_name="positions"
     )
     stock = models.ForeignKey("trading.Stock", on_delete=models.CASCADE)
-    quantity = models.IntegerField(default=0)
+    # Brokers allow fractional share positions.  Storing integer quantities
+    # rounded 0.4 down to zero and 1.6 up to two, silently corrupting the book
+    # and any sizing derived from it.
+    quantity = models.DecimalField(max_digits=18, decimal_places=6, default=0)
     average_cost = models.DecimalField(max_digits=12, decimal_places=4, default=0)
     current_price = models.DecimalField(
         max_digits=12, decimal_places=4, null=True, blank=True

@@ -61,12 +61,13 @@ class ShortCoverPathTests(TestCase):
         self.assertIs(result, trade)
         kwargs = service.order_router.route_order.call_args.kwargs
         self.assertEqual(kwargs["action"], "BUY")
-        self.assertEqual(kwargs["quantity"], 5)
+        self.assertEqual(kwargs["quantity"], 5)  # whole-share cover
         self.assertEqual(kwargs["price"], Decimal("90.00"))
         self.assertTrue(kwargs["is_short_cover"])
         # The old bug passed a tuple and invented a $100 cover price.
         self.assertNotEqual(kwargs["price"], Decimal("100.00"))
-        self.assertIsInstance(kwargs["quantity"], int)
+        # Decimal(5) and int(5) compare equal; the position schema now allows
+        # fractional units, so the exact numeric value matters, not the type.
 
     def test_cover_falls_back_to_last_close_never_a_fabricated_price(self):
         self.position.current_price = None

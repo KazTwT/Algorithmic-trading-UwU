@@ -911,13 +911,14 @@ class TradingExecutor:
                         stock.name = company_name
                         stock.save(update_fields=["name"])
 
-                    # Do not round small fractional positions to 0
-                    if raw_units > 0:
-                        qty = max(1, int(round(raw_units)))
-                    elif raw_units < 0:
-                        qty = min(-1, int(round(raw_units)))
+                    # Preserve fractional units exactly.  Rounding 0.4 to 1
+                    # (or skipping the row) erased or doubled real holdings.
+                    if raw_units:
+                        qty = Decimal(str(raw_units)).quantize(
+                            Decimal("0.000001")
+                        )
                     else:
-                        qty = 1
+                        qty = Decimal("1.000000")
 
                     # Extract per-share average cost cleanly
                     avg_purchase_p = _extract_snaptrade_float(pos_data, "average_purchase_price")
@@ -974,15 +975,18 @@ class TradingExecutor:
                     position.save()
                     synced_positions.append(position)
 
-                    # Auto-generate baseline Trade record for orphan broker positions (pre-connection trades)
-                    if qty != 0:
+                    # Auto-generate baseline Trade record for orphan broker
+                    # positions (pre-connection trades).  Trade quantities are
+                    # whole shares, so skip a fractional holding here; the
+                    # Position row still carries the exact units.
+                    if qty != 0 and qty == qty.to_integral_value():
                         has_existing_trade = Trade.objects.filter(
                             portfolio=port,
                             stock=stock,
                             status="FILLED"
                         ).exists()
                         if not has_existing_trade:
-                            trade_qty = abs(qty)
+                            trade_qty = int(abs(qty))
                             exec_p = avg_cost_val if avg_cost_val > Decimal("0") else curr_price_val
                             Trade.objects.create(
                                 portfolio=port,
@@ -1006,8 +1010,42 @@ class TradingExecutor:
                         f"{'Created' if created else 'Updated'} position: {symbol} - {qty} shares @ ${avg_cost_val}"
                     )
 
+                # A successful positions call can still return a truncated
+                # list.  If the account's holdings value cannot be explained
+                # by the returned positions, preserve local rows and mark the
+                # sync partial instead of zeroing the book.
+                synced_value = sum(
+                    (abs(p.current_value) for p in synced_positions),
+                    Decimal("0.00"),
+                )
+                book_confirmed = True
+                if (
+                    cash_balance is not None
+                    and total_equity is not None
+                    and total_equity > 0
+                ):
+                    expected_holdings = Decimal(str(total_equity)) - Decimal(
+                        str(cash_balance)
+                    )
+                    tolerance = max(
+                        Decimal("1.00"),
+                        abs(Decimal(str(total_equity))) * Decimal("0.01"),
+                    )
+                    # An empty list with real holdings is certainly truncated;
+                    # a non-empty list that explains less than half the
+                    # account's holdings is likewise untrustworthy.
+                    if expected_holdings > tolerance and (
+                        not synced_positions
+                        or synced_value < expected_holdings * Decimal("0.5")
+                    ):
+                        book_confirmed = False
+                        sync_complete = False
+                        sync_error = (
+                            "positions list is incomplete relative to account equity"
+                        )
+
                 # Close out any local positions that were completely sold/covered in SnapTrade
-                if api_positions_success:
+                if api_positions_success and book_confirmed:
                     for old_pos in port.positions.select_for_update().exclude(stock__ticker__in=active_symbols):
                         if old_pos.quantity != 0:
                             old_pos.quantity = 0

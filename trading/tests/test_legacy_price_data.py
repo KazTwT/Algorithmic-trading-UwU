@@ -138,6 +138,94 @@ class LegacyYahooFetchTests(TestCase):
 
         self.assertEqual([bar["date"] for bar in bars], [date(2026, 11, 27)])
 
+    def test_early_close_boundary_uses_thirteen_hundred_et(self):
+        # Black Friday 2026-11-27 is a 13:00 ET early close.  Timestamp is
+        # 15:00 UTC = 10:00 ET, before the early close.
+        friday = int(
+            datetime(2026, 11, 27, 15, 0, tzinfo=dt_timezone.utc).timestamp()
+        )
+        payload = {
+            "chart": {
+                "result": [
+                    {
+                        "timestamp": [friday],
+                        "indicators": {
+                            "quote": [
+                                {
+                                    "open": [100.0],
+                                    "high": [101.0],
+                                    "low": [99.0],
+                                    "close": [100.0],
+                                    "volume": [1000],
+                                }
+                            ],
+                            "adjclose": [{"adjclose": [90.0]}],
+                        },
+                    }
+                ]
+            }
+        }
+        client = MassiveAPIClient.__new__(MassiveAPIClient)
+
+        with (
+            patch(
+                "urllib.request.urlopen",
+                return_value=_YahooResponse(payload),
+            ),
+            patch(
+                "trading.services.v10_history.get_eastern_time",
+                return_value=datetime(2026, 11, 27, 13, 0, tzinfo=ET),
+            ),
+        ):
+            bars = client._fetch_from_yahoo_finance(
+                "QQQ", "2026-11-01", "2026-12-01"
+            )
+
+        self.assertEqual([bar["date"] for bar in bars], [date(2026, 11, 27)])
+
+    def test_one_minute_before_early_close_drops_the_bar(self):
+        friday = int(
+            datetime(2026, 11, 27, 15, 0, tzinfo=dt_timezone.utc).timestamp()
+        )
+        payload = {
+            "chart": {
+                "result": [
+                    {
+                        "timestamp": [friday],
+                        "indicators": {
+                            "quote": [
+                                {
+                                    "open": [100.0],
+                                    "high": [101.0],
+                                    "low": [99.0],
+                                    "close": [100.0],
+                                    "volume": [1000],
+                                }
+                            ],
+                            "adjclose": [{"adjclose": [90.0]}],
+                        },
+                    }
+                ]
+            }
+        }
+        client = MassiveAPIClient.__new__(MassiveAPIClient)
+
+        with (
+            patch(
+                "urllib.request.urlopen",
+                return_value=_YahooResponse(payload),
+            ),
+            patch(
+                "trading.services.v10_history.get_eastern_time",
+                return_value=datetime(2026, 11, 27, 12, 59, tzinfo=ET),
+            ),
+        ):
+            bars = client._fetch_from_yahoo_finance(
+                "QQQ", "2026-11-01", "2026-12-01"
+            )
+
+        self.assertEqual(bars, [])
+
     def test_missing_adjclose_stays_none_instead_of_copying_raw_close(self):
         friday = int(datetime(2026, 11, 27, 15, 0, tzinfo=dt_timezone.utc).timestamp())
         payload = {

@@ -2579,29 +2579,27 @@ def sync_portfolio(request, portfolio_id):
     
     portfolio = get_object_or_404(Portfolio, id=portfolio_id)
     
-    # Check if portfolio has SnapTrade integration
-    if not portfolio.snaptrade_user_id or not portfolio.snaptrade_account_id:
+    # Backend-aware connectivity: the sync/arming endpoint must work for an
+    # Alpaca-direct account too, not only for SnapTrade.
+    from trading.services.order_router import (
+        _get_broker_executor,
+        _is_broker_connected,
+    )
+
+    if not _is_broker_connected(portfolio):
         return JsonResponse({
             'success': False,
-            'error': 'Portfolio not connected to SnapTrade. Please reconnect your brokerage account.',
+            'error': 'Portfolio is not connected to a broker. Please reconnect your brokerage account.',
             'requires_auth': True
         })
-    
-    # Get SnapTrade user secret from portfolio
+
     user_secret = portfolio.snaptrade_user_secret
-    if not user_secret:
-        return JsonResponse({
-            'success': False,
-            'error': 'Portfolio not connected to SnapTrade. Please reconnect your brokerage account.',
-            'requires_auth': True
-        })
-    
+
     try:
-        # Get trading executor
-        from trading.services.snaptrade_client import get_trading_executor
-        trading_executor = get_trading_executor()
-        
-        # Sync positions from SnapTrade
+        # Resolve the configured backend executor (SnapTrade or Alpaca direct).
+        trading_executor = _get_broker_executor(portfolio)
+
+        # Sync positions from the connected broker.
         synced_positions = trading_executor.sync_portfolio_positions(portfolio, user_secret)
         
         # Refresh updated portfolio totals from database

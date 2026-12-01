@@ -367,7 +367,7 @@ class AlpacaExecutionService:
                 qty_raw = self._decimal(item.get("qty") or item.get("quantity"))
                 if qty_raw is None:
                     continue
-                qty = int(round(float(qty_raw)))
+                qty = Decimal(str(qty_raw)).quantize(Decimal("0.000001"))
                 if qty == 0:
                     continue
                 active_symbols.add(symbol)
@@ -410,35 +410,74 @@ class AlpacaExecutionService:
                 )
                 synced.append(position)
 
-            for old_pos in port.positions.select_for_update().exclude(
-                stock__ticker__in=active_symbols
-            ):
-                if old_pos.quantity != 0:
-                    old_pos.quantity = 0
-                    old_pos.current_value = Decimal("0.00")
-                    old_pos.unrealized_pnl = Decimal("0.00")
-                    old_pos.unrealized_pnl_percent = Decimal("0.0000")
-                    old_pos.save(
-                        update_fields=[
-                            "quantity",
-                            "current_value",
-                            "unrealized_pnl",
-                            "unrealized_pnl_percent",
-                        ]
-                    )
-
             cash = self._decimal(account.get("cash"))
             equity = self._decimal(account.get("equity"))
-            # A sync is only complete when the account payload actually carried
-            # the cash and equity figures.  An empty/missing field must not be
-            # persisted as a fresh successful sync, because the execution host
-            # would then plan against the previous book.
-            sync_complete = cash is not None and equity is not None and equity > 0
+
+            # A successful HTTP call can still return a truncated positions
+            # list.  If the account's holdings value (equity - cash) is not
+            # reflected by the returned positions, the book is incomplete:
+            # preserve the local rows and refuse to mark the sync complete.
+            book_confirmed = True
+            book_error = None
+            if cash is not None and equity is not None and equity > 0:
+                expected_holdings = equity - cash
+                synced_value = sum(
+                    (abs(p.current_value) for p in synced), Decimal("0.00")
+                )
+                tolerance = max(Decimal("1.00"), abs(equity) * Decimal("0.01"))
+                # An empty list with real holdings is certainly truncated; a
+                # non-empty list explaining less than half the account is too.
+                if expected_holdings > tolerance and (
+                    not broker_positions
+                    or synced_value < expected_holdings * Decimal("0.5")
+                ):
+                    book_confirmed = False
+                    book_error = (
+                        "positions list is incomplete relative to account equity"
+                    )
+
+            if book_confirmed:
+                for old_pos in port.positions.select_for_update().exclude(
+                    stock__ticker__in=active_symbols
+                ):
+                    if old_pos.quantity != 0:
+                        old_pos.quantity = 0
+                        old_pos.current_value = Decimal("0.00")
+                        old_pos.unrealized_pnl = Decimal("0.00")
+                        old_pos.unrealized_pnl_percent = Decimal("0.0000")
+                        old_pos.save(
+                            update_fields=[
+                                "quantity",
+                                "current_value",
+                                "unrealized_pnl",
+                                "unrealized_pnl_percent",
+                            ]
+                        )
+            else:
+                logger.warning(
+                    "[Alpaca] Preserving local positions: %s (broker holdings "
+                    "value %s, synced %s).",
+                    book_error,
+                    expected_holdings,
+                    synced_value,
+                )
+
+            # A sync is only complete when the account payload carried cash and
+            # equity *and* the positions list explains the account's holdings.
+            sync_complete = (
+                cash is not None
+                and equity is not None
+                and equity > 0
+                and book_confirmed
+            )
             portfolio._broker_sync_ok = sync_complete
             portfolio._broker_sync_error = (
                 None
                 if sync_complete
-                else "account endpoint did not confirm cash/equity"
+                else (
+                    book_error
+                    or "account endpoint did not confirm cash/equity"
+                )
             )
             if cash is not None:
                 port.current_cash = cash.quantize(Decimal("0.01"))
