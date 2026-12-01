@@ -7,7 +7,7 @@ from unittest.mock import patch
 from django.urls import reverse
 from trading.tests.support import AuthenticatedTestCase as TestCase
 
-from trading.models import MomentumScore, Stock
+from trading.models import MomentumScore, PriceData, Stock
 
 
 class MomentumDataBoundTests(TestCase):
@@ -57,6 +57,75 @@ class JsonErrorContractTests(TestCase):
         payload = response.json()
         self.assertFalse(payload["success"])
         self.assertNotIn("db-host-secret", response.content.decode("utf-8"))
+
+    def test_refresh_stock_empty_provider_result_is_not_reported_as_success(self):
+        # #110: both providers failing returns []; the UI must not go green.
+        stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust")
+
+        class _EmptyClient:
+            def fetch_stock_data(self, *args, **kwargs):
+                return []
+
+        with patch(
+            "trading.services.massive_client.get_massive_client",
+            return_value=_EmptyClient(),
+        ):
+            response = self.client.post(
+                reverse("trading:refresh_stock", args=["QQQ"])
+            )
+
+        self.assertEqual(response.status_code, 502)
+        payload = response.json()
+        self.assertFalse(payload["success"])
+        self.assertIn("both price providers failed", payload["error"])
+        self.assertEqual(PriceData.objects.filter(stock=stock).count(), 0)
+
+    def test_refresh_stock_empty_result_keeps_existing_bars(self):
+        stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust")
+        PriceData.objects.create(
+            stock=stock,
+            date=date(2026, 11, 25),
+            open_price=Decimal("100.00"),
+            high=Decimal("101.00"),
+            low=Decimal("99.00"),
+            close=Decimal("100.00"),
+            adjusted_close=Decimal("100.00"),
+            volume=1000,
+        )
+
+        class _EmptyClient:
+            def fetch_stock_data(self, *args, **kwargs):
+                return []
+
+        with patch(
+            "trading.services.massive_client.get_massive_client",
+            return_value=_EmptyClient(),
+        ):
+            response = self.client.post(
+                reverse("trading:refresh_stock", args=["QQQ"])
+            )
+
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(PriceData.objects.filter(stock=stock).count(), 1)
+        self.assertIn("left unchanged", response.json()["error"])
+
+    def test_refresh_all_stocks_empty_provider_result_is_an_error(self):
+        Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust", is_active=True)
+
+        class _EmptyClient:
+            def fetch_stock_data(self, *args, **kwargs):
+                return []
+
+        with patch(
+            "trading.services.massive_client.get_massive_client",
+            return_value=_EmptyClient(),
+        ):
+            response = self.client.post(reverse("trading:refresh_all_stocks"))
+
+        self.assertEqual(response.status_code, 502)
+        payload = response.json()
+        self.assertFalse(payload["success"])
+        self.assertIn("not started", payload["error"])
 
     def test_missing_portfolio_signal_execution_is_404(self):
         from trading.models import TradingSignal

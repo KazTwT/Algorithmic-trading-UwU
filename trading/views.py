@@ -3136,6 +3136,21 @@ def refresh_stock(request, ticker):
     
     try:
         rows = client.fetch_stock_data(stock.ticker, start_date, end_date, use_cache=False, force_network=True)
+        if not rows:
+            existing_count = stock.price_data.count()
+            return JsonResponse(
+                {
+                    'success': False,
+                    'ticker': stock.ticker,
+                    'bars_count': existing_count,
+                    'error': (
+                        f"No price data returned for {stock.ticker}; both price "
+                        f"providers failed. Existing {existing_count} bar(s) were "
+                        "left unchanged."
+                    ),
+                },
+                status=502,
+            )
         existing = set(stock.price_data.values_list('date', flat=True))
         new_objs = []
         for r in rows:
@@ -3182,12 +3197,53 @@ def refresh_all_stocks(request):
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
     
     import threading
+    from trading.services.massive_client import get_massive_client
+
+    client = get_massive_client()
+    start_date = (timezone.now() - timedelta(days=730)).date().isoformat()
+    end_date = timezone.now().date().isoformat()
+    stocks = list(Stock.objects.filter(is_active=True))
+    if not stocks:
+        return JsonResponse(
+            {'success': False, 'error': 'No active stocks to refresh.'},
+            status=400,
+        )
+
+    # Probe one representative ticker before claiming success: an empty
+    # response means both providers are down, and the old code still showed a
+    # green "refresh started" toast while nothing was being updated.
+    canary = next(
+        (st for st in stocks if st.ticker.upper() == "QQQ"),
+        stocks[0],
+    )
+    try:
+        canary_rows = client.fetch_stock_data(
+            canary.ticker,
+            start_date,
+            end_date,
+            use_cache=False,
+            force_network=True,
+        )
+    except Exception as probe_err:
+        logger.warning(
+            "Bulk refresh provider probe failed for %s: %s",
+            canary.ticker,
+            probe_err,
+        )
+        canary_rows = []
+    if not canary_rows:
+        return JsonResponse(
+            {
+                'success': False,
+                'error': (
+                    'Price providers returned no data; the bulk refresh was '
+                    'not started.'
+                ),
+            },
+            status=502,
+        )
+
     def background_worker():
-        from trading.services.massive_client import get_massive_client
-        client = get_massive_client()
-        start_date = (timezone.now() - timedelta(days=730)).date().isoformat()
-        end_date = timezone.now().date().isoformat()
-        stocks = list(Stock.objects.filter(is_active=True))
         for st in stocks:
             try:
                 rows = client.fetch_stock_data(st.ticker, start_date, end_date, use_cache=False, force_network=True)
@@ -3519,6 +3575,64 @@ def save_settings(request):
                 get_risk_manager().trigger_kill_switch("Activated via Settings Form", anomaly_type="OPERATOR_OVERRIDE")
             elif not should_kill and s.kill_switch_active:
                 get_risk_manager().reset_kill_switch(cleared_by="settings_ui")
+
+        if "overnight_execution_mode" in request.POST:
+            from trading.services.overnight_policy import OVERNIGHT_MODES
+
+            requested_mode = (
+                (request.POST.get("overnight_execution_mode") or "off").strip().lower()
+            )
+            # Never accept an unknown value that could silently enable trading.
+            s.overnight_execution_mode = (
+                requested_mode if requested_mode in OVERNIGHT_MODES else "off"
+            )
+
+        def _overnight_decimal(field: str, current, maximum: Decimal):
+            raw = request.POST.get(field)
+            if raw is None or str(raw).strip() == "":
+                return current
+            try:
+                value = Decimal(str(raw).strip())
+            except (InvalidOperation, TypeError, ValueError):
+                return current
+            if not value.is_finite() or value <= 0:
+                return current
+            return min(value, maximum)
+
+        def _overnight_bps(field: str, current, maximum: int):
+            raw = request.POST.get(field)
+            if raw is None or str(raw).strip() == "":
+                return current
+            try:
+                value = int(float(str(raw).strip()))
+            except (TypeError, ValueError, OverflowError):
+                return current
+            if value <= 0:
+                return current
+            return min(value, maximum)
+
+        if "overnight_entry_tolerance_pct" in request.POST:
+            s.overnight_entry_tolerance_pct = _overnight_decimal(
+                "overnight_entry_tolerance_pct",
+                s.overnight_entry_tolerance_pct,
+                Decimal("5.00"),
+            )
+        if "overnight_exit_tolerance_pct" in request.POST:
+            s.overnight_exit_tolerance_pct = _overnight_decimal(
+                "overnight_exit_tolerance_pct",
+                s.overnight_exit_tolerance_pct,
+                Decimal("10.00"),
+            )
+        if "overnight_max_spread_bps" in request.POST:
+            s.overnight_max_spread_bps = _overnight_bps(
+                "overnight_max_spread_bps", s.overnight_max_spread_bps, 1000
+            )
+        if "overnight_exit_max_spread_bps" in request.POST:
+            s.overnight_exit_max_spread_bps = _overnight_bps(
+                "overnight_exit_max_spread_bps",
+                s.overnight_exit_max_spread_bps,
+                2000,
+            )
 
         if is_full_form:
             s.auto_trading_enabled = _parse_bool(request.POST.get("auto_trading_enabled", ""))

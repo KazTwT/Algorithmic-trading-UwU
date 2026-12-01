@@ -342,6 +342,9 @@ class OrderRouterService:
         client_order_id: Optional[str] = None,
         extra_params: Optional[Dict[str, Any]] = None,
         strategy_context: Optional[str] = None,
+        extended_hours: bool = False,
+        decision_reference_price: Optional[Decimal] = None,
+        decision_reference_source: str = "rth_close",
         **kwargs,
     ) -> Trade:
         """
@@ -350,6 +353,69 @@ class OrderRouterService:
         """
         action = str(action).upper().strip()
         raw_order_type = str(order_type).upper().strip()
+        explicit_extended = bool(extended_hours)
+        session_mode = str(
+            getattr(settings, "TRADING_SESSION_MODE", "regular") or "regular"
+        ).strip().lower()
+        advanced_legs = bool(
+            extra_params
+            and (
+                str(extra_params.get("order_class") or "").strip().lower()
+                in ("bracket", "oco", "oto")
+                or extra_params.get("take_profit")
+                or extra_params.get("stop_loss")
+                or extra_params.get("bracket")
+                or extra_params.get("trailing_stop")
+            )
+        )
+        if not explicit_extended:
+            # Session mode alone may opt a *simple* LIMIT order into the night
+            # book.  Stop/trailing/bracket orders keep extended_hours=False;
+            # an explicit True for those is rejected by the interlock below.
+            extended_hours = bool(
+                session_mode in ("extended", "twenty_three_hour")
+                and raw_order_type == "LIMIT"
+                and not advanced_legs
+            )
+
+        # 0. 23/5 safety interlock.  An extended-hours order is *only* valid as
+        # a plain limit order: the venues reject unbounded/marketable orders in
+        # the night session and Alpaca rejects brackets with extended_hours.
+        # Enforce that here so no caller can accidentally attach a stop-loss or
+        # an OCO to a night order.
+        if extended_hours:
+            bracket_requested = bool(
+                take_profit_price
+                or stop_loss_price
+                or trailing_stop_pct
+                or extra_params
+                or parent_trade is not None
+                or (kwargs.get("order_class") in ("bracket", "oco", "oto"))
+            )
+            if bracket_requested:
+                raise RiskViolationError(
+                    "Bracket/OCO/stop attachments are prohibited with "
+                    "extended_hours=True; the 23/5 night session is limit-only.",
+                    "OVERNIGHT_BRACKET_PROHIBITED",
+                )
+            if raw_order_type != "LIMIT":
+                raise RiskViolationError(
+                    f"extended_hours=True requires a LIMIT order (got "
+                    f"{raw_order_type}); the night session does not accept "
+                    "market or stop orders.",
+                    "OVERNIGHT_LIMIT_ONLY",
+                )
+            if limit_price is None and price is None:
+                raise RiskViolationError(
+                    "an overnight LIMIT order needs an explicit limit price.",
+                    "OVERNIGHT_LIMIT_ONLY",
+                )
+            if str(time_in_force or "DAY").upper() not in ("DAY", "GTC"):
+                raise RiskViolationError(
+                    f"extended_hours=True supports DAY or GTC only (got "
+                    f"{time_in_force}); IOC/FOK are rejected overnight.",
+                    "OVERNIGHT_LIMIT_ONLY",
+                )
 
         # 0A. Optimize execution fill dynamics based on setup archetype
         opt_ot, opt_limit_p, opt_p = self.optimize_order_for_setup(
@@ -366,6 +432,15 @@ class OrderRouterService:
             limit_price = opt_limit_p
         if opt_p is not None:
             price = opt_p
+        if extended_hours and order_type != "LIMIT":
+            if explicit_extended:
+                raise RiskViolationError(
+                    f"extended_hours=True requires a LIMIT order (got "
+                    f"{order_type}); the night session does not accept "
+                    "market or stop orders.",
+                    "OVERNIGHT_LIMIT_ONLY",
+                )
+            extended_hours = False
 
         # 0B. Time-in-Force normalization & validation for Alpaca / broker compatibility
         # Alpaca rules:
@@ -609,9 +684,34 @@ class OrderRouterService:
             is_broker_mode = (sys_settings.execution_mode == "broker")
             is_broker_connected = _is_broker_connected(portfolio)
 
+            if extended_hours and not (is_broker_mode and is_broker_connected):
+                if explicit_extended:
+                    raise RiskViolationError(
+                        "extended-hours orders require a connected live broker; "
+                        "the paper ledger has no overnight book.",
+                        "OVERNIGHT_REQUIRES_BROKER",
+                    )
+                # A session-mode auto-flag on a paper ledger has no night book
+                # to gate on; simulate it in the regular session instead of
+                # leaving a pending night row that never fills.
+                logger.warning(
+                    "[OrderRouter] auto extended-hours on a paper ledger; "
+                    "submitting it without the night flag."
+                )
+                extended_hours = False
+
             trade = None
             if is_broker_mode and is_broker_connected:
                 executor = _get_broker_executor(portfolio)
+                if extended_hours and not getattr(
+                    executor, "supports_extended_hours", False
+                ):
+                    raise RiskViolationError(
+                        "The connected broker executor does not support "
+                        "extended-hours orders; refusing to submit a 23/5 "
+                        "night order through it.",
+                        "OVERNIGHT_BROKER_UNSUPPORTED",
+                    )
                 tracking_client_order_id = client_order_id or f"sor_{portfolio.id}_{stock.ticker}_{uuid.uuid4().hex[:12]}"
                 submission_start = timezone.now()
 
@@ -632,30 +732,6 @@ class OrderRouterService:
                             except Exception as ce:
                                 logger.warning(f"[OrderRouter] Failed to cancel open order #{ct.id} for {stock.ticker}: {ce}")
 
-                session_mode = str(
-                    getattr(settings, "TRADING_SESSION_MODE", "regular")
-                    or "regular"
-                ).strip().lower()
-                # Alpaca's extended_hours contract is limited to simple LIMIT
-                # orders.  Bracket/OCO/OTO parents and stop/trailing types must
-                # not be marked eligible for the overnight book.
-                advanced_legs = bool(
-                    extra_params
-                    and (
-                        str(extra_params.get("order_class") or "").strip().lower()
-                        in ("bracket", "oco", "oto")
-                        or extra_params.get("take_profit")
-                        or extra_params.get("stop_loss")
-                        or extra_params.get("bracket")
-                        or extra_params.get("trailing_stop")
-                    )
-                )
-                extended_hours = bool(
-                    (kwargs.get("extended_hours")
-                     or session_mode in ("extended", "twenty_three_hour"))
-                    and order_type == "LIMIT"
-                    and not advanced_legs
-                )
                 try:
                     trade = executor.place_advanced_order(
                         portfolio=portfolio,
@@ -860,6 +936,29 @@ class OrderRouterService:
                         f"Limit: {lim_p}, Stop: {stp_p}, Trail: {tp_pct}%, TIF: {time_in_force}"
                     )
 
+            # 2b. Tag the ledger row.  The 20:30 cutoff and the dashboard both
+            # need to find night orders without inferring from timestamps.
+            if trade is not None and extended_hours and not trade.is_overnight:
+                trade.is_overnight = True
+                trade.save(update_fields=["is_overnight"])
+
+            # 2c. Record the decision/submit references on the ledger row before
+            # any fill confirmation.  Execution quality is computed from these
+            # prices by the post-save hook when the broker reports the fill, so
+            # a partial or delayed fill is still measured against the same
+            # decision.  No reference -> the row stays explicitly unknown.
+            if trade is not None:
+                from trading.services.execution_quality import (
+                    apply_execution_quality,
+                )
+
+                apply_execution_quality(
+                    trade,
+                    decision_reference=decision_reference_price,
+                    decision_reference_source=decision_reference_source,
+                    submit_reference=(lim_p if lim_p is not None else nominal_p),
+                )
+
             # Market orders are the V10.1 rotation leg (sell releases cash for
             # the buy).  Confirm the broker fill and settle locally before the
             # caller computes the next leg's buying power.
@@ -870,6 +969,12 @@ class OrderRouterService:
                 and order_type == "MARKET"
             ):
                 trade = self._confirm_broker_market_fill(executor, trade)
+                if trade is not None:
+                    from trading.services.execution_quality import (
+                        recompute_trade_quality,
+                    )
+
+                    recompute_trade_quality(trade)
 
             # 3. Handle Attached Bracket Orders (Take-Profit & Stop-Loss)
             has_bracket_params = bool(
@@ -984,6 +1089,11 @@ class OrderRouterService:
                     "PARTIALLY_FILLED",
                 ],
                 is_settled=False,
+                # A guarded night order must be reconciled from the broker's
+                # overnight fills, never filled locally against a stale regular
+                # session print.  This loop has no overnight quote, so it would
+                # otherwise invent a fill at the RTH close.
+                is_overnight=False,
             ).select_related("stock", "portfolio", "parent_trade")
         )
 
@@ -1857,10 +1967,17 @@ class OrderRouterService:
         target_allocations: Dict[Stock, int],
         portfolio: Optional[Portfolio] = None,
         strategy_context: Optional[str] = None,
+        decision_references: Optional[Dict[str, Decimal]] = None,
     ) -> Dict[str, List[Trade]]:
         """
         Executes portfolio rebalancing by calculating difference between target share counts
         and current holdings. Sells are executed first to release capital before buys.
+
+        ``decision_references`` optionally carries the verified RTH close the
+        signal used, keyed by ticker.  When omitted, the router records the
+        canonical close it already prices the order from (``latest_close_price``)
+        so the fill can still be measured; a genuinely missing close stays
+        unknown rather than being invented.
         """
         p = portfolio or self.portfolio
         if not p:
@@ -1958,6 +2075,7 @@ class OrderRouterService:
                         ticker,
                     )
                     continue
+            reference = (decision_references or {}).get(ticker) or cur_p
             trade = self.route_order(
                 portfolio=p,
                 stock=stock,
@@ -1966,6 +2084,7 @@ class OrderRouterService:
                 quantity=-delta,
                 price=cur_p,
                 strategy_context=strategy_context,
+                decision_reference_price=reference,
             )
             if trade:
                 sell_trades.append(trade)
@@ -1988,6 +2107,7 @@ class OrderRouterService:
                         ticker,
                     )
                     continue
+            reference = (decision_references or {}).get(ticker) or cur_p
             trade = self.route_order(
                 portfolio=p,
                 stock=stock,
@@ -1997,6 +2117,7 @@ class OrderRouterService:
                 price=cur_p,
                 allow_duplicate=True,
                 strategy_context=strategy_context,
+                decision_reference_price=reference,
             )
             if trade:
                 buy_trades.append(trade)

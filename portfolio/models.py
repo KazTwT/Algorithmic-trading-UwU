@@ -572,6 +572,97 @@ class Trade(models.Model):
         db_index=True,
         help_text="Flag indicating whether trade shares and cash have already been applied to portfolio positions."
     )
+    is_overnight = models.BooleanField(
+        default=False,
+        db_index=True,
+        help_text=(
+            "True for a guarded 23/5 night-session order. These are "
+            "limit-only, never bracket/OCO, and are cancelled at 20:30 ET."
+        ),
+    )
+    # -- execution quality (realized slippage) ------------------------------
+    # The V10.1 decision is made at a completed RTH close and executed at the
+    # next open.  These columns record the three prices that make the hidden
+    # cost measurable instead of guessed:
+    #
+    #   decision_reference_price -> the RTH close the signal used (or the
+    #                               submit-time quote, explicitly labelled),
+    #   submit_reference_price   -> the limit/market reference sent to broker,
+    #   filled_price             -> the broker's actual average fill.
+    #
+    # ``slippage_bps`` is NULL when no reference exists.  It is never 0 as a
+    # placeholder: an unmeasured fill is reported as "unknown".
+    decision_reference_price = models.DecimalField(
+        max_digits=12,
+        decimal_places=4,
+        null=True,
+        blank=True,
+        help_text=(
+            "Price the signal decided against (normally the verified RTH "
+            "close). Null when the reference was not available."
+        ),
+    )
+    decision_reference_source = models.CharField(
+        max_length=20,
+        blank=True,
+        default="",
+        help_text=(
+            "Provenance of decision_reference_price: rth_close, "
+            "submit_quote, or blank/unknown."
+        ),
+    )
+    submit_reference_price = models.DecimalField(
+        max_digits=12,
+        decimal_places=4,
+        null=True,
+        blank=True,
+        help_text=(
+            "Limit price (or market reference) sent to the broker at submit "
+            "time. Null when the router could not record one."
+        ),
+    )
+    decision_slippage_bps = models.DecimalField(
+        max_digits=12,
+        decimal_places=4,
+        null=True,
+        blank=True,
+        help_text="Side-aware fill-vs-decision-reference slippage in basis points.",
+    )
+    submit_slippage_bps = models.DecimalField(
+        max_digits=12,
+        decimal_places=4,
+        null=True,
+        blank=True,
+        help_text="Side-aware fill-vs-submit-reference slippage in basis points.",
+    )
+    slippage_bps = models.DecimalField(
+        max_digits=12,
+        decimal_places=4,
+        null=True,
+        blank=True,
+        db_index=True,
+        help_text=(
+            "Primary realized slippage in basis points. Positive is cost. "
+            "Null means unknown (no reference), never zero."
+        ),
+    )
+    slippage_source = models.CharField(
+        max_length=16,
+        blank=True,
+        default="",
+        help_text="Which reference produced slippage_bps: decision, submit, or unknown.",
+    )
+    slippage_session = models.CharField(
+        max_length=16,
+        blank=True,
+        default="",
+        db_index=True,
+        help_text="Session window the fill belongs to: regular or overnight.",
+    )
+    slippage_alerted = models.BooleanField(
+        default=False,
+        help_text="True once a cap-breach alert was emitted for this fill.",
+    )
     submitted_at = models.DateTimeField(null=True, blank=True)
     filled_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

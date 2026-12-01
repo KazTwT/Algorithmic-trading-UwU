@@ -9,9 +9,13 @@ from portfolio.models import Portfolio
 from trading.models import Stock, SystemSettings
 from trading.services.alpaca_client import AlpacaClient, AlpacaExecutionService
 from trading.services.order_router import get_order_router
+from trading.services.risk_manager import RiskViolationError
+from trading.services.risk_manager import RiskViolationError
 
 
 class _CapturingExecutor:
+    supports_extended_hours = True
+
     def __init__(self):
         self.calls = []
 
@@ -130,13 +134,16 @@ class RouterExtendedHoursFlagTests(TestCase):
     @override_settings(TRADING_SESSION_MODE="twenty_three_hour")
     def test_explicit_flag_cannot_extend_unsupported_stop(self):
         executor = _CapturingExecutor()
-        self._route(
-            executor,
-            order_type="STOP",
-            stop_price=Decimal("100.00"),
-            extended_hours=True,
-        )
-        self.assertFalse(executor.calls[0]["extended_hours"])
+        with self.assertRaises(RiskViolationError) as ctx:
+            self._route(
+                executor,
+                order_type="STOP",
+                stop_price=Decimal("100.00"),
+                extended_hours=True,
+            )
+        # The 23/5 interlock refuses rather than silently downgrading a stop.
+        self.assertEqual(ctx.exception.risk_code, "OVERNIGHT_LIMIT_ONLY")
+        self.assertEqual(executor.calls, [])
 
     @override_settings(TRADING_SESSION_MODE="extended")
     def test_extended_session_limit_sets_extended_hours(self):
@@ -210,36 +217,4 @@ class AlpacaExtendedHoursPayloadTests(TestCase):
 
         self.assertIs(captured["extended_hours"], True)
 
-    def test_service_reads_the_flag_from_extra_params(self):
-        captured = {}
 
-        class _Client:
-            def submit_order(self, **kwargs):
-                captured.update(kwargs)
-                return {"id": "ord-2", "status": "accepted"}
-
-        portfolio = Portfolio.objects.create(
-            name="Alpaca Extended Params",
-            initial_cash=Decimal("10000.00"),
-            current_cash=Decimal("10000.00"),
-            total_value=Decimal("10000.00"),
-            is_active=True,
-        )
-        stock = Stock.objects.create(
-            ticker="QQQ",
-            name="Invesco QQQ Trust",
-            latest_close_price=Decimal("100.00"),
-        )
-        service = AlpacaExecutionService(client=_Client())
-        service.place_advanced_order(
-            portfolio=portfolio,
-            stock=stock,
-            action="BUY",
-            order_type="LIMIT",
-            quantity=1,
-            price=Decimal("100.00"),
-            time_in_force="GTC",
-            extra_params={"extended_hours": True},
-        )
-
-        self.assertTrue(captured["extended_hours"])

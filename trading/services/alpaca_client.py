@@ -210,6 +210,75 @@ class AlpacaClient:
             params["end"] = end
         return self.request("GET", "calendar", params=params)  # type: ignore
 
+    def _data_request(
+        self, path: str, params: Optional[Dict[str, Any]] = None
+    ) -> Dict[str, Any]:
+        """GET against the market-data host (the trading host cannot serve quotes)."""
+
+        url = f"{ALPACA_DATA_BASE_URL}/{path.lstrip('/')}"
+        if params:
+            query = "&".join(
+                f"{key}={value}" for key, value in params.items() if value is not None
+            )
+            if query:
+                url = f"{url}?{query}"
+        req = urllib.request.Request(url, headers=self._get_headers(), method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=15) as resp:
+                raw = resp.read()
+                return json.loads(raw.decode("utf-8")) if raw else {}
+        except urllib.error.HTTPError as http_err:
+            body = ""
+            try:
+                body = http_err.read().decode("utf-8")
+            except Exception:
+                pass
+            raise AlpacaAPIError(
+                f"Alpaca market-data HTTP {http_err.code}: {body or http_err}",
+                status_code=http_err.code,
+            )
+        except urllib.error.URLError as url_err:
+            raise AlpacaAPIError(f"Network error reaching Alpaca market data: {url_err}")
+
+    def get_latest_quote(
+        self, symbol: str, feed: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """Latest two-sided top-of-book quote, including the overnight feed.
+
+        Overnight quotes are served from Alpaca's ``overnight`` (real-time
+        indicative) or ``boats`` feed depending on the data plan.  The feed is
+        configurable because the correct value differs per subscription.
+        """
+
+        quote_feed = (
+            feed
+            or os.environ.get("ALPACA_OVERNIGHT_QUOTE_FEED")
+            or "overnight"
+        )
+        payload = self._data_request(
+            f"stocks/{str(symbol).upper().strip()}/quotes/latest",
+            {"feed": quote_feed},
+        )
+        quote = payload.get("quote") if isinstance(payload, dict) else None
+        if not isinstance(quote, dict):
+            quote = payload if isinstance(payload, dict) else {}
+
+        def _pick(*names):
+            for name in names:
+                if quote.get(name) is not None:
+                    return quote.get(name)
+            return None
+
+        return {
+            "symbol": _pick("S", "symbol") or str(symbol).upper().strip(),
+            "bid": _pick("bp", "bid_price", "bid"),
+            "ask": _pick("ap", "ask_price", "ask"),
+            "bid_size": _pick("bs", "bid_size", "bidSize"),
+            "ask_size": _pick("as", "ask_size", "askSize"),
+            "timestamp": _pick("t", "timestamp"),
+            "feed": quote_feed,
+        }
+
     def get_account(self) -> Dict[str, Any]:
         """Returns account details, equity, buying power, and PDT status."""
         return self.request("GET", "account")
@@ -337,6 +406,9 @@ class AlpacaExecutionService:
 
     def __init__(self, client: Optional[AlpacaClient] = None):
         self.client = client or AlpacaClient()
+
+    # The order router checks this before sending an extended-hours order.
+    supports_extended_hours = True
 
     @staticmethod
     def _decimal(value: Any) -> Optional[Decimal]:
@@ -559,6 +631,7 @@ class AlpacaExecutionService:
         parent_trade: Optional[Trade] = None,
         client_order_id: Optional[str] = None,
         extra_params: Optional[Dict[str, Any]] = None,
+        extended_hours: Optional[bool] = None,
         **kwargs,
     ) -> Trade:
         """
@@ -567,6 +640,21 @@ class AlpacaExecutionService:
         action = str(action).upper().strip()
         order_type = str(order_type).upper().strip()
         side = "buy" if action == "BUY" else "sell"
+
+        if extended_hours:
+            # Alpaca rejects anything except a plain limit order overnight and
+            # rejects bracket/OCO classes with extended_hours=True.  Catch it
+            # locally instead of learning from a 422 after the trade row exists.
+            if order_type != "LIMIT":
+                raise ValueError(
+                    f"Alpaca extended-hours order for {stock.ticker} must be a "
+                    f"LIMIT (got {order_type})."
+                )
+            if extra_params:
+                raise ValueError(
+                    f"Alpaca extended-hours order for {stock.ticker} cannot "
+                    "carry bracket/OCO/stop parameters."
+                )
 
         if quantity is not None and quantity <= 0:
             raise ValueError(
@@ -597,12 +685,10 @@ class AlpacaExecutionService:
                 f"Alpaca order rejected for {stock.ticker}: no usable market price."
             )
         qty = quantity if (quantity and quantity > 0) else 1
-        # An explicit router decision wins over any extra_params fallback, so a
-        # stop/trailing/bracket order cannot sneak into the extended book.
-        if "extended_hours" in kwargs:
-            extended_hours = bool(kwargs["extended_hours"])
-        else:
+        if extended_hours is None:
             extended_hours = bool((extra_params or {}).get("extended_hours"))
+        else:
+            extended_hours = bool(extended_hours)
 
         trade = Trade.objects.create(
             portfolio=portfolio,
@@ -622,6 +708,9 @@ class AlpacaExecutionService:
             status="PENDING",
             external_order_id=cid,
         )
+        if extended_hours:
+            trade.is_overnight = True
+            trade.save(update_fields=["is_overnight"])
         if is_short_authorized:
             trade.is_short_authorized = True
 

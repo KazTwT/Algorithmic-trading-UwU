@@ -16,6 +16,12 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db.models import Count, Min, Max
 
 from trading.models import PriceData, Stock
+from trading.services.market_calendar import (
+    get_market_close_minute,
+    is_market_holiday,
+    to_eastern_time,
+)
+from trading.services.overnight_policy import OVERNIGHT_ERA_START
 
 TICKERS = ("QQQ", "TQQQ", "QLD", "BIL")
 DEFAULT_START = date(2010, 1, 1)
@@ -68,22 +74,39 @@ def fetch(ticker, start, end):
             if i < len(adjusted) and adjusted[i] is not None
             else None
         )
+        day, session_kind, close_minute = yahoo_bar_provenance(stamp)
         bars.append(
             (
-                # Pin a daily bar to the New York session date; an overnight
-                # timestamp must not become tomorrow's phantom session.
-                datetime.fromtimestamp(
-                    stamp, tz=ZoneInfo("America/New_York")
-                ).date(),
+                day,
                 open_,
                 high,
                 low,
                 close,
                 int(volume),
                 float(adj) if adj is not None else None,
+                session_kind,
+                close_minute,
             )
         )
     return bars
+
+
+def yahoo_bar_provenance(stamp) -> tuple:
+    """Classify a Yahoo daily bar from its timestamp.
+
+    Yahoo timestamps a US daily bar at the *start* of its aggregation window.
+    A 09:30 ET stamp therefore proves the window is the regular session, which
+    ends at the official 16:00 (or 13:00 early) close.  Any other stamp -- an
+    overnight or 24-hour aggregate, or an unexpected vendor change -- is stored
+    as unknown and the engine refuses it rather than guessing.
+    """
+
+    et = to_eastern_time(datetime.fromtimestamp(stamp, tz=dt_timezone.utc))
+    day = et.date()
+    minute = et.hour * 60 + et.minute
+    if day.weekday() < 5 and not is_market_holiday(day) and minute == 9 * 60 + 30:
+        return day, PriceData.SESSION_RTH, get_market_close_minute(day)
+    return day, PriceData.SESSION_UNKNOWN, None
 
 
 def quantize(value):
@@ -180,14 +203,33 @@ class Command(BaseCommand):
             }
             to_create = []
             to_update = []
-            for day, open_, high, low, close, volume, adj in bars:
-                existing_id = None
+            for bar in bars:
+                day, open_, high, low, close, volume, adj = bar[:7]
+                if len(bar) >= 9:
+                    session_kind, close_minute = bar[7], bar[8]
+                else:
+                    # A test or legacy fetcher returned the old 7-tuple.  The
+                    # pre-launch daily feed was RTH by construction; an
+                    # unstamped post-launch bar cannot be proven, so fail
+                    # closed.
+                    session_kind = (
+                        PriceData.SESSION_RTH
+                        if day < OVERNIGHT_ERA_START
+                        else PriceData.SESSION_UNKNOWN
+                    )
+                    close_minute = (
+                        get_market_close_minute(day)
+                        if session_kind == PriceData.SESSION_RTH
+                        else None
+                    )
                 if day in existing:
                     existing_id, existing_adj = existing[day]
                     # Never erase a valid adjusted close because this provider
                     # response omitted adjclose for an existing session.
                     if adj is None and existing_adj is not None:
                         adj = existing_adj
+                else:
+                    existing_id = None
                 values = dict(
                     open_price=quantize(open_),
                     high=quantize(high),
@@ -197,6 +239,8 @@ class Command(BaseCommand):
                     adjusted_close=(
                         quantize(adj) if adj is not None else None
                     ),
+                    session_kind=session_kind,
+                    close_minute_et=close_minute,
                 )
                 if existing_id is not None:
                     to_update.append(
@@ -212,7 +256,16 @@ class Command(BaseCommand):
             if to_update:
                 PriceData.objects.bulk_update(
                     to_update,
-                    ["open_price", "high", "low", "close", "volume", "adjusted_close"],
+                    [
+                        "open_price",
+                        "high",
+                        "low",
+                        "close",
+                        "volume",
+                        "adjusted_close",
+                        "session_kind",
+                        "close_minute_et",
+                    ],
                     batch_size=500,
                 )
             if to_create or to_update:
