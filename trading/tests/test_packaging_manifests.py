@@ -104,6 +104,18 @@ class DeployManifestTests(SimpleTestCase):
         self.assertNotIn("--ignore-market-hours", daemon_line)
         self.assertIn("--standalone", daemon_line)
 
+    def test_settings_use_storages_for_whitenoise(self):
+        root = Path(settings.BASE_DIR)
+        source = (root / "momentum_trader" / "settings.py").read_text(
+            encoding="utf-8"
+        )
+
+        self.assertIn("STORAGES = {", source)
+        self.assertIn(
+            "whitenoise.storage.CompressedStaticFilesStorage", source
+        )
+        self.assertNotIn("STATICFILES_STORAGE =", source)
+
     def test_dev_requirements_extend_the_resolved_lock(self):
         root = Path(settings.BASE_DIR)
         dev = (root / "requirements-dev.txt").read_text(encoding="utf-8")

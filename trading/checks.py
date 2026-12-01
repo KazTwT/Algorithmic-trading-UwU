@@ -66,6 +66,62 @@ def check_database_url(app_configs=None, **kwargs):
     return []
 
 
+@register(Tags.staticfiles, deploy=True)
+def check_whitenoise_static_storage(app_configs=None, **kwargs):
+    """Fail the deploy when the installed Django ignores the static storage key.
+
+    Django 6 reads only ``STORAGES``; a leftover ``STATICFILES_STORAGE`` (or a
+    plain backend) silently disables WhiteNoise's compressed storage/cache
+    headers in production.
+    """
+
+    if getattr(settings, "TESTING", False) or getattr(settings, "DEBUG", False):
+        return []
+    try:
+        import whitenoise  # noqa: F401
+    except ImportError:
+        return []
+
+    storages = getattr(settings, "STORAGES", {}) or {}
+    backend = str(
+        (storages.get("staticfiles") or {}).get("BACKEND", "")
+    )
+    legacy = str(getattr(settings, "STATICFILES_STORAGE", "") or "")
+    expected = "whitenoise.storage.CompressedStaticFilesStorage"
+
+    if legacy and legacy != backend:
+        return [
+            Warning(
+                f"STATICFILES_STORAGE={legacy!r} is ignored by this Django; "
+                f"STORAGES['staticfiles'] is {backend!r}.",
+                hint=f"Set STORAGES['staticfiles']['BACKEND'] to {expected!r}.",
+                id="trading.W005",
+            )
+        ]
+    if backend != expected:
+        return [
+            Warning(
+                f"STORAGES['staticfiles']['BACKEND'] is {backend!r}; WhiteNoise "
+                "compressed storage is not active.",
+                hint=f"Set it to {expected!r}.",
+                id="trading.W005",
+            )
+        ]
+    if not any(
+        "whitenoise.middleware.WhiteNoiseMiddleware" in middleware
+        for middleware in (getattr(settings, "MIDDLEWARE", []) or [])
+    ):
+        return [
+            Warning(
+                "WhiteNoise storage is configured but WhiteNoiseMiddleware is "
+                "not installed.",
+                hint="Add whitenoise.middleware.WhiteNoiseMiddleware after SecurityMiddleware.",
+                id="trading.W005",
+            )
+        ]
+    return []
+
+
 @register(Tags.security, deploy=True)
 def check_broker_credentials(app_configs=None, **kwargs):
     try:

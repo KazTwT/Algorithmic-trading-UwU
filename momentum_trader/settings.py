@@ -339,7 +339,15 @@ STATICFILES_DIRS = [
 ]
 try:
     import whitenoise
-    STATICFILES_STORAGE = "whitenoise.storage.CompressedStaticFilesStorage"
+    # Django 6 removed the STATICFILES_STORAGE setting; only ``STORAGES`` is
+    # read.  Keeping the old key silently disabled WhiteNoise's compressed
+    # storage (and its cache headers) with no warning.
+    STORAGES = {
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {
+            "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"
+        },
+    }
     # Serve app CSS/JS straight from the staticfiles finders.  DEBUG is off in
     # production, so Django's dev static handler is not active; without this
     # WhiteNoise only looks in STATIC_ROOT, and a deployment that has not run
