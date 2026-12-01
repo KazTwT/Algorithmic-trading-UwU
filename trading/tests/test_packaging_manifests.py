@@ -39,19 +39,29 @@ class DeployManifestTests(SimpleTestCase):
         manifest = (root / "render.yaml").read_text(encoding="utf-8")
 
         self.assertIn("buildCommand:", manifest)
-        self.assertIn("requirements.lock", manifest)
-        self.assertIn("manage.py check --deploy", manifest)
-        self.assertIn("collectstatic", manifest)
+        self.assertIn('buildCommand: "bash build.sh"', manifest)
         self.assertIn('startCommand: "bash render_start.sh"', manifest)
         self.assertIn("mountPath: /var/data", manifest)
         self.assertIn("generateValue: true", manifest)
         self.assertIn("fromDatabase:", manifest)
+
+        build = (root / "build.sh").read_text(encoding="utf-8")
+        self.assertIn("requirements.lock", build)
+        self.assertIn("manage.py check --deploy", build)
+        self.assertIn("manage.py test trading portfolio", build)
+        self.assertIn("collectstatic", build)
 
         script = (root / "render_start.sh").read_text(encoding="utf-8")
         self.assertIn("manage.py check --deploy", script)
         self.assertIn("manage.py migrate --noinput", script)
         self.assertIn("manage.py run_autotrader", script)
         self.assertIn("gunicorn momentum_trader.wsgi:application", script)
+
+    def test_dev_requirements_extend_the_resolved_lock(self):
+        root = Path(settings.BASE_DIR)
+        dev = (root / "requirements-dev.txt").read_text(encoding="utf-8")
+        self.assertIn("-r requirements.lock", dev)
+        self.assertNotIn("-r requirements.txt", dev)
 
 
 class DependencyManifestTests(SimpleTestCase):

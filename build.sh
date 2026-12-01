@@ -27,5 +27,8 @@ fi
 echo "Running Django deployment check..."
 python manage.py check --deploy --fail-level WARNING
 
+echo "Running the documented release gate (canonical test suite)..."
+python manage.py test trading portfolio -v 1
+
 echo "Collecting static assets for WhiteNoise..."
 python manage.py collectstatic --noinput

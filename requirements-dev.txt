@@ -1,4 +1,4 @@
--r requirements.txt
+-r requirements.lock
 ruff==0.6.9
 mypy==1.11.2
 pyright==1.1.380

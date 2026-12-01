@@ -3,7 +3,7 @@ services:
     name: quanttrader
     runtime: python
     plan: starter
-    buildCommand: "pip install --no-cache-dir -r requirements.lock && python manage.py check --deploy && python manage.py collectstatic --noinput"
+    buildCommand: "bash build.sh"
     startCommand: "bash render_start.sh"
     healthCheckPath: /healthz
     autoDeploy: true
