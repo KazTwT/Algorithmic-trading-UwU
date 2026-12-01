@@ -429,6 +429,17 @@ class AlpacaExecutionService:
 
             cash = self._decimal(account.get("cash"))
             equity = self._decimal(account.get("equity"))
+            # A sync is only complete when the account payload actually carried
+            # the cash and equity figures.  An empty/missing field must not be
+            # persisted as a fresh successful sync, because the execution host
+            # would then plan against the previous book.
+            sync_complete = cash is not None and equity is not None and equity > 0
+            portfolio._broker_sync_ok = sync_complete
+            portfolio._broker_sync_error = (
+                None
+                if sync_complete
+                else "account endpoint did not confirm cash/equity"
+            )
             if cash is not None:
                 port.current_cash = cash.quantize(Decimal("0.01"))
                 # Alpaca's ``buying_power`` is the Reg T margin figure (often
@@ -440,8 +451,13 @@ class AlpacaExecutionService:
                 ).quantize(Decimal("0.01"))
             if equity is not None and equity > 0:
                 port.broker_total_equity = equity.quantize(Decimal("0.01"))
-            port.last_synced_at = timezone.now()
-            port.sync_status = "OK"
+            if sync_complete:
+                port.last_synced_at = timezone.now()
+                port.sync_status = "OK"
+            else:
+                # Keep the last fully confirmed timestamp; a partial account
+                # response is not a successful sync.
+                port.sync_status = "PARTIAL"
             port.broker_is_paper = bool(getattr(self.client, "is_paper", True))
             port.calculate_total_value()
             port.save(

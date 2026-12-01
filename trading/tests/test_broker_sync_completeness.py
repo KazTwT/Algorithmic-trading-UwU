@@ -1,0 +1,141 @@
+"""A partial broker sync must not be persisted as a fresh successful sync."""
+
+from datetime import timedelta
+from decimal import Decimal
+from unittest.mock import patch
+
+from django.test import TestCase
+from django.utils import timezone
+
+from portfolio.models import Portfolio, Position
+from trading.models import AutomationLog
+from trading.services.alpaca_client import AlpacaExecutionService
+from trading.services.snaptrade_client import TradingExecutor
+
+
+class _Response:
+    def __init__(self, body):
+        self.body = body
+
+
+class _PartialBalanceAccountInfo:
+    """Positions answer, but every balance/equity endpoint fails."""
+
+    def get_all_account_positions(self, **kwargs):
+        return _Response(
+            {
+                "results": [
+                    {
+                        "symbol": "BIL",
+                        "units": 10,
+                        "price": 100.0,
+                        "market_value": 1000.0,
+                        "average_purchase_price": 100.0,
+                    }
+                ]
+            }
+        )
+
+    def get_user_account_balance(self, **kwargs):
+        raise RuntimeError("balance endpoint 503")
+
+    def list_all_user_accounts(self, **kwargs):
+        raise RuntimeError("accounts endpoint 503")
+
+    def list_user_accounts(self, **kwargs):
+        raise RuntimeError("accounts endpoint 503")
+
+    def get_account_details(self, **kwargs):
+        raise RuntimeError("details endpoint 503")
+
+    def get_user_account_orders_v2(self, **kwargs):
+        return _Response({"orders": []})
+
+
+class _PartialBalanceSnapTrade:
+    def __init__(self):
+        self.account_information = _PartialBalanceAccountInfo()
+
+
+class _PartialAlpacaClient:
+    is_paper = True
+
+    def get_account(self):
+        # Cash is present, equity is missing: the account is not confirmed.
+        return {"cash": "1000.00"}
+
+    def list_positions(self):
+        return []
+
+
+class SnapTradePartialSyncTests(TestCase):
+    def setUp(self):
+        self.old_sync = timezone.now().replace(microsecond=0) - timedelta(hours=2)
+        self.portfolio = Portfolio.objects.create(
+            name="Partial SnapTrade Portfolio",
+            initial_cash=Decimal("534.21"),
+            current_cash=Decimal("534.21"),
+            total_value=Decimal("1534.21"),
+            broker_total_equity=Decimal("2000.00"),
+            broker_buying_power=Decimal("534.21"),
+            last_synced_at=self.old_sync,
+            snaptrade_user_id="snap-partial-user",
+            snaptrade_account_id="snap-partial-account",
+            snaptrade_user_secret="snap-partial-secret",
+            is_active=True,
+        )
+
+    def test_partial_sync_is_not_persisted_as_ok(self):
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = _PartialBalanceSnapTrade()
+
+        with patch("trading.services.autotrader.AutoTrader"):
+            executor.sync_portfolio_positions(self.portfolio)
+
+        self.assertFalse(self.portfolio._broker_sync_ok)
+        self.assertIn("balance", self.portfolio._broker_sync_error)
+
+        self.portfolio.refresh_from_db()
+        self.assertEqual(self.portfolio.sync_status, "PARTIAL")
+        self.assertEqual(self.portfolio.last_synced_at, self.old_sync)
+        # The failed balance endpoint must not invent equity from stale cash.
+        self.assertEqual(self.portfolio.broker_total_equity, Decimal("2000.00"))
+        self.assertEqual(self.portfolio.current_cash, Decimal("534.21"))
+
+        # Positions that the broker did confirm are still reconciled.
+        position = Position.objects.get(
+            portfolio=self.portfolio, stock__ticker="BIL"
+        )
+        self.assertEqual(position.quantity, 10)
+
+        logs = AutomationLog.objects.filter(action="BROKER_SYNC").order_by("-id")
+        self.assertFalse(logs.filter(status="SUCCESS").exists())
+        latest = logs.first()
+        self.assertIsNotNone(latest)
+        self.assertEqual(latest.status, "WARNING")
+        self.assertIn("Partial broker sync", latest.details)
+
+
+class AlpacaPartialSyncTests(TestCase):
+    def test_missing_equity_is_partial_not_ok(self):
+        old_sync = timezone.now().replace(microsecond=0) - timedelta(hours=2)
+        portfolio = Portfolio.objects.create(
+            name="Partial Alpaca Portfolio",
+            initial_cash=Decimal("1000.00"),
+            current_cash=Decimal("0.00"),
+            total_value=Decimal("1000.00"),
+            broker_total_equity=Decimal("5000.00"),
+            last_synced_at=old_sync,
+            is_active=True,
+        )
+        service = AlpacaExecutionService(client=_PartialAlpacaClient())
+
+        service.sync_portfolio_positions(portfolio)
+
+        self.assertFalse(portfolio._broker_sync_ok)
+        self.assertIn("cash/equity", portfolio._broker_sync_error)
+
+        portfolio.refresh_from_db()
+        self.assertEqual(portfolio.sync_status, "PARTIAL")
+        self.assertEqual(portfolio.last_synced_at, old_sync)
+        self.assertEqual(portfolio.broker_total_equity, Decimal("5000.00"))

@@ -839,6 +839,26 @@ class TradingExecutor:
             except Exception as o_err:
                 logger.debug(f"[SnapTrade] orders fetch notice: {o_err}")
 
+            # A sync is only complete when both the book and the cash/equity
+            # balance were confirmed.  Persisting "OK" and a fresh timestamp
+            # from a partial response told operators (and the audit trail) that
+            # stale cash was a successful sync.
+            positions_confirmed = bool(api_positions_success)
+            balance_confirmed = (
+                cash_balance is not None
+                and total_equity is not None
+                and total_equity > 0
+            )
+            sync_complete = positions_confirmed and balance_confirmed
+            if not positions_confirmed:
+                sync_error = "positions endpoint did not confirm the book"
+            elif not balance_confirmed:
+                sync_error = "balance endpoint did not confirm cash/equity"
+            else:
+                sync_error = None
+            portfolio._broker_sync_ok = sync_complete
+            portfolio._broker_sync_error = sync_error
+
             from trading.services.db_concurrency import atomic_transaction
 
             with atomic_transaction():
@@ -1010,17 +1030,26 @@ class TradingExecutor:
                 if total_equity is not None and total_equity > 0:
                     port.broker_total_equity = Decimal(str(round(total_equity, 2)))
                 else:
-                    # Fallback computed net equity from cash and holdings
-                    pos_val = sum((p.current_value for p in synced_positions if p.quantity > 0), Decimal("0.00"))
-                    port.broker_total_equity = max(Decimal("0.00"), port.current_cash + pos_val)
+                    # Never manufacture net equity from a stale local cash
+                    # balance: a failed balance endpoint must leave the last
+                    # confirmed value in place, not invent a new one.
+                    logger.warning(
+                        f"[SnapTrade] Broker equity unconfirmed for portfolio "
+                        f"{port.pk}; leaving broker_total_equity unchanged."
+                    )
 
                 if portfolio.description and portfolio.description != port.description:
                     port.description = portfolio.description
                 if portfolio.name and portfolio.name != port.name:
                     port.name = portfolio.name
 
-                port.last_synced_at = timezone.now()
-                port.sync_status = "OK"
+                if sync_complete:
+                    port.last_synced_at = timezone.now()
+                    port.sync_status = "OK"
+                else:
+                    # Keep the last fully confirmed timestamp so the UI cannot
+                    # present a partial sync as fresh.
+                    port.sync_status = "PARTIAL"
                 port.calculate_total_value()
                 if broker_is_paper is not None:
                     port.broker_is_paper = bool(broker_is_paper)
@@ -1191,13 +1220,27 @@ class TradingExecutor:
 
                 try:
                     from trading.models import AutomationLog
-                    AutomationLog.objects.create(
-                        action="BROKER_SYNC",
-                        status="SUCCESS",
-                        details=f"Synced with broker: Net Equity ${port.total_value:,.2f}, Cash ${port.current_cash:,.2f}, {len(synced_positions)} active positions, {synced_orders_count} orders/trades updated.",
-                        trades_count=len(synced_positions),
-                        total_value=port.total_value,
-                    )
+                    if sync_complete:
+                        AutomationLog.objects.create(
+                            action="BROKER_SYNC",
+                            status="SUCCESS",
+                            details=f"Synced with broker: Net Equity ${port.total_value:,.2f}, Cash ${port.current_cash:,.2f}, {len(synced_positions)} active positions, {synced_orders_count} orders/trades updated.",
+                            trades_count=len(synced_positions),
+                            total_value=port.total_value,
+                        )
+                    else:
+                        AutomationLog.objects.create(
+                            action="BROKER_SYNC",
+                            status="WARNING",
+                            details=(
+                                f"Partial broker sync: {sync_error}. "
+                                f"Kept last confirmed cash/equity and sync timestamp; "
+                                f"{len(synced_positions)} positions and "
+                                f"{synced_orders_count} orders/trades were read."
+                            ),
+                            trades_count=len(synced_positions),
+                            total_value=port.total_value,
+                        )
                 except Exception:
                     pass
 
@@ -1219,13 +1262,8 @@ class TradingExecutor:
                 and total_equity is not None
                 and total_equity > 0
             )
-            portfolio._broker_sync_ok = bool(
-                api_positions_success and balance_confirmed
-            )
-            if not api_positions_success:
-                portfolio._broker_sync_error = "positions endpoint did not confirm the book"
-            elif not balance_confirmed:
-                portfolio._broker_sync_error = "balance endpoint did not confirm cash/equity"
+            portfolio._broker_sync_ok = sync_complete
+            portfolio._broker_sync_error = sync_error
             portfolio._broker_sync_at = timezone.now()
             return synced_positions
 
