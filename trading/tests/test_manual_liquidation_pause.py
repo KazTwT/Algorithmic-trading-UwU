@@ -3,7 +3,7 @@ from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
-from django.test import TestCase
+from trading.tests.support import AuthenticatedTestCase as TestCase
 from django.urls import reverse
 from django.utils import timezone
 

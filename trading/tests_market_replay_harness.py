@@ -1,7 +1,6 @@
 from decimal import Decimal
 from datetime import datetime, timezone
-from django.test import TestCase
-
+from trading.tests.support import AuthenticatedTestCase as TestCase
 from portfolio.models import Portfolio, Trade
 from trading.models import Stock
 from trading.services.alpaca_client import (

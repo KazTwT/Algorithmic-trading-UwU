@@ -4,7 +4,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from django.conf import settings
-from django.test import TestCase
+from trading.tests.support import AuthenticatedTestCase as TestCase
 from django.urls import reverse
 
 from portfolio.models import Portfolio

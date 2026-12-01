@@ -1,5 +1,6 @@
 from decimal import Decimal
-from django.test import TestCase, Client
+from django.test import Client
+from trading.tests.support import AuthenticatedTestCase as TestCase
 from django.urls import reverse
 from portfolio.models import Portfolio, Position
 from trading.models import Stock, SystemSettings
@@ -8,6 +9,7 @@ from trading.models import Stock, SystemSettings
 class UIViewTests(TestCase):
     def setUp(self):
         self.client = Client()
+        self.client.force_login(self.operator)
         self.settings = SystemSettings.get_settings()
         self.settings.execution_mode = "paper"
         self.settings.auto_trading_enabled = True

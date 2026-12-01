@@ -3,7 +3,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 
 from django.core.cache import cache
-from django.test import TestCase
+from trading.tests.support import AuthenticatedTestCase as TestCase
 from django.urls import reverse
 
 from portfolio.models import Portfolio

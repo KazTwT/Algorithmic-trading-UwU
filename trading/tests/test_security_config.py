@@ -11,7 +11,8 @@ from unittest import mock
 
 from django.conf import settings
 from django.db.utils import OperationalError
-from django.test import RequestFactory, TestCase, override_settings
+from django.test import RequestFactory, override_settings
+from trading.tests.support import AuthenticatedTestCase as TestCase
 
 from momentum_trader.settings import _env_flag, _parse_allowed_hosts
 from trading.models import SystemSettings

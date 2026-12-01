@@ -84,6 +84,9 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    # Every trading page/API requires an authenticated operator.  Health
+    # probes opt out explicitly with @login_not_required.
+    "django.contrib.auth.middleware.LoginRequiredMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "trading.middleware.AutoTradeBackgroundMiddleware",
@@ -96,6 +99,9 @@ except ImportError:
     pass
 
 
+
+LOGIN_URL = "/accounts/login/"
+LOGIN_REDIRECT_URL = "/"
 
 ROOT_URLCONF = "momentum_trader.urls"
 

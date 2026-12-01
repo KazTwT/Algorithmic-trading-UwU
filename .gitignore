@@ -53,4 +53,5 @@ v8_*.json
 autotrader.lock
 loop-state.json
 loop-state.tmp
+saved_portfolio_snapshot.json
 *.pid

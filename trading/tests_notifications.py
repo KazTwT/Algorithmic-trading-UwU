@@ -4,7 +4,8 @@ import time
 from decimal import Decimal
 from unittest import IsolatedAsyncioTestCase
 from django.core.cache import cache
-from django.test import TestCase, Client
+from django.test import Client
+from trading.tests.support import AuthenticatedTestCase as TestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -147,6 +148,7 @@ class NotificationIntegrationTestCase(TestCase):
 
     def setUp(self):
         self.client = Client()
+        self.client.force_login(self.operator)
         self.portfolio = Portfolio.objects.create(
             name="Stream Portfolio",
             initial_cash=Decimal("50000.00"),

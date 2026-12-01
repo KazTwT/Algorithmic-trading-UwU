@@ -4,7 +4,7 @@ from datetime import timedelta
 from decimal import Decimal
 from unittest.mock import patch
 
-from django.test import TestCase
+from trading.tests.support import AuthenticatedTestCase as TestCase
 from django.urls import reverse
 from django.utils import timezone
 

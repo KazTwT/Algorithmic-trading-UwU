@@ -13,8 +13,7 @@ from unittest.mock import patch
 
 from django.core.cache import cache
 from django.core.management import call_command
-from django.test import TestCase
-
+from trading.tests.support import AuthenticatedTestCase as TestCase
 from trading.management.commands import seed_v10_history as seed_cmd
 from trading.models import PriceData, Stock
 from trading.services.massive_client import MassiveAPIClient

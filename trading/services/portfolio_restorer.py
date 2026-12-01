@@ -13,12 +13,14 @@ SNAPSHOT_PATH = settings.BASE_DIR / "saved_portfolio_snapshot.json"
 def save_portfolio_snapshot(portfolio):
     """Save connected portfolio details to snapshot file for automatic recovery."""
     try:
+        # Never persist the broker user secret in a plaintext file.  The DB
+        # already holds it; a fresh container must supply it via environment
+        # variables (SAVED_SNAPTRADE_USER_SECRET / SNAPTRADE_USER_SECRET).
         data = {
             "name": portfolio.name,
             "description": portfolio.description,
             "snaptrade_user_id": portfolio.snaptrade_user_id,
             "snaptrade_account_id": portfolio.snaptrade_account_id,
-            "snaptrade_user_secret": portfolio.snaptrade_user_secret,
             "initial_cash": str(portfolio.initial_cash),
             "current_cash": str(portfolio.current_cash),
             "total_value": str(portfolio.total_value),
@@ -98,7 +100,7 @@ def restore_connected_portfolio_if_missing():
                 with open(SNAPSHOT_PATH, "r") as f:
                     snap_data = json.load(f)
                     user_id = snap_data.get("snaptrade_user_id") or user_id
-                    user_secret = snap_data.get("snaptrade_user_secret") or user_secret
+                    # Secret is environment-only; never trust a file.
                     account_id = snap_data.get("snaptrade_account_id") or account_id
                     name = snap_data.get("name") or name
             except Exception as read_err:

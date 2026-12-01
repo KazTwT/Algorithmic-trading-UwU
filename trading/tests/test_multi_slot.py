@@ -1,8 +1,7 @@
 from datetime import date, timedelta
 from decimal import Decimal
 
-from django.test import TestCase
-
+from trading.tests.support import AuthenticatedTestCase as TestCase
 from portfolio.models import Portfolio, Position
 from trading.models import MomentumScore, PriceData, Stock, SystemSettings
 from trading.services.multi_slot import MultiSlotEngine

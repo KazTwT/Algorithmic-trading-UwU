@@ -3,6 +3,7 @@ from django.http import JsonResponse
 from django.contrib import messages
 from django.utils import timezone
 from django.conf import settings
+from django.contrib.auth.decorators import login_not_required
 from django.urls import reverse
 from django.core.cache import cache
 from datetime import timedelta
@@ -3971,6 +3972,7 @@ def api_notification_stats(request):
     })
 
 
+@login_not_required
 def health_check(request):
     """
     Production healthcheck probe endpoint for Render, load balancers, and monitoring probes.
@@ -3989,6 +3991,7 @@ def health_check(request):
     return JsonResponse(health, status=http_status)
 
 
+@login_not_required
 def api_watchdog_status(request):
     """
     Telemetry endpoint returning granular watchdog state:

@@ -7,7 +7,8 @@ from unittest.mock import patch
 
 from django.conf import settings
 from django.core.cache import cache
-from django.test import SimpleTestCase, TestCase
+from django.test import SimpleTestCase
+from trading.tests.support import AuthenticatedTestCase as TestCase
 from django.utils import timezone
 
 from portfolio.models import Portfolio, Trade

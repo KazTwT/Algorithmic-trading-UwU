@@ -13,7 +13,8 @@ from decimal import Decimal
 from datetime import timedelta
 from unittest.mock import patch, MagicMock
 from django.core.cache import cache
-from django.test import TestCase, Client
+from django.test import Client
+from trading.tests.support import AuthenticatedTestCase as TestCase
 from django.urls import reverse
 from django.utils import timezone
 
@@ -592,6 +593,7 @@ class AdvancedOrderWebViewsTests(TestCase):
 
     def setUp(self):
         self.client = Client()
+        self.client.force_login(self.operator)
         self.portfolio = Portfolio.objects.create(
             name="Web Order Portfolio",
             initial_cash=Decimal("25000.00"),
@@ -978,7 +980,7 @@ class AdvancedOrderWebViewsTests(TestCase):
         """POST /portfolio/<id>/trade/ allows short selling when short_selling_enabled is True."""
         self.settings.short_selling_enabled = True
         self.settings.save()
-        client = Client()
+        client = self.client
         url = reverse("trading:execute_trade", kwargs={"portfolio_id": self.portfolio.id})
 
         response = client.post(url, {
@@ -1012,7 +1014,7 @@ class AdvancedOrderWebViewsTests(TestCase):
             target_value=Decimal("1100.00"),
             reason="[V10.1 Rotation] Target TQQQ 100%",
         )
-        client = Client()
+        client = self.client
         url = reverse("trading:execute_signal_trade", kwargs={"signal_id": sig.id})
 
         response = client.post(url, {"portfolio_id": self.portfolio.id})
