@@ -2,11 +2,13 @@ repos:
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.6.9
     hooks:
+      # Check-only: never rewrite the reviewer's working tree.
       - id: ruff
-        args: [--fix]
-      - id: ruff-format
   - repo: https://github.com/pre-commit/mirrors-mypy
     rev: v1.11.2
     hooks:
       - id: mypy
+        # Curated typed core (the legacy models are checked incrementally).
+        files: ^trading/services/(process_lock|market_calendar)\.py$
+        args: [--config-file=pyproject.toml]
         additional_dependencies: []

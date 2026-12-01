@@ -30,6 +30,9 @@ class DevToolchainTests(SimpleTestCase):
         self.assertIn(f"rev: v{ruff_version}", precommit)
         self.assertIn("mirrors-mypy", precommit)
         self.assertIn("id: mypy", precommit)
+        # Hooks must not rewrite the reviewer's tree on the first run.
+        self.assertNotIn("--fix", precommit)
+        self.assertNotIn("ruff-format", precommit)
 
     def test_pyright_strictness_matches_the_runtime(self):
         config = self._read("pyrightconfig.json")
