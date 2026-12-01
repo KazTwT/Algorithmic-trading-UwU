@@ -1,13 +1,13 @@
-"""Opt-in multi-slot equity allocator.
+"""Research-only multi-slot equity allocator.
 
-Strategy V10.1 remains the audited default (``slot_mode="v10_single"``).  This
-module implements the explicit ``slot_mode="multi_slot"`` alternative: five
-long-term core slots plus twenty active rotation slots, each capped well below
-100 % of equity so one name can never consume the whole book.
+Strategy V10.1 is the only live strategy.  This module keeps the experimental
+five-core plus twenty-active rotation sleeve available for backtests and
+research, but the daemon never dispatches to it: a legacy
+``slot_mode="multi_slot"`` row is reset to ``v10_single`` before planning.
 
 Selection uses the existing momentum-score table.  There is no new data feed and
 no network call: if the table has no usable scores or prices, the engine returns
-``ready: False`` and the host refuses to trade.
+``ready: False`` and the caller refuses to trade.
 """
 
 from __future__ import annotations
@@ -250,6 +250,8 @@ class MultiSlotEngine:
 
 
 def is_multi_slot_enabled(settings: Optional[SystemSettings] = None) -> bool:
+    """True only for a legacy research row; never a live-strategy dispatch."""
+
     cfg = settings or SystemSettings.get_settings()
     return str(getattr(cfg, "slot_mode", "v10_single")).lower() == "multi_slot"
 

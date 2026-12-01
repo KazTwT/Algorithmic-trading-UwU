@@ -1350,9 +1350,10 @@ python manage.py makemigrations --check --dry-run
 
 ## 21. Multi-slot short-window impact check
 
-The opt-in `slot_mode="multi_slot"` allocator (5 core + 20 active slots, 4 %
-per-slot cap, 95 % gross ceiling) was checked against the stored price cache.
-This is a **short-window sanity check, not a full audit**.
+The research-only `MultiSlotEngine` (5 core + 20 active slots, 4 % per-slot
+cap, 95 % gross ceiling) was checked against the stored price cache. It is kept
+as a backtest/experiment and is **not wired to the live daemon**, which always
+runs Strategy V10.1. This is a **short-window sanity check, not a full audit**.
 
 * Window: 2024-10 to 2026-11 with a 12-1 momentum warm-up; the first live
   rebalance is therefore late 2025. ~84 stocks have the full window; the
@@ -1366,11 +1367,11 @@ This is a **short-window sanity check, not a full audit**.
 * Rough reference only: audited V10.1 2024?2026 was 27.52 % CAGR with a 33.34 %
   MaxDD over a different, ETF-only universe.
 
-**Decision:** keep `slot_mode="v10_single"` as the default. The result is
-encouraging but survivorship-biased (only currently listed, currently active
-stocks are in the cache; delisted names are absent) and covers barely one year
-of live rebalancing. Multi-slot stays an explicit operator opt-in and should
-not be enabled for real money without a survivorship-free multi-year test.
+**Decision:** V10.1 remains the only live strategy. The result is encouraging
+but survivorship-biased (only currently listed, currently active stocks are in
+the cache; delisted names are absent) and covers barely one year of live
+rebalancing. Multi-slot stays research-only and must not be enabled for real
+money without a survivorship-free multi-year test.
 The research script lives only under untracked `tmp/`.
 
 # 22. V10.1 Zero-Defect / Market-Open Readiness Mission (2026-11-30)

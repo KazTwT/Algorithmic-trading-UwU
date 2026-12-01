@@ -109,9 +109,11 @@ class MultiSlotEngineTests(TestCase):
         self.assertFalse(plan["ready"])
         self.assertIn("momentum scores", plan["message"])
 
-    def test_settings_post_can_enable_multi_slot(self):
+    def test_settings_post_cannot_enable_multi_slot(self):
+        # #100: multi-slot is research-only and must never become the live
+        # strategy through the settings form.
         response = self.client.post(
-            "/settings/",
+            "/settings/save/",
             {
                 "strategy": "v10",
                 "slot_mode": "multi_slot",
@@ -123,6 +125,7 @@ class MultiSlotEngineTests(TestCase):
         )
         self.assertIn(response.status_code, (200, 302))
         self.settings.refresh_from_db()
-        self.assertEqual(self.settings.slot_mode, "multi_slot")
+        self.assertEqual(self.settings.slot_mode, "v10_single")
+        # Research knobs are harmless and may still be recorded.
         self.assertEqual(self.settings.core_slots, 5)
         self.assertEqual(self.settings.active_slots, 20)

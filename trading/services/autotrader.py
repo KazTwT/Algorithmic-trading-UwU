@@ -417,9 +417,10 @@ class AutoTraderService:
         Executes manual portfolio rebalancing across target share allocations.
 
         ``strategy_context`` identifies which strategy produced the target
-        (``"v10"`` or ``"multi_slot"``).  It is forwarded to the risk gate so
-        V10.1's audited 100 % single-ETF allocation is distinguishable from a
-        manual order for the same ticker.
+        (``"v10"`` live; ``"multi_slot"`` is retained only for research
+        attribution).  It is forwarded to the risk gate so V10.1's audited
+        100 % single-ETF allocation is distinguishable from a manual order for
+        the same ticker.
         """
         if not self.portfolio:
             return {"sells": [], "buys": []}
@@ -455,13 +456,11 @@ class AutoTraderService:
                     portfolio=self.portfolio,
                     strategy_context=strategy_context,
                 )
-                from trading.services.multi_slot import is_multi_slot_enabled
-
+                # V10.1 is the only live strategy.  A context-less manual
+                # rebalance is therefore a V10-cycle order; the retired
+                # multi-slot allocator must never tag or drive live trades.
                 context_key = str(strategy_context or "").strip().lower()
-                if context_key in ("v10", "multi_slot"):
-                    auto_source = context_key
-                else:
-                    auto_source = "multi_slot" if is_multi_slot_enabled(self.settings) else "v10"
+                auto_source = "multi_slot" if context_key == "multi_slot" else "v10"
                 for trade in list(res.get("sells", [])) + list(res.get("buys", [])):
                     if getattr(trade, "source", "manual") == "manual":
                         trade.source = auto_source
@@ -1448,17 +1447,24 @@ class AutoTraderService:
                 "total_executed": 0,
             }
 
-        # Strategy Dispatch: V10.1 remains the default; multi-slot is opt-in.
+        # Strategy Dispatch: V10.1 is the only live strategy.  The 5+20
+        # multi-slot allocator is research-only: a legacy slot_mode row must
+        # never hand the live book to a universe/ladder the audited strategy
+        # does not recognise.  Repair the persisted value and keep V10.1.
         from trading.services.engine_v10 import STRATEGY_KEY, V10Engine
-        from trading.services.multi_slot import MultiSlotEngine, is_multi_slot_enabled
+        from trading.services.multi_slot import is_multi_slot_enabled
 
-        multi_slot = is_multi_slot_enabled(self.settings)
-        if multi_slot:
-            engine = MultiSlotEngine(portfolio=self.portfolio, settings=self.settings)
-        else:
-            engine = V10Engine(portfolio=self.portfolio, settings=self.settings)
+        if is_multi_slot_enabled(self.settings):
+            logger.error(
+                "[AutoTrader] slot_mode=multi_slot is research-only and cannot "
+                "trade live; resetting it to v10_single and running V10.1."
+            )
+            self.settings.slot_mode = "v10_single"
+            self.settings.save(update_fields=["slot_mode"])
+
+        engine = V10Engine(portfolio=self.portfolio, settings=self.settings)
         plan = engine.plan()
-        strategy_label = "Multi-Slot" if multi_slot else "V10.1"
+        strategy_label = "V10.1"
         self.settings.last_autotrade_at = timezone.now()
         self.settings.save(update_fields=["last_autotrade_at"])
 
@@ -1467,7 +1473,7 @@ class AutoTraderService:
         # ticker-agnostic: a missing TQQQ/QLD/BIL quote is just as fatal as a
         # missing QQQ history, and the old message-prefix check silently
         # skipped the fetch for those targets.
-        if not multi_slot and not plan["ready"]:
+        if not plan["ready"]:
             try:
                 from trading.services.v10_history import (
                     history_is_stale,
@@ -1488,14 +1494,13 @@ class AutoTraderService:
 
         if not plan["ready"]:
             msg = plan["message"]
-            if not multi_slot:
-                try:
-                    from trading.services.v10_history import history_diagnostics
+            try:
+                from trading.services.v10_history import history_diagnostics
 
-                    diagnostics = history_diagnostics()
-                    msg = f"{msg} | history={diagnostics}"
-                except Exception:
-                    pass
+                diagnostics = history_diagnostics()
+                msg = f"{msg} | history={diagnostics}"
+            except Exception:
+                pass
             logger.warning(f"[AutoTrader] {strategy_label} cycle skipped: {msg}")
             AutomationLog.objects.create(
                 action="CYCLE_RUN",
@@ -1516,38 +1521,39 @@ class AutoTraderService:
                 "regime": plan["regime"],
             }
 
-        if not multi_slot:
-            from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
+        # Belt-and-braces: even a future engine change must never route a live
+        # buy outside the audited V10.1 ETF basket.
+        from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
 
-            bad_targets = [
-                stock.ticker
-                for stock, qty in plan["allocations"].items()
-                if qty > 0 and stock.ticker.upper() not in _V10_ASSETS
-            ]
-            if bad_targets:
-                msg = (
-                    "refusing to buy non-V10 target(s): "
-                    + ", ".join(sorted(set(bad_targets)))
-                )
-                logger.error("[AutoTrader] V10.1 cycle blocked: %s", msg)
-                AutomationLog.objects.create(
-                    action="CYCLE_RUN",
-                    status="ERROR",
-                    details=(
-                        f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | "
-                        f"Strategy: V10.1 | {msg}"
-                    ),
-                    signals_count=0,
-                    trades_count=0,
-                    total_value=self.portfolio.total_value,
-                )
-                return {
-                    "success": False,
-                    "message": msg,
-                    "error": msg,
-                    "strategy": STRATEGY_KEY,
-                    "regime": plan["regime"],
-                }
+        bad_targets = [
+            stock.ticker
+            for stock, qty in plan["allocations"].items()
+            if qty > 0 and stock.ticker.upper() not in _V10_ASSETS
+        ]
+        if bad_targets:
+            msg = (
+                "refusing to buy non-V10 target(s): "
+                + ", ".join(sorted(set(bad_targets)))
+            )
+            logger.error("[AutoTrader] V10.1 cycle blocked: %s", msg)
+            AutomationLog.objects.create(
+                action="CYCLE_RUN",
+                status="ERROR",
+                details=(
+                    f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | "
+                    f"Strategy: V10.1 | {msg}"
+                ),
+                signals_count=0,
+                trades_count=0,
+                total_value=self.portfolio.total_value,
+            )
+            return {
+                "success": False,
+                "message": msg,
+                "error": msg,
+                "strategy": STRATEGY_KEY,
+                "regime": plan["regime"],
+            }
 
         logger.info(
             "[AutoTrader] %s target=%s equity=$%s cash=$%s buying_power=$%s mode=%s",
@@ -1579,16 +1585,6 @@ class AutoTraderService:
                 self.portfolio.current_cash,
                 self.settings.execution_mode,
             )
-
-        if multi_slot and plan.get("core_ids") is not None:
-            Position.objects.filter(
-                portfolio=self.portfolio,
-                stock_id__in=plan["core_ids"],
-                quantity__gt=0,
-            ).update(is_long_term=True)
-            Position.objects.filter(portfolio=self.portfolio).exclude(
-                stock_id__in=plan["core_ids"]
-            ).update(is_long_term=False)
 
         message = plan["message"]
         message += (

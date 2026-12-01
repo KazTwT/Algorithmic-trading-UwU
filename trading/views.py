@@ -393,17 +393,13 @@ def dashboard(request):
                 s.display_score = 75
         cache.set("dashboard_unexecuted_signals_v10", signals, 15)
 
-    # Build the slot matrix. V10.1 reports the legacy 25+5 capacity view; the
-    # opt-in multi-slot mode reports its own core/active split.
+    # Build the slot matrix. V10.1 is the only live strategy and reports the
+    # legacy 25+5 capacity view; the research-only multi-slot split must not
+    # rewrite the live dashboard.
     dashboard_slots = []
-    if str(getattr(system_settings, "slot_mode", "v10_single")).lower() == "multi_slot":
-        long_term_slots = max(0, int(getattr(system_settings, "core_slots", 5) or 5))
-        normal_slots = max(1, int(getattr(system_settings, "active_slots", 20) or 20))
-        total_slots = long_term_slots + normal_slots
-    else:
-        long_term_slots = 5
-        normal_slots = 25
-        total_slots = long_term_slots + normal_slots
+    long_term_slots = 5
+    normal_slots = 25
+    total_slots = long_term_slots + normal_slots
     portfolio_equity = float(main_portfolio.total_value) if (main_portfolio and main_portfolio.total_value and main_portfolio.total_value > 0) else (float(total_positions_val) if total_positions_val > 0 else 100000.0)
 
     if active_positions:
@@ -3463,13 +3459,13 @@ def save_settings(request):
             chosen_strat = str(request.POST.get("strategy", "v10")).strip().lower()
             if chosen_strat == "v10":
                 s.strategy = "v10"
-        if "slot_mode" in request.POST:
-            chosen_slot = str(request.POST.get("slot_mode", "v10_single")).strip().lower()
-            s.slot_mode = (
-                chosen_slot
-                if chosen_slot in ("v10_single", "multi_slot")
-                else "v10_single"
-            )
+        # Strategy V10.1 is the only live strategy.  The multi-slot allocator
+        # is research-only, so every settings write repairs a crafted/legacy
+        # row rather than letting it reach the daemon.
+        requested_multi_slot = (
+            str(request.POST.get("slot_mode", "")).strip().lower() == "multi_slot"
+        )
+        s.slot_mode = "v10_single"
         if "core_slots" in request.POST:
             try:
                 s.core_slots = max(0, min(20, int(request.POST.get("core_slots", "5") or 5)))
@@ -3597,6 +3593,8 @@ def save_settings(request):
         s.save()
 
         msg = f"Settings updated successfully! Cap: ${s.max_capital_per_stock:,.0f} | Auto-Trading: {'ON' if s.auto_trading_enabled else 'OFF'} | Rapid-Fire: {'ON' if s.rapid_fire_enabled else 'OFF'} ({s.rapid_fire_interval_seconds}s) | Interval: {s.execution_interval_minutes}m."
+        if requested_multi_slot:
+            msg += " Multi-Slot is research-only; Strategy V10.1 remains the live strategy."
         if request.headers.get("x-requested-with") == "XMLHttpRequest" or request.POST.get("format") == "json":
             return JsonResponse({"success": True, "message": msg})
 
