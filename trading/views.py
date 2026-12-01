@@ -3739,31 +3739,43 @@ def api_toggle_kill_switch(request):
     from trading.services.risk_manager import get_risk_manager
     risk_mgr = get_risk_manager()
 
-    action = request.POST.get("action") or request.GET.get("action")
+    action = (
+        request.POST.get("action") or request.GET.get("action") or ""
+    ).strip().lower()
     reason = request.POST.get("reason") or "Manual operator action via API"
 
-    if action == "engage" or action == "activate":
+    # The reset URL is an unambiguous emergency stop: it must never engage
+    # the switch, whatever query/body it receives.  The toggle URL requires an
+    # explicit action; a missing or misspelled action must not flip the state.
+    resolver = getattr(request, "resolver_match", None)
+    url_name = getattr(resolver, "url_name", "")
+    if url_name == "api_reset_kill_switch":
+        action = "reset"
+
+    if action in ("engage", "activate"):
         risk_mgr.trigger_kill_switch(reason=reason, anomaly_type="MANUAL_OVERRIDE")
         return JsonResponse({
             "success": True,
             "kill_switch_active": True,
             "message": f"Emergency Kill-Switch ENGAGED: {reason}",
         })
-    elif action == "reset" or action == "clear" or action == "deactivate":
+    if action in ("reset", "clear", "deactivate"):
         risk_mgr.reset_kill_switch(cleared_by="API operator")
         return JsonResponse({
             "success": True,
             "kill_switch_active": False,
             "message": "Emergency Kill-Switch RESET. Normal trading operations restored.",
         })
-    else:
-        is_killed, _ = risk_mgr.is_kill_switch_active()
-        if is_killed:
-            risk_mgr.reset_kill_switch(cleared_by="API toggle")
-            return JsonResponse({"success": True, "kill_switch_active": False, "message": "Kill-switch RESET."})
-        else:
-            risk_mgr.trigger_kill_switch(reason=reason, anomaly_type="MANUAL_OVERRIDE")
-            return JsonResponse({"success": True, "kill_switch_active": True, "message": "Kill-switch ENGAGED."})
+    return JsonResponse(
+        {
+            "success": False,
+            "error": (
+                "Explicit action required: 'engage' or 'reset' "
+                f"(got {action or 'none'!r})."
+            ),
+        },
+        status=400,
+    )
 
 
 def api_reset_circuit_breaker(request):
