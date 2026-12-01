@@ -1,4 +1,4 @@
-"""#94: a stray non-V10 holding without price history must not block rotation."""
+"""#94: broker-synced non-V10 holdings and unpriceable rows must not block V10."""
 
 from decimal import Decimal
 
@@ -7,6 +7,7 @@ from django.test import TestCase
 from portfolio.models import Portfolio, Position
 from trading.models import PriceData, Stock, SystemSettings
 from trading.services.order_router import get_order_router
+from trading.services.risk_manager import RiskViolationError
 
 
 class NonV10HoldingRotationTests(TestCase):
@@ -16,9 +17,9 @@ class NonV10HoldingRotationTests(TestCase):
         self.settings.save()
         self.portfolio = Portfolio.objects.create(
             name="Non V10 Holding Rotation",
-            initial_cash=Decimal("1000.00"),
-            current_cash=Decimal("1000.00"),
-            total_value=Decimal("1000.00"),
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
             is_active=True,
         )
         self.qqq = self._stock("QQQ", "100.00", with_bar=True)
@@ -55,40 +56,67 @@ class NonV10HoldingRotationTests(TestCase):
             )
         return stock
 
-    def test_rotation_skips_a_stray_holding_with_no_price_at_all(self):
-        # Broker-synced holding with neither local bars nor a position mark.
+    def test_stray_holding_sells_at_its_broker_mark(self):
+        result = get_order_router(self.portfolio).rebalance(
+            {self.qqq: 0, self.aapl: 0, self.bil: 5},
+            portfolio=self.portfolio,
+            strategy_context="v10",
+        )
+
+        sold = {t.stock.ticker: t for t in result["sells"]}
+        self.assertIn("QQQ", sold)
+        self.assertIn("AAPL", sold)
+        self.assertEqual(sold["AAPL"].price, Decimal("200.0000"))
+        aapl = Position.objects.get(portfolio=self.portfolio, stock=self.aapl)
+        self.assertEqual(aapl.quantity, Decimal("0"))
+
+    def test_stray_holding_with_no_mark_is_skipped(self):
         Position.objects.filter(
             portfolio=self.portfolio, stock=self.aapl
         ).update(current_price=None, current_value=Decimal("0.00"))
 
         result = get_order_router(self.portfolio).rebalance(
-            {self.qqq: 0, self.bil: 5},
+            {self.qqq: 0, self.aapl: 0, self.bil: 5},
             portfolio=self.portfolio,
             strategy_context="v10",
         )
 
         sold = [t.stock.ticker for t in result["sells"]]
-        bought = [t.stock.ticker for t in result["buys"]]
         self.assertIn("QQQ", sold)
         self.assertNotIn("AAPL", sold)
-        self.assertIn("BIL", bought)
         self.assertTrue(
             Position.objects.filter(
                 portfolio=self.portfolio, stock=self.aapl
             ).exists()
         )
 
-    def test_rotation_skips_an_unpriceable_stray_holding(self):
+    def test_v10_asset_with_no_price_still_blocks(self):
+        PriceData.objects.filter(stock=self.qqq).delete()
+        Position.objects.filter(
+            portfolio=self.portfolio, stock=self.qqq
+        ).update(current_price=None, current_value=Decimal("0.00"))
+
+        with self.assertRaises(RiskViolationError) as ctx:
+            get_order_router(self.portfolio).rebalance(
+                {self.qqq: 0, self.bil: 5},
+                portfolio=self.portfolio,
+                strategy_context="v10",
+            )
+        self.assertEqual(ctx.exception.risk_code, "NO_MARKET_PRICE")
+
+    def test_short_stray_holding_is_covered_at_its_broker_mark(self):
+        Position.objects.filter(
+            portfolio=self.portfolio, stock=self.aapl
+        ).update(quantity=Decimal("-5"))
+
         result = get_order_router(self.portfolio).rebalance(
-            {self.qqq: 0, self.bil: 5},
+            {self.qqq: 10, self.aapl: 0},
             portfolio=self.portfolio,
             strategy_context="v10",
         )
 
-        sold = [t.stock.ticker for t in result["sells"]]
-        bought = [t.stock.ticker for t in result["buys"]]
-        self.assertIn("QQQ", sold)
-        self.assertNotIn("AAPL", sold)
-        self.assertIn("BIL", bought)
+        bought = {t.stock.ticker: t for t in result["buys"]}
+        self.assertIn("AAPL", bought)
+        self.assertEqual(bought["AAPL"].price, Decimal("200.0000"))
         aapl = Position.objects.get(portfolio=self.portfolio, stock=self.aapl)
-        self.assertEqual(aapl.quantity, Decimal("5"))
+        self.assertEqual(aapl.quantity, Decimal("0"))

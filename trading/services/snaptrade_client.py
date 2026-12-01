@@ -15,6 +15,8 @@ import uuid
 
 logger = logging.getLogger(__name__)
 
+from trading.services.process_lock import portfolio_sync_lock  # noqa: E402
+
 
 def _quantize_units(value: Any, default: Any = 0) -> Decimal:
     """Convert a broker unit count to exact Decimal shares (never round)."""
@@ -603,6 +605,7 @@ class TradingExecutor:
 
         return None
 
+    @portfolio_sync_lock
     def sync_portfolio_positions(
         self, portfolio: Portfolio, user_secret: str = None
     ) -> List[Position]:
@@ -1362,7 +1365,7 @@ class TradingExecutor:
             try:
                 from trading.services.autotrader import AutoTrader
                 trader = AutoTrader(portfolio=portfolio)
-                trader.sync_pending_trades()
+                trader.sync_pending_trades(already_locked=True)
             except Exception as at_err:
                 logger.debug(f"[AutoTrader] trade sync note: {at_err}")
 

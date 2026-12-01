@@ -1154,7 +1154,33 @@ class AutoTraderService:
 
         return prices
 
-    def sync_pending_trades(self) -> int:
+    def sync_pending_trades(self, already_locked: bool = False) -> int:
+        """Reconcile broker fills under the shared per-portfolio cycle lock."""
+        if not self.portfolio:
+            return 0
+        if already_locked:
+            return self._sync_pending_trades_locked()
+        from trading.services.process_lock import (
+            InterProcessLock,
+            portfolio_rebalance_lock_name,
+        )
+
+        lock = InterProcessLock(
+            portfolio_rebalance_lock_name(self.portfolio.pk)
+        )
+        if not lock.acquire():
+            logger.warning(
+                "[AutoTrader] Skipping fill sync for %s: a rebalance/order "
+                "cycle holds the portfolio lock.",
+                self.portfolio.pk,
+            )
+            return 0
+        try:
+            return self._sync_pending_trades_locked()
+        finally:
+            lock.release()
+
+    def _sync_pending_trades_locked(self) -> int:
         """
         Polls broker order status for all pending SUBMITTED / PENDING trades
         to ensure filled buy and sell orders are properly recorded in the ledger.

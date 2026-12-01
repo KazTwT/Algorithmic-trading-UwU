@@ -37,6 +37,8 @@ except (ImportError, Exception):
 
 logger = logging.getLogger(__name__)
 
+from trading.services.process_lock import portfolio_sync_lock  # noqa: E402
+
 # Alpaca API Default Endpoints
 ALPACA_PAPER_BASE_URL = "https://paper-api.alpaca.markets/v2"
 ALPACA_LIVE_BASE_URL = "https://api.alpaca.markets/v2"
@@ -345,6 +347,7 @@ class AlpacaExecutionService:
         except (TypeError, ValueError):
             return None
 
+    @portfolio_sync_lock
     def sync_portfolio_positions(
         self, portfolio: Portfolio, user_secret: Optional[str] = None
     ) -> List[Position]:

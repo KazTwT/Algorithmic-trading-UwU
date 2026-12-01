@@ -1952,6 +1952,17 @@ class OrderRouterService:
             if delta <= 0:
                 continue
             cur_p = stock.latest_close_price
+            if not cur_p or cur_p <= Decimal("0"):
+                held = p.positions.filter(stock=stock).first()
+                cur_p = getattr(held, "current_price", None)
+            if not cur_p or cur_p <= Decimal("0"):
+                if ticker not in _V10_ASSETS:
+                    logger.warning(
+                        "[OrderRouter] Skipping non-V10 cover %s: no price "
+                        "history; rotation continues.",
+                        ticker,
+                    )
+                    continue
             trade = self.route_order(
                 portfolio=p,
                 stock=stock,

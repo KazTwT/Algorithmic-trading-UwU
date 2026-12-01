@@ -35,6 +35,16 @@ class _PartialExecutor:
         return True
 
 
+class _SettlingExecutor(_PartialExecutor):
+    """Mimics the real executor: a FILLED poll settles the ledger."""
+
+    def update_trade_status(self, trade):
+        updated = super().update_trade_status(trade)
+        if updated and trade.status == "FILLED" and not trade.is_settled:
+            trade.update_position()
+        return updated
+
+
 class PartialFillLifecycleTests(TestCase):
     def setUp(self):
         self.settings = SystemSettings.get_settings()
@@ -312,6 +322,41 @@ class PartialFillLifecycleTests(TestCase):
         self.assertEqual(position.quantity, 4)
         self.portfolio.refresh_from_db()
         self.assertEqual(self.portfolio.current_cash, Decimal("9600.00"))
+
+    def test_fill_sync_waits_for_the_portfolio_lock(self):
+        from trading.services.process_lock import (
+            InterProcessLock,
+            portfolio_rebalance_lock_name,
+        )
+
+        trade = self._trade()
+        executor = _SettlingExecutor([("FILLED", 10, "100.00")])
+        service = AutoTraderService(portfolio=self.portfolio)
+        service.settings.execution_mode = "broker"
+        service.trading_executor = executor
+
+        lock = InterProcessLock(portfolio_rebalance_lock_name(self.portfolio.pk))
+        self.assertTrue(lock.acquire())
+        try:
+            self.assertEqual(service.sync_pending_trades(), 0)
+        finally:
+            lock.release()
+
+        self.assertFalse(
+            Position.objects.filter(portfolio=self.portfolio).exists()
+        )
+        self.portfolio.refresh_from_db()
+        self.assertEqual(self.portfolio.current_cash, Decimal("10000.00"))
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "SUBMITTED")
+
+        self.assertEqual(service.sync_pending_trades(), 1)
+        trade.refresh_from_db()
+        self.assertTrue(trade.is_settled)
+        position = Position.objects.get(portfolio=self.portfolio, stock=self.stock)
+        self.assertEqual(position.quantity, 10)
+        self.portfolio.refresh_from_db()
+        self.assertEqual(self.portfolio.current_cash, Decimal("9000.00"))
 
     def test_working_partial_is_polled_and_left_open(self):
         """A partial that the broker still reports working must stay pollable."""

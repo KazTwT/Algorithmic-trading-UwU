@@ -155,6 +155,35 @@ def portfolio_rebalance_lock_name(portfolio_id: object) -> str:
     return f"rebalance:portfolio:{portfolio_id}"
 
 
+def portfolio_sync_lock(method):
+    """Serialize a broker reconciliation with rebalance/manual cycles.
+
+    On contention the method does not rewrite the book; it returns the local
+    positions and marks the sync partial so the next cycle retries.
+    """
+    from functools import wraps
+
+    @wraps(method)
+    def wrapper(self, portfolio, *args, **kwargs):
+        if kwargs.pop("already_locked", False):
+            return method(self, portfolio, *args, **kwargs)
+        lock = InterProcessLock(portfolio_rebalance_lock_name(portfolio.pk))
+        if not lock.acquire():
+            portfolio._broker_sync_ok = False
+            portfolio._broker_sync_error = (
+                "portfolio cycle lock is held by another process"
+            )
+            return list(
+                portfolio.positions.exclude(quantity=0).select_related("stock")
+            )
+        try:
+            return method(self, portfolio, *args, **kwargs)
+        finally:
+            lock.release()
+
+    return wrapper
+
+
 def pending_order_fill_lock_name(portfolio_id: object) -> str:
     """Fills serialize on the same per-portfolio lock as rebalance/manual runs.
 
