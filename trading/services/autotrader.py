@@ -396,8 +396,12 @@ class AutoTraderService:
                     logger.debug(f"[AutoTrader] Note deleting unexecuted buys: {ex}")
                 try:
                     self.panic_liquidate_all(reason=reason)
-                except Exception as ex:
-                    logger.debug(f"[AutoTrader] Note panic liquidating: {ex}")
+                except Exception:
+                    # A failed emergency liquidation must be loud: the kill
+                    # switch is engaged but positions may still be open.
+                    logger.exception(
+                        "[AutoTrader] Emergency liquidation failed after the kill switch"
+                    )
             return KillSwitchResult(triggered=True, threshold=kill_threshold, equity=eq, reason=reason)
 
         return KillSwitchResult(triggered=False, threshold=kill_threshold, equity=eq, reason="")

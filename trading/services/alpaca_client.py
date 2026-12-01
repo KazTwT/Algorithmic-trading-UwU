@@ -632,14 +632,18 @@ class AlpacaExecutionService:
             if raw_status in ("filled", "executed"):
                 trade.status = "FILLED"
                 trade.filled_at = timezone.now()
-                trade.filled_quantity = int(float(alpaca_resp.get("filled_qty", qty)))
+                trade.filled_quantity = Decimal(
+                    str(alpaca_resp.get("filled_qty", qty))
+                ).quantize(Decimal("0.000001"))
                 fill_p = alpaca_resp.get("filled_avg_price") or nominal_p
                 trade.filled_price = Decimal(str(fill_p))
                 trade.order_value = Decimal(str(trade.filled_quantity)) * trade.filled_price
             elif raw_status in ("partially_filled", "partial_fill"):
                 trade.status = "PARTIALLY_FILLED"
                 trade.filled_at = timezone.now()
-                trade.filled_quantity = int(float(alpaca_resp.get("filled_qty", qty)))
+                trade.filled_quantity = Decimal(
+                    str(alpaca_resp.get("filled_qty", qty))
+                ).quantize(Decimal("0.000001"))
                 fill_p = alpaca_resp.get("filled_avg_price") or nominal_p
                 trade.filled_price = Decimal(str(fill_p))
                 trade.order_value = Decimal(str(trade.filled_quantity)) * trade.filled_price
@@ -686,7 +690,9 @@ class AlpacaExecutionService:
             if raw_status in ("filled", "executed"):
                 trade.status = "FILLED"
                 trade.filled_at = timezone.now()
-                trade.filled_quantity = int(float(resp.get("filled_qty", trade.quantity)))
+                trade.filled_quantity = Decimal(
+                    str(resp.get("filled_qty", trade.quantity))
+                ).quantize(Decimal("0.000001"))
                 fill_p = resp.get("filled_avg_price") or trade.price
                 trade.filled_price = Decimal(str(fill_p))
                 trade.order_value = Decimal(str(trade.filled_quantity)) * trade.filled_price
@@ -700,7 +706,9 @@ class AlpacaExecutionService:
             elif raw_status in ("partially_filled", "partial_fill"):
                 trade.status = "PARTIALLY_FILLED"
                 trade.filled_at = timezone.now()
-                trade.filled_quantity = int(float(resp.get("filled_qty", trade.quantity)))
+                trade.filled_quantity = Decimal(
+                    str(resp.get("filled_qty", trade.quantity))
+                ).quantize(Decimal("0.000001"))
                 fill_p = resp.get("filled_avg_price") or trade.price
                 trade.filled_price = Decimal(str(fill_p))
                 trade.order_value = Decimal(str(trade.filled_quantity)) * trade.filled_price

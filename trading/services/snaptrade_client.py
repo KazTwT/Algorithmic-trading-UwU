@@ -1172,8 +1172,24 @@ class TradingExecutor:
                             else:
                                 order_type = "MARKET"
 
-                            tot_qty = int(round(_extract_snaptrade_float(o_item, "total_quantity", 0) or _extract_snaptrade_float(o_item, "units", 0) or 1))
-                            filled_qty = int(round(_extract_snaptrade_float(o_item, "filled_quantity", 0)))
+                            tot_qty = Decimal(
+                                str(
+                                    _extract_snaptrade_float(
+                                        o_item, "total_quantity", 0
+                                    )
+                                    or _extract_snaptrade_float(
+                                        o_item, "units", 0
+                                    )
+                                    or 1
+                                )
+                            ).quantize(Decimal("0.000001"))
+                            filled_qty = Decimal(
+                                str(
+                                    _extract_snaptrade_float(
+                                        o_item, "filled_quantity", 0
+                                    )
+                                )
+                            ).quantize(Decimal("0.000001"))
                             exec_price = _extract_snaptrade_float(o_item, "execution_price") or _extract_snaptrade_float(o_item, "price")
                             limit_price = _extract_snaptrade_float(o_item, "limit_price")
                             stop_price = _extract_snaptrade_float(o_item, "stop_price")

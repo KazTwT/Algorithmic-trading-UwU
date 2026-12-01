@@ -527,7 +527,7 @@ class Trade(models.Model):
     order_type = models.CharField(
         max_length=20, choices=ORDER_TYPE_CHOICES, default="MARKET", db_index=True
     )
-    quantity = models.IntegerField()
+    quantity = models.DecimalField(max_digits=18, decimal_places=6)
     price = models.DecimalField(max_digits=12, decimal_places=4, null=True, blank=True)
     limit_price = models.DecimalField(max_digits=12, decimal_places=4, null=True, blank=True)
     stop_price = models.DecimalField(max_digits=12, decimal_places=4, null=True, blank=True)
@@ -550,7 +550,9 @@ class Trade(models.Model):
         blank=True,
         related_name="child_trades",
     )
-    filled_quantity = models.IntegerField(default=0)
+    filled_quantity = models.DecimalField(
+        max_digits=18, decimal_places=6, default=0
+    )
     filled_price = models.DecimalField(
         max_digits=12, decimal_places=4, null=True, blank=True
     )
@@ -1053,7 +1055,7 @@ class TradeFill(models.Model):
     trade = models.ForeignKey(Trade, on_delete=models.CASCADE, related_name="fills")
     timestamp = models.DateTimeField(default=timezone.now, db_index=True)
     fill_price = models.DecimalField(max_digits=12, decimal_places=4)
-    fill_quantity = models.IntegerField()
+    fill_quantity = models.DecimalField(max_digits=18, decimal_places=6)
     commission = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"))
     liquidity = models.CharField(max_length=20, default="TAKER")
     exchange = models.CharField(max_length=50, blank=True)

@@ -3,7 +3,7 @@ import logging
 import threading
 import time
 import uuid
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Dict, List, Optional, Tuple, Any
 from datetime import timedelta
 from django.conf import settings
@@ -480,18 +480,27 @@ class OrderRouterService:
         # "BUY 0 shares" rows users saw: a caller passed an empty position size
         # and the broker executor silently coerced it (or recorded it as-is).
         try:
-            quantity = int(quantity)
-        except (TypeError, ValueError):
+            qty_decimal = Decimal(str(quantity)).quantize(
+                Decimal("0.000001"), rounding=ROUND_HALF_UP
+            )
+        except (ArithmeticError, TypeError, ValueError):
             raise RiskViolationError(
                 f"Invalid order quantity for {stock.ticker}: {quantity!r}",
                 "INVALID_QUANTITY",
             )
-        if quantity <= 0:
+        if qty_decimal <= 0:
             raise RiskViolationError(
-                f"Order quantity must be at least 1 share for {stock.ticker} "
+                f"A positive order quantity is required for {stock.ticker} "
                 f"({action} {order_type}); received {quantity}.",
                 "ZERO_QUANTITY",
             )
+        # Whole shares stay ints; fractional positions liquidate their exact
+        # units (brokers support fractional market orders).
+        quantity = (
+            int(qty_decimal)
+            if qty_decimal == qty_decimal.to_integral_value()
+            else qty_decimal
+        )
 
         # 0C. Concurrency Mutex & Check-Then-Act Race Prevention
         # Acquires distributed lock per (portfolio, stock, action) to serialize concurrent routing
