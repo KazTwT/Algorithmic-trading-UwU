@@ -55,6 +55,29 @@ class NonV10HoldingRotationTests(TestCase):
             )
         return stock
 
+    def test_rotation_skips_a_stray_holding_with_no_price_at_all(self):
+        # Broker-synced holding with neither local bars nor a position mark.
+        Position.objects.filter(
+            portfolio=self.portfolio, stock=self.aapl
+        ).update(current_price=None, current_value=Decimal("0.00"))
+
+        result = get_order_router(self.portfolio).rebalance(
+            {self.qqq: 0, self.bil: 5},
+            portfolio=self.portfolio,
+            strategy_context="v10",
+        )
+
+        sold = [t.stock.ticker for t in result["sells"]]
+        bought = [t.stock.ticker for t in result["buys"]]
+        self.assertIn("QQQ", sold)
+        self.assertNotIn("AAPL", sold)
+        self.assertIn("BIL", bought)
+        self.assertTrue(
+            Position.objects.filter(
+                portfolio=self.portfolio, stock=self.aapl
+            ).exists()
+        )
+
     def test_rotation_skips_an_unpriceable_stray_holding(self):
         result = get_order_router(self.portfolio).rebalance(
             {self.qqq: 0, self.bil: 5},
