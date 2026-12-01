@@ -107,8 +107,9 @@ class PortfolioModelTestCase(TestCase):
         pos.refresh_from_db()
         self.assertEqual(pos.quantity, 5)
 
-    def test_signals_cleared_on_portfolio_hard_delete(self):
-        # Create unexecuted signal
+    def test_signals_survive_portfolio_hard_delete(self):
+        # The signal queue is global (no portfolio FK); deleting one portfolio
+        # must not wipe another portfolio's pending orders.
         sig = TradingSignal.objects.create(
             stock=self.stock,
             signal_date=timezone.now().date(),
@@ -117,14 +118,10 @@ class PortfolioModelTestCase(TestCase):
             target_value=Decimal("1000.00"),
             is_executed=False,
         )
-        self.assertTrue(TradingSignal.objects.filter(id=sig.id, is_executed=False).exists())
-        # Delete portfolio
         self.portfolio.delete()
-        # Verify signal was deleted
-        self.assertFalse(TradingSignal.objects.filter(id=sig.id).exists())
+        self.assertTrue(TradingSignal.objects.filter(id=sig.id).exists())
 
-    def test_signals_cleared_on_portfolio_deactivation(self):
-        # Create unexecuted signal
+    def test_signals_survive_portfolio_deactivation(self):
         sig = TradingSignal.objects.create(
             stock=self.stock,
             signal_date=timezone.now().date(),
@@ -133,10 +130,7 @@ class PortfolioModelTestCase(TestCase):
             target_value=Decimal("500.00"),
             is_executed=False,
         )
-        self.assertTrue(TradingSignal.objects.filter(id=sig.id, is_executed=False).exists())
-        # Soft delete / deactivate portfolio
         self.portfolio.is_active = False
         self.portfolio.save()
-        # Verify signal was deleted
-        self.assertFalse(TradingSignal.objects.filter(id=sig.id).exists())
+        self.assertTrue(TradingSignal.objects.filter(id=sig.id).exists())
 

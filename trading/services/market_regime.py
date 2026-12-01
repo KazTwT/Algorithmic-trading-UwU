@@ -9,6 +9,7 @@ from typing import Dict, List, Optional, Tuple, Any
 
 import numpy as np
 from django.core.cache import cache
+from django.db.models import Count, Max
 from django.utils import timezone
 
 from trading.models import Stock, PriceData
@@ -531,6 +532,23 @@ def get_display_regime(
     neutral "Data pending" state rather than borrowing the legacy SPY macro
     payload (which would render a fabricated green "Bull Trend" badge).
     """
+    from trading.services.market_calendar import expected_decision_session
+
+    expected = expected_decision_session()
+    # The replay is the most expensive part of a dashboard render.  Cache the
+    # display payload and key it on the stored V10 data fingerprint so a new or
+    # corrected bar yields a fresh replay instead of serving the old regime.
+    stats = PriceData.objects.filter(
+        stock__ticker__in=("QQQ", "TQQQ", "QLD", "BIL")
+    ).aggregate(rows=Count("id"), max_id=Max("id"), last=Max("date"))
+    cache_key = (
+        f"display_regime_v10:{strategy}:{calculation_date}:{expected}:"
+        f"{stats['rows']}:{stats['max_id']}:{stats['last']}"
+    )
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return dict(cached)
+
     try:
         from trading.services.engine_v10 import V10Engine
 
@@ -538,11 +556,8 @@ def get_display_regime(
     except Exception:
         decision = None
 
-    from trading.services.market_calendar import expected_decision_session
-
-    expected = expected_decision_session()
     if decision is None:
-        return {
+        pending_payload = {
             "label": "Data pending",
             "status": "DATA_PENDING",
             "description": (
@@ -561,6 +576,8 @@ def get_display_regime(
             "rhi_category": "Pending",
             "rhi_badge_css": "bg-secondary-subtle text-secondary border border-secondary-subtle",
         }
+        cache.set(cache_key, pending_payload, 60)
+        return pending_payload
 
     payload = dict(
         get_market_regime_service().get_current_regime(
@@ -615,4 +632,5 @@ def get_display_regime(
             ),
         }
     )
+    cache.set(cache_key, payload, 60)
     return payload

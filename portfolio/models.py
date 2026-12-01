@@ -95,12 +95,9 @@ class Portfolio(models.Model):
         return self.positions.exclude(quantity=0).select_related("stock")
 
     def delete(self, *args, **kwargs):
-        try:
-            from trading.models import TradingSignal
-            TradingSignal.objects.all().delete()
-        except Exception:
-            pass
-
+        # TradingSignal has no portfolio FK: it is the one global strategy
+        # queue.  Deleting/deactivating one portfolio must not wipe the queue
+        # that other active portfolios still execute.
         try:
             import os
             from django.conf import settings
@@ -159,11 +156,6 @@ class Portfolio(models.Model):
         if self.pk:
             old_inst = Portfolio.objects.filter(pk=self.pk).values("is_active").first()
             if old_inst and old_inst["is_active"] and not self.is_active:
-                try:
-                    from trading.models import TradingSignal
-                    TradingSignal.objects.all().delete()
-                except Exception:
-                    pass
                 try:
                     import os
                     from django.conf import settings
@@ -873,6 +865,31 @@ class PerformanceMetric(models.Model):
     losing_trades = models.IntegerField(default=0)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    @classmethod
+    def record_daily(cls, portfolio, when=None):
+        """Create/update the daily baseline row used by the circuit breaker.
+
+        Nothing used to write this table, so a live account had no previous-day
+        value and the daily-drawdown breaker could never trip.  The autotrader
+        calls this each cycle; later cycles on the same day refresh the row.
+        """
+        day = when or timezone.now().date()
+        total_value = portfolio.calculate_total_value()
+        positions_value = sum(
+            (p.current_value for p in portfolio.positions.exclude(quantity=0)),
+            Decimal("0.00"),
+        )
+        metric, _created = cls.objects.update_or_create(
+            portfolio=portfolio,
+            date=day,
+            defaults={
+                "total_value": total_value,
+                "cash_value": portfolio.current_cash,
+                "positions_value": positions_value,
+            },
+        )
+        return metric
+
     class Meta:
         db_table = "performance_metrics"
         unique_together = ("portfolio", "date")
@@ -888,11 +905,9 @@ from django.dispatch import receiver
 
 @receiver(post_delete, sender=Portfolio)
 def clear_signals_on_portfolio_delete(sender, instance, **kwargs):
-    try:
-        from trading.models import TradingSignal
-        TradingSignal.objects.filter(is_executed=False).delete()
-    except Exception:
-        pass
+    # Signals are a global queue without portfolio ownership; leave them for
+    # the remaining active portfolios (or the operator) to clear.
+    return
 
 
 class EquitySnapshot(models.Model):

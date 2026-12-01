@@ -1,0 +1,156 @@
+"""V10 history must never treat a raw close as an adjusted close."""
+
+import json
+from datetime import date, datetime, timedelta, timezone as dt_timezone
+from decimal import Decimal
+from unittest.mock import patch
+
+from django.core.management import call_command
+from django.test import TestCase
+
+from trading.management.commands import seed_v10_history as seed
+from trading.models import PriceData, Stock
+from trading.services.engine_v10 import V10Engine
+from trading.services.v10_history import (
+    _upsert,
+    history_diagnostics,
+    history_is_stale,
+)
+
+UTC = dt_timezone.utc
+
+
+class _YahooResponse:
+    def __init__(self, payload):
+        self.payload = payload
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc_info):
+        return False
+
+    def read(self):
+        return json.dumps(self.payload).encode("utf-8")
+
+
+class SeedFetcherAdjustedTests(TestCase):
+    def test_fetch_emits_none_when_adjclose_is_absent(self):
+        stamp = int(datetime(2026, 11, 25, 15, 0, tzinfo=UTC).timestamp())
+        payload = {
+            "chart": {
+                "result": [
+                    {
+                        "timestamp": [stamp],
+                        "indicators": {
+                            "quote": [
+                                {
+                                    "open": [100.0],
+                                    "high": [101.0],
+                                    "low": [99.0],
+                                    "close": [100.0],
+                                    "volume": [1000],
+                                }
+                            ]
+                        },
+                    }
+                ]
+            }
+        }
+
+        with patch("urllib.request.urlopen", return_value=_YahooResponse(payload)):
+            bars = seed.fetch("QQQ", date(2026, 11, 20), date(2026, 11, 30))
+
+        self.assertEqual(len(bars), 1)
+        self.assertIsNone(bars[0][6])
+
+    def test_seed_writer_stores_null_without_raising(self):
+        day = date(2026, 11, 25)
+        with patch.object(
+            seed,
+            "fetch",
+            return_value=[(day, 100.0, 101.0, 99.0, 100.0, 1000, None)],
+        ):
+            call_command("seed_v10_history", "--tickers", "QQQ")
+
+        row = PriceData.objects.get(stock__ticker="QQQ", date=day)
+        self.assertIsNone(row.adjusted_close)
+        diag = history_diagnostics()
+        self.assertEqual(diag["QQQ"]["missing_adjusted"], 1)
+        self.assertTrue(history_is_stale())
+
+
+class UpsertAdjustedTests(TestCase):
+    def test_upsert_stores_null_adjusted_without_raising(self):
+        day = date(2026, 11, 25)
+        _upsert("QQQ", [(day, 100.0, 101.0, 99.0, 100.0, 1000, None)])
+
+        row = PriceData.objects.get(stock__ticker="QQQ", date=day)
+        self.assertIsNone(row.adjusted_close)
+        self.assertEqual(history_diagnostics()["QQQ"]["missing_adjusted"], 1)
+
+
+def _weekdays_ending(last, count):
+    days, cursor = [], last
+    while len(days) < count:
+        if cursor.weekday() < 5:
+            days.append(cursor)
+        cursor -= timedelta(days=1)
+    return list(reversed(days))
+
+
+class EngineRefusesAdjustedGapsTests(TestCase):
+    def test_plan_is_not_ready_when_an_adjusted_close_is_missing(self):
+        days = _weekdays_ending(date(2026, 11, 27), 260)
+        for ticker, base, drift in (
+            ("QQQ", 300.0, 0.0008),
+            ("TQQQ", 50.0, 0.0024),
+            ("QLD", 70.0, 0.0016),
+        ):
+            stock, _ = Stock.objects.get_or_create(ticker=ticker)
+            objects = []
+            for index, day in enumerate(days):
+                price = base * ((1.0 + drift) ** index)
+                objects.append(
+                    PriceData(
+                        stock=stock,
+                        date=day,
+                        open_price=Decimal(str(round(price, 4))),
+                        high=Decimal(str(round(price * 1.01, 4))),
+                        low=Decimal(str(round(price * 0.99, 4))),
+                        close=Decimal(str(round(price, 4))),
+                        adjusted_close=Decimal(str(round(price, 4))),
+                        volume=1_000_000,
+                    )
+                )
+            PriceData.objects.bulk_create(objects)
+        bil, _ = Stock.objects.get_or_create(ticker="BIL")
+        PriceData.objects.bulk_create(
+            [
+                PriceData(
+                    stock=bil,
+                    date=day,
+                    open_price=Decimal("100"),
+                    high=Decimal("100"),
+                    low=Decimal("100"),
+                    close=Decimal("100"),
+                    adjusted_close=Decimal("100"),
+                    volume=1000,
+                )
+                for day in days
+            ]
+        )
+        # One split-unadjusted row in the middle of the QQQ series.
+        PriceData.objects.filter(
+            stock__ticker="QQQ", date=days[100]
+        ).update(adjusted_close=None)
+
+        with patch(
+            "trading.services.engine_v10.expected_decision_session",
+            return_value=days[-1],
+        ):
+            plan = V10Engine().plan()
+
+        self.assertFalse(plan["ready"])
+        self.assertIn("adjusted close missing", plan["message"])
+        self.assertEqual(plan["allocations"], {})

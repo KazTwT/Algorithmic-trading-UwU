@@ -60,7 +60,13 @@ def fetch(ticker, start, end):
         high = highs[i] if i < len(highs) and highs[i] is not None else max(open_, close)
         low = lows[i] if i < len(lows) and lows[i] is not None else min(open_, close)
         volume = volumes[i] if i < len(volumes) and volumes[i] is not None else 0
-        adj = adjusted[i] if i < len(adjusted) and adjusted[i] is not None else close
+        # Never substitute the raw close: a NULL adjusted close is what
+        # history_is_stale/ensure_v10_history use to force a re-fetch.
+        adj = (
+            adjusted[i]
+            if i < len(adjusted) and adjusted[i] is not None
+            else None
+        )
         bars.append(
             (
                 datetime.fromtimestamp(stamp, tz=dt_timezone.utc).date(),
@@ -69,7 +75,7 @@ def fetch(ticker, start, end):
                 low,
                 close,
                 int(volume),
-                float(adj),
+                float(adj) if adj is not None else None,
             )
         )
     return bars
@@ -174,7 +180,9 @@ class Command(BaseCommand):
                     low=quantize(low),
                     close=quantize(close),
                     volume=volume,
-                    adjusted_close=quantize(adj),
+                    adjusted_close=(
+                        quantize(adj) if adj is not None else None
+                    ),
                 )
                 if day in existing:
                     to_update.append(PriceData(id=existing[day], stock=stock, date=day, **values))

@@ -167,12 +167,13 @@ class V10Engine:
         for ticker, day, open_, high, low, close, adjusted, volume in rows:
             if close is None or float(close) <= 0:
                 continue
+            # A NULL adjusted close means the row is raw-only.  Using it as if
+            # it were adjusted hides split gaps; drop the session instead so the
+            # replay cannot silently construct a mixed series.
+            if adjusted is None or float(adjusted) <= 0:
+                continue
             raw_close = float(close)
-            adjusted_close = (
-                float(adjusted)
-                if adjusted is not None and float(adjusted) > 0
-                else raw_close
-            )
+            adjusted_close = float(adjusted)
             # One factor for the whole bar: the adjusted series must stay
             # internally consistent (high >= max(open, close), low <= min(...)).
             factor = adjusted_close / raw_close
@@ -278,6 +279,37 @@ class V10Engine:
         """Target allocation for the next open, with no side effects."""
 
         expected = self.decision_date or expected_decision_session()
+        gapped = sorted(
+            set(
+                PriceData.objects.filter(
+                    stock__ticker__in=self.tickers(),
+                    date__lte=expected,
+                    adjusted_close__isnull=True,
+                ).values_list("stock__ticker", flat=True)
+            )
+        )
+        if gapped:
+            message = (
+                "adjusted close missing for "
+                + ", ".join(gapped)
+                + "; refusing to rebalance on a raw-only series"
+            )
+            return {
+                "ready": False,
+                "data_ready": False,
+                "decision_ready": False,
+                "message": message,
+                "strategy": STRATEGY_KEY,
+                "regime": "RISK_OFF",
+                "holdings": "",
+                "targets": [],
+                "allocations": {},
+                "equity": self.equity(),
+                "as_of": None,
+                "expected_session": expected.isoformat(),
+                "notes": (),
+            }
+
         decision, error = self.decision()
         if decision is None or not self.last_frame_ready:
             # An unevaluable session is not a sell signal. Falling back to the

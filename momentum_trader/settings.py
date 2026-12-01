@@ -217,7 +217,12 @@ else:
 # test runner creates thousands of synthetic trades, and without an isolated
 # path those would be appended to the operator's real JSONL logs.  Route every
 # test run to a throw-away temp directory instead; production keeps BASE_DIR.
-if "test" in sys.argv:
+# ``TESTING`` is consumed by the market-data client/middleware to prevent a
+# test run from reaching a real provider.  It used to be read but never set,
+# leaving those guards inert.
+TESTING = "test" in sys.argv
+
+if TESTING:
     import tempfile
 
     _TEST_RUNTIME_DIR = Path(

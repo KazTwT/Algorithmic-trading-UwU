@@ -645,17 +645,30 @@ class AutoTraderService:
             TradingSignal.objects.filter(is_executed=False, signal_type="BUY").delete()
             pending_buys = Trade.objects.filter(portfolio=self.portfolio, status__in=["PENDING", "SUBMITTED"], trade_type="BUY")
             for pb in pending_buys:
+                cancelled = False
                 try:
                     if hasattr(self, "order_router") and self.order_router:
-                        # cancel_order takes the local Trade primary key; passing
-                        # the model instance made every call raise inside the
-                        # broad except below, so the broker order stayed live.
-                        self.order_router.cancel_order(pb.id, reason="Cancelled by emergency circuit breaker")
-                except Exception:
-                    pass
-                pb.status = "CANCELLED"
-                pb.error_message = "[CIRCUIT_BREAKER] Cancelled in-flight buy order due to emergency circuit breaker."
-                pb.save(update_fields=["status", "error_message"])
+                        # cancel_order takes the local Trade primary key and
+                        # returns True only after the broker confirms.  Never
+                        # force CANCELLED locally while the broker works it.
+                        cancelled = bool(
+                            self.order_router.cancel_order(
+                                pb.id,
+                                reason="Cancelled by emergency circuit breaker",
+                            )
+                        )
+                except Exception as cancel_err:
+                    logger.warning(
+                        "[AutoTrader] Breaker cancel failed for Trade #%s: %s",
+                        pb.id,
+                        cancel_err,
+                    )
+                if cancelled:
+                    pb.refresh_from_db()
+                    if pb.status != "CANCELLED":
+                        pb.status = "CANCELLED"
+                    pb.error_message = "[CIRCUIT_BREAKER] Cancelled in-flight buy order due to emergency circuit breaker."
+                    pb.save(update_fields=["status", "error_message"])
 
             if log_alert:
                 AutomationLog.objects.create(
@@ -1286,6 +1299,13 @@ class AutoTraderService:
                 self.sync_pending_trades()
             except Exception as e:
                 logger.warning(f"[AutoTrader] Pending trades sync warning: {e}")
+
+        # Persist the daily baseline the circuit breaker compares against on
+        # the next session.  Previously this table was never written.
+        try:
+            PerformanceMetric.record_daily(self.portfolio, calculation_date)
+        except Exception as metric_err:
+            logger.warning(f"[AutoTrader] Daily performance metric note: {metric_err}")
 
         # Step 0: Always evaluate pending orders against current market ticks
         try:

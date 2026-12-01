@@ -1301,14 +1301,42 @@ class OrderRouterService:
         if trade.status in ("FILLED", "CANCELLED", "REJECTED"):
             return False
 
-        # Cancel on live broker if order was dispatched externally
-        if trade.external_order_id or trade.snaptrade_order_id:
+        # Cancel on the broker first when the order is resting there.  A local
+        # CANCELLED while the broker still works the order unlocks the symbol
+        # and lets a duplicate/opposite order through; only a confirmed broker
+        # cancel may release it.
+        broker_order_id = trade.external_order_id or trade.snaptrade_order_id
+        if broker_order_id and not broker_order_id.startswith("ORD-"):
             try:
                 executor = _get_broker_executor(trade.portfolio)
-                if hasattr(executor, "cancel_order"):
-                    executor.cancel_order(trade.external_order_id or trade.snaptrade_order_id, portfolio=trade.portfolio)
+                if not hasattr(executor, "cancel_order"):
+                    logger.error(
+                        "[OrderRouter] Cannot confirm broker cancel for Trade #%s (%s): "
+                        "executor has no cancel_order; leaving the order open.",
+                        trade.id,
+                        trade.stock.ticker,
+                    )
+                    return False
+                broker_cancelled = executor.cancel_order(
+                    broker_order_id, portfolio=trade.portfolio
+                )
             except Exception as b_cx_err:
-                logger.warning(f"[OrderRouter] Broker cancellation warning for Trade #{trade.id}: {b_cx_err}")
+                logger.warning(
+                    "[OrderRouter] Broker cancellation failed for Trade #%s (%s): %s. "
+                    "Leaving the order open until the broker confirms.",
+                    trade.id,
+                    trade.stock.ticker,
+                    b_cx_err,
+                )
+                return False
+            if broker_cancelled is False:
+                logger.warning(
+                    "[OrderRouter] Broker did not confirm cancellation of Trade #%s (%s); "
+                    "leaving the order open.",
+                    trade.id,
+                    trade.stock.ticker,
+                )
+                return False
 
         trade.status = "CANCELLED"
         trade.error_message = reason or "Cancelled by user or strategy supervisor."

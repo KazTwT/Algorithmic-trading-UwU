@@ -130,7 +130,9 @@ def _upsert(ticker: str, bars: List[Any]) -> int:
             low=_quantize(low),
             close=_quantize(close),
             volume=int(volume),
-            adjusted_close=_quantize(adjusted),
+            adjusted_close=(
+                _quantize(adjusted) if adjusted is not None else None
+            ),
         )
         if day in existing:
             to_update.append(PriceData(id=existing[day], stock=stock, date=day, **values))

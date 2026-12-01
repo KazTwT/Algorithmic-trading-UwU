@@ -81,7 +81,9 @@ class MassiveLocalFreshnessTests(TestCase):
         remote = [_remote_bar(day) for day in _weekdays(10, end=date(2024, 2, 29))]
         fetch.return_value = remote
 
-        rows = self.client.fetch_stock_data("QQQ", "2023-10-01", "2024-02-29")
+        rows = self.client.fetch_stock_data(
+            "QQQ", "2023-10-01", "2024-02-29", force_network=True
+        )
 
         fetch.assert_called_once()
         self.assertEqual(len(rows), len(remote))

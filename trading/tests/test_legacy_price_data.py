@@ -242,6 +242,7 @@ class EngineIgnoresStoredPartialBarTests(TestCase):
                         high=round(price * 1.01, 4),
                         low=round(price * 0.99, 4),
                         close=round(price, 4),
+                        adjusted_close=round(price, 4),
                         volume=1_000_000,
                     )
                     for day, price in zip(days, prices)

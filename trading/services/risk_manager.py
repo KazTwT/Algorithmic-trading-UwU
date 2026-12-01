@@ -249,6 +249,22 @@ class RiskGuardrailService:
                 "reason": f"Portfolio '{portfolio.name}' valuation is uninitialized or non-positive. Circuit breaker inactive.",
             }
 
+        # Ensure the daily baseline table exists even if the autotrader cycle
+        # has not run yet (orders can be placed from the UI / API).  This only
+        # creates today's row; the previous session's row remains the baseline.
+        try:
+            from portfolio.models import PerformanceMetric
+
+            if (
+                portfolio.snaptrade_account_id
+                and not PerformanceMetric.objects.filter(
+                    portfolio=portfolio, date=calculation_date
+                ).exists()
+            ):
+                PerformanceMetric.record_daily(portfolio, calculation_date)
+        except Exception as metric_err:
+            logger.debug("[RiskManager] Daily baseline note: %s", metric_err)
+
         # If portfolio is 100% in cash (0 open positions), do not trigger circuit breaker on cash-only balance changes
         has_positions = portfolio.positions.filter(quantity__gt=0).exists()
         if not has_positions and current_value > Decimal("0"):
@@ -317,6 +333,41 @@ class RiskGuardrailService:
 
             # Purge pending unexecuted BUY signals
             TradingSignal.objects.filter(is_executed=False, signal_type="BUY").delete()
+
+            # Cancel BUY orders already working at the broker/book too.  The
+            # AutoTrader copy did this; the shared risk gate did not, so an
+            # in-flight buy could still fill after the breaker tripped.
+            try:
+                from trading.services.order_router import (
+                    OPEN_ORDER_STATUSES,
+                    get_order_router,
+                )
+
+                router = get_order_router(portfolio)
+                pending_buys = Trade.objects.filter(
+                    portfolio=portfolio,
+                    trade_type="BUY",
+                    status__in=OPEN_ORDER_STATUSES,
+                    is_settled=False,
+                )
+                for pending_buy in pending_buys:
+                    try:
+                        router.cancel_order(
+                            pending_buy.id,
+                            reason="Cancelled by emergency circuit breaker",
+                        )
+                    except Exception as cancel_err:
+                        logger.warning(
+                            "[RiskManager] Could not cancel in-flight BUY #%s (%s): %s",
+                            pending_buy.id,
+                            pending_buy.stock.ticker,
+                            cancel_err,
+                        )
+            except Exception as cancel_err:
+                logger.warning(
+                    "[RiskManager] In-flight BUY cancellation pass failed: %s",
+                    cancel_err,
+                )
 
             if log_alert:
                 AutomationLog.objects.create(

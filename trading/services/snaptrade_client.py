@@ -2281,26 +2281,35 @@ class TradingExecutor:
         Submits order cancellation request to broker and marks local Trade record CANCELLED.
         """
         port = portfolio or Portfolio.objects.filter(is_active=True).first()
-        if port and port.snaptrade_user_id and port.snaptrade_account_id:
-            user_secret = user_secret or port.snaptrade_user_secret
-            try:
-                self.snaptrade.trading.cancel_order(
-                    user_id=port.snaptrade_user_id,
-                    user_secret=user_secret,
-                    account_id=port.snaptrade_account_id,
-                    brokerage_order_id=order_id,
-                )
-                logger.info(f"[TradingExecutor] Cancelled broker order {order_id}")
-            except Exception as e:
-                logger.warning(f"[TradingExecutor] Failed to cancel broker order {order_id}: {e}")
+        if not (port and port.snaptrade_user_id and port.snaptrade_account_id):
+            logger.warning(
+                "[TradingExecutor] Cannot cancel broker order %s without a connected account.",
+                order_id,
+            )
+            return False
 
-        # Update local Trade
+        user_secret = user_secret or port.snaptrade_user_secret
+        try:
+            self.snaptrade.trading.cancel_order(
+                user_id=port.snaptrade_user_id,
+                user_secret=user_secret,
+                account_id=port.snaptrade_account_id,
+                brokerage_order_id=order_id,
+            )
+        except Exception as e:
+            # Do not mark the local row CANCELLED when the broker did not
+            # confirm; that would unlock the symbol for a duplicate order.
+            logger.warning(f"[TradingExecutor] Failed to cancel broker order {order_id}: {e}")
+            return False
+
+        # Update local Trade only after the broker accepted the cancellation.
         from django.db.models import Q
         Trade.objects.filter(
             status__in=["PENDING", "SUBMITTED"]
         ).filter(
             Q(external_order_id=order_id) | Q(snaptrade_order_id=order_id)
         ).update(status="CANCELLED")
+        logger.info(f"[TradingExecutor] Cancelled broker order {order_id}")
         return True
 
 
