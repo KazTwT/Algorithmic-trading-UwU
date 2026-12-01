@@ -70,13 +70,16 @@ def _market_holidays(year: int) -> frozenset:
             _nth_weekday(year, 2, 0, 3),          # Washington's Birthday
             _easter_sunday(year) - timedelta(days=2),  # Good Friday
             _last_weekday(year, 5, 0),            # Memorial Day
-            _observed_fixed(year, 6, 19),         # Juneteenth
             _observed_fixed(year, 7, 4),          # Independence Day
             _nth_weekday(year, 9, 0, 1),          # Labor Day
             _nth_weekday(year, 11, 3, 4),         # Thanksgiving
             _observed_fixed(year, 12, 25),        # Christmas
         }
     )
+    # Juneteenth became an NYSE holiday in 2022.  2020-06-19 and 2021-06-18
+    # were real trading sessions and must not be dropped from V10 history.
+    if year >= 2022:
+        days.add(_observed_fixed(year, 6, 19))
     return frozenset(days)
 
 
@@ -274,25 +277,8 @@ def get_market_session_info(dt: Optional[datetime] = None, session: str = "regul
         else "4:00 PM ET"
     )
 
-    if is_open:
-        remaining_minutes = market_close_minute - minute_of_day
-        rem_h = remaining_minutes // 60
-        rem_m = remaining_minutes % 60
-        status_detail = f"Closes in {rem_h}h {rem_m}m ({close_label})"
-    else:
-        if now_et.weekday() >= 5:
-            status_detail = "Closed (Opens Monday 9:30 AM ET)"
-        elif is_market_holiday(d):
-            status_detail = "Closed (US Market Holiday)"
-        elif minute_of_day < market_open_minute:
-            until_open = market_open_minute - minute_of_day
-            h = until_open // 60
-            m = until_open % 60
-            status_detail = f"Pre-Market (Opens in {h}h {m}m at {market_open_minute // 60:02d}:{market_open_minute % 60:02d} ET)"
-        else:
-            status_detail = "After Hours (Closed at " + close_label + ")"
-
-    # Determine next open session
+    # Determine the next real trading session first; holiday weekends can make
+    # "Monday" wrong (e.g. MLK Monday -> Tuesday).
     next_open = None
     if not is_open:
         cursor = now_et
@@ -306,6 +292,29 @@ def get_market_session_info(dt: Optional[datetime] = None, session: str = "regul
             second=0,
             microsecond=0,
         )
+
+    open_time_label = (
+        f"{market_open_minute // 60}:{market_open_minute % 60:02d} AM ET"
+    )
+
+    if is_open:
+        remaining_minutes = market_close_minute - minute_of_day
+        rem_h = remaining_minutes // 60
+        rem_m = remaining_minutes % 60
+        status_detail = f"Closes in {rem_h}h {rem_m}m ({close_label})"
+    else:
+        if now_et.weekday() >= 5 or is_market_holiday(d):
+            next_label = (
+                next_open.strftime("%A") if next_open else "the next session"
+            )
+            status_detail = f"Closed (Opens {next_label} {open_time_label})"
+        elif minute_of_day < market_open_minute:
+            until_open = market_open_minute - minute_of_day
+            h = until_open // 60
+            m = until_open % 60
+            status_detail = f"Pre-Market (Opens in {h}h {m}m at {open_time_label})"
+        else:
+            status_detail = "After Hours (Closed at " + close_label + ")"
 
     status_text = status_detail if not is_open else ("Market Open (Early Close 1:00 PM)" if is_early_close else "Market Open")
     return {

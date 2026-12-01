@@ -82,3 +82,32 @@ class MarketSessionWindowTests(SimpleTestCase):
         self.assertEqual(get_session_window("regular", date(2026, 11, 27)), (570, 780))
         self.assertEqual(get_session_window("extended", date(2026, 11, 27)), (240, 1200))
         self.assertEqual(get_session_window("twenty_three_hour", date(2026, 11, 27)), (0, 1380))
+
+
+class JuneteenthAndHolidayWeekendTests(SimpleTestCase):
+    def test_juneteenth_was_not_an_nyse_holiday_before_2022(self):
+        from datetime import date
+
+        from trading.services.market_calendar import (
+            is_market_holiday,
+            is_trading_day,
+        )
+
+        self.assertFalse(is_market_holiday(date(2020, 6, 19)))
+        self.assertTrue(is_trading_day(date(2020, 6, 19)))
+        self.assertFalse(is_market_holiday(date(2021, 6, 18)))
+        self.assertTrue(is_trading_day(date(2021, 6, 18)))
+        # Observed from 2022 onward: 2022-06-19 was a Sunday, observed Monday.
+        self.assertTrue(is_market_holiday(date(2022, 6, 20)))
+        self.assertTrue(is_market_holiday(date(2023, 6, 19)))
+
+    def test_holiday_weekend_reports_the_real_next_open(self):
+        # Saturday 2027-01-16; MLK Monday 2027-01-18 is closed, so the market
+        # opens Tuesday, not "Monday".
+        info = get_market_session_info(
+            datetime(2027, 1, 16, 17, 0, tzinfo=dt_timezone.utc)
+        )
+        self.assertEqual(info["status_detail"], "Closed (Opens Tuesday 9:30 AM ET)")
+        self.assertEqual(
+            info["next_market_open"], "Tue Jan 19 at 09:30 AM ET"
+        )
