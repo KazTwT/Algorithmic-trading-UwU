@@ -514,6 +514,16 @@ class TestRuntimeIsolationTests(TestCase):
         ).read_text(encoding="utf-8")
         self.assertNotIn("universe_seeder", source)
         self.assertNotIn("ensure_universe_seeded", source)
+        # A future boot path must not reintroduce the retired scanner under a
+        # different helper name.
+        for forbidden in (
+            "SP500_UNIVERSE",
+            "update_stock_universe",
+            "hydrate_missing_price_history",
+            "seed_universe",
+        ):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, source)
         self.assertFalse(
             (Path(settings.BASE_DIR) / "trading" / "services" / "universe_seeder.py").exists()
         )
