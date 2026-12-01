@@ -279,14 +279,23 @@ class V10Engine:
         """Target allocation for the next open, with no side effects."""
 
         expected = self.decision_date or expected_decision_session()
-        # SPY is a display benchmark, not part of the V10 signal or sizing
-        # series.  A raw-only SPY row must not deadlock every cycle; the
-        # benchmark seeder repairs it independently.
+        from datetime import timedelta
+
+        from trading.services.v10_history import (
+            DIAGNOSTIC_LOOKBACK_DAYS,
+            history_diagnostics,
+        )
+
+        # Only rows inside the indicator lookback can affect the plan.  An
+        # ancient raw-only bar must not deadlock every cycle (SPY is a display
+        # benchmark and is excluded from ASSET_TICKERS anyway).
+        window_start = expected - timedelta(days=DIAGNOSTIC_LOOKBACK_DAYS)
         gapped = sorted(
             set(
                 PriceData.objects.filter(
                     stock__ticker__in=ASSET_TICKERS,
                     date__lte=expected,
+                    date__gte=window_start,
                     adjusted_close__isnull=True,
                 ).values_list("stock__ticker", flat=True)
             )
@@ -478,6 +487,39 @@ class V10Engine:
         message = f"V10.1 {decision.regime}: target {holdings or 'cash'}"
         if missing:
             message += f" (no price for {', '.join(sorted(set(missing)))})"
+
+        # A single missing session *inside* the recent SMA/vol window shifts
+        # the indicators without changing first/last row.  Refuse to plan
+        # rather than silently flip the leverage ladder on incomplete history.
+        session_diag = history_diagnostics(
+            tickers=ASSET_TICKERS, expected=expected
+        )
+        incomplete = sorted(
+            ticker
+            for ticker, row in session_diag.items()
+            if int(row.get("missing_sessions") or 0) > 0
+        )
+        if incomplete:
+            return {
+                "ready": False,
+                "data_ready": False,
+                "decision_ready": False,
+                "message": (
+                    "missing trading session(s) inside the indicator window for "
+                    + ", ".join(incomplete)
+                    + "; refusing to rebalance on incomplete history"
+                ),
+                "strategy": STRATEGY_KEY,
+                "regime": "RISK_OFF",
+                "holdings": "",
+                "targets": [],
+                "allocations": {},
+                "equity": self.equity(),
+                "as_of": None,
+                "expected_session": expected.isoformat(),
+                "notes": (),
+            }
+
         return {
             "ready": True,
             "data_ready": True,

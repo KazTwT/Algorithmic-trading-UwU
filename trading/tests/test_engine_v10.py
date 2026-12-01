@@ -75,6 +75,40 @@ class V10EngineTestCase(TestCase):
 
 
 class V10EnginePlanTests(V10EngineTestCase):
+    def test_missing_midwindow_session_is_not_ready(self):
+        """#63: a gap inside SMA200/vol20 must block the leverage plan."""
+        from trading.services.market_calendar import is_trading_day
+
+        self.write_uptrend()
+        qqq = Stock.objects.get(ticker="QQQ")
+        victim = max(d for d in self.days[:-1] if is_trading_day(d))
+        PriceData.objects.filter(stock=qqq, date=victim).delete()
+
+        plan = self.engine().plan()
+
+        self.assertFalse(plan["ready"])
+        self.assertIn("missing trading session", plan["message"])
+        self.assertEqual(plan["allocations"], {})
+
+    def test_ancient_raw_only_row_does_not_block_the_plan(self):
+        """#57: only rows inside the indicator window gate the plan."""
+        self.write_uptrend()
+        qqq = Stock.objects.get(ticker="QQQ")
+        PriceData.objects.create(
+            stock=qqq,
+            date=self.days[0] - timedelta(days=600),
+            open_price=Decimal("100.0000"),
+            high=Decimal("101.0000"),
+            low=Decimal("99.0000"),
+            close=Decimal("100.0000"),
+            adjusted_close=None,
+            volume=1000,
+        )
+
+        plan = self.engine().plan()
+
+        self.assertTrue(plan["ready"], plan["message"])
+
     def test_calm_uptrend_targets_the_three_x_fund(self):
         self.write_uptrend()
         plan = self.engine().plan()

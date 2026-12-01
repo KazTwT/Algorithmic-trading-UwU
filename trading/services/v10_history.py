@@ -37,6 +37,10 @@ MIN_HISTORY_ROWS = 200
 # otherwise keep the host permanently not-ready and re-fetch all of history.
 DIAGNOSTIC_LOOKBACK_DAYS = 500
 REFRESH_LOOKBACK_DAYS = 500
+# A gap inside the recent signal window is what flips the volatility ladder.
+# Check the most recent quarter of sessions for missing trading days; older
+# gaps are covered by the row-count/edge checks.
+GAP_CHECK_SESSIONS = 60
 
 
 def completed_sessions_only(
@@ -71,32 +75,57 @@ def completed_sessions_only(
     ]
 
 
-def history_is_stale(diagnostics: Optional[Dict[str, Dict[str, Any]]] = None) -> bool:
-    """True when any V10 fund lacks the previous completed session."""
+def _required_sessions(expected: date, count: int) -> List[date]:
+    """The last ``count`` NYSE sessions ending at ``expected`` (inclusive)."""
+
+    sessions: List[date] = []
+    cursor = expected
+    while len(sessions) < count:
+        if is_trading_day(cursor):
+            sessions.append(cursor)
+        cursor -= timedelta(days=1)
+    return sessions
+
+
+def history_is_stale(
+    diagnostics: Optional[Dict[str, Dict[str, Any]]] = None,
+    expected: Optional[date] = None,
+) -> bool:
+    """True when any V10 fund lacks a session the indicators can read."""
 
     diag = diagnostics or history_diagnostics()
-    expected = expected_decision_session().isoformat()
+    expected_day = expected or expected_decision_session()
+    expected_iso = expected_day.isoformat()
     for ticker in HISTORY_TICKERS:
         row = diag.get(ticker) or {}
         last = row.get("last")
         if (
             int(row.get("rows") or 0) < MIN_HISTORY_ROWS
             or last is None
-            or str(last) < expected
+            or str(last) < expected_iso
             # A newer partial bar can hide the fact that the completed session
             # itself is missing.  Check for that date explicitly instead of
             # trusting MAX(date) alone.
             or not row.get("expected_present", True)
             or int(row.get("missing_adjusted") or 0) > 0
             or int(row.get("invalid_close") or 0) > 0
+            # A gap *inside* the SMA200/vol20 window shifts the indicators
+            # without changing the first/last row, so row counts alone cannot
+            # detect it.
+            or int(row.get("missing_sessions") or 0) > 0
         ):
             return True
     return False
 
 
-def history_diagnostics(tickers: Iterable[str] = HISTORY_TICKERS) -> Dict[str, Dict[str, Any]]:
+def history_diagnostics(
+    tickers: Iterable[str] = HISTORY_TICKERS,
+    expected: Optional[date] = None,
+) -> Dict[str, Dict[str, Any]]:
     diagnostics: Dict[str, Dict[str, Any]] = {}
-    expected = expected_decision_session()
+    expected = expected or expected_decision_session()
+    required_sessions = _required_sessions(expected, GAP_CHECK_SESSIONS)
+    required_set = set(required_sessions)
     window_start = expected - timedelta(days=DIAGNOSTIC_LOOKBACK_DAYS)
     for ticker in tickers:
         qs = PriceData.objects.filter(stock__ticker=ticker)
@@ -104,11 +133,25 @@ def history_diagnostics(tickers: Iterable[str] = HISTORY_TICKERS) -> Dict[str, D
         # Only rows the V10 ladder can read matter for readiness.  An ancient
         # raw-only bar outside the lookback window must not block trading.
         recent = qs.filter(date__gte=window_start)
+        rows_count = int(agg["rows"] or 0)
+        # Gap checking is only meaningful once the ticker has the full row
+        # count; a short series is already reported stale by ``rows`` and is
+        # repaired from scratch.
+        if rows_count >= MIN_HISTORY_ROWS:
+            present = set(
+                qs.filter(date__in=required_set).values_list("date", flat=True)
+            )
+            missing_sessions = sum(
+                1 for day in required_sessions if day not in present
+            )
+        else:
+            missing_sessions = 0
         diagnostics[ticker] = {
-            "rows": int(agg["rows"] or 0),
+            "rows": rows_count,
             "first": agg["first"].isoformat() if agg["first"] else None,
             "last": agg["last"].isoformat() if agg["last"] else None,
             "expected_present": qs.filter(date=expected).exists(),
+            "missing_sessions": missing_sessions,
             "missing_adjusted": recent.filter(adjusted_close__isnull=True).count(),
             # ``close`` is NOT NULL, so a null check is dead.  A stored close
             # of zero (or negative) is the real bad row: the V10 ladder would
@@ -216,6 +259,7 @@ def ensure_v10_history(
             # be re-fetched, not accepted because the row count is high.
             or row["missing_adjusted"] > 0
             or int(row.get("invalid_close") or 0) > 0
+            or int(row.get("missing_sessions") or 0) > 0
         ):
             missing.append(ticker)
 

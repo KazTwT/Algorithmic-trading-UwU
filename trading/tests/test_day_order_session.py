@@ -36,6 +36,13 @@ class DayOrderSessionTests(TestCase):
         )
         self.assertEqual(day_order_session(created), date(2026, 12, 2))
 
+    def test_pre_open_order_belongs_to_that_same_session(self):
+        monday = datetime(
+            2026, 11, 30, 8, 0,
+            tzinfo=get_eastern_tz_for_date(date(2026, 11, 30)),
+        )
+        self.assertEqual(day_order_session(monday), date(2026, 11, 30))
+
     def test_weekend_order_belongs_to_monday(self):
         saturday = datetime(
             2026, 11, 28, 12, 0,

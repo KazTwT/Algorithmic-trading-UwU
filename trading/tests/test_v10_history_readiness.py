@@ -134,6 +134,7 @@ class InvalidCloseTests(TestCase):
                         ticker: {
                             **diag[ticker],
                             "invalid_close": 0,
+                            "missing_sessions": 0,
                         }
                         for ticker in v10_history.HISTORY_TICKERS
                     }
@@ -176,7 +177,7 @@ class InvalidCloseTests(TestCase):
         # LAST-1 is Thanksgiving 2026 (not a session); use a real trading day so
         # the refetched bar actually repairs the stored row.
         bad_day = self.LAST - timedelta(days=2)
-        self._seed_basket(rows=3, bad_close_on=bad_day)
+        self._seed_basket(rows=250, bad_close_on=bad_day)
 
         def fetcher(ticker, start, end):
             return [
@@ -335,3 +336,19 @@ class AncientHistoryAndUpsertTests(TestCase):
             kwargs["start"],
             self.LAST - timedelta(days=v10_history.REFRESH_LOOKBACK_DAYS),
         )
+
+    def test_gap_inside_the_recent_indicator_window_is_stale(self):
+        """#63: deleting one recent QQQ session must block the plan."""
+        self._seed_recent()
+        qqq = Stock.objects.get(ticker="QQQ")
+        victim = self.LAST - timedelta(days=2)  # a real trading session
+        PriceData.objects.filter(stock=qqq, date=victim).delete()
+
+        with patch.object(
+            v10_history,
+            "expected_decision_session",
+            return_value=self.LAST,
+        ):
+            diag = history_diagnostics()
+            self.assertGreaterEqual(diag["QQQ"]["missing_sessions"], 1)
+            self.assertTrue(history_is_stale())
