@@ -47,6 +47,18 @@ class TradeSyncObservabilityTests(TestCase):
             is_settled=False,
         )
 
+    def test_healthy_status_is_exposed_with_zero_failures(self):
+        with patch(
+            "trading.services.watchdog.get_watchdog_status",
+            return_value={"status": "HEALTHY", "active": True},
+        ):
+            health = check_system_health()
+
+        self.assertEqual(
+            health["trade_sync"],
+            {"consecutive_failures": 0, "healthy": True},
+        )
+
     def test_settlement_failure_is_warned_and_counted(self):
         self._pending_trade()
 

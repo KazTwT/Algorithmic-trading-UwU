@@ -123,6 +123,22 @@ class PostOnlyAPIContractTests(TestCase):
             self.assertIn(key, payload)
         self.assertNotIn("Traceback", response.content.decode("utf-8"))
 
+    def test_recent_trades_ignores_non_numeric_cursor_and_limit(self):
+        response = self.client.get(
+            reverse("trading:api_recent_trades"),
+            {"since_id": "abc", "limit": "not-a-number"},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(
+            response.headers.get("Content-Type", "").startswith(
+                "application/json"
+            )
+        )
+        self.assertIn("trades", payload)
+        self.assertNotIn("Traceback", response.content.decode("utf-8"))
+
     def test_maintenance_posts_return_a_json_success_envelope(self):
         for name in ("delete_pending_signals", "clear_automation_logs"):
             with self.subTest(endpoint=name):

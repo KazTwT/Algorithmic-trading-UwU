@@ -61,6 +61,30 @@ class VerifyAuditTrailCommandTests(TestCase):
         self.assertFalse(sidecar.exists())
         self.assertFalse(cache.get("audit_chain_status")["valid"])
 
+    def test_missing_log_is_invalid_and_degrades_health(self):
+        missing = self.path.with_name("does-not-exist.jsonl")
+
+        with self.assertRaises(CommandError):
+            call_command(
+                "verify_audit_trail",
+                "--file",
+                str(missing),
+                stdout=StringIO(),
+            )
+
+        status = cache.get("audit_chain_status")
+        self.assertFalse(status["valid"])
+        self.assertEqual(status["total_records"], 0)
+
+        with patch(
+            "trading.services.watchdog.get_watchdog_status",
+            return_value={"status": "HEALTHY", "active": True},
+        ):
+            health = check_system_health()
+
+        self.assertEqual(health["status"], "degraded")
+        self.assertFalse(health["audit_chain"]["valid"])
+
     def test_tampered_chain_fails_and_marks_health_degraded(self):
         lines = self.path.read_text(encoding="utf-8").splitlines()
         last = json.loads(lines[-1])

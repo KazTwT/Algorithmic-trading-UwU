@@ -151,6 +151,47 @@ class PortfolioDeleteRevokeTests(TestCase):
         self.assertEqual(self.portfolio.snaptrade_user_id, "snap-user")
         self.assertIn("NOT deleted", response.content.decode("utf-8"))
 
+    def test_retry_after_a_failed_revoke_deletes(self):
+        class _BrokenConnections:
+            def list_brokerage_authorizations(self, **kwargs):
+                raise RuntimeError("SnapTrade 503")
+
+            def disable_brokerage_authorization(self, **kwargs):
+                raise AssertionError("must not be reached")
+
+        broken = SimpleNamespace(
+            snaptrade=SimpleNamespace(
+                connections=_BrokenConnections(),
+                authentication=SimpleNamespace(
+                    delete_snap_trade_user=lambda **kwargs: None
+                ),
+            )
+        )
+        first = self._post_delete(broken)
+        self.assertIn("NOT deleted", first.content.decode("utf-8"))
+
+        class _HealthyConnections:
+            def list_brokerage_authorizations(self, **kwargs):
+                return SimpleNamespace(body=[])
+
+            def disable_brokerage_authorization(self, **kwargs):
+                return None
+
+        healthy = SimpleNamespace(
+            snaptrade=SimpleNamespace(
+                connections=_HealthyConnections(),
+                authentication=SimpleNamespace(
+                    delete_snap_trade_user=lambda **kwargs: None
+                ),
+            )
+        )
+        second = self._post_delete(healthy)
+
+        self.assertIn("deleted successfully", second.content.decode("utf-8"))
+        self.portfolio.refresh_from_db()
+        self.assertFalse(self.portfolio.is_active)
+        self.assertEqual(self.portfolio.snaptrade_user_id, "")
+
     def test_successful_revoke_still_deletes(self):
         class _Connections:
             def list_brokerage_authorizations(self, **kwargs):

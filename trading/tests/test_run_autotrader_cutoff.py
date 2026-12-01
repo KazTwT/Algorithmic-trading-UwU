@@ -53,6 +53,21 @@ class MarketHoursOverrideGuardTests(TestCase):
         self.assertIsNotNone(log)
         self.assertEqual(log.status, "WARNING")
 
+    def test_force_without_the_flag_is_not_recorded_as_an_override(self):
+        from trading.models import AutomationLog
+
+        command = Command()
+        command._guard_market_hours_override(
+            {"ignore_market_hours": False, "force": True},
+            SimpleNamespace(market_hours_only=True),
+        )
+
+        self.assertFalse(
+            AutomationLog.objects.filter(
+                details__contains="--ignore-market-hours"
+            ).exists()
+        )
+
     def test_flag_is_allowed_when_the_setting_is_already_off(self):
         command = Command()
         command._guard_market_hours_override(
