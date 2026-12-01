@@ -1400,34 +1400,34 @@ class OrderRouterService:
                                     found = None
                                 if isinstance(found, dict):
                                     st = str(found.get("status") or "").upper()
-                                    if st in ("FILLED", "EXECUTED"):
-                                        trade_db.status = "FILLED"
+                                    status_map = {
+                                        "FILLED": "FILLED",
+                                        "EXECUTED": "FILLED",
+                                        "CANCELED": "CANCELLED",
+                                        "CANCELLED": "CANCELLED",
+                                        "EXPIRED": "EXPIRED",
+                                        "REJECTED": "REJECTED",
+                                        "FAILED": "REJECTED",
+                                    }
+                                    mapped = status_map.get(st)
+                                    if mapped:
+                                        trade_db.status = mapped
+                                        updates = ["status"]
                                         fq = found.get("filled_qty") or found.get(
                                             "filled_quantity"
                                         )
-                                        if fq:
-                                            trade_db.filled_quantity = int(float(fq))
+                                        if fq is not None:
+                                            trade_db.filled_quantity = Decimal(
+                                                str(fq)
+                                            ).quantize(Decimal("0.000001"))
+                                            updates.append("filled_quantity")
                                         fp = found.get("filled_avg_price") or found.get(
                                             "filled_price"
                                         )
-                                        if fp:
+                                        if fp is not None:
                                             trade_db.filled_price = Decimal(str(fp))
-                                        trade_db.save(
-                                            update_fields=[
-                                                "status",
-                                                "filled_quantity",
-                                                "filled_price",
-                                            ]
-                                        )
-                                    elif st in ("CANCELED", "CANCELLED"):
-                                        trade_db.status = "CANCELLED"
-                                        trade_db.save(update_fields=["status"])
-                                    elif st == "EXPIRED":
-                                        trade_db.status = "EXPIRED"
-                                        trade_db.save(update_fields=["status"])
-                                    elif st in ("REJECTED", "FAILED"):
-                                        trade_db.status = "REJECTED"
-                                        trade_db.save(update_fields=["status"])
+                                            updates.append("filled_price")
+                                        trade_db.save(update_fields=updates)
                                 elif (
                                     found is None
                                     and trade_db.created_at
@@ -1488,7 +1488,8 @@ class OrderRouterService:
 
                         trade_db.status = "FILLED"
                         trade_db.filled_at = timezone.now()
-                        trade_db.filled_quantity = trade_db.quantity
+                        if not broker_confirmed_fill or not trade_db.filled_quantity:
+                            trade_db.filled_quantity = trade_db.quantity
                         trade_db.filled_price = fill_price
                         trade_db.order_value = Decimal(str(trade_db.quantity)) * Decimal(str(fill_price))
                         if dispatch_to_broker:

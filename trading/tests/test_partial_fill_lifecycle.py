@@ -176,6 +176,23 @@ class PartialFillLifecycleTests(TestCase):
 
         service.order_router.evaluate_pending_orders.assert_called_once()
 
+    def test_fractional_partial_settles_exact_units(self):
+        trade = self._trade()
+        executor = _PartialExecutor(
+            [
+                ("PARTIALLY_FILLED", Decimal("4.5"), "100.00"),
+                ("FILLED", Decimal("4.5"), "100.00"),
+            ]
+        )
+
+        self._evaluate(executor)
+        self._evaluate(executor)
+
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "FILLED")
+        position = Position.objects.get(portfolio=self.portfolio, stock=self.stock)
+        self.assertEqual(position.quantity, Decimal("4.5"))
+
     def test_settled_fill_is_never_applied_twice(self):
         trade = self._trade()
         executor = _PartialExecutor(

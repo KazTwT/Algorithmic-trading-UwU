@@ -606,6 +606,50 @@ class AmbiguousBrokerSubmissionTests(BrokerageAuditTestCase):
         self.assertEqual(trade.status, "FILLED")
         self.assertEqual(trade.filled_quantity, 1)
 
+    def test_client_id_cancel_applies_the_filled_slice_once(self):
+        from datetime import timedelta
+
+        trade = Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            order_type="MARKET",
+            quantity=5,
+            price=Decimal("100.00"),
+            status="SUBMITTED",
+            external_order_id="sor_cancel_partial",
+            filled_quantity=Decimal("2"),
+            filled_price=Decimal("100.00"),
+            is_settled=False,
+        )
+        Trade.objects.filter(pk=trade.pk).update(
+            created_at=timezone.now() - timedelta(minutes=1)
+        )
+        executor = MagicMock()
+        executor.update_trade_status.return_value = False
+        executor.get_order_by_client_order_id.return_value = {
+            "status": "CANCELED",
+            "filled_qty": 2,
+            "filled_avg_price": "100.00",
+        }
+
+        with patch(
+            "trading.services.order_router._is_broker_connected",
+            return_value=True,
+        ), patch(
+            "trading.services.order_router._get_broker_executor",
+            return_value=executor,
+        ):
+            get_order_router(self.portfolio).evaluate_pending_orders(
+                self.portfolio, ticks={"AAPL": Decimal("100.00")}
+            )
+
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "CANCELLED")
+        self.assertTrue(trade.is_settled)
+        position = self.portfolio.positions.get(stock=self.stock)
+        self.assertEqual(position.quantity, Decimal("2"))
+
     def test_young_never_found_order_waits_for_reconciliation(self):
         from datetime import timedelta
 
