@@ -206,16 +206,18 @@ def resolve_target_portfolio(
         return requested_portfolio
 
     s = settings or SystemSettings.get_settings()
-    if s.target_portfolio and s.target_portfolio.snaptrade_user_id and s.target_portfolio.snaptrade_account_id:
+    from trading.services.order_router import _is_broker_connected
+
+    # The explicitly configured target is authoritative when its backend is
+    # connected — including an Alpaca-direct desk that has no SnapTrade ids.
+    if s.target_portfolio and _is_broker_connected(s.target_portfolio):
         return s.target_portfolio
 
-    broker_port = Portfolio.objects.filter(
-        is_active=True,
-        snaptrade_user_id__isnull=False,
-        snaptrade_account_id__isnull=False,
-    ).exclude(snaptrade_user_id="").exclude(snaptrade_account_id="").first()
-    if broker_port:
-        return broker_port
+    # Otherwise prefer any live broker book (backend-aware), instead of
+    # hard-coding SnapTrade ids.
+    for candidate in Portfolio.objects.filter(is_active=True).order_by("pk"):
+        if _is_broker_connected(candidate):
+            return candidate
 
     if s.target_portfolio:
         return s.target_portfolio

@@ -150,6 +150,47 @@ class RthBarPinningTests(TestCase):
         self.assertEqual(bars[0]["date"], date(2026, 11, 30))
 
 
+class TargetPortfolioResolutionTests(TestCase):
+    def setUp(self):
+        self.settings = SystemSettings.get_settings()
+        self.settings.execution_mode = "broker"
+        self.settings.save(update_fields=["execution_mode"])
+
+    def test_configured_alpaca_direct_target_is_not_replaced_by_snaptrade(self):
+        from trading.services.autotrader import resolve_target_portfolio
+
+        alpaca = Portfolio.objects.create(
+            name="Configured Alpaca Direct",
+            initial_cash=Decimal("1000.00"),
+            current_cash=Decimal("1000.00"),
+            total_value=Decimal("1000.00"),
+            is_active=True,
+        )
+        Portfolio.objects.create(
+            name="Stray SnapTrade",
+            initial_cash=Decimal("1000.00"),
+            current_cash=Decimal("1000.00"),
+            total_value=Decimal("1000.00"),
+            snaptrade_user_id="snap-user",
+            snaptrade_account_id="snap-account",
+            snaptrade_user_secret="snap-secret",
+            is_active=True,
+        )
+        self.settings.target_portfolio = alpaca
+        self.settings.save(update_fields=["target_portfolio"])
+
+        with patch.dict(
+            os.environ,
+            {
+                "ALPACA_DIRECT_EXECUTION": "1",
+                "APCA_API_KEY_ID": "key",
+                "APCA_API_SECRET_KEY": "secret",
+            },
+        ):
+            resolved = resolve_target_portfolio(SystemSettings.get_settings())
+
+        self.assertEqual(resolved.pk, alpaca.pk)
+
 @override_settings(TRADING_SESSION_MODE="twenty_three_hour")
 class ThinSessionOrderGuardTests(TestCase):
     def setUp(self):
