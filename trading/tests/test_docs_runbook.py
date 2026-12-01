@@ -58,6 +58,45 @@ class DocumentationFreshnessTests(SimpleTestCase):
         self.assertIn("1.25 %", scorecard)
         self.assertIn("32.6", scorecard)
 
+    def test_readme_covers_overnight_execution_quality_and_runbooks(self):
+        readme = self._text("README.md")
+        for term in ("23/5", "slippage", "execution quality", "overnight"):
+            with self.subTest(term=term):
+                self.assertIn(term, readme.lower())
+        for doc in (
+            "docs/23-5-overnight.md",
+            "docs/23-5-execution-economics.md",
+            "docs/execution-quality.md",
+            "docs/overnight-asymmetry.md",
+            "docs/troubleshooting.md",
+        ):
+            with self.subTest(doc=doc):
+                self.assertIn(doc, readme)
+
+    def test_env_template_lists_overnight_and_restore_aliases(self):
+        example = self._text(".env.example")
+        for var in (
+            "ALPACA_OVERNIGHT_QUOTE_FEED",
+            "SNAPTRADE_USER_ID",
+            "SNAPTRADE_USER_SECRET",
+            "SNAPTRADE_ACCOUNT_ID",
+        ):
+            with self.subTest(var=var):
+                self.assertIn(var, example)
+
+    def test_troubleshooting_runbook_covers_failure_modes(self):
+        runbook = self._text("docs/troubleshooting.md")
+        for topic in (
+            "single-instance",
+            "PARTIAL",
+            "kill switch",
+            "audit",
+            "20:30",
+            "check --deploy",
+        ):
+            with self.subTest(topic=topic):
+                self.assertIn(topic, runbook)
+
     def test_canonical_commands_are_documented(self):
         readme = self._text("README.md")
         contributing = self._text("CONTRIBUTING.md")

@@ -152,6 +152,28 @@ class AuditContextTests(TestCase):
         self.assertEqual(record["slippage_session"], "regular")
         self.assertTrue(logger.verify_audit_trail()["valid"])
 
+        trade.delete()
+        persisted = json.loads(
+            (directory / "audit.jsonl").read_text(encoding="utf-8").splitlines()[-1]
+        )
+        self.assertEqual(persisted["correlation_id"], f"trade-{record['trade_id']}")
+        self.assertEqual(persisted["source"], "v10")
+        self.assertIs(persisted["is_overnight"], True)
+        self.assertEqual(persisted["slippage_bps"], "0.0000")
+
+
+    def test_startup_repairs_a_torn_tail_before_the_first_write(self):
+        directory = Path(tempfile.mkdtemp(prefix="audit-startup-"))
+        logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
+        logger.log_event("ORDER_CREATED", trade=None, data={"trade_id": 1})
+        path = directory / "audit.jsonl"
+        path.write_bytes(path.read_bytes() + b'{"seq": 2,')
+
+        reopened = TradeAuditLogger(log_file=path)
+
+        self.assertTrue(reopened.verify_audit_trail()["valid"])
+        self.assertTrue((directory / "audit.jsonl.corrupt").exists())
+
 
 class AuditLockHealthTests(TestCase):
     def setUp(self):

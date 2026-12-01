@@ -174,6 +174,17 @@ class TradeAuditLogger:
                 if not self.log_file.exists():
                     self._write_genesis_record()
         self._read_tail_state()
+        if self._tail_corrupt:
+            # Repair on startup too, so verify/replay do not stay disabled
+            # until the first new write.
+            with FileLock(self.lock_file):
+                self._read_tail_state()
+                repairs = 0
+                while self._tail_corrupt and repairs < 100:
+                    if not self._recover_torn_tail():
+                        break
+                    self._read_tail_state()
+                    repairs += 1
 
     MAX_LOG_BYTES = 50 * 1024 * 1024
     MAX_ARCHIVES = 5

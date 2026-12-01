@@ -22,6 +22,8 @@ roadmap, or the removed scratch research scripts.
 | Risk-off asset | BIL |
 | Gross exposure | At most 1.0x; no account margin |
 | Order style | Whole-share market orders after net-delta rebalance |
+| Overnight (23/5) | Optional limit-only entries 20:00-20:30 ET; all night orders cancelled at the 20:30 cutoff |
+| Execution quality | Realized slippage vs the decision reference; 25/75 bps cap alerts |
 | State | Replayed from stored daily bars; no hidden strategy state |
 
 ## How V10.1 decides
@@ -65,6 +67,24 @@ defaults. The locked defaults live in
 - **Tests use a separate database.** The canonical suite runs against Django's
   test database with mocked broker/network paths, and audits are redirected to a
   temp runtime so tests never append to the production trade audit log.
+
+## Overnight (23/5) and execution quality
+
+The guarded overnight book is **off by default**. When enabled in Settings, it
+may submit only simple LIMIT orders in the 20:00-20:30 ET window, using a fresh
+two-sided quote and a verified prior RTH close; every remaining night order is
+cancelled at 20:30 ET. MARKET, DAY, bracket/OCO/OTO, and stop/trailing orders
+are never sent into the night book. See
+[docs/23-5-overnight.md](docs/23-5-overnight.md) for the policy and
+[docs/overnight-asymmetry.md](docs/overnight-asymmetry.md) for the measured
+asymmetry.
+
+Every broker fill records the decision reference, submit reference, realized
+slippage, and the cap-breach alert state. Use
+`python manage.py execution_quality_report --json` or
+[docs/execution-quality.md](docs/execution-quality.md) for the report and
+[docs/23-5-execution-economics.md](docs/23-5-execution-economics.md) for the
+cost model.
 
 ## Stack
 
@@ -143,6 +163,8 @@ file; never commit a real credential or `.env`.
 | `APCA_API_KEY_ID` | Alpaca only | Alpaca API key ID. |
 | `APCA_API_SECRET_KEY` | Alpaca only | Alpaca API secret. |
 | `SAVED_SNAPTRADE_*` | Optional | Optional boot-time restore of an existing SnapTrade connection. |
+| `SNAPTRADE_USER_ID` / `SNAPTRADE_USER_SECRET` / `SNAPTRADE_ACCOUNT_ID` | Optional | Non-`SAVED_` aliases accepted by the boot-time portfolio restorer. |
+| `ALPACA_OVERNIGHT_QUOTE_FEED` | Overnight only | Alpaca quote feed for the 20:00-20:30 ET book: `overnight` (default/free) or `boats` (paid). |
 | `TRADING_KILL_SWITCH` | No | `1`/`true` halts all order emission without touching the database or filesystem. |
 | `EMERGENCY_HALT` | No | Alias for `TRADING_KILL_SWITCH`. |
 | `AUDIT_LOG_DIR` | No | Directory for the hash-chained `trade_execution_audit.jsonl`. Defaults to `/var/data/logs` when the persistent disk exists, else `logs/`. |
@@ -233,6 +255,16 @@ template/CSS contracts.
 - [docs/architecture.md](docs/architecture.md) - request, data and execution flows
 - [docs/strategy_v10_scorecard.md](docs/strategy_v10_scorecard.md) - locked
   strategy evidence and audit history
+- [docs/23-5-overnight.md](docs/23-5-overnight.md) - guarded 23/5 overnight
+  window, quote gates and 20:30 cutoff
+- [docs/23-5-execution-economics.md](docs/23-5-execution-economics.md) -
+  overnight execution economics and cost assumptions
+- [docs/execution-quality.md](docs/execution-quality.md) - decision-reference
+  slippage, cap alerts and reporting
+- [docs/overnight-asymmetry.md](docs/overnight-asymmetry.md) - measured
+  overnight/regular-session asymmetry
+- [docs/troubleshooting.md](docs/troubleshooting.md) - operator runbook for
+  daemon, sync, health, overnight, audit and configuration failures
 - [trading-ui-ux-spec.md](trading-ui-ux-spec.md) - historical UI design reference
 
 ## License
