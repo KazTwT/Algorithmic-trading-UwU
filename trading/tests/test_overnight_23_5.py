@@ -411,6 +411,17 @@ class EngineProvenanceTests(_SyntheticHistoryMixin, TestCase):
             decision_date=self.days[-1],
         )
 
+    def _write_proven_universe(self):
+        """Legacy rows keep legacy semantics; era rows prove their own close."""
+        self.write_universe()
+        for day in self.days:
+            if day < OVERNIGHT_ERA_START:
+                continue
+            PriceData.objects.filter(date=day).update(
+                session_kind=PriceData.SESSION_RTH,
+                close_minute_et=get_market_close_minute(day, "regular"),
+            )
+
     def test_unstamped_new_era_bars_fail_closed(self):
         self.write_universe()  # default provenance = unknown
         plan = self.engine().plan()
@@ -418,17 +429,15 @@ class EngineProvenanceTests(_SyntheticHistoryMixin, TestCase):
         self.assertIn("no explicit RTH provenance", plan["message"])
 
     def test_explicit_rth_close_is_accepted(self):
-        close_minute = get_market_close_minute(self.days[-1], "regular")
-        self.write_universe(session_kind="rth", close_minute_et=close_minute)
-        # The fixture spans both legacy and new-era dates; stamping the whole
-        # series keeps every row provable.
+        # Faithful feed: legacy rows carry no provenance, and every new-era
+        # session records its own close minute (13:00 on early-close days).
+        self._write_proven_universe()
         plan = self.engine().plan()
         self.assertTrue(plan["ready"], plan["message"])
         self.assertEqual(plan["bar_provenance"], "rth")
 
     def test_night_session_bar_on_the_decision_date_fails_closed(self):
-        close_minute = get_market_close_minute(self.days[-1], "regular")
-        self.write_universe(session_kind="rth", close_minute_et=close_minute)
+        self._write_proven_universe()
         PriceData.objects.filter(
             stock__ticker="QQQ", date=self.days[-1]
         ).update(session_kind="overnight")
@@ -438,8 +447,7 @@ class EngineProvenanceTests(_SyntheticHistoryMixin, TestCase):
         self.assertIn("QQQ", plan["message"])
 
     def test_night_session_bar_cannot_size_an_order(self):
-        close_minute = get_market_close_minute(self.days[-1], "regular")
-        self.write_universe(session_kind="rth", close_minute_et=close_minute)
+        self._write_proven_universe()
         PriceData.objects.filter(
             stock__ticker="TQQQ", date=self.days[-1]
         ).update(session_kind="overnight")

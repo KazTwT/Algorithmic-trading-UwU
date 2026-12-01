@@ -30,7 +30,7 @@ from decimal import Decimal
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
 from trading.models import PriceData, Stock
-from trading.services.market_calendar import expected_decision_session
+from trading.services.market_calendar import expected_decision_session, is_trading_day
 from trading.services.overnight_policy import rth_close_problem
 from trading.services.strategy_v10 import (
     DEFAULT_V10_CONFIG,
@@ -348,6 +348,58 @@ class V10Engine:
             message = (
                 "unverified daily close for "
                 + ", ".join(sorted(unverified))
+                + "; refusing to rebalance (fail closed)"
+            )
+            return {
+                "ready": False,
+                "data_ready": False,
+                "decision_ready": False,
+                "message": message,
+                "strategy": STRATEGY_KEY,
+                "regime": "RISK_OFF",
+                "holdings": "",
+                "targets": [],
+                "allocations": {},
+                "equity": self.equity(),
+                "as_of": None,
+                "expected_session": expected.isoformat(),
+                "notes": (),
+                "bar_provenance": "unverified",
+            }
+
+        # A bar that is present but cannot prove an RTH close is dropped by
+        # ``load_bars``.  Inside the SMA200/vol20 window that silently shifts
+        # every indicator, so a "ready" plan would size orders against a
+        # different series than the audited one.  Refuse instead.
+        unverified_window = []
+        for ticker, day, kind, minute in (
+            PriceData.objects.filter(
+                stock__ticker__in=ASSET_TICKERS,
+                date__lte=expected,
+                date__gte=window_start,
+            )
+            .values_list(
+                "stock__ticker", "date", "session_kind", "close_minute_et"
+            )
+            .order_by("date")
+        ):
+            # A weekend/holiday row is not a trading session and never formed
+            # part of the 200-session window; dropping it shifts nothing.
+            if not is_trading_day(day):
+                continue
+            if rth_close_problem(day, kind, minute):
+                unverified_window.append(f"{ticker} {day}")
+        if unverified_window:
+            shown = ", ".join(unverified_window[:5])
+            extra = (
+                f" (+{len(unverified_window) - 5} more)"
+                if len(unverified_window) > 5
+                else ""
+            )
+            message = (
+                "unverified daily close inside the indicator window for "
+                + shown
+                + extra
                 + "; refusing to rebalance (fail closed)"
             )
             return {

@@ -165,6 +165,12 @@ def history_diagnostics(
             "unverified_close": qs.filter(date__gte=OVERNIGHT_ERA_START)
             .exclude(session_kind=PriceData.SESSION_RTH, close_minute_et__isnull=False)
             .count(),
+            # The subset inside the SMA200/vol20 window: the engine refuses a
+            # plan when any of these bars is present but unverified, because
+            # dropping it would shift the indicators.
+            "unverified_recent": recent.filter(date__gte=OVERNIGHT_ERA_START)
+            .exclude(session_kind=PriceData.SESSION_RTH, close_minute_et__isnull=False)
+            .count(),
             "unverified_expected": qs.filter(date=expected)
             .exclude(session_kind=PriceData.SESSION_RTH, close_minute_et__isnull=False)
             .exists(),
