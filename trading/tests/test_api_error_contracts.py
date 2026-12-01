@@ -58,6 +58,22 @@ class JsonErrorContractTests(TestCase):
         self.assertFalse(payload["success"])
         self.assertNotIn("db-host-secret", response.content.decode("utf-8"))
 
+    def test_manual_cycle_failure_does_not_return_raw_exception_text(self):
+        with patch(
+            "trading.services.autotrader.AutoTraderService.run_cycle",
+            side_effect=RuntimeError("db-host-secret user=admin"),
+        ):
+            response = self.client.post(
+                reverse("trading:api_trigger_autotrade_cycle")
+            )
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertFalse(payload["success"])
+        self.assertNotIn("db-host-secret", response.content.decode("utf-8"))
+        self.assertNotIn("user=admin", response.content.decode("utf-8"))
+        self.assertIn("server log", payload["error"])
+
     def test_refresh_stock_empty_provider_result_is_not_reported_as_success(self):
         # #110: both providers failing returns []; the UI must not go green.
         stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust")

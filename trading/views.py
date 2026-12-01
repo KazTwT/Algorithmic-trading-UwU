@@ -1146,7 +1146,7 @@ def initiate_snaptrade_auth(request):
         logger.exception("SnapTrade authentication initialization failed")
         return JsonResponse({
             'success': False,
-            'error': f"Failed to initialize brokerage connection: {str(e)}"
+            'error': "Failed to initialize brokerage connection. The details were written to the server log."
         })
 
 
@@ -1314,7 +1314,7 @@ def snaptrade_callback(request):
         
     except Exception as e:
         logger.exception("SnapTrade callback handling error")
-        messages.error(request, f"Error completing brokerage connection: {str(e)}")
+        messages.error(request, "Error completing brokerage connection. The details were written to the server log.")
         return redirect('trading:create_portfolio')
 
 
@@ -1774,7 +1774,7 @@ def generate_signals(request):
         logger.error(f"V10.1 cycle failed for portfolio {portfolio.name}: {e}")
         return JsonResponse({
             'success': False,
-            'error': f'Failed to run the V10.1 cycle: {str(e)}'
+            'error': 'Failed to run the V10.1 cycle. The details were written to the server log.'
         })
 
     if not result.get('success'):
@@ -2630,13 +2630,13 @@ def sync_portfolio(request, portfolio_id):
         logger.error(f"Error syncing portfolio {portfolio_id}: {str(e)}")
         return JsonResponse({
             'success': False,
-            'error': f'Failed to sync portfolio: {str(e)}'
+            'error': 'Failed to sync portfolio. The details were written to the server log.'
         })
     except Exception as e:
         logger.exception(f"Unexpected error syncing portfolio {portfolio_id}: {e}")
         return JsonResponse({
             'success': False,
-            'error': f'Failed to sync broker: {str(e)}'
+            'error': 'Failed to sync broker. The details were written to the server log.'
         })
 
 
@@ -3756,7 +3756,7 @@ def save_settings(request):
 
     except Exception as e:
         logger.error(f"Error saving settings: {e}")
-        err_msg = f"Failed to save settings: {str(e)}"
+        err_msg = "Failed to save settings. The details were written to the server log."
         if request.headers.get("x-requested-with") == "XMLHttpRequest" or request.POST.get("format") == "json":
             return JsonResponse({"success": False, "error": err_msg})
         messages.error(request, err_msg)
@@ -3907,7 +3907,10 @@ def trigger_autotrade_cycle(request):
         return JsonResponse(result)
     except Exception as e:
         logger.error(f"Manual autotrade cycle error: {e}")
-        return JsonResponse({"success": False, "error": str(e)})
+        return JsonResponse({
+            "success": False,
+            "error": "Manual cycle failed. The details were written to the server log.",
+        })
     finally:
         cache.delete("manual_autotrade_lock")
 
@@ -3938,7 +3941,10 @@ def trigger_rapid_fire_cycle(request):
         return JsonResponse(result)
     except Exception as e:
         logger.error(f"Manual rapid-fire cycle error: {e}")
-        return JsonResponse({"success": False, "error": str(e)})
+        return JsonResponse({
+            "success": False,
+            "error": "Rapid-fire cycle failed. The details were written to the server log.",
+        })
     finally:
         cache.delete("manual_rapid_fire_lock")
 
@@ -4182,7 +4188,10 @@ def api_run_simulation(request):
 
     except Exception as e:
         logger.error(f"V10.1 simulation failed: {e}", exc_info=True)
-        return JsonResponse({"success": False, "error": str(e)})
+        return JsonResponse({
+            "success": False,
+            "error": "Simulation failed. The details were written to the server log.",
+        })
 
 
 def api_recent_trades(request):
@@ -4209,7 +4218,7 @@ def api_recent_trades(request):
         logger.error(f"Error in api_recent_trades: {e}", exc_info=True)
         return JsonResponse({
             "success": False,
-            "error": str(e),
+            "error": "Could not load recent trades. The details were written to the server log.",
             "latest_id": 0,
             "has_more": False,
             "trades": [],
