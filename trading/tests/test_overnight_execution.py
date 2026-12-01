@@ -33,6 +33,7 @@ class RecordingRouter:
         none_tickers=(),
         cancel_result=True,
         cancel_exception=None,
+        cancel_results=None,
     ):
         self.calls = []
         self.cancelled = []
@@ -40,6 +41,7 @@ class RecordingRouter:
         self.none_tickers = set(none_tickers)
         self.cancel_result = cancel_result
         self.cancel_exception = cancel_exception
+        self.cancel_results = dict(cancel_results or {})
 
     def route_order(self, **kwargs):
         self.calls.append(kwargs)
@@ -54,6 +56,8 @@ class RecordingRouter:
         if self.cancel_exception is not None:
             raise self.cancel_exception
         self.cancelled.append((trade_id, reason))
+        if trade_id in self.cancel_results:
+            return self.cancel_results[trade_id]
         return self.cancel_result
 
 
@@ -363,6 +367,45 @@ class OvernightExecutionTests(TestCase):
         self.assertIsNotNone(log)
         self.assertIn("failed to cancel", log.details)
         self.assertIn(f"#{overnight.id}", log.details)
+
+    def test_cutoff_partial_failure_is_not_reported_as_success(self):
+        first = Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.tqqq,
+            trade_type="SELL",
+            order_type="LIMIT",
+            quantity=10,
+            price=Decimal("50.00"),
+            status="SUBMITTED",
+            is_overnight=True,
+        )
+        second = Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.tqqq,
+            trade_type="SELL",
+            order_type="LIMIT",
+            quantity=5,
+            price=Decimal("50.00"),
+            status="SUBMITTED",
+            is_overnight=True,
+        )
+        router = RecordingRouter(
+            cancel_results={first.id: True, second.id: False}
+        )
+        service = self._service(
+            router, now=datetime(2026, 12, 7, 20, 31, tzinfo=ET)
+        )
+
+        result = service.maintain()
+
+        self.assertEqual(result["cancelled"], 1)
+        self.assertEqual(result["failed"], 1)
+        self.assertEqual(result["failed_ids"], [second.id])
+        self.assertFalse(result["success"])
+        self.assertEqual(
+            {trade_id for trade_id, _reason in router.cancelled},
+            {first.id, second.id},
+        )
 
     def test_cutoff_reports_cancel_exceptions_without_claiming_success(self):
         Trade.objects.create(

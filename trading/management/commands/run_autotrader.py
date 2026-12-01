@@ -492,7 +492,14 @@ class Command(BaseCommand):
 
             while True:
                 try:
-                    service.maintain_overnight_window()
+                    maintenance_result = service.maintain_overnight_window() or {}
+                    failed = int(maintenance_result.get("failed", 0) or 0)
+                    if failed:
+                        logger.error(
+                            "[Overnight] cutoff left %s night order(s) open; "
+                            "manual intervention may be required",
+                            failed,
+                        )
                 except Exception as overnight_err:
                     logger.error(f"[Overnight] maintenance failed: {overnight_err}")
 
@@ -623,7 +630,14 @@ class Command(BaseCommand):
             # 23/5 maintenance must run even when the regular session gate is
             # closed, so a night order is cancelled at the 20:30 cutoff.
             try:
-                service.maintain_overnight_window()
+                maintenance_result = service.maintain_overnight_window() or {}
+                failed = int(maintenance_result.get("failed", 0) or 0)
+                if failed:
+                    logger.error(
+                        "[Overnight] cutoff left %s night order(s) open; "
+                        "manual intervention may be required",
+                        failed,
+                    )
             except Exception as overnight_err:
                 logger.error(f"[Overnight] maintenance failed: {overnight_err}")
 
