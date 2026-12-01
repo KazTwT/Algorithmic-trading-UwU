@@ -162,6 +162,7 @@ class TradeAuditLogger:
         self.lock_file = self.log_file.with_suffix(".lock")
         self._last_hash: Optional[str] = None
         self._last_seq: int = 0
+        self._tail_corrupt = False
         self._ensure_log_file_ready()
 
     def _ensure_log_file_ready(self) -> None:
@@ -251,6 +252,7 @@ class TradeAuditLogger:
 
     def _read_tail_state(self) -> None:
         """Reads the last line of the audit log to determine last_hash and last_seq."""
+        self._tail_corrupt = False
         if not self.log_file.exists() or self.log_file.stat().st_size == 0:
             self._last_hash = GENESIS_HASH
             self._last_seq = 0
@@ -279,11 +281,71 @@ class TradeAuditLogger:
                 self._last_seq = int(rec.get("seq", 0))
                 self._last_hash = rec.get("hash")
             except Exception:
+                # Do not pretend the log is empty: a torn/corrupt final line
+                # must be quarantined before the next append, otherwise the
+                # chain silently re-roots at seq=1 with the genesis hash.
+                self._tail_corrupt = True
                 self._last_seq = 0
                 self._last_hash = GENESIS_HASH
         else:
+            self._tail_corrupt = True
             self._last_seq = 0
             self._last_hash = GENESIS_HASH
+
+    def _recover_torn_tail(self) -> bool:
+        """Quarantine and truncate an unparseable final line.
+
+        Called under the audit file lock.  The torn bytes are appended to a
+        sidecar so they are not silently discarded, and the remaining chain is
+        left intact so the next record can continue from the last valid hash.
+        """
+
+        if not self.log_file.exists() or self.log_file.stat().st_size == 0:
+            return False
+        try:
+            data = self.log_file.read_bytes()
+        except OSError as exc:
+            logger.error("[AuditLogger] Could not read torn audit tail: %s", exc)
+            return False
+
+        end = len(data.rstrip(b"\r\n"))
+        if end == 0:
+            return False
+        start = data.rfind(b"\n", 0, end) + 1
+        tail = data[start:end]
+        if not tail:
+            return False
+        try:
+            json.loads(tail.decode("utf-8", errors="strict"))
+            return False
+        except Exception:
+            pass
+
+        sidecar = self.log_file.with_name(self.log_file.name + ".corrupt")
+        try:
+            with open(sidecar, "ab") as corrupt_file:
+                corrupt_file.write(tail + b"\n")
+                corrupt_file.flush()
+                os.fsync(corrupt_file.fileno())
+            with open(self.log_file, "r+b") as log_file:
+                log_file.truncate(start)
+                log_file.flush()
+                os.fsync(log_file.fileno())
+        except OSError as exc:
+            logger.error(
+                "[AuditLogger] Could not quarantine torn audit tail: %s", exc
+            )
+            return False
+
+        logger.error(
+            "[AuditLogger] Quarantined torn/corrupt audit tail (%s bytes) to %s; "
+            "the hash chain remains valid.",
+            len(tail),
+            sidecar,
+        )
+        if self.log_file.stat().st_size == 0:
+            self._write_genesis_record()
+        return True
 
     def log_event(
         self,
@@ -328,6 +390,63 @@ class TradeAuditLogger:
         status = getattr(trade, "status", None) or data.get("status")
         err_msg = getattr(trade, "error_message", None) or data.get("error_message", "")
 
+        def _first_not_none(*values):
+            for value in values:
+                if value is not None:
+                    return value
+            return None
+
+        source = getattr(trade, "source", None) or data.get("source")
+        is_overnight = _first_not_none(
+            getattr(trade, "is_overnight", None) if trade is not None else None,
+            data.get("is_overnight"),
+        )
+        time_in_force = (
+            getattr(trade, "time_in_force", None) or data.get("time_in_force")
+        )
+        parent_trade_id = (
+            getattr(trade, "parent_trade_id", None)
+            if trade is not None
+            else data.get("parent_trade_id")
+        )
+        decision_reference_price = _first_not_none(
+            getattr(trade, "decision_reference_price", None)
+            if trade is not None
+            else None,
+            data.get("decision_reference_price"),
+        )
+        decision_reference_source = (
+            getattr(trade, "decision_reference_source", None)
+            or data.get("decision_reference_source")
+        )
+        decision_slippage_bps = _first_not_none(
+            getattr(trade, "decision_slippage_bps", None)
+            if trade is not None
+            else None,
+            data.get("decision_slippage_bps"),
+        )
+        submit_slippage_bps = _first_not_none(
+            getattr(trade, "submit_slippage_bps", None)
+            if trade is not None
+            else None,
+            data.get("submit_slippage_bps"),
+        )
+        slippage_bps = _first_not_none(
+            getattr(trade, "slippage_bps", None) if trade is not None else None,
+            data.get("slippage_bps"),
+        )
+        slippage_source = (
+            getattr(trade, "slippage_source", None)
+            or data.get("slippage_source")
+        )
+        slippage_session = (
+            getattr(trade, "slippage_session", None)
+            or data.get("slippage_session")
+        )
+        correlation_id = data.get("correlation_id") or (
+            f"trade-{trade_id}" if trade_id is not None else None
+        )
+
         meta = {
             "pid": os.getpid(),
             "is_settled": getattr(trade, "is_settled", None),
@@ -343,6 +462,12 @@ class TradeAuditLogger:
             self._maybe_rotate_locked()
             # Refresh tail state inside file lock to avoid sequence or hash collisions
             self._read_tail_state()
+            repairs = 0
+            while self._tail_corrupt and repairs < 100:
+                if not self._recover_torn_tail():
+                    break
+                self._read_tail_state()
+                repairs += 1
             next_seq = self._last_seq + 1
             prev_h = self._last_hash or GENESIS_HASH
 
@@ -367,6 +492,42 @@ class TradeAuditLogger:
                 "snaptrade_order_id": str(snap_oid) if snap_oid else None,
                 "status": str(status) if status else None,
                 "error_message": str(err_msg) if err_msg else "",
+                "source": str(source) if source else None,
+                "is_overnight": (
+                    bool(is_overnight) if is_overnight is not None else None
+                ),
+                "time_in_force": str(time_in_force) if time_in_force else None,
+                "parent_trade_id": parent_trade_id,
+                "decision_reference_price": (
+                    str(decision_reference_price)
+                    if decision_reference_price is not None
+                    else None
+                ),
+                "decision_reference_source": (
+                    str(decision_reference_source)
+                    if decision_reference_source
+                    else None
+                ),
+                "decision_slippage_bps": (
+                    str(decision_slippage_bps)
+                    if decision_slippage_bps is not None
+                    else None
+                ),
+                "submit_slippage_bps": (
+                    str(submit_slippage_bps)
+                    if submit_slippage_bps is not None
+                    else None
+                ),
+                "slippage_bps": (
+                    str(slippage_bps) if slippage_bps is not None else None
+                ),
+                "slippage_source": (
+                    str(slippage_source) if slippage_source else None
+                ),
+                "slippage_session": (
+                    str(slippage_session) if slippage_session else None
+                ),
+                "correlation_id": correlation_id,
                 "prev_hash": prev_h,
                 "metadata": _to_json_serializable(meta),
             }

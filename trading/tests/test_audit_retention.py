@@ -2,6 +2,7 @@
 
 import json
 import tempfile
+from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
 
@@ -79,6 +80,76 @@ class AuditLockDegradationTests(SimpleTestCase):
         self.assertIn(
             "WITHOUT cross-process exclusion", "\n".join(captured.output)
         )
+        self.assertTrue(logger.verify_audit_trail()["valid"])
+
+
+class AuditTornTailTests(SimpleTestCase):
+    def test_torn_tail_is_quarantined_and_chain_continues(self):
+        directory = Path(tempfile.mkdtemp(prefix="audit-torn-"))
+        logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
+        first = logger.log_event(
+            "ORDER_CREATED", trade=None, data={"trade_id": 1}
+        )
+        path = directory / "audit.jsonl"
+        path.write_bytes(path.read_bytes() + b'{"seq": 2, "broken": ')
+
+        before = logger.verify_audit_trail()
+        self.assertFalse(before["valid"])
+
+        second = logger.log_event(
+            "ORDER_CREATED", trade=None, data={"trade_id": 2}
+        )
+
+        self.assertEqual(second["seq"], first["seq"] + 1)
+        self.assertEqual(second["prev_hash"], first["hash"])
+        self.assertTrue(logger.verify_audit_trail()["valid"])
+        self.assertTrue(
+            (directory / "audit.jsonl.corrupt").exists()
+        )
+
+
+class AuditContextTests(TestCase):
+    def test_record_captures_strategy_context_and_correlation(self):
+        portfolio = Portfolio.objects.create(
+            name="Audit Context Portfolio",
+            initial_cash=100,
+            current_cash=100,
+            total_value=100,
+            is_active=True,
+        )
+        stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust")
+        trade = Trade.objects.create(
+            portfolio=portfolio,
+            stock=stock,
+            trade_type="BUY",
+            order_type="LIMIT",
+            quantity=1,
+            price=Decimal("100.0000"),
+            status="SUBMITTED",
+            source="v10",
+            is_overnight=True,
+            time_in_force="GTC",
+            decision_reference_price=Decimal("100.0000"),
+            decision_reference_source="rth_close",
+            slippage_bps=Decimal("0.0000"),
+            slippage_source="decision",
+            slippage_session="regular",
+        )
+        directory = Path(tempfile.mkdtemp(prefix="audit-context-"))
+        logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
+
+        record = logger.log_event("ORDER_FILLED", trade=trade)
+
+        self.assertEqual(record["source"], "v10")
+        self.assertIs(record["is_overnight"], True)
+        self.assertEqual(record["time_in_force"], "GTC")
+        self.assertEqual(record["correlation_id"], f"trade-{trade.id}")
+        self.assertEqual(record["decision_reference_price"], "100.0000")
+        self.assertEqual(record["decision_reference_source"], "rth_close")
+        # Zero slippage is a measurement, not a missing value.
+        self.assertEqual(record["slippage_bps"], "0.0000")
+        self.assertEqual(record["slippage_source"], "decision")
+        self.assertEqual(record["slippage_session"], "regular")
         self.assertTrue(logger.verify_audit_trail()["valid"])
 
 
