@@ -526,6 +526,21 @@ class TestRuntimeIsolationTests(TestCase):
             Path(settings.BASE_DIR) / "logs" / "trade_execution_audit.jsonl",
         )
 
+    def test_both_audit_writers_resolve_inside_the_isolated_runtime(self):
+        """Audit paths are captured at import; prove both point at the temp runtime."""
+        from trading.services import audit_logger, trade_audit_logger
+
+        audit_file = Path(audit_logger.DEFAULT_AUDIT_FILE).resolve()
+        data_file = Path(trade_audit_logger.get_default_audit_log_path()).resolve()
+        self.assertTrue(
+            str(audit_file).startswith(str(Path(settings.AUDIT_LOG_DIR).resolve()))
+        )
+        self.assertTrue(
+            str(data_file).startswith(str(Path(settings.DATA_DIR).resolve()))
+        )
+        self.assertNotEqual(audit_file, Path(settings.BASE_DIR) / "logs" / "trade_execution_audit.jsonl")
+        self.assertNotEqual(data_file, Path(settings.BASE_DIR) / "data" / "audit_trades.jsonl")
+
     def test_creating_a_trade_does_not_append_to_the_production_audit_log(self):
         production_log = Path(settings.BASE_DIR) / "logs" / "trade_execution_audit.jsonl"
         production_data_log = Path(settings.BASE_DIR) / "data" / "audit_trades.jsonl"
