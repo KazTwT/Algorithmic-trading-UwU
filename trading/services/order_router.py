@@ -632,6 +632,18 @@ class OrderRouterService:
                             except Exception as ce:
                                 logger.warning(f"[OrderRouter] Failed to cancel open order #{ct.id} for {stock.ticker}: {ce}")
 
+                session_mode = str(
+                    getattr(settings, "TRADING_SESSION_MODE", "regular")
+                    or "regular"
+                ).strip().lower()
+                extended_hours = bool(
+                    kwargs.get("extended_hours")
+                    or (
+                        session_mode in ("extended", "twenty_three_hour")
+                        and order_type
+                        in ("LIMIT", "STOP", "STOP_LIMIT", "TRAILING_STOP")
+                    )
+                )
                 try:
                     trade = executor.place_advanced_order(
                         portfolio=portfolio,
@@ -649,6 +661,7 @@ class OrderRouterService:
                         parent_trade=parent_trade,
                         client_order_id=tracking_client_order_id,
                         extra_params=extra_params,
+                        extended_hours=extended_hours,
                     )
                 except Exception as broker_exc:
                     logger.error(

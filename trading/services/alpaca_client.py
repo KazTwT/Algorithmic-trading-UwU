@@ -597,6 +597,10 @@ class AlpacaExecutionService:
                 f"Alpaca order rejected for {stock.ticker}: no usable market price."
             )
         qty = quantity if (quantity and quantity > 0) else 1
+        extended_hours = bool(
+            kwargs.get("extended_hours")
+            or (extra_params or {}).get("extended_hours")
+        )
 
         trade = Trade.objects.create(
             portfolio=portfolio,
@@ -644,6 +648,7 @@ class AlpacaExecutionService:
                 order_class=order_class,
                 take_profit=take_profit,
                 stop_loss=stop_loss,
+                extended_hours=extended_hours,
             )
 
             alpaca_id = alpaca_resp.get("id") or cid
