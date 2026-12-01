@@ -90,6 +90,20 @@ class DeployManifestTests(SimpleTestCase):
         self.assertNotIn("2>/dev/null", restore_line)
         self.assertIn("[Render Error] Portfolio restore", script)
 
+    def test_render_start_runs_the_daemon_with_the_market_hours_gate(self):
+        root = Path(settings.BASE_DIR)
+        script = (root / "render_start.sh").read_text(encoding="utf-8")
+
+        daemon_line = next(
+            line
+            for line in script.splitlines()
+            if "manage.py run_autotrader" in line
+        )
+        # Production must honour market_hours_only; an override requires the
+        # explicit --force flag in the command's audited guard.
+        self.assertNotIn("--ignore-market-hours", daemon_line)
+        self.assertIn("--standalone", daemon_line)
+
     def test_dev_requirements_extend_the_resolved_lock(self):
         root = Path(settings.BASE_DIR)
         dev = (root / "requirements-dev.txt").read_text(encoding="utf-8")

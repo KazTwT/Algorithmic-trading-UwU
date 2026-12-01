@@ -45,6 +45,66 @@ class MarketHoursOverrideGuardTests(TestCase):
         )
 
 
+class MarketHoursGateIntegrationTests(TestCase):
+    def test_supervised_start_refuses_a_silent_market_hours_override(self):
+        service = MagicMock()
+        service.settings = SimpleNamespace(
+            market_hours_only=True,
+            rapid_fire_enabled=False,
+        )
+        options = {
+            "once": True,
+            "force": False,
+            "ignore_market_hours": True,
+            "rapid_fire": False,
+            "max_iterations": None,
+            "interval": None,
+            "stream_mode": None,
+            "prune_logs": False,
+        }
+
+        with (
+            patch.object(Command, "_ensure_schema", return_value=None),
+            patch(
+                "trading.management.commands.run_autotrader.prune_old_automation_logs",
+                return_value=0,
+            ),
+            patch(
+                "trading.services.portfolio_restorer.restore_connected_portfolio_if_missing",
+                return_value=None,
+            ),
+            patch(
+                "trading.services.market_regime.ensure_benchmark_history",
+                return_value=0,
+            ),
+            patch(
+                "trading.services.v10_history.refresh_v10_history_if_stale",
+                return_value={"attempted": False},
+            ),
+            patch(
+                "trading.services.v10_history.start_v10_history_refresh_thread",
+                return_value=None,
+            ),
+            patch(
+                "trading.management.commands.run_autotrader.start_render_keep_alive",
+                return_value=None,
+            ),
+            patch(
+                "trading.management.commands.run_autotrader.pulse_heartbeat",
+                return_value=None,
+            ),
+            patch(
+                "trading.management.commands.run_autotrader.AutoTraderService",
+                return_value=service,
+            ),
+        ):
+            with self.assertRaises(CommandError) as ctx:
+                Command()._execute_supervised(**options)
+
+        self.assertIn("--force", str(ctx.exception))
+        service.run_cycle.assert_not_called()
+
+
 class RunAutotraderCutoffCommandTests(TestCase):
     def test_once_cutoff_failure_raises_command_error(self):
         service = MagicMock()

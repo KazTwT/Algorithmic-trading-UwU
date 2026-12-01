@@ -108,6 +108,35 @@ class TradeSyncObservabilityTests(TestCase):
         )
         self.assertTrue(health["trade_sync"]["healthy"])
 
+    def test_two_failed_cycles_stay_below_the_health_threshold(self):
+        class _ExplodingExecutor:
+            def update_trade_status(self, trade):
+                raise RuntimeError("settle still failing")
+
+        service = AutoTraderService(portfolio=self.portfolio)
+        service.settings.execution_mode = "broker"
+        service.trading_executor = _ExplodingExecutor()
+        self._pending_trade()
+
+        with self.assertLogs("trading.services.autotrader", level="WARNING"):
+            service._sync_pending_trades_locked()
+            service._sync_pending_trades_locked()
+
+        self.assertEqual(
+            get_trade_sync_status()["consecutive_failures"], 2
+        )
+        with patch(
+            "trading.services.watchdog.get_watchdog_status",
+            return_value={"status": "HEALTHY", "active": True},
+        ):
+            health = check_system_health()
+
+        self.assertEqual(health["status"], "healthy")
+        self.assertEqual(
+            health["trade_sync"]["consecutive_failures"], 2
+        )
+        self.assertFalse(health["trade_sync"]["healthy"])
+
     def test_health_degrades_after_three_failed_settlements(self):
         for index in range(3):
             record_failure(f"failure-{index}")

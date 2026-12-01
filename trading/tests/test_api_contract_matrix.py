@@ -90,6 +90,21 @@ class PostOnlyAPIContractTests(TestCase):
                 self.assertNotIn("Traceback", text)
                 self.assertNotIn('File "', text)
 
+    def test_maintenance_posts_return_a_json_success_envelope(self):
+        for name in ("delete_pending_signals", "clear_automation_logs"):
+            with self.subTest(endpoint=name):
+                response = self.client.post(reverse(f"trading:{name}"))
+
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue(
+                    response.headers.get("Content-Type", "").startswith(
+                        "application/json"
+                    )
+                )
+                payload = response.json()
+                self.assertIn("success", payload)
+                self.assertNotIn("Traceback", response.content.decode("utf-8"))
+
     def test_get_on_post_only_endpoints_is_json_405(self):
         for name, args in self._urls():
             with self.subTest(endpoint=name):
