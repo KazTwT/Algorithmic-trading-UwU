@@ -6,6 +6,33 @@ from django.conf import settings
 from django.test import SimpleTestCase
 
 
+class EagerImportHygieneTests(SimpleTestCase):
+    def test_views_does_not_eagerly_import_heavy_clients(self):
+        import ast
+
+        root = Path(settings.BASE_DIR)
+        tree = ast.parse(
+            (root / "trading" / "views.py").read_text(encoding="utf-8")
+        )
+        imported = set()
+        for node in tree.body:
+            if isinstance(node, ast.Import):
+                imported.update(alias.name for alias in node.names)
+            elif isinstance(node, ast.ImportFrom) and node.module:
+                imported.add(node.module)
+
+        for heavy in (
+            "snaptrade_client",
+            "trading.services.momentum_calculator",
+            "trading.services.massive_client",
+            "pandas",
+            "numpy",
+            "massive",
+        ):
+            with self.subTest(module=heavy):
+                self.assertNotIn(heavy, imported)
+
+
 class DeployManifestTests(SimpleTestCase):
     def test_render_blueprint_wires_build_start_and_persistent_disk(self):
         root = Path(settings.BASE_DIR)

@@ -80,7 +80,7 @@ class SnapTradeOAuthStateTests(TestCase):
 
     def _callback(self, query):
         with (
-            patch("trading.views.SnapTrade", _FakeSnapTrade),
+            patch("snaptrade_client.SnapTrade", _FakeSnapTrade),
             patch("trading.services.portfolio_restorer.save_portfolio_snapshot"),
             patch(
                 "trading.services.snaptrade_client.get_trading_executor",
@@ -183,8 +183,8 @@ class SnapTradePortalLoggingTests(TestCase):
     )
     def test_initiation_binds_state_to_the_session_without_a_global_cache(self):
         with (
-            patch("trading.views.SnapTrade", _FakeSnapTrade),
-            patch("trading.views.SnapTradeAuth") as auth,
+            patch("snaptrade_client.SnapTrade", _FakeSnapTrade),
+            patch("snaptrade_client.SnapTradeAuth") as auth,
         ):
             auth.commercial_api_key.return_value = "fake-auth"
             response = self.client.post(reverse("trading:snaptrade_auth"))
@@ -203,8 +203,8 @@ class SnapTradePortalLoggingTests(TestCase):
     )
     def test_initiation_never_logs_the_one_time_portal_url(self):
         with (
-            patch("trading.views.SnapTrade", _FakeSnapTrade),
-            patch("trading.views.SnapTradeAuth") as auth,
+            patch("snaptrade_client.SnapTrade", _FakeSnapTrade),
+            patch("snaptrade_client.SnapTradeAuth") as auth,
             self.assertLogs("trading.views", level="INFO") as captured,
         ):
             auth.commercial_api_key.return_value = "fake-auth"

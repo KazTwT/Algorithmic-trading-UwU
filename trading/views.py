@@ -14,9 +14,7 @@ import secrets
 import logging
 from decimal import Decimal, InvalidOperation
 from django.db.models import Count, Min, Max, F
-from snaptrade_client import SnapTrade, SnapTradeAuth
 from trading.models import Stock, PriceData, MomentumScore, TradingSignal, RebalanceEvent, SystemSettings, AutomationLog, SimulationRun
-from trading.services.momentum_calculator import get_momentum_calculator
 from trading.services.price_cache import invalidate_latest_close_cache
 from portfolio.models import Portfolio, Position, Trade, PerformanceMetric
 
@@ -132,6 +130,8 @@ def dashboard(request):
     # Get momentum statistics (cached for 120s)
     momentum_stats = cache.get(f"dashboard_momentum_stats_{calculation_date}")
     if momentum_stats is None:
+        from trading.services.momentum_calculator import get_momentum_calculator
+
         momentum_calculator = get_momentum_calculator()
         momentum_stats = momentum_calculator.get_momentum_statistics(calculation_date)
         cache.set(f"dashboard_momentum_stats_{calculation_date}", momentum_stats, 120)
@@ -1049,6 +1049,8 @@ def initiate_snaptrade_auth(request):
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
     
     try:
+        from snaptrade_client import SnapTrade, SnapTradeAuth
+
         # Check if SnapTrade credentials are configured
         client_id = getattr(settings, 'SNAPTRADE_CLIENT_ID', '')
         consumer_key = getattr(settings, 'SNAPTRADE_CLIENT_SECRET', '')
@@ -1159,6 +1161,8 @@ def initiate_snaptrade_auth(request):
 def snaptrade_callback(request):
     """Handle SnapTrade OAuth callback with resilient state resolution and instant position sync"""
     try:
+        from snaptrade_client import SnapTrade, SnapTradeAuth
+
         session = getattr(request, 'session', None)
         provided_state = str(request.GET.get('state') or '').strip()
         session_state = session.get('snaptrade_oauth_state') if session is not None else None
@@ -2500,6 +2504,8 @@ def recalculate_momentum(request):
         return JsonResponse({'success': False, 'error': 'Method not allowed'}, status=405)
 
     # Get momentum calculator
+    from trading.services.momentum_calculator import get_momentum_calculator
+
     momentum_calculator = get_momentum_calculator()
     
     # Get calculation date (today or specified date)
@@ -2679,6 +2685,8 @@ def add_custom_stock(request):
     from trading.services.massive_client import get_massive_client, SP500_UNIVERSE
 
     client = get_massive_client()
+    from trading.services.momentum_calculator import get_momentum_calculator
+
     calc = get_momentum_calculator()
     start_date = (timezone.now() - timedelta(days=730)).date().isoformat()
     end_date = timezone.now().date().isoformat()
@@ -2808,6 +2816,10 @@ def add_custom_stock(request):
                 from django.db import connection
                 connection.close()
                 bf_client = get_massive_client()
+                from trading.services.momentum_calculator import (
+                    get_momentum_calculator,
+                )
+
                 bf_calc = get_momentum_calculator()
                 for tk in tickers_to_backfill:
                     try:
