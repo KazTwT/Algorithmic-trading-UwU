@@ -580,6 +580,9 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
                     "status": sync_status,
                     "age_seconds": round(age, 1) if age is not None else None,
                     "stale_after_seconds": stale_after,
+                    # Public probe: report only that a persisted explanation
+                    # exists, never the raw broker/driver text.
+                    "error_present": bool(port.broker_sync_error),
                 }
     except Exception as model_err:
         logger.debug(f"[HealthCheck] Model inspection note: {model_err}")

@@ -62,37 +62,45 @@ logger = logging.getLogger(__name__)
 _local = threading.local()
 
 
+def _sor_lock_name(lock_key: str) -> str:
+    return f"sor:{lock_key}"
+
+
 def _acquire_sor_lock(lock_key: str, timeout: int = 15) -> Tuple[bool, str]:
+    """Acquire a cross-process, per-(portfolio, stock, action) order lock.
+
+    The Django cache is LocMem, so ``cache.add`` only excluded threads in one
+    process; a daemon and a web-triggered cycle could still route the same
+    symbol concurrently.  The OS file lock is host-wide and per database
+    namespace.  Contention is skipped rather than queued, with a short bounded
+    retry so a settlement in the same cycle does not fail spuriously.
     """
-    Acquires a distributed test-and-set lock via Django cache with reentrancy protection.
-    Eliminates check-then-act race conditions across concurrent threads/processes.
-    """
-    if not hasattr(_local, "held_locks"):
-        _local.held_locks = set()
-    if lock_key in _local.held_locks:
+    from trading.services.process_lock import InterProcessLock
+
+    held = getattr(_local, "held_locks", None)
+    if held is None:
+        held = {}
+        _local.held_locks = held
+    if lock_key in held:
         return True, "reentrant"
 
-    token = f"{threading.get_ident()}_{uuid.uuid4().hex}"
+    lock = InterProcessLock(_sor_lock_name(lock_key))
     for _ in range(20):
-        if cache.add(lock_key, token, timeout=timeout):
-            _local.held_locks.add(lock_key)
-            return True, token
+        if lock.acquire():
+            held[lock_key] = lock
+            return True, f"oslock_{uuid.uuid4().hex}"
         time.sleep(0.05)
     return False, ""
 
 
 def _release_sor_lock(lock_key: str, token: str) -> None:
-    """Releases the distributed lock if held by this thread/token."""
+    """Release the OS-backed order lock if this thread still holds it."""
     if token == "reentrant":
         return
-    if hasattr(_local, "held_locks"):
-        _local.held_locks.discard(lock_key)
-    try:
-        current = cache.get(lock_key)
-        if current == token:
-            cache.delete(lock_key)
-    except Exception:
-        pass
+    held = getattr(_local, "held_locks", None) or {}
+    lock = held.pop(lock_key, None)
+    if lock is not None:
+        lock.release()
 
 
 def _env_flag_true(name: str) -> bool:

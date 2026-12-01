@@ -49,6 +49,7 @@ class BrokerSyncHealthTests(TestCase):
         self.assertEqual(health["http_status"], 200)
         self.assertTrue(health["broker_sync"]["fresh"])
         self.assertEqual(health["broker_sync"]["status"], "OK")
+        self.assertFalse(health["broker_sync"]["error_present"])
 
     def test_stale_broker_sync_reports_degraded(self):
         Portfolio.objects.filter(pk=self.portfolio.pk).update(
@@ -64,7 +65,8 @@ class BrokerSyncHealthTests(TestCase):
 
     def test_partial_broker_sync_reports_degraded(self):
         Portfolio.objects.filter(pk=self.portfolio.pk).update(
-            sync_status="PARTIAL"
+            sync_status="PARTIAL",
+            broker_sync_error="balance endpoint did not confirm cash/equity",
         )
 
         health = check_system_health()
@@ -72,6 +74,9 @@ class BrokerSyncHealthTests(TestCase):
         self.assertEqual(health["status"], "degraded")
         self.assertEqual(health["http_status"], 503)
         self.assertFalse(health["broker_sync"]["fresh"])
+        # Public probe says an explanation exists, not what it says.
+        self.assertTrue(health["broker_sync"]["error_present"])
+        self.assertNotIn("balance", str(health["broker_sync"]))
 
     def test_stale_sync_is_not_unhealthy_when_auto_trading_is_paused(self):
         self.settings.auto_trading_enabled = False

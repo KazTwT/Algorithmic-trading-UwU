@@ -2586,8 +2586,10 @@ def sync_portfolio(request, portfolio_id):
         sync_ok = bool(getattr(portfolio, "_broker_sync_ok", False))
         sync_status = portfolio.sync_status or ("OK" if sync_ok else "PARTIAL")
         if not sync_ok:
-            sync_error = getattr(
-                portfolio, "_broker_sync_error", "broker response was incomplete"
+            sync_error = (
+                getattr(portfolio, "_broker_sync_error", None)
+                or portfolio.broker_sync_error
+                or "broker response was incomplete"
             )
             return JsonResponse({
                 'success': False,

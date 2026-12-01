@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from portfolio.models import Portfolio, Position, Trade
-from trading.models import AutomationLog, SystemSettings
+from trading.models import AutomationLog, Stock, SystemSettings
 from trading.services.alpaca_client import AlpacaExecutionService
 from trading.services.market_calendar import to_eastern_time
 from trading.services.snaptrade_client import TradingExecutor
@@ -101,6 +101,10 @@ class SnapTradePartialSyncTests(TestCase):
         self.portfolio.refresh_from_db()
         self.assertEqual(self.portfolio.sync_status, "PARTIAL")
         self.assertEqual(self.portfolio.last_synced_at, self.old_sync)
+        # The reason is persisted, so it survives a daemon restart.
+        self.assertIn("balance", self.portfolio.broker_sync_error)
+        restarted = Portfolio.objects.get(pk=self.portfolio.pk)
+        self.assertIn("balance", restarted.broker_sync_error)
         # The failed balance endpoint must not invent equity from stale cash.
         self.assertEqual(self.portfolio.broker_total_equity, Decimal("2000.00"))
         self.assertEqual(self.portfolio.current_cash, Decimal("534.21"))
@@ -117,6 +121,60 @@ class SnapTradePartialSyncTests(TestCase):
         self.assertIsNotNone(latest)
         self.assertEqual(latest.status, "WARNING")
         self.assertIn("Partial broker sync", latest.details)
+
+
+class _EmptyPartialAccountInfo(_PartialBalanceAccountInfo):
+    """Positions answer with an empty list, but every balance endpoint fails."""
+
+    def get_all_account_positions(self, **kwargs):
+        return _Response({"results": []})
+
+
+class _EmptyPartialSnapTrade:
+    def __init__(self):
+        self.account_information = _EmptyPartialAccountInfo()
+
+
+class SnapTradeEmptyPartialBookTests(TestCase):
+    def test_empty_partial_positions_do_not_zero_the_local_book(self):
+        old_sync = timezone.now().replace(microsecond=0) - timedelta(hours=2)
+        portfolio = Portfolio.objects.create(
+            name="Empty Partial Portfolio",
+            initial_cash=Decimal("534.21"),
+            current_cash=Decimal("534.21"),
+            total_value=Decimal("1534.21"),
+            broker_total_equity=Decimal("2000.00"),
+            broker_buying_power=Decimal("534.21"),
+            last_synced_at=old_sync,
+            snaptrade_user_id="snap-empty-user",
+            snaptrade_account_id="snap-empty-account",
+            snaptrade_user_secret="snap-empty-secret",
+            is_active=True,
+        )
+        stock = Stock.objects.create(ticker="BIL", name="SPDR 1-3 Month T-Bill ETF")
+        Position.objects.create(
+            portfolio=portfolio,
+            stock=stock,
+            quantity=10,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("100.00"),
+            current_value=Decimal("1000.00"),
+        )
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = _EmptyPartialSnapTrade()
+
+        with patch("trading.services.autotrader.AutoTrader"):
+            executor.sync_portfolio_positions(portfolio)
+
+        portfolio.refresh_from_db()
+        self.assertFalse(portfolio._broker_sync_ok)
+        self.assertIn("balance", portfolio._broker_sync_error)
+        self.assertEqual(portfolio.sync_status, "PARTIAL")
+        self.assertEqual(portfolio.last_synced_at, old_sync)
+        # The empty positions answer came with an unconfirmed balance; it
+        # cannot be trusted to mean "the account is flat".
+        position = Position.objects.get(portfolio=portfolio, stock=stock)
+        self.assertEqual(position.quantity, 10)
 
 
 class PartialSyncViewTests(TestCase):

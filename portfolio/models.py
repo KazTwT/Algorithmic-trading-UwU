@@ -26,6 +26,10 @@ class Portfolio(models.Model):
     # used as a fallback.
     broker_is_paper = models.BooleanField(null=True, blank=True)
     sync_status = models.CharField(max_length=50, default="OK")
+    # Why the last broker sync was partial.  Persisted (not only an in-memory
+    # attribute) so a restart still explains a PARTIAL book; the health probe
+    # exposes only its presence, never the raw text.
+    broker_sync_error = models.TextField(blank=True, default="")
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

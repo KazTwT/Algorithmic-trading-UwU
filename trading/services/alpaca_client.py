@@ -587,10 +587,14 @@ class AlpacaExecutionService:
             if sync_complete:
                 port.last_synced_at = timezone.now()
                 port.sync_status = "OK"
+                port.broker_sync_error = ""
             else:
                 # Keep the last fully confirmed timestamp; a partial account
-                # response is not a successful sync.
+                # response is not a successful sync.  Persist the reason.
                 port.sync_status = "PARTIAL"
+                port.broker_sync_error = (
+                    book_error or "account endpoint did not confirm cash/equity"
+                )
             port.broker_is_paper = bool(getattr(self.client, "is_paper", True))
             port.calculate_total_value()
             port.save(
@@ -602,6 +606,7 @@ class AlpacaExecutionService:
                     "broker_is_paper",
                     "last_synced_at",
                     "sync_status",
+                    "broker_sync_error",
                     "updated_at",
                 ]
             )
@@ -612,6 +617,7 @@ class AlpacaExecutionService:
             portfolio.broker_is_paper = port.broker_is_paper
             portfolio.last_synced_at = port.last_synced_at
             portfolio.sync_status = port.sync_status
+            portfolio.broker_sync_error = port.broker_sync_error
             return synced
 
     def place_advanced_order(

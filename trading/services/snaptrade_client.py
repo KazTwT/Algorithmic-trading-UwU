@@ -1048,7 +1048,11 @@ class TradingExecutor:
                     (abs(p.current_value) for p in synced_positions),
                     Decimal("0.00"),
                 )
-                book_confirmed = True
+                # Only a confirmed balance can tell an empty book from a
+                # truncated positions response.  When cash/equity failed we
+                # must not close local rows: an empty list would otherwise
+                # erase a real position book on a partial sync.
+                book_confirmed = balance_confirmed
                 if (
                     cash_balance is not None
                     and total_equity is not None
@@ -1114,14 +1118,17 @@ class TradingExecutor:
                 if sync_complete:
                     port.last_synced_at = timezone.now()
                     port.sync_status = "OK"
+                    port.broker_sync_error = ""
                 else:
                     # Keep the last fully confirmed timestamp so the UI cannot
-                    # present a partial sync as fresh.
+                    # present a partial sync as fresh.  Persist the reason so a
+                    # restart still explains the PARTIAL status.
                     port.sync_status = "PARTIAL"
+                    port.broker_sync_error = sync_error or ""
                 port.calculate_total_value()
                 if broker_is_paper is not None:
                     port.broker_is_paper = bool(broker_is_paper)
-                port.save(update_fields=["current_cash", "total_value", "broker_total_equity", "broker_buying_power", "broker_is_paper", "last_synced_at", "sync_status", "description", "name", "updated_at"])
+                port.save(update_fields=["current_cash", "total_value", "broker_total_equity", "broker_buying_power", "broker_is_paper", "last_synced_at", "sync_status", "broker_sync_error", "description", "name", "updated_at"])
 
                 portfolio.current_cash = port.current_cash
                 portfolio.total_value = port.total_value
@@ -1130,6 +1137,7 @@ class TradingExecutor:
                 portfolio.broker_buying_power = port.broker_buying_power
                 portfolio.broker_is_paper = port.broker_is_paper
                 portfolio.sync_status = port.sync_status
+                portfolio.broker_sync_error = port.broker_sync_error
                 portfolio.description = port.description
                 portfolio.name = port.name
 

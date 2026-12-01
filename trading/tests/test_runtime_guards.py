@@ -1,8 +1,10 @@
 """Regression tests for the V10.1 runtime guards and cash-only policy."""
 
+import uuid
 from datetime import date, datetime, timedelta, timezone as dt_timezone
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.conf import settings
@@ -200,6 +202,66 @@ class CrossProcessRebalanceLockTests(TestCase):
             self.assertEqual(result, {"sells": [], "buys": []})
         finally:
             lock.release()
+
+    def test_sor_order_lock_is_os_backed_not_locmem(self):
+        from trading.services import order_router as router_module
+
+        key = f"sor-regression-{uuid.uuid4().hex}"
+        # Before #135 this path used cache.add; LocMem is per-process and a
+        # daemon/web pair could both route the same symbol.  It must not depend
+        # on the cache any more.
+        with patch.object(router_module.cache, "add", return_value=False):
+            acquired, token = router_module._acquire_sor_lock(key)
+
+        self.assertTrue(acquired)
+        self.assertNotEqual(token, "reentrant")
+        try:
+            contender = InterProcessLock(f"sor:{key}")
+            self.assertFalse(contender.acquire())
+            contender.release()
+        finally:
+            router_module._release_sor_lock(key, token)
+
+        again = InterProcessLock(f"sor:{key}")
+        self.assertTrue(again.acquire())
+        again.release()
+
+    def test_guarded_overnight_execution_skips_when_the_portfolio_lock_is_held(self):
+        from trading.services.autotrader import AutoTraderService
+
+        portfolio = Portfolio.objects.create(
+            name="Locked Overnight Portfolio",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            is_active=True,
+        )
+        service = AutoTraderService(portfolio=portfolio)
+        plan = {
+            "strategy": "v10",
+            "regime": "RISK_ON",
+            "holdings": "QQQ",
+            "targets": [],
+            "equity": Decimal("10000.00"),
+            "as_of": date(2026, 12, 1),
+            "notes": [],
+            "allocations": {},
+        }
+        engine = SimpleNamespace(latest_quotes=lambda: {})
+
+        lock = InterProcessLock(portfolio_rebalance_lock_name(portfolio.pk))
+        self.assertTrue(lock.acquire())
+        try:
+            with patch(
+                "trading.services.overnight_execution.OvernightExecutionService"
+            ) as overnight_cls:
+                result = service._execute_guarded_overnight(plan, engine)
+        finally:
+            lock.release()
+
+        overnight_cls.return_value.execute.assert_not_called()
+        self.assertFalse(result["success"])
+        self.assertEqual(result["overnight"]["code"], "REBALANCE_LOCK_HELD")
 
     def test_manual_rebalance_endpoint_returns_409_when_lock_is_held(self):
         from django.urls import reverse

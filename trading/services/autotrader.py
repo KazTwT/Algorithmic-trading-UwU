@@ -1798,9 +1798,68 @@ class AutoTraderService:
 
         from trading.services.overnight_execution import OvernightExecutionService
         from trading.services.overnight_policy import describe_policy, resolve_config
+        from trading.services.process_lock import (
+            interprocess_lock,
+            portfolio_rebalance_lock_name,
+        )
 
-        service = OvernightExecutionService(self.portfolio, settings=self.settings)
-        result = service.execute(plan, prices=engine.latest_quotes())
+        policy = describe_policy(resolve_config(self.settings))
+        lock_name = portfolio_rebalance_lock_name(
+            getattr(self.portfolio, "pk", "none")
+        )
+        with interprocess_lock(lock_name) as acquired:
+            if not acquired:
+                # The regular rebalance runs under this lock; the night book
+                # must too, otherwise the daemon and a manual cycle can both
+                # submit limit orders for the same allocation.
+                msg = (
+                    "guarded overnight execution skipped: another portfolio "
+                    "cycle holds the rebalance lock."
+                )
+                logger.warning(
+                    "[AutoTrader] %s Portfolio=%s", msg, self.portfolio.name
+                )
+                AutomationLog.objects.create(
+                    action="CYCLE_RUN",
+                    status="WARNING",
+                    details=(
+                        f"[AutoTrader Cycle] Mode: "
+                        f"{self.settings.execution_mode.upper()} | "
+                        f"Strategy: V10.1 | {msg}"
+                    ),
+                    signals_count=0,
+                    trades_count=0,
+                    total_value=self.portfolio.total_value,
+                )
+                return {
+                    "success": False,
+                    "message": msg,
+                    "portfolio": self.portfolio.name,
+                    "mode": self.settings.execution_mode,
+                    "strategy": plan.get("strategy", "v10"),
+                    "regime": plan.get("regime", "RISK_OFF"),
+                    "holding": plan.get("holdings", ""),
+                    "targets": plan.get("targets", []),
+                    "equity": float(plan.get("equity", 0)),
+                    "decision_date": str(plan.get("as_of")),
+                    "notes": list(plan.get("notes", ())),
+                    "bought": [],
+                    "sold": [],
+                    "total_executed": 0,
+                    "overnight": {
+                        "phase": "LOCK_HELD",
+                        "mode": "overnight",
+                        "code": "REBALANCE_LOCK_HELD",
+                        "executed": [],
+                        "skipped": [],
+                        "policy": policy,
+                    },
+                }
+
+            service = OvernightExecutionService(
+                self.portfolio, settings=self.settings
+            )
+            result = service.execute(plan, prices=engine.latest_quotes())
         bought = [
             leg["ticker"] for leg in result.get("executed", []) if leg["action"] == "BUY"
         ]
@@ -1830,7 +1889,7 @@ class AutoTraderService:
                 "code": result.get("code"),
                 "executed": result.get("executed", []),
                 "skipped": skipped,
-                "policy": describe_policy(resolve_config(self.settings)),
+                "policy": policy,
             },
             "timestamp": (
                 self.settings.last_autotrade_at.strftime("%Y-%m-%d %H:%M:%S")
