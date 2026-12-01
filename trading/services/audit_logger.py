@@ -151,7 +151,7 @@ class TradeAuditLogger:
                 or self.log_file.stat().st_size < self.MAX_LOG_BYTES
             ):
                 return
-            stamp = timezone.now().strftime("%Y%m%d%H%M%S")
+            stamp = timezone.now().strftime("%Y%m%d%H%M%S%f")
             archive = self.log_file.with_name(
                 f"{self.log_file.stem}.{stamp}{self.log_file.suffix}"
             )

@@ -31,6 +31,25 @@ class AuditRotationTests(SimpleTestCase):
         self.assertGreaterEqual(len(files), 2)
         self.assertTrue(logger.verify_audit_trail()["valid"])
 
+    def test_rotation_keeps_only_the_newest_archives(self):
+        directory = Path(tempfile.mkdtemp(prefix="audit-cap-"))
+        logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
+        original_bytes = logger.MAX_LOG_BYTES
+        original_archives = logger.MAX_ARCHIVES
+        logger.MAX_LOG_BYTES = 250
+        logger.MAX_ARCHIVES = 2
+        try:
+            for _ in range(30):
+                logger.log_event(
+                    "ORDER_CREATED", trade=None, data={"trade_id": 2}
+                )
+        finally:
+            logger.MAX_LOG_BYTES = original_bytes
+            logger.MAX_ARCHIVES = original_archives
+
+        archives = list(directory.glob("audit.*.jsonl"))
+        self.assertLessEqual(len(archives), 2)
+
 
 class DeployPersistenceWiringTests(SimpleTestCase):
     def test_render_script_persists_audit_and_data_on_the_disk(self):
@@ -81,6 +100,11 @@ class AuditHookDeduplicationTests(TestCase):
 
         # A save that only touches a non-lifecycle field must not audit again.
         trade.save(update_fields=["error_message"])
+        self.assertEqual(len(self._records_for(trade.id)), created_count)
+
+        # Reconciled ids alone are not a lifecycle change.
+        trade.external_order_id = "alp-reconciled"
+        trade.save(update_fields=["external_order_id"])
         self.assertEqual(len(self._records_for(trade.id)), created_count)
 
         # A real lifecycle change still appends exactly one record.

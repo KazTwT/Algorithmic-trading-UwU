@@ -4,7 +4,7 @@
         "portfolio",
         "momentum_trader"
     ],
-    "pythonVersion": "3.12",
+    "pythonVersion": "3.15",
     "typeCheckingMode": "basic",
     "ignore": [
         "**/node_modules",
@@ -23,5 +23,5 @@
         "**/staticfiles",
         "**/.git"
     ],
-    "useLibraryCodeForTypes": false
+    "useLibraryCodeForTypes": true
 }

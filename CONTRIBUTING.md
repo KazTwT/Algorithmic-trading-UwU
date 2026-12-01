@@ -35,8 +35,12 @@ On macOS/Linux, replace `.venv\Scripts\python.exe` with `.venv/bin/python`.
 ## Required checks
 
 ```powershell
+.venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+.venv\Scripts\python.exe -m ruff check trading portfolio momentum_trader
+.venv\Scripts\python.exe -m mypy trading portfolio
 .venv\Scripts\python.exe manage.py check
 .venv\Scripts\python.exe manage.py test trading portfolio -v 1
+.venv\Scripts\pre-commit.exe run --all-files
 ```
 
 `manage.py test trading portfolio` is the canonical suite: the `trading.tests`
