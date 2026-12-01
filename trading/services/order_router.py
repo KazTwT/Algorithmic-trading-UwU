@@ -1394,12 +1394,16 @@ class OrderRouterService:
                                 )
                             ):
                                 found = None
+                                lookup_ok = True
                                 try:
                                     found = broker_executor.get_order_by_client_order_id(
                                         trade_db.external_order_id
                                     )
                                 except Exception:
-                                    found = None
+                                    # A transport outage is NOT proof the broker
+                                    # never saw the order; never expire it on a
+                                    # failed lookup.
+                                    lookup_ok = False
                                 if isinstance(found, dict):
                                     st = str(found.get("status") or "").upper()
                                     status_map = {
@@ -1432,6 +1436,7 @@ class OrderRouterService:
                                         trade_db.save(update_fields=updates)
                                 elif (
                                     found is None
+                                    and lookup_ok
                                     and trade_db.created_at
                                     < timezone.now() - timedelta(minutes=5)
                                 ):

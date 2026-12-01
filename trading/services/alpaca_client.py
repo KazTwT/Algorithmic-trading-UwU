@@ -43,6 +43,12 @@ ALPACA_LIVE_BASE_URL = "https://api.alpaca.markets/v2"
 ALPACA_DATA_BASE_URL = "https://data.alpaca.markets/v2"
 
 
+def _quantity_str(qty: Any) -> str:
+    """Serialise a share count without dropping fractional units."""
+    value = Decimal(str(qty)).normalize()
+    return format(value, "f")
+
+
 class AlpacaAPIError(Exception):
     """Base exception for Alpaca API errors."""
     def __init__(self, message: str, status_code: Optional[int] = None, error_code: Optional[int] = None, response_body: Optional[Any] = None):
@@ -237,7 +243,7 @@ class AlpacaClient:
         }
 
         if qty is not None and qty > 0:
-            payload["qty"] = str(int(qty))
+            payload["qty"] = _quantity_str(qty)
         elif notional is not None and notional > Decimal("0"):
             payload["notional"] = str(round(float(notional), 2))
         else:
@@ -291,7 +297,7 @@ class AlpacaClient:
         """Replaces/modifies an existing open order (PATCH /v2/orders/{order_id})."""
         payload: Dict[str, Any] = {}
         if qty is not None:
-            payload["qty"] = str(int(qty))
+            payload["qty"] = _quantity_str(qty)
         if limit_price is not None:
             payload["limit_price"] = str(round(float(limit_price), 2))
         if stop_price is not None:
@@ -470,6 +476,19 @@ class AlpacaExecutionService:
                 and equity > 0
                 and book_confirmed
             )
+            if sync_complete:
+                # Broker positions already reflect any filled slice.  Mark
+                # terminal local partials settled so the evaluator cannot
+                # apply the same shares again.
+                for terminal in (
+                    port.trades.filter(
+                        status__in=["CANCELLED", "EXPIRED", "REJECTED"],
+                        is_settled=False,
+                    )
+                    .exclude(filled_quantity=0)
+                ):
+                    terminal.is_settled = True
+                    terminal.save(update_fields=["is_settled"])
             portfolio._broker_sync_ok = sync_complete
             portfolio._broker_sync_error = (
                 None
@@ -750,10 +769,17 @@ class AlpacaExecutionService:
             return None
 
     def get_order_by_client_order_id(self, client_order_id: str) -> Optional[Dict[str, Any]]:
+        """Return the order, or ``None`` only when Alpaca definitively says 404.
+
+        A transport error/429 must propagate: treating an outage as "order not
+        found" would expire a live ambiguous submission and release the symbol.
+        """
         try:
             return self.client.get_order_by_client_order_id(client_order_id)
-        except Exception:
-            return None
+        except AlpacaAPIError as exc:
+            if getattr(exc, "status_code", None) == 404:
+                return None
+            raise
 
 
 _alpaca_singleton: Optional[AlpacaClient] = None

@@ -15,6 +15,14 @@ import uuid
 
 logger = logging.getLogger(__name__)
 
+
+def _quantize_units(value: Any, default: Any = 0) -> Decimal:
+    """Convert a broker unit count to exact Decimal shares (never round)."""
+    try:
+        return Decimal(str(value)).quantize(Decimal("0.000001"))
+    except (ArithmeticError, TypeError, ValueError):
+        return Decimal(str(default)).quantize(Decimal("0.000001"))
+
 # Monkey-patch snaptrade_client.request_after_hook.compute_request_signature at module level
 # so that Decimal objects (and datetime/date) in request bodies convert to int or float
 # without raising "TypeError: Object of type Decimal is not JSON serializable".
@@ -1524,7 +1532,11 @@ class TradingExecutor:
                     if raw_st in ("EXECUTED", "FILLED", "COMPLETE", "COMPLETED", "ALL_DONE"):
                         trade.status = "FILLED"
                         trade.filled_at = timezone.now()
-                        trade.filled_quantity = int(float(order_result.get("filled_units") or order_result.get("units") or est_qty))
+                        trade.filled_quantity = _quantize_units(
+                            order_result.get("filled_units")
+                            or order_result.get("units")
+                            or est_qty
+                        )
                         exec_p = (
                             order_result.get("executed_price")
                             or order_result.get("price")
@@ -1805,7 +1817,11 @@ class TradingExecutor:
                     if raw_st in ("EXECUTED", "FILLED", "COMPLETE", "COMPLETED", "ALL_DONE"):
                         trade.status = "FILLED"
                         trade.filled_at = timezone.now()
-                        trade.filled_quantity = int(float(order_result.get("filled_units") or order_result.get("units") or quantity))
+                        trade.filled_quantity = _quantize_units(
+                            order_result.get("filled_units")
+                            or order_result.get("units")
+                            or quantity
+                        )
                         exec_p = (
                             order_result.get("executed_price")
                             or order_result.get("price")
@@ -1948,7 +1964,9 @@ class TradingExecutor:
             if units_to_sell <= 0:
                 continue
 
-            units_qty = max(1, int(round(units_to_sell)))
+            units_qty = max(
+                Decimal("0.000001"), _quantize_units(units_to_sell)
+            )
             sell_price = position.current_price or stock.latest_close_price
             if not sell_price or sell_price <= Decimal("0"):
                 logger.warning(
@@ -2066,7 +2084,11 @@ class TradingExecutor:
                     if raw_st in ("EXECUTED", "FILLED", "COMPLETE", "COMPLETED", "ALL_DONE"):
                         trade.status = "FILLED"
                         trade.filled_at = timezone.now()
-                        trade.filled_quantity = int(float(order_result.get("filled_units") or order_result.get("units") or units_qty))
+                        trade.filled_quantity = _quantize_units(
+                            order_result.get("filled_units")
+                            or order_result.get("units")
+                            or units_qty
+                        )
                         exec_p = (
                             order_result.get("executed_price")
                             or order_result.get("price")
@@ -2177,7 +2199,9 @@ class TradingExecutor:
                 or order_data.get("quantity")
             )
             if filled_units:
-                trade.filled_quantity = max(1, int(round(float(filled_units))))
+                trade.filled_quantity = max(
+                    Decimal("0.000001"), _quantize_units(filled_units)
+                )
             elif trade.status == "FILLED" and (not trade.filled_quantity or trade.filled_quantity <= 0):
                 trade.filled_quantity = trade.quantity
 

@@ -142,7 +142,9 @@ class SubscriberQueue:
                 and last_data.get("portfolio_id") == new_data.get("portfolio_id")
             ):
                 coalesced_data = dict(last_data)
-                combined_qty = int(coalesced_data.get("quantity", 0)) + int(new_data.get("quantity", 0))
+                combined_qty = float(
+                    coalesced_data.get("quantity", 0)
+                ) + float(new_data.get("quantity", 0))
                 combined_val = float(coalesced_data.get("order_value", 0.0)) + float(new_data.get("order_value", 0.0))
                 coalesced_data["quantity"] = combined_qty
                 coalesced_data["order_value"] = round(combined_val, 2)
@@ -462,7 +464,7 @@ def format_trade_payload(trade: Any) -> Dict[str, Any]:
         "ticker": ticker,
         "company_name": company_name,
         "trade_type": getattr(trade, "trade_type", "TRADE"),
-        "quantity": int(qty),
+        "quantity": float(qty),
         "price": float(price_val),
         "order_value": float(order_val),
         "status": getattr(trade, "status", "FILLED"),

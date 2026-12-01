@@ -718,6 +718,44 @@ class AmbiguousBrokerSubmissionTests(BrokerageAuditTestCase):
             self.portfolio.positions.filter(stock=self.stock).exists()
         )
 
+    def test_failed_lookup_never_expires_the_order(self):
+        from datetime import timedelta
+
+        trade = Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            order_type="MARKET",
+            quantity=1,
+            price=Decimal("100.00"),
+            status="SUBMITTED",
+            external_order_id="sor_lookup_outage",
+            is_settled=False,
+        )
+        Trade.objects.filter(pk=trade.pk).update(
+            created_at=timezone.now() - timedelta(minutes=10)
+        )
+        executor = MagicMock()
+        executor.update_trade_status.return_value = False
+        executor.get_order_by_client_order_id.side_effect = RuntimeError(
+            "429 rate limited"
+        )
+
+        with patch(
+            "trading.services.order_router._is_broker_connected",
+            return_value=True,
+        ), patch(
+            "trading.services.order_router._get_broker_executor",
+            return_value=executor,
+        ):
+            get_order_router(self.portfolio).evaluate_pending_orders(
+                self.portfolio, ticks={"AAPL": Decimal("100.00")}
+            )
+
+        trade.refresh_from_db()
+        # An outage is not proof the broker never saw the order.
+        self.assertEqual(trade.status, "SUBMITTED")
+
     def test_never_found_ambiguous_order_expires(self):
         from datetime import timedelta
 

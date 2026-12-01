@@ -51,6 +51,43 @@ class FractionalLiquidationTests(TestCase):
         self.assertEqual(position.quantity, Decimal("0"))
 
 
+class FractionalBrokerSerializationTests(TestCase):
+    def test_alpaca_order_payload_keeps_fractional_units(self):
+        from trading.services.alpaca_client import AlpacaClient
+
+        captured = {}
+
+        def transport(method, path, headers, payload):
+            captured.update(payload or {})
+            return 200, {"id": "ord-1", "status": "accepted"}
+
+        client = AlpacaClient(
+            api_key="k", secret_key="s", transport_override=transport
+        )
+        client.submit_order("QQQ", qty=Decimal("0.4"), side="buy")
+
+        self.assertEqual(captured["qty"], "0.4")
+
+    def test_alpaca_client_lookup_only_returns_none_on_404(self):
+        from trading.services.alpaca_client import (
+            AlpacaAPIError,
+            AlpacaExecutionService,
+        )
+
+        class _Client:
+            def __init__(self, status):
+                self.status = status
+
+            def get_order_by_client_order_id(self, _cid):
+                raise AlpacaAPIError("boom", status_code=self.status)
+
+        service = AlpacaExecutionService(client=_Client(404))
+        self.assertIsNone(service.get_order_by_client_order_id("sor_1"))
+        service = AlpacaExecutionService(client=_Client(503))
+        with self.assertRaises(AlpacaAPIError):
+            service.get_order_by_client_order_id("sor_1")
+
+
 class KillSwitchLiquidationTests(TestCase):
     def setUp(self):
         self.settings = SystemSettings.get_settings()
@@ -126,6 +163,7 @@ class FractionalFillRecordingTests(TestCase):
             quantity=Decimal("10.4"),
             price=Decimal("100.00"),
         )
+        trade.refresh_from_db()
         self.assertEqual(Decimal(str(trade.quantity)), Decimal("10.4"))
 
         fill = TradeFill.record_fill(
@@ -133,6 +171,7 @@ class FractionalFillRecordingTests(TestCase):
             fill_price=Decimal("100.00"),
             fill_quantity=Decimal("0.4"),
         )
+        fill.refresh_from_db()
         self.assertEqual(Decimal(str(fill.fill_quantity)), Decimal("0.4"))
 
     def test_audit_log_keeps_fractional_quantity(self):
@@ -155,3 +194,143 @@ class FractionalFillRecordingTests(TestCase):
             if r.get("trade_id") == trade.id
         )
         self.assertEqual(record["quantity"], 10.4)
+
+
+class _AlpacaBookClient:
+    is_paper = True
+
+    def get_account(self):
+        return {"cash": "600.00", "equity": "1000.00"}
+
+    def list_positions(self):
+        return [
+            {
+                "symbol": "QQQ",
+                "qty": "4",
+                "avg_entry_price": "100.00",
+                "current_price": "100.00",
+                "market_value": "400.00",
+                "unrealized_pl": "0.00",
+            }
+        ]
+
+
+class AlpacaTerminalPartialSyncTests(TestCase):
+    def test_synced_positions_mark_terminal_partial_settled(self):
+        from trading.services.alpaca_client import AlpacaExecutionService
+
+        portfolio = Portfolio.objects.create(
+            name="Alpaca Terminal Partial",
+            initial_cash=Decimal("600.00"),
+            current_cash=Decimal("600.00"),
+            total_value=Decimal("1000.00"),
+            is_active=True,
+        )
+        stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust")
+        Position.objects.create(
+            portfolio=portfolio,
+            stock=stock,
+            quantity=Decimal("4"),
+            average_cost=Decimal("100.0000"),
+            current_price=Decimal("100.0000"),
+            current_value=Decimal("400.00"),
+        )
+        trade = Trade.objects.create(
+            portfolio=portfolio,
+            stock=stock,
+            trade_type="BUY",
+            order_type="MARKET",
+            quantity=Decimal("4"),
+            price=Decimal("100.00"),
+            status="CANCELLED",
+            filled_quantity=Decimal("4"),
+            external_order_id="alp-partial-cancel",
+            is_settled=False,
+        )
+
+        AlpacaExecutionService(client=_AlpacaBookClient()).sync_portfolio_positions(
+            portfolio
+        )
+
+        trade.refresh_from_db()
+        self.assertTrue(trade.is_settled)
+        position = Position.objects.get(portfolio=portfolio, stock=stock)
+        self.assertEqual(position.quantity, Decimal("4"))
+        portfolio.refresh_from_db()
+        self.assertEqual(portfolio.current_cash, Decimal("600.00"))
+
+
+class SnapTradeFractionalUpdateTests(TestCase):
+    def test_update_trade_status_keeps_sub_share_fill(self):
+        from types import SimpleNamespace
+
+        from trading.services.snaptrade_client import TradingExecutor
+
+        class _Response:
+            def __init__(self, body):
+                self.body = body
+
+        class _AccountInfo:
+            def get_user_account_order_detail_v2(self, **kwargs):
+                return _Response(
+                    {
+                        "status": "EXECUTED",
+                        "filled_units": 0.4,
+                        "execution_price": 400.0,
+                    }
+                )
+
+        portfolio = Portfolio.objects.create(
+            name="Snap Fractional Update",
+            initial_cash=Decimal("1000.00"),
+            current_cash=Decimal("1000.00"),
+            total_value=Decimal("1000.00"),
+            snaptrade_user_id="snap-frac-user",
+            snaptrade_account_id="snap-frac-account",
+            snaptrade_user_secret="snap-frac-secret",
+            is_active=True,
+        )
+        stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust")
+        trade = Trade.objects.create(
+            portfolio=portfolio,
+            stock=stock,
+            trade_type="BUY",
+            order_type="MARKET",
+            quantity=Decimal("0.4"),
+            price=Decimal("400.00"),
+            status="SUBMITTED",
+            external_order_id="ord-frac-1",
+        )
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = SimpleNamespace(account_information=_AccountInfo())
+
+        executor.update_trade_status(trade)
+        trade.refresh_from_db()
+
+        self.assertEqual(trade.status, "FILLED")
+        self.assertEqual(Decimal(str(trade.filled_quantity)), Decimal("0.4"))
+
+
+class NotificationFractionalQuantityTests(TestCase):
+    def test_payload_keeps_sub_share_quantity(self):
+        from trading.services.notification_queue import format_trade_payload
+
+        portfolio = Portfolio.objects.create(
+            name="Notification Fractional",
+            initial_cash=Decimal("1000.00"),
+            current_cash=Decimal("1000.00"),
+            total_value=Decimal("1000.00"),
+            is_active=True,
+        )
+        stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust")
+        trade = Trade.objects.create(
+            portfolio=portfolio,
+            stock=stock,
+            trade_type="BUY",
+            order_type="MARKET",
+            quantity=Decimal("0.4"),
+            price=Decimal("400.00"),
+            status="FILLED",
+        )
+        payload = format_trade_payload(trade)
+        self.assertEqual(payload["quantity"], 0.4)
