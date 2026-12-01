@@ -1,0 +1,172 @@
+"""#105/#106: SnapTrade OAuth state binding and redacted portal logging."""
+
+from decimal import Decimal
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
+
+from django.core.cache import cache
+from django.test import override_settings
+from django.urls import reverse
+
+from portfolio.models import Portfolio
+from trading.models import SystemSettings
+from trading.tests.support import AuthenticatedTestCase as TestCase
+
+
+class _FakeAccountInfo:
+    def list_user_accounts(self, **kwargs):
+        return SimpleNamespace(
+            body=[
+                {
+                    "id": "attacker-or-legit-account",
+                    "balance": {"total": {"amount": 1000.0}},
+                }
+            ]
+        )
+
+    def get_user_account_balance(self, **kwargs):
+        return SimpleNamespace(body=[{"cash": 1000.0}])
+
+
+class _FakeSnapTrade:
+    instance = None
+
+    def __init__(self, *args, **kwargs):
+        self.account_information = _FakeAccountInfo()
+        self.authentication = SimpleNamespace(
+            register_snap_trade_user=lambda **kw: SimpleNamespace(
+                body={"userSecret": "legit-user-secret"}
+            ),
+            login_snap_trade_user=lambda **kw: SimpleNamespace(
+                body={
+                    "redirectURI": (
+                        "https://portal.snaptrade.test/connect"
+                        "?token=ONE-TIME-PORTAL-TOKEN"
+                    )
+                }
+            ),
+        )
+        _FakeSnapTrade.instance = self
+
+
+class SnapTradeOAuthStateTests(TestCase):
+    def setUp(self):
+        self.settings = SystemSettings.get_settings()
+        self.settings.execution_mode = "paper"
+        self.settings.target_portfolio = None
+        self.settings.save()
+
+    def _attacker_cache(self):
+        # The vulnerable code trusted this global uid-keyed entry.
+        cache.set(
+            "snaptrade_attacker-uid",
+            {
+                "user_secret": "ATTACKER-SECRET",
+                "portfolio_data": {
+                    "name": "Attacker Portfolio",
+                    "description": "attacker",
+                    "selected_brokerage": "ALPACA",
+                },
+            },
+            timeout=600,
+        )
+
+    def _callback(self, query):
+        with (
+            patch("trading.views.SnapTrade", _FakeSnapTrade),
+            patch("trading.services.portfolio_restorer.save_portfolio_snapshot"),
+            patch(
+                "trading.services.snaptrade_client.get_trading_executor",
+                return_value=MagicMock(),
+            ),
+        ):
+            return self.client.get(reverse("trading:snaptrade_callback") + query)
+
+    def test_uid_alone_cannot_adopt_cached_broker_credentials(self):
+        self._attacker_cache()
+
+        response = self._callback("?uid=attacker-uid")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(
+            Portfolio.objects.filter(snaptrade_user_id="attacker-uid").exists()
+        )
+        self.settings.refresh_from_db()
+        self.assertIsNone(self.settings.target_portfolio)
+        self.assertEqual(self.settings.execution_mode, "paper")
+
+    def test_mismatched_state_is_rejected_even_with_session_credentials(self):
+        session = self.client.session
+        session["snaptrade_oauth_state"] = "expected-state"
+        session["snaptrade_user_id"] = "victim-user"
+        session["snaptrade_user_secret"] = "victim-secret"
+        session["portfolio_creation_data"] = {
+            "name": "Victim Portfolio",
+            "description": "",
+            "selected_brokerage": "ALPACA",
+        }
+        session.save()
+
+        response = self._callback("?state=attacker-state")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(
+            Portfolio.objects.filter(snaptrade_user_id="victim-user").exists()
+        )
+
+    def test_session_bound_state_completes_the_flow(self):
+        state = "legit-state"
+        session = self.client.session
+        session["snaptrade_oauth_state"] = state
+        session["snaptrade_user_id"] = "legit-user"
+        session["snaptrade_user_secret"] = "legit-user-secret"
+        session["portfolio_creation_data"] = {
+            "name": "Legit Portfolio",
+            "description": "connected",
+            "selected_brokerage": "ALPACA",
+        }
+        session.save()
+        cache.set(
+            f"snaptrade_oauth_{state}",
+            {
+                "user_id": "legit-user",
+                "user_secret": "legit-user-secret",
+                "portfolio_data": session["portfolio_creation_data"],
+            },
+            timeout=600,
+        )
+
+        response = self._callback(f"?state={state}")
+
+        self.assertEqual(response.status_code, 200)
+        portfolio = Portfolio.objects.get(snaptrade_user_id="legit-user")
+        self.assertEqual(portfolio.snaptrade_user_secret, "legit-user-secret")
+        self.settings.refresh_from_db()
+        self.assertEqual(self.settings.target_portfolio_id, portfolio.id)
+        self.assertEqual(self.settings.execution_mode, "broker")
+        self.assertIsNone(cache.get(f"snaptrade_oauth_{state}"))
+
+
+class SnapTradePortalLoggingTests(TestCase):
+    @override_settings(
+        SNAPTRADE_CLIENT_ID="test-client-id",
+        SNAPTRADE_CLIENT_SECRET="test-client-secret",
+    )
+    def test_initiation_never_logs_the_one_time_portal_url(self):
+        with (
+            patch("trading.views.SnapTrade", _FakeSnapTrade),
+            patch("trading.views.SnapTradeAuth") as auth,
+            self.assertLogs("trading.views", level="INFO") as captured,
+        ):
+            auth.commercial_api_key.return_value = "fake-auth"
+            response = self.client.post(reverse("trading:snaptrade_auth"))
+
+        self.assertEqual(response.status_code, 200)
+        payload = response.json()
+        self.assertTrue(payload["success"])
+        self.assertIn("ONE-TIME-PORTAL-TOKEN", payload["auth_url"])
+
+        joined = "\n".join(captured.output)
+        self.assertNotIn("ONE-TIME-PORTAL-TOKEN", joined)
+        self.assertNotIn("portal.snaptrade.test", joined)
+        self.assertIn("redacted", joined)

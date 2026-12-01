@@ -10,6 +10,7 @@ from datetime import timedelta
 
 import uuid
 import re
+import secrets
 import logging
 from decimal import Decimal, InvalidOperation
 from django.db.models import Count, Min, Max, F
@@ -1064,8 +1065,12 @@ def initiate_snaptrade_auth(request):
             )
         )
         
-        # Generate a unique user ID for SnapTrade
+        # Generate a unique user ID for SnapTrade and an OAuth state nonce.
+        # The callback must prove it belongs to this browser session; a bare
+        # uid query parameter (and the global uid-keyed cache) let any visitor
+        # adopt another user's broker credentials.
         user_id = str(uuid.uuid4())
+        oauth_state = secrets.token_urlsafe(32)
         portfolio_name = (request.POST.get('name') or '').strip() or 'Live Portfolio'
         portfolio_desc = (request.POST.get('description') or '').strip()
         selected_brokerage = (request.POST.get('selected_brokerage') or '').strip().upper()
@@ -1085,23 +1090,28 @@ def initiate_snaptrade_auth(request):
         if not user_secret:
             return JsonResponse({'success': False, 'error': 'Failed to obtain SnapTrade user secret.'})
         
-        # Store user ID and secret in session AND cache for cross-origin popup safety
-        if hasattr(request, 'session'):
-            request.session['snaptrade_user_id'] = user_id
-            request.session['snaptrade_user_secret'] = user_secret
-            request.session['portfolio_creation_data'] = portfolio_creation_data
-        
-        # 10 minute cache fallback in case cookies are blocked in popup
-        cache.set(f'snaptrade_{user_id}', {
+        # Bind the pending flow to this browser session.  The cache fallback is
+        # keyed by the unguessable state nonce, never by a caller-supplied uid.
+        if not hasattr(request, 'session'):
+            return JsonResponse({
+                'success': False,
+                'error': 'A browser session is required to connect a brokerage.'
+            })
+        request.session['snaptrade_oauth_state'] = oauth_state
+        request.session['snaptrade_user_id'] = user_id
+        request.session['snaptrade_user_secret'] = user_secret
+        request.session['portfolio_creation_data'] = portfolio_creation_data
+        cache.set(f'snaptrade_oauth_{oauth_state}', {
+            'user_id': user_id,
             'user_secret': user_secret,
             'portfolio_data': portfolio_creation_data
         }, timeout=600)
         
-        logger.info(f"SnapTrade user registered successfully: {user_id}")
+        logger.info("SnapTrade user registered successfully.")
         
-        # Build callback redirect URI with user_id parameter
+        # Build callback redirect URI with the session-bound state nonce.
         callback_path = reverse('trading:snaptrade_callback')
-        redirect_uri = request.build_absolute_uri(f"{callback_path}?uid={user_id}")
+        redirect_uri = request.build_absolute_uri(f"{callback_path}?state={oauth_state}")
         
         # Determine target broker value
         if selected_brokerage in ['ALPACA', 'ALPACA-PAPER', 'ALPACA_PAPER']:
@@ -1133,7 +1143,8 @@ def initiate_snaptrade_auth(request):
         if not auth_url:
             return JsonResponse({'success': False, 'error': 'Failed to generate SnapTrade authorization redirect.'})
         
-        logger.info(f"SnapTrade login URL generated: {auth_url}")
+        # The portal URL embeds a one-time session token; never persist it.
+        logger.info("SnapTrade login URL generated (redacted).")
         
         return JsonResponse({
             'success': True,
@@ -1151,18 +1162,42 @@ def initiate_snaptrade_auth(request):
 def snaptrade_callback(request):
     """Handle SnapTrade OAuth callback with resilient state resolution and instant position sync"""
     try:
-        user_id = request.session.get('snaptrade_user_id') or request.GET.get('uid') or request.GET.get('user_id')
-        user_secret = request.session.get('snaptrade_user_secret')
-        portfolio_data = request.session.get('portfolio_creation_data')
-        
-        if not user_secret or not portfolio_data:
-            cached_data = cache.get(f'snaptrade_{user_id}') if user_id else None
+        session = getattr(request, 'session', None)
+        provided_state = str(request.GET.get('state') or '').strip()
+        session_state = session.get('snaptrade_oauth_state') if session is not None else None
+
+        # OAuth CSRF guard: the redirect must carry the exact unguessable state
+        # this browser session stored when it initiated the flow.  Never trust
+        # a query-supplied uid or the process-global uid-keyed cache.
+        if (
+            not provided_state
+            or not session_state
+            or not secrets.compare_digest(str(session_state), provided_state)
+        ):
+            logger.warning(
+                "SnapTrade callback rejected: OAuth state missing or not "
+                "bound to this session."
+            )
+            messages.error(request, 'Brokerage authentication session expired. Please attempt connection again.')
+            return redirect('trading:create_portfolio')
+
+        user_id = session.get('snaptrade_user_id')
+        user_secret = session.get('snaptrade_user_secret')
+        portfolio_data = session.get('portfolio_creation_data')
+
+        # Retry-safe fallback for a popup whose cookies were dropped, scoped
+        # strictly to the validated state nonce.
+        if not user_id or not user_secret or not portfolio_data:
+            cached_data = cache.get(f'snaptrade_oauth_{provided_state}')
             if cached_data:
+                user_id = user_id or cached_data.get('user_id')
                 user_secret = user_secret or cached_data.get('user_secret')
                 portfolio_data = portfolio_data or cached_data.get('portfolio_data')
-        
+
         if not user_id or not user_secret:
-            logger.error(f"Missing session/cache credentials for SnapTrade callback - user_id: {user_id}")
+            logger.warning(
+                "SnapTrade callback missing credentials after state validation."
+            )
             messages.error(request, 'Brokerage authentication session expired. Please attempt connection again.')
             return redirect('trading:create_portfolio')
             
@@ -1275,11 +1310,12 @@ def snaptrade_callback(request):
         except Exception as sync_err:
             logger.warning(f"Initial positions synchronization warning for portfolio {portfolio.id}: {sync_err}")
             
-        # Clean up session & cache
+        # Clean up the one-time session state and cache entry.
+        request.session.pop('snaptrade_oauth_state', None)
         request.session.pop('snaptrade_user_id', None)
         request.session.pop('snaptrade_user_secret', None)
         request.session.pop('portfolio_creation_data', None)
-        cache.delete(f'snaptrade_{user_id}')
+        cache.delete(f'snaptrade_oauth_{provided_state}')
         
         brokerage_name = (portfolio_data.get('selected_brokerage') or 'Brokerage').title()
         context = {
