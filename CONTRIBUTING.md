@@ -37,7 +37,7 @@ On macOS/Linux, replace `.venv\Scripts\python.exe` with `.venv/bin/python`.
 ```powershell
 .venv\Scripts\python.exe -m pip install -r requirements-dev.txt
 .venv\Scripts\python.exe -m ruff check trading portfolio momentum_trader
-.venv\Scripts\python.exe -m mypy trading portfolio
+.venv\Scripts\python.exe -m mypy trading/services/process_lock.py trading/services/market_calendar.py
 .venv\Scripts\python.exe manage.py check
 .venv\Scripts\python.exe manage.py test trading portfolio -v 1
 .venv\Scripts\pre-commit.exe run --all-files

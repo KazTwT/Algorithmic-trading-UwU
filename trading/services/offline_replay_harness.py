@@ -9,7 +9,7 @@ import time
 import uuid
 from decimal import Decimal
 from datetime import datetime, timezone, timedelta
-from typing import Dict, List, Optional, Any, Tuple, Callable
+from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 
 
 class OfflineMarketReplayHarness:

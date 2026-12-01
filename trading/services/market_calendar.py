@@ -222,7 +222,7 @@ def get_session_window(session: str = "regular", d: Optional[date] = None) -> Tu
     return 9 * 60 + 30, get_market_close_minute(d or date.today(), "regular")
 
 
-def is_market_open(dt: datetime = None, session: str = "regular") -> bool:
+def is_market_open(dt: Optional[datetime] = None, session: str = "regular") -> bool:
     """
     Checks if the selected US equity session is currently open.
     ``regular`` is 9:30 AM-4:00 PM ET, ``extended`` is 4:00 AM-8:00 PM ET,
@@ -249,7 +249,7 @@ def is_market_open(dt: datetime = None, session: str = "regular") -> bool:
     return market_open_minute <= minute_of_day < market_close_minute
 
 
-def get_market_session_info(dt: datetime = None, session: str = "regular") -> Dict[str, Any]:
+def get_market_session_info(dt: Optional[datetime] = None, session: str = "regular") -> Dict[str, Any]:
     """Returns comprehensive market session status for the selected session mode."""
     if dt is not None:
         now_et = to_eastern_time(dt)

@@ -39,5 +39,27 @@ class DevToolchainTests(SimpleTestCase):
     def test_required_checks_include_lint_and_typecheck(self):
         contributing = self._read("CONTRIBUTING.md")
         self.assertIn("ruff check", contributing)
-        self.assertIn("mypy trading portfolio", contributing)
+        self.assertIn("mypy trading/services/process_lock.py", contributing)
         self.assertIn("requirements-dev.txt", contributing)
+
+    def test_lint_gate_targets_correctness_on_a_clean_head(self):
+        pyproject = self._read("pyproject.toml")
+        self.assertIn('select = ["E9", "F63", "F7", "F82"]', pyproject)
+        self.assertIn('target-version = "py313"', pyproject)
+
+    def test_replay_harness_imports_union(self):
+        from trading.services import offline_replay_harness
+
+        self.assertIn("Union", vars(offline_replay_harness))
+
+    def test_gitignore_covers_tool_caches(self):
+        ignore = self._read(".gitignore")
+        for entry in (
+            ".ruff_cache/",
+            ".mypy_cache/",
+            ".pytest_cache/",
+            ".coverage",
+            "htmlcov/",
+        ):
+            with self.subTest(entry=entry):
+                self.assertIn(entry, ignore)

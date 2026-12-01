@@ -55,3 +55,9 @@ loop-state.json
 loop-state.tmp
 saved_portfolio_snapshot.json
 *.pid
+# Developer tool caches
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
+.coverage
+htmlcov/

@@ -18,7 +18,7 @@ import hashlib
 import os
 import tempfile
 from pathlib import Path
-from typing import Iterator, Optional
+from typing import Any, Iterator, Optional
 
 from contextlib import contextmanager
 
@@ -77,7 +77,7 @@ class InterProcessLock:
 
     def __init__(self, name: str):
         self.path = _lock_path(name)
-        self._fp: Optional[object] = None
+        self._fp: Optional[Any] = None
         self.is_locked = False
 
     def acquire(self) -> bool:
@@ -94,7 +94,10 @@ class InterProcessLock:
             else:
                 import fcntl
 
-                fcntl.flock(fp.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                lock_flags = getattr(fcntl, "LOCK_EX") | getattr(
+                    fcntl, "LOCK_NB"
+                )
+                fcntl.flock(fp.fileno(), lock_flags)  # type: ignore[attr-defined]
             self._fp = fp
             self.is_locked = True
             return True
@@ -122,7 +125,9 @@ class InterProcessLock:
             else:
                 import fcntl
 
-                fcntl.flock(fp.fileno(), fcntl.LOCK_UN)
+                fcntl.flock(  # type: ignore[attr-defined]
+                    fp.fileno(), getattr(fcntl, "LOCK_UN")
+                )
         except Exception:
             pass
         finally:
