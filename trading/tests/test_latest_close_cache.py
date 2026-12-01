@@ -66,6 +66,23 @@ class LatestCloseResolverTests(TestCase):
             Decimal("105.0000"),
         )
 
+    def test_latest_stored_close_is_bounded_and_correct(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        from trading.views import _latest_stored_close
+
+        PriceData.objects.create(**_fields(self.stock, date(2026, 11, 20), "90.00"))
+        PriceData.objects.create(**_fields(self.stock, date(2026, 11, 27), "102.00"))
+
+        with CaptureQueriesContext(connection) as queries:
+            value = _latest_stored_close(self.stock.id)
+
+        self.assertEqual(value, Decimal("102.0000"))
+        self.assertTrue(
+            any("LIMIT 1" in query["sql"].upper() for query in queries.captured_queries)
+        )
+
     def test_night_print_is_not_shown_as_the_daily_close(self):
         PriceData.objects.create(
             **_fields(

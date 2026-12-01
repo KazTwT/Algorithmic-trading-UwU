@@ -47,6 +47,42 @@ class V10DashboardLabelTests(TestCase):
         self.assertIn("@media (max-width: 575.98px)", template)
         self.assertIn(".exec-actions { width: 100%; }", template)
 
+    def test_activity_grid_is_aggregated_in_sql(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        from trading.models import AutomationLog, Stock
+        from portfolio.models import Trade
+
+        stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ")
+        Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=stock,
+            trade_type="BUY",
+            order_type="MARKET",
+            quantity=1,
+            price=Decimal("100.00"),
+            status="FILLED",
+        )
+        AutomationLog.objects.create(
+            action="CYCLE_RUN",
+            status="SUCCESS",
+            details="grid test",
+        )
+
+        with CaptureQueriesContext(connection) as queries:
+            response = self.client.get("/")
+
+        self.assertEqual(response.status_code, 200)
+        grid = response.context["activity_grid"]
+        self.assertEqual(grid[-1]["actions_count"], 2)
+        self.assertTrue(
+            any(
+                "GROUP BY" in query["sql"].upper()
+                for query in queries.captured_queries
+            )
+        )
+
     def test_warmup_history_is_data_pending_not_a_fabricated_risk_off(self):
         from datetime import date, timedelta
         from unittest.mock import patch

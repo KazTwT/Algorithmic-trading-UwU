@@ -23,11 +23,15 @@ This module is the bridge between the strategy and the database:
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
+
+from django.core.cache import cache
+from django.db.models import Count, Max, Min, Q, Sum
 
 from trading.models import PriceData, Stock
 from trading.services.market_calendar import expected_decision_session, is_trading_day
@@ -267,6 +271,76 @@ class V10Engine:
     # -- decision ----------------------------------------------------------
 
     def decision(self) -> Tuple[Optional[V10Decision], str]:
+        """Replayed decision, cached by the stored V10 data fingerprint.
+
+        A rapid-fire cycle used to load every stored bar and replay the whole
+        state machine on each wake-up.  The replay is still the source of truth,
+        but the same stored series/config/decision date yields the same result,
+        so cache it for a short window (and invalidate naturally when a bar is
+        added/repaired and the fingerprint changes).
+        """
+
+        cutoff = self._decision_cutoff()
+        stats = PriceData.objects.filter(
+            stock__ticker__in=self.tickers(), date__lte=cutoff
+        ).aggregate(
+            rows=Count("id"),
+            max_id=Max("id"),
+            last=Max("date"),
+            first=Min("date"),
+            close_sum=Sum("close"),
+            adjusted_sum=Sum("adjusted_close"),
+            volume_sum=Sum("volume"),
+            rth_rows=Count(
+                "id",
+                filter=Q(
+                    session_kind=PriceData.SESSION_RTH,
+                    close_minute_et__isnull=False,
+                ),
+            ),
+        )
+        fingerprint_raw = "|".join(
+            [
+                "v10_decision:v4",
+                str(cutoff),
+                str(stats["rows"]),
+                str(stats["max_id"]),
+                str(stats["last"]),
+                str(stats["first"]),
+                str(stats["close_sum"]),
+                str(stats["adjusted_sum"]),
+                str(stats["volume_sum"]),
+                str(stats["rth_rows"]),
+                str(sorted(self.config.items())),
+            ]
+        )
+        fingerprint = (
+            "v10_decision:" + hashlib.sha256(
+                fingerprint_raw.encode("utf-8")
+            ).hexdigest()
+        )
+        cached = cache.get(fingerprint)
+        if cached is not None:
+            decision, error, frame_ready, sessions = cached
+            self.last_frame_ready = bool(frame_ready)
+            self.sessions_available = int(sessions)
+            return decision, error
+
+        decision, error = self._compute_decision()
+        if decision is not None:
+            cache.set(
+                fingerprint,
+                (
+                    decision,
+                    error,
+                    self.last_frame_ready,
+                    self.sessions_available,
+                ),
+                60,
+            )
+        return decision, error
+
+    def _compute_decision(self) -> Tuple[Optional[V10Decision], str]:
         """Replay the state machine over stored history and return today's call.
 
         Sets ``self.last_frame_ready`` so the caller can tell a genuine cash

@@ -101,6 +101,17 @@ def get_latest_close_prices(stock_ids):
     return result
 
 
+def _latest_stored_close(stock_id):
+    """Newest stored close for one stock, without materializing its history."""
+
+    return (
+        PriceData.objects.filter(stock_id=stock_id)
+        .order_by('-date')
+        .values_list('close', flat=True)
+        .first()
+    )
+
+
 def _row_adjusted_close(row):
     """Provider-adjusted close, or ``None`` when the provider did not supply it.
 
@@ -329,19 +340,32 @@ def dashboard(request):
     # 28-day GitHub contribution-style grid (4 weeks) - Cached with 60s TTL
     activity_grid = cache.get("dashboard_activity_grid_28d")
     if activity_grid is None:
+        from django.db.models.functions import TruncDate
+
         today = timezone.now().date()
         start_date = today - timedelta(days=27)
+        window_start = timezone.now() - timedelta(days=28)
 
-        recent_28d_trades = list(Trade.objects.filter(created_at__gte=timezone.now() - timedelta(days=28)).values_list('created_at', flat=True))
-        recent_28d_logs = list(AutomationLog.objects.filter(timestamp__gte=timezone.now() - timedelta(days=28)).values_list('timestamp', flat=True))
-
+        # Aggregate per day in SQL: loading every trade/log timestamp into
+        # Python made the dashboard cost grow with total history.
+        trade_counts = dict(
+            Trade.objects.filter(created_at__gte=window_start)
+            .annotate(day=TruncDate("created_at"))
+            .values("day")
+            .annotate(actions=Count("id"))
+            .values_list("day", "actions")
+        )
+        log_counts = dict(
+            AutomationLog.objects.filter(timestamp__gte=window_start)
+            .annotate(day=TruncDate("timestamp"))
+            .values("day")
+            .annotate(actions=Count("id"))
+            .values_list("day", "actions")
+        )
         daily_actions = {}
-        for dt in recent_28d_trades:
-            d = dt.date()
-            daily_actions[d] = daily_actions.get(d, 0) + 1
-        for dt in recent_28d_logs:
-            d = dt.date()
-            daily_actions[d] = daily_actions.get(d, 0) + 1
+        for source in (trade_counts, log_counts):
+            for day, actions in source.items():
+                daily_actions[day] = daily_actions.get(day, 0) + int(actions)
 
         activity_grid = []
         for day_offset in range(28):
@@ -1888,11 +1912,11 @@ def _execute_portfolio_sells_batch(portfolio, user_secret, use_broker, trading_e
                 latest_prices[sid] = close
         missing_ids = [sid for sid in stock_ids if sid not in latest_prices]
         if missing_ids:
-            fallback_prices = PriceData.objects.filter(
-                stock_id__in=missing_ids
-            ).order_by('stock_id', '-date').values_list('stock_id', 'close')
-            for sid, close in fallback_prices:
-                if sid not in latest_prices:
+            # Bounded per-stock lookup: never materialize a stock's entire
+            # price history just because it has no recent quote.
+            for sid in missing_ids:
+                close = _latest_stored_close(sid)
+                if close is not None:
                     latest_prices[sid] = close
 
     executed_trades = []
@@ -2040,11 +2064,11 @@ def _execute_portfolio_buys_batch(portfolio, user_secret, use_broker, trading_ex
                 latest_prices[sid] = close
         missing_ids = [sid for sid in stock_ids if sid not in latest_prices]
         if missing_ids:
-            fallback_prices = PriceData.objects.filter(
-                stock_id__in=missing_ids
-            ).order_by('stock_id', '-date').values_list('stock_id', 'close')
-            for sid, close in fallback_prices:
-                if sid not in latest_prices:
+            # Bounded per-stock lookup: never materialize a stock's entire
+            # price history just because it has no recent quote.
+            for sid in missing_ids:
+                close = _latest_stored_close(sid)
+                if close is not None:
                     latest_prices[sid] = close
 
     executed_trades = []
