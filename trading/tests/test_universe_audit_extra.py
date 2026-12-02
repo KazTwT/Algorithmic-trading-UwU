@@ -69,6 +69,34 @@ class UniverseAuditExtraTests(TestCase):
         call_command("universe_audit", stdout=out)
         self.assertIn("[WARN] bundled_symbols: 1 not tracked", out.getvalue())
 
+    def test_duplicate_section_reports_none_on_a_clean_universe(self):
+        # Guard the "none" detail: a healthy universe must say so explicitly
+        # rather than silently dropping the section (a regression that made the
+        # audit look clean only because it stopped reporting).
+        for ticker in ("QQQ", "TQQQ", "QLD", "BIL"):
+            _bar(Stock.objects.create(ticker=ticker, name=ticker))
+
+        out = StringIO()
+        call_command("universe_audit", stdout=out)
+
+        self.assertIn("[OK  ] dot_dash_duplicates: none", out.getvalue())
+
+    def test_bundled_symbols_check_engages_at_the_maturity_threshold(self):
+        # Below 100 tracked rows the bundled-coverage check stays silent...
+        Stock.objects.bulk_create(
+            [Stock(ticker=f"T{index:03d}", name="synthetic") for index in range(99)]
+        )
+        out = StringIO()
+        call_command("universe_audit", stdout=out)
+        self.assertNotIn("bundled_symbols", out.getvalue())
+
+        # ...and crossing 100 rows enables it, warning about missing bundled
+        # S&P symbols instead of reporting a false "complete".
+        Stock.objects.create(ticker="T099", name="synthetic")
+        out = StringIO()
+        call_command("universe_audit", stdout=out)
+        self.assertIn("[WARN] bundled_symbols:", out.getvalue())
+
     def test_clean_universe_exits_without_findings(self):
         for ticker in ("QQQ", "TQQQ", "QLD", "BIL"):
             stock = Stock.objects.create(ticker=ticker, name=ticker)
