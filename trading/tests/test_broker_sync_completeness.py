@@ -60,6 +60,98 @@ class _PartialBalanceSnapTrade:
         self.account_information = _PartialBalanceAccountInfo()
 
 
+class _CashOnlyBalanceAccountInfo:
+    """Re-linked Alpaca Paper shape: cash only, no total/equity anywhere."""
+
+    def get_all_account_positions(self, **kwargs):
+        return _Response(
+            {
+                "results": [
+                    {
+                        "symbol": "BIL",
+                        "units": 10,
+                        "price": 100.0,
+                        "market_value": 1000.0,
+                        "average_purchase_price": 100.0,
+                    }
+                ]
+            }
+        )
+
+    def get_user_account_balance(self, **kwargs):
+        return _Response({"balances": [{"currency": "USD", "cash": 5000.0}]})
+
+    def list_all_user_accounts(self, **kwargs):
+        return _Response(
+            [
+                {
+                    "id": "cash-only-account",
+                    "number": "PA123456",
+                    "name": "Alpaca Paper",
+                    "balance": {"cash": 5000.0},
+                }
+            ]
+        )
+
+    def list_user_accounts(self, **kwargs):
+        return self.list_all_user_accounts(**kwargs)
+
+    def get_account_details(self, **kwargs):
+        return _Response(
+            {
+                "id": "cash-only-account",
+                "number": "PA123456",
+                "is_paper": True,
+                "balance": {"cash": 5000.0},
+            }
+        )
+
+    def get_user_account_orders_v2(self, **kwargs):
+        return _Response({"orders": []})
+
+
+class _CashOnlyBalanceSnapTrade:
+    def __init__(self):
+        self.account_information = _CashOnlyBalanceAccountInfo()
+
+
+class SnapTradeCashOnlyBalanceTests(TestCase):
+    def setUp(self):
+        self.old_sync = timezone.now().replace(microsecond=0) - timedelta(hours=2)
+
+    def test_cash_plus_positions_confirms_the_book(self):
+        portfolio = Portfolio.objects.create(
+            name="Cash Only Alpaca Paper",
+            initial_cash=Decimal("5000.00"),
+            current_cash=Decimal("5000.00"),
+            total_value=Decimal("5000.00"),
+            last_synced_at=self.old_sync,
+            snaptrade_user_id="cash-only-user",
+            snaptrade_account_id="cash-only-account",
+            snaptrade_user_secret="cash-only-secret",
+            is_active=True,
+        )
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = _CashOnlyBalanceSnapTrade()
+
+        with patch("trading.services.autotrader.AutoTrader"):
+            executor.sync_portfolio_positions(portfolio)
+
+        portfolio.refresh_from_db()
+        self.assertTrue(portfolio._broker_sync_ok)
+        self.assertEqual(portfolio.sync_status, "OK")
+        self.assertEqual(portfolio.current_cash, Decimal("5000.00"))
+        self.assertEqual(portfolio.broker_total_equity, Decimal("6000.00"))
+        self.assertEqual(portfolio.total_value, Decimal("6000.00"))
+        self.assertIsNotNone(portfolio.last_synced_at)
+        self.assertNotEqual(portfolio.last_synced_at, self.old_sync)
+
+        position = Position.objects.get(
+            portfolio=portfolio, stock__ticker="BIL"
+        )
+        self.assertEqual(position.quantity, 10)
+
+
 class _PartialAlpacaClient:
     is_paper = True
 

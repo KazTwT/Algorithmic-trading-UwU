@@ -271,7 +271,7 @@ class V10SignalsPageTests(TestCase):
             self.assertIsNone(getattr(signal, "computed_target_price", None))
             self.assertIsNone(getattr(signal, "computed_stop_price", None))
 
-    def test_float_latest_close_is_coerced_for_pending_buy(self):
+    def test_float_latest_close_is_coerced_for_the_display_only(self):
         from unittest.mock import patch
 
         from django.utils import timezone
@@ -293,16 +293,17 @@ class V10SignalsPageTests(TestCase):
             response = self.client.get(reverse("trading:trading_signals"))
 
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            response.context["signals"][0].target_value, Decimal("200.00")
+        )
         signal.refresh_from_db()
-        self.assertEqual(signal.target_value, Decimal("200.00"))
+        self.assertEqual(signal.target_value, Decimal("0"))
 
-    def test_signals_page_purges_non_v10_rows(self):
-        """#149: the reachable purge block must also drop retired-universe rows."""
-        from django.core.cache import cache
+    def test_signals_page_hides_non_v10_rows_without_deleting_them(self):
+        """A GET must not purge the signal table; retired rows are hidden."""
         from django.utils import timezone
         from trading.models import Stock, TradingSignal
 
-        cache.delete("signals_purged_recently")
         legacy = Stock.objects.create(ticker="MSFT", name="Microsoft")
         TradingSignal.objects.create(
             stock=legacy,
@@ -314,8 +315,10 @@ class V10SignalsPageTests(TestCase):
         response = self.client.get(reverse("trading:trading_signals"))
 
         self.assertEqual(response.status_code, 200)
-        self.assertFalse(
-            TradingSignal.objects.filter(stock=legacy).exists()
+        self.assertTrue(TradingSignal.objects.filter(stock=legacy).exists())
+        self.assertNotIn(
+            legacy.id,
+            {signal.stock_id for signal in response.context["signals"]},
         )
 
     def test_signals_page_has_no_legacy_momentum_scanner_fields(self):

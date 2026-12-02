@@ -4,6 +4,7 @@ import pandas as pd
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional
 import logging
+import threading
 import time
 from urllib3.exceptions import MaxRetryError
 from massive.exceptions import BadResponse
@@ -33,26 +34,39 @@ class MassiveAPIClient:
         self.requests_per_minute = requests_per_minute
         self._cache = {}  # Simple in-memory cache
         self.request_times = []
+        # Prefetch runs in worker threads; an unsynchronised read/append let
+        # every worker see an empty window and exceed the provider's limit.
+        self._rate_lock = threading.Lock()
 
     def _get_cache_key(self, ticker: str, start_date: str, end_date: str) -> str:
         """Generate cache key for API requests"""
         return f"{ticker}:{start_date}:{end_date}"
 
     def _rate_limit(self):
-        """Implement rate limiting to strictly respect Massive's 5 req/min limit"""
-        current_time = time.time()
-        # Remove requests older than 60 seconds
-        self.request_times = [t for t in self.request_times if current_time - t < 60]
+        """Implement rate limiting to strictly respect Massive's req/min limit."""
+        with self._rate_lock:
+            current_time = time.time()
+            # Remove requests older than 60 seconds
+            self.request_times = [
+                t for t in self.request_times if current_time - t < 60
+            ]
 
-        if len(self.request_times) >= self.requests_per_minute:
-            sleep_time = 60.0 - (current_time - self.request_times[0]) + 1.0
-            if sleep_time > 0:
-                logger.info(f"Rate limiting: sleeping for {sleep_time:.2f} seconds to respect 5 calls/min limit")
-                time.sleep(sleep_time)
-                current_time = time.time()
-                self.request_times = [t for t in self.request_times if current_time - t < 60]
+            if len(self.request_times) >= self.requests_per_minute:
+                sleep_time = 60.0 - (current_time - self.request_times[0]) + 1.0
+                if sleep_time > 0:
+                    logger.info(
+                        "Rate limiting: sleeping for %.2f seconds to respect "
+                        "%s calls/min limit",
+                        sleep_time,
+                        self.requests_per_minute,
+                    )
+                    time.sleep(sleep_time)
+                    current_time = time.time()
+                    self.request_times = [
+                        t for t in self.request_times if current_time - t < 60
+                    ]
 
-        self.request_times.append(time.time())
+            self.request_times.append(time.time())
 
     def get_sp500_tickers(self) -> list[str]:
         """Returns every S&P 500 ticker in the bundled universe."""

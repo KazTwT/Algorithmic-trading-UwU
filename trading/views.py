@@ -208,24 +208,10 @@ def dashboard(request):
     # Get recent rebalance events
     recent_rebalances = list(RebalanceEvent.objects.order_by('-date')[:5])
     
-    # Get active portfolios and main portfolio holdings
+    # Get active portfolios and main portfolio holdings.  Rendering the
+    # dashboard is a read-only operation: it must never fabricate a $100k
+    # portfolio or restore/retarget a broker connection on a plain GET.
     portfolios = list(Portfolio.objects.filter(is_active=True))
-    if not portfolios:
-        from trading.services.portfolio_restorer import restore_connected_portfolio_if_missing
-        restored = restore_connected_portfolio_if_missing()
-        if restored:
-            portfolios = [restored]
-        else:
-            default_port, _ = Portfolio.objects.get_or_create(
-                name="Strategy V10.1 Master Portfolio",
-                defaults={
-                    "initial_cash": Decimal("100000.00"),
-                    "current_cash": Decimal("100000.00"),
-                    "total_value": Decimal("100000.00"),
-                    "is_active": True,
-                }
-            )
-            portfolios = [default_port]
     connected_ports = []
     try:
         from trading.services.order_router import _is_broker_connected
@@ -685,25 +671,19 @@ def trading_signals(request):
         selected_portfolio = active_portfolios[0]
 
     if not active_portfolios:
-        TradingSignal.objects.all().delete()
         signals = []
     else:
         target_portfolios = [selected_portfolio] if selected_portfolio else active_portfolios
         from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
 
-        # Purge executed signals, non-V10 rows, and orphan sell signals
-        # (debounced 60s to prevent locks on GET).
-        if not cache.get("signals_purged_recently"):
-            TradingSignal.objects.filter(is_executed=True).delete()
-            TradingSignal.objects.filter(is_executed=False).exclude(
-                stock__ticker__in=_V10_ASSETS
-            ).delete()
-            all_held_stock_ids = set(Stock.objects.filter(position__portfolio__in=active_portfolios, position__quantity__gt=0).values_list('id', flat=True))
-            TradingSignal.objects.filter(is_executed=False, signal_type='SELL').exclude(stock_id__in=all_held_stock_ids).delete()
-            cache.set("signals_purged_recently", True, 60)
-            active_stock_ids = all_held_stock_ids if (len(target_portfolios) == len(active_portfolios)) else set(Stock.objects.filter(position__portfolio__in=target_portfolios, position__quantity__gt=0).values_list('id', flat=True))
-        else:
-            active_stock_ids = set(Stock.objects.filter(position__portfolio__in=target_portfolios, position__quantity__gt=0).values_list('id', flat=True))
+        # A GET only filters in memory.  Deleting non-V10/executed/orphan rows
+        # here made a page refresh mutate the signal table.
+        active_stock_ids = set(
+            Stock.objects.filter(
+                position__portfolio__in=target_portfolios,
+                position__quantity__gt=0,
+            ).values_list('id', flat=True)
+        )
 
         all_signals = list(
             TradingSignal.objects.filter(
@@ -732,8 +712,8 @@ def trading_signals(request):
     pending_buys = [s for s in signals if s.signal_type == 'BUY']
     pending_sells = [s for s in signals if s.signal_type == 'SELL']
 
-    # Ensure every pending buy has a valid non-zero target_value using cached prices (batch updated)
-    signals_to_update = []
+    # Display a computed notional for a pending buy without persisting it on a
+    # GET; execution sizes from target_quantity/price when target_value is unset.
     for s in pending_buys:
         if not s.target_value or s.target_value <= Decimal("0"):
             price = s.stock._cached_latest_close
@@ -743,9 +723,6 @@ def trading_signals(request):
             # of inventing a $150 fill.
             if price and price > Decimal("0"):
                 s.target_value = Decimal(str(qty)) * Decimal(str(price))
-                signals_to_update.append(s)
-    if signals_to_update:
-        TradingSignal.objects.bulk_update(signals_to_update, ['target_value'])
 
     total_to_invest = sum((s.target_value or Decimal('0')) for s in pending_buys)
 
@@ -942,12 +919,6 @@ def create_portfolio(request):
 def portfolio_list(request):
     """Render list of all active user portfolios."""
     portfolios = list(Portfolio.objects.filter(is_active=True).order_by('name'))
-    if not portfolios:
-        from trading.services.portfolio_restorer import restore_connected_portfolio_if_missing
-        restored = restore_connected_portfolio_if_missing()
-        if restored:
-            portfolios = [restored]
-    
     context = {
         'portfolios': portfolios,
     }
@@ -2718,14 +2689,23 @@ def add_custom_stock(request):
         not tickers_raw
         or tickers_raw.strip().upper() in ('ALL_MISSING', 'BACKFILL', 'FETCH_ALL')
     )
+    repair_remaining = 0
     if repair_all:
         from django.db.models import Count
-        tickers = list(
+        missing = (
             Stock.objects.all()
             .annotate(num_bars=Count('price_data'))
             .filter(num_bars__lt=500)
-            .values_list('ticker', flat=True)
+            .order_by('ticker')
         )
+        total_missing = missing.count()
+        tickers = list(
+            missing.values_list('ticker', flat=True)[:max_add_tickers]
+        )
+        # Repair is paged exactly like an explicit add: one request may only
+        # prefetch the bounded batch.  The old unbounded selection fetched every
+        # under-populated row and the 10 workers bypassed the 5/min limiter.
+        repair_remaining = max(0, total_missing - len(tickers))
         if not tickers:
             msg = 'All universe stocks already have complete price history (500+ bars).'
             if is_native_html:
@@ -2977,6 +2957,11 @@ def add_custom_stock(request):
         threading.Thread(target=_async_backfill, args=(list(backfill_deferred),), daemon=True).start()
 
     msg = f"Successfully added {len(added_stocks)} stock(s) to universe."
+    if repair_remaining:
+        msg += (
+            f" {repair_remaining} more under-populated stock(s) remain; "
+            "submit repair again to continue."
+        )
     if backfill_deferred:
         msg += f" Price history for {len(backfill_deferred)} stock(s) queued for background sync."
     if failed_stocks:
@@ -2994,7 +2979,8 @@ def add_custom_stock(request):
         'message': msg,
         'added': added_stocks,
         'deferred': backfill_deferred,
-        'failed': failed_stocks
+        'failed': failed_stocks,
+        'remaining': repair_remaining,
     })
 
 

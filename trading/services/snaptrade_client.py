@@ -298,6 +298,45 @@ def _best_buying_power(entries, reference_equity=None):
     return best
 
 
+def _positions_market_value(positions_data):
+    """Broker-confirmed market value of the returned positions.
+
+    Some re-linked accounts (notably Alpaca Paper) return only ``cash`` in the
+    balance payload, with no total/equity.  The cash figure plus the broker's
+    own position values is still a confirmed book, not a local estimate.  A
+    row whose value cannot be derived makes the whole calculation unknown.
+    """
+
+    total = Decimal("0")
+    for pos_data in positions_data or []:
+        if pos_data is None:
+            continue
+        units = (
+            _extract_snaptrade_float(pos_data, "units")
+            or _extract_snaptrade_float(pos_data, "total_quantity")
+            or _extract_snaptrade_float(pos_data, "quantity")
+            or _extract_snaptrade_float(pos_data, "shares")
+            or 0.0
+        )
+        market = (
+            _extract_snaptrade_float(pos_data, "market_value")
+            or _extract_snaptrade_float(pos_data, "current_value")
+            or _extract_snaptrade_float(pos_data, "value")
+        )
+        if market is None:
+            price = _extract_snaptrade_float(pos_data, "price")
+            if price is None:
+                if not units:
+                    continue
+                return None
+            market = price * units
+        if not units and not market:
+            continue
+        value = Decimal(str(abs(market)))
+        total += -value if units < 0 else value
+    return total
+
+
 def _extract_ticker_and_name(pos_data):
     """
     Safely extract ticker symbol and company name from any SnapTrade position payload structure.
@@ -846,6 +885,29 @@ class TradingExecutor:
                             buying_power = bp
                 except Exception as det_ex:
                     logger.debug(f"Account detail balance inspection note: {det_ex}")
+
+            # Re-linked Alpaca Paper accounts can report only ``cash`` in the
+            # balance payload (no total/equity).  When the positions call was
+            # successful, cash + the broker's own position values is still a
+            # confirmed book.  This must never use local/stale values.
+            if (
+                api_positions_success
+                and cash_balance is not None
+                and (total_equity is None or total_equity <= 0)
+            ):
+                holdings = _positions_market_value(positions_data)
+                if holdings is not None:
+                    derived = Decimal(str(cash_balance)) + holdings
+                    if derived > 0:
+                        total_equity = float(derived)
+                        logger.info(
+                            "[SnapTrade] Balance payload omitted total/equity for "
+                            "portfolio %s; derived %.2f from confirmed cash + "
+                            "%d position(s).",
+                            portfolio.pk,
+                            float(derived),
+                            len(positions_data),
+                        )
 
             synced_positions = []
             active_symbols = set()
