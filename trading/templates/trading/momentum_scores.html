@@ -401,56 +401,104 @@ function runMarketScan() {
         spinner.classList.add('d-none');
         icon.classList.remove('d-none');
         if (data.success && data.top_gainers && data.top_gainers.length > 0) {
-            let html = `
-                <div class="table-responsive">
-                    <table class="table table-hover align-middle mb-0">
-                        <thead class="table-light">
-                            <tr>
-                                <th>#</th>
-                                <th>Ticker</th>
-                                <th class="text-end">12-1M Momentum Gain</th>
-                                <th class="text-end">1M Ago Price</th>
-                                <th class="text-end">Volume</th>
-                                <th class="text-center">Action</th>
-                            </tr>
-                        </thead>
-                        <tbody>
+            const wrapper = document.createElement('div');
+            wrapper.className = 'table-responsive';
+
+            const table = document.createElement('table');
+            table.className = 'table table-hover align-middle mb-0';
+
+            const thead = document.createElement('thead');
+            thead.className = 'table-light';
+            thead.innerHTML = `
+                <tr>
+                    <th>#</th>
+                    <th>Ticker</th>
+                    <th class="text-end">12-1M Momentum Gain</th>
+                    <th class="text-end">1M Ago Price</th>
+                    <th class="text-end">Volume</th>
+                    <th class="text-center">Action</th>
+                </tr>
             `;
+            table.appendChild(thead);
+
+            const tbody = document.createElement('tbody');
             data.top_gainers.forEach((g, idx) => {
-                html += `
-                    <tr>
-                        <td class="font-mono text-muted small">${idx + 1}</td>
-                        <td><span class="badge-ticker">${g.ticker}</span></td>
-                        <td class="text-end font-mono fw-bold text-success">+${g.return_12_1m}%</td>
-                        <td class="text-end font-mono text-muted">$${g.price_1m.toFixed(2)}</td>
-                        <td class="text-end font-mono text-muted small">${g.volume.toLocaleString()}</td>
-                        <td class="text-center">
-                            <button type="button" class="btn btn-xs btn-outline-success py-1 px-2" onclick="addSingleStockFromScan('${g.ticker}', this)">
-                                <i class="bi bi-plus-lg"></i> Track
-                            </button>
-                        </td>
-                    </tr>
-                `;
+                const tr = document.createElement('tr');
+
+                const rankCell = document.createElement('td');
+                rankCell.className = 'font-mono text-muted small';
+                rankCell.textContent = String(idx + 1);
+                tr.appendChild(rankCell);
+
+                const tickerCell = document.createElement('td');
+                const tickerBadge = document.createElement('span');
+                tickerBadge.className = 'badge-ticker';
+                // Provider data is untrusted: textContent, never an HTML template.
+                const ticker = String(g.ticker ?? '').trim();
+                tickerBadge.textContent = ticker;
+                tickerCell.appendChild(tickerBadge);
+                tr.appendChild(tickerCell);
+
+                const returnCell = document.createElement('td');
+                returnCell.className = 'text-end font-mono fw-bold text-success';
+                const returnPct = Number(g.return_12_1m);
+                returnCell.textContent = Number.isFinite(returnPct)
+                    ? `+${returnPct}%`
+                    : '-';
+                tr.appendChild(returnCell);
+
+                const priceCell = document.createElement('td');
+                priceCell.className = 'text-end font-mono text-muted';
+                const price = Number(g.price_1m);
+                priceCell.textContent = Number.isFinite(price)
+                    ? `$${price.toFixed(2)}`
+                    : '-';
+                tr.appendChild(priceCell);
+
+                const volumeCell = document.createElement('td');
+                volumeCell.className = 'text-end font-mono text-muted small';
+                const volume = Number(g.volume);
+                volumeCell.textContent = Number.isFinite(volume)
+                    ? volume.toLocaleString()
+                    : '-';
+                tr.appendChild(volumeCell);
+
+                const actionCell = document.createElement('td');
+                actionCell.className = 'text-center';
+                const trackButton = document.createElement('button');
+                trackButton.type = 'button';
+                trackButton.className = 'btn btn-xs btn-outline-success py-1 px-2';
+                const icon = document.createElement('i');
+                icon.className = 'bi bi-plus-lg';
+                trackButton.appendChild(icon);
+                trackButton.appendChild(document.createTextNode(' Track'));
+                trackButton.addEventListener('click', () => {
+                    addSingleStockFromScan(ticker, trackButton);
+                });
+                actionCell.appendChild(trackButton);
+                tr.appendChild(actionCell);
+
+                tbody.appendChild(tr);
             });
-            html += `</tbody></table></div>`;
-            container.innerHTML = html;
+            table.appendChild(tbody);
+            wrapper.appendChild(table);
+            container.replaceChildren(wrapper);
         } else {
-            container.innerHTML = `
-                <div class="alert alert-warning py-3 text-center small mb-0">
-                    ${data.error || 'No market gainers found or market data unavailable.'}
-                </div>
-            `;
+            const warning = document.createElement('div');
+            warning.className = 'alert alert-warning py-3 text-center small mb-0';
+            warning.textContent =
+                data.error || 'No market gainers found or market data unavailable.';
+            container.replaceChildren(warning);
         }
     })
     .catch(err => {
         btn.disabled = false;
         spinner.classList.add('d-none');
         icon.classList.remove('d-none');
-        container.innerHTML = `
-            <div class="alert alert-danger py-3 text-center small mb-0">
-                Failed to execute scan: ${err}
-            </div>
-        `;
+        const failure = document.createElement('div');
+        failure.className = 'alert alert-danger py-3 text-center small mb-0';
+        failure.textContent = 'Failed to execute scan: ' + String(err);
+        container.replaceChildren(failure);
     });
 }
 

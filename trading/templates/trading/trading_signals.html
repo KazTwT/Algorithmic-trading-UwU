@@ -644,8 +644,8 @@
                     Batch Actions
                 </button>
                 <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 font-mono small rounded-3 mt-1" style="font-size: 13px;">
-                    <li><a class="dropdown-item text-danger py-2" href="#" onclick="executeSellAll(); return false;"><i class="bi bi-arrow-down-right me-2"></i> Sell All Only ({{ pending_sells_count }})</a></li>
-                    <li><a class="dropdown-item text-success py-2" href="#" onclick="openBuyAllModal(); return false;"><i class="bi bi-lightning-charge-fill me-2"></i> Buy All Only ({{ pending_buys_count }})</a></li>
+                    <li><a class="dropdown-item text-danger py-2" href="#" onclick="executeSellAll(); return false;"><i class="bi bi-arrow-down-right me-2"></i> Sell All Only ({{ pending_sells_count |escapejs }})</a></li>
+                    <li><a class="dropdown-item text-success py-2" href="#" onclick="openBuyAllModal(); return false;"><i class="bi bi-lightning-charge-fill me-2"></i> Buy All Only ({{ pending_buys_count |escapejs }})</a></li>
                 </ul>
             </div>
             {% elif pending_sells_count > 0 %}
@@ -865,19 +865,19 @@
                                     </span>
                                     {% if signal.signal_type == 'BUY' %}
                                     <button type="button" class="btn-exec-buy"
-                                        onclick="openTradeModal('{{ signal.id }}', '{{ signal.stock.ticker }}', '{{ signal.signal_type }}', '{{ signal.target_value|default:"0" }}', '{{ signal.target_quantity|default:"0" }}', '{{ signal.stock.latest_close_price|default:"" }}')">
+                                        onclick="openTradeModal('{{ signal.id |escapejs }}', '{{ signal.stock.ticker |escapejs }}', '{{ signal.signal_type |escapejs }}', '{{ signal.target_value|default:"0" |escapejs }}', '{{ signal.target_quantity|default:"0" |escapejs }}', '{{ signal.stock.latest_close_price|default:"" |escapejs }}')">
                                         <i class="bi bi-lightning-charge-fill"></i>
                                         <span>Buy</span>
                                     </button>
                                     {% else %}
                                     <button type="button" class="btn-exec-sell"
-                                        onclick="openTradeModal('{{ signal.id }}', '{{ signal.stock.ticker }}', '{{ signal.signal_type }}', '{{ signal.target_value|default:"0" }}', '{{ signal.target_quantity|default:"0" }}', '{{ signal.stock.latest_close_price|default:"" }}')">
+                                        onclick="openTradeModal('{{ signal.id |escapejs }}', '{{ signal.stock.ticker |escapejs }}', '{{ signal.signal_type |escapejs }}', '{{ signal.target_value|default:"0" |escapejs }}', '{{ signal.target_quantity|default:"0" |escapejs }}', '{{ signal.stock.latest_close_price|default:"" |escapejs }}')">
                                         <i class="bi bi-arrow-down-right"></i>
                                         <span>Sell</span>
                                     </button>
                                     {% endif %}
                                     <button type="button" class="btn-exec-dismiss" title="Dismiss / Unpend Signal"
-                                        onclick="unpendSingleSignal('{{ signal.id }}', '{{ signal.stock.ticker }}', this)">
+                                        onclick="unpendSingleSignal('{{ signal.id |escapejs }}', '{{ signal.stock.ticker |escapejs }}', this)">
                                         <i class="bi bi-x-lg"></i>
                                     </button>
                                 </div>
@@ -1133,8 +1133,8 @@
         document.getElementById('modalTradeValue').value = parseFloat(value || 0).toFixed(2);
         const priceText = price ? `$${parseFloat(price).toFixed(2)}` : 'latest close unavailable';
         document.getElementById('modalOrderSummary').innerHTML = `
-            <div><strong>${ticker}</strong> | Action: <span class="${type === 'BUY' ? 'text-success fw-bold' : 'text-danger fw-bold'}">${type}</span></div>
-            <div>Latest Price: ${priceText} | Target Shares: ~${qty || 0} (Max ${{ system_settings.max_capital_per_stock|default:5000|floatformat:0 }} / stock)</div>
+            <div><strong>${escapeHtml(ticker)}</strong> | Action: <span class="${escapeHtml(type === 'BUY' ? 'text-success fw-bold' : 'text-danger fw-bold')}">${escapeHtml(type)}</span></div>
+            <div>Latest Price: ${escapeHtml(priceText)} | Target Shares: ~${escapeHtml(qty || 0)} (Max ${{ system_settings.max_capital_per_stock|default:5000|floatformat:0 }} / stock)</div>
         `;
         const modal = new bootstrap.Modal(document.getElementById('tradeModal'));
         modal.show();

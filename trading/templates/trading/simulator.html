@@ -596,20 +596,22 @@ function renderResults(sim) {
     trades.forEach(t => {
         const row = document.createElement('tr');
         const isWin = t.is_win;
+        const pnlClass = isWin ? 'text-success' : 'text-danger';
+        const pnlText = `${isWin ? '+' : ''}$${Number(t.pnl).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
         row.innerHTML = `
-            <td class="ps-4 fw-bold text-dark">${t.ticker}</td>
-            <td class="text-secondary">${t.entry_date}</td>
-            <td class="text-secondary">${t.exit_date}</td>
-            <td>${t.shares}</td>
-            <td>$${t.buy_price.toFixed(2)}</td>
-            <td>$${t.sell_price.toFixed(2)}</td>
-            <td class="fw-bold ${isWin ? 'text-success' : 'text-danger'}">
-                ${isWin ? '+' : ''}$${t.pnl.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            <td class="ps-4 fw-bold text-dark">${escapeHtml(t.ticker)}</td>
+            <td class="text-secondary">${escapeHtml(t.entry_date)}</td>
+            <td class="text-secondary">${escapeHtml(t.exit_date)}</td>
+            <td>${escapeHtml(t.shares)}</td>
+            <td>$${escapeHtml(Number(t.buy_price).toFixed(2))}</td>
+            <td>$${escapeHtml(Number(t.sell_price).toFixed(2))}</td>
+            <td class="fw-bold ${escapeHtml(pnlClass)}">
+                ${escapeHtml(pnlText)}
             </td>
-            <td class="fw-bold ${isWin ? 'text-success' : 'text-danger'}">
-                ${isWin ? '+' : ''}${t.pnl_pct.toFixed(2)}%
+            <td class="fw-bold ${escapeHtml(pnlClass)}">
+                ${escapeHtml(Number(t.pnl_pct).toFixed(2))}%
             </td>
-            <td class="pe-4 text-muted small">${t.reason}</td>
+            <td class="pe-4 text-muted small">${escapeHtml(t.reason)}</td>
         `;
         tableBody.appendChild(row);
     });
