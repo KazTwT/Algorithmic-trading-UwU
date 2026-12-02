@@ -8,7 +8,7 @@ from pathlib import Path
 from django.test import SimpleTestCase, TestCase
 
 from portfolio.models import Portfolio, Trade
-from trading.models import Stock
+from trading.models import AutomationLog, Stock
 from trading.services.audit_logger import TradeAuditLogger
 from trading.services.notification_service import get_notification_publisher
 from trading.services.redaction import (
@@ -20,6 +20,7 @@ from trading.services.trade_audit_logger import (
     append_trade_audit_log,
     read_trade_audit_logs,
 )
+from trading.tests.support import AuthenticatedTestCase
 
 
 class RedactSecretsHelperTests(SimpleTestCase):
@@ -189,3 +190,48 @@ class AuditLogRedactionTests(SimpleTestCase):
         dumped = json.dumps(records)
         self.assertNotIn("hunter2", dumped)
         self.assertNotIn("super-secret-token", dumped)
+
+
+class AutomationLogRedactionTests(AuthenticatedTestCase):
+    def setUp(self):
+        Portfolio.objects.create(
+            name="Activity Redaction Portfolio",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            is_active=True,
+        )
+
+    def test_automation_log_details_are_redacted_on_save(self):
+        log = AutomationLog.objects.create(
+            action="ERROR",
+            status="ERROR",
+            details="broker rejected password=hunter2",
+        )
+
+        self.assertNotIn("hunter2", log.details)
+        log.refresh_from_db()
+        self.assertNotIn("hunter2", log.details)
+
+    def test_activity_api_and_dashboard_hide_legacy_bulk_secrets(self):
+        # bulk_create bypasses save(), simulating a row written before the
+        # persistence guard existed (or by an old process).
+        AutomationLog.objects.bulk_create(
+            [
+                AutomationLog(
+                    action="ERROR",
+                    status="ERROR",
+                    details="broker rejected token=abc123",
+                )
+            ]
+        )
+
+        api = self.client.get("/api/bot-activity/?limit=5")
+        self.assertEqual(api.status_code, 200)
+        api_body = api.content.decode("utf-8")
+        self.assertNotIn("abc123", api_body)
+        self.assertIn("***", api_body)
+
+        dashboard = self.client.get("/")
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertNotIn("abc123", dashboard.content.decode("utf-8"))

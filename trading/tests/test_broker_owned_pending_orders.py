@@ -144,3 +144,60 @@ class BrokerOwnedPendingOrderTests(TestCase):
         self.assertEqual(broker.checks, [trade.pk])
         trade.refresh_from_db()
         self.assertEqual(trade.status, "FILLED")
+
+    def test_broker_confirmed_buy_settles_despite_zero_local_cash(self):
+        """#255: broker-owned fills must not be rejected on stale local cash."""
+        self.settings.execution_mode = "broker"
+        self.settings.save()
+        Portfolio.objects.filter(pk=self.portfolio.pk).update(
+            current_cash=Decimal("0.00")
+        )
+        trade = Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            order_type="MARKET",
+            quantity=1,
+            price=Decimal("100.00"),
+            status="SUBMITTED",
+            is_settled=False,
+            external_order_id="alp-owned-buy-1",
+        )
+
+        class _Broker:
+            def update_trade_status(self, row):
+                row.status = "FILLED"
+                row.filled_quantity = row.quantity
+                row.filled_price = Decimal("100.00")
+                row.order_value = Decimal(row.quantity) * row.filled_price
+                row.save(
+                    update_fields=[
+                        "status",
+                        "filled_quantity",
+                        "filled_price",
+                        "order_value",
+                    ]
+                )
+                return True
+
+        with (
+            patch(
+                "trading.services.order_router._is_broker_connected",
+                return_value=True,
+            ),
+            patch(
+                "trading.services.order_router._get_broker_executor",
+                return_value=_Broker(),
+            ),
+        ):
+            filled = get_order_router(self.portfolio).evaluate_pending_orders(
+                self.portfolio, ticks={"QQQ": Decimal("100.00")}
+            )
+
+        self.assertEqual([row.pk for row in filled], [trade.pk])
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "FILLED")
+        position = Position.objects.get(
+            portfolio=self.portfolio, stock=self.stock
+        )
+        self.assertEqual(position.quantity, 11)

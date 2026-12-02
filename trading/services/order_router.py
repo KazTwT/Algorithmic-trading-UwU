@@ -1831,7 +1831,14 @@ class OrderRouterService:
                         if not trade_db.is_settled:
                             try:
                                 trade_db.update_position(
-                                    enforce_cash=not dispatch_to_broker
+                                    # Only a purely local paper fill may
+                                    # refuse on local cash.  Broker-owned rows
+                                    # are settled from the broker's confirmed
+                                    # state even when local cash is stale.
+                                    enforce_cash=(
+                                        not dispatch_to_broker
+                                        and not query_broker_status
+                                    )
                                 )
                             except ValueError as cash_err:
                                 # A resting BUY may trigger after another fill

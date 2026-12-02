@@ -571,6 +571,29 @@ class AutomationLog(models.Model):
     ROUTINE_MAX_ROWS = 2000
     AUDIT_RETENTION_DAYS = 365
 
+    @property
+    def redacted_details(self) -> str:
+        """Serialize details without embedding broker/driver credentials.
+
+        Legacy rows and ``bulk_create`` bypass ``save``; read paths use this
+        property so the activity UI/API never echoes a stale raw secret.
+        """
+        from trading.services.redaction import redact_secrets
+
+        return redact_secrets(self.details or "")
+
+    def save(self, *args, **kwargs):
+        if self.details:
+            from trading.services.redaction import redact_secrets
+
+            redacted = redact_secrets(self.details)
+            if redacted != self.details:
+                self.details = redacted
+                update_fields = kwargs.get("update_fields")
+                if update_fields is not None and "details" not in update_fields:
+                    kwargs["update_fields"] = list(update_fields) + ["details"]
+        super().save(*args, **kwargs)
+
     @classmethod
     def prune(cls) -> int:
         """Prune noisy routine rows without evicting the trading audit trail.

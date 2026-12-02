@@ -521,7 +521,7 @@ def dashboard(request):
             'type': 'LOG',
             'action': l.get_action_display() if hasattr(l, 'get_action_display') else l.action,
             'badge_class': 'bg-primary-subtle text-primary border border-primary-subtle' if l.status == 'SUCCESS' else ('bg-danger-subtle text-danger border border-danger-subtle' if l.status == 'ERROR' else 'bg-secondary-subtle text-secondary border'),
-            'details': l.details or 'Engine cycle executed',
+            'details': l.redacted_details or 'Engine cycle executed',
             'source_page': 'Strategy Engine' if 'SIGNAL' in l.action or 'V5' in l.action else ('Risk Desk' if 'STOP' in l.action or 'CIRCUIT' in l.action else 'System'),
             'icon': 'bi-cpu' if 'STRATEGY' in l.action or 'V5' in l.action else ('bi-shield-check' if 'STOP' in l.action or 'CIRCUIT' in l.action else 'bi-activity'),
         })
@@ -3635,7 +3635,7 @@ def settings_view(request):
         "latest_event_payload": {
             "action": first_log.action if first_log else None,
             "status": first_log.status if first_log else None,
-            "details": first_log.details if first_log else None,
+            "details": first_log.redacted_details if first_log else None,
             "timestamp": first_log.timestamp.isoformat() if first_log else None,
         } if first_log else None,
     }
@@ -4604,7 +4604,7 @@ def api_bot_activity(request):
             "timestamp": l.timestamp.strftime("%H:%M:%S"),
             "action": l.action,
             "status": l.status,
-            "details": l.details,
+            "details": l.redacted_details,
             "signals_count": l.signals_count,
             "trades_count": l.trades_count,
             "total_value": float(l.total_value),

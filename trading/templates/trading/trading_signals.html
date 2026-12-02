@@ -894,7 +894,7 @@
                             <div class="small text-secondary mt-2">
                                 <i class="bi bi-info-circle me-1"></i>
                                 Last engine run {{ last_cycle_log.timestamp|date:"M d, H:i" }}:
-                                {{ last_cycle_log.details }}
+                                {{ last_cycle_log.redacted_details }}
                             </div>
                             {% endif %}
                             <button class="btn-exec-rebalance mt-3" onclick="generateSignals()">

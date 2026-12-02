@@ -967,8 +967,8 @@
                                         {% endif %}
                                     </td>
                                     <td class="font-mono" style="font-size: 11px;">{{ log.trades_count }} trades</td>
-                                    <td class="pe-3 text-secondary text-truncate" style="max-width: 400px; font-size: 11px;" title="{{ log.details }}">
-                                        {{ log.details|default:"-" }}
+                                    <td class="pe-3 text-secondary text-truncate" style="max-width: 400px; font-size: 11px;" title="{{ log.redacted_details }}">
+                                        {{ log.redacted_details|default:"-" }}
                                     </td>
                                 </tr>
                                 {% empty %}
