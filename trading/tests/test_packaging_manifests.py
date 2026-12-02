@@ -54,6 +54,9 @@ class DeployManifestTests(SimpleTestCase):
         self.assertIn("requirements.lock", build)
         self.assertIn("manage.py check --deploy --fail-level WARNING", build)
         self.assertIn("manage.py test trading portfolio", build)
+        # #201: the release gate shuffles with a fixed seed so ordering
+        # dependence fails before a deploy instead of in production.
+        self.assertIn("--shuffle=1729", build)
         self.assertIn("collectstatic", build)
         # The gate must not touch the deployed DATABASE_URL: the managed role
         # often cannot CREATE/DROP the test database, so the build would fail
@@ -108,6 +111,8 @@ class DeployManifestTests(SimpleTestCase):
         ):
             with self.subTest(gate=gate):
                 self.assertIn(gate, workflow)
+        # #201: a fixed-seed shuffle catches order dependence before merge.
+        self.assertIn("--shuffle=1729", workflow)
 
     def test_render_start_runs_the_daemon_with_the_market_hours_gate(self):
         root = Path(settings.BASE_DIR)

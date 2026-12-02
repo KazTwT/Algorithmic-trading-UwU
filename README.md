@@ -137,7 +137,7 @@ Copy-Item .env.example .env
 .venv\Scripts\python.exe manage.py createsuperuser
 .venv\Scripts\python.exe manage.py seed_v10_history
 .venv\Scripts\python.exe manage.py check
-.venv\Scripts\python.exe manage.py test trading portfolio -v 1
+.venv\Scripts\python.exe manage.py test trading portfolio -v 1 --shuffle=1729
 .venv\Scripts\python.exe manage.py runserver 127.0.0.1:8000
 ```
 
@@ -249,7 +249,7 @@ and history-upsert behavior are covered by regression tests in
 
 ```powershell
 .venv\Scripts\python.exe manage.py check
-.venv\Scripts\python.exe manage.py test trading portfolio -v 1
+.venv\Scripts\python.exe manage.py test trading portfolio -v 1 --shuffle=1729
 ```
 
 `manage.py test trading portfolio` is the canonical guarded suite: it runs the

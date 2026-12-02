@@ -117,7 +117,7 @@ Every change must pass:
 
 ```powershell
 .venv\Scripts\python.exe manage.py check
-.venv\Scripts\python.exe manage.py test trading portfolio -v 1
+.venv\Scripts\python.exe manage.py test trading portfolio -v 1 --shuffle=1729
 ```
 
 Documentation-only changes should leave `manage.py check` clean. Trading-rule

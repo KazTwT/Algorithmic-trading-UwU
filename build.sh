@@ -31,7 +31,7 @@ echo "Running the documented release gate (canonical test suite)..."
 # The build must never create/destroy a test database on the deployed
 # DATABASE_URL: a managed Postgres role often lacks CREATEDB, which would fail
 # the build for the wrong reason.  Force a throw-away local SQLite database.
-USE_SQLITE=1 SQLITE_PATH="$PWD/build_test.sqlite3" python manage.py test trading portfolio -v 1
+USE_SQLITE=1 SQLITE_PATH="$PWD/build_test.sqlite3" python manage.py test trading portfolio -v 1 --shuffle=1729
 
 echo "Collecting static assets for WhiteNoise..."
 python manage.py collectstatic --noinput

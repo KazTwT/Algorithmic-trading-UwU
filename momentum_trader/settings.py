@@ -259,11 +259,25 @@ else:
 TESTING = "test" in sys.argv
 
 if TESTING:
+    import atexit
     import tempfile
 
-    _TEST_RUNTIME_DIR = Path(
-        tempfile.mkdtemp(prefix="quanttrader-test-runtime-")
+    from trading.services.test_runtime import (
+        TEST_RUNTIME_PREFIX,
+        cleanup_stale_test_runtime_dirs,
+        remove_test_runtime_dir,
     )
+
+    _TEST_RUNTIME_DIR = Path(tempfile.mkdtemp(prefix=TEST_RUNTIME_PREFIX))
+    # Registered during settings import, so it runs after handlers installed
+    # later (atexit unwinds in reverse order) and the logs are closed first.
+    atexit.register(remove_test_runtime_dir, [_TEST_RUNTIME_DIR])
+
+    # A crashed or killed test process never reaches its exit hook, so the next
+    # run sweeps older orphans.  The helper's age threshold protects this live
+    # directory and any concurrently running suite.
+    cleanup_stale_test_runtime_dirs(exclude=_TEST_RUNTIME_DIR)
+
     RUNTIME_DIR = _TEST_RUNTIME_DIR
     AUDIT_LOG_DIR = _TEST_RUNTIME_DIR / "logs"
     DATA_DIR = _TEST_RUNTIME_DIR / "data"
