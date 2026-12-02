@@ -1061,6 +1061,11 @@ class TradeAuditLogger:
             if record.get("event_type") in ("FILL_EXECUTED", "TRADE_FILLED")
             and record.get("trade_id")
         }
+        # A fill row is the unit of truth.  If the same TradeFill reached the
+        # trail more than once (a retried hook, an explicit log_fill_event), it
+        # must still replay as one fill with one cash movement.  fill_id is the
+        # TradeFill primary key, so distinct partial fills keep distinct ids.
+        replayed_fill_ids = set()
 
         for record in records:
             ev = record.get("event_type")
@@ -1091,6 +1096,20 @@ class TradeAuditLogger:
             trade_state["status"] = record.get("status")
 
             is_granular_fill = ev in ("FILL_EXECUTED", "TRADE_FILLED")
+            if is_granular_fill:
+                metadata = record.get("metadata")
+                fill_id = (
+                    metadata.get("fill_id")
+                    if isinstance(metadata, dict)
+                    else None
+                )
+                if fill_id is not None:
+                    if fill_id in replayed_fill_ids:
+                        # Same TradeFill row already replayed: keep the event
+                        # for traceability but do not count or move cash twice.
+                        is_granular_fill = False
+                    else:
+                        replayed_fill_ids.add(fill_id)
             is_legacy_fill = ev == "ORDER_FILLED" and tid not in granular_fill_trades
             if is_granular_fill or is_legacy_fill:
                 fills_count += 1

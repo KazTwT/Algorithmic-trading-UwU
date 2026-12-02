@@ -12,11 +12,12 @@ from pathlib import Path
 from unittest.mock import patch
 
 from django.test import TestCase
+from django.utils import timezone
 
 from portfolio.models import Portfolio, Position, Trade, TradeFill
 from trading.models import PriceData, Stock, SystemSettings
 from trading.services.alpaca_client import AlpacaExecutionService
-from trading.services.audit_logger import TradeAuditLogger
+from trading.services.audit_logger import TradeAuditLogger, log_fill_event
 from trading.services.order_router import get_order_router
 
 
@@ -136,6 +137,132 @@ class AlpacaFillSettlementTests(TestCase):
         with self.captureOnCommitCallbacks(execute=True):
             self.assertTrue(service.update_trade_status(trade))
         self.assertEqual(TradeFill.objects.filter(trade=trade).count(), 1)
+
+
+class AuditReplayFillDedupTests(TestCase):
+    """#265: replay must count one fill per broker fill, never twice.
+
+    A lifecycle save emits ``ORDER_FILLED`` and the matching ``TradeFill``
+    emits ``FILL_EXECUTED``.  Counting both double-books the trade and applies
+    its cash delta twice.  These tests pin the exact reviewer reproduction.
+    """
+
+    def setUp(self):
+        self.portfolio = Portfolio.objects.create(
+            name="Replay Dedup Portfolio",
+            initial_cash=Decimal("1000.00"),
+            current_cash=Decimal("1000.00"),
+            total_value=Decimal("1000.00"),
+            is_active=True,
+        )
+        self.stock = Stock.objects.create(
+            ticker="BIL",
+            name="SPDR Bloomberg 1-3 Month T-Bill ETF",
+            latest_close_price=Decimal("91.50"),
+            is_active=True,
+        )
+
+    def _buy_trade(self):
+        return Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            order_type="MARKET",
+            quantity=10,
+            price=Decimal("91.50"),
+            status="SUBMITTED",
+        )
+
+    def test_order_filled_plus_granular_fill_replays_exactly_once(self):
+        trade = self._buy_trade()
+
+        with tempfile.TemporaryDirectory(prefix="replay-dedup-") as tmp:
+            audit = TradeAuditLogger(log_file=Path(tmp) / "audit.jsonl")
+            with (
+                patch(
+                    "trading.services.audit_logger.get_audit_logger",
+                    return_value=audit,
+                ),
+                self.captureOnCommitCallbacks(execute=True),
+            ):
+                # The lifecycle transition emits ORDER_FILLED ...
+                trade.status = "FILLED"
+                trade.filled_quantity = Decimal("10")
+                trade.filled_price = Decimal("91.50")
+                trade.filled_at = timezone.now()
+                trade.save(
+                    update_fields=[
+                        "status",
+                        "filled_quantity",
+                        "filled_price",
+                        "filled_at",
+                    ]
+                )
+                # ... and the granular row emits FILL_EXECUTED.
+                fill = trade.ensure_fill_record()
+            replay = audit.replay_audit_trail()
+
+        self.assertIsNotNone(fill)
+        events = replay["trades"][trade.id]["events"]
+        self.assertIn("ORDER_FILLED", events)
+        self.assertIn("FILL_EXECUTED", events)
+        self.assertEqual(replay["total_fills_replayed"], 1)
+        self.assertEqual(
+            Decimal(replay["portfolio_cash_deltas"][self.portfolio.id]),
+            Decimal("-915.00"),
+        )
+
+    def test_same_trade_fill_logged_twice_replays_once(self):
+        trade = self._buy_trade()
+        trade.status = "FILLED"
+        trade.filled_quantity = Decimal("10")
+        trade.filled_price = Decimal("91.50")
+        trade.filled_at = timezone.now()
+        trade.save(
+            update_fields=[
+                "status",
+                "filled_quantity",
+                "filled_price",
+                "filled_at",
+            ]
+        )
+        fill = trade.ensure_fill_record()
+
+        with tempfile.TemporaryDirectory(prefix="replay-duplicate-fill-") as tmp:
+            audit = TradeAuditLogger(log_file=Path(tmp) / "audit.jsonl")
+            with (
+                patch(
+                    "trading.services.audit_logger.get_audit_logger",
+                    return_value=audit,
+                ),
+                self.captureOnCommitCallbacks(execute=True),
+            ):
+                log_fill_event(fill)
+                log_fill_event(fill)
+            replay = audit.replay_audit_trail()
+
+        self.assertEqual(replay["total_fills_replayed"], 1)
+        self.assertEqual(
+            Decimal(replay["portfolio_cash_deltas"][self.portfolio.id]),
+            Decimal("-915.00"),
+        )
+
+    def test_legacy_order_filled_without_granular_row_still_replays_once(self):
+        trade = self._buy_trade()
+        trade.filled_quantity = Decimal("10")
+        trade.filled_price = Decimal("91.50")
+        trade.status = "FILLED"
+
+        with tempfile.TemporaryDirectory(prefix="replay-legacy-fill-") as tmp:
+            audit = TradeAuditLogger(log_file=Path(tmp) / "audit.jsonl")
+            audit.log_event("ORDER_FILLED", trade=trade)
+            replay = audit.replay_audit_trail()
+
+        self.assertEqual(replay["total_fills_replayed"], 1)
+        self.assertEqual(
+            Decimal(replay["portfolio_cash_deltas"][self.portfolio.id]),
+            Decimal("-915.00"),
+        )
 
 
 class BrokerRotationSequencingTests(TestCase):
