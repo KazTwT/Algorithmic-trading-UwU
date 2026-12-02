@@ -41,8 +41,10 @@ def _install_cache_isolation():
         def _pre_setup(cls, _original=original_pre):
             cache.clear()
             from trading.services.trade_sync_status import reset_trade_sync_status
+            from trading.services.cancel_status import reset_cancel_status
 
             reset_trade_sync_status()
+            reset_cancel_status()
             _original(cls)
 
         def _post_teardown(self, _original=original_post):

@@ -1233,17 +1233,25 @@ class OrderRouterService:
                     status__in=["FILLED", "PARTIALLY_FILLED"],
                 ).exclude(pk=trade.pk).first()
                 if sibling_filled:
+                    needs_sibling_cancel = False
                     with atomic_transaction():
                         trade_db = Trade.objects.select_for_update().get(pk=trade.pk)
                         if trade_db.status in ("PENDING", "SUBMITTED", "TRIGGERED"):
                             sibling_fill_qty = sibling_filled.filled_quantity if (sibling_filled.filled_quantity and sibling_filled.filled_quantity > 0) else (
                                 sibling_filled.quantity if sibling_filled.status == "FILLED" else 0
                             )
-                            if sibling_filled.status == "FILLED" and sibling_fill_qty >= trade_db.quantity:
-                                trade_db.status = "CANCELLED"
-                                trade_db.error_message = f"Cancelled by OCO bracket completion: Sibling Trade #{sibling_filled.id} completely filled ({sibling_fill_qty} shs)."
-                                trade_db.save(update_fields=["status", "error_message"])
-                                continue
+                            if sibling_fill_qty >= trade_db.quantity:
+                                # Do not flip the row to CANCELLED until the
+                                # broker confirms: the opposite leg may still be
+                                # working, and a local cancel would release the
+                                # symbol while it can still fill.
+                                trade_db.error_message = (
+                                    f"OCO bracket completion: Sibling Trade #{sibling_filled.id} "
+                                    f"filled ({sibling_fill_qty} shs); awaiting broker "
+                                    "cancellation confirmation."
+                                )
+                                trade_db.save(update_fields=["error_message"])
+                                needs_sibling_cancel = True
                             elif sibling_fill_qty > 0 and sibling_fill_qty < trade_db.quantity:
                                 remaining_qty = trade_db.quantity - sibling_fill_qty
                                 trade_db.quantity = remaining_qty
@@ -1253,6 +1261,15 @@ class OrderRouterService:
                                     f"[OrderRouter] OCO Partial Fill Safety: Sibling #{sibling_filled.id} filled {sibling_fill_qty} shs; "
                                     f"decremented Trade #{trade_db.id} quantity to {remaining_qty} to keep open position protected."
                                 )
+                    if needs_sibling_cancel:
+                        self.cancel_order(
+                            trade.pk,
+                            reason=(
+                                "Cancelled by OCO bracket completion: Sibling "
+                                f"Trade #{sibling_filled.id} already filled."
+                            ),
+                        )
+                        continue
 
             ticker = trade.stock.ticker
 
@@ -1483,6 +1500,7 @@ class OrderRouterService:
                     # PHASE 1 (short write transaction): validate the local
                     # order and collect what the broker call needs.  No network.
                     # ---------------------------------------------------------
+                    pending_sibling_cancel = None
                     with atomic_transaction():
                         trade_db = Trade.objects.select_for_update().get(pk=trade.pk)
                         if trade_db.status in ("FILLED", "CANCELLED", "REJECTED") or trade_db.is_settled:
@@ -1496,10 +1514,10 @@ class OrderRouterService:
                                 status="FILLED",
                             ).exclude(pk=trade_db.pk).first()
                             if sibling_filled:
-                                trade_db.status = "CANCELLED"
-                                trade_db.error_message = f"Cancelled by OCO bracket completion: Sibling Trade #{sibling_filled.id} already filled."
-                                trade_db.save(update_fields=["status", "error_message"])
-                                continue
+                                # Never mark this leg cancelled before the broker
+                                # confirms; the live opposite leg is handled in
+                                # PHASE 4 / the retry loop.
+                                pending_sibling_cancel = sibling_filled
 
                         # Carry over short authorization flag so update_position executes open_short
                         is_short_auth = getattr(trade, "is_short_authorized", False) or bool(trade_db.error_message and "[SHORT]" in trade_db.error_message)
@@ -1544,7 +1562,7 @@ class OrderRouterService:
                         query_broker_status = bool(
                             broker_executor and not dispatch_to_broker
                         )
-                        sibling_broker_orders = []
+                        sibling_cancel_targets = []
                         if dispatch_to_broker and trade_db.parent_trade_id:
                             for sib in Trade.objects.filter(
                                 parent_trade_id=trade_db.parent_trade_id,
@@ -1552,7 +1570,19 @@ class OrderRouterService:
                             ).exclude(pk=trade_db.pk):
                                 broker_oid = sib.external_order_id or sib.snaptrade_order_id
                                 if broker_oid and not broker_oid.startswith("ORD-"):
-                                    sibling_broker_orders.append(broker_oid)
+                                    sibling_cancel_targets.append(sib.pk)
+
+                    if pending_sibling_cancel is not None:
+                        # Broker-first: if the cancel is not confirmed the row
+                        # stays open and this path retries on the next pass.
+                        self.cancel_order(
+                            trade.pk,
+                            reason=(
+                                "Cancelled by OCO bracket completion: Sibling "
+                                f"Trade #{pending_sibling_cancel.id} already filled."
+                            ),
+                        )
+                        continue
 
                     # ---------------------------------------------------------
                     # PHASE 2 (no DB transaction): broker HTTP calls and retries.
@@ -1564,17 +1594,33 @@ class OrderRouterService:
                     if dispatch_to_broker:
                         # If this order is part of an OCO bracket, cancel resting
                         # broker siblings first so the matching engine releases
-                        # shares held at the broker.
-                        for broker_oid in sibling_broker_orders:
-                            try:
-                                broker_executor.cancel_order(broker_oid, portfolio=p)
-                                logger.info(
-                                    f"[OrderRouter] Pre-emptively cancelled resting broker sibling {broker_oid} for Trade #{trade_db.id}."
-                                )
-                            except Exception as sib_cx:
-                                logger.warning(
-                                    f"[OrderRouter] Failed to cancel broker resting sibling {broker_oid}: {sib_cx}"
-                                )
+                        # shares held at the broker.  A cancel the broker did not
+                        # confirm must abort this fill: submitting anyway risks a
+                        # rejection or a second live sell leg.
+                        sibling_cancels_confirmed = True
+                        for sib_pk in sibling_cancel_targets:
+                            if not self.cancel_order(
+                                sib_pk,
+                                reason=(
+                                    "Cancelled before bracket sibling fill "
+                                    f"(Trade #{trade_db.id})."
+                                ),
+                            ):
+                                sibling_cancels_confirmed = False
+                        if not sibling_cancels_confirmed:
+                            with atomic_transaction():
+                                trade_db = Trade.objects.select_for_update().get(pk=trade.pk)
+                                if trade_db.status in (
+                                    "PENDING",
+                                    "SUBMITTED",
+                                    "TRIGGERED",
+                                ):
+                                    trade_db.error_message = (
+                                        "Waiting for the broker to confirm OCO "
+                                        "sibling cancellation before filling."
+                                    )
+                                    trade_db.save(update_fields=["error_message"])
+                            continue
                         try:
                             broker_trade = broker_executor.place_advanced_order(
                                 portfolio=p,
@@ -1732,7 +1778,7 @@ class OrderRouterService:
                     # PHASE 3 (short write transaction): apply the local fill and
                     # cancel OCO siblings in the book.  No network here.
                     # ---------------------------------------------------------
-                    sibling_broker_cancels = []
+                    sibling_fill_cancels = []
                     with atomic_transaction():
                         trade_db = Trade.objects.select_for_update().get(pk=trade.pk)
                         if trade_db.status in ("CANCELLED", "REJECTED"):
@@ -1765,41 +1811,41 @@ class OrderRouterService:
 
                         # Handle OCO (One-Cancels-the-Other) Bracket Cancellation:
                         # If this trade has sibling child trades under the same parent
-                        # trade, cancel the opposite sibling in the book now and
-                        # collect broker IDs for cancellation after commit.
+                        # trade, request cancellation of the opposite sibling.  The
+                        # rows stay open until the broker confirms; flipping them to
+                        # CANCELLED first would leave a live bracket leg untracked.
                         if trade_db.parent_trade_id:
                             sibling_orders = Trade.objects.filter(
                                 parent_trade_id=trade_db.parent_trade_id,
                                 status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
                             ).exclude(pk=trade_db.pk)
                             for sib in sibling_orders:
-                                sib.status = "CANCELLED"
-                                sib.error_message = f"Cancelled by OCO bracket completion: Trade #{trade_db.id} filled."
-                                sib.save(update_fields=["status", "error_message"])
-                                broker_oid = sib.external_order_id or sib.snaptrade_order_id
-                                if broker_oid:
-                                    sibling_broker_cancels.append(broker_oid)
-                                logger.info(f"[OrderRouter] OCO Bracket Cancelled Trade #{sib.id} due to Trade #{trade_db.id} fill.")
+                                sib.error_message = (
+                                    f"OCO bracket completion: Trade #{trade_db.id} "
+                                    "filled; awaiting broker cancellation confirmation."
+                                )
+                                sib.save(update_fields=["error_message"])
+                                sibling_fill_cancels.append(sib.pk)
+                                logger.info(
+                                    f"[OrderRouter] OCO bracket completion for Trade "
+                                    f"#{trade_db.id}; requesting cancellation of "
+                                    f"sibling Trade #{sib.id}."
+                                )
 
                     # ---------------------------------------------------------
                     # PHASE 4 (no DB transaction): broker cancellation of OCO
                     # siblings, bracket attachment, notification and audit log.
                     # ---------------------------------------------------------
-                    for broker_oid in sibling_broker_cancels:
-                        # Internal book IDs never exist at a broker, and the
-                        # cancellation must go back through the same backend
-                        # that owns the order (Alpaca direct or SnapTrade).
-                        if (
-                            not broker_oid
-                            or broker_oid.startswith("ORD-")
-                            or broker_executor is None
-                            or not hasattr(broker_executor, "cancel_order")
-                        ):
-                            continue
-                        try:
-                            broker_executor.cancel_order(broker_oid, portfolio=p)
-                        except Exception as sib_cx:
-                            logger.warning(f"[OrderRouter] Failed to cancel broker order for OCO sibling {broker_oid}: {sib_cx}")
+                    for sib_pk in sibling_fill_cancels:
+                        # Broker-first: a failed/unconfirmed cancel leaves the
+                        # sibling open so the next evaluation pass retries it.
+                        self.cancel_order(
+                            sib_pk,
+                            reason=(
+                                "Cancelled by OCO bracket completion: "
+                                f"Trade #{trade_db.id} filled."
+                            ),
+                        )
 
                     # Handle attached bracket orders for pending entries that just filled
                     if trade_db.error_message and "[ATTACH_BRACKET:" in trade_db.error_message:
@@ -1881,6 +1927,41 @@ class OrderRouterService:
 
         return filled_trades
 
+    def _record_unconfirmed_cancel(
+        self, trade: Trade, broker_order_id: str, error: object
+    ) -> None:
+        """Count and audit a cancellation the broker did not confirm.
+
+        The local row must stay open in this case: marking it CANCELLED would
+        release the symbol while a live leg still works at the broker.
+        """
+
+        from trading.services.cancel_status import record_unconfirmed
+
+        record_unconfirmed(broker_order_id)
+        try:
+            from trading.services.audit_logger import log_trade_event
+
+            log_trade_event(
+                "ORDER_CANCEL_UNCONFIRMED",
+                trade=trade,
+                data={
+                    "broker_order_id": str(broker_order_id),
+                    "reason": (
+                        "Broker did not confirm cancellation; the order may "
+                        "still be working and the local row stays open."
+                    ),
+                    "error": str(error)[:500],
+                },
+            )
+        except Exception as audit_err:
+            logger.error(
+                "[OrderRouter] Could not audit unconfirmed cancellation for "
+                "Trade #%s: %s",
+                trade.id,
+                audit_err,
+            )
+
     def cancel_order(self, trade_id: int, reason: str = "") -> bool:
         """Cancels an active pending or submitted order locally and at broker."""
         trade = Trade.objects.filter(pk=trade_id).first()
@@ -1905,6 +1986,11 @@ class OrderRouterService:
                         trade.id,
                         trade.stock.ticker,
                     )
+                    self._record_unconfirmed_cancel(
+                        trade,
+                        broker_order_id,
+                        "executor has no cancel_order",
+                    )
                     return False
                 broker_cancelled = executor.cancel_order(
                     broker_order_id, portfolio=trade.portfolio
@@ -1917,6 +2003,9 @@ class OrderRouterService:
                     trade.stock.ticker,
                     b_cx_err,
                 )
+                self._record_unconfirmed_cancel(
+                    trade, broker_order_id, b_cx_err
+                )
                 return False
             if broker_cancelled is False:
                 logger.warning(
@@ -1925,7 +2014,15 @@ class OrderRouterService:
                     trade.id,
                     trade.stock.ticker,
                 )
+                self._record_unconfirmed_cancel(
+                    trade,
+                    broker_order_id,
+                    "broker returned false",
+                )
                 return False
+            from trading.services.cancel_status import record_confirmed
+
+            record_confirmed()
 
         trade.status = "CANCELLED"
         trade.error_message = reason or "Cancelled by user or strategy supervisor."

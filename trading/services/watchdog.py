@@ -609,6 +609,21 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
     except Exception:
         trade_sync_info = None
 
+    # Unconfirmed broker cancellations leave a possibly-live order behind while
+    # the local book believes it is gone.  Three consecutive unconfirmed
+    # cancels while automation is enabled is an operator incident.
+    cancel_status_info = None
+    cancel_status_stale = False
+    try:
+        from trading.services.cancel_status import get_cancel_status
+
+        cancel_status_info = get_cancel_status()
+        cancel_status_stale = (
+            int(cancel_status_info["consecutive_unconfirmed"]) >= 3
+        )
+    except Exception:
+        cancel_status_info = None
+
     # Set by the read-only `verify_audit_trail` command.  The CLI runs in a
     # different process, so prefer the on-disk sidecar over the per-process
     # LocMem cache (fall back to cache for older deployments/tests).
@@ -647,6 +662,8 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
     elif broker_sync_stale and settings_info and settings_info.get("auto_trading_enabled"):
         overall_status = "degraded"
     elif trade_sync_stale and settings_info and settings_info.get("auto_trading_enabled"):
+        overall_status = "degraded"
+    elif cancel_status_stale and settings_info and settings_info.get("auto_trading_enabled"):
         overall_status = "degraded"
     elif audit_chain_invalid:
         overall_status = "degraded"
@@ -689,6 +706,7 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
         "autotrader": public_watchdog_status(watchdog),
         "broker_sync": broker_sync_info,
         "trade_sync": trade_sync_info,
+        "order_cancels": cancel_status_info,
         "v10_data": v10_data_info,
         "audit_chain": (
             {
