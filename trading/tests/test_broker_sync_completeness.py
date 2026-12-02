@@ -152,6 +152,85 @@ class SnapTradeCashOnlyBalanceTests(TestCase):
         self.assertEqual(position.quantity, 10)
 
 
+class _TruncatedCashOnlyAccountInfo(_CashOnlyBalanceAccountInfo):
+    """Cash-only balance plus a positions list that omits a real holding."""
+
+    def get_all_account_positions(self, **kwargs):
+        return _Response(
+            {
+                "results": [
+                    {
+                        "symbol": "BIL",
+                        "units": 10,
+                        "price": 100.0,
+                        "market_value": 1000.0,
+                        "average_purchase_price": 100.0,
+                    }
+                ]
+            }
+        )
+
+
+class _TruncatedCashOnlySnapTrade:
+    def __init__(self):
+        self.account_information = _TruncatedCashOnlyAccountInfo()
+
+
+class SnapTradeTruncatedCashOnlyTests(TestCase):
+    def test_truncated_positions_do_not_zero_local_holdings_or_report_ok(self):
+        portfolio = Portfolio.objects.create(
+            name="Truncated Cash Only",
+            initial_cash=Decimal("5000.00"),
+            current_cash=Decimal("5000.00"),
+            total_value=Decimal("7000.00"),
+            last_synced_at=timezone.now() - timedelta(hours=2),
+            snaptrade_user_id="cash-only-user",
+            snaptrade_account_id="cash-only-account",
+            snaptrade_user_secret="cash-only-secret",
+            is_active=True,
+        )
+        bil = Stock.objects.create(ticker="BIL", name="T-Bills")
+        qqq = Stock.objects.create(ticker="QQQ", name="Invesco QQQ")
+        Position.objects.create(
+            portfolio=portfolio,
+            stock=bil,
+            quantity=10,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("100.00"),
+            current_value=Decimal("1000.00"),
+        )
+        Position.objects.create(
+            portfolio=portfolio,
+            stock=qqq,
+            quantity=10,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("100.00"),
+            current_value=Decimal("1000.00"),
+        )
+
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = _TruncatedCashOnlySnapTrade()
+        with patch("trading.services.autotrader.AutoTrader"):
+            executor.sync_portfolio_positions(portfolio)
+
+        portfolio.refresh_from_db()
+        self.assertFalse(portfolio._broker_sync_ok)
+        self.assertEqual(portfolio.sync_status, "PARTIAL")
+        self.assertIn("cash-only balance", portfolio.broker_sync_error)
+        self.assertEqual(
+            Position.objects.get(
+                portfolio=portfolio, stock=qqq
+            ).quantity,
+            10,
+        )
+        self.assertEqual(
+            Position.objects.get(
+                portfolio=portfolio, stock=bil
+            ).quantity,
+            10,
+        )
+
+
 class _PartialAlpacaClient:
     is_paper = True
 

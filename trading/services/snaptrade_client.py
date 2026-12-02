@@ -890,6 +890,7 @@ class TradingExecutor:
             # balance payload (no total/equity).  When the positions call was
             # successful, cash + the broker's own position values is still a
             # confirmed book.  This must never use local/stale values.
+            equity_derived_from_positions = False
             if (
                 api_positions_success
                 and cash_balance is not None
@@ -900,6 +901,7 @@ class TradingExecutor:
                     derived = Decimal(str(cash_balance)) + holdings
                     if derived > 0:
                         total_equity = float(derived)
+                        equity_derived_from_positions = True
                         logger.info(
                             "[SnapTrade] Balance payload omitted total/equity for "
                             "portfolio %s; derived %.2f from confirmed cash + "
@@ -1163,6 +1165,25 @@ class TradingExecutor:
                         sync_complete = False
                         sync_error = (
                             "positions list is incomplete relative to account equity"
+                        )
+
+                if equity_derived_from_positions:
+                    # The broker omitted total/equity, so the derived total is
+                    # self-consistent with whatever (possibly truncated)
+                    # positions list came back.  A local holding absent from
+                    # that list cannot be proven sold; preserve it and report
+                    # PARTIAL instead of zeroing a real book and claiming OK.
+                    local_only = list(
+                        port.positions.select_for_update()
+                        .exclude(stock__ticker__in=active_symbols)
+                        .filter(quantity__gt=0)
+                    )
+                    if local_only:
+                        book_confirmed = False
+                        sync_complete = False
+                        sync_error = (
+                            "positions list is incomplete relative to the "
+                            "cash-only balance"
                         )
 
                 # Close out any local positions that were completely sold/covered in SnapTrade
