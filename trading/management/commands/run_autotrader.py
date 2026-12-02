@@ -98,10 +98,12 @@ class SingleInstanceLock:
     """
     def __init__(self, lockfile_path: Optional[str] = None):
         if not lockfile_path:
-            runtime_dir = getattr(
-                settings, "RUNTIME_DIR", getattr(settings, "BASE_DIR", os.getcwd())
-            )
-            lockfile_path = os.path.join(runtime_dir, "autotrader.lock")
+            # Scope the daemon lock to the database being traded (and honour
+            # QUANTTRADER_LOCK_NAMESPACE), so two independent databases on one
+            # host can each run their own autotrader.
+            from trading.services.process_lock import _lock_path
+
+            lockfile_path = str(_lock_path("autotrader-single-instance"))
         self.lockfile_path = lockfile_path
         self.fp = None
         self.is_locked = False

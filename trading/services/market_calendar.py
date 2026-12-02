@@ -46,6 +46,22 @@ def _observed_fixed(year: int, month: int, day: int) -> date:
     return d
 
 
+def _observed_new_year(year: int) -> date:
+    """New Year's Day observance, including the NYSE Rule 7.2 exception.
+
+    Unlike other fixed holidays, a Saturday New Year's Day is NOT observed on
+    the preceding Friday: Dec 31 stays a real trading session (e.g. 2021-12-31
+    and 2027-12-31).  A Sunday New Year's Day is observed on Monday.
+    """
+
+    d = date(year, 1, 1)
+    if d.weekday() == 5:
+        return d
+    if d.weekday() == 6:
+        return d + timedelta(days=1)
+    return d
+
+
 def _easter_sunday(year: int) -> date:
     """Gregorian Easter Sunday (anonymous computus)."""
     a = year % 19
@@ -65,9 +81,10 @@ def _easter_sunday(year: int) -> date:
 @lru_cache(maxsize=64)
 def _market_holidays(year: int) -> frozenset:
     days = set()
-    # New Year's observed can fall on Dec 31 of the previous calendar year.
+    # New Year's observed can fall on Dec 31 of the previous calendar year, but
+    # a Saturday New Year is not observed on Friday (NYSE Rule 7.2).
     for check_year in (year, year + 1):
-        observed = _observed_fixed(check_year, 1, 1)
+        observed = _observed_new_year(check_year)
         if observed.year == year:
             days.add(observed)
     days.update(

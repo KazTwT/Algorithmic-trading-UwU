@@ -744,18 +744,20 @@ class MomentumCalculator:
                 end_date=end_date.strftime("%Y-%m-%d"),
             )
 
-            new_objs = []
-            update_objs = []
+            # A provider response can repeat a date (pagination/overlap).  A
+            # duplicate insert aborts the whole backfill; keep the last value.
+            from trading.services.v10_history import provider_daily_bar_fields
+
+            by_date = {}
             for data_point in api_data:
-                existing_id = None
+                day = data_point["date"]
                 adjusted = data_point.get("adjusted_close")
-                if data_point["date"] in existing:
-                    existing_id, existing_adjusted = existing[data_point["date"]]
-                    # A provider response without adjclose must not wipe the
-                    # valid adjusted close already stored for this session.
-                    if adjusted is None and existing_adjusted is not None:
-                        adjusted = existing_adjusted
-                values = dict(
+                existing_adjusted = existing.get(day, (None, None))[1]
+                # A provider response without adjclose must not wipe the valid
+                # adjusted close already stored for this session.
+                if adjusted is None and existing_adjusted is not None:
+                    adjusted = existing_adjusted
+                by_date[day] = dict(
                     open_price=Decimal(str(data_point["open"])),
                     high=Decimal(str(data_point["high"])),
                     low=Decimal(str(data_point["low"])),
@@ -764,13 +766,19 @@ class MomentumCalculator:
                     adjusted_close=(
                         Decimal(str(adjusted)) if adjusted is not None else None
                     ),
+                    **provider_daily_bar_fields(day),
                 )
+
+            new_objs = []
+            update_objs = []
+            for day, values in by_date.items():
+                existing_id = existing.get(day, (None, None))[0]
                 if existing_id is not None:
                     update_objs.append(
                         PriceData(
                             id=existing_id,
                             stock=stock,
-                            date=data_point["date"],
+                            date=day,
                             **values,
                         )
                     )
@@ -778,7 +786,7 @@ class MomentumCalculator:
                     new_objs.append(
                         PriceData(
                             stock=stock,
-                            date=data_point["date"],
+                            date=day,
                             **values,
                         )
                     )
@@ -795,6 +803,8 @@ class MomentumCalculator:
                         "close",
                         "volume",
                         "adjusted_close",
+                        "session_kind",
+                        "close_minute_et",
                     ],
                 )
             written = len(new_objs) + len(update_objs)

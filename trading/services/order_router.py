@@ -534,7 +534,7 @@ class OrderRouterService:
                     f"MARKET orders are disabled in the {session_mode} session; place a LIMIT order.",
                     "THIN_SESSION_MARKET_ORDER",
                 )
-            if time_in_force == "DAY":
+            if time_in_force == "DAY" and not explicit_extended:
                 raise RiskViolationError(
                     f"DAY orders are disabled in the {session_mode} session; use GTC.",
                     "THIN_SESSION_DAY_ORDER",

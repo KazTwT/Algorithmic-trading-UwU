@@ -58,10 +58,20 @@ def observed(year, month, day):
     return d
 
 
+def observed_new_year(year):
+    # NYSE Rule 7.2: a Saturday New Year is not observed on Friday Dec 31.
+    d = date(year, 1, 1)
+    if d.weekday() == 5:
+        return d
+    if d.weekday() == 6:
+        return d + timedelta(days=1)
+    return d
+
+
 def expected_holidays(year):
     days = set()
     for check_year in (year, year + 1):
-        new_year = observed(check_year, 1, 1)
+        new_year = observed_new_year(check_year)
         if new_year.year == year:
             days.add(new_year)
     days.update(
