@@ -144,6 +144,73 @@ def _row_adjusted_close(row):
     return Decimal(str(value)) if value is not None else None
 
 
+def _upsert_price_history(stock, rows):
+    """Insert unseen bars and repair existing dates in place.
+
+    Universe Refresh used to skip every date it already had, so a raw-only,
+    split-adjusted or provider-corrected bar could never be repaired.  Returns
+    ``(created, updated)`` and writes RTH provenance for every repaired row.
+    """
+
+    existing = {
+        day: (pk, adjusted)
+        for day, pk, adjusted in stock.price_data.values_list(
+            "date", "id", "adjusted_close"
+        )
+    }
+    by_date = {}
+    for row in rows:
+        day = row["date"]
+        adjusted = _row_adjusted_close(row)
+        if (
+            adjusted is None
+            and day in existing
+            and existing[day][1] is not None
+        ):
+            # A provider payload without adjclose must not wipe a valid one.
+            adjusted = existing[day][1]
+        by_date[day] = dict(
+            open_price=Decimal(str(row["open"])),
+            high=Decimal(str(row["high"])),
+            low=Decimal(str(row["low"])),
+            close=Decimal(str(row["close"])),
+            volume=int(row["volume"] or 0),
+            adjusted_close=adjusted,
+            **provider_daily_bar_fields(day),
+        )
+
+    new_objs = []
+    update_objs = []
+    for day, values in by_date.items():
+        existing_id = existing.get(day, (None, None))[0]
+        if existing_id is not None:
+            update_objs.append(
+                PriceData(id=existing_id, stock=stock, date=day, **values)
+            )
+        else:
+            new_objs.append(PriceData(stock=stock, date=day, **values))
+
+    if new_objs:
+        PriceData.objects.bulk_create(new_objs)
+    if update_objs:
+        PriceData.objects.bulk_update(
+            update_objs,
+            [
+                "open_price",
+                "high",
+                "low",
+                "close",
+                "volume",
+                "adjusted_close",
+                "session_kind",
+                "close_minute_et",
+            ],
+        )
+    if new_objs or update_objs:
+        invalidate_latest_close_cache(stock_ids=[stock.id])
+    return len(new_objs), len(update_objs)
+
+
 def _coerce_int(value, default, minimum=None, maximum=None):
     """Parse an untrusted query/form integer, falling back instead of raising 500."""
     try:
@@ -3295,24 +3362,7 @@ def refresh_stock(request, ticker):
                 },
                 status=502,
             )
-        existing = set(stock.price_data.values_list('date', flat=True))
-        new_objs = []
-        for r in rows:
-            if r['date'] not in existing:
-                new_objs.append(PriceData(
-                    stock=stock,
-                    date=r['date'],
-                    open_price=Decimal(str(r['open'])),
-                    high=Decimal(str(r['high'])),
-                    low=Decimal(str(r['low'])),
-                    close=Decimal(str(r['close'])),
-                    volume=int(r['volume'] or 0),
-                    adjusted_close=_row_adjusted_close(r),
-                    **provider_daily_bar_fields(r['date']),
-                ))
-        if new_objs:
-            PriceData.objects.bulk_create(new_objs)
-            invalidate_latest_close_cache(stock_ids=[stock.id])
+        created, updated = _upsert_price_history(stock, rows)
         total_count = stock.price_data.count()
         latest = stock.price_data.order_by('-date').first()
         latest_close = float(latest.close) if latest and latest.close else 0.0
@@ -3322,8 +3372,13 @@ def refresh_stock(request, ticker):
             'success': True,
             'ticker': stock.ticker,
             'bars_count': total_count,
+            'bars_created': created,
+            'bars_updated': updated,
             'latest_close': latest_close,
-            'message': f"Updated {stock.ticker}: {total_count} bars available."
+            'message': (
+                f"Updated {stock.ticker}: {created} new / {updated} repaired "
+                f"bar(s), {total_count} available."
+            ),
         })
     except Exception as e:
         logger.exception("Error refreshing %s: %s", ticker, e)
@@ -3392,23 +3447,7 @@ def refresh_all_stocks(request):
         for st in stocks:
             try:
                 rows = client.fetch_stock_data(st.ticker, start_date, end_date, use_cache=False, force_network=True)
-                existing = set(st.price_data.values_list('date', flat=True))
-                new_objs = [
-                    PriceData(
-                        stock=st,
-                        date=r['date'],
-                        open_price=Decimal(str(r['open'])),
-                        high=Decimal(str(r['high'])),
-                        low=Decimal(str(r['low'])),
-                        close=Decimal(str(r['close'])),
-                        volume=int(r['volume'] or 0),
-                        adjusted_close=_row_adjusted_close(r),
-                        **provider_daily_bar_fields(r['date']),
-                    ) for r in rows if r['date'] not in existing
-                ]
-                if new_objs:
-                    PriceData.objects.bulk_create(new_objs)
-                    invalidate_latest_close_cache(stock_ids=[st.id])
+                _upsert_price_history(st, rows)
                 latest = st.price_data.order_by("-date").first()
                 if latest and latest.close:
                     st.latest_close_price = latest.close
