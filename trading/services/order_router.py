@@ -1829,7 +1829,36 @@ class OrderRouterService:
                         trade_db.save(update_fields=["status", "filled_at", "filled_quantity", "filled_price", "order_value", "external_order_id", "snaptrade_order_id"])
 
                         if not trade_db.is_settled:
-                            trade_db.update_position()
+                            try:
+                                trade_db.update_position(
+                                    enforce_cash=not dispatch_to_broker
+                                )
+                            except ValueError as cash_err:
+                                # A resting BUY may trigger after another fill
+                                # drained the account.  Book a rejection, never
+                                # a fill that would create a margin debit.
+                                trade_db.status = "REJECTED"
+                                trade_db.filled_quantity = 0
+                                trade_db.filled_price = None
+                                trade_db.filled_at = None
+                                trade_db.error_message = str(cash_err)
+                                trade_db.save(
+                                    update_fields=[
+                                        "status",
+                                        "filled_quantity",
+                                        "filled_price",
+                                        "filled_at",
+                                        "error_message",
+                                    ]
+                                )
+                                logger.warning(
+                                    "[OrderRouter] Rejected paper pending BUY "
+                                    "Trade #%s (%s): %s",
+                                    trade_db.id,
+                                    ticker,
+                                    cash_err,
+                                )
+                                continue
                         filled_trades.append(trade_db)
 
                         # Handle OCO (One-Cancels-the-Other) Bracket Cancellation:

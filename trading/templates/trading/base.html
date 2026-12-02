@@ -189,7 +189,7 @@
             <!-- Top Status Bar -->
             <header class="window-topbar">
                 <div class="status-group">
-                    <button class="btn btn-sm btn-link text-secondary p-0 me-1 d-lg-none" id="sidebarToggleBtn" onclick="toggleSidebar(event)" title="Toggle Sidebar" aria-label="Toggle navigation sidebar" aria-controls="appSidebar">
+                    <button class="btn btn-sm btn-link text-secondary p-0 me-1 d-lg-none" id="sidebarToggleBtn" onclick="toggleSidebar(event)" title="Toggle Sidebar" aria-label="Toggle navigation sidebar" aria-controls="appSidebar" aria-expanded="false">
                         <svg class="icon-svg" style="width:18px; height:18px;" viewBox="0 0 24 24"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
                     </button>
                     <button class="btn btn-sm btn-link text-secondary p-0 me-2 d-none d-lg-inline-flex" id="topbarSidebarCollapseBtn" onclick="toggleSidebar(event)" title="Toggle Sidebar (Collapse / Expand)" aria-label="Toggle Sidebar">
@@ -367,6 +367,8 @@
                 if (backdrop) {
                     backdrop.classList.toggle('show', willOpen);
                 }
+                const toggleBtn = document.getElementById('sidebarToggleBtn');
+                if (toggleBtn) toggleBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
                 document.body.style.overflow = willOpen ? 'hidden' : '';
             }
         }
@@ -380,6 +382,8 @@
             const backdrop = document.getElementById('sidebarBackdrop');
             if (sidebar) sidebar.classList.remove('mobile-open');
             if (backdrop) backdrop.classList.remove('show');
+            const toggleBtn = document.getElementById('sidebarToggleBtn');
+            if (toggleBtn) toggleBtn.setAttribute('aria-expanded', 'false');
             document.body.style.overflow = '';
         }
 

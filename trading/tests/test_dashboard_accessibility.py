@@ -39,6 +39,10 @@ class DashboardAccessibilityTests(TestCase):
         response = self.client.get(reverse("trading:dashboard"))
         html = response.content.decode("utf-8")
 
+        self.assertRegex(
+            html,
+            r'id="sidebarToggleBtn"[^>]*aria-expanded="false"',
+        )
         for marker in (
             'aria-label="Trade notifications"',
             'aria-controls="tradeNotificationMenu"',

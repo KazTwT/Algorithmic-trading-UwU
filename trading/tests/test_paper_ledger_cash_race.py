@@ -60,3 +60,49 @@ class PaperLedgerCashRaceTests(TestCase):
             ).count(),
             1,
         )
+
+    def test_pending_buy_cannot_fill_without_settled_cash(self):
+        """#255: triggering a resting BUY must use the same locked cash guard."""
+        from trading.services.order_router import get_order_router
+
+        pending = Trade.create_pending_order(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            order_type="LIMIT",
+            quantity=1,
+            price=Decimal("100.00"),
+            limit_price=Decimal("100.00"),
+        )
+        # Another fill drains the cash while the limit order is still resting.
+        Trade.record_filled_trade(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            quantity=1,
+            price=Decimal("100.00"),
+            enforce_cash=True,
+        )
+
+        filled = get_order_router(self.portfolio).evaluate_pending_orders(
+            self.portfolio, ticks={"QQQ": Decimal("99.00")}
+        )
+
+        self.assertEqual(filled, [])
+        pending.refresh_from_db()
+        self.assertNotEqual(pending.status, "FILLED")
+        self.assertIn("Insufficient settled cash", pending.error_message)
+        self.portfolio.refresh_from_db()
+        self.assertEqual(self.portfolio.current_cash, Decimal("0.00"))
+        self.assertEqual(
+            Position.objects.get(
+                portfolio=self.portfolio, stock=self.stock
+            ).quantity,
+            1,
+        )
+        self.assertEqual(
+            Trade.objects.filter(
+                portfolio=self.portfolio, status="FILLED"
+            ).count(),
+            1,
+        )
