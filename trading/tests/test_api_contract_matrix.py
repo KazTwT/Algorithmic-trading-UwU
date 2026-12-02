@@ -80,6 +80,17 @@ class PostOnlyAPIContractTests(TestCase):
                 "trading.services.massive_client.get_massive_client",
                 return_value=_NoNetworkClient(),
             ),
+            # recalculate_momentum reaches the provider directly; without these
+            # stubs the offline guard turns each retry into minutes of backoff
+            # and the full gate drifts past any sane timeout.
+            patch(
+                "trading.services.massive_client.MassiveAPIClient.fetch_bulk_momentum_data",
+                return_value={},
+            ),
+            patch(
+                "trading.services.massive_client.MassiveAPIClient.fetch_multiple_stocks",
+                return_value={},
+            ),
         ):
             for name, args in self._urls():
                 if name in skip:
