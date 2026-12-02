@@ -47,6 +47,11 @@ from trading.services.overnight_policy import (
 
 logger = logging.getLogger(__name__)
 
+# Alpaca's overnight book accepts DAY or GTC on LIMIT orders.  V10.1 uses DAY
+# (the order remains active through the next day's sessions until 20:00 ET).
+# Kept as a constant so the documentation freshness test tracks the code.
+OVERNIGHT_TIME_IN_FORCE = "DAY"
+
 
 def _decimal(value: Any) -> Optional[Decimal]:
     if value is None or value == "":
@@ -403,7 +408,7 @@ class OvernightExecutionService:
                     quantity=abs(int(delta)),
                     limit_price=decision.limit_price,
                     price=decision.limit_price,
-                    time_in_force="DAY",
+                    time_in_force=OVERNIGHT_TIME_IN_FORCE,
                     extended_hours=True,
                     strategy_context="v10",
                     decision_reference_price=price,

@@ -23,7 +23,7 @@ roadmap, or the removed scratch research scripts.
 | Gross exposure | At most 1.0x; no account margin |
 | Order style | Whole-share market orders after net-delta rebalance |
 | Overnight (23/5) | Optional limit-only entries 20:00-20:30 ET; all night orders cancelled at the 20:30 cutoff |
-| Execution quality | Realized slippage vs the decision reference; 25/75 bps cap alerts |
+| Execution quality | Realized slippage vs the decision reference; configurable cap alerts (25 bps default) |
 | State | Replayed from stored daily bars; no hidden strategy state |
 
 ## How V10.1 decides
@@ -73,8 +73,9 @@ defaults. The locked defaults live in
 The guarded overnight book is **off by default**. When enabled in Settings, it
 may submit only simple LIMIT orders in the 20:00-20:30 ET window, using a fresh
 two-sided quote and a verified prior RTH close; every remaining night order is
-cancelled at 20:30 ET. MARKET, DAY, bracket/OCO/OTO, and stop/trailing orders
-are never sent into the night book. Before enabling it, run
+cancelled at 20:30 ET. Night orders are LIMIT-only with DAY time-in-force;
+MARKET, bracket/OCO/OTO, and stop/trailing orders are never sent into the night
+book. Before enabling it, run
 `python manage.py overnight_preflight`; the read-only check verifies the broker
 connection, quote feed, current window, and a proven RTH close for every V10
 ticker. See
@@ -94,7 +95,7 @@ cost model.
 | Layer | Technology |
 |---|---|
 | Runtime | Python 3.15.0 (matches `.python-version` and the resolved lock) |
-| Web | Django 5.2+, Bootstrap 5.3, Chart.js |
+| Web | Django 6.1 (pinned in `requirements.lock`), Bootstrap 5.3, Chart.js |
 | Persistence | SQLite by default; optional PostgreSQL via `DATABASE_URL` |
 | Market data | Yahoo daily bars through `seed_v10_history`; Massive optional |
 | Brokers | Alpaca direct API and SnapTrade aggregation |

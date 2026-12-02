@@ -1,0 +1,60 @@
+"""#215: the legacy flat audit JSONL is bounded by rotation/retention."""
+
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+
+from django.test import SimpleTestCase
+
+from trading.services import trade_audit_logger
+
+
+class LegacyAuditRotationTests(SimpleTestCase):
+    def _append(self, path, index):
+        return trade_audit_logger.append_trade_audit_log(
+            trade_id=index,
+            ticker="QQQ",
+            action="BUY",
+            quantity=1,
+            fill_price="100.00",
+            audit_file_path=str(path),
+        )
+
+    def test_large_legacy_log_rotates_and_keeps_only_the_newest_archives(self):
+        directory = Path(tempfile.mkdtemp(prefix="legacy-audit-rotate-"))
+        path = directory / "audit_trades.jsonl"
+
+        with (
+            patch.object(trade_audit_logger, "MAX_LOG_BYTES", 200),
+            patch.object(trade_audit_logger, "MAX_ARCHIVES", 2),
+        ):
+            for index in range(25):
+                self.assertTrue(self._append(path, index))
+
+        archives = sorted(directory.glob("audit_trades.*.jsonl"))
+        self.assertGreaterEqual(len(archives), 1)
+        self.assertLessEqual(len(archives), 2)
+
+        # The live file still holds the newest records and stays parseable.
+        records = trade_audit_logger.read_trade_audit_logs(
+            audit_file_path=str(path)
+        )
+        self.assertGreaterEqual(len(records), 1)
+        self.assertEqual(records[-1]["trade_id"], 24)
+        integrity = trade_audit_logger.verify_audit_log_integrity(
+            audit_file_path=str(path)
+        )
+        self.assertTrue(integrity["is_intact"])
+        self.assertGreater(integrity["valid_count"], 0)
+
+    def test_small_legacy_log_is_not_rotated(self):
+        directory = Path(tempfile.mkdtemp(prefix="legacy-audit-small-"))
+        path = directory / "audit_trades.jsonl"
+
+        self.assertTrue(self._append(path, 1))
+
+        self.assertEqual(list(directory.glob("audit_trades.*.jsonl")), [])
+        records = trade_audit_logger.read_trade_audit_logs(
+            audit_file_path=str(path)
+        )
+        self.assertEqual([record["trade_id"] for record in records], [1])

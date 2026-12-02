@@ -180,10 +180,14 @@ class CredentialFallbackRemovalTests(TestCase):
     """The API clients must fail explicitly instead of silently using a
     committed test key when the environment is not configured."""
 
-    def test_massive_client_without_key_fails_loudly(self):
+    def test_massive_client_without_key_uses_no_provider_but_does_not_crash(self):
+        # The key is optional (README): daily bars come from local DB/Yahoo.
+        # What must never happen is a silent fallback to a committed key.
         with override_settings(MASSIVE_API_KEY=""):
-            with self.assertRaises(ValueError):
-                MassiveAPIClient()
+            client = MassiveAPIClient()
+
+        self.assertEqual(client.api_key, "")
+        self.assertIsNone(client.client)
 
     def test_snaptrade_initiation_rejects_missing_credentials(self):
         request = RequestFactory().post("/snaptrade/initiate/")

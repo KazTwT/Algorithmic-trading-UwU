@@ -27,10 +27,15 @@ LOCAL_HISTORY_STALE_DAYS = 7
 
 class MassiveAPIClient:
     def __init__(self, api_key: str = None, requests_per_minute: int = 5):
-        self.api_key = api_key or getattr(settings, "MASSIVE_API_KEY", "")
-        if not self.api_key:
-            raise ValueError("Massive API key is required")
-        self.client = RESTClient(self.api_key)
+        self.api_key = (
+            api_key or getattr(settings, "MASSIVE_API_KEY", "") or ""
+        ).strip()
+        # The key is optional: the daily-bar path uses Yahoo first and local
+        # PriceData before that.  Raising here crashed dashboard/autotrader
+        # startup for a deployment that never configured the paid provider.
+        # Never fall back to a committed key; simply leave the Polygon client
+        # unbound when no key is configured.
+        self.client = RESTClient(self.api_key) if self.api_key else None
         self.requests_per_minute = requests_per_minute
         self._cache = {}  # Simple in-memory cache
         self.request_times = []
@@ -302,7 +307,17 @@ class MassiveAPIClient:
             except Exception as yf_err:
                 logger.warning(f"[FastDataHydration] Fast path Yahoo Finance note for {ticker}: {yf_err}")
 
-        # SECONDARY FALLBACK: Polygon RESTClient with strict rate limiting
+        # SECONDARY FALLBACK: Polygon RESTClient with strict rate limiting.
+        # Without a configured key there is no Polygon client; the Yahoo/local
+        # paths above are the only providers available.
+        if self.client is None:
+            logger.info(
+                "[FastDataHydration] MASSIVE_API_KEY is not configured; "
+                "no Polygon fallback for %s.",
+                ticker,
+            )
+            return []
+
         self._rate_limit()
 
         aggs = []
@@ -376,6 +391,13 @@ class MassiveAPIClient:
         # Initialize all tickers with None values
         for ticker in tickers:
             momentum_data[ticker] = {"price_12m": None, "price_1m": None}
+
+        if self.client is None:
+            # Bulk grouped-daily requires the Polygon key; use the per-ticker
+            # fallback (local DB/Yahoo) instead of crashing the caller.
+            return self._fetch_bulk_momentum_data_fallback(
+                tickers, calculation_date
+            )
 
         try:
             # Apply rate limiting before API calls
@@ -471,6 +493,9 @@ class MassiveAPIClient:
             data = SP500_UNIVERSE[ticker].copy()
             data["ticker"] = ticker
             return data
+
+        if self.client is None:
+            return None
 
         self._rate_limit()
         try:

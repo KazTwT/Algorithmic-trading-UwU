@@ -52,6 +52,12 @@ class DeployManifestTests(SimpleTestCase):
 
         build = (root / "build.sh").read_text(encoding="utf-8")
         self.assertIn("requirements.lock", build)
+        # #218: an inconsistent/incomplete lock must fail the build, not deploy.
+        self.assertIn("python -m pip check", build)
+        self.assertLess(
+            build.index("pip install -r requirements.lock"),
+            build.index("python -m pip check"),
+        )
         self.assertIn("manage.py check --deploy --fail-level WARNING", build)
         self.assertIn("manage.py test trading portfolio", build)
         # #201: the release gate shuffles with a fixed seed so ordering

@@ -6,6 +6,7 @@ even in the event of database lock contention or sudden process crash.
 
 import os
 import json
+import glob
 import logging
 import threading
 from datetime import datetime
@@ -17,6 +18,43 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 
 _file_lock = threading.Lock()
+
+# The legacy flat JSONL is a duplicate of the hash-chained trail, but it is
+# still written and read by operators/tools.  Keep it bounded like the primary
+# audit log instead of letting it grow forever.
+MAX_LOG_BYTES = 50 * 1024 * 1024
+MAX_ARCHIVES = 5
+
+
+def _maybe_rotate_legacy_log(file_path: str) -> None:
+    """Rotate the flat JSONL when it exceeds the size cap (called under lock)."""
+
+    try:
+        if (
+            not os.path.exists(file_path)
+            or os.path.getsize(file_path) < MAX_LOG_BYTES
+        ):
+            return
+        base, ext = os.path.splitext(file_path)
+        stamp = timezone.now().strftime("%Y%m%d%H%M%S%f")
+        archive = f"{base}.{stamp}{ext}"
+        os.replace(file_path, archive)
+
+        pattern = os.path.join(
+            os.path.dirname(file_path) or ".",
+            f"{os.path.basename(base)}.*{ext}",
+        )
+        archives = sorted(glob.glob(pattern))
+        keep = max(1, int(MAX_ARCHIVES))
+        for old in archives[:-keep]:
+            try:
+                os.remove(old)
+            except OSError as exc:
+                logger.warning(
+                    "[TradeAuditLogger] Could not prune archive %s: %s", old, exc
+                )
+    except OSError as exc:
+        logger.warning("[TradeAuditLogger] Log rotation failed: %s", exc)
 
 
 def get_default_audit_log_path() -> str:
@@ -83,6 +121,7 @@ def append_trade_audit_log(
             parent_dir = os.path.dirname(file_path)
             if parent_dir:
                 os.makedirs(parent_dir, exist_ok=True)
+            _maybe_rotate_legacy_log(file_path)
             with open(file_path, "a", encoding="utf-8") as f:
                 f.write(line)
                 f.flush()

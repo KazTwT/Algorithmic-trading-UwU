@@ -104,6 +104,38 @@ class DocumentationFreshnessTests(SimpleTestCase):
         self.assertIn("manage.py test trading portfolio", combined)
         self.assertIn("manage.py check", combined)
 
+    def test_readme_tracks_the_pinned_django_and_overnight_execution(self):
+        import re
+
+        from trading.services.execution_quality import (
+            DEFAULT_SLIPPAGE_ALERT_CAP_BPS,
+        )
+        from trading.services.overnight_execution import (
+            OVERNIGHT_TIME_IN_FORCE,
+        )
+
+        lock = self._text("requirements.lock")
+        match = re.search(r"(?m)^Django==(\d+)\.(\d+)", lock)
+        self.assertIsNotNone(match)
+        readme = self._text("README.md")
+        self.assertIn(f"Django {match.group(1)}.{match.group(2)}", readme)
+
+        # The documented overnight policy must match what the code submits.
+        self.assertIn(f"{OVERNIGHT_TIME_IN_FORCE} time-in-force", readme)
+        forbidden_clause = readme.split(
+            "are never sent into the night book"
+        )[0]
+        self.assertNotIn("MARKET, DAY", forbidden_clause)
+        source = (
+            Path(settings.BASE_DIR)
+            / "trading"
+            / "services"
+            / "overnight_execution.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn("time_in_force=OVERNIGHT_TIME_IN_FORCE", source)
+
+        self.assertIn(f"{DEFAULT_SLIPPAGE_ALERT_CAP_BPS} bps", readme)
+
     def test_every_management_command_is_documented(self):
         root = Path(settings.BASE_DIR)
         command_dir = root / "trading" / "management" / "commands"

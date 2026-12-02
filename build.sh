@@ -24,6 +24,11 @@ else
     pip install -r requirements.txt
 fi
 
+# A pinned lock can still be internally inconsistent (or miss a transitive
+# requirement); fail the deploy here instead of at the first import/request.
+echo "Verifying the installed dependency set..."
+python -m pip check
+
 echo "Running Django deployment check..."
 python manage.py check --deploy --fail-level WARNING
 

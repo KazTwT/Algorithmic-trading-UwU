@@ -57,6 +57,145 @@ class AuditRotationTests(SimpleTestCase):
         self.assertLessEqual(len(archives), 2)
 
 
+class AuditMalformedRecordTests(SimpleTestCase):
+    """#214: structural corruption is reported, never raised."""
+
+    def _log_with_raw(self, raw_line):
+        directory = Path(tempfile.mkdtemp(prefix="audit-malformed-"))
+        logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
+        logger.log_event("ORDER_CREATED", trade=None, data={"trade_id": 1})
+        path = directory / "audit.jsonl"
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(raw_line + "\n")
+        return logger
+
+    def test_non_object_and_invalid_field_shapes_are_corruption_not_crashes(self):
+        for raw_line in (
+            "[]",
+            "null",
+            "{}",
+            '{"seq": "1", "hash": "abc", "prev_hash": "def"}',
+            '{"seq": 2, "hash": 123, "prev_hash": null}',
+            '{"seq": 2, "hash": "abc"}',
+        ):
+            with self.subTest(raw=raw_line):
+                logger = self._log_with_raw(raw_line)
+
+                report = logger.verify_audit_trail()
+
+                self.assertFalse(report["valid"])
+                self.assertGreaterEqual(report["corrupted_records_count"], 1)
+
+    def test_replay_of_a_structurally_corrupt_log_fails_cleanly(self):
+        logger = self._log_with_raw("[]")
+
+        replay = logger.replay_audit_trail()
+
+        self.assertFalse(replay["success"])
+        self.assertFalse(replay["verification"]["valid"])
+
+
+class AuditSegmentChainTests(SimpleTestCase):
+    """#216: rotated segments form one verifiable chain."""
+
+    def _rotate_many(self, *, max_bytes=300, max_archives=20, count=20):
+        directory = Path(tempfile.mkdtemp(prefix="audit-segments-"))
+        logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
+        original_bytes = logger.MAX_LOG_BYTES
+        original_archives = logger.MAX_ARCHIVES
+        logger.MAX_LOG_BYTES = max_bytes
+        logger.MAX_ARCHIVES = max_archives
+        try:
+            for _ in range(count):
+                logger.log_event(
+                    "ORDER_CREATED", trade=None, data={"trade_id": 1}
+                )
+        finally:
+            logger.MAX_LOG_BYTES = original_bytes
+            logger.MAX_ARCHIVES = original_archives
+        return directory, logger
+
+    @staticmethod
+    def _first_record(path):
+        return json.loads(path.read_text(encoding="utf-8").splitlines()[0])
+
+    @staticmethod
+    def _last_record(path):
+        return json.loads(path.read_text(encoding="utf-8").splitlines()[-1])
+
+    def test_each_segment_continues_the_previous_hash_chain(self):
+        directory, logger = self._rotate_many()
+
+        archives = sorted(directory.glob("audit.*.jsonl"))
+        live = directory / "audit.jsonl"
+        self.assertGreaterEqual(len(archives), 2)
+        first = self._first_record(archives[0])
+        self.assertEqual(first["seq"], 0)
+        self.assertEqual(first["prev_hash"], audit_module.GENESIS_HASH)
+
+        previous = self._last_record(archives[0])
+        for segment in archives[1:] + [live]:
+            head = self._first_record(segment)
+            self.assertEqual(head["seq"], previous["seq"] + 1)
+            self.assertEqual(head["prev_hash"], previous["hash"])
+            previous = self._last_record(segment)
+
+        self.assertTrue(logger.verify_audit_trail()["valid"])
+
+    def test_deleting_an_archive_breaks_verification(self):
+        directory, logger = self._rotate_many()
+        archives = sorted(directory.glob("audit.*.jsonl"))
+        self.assertGreaterEqual(len(archives), 2)
+
+        archives[0].unlink()
+
+        report = logger.verify_audit_trail()
+        self.assertFalse(report["valid"])
+        self.assertGreaterEqual(report["corrupted_records_count"], 1)
+
+    def test_retention_pruning_advances_the_anchor_and_stays_verifiable(self):
+        directory, logger = self._rotate_many(max_archives=2)
+
+        archives = sorted(directory.glob("audit.*.jsonl"))
+        self.assertLessEqual(len(archives), 2)
+        self.assertTrue((directory / "audit.chainanchor.json").exists())
+        self.assertTrue(logger.verify_audit_trail()["valid"])
+
+        # Deleting a retained archive after pruning must still be detected:
+        # the anchor points at the last record before the retained chain.
+        archives[0].unlink()
+        self.assertFalse(logger.verify_audit_trail()["valid"])
+
+    def test_restart_after_rotation_continues_instead_of_rerooting(self):
+        directory, logger = self._rotate_many(count=6)
+
+        # Simulate a crash immediately after rotation, before the first record
+        # of the new segment was written.
+        live = directory / "audit.jsonl"
+        original = logger.MAX_LOG_BYTES
+        logger.MAX_LOG_BYTES = 1
+        try:
+            with audit_module.FileLock(logger.lock_file):
+                logger._maybe_rotate_locked()
+        finally:
+            logger.MAX_LOG_BYTES = original
+        if live.exists():
+            live.unlink()
+
+        archives = sorted(directory.glob("audit.*.jsonl"))
+        self.assertGreaterEqual(len(archives), 1)
+        last_archived = self._last_record(archives[-1])
+
+        reopened = TradeAuditLogger(log_file=live)
+        record = reopened.log_event(
+            "ORDER_CREATED", trade=None, data={"trade_id": 2}
+        )
+
+        self.assertEqual(record["seq"], last_archived["seq"] + 1)
+        self.assertEqual(record["prev_hash"], last_archived["hash"])
+        self.assertTrue(reopened.verify_audit_trail()["valid"])
+
+
 class AuditLockDegradationTests(SimpleTestCase):
     def setUp(self):
         audit_module.reset_audit_lock_degraded_count()
