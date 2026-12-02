@@ -1815,6 +1815,59 @@ class OrderRouterService:
                         if trade_db.is_settled and not broker_confirmed_fill:
                             continue
 
+                        enforce_local_cash = (
+                            not dispatch_to_broker and not query_broker_status
+                        )
+                        # #276: the paper cash guard must run BEFORE the row is
+                        # written as FILLED.  Saving first fired ORDER_FILLED,
+                        # then the locked check rejected the fill and left a
+                        # phantom fill in the append-only audit trail.  Check
+                        # the same portfolio row the fill will lock, so a
+                        # passing check cannot then fail in update_position.
+                        if (
+                            enforce_local_cash
+                            and str(trade_db.trade_type or "").upper() == "BUY"
+                            and not getattr(trade_db, "is_short_authorized", False)
+                        ):
+                            locked_portfolio = (
+                                Portfolio.objects.select_for_update().get(
+                                    pk=trade_db.portfolio_id
+                                )
+                            )
+                            required_cash = (
+                                Decimal(str(trade_db.quantity or 0))
+                                * Decimal(str(fill_price))
+                                + Decimal(str(trade_db.commission or "0"))
+                            )
+                            if locked_portfolio.current_cash < required_cash:
+                                cash_err = (
+                                    "Insufficient settled cash for this paper "
+                                    f"fill: need {required_cash}, available "
+                                    f"{locked_portfolio.current_cash}."
+                                )
+                                trade_db.status = "REJECTED"
+                                trade_db.filled_quantity = 0
+                                trade_db.filled_price = None
+                                trade_db.filled_at = None
+                                trade_db.error_message = cash_err
+                                trade_db.save(
+                                    update_fields=[
+                                        "status",
+                                        "filled_quantity",
+                                        "filled_price",
+                                        "filled_at",
+                                        "error_message",
+                                    ]
+                                )
+                                logger.warning(
+                                    "[OrderRouter] Rejected paper pending BUY "
+                                    "Trade #%s (%s): %s",
+                                    trade_db.id,
+                                    ticker,
+                                    cash_err,
+                                )
+                                continue
+
                         trade_db.status = "FILLED"
                         trade_db.filled_at = timezone.now()
                         if not broker_confirmed_fill or not trade_db.filled_quantity:
@@ -1839,10 +1892,7 @@ class OrderRouterService:
                                     # refuse on local cash.  Broker-owned rows
                                     # are settled from the broker's confirmed
                                     # state even when local cash is stale.
-                                    enforce_cash=(
-                                        not dispatch_to_broker
-                                        and not query_broker_status
-                                    )
+                                    enforce_cash=enforce_local_cash
                                 )
                             except ValueError as cash_err:
                                 # A resting BUY may trigger after another fill

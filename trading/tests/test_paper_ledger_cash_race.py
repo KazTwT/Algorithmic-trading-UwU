@@ -1,11 +1,15 @@
 """#179: a stale pre-lock cash read must not drive the paper ledger negative."""
 
+import tempfile
 from decimal import Decimal
+from pathlib import Path
+from unittest.mock import patch
 
 from django.test import TestCase
 
 from portfolio.models import Portfolio, Position, Trade
 from trading.models import Stock, SystemSettings
+from trading.services.audit_logger import TradeAuditLogger
 
 
 class PaperLedgerCashRaceTests(TestCase):
@@ -106,3 +110,49 @@ class PaperLedgerCashRaceTests(TestCase):
             ).count(),
             1,
         )
+
+    def test_rejected_pending_buy_leaves_no_phantom_order_filled_audit(self):
+        """#276: a cash rejection must never audit an intermediate FILLED."""
+        from trading.services.order_router import get_order_router
+
+        pending = Trade.create_pending_order(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            order_type="LIMIT",
+            quantity=1,
+            price=Decimal("100.00"),
+            limit_price=Decimal("100.00"),
+        )
+        # Another fill drains the cash while the limit order is still resting.
+        Trade.record_filled_trade(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            quantity=1,
+            price=Decimal("100.00"),
+            enforce_cash=True,
+        )
+
+        with tempfile.TemporaryDirectory(prefix="paper-reject-audit-") as tmp:
+            audit = TradeAuditLogger(log_file=Path(tmp) / "audit.jsonl")
+            with (
+                patch(
+                    "trading.services.audit_logger.get_audit_logger",
+                    return_value=audit,
+                ),
+                self.captureOnCommitCallbacks(execute=True),
+            ):
+                filled = get_order_router(self.portfolio).evaluate_pending_orders(
+                    self.portfolio, ticks={"QQQ": Decimal("99.00")}
+                )
+            replay = audit.replay_audit_trail()
+
+        pending.refresh_from_db()
+        self.assertEqual(filled, [])
+        self.assertEqual(pending.status, "REJECTED")
+        self.assertIn("Insufficient settled cash", pending.error_message)
+        events = replay["trades"].get(pending.id, {}).get("events", [])
+        self.assertIn("ORDER_REJECTED", events)
+        self.assertNotIn("ORDER_FILLED", events)
+        self.assertNotIn("FILL_EXECUTED", events)
