@@ -166,6 +166,33 @@ class AuditSegmentChainTests(SimpleTestCase):
         archives[0].unlink()
         self.assertFalse(logger.verify_audit_trail()["valid"])
 
+    def test_same_timestamp_rotations_never_overwrite_a_segment(self):
+        from datetime import datetime, timezone as dt_timezone
+
+        directory = Path(tempfile.mkdtemp(prefix="audit-collision-"))
+        logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
+        fixed = datetime(2026, 1, 1, 0, 0, 0, 123456, tzinfo=dt_timezone.utc)
+        original_bytes = logger.MAX_LOG_BYTES
+        original_archives = logger.MAX_ARCHIVES
+        logger.MAX_LOG_BYTES = 1
+        logger.MAX_ARCHIVES = 10
+        try:
+            with patch(
+                "trading.services.audit_logger.timezone.now",
+                return_value=fixed,
+            ):
+                for _ in range(4):
+                    logger.log_event(
+                        "ORDER_CREATED", trade=None, data={"trade_id": 1}
+                    )
+        finally:
+            logger.MAX_LOG_BYTES = original_bytes
+            logger.MAX_ARCHIVES = original_archives
+
+        archives = sorted(directory.glob("audit.*.jsonl"))
+        self.assertEqual(len(archives), 4)
+        self.assertTrue(logger.verify_audit_trail()["valid"])
+
     def test_restart_after_rotation_continues_instead_of_rerooting(self):
         directory, logger = self._rotate_many(count=6)
 

@@ -312,9 +312,27 @@ class TradeAuditLogger:
             ):
                 return
             stamp = timezone.now().strftime("%Y%m%d%H%M%S%f")
-            archive = self.log_file.with_name(
-                f"{self.log_file.stem}.{stamp}{self.log_file.suffix}"
-            )
+            # Windows clock resolution can repeat a microsecond under a fast
+            # loop; os.replace() onto an existing archive would overwrite a
+            # segment and silently break the chain.  Every segment name carries
+            # a zero-padded counter so repeats stay unique AND still sort
+            # chronologically by name (verification concatenates by name).
+            archive = None
+            for counter in range(10000):
+                candidate = self.log_file.with_name(
+                    f"{self.log_file.stem}.{stamp}-{counter:04d}"
+                    f"{self.log_file.suffix}"
+                )
+                if not candidate.exists():
+                    archive = candidate
+                    break
+            if archive is None:
+                logger.error(
+                    "[AuditLogger] Rotation skipped: too many segments share "
+                    "the timestamp %s.",
+                    stamp,
+                )
+                return
             # Persist the continuation (seq/hash) BEFORE moving the file.  The
             # next segment must continue this chain, not start a fresh genesis.
             if not self._write_state_file(
