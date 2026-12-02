@@ -1,4 +1,4 @@
-"""#239: universe audit covers raw-only bars and dot/dash duplicate symbols."""
+"""#239: universe audit covers raw-only bars, dot/dash duplicates and bundling."""
 
 from datetime import date
 from decimal import Decimal
@@ -8,6 +8,20 @@ from django.core.management import call_command
 from django.test import TestCase
 
 from trading.models import PriceData, Stock
+from trading.services.massive_client import SP500_UNIVERSE
+
+
+def _bar(stock, close="100.00"):
+    PriceData.objects.create(
+        stock=stock,
+        date=date(2026, 12, 1),
+        open_price=Decimal(close),
+        high=Decimal(close),
+        low=Decimal(close),
+        close=Decimal(close),
+        adjusted_close=Decimal(close),
+        volume=1000,
+    )
 
 
 class UniverseAuditExtraTests(TestCase):
@@ -24,20 +38,36 @@ class UniverseAuditExtraTests(TestCase):
             adjusted_close=None,
             volume=1000,
         )
-        Stock.objects.create(ticker="BRK.B", name="Berkshire B")
-        Stock.objects.create(ticker="BRK-B", name="Berkshire B dash")
+        # Valid, adjusted bars keep the duplicate pair out of empty_history and
+        # raw_only_history, so their only finding is the dot/dash collision.
+        _bar(Stock.objects.create(ticker="BRK.B", name="Berkshire B"))
+        _bar(Stock.objects.create(ticker="BRK-B", name="Berkshire B dash"))
 
         out = StringIO()
         call_command("universe_audit", stdout=out)
         text = out.getvalue()
 
-        self.assertIn("empty_history", text)
-        self.assertIn(empty.ticker, text)
-        self.assertIn("raw_only_history", text)
-        self.assertIn(raw.ticker, text)
-        self.assertIn("dot_dash_duplicates", text)
-        self.assertIn("BRK.B", text)
-        self.assertIn("BRK-B", text)
+        self.assertIn(f"[WARN] empty_history: 1: {empty.ticker}", text)
+        self.assertIn(f"[WARN] raw_only_history: 1: {raw.ticker}", text)
+        self.assertIn(
+            "[WARN] dot_dash_duplicates: BRK.B: BRK-B, BRK.B", text
+        )
+
+    def test_bundled_symbols_reports_complete_and_missing_coverage(self):
+        bundled = sorted(SP500_UNIVERSE)
+        self.assertGreaterEqual(len(bundled), 100)
+        Stock.objects.bulk_create(
+            [Stock(ticker=ticker, name=ticker) for ticker in bundled]
+        )
+
+        out = StringIO()
+        call_command("universe_audit", stdout=out)
+        self.assertIn("[OK  ] bundled_symbols: complete", out.getvalue())
+
+        Stock.objects.filter(ticker=bundled[0]).delete()
+        out = StringIO()
+        call_command("universe_audit", stdout=out)
+        self.assertIn("[WARN] bundled_symbols: 1 not tracked", out.getvalue())
 
     def test_clean_universe_exits_without_findings(self):
         for ticker in ("QQQ", "TQQQ", "QLD", "BIL"):
@@ -55,5 +85,8 @@ class UniverseAuditExtraTests(TestCase):
 
         out = StringIO()
         call_command("universe_audit", stdout=out)
+        text = out.getvalue()
 
-        self.assertIn("Universe audit complete", out.getvalue())
+        self.assertIn("Universe audit complete", text)
+        # The bundled-coverage check only applies to a mature universe.
+        self.assertNotIn("bundled_symbols", text)
