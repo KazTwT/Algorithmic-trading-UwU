@@ -41,7 +41,9 @@ class WatchdogState:
 
     def __init__(self):
         self.lock = threading.Lock()
-        self.last_pulse_timestamp: float = time.time()
+        # ``None`` means this process has never pulsed.  Seeding it with the
+        # import time made a daemon that never started look freshly alive.
+        self.last_pulse_timestamp: Optional[float] = None
         self.last_stage: str = "init"
         self.consecutive_errors: int = 0
         self.last_error: Optional[str] = None
@@ -52,16 +54,25 @@ class WatchdogState:
         self.pid: int = os.getpid()
         self.source: str = "run_autotrader"
         self.mode: str = "hybrid"
-        self.status: str = "HEALTHY"
+        self.status: str = "OFFLINE"
         self.extra_details: Dict[str, Any] = {}
 
     def to_dict(self) -> Dict[str, Any]:
         with self.lock:
             now = time.time()
-            age = max(0.0, round(now - self.last_pulse_timestamp, 3))
+            last_pulse = self.last_pulse_timestamp
+            age = (
+                max(0.0, round(now - last_pulse, 3))
+                if last_pulse is not None
+                else None
+            )
             uptime = max(0.0, round(now - self.started_at, 1))
             return {
-                "active": self.status in ("HEALTHY", "RUNNING", "IDLE") and age <= 60.0,
+                "active": bool(
+                    last_pulse is not None
+                    and self.status in ("HEALTHY", "RUNNING", "IDLE")
+                    and age <= 60.0
+                ),
                 "status": self.status,
                 "pid": self.pid,
                 "source": self.source,
@@ -72,8 +83,14 @@ class WatchdogState:
                 "consecutive_errors": self.consecutive_errors,
                 "last_error": self.last_error,
                 "last_error_time": self.last_error_time,
-                "last_pulse_timestamp": self.last_pulse_timestamp,
-                "last_pulse_iso": datetime.fromtimestamp(self.last_pulse_timestamp, tz=dt_timezone.utc).isoformat(),
+                "last_pulse_timestamp": last_pulse,
+                "last_pulse_iso": (
+                    datetime.fromtimestamp(
+                        last_pulse, tz=dt_timezone.utc
+                    ).isoformat()
+                    if last_pulse is not None
+                    else None
+                ),
                 "age_seconds": age,
                 "uptime_seconds": uptime,
                 "started_at_iso": datetime.fromtimestamp(self.started_at, tz=dt_timezone.utc).isoformat(),
@@ -304,9 +321,19 @@ def get_watchdog_status(stale_threshold_seconds: float = 60.0) -> Dict[str, Any]
             data["active"] = False
             data["status"] = "DEAD"
     else:
+        # No pulse has ever been recorded: there is no liveness evidence.  Keep
+        # an explicit error/terminal state, but never report the default seed as
+        # a running daemon.
         data["active"] = False
-        data["status"] = "OFFLINE"
         data["age_seconds"] = None
+        if data.get("status") in (
+            None,
+            "HEALTHY",
+            "RUNNING",
+            "IDLE",
+            "OFFLINE",
+        ):
+            data["status"] = "OFFLINE"
 
     return data
 
@@ -335,11 +362,46 @@ class TradingWatchdogThread(threading.Thread):
         self.recovery_callback = recovery_callback
         self._stop_event = threading.Event()
         self._hang_detected_count = 0
+        # One alert per hang episode: the monitor samples every interval, but a
+        # sustained freeze must not re-log/re-audit on every pass.
+        self._hang_alert_active = False
 
 
     def stop(self):
         """Signals watchdog thread to terminate cleanly."""
         self._stop_event.set()
+
+    def _evaluate_hang(self, now: float) -> bool:
+        """Sample the worker heartbeat once; alert on entry to a hang episode.
+
+        Returns True while the worker is hung.  The CRITICAL log and the
+        AutomationLog row are emitted only on the first sample of an episode;
+        recovery keeps running on each sample.
+        """
+
+        with _GLOBAL_STATE.lock:
+            last_pulse = _GLOBAL_STATE.last_pulse_timestamp
+            started_at = _GLOBAL_STATE.started_at
+
+        # Before the first pulse, measure silence from thread start: a worker
+        # that never pulses is hung, not healthy.
+        age = now - (last_pulse if last_pulse is not None else started_at)
+
+        if age > self.hang_threshold:
+            self._hang_detected_count += 1
+            alert = not self._hang_alert_active
+            self._hang_alert_active = True
+            self._handle_hang(age, alert=alert)
+            return True
+
+        if self._hang_alert_active:
+            self._hang_alert_active = False
+            logger.info(
+                "[Watchdog] Worker thread '%s' recovered after a hang; "
+                "re-arming the hang alert.",
+                self.target_thread.name,
+            )
+        return False
 
     def run(self):
         logger.info(
@@ -357,17 +419,7 @@ class TradingWatchdogThread(threading.Thread):
                     logger.debug(f"[Watchdog] Target thread '{self.target_thread.name}' finished. Stopping monitor.")
                     break
 
-                now = time.time()
-                with _GLOBAL_STATE.lock:
-                    last_pulse = _GLOBAL_STATE.last_pulse_timestamp
-                    consecutive_errs = _GLOBAL_STATE.consecutive_errors
-
-                age = now - last_pulse
-
-                # If the worker has not pulsed within the hang threshold, inspect stack frames
-                if age > self.hang_threshold:
-                    self._hang_detected_count += 1
-                    self._handle_hang(age)
+                self._evaluate_hang(time.time())
         finally:
             try:
                 if not connection.in_atomic_block:
@@ -378,7 +430,7 @@ class TradingWatchdogThread(threading.Thread):
         logger.info("[Watchdog] Thread monitor stopped.")
 
 
-    def _handle_hang(self, silence_duration: float):
+    def _handle_hang(self, silence_duration: float, alert: bool = True):
         """Captures thread frames and triggers diagnostic logging & recovery."""
         if not self.target_thread.is_alive():
             logger.debug(f"[Watchdog] Target thread '{self.target_thread.name}' is no longer alive; skipping hang alert.")
@@ -399,7 +451,17 @@ class TradingWatchdogThread(threading.Thread):
             f"has been silent for {silence_duration:.1f}s (Threshold: {self.hang_threshold}s)!\n"
             f"Current Execution Frame:\n{stack_trace}"
         )
-        logger.critical(msg)
+        if alert:
+            logger.critical(msg)
+        else:
+            # Still the same hang episode: recovery keeps running, but do not
+            # spam the CRITICAL log (and AutomationLog) once per check interval.
+            logger.debug(
+                "[Watchdog] Worker thread '%s' still hung for %.1fs; "
+                "alert already raised for this episode.",
+                self.target_thread.name,
+                silence_duration,
+            )
 
         # Mark status as STALLED in watchdog state
         with _GLOBAL_STATE.lock:
@@ -410,23 +472,24 @@ class TradingWatchdogThread(threading.Thread):
         state_dict = _GLOBAL_STATE.to_dict()
         write_heartbeat_file(state_dict)
 
-        # Log to AutomationLog for UI visibility
-        try:
-            from trading.models import AutomationLog
-            AutomationLog.objects.create(
-                action="ERROR",
-                status="ERROR",
-                details=f"[WATCHDOG WARNING] Autotrader thread frozen for {silence_duration:.1f}s. "
-                        f"Stack trace sample: {stack_lines[-3:] if frame else 'N/A'}",
-            )
-        except Exception as log_err:
-            logger.debug(f"[Watchdog] Failed to write AutomationLog: {log_err}")
-        finally:
+        # Log to AutomationLog for UI visibility, once per hang episode.
+        if alert:
             try:
-                if not connection.in_atomic_block:
-                    connection.close_if_unusable_or_obsolete()
-            except Exception as db_err:
-                logger.debug(f"[Watchdog] Connection cleanup after log note: {db_err}")
+                from trading.models import AutomationLog
+                AutomationLog.objects.create(
+                    action="ERROR",
+                    status="ERROR",
+                    details=f"[WATCHDOG WARNING] Autotrader thread frozen for {silence_duration:.1f}s. "
+                            f"Stack trace sample: {stack_lines[-3:] if frame else 'N/A'}",
+                )
+            except Exception as log_err:
+                logger.debug(f"[Watchdog] Failed to write AutomationLog: {log_err}")
+            finally:
+                try:
+                    if not connection.in_atomic_block:
+                        connection.close_if_unusable_or_obsolete()
+                except Exception as db_err:
+                    logger.debug(f"[Watchdog] Connection cleanup after log note: {db_err}")
 
 
         # Execute recovery callback or reset DB connection

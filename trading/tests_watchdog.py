@@ -199,6 +199,66 @@ class WatchdogAndHealthcheckTestCase(TransactionTestCase):
         self.assertFalse(status["active"])
         self.assertEqual(status["status"], "STOPPED")
 
+    def test_never_pulsed_daemon_is_not_reported_healthy(self):
+        """#204: a daemon that never pulsed must not look freshly alive."""
+        status = get_watchdog_status(stale_threshold_seconds=60.0)
+
+        self.assertFalse(status["active"])
+        self.assertEqual(status["status"], "OFFLINE")
+        self.assertIsNone(status["age_seconds"])
+        self.assertIsNone(status["last_pulse_timestamp"])
+
+        response = self.client.get("/health/")
+
+        self.assertEqual(response.status_code, 503)
+        body = response.json()
+        self.assertEqual(body["status"], "degraded")
+        self.assertFalse(body["autotrader"]["active"])
+        self.assertEqual(body["autotrader"]["status"], "OFFLINE")
+
+    def test_sustained_hang_alerts_once_per_episode(self):
+        """#205: one CRITICAL/AutomationLog alert per hang, not one per sample."""
+        from trading.services.watchdog import _GLOBAL_STATE
+
+        recovery_ages = []
+        watchdog = TradingWatchdogThread(
+            hang_threshold_seconds=0.1,
+            check_interval_seconds=999.0,
+            recovery_callback=lambda **kwargs: recovery_ages.append(
+                kwargs["silence_duration"]
+            ),
+        )
+        with _GLOBAL_STATE.lock:
+            _GLOBAL_STATE.last_pulse_timestamp = time.time() - 5.0
+
+        self.assertTrue(watchdog._evaluate_hang(time.time()))
+        self.assertTrue(watchdog._evaluate_hang(time.time() + 0.2))
+        self.assertTrue(watchdog._evaluate_hang(time.time() + 0.4))
+
+        # Recovery keeps running every sample, but the operator alert does not.
+        self.assertEqual(len(recovery_ages), 3)
+        self.assertEqual(
+            AutomationLog.objects.filter(
+                action="ERROR", status="ERROR"
+            ).count(),
+            1,
+        )
+
+        # A fresh pulse re-arms the alert for the next episode.
+        with _GLOBAL_STATE.lock:
+            _GLOBAL_STATE.last_pulse_timestamp = time.time()
+        self.assertFalse(watchdog._evaluate_hang(time.time()))
+        with _GLOBAL_STATE.lock:
+            _GLOBAL_STATE.last_pulse_timestamp = time.time() - 5.0
+        self.assertTrue(watchdog._evaluate_hang(time.time()))
+
+        self.assertEqual(
+            AutomationLog.objects.filter(
+                action="ERROR", status="ERROR"
+            ).count(),
+            2,
+        )
+
     def test_health_check_endpoint(self):
         """Verifies /health/ and /healthz/ endpoints return valid JSON and HTTP 200."""
         pulse_heartbeat(source="test", status="HEALTHY")
