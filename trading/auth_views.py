@@ -8,12 +8,19 @@ password.
 
 from __future__ import annotations
 
+import hashlib
+import logging
+
+from django.conf import settings
 from django.contrib.auth.views import LoginView
 from django.core.cache import cache
+
+logger = logging.getLogger(__name__)
 
 MAX_ATTEMPTS_PER_ACCOUNT = 5
 MAX_ATTEMPTS_PER_ADDRESS = 20
 LOCKOUT_SECONDS = 300
+AUDIT_THROTTLE_SECONDS = 60
 
 
 def _client_address(request) -> str:
@@ -39,18 +46,87 @@ def _address_key(request) -> str:
     return f"login_fail:address:{_client_address(request)}"
 
 
+def _hashed_address(request) -> str:
+    raw = _client_address(request)
+    digest = hashlib.sha256(
+        f"{settings.SECRET_KEY}:{raw}".encode("utf-8")
+    ).hexdigest()
+    return digest[:16]
+
+
+def _audit_security_event(
+    request, event: str, account_attempts: int, address_attempts: int
+) -> None:
+    """Record brute-force bursts with a hashed address, at a bounded rate."""
+
+    hashed = _hashed_address(request)
+    logger.warning(
+        "Login security event %s address=%s account=%s address_count=%s",
+        event,
+        hashed,
+        account_attempts,
+        address_attempts,
+    )
+    if not cache.add(
+        f"login_audit:{event}:{hashed}", 1, AUDIT_THROTTLE_SECONDS
+    ):
+        return
+    try:
+        from trading.models import AutomationLog
+
+        AutomationLog.objects.create(
+            action="AUTH_SECURITY",
+            status="WARNING",
+            details=(
+                f"{event}: hashed_address={hashed} "
+                f"account_attempts={account_attempts} "
+                f"address_attempts={address_attempts}"
+            ),
+        )
+    except Exception:
+        logger.exception("Could not persist login security event")
+
+
+def _reserve_attempt(key: str) -> int:
+    """Atomically reserve one attempt before the password is hashed.
+
+    ``cache.get`` then ``cache.set`` let concurrent POSTs all read the same
+    pre-threshold value, so an eight-thread burst was recorded as one attempt
+    and every thread still reached the password check.  ``incr`` is atomic for
+    the deployed LocMem backend; a new key is created with ``add``.
+    """
+
+    for _ in range(3):
+        try:
+            return int(cache.incr(key))
+        except ValueError:
+            if cache.add(key, 1, LOCKOUT_SECONDS):
+                return 1
+    return int(
+        cache.get(key, MAX_ATTEMPTS_PER_ACCOUNT + 1)
+        or (MAX_ATTEMPTS_PER_ACCOUNT + 1)
+    )
+
+
 class ThrottledLoginView(LoginView):
     template_name = "registration/login.html"
 
     def post(self, request, *args, **kwargs):
         account_key = _account_key(request)
         address_key = _address_key(request)
-        account_attempts = int(cache.get(account_key, 0) or 0)
-        address_attempts = int(cache.get(address_key, 0) or 0)
+        # Reserve before hashing so every concurrent request consumes a slot.
+        account_attempts = _reserve_attempt(account_key)
+        address_attempts = _reserve_attempt(address_key)
         if (
-            account_attempts >= MAX_ATTEMPTS_PER_ACCOUNT
-            or address_attempts >= MAX_ATTEMPTS_PER_ADDRESS
+            account_attempts > MAX_ATTEMPTS_PER_ACCOUNT
+            or address_attempts > MAX_ATTEMPTS_PER_ADDRESS
         ):
+            _audit_security_event(
+                request,
+                "login_lockout",
+                account_attempts,
+                address_attempts,
+            )
             form = self.get_form()
             form.add_error(
                 None,
@@ -66,6 +142,10 @@ class ThrottledLoginView(LoginView):
             cache.delete(account_key)
             cache.delete(address_key)
         else:
-            cache.set(account_key, account_attempts + 1, LOCKOUT_SECONDS)
-            cache.set(address_key, address_attempts + 1, LOCKOUT_SECONDS)
+            _audit_security_event(
+                request,
+                "login_failed",
+                account_attempts,
+                address_attempts,
+            )
         return response

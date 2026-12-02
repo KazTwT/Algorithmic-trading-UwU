@@ -553,6 +553,7 @@ class AutomationLog(models.Model):
         ("KILL_SWITCH", "Kill-Switch Engaged"),
         ("RISK_REJECTION", "Risk Guardrail Rejection"),
         ("BROKER_SYNC", "Broker Balance & Positions Sync"),
+        ("AUTH_SECURITY", "Authentication Security Event"),
         ("STRATEGY_V5", "Strategy V5 Execution"),
         ("ADVANCED_ORDER", "Advanced Order Placed/Triggered"),
     ]
