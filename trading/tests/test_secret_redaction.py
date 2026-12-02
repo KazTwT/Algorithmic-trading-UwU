@@ -93,6 +93,20 @@ class TradeErrorPersistenceTests(TestCase):
         self.assertNotIn("hunter2", trade.error_message)
         self.assertNotIn("abc123", trade.error_message)
 
+    def test_record_filled_trade_path_redacts_persisted_error(self):
+        trade = Trade.record_filled_trade(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            quantity=1,
+            price=Decimal("100.00"),
+            error_message="broker rejected password=hunter2",
+        )
+
+        self.assertNotIn("hunter2", trade.error_message)
+        trade.refresh_from_db()
+        self.assertNotIn("hunter2", trade.error_message)
+
     def test_trade_save_redacts_even_when_update_fields_omits_error(self):
         trade = self._trade("backoff: api_key=sk-live-secret")
 

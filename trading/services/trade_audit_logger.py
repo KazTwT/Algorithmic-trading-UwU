@@ -8,6 +8,7 @@ import os
 import json
 import glob
 import logging
+import re
 import threading
 from datetime import datetime
 from decimal import Decimal
@@ -43,8 +44,20 @@ def _maybe_rotate_legacy_log(file_path: str) -> None:
         # os.replace() onto an existing archive would silently destroy it.  Add
         # a zero-padded counter (same scheme as the hash-chained audit log) so
         # repeated timestamps stay unique and sort chronologically.
+        # Do not reuse a pruned counter: retention removes the oldest names, so
+        # restarting at 0 would make the newest archive sort before a surviving
+        # older one.
+        next_counter = 0
+        counter_re = re.compile(
+            rf"^{re.escape(os.path.basename(base))}\.{re.escape(stamp)}"
+            rf"-(\d{{4}}){re.escape(ext)}$"
+        )
+        for existing in glob.glob(f"{base}.{stamp}-*{ext}"):
+            match = counter_re.match(os.path.basename(existing))
+            if match:
+                next_counter = max(next_counter, int(match.group(1)) + 1)
         archive = None
-        for counter in range(10000):
+        for counter in range(next_counter, 10000):
             candidate = f"{base}.{stamp}-{counter:04d}{ext}"
             if not os.path.exists(candidate):
                 archive = candidate

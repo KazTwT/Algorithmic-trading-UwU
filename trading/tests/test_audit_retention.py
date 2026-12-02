@@ -193,6 +193,42 @@ class AuditSegmentChainTests(SimpleTestCase):
         self.assertEqual(len(archives), 4)
         self.assertTrue(logger.verify_audit_trail()["valid"])
 
+    def test_same_timestamp_pruning_keeps_segments_chronological(self):
+        """A pruned counter must never be reused, or a newer segment sorts first."""
+        from datetime import datetime, timezone as dt_timezone
+
+        fixed = datetime(2026, 1, 1, 0, 0, 0, 123456, tzinfo=dt_timezone.utc)
+        with tempfile.TemporaryDirectory(
+            prefix="audit-prune-stamp-"
+        ) as tmp:
+            directory = Path(tmp)
+            logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
+            original_bytes = logger.MAX_LOG_BYTES
+            original_archives = logger.MAX_ARCHIVES
+            logger.MAX_LOG_BYTES = 1
+            logger.MAX_ARCHIVES = 2
+            try:
+                with patch(
+                    "trading.services.audit_logger.timezone.now",
+                    return_value=fixed,
+                ):
+                    for _ in range(20):
+                        logger.log_event(
+                            "ORDER_CREATED", trade=None, data={"trade_id": 1}
+                        )
+            finally:
+                logger.MAX_LOG_BYTES = original_bytes
+                logger.MAX_ARCHIVES = original_archives
+
+            archives = sorted(directory.glob("audit.*.jsonl"))
+            self.assertEqual(len(archives), 2)
+            counters = [
+                int(path.stem.rsplit("-", 1)[-1]) for path in archives
+            ]
+            # Counters were pruned down to the two highest values, not reset.
+            self.assertEqual(counters, [18, 19])
+            self.assertTrue(logger.verify_audit_trail()["valid"])
+
     def test_restart_after_rotation_continues_instead_of_rerooting(self):
         directory, logger = self._rotate_many(count=6)
 

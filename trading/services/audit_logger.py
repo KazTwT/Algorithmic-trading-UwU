@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import sys
 import threading
 import time
@@ -319,8 +320,24 @@ class TradeAuditLogger:
             # segment and silently break the chain.  Every segment name carries
             # a zero-padded counter so repeats stay unique AND still sort
             # chronologically by name (verification concatenates by name).
+            # Never reuse a counter that was pruned: retention deletes the
+            # oldest names, so restarting at 0 would make a newer segment sort
+            # before a surviving older one and break chain verification.
+            next_counter = 0
+            counter_re = re.compile(
+                rf"^{re.escape(self.log_file.stem)}\.{re.escape(stamp)}"
+                rf"-(\d{{4}}){re.escape(self.log_file.suffix)}$"
+            )
+            for existing in self.log_file.parent.glob(
+                f"{self.log_file.stem}.{stamp}-*{self.log_file.suffix}"
+            ):
+                match = counter_re.match(existing.name)
+                if match:
+                    next_counter = max(
+                        next_counter, int(match.group(1)) + 1
+                    )
             archive = None
-            for counter in range(10000):
+            for counter in range(next_counter, 10000):
                 candidate = self.log_file.with_name(
                     f"{self.log_file.stem}.{stamp}-{counter:04d}"
                     f"{self.log_file.suffix}"

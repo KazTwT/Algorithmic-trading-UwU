@@ -81,6 +81,36 @@ class LegacyAuditRotationTests(SimpleTestCase):
                 "CURRENT-SEGMENT-DATA\n",
             )
 
+    def test_same_timestamp_pruning_does_not_reuse_low_counters(self):
+        """#250 follow-up: never restart counters that retention already pruned."""
+        stamp = "20261202091500123456"
+        with tempfile.TemporaryDirectory(
+            prefix="legacy-audit-prune-stamp-"
+        ) as tmp:
+            directory = Path(tmp)
+            path = directory / "audit_trades.jsonl"
+
+            with (
+                patch.object(trade_audit_logger, "MAX_LOG_BYTES", 1),
+                patch.object(trade_audit_logger, "MAX_ARCHIVES", 2),
+                patch.object(
+                    trade_audit_logger.timezone,
+                    "now",
+                    return_value=datetime(2026, 12, 2, 9, 15, 0, 123456),
+                ),
+            ):
+                for index in range(6):
+                    path.write_text(
+                        f"segment-{index}\n", encoding="utf-8"
+                    )
+                    trade_audit_logger._maybe_rotate_legacy_log(str(path))
+
+            archives = sorted(directory.glob("audit_trades.*.jsonl"))
+            counters = [
+                int(item.stem.rsplit("-", 1)[-1]) for item in archives
+            ]
+            self.assertEqual(counters, [4, 5])
+
     def test_small_legacy_log_is_not_rotated(self):
         directory = Path(tempfile.mkdtemp(prefix="legacy-audit-small-"))
         path = directory / "audit_trades.jsonl"

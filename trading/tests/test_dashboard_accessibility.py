@@ -35,6 +35,22 @@ class DashboardAccessibilityTests(TestCase):
         # Inactive entries are explicit ("false"), never left ambiguous.
         self.assertIn('aria-current="false"', html)
 
+    def test_non_dashboard_page_marks_its_own_nav_item_current(self):
+        response = self.client.get(reverse("trading:settings"))
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode("utf-8")
+
+        self.assertRegex(
+            html,
+            r'<a href="/settings/"[^>]*class="nav-item active"'
+            r'[^>]*aria-current="page"',
+        )
+        # The dashboard link must no longer claim to be the current page.
+        self.assertRegex(
+            html,
+            r'<a href="/"[^>]*aria-current="false"',
+        )
+
     def test_icon_only_notification_controls_have_names_and_live_regions(self):
         response = self.client.get(reverse("trading:dashboard"))
         html = response.content.decode("utf-8")
