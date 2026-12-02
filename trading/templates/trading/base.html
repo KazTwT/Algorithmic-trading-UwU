@@ -5,6 +5,18 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>{% block title %}QuantTrader - Systematic Trend Engine{% endblock %}</title>
+    <!-- #283: let the browser prefetch in-app destinations before the click.
+         Only explicitly marked same-origin navigation links are eligible. -->
+    <script type="speculationrules">
+        {
+            "prefetch": [
+                {
+                    "where": {"selector_matches": "a[data-prefetch='true']"},
+                    "eagerness": "moderate"
+                }
+            ]
+        }
+    </script>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23111827'/%3E%3Ctext x='16' y='23' font-family='Inter,Arial,sans-serif' font-size='20' font-weight='700' fill='%2334d399' text-anchor='middle'%3EQ%3C/text%3E%3C/svg%3E">
     
     <!-- Bootstrap 5.3.3 & Icons -->
@@ -94,7 +106,7 @@
             <!-- Navigation items with sleek 1.5px outline SVG icons -->
             <nav class="nav-list" aria-label="Primary navigation">
                 <!-- Dashboard -->
-                <a href="{% url 'trading:dashboard' %}" class="nav-item {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'dashboard' %}page{% else %}false{% endif %}" title="Dashboard">
+                <a href="{% url 'trading:dashboard' %}" data-prefetch="true" class="nav-item {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'dashboard' %}page{% else %}false{% endif %}" title="Dashboard">
                     <svg class="icon-svg" viewBox="0 0 24 24">
                         <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
                         <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
@@ -105,7 +117,7 @@
                 </a>
 
                 <!-- Signals -->
-                <a href="{% url 'trading:trading_signals' %}" class="nav-item {% if request.resolver_match.url_name == 'trading_signals' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'trading_signals' %}page{% else %}false{% endif %}" title="Signals">
+                <a href="{% url 'trading:trading_signals' %}" data-prefetch="true" class="nav-item {% if request.resolver_match.url_name == 'trading_signals' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'trading_signals' %}page{% else %}false{% endif %}" title="Signals">
                     <svg class="icon-svg" viewBox="0 0 24 24">
                         <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
                     </svg>
@@ -113,7 +125,7 @@
                 </a>
 
                 <!-- Portfolios -->
-                <a href="{% url 'trading:portfolio_list' %}" class="nav-item {% if request.resolver_match.url_name == 'portfolio_list' or request.resolver_match.url_name == 'portfolio_detail' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'portfolio_list' or request.resolver_match.url_name == 'portfolio_detail' %}page{% else %}false{% endif %}" title="Portfolios">
+                <a href="{% url 'trading:portfolio_list' %}" data-prefetch="true" class="nav-item {% if request.resolver_match.url_name == 'portfolio_list' or request.resolver_match.url_name == 'portfolio_detail' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'portfolio_list' or request.resolver_match.url_name == 'portfolio_detail' %}page{% else %}false{% endif %}" title="Portfolios">
                     <svg class="icon-svg" viewBox="0 0 24 24">
                         <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
                     </svg>
@@ -121,7 +133,7 @@
                 </a>
 
                 <!-- Universe -->
-                <a href="{% url 'trading:universe' %}" class="nav-item {% if request.resolver_match.url_name == 'universe' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'universe' %}page{% else %}false{% endif %}" title="Universe / Asset Pool">
+                <a href="{% url 'trading:universe' %}" data-prefetch="true" class="nav-item {% if request.resolver_match.url_name == 'universe' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'universe' %}page{% else %}false{% endif %}" title="Universe / Asset Pool">
                     <svg class="icon-svg" viewBox="0 0 24 24">
                         <circle cx="12" cy="12" r="10"></circle>
                         <line x1="2" y1="12" x2="22" y2="12"></line>
@@ -131,7 +143,7 @@
                 </a>
 
                 <!-- How It Works -->
-                <a href="{% url 'trading:how_it_works' %}" class="nav-item {% if request.resolver_match.url_name == 'how_it_works' or request.resolver_match.url_name == 'how_it_works_math' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'how_it_works' or request.resolver_match.url_name == 'how_it_works_math' %}page{% else %}false{% endif %}" title="How It Works & Quantitative Guide">
+                <a href="{% url 'trading:how_it_works' %}" data-prefetch="true" class="nav-item {% if request.resolver_match.url_name == 'how_it_works' or request.resolver_match.url_name == 'how_it_works_math' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'how_it_works' or request.resolver_match.url_name == 'how_it_works_math' %}page{% else %}false{% endif %}" title="How It Works & Quantitative Guide">
                     <svg class="icon-svg" viewBox="0 0 24 24">
                         <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
                         <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
@@ -140,7 +152,7 @@
                 </a>
 
                 <!-- Settings -->
-                <a href="{% url 'trading:settings' %}" class="nav-item {% if request.resolver_match.url_name == 'settings' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'settings' %}page{% else %}false{% endif %}" title="Settings & Engine Automation">
+                <a href="{% url 'trading:settings' %}" data-prefetch="true" class="nav-item {% if request.resolver_match.url_name == 'settings' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'settings' %}page{% else %}false{% endif %}" title="Settings & Engine Automation">
                     <svg class="icon-svg" viewBox="0 0 24 24">
                         <circle cx="12" cy="12" r="3"></circle>
                         <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
@@ -149,7 +161,7 @@
                 </a>
 
                 <!-- Dev Simulator -->
-                <a href="{% url 'trading:simulator' %}" class="nav-item dev-only {% if request.resolver_match.url_name == 'simulator' or request.resolver_match.url_name == 'test_simulator' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'simulator' or request.resolver_match.url_name == 'test_simulator' %}page{% else %}false{% endif %}" title="Historical Simulator [DEV]">
+                <a href="{% url 'trading:simulator' %}" data-prefetch="true" class="nav-item dev-only {% if request.resolver_match.url_name == 'simulator' or request.resolver_match.url_name == 'test_simulator' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'simulator' or request.resolver_match.url_name == 'test_simulator' %}page{% else %}false{% endif %}" title="Historical Simulator [DEV]">
                     <svg class="icon-svg" viewBox="0 0 24 24">
                         <circle cx="12" cy="12" r="10"></circle>
                         <polyline points="12 6 12 12 16 14"></polyline>
@@ -162,7 +174,7 @@
             <div class="nav-section-title">Portfolios</div>
             <nav class="nav-list" aria-label="Portfolio navigation">
                 {% for p in sidebar_portfolios %}{% if forloop.counter <= 6 %}
-                <a href="{% url 'trading:portfolio_detail' p.id %}" class="nav-item {% if request.resolver_match.url_name == 'portfolio_detail' and request.resolver_match.kwargs.portfolio_id == p.id %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'portfolio_detail' and request.resolver_match.kwargs.portfolio_id == p.id %}page{% else %}false{% endif %}" title="{{ p.name }}">
+                <a href="{% url 'trading:portfolio_detail' p.id %}" data-prefetch="true" class="nav-item {% if request.resolver_match.url_name == 'portfolio_detail' and request.resolver_match.kwargs.portfolio_id == p.id %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'portfolio_detail' and request.resolver_match.kwargs.portfolio_id == p.id %}page{% else %}false{% endif %}" title="{{ p.name }}">
                     <svg class="icon-svg" viewBox="0 0 24 24">
                         <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
                         <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
@@ -171,7 +183,7 @@
                 </a>
                 {% endif %}{% endfor %}
                 {% if sidebar_portfolios|length > 6 %}
-                <a href="{% url 'trading:portfolio_list' %}" class="nav-item nav-item-muted" title="All portfolios">
+                <a href="{% url 'trading:portfolio_list' %}" data-prefetch="true" class="nav-item nav-item-muted" title="All portfolios">
                     <svg class="icon-svg" viewBox="0 0 24 24">
                         <circle cx="5" cy="12" r="1.6"></circle>
                         <circle cx="12" cy="12" r="1.6"></circle>
@@ -312,6 +324,45 @@
 
     <!-- Floating Real-Time Trade Popup Container (Apple-style sleek toasts) -->
     <div id="tradeToastContainer" style="position: fixed; bottom: 24px; right: 24px; z-index: 1095; display: flex; flex-direction: column-reverse; gap: 10px; pointer-events: none; max-width: 360px; width: calc(100% - 48px);"></div>
+
+    <!-- #283: fallback prefetch for browsers without Speculation Rules.
+         Hover/focus/touch warms the document cache so the next in-app click
+         paints from cache instead of a cold full-document request. -->
+    <script>
+        (function () {
+            const prefetched = new Set();
+            function eligible(anchor) {
+                if (!anchor || anchor.dataset.prefetch !== 'true') return false;
+                if (anchor.target || anchor.hasAttribute('download')) return false;
+                let url;
+                try {
+                    url = new URL(anchor.href, window.location.href);
+                } catch (err) {
+                    return false;
+                }
+                return url.origin === window.location.origin
+                    && url.href !== window.location.href;
+            }
+            function prefetch(anchor) {
+                if (!eligible(anchor) || prefetched.has(anchor.href)) return;
+                prefetched.add(anchor.href);
+                const hint = document.createElement('link');
+                hint.rel = 'prefetch';
+                hint.href = anchor.href;
+                document.head.appendChild(hint);
+            }
+            function onIntent(event) {
+                const target = event.target;
+                if (!target || !target.closest) return;
+                prefetch(target.closest("a[data-prefetch='true']"));
+            }
+            ['pointerover', 'pointerdown', 'focusin', 'touchstart'].forEach(
+                function (name) {
+                    document.addEventListener(name, onIntent, { passive: true });
+                }
+            );
+        })();
+    </script>
 
     <!-- Scripts -->
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>

@@ -5,6 +5,18 @@
    ========================================================================== */
 
 
+/* #283: same-origin document navigations crossfade instead of flashing a
+   blank white frame.  Unsupported browsers ignore the at-rule. */
+@view-transition {
+    navigation: auto;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation-duration: 120ms;
+}
+
+
 :root,
 [data-bs-theme="light"],
 [data-theme="light"] {
