@@ -1,7 +1,7 @@
 import os
 import json
 import logging
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 from django.conf import settings
 from portfolio.models import Portfolio
 
@@ -10,6 +10,16 @@ logger = logging.getLogger(__name__)
 SNAPSHOT_PATH = getattr(
     settings, "RUNTIME_DIR", settings.BASE_DIR
 ) / "saved_portfolio_snapshot.json"
+
+
+def _snapshot_cash(value) -> Decimal:
+    """Parse a persisted balance, falling back to zero (never invented capital)."""
+
+    try:
+        parsed = Decimal(str(value))
+    except (InvalidOperation, TypeError, ValueError):
+        return Decimal("0.00")
+    return parsed if parsed.is_finite() else Decimal("0.00")
 
 
 def save_portfolio_snapshot(portfolio):
@@ -43,6 +53,10 @@ def restore_connected_portfolio_if_missing():
     1. Render environment variables (SAVED_SNAPTRADE_USER_ID / SECRET / ACCOUNT_ID)
     2. Local persistent snapshot JSON
     and synchronizes live positions immediately.
+
+    Restoration never invents capital and never enables auto-trading: a new
+    book starts from the snapshot's last confirmed balances (or zero) and keeps
+    the operator's persisted automation switches exactly as they were.
     """
     try:
         from trading.models import SystemSettings
@@ -94,41 +108,55 @@ def restore_connected_portfolio_if_missing():
         user_id = os.environ.get("SAVED_SNAPTRADE_USER_ID", "").strip() or os.environ.get("SNAPTRADE_USER_ID", "").strip()
         user_secret = os.environ.get("SAVED_SNAPTRADE_USER_SECRET", "").strip() or os.environ.get("SNAPTRADE_USER_SECRET", "").strip()
         account_id = os.environ.get("SAVED_SNAPTRADE_ACCOUNT_ID", "").strip() or os.environ.get("SNAPTRADE_ACCOUNT_ID", "").strip()
-        name = os.environ.get("SAVED_PORTFOLIO_NAME", "").strip() or "Alpaca paper trading"
+        env_name = os.environ.get("SAVED_PORTFOLIO_NAME", "").strip()
 
-        # Check snapshot file if env vars not fully present
-        if not (user_id and user_secret and account_id) and os.path.exists(SNAPSHOT_PATH):
+        # The snapshot can supply the last known balances (and any missing ids).
+        # The secret is environment-only; never trust a file for it.
+        snap_data = {}
+        if os.path.exists(SNAPSHOT_PATH):
             try:
                 with open(SNAPSHOT_PATH, "r") as f:
-                    snap_data = json.load(f)
-                    user_id = snap_data.get("snaptrade_user_id") or user_id
-                    # Secret is environment-only; never trust a file.
-                    account_id = snap_data.get("snaptrade_account_id") or account_id
-                    name = snap_data.get("name") or name
+                    loaded = json.load(f)
+                if isinstance(loaded, dict):
+                    snap_data = loaded
             except Exception as read_err:
                 logger.warning(f"Failed to read snapshot file: {read_err}")
 
+        user_id = user_id or str(snap_data.get("snaptrade_user_id") or "").strip()
+        account_id = account_id or str(
+            snap_data.get("snaptrade_account_id") or ""
+        ).strip()
+        name = env_name or snap_data.get("name") or "Alpaca paper trading"
+
         if not (user_id and user_secret):
             return None
+
+        # A restored book starts from the balances we can actually prove (the
+        # snapshot) or zero.  Inventing $100,000 armed a brand-new live account
+        # with buying power it never had; the broker sync below fills the real
+        # numbers (and a failed sync leaves the book safely flat).
+        initial_cash = _snapshot_cash(snap_data.get("initial_cash"))
+        current_cash = _snapshot_cash(snap_data.get("current_cash"))
+        total_value = _snapshot_cash(snap_data.get("total_value"))
 
         logger.info(f"Auto-restoring connected portfolio for user {user_id}...")
         portfolio = Portfolio.objects.create(
             name=name,
             description="Auto-restored connected brokerage portfolio",
-            initial_cash=Decimal("100000.00"),
-            current_cash=Decimal("100000.00"),
-            total_value=Decimal("100000.00"),
+            initial_cash=initial_cash,
+            current_cash=current_cash,
+            total_value=total_value,
             snaptrade_user_id=user_id,
             snaptrade_account_id=account_id,
             snaptrade_user_secret=user_secret,
             is_active=True,
         )
 
+        # Restoring a portfolio is not operator consent to trade: preserve the
+        # persisted auto-trading / rapid-fire switches exactly as they were.
         sys_settings.target_portfolio = portfolio
         sys_settings.execution_mode = "broker"
-        sys_settings.auto_trading_enabled = True
-        sys_settings.rapid_fire_enabled = True
-        sys_settings.save(update_fields=["target_portfolio", "execution_mode", "auto_trading_enabled", "rapid_fire_enabled"])
+        sys_settings.save(update_fields=["target_portfolio", "execution_mode"])
         save_portfolio_snapshot(portfolio)
 
         # Immediate sync from SnapTrade
