@@ -1,29 +1,20 @@
-"""Restore automation after the old permanent manual-liquidation pause.
+"""Do not re-enable live trading from a historical manual-liquidation log.
 
-The previous implementation disabled ``auto_trading_enabled`` forever after a
-manual liquidation.  The new implementation uses a short cooldown timestamp, so
-re-enable it once for settings rows that were left off by that old path.
+An earlier revision of this migration inferred that any ``[MANUAL OVERRIDE]``
+liquidation log meant the old permanent-pause path had disabled auto-trading,
+and silently flipped ``auto_trading_enabled`` back on.  That evidence cannot
+distinguish an automatic pause from an operator who had deliberately switched
+trading off (and then liquidated positions, or switched it off again after the
+liquidation).  Turning live order submission back on is never a safe guess, so
+this data migration is intentionally a no-op: the operator re-enables trading
+explicitly in Settings.
 """
 
 from django.db import migrations
 
 
 def restore_automation(apps, schema_editor):
-    SystemSettings = apps.get_model("trading", "SystemSettings")
-    AutomationLog = apps.get_model("trading", "AutomationLog")
-    latest = (
-        AutomationLog.objects.filter(details__contains="[MANUAL OVERRIDE]")
-        .order_by("-timestamp")
-        .first()
-    )
-    if latest is None:
-        return
-    settings = SystemSettings.objects.first()
-    if settings is None or settings.auto_trading_enabled:
-        return
-    settings.auto_trading_enabled = True
-    settings.manual_liquidation_at = latest.timestamp
-    settings.save(update_fields=["auto_trading_enabled", "manual_liquidation_at"])
+    """Intentionally do nothing; keep auto-trading exactly as the operator left it."""
 
 
 class Migration(migrations.Migration):
