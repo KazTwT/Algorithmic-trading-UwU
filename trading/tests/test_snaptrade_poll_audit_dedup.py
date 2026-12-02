@@ -1,15 +1,18 @@
 """#165: polling an unchanged SnapTrade order must not duplicate audit rows."""
 
 import json
+import tempfile
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 from django.conf import settings
 from django.test import TestCase
 
 from portfolio.models import Portfolio, Trade, TradeFill
 from trading.models import Stock
+from trading.services.audit_logger import TradeAuditLogger
 from trading.services.snaptrade_client import TradingExecutor
 
 
@@ -82,12 +85,26 @@ class SnapTradePollAuditDedupTests(TestCase):
             )
         )
 
-        with self.captureOnCommitCallbacks(execute=True):
-            self.assertTrue(self.executor.update_trade_status(self.trade))
+        with tempfile.TemporaryDirectory(prefix="snaptrade-fill-audit-") as tmp:
+            audit = TradeAuditLogger(log_file=Path(tmp) / "audit.jsonl")
+            with (
+                patch(
+                    "trading.services.audit_logger.get_audit_logger",
+                    return_value=audit,
+                ),
+                self.captureOnCommitCallbacks(execute=True),
+            ):
+                self.assertTrue(self.executor.update_trade_status(self.trade))
+            replay = audit.replay_audit_trail()
+
         self.trade.refresh_from_db()
         self.assertEqual(self.trade.status, "FILLED")
         self.assertEqual(TradeFill.objects.filter(trade=self.trade).count(), 1)
+        self.assertEqual(replay["total_fills_replayed"], 1)
+        self.assertEqual(
+            replay["portfolio_cash_deltas"][self.portfolio.id],
+            "-100.00",
+        )
 
-        with self.captureOnCommitCallbacks(execute=True):
-            self.assertTrue(self.executor.update_trade_status(self.trade))
+        self.assertTrue(self.executor.update_trade_status(self.trade))
         self.assertEqual(TradeFill.objects.filter(trade=self.trade).count(), 1)

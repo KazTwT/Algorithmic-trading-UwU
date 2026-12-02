@@ -5,8 +5,10 @@ by Alpaca but never settled locally, so the buy leg was refused with
 ``INSUFFICIENT_CASH`` and the portfolio was left sitting in cash.
 """
 
+import tempfile
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 from unittest.mock import patch
 
 from django.test import TestCase
@@ -14,7 +16,7 @@ from django.test import TestCase
 from portfolio.models import Portfolio, Position, Trade, TradeFill
 from trading.models import PriceData, Stock, SystemSettings
 from trading.services.alpaca_client import AlpacaExecutionService
-from trading.services.audit_logger import get_audit_logger
+from trading.services.audit_logger import TradeAuditLogger
 from trading.services.order_router import get_order_router
 
 
@@ -94,8 +96,17 @@ class AlpacaFillSettlementTests(TestCase):
             external_order_id="ord-1",
         )
 
-        with self.captureOnCommitCallbacks(execute=True):
-            self.assertTrue(service.update_trade_status(trade))
+        with tempfile.TemporaryDirectory(prefix="alpaca-fill-audit-") as tmp:
+            audit = TradeAuditLogger(log_file=Path(tmp) / "audit.jsonl")
+            with (
+                patch(
+                    "trading.services.audit_logger.get_audit_logger",
+                    return_value=audit,
+                ),
+                self.captureOnCommitCallbacks(execute=True),
+            ):
+                self.assertTrue(service.update_trade_status(trade))
+            replay = audit.replay_audit_trail()
 
         trade.refresh_from_db()
         self.assertEqual(trade.status, "FILLED")
@@ -112,11 +123,14 @@ class AlpacaFillSettlementTests(TestCase):
         self.assertEqual(fill.fill_quantity, Decimal("10.000000"))
         self.assertEqual(fill.fill_price, Decimal("91.5000"))
 
-        replay = get_audit_logger().replay_audit_trail()
         self.assertIn(
             "FILL_EXECUTED", replay["trades"][trade.id]["events"]
         )
-        self.assertGreaterEqual(replay["total_fills_replayed"], 1)
+        self.assertEqual(replay["total_fills_replayed"], 1)
+        self.assertEqual(
+            replay["portfolio_cash_deltas"][self.portfolio.id],
+            "915.00000",
+        )
 
         # A repeated status poll must not append a second broker fill.
         with self.captureOnCommitCallbacks(execute=True):

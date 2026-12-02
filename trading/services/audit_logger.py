@@ -1043,57 +1043,72 @@ class TradeAuditLogger:
         cash_deltas: Dict[int, Decimal] = {}
         fills_count = 0
 
+        records = []
         for segment in self._segment_paths(target_path):
             with open(segment, "r", encoding="utf-8") as f:
                 for raw_line in f:
                     clean_line = raw_line.strip()
-                    if not clean_line:
-                        continue
-                    record = json.loads(clean_line)
-                    ev = record.get("event_type")
-                    tid = record.get("trade_id")
-                    pid = record.get("portfolio_id")
+                    if clean_line:
+                        records.append(json.loads(clean_line))
 
-                    if not tid:
-                        continue
+        # A lifecycle save emits ORDER_FILLED when status reaches FILLED, and
+        # the matching TradeFill emits FILL_EXECUTED.  Counting both double-
+        # books the same fill.  Prefer the granular fill row when it exists;
+        # keep ORDER_FILLED as the legacy fallback for older trails.
+        granular_fill_trades = {
+            record.get("trade_id")
+            for record in records
+            if record.get("event_type") in ("FILL_EXECUTED", "TRADE_FILLED")
+            and record.get("trade_id")
+        }
 
-                    if tid not in reconstructed_trades:
-                        reconstructed_trades[tid] = {
-                            "trade_id": tid,
-                            "portfolio_id": pid,
-                            "portfolio_name": record.get("portfolio_name"),
-                            "ticker": record.get("ticker"),
-                            "trade_type": record.get("trade_type"),
-                            "order_type": record.get("order_type"),
-                            "quantity": record.get("quantity"),
-                            "status": record.get("status"),
-                            "filled_quantity": 0,
-                            "filled_price": None,
-                            "fills": [],
-                            "events": [],
-                        }
+        for record in records:
+            ev = record.get("event_type")
+            tid = record.get("trade_id")
+            pid = record.get("portfolio_id")
 
-                    trade_state = reconstructed_trades[tid]
-                    trade_state["events"].append(ev)
-                    trade_state["status"] = record.get("status")
+            if not tid:
+                continue
 
-                    if ev in ("ORDER_FILLED", "FILL_EXECUTED", "TRADE_FILLED"):
-                        fills_count += 1
-                        fq = record.get("filled_quantity") or record.get("quantity", 0)
-                        fp = Decimal(str(record.get("filled_price") or record.get("price", "0")))
-                        comm = Decimal(str(record.get("commission", "0.00")))
-                        trade_state["filled_quantity"] = fq
-                        trade_state["filled_price"] = str(fp)
+            if tid not in reconstructed_trades:
+                reconstructed_trades[tid] = {
+                    "trade_id": tid,
+                    "portfolio_id": pid,
+                    "portfolio_name": record.get("portfolio_name"),
+                    "ticker": record.get("ticker"),
+                    "trade_type": record.get("trade_type"),
+                    "order_type": record.get("order_type"),
+                    "quantity": record.get("quantity"),
+                    "status": record.get("status"),
+                    "filled_quantity": 0,
+                    "filled_price": None,
+                    "fills": [],
+                    "events": [],
+                }
 
-                        if pid:
-                            if pid not in cash_deltas:
-                                cash_deltas[pid] = Decimal("0.00")
-                            cost = (Decimal(str(fq)) * fp)
-                            tt = (record.get("trade_type") or "").upper()
-                            if tt == "BUY":
-                                cash_deltas[pid] -= (cost + comm)
-                            elif tt == "SELL":
-                                cash_deltas[pid] += (cost - comm)
+            trade_state = reconstructed_trades[tid]
+            trade_state["events"].append(ev)
+            trade_state["status"] = record.get("status")
+
+            is_granular_fill = ev in ("FILL_EXECUTED", "TRADE_FILLED")
+            is_legacy_fill = ev == "ORDER_FILLED" and tid not in granular_fill_trades
+            if is_granular_fill or is_legacy_fill:
+                fills_count += 1
+                fq = record.get("filled_quantity") or record.get("quantity", 0)
+                fp = Decimal(str(record.get("filled_price") or record.get("price", "0")))
+                comm = Decimal(str(record.get("commission", "0.00")))
+                trade_state["filled_quantity"] = fq
+                trade_state["filled_price"] = str(fp)
+
+                if pid:
+                    if pid not in cash_deltas:
+                        cash_deltas[pid] = Decimal("0.00")
+                    cost = (Decimal(str(fq)) * fp)
+                    tt = (record.get("trade_type") or "").upper()
+                    if tt == "BUY":
+                        cash_deltas[pid] -= (cost + comm)
+                    elif tt == "SELL":
+                        cash_deltas[pid] += (cost - comm)
 
         return {
             "success": True,
