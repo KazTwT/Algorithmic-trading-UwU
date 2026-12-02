@@ -1,0 +1,472 @@
+"""Contract tests for Strategy V11's breadth engine and downside envelope.
+
+V10.1 remains the live strategy and keeps its own tests.  These tests pin the
+properties V11 must prove before it is even eligible for paper trading:
+deterministic ranking, enforced sizing caps, a persisted drawdown breaker, a
+stepped regime brake, corporate-action adjustment, point-in-time membership and
+a walk-forward split that reports in-sample and out-of-sample separately.
+"""
+
+from datetime import date, timedelta
+from decimal import Decimal
+
+from django.test import SimpleTestCase
+
+from trading.services.execution_costs import CostModel
+from trading.services.historical_simulator import (
+    CorporateAction,
+    Membership,
+    V11Bar,
+    V11Feed,
+    V11SimConfig,
+    V11Simulator,
+    adjust_bars_for_corporate_actions,
+    build_synthetic_snapshot,
+    feed_from_snapshot,
+    head_to_head,
+    run_walk_forward,
+)
+from trading.services.strategy_v11 import (
+    ACTION_EXIT,
+    ACTION_PYRAMID,
+    CASH,
+    DEFENSIVE,
+    DEFAULT_V11_CONFIG,
+    EXTREME,
+    HALTED,
+    RiskLimitError,
+    V11Candidate,
+    V11Frame,
+    V11State,
+    V11Target,
+    evaluate_position_risk,
+    evaluate_regime_brake,
+    generate_v11_decision,
+    pyramid_add_fraction,
+    score_candidates,
+    size_positions,
+    update_drawdown_breaker,
+    validate_margin,
+    validate_targets,
+)
+
+
+SECTORS = (
+    "Technology",
+    "Financials",
+    "Healthcare",
+    "Energy",
+    "Industrials",
+    "Utilities",
+    "Consumer Defensive",
+)
+
+
+def candidate(ticker, sector="Technology", *, ret=0.10, vol=0.20, **overrides):
+    payload = dict(
+        ticker=ticker,
+        sector=sector,
+        close=120.0,
+        sma200=100.0,
+        sma50=110.0,
+        ret_21=ret,
+        ret_63=ret,
+        ret_126=ret,
+        ret_252=ret,
+        vol_63=vol,
+        atr_pct=0.02,
+        dollar_volume=50_000_000.0,
+        roe=0.15,
+        debt_to_equity=0.40,
+        gross_margin_stability=0.80,
+        positive_earnings=True,
+    )
+    payload.update(overrides)
+    return V11Candidate(**payload)
+
+
+def candidate_set(count=30, *, same_sector=False, vol=0.20):
+    rows = []
+    for index in range(count):
+        sector = SECTORS[0] if same_sector else SECTORS[index % len(SECTORS)]
+        rows.append(
+            candidate(
+                f"T{index:02d}",
+                sector,
+                ret=0.08 + 0.001 * index,
+                vol=vol + 0.001 * (index % 3),
+            )
+        )
+    return rows
+
+
+def frame(candidates, *, equity=100_000.0, close=105.0, sma=100.0, vol=0.18, as_of=None):
+    return V11Frame(
+        as_of=as_of or date(2022, 6, 1),
+        market_close=close,
+        market_sma200=sma,
+        market_vol20=vol,
+        candidates=tuple(candidates),
+        equity=equity,
+    )
+
+
+class V11RankingTests(SimpleTestCase):
+    def test_ranking_is_deterministic_for_shuffled_input(self):
+        rows = candidate_set(20)
+        first = score_candidates(rows)
+        second = score_candidates(list(reversed(rows)))
+        self.assertEqual(
+            [row.candidate.ticker for row in first],
+            [row.candidate.ticker for row in second],
+        )
+        self.assertEqual([row.rank for row in first], list(range(20)))
+
+    def test_exact_ties_break_alphabetically_by_ticker(self):
+        rows = [
+            candidate("ZZZ", ret=0.12, vol=0.20, roe=0.15),
+            candidate("AAA", ret=0.12, vol=0.20, roe=0.15),
+            candidate("MMM", ret=0.12, vol=0.20, roe=0.15),
+        ]
+        ranked = score_candidates(rows)
+        self.assertEqual([row.candidate.ticker for row in ranked], ["AAA", "MMM", "ZZZ"])
+
+    def test_weak_trend_and_low_quality_rank_below_strong_names(self):
+        strong = candidate("STRONG", ret=0.25, vol=0.16, roe=0.25, debt_to_equity=0.10)
+        weak = candidate(
+            "WEAK",
+            ret=-0.10,
+            vol=0.45,
+            roe=-0.05,
+            debt_to_equity=2.0,
+            positive_earnings=False,
+            close=90.0,
+            sma50=80.0,
+        )
+        ranked = score_candidates([weak, strong])
+        self.assertEqual(ranked[0].candidate.ticker, "STRONG")
+        self.assertGreater(ranked[0].composite, ranked[1].composite)
+
+
+class V11SizingTests(SimpleTestCase):
+    def test_gross_never_exceeds_cash_only_cap(self):
+        cfg = {**DEFAULT_V11_CONFIG, "cash_only": True}
+        ranked = score_candidates(candidate_set(25))
+        targets = size_positions(ranked, 1.00, cfg)
+        self.assertLessEqual(sum(target.weight for target in targets), 1.0 + 1e-9)
+        for target in targets:
+            self.assertLessEqual(target.weight, DEFAULT_V11_CONFIG["max_position_weight"] + 1e-9)
+
+    def test_inverse_vol_sizing_gives_high_vol_names_smaller_weights(self):
+        ranked = score_candidates(
+            [
+                candidate("LOWVOL", "Technology", vol=0.12),
+                candidate("HIGHVOL", "Financials", vol=0.55),
+            ]
+        )
+        targets = {target.ticker: target.weight for target in size_positions(ranked, 0.10)}
+        self.assertGreater(targets["LOWVOL"], targets["HIGHVOL"])
+
+    def test_kelly_cap_binds_a_high_volatility_name(self):
+        ranked = score_candidates([candidate("HOT", "Technology", ret=1.0, vol=0.80)])
+        targets = size_positions(ranked, 1.0)
+        self.assertTrue(targets)
+        self.assertLessEqual(
+            targets[0].weight, DEFAULT_V11_CONFIG["kelly_cap"] + 1e-9
+        )
+
+    def test_sector_cap_binds_when_every_name_is_one_bet(self):
+        ranked = score_candidates(candidate_set(25, same_sector=True))
+        targets = size_positions(ranked, 1.25)
+        sector_weight = sum(target.weight for target in targets)
+        self.assertLessEqual(
+            sector_weight, DEFAULT_V11_CONFIG["max_sector_weight"] + 1e-9
+        )
+
+    def test_one_point_two_five_hard_cap_rejects_a_breach(self):
+        ranked = score_candidates(candidate_set(30))
+        with self.assertRaises(RiskLimitError):
+            size_positions(ranked, 1.30)
+        with self.assertRaises(RiskLimitError):
+            validate_targets(
+                [V11Target("A", "Technology", 1.30)],
+                {"A": "Technology"},
+            )
+
+    def test_cash_only_mode_rejects_margin(self):
+        cfg = {**DEFAULT_V11_CONFIG, "cash_only": True}
+        with self.assertRaises(RiskLimitError):
+            validate_margin(1.10, cfg)
+        self.assertEqual(validate_margin(1.0, cfg), 1.0)
+
+    def test_margin_limit_allows_but_caps_leverage(self):
+        cfg = {**DEFAULT_V11_CONFIG, "max_gross": 1.25, "margin_limit": 0.25}
+        self.assertEqual(validate_margin(1.25, cfg), 1.25)
+        with self.assertRaises(RiskLimitError):
+            validate_margin(1.26, cfg)
+
+    def test_sector_breach_is_rejected_not_clamped(self):
+        targets = [
+            V11Target("A", "Technology", 0.20),
+            V11Target("B", "Technology", 0.20),
+        ]
+        with self.assertRaises(RiskLimitError):
+            validate_targets(targets, {"A": "Technology", "B": "Technology"})
+
+
+class V11BreakerTests(SimpleTestCase):
+    def test_missing_baseline_is_initialised_without_tripping(self):
+        state = V11State()
+        decision = update_drawdown_breaker(state, 100_000.0)
+        self.assertEqual(decision.baseline, 100_000.0)
+        self.assertFalse(decision.tripped)
+        self.assertFalse(decision.halted)
+        self.assertEqual(state.breaker_baseline, 100_000.0)
+
+    def test_drawdown_trips_and_halts_new_entries(self):
+        state = V11State(breaker_baseline=100_000.0)
+        decision = update_drawdown_breaker(state, 85_000.0)
+        self.assertTrue(decision.tripped)
+        self.assertTrue(decision.halted)
+        self.assertEqual(decision.gross_multiplier, 0.50)
+        self.assertAlmostEqual(decision.drawdown, 0.15)
+
+    def test_halted_book_does_not_open_new_names(self):
+        state = V11State(
+            breaker_baseline=100_000.0,
+            breaker_tripped=True,
+            halt_new_entries=True,
+        )
+        decision = generate_v11_decision(
+            frame(candidate_set(20), equity=80_000.0), state, held=set()
+        )
+        self.assertEqual(decision.targets, ())
+        self.assertEqual(decision.regime, HALTED)
+        self.assertIn("entries_halted", decision.notes)
+
+    def test_recovery_releases_the_breaker(self):
+        state = V11State(
+            breaker_baseline=100_000.0,
+            breaker_tripped=True,
+            halt_new_entries=True,
+        )
+        decision = update_drawdown_breaker(state, 96_000.0)
+        self.assertTrue(decision.recovered)
+        self.assertFalse(decision.tripped)
+        self.assertFalse(decision.halted)
+        self.assertEqual(decision.gross_multiplier, 1.0)
+
+    def test_new_high_resets_the_baseline(self):
+        state = V11State(breaker_baseline=100_000.0)
+        decision = update_drawdown_breaker(state, 120_000.0)
+        self.assertEqual(decision.baseline, 120_000.0)
+        self.assertFalse(decision.tripped)
+
+    def test_review_resets_a_stuck_halt_after_the_cooloff(self):
+        cfg = {**DEFAULT_V11_CONFIG, "breaker_review_sessions": 3}
+        state = V11State(breaker_baseline=100_000.0)
+        update_drawdown_breaker(state, 80_000.0, cfg)
+        update_drawdown_breaker(state, 80_000.0, cfg)
+        decision = update_drawdown_breaker(state, 80_000.0, cfg)
+        self.assertTrue(decision.recovered)
+        self.assertFalse(decision.halted)
+        self.assertEqual(decision.baseline, 80_000.0)
+        self.assertIn("breaker_review_reset", decision.notes)
+
+
+class V11RegimeBrakeTests(SimpleTestCase):
+    def test_above_sma200_is_full_exposure(self):
+        brake = evaluate_regime_brake(110.0, 100.0, 0.15)
+        self.assertEqual(brake.step, 4)
+        self.assertEqual(brake.multiplier, 1.0)
+        self.assertFalse(brake.extreme)
+
+    def test_steps_down_instead_of_jumping_to_cash(self):
+        shallow = evaluate_regime_brake(99.0, 100.0, 0.18)
+        middle = evaluate_regime_brake(96.0, 100.0, 0.18)
+        deep = evaluate_regime_brake(92.0, 100.0, 0.18)
+        very_deep = evaluate_regime_brake(85.0, 100.0, 0.18)
+        self.assertEqual(shallow.multiplier, 0.75)
+        self.assertEqual(middle.multiplier, 0.50)
+        self.assertEqual(deep.multiplier, 0.25)
+        self.assertEqual(very_deep.multiplier, 0.25)
+        for brake in (shallow, middle, deep, very_deep):
+            self.assertGreater(brake.multiplier, 0.0)
+            self.assertFalse(brake.extreme)
+
+    def test_extreme_branch_can_force_cash(self):
+        panic_vol = evaluate_regime_brake(99.0, 100.0, 0.70)
+        crash_trend = evaluate_regime_brake(70.0, 100.0, 0.20)
+        self.assertTrue(panic_vol.extreme)
+        self.assertTrue(crash_trend.extreme)
+        self.assertEqual(panic_vol.multiplier, 0.0)
+        self.assertEqual(crash_trend.multiplier, 0.0)
+
+    def test_generator_holds_a_partial_book_below_the_trend(self):
+        decision = generate_v11_decision(
+            frame(candidate_set(20), close=96.0, sma=100.0, vol=0.18),
+            V11State(breaker_baseline=100_000.0),
+        )
+        self.assertEqual(decision.regime, DEFENSIVE)
+        self.assertGreater(decision.gross_target, 0.0)
+        self.assertLessEqual(decision.gross_target, 1.25 * 0.50 + 1e-9)
+
+    def test_generator_goes_to_cash_on_extreme(self):
+        decision = generate_v11_decision(
+            frame(candidate_set(20), close=99.0, sma=100.0, vol=0.80),
+            V11State(breaker_baseline=100_000.0),
+        )
+        self.assertEqual(decision.regime, EXTREME)
+        self.assertEqual(decision.targets, ())
+
+
+class V11PositionRiskTests(SimpleTestCase):
+    def test_atr_stop_fires(self):
+        risk = evaluate_position_risk(100.0, 85.0, 5.0, 105.0, 10)
+        self.assertEqual(risk.action, ACTION_EXIT)
+        self.assertIn(risk.reason, {"atr_stop", "trailing_stop", "max_loss"})
+
+    def test_winner_pyramids_after_threshold(self):
+        risk = evaluate_position_risk(100.0, 125.0, 3.0, 126.0, 30)
+        self.assertEqual(risk.action, ACTION_PYRAMID)
+        self.assertGreater(risk.add_fraction, 0.0)
+        self.assertGreater(pyramid_add_fraction(100.0, 125.0), 0.0)
+
+    def test_loser_is_held_until_the_stop(self):
+        risk = evaluate_position_risk(100.0, 97.0, 3.0, 102.0, 5)
+        self.assertEqual(risk.action, "HOLD")
+
+
+class V11CorporateActionTests(SimpleTestCase):
+    def test_split_adjusts_the_past_so_returns_have_no_cliff(self):
+        bars = [
+            V11Bar(date(2014, 6, 5), 700, 710, 690, 700, 1_000),
+            V11Bar(date(2014, 6, 6), 700, 720, 695, 710, 1_000),
+            V11Bar(date(2014, 6, 9), 101, 102, 99, 100, 7_000),
+        ]
+        adjusted = adjust_bars_for_corporate_actions(
+            bars, [CorporateAction(date(2014, 6, 9), "split", ratio=7.0)]
+        )
+        self.assertAlmostEqual(adjusted[0].close, 100.0)
+        self.assertAlmostEqual(adjusted[1].close, 710.0 / 7.0)
+        self.assertAlmostEqual(adjusted[2].close, 100.0)
+        self.assertGreater(adjusted[0].volume, bars[0].volume)
+
+    def test_dividend_adjustment_removes_the_ex_date_drop(self):
+        bars = [
+            V11Bar(date(2022, 1, 3), 100, 101, 99, 100, 1_000),
+            V11Bar(date(2022, 1, 4), 99, 100, 98, 99, 1_000),
+        ]
+        adjusted = adjust_bars_for_corporate_actions(
+            bars, [CorporateAction(date(2022, 1, 4), "dividend", cash=1.0)]
+        )
+        self.assertAlmostEqual(adjusted[0].close, 99.0)
+
+
+class V11SurvivorshipTests(SimpleTestCase):
+    def _feed(self):
+        days = [date(2020, 1, 1) + timedelta(days=index) for index in range(300)]
+        bars = {
+            "SPY": [V11Bar(day, 100, 101, 99, 100, 1_000_000) for day in days],
+            "LIVE": [V11Bar(day, 50, 51, 49, 50, 100_000) for day in days],
+            "DEAD": [V11Bar(day, 40, 41, 39, 40, 100_000) for day in days],
+        }
+        membership = {
+            "SPY": Membership("SPY", days[0], days[-1]),
+            "LIVE": Membership("LIVE", days[0], days[-1]),
+            "DEAD": Membership("DEAD", days[0], days[4]),
+        }
+        return V11Feed(
+            bars,
+            {"LIVE": "Technology", "DEAD": "Industrials", "SPY": "ETF"},
+            membership,
+            config={**DEFAULT_V11_CONFIG, "min_history": 2},
+            regime_ticker="SPY",
+        )
+
+    def test_delisted_name_leaves_the_universe_on_its_end_date(self):
+        feed = self._feed()
+        before = feed.active_tickers(date(2020, 1, 5))
+        after = feed.active_tickers(date(2020, 1, 6))
+        self.assertIn("DEAD", before)
+        self.assertNotIn("DEAD", after)
+        self.assertIn("LIVE", after)
+
+    def test_delisted_name_cannot_be_a_later_candidate(self):
+        feed = self._feed()
+        later = date(2020, 9, 1)
+        self.assertIsNone(feed._candidate("DEAD", later))
+        self.assertIsNotNone(feed._candidate("LIVE", later))
+
+
+class V11WalkForwardTests(SimpleTestCase):
+    def test_in_sample_and_out_of_sample_are_reported_separately(self):
+        snapshot = build_synthetic_snapshot(date(2010, 1, 1), date(2011, 12, 31))
+        feed = feed_from_snapshot(snapshot)
+        split = date(2011, 1, 3)
+        result = run_walk_forward(
+            feed,
+            split,
+            V11SimConfig(
+                initial_capital=Decimal("250000"),
+                start=date(2010, 1, 4),
+                end=date(2011, 12, 30),
+                strategy_config=feed.config,
+            ),
+            start=date(2010, 1, 4),
+            end=date(2011, 12, 30),
+        )
+        self.assertLess(result.in_sample.end, split)
+        self.assertGreaterEqual(result.out_of_sample.start, split)
+        self.assertIn("cagr_pct", result.in_sample.metrics)
+        self.assertIn("cagr_pct", result.out_of_sample.metrics)
+        payload = result.to_dict()
+        self.assertIn("in_sample", payload)
+        self.assertIn("out_of_sample", payload)
+        self.assertNotEqual(payload["in_sample"], payload["out_of_sample"])
+
+    def test_head_to_head_requires_cagr_sharpe_and_drawdown(self):
+        class Result:
+            def __init__(self, cagr, sharpe, dd):
+                self.metrics = {
+                    "cagr_pct": cagr,
+                    "sharpe": sharpe,
+                    "max_drawdown_pct": dd,
+                }
+
+        passing = head_to_head(
+            Result(18.0, 1.2, 22.0), Result(12.0, 0.9, 30.0), max_drawdown_limit=0.30
+        )
+        self.assertTrue(passing.eligible)
+        failing = head_to_head(
+            Result(18.0, 1.2, 34.0), Result(12.0, 0.9, 30.0), max_drawdown_limit=0.30
+        )
+        self.assertFalse(failing.eligible)
+        self.assertIn("max_drawdown_above_limit", failing.reasons)
+
+
+class V11SimulatorTests(SimpleTestCase):
+    def test_simulator_models_costs_and_never_breaches_gross_cap(self):
+        snapshot = build_synthetic_snapshot(date(2010, 1, 1), date(2011, 6, 30))
+        feed = feed_from_snapshot(snapshot)
+        config = V11SimConfig(
+            initial_capital=Decimal("250000"),
+            start=date(2010, 1, 4),
+            end=date(2011, 6, 30),
+            strategy_config=feed.config,
+            costs=CostModel(
+                commission_per_share=Decimal("0.005"),
+                min_commission=Decimal("1.00"),
+                price_tick=Decimal("0.000001"),
+            ),
+        )
+        result = V11Simulator(feed, config).run()
+        self.assertGreater(result.costs["commission"], 0.0)
+        self.assertGreater(result.costs["slippage"], 0.0)
+        self.assertLessEqual(
+            result.metrics["max_gross_leverage"], 1.25 + 1e-9
+        )
+        self.assertIn("margin_interest", result.costs)
+        self.assertIn("borrow", result.costs)
+        self.assertGreater(result.metrics["sessions"], 200)
+        self.assertTrue(result.equity_curve)
