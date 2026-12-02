@@ -13,7 +13,7 @@ from decimal import Decimal
 from datetime import timedelta
 from unittest.mock import patch, MagicMock
 from django.core.cache import cache
-from django.test import Client
+from django.test import Client, override_settings
 from trading.tests.support import AuthenticatedTestCase as TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -1377,10 +1377,37 @@ class OrderExecutionAuditorTests(TestCase):
             )
         self.assertEqual(ctx.exception.risk_code, "DUPLICATE_ORDER")
 
+    @override_settings(
+        SNAPTRADE_CLIENT_ID="test-client",
+        SNAPTRADE_CLIENT_SECRET="test-secret",
+    )
     def test_snaptrade_units_parameter_decimal_typing_enforced(self):
         """Ensure float or int typing is enforced on all order endpoints (market, limit, stop, bracket, replacement) to prevent Decimal serialization failures."""
-        from trading.services.snaptrade_client import get_trading_executor
+        from trading.services.snaptrade_client import (
+            _UNIVERSAL_SYMBOL_BY_TICKER_CACHE,
+            _UNIVERSAL_SYMBOL_CACHE,
+            get_trading_executor,
+        )
+
+        # Global symbol caches are shared across the test process; clear them so
+        # an earlier test's cached NVDA lookup cannot bypass the stub below.
+        _UNIVERSAL_SYMBOL_BY_TICKER_CACHE.clear()
+        _UNIVERSAL_SYMBOL_CACHE.clear()
+        self.addCleanup(_UNIVERSAL_SYMBOL_BY_TICKER_CACHE.clear)
+        self.addCleanup(_UNIVERSAL_SYMBOL_CACHE.clear)
+
         executor = get_trading_executor()
+
+        # Symbol resolution is a live broker lookup.  Stub it out so this test
+        # proves payload typing only: no credentials from .env and no provider
+        # I/O (a clean checkout must run the suite unchanged).
+        symbol_lookup = patch.object(
+            executor.snaptrade.reference_data,
+            "get_symbols_by_ticker",
+            return_value=[],
+        )
+        mock_symbol_lookup = symbol_lookup.start()
+        self.addCleanup(symbol_lookup.stop)
 
         self.portfolio.snaptrade_user_id = "test_user"
         self.portfolio.snaptrade_account_id = "test_account"
@@ -1476,6 +1503,15 @@ class OrderExecutionAuditorTests(TestCase):
             self.assertFalse(isinstance(kwargs["units"], Decimal))
             self.assertIsInstance(kwargs["stop"], float)
             self.assertEqual(kwargs["stop"], 92.0)
+
+        # The four place_advanced_order calls resolve the symbol before
+        # submitting; every lookup must have gone through the stub, never the
+        # live reference-data endpoint.
+        self.assertGreaterEqual(mock_symbol_lookup.call_count, 4)
+        self.assertEqual(
+            {call.kwargs["query"] for call in mock_symbol_lookup.call_args_list},
+            {"NVDA"},
+        )
 
     def test_oco_bracket_prevents_simultaneous_double_fill(self):
         """Ensure OCO and Bracket order handling prevents double-fill risk where limit and stop both fill."""
