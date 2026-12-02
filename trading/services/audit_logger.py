@@ -20,12 +20,14 @@ import threading
 import time
 import uuid
 import hashlib
+from copy import copy
 from datetime import datetime, timezone as dt_timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 from django.conf import settings
+from django.db import transaction
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.utils import timezone
@@ -1149,16 +1151,33 @@ def auto_audit_trade_lifecycle(sender, instance, created, **kwargs):
             if not (set(update_fields) & lifecycle_fields):
                 return
 
-        get_audit_logger().log_event(
-            event_type=ev_type,
-            trade=instance,
-            data={
-                "metadata": {
-                    "created": created,
-                    "update_fields": list(kwargs.get("update_fields") or []),
-                }
-            },
-        )
+        # Snapshot the values at signal time.  The write itself must wait for
+        # the surrounding transaction to commit: a rolled-back fill must not
+        # leave a phantom ORDER_* record that the hash chain considers valid.
+        snapshot = copy(instance)
+        metadata = {
+            "created": created,
+            "update_fields": list(kwargs.get("update_fields") or []),
+        }
+
+        def _write_audit():
+            try:
+                get_audit_logger().log_event(
+                    event_type=ev_type,
+                    trade=snapshot,
+                    data={"metadata": metadata},
+                )
+            except Exception as exc:
+                logger.error(
+                    "[AuditLogger Hook] Failed to auto-audit trade %s: %s",
+                    getattr(snapshot, "id", None),
+                    exc,
+                )
+
+        if transaction.get_connection().in_atomic_block:
+            transaction.on_commit(_write_audit)
+        else:
+            _write_audit()
     except Exception as exc:
         logger.error(f"[AuditLogger Hook] Failed to auto-audit trade {getattr(instance, 'id', None)}: {exc}")
 
@@ -1176,6 +1195,21 @@ def auto_audit_trade_fill(sender, instance, created, **kwargs):
         if kwargs.get("raw", False):
             return
 
-        log_fill_event(instance)
+        snapshot = copy(instance)
+
+        def _write_audit():
+            try:
+                log_fill_event(snapshot)
+            except Exception as exc:
+                logger.error(
+                    "[AuditLogger Hook] Failed to auto-audit fill %s: %s",
+                    getattr(snapshot, "id", None),
+                    exc,
+                )
+
+        if transaction.get_connection().in_atomic_block:
+            transaction.on_commit(_write_audit)
+        else:
+            _write_audit()
     except Exception as exc:
         logger.error(f"[AuditLogger Hook] Failed to auto-audit fill {getattr(instance, 'id', None)}: {exc}")

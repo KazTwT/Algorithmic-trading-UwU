@@ -294,13 +294,15 @@ class FractionalFillRecordingTests(TestCase):
         self.assertEqual(Decimal(str(fill.fill_quantity)), Decimal("0.4"))
 
     def test_audit_log_keeps_fractional_quantity(self):
-        trade = Trade.record_filled_trade(
-            portfolio=self.portfolio,
-            stock=self.stock,
-            trade_type="BUY",
-            quantity=Decimal("10.4"),
-            price=Decimal("100.00"),
-        )
+        # Audit writes are deferred until the fill transaction commits.
+        with self.captureOnCommitCallbacks(execute=True):
+            trade = Trade.record_filled_trade(
+                portfolio=self.portfolio,
+                stock=self.stock,
+                trade_type="BUY",
+                quantity=Decimal("10.4"),
+                price=Decimal("100.00"),
+            )
         path = Path(settings.TRADE_AUDIT_LOG_FILE)
         records = [
             json.loads(line)

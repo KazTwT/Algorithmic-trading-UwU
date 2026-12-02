@@ -598,16 +598,17 @@ class AuditHookDeduplicationTests(TestCase):
             is_active=True,
         )
         stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust")
-        trade = Trade.objects.create(
-            portfolio=portfolio,
-            stock=stock,
-            trade_type="BUY",
-            order_type="LIMIT",
-            quantity=1,
-            price=1,
-            limit_price=1,
-            status="SUBMITTED",
-        )
+        with self.captureOnCommitCallbacks(execute=True):
+            trade = Trade.objects.create(
+                portfolio=portfolio,
+                stock=stock,
+                trade_type="BUY",
+                order_type="LIMIT",
+                quantity=1,
+                price=1,
+                limit_price=1,
+                status="SUBMITTED",
+            )
         created_count = len(self._records_for(trade.id))
 
         # A save that only touches a non-lifecycle field must not audit again.
@@ -621,7 +622,47 @@ class AuditHookDeduplicationTests(TestCase):
 
         # A real lifecycle change still appends exactly one record.
         trade.status = "FILLED"
-        trade.save(update_fields=["status"])
+        with self.captureOnCommitCallbacks(execute=True):
+            trade.save(update_fields=["status"])
         self.assertEqual(
             len(self._records_for(trade.id)), created_count + 1
         )
+
+
+class AuditRollbackTests(TestCase):
+    def _record_count(self):
+        path = Path(settings.TRADE_AUDIT_LOG_FILE)
+        if not path.exists():
+            return 0
+        return len(
+            [
+                line
+                for line in path.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+        )
+
+    def test_rolled_back_fill_does_not_write_a_phantom_record(self):
+        """#257: a failed fill transaction must not leave ORDER_* records."""
+        portfolio = Portfolio.objects.create(
+            name="Rollback Audit Portfolio",
+            initial_cash=Decimal("0.00"),
+            current_cash=Decimal("0.00"),
+            total_value=Decimal("0.00"),
+            is_active=True,
+        )
+        stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust")
+        before = self._record_count()
+
+        with self.assertRaises(ValueError):
+            Trade.record_filled_trade(
+                portfolio=portfolio,
+                stock=stock,
+                trade_type="BUY",
+                quantity=1,
+                price=Decimal("100.00"),
+                enforce_cash=True,
+            )
+
+        self.assertEqual(Trade.objects.count(), 0)
+        self.assertEqual(self._record_count(), before)
