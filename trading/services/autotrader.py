@@ -566,10 +566,11 @@ class AutoTraderService:
             return True
 
         elapsed_seconds = (timezone.now() - self.settings.last_autotrade_at).total_seconds()
-        if self.settings.rapid_fire_enabled:
-            target_seconds = max(2, self.settings.rapid_fire_interval_seconds or 5)
-        else:
-            target_seconds = max(60, self.settings.execution_interval_minutes * 60)
+        # The macro (universe screen + full rebalance) cadence is always the
+        # operator's execution interval.  Rapid-fire only accelerates the
+        # stop/tick loop; using its 3-5s interval here re-ran the whole V10.1
+        # macro on every tick (and every 30s in the polling daemon).
+        target_seconds = max(60, self.settings.execution_interval_minutes * 60)
         return elapsed_seconds >= target_seconds
 
     def check_circuit_breaker(
@@ -2188,7 +2189,7 @@ class AutoTraderService:
         """
         Rapid-Fire Continuous Execution Loop:
         Continuously executes instant risk evaluation (every 1-5s) while scheduling
-        macro momentum universe screening on the 15-minute cron.
+        the full macro momentum rebalance on ``execution_interval_minutes``.
         
         Args:
             poll_interval: Seconds between rapid-fire risk ticks (default: settings.rapid_fire_interval_seconds or 3.0s).
@@ -2331,13 +2332,13 @@ class AutoTraderService:
                         total_exits += len(exits)
                         logger.info(f"[RapidFire] Executed {len(exits)} instant exits: {[x['ticker'] for x in exits]}")
 
-                    # Step 2: Periodic Macro Momentum Rebalance (Slow Loop or Open Allocation Slots)
-                    held_count = self.portfolio.positions.filter(quantity__gt=0).count() if self.portfolio else 0
-                    target_slots = getattr(self.settings, "target_positions", 25) or 25
-                    has_open_slots = (held_count < target_slots)
-                    sec_since_last = (timezone.now() - (self.settings.last_autotrade_at or (timezone.now() - timedelta(minutes=60)))).total_seconds()
-
-                    if self.should_run() or (has_open_slots and sec_since_last >= 60):
+                    # Step 2: Periodic Macro Momentum Rebalance (slow loop).
+                    # Rapid-fire accelerates stops/tick evaluation only; the
+                    # full V10.1 rebalance stays on the configured execution
+                    # interval.  The retired 25-slot allocator's "open slots"
+                    # gate forced a macro run every 60s for a single-position
+                    # strategy and is gone.
+                    if self.should_run():
                         pulse_heartbeat(
                             source="run_autotrader",
                             mode=mode,
@@ -2346,7 +2347,7 @@ class AutoTraderService:
                             status="HEALTHY",
                             details={"total_exits": total_exits},
                         )
-                        logger.info("[RapidFire] Macro execution interval elapsed or open allocation slots available. Executing full momentum rebalance...")
+                        logger.info("[RapidFire] Macro execution interval elapsed. Executing full V10.1 rebalance...")
                         macro_res = self.run_cycle()
                         logger.info(f"[RapidFire] Macro cycle completed: {macro_res.get('message')}")
 
