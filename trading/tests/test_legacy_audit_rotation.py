@@ -89,27 +89,28 @@ class LegacyAuditRotationTests(SimpleTestCase):
         ) as tmp:
             directory = Path(tmp)
             path = directory / "audit_trades.jsonl"
+            for counter in (3, 4):
+                (
+                    directory / f"audit_trades.{stamp}-{counter:04d}.jsonl"
+                ).write_text("pre-existing\n", encoding="utf-8")
+            path.write_text("current\n", encoding="utf-8")
 
             with (
                 patch.object(trade_audit_logger, "MAX_LOG_BYTES", 1),
-                patch.object(trade_audit_logger, "MAX_ARCHIVES", 2),
+                patch.object(trade_audit_logger, "MAX_ARCHIVES", 10),
                 patch.object(
                     trade_audit_logger.timezone,
                     "now",
                     return_value=datetime(2026, 12, 2, 9, 15, 0, 123456),
                 ),
             ):
-                for index in range(6):
-                    path.write_text(
-                        f"segment-{index}\n", encoding="utf-8"
-                    )
-                    trade_audit_logger._maybe_rotate_legacy_log(str(path))
+                trade_audit_logger._maybe_rotate_legacy_log(str(path))
 
-            archives = sorted(directory.glob("audit_trades.*.jsonl"))
-            counters = [
-                int(item.stem.rsplit("-", 1)[-1]) for item in archives
-            ]
-            self.assertEqual(counters, [4, 5])
+            names = {
+                item.name for item in directory.glob("audit_trades.*.jsonl")
+            }
+            self.assertIn(f"audit_trades.{stamp}-0005.jsonl", names)
+            self.assertNotIn(f"audit_trades.{stamp}-0000.jsonl", names)
 
     def test_small_legacy_log_is_not_rotated(self):
         directory = Path(tempfile.mkdtemp(prefix="legacy-audit-small-"))

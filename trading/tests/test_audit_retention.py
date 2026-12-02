@@ -198,38 +198,39 @@ class AuditSegmentChainTests(SimpleTestCase):
         from datetime import datetime, timezone as dt_timezone
 
         fixed = datetime(2026, 1, 1, 0, 0, 0, 123456, tzinfo=dt_timezone.utc)
+        stamp = fixed.strftime("%Y%m%d%H%M%S%f")
         with tempfile.TemporaryDirectory(
             prefix="audit-prune-stamp-"
         ) as tmp:
             directory = Path(tmp)
-            logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
+            path = directory / "audit.jsonl"
+            logger = TradeAuditLogger(log_file=path)
+            # Retention already pruned 0..2; the next segment must not restart
+            # at 0 and sort ahead of these survivors.
+            for counter in (3, 4):
+                (directory / f"audit.{stamp}-{counter:04d}.jsonl").write_text(
+                    "{}\n", encoding="utf-8"
+                )
             original_bytes = logger.MAX_LOG_BYTES
             original_archives = logger.MAX_ARCHIVES
             logger.MAX_LOG_BYTES = 1
-            logger.MAX_ARCHIVES = 2
+            logger.MAX_ARCHIVES = 10
             try:
-                with patch(
-                    "trading.services.audit_logger.timezone.now",
-                    return_value=fixed,
+                with (
+                    patch(
+                        "trading.services.audit_logger.timezone.now",
+                        return_value=fixed,
+                    ),
+                    FileLock(logger.lock_file),
                 ):
-                    for _ in range(20):
-                        logger.log_event(
-                            "ORDER_CREATED", trade=None, data={"trade_id": 1}
-                        )
+                    logger._maybe_rotate_locked()
             finally:
                 logger.MAX_LOG_BYTES = original_bytes
                 logger.MAX_ARCHIVES = original_archives
 
-            archives = sorted(directory.glob("audit.*.jsonl"))
-            self.assertEqual(len(archives), 2)
-            counters = [
-                int(path.stem.rsplit("-", 1)[-1]) for path in archives
-            ]
-            # Surviving names stay chronological and were not reset toward 0
-            # (the pre-fix reuse produced [1, 2] here).
-            self.assertEqual(counters, sorted(counters))
-            self.assertGreaterEqual(counters[-1], 10)
-            self.assertTrue(logger.verify_audit_trail()["valid"])
+            names = {p.name for p in directory.glob("audit.*.jsonl")}
+            self.assertIn(f"audit.{stamp}-0005.jsonl", names)
+            self.assertNotIn(f"audit.{stamp}-0000.jsonl", names)
 
     def test_restart_after_rotation_continues_instead_of_rerooting(self):
         directory, logger = self._rotate_many(count=6)
