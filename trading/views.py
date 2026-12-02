@@ -20,6 +20,7 @@ from trading.services.numeric import (
     parse_positive_finite_decimal,
 )
 from trading.services.price_cache import invalidate_latest_close_cache
+from trading.services.redaction import redact_secrets
 from trading.services.v10_history import provider_daily_bar_fields
 from portfolio.models import Portfolio, Position, Trade, PerformanceMetric
 
@@ -664,8 +665,6 @@ def portfolio_detail(request, portfolio_id):
             .order_by("stock_id", "-created_at")[:500]
         ):
             signals_by_stock.setdefault(sig.stock_id, []).append(sig)
-    from trading.services.redaction import redact_secrets
-
     for trade in recent_trades:
         why = ""
         candidates = signals_by_stock.get(trade.stock_id, [])
@@ -1085,8 +1084,7 @@ def delete_portfolio(request, portfolio_id):
                     logger.error(
                         "SnapTrade revoke failed for portfolio %s: %s",
                         portfolio.id,
-                        ex,
-                        exc_info=True,
+                        redact_secrets(str(ex)),
                     )
 
             if revoke_failed:
@@ -1297,7 +1295,10 @@ def initiate_snaptrade_auth(request):
         })
         
     except Exception as e:
-        logger.exception("SnapTrade authentication initialization failed")
+        logger.error(
+            "SnapTrade authentication initialization failed: %s",
+            redact_secrets(str(e)),
+        )
         return JsonResponse({
             'success': False,
             'error': "Failed to initialize brokerage connection. The details were written to the server log."
@@ -1467,7 +1468,9 @@ def snaptrade_callback(request):
         return render(request, 'trading/snaptrade_success.html', context)
         
     except Exception as e:
-        logger.exception("SnapTrade callback handling error")
+        logger.error(
+            "SnapTrade callback handling error: %s", redact_secrets(str(e))
+        )
         messages.error(request, "Error completing brokerage connection. The details were written to the server log.")
         return redirect('trading:create_portfolio')
 
@@ -1653,8 +1656,6 @@ def execute_trade(request, portfolio_id):
             return _err_res(f'Failed to place {order_type} {trade_type} order for {stock_ticker}.', status=400)
 
         if trade.status in ('REJECTED', 'FAILED', 'ERROR'):
-            from trading.services.redaction import redact_secrets
-
             err_reason = redact_secrets(
                 getattr(trade, 'rejection_reason', None)
                 or trade.error_message
@@ -1673,7 +1674,7 @@ def execute_trade(request, portfolio_id):
     except RiskViolationError as rve:
         return _err_res(f'Risk Guardrail Rejection: {rve.message}', risk_code=rve.risk_code)
     except Exception as e:
-        logger.error(f"Error executing trade: {e}", exc_info=True)
+        logger.error("Error executing trade: %s", redact_secrets(str(e)))
         return _err_res(f'Broker Error: {_safe_order_error(e)}')
     finally:
         trade_lock.release()
@@ -1872,7 +1873,12 @@ def execute_signal_trade(request, signal_id):
             'risk_code': rve.risk_code,
         }, status=400)
     except Exception as e:
-        logger.error(f"Error executing {signal.signal_type} trade for {signal.stock.ticker}: {e}", exc_info=True)
+        logger.error(
+            "Error executing %s trade for %s: %s",
+            signal.signal_type,
+            signal.stock.ticker,
+            redact_secrets(str(e)),
+        )
         return JsonResponse({
             'success': False,
             'error': f'Order Error: {_safe_order_error(e)}'
@@ -1932,7 +1938,11 @@ def generate_signals(request):
     try:
         result = AutoTraderService(portfolio=portfolio).run_cycle(force=True)
     except Exception as e:
-        logger.error(f"V10.1 cycle failed for portfolio {portfolio.name}: {e}")
+        logger.error(
+            "V10.1 cycle failed for portfolio %s: %s",
+            portfolio.name,
+            redact_secrets(str(e)),
+        )
         return JsonResponse({
             'success': False,
             'error': 'Failed to run the V10.1 cycle. The details were written to the server log.'
@@ -2767,13 +2777,21 @@ def sync_portfolio(request, portfolio_id):
         })
         
     except ValueError as e:
-        logger.error(f"Error syncing portfolio {portfolio_id}: {str(e)}")
+        logger.error(
+            "Error syncing portfolio %s: %s",
+            portfolio_id,
+            redact_secrets(str(e)),
+        )
         return JsonResponse({
             'success': False,
             'error': 'Failed to sync portfolio. The details were written to the server log.'
         })
     except Exception as e:
-        logger.exception(f"Unexpected error syncing portfolio {portfolio_id}: {e}")
+        logger.error(
+            "Unexpected error syncing portfolio %s: %s",
+            portfolio_id,
+            redact_secrets(str(e)),
+        )
         return JsonResponse({
             'success': False,
             'error': 'Failed to sync broker. The details were written to the server log.'
@@ -3006,7 +3024,9 @@ def add_custom_stock(request):
                     )
             added_stocks.append(ticker)
         except Exception as e:
-            logger.error(f"Failed to add ticker {ticker}: {e}")
+            logger.error(
+                "Failed to add ticker %s: %s", ticker, redact_secrets(str(e))
+            )
             failed_stocks.append({'ticker': ticker, 'error': type(e).__name__})
 
     # Recalculate quintiles for today
@@ -3066,7 +3086,9 @@ def add_custom_stock(request):
                     except Exception as err:
                         logger.warning(f"Async backfill error for {tk}: {err}")
             except Exception as e:
-                logger.error(f"Async backfill worker error: {e}")
+                logger.error(
+                    "Async backfill worker error: %s", redact_secrets(str(e))
+                )
             finally:
                 cache.delete("universe_view_cached_stocks")
 
@@ -3167,7 +3189,9 @@ def discover_market_momentum(request):
 
         return JsonResponse({'success': True, 'count': len(top_candidates), 'top_gainers': top_candidates})
     except Exception as e:
-        logger.exception("Error scanning market momentum: %s", e)
+        logger.error(
+            "Error scanning market momentum: %s", redact_secrets(str(e))
+        )
         return JsonResponse(
             {
                 'success': False,
@@ -3400,7 +3424,9 @@ def refresh_stock(request, ticker):
             ),
         })
     except Exception as e:
-        logger.exception("Error refreshing %s: %s", ticker, e)
+        logger.error(
+            "Error refreshing %s: %s", ticker, redact_secrets(str(e))
+        )
         return JsonResponse(
             {
                 'success': False,
@@ -3472,7 +3498,11 @@ def refresh_all_stocks(request):
                 if latest and latest.close:
                     st.latest_close_price = latest.close
             except Exception as e:
-                logger.warning(f"Background refresh failed for {st.ticker}: {e}")
+                logger.warning(
+                    "Background refresh failed for %s: %s",
+                    st.ticker,
+                    redact_secrets(str(e)),
+                )
         cache.delete("universe_view_cached_stocks")
 
     thread = threading.Thread(target=background_worker, daemon=True)
@@ -3581,7 +3611,9 @@ def liquidate_all_positions(request, portfolio_id):
             'remaining_open_orders': report.remaining_open_orders,
         })
     except Exception as e:
-        logger.error(f"Error in emergency liquidation: {e}", exc_info=True)
+        logger.error(
+            "Error in emergency liquidation: %s", redact_secrets(str(e))
+        )
         return JsonResponse(
             {
                 'success': False,
@@ -3911,7 +3943,7 @@ def save_settings(request):
         return redirect("trading:settings")
 
     except Exception as e:
-        logger.error(f"Error saving settings: {e}")
+        logger.error("Error saving settings: %s", redact_secrets(str(e)))
         err_msg = "Failed to save settings. The details were written to the server log."
         if request.headers.get("x-requested-with") == "XMLHttpRequest" or request.POST.get("format") == "json":
             return JsonResponse({"success": False, "error": err_msg})
@@ -4077,7 +4109,9 @@ def trigger_autotrade_cycle(request):
         result = service.run_cycle(force=True)
         return JsonResponse(result)
     except Exception as e:
-        logger.error(f"Manual autotrade cycle error: {e}")
+        logger.error(
+            "Manual autotrade cycle error: %s", redact_secrets(str(e))
+        )
         return JsonResponse({
             "success": False,
             "error": "Manual cycle failed. The details were written to the server log.",
@@ -4126,7 +4160,9 @@ def trigger_rapid_fire_cycle(request):
         result = service.run_rapid_fire_cycle()
         return JsonResponse(result)
     except Exception as e:
-        logger.error(f"Manual rapid-fire cycle error: {e}")
+        logger.error(
+            "Manual rapid-fire cycle error: %s", redact_secrets(str(e))
+        )
         return JsonResponse({
             "success": False,
             "error": "Rapid-fire cycle failed. The details were written to the server log.",
@@ -4420,7 +4456,9 @@ def api_run_simulation(request):
         return JsonResponse({"success": True, "result": res})
 
     except Exception as e:
-        logger.error(f"V10.1 simulation failed: {e}", exc_info=True)
+        logger.error(
+            "V10.1 simulation failed: %s", redact_secrets(str(e))
+        )
         return JsonResponse({
             "success": False,
             "error": "Simulation failed. The details were written to the server log.",
@@ -4448,7 +4486,9 @@ def api_recent_trades(request):
         data = publisher.get_recent_trades(since_id=since_id, limit=limit, portfolio_id=portfolio_id)
         return JsonResponse(data)
     except Exception as e:
-        logger.error(f"Error in api_recent_trades: {e}", exc_info=True)
+        logger.error(
+            "Error in api_recent_trades: %s", redact_secrets(str(e))
+        )
         return JsonResponse({
             "success": False,
             "error": "Could not load recent trades. The details were written to the server log.",
@@ -4561,6 +4601,30 @@ def health_check(request):
     health = check_system_health(strict=strict)
     http_status = health.pop("http_status", 200)
     return JsonResponse(health, status=http_status)
+
+
+@login_not_required
+def observability_metrics(request):
+    """Read-only JSON snapshot of cycle, broker, reject and sync metrics.
+
+    This endpoint never places/cancels/modifies an order, writes a row, or
+    calls a broker.  Broker/driver error text is stored redacted by the
+    registry, so the payload cannot expose a token or account id.
+    """
+
+    if request.method != "GET":
+        return JsonResponse(
+            {
+                "success": False,
+                "error": "Metrics are read-only; use GET.",
+                "read_only": True,
+            },
+            status=405,
+        )
+
+    from trading.services.observability_metrics import build_metrics_payload
+
+    return JsonResponse(build_metrics_payload())
 
 
 @login_not_required

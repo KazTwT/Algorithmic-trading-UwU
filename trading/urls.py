@@ -79,5 +79,7 @@ urlpatterns = [
     path('healthz/', views.health_check, name='healthz'),
     path('api/health/', views.health_check, name='api_health'),
     path('api/watchdog/status/', views.api_watchdog_status, name='api_watchdog_status'),
+    path('api/metrics/', views.observability_metrics, name='api_metrics'),
+    path('metrics/', views.observability_metrics, name='metrics'),
 ]
 

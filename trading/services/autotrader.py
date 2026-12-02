@@ -26,6 +26,13 @@ from trading.models import (
 )
 from portfolio.models import Portfolio, Position, Trade, PerformanceMetric
 from trading.services.momentum_calculator import get_momentum_calculator
+from trading.services.observability_metrics import (
+    measured_cycle,
+    record_broker_request,
+    record_gate_failure,
+    record_sync_failure,
+)
+from trading.services.redaction import redact_secrets
 
 logger = logging.getLogger(__name__)
 
@@ -123,7 +130,10 @@ class WebSocketMarketStreamer(MarketDataStreamer):
             try:
                 self._executor.submit(on_tick_callback, tick_data)
             except Exception as e:
-                logger.error(f"[WebSocketStreamer] Failed to dispatch tick callback: {e}")
+                logger.error(
+                    "[WebSocketStreamer] Failed to dispatch tick callback: %s",
+                    redact_secrets(str(e)),
+                )
 
     def connect(self, tickers: List[str], on_tick_callback=None) -> bool:
         """
@@ -1248,6 +1258,8 @@ class AutoTraderService:
         )
         if sync_attempted:
             for trade in pending_trades:
+                request_started = time.perf_counter()
+                request_error = None
                 try:
                     if self.trading_executor.update_trade_status(trade):
                         updated_count += 1
@@ -1262,12 +1274,21 @@ class AutoTraderService:
                             # moved shares and cash; apply it once.
                             trade.update_position()
                 except Exception as e:
+                    request_error = e
                     sync_errors.append(str(e))
+                    record_sync_failure(e)
                     logger.warning(
                         "[AutoTrader] Broker settlement failed for trade "
                         "#%s: %s. The ledger may be stale until the next sync.",
                         trade.id,
-                        e,
+                        redact_secrets(str(e)),
+                    )
+                finally:
+                    record_broker_request(
+                        (time.perf_counter() - request_started) * 1000,
+                        operation="order_status",
+                        failed=request_error is not None,
+                        error=request_error,
                     )
 
         if sync_attempted:
@@ -1336,6 +1357,7 @@ class AutoTraderService:
         """Alias for run_cycle."""
         return self.run_cycle(force=force)
 
+    @measured_cycle
     def run_cycle(self, force: bool = False) -> Dict:
         """
         Executes one full Strategy V10.1 cycle:
@@ -1515,21 +1537,39 @@ class AutoTraderService:
 
         if is_broker_mode and is_broker_connected:
             sync_ok = False
+            sync_error = None
+            sync_started = time.perf_counter()
             try:
                 self.trading_executor.sync_portfolio_positions(self.portfolio)
                 sync_ok = bool(getattr(self.portfolio, "_broker_sync_ok", True))
                 if sync_ok:
                     logger.info("[AutoTrader] Live broker positions successfully synced.")
                 else:
+                    sync_error = getattr(
+                        self.portfolio, "_broker_sync_error", "unknown"
+                    )
                     logger.warning(
                         "[AutoTrader] Broker positions were not confirmed (%s); "
                         "refusing to calculate a target from stale state.",
-                        getattr(self.portfolio, "_broker_sync_error", "unknown"),
+                        redact_secrets(str(sync_error)),
                     )
             except Exception as e:
-                logger.warning(f"[AutoTrader] Live broker sync failed: {e}")
+                sync_error = e
+                logger.warning(
+                    "[AutoTrader] Live broker sync failed: %s",
+                    redact_secrets(str(e)),
+                )
+            finally:
+                record_broker_request(
+                    (time.perf_counter() - sync_started) * 1000,
+                    operation="portfolio_sync",
+                    failed=not sync_ok,
+                    error=sync_error if not sync_ok else None,
+                )
 
             if not sync_ok:
+                record_sync_failure(sync_error)
+                record_gate_failure("broker_sync")
                 msg = (
                     "Broker position sync failed or was not confirmed; "
                     "skipping the V10.1 cycle rather than trading on stale state."
@@ -1547,14 +1587,20 @@ class AutoTraderService:
             try:
                 self.sync_pending_trades()
             except Exception as e:
-                logger.warning(f"[AutoTrader] Pending trades sync warning: {e}")
+                logger.warning(
+                    "[AutoTrader] Pending trades sync warning: %s",
+                    redact_secrets(str(e)),
+                )
 
         # Persist the daily baseline the circuit breaker compares against on
         # the next session.  Previously this table was never written.
         try:
             PerformanceMetric.record_daily(self.portfolio, calculation_date)
         except Exception as metric_err:
-            logger.warning(f"[AutoTrader] Daily performance metric note: {metric_err}")
+            logger.warning(
+                "[AutoTrader] Daily performance metric note: %s",
+                redact_secrets(str(metric_err)),
+            )
 
         # Step 0: Always evaluate pending orders against current market ticks
         try:
@@ -1694,6 +1740,7 @@ class AutoTraderService:
             except Exception:
                 pass
             logger.warning(f"[AutoTrader] {strategy_label} cycle skipped: {msg}")
+            record_gate_failure("v10_plan_not_ready")
             AutomationLog.objects.create(
                 action="CYCLE_RUN",
                 status="ERROR",
@@ -1728,6 +1775,7 @@ class AutoTraderService:
                 + ", ".join(sorted(set(bad_targets)))
             )
             logger.error("[AutoTrader] V10.1 cycle blocked: %s", msg)
+            record_gate_failure("non_v10_target")
             AutomationLog.objects.create(
                 action="CYCLE_RUN",
                 status="ERROR",
@@ -2006,7 +2054,10 @@ class AutoTraderService:
                     })
                     total_freed_capital += (f_trade.order_value or Decimal("0"))
         except Exception as e:
-            logger.warning("[RapidFire] Pending-order evaluation failed: %s", e)
+            logger.warning(
+                "[RapidFire] Pending-order evaluation failed: %s",
+                redact_secrets(str(e)),
+            )
 
         # If any pending orders were filled in Step 0, reload positions from DB to prevent double liquidation
         if filled_pending or positions is None:
@@ -2139,7 +2190,11 @@ class AutoTraderService:
                             total_value=trade_freed,
                         )
                 except Exception as e:
-                    logger.error(f"[RapidFire] Order execution failed for {pos.stock.ticker}: {e}")
+                    logger.error(
+                        "[RapidFire] Order execution failed for %s: %s",
+                        pos.stock.ticker,
+                        redact_secrets(str(e)),
+                    )
 
         # If any exits occurred, refresh portfolio total
         if executed_exits:

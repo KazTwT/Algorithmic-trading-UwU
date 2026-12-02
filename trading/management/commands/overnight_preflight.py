@@ -20,6 +20,7 @@ from trading.services.overnight_policy import (
     overnight_window_state,
     resolve_config,
 )
+from trading.services.redaction import redact_secrets
 
 
 class Command(BaseCommand):
@@ -128,7 +129,12 @@ class Command(BaseCommand):
             try:
                 connected = _is_broker_connected(portfolio)
             except Exception as exc:
-                record("FAIL", "broker", f"connectivity check failed: {exc}", required=True)
+                record(
+                    "FAIL",
+                    "broker",
+                    f"connectivity check failed: {redact_secrets(str(exc))}",
+                    required=True,
+                )
             else:
                 record(
                     "OK" if connected else "FAIL",
@@ -141,7 +147,12 @@ class Command(BaseCommand):
                 try:
                     executor = _get_broker_executor(portfolio)
                 except Exception as exc:
-                    record("FAIL", "quote_feed", f"executor unavailable: {exc}", required=True)
+                    record(
+                        "FAIL",
+                        "quote_feed",
+                        f"executor unavailable: {redact_secrets(str(exc))}",
+                        required=True,
+                    )
                 else:
                     client = getattr(executor, "client", None)
                     if not callable(getattr(client, "get_latest_quote", None)):

@@ -16,6 +16,7 @@ import uuid
 logger = logging.getLogger(__name__)
 
 from trading.services.process_lock import portfolio_sync_lock  # noqa: E402
+from trading.services.redaction import redact_secrets  # noqa: E402
 
 
 def _quantize_units(value: Any, default: Any = 0) -> Decimal:
@@ -93,7 +94,9 @@ def _record_sync_attempt(portfolio, ok, error="", at=None):
     """Persist the last broker-sync attempt, including failed/early returns."""
 
     stamp = at or timezone.now()
-    message = (error or "")[:500]
+    # The attempt error is persisted and later shown to operators; never store
+    # a broker token/account id in it.
+    message = redact_secrets(str(error or ""))[:500]
     try:
         Portfolio.objects.filter(pk=portfolio.pk).update(
             last_sync_attempt_at=stamp,
@@ -662,7 +665,11 @@ class TradingExecutor:
                 _UNIVERSAL_SYMBOL_BY_TICKER_CACHE[tk] = matched_id
                 return matched_id
         except Exception as e:
-            logger.warning(f"[SnapTrade] Could not resolve universal_symbol_id for {tk}: {e}")
+            logger.warning(
+                "[SnapTrade] Could not resolve universal_symbol_id for %s: %s",
+                tk,
+                redact_secrets(str(e)),
+            )
 
         return None
 
@@ -759,9 +766,15 @@ class TradingExecutor:
                             merged.append(p)
                     positions_data = merged if merged else list(extra_pos)
             except Exception as e:
-                logger.warning(f"get_all_account_positions error (rate limit or network): {e}")
+                safe_error = redact_secrets(str(e))
+                logger.warning(
+                    "get_all_account_positions error (rate limit or network): %s",
+                    safe_error,
+                )
                 if not api_positions_success and not positions_data:
-                    portfolio._broker_sync_error = f"positions endpoint failed: {e}"
+                    portfolio._broker_sync_error = (
+                        f"positions endpoint failed: {safe_error}"
+                    )
                     _record_sync_attempt(
                         portfolio,
                         False,
@@ -974,7 +987,9 @@ class TradingExecutor:
             else:
                 sync_error = None
             portfolio._broker_sync_ok = sync_complete
-            portfolio._broker_sync_error = sync_error
+            portfolio._broker_sync_error = (
+                redact_secrets(sync_error) if sync_error else None
+            )
 
             from trading.services.db_concurrency import atomic_transaction
 
@@ -1477,15 +1492,18 @@ class TradingExecutor:
                 and total_equity > 0
             )
             portfolio._broker_sync_ok = sync_complete
-            portfolio._broker_sync_error = sync_error
+            portfolio._broker_sync_error = (
+                redact_secrets(sync_error) if sync_error else None
+            )
             portfolio._broker_sync_at = timezone.now()
             _record_sync_attempt(portfolio, sync_complete, sync_error or "")
             return synced_positions
 
         except (ValueError, TypeError, KeyError) as e:
-            portfolio._broker_sync_error = str(e)
-            _record_sync_attempt(portfolio, False, str(e))
-            logger.error(f"Error syncing portfolio positions: {str(e)}")
+            safe_error = redact_secrets(str(e))
+            portfolio._broker_sync_error = safe_error
+            _record_sync_attempt(portfolio, False, safe_error)
+            logger.error("Error syncing portfolio positions: %s", safe_error)
             raise
 
     def execute_buy_orders(
@@ -2454,7 +2472,11 @@ class TradingExecutor:
             body = resp.body if hasattr(resp, "body") else resp
             return body
         except Exception as e:
-            logger.error(f"[TradingExecutor] replace_broker_order failed for {order_id}: {e}")
+            logger.error(
+                "[TradingExecutor] replace_broker_order failed for %s: %s",
+                order_id,
+                redact_secrets(str(e)),
+            )
             raise
 
     def get_order_by_id(
@@ -2552,7 +2574,11 @@ class TradingExecutor:
         except Exception as e:
             # Do not mark the local row CANCELLED when the broker did not
             # confirm; that would unlock the symbol for a duplicate order.
-            logger.warning(f"[TradingExecutor] Failed to cancel broker order {order_id}: {e}")
+            logger.warning(
+                "[TradingExecutor] Failed to cancel broker order %s: %s",
+                order_id,
+                redact_secrets(str(e)),
+            )
             return False
 
         # Update local Trade only after the broker accepted the cancellation.

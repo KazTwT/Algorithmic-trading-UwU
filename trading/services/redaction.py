@@ -32,6 +32,16 @@ _SECRET_KEY_NAMES = frozenset(
         "session_id",
         "user",
         "username",
+        "user_id",
+        "client_id",
+        "account",
+        "account_id",
+        "account_number",
+        "acct",
+        "acct_id",
+        "brokerage_account_id",
+        "snaptrade_account_id",
+        "snaptrade_user_id",
     }
 )
 
@@ -39,16 +49,35 @@ _SECRET_KEY_NAMES = frozenset(
 # header names such as APCA-API-SECRET-KEY.
 _SECRET_ASSIGNMENT_RE = re.compile(
     r"(?i)([\"']?\b(?:password|passwd|pwd|secret|token|api[_-]?key|apikey|"
-    r"access[_-]?key|private[_-]?key|client[_-]?secret|consumer[_-]?key|"
-    r"user[_-]?secret|authorization|signature|session[_-]?id|cookie|"
+    r"access[_-]?key|private[_-]?key|client[_-]?(?:secret|id)|consumer[_-]?key|"
+    r"user[_-]?(?:secret|id)|authorization|signature|session[_-]?id|cookie|"
+    r"account[_-]?(?:id|number)?|acct(?:ount)?(?:[_-]?(?:id|number))?|"
+    r"brokerage[_-]?account[_-]?id|snaptrade[_-]?(?:account|user)[_-]?id|"
     r"set[_-]?cookie|user(?:name)?|apca-api-(?:secret-key|key-id))\b[\"']?"
     r"\s*[:=]\s*)(?!(?:bearer|basic)\b)"
     r"(\"[^\"]*\"|'[^']*'|[^\s,;]+)"
 )
 _BEARER_RE = re.compile(r"(?i)\b(bearer|basic)\s+([A-Za-z0-9._~+/=-]{8,})")
+# Database drivers phrase the credential failure as ``for user "prod_admin"``
+# rather than ``user=...``.
+_FOR_USER_RE = re.compile(
+    r"(?i)\bfor user\s+(\"[^\"]*\"|'[^']*'|[^\s,;]+)"
+)
 _URL_CREDENTIALS_RE = re.compile(
     r"(?i)\b([a-z][a-z0-9+.-]*://[^/\s:@]+:)([^@\s/]+)(@)"
 )
+# A bare "account 0f3c..." / "account #123456" reference that was not written
+# as a key=value pair.  Require at least one digit so ordinary prose such as
+# "account information" is left alone.
+_ACCOUNT_REFERENCE_RE = re.compile(
+    r"(?i)\b(?:account|acct)(?:\s+(?:id|number))?\s*[:=#]?\s*"
+    r"((?=[A-Za-z0-9._-]*\d)[A-Za-z0-9][A-Za-z0-9._-]{5,})"
+)
+
+
+def _redact_account_reference(match: re.Match[str]) -> str:
+    prefix = match.group(0)[: match.start(1) - match.start(0)]
+    return f"{prefix}{REDACTED}"
 
 
 def _normalize_key(key: Any) -> str:
@@ -60,7 +89,20 @@ def _is_secret_key(key: Any) -> bool:
     if normalized in _SECRET_KEY_NAMES:
         return True
     return normalized.endswith(
-        ("_secret", "_password", "_token", "_api_key", "_access_key", "_private_key")
+        (
+            "_secret",
+            "_password",
+            "_token",
+            "_api_key",
+            "_access_key",
+            "_private_key",
+            "_account",
+            "_account_id",
+            "_account_number",
+            "_acct",
+            "_user_id",
+            "_client_id",
+        )
     )
 
 
@@ -75,9 +117,11 @@ def redact_secrets(text: Any) -> Any:
 
     text = _SECRET_ASSIGNMENT_RE.sub(lambda match: match.group(1) + REDACTED, text)
     text = _BEARER_RE.sub(lambda match: f"{match.group(1)} {REDACTED}", text)
+    text = _FOR_USER_RE.sub(f"for user {REDACTED}", text)
     text = _URL_CREDENTIALS_RE.sub(
         lambda match: f"{match.group(1)}{REDACTED}{match.group(3)}", text
     )
+    text = _ACCOUNT_REFERENCE_RE.sub(_redact_account_reference, text)
     return text
 
 

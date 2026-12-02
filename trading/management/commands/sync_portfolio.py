@@ -1,5 +1,6 @@
 from django.core.management.base import BaseCommand, CommandError
 from trading.services.snaptrade_client import get_trading_executor
+from trading.services.redaction import redact_secrets
 from portfolio.models import Portfolio, Trade
 
 
@@ -43,10 +44,11 @@ class Command(BaseCommand):
             try:
                 synced_positions = trading_executor.sync_portfolio_positions(portfolio)
             except Exception as sync_exc:
+                safe_error = redact_secrets(str(sync_exc))
                 self.stdout.write(
-                    self.style.ERROR(f'Failed to sync positions: {sync_exc}')
+                    self.style.ERROR(f'Failed to sync positions: {safe_error}')
                 )
-                raise CommandError(f'Broker sync failed: {sync_exc}') from sync_exc
+                raise CommandError(f'Broker sync failed: {safe_error}') from sync_exc
 
             sync_ok = bool(getattr(portfolio, "_broker_sync_ok", True))
             sync_status = str(getattr(portfolio, "sync_status", "") or "").upper()
@@ -56,10 +58,11 @@ class Command(BaseCommand):
                     or getattr(portfolio, "broker_sync_error", "")
                     or f"sync_status={sync_status or 'UNKNOWN'}"
                 )
+                safe_reason = redact_secrets(str(reason))
                 self.stdout.write(
-                    self.style.ERROR(f'Broker sync incomplete: {reason}')
+                    self.style.ERROR(f'Broker sync incomplete: {safe_reason}')
                 )
-                raise CommandError(f'Broker sync incomplete: {reason}')
+                raise CommandError(f'Broker sync incomplete: {safe_reason}')
 
             self.stdout.write(f'Successfully synced {len(synced_positions or [])} positions')
 
@@ -99,7 +102,7 @@ class Command(BaseCommand):
                     except (ValueError, TypeError) as e:
                         self.stdout.write(
                             self.style.WARNING(
-                                f'  Failed to update trade {trade.id}: {str(e)}'
+                                f'  Failed to update trade {trade.id}: {redact_secrets(str(e))}'
                             )
                         )
 
@@ -144,4 +147,6 @@ class Command(BaseCommand):
             self.stdout.write(self.style.SUCCESS('\nSync completed successfully'))
 
         except ValueError as e:
-            raise CommandError(f'Error syncing portfolio: {str(e)}')
+            raise CommandError(
+                f'Error syncing portfolio: {redact_secrets(str(e))}'
+            )

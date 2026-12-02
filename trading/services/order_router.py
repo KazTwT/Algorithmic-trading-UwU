@@ -16,6 +16,11 @@ from decouple import config
 from portfolio.models import Portfolio, Position, Trade
 from trading.models import Stock, SystemSettings, AutomationLog
 from trading.services.risk_manager import get_risk_manager, RiskViolationError
+from trading.services.observability_metrics import (
+    record_broker_request,
+    record_order_reject,
+)
+from trading.services.redaction import redact_secrets
 
 # Any non-terminal order state that still holds shares or reserved cash at the
 # broker.  ``PARTIALLY_FILLED`` is deliberately included: the remainder is
@@ -748,6 +753,7 @@ class OrderRouterService:
                     f"{risk_res.rejection_reason} [{risk_res.risk_code}]"
                 )
                 logger.debug(f"[OrderRouter] Blocking order due to risk rule: {self.strategy if hasattr(self, 'strategy') else ''}")
+                record_order_reject(risk_res.risk_code or "RISK_REJECTED")
                 raise RiskViolationError(risk_res.rejection_reason or "Risk check failed", risk_res.risk_code or "RISK_REJECTED")
 
             # 2. Check Execution Mode (Broker vs Paper Ledger)
@@ -803,6 +809,7 @@ class OrderRouterService:
                             except Exception as ce:
                                 logger.warning(f"[OrderRouter] Failed to cancel open order #{ct.id} for {stock.ticker}: {ce}")
 
+                broker_started = time.perf_counter()
                 try:
                     trade = executor.place_advanced_order(
                         portfolio=portfolio,
@@ -822,15 +829,36 @@ class OrderRouterService:
                         extra_params=extra_params,
                         extended_hours=extended_hours,
                     )
+                    record_broker_request(
+                        (time.perf_counter() - broker_started) * 1000,
+                        operation="place_order",
+                        failed=False,
+                    )
                 except Exception as broker_exc:
+                    record_broker_request(
+                        (time.perf_counter() - broker_started) * 1000,
+                        operation="place_order",
+                        failed=True,
+                        error=broker_exc,
+                    )
+                    record_order_reject("BROKER_ERROR")
                     logger.error(
-                        f"[OrderRouter] Broker API error placing {order_type} {action} {quantity} shs {stock.ticker}: {broker_exc}"
+                        "[OrderRouter] Broker API error placing %s %s %s shs %s: %s",
+                        order_type,
+                        action,
+                        quantity,
+                        stock.ticker,
+                        redact_secrets(str(broker_exc)),
                     )
                     err_msg = str(broker_exc)
                     AutomationLog.objects.create(
                         action="BROKER_ORDER_ERROR",
                         status="ERROR",
-                        details=f"Broker error for {stock.ticker} ({order_type} {action} {quantity}): {broker_exc}.",
+                        details=(
+                            f"Broker error for {stock.ticker} "
+                            f"({order_type} {action} {quantity}): "
+                            f"{redact_secrets(str(broker_exc))}."
+                        ),
                         signals_count=0,
                         trades_count=0,
                         total_value=portfolio.total_value,
@@ -2132,7 +2160,12 @@ class OrderRouterService:
             try:
                 self.cancel_order(oo.id, reason=f"Cancelled by panic liquidation: {reason}")
             except Exception as e:
-                logger.warning(f"[OrderRouter] Could not cancel open order #{oo.id} for {stock.ticker}: {e}")
+                logger.warning(
+                    "[OrderRouter] Could not cancel open order #%s for %s: %s",
+                    oo.id,
+                    stock.ticker,
+                    redact_secrets(str(e)),
+                )
 
         if not pos or pos.quantity == 0:
             return None
@@ -2637,7 +2670,11 @@ def submit_v5_oto_entry(
 
         return {"status": "SUBMITTED", "order": broker_order, "child_stop_id": child_stop_id}
     except Exception as e:
-        logger.error(f"[OrderRouter] submit_v5_oto_entry error for {stock.ticker}: {e}")
+        logger.error(
+            "[OrderRouter] submit_v5_oto_entry error for %s: %s",
+            stock.ticker,
+            redact_secrets(str(e)),
+        )
         if is_deterministic_rejection(e):
             return {"status": "REJECTED", "error": str(e), "child_stop_id": None}
         return {"status": "PENDING_RECONCILIATION", "client_order_id": client_order_id, "error": str(e), "child_stop_id": None}

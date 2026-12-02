@@ -10,6 +10,8 @@ from __future__ import annotations
 import threading
 from typing import Dict, Optional
 
+from trading.services.redaction import redact_secrets
+
 _lock = threading.Lock()
 _consecutive_failures = 0
 _last_error: Optional[str] = None
@@ -19,7 +21,7 @@ def record_failure(error: object) -> None:
     global _consecutive_failures, _last_error
     with _lock:
         _consecutive_failures += 1
-        _last_error = str(error)[:500]
+        _last_error = str(redact_secrets(str(error)))[:500]
 
 
 def record_success() -> None:

@@ -30,11 +30,18 @@ class RedactSecretsHelperTests(SimpleTestCase):
         raw = (
             "broker error password=hunter2 user=admin "
             "Authorization: Bearer abcd1234efgh5678 "
+            "psycopg2: password authentication failed for user prod_admin "
             "postgres://trader:dbpass@db-host:5432/quant"
         )
         clean = redact_secrets(raw)
 
-        for secret in ("hunter2", "admin", "abcd1234efgh5678", "dbpass"):
+        for secret in (
+            "hunter2",
+            "admin",
+            "abcd1234efgh5678",
+            "prod_admin",
+            "dbpass",
+        ):
             with self.subTest(secret=secret):
                 self.assertNotIn(secret, clean)
         self.assertIn(REDACTED, clean)
@@ -43,6 +50,25 @@ class RedactSecretsHelperTests(SimpleTestCase):
             redact_secrets("market closed: no session"),
             "market closed: no session",
         )
+
+    def test_redacts_broker_account_identifiers(self):
+        raw = (
+            "broker 503 account_id=ACC-9f3a account=brokerage-42 "
+            "snaptrade_account_id=SNAP-77 user_id=operator-1 "
+            "account 0f3c8a12-1234-5678-9abc-1234567890ab"
+        )
+        clean = redact_secrets(raw)
+
+        for identifier in (
+            "ACC-9f3a",
+            "brokerage-42",
+            "SNAP-77",
+            "operator-1",
+            "0f3c8a12-1234-5678-9abc-1234567890ab",
+        ):
+            with self.subTest(identifier=identifier):
+                self.assertNotIn(identifier, clean)
+        self.assertIn(REDACTED, clean)
 
     def test_recursively_redacts_secret_keys_and_nested_strings(self):
         payload = {

@@ -302,6 +302,8 @@ template/CSS contracts.
   overnight/regular-session asymmetry
 - [docs/troubleshooting.md](docs/troubleshooting.md) - operator runbook for
   daemon, sync, health, overnight, audit and configuration failures
+- [docs/observability-runbook.md](docs/observability-runbook.md) - cycle/broker
+  metrics, redaction guarantees and the state-parity health runbook
 - [trading-ui-ux-spec.md](trading-ui-ux-spec.md) - historical UI design reference
 
 ## License

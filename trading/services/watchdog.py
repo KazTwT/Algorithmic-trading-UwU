@@ -26,6 +26,9 @@ from django.core.cache import cache
 from django.db import connection
 from django.utils import timezone
 
+from trading.services.observability_metrics import summarize_broker_sync
+from trading.services.redaction import redact_secrets
+
 logger = logging.getLogger(__name__)
 
 # Heartbeat file location (temp runtime in tests, project root in production)
@@ -232,10 +235,15 @@ def pulse_heartbeat(
 
 
 def record_watchdog_error(error: str, loop_count: Optional[int] = None) -> None:
-    """Records an error condition in the watchdog state."""
+    """Records an error condition in the watchdog state.
+
+    Broker and database driver exceptions frequently embed credentials or
+    account identifiers.  The state file is readable by other processes, so
+    redact at the boundary rather than trusting every caller.
+    """
     with _GLOBAL_STATE.lock:
         _GLOBAL_STATE.consecutive_errors += 1
-        _GLOBAL_STATE.last_error = str(error)
+        _GLOBAL_STATE.last_error = str(redact_secrets(str(error)))
         _GLOBAL_STATE.last_error_time = time.time()
         _GLOBAL_STATE.status = "DEGRADED" if _GLOBAL_STATE.consecutive_errors < 5 else "ERROR"
         if loop_count is not None:
@@ -546,6 +554,122 @@ def stop_watchdog(timeout: float = 2.0) -> None:
             _watchdog_instance = None
 
 
+def _operator_checks(
+    *,
+    db_ok: bool,
+    model_inspection_ok: bool,
+    settings_info: Optional[Dict[str, Any]],
+    watchdog_status: Dict[str, Any],
+    broker_sync_info: Optional[Dict[str, Any]],
+    trade_sync_info: Optional[Dict[str, Any]],
+    cancel_status_info: Optional[Dict[str, Any]],
+    audit_chain_info: Optional[Dict[str, Any]],
+) -> Dict[str, str]:
+    """Normalise the payload into the states documented in the runbook."""
+
+    if not db_ok:
+        database = "down"
+    elif not model_inspection_ok:
+        database = "schema_error"
+    else:
+        database = "ok"
+
+    auto_enabled = bool(
+        settings_info and settings_info.get("auto_trading_enabled")
+    )
+    status = str(watchdog_status.get("status") or "").upper()
+    if not auto_enabled:
+        autotrader = "disabled"
+    elif watchdog_status.get("active"):
+        autotrader = "running"
+    elif status in ("STALLED", "DEAD", "OFFLINE", "STOPPED"):
+        autotrader = "asleep"
+    else:
+        autotrader = "asleep"
+
+    if broker_sync_info is None:
+        broker_sync = "not_required"
+    else:
+        broker_sync = str(broker_sync_info.get("state") or "unknown")
+
+    if trade_sync_info is None:
+        trade_sync = "unknown"
+    else:
+        trade_sync = (
+            "failing"
+            if int(trade_sync_info.get("consecutive_failures", 0) or 0) >= 3
+            else "ok"
+        )
+
+    if cancel_status_info is None:
+        order_cancels = "unknown"
+    else:
+        order_cancels = (
+            "unconfirmed"
+            if int(cancel_status_info.get("consecutive_unconfirmed", 0) or 0) >= 3
+            else "ok"
+        )
+
+    if audit_chain_info is None:
+        audit_chain = "unknown"
+    elif audit_chain_info.get("valid", True):
+        audit_chain = "ok"
+    else:
+        audit_chain = "invalid"
+
+    return {
+        "database": database,
+        "autotrader": autotrader,
+        "broker_sync": broker_sync,
+        "trade_sync": trade_sync,
+        "order_cancels": order_cancels,
+        "audit_chain": audit_chain,
+    }
+
+
+def _session_snapshot(settings_obj: Optional[Any] = None) -> Optional[Dict[str, Any]]:
+    """Public, read-only market/23-5 boundary snapshot for the health page."""
+
+    try:
+        from trading.services.market_calendar import get_market_session_info
+
+        session_mode = str(
+            getattr(settings, "TRADING_SESSION_MODE", "regular") or "regular"
+        ).strip()
+        regular = get_market_session_info(session="regular")
+        current = get_market_session_info(session=session_mode)
+        snapshot: Dict[str, Any] = {
+            "regular_open": bool(regular.get("is_open")),
+            "session_mode": session_mode,
+            "is_open": bool(current.get("is_open")),
+            "status_text": current.get("status_text"),
+            "next_market_open": current.get("next_market_open"),
+            "time_et": current.get("time_et"),
+            "overnight_window": None,
+            "overnight_entry_open": False,
+            "overnight_maintenance_due": False,
+        }
+        if settings_obj is not None:
+            try:
+                from trading.services.overnight_policy import (
+                    overnight_window_state,
+                )
+
+                window = overnight_window_state(settings_obj=settings_obj)
+                snapshot.update(
+                    {
+                        "overnight_window": window.phase,
+                        "overnight_entry_open": window.entry_open,
+                        "overnight_maintenance_due": window.maintenance_due,
+                    }
+                )
+            except Exception:
+                snapshot["overnight_window"] = None
+        return snapshot
+    except Exception:
+        return None
+
+
 def check_system_health(strict: bool = False) -> Dict[str, Any]:
     """
     Comprehensive system health check for Gunicorn, Render production probes,
@@ -570,7 +694,10 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
     except Exception as e:
         # Health endpoints are public; never echo raw driver errors (they can
         # include database hosts and usernames). Keep the full detail server-side.
-        logger.error("[HealthCheck] Database connectivity check failed: %s", e)
+        logger.error(
+            "[HealthCheck] Database connectivity check failed: %s",
+            redact_secrets(str(e)),
+        )
         db_error = type(e).__name__
         db_latency_ms = round((time.perf_counter() - start_time) * 1000, 2)
     finally:
@@ -586,6 +713,7 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
     # Portfolio status
     portfolio_info = None
     settings_info = None
+    settings_obj = None
     broker_sync_info = None
     broker_sync_stale = False
     # A reachable database with an un-migrated/corrupt schema still cannot
@@ -622,50 +750,24 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
                 # were not confirmed.  Liveness alone is not enough: a
                 # deployment that has been idle on a stale or partial sync
                 # must show as degraded to status-code probes.
-                sync_status = str(port.sync_status or "UNKNOWN").upper()
                 interval = max(
                     1,
                     int(settings_info.get("execution_interval_minutes") or 15),
                 )
-                stale_after = max(1800, interval * 60 * 3)
-                last_synced = port.last_synced_at
-                age = (
-                    (timezone.now() - last_synced).total_seconds()
-                    if last_synced
-                    else None
+                # Shared with /api/metrics/ so the two probes cannot disagree
+                # about fresh/stale/partial/never-synced.
+                broker_sync_info = summarize_broker_sync(
+                    port, interval_minutes=interval
                 )
-                fresh = bool(
-                    last_synced
-                    and age is not None
-                    and age <= stale_after
-                    and sync_status == "OK"
-                )
-                broker_sync_stale = not fresh
-                broker_sync_info = {
-                    "required": True,
-                    "fresh": fresh,
-                    "status": sync_status,
-                    "age_seconds": round(age, 1) if age is not None else None,
-                    "stale_after_seconds": stale_after,
-                    "last_attempt_at": (
-                        port.last_sync_attempt_at.isoformat()
-                        if getattr(port, "last_sync_attempt_at", None)
-                        else None
-                    ),
-                    "last_attempt_ok": getattr(
-                        port, "last_sync_attempt_ok", None
-                    ),
-                    # Public probe: report only that a persisted explanation
-                    # exists, never the raw broker/driver text.
-                    "error_present": bool(port.broker_sync_error),
-                }
+                broker_sync_stale = not broker_sync_info["fresh"]
         model_inspection_ok = True
     except Exception as model_err:
         # A broken/un-migrated schema must be visible in server logs, not
         # swallowed at debug: it disables every settings/portfolio degraded
         # branch below.
         logger.error(
-            "[HealthCheck] Settings/portfolio inspection failed: %s", model_err
+            "[HealthCheck] Settings/portfolio inspection failed: %s",
+            redact_secrets(str(model_err)),
         )
 
     # Per-trade broker settlement failures are process-local.  Three failed
@@ -725,6 +827,18 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
     except Exception:
         v10_data_info = None
 
+    checks = _operator_checks(
+        db_ok=db_ok,
+        model_inspection_ok=model_inspection_ok,
+        settings_info=settings_info,
+        watchdog_status=watchdog,
+        broker_sync_info=broker_sync_info,
+        trade_sync_info=trade_sync_info,
+        cancel_status_info=cancel_status_info,
+        audit_chain_info=audit_chain_info,
+    )
+    session_snapshot = _session_snapshot(settings_obj)
+
     # Determine overall status
     if not db_ok:
         overall_status = "unhealthy"
@@ -770,6 +884,8 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
         "status": overall_status,
         "http_status": http_status,
         "timestamp": timezone.now().isoformat(),
+        "checks": checks,
+        "session": session_snapshot,
         "database": {
             "connected": db_ok,
             "schema_ok": model_inspection_ok,
