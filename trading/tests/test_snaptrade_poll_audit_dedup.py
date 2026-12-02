@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from django.conf import settings
 from django.test import TestCase
 
-from portfolio.models import Portfolio, Trade
+from portfolio.models import Portfolio, Trade, TradeFill
 from trading.models import Stock
 from trading.services.snaptrade_client import TradingExecutor
 
@@ -70,3 +70,24 @@ class SnapTradePollAuditDedupTests(TestCase):
 
         self.assertEqual(after_first, before)
         self.assertEqual(after_second, after_first)
+
+    def test_filled_broker_poll_records_exactly_one_fill(self):
+        self.executor.snaptrade.account_information.get_user_account_order_detail_v2 = (
+            lambda **kwargs: SimpleNamespace(
+                body={
+                    "status": "FILLED",
+                    "filled_quantity": 1,
+                    "execution_price": 100.00,
+                }
+            )
+        )
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertTrue(self.executor.update_trade_status(self.trade))
+        self.trade.refresh_from_db()
+        self.assertEqual(self.trade.status, "FILLED")
+        self.assertEqual(TradeFill.objects.filter(trade=self.trade).count(), 1)
+
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertTrue(self.executor.update_trade_status(self.trade))
+        self.assertEqual(TradeFill.objects.filter(trade=self.trade).count(), 1)

@@ -809,6 +809,10 @@ class AlpacaExecutionService:
                 trade.status = "SUBMITTED"
 
             trade.save()
+            if trade.status == "FILLED":
+                trade.ensure_fill_record(
+                    external_fill_id=trade.external_order_id or cid,
+                )
             return trade
 
         except Exception as exc:
@@ -843,6 +847,10 @@ class AlpacaExecutionService:
                 trade.filled_price = Decimal(str(fill_p))
                 trade.order_value = Decimal(str(trade.filled_quantity)) * trade.filled_price
                 trade.save(update_fields=["status", "filled_at", "filled_quantity", "filled_price", "order_value"])
+                if trade.status == "FILLED":
+                    trade.ensure_fill_record(
+                        external_fill_id=trade.external_order_id or oid,
+                    )
                 # A broker fill must reach the local ledger: persist cash and
                 # position changes before any caller sizes the next order.
                 if not trade.is_settled:

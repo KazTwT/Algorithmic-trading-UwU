@@ -988,6 +988,53 @@ class Trade(models.Model):
             self.portfolio.current_cash = portfolio.current_cash
             self.portfolio.total_value = portfolio.total_value
 
+    def ensure_fill_record(
+        self,
+        *,
+        fill_quantity=None,
+        fill_price=None,
+        commission=Decimal("0.00"),
+        external_fill_id: str = "",
+        exchange: str = "",
+        raw_response=None,
+    ):
+        """Create the granular fill row for a broker-imported FILLED trade.
+
+        Broker sync historically created/reconciled ``Trade`` rows directly,
+        bypassing ``record_filled_trade``.  Without a ``TradeFill`` the hash
+        audit never emits ``FILL_EXECUTED`` and offline replay reports the
+        trade with zero fills.  Idempotent: one broker fill per trade.
+        """
+        if self.status != "FILLED" or not self.pk:
+            return None
+        if self.fills.exists():
+            return None
+
+        qty = fill_quantity if fill_quantity is not None else (
+            self.filled_quantity or self.quantity
+        )
+        price = fill_price if fill_price is not None else (
+            self.filled_price or self.price or self.limit_price or self.stop_price
+        )
+        try:
+            qty = Decimal(str(qty))
+            price = Decimal(str(price))
+            commission = Decimal(str(commission or "0.00"))
+        except Exception:
+            return None
+        if qty <= 0 or price <= 0:
+            return None
+
+        return TradeFill.record_fill(
+            trade=self,
+            fill_price=price,
+            fill_quantity=qty,
+            commission=commission,
+            exchange=exchange or "",
+            external_fill_id=external_fill_id or "",
+            raw_response=raw_response or {},
+        )
+
 
 class PerformanceMetric(models.Model):
     portfolio = models.ForeignKey(

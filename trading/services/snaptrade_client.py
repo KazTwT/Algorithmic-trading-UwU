@@ -1398,6 +1398,10 @@ class TradingExecutor:
                                 ]
                                 if changed:
                                     trade.save(update_fields=changed)
+                                if trade.status == "FILLED":
+                                    trade.ensure_fill_record(
+                                        external_fill_id=b_order_id,
+                                    )
                                 synced_orders_count += 1
                             else:
                                 f_qty = filled_qty if filled_qty > 0 else (tot_qty if trade_status == "FILLED" else 0)
@@ -1423,6 +1427,10 @@ class TradingExecutor:
                                     is_settled=(trade_status == "FILLED"),
                                     filled_at=timezone.now() if trade_status == "FILLED" else None,
                                 )
+                                if created_t.status == "FILLED":
+                                    created_t.ensure_fill_record(
+                                        external_fill_id=b_order_id,
+                                    )
                                 if trade_status == "FILLED" and not api_positions_success:
                                     created_t.update_position()
                                 synced_orders_count += 1
@@ -2374,6 +2382,10 @@ class TradingExecutor:
                 ]
                 if changed:
                     trade.save(update_fields=changed)
+                if trade.status == "FILLED":
+                    trade.ensure_fill_record(
+                        external_fill_id=target_order_id,
+                    )
 
             if old_status != trade.status:
                 logger.info(

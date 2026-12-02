@@ -11,9 +11,10 @@ from unittest.mock import patch
 
 from django.test import TestCase
 
-from portfolio.models import Portfolio, Position, Trade
+from portfolio.models import Portfolio, Position, Trade, TradeFill
 from trading.models import PriceData, Stock, SystemSettings
 from trading.services.alpaca_client import AlpacaExecutionService
+from trading.services.audit_logger import get_audit_logger
 from trading.services.order_router import get_order_router
 
 
@@ -93,7 +94,8 @@ class AlpacaFillSettlementTests(TestCase):
             external_order_id="ord-1",
         )
 
-        self.assertTrue(service.update_trade_status(trade))
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertTrue(service.update_trade_status(trade))
 
         trade.refresh_from_db()
         self.assertEqual(trade.status, "FILLED")
@@ -103,6 +105,23 @@ class AlpacaFillSettlementTests(TestCase):
         self.assertEqual(self.portfolio.current_cash, Decimal("1915.00"))
         self.position.refresh_from_db()
         self.assertEqual(self.position.quantity, 0)
+
+        fills = TradeFill.objects.filter(trade=trade)
+        self.assertEqual(fills.count(), 1)
+        fill = fills.get()
+        self.assertEqual(fill.fill_quantity, Decimal("10.000000"))
+        self.assertEqual(fill.fill_price, Decimal("91.5000"))
+
+        replay = get_audit_logger().replay_audit_trail()
+        self.assertIn(
+            "FILL_EXECUTED", replay["trades"][trade.id]["events"]
+        )
+        self.assertGreaterEqual(replay["total_fills_replayed"], 1)
+
+        # A repeated status poll must not append a second broker fill.
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertTrue(service.update_trade_status(trade))
+        self.assertEqual(TradeFill.objects.filter(trade=trade).count(), 1)
 
 
 class BrokerRotationSequencingTests(TestCase):
