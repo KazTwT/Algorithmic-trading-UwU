@@ -12,9 +12,13 @@ import uuid
 import re
 import secrets
 import logging
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from django.db.models import Count, Min, Max, F
 from trading.models import Stock, PriceData, MomentumScore, TradingSignal, RebalanceEvent, SystemSettings, AutomationLog, SimulationRun
+from trading.services.numeric import (
+    parse_finite_decimal,
+    parse_positive_finite_decimal,
+)
 from trading.services.price_cache import invalidate_latest_close_cache
 from trading.services.v10_history import provider_daily_bar_fields
 from portfolio.models import Portfolio, Position, Trade, PerformanceMetric
@@ -160,6 +164,40 @@ def _parse_portfolio_id(raw):
     except (TypeError, ValueError):
         return None
     return portfolio_id if portfolio_id > 0 else None
+
+
+def _safe_order_error(error: object) -> str:
+    """Map a broker/DB exception to a public message without raw details.
+
+    Manual order endpoints show this text (JSON or flash); the raw exception is
+    logged server-side by the caller.  Never include hostnames, driver text,
+    SQL, credentials, or broker payloads in it.
+    """
+
+    text = str(error).lower()
+    if "closed" in text:
+        return (
+            "Market is currently closed. Brokerage rejected the order. Orders "
+            "can be submitted during market hours (Mon-Fri 9:30 AM - 4:00 PM ET)."
+        )
+    if "insufficient qty" in text or "held for orders" in text:
+        return (
+            "The broker could not release the shares for this order. "
+            "Reconcile open orders and retry."
+        )
+    if "buying power" in text or "insufficient funds" in text:
+        return "The broker rejected the order for insufficient buying power."
+    if "timeout" in text or "timed out" in text or "no response" in text:
+        return (
+            "The broker did not confirm the order. Check open orders before "
+            "retrying."
+        )
+    if "401" in text or "unauthorized" in text or "signature" in text:
+        return "The broker rejected the request credentials. Reconnect the broker account."
+    return (
+        "The order could not be completed. Check the broker connection and "
+        "open orders; details were written to the server log."
+    )
 
 
 def home_portfolio(request):
@@ -863,11 +901,10 @@ def create_portfolio(request):
         description = request.POST.get('description', '').strip()
         account_type = request.POST.get('account_type', 'simulated')
         
-        try:
-            cash_val = Decimal(str(request.POST.get('initial_cash') or request.POST.get('account_cash') or '100000.00'))
-            if cash_val <= 0:
-                cash_val = Decimal('100000.00')
-        except Exception:
+        cash_val = parse_positive_finite_decimal(
+            request.POST.get('initial_cash') or request.POST.get('account_cash')
+        )
+        if cash_val is None:
             cash_val = Decimal('100000.00')
             
         if not name:
@@ -1413,24 +1450,29 @@ def execute_trade(request, portfolio_id):
 
     limit_price = None
     if request.POST.get('limit_price'):
-        try:
-            limit_price = Decimal(str(request.POST.get('limit_price')).strip())
-        except (ValueError, TypeError, InvalidOperation):
-            limit_price = None
+        limit_price = parse_positive_finite_decimal(request.POST.get('limit_price'))
+        if limit_price is None:
+            return _err_res(
+                'limit_price must be a positive finite number.', status=400
+            )
 
     stop_price = None
     if request.POST.get('stop_price'):
-        try:
-            stop_price = Decimal(str(request.POST.get('stop_price')).strip())
-        except (ValueError, TypeError, InvalidOperation):
-            stop_price = None
+        stop_price = parse_positive_finite_decimal(request.POST.get('stop_price'))
+        if stop_price is None:
+            return _err_res(
+                'stop_price must be a positive finite number.', status=400
+            )
 
     trail_percent = None
     if request.POST.get('trail_percent'):
-        try:
-            trail_percent = Decimal(str(request.POST.get('trail_percent')).strip())
-        except (ValueError, TypeError, InvalidOperation):
-            trail_percent = None
+        trail_percent = parse_positive_finite_decimal(
+            request.POST.get('trail_percent')
+        )
+        if trail_percent is None:
+            return _err_res(
+                'trail_percent must be a positive finite number.', status=400
+            )
 
     from trading.services.massive_client import get_massive_client, SP500_UNIVERSE
     meta = SP500_UNIVERSE.get(stock_ticker, {})
@@ -1553,10 +1595,7 @@ def execute_trade(request, portfolio_id):
         return _err_res(f'Risk Guardrail Rejection: {rve.message}', risk_code=rve.risk_code)
     except Exception as e:
         logger.error(f"Error executing trade: {e}", exc_info=True)
-        err_msg = str(e)
-        if "closed" in err_msg.lower():
-            err_msg = f"Broker note: Market is currently closed. Brokerage rejected the market order. Try again during market hours (Mon-Fri 9:30 AM - 4:00 PM ET) or orders will queue."
-        return _err_res(f'Broker Error: {err_msg}')
+        return _err_res(f'Broker Error: {_safe_order_error(e)}')
     finally:
         trade_lock.release()
 
@@ -1645,13 +1684,13 @@ def execute_signal_trade(request, signal_id):
     # Determine trade amount (custom override or rank-weighted target_value, max $5,000 per stock)
     custom_amount = request.POST.get('trade_value') or request.POST.get('custom_amount')
     trade_amount = None
-    if custom_amount:
-        try:
-            val = Decimal(str(custom_amount))
-            if val > 0:
-                trade_amount = val
-        except (ValueError, TypeError):
-            pass
+    if custom_amount is not None and str(custom_amount).strip():
+        trade_amount = parse_positive_finite_decimal(custom_amount)
+        if trade_amount is None:
+            return JsonResponse({
+                'success': False,
+                'error': 'trade_value must be a positive finite number.',
+            }, status=400)
 
     if trade_amount is not None:
         # Max per-stock cap ceiling from dynamic SystemSettings
@@ -1754,13 +1793,10 @@ def execute_signal_trade(request, signal_id):
             'risk_code': rve.risk_code,
         }, status=400)
     except Exception as e:
-        err_str = str(e)
-        logger.error(f"Error executing {signal.signal_type} trade for {signal.stock.ticker}: {err_str}")
-        if "closed" in err_str.lower():
-            err_str = "Market is currently closed. Brokerage rejected the order. Orders can be submitted during market hours (Mon-Fri 9:30 AM - 4:00 PM ET)."
+        logger.error(f"Error executing {signal.signal_type} trade for {signal.stock.ticker}: {e}", exc_info=True)
         return JsonResponse({
             'success': False,
-            'error': f'Order Error: {err_str}'
+            'error': f'Order Error: {_safe_order_error(e)}'
         })
     finally:
         signal_lock.release()
@@ -3577,9 +3613,17 @@ def save_settings(request):
 
     s = SystemSettings.get_settings()
 
+    def _finite_setting(field: str, current):
+        """Keep the stored value when a form field is not a finite number."""
+
+        parsed = parse_finite_decimal(request.POST.get(field))
+        return parsed if parsed is not None else current
+
     try:
         if "max_capital_per_stock" in request.POST:
-            s.max_capital_per_stock = Decimal(request.POST.get("max_capital_per_stock", "5000.00"))
+            s.max_capital_per_stock = _finite_setting(
+                "max_capital_per_stock", s.max_capital_per_stock
+            )
         if "max_signals" in request.POST:
             try:
                 s.max_signals = max(5, min(50, int(request.POST.get("max_signals", "10") or 10)))
@@ -3612,11 +3656,13 @@ def save_settings(request):
             except (ValueError, TypeError):
                 s.active_slots = 20
         if "slot_max_weight" in request.POST:
-            try:
-                raw_weight = Decimal(str(request.POST.get("slot_max_weight", "0.04") or "0.04"))
-                s.slot_max_weight = max(Decimal("0.001"), min(Decimal("0.20"), raw_weight))
-            except (ArithmeticError, TypeError, ValueError):
+            raw_weight = parse_finite_decimal(request.POST.get("slot_max_weight"))
+            if raw_weight is None:
                 s.slot_max_weight = Decimal("0.0400")
+            else:
+                s.slot_max_weight = max(
+                    Decimal("0.001"), min(Decimal("0.20"), raw_weight)
+                )
         if "execution_interval_minutes" in request.POST:
             val = str(request.POST.get("execution_interval_minutes", "15")).strip().lower()
             if val.endswith("s") or val.startswith("sec"):
@@ -3654,11 +3700,15 @@ def save_settings(request):
             chosen_mode = str(request.POST.get("execution_mode", "paper")).strip().lower()
             s.execution_mode = chosen_mode if chosen_mode in ("paper", "broker") else "paper"
         if "stop_loss_pct" in request.POST:
-            s.stop_loss_pct = Decimal(request.POST.get("stop_loss_pct", "2.50"))
+            s.stop_loss_pct = _finite_setting("stop_loss_pct", s.stop_loss_pct)
         if "profit_target_pct" in request.POST:
-            s.profit_target_pct = Decimal(request.POST.get("profit_target_pct", "6.00"))
+            s.profit_target_pct = _finite_setting(
+                "profit_target_pct", s.profit_target_pct
+            )
         if "trailing_stop_pct" in request.POST:
-            s.trailing_stop_pct = Decimal(request.POST.get("trailing_stop_pct", "3.00"))
+            s.trailing_stop_pct = _finite_setting(
+                "trailing_stop_pct", s.trailing_stop_pct
+            )
 
         if "rapid_fire_interval_seconds" in request.POST:
             s.rapid_fire_interval_seconds = max(1, min(3600, int(request.POST.get("rapid_fire_interval_seconds", "3"))))
@@ -3672,13 +3722,21 @@ def save_settings(request):
 
         # Risk Guardrail Parameters
         if "circuit_breaker_drawdown_pct" in request.POST:
-            s.circuit_breaker_drawdown_pct = Decimal(request.POST.get("circuit_breaker_drawdown_pct", "5.00"))
+            s.circuit_breaker_drawdown_pct = _finite_setting(
+                "circuit_breaker_drawdown_pct", s.circuit_breaker_drawdown_pct
+            )
         if "max_portfolio_margin_ratio" in request.POST:
-            s.max_portfolio_margin_ratio = Decimal(request.POST.get("max_portfolio_margin_ratio", "1.50"))
+            s.max_portfolio_margin_ratio = _finite_setting(
+                "max_portfolio_margin_ratio", s.max_portfolio_margin_ratio
+            )
         if "max_position_pct_portfolio" in request.POST:
-            s.max_position_pct_portfolio = Decimal(request.POST.get("max_position_pct_portfolio", "30.00"))
+            s.max_position_pct_portfolio = _finite_setting(
+                "max_position_pct_portfolio", s.max_position_pct_portfolio
+            )
         if "max_short_exposure_pct" in request.POST:
-            s.max_short_exposure_pct = Decimal(request.POST.get("max_short_exposure_pct", "20.00"))
+            s.max_short_exposure_pct = _finite_setting(
+                "max_short_exposure_pct", s.max_short_exposure_pct
+            )
 
         # Parse boolean fields safely (handles partial updates and explicit 'false')
         def _parse_bool(val):
@@ -3721,11 +3779,8 @@ def save_settings(request):
             raw = request.POST.get(field)
             if raw is None or str(raw).strip() == "":
                 return current
-            try:
-                value = Decimal(str(raw).strip())
-            except (InvalidOperation, TypeError, ValueError):
-                return current
-            if not value.is_finite() or value <= 0:
+            value = parse_positive_finite_decimal(raw)
+            if value is None:
                 return current
             return min(value, maximum)
 

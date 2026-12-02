@@ -320,7 +320,12 @@ class UIViewTests(TestCase):
             self.assertEqual(response.status_code, 400)
             data = response.json()
             self.assertFalse(data.get("success"))
-            self.assertIn("insufficient qty available for order", data.get("error", ""))
+            # #213: the broker error is surfaced as a safe, useful message; the
+            # raw broker/driver text must never reach the operator JSON.
+            self.assertIn("could not release the shares", data.get("error", ""))
+            self.assertNotIn(
+                "insufficient qty available for order", data.get("error", "")
+            )
 
             # Verify NO filled trade was created (no phantom paper fill)
             self.assertFalse(Trade.objects.filter(portfolio=self.portfolio, stock=stock, status="FILLED").exists())
