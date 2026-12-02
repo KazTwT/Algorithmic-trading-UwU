@@ -33,6 +33,7 @@ class RecordingRouter:
         fail_tickers=(),
         none_tickers=(),
         terminal_tickers=None,
+        working_sells=False,
         cancel_result=True,
         cancel_exception=None,
         cancel_results=None,
@@ -42,6 +43,7 @@ class RecordingRouter:
         self.fail_tickers = set(fail_tickers)
         self.none_tickers = set(none_tickers)
         self.terminal_tickers = dict(terminal_tickers or {})
+        self.working_sells = working_sells
         self.cancel_result = cancel_result
         self.cancel_exception = cancel_exception
         self.cancel_results = dict(cancel_results or {})
@@ -53,8 +55,21 @@ class RecordingRouter:
             raise RuntimeError("broker rejected the order")
         if ticker in self.none_tickers:
             return None
-        status = self.terminal_tickers.get(ticker, "SUBMITTED")
-        return SimpleNamespace(id=len(self.calls), source="manual", status=status)
+        status = self.terminal_tickers.get(ticker)
+        if status is None:
+            status = (
+                "SUBMITTED"
+                if kwargs.get("action") == "SELL" and self.working_sells
+                else "FILLED"
+            )
+        return SimpleNamespace(
+            id=len(self.calls),
+            source="manual",
+            status=status,
+            filled_quantity=(
+                kwargs.get("quantity", 0) if status == "FILLED" else 0
+            ),
+        )
 
     def cancel_order(self, trade_id, reason=""):
         if self.cancel_exception is not None:
@@ -151,6 +166,23 @@ class OvernightExecutionTests(TestCase):
             self.assertNotIn("take_profit_price", call)
             # A night BUY must not bypass the router's duplicate-order guard.
             self.assertIsNot(call.get("allow_duplicate"), True)
+
+    def test_working_sell_does_not_fund_the_buy(self):
+        router = RecordingRouter(working_sells=True)
+        with patch(
+            "trading.services.order_router._is_broker_connected", return_value=True
+        ):
+            result = self._service(router).execute(self.plan, prices=self.prices)
+
+        self.assertEqual([call["action"] for call in router.calls], ["SELL"])
+        codes = {
+            (item["action"], item["ticker"], item["code"])
+            for item in result["skipped"]
+        }
+        self.assertIn(("BUY", "BIL", "SELL_NOT_FILLED"), codes)
+        self.assertEqual(len(result["executed"]), 1)
+        self.assertEqual(result["executed"][0]["action"], "SELL")
+        self.assertTrue(result["success"])
 
     def test_off_mode_submits_nothing(self):
         router = RecordingRouter()

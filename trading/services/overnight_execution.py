@@ -316,6 +316,7 @@ class OvernightExecutionService:
 
         priced: Dict[str, Tuple[Any, Decimal]] = {}
         sell_failed = False
+        sell_working = False
         for ticker, _stock, _delta, action in deltas:
             quote_price = prices.get(ticker)
             if quote_price is None:
@@ -345,8 +346,12 @@ class OvernightExecutionService:
                     base,
                     ticker,
                     action,
-                    "SELL_LEG_FAILED",
-                    "funding sell leg was not placed",
+                    "SELL_NOT_FILLED" if sell_working else "SELL_LEG_FAILED",
+                    (
+                        "funding sell is still working (unfilled)"
+                        if sell_working
+                        else "funding sell leg was not placed"
+                    ),
                 )
                 continue
 
@@ -403,6 +408,7 @@ class OvernightExecutionService:
                     strategy_context="v10",
                     decision_reference_price=price,
                     decision_reference_source="rth_close",
+                    confirm_fill=(action == "SELL"),
                 )
             except Exception as exc:
                 logger.warning(
@@ -447,6 +453,13 @@ class OvernightExecutionService:
                         "reason": decision.reason,
                     }
                 )
+                if action == "SELL":
+                    filled = getattr(trade, "filled_quantity", 0) or 0
+                    if status != "FILLED" or filled < abs(int(delta)):
+                        # A working sell does not release cash; the backing BUY
+                        # must wait for a confirmed fill or the 09:30 rotation.
+                        sell_working = True
+                        sell_failed = True
             else:
                 # A router that silently returns None did not place the order;
                 # a sell leg that did not happen cannot fund the buy leg.

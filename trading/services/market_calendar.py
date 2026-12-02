@@ -254,7 +254,9 @@ def get_session_window(session: str = "regular", d: Optional[date] = None) -> Tu
         return 0, 23 * 60
     if session == "extended":
         return 4 * 60, 20 * 60
-    return 9 * 60 + 30, get_market_close_minute(d or date.today(), "regular")
+    return 9 * 60 + 30, get_market_close_minute(
+        d or get_eastern_time().date(), "regular"
+    )
 
 
 def is_market_open(dt: Optional[datetime] = None, session: str = "regular") -> bool:

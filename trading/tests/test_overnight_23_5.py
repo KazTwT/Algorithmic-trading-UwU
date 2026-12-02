@@ -489,6 +489,15 @@ class _FakeBrokerExecutor:
         return True
 
     def update_trade_status(self, trade):
+        # The fake broker fills its accepted extended-hours limit orders; the
+        # router's bounded confirmation then settles the ledger row.
+        if trade.status not in ("REJECTED", "CANCELLED", "EXPIRED", "FILLED"):
+            trade.status = "FILLED"
+            trade.filled_quantity = trade.quantity
+            trade.filled_price = trade.limit_price or trade.price
+            trade.save(
+                update_fields=["status", "filled_quantity", "filled_price"]
+            )
         return True
 
 

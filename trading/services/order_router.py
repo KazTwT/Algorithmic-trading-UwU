@@ -312,14 +312,14 @@ class OrderRouterService:
             **kwargs,
         )
 
-    def _confirm_broker_market_fill(
+    def _confirm_broker_fill(
         self,
         executor: Any,
         trade: Trade,
         attempts: int = 10,
         interval: float = 0.2,
     ) -> Trade:
-        """Wait for a submitted MARKET order to fill and settle the local ledger.
+        """Wait for a submitted order to fill and settle the local ledger.
 
         Broker APIs commonly acknowledge a market order with ``accepted``/``new``
         before the matching engine reports the fill.  A V10.1 rotation sells the
@@ -400,6 +400,7 @@ class OrderRouterService:
         extended_hours: bool = False,
         decision_reference_price: Optional[Decimal] = None,
         decision_reference_source: str = "rth_close",
+        confirm_fill: bool = False,
         **kwargs,
     ) -> Trade:
         """
@@ -1033,14 +1034,15 @@ class OrderRouterService:
 
             # Market orders are the V10.1 rotation leg (sell releases cash for
             # the buy).  Confirm the broker fill and settle locally before the
-            # caller computes the next leg's buying power.
+            # caller computes the next leg's buying power.  Overnight callers
+            # pass ``confirm_fill`` for their limit sells for the same reason.
             if (
                 trade is not None
                 and is_broker_mode
                 and is_broker_connected
-                and order_type == "MARKET"
+                and (order_type == "MARKET" or confirm_fill)
             ):
-                trade = self._confirm_broker_market_fill(executor, trade)
+                trade = self._confirm_broker_fill(executor, trade)
                 if trade is not None:
                     from trading.services.execution_quality import (
                         recompute_trade_quality,
