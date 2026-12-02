@@ -3,14 +3,22 @@
 Run this before/after a deploy or when the dashboard and broker disagree.  It
 never mutates a row; findings are printed and, with ``--fail-on-issues``, turn
 into a non-zero exit so an operator or CI job can gate on them.
+
+A database that is behind the migration graph cannot be audited meaningfully
+(the ledger columns may not exist yet), so the command reports schema drift and
+stops instead of crashing with an ``OperationalError``.
 """
 
 from __future__ import annotations
 
 from datetime import timedelta
 from decimal import Decimal
+from typing import Optional
 
 from django.core.management.base import BaseCommand, CommandError
+from django.db import OperationalError, ProgrammingError, connection
+from django.db.migrations.exceptions import InconsistentMigrationHistory
+from django.db.migrations.executor import MigrationExecutor
 from django.utils import timezone
 
 from portfolio.models import Portfolio, Position, Trade
@@ -22,6 +30,8 @@ from trading.services.v10_history import history_diagnostics
 
 class Command(BaseCommand):
     help = "Audit ledger/settings/V10-history integrity without writing anything."
+
+    SCHEMA_ERRORS = (OperationalError, ProgrammingError)
 
     def add_arguments(self, parser):
         parser.add_argument(
@@ -36,17 +46,37 @@ class Command(BaseCommand):
             help="Age after which an unsettled order is reported stale.",
         )
 
-    def handle(self, *args, **options):
-        issues = []
-        stale_after = timezone.now() - timedelta(
-            minutes=max(1, int(options["stale_minutes"]))
+    def _schema_drift(self) -> Optional[str]:
+        """Return a description when the DB does not match the migration graph."""
+
+        try:
+            executor = MigrationExecutor(connection)
+            executor.loader.check_consistent_history(connection)
+            pending = [
+                migration
+                for migration, backwards in executor.migration_plan(
+                    executor.loader.graph.leaf_nodes()
+                )
+                if not backwards
+            ]
+        except InconsistentMigrationHistory as exc:
+            return f"inconsistent migration history: {exc}"
+        except self.SCHEMA_ERRORS as exc:
+            return (
+                "migration state is unreadable "
+                f"({type(exc).__name__}); the database is uninitialised or corrupt"
+            )
+
+        if not pending:
+            return None
+        shown = ", ".join(
+            f"{migration.app_label}.{migration.name}" for migration in pending[:10]
         )
+        if len(pending) > 10:
+            shown += f", ... (+{len(pending) - 10} more)"
+        return f"{len(pending)} unapplied migration(s): {shown}"
 
-        def report(level: str, name: str, detail: str):
-            self.stdout.write(f"[{level:4}] {name}: {detail}")
-            if level != "OK":
-                issues.append(f"{name}: {detail}")
-
+    def _report_checks(self, report, stale_after) -> None:
         settings_count = SystemSettings.objects.count()
         report(
             "OK" if settings_count == 1 else "FAIL",
@@ -133,6 +163,7 @@ class Command(BaseCommand):
             "ready" if not broken else "; ".join(broken),
         )
 
+    def _finish(self, issues, options) -> None:
         if options["fail_on_issues"] and issues:
             raise CommandError(
                 "data-integrity issues: " + " | ".join(issues)
@@ -144,3 +175,41 @@ class Command(BaseCommand):
                 else f"Data-integrity audit found {len(issues)} issue(s)."
             )
         )
+
+    def handle(self, *args, **options):
+        issues = []
+        stale_after = timezone.now() - timedelta(
+            minutes=max(1, int(options["stale_minutes"]))
+        )
+
+        def report(level: str, name: str, detail: str):
+            self.stdout.write(f"[{level:4}] {name}: {detail}")
+            if level != "OK":
+                issues.append(f"{name}: {detail}")
+
+        drift = self._schema_drift()
+        if drift:
+            report("FAIL", "schema_drift", drift)
+            self.stdout.write(
+                self.style.WARNING(
+                    "Database schema does not match the migration graph; run "
+                    "`manage.py migrate` before trusting this audit."
+                )
+            )
+            self._finish(issues, options)
+            return
+
+        try:
+            self._report_checks(report, stale_after)
+        except self.SCHEMA_ERRORS as exc:
+            # A column/table can also be missing on a DB whose migration rows
+            # claim to be current (manual edits, partial restore).  Report the
+            # drift rather than aborting with a traceback.
+            report(
+                "FAIL",
+                "schema_drift",
+                f"schema does not match the migration graph "
+                f"({type(exc).__name__}); run `manage.py migrate`",
+            )
+
+        self._finish(issues, options)
