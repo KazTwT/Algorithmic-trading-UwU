@@ -16,7 +16,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Callable, Dict, Iterable, List, Optional
 
-from django.db.models import Count, Max, Min
+from django.db.models import Count, Max, Min, Q
 
 from trading.models import PriceData, Stock
 from trading.services.market_calendar import (
@@ -157,7 +157,13 @@ def history_diagnostics(
             "last": agg["last"].isoformat() if agg["last"] else None,
             "expected_present": qs.filter(date=expected).exists(),
             "missing_sessions": missing_sessions,
-            "missing_adjusted": recent.filter(adjusted_close__isnull=True).count(),
+            # A NULL or non-positive adjusted close is unusable: ``load_bars``
+            # drops the row, which shifts the SMA200/vol20 window while the
+            # date/row counts still look complete.  Both cases must force a
+            # re-fetch, exactly like a raw-only row.
+            "missing_adjusted": recent.filter(
+                Q(adjusted_close__isnull=True) | Q(adjusted_close__lte=0)
+            ).count(),
             # ``close`` is NOT NULL, so a null check is dead.  A stored close
             # of zero (or negative) is the real bad row: the V10 ladder would
             # read it as a valid session close.  Such a bar must be re-fetched.

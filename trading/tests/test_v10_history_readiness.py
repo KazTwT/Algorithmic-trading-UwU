@@ -87,13 +87,18 @@ class InvalidCloseTests(TestCase):
 
     LAST = date(2026, 11, 27)
 
-    def _seed(self, ticker, *, rows=250, bad_close_on=None, last=None):
+    def _seed(self, ticker, *, rows=250, bad_close_on=None, last=None, bad_adjusted_on=None):
         stock, _ = Stock.objects.get_or_create(ticker=ticker)
         last = last or self.LAST
         objects = []
         for offset in range(rows):
             day = last - timedelta(days=rows - 1 - offset)
             close = Decimal("0.0000") if day == bad_close_on else Decimal("100.0000")
+            adjusted = (
+                Decimal("0.0000")
+                if day == bad_adjusted_on
+                else Decimal("100.0000")
+            )
             objects.append(
                 PriceData(
                     stock=stock,
@@ -102,18 +107,19 @@ class InvalidCloseTests(TestCase):
                     high=Decimal("101.0000"),
                     low=Decimal("99.0000"),
                     close=close,
-                    adjusted_close=Decimal("100.0000"),
+                    adjusted_close=adjusted,
                     volume=1000,
                 )
             )
         PriceData.objects.bulk_create(objects)
 
-    def _seed_basket(self, *, rows=250, bad_close_on=None):
+    def _seed_basket(self, *, rows=250, bad_close_on=None, bad_adjusted_on=None):
         for ticker in v10_history.HISTORY_TICKERS:
             self._seed(
                 ticker,
                 rows=rows,
                 bad_close_on=bad_close_on if ticker == "QQQ" else None,
+                bad_adjusted_on=bad_adjusted_on if ticker == "QQQ" else None,
             )
 
     def test_real_zero_close_row_makes_history_stale(self):
@@ -214,6 +220,49 @@ class InvalidCloseTests(TestCase):
         # (not just inserted), otherwise a repair looks like "fetched: 0".
         self.assertEqual(result["fetched"], {"QQQ": 2})
         self.assertEqual(history_diagnostics()["QQQ"]["invalid_close"], 0)
+
+    def test_non_positive_adjusted_close_is_stale_and_refetched(self):
+        # #292: load_bars drops a zero adjusted close, shifting SMA200/vol20.
+        bad_day = self.LAST - timedelta(days=2)  # a real trading session
+        self._seed_basket(rows=250, bad_adjusted_on=bad_day)
+
+        with patch.object(
+            v10_history,
+            "expected_decision_session",
+            return_value=self.LAST,
+        ):
+            diag = history_diagnostics()
+            self.assertEqual(diag["QQQ"]["missing_adjusted"], 1)
+            self.assertTrue(history_is_stale())
+
+        def fetcher(ticker, start, end):
+            return [
+                (bad_day, 100.0, 101.0, 99.0, 100.0, 1000, 100.0)
+            ]
+
+        with (
+            patch.object(
+                v10_history,
+                "get_eastern_time",
+                return_value=datetime(2026, 11, 30, 9, 45, tzinfo=ET),
+            ),
+            patch.object(
+                v10_history,
+                "expected_decision_session",
+                return_value=self.LAST,
+            ),
+        ):
+            result = ensure_v10_history(
+                min_rows=3,
+                start=date(2026, 11, 1),
+                end=datetime(2026, 11, 30, tzinfo=ET).date(),
+                fetcher=fetcher,
+            )
+            diag = history_diagnostics()
+
+        self.assertEqual(result["missing"], ["QQQ"])
+        self.assertEqual(result["fetched"], {"QQQ": 1})
+        self.assertEqual(diag["QQQ"]["missing_adjusted"], 0)
 
 
 class BackfillFreshnessTests(TestCase):

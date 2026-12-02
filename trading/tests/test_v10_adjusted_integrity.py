@@ -150,7 +150,7 @@ def _weekdays_ending(last, count):
 
 
 class EngineRefusesAdjustedGapsTests(TestCase):
-    def test_plan_is_not_ready_when_an_adjusted_close_is_missing(self):
+    def _seed_basket(self):
         days = _weekdays_ending(date(2026, 11, 27), 260)
         for ticker, base, drift in (
             ("QQQ", 300.0, 0.0008),
@@ -190,6 +190,10 @@ class EngineRefusesAdjustedGapsTests(TestCase):
                 for day in days
             ]
         )
+        return days
+
+    def test_plan_is_not_ready_when_an_adjusted_close_is_missing(self):
+        days = self._seed_basket()
         # One split-unadjusted row in the middle of the QQQ series.
         PriceData.objects.filter(
             stock__ticker="QQQ", date=days[100]
@@ -203,6 +207,24 @@ class EngineRefusesAdjustedGapsTests(TestCase):
 
         self.assertFalse(plan["ready"])
         self.assertIn("adjusted close missing", plan["message"])
+        self.assertEqual(plan["allocations"], {})
+
+    def test_plan_is_not_ready_when_an_adjusted_close_is_non_positive(self):
+        days = self._seed_basket()
+        # #292: load_bars drops a zero/negative adjusted close exactly like a
+        # NULL one, so the plan guard must refuse it too.
+        PriceData.objects.filter(
+            stock__ticker="QQQ", date=days[100]
+        ).update(adjusted_close=Decimal("0"))
+
+        with patch(
+            "trading.services.engine_v10.expected_decision_session",
+            return_value=days[-1],
+        ):
+            plan = V10Engine().plan()
+
+        self.assertFalse(plan["ready"])
+        self.assertIn("adjusted close missing or non-positive", plan["message"])
         self.assertEqual(plan["allocations"], {})
 
 

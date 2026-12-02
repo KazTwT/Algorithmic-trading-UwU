@@ -529,13 +529,17 @@ class V10Engine:
                     stock__ticker__in=ASSET_TICKERS,
                     date__lte=expected,
                     date__gte=window_start,
-                    adjusted_close__isnull=True,
-                ).values_list("stock__ticker", flat=True)
+                )
+                .filter(
+                    Q(adjusted_close__isnull=True)
+                    | Q(adjusted_close__lte=0)
+                )
+                .values_list("stock__ticker", flat=True)
             )
         )
         if gapped:
             message = (
-                "adjusted close missing for "
+                "adjusted close missing or non-positive for "
                 + ", ".join(gapped)
                 + "; refusing to rebalance on a raw-only series"
             )
