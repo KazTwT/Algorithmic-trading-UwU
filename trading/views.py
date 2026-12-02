@@ -2579,7 +2579,13 @@ def execute_all_rebalance(request):
             try:
                 if hasattr(trading_executor, "sync_portfolio_positions"):
                     trading_executor.sync_portfolio_positions(
-                        portfolio, user_secret=user_secret
+                        portfolio,
+                        user_secret=user_secret,
+                        # This view already holds the per-portfolio
+                        # rebalance lock; without this flag the sync decorator
+                        # tries to re-acquire it, fails, and silently returns
+                        # stale local positions just before the BUY leg.
+                        already_locked=True,
                     )
                 portfolio.refresh_from_db()
             except Exception as sync_ex:

@@ -21,6 +21,7 @@ from trading.services.process_lock import (
     _lock_path,
     pending_order_fill_lock_name,
     portfolio_rebalance_lock_name,
+    portfolio_sync_lock,
 )
 from trading.services.snaptrade_client import (
     TradingExecutor,
@@ -314,6 +315,68 @@ class CrossProcessRebalanceLockTests(TestCase):
         self.assertEqual(response.status_code, 409)
         self.assertFalse(response.json()["success"])
         self.assertFalse(Trade.objects.filter(portfolio=portfolio).exists())
+
+    def test_manual_rebalance_syncs_after_sells_inside_its_own_lock(self):
+        """#278: the view's post-sell sync must reuse the lock it already holds."""
+        from django.urls import reverse
+
+        portfolio = Portfolio.objects.create(
+            name="Manual Rebalance Sync Portfolio",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            is_active=True,
+        )
+        settings_obj = SystemSettings.get_settings()
+        settings_obj.execution_mode = "broker"
+        settings_obj.save(update_fields=["execution_mode"])
+
+        class _SyncRecordingExecutor:
+            def __init__(self):
+                self.sync_calls = 0
+
+            @portfolio_sync_lock
+            def sync_portfolio_positions(self, portfolio, user_secret=None):
+                self.sync_calls += 1
+                return list(portfolio.positions.all())
+
+        executor = _SyncRecordingExecutor()
+        risk = SimpleNamespace(
+            is_kill_switch_active=lambda: (False, ""),
+            check_circuit_breaker=lambda p: {"triggered": False},
+        )
+        sold = [{"id": 1, "ticker": "QQQ"}]
+
+        with (
+            patch(
+                "trading.services.order_router._is_broker_connected",
+                return_value=True,
+            ),
+            patch(
+                "trading.services.order_router._get_broker_executor",
+                return_value=executor,
+            ),
+            patch(
+                "trading.services.risk_manager.get_risk_manager",
+                return_value=risk,
+            ),
+            patch(
+                "trading.views._execute_portfolio_sells_batch",
+                return_value=(sold, [], None),
+            ),
+            patch(
+                "trading.views._execute_portfolio_buys_batch",
+                return_value=([], [], Decimal("0.00"), None),
+            ),
+        ):
+            response = self.client.post(
+                reverse("trading:execute_all_rebalance"),
+                {"portfolio_id": portfolio.id},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["success"])
+        self.assertEqual(executor.sync_calls, 1)
 
     def test_batch_endpoints_share_the_rebalance_lock(self):
         from django.urls import reverse
