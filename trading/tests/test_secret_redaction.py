@@ -4,13 +4,15 @@ import json
 import tempfile
 from decimal import Decimal
 from pathlib import Path
+from unittest.mock import patch
 
 from django.test import SimpleTestCase, TestCase
 
 from portfolio.models import Portfolio, Trade
-from trading.models import AutomationLog, Stock
+from trading.models import AutomationLog, Stock, SystemSettings
 from trading.services.audit_logger import TradeAuditLogger
 from trading.services.notification_service import get_notification_publisher
+from trading.services.order_router import get_order_router
 from trading.services.redaction import (
     REDACTED,
     redact_secrets,
@@ -235,3 +237,64 @@ class AutomationLogRedactionTests(AuthenticatedTestCase):
         dashboard = self.client.get("/")
         self.assertEqual(dashboard.status_code, 200)
         self.assertNotIn("abc123", dashboard.content.decode("utf-8"))
+
+
+class OrderRouterBrokerErrorActivityTests(AuthenticatedTestCase):
+    def setUp(self):
+        settings_obj = SystemSettings.get_settings()
+        settings_obj.execution_mode = "broker"
+        settings_obj.save(update_fields=["execution_mode"])
+        self.portfolio = Portfolio.objects.create(
+            name="Broker Error Redaction",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            snaptrade_user_id="redact-user",
+            snaptrade_account_id="redact-account",
+            snaptrade_user_secret="redact-secret",
+            is_active=True,
+        )
+        self.stock = Stock.objects.create(
+            ticker="QQQ",
+            name="Invesco QQQ",
+            latest_close_price=Decimal("100.00"),
+        )
+
+    def test_broker_order_error_is_redacted_in_activity_api_and_dashboard(self):
+        class _RejectingBroker:
+            def place_advanced_order(self, **kwargs):
+                raise RuntimeError("broker rejected password=hunter2")
+
+        with (
+            patch(
+                "trading.services.order_router._is_broker_connected",
+                return_value=True,
+            ),
+            patch(
+                "trading.services.order_router._get_broker_executor",
+                return_value=_RejectingBroker(),
+            ),
+        ):
+            with self.assertRaises(Exception):
+                get_order_router(self.portfolio).route_order(
+                    portfolio=self.portfolio,
+                    stock=self.stock,
+                    action="BUY",
+                    order_type="MARKET",
+                    quantity=1,
+                    price=Decimal("100.00"),
+                )
+
+        log = AutomationLog.objects.get(action="BROKER_ORDER_ERROR")
+        self.assertNotIn("hunter2", log.details)
+        self.assertIn("***", log.details)
+
+        api = self.client.get("/api/bot-activity/?limit=10")
+        self.assertEqual(api.status_code, 200)
+        api_body = api.content.decode("utf-8")
+        self.assertNotIn("hunter2", api_body)
+        self.assertIn("***", api_body)
+
+        dashboard = self.client.get("/")
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertNotIn("hunter2", dashboard.content.decode("utf-8"))
