@@ -80,7 +80,9 @@ class AlpacaDirectDashboardFlagTests(TestCase):
         self.assertTrue(response.context["is_broker_connected"])
         content = response.content.decode("utf-8")
         self.assertIn("Live Connected", content)
-        self.assertIn("Alpaca (Paper)", content)
+        # Backend-agnostic venue label; an Alpaca-direct paper account must
+        # still render as connected (not as the offline paper ledger).
+        self.assertIn("Broker (Paper)", content)
         self.assertNotIn("Paper Mode", content)
 
 

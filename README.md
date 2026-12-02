@@ -164,6 +164,8 @@ only when missing and never resets an existing password (set
 | `run_v10_paper_cycle` | Dry-run the V10.1 plan and share deltas; never submits an order. |
 | `execution_quality_report` | Print realized slippage versus the decision reference. |
 | `overnight_preflight` | Read-only broker/quote-feed/window/RTH-close check before enabling 23/5. |
+| `market_calendar` | Read-only trading-day, holiday, session-window and adjacent-session diagnostic. |
+| `v10_readiness` | Read-only V10 expected-session, per-ticker gap and repair-window diagnostic. |
 | `verify_audit_trail` | Read-only SHA-256 audit-chain verification; caches status for `/healthz/`. |
 | `check_data_integrity` | Read-only ledger/settings/V10-history audit. |
 | `universe_audit` | Read-only stock-universe audit: size, empty/raw-only rows, symbol duplicates, bundled coverage. |

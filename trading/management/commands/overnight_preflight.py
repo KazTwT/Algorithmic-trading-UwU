@@ -75,10 +75,48 @@ class Command(BaseCommand):
                 else "off (expected before opt-in; enable after this preflight passes)"
             ),
         )
+
+        # Effective session mode and the router's night-order interlock.  The
+        # session mode enables an implicit night book for simple LIMIT orders;
+        # the guarded executor always sends explicit extended_hours=True, which
+        # the router accepts only as plain DAY/GTC LIMIT orders.
+        from django.conf import settings as django_settings
+
+        session_mode = str(
+            getattr(django_settings, "TRADING_SESSION_MODE", "regular")
+            or "regular"
+        ).strip().lower()
+        valid_modes = ("regular", "extended", "twenty_three_hour")
+        record(
+            "OK" if session_mode in valid_modes else "WARN",
+            "session_mode",
+            session_mode
+            if session_mode in valid_modes
+            else f"unknown {session_mode!r}; router defaults to regular",
+        )
+        if config.enabled and session_mode == "regular":
+            record(
+                "WARN",
+                "night_interlock",
+                "overnight policy enabled in regular session mode; explicit "
+                "night LIMIT orders still require the router's extended interlock",
+            )
+        else:
+            record(
+                "OK",
+                "night_interlock",
+                "night orders are LIMIT-only DAY/GTC; MARKET, bracket/OCO/OTO "
+                "and stop/trailing attachments are prohibited",
+            )
+
         record(
             "OK",
             "overnight_window",
-            f"phase={window.phase}, entry_open={window.entry_open}",
+            (
+                f"phase={window.phase}, entry_open={window.entry_open}, "
+                f"now_et={window.now_et.isoformat()}, "
+                f"trading_day={window.trading_day}, reason={window.reason}"
+            ),
         )
 
         if portfolio is not None and execution_mode == "broker":

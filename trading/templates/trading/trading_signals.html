@@ -614,10 +614,10 @@
             </select>
 
             {% if selected_portfolio %}
-                {% if system_settings.execution_mode == 'broker' and selected_portfolio.snaptrade_account_id %}
+                {% if system_settings.execution_mode == 'broker' %}
                     <div class="broker-pill font-mono">
                         <span class="pulse-dot"></span>
-                        <span>{% if selected_portfolio.is_paper_broker %}Alpaca Paper{% else %}Alpaca Live{% endif %}</span>
+                        <span>{% if selected_portfolio.is_paper_broker %}Broker Paper{% else %}Broker Live{% endif %}</span>
                     </div>
                 {% else %}
                     <span class="pill-gray-badge font-mono">

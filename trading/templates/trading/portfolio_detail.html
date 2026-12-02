@@ -886,7 +886,7 @@
                 <span class="pulse-dot"></span>
                 <span class="fw-semibold text-dark font-mono" style="font-size: 13.5px;">
                     {% if portfolio_broker_connected %}
-                        {% if portfolio.is_paper_broker %}🟢 Alpaca Paper Connected{% else %}🟢 Alpaca Live Connected{% endif %}
+                        {% if portfolio.is_paper_broker %}🟢 Broker Paper Connected{% else %}🟢 Broker Live Connected{% endif %}
                     {% else %}
                         ⚪ Simulated Ledger Connected
                     {% endif %}
@@ -910,7 +910,7 @@
             <div class="tele-label">Total Equity</div>
             <div class="tele-val mono">${{ portfolio.total_value|floatformat:2|intcomma }}</div>
             {% if portfolio.broker_total_equity %}
-            <div class="tele-sub-text text-success font-mono">Alpaca: ${{ portfolio.broker_total_equity|floatformat:2|intcomma }}</div>
+            <div class="tele-sub-text text-success font-mono">Broker: ${{ portfolio.broker_total_equity|floatformat:2|intcomma }}</div>
             {% else %}
             <div class="tele-sub-text">Cash + current holdings</div>
             {% endif %}

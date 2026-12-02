@@ -200,7 +200,7 @@
                         <span class="badge-dot bg-success" id="marketStatusIndicator" style="width: 6px; height: 6px; border-radius: 50%; display: inline-block; background-color: #10b981; box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.25);"></span>
                         <span class="fw-semibold text-dark" id="marketStatusText">{% if is_broker_connected %}Live Connected{% else %}Paper Mode{% endif %}</span>
                         <span class="text-muted">•</span>
-                        <span class="text-secondary">{% if is_broker_connected %}{% if main_portfolio.is_paper_broker %}Alpaca (Paper){% else %}Alpaca (Live){% endif %}{% else %}Paper Ledger{% endif %}</span>
+                        <span class="text-secondary">{% if is_broker_connected %}{% if main_portfolio.is_paper_broker %}Broker (Paper){% else %}Broker (Live){% endif %}{% else %}Paper Ledger{% endif %}</span>
                         <span class="text-muted">•</span>
                         <span id="marketClockDisplay" class="font-mono" style="font-size: 11px; color: var(--text-secondary); font-weight: 500; contain: content;">--:--:-- ET</span>
                     </div>

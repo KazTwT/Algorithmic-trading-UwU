@@ -68,6 +68,11 @@ class OvernightPreflightTests(TestCase):
 
         self.assertIn("rth_close: all V10 tickers proven", output)
         self.assertIn("quote_feed: two-sided quote provider present", output)
+        self.assertIn("session_mode:", output)
+        self.assertIn("night_interlock:", output)
+        self.assertIn("night orders are LIMIT-only DAY/GTC", output)
+        self.assertIn("overnight_window: phase=", output)
+        self.assertIn("trading_day=", output)
         self.assertIn("Overnight preflight passed", output)
 
     def test_preflight_fails_in_paper_mode(self):
