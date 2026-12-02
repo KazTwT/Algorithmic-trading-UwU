@@ -226,6 +226,20 @@ def session_close_passed(
     return minute >= get_market_close_minute(session, "regular")
 
 
+def session_open_passed(
+    session: date,
+    now: Optional[datetime] = None,
+) -> bool:
+    """True once ``session``'s regular 09:30 ET open has arrived."""
+
+    now_et = to_eastern_time(now) if now is not None else get_eastern_time()
+    if now_et.date() > session:
+        return True
+    if now_et.date() < session:
+        return False
+    return (now_et.hour * 60 + now_et.minute) >= 9 * 60 + 30
+
+
 def get_session_window(session: str = "regular", d: Optional[date] = None) -> Tuple[int, int]:
     """Return ``(open_minute, close_minute)`` in ET for a session mode.
 

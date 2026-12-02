@@ -1518,6 +1518,8 @@ def execute_trade(request, portfolio_id):
             'A portfolio cycle or manual order is already running for this portfolio.',
             status=409,
         )
+    # Revalidate cash/equity under the same exclusion boundary as the order.
+    portfolio.refresh_from_db()
     try:
         trade = order_router.route_order(
             portfolio=portfolio,

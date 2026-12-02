@@ -557,7 +557,22 @@ class AdvancedOrderAutotraderIntegrationTests(TestCase):
 
         # Autotrader evaluates ticks with MSFT @ $292.00
         ticks = {"MSFT": Decimal("292.00")}
-        self.autotrader.evaluate_rapid_fire_ticks(ticks)
+        from datetime import datetime
+
+        from trading.services.market_calendar import (
+            day_order_session,
+            get_eastern_tz_for_date,
+        )
+
+        session = day_order_session(trade.created_at)
+        with patch(
+            "trading.services.market_calendar.get_eastern_time",
+            return_value=datetime(
+                session.year, session.month, session.day, 10, 0,
+                tzinfo=get_eastern_tz_for_date(session),
+            ),
+        ):
+            self.autotrader.evaluate_rapid_fire_ticks(ticks)
 
         trade.refresh_from_db()
         self.assertEqual(trade.status, "FILLED")

@@ -601,9 +601,22 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
     except Exception:
         trade_sync_info = None
 
-    # Set by the read-only `verify_audit_trail` command (never computed on the
-    # public probe: the full chain scan is too expensive here).
-    audit_chain_info = cache.get("audit_chain_status")
+    # Set by the read-only `verify_audit_trail` command.  The CLI runs in a
+    # different process, so prefer the on-disk sidecar over the per-process
+    # LocMem cache (fall back to cache for older deployments/tests).
+    audit_chain_info = None
+    try:
+        status_path = Path(settings.TRADE_AUDIT_LOG_FILE).with_name(
+            "audit_chain_status.json"
+        )
+        if status_path.exists():
+            audit_chain_info = json.loads(
+                status_path.read_text(encoding="utf-8")
+            )
+    except Exception:
+        audit_chain_info = None
+    if audit_chain_info is None:
+        audit_chain_info = cache.get("audit_chain_status")
     audit_chain_invalid = bool(
         audit_chain_info and not audit_chain_info.get("valid", True)
     )

@@ -90,6 +90,25 @@ class DeployManifestTests(SimpleTestCase):
         self.assertNotIn("2>/dev/null", restore_line)
         self.assertIn("[Render Error] Portfolio restore", script)
 
+    def test_ci_workflow_runs_the_documented_gates(self):
+        root = Path(settings.BASE_DIR)
+        workflow = (
+            root / ".github" / "workflows" / "quality-gates.yml"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("push:", workflow)
+        self.assertIn("pull_request:", workflow)
+        self.assertIn("requirements-dev.txt", workflow)
+        for gate in (
+            "manage.py check",
+            "makemigrations --check --dry-run",
+            "manage.py test trading portfolio",
+            "ruff check",
+            "mypy",
+        ):
+            with self.subTest(gate=gate):
+                self.assertIn(gate, workflow)
+
     def test_render_start_runs_the_daemon_with_the_market_hours_gate(self):
         root = Path(settings.BASE_DIR)
         script = (root / "render_start.sh").read_text(encoding="utf-8")

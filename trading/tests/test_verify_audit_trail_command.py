@@ -44,6 +44,39 @@ class VerifyAuditTrailCommandTests(TestCase):
         self.assertTrue(status["initialized"])
         self.assertEqual(status["total_records"], 3)
 
+    def test_default_status_is_visible_across_processes_via_disk(self):
+        self._verify_default_path()
+        cache.clear()
+
+        with (
+            patch(
+                "trading.services.watchdog.settings.TRADE_AUDIT_LOG_FILE",
+                self.path,
+            ),
+            patch(
+                "trading.services.watchdog.get_watchdog_status",
+                return_value={"status": "HEALTHY", "active": True},
+            ),
+        ):
+            health = check_system_health()
+
+        self.assertTrue(health["audit_chain"]["valid"])
+        self.assertTrue(
+            self.path.with_name("audit_chain_status.json").exists()
+        )
+
+    def test_custom_probe_does_not_write_a_health_status_sidecar(self):
+        call_command(
+            "verify_audit_trail",
+            "--file",
+            str(self.path),
+            stdout=StringIO(),
+        )
+
+        self.assertFalse(
+            self.path.with_name("audit_chain_status.json").exists()
+        )
+
     def test_custom_file_probe_does_not_overwrite_the_health_cache(self):
         out = StringIO()
 

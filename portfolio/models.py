@@ -713,6 +713,7 @@ class Trade(models.Model):
         trail_amount: Optional[Decimal] = None,
         time_in_force: str = "DAY",
         parent_trade: Optional["Trade"] = None,
+        enforce_cash: bool = False,
     ) -> "Trade":
         """
         Atomically records a filled trade and immediately synchronizes the portfolio position and cash ledger.
@@ -754,7 +755,7 @@ class Trade(models.Model):
             if is_short_authorized:
                 trade.is_short_authorized = True
             trade.save()
-            trade.update_position()
+            trade.update_position(enforce_cash=enforce_cash)
             TradeFill.objects.create(
                 trade=trade,
                 timestamp=timezone.now(),
@@ -854,7 +855,7 @@ class Trade(models.Model):
 
         return execute_atomic_with_retry(_create_worker)
 
-    def update_position(self):
+    def update_position(self, enforce_cash: bool = False):
         """Update portfolio position and cash balances when a trade is filled."""
         qty = self.filled_quantity or self.quantity
         if qty <= 0:
@@ -878,6 +879,18 @@ class Trade(models.Model):
 
             # Refresh portfolio and position inside locked transaction to prevent lost updates
             portfolio = Portfolio.objects.select_for_update().get(pk=self.portfolio_id)
+            if (
+                enforce_cash
+                and tt == "BUY"
+                and not getattr(self, "is_short_authorized", False)
+                and portfolio.current_cash < (trade_cost + comm)
+            ):
+                # The pre-trade risk check may have read cash before a
+                # concurrent fill committed.  The locked row is authoritative.
+                raise ValueError(
+                    "Insufficient settled cash for this paper fill: "
+                    f"need {trade_cost + comm}, available {portfolio.current_cash}."
+                )
             position, _ = Position.objects.select_for_update().get_or_create(
                 portfolio=portfolio,
                 stock=self.stock,

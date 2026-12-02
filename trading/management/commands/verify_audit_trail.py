@@ -9,6 +9,7 @@ files.
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 
 from django.conf import settings
@@ -17,6 +18,8 @@ from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
 from trading.services.audit_logger import TradeAuditLogger
+
+logger = logging.getLogger(__name__)
 
 
 class Command(BaseCommand):
@@ -83,6 +86,25 @@ class Command(BaseCommand):
             # A custom --file is an operator probe; it must not overwrite the
             # status the production /health/ probe reads.
             cache.set("audit_chain_status", status, timeout=900)
+            # LocMem is per-process, so the CLI and the web workers do not
+            # share it.  Persist a small sidecar on the audit disk for the
+            # cross-process health probe.
+            try:
+                import os
+
+                status_path = path.with_name("audit_chain_status.json")
+                tmp_path = status_path.with_name(
+                    status_path.name + f".tmp-{os.getpid()}"
+                )
+                tmp_path.write_text(
+                    json.dumps(status, sort_keys=True), encoding="utf-8"
+                )
+                os.replace(tmp_path, status_path)
+            except OSError as status_err:
+                logger.warning(
+                    "[AuditVerify] Could not persist chain status: %s",
+                    status_err,
+                )
 
         if options["json"]:
             self.stdout.write(json.dumps(status, sort_keys=True))

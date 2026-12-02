@@ -151,6 +151,25 @@ def interprocess_lock(name: str) -> Iterator[bool]:
             lock.release()
 
 
+@contextmanager
+def portfolio_locked(portfolio: Any, *, already_locked: bool = False) -> Iterator[bool]:
+    """Serialize an order path and refresh the book under the lock.
+
+    Callers that already hold the portfolio lock pass ``already_locked=True``;
+    the portfolio row is still refreshed so cash/equity are revalidated under
+    the same exclusion boundary.
+    """
+
+    if already_locked:
+        portfolio.refresh_from_db()
+        yield True
+        return
+    with interprocess_lock(portfolio_rebalance_lock_name(portfolio.pk)) as acquired:
+        if acquired:
+            portfolio.refresh_from_db()
+        yield acquired
+
+
 def portfolio_rebalance_lock_name(portfolio_id: object) -> str:
     return f"rebalance:portfolio:{portfolio_id}"
 

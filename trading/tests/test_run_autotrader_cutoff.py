@@ -70,6 +70,45 @@ class MarketHoursOverrideGuardTests(TestCase):
         self.assertNotIn("--ignore-market-hours", log.details)
         self.assertEqual(log.status, "WARNING")
 
+    def test_market_hours_override_matrix(self):
+        from trading.models import AutomationLog
+
+        cases = (
+            # (market_hours_only, ignore, force, raised, audited)
+            (True, True, False, True, False),
+            (True, False, True, False, True),
+            (True, True, True, False, True),
+            (False, True, False, False, False),
+            (False, False, True, False, False),
+        )
+        for market_only, ignore, force, raised, audited in cases:
+            with self.subTest(
+                market_only=market_only, ignore=ignore, force=force
+            ):
+                AutomationLog.objects.all().delete()
+                command = Command()
+                kwargs = {
+                    "ignore_market_hours": ignore,
+                    "force": force,
+                }
+                if raised:
+                    with self.assertRaises(CommandError):
+                        command._guard_market_hours_override(
+                            kwargs,
+                            SimpleNamespace(market_hours_only=market_only),
+                        )
+                else:
+                    command._guard_market_hours_override(
+                        kwargs,
+                        SimpleNamespace(market_hours_only=market_only),
+                    )
+                self.assertEqual(
+                    AutomationLog.objects.filter(
+                        details__contains="MarketGatekeeper"
+                    ).exists(),
+                    audited,
+                )
+
     def test_flag_is_allowed_when_the_setting_is_already_off(self):
         command = Command()
         command._guard_market_hours_override(

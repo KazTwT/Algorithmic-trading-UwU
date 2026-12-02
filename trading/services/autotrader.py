@@ -323,7 +323,9 @@ class AutoTraderService:
 
             ticks = self.poll_live_prices(list(relevant_tickers)) if relevant_tickers else {}
 
-        return self.order_router.evaluate_pending_orders(self.portfolio, ticks)
+        return self.order_router.evaluate_pending_orders(
+            self.portfolio, ticks, session_guard=True
+        )
 
     def panic_liquidate_all(self, reason: str = "Emergency panic liquidation") -> List[Trade]:
         """
@@ -1966,7 +1968,9 @@ class AutoTraderService:
         # Step 0: Evaluate pending Limit, Stop, StopLimit, TrailingStop orders via OrderRouter
         filled_pending = []
         try:
-            filled_pending = self.order_router.evaluate_pending_orders(self.portfolio, ticks)
+            filled_pending = self.order_router.evaluate_pending_orders(
+                self.portfolio, ticks, session_guard=True
+            )
             for f_trade in filled_pending:
                 if (f_trade.trade_type or "BUY").upper() == "SELL":
                     executed_exits.append({

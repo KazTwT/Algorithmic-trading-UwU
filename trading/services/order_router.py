@@ -648,6 +648,17 @@ class OrderRouterService:
         is_liquidation = kwargs.get("is_liquidation", False)
         is_short_cover = kwargs.get("is_short_cover", False) or (portfolio.positions.filter(stock=stock, quantity__lt=0).exists())
         try:
+            # Cash read under the per-symbol lock, before the risk gate: a
+            # concurrent fill may have committed since the caller loaded the
+            # portfolio object.
+            portfolio.refresh_from_db(
+                fields=[
+                    "current_cash",
+                    "total_value",
+                    "broker_buying_power",
+                    "broker_total_equity",
+                ]
+            )
             # Atomic in-flight duplicate order check inside critical section (60-second window)
             # Never block buy-to-cover orders and exclude expired orders (Resolves OMS-02)
             if parent_trade is None and action == "BUY" and not allow_duplicate and not is_short_cover:
@@ -955,17 +966,23 @@ class OrderRouterService:
                 # Paper Ledger Execution
                 if order_type == "MARKET":
                     # Market order fills immediately
-                    trade = Trade.record_filled_trade(
-                        portfolio=portfolio,
-                        stock=stock,
-                        trade_type=action,
-                        quantity=quantity,
-                        price=nominal_p,
-                        order_type="MARKET",
-                        time_in_force=time_in_force,
-                        is_short_authorized=is_short_authorized,
-                        parent_trade=parent_trade,
-                    )
+                    try:
+                        trade = Trade.record_filled_trade(
+                            portfolio=portfolio,
+                            stock=stock,
+                            trade_type=action,
+                            quantity=quantity,
+                            price=nominal_p,
+                            order_type="MARKET",
+                            time_in_force=time_in_force,
+                            is_short_authorized=is_short_authorized,
+                            parent_trade=parent_trade,
+                            enforce_cash=True,
+                        )
+                    except ValueError as cash_err:
+                        raise RiskViolationError(
+                            str(cash_err), "INSUFFICIENT_CASH"
+                        ) from cash_err
                     logger.info(
                         f"[OrderRouter] Filled PAPER MARKET {action} {quantity} shs {stock.ticker} @ ${nominal_p:.2f} (Trade #{trade.id})"
                     )
@@ -1121,11 +1138,16 @@ class OrderRouterService:
         self,
         portfolio: Optional[Portfolio] = None,
         ticks: Optional[Dict[str, Decimal]] = None,
+        session_guard: bool = False,
     ) -> List[Trade]:
         """
         High-Frequency Engine evaluating all open PENDING / SUBMITTED / TRIGGERED orders
         against live market ticks.
         Executes fills atomically with guaranteed position and cash synchronization.
+
+        ``session_guard`` (used by the live daemon) refuses to fill a paper DAY
+        order before its own session opens; direct/test callers keep the older
+        evaluation-only behavior.
         """
         p = portfolio or self.portfolio
         if not p:
@@ -1133,6 +1155,12 @@ class OrderRouterService:
 
         if ticks is None:
             ticks = {}
+
+        now_et = None
+        if session_guard:
+            from trading.services.market_calendar import get_eastern_time
+
+            now_et = get_eastern_time()
 
         pending_orders = list(
             Trade.objects.filter(
@@ -1169,6 +1197,32 @@ class OrderRouterService:
                 "PARTIALLY_FILLED",
             ):
                 continue
+
+            # A paper DAY order submitted after the close belongs to the next
+            # session.  The evening evaluator must not fill it against a stale
+            # close before that session actually opens (residual of #140).
+            if (
+                session_guard
+                and now_et is not None
+                and (trade.time_in_force or "DAY").upper().strip() == "DAY"
+                and trade.created_at
+            ):
+                from trading.services.market_calendar import (
+                    day_order_session,
+                    session_open_passed,
+                )
+
+                is_broker_order = bool(
+                    trade.snaptrade_order_id
+                    or (
+                        trade.external_order_id
+                        and not trade.external_order_id.startswith("ORD-")
+                    )
+                )
+                if not is_broker_order and not session_open_passed(
+                    day_order_session(trade.created_at), now_et
+                ):
+                    continue
 
             # Double-fill prevention & partial-fill safety for OCO bracket child orders
             if trade.parent_trade_id:
