@@ -61,6 +61,24 @@ def _yahoo_payload(stamp):
 
 
 class SeedFetcherAdjustedTests(TestCase):
+    def test_fetch_includes_the_requested_end_session(self):
+        from urllib.parse import parse_qs, urlparse
+
+        stamp = int(datetime(2024, 1, 4, 14, 30, tzinfo=UTC).timestamp())
+        captured = []
+
+        def _open(request, timeout=30):
+            captured.append(request.full_url)
+            return _YahooResponse(_yahoo_payload(stamp))
+
+        with patch("urllib.request.urlopen", side_effect=_open):
+            seed.fetch("QQQ", date(2024, 1, 2), date(2024, 1, 4))
+
+        query = parse_qs(urlparse(captured[0]).query)
+        self.assertEqual(
+            int(query["period2"][0]), seed.epoch(date(2024, 1, 5))
+        )
+
     def test_fetch_emits_none_when_adjclose_is_absent(self):
         stamp = int(datetime(2026, 11, 25, 15, 0, tzinfo=UTC).timestamp())
         payload = _yahoo_payload(stamp)

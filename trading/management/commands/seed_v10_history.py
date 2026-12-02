@@ -8,7 +8,7 @@ place keyed on ``(stock, date)``.
 import json
 import time
 import urllib.request
-from datetime import date, datetime, timezone as dt_timezone
+from datetime import date, datetime, timedelta, timezone as dt_timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
@@ -38,9 +38,16 @@ def epoch(day):
 
 
 def fetch(ticker, start, end):
+    if isinstance(end, datetime):
+        end = end.date()
+    # Yahoo treats ``period2`` as an exclusive boundary and stamps daily bars
+    # at 09:30 ET.  Asking for midnight UTC of ``end`` therefore drops the
+    # ``end`` session itself, so the auto-repair could never fetch today's
+    # completed close.  Request the next UTC midnight so ``end`` is inclusive.
+    period2 = epoch(end + timedelta(days=1))
     url = (
         f"https://query1.finance.yahoo.com/v8/finance/chart/{ticker}"
-        f"?period1={epoch(start)}&period2={epoch(end)}&interval=1d&events=div%2Csplit"
+        f"?period1={epoch(start)}&period2={period2}&interval=1d&events=div%2Csplit"
     )
     req = urllib.request.Request(url, headers={"User-Agent": UA})
     with urllib.request.urlopen(req, timeout=30) as resp:
