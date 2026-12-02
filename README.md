@@ -132,6 +132,8 @@ py -3.15 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.lock
 Copy-Item .env.example .env
 # Edit .env and set SECRET_KEY plus any broker/data credentials you use.
+# The dev server below is plain HTTP: set SECURE_HTTPS=0 for local runs.
+# Render (HTTPS) keeps the default SECURE_HTTPS=1.
 
 .venv\Scripts\python.exe manage.py migrate --noinput
 # One-time operator login: every page and API requires authentication.

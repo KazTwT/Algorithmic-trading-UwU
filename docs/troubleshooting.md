@@ -13,6 +13,11 @@ curl -s http://127.0.0.1:8000/healthz/ | python -m json.tool
 tail -n 100 logs/autotrader.log
 ```
 
+Local `runserver` speaks plain HTTP. If `SECURE_HTTPS` was left at its
+`DEBUG=0` default of `1`, the probe returns a `301` redirect to `https://` and
+`json.tool` fails; set `SECURE_HTTPS=0` in `.env` for local HTTP runs (leave it
+at `1` behind the Render HTTPS proxy).
+
 `/healthz` returns 503 when the database is down, the autotrader heartbeat is
 stale/dead while auto-trading is enabled, or broker-mode sync is stale/partial.
 `broker_sync` in the payload shows `fresh`, `status`, `age_seconds`, and

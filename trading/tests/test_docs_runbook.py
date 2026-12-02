@@ -73,6 +73,18 @@ class DocumentationFreshnessTests(SimpleTestCase):
             with self.subTest(doc=doc):
                 self.assertIn(doc, readme)
 
+    def test_local_quick_start_disables_https_redirects(self):
+        readme = self._text("README.md")
+        quick_start = readme[
+            readme.index("## Quick start") : readme.index("## Management commands")
+        ]
+        self.assertIn("runserver", quick_start)
+        self.assertIn("SECURE_HTTPS=0", quick_start)
+
+        runbook = self._text("docs/troubleshooting.md")
+        self.assertIn("SECURE_HTTPS=0", runbook)
+        self.assertIn("http://127.0.0.1:8000/healthz/", runbook)
+
     def test_env_template_lists_overnight_and_restore_aliases(self):
         example = self._text(".env.example")
         for var in (
