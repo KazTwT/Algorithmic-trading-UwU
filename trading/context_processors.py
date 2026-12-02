@@ -8,7 +8,14 @@ logger = logging.getLogger(__name__)
 
 
 def market_status(request):
-    """Context processor providing real-time market hours status, API integration status, and portfolios."""
+    """Context processor providing real-time market hours status, API integration status, and portfolios.
+
+    The V10.1 display regime is view-specific (``get_display_regime``); it is
+    deliberately not computed here.  Only the dashboard, settings and signals
+    views render it, and each already supplies its own payload, so computing
+    the retired SPY macro regime on every page was pure overhead.
+    """
+
     session_info = get_market_session_info()
 
     # Check API keys
@@ -24,15 +31,6 @@ def market_status(request):
     if portfolios is None:
         portfolios = list(Portfolio.objects.filter(is_active=True))
         cache.set("sidebar_active_portfolios", portfolios, 15)
-
-    market_regime_data = cache.get("context_market_regime")
-    if market_regime_data is None:
-        try:
-            from trading.services.market_regime import get_market_regime_service
-            market_regime_data = get_market_regime_service().get_current_regime()
-        except Exception:
-            market_regime_data = None
-        cache.set("context_market_regime", market_regime_data, 15)
 
     active_counts = cache.get("context_active_counts")
     if active_counts is None:
@@ -74,7 +72,5 @@ def market_status(request):
         "main_portfolio": main_portfolio,
         "is_broker_connected": is_broker_connected,
         "system_settings": system_settings,
-        "market_regime": market_regime_data.get("label", "BULL") if isinstance(market_regime_data, dict) else "BULL",
-        "market_regime_data": market_regime_data,
         "active_counts": active_counts,
     }
