@@ -70,7 +70,7 @@
 </head>
 <body>
     <!-- Mobile Backdrop Overlay -->
-    <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="closeMobileSidebar(event)"></div>
+    <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="closeMobileSidebar(event)" aria-hidden="true"></div>
 
     <!-- Full Application Layout -->
     <div class="app-layout" id="appLayout">
@@ -92,9 +92,9 @@
             </div>
 
             <!-- Navigation items with sleek 1.5px outline SVG icons -->
-            <nav class="nav-list">
+            <nav class="nav-list" aria-label="Primary navigation">
                 <!-- Dashboard -->
-                <a href="{% url 'trading:dashboard' %}" class="nav-item {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" title="Dashboard">
+                <a href="{% url 'trading:dashboard' %}" class="nav-item {% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'dashboard' %}page{% else %}false{% endif %}" title="Dashboard">
                     <svg class="icon-svg" viewBox="0 0 24 24">
                         <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
                         <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
@@ -105,7 +105,7 @@
                 </a>
 
                 <!-- Signals -->
-                <a href="{% url 'trading:trading_signals' %}" class="nav-item {% if request.resolver_match.url_name == 'trading_signals' %}active{% endif %}" title="Signals">
+                <a href="{% url 'trading:trading_signals' %}" class="nav-item {% if request.resolver_match.url_name == 'trading_signals' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'trading_signals' %}page{% else %}false{% endif %}" title="Signals">
                     <svg class="icon-svg" viewBox="0 0 24 24">
                         <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
                     </svg>
@@ -113,7 +113,7 @@
                 </a>
 
                 <!-- Portfolios -->
-                <a href="{% url 'trading:portfolio_list' %}" class="nav-item {% if request.resolver_match.url_name == 'portfolio_list' or request.resolver_match.url_name == 'portfolio_detail' %}active{% endif %}" title="Portfolios">
+                <a href="{% url 'trading:portfolio_list' %}" class="nav-item {% if request.resolver_match.url_name == 'portfolio_list' or request.resolver_match.url_name == 'portfolio_detail' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'portfolio_list' or request.resolver_match.url_name == 'portfolio_detail' %}page{% else %}false{% endif %}" title="Portfolios">
                     <svg class="icon-svg" viewBox="0 0 24 24">
                         <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
                     </svg>
@@ -121,7 +121,7 @@
                 </a>
 
                 <!-- Universe -->
-                <a href="{% url 'trading:universe' %}" class="nav-item {% if request.resolver_match.url_name == 'universe' %}active{% endif %}" title="Universe / Asset Pool">
+                <a href="{% url 'trading:universe' %}" class="nav-item {% if request.resolver_match.url_name == 'universe' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'universe' %}page{% else %}false{% endif %}" title="Universe / Asset Pool">
                     <svg class="icon-svg" viewBox="0 0 24 24">
                         <circle cx="12" cy="12" r="10"></circle>
                         <line x1="2" y1="12" x2="22" y2="12"></line>
@@ -131,7 +131,7 @@
                 </a>
 
                 <!-- How It Works -->
-                <a href="{% url 'trading:how_it_works' %}" class="nav-item {% if request.resolver_match.url_name == 'how_it_works' or request.resolver_match.url_name == 'how_it_works_math' %}active{% endif %}" title="How It Works & Quantitative Guide">
+                <a href="{% url 'trading:how_it_works' %}" class="nav-item {% if request.resolver_match.url_name == 'how_it_works' or request.resolver_match.url_name == 'how_it_works_math' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'how_it_works' or request.resolver_match.url_name == 'how_it_works_math' %}page{% else %}false{% endif %}" title="How It Works & Quantitative Guide">
                     <svg class="icon-svg" viewBox="0 0 24 24">
                         <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
                         <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
@@ -140,7 +140,7 @@
                 </a>
 
                 <!-- Settings -->
-                <a href="{% url 'trading:settings' %}" class="nav-item {% if request.resolver_match.url_name == 'settings' %}active{% endif %}" title="Settings & Engine Automation">
+                <a href="{% url 'trading:settings' %}" class="nav-item {% if request.resolver_match.url_name == 'settings' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'settings' %}page{% else %}false{% endif %}" title="Settings & Engine Automation">
                     <svg class="icon-svg" viewBox="0 0 24 24">
                         <circle cx="12" cy="12" r="3"></circle>
                         <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
@@ -149,7 +149,7 @@
                 </a>
 
                 <!-- Dev Simulator -->
-                <a href="{% url 'trading:simulator' %}" class="nav-item dev-only {% if request.resolver_match.url_name == 'simulator' or request.resolver_match.url_name == 'test_simulator' %}active{% endif %}" title="Historical Simulator [DEV]">
+                <a href="{% url 'trading:simulator' %}" class="nav-item dev-only {% if request.resolver_match.url_name == 'simulator' or request.resolver_match.url_name == 'test_simulator' %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'simulator' or request.resolver_match.url_name == 'test_simulator' %}page{% else %}false{% endif %}" title="Historical Simulator [DEV]">
                     <svg class="icon-svg" viewBox="0 0 24 24">
                         <circle cx="12" cy="12" r="10"></circle>
                         <polyline points="12 6 12 12 16 14"></polyline>
@@ -160,9 +160,9 @@
 
             {% if sidebar_portfolios %}
             <div class="nav-section-title">Portfolios</div>
-            <nav class="nav-list">
+            <nav class="nav-list" aria-label="Portfolio navigation">
                 {% for p in sidebar_portfolios %}{% if forloop.counter <= 6 %}
-                <a href="{% url 'trading:portfolio_detail' p.id %}" class="nav-item {% if request.resolver_match.url_name == 'portfolio_detail' and request.resolver_match.kwargs.portfolio_id == p.id %}active{% endif %}" title="{{ p.name }}">
+                <a href="{% url 'trading:portfolio_detail' p.id %}" class="nav-item {% if request.resolver_match.url_name == 'portfolio_detail' and request.resolver_match.kwargs.portfolio_id == p.id %}active{% endif %}" aria-current="{% if request.resolver_match.url_name == 'portfolio_detail' and request.resolver_match.kwargs.portfolio_id == p.id %}page{% else %}false{% endif %}" title="{{ p.name }}">
                     <svg class="icon-svg" viewBox="0 0 24 24">
                         <rect x="2" y="7" width="20" height="14" rx="2" ry="2"></rect>
                         <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path>
@@ -189,7 +189,7 @@
             <!-- Top Status Bar -->
             <header class="window-topbar">
                 <div class="status-group">
-                    <button class="btn btn-sm btn-link text-secondary p-0 me-1 d-lg-none" id="sidebarToggleBtn" onclick="toggleSidebar(event)" title="Toggle Sidebar">
+                    <button class="btn btn-sm btn-link text-secondary p-0 me-1 d-lg-none" id="sidebarToggleBtn" onclick="toggleSidebar(event)" title="Toggle Sidebar" aria-label="Toggle navigation sidebar" aria-controls="appSidebar">
                         <svg class="icon-svg" style="width:18px; height:18px;" viewBox="0 0 24 24"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
                     </button>
                     <button class="btn btn-sm btn-link text-secondary p-0 me-2 d-none d-lg-inline-flex" id="topbarSidebarCollapseBtn" onclick="toggleSidebar(event)" title="Toggle Sidebar (Collapse / Expand)" aria-label="Toggle Sidebar">
@@ -210,8 +210,8 @@
                     <span class="d-none d-md-inline-flex align-items-center gap-1 font-mono" style="font-size: 11px; color: var(--brand-green-text); font-weight: 500;" title="Rapid-Fire Risk Engine: Polling positions every 5s for stop-loss and profit-target exits. Strategy V10.1: Active.">
                         <span class="spinner-grow spinner-grow-sm text-success" style="width: 5px; height: 5px;" role="status"></span>
                         <span id="autoTradeLabelText">{% if system_settings.rapid_fire_enabled %}Rapid Risk:{% else %}Auto-Trade:{% endif %}</span> <span id="topAutoCountdown" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; font-variant-numeric: tabular-nums;">--:--</span>
-                        <button type="button" class="btn btn-sm btn-link p-0 text-success" onclick="triggerTopBarAutoTrade(this)" title="Execute Strategy V10.1 Cycle" style="line-height: 1;">
-                            <i class="bi bi-play-circle-fill" style="font-size: 12px;"></i>
+                        <button type="button" class="btn btn-sm btn-link p-0 text-success" onclick="triggerTopBarAutoTrade(this)" title="Execute Strategy V10.1 Cycle" aria-label="Run Strategy V10.1 cycle" style="line-height: 1;">
+                            <i class="bi bi-play-circle-fill" aria-hidden="true" style="font-size: 12px;"></i>
                         </button>
                     </span>
                     {% endif %}
@@ -222,18 +222,20 @@
                     <div class="dropdown d-inline-flex align-items-center">
                         <button class="btn btn-sm position-relative d-inline-flex align-items-center justify-content-center p-1 text-secondary" 
                                 id="tradeNotificationBtn" data-bs-toggle="dropdown" aria-expanded="false" 
+                                aria-label="Trade notifications" aria-haspopup="true" aria-controls="tradeNotificationMenu"
                                 style="border-radius: 50%; width: 28px; height: 28px; border: 1px solid var(--card-border); background: var(--card-bg);"
                                 title="Trade Notifications & Activity">
                             <svg class="icon-svg" style="width:13px; height:13px;" viewBox="0 0 24 24">
                                 <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"></path>
                                 <path d="M13.73 21a2 2 0 0 1-3.46 0"></path>
                             </svg>
-                            <i class="bi bi-bell d-none" id="bellIcon"></i>
+                            <i class="bi bi-bell d-none" id="bellIcon" aria-hidden="true"></i>
                             <span class="badge rounded-pill bg-success font-mono d-none position-absolute top-0 start-100 translate-middle" 
-                                  id="tradeNotificationBadge" style="font-size: 0.58rem; padding: 2px 4px;">
+                                  id="tradeNotificationBadge" aria-hidden="true" style="font-size: 0.58rem; padding: 2px 4px;">
                                 0
                             </span>
                         </button>
+                        <span class="visually-hidden" id="tradeNotificationLive" role="status" aria-live="polite" aria-atomic="true"></span>
                         <div class="dropdown-menu dropdown-menu-start p-0 rounded-3 mt-2 trade-notification-menu" id="tradeNotificationMenu"
                              style="width: 380px; max-width: 92vw; font-size: 13px; z-index: 1080; background: var(--card-bg); border: 1px solid var(--card-border); box-shadow: 0 12px 28px -8px rgba(16, 24, 40, 0.18); border-radius: 10px;" 
                              aria-labelledby="tradeNotificationBtn">
@@ -246,12 +248,12 @@
                                     <button type="button" class="btn btn-xs btn-outline-secondary font-mono" id="desktopAlertsBtn" onclick="toggleDesktopAlerts(event)" style="font-size: 10.5px; padding: 2px 7px;" title="Enable browser desktop push alerts">
                                         <i class="bi bi-bell" id="desktopAlertsIcon"></i> Alerts
                                     </button>
-                                    <button type="button" class="btn btn-xs btn-outline-secondary font-mono" id="soundToggleBtn" onclick="toggleSoundAlerts(event)" style="font-size: 10.5px; padding: 2px 7px;" title="Toggle audio chime on trades">
-                                        <i class="bi bi-volume-up" id="soundIcon"></i>
+                                    <button type="button" class="btn btn-xs btn-outline-secondary font-mono" id="soundToggleBtn" onclick="toggleSoundAlerts(event)" style="font-size: 10.5px; padding: 2px 7px;" title="Toggle audio chime on trades" aria-label="Toggle trade sound alerts">
+                                        <i class="bi bi-volume-up" id="soundIcon" aria-hidden="true"></i>
                                     </button>
                                 </div>
                             </div>
-                            <div class="overflow-auto" style="max-height: 330px;" id="tradeNotificationList">
+                            <div class="overflow-auto" style="max-height: 330px;" id="tradeNotificationList" role="log" aria-live="polite" aria-relevant="additions text" aria-atomic="false">
                                 <div class="p-4 text-center text-muted small" id="noTradesPlaceholder">
                                     <i class="bi bi-check2-circle fs-4 d-block mb-1 text-secondary opacity-50"></i>
                                     Listening for new trades...
@@ -267,7 +269,7 @@
                 <div class="topbar-right">
                     <!-- Theme Toggle (Dark / Light) -->
                     <button type="button" class="btn btn-sm btn-link text-secondary p-1 d-inline-flex align-items-center justify-content-center" 
-                            id="themeToggleBtn" onclick="toggleTheme()" title="Switch Theme (Dark/Light)" style="border-radius: 50%; width: 30px; height: 30px; text-decoration: none;">
+                            id="themeToggleBtn" onclick="toggleTheme()" title="Switch Theme (Dark/Light)" aria-label="Switch theme (dark/light)" style="border-radius: 50%; width: 30px; height: 30px; text-decoration: none;">
                         <i class="bi bi-moon-stars" id="themeIcon" style="font-size: 13px;"></i>
                     </button>
                 </div>
@@ -1134,6 +1136,10 @@
                     badge.textContent = unreadCount > 99 ? '99+' : unreadCount;
                     badge.classList.remove('d-none');
                 }
+                const liveRegion = document.getElementById('tradeNotificationLive');
+                if (liveRegion) {
+                    liveRegion.textContent = `${unreadCount} unread trade notification${unreadCount === 1 ? '' : 's'}`;
+                }
 
                 const bell = document.getElementById('bellIcon');
                 if (bell) {
@@ -1182,6 +1188,8 @@
                     unreadCount = 0;
                     const badge = document.getElementById('tradeNotificationBadge');
                     if (badge) badge.classList.add('d-none');
+                    const liveRegion = document.getElementById('tradeNotificationLive');
+                    if (liveRegion) liveRegion.textContent = 'Trade notifications cleared.';
                 });
             }
 
