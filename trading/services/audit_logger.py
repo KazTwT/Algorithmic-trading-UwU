@@ -29,6 +29,8 @@ from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.utils import timezone
 
+from trading.services.redaction import redact_secrets, redact_secrets_in_obj
+
 logger = logging.getLogger(__name__)
 
 # Default audit log paths
@@ -680,6 +682,7 @@ class TradeAuditLogger:
         }
         if "metadata" in data and isinstance(data["metadata"], dict):
             meta.update(data["metadata"])
+        meta = redact_secrets_in_obj(meta)
 
         with FileLock(self.lock_file) as lock:
             if lock.degraded:
@@ -728,7 +731,7 @@ class TradeAuditLogger:
                 "external_order_id": str(ext_oid) if ext_oid else None,
                 "snaptrade_order_id": str(snap_oid) if snap_oid else None,
                 "status": str(status) if status else None,
-                "error_message": str(err_msg) if err_msg else "",
+                "error_message": redact_secrets(str(err_msg)) if err_msg else "",
                 "source": str(source) if source else None,
                 "is_overnight": (
                     bool(is_overnight) if is_overnight is not None else None

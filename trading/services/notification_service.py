@@ -15,6 +15,8 @@ from django.core.cache import cache
 from django.utils import timezone
 from django.utils.timesince import timesince
 
+from trading.services.redaction import redact_secrets, redact_secrets_in_obj
+
 logger = logging.getLogger(__name__)
 
 CACHE_KEY_RECENT_NOTIFICATIONS = "quanttrader_recent_trade_notifications"
@@ -340,7 +342,9 @@ class NotificationPublisher:
                     "portfolio_id": portfolio_id,
                     "created_at": created_at.isoformat() if hasattr(created_at, "isoformat") else str(created_at),
                     "time_ago": _format_time_ago(created_at),
-                    "error_message": getattr(trade, "error_message", None) or "",
+                    "error_message": redact_secrets(
+                        getattr(trade, "error_message", None) or ""
+                    ),
                     "event_type": "TRADE",
                 }
             elif isinstance(trade, dict):
@@ -364,7 +368,9 @@ class NotificationPublisher:
                 if "error_message" not in payload:
                     payload["error_message"] = ""
                 else:
-                    payload["error_message"] = payload["error_message"] or ""
+                    payload["error_message"] = redact_secrets(
+                        payload["error_message"] or ""
+                    )
                 if "event_type" not in payload:
                     payload["event_type"] = "TRADE"
                 if "trade_id" not in payload and "id" in payload:
@@ -420,7 +426,7 @@ class NotificationPublisher:
             "title": title,
             "message": message,
             "alert_type": alert_type,
-            "details": details or {},
+            "details": redact_secrets_in_obj(details or {}),
             "event_type": "ALERT",
             "created_at": timezone.now().isoformat(),
             "time_ago": "just now",
@@ -523,7 +529,7 @@ class NotificationPublisher:
                 "portfolio_id": t.portfolio.id if t.portfolio else None,
                 "created_at": created_dt.isoformat() if hasattr(created_dt, "isoformat") else str(created_dt),
                 "time_ago": time_ago_str,
-                "error_message": t.error_message or "",
+                "error_message": redact_secrets(t.error_message or ""),
                 "event_type": "TRADE",
             })
 

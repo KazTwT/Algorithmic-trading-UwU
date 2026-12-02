@@ -693,6 +693,18 @@ class Trade(models.Model):
                 update_fields = kwargs.get("update_fields")
                 if update_fields is not None and "order_value" not in update_fields:
                     kwargs["update_fields"] = list(update_fields) + ["order_value"]
+        if self.error_message:
+            # Broker/driver text can embed credentials.  Redact at the single
+            # persistence boundary so every caller (paper fills, broker
+            # reconciliation, OCO expiry, manual cancel) is covered.
+            from trading.services.redaction import redact_secrets
+
+            redacted = redact_secrets(self.error_message)
+            if redacted != self.error_message:
+                self.error_message = redacted
+                update_fields = kwargs.get("update_fields")
+                if update_fields is not None and "error_message" not in update_fields:
+                    kwargs["update_fields"] = list(update_fields) + ["error_message"]
         super().save(*args, **kwargs)
 
     @property

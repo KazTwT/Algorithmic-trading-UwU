@@ -1,0 +1,177 @@
+"""#245: broker/driver secrets never reach persisted or displayed error text."""
+
+import json
+import tempfile
+from decimal import Decimal
+from pathlib import Path
+
+from django.test import SimpleTestCase, TestCase
+
+from portfolio.models import Portfolio, Trade
+from trading.models import Stock
+from trading.services.audit_logger import TradeAuditLogger
+from trading.services.notification_service import get_notification_publisher
+from trading.services.redaction import (
+    REDACTED,
+    redact_secrets,
+    redact_secrets_in_obj,
+)
+from trading.services.trade_audit_logger import (
+    append_trade_audit_log,
+    read_trade_audit_logs,
+)
+
+
+class RedactSecretsHelperTests(SimpleTestCase):
+    def test_redacts_assignments_bearer_tokens_and_url_credentials(self):
+        raw = (
+            "broker error password=hunter2 user=admin "
+            "Authorization: Bearer abcd1234efgh5678 "
+            "postgres://trader:dbpass@db-host:5432/quant"
+        )
+        clean = redact_secrets(raw)
+
+        for secret in ("hunter2", "admin", "abcd1234efgh5678", "dbpass"):
+            with self.subTest(secret=secret):
+                self.assertNotIn(secret, clean)
+        self.assertIn(REDACTED, clean)
+        # Benign text still passes through.
+        self.assertEqual(
+            redact_secrets("market closed: no session"),
+            "market closed: no session",
+        )
+
+    def test_recursively_redacts_secret_keys_and_nested_strings(self):
+        payload = {
+            "headers": {"Authorization": "Bearer super-secret-token"},
+            "api_key": "sk-live-123456",
+            "note": "login failed password=hunter2",
+            "orders": [{"token": "tok_abcdef"}],
+        }
+        clean = redact_secrets_in_obj(payload)
+        dumped = json.dumps(clean)
+
+        for secret in (
+            "super-secret-token",
+            "sk-live-123456",
+            "hunter2",
+            "tok_abcdef",
+        ):
+            with self.subTest(secret=secret):
+                self.assertNotIn(secret, dumped)
+
+
+class TradeErrorPersistenceTests(TestCase):
+    def setUp(self):
+        self.portfolio = Portfolio.objects.create(
+            name="Redaction Portfolio",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            is_active=True,
+        )
+        self.stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ")
+
+    def _trade(self, error_message=""):
+        return Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            order_type="MARKET",
+            quantity=1,
+            price=Decimal("100.00"),
+            status="FILLED",
+            error_message=error_message,
+        )
+
+    def test_trade_save_redacts_persisted_and_in_memory_error(self):
+        trade = self._trade("rejected: password=hunter2 token=abc123")
+
+        self.assertNotIn("hunter2", trade.error_message)
+        self.assertNotIn("abc123", trade.error_message)
+        trade.refresh_from_db()
+        self.assertNotIn("hunter2", trade.error_message)
+        self.assertNotIn("abc123", trade.error_message)
+
+    def test_trade_save_redacts_even_when_update_fields_omits_error(self):
+        trade = self._trade("backoff: api_key=sk-live-secret")
+
+        trade.error_message = "retry failed password=hunter2"
+        trade.status = "FAILED"
+        trade.save(update_fields=["status"])
+
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "FAILED")
+        self.assertNotIn("hunter2", trade.error_message)
+
+    def test_activity_notifications_redact_legacy_raw_rows(self):
+        trade = self._trade("initial")
+        Trade.objects.filter(pk=trade.pk).update(
+            error_message="broker rejected password=hunter2"
+        )
+        trade.refresh_from_db()
+
+        publisher = get_notification_publisher()
+        publisher.reset()
+        payload = publisher.publish_trade(trade)
+        self.assertNotIn("hunter2", payload["error_message"])
+
+        recent = publisher.get_recent_trades(limit=5)
+        matching = [item for item in recent["trades"] if item["id"] == trade.pk]
+        self.assertEqual(len(matching), 1)
+        self.assertNotIn("hunter2", matching[0]["error_message"])
+
+    def test_activity_alert_details_are_redacted(self):
+        publisher = get_notification_publisher()
+        publisher.reset()
+
+        payload = publisher.publish_alert(
+            "Broker error",
+            "order rejected",
+            details={"Authorization": "Bearer super-secret-token"},
+        )
+
+        self.assertNotIn("super-secret-token", json.dumps(payload))
+
+
+class AuditLogRedactionTests(SimpleTestCase):
+    def test_hash_chained_audit_redacts_error_and_metadata(self):
+        with tempfile.TemporaryDirectory(prefix="audit-redact-") as tmp:
+            logger = TradeAuditLogger(log_file=Path(tmp) / "audit.jsonl")
+            record = logger.log_event(
+                "ORDER_REJECTED",
+                trade=None,
+                data={
+                    "trade_id": 1,
+                    "error_message": "broker error password=hunter2",
+                    "metadata": {"Authorization": "Bearer super-secret-token"},
+                },
+            )
+            self.assertTrue(logger.verify_audit_trail()["valid"])
+
+        dumped = json.dumps(record)
+        self.assertNotIn("hunter2", dumped)
+        self.assertNotIn("super-secret-token", dumped)
+
+    def test_legacy_trade_audit_redacts_raw_payload(self):
+        with tempfile.TemporaryDirectory(prefix="trade-audit-redact-") as tmp:
+            path = Path(tmp) / "audit_trades.jsonl"
+            self.assertTrue(
+                append_trade_audit_log(
+                    trade_id=1,
+                    ticker="QQQ",
+                    action="BUY",
+                    quantity=1,
+                    fill_price="100.00",
+                    audit_file_path=str(path),
+                    raw_payload={
+                        "headers": {"Authorization": "Bearer super-secret-token"},
+                        "password": "hunter2",
+                    },
+                )
+            )
+            records = read_trade_audit_logs(audit_file_path=str(path))
+
+        dumped = json.dumps(records)
+        self.assertNotIn("hunter2", dumped)
+        self.assertNotIn("super-secret-token", dumped)

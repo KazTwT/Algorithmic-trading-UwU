@@ -15,6 +15,8 @@ from typing import Dict, List, Optional, Any, Union
 from django.conf import settings
 from django.utils import timezone
 
+from trading.services.redaction import redact_secrets_in_obj
+
 logger = logging.getLogger(__name__)
 
 _file_lock = threading.Lock()
@@ -84,6 +86,7 @@ def get_default_audit_log_path() -> str:
 
 
 def _sanitize_for_json(obj: Any) -> Any:
+    obj = redact_secrets_in_obj(obj)
     if isinstance(obj, Decimal):
         return float(obj)
     if isinstance(obj, (datetime,)):

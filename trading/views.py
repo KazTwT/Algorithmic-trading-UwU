@@ -664,6 +664,8 @@ def portfolio_detail(request, portfolio_id):
             .order_by("stock_id", "-created_at")[:500]
         ):
             signals_by_stock.setdefault(sig.stock_id, []).append(sig)
+    from trading.services.redaction import redact_secrets
+
     for trade in recent_trades:
         why = ""
         candidates = signals_by_stock.get(trade.stock_id, [])
@@ -679,7 +681,7 @@ def portfolio_detail(request, portfolio_id):
                     why = sig.reason
                     break
         if not why:
-            why = (trade.error_message or "").strip()
+            why = redact_secrets((trade.error_message or "").strip())
         if not why and getattr(trade, "source", "manual") != "manual":
             why = trade.source_label
         trade.why = why or "Manual order"
@@ -1651,7 +1653,13 @@ def execute_trade(request, portfolio_id):
             return _err_res(f'Failed to place {order_type} {trade_type} order for {stock_ticker}.', status=400)
 
         if trade.status in ('REJECTED', 'FAILED', 'ERROR'):
-            err_reason = getattr(trade, 'rejection_reason', None) or trade.error_message or f"Broker order status: {trade.status}"
+            from trading.services.redaction import redact_secrets
+
+            err_reason = redact_secrets(
+                getattr(trade, 'rejection_reason', None)
+                or trade.error_message
+                or f"Broker order status: {trade.status}"
+            )
             return _err_res(f'Order {trade.status.lower()} for {stock_ticker}: {err_reason}', status=400)
 
         if trade.status == "FILLED":
