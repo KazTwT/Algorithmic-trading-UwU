@@ -628,6 +628,55 @@ class CrossProcessRebalanceLockTests(TestCase):
             after.release()
 
 
+class SymbolOrderLockLeakTests(TestCase):
+    def test_preflight_probe_failure_releases_the_symbol_lock(self):
+        """#279: an exception before the try/finally must not leak the OS lock."""
+        from trading.services.order_router import (
+            _local,
+            _sor_lock_name,
+            get_order_router,
+        )
+
+        portfolio = Portfolio.objects.create(
+            name="Symbol Lock Leak Portfolio",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            is_active=True,
+        )
+        stock = Stock.objects.create(
+            ticker="BIL", name="BIL", latest_close_price=Decimal("100.00")
+        )
+        router = get_order_router(portfolio)
+        lock_key = f"sor_lock_{portfolio.id}_{stock.id}_BUY"
+
+        def _probe_raises(self):
+            raise RuntimeError("pre-lock position probe failed")
+
+        try:
+            with patch.object(Portfolio, "positions", new=property(_probe_raises)):
+                with self.assertRaises(RuntimeError):
+                    router.route_order(
+                        portfolio=portfolio,
+                        stock=stock,
+                        action="BUY",
+                        order_type="MARKET",
+                        quantity=1,
+                    )
+
+            # A leaked lock would still be cached in this thread (so the same
+            # thread silently bypasses it) and the host lock would stay held.
+            self.assertNotIn(lock_key, getattr(_local, "held_locks", {}))
+            probe_lock = InterProcessLock(_sor_lock_name(lock_key))
+            self.assertTrue(probe_lock.acquire())
+            probe_lock.release()
+        finally:
+            held = getattr(_local, "held_locks", None) or {}
+            leaked = held.pop(lock_key, None)
+            if leaked is not None:
+                leaked.release()
+
+
 class V10HistoryTargetBackfillTests(TestCase):
     def test_missing_target_etf_is_reported_and_fetched(self):
         from trading.models import PriceData

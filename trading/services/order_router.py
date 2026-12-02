@@ -649,10 +649,14 @@ class OrderRouterService:
                 "DUPLICATE_ORDER",
             )
 
-        allow_duplicate = kwargs.get("allow_duplicate", False)
-        is_liquidation = kwargs.get("is_liquidation", False)
-        is_short_cover = kwargs.get("is_short_cover", False) or (portfolio.positions.filter(stock=stock, quantity__lt=0).exists())
         try:
+            # Everything after the lock is inside try/finally.  A pre-try DB
+            # probe here used to raise and leak the OS lock into this thread's
+            # reentrant cache, silently bypassing it while other processes
+            # stayed blocked (#279).
+            allow_duplicate = kwargs.get("allow_duplicate", False)
+            is_liquidation = kwargs.get("is_liquidation", False)
+            is_short_cover = kwargs.get("is_short_cover", False) or (portfolio.positions.filter(stock=stock, quantity__lt=0).exists())
             # Cash read under the per-symbol lock, before the risk gate: a
             # concurrent fill may have committed since the caller loaded the
             # portfolio object.
