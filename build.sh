@@ -32,6 +32,11 @@ python -m pip check
 echo "Running Django deployment check..."
 python manage.py check --deploy --fail-level WARNING
 
+# A model change without its migration must block the deploy, not surface as a
+# runtime error after release.
+echo "Checking for missing migrations..."
+python manage.py makemigrations --check --dry-run --noinput
+
 echo "Running the documented release gate (canonical test suite)..."
 # The build must never create/destroy a test database on the deployed
 # DATABASE_URL: a managed Postgres role often lacks CREATEDB, which would fail

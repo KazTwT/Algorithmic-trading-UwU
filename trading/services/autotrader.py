@@ -1457,15 +1457,42 @@ class AutoTraderService:
         from trading.services.risk_manager import get_risk_manager
         risk_mgr = get_risk_manager()
 
-        # Circuit Breaker & Stale Anomaly Reset for forced/manual operator runs
+        # A forced/manual run must never clear an operator safety control.  The
+        # kill switch and circuit breaker have explicit reset endpoints; this
+        # cycle simply refuses while either is active.
         if force:
             is_killed, kill_reason = risk_mgr.is_kill_switch_active()
-            if is_killed and any(k in kill_reason.upper() for k in ("RUNAWAY", "BURST", "MANUAL", "RATE")):
-                risk_mgr.reset_kill_switch(cleared_by="forced_autotrade_cycle")
+            if is_killed:
+                msg = (
+                    "Forced cycle refused: emergency kill switch is active "
+                    f"({kill_reason}); reset it explicitly after review."
+                )
+                logger.critical("[AutoTrader] %s", msg)
+                AutomationLog.objects.create(
+                    action="KILL_SWITCH", status="ERROR", details=msg
+                )
+                return {
+                    "success": False,
+                    "message": msg,
+                    "error": msg,
+                    "kill_switch": True,
+                }
             if self.settings.circuit_breaker_triggered:
-                risk_mgr.reset_circuit_breaker()
+                msg = (
+                    "Forced cycle refused: the circuit breaker is tripped; "
+                    "review and reset it explicitly."
+                )
+                logger.critical("[AutoTrader] %s", msg)
+                AutomationLog.objects.create(
+                    action="CIRCUIT_BREAKER", status="ERROR", details=msg
+                )
+                return {
+                    "success": False,
+                    "message": msg,
+                    "error": msg,
+                    "circuit_breaker": True,
+                }
             self.settings.refresh_from_db()
-            logger.info("[AutoTrader] Forced cycle: Circuit breaker and stale anomaly checks cleared.")
 
         is_killed, kill_reason = risk_mgr.is_kill_switch_active()
         if is_killed:

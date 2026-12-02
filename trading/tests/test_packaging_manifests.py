@@ -59,6 +59,8 @@ class DeployManifestTests(SimpleTestCase):
             build.index("python -m pip check"),
         )
         self.assertIn("manage.py check --deploy --fail-level WARNING", build)
+        self.assertIn("makemigrations --check --dry-run", build)
+        self.assertIn("pip check", build)
         self.assertIn("manage.py test trading portfolio", build)
         # #201: the release gate shuffles with a fixed seed so ordering
         # dependence fails before a deploy instead of in production.

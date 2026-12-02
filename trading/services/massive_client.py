@@ -471,6 +471,14 @@ class MassiveAPIClient:
             logger.error(
                 f"Error with grouped daily API, falling back to individual calls: {str(e)}"
             )
+            if getattr(settings, "TESTING", False):
+                # A guarded/offline test must not fan out hundreds of provider
+                # requests (each rate-limited and sleeping) after the grouped
+                # endpoint fails; return the initialized None map instead.
+                logger.info(
+                    "[MassiveClient] TESTING: skipping bulk fallback network fan-out"
+                )
+                return momentum_data
             # Fallback to the old method if grouped daily fails
             return self._fetch_bulk_momentum_data_fallback(tickers, calculation_date)
 

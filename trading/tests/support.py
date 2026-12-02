@@ -42,9 +42,13 @@ def _install_cache_isolation():
             cache.clear()
             from trading.services.trade_sync_status import reset_trade_sync_status
             from trading.services.cancel_status import reset_cancel_status
+            from trading.services import momentum_calculator
 
             reset_trade_sync_status()
             reset_cancel_status()
+            # A singleton calculator from an earlier test can hold a live
+            # provider client and leak network work into the next test.
+            momentum_calculator._calculator_instance = None
             _original(cls)
 
         def _post_teardown(self, _original=original_post):

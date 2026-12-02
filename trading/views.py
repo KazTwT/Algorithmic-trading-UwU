@@ -3991,10 +3991,25 @@ def trigger_autotrade_cycle(request):
     try:
         from trading.services.risk_manager import get_risk_manager
         risk_mgr = get_risk_manager()
-        risk_mgr.reset_circuit_breaker()
         is_killed, kill_reason = risk_mgr.is_kill_switch_active()
-        if is_killed and any(k in kill_reason.upper() for k in ("RUNAWAY", "BURST", "MANUAL", "RATE")):
-            risk_mgr.reset_kill_switch(cleared_by="manual_operator_trigger")
+        if is_killed:
+            return JsonResponse({
+                "success": False,
+                "error": (
+                    "Trading is halted by the emergency kill switch "
+                    f"({kill_reason}). Reset it explicitly before running a cycle."
+                ),
+                "kill_switch_active": True,
+            }, status=409)
+        if SystemSettings.get_settings().circuit_breaker_triggered:
+            return JsonResponse({
+                "success": False,
+                "error": (
+                    "Trading is halted by a tripped circuit breaker. Review "
+                    "and reset it explicitly before running a cycle."
+                ),
+                "circuit_breaker_triggered": True,
+            }, status=409)
 
         from trading.services.autotrader import AutoTraderService
         service = AutoTraderService()
@@ -4025,10 +4040,25 @@ def trigger_rapid_fire_cycle(request):
     try:
         from trading.services.risk_manager import get_risk_manager
         risk_mgr = get_risk_manager()
-        risk_mgr.reset_circuit_breaker()
         is_killed, kill_reason = risk_mgr.is_kill_switch_active()
-        if is_killed and any(k in kill_reason.upper() for k in ("RUNAWAY", "BURST", "MANUAL", "RATE")):
-            risk_mgr.reset_kill_switch(cleared_by="manual_operator_trigger")
+        if is_killed:
+            return JsonResponse({
+                "success": False,
+                "error": (
+                    "Trading is halted by the emergency kill switch "
+                    f"({kill_reason}). Reset it explicitly before running a cycle."
+                ),
+                "kill_switch_active": True,
+            }, status=409)
+        if SystemSettings.get_settings().circuit_breaker_triggered:
+            return JsonResponse({
+                "success": False,
+                "error": (
+                    "Trading is halted by a tripped circuit breaker. Review "
+                    "and reset it explicitly before running a cycle."
+                ),
+                "circuit_breaker_triggered": True,
+            }, status=409)
 
         from trading.services.autotrader import AutoTraderService
         service = AutoTraderService()

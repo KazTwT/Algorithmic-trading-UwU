@@ -1552,15 +1552,38 @@ class OrderRouterService:
                         )
                         # Internally managed order -> dispatch a market order.
                         # Order already resting at the broker -> query its status.
-                        dispatch_to_broker = bool(
-                            broker_executor
-                            and (
-                                not trade_db.external_order_id
-                                or trade_db.external_order_id.startswith("ORD-")
+                        broker_owned = bool(
+                            trade_db.snaptrade_order_id
+                            or (
+                                trade_db.external_order_id
+                                and not trade_db.external_order_id.startswith(
+                                    "ORD-"
+                                )
                             )
                         )
+                        if broker_owned and broker_executor is None:
+                            # The broker owns this order and we cannot query it
+                            # (mode switched to paper or credentials lost).  A
+                            # local fill would double-apply the ledger.
+                            trade_db.error_message = (
+                                "Broker-owned order cannot be verified because "
+                                "broker execution is disabled/disconnected; "
+                                "refusing a local fill. Reconnect and reconcile."
+                            )
+                            trade_db.save(update_fields=["error_message"])
+                            logger.warning(
+                                "[OrderRouter] Refusing to locally fill broker-owned "
+                                "Trade #%s (%s): broker reconciliation unavailable.",
+                                trade_db.id,
+                                ticker,
+                            )
+                            continue
+                        dispatch_to_broker = bool(
+                            broker_executor
+                            and not broker_owned
+                        )
                         query_broker_status = bool(
-                            broker_executor and not dispatch_to_broker
+                            broker_executor and broker_owned
                         )
                         sibling_cancel_targets = []
                         if dispatch_to_broker and trade_db.parent_trade_id:
