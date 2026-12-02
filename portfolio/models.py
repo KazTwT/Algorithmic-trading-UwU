@@ -111,7 +111,7 @@ class Portfolio(models.Model):
         try:
             import os
             from django.conf import settings
-            snapshot_path = settings.BASE_DIR / "saved_portfolio_snapshot.json"
+            snapshot_path = settings.DATA_DIR / "saved_portfolio_snapshot.json"
             if os.path.exists(snapshot_path):
                 os.remove(snapshot_path)
         except Exception:
@@ -169,7 +169,7 @@ class Portfolio(models.Model):
                 try:
                     import os
                     from django.conf import settings
-                    snapshot_path = settings.BASE_DIR / "saved_portfolio_snapshot.json"
+                    snapshot_path = settings.DATA_DIR / "saved_portfolio_snapshot.json"
                     if os.path.exists(snapshot_path):
                         os.remove(snapshot_path)
                 except Exception:

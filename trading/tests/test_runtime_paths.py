@@ -19,10 +19,10 @@ class TestRuntimePathIsolationTests(SimpleTestCase):
         self.assertEqual(Path(path).parent, Path(settings.RUNTIME_DIR))
         self.assertNotEqual(Path(path).parent, Path(settings.BASE_DIR))
 
-    def test_recovery_snapshot_lives_in_the_test_runtime(self):
+    def test_recovery_snapshot_lives_on_the_persistent_data_dir(self):
         self.assertEqual(
             Path(portfolio_restorer.SNAPSHOT_PATH).parent,
-            Path(settings.RUNTIME_DIR),
+            Path(settings.DATA_DIR),
         )
         self.assertNotEqual(
             Path(portfolio_restorer.SNAPSHOT_PATH).parent,

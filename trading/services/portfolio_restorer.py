@@ -2,15 +2,17 @@ import os
 import json
 import logging
 from decimal import Decimal, InvalidOperation
+from pathlib import Path
+
 from decouple import config
 from django.conf import settings
 from portfolio.models import Portfolio
 
 logger = logging.getLogger(__name__)
 
-SNAPSHOT_PATH = getattr(
-    settings, "RUNTIME_DIR", settings.BASE_DIR
-) / "saved_portfolio_snapshot.json"
+# Recovery data belongs on the persistent data disk alongside the audit trail;
+# BASE_DIR is ephemeral on Render and is wiped on every redeploy.
+SNAPSHOT_PATH = Path(settings.DATA_DIR) / "saved_portfolio_snapshot.json"
 
 
 def _snapshot_cash(value) -> Decimal:

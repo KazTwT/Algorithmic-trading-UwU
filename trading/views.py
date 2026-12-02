@@ -1112,7 +1112,7 @@ def delete_portfolio(request, portfolio_id):
             try:
                 import os
                 from django.conf import settings as django_settings
-                snapshot_file = django_settings.BASE_DIR / "saved_portfolio_snapshot.json"
+                snapshot_file = django_settings.DATA_DIR / "saved_portfolio_snapshot.json"
                 if os.path.exists(snapshot_file):
                     os.remove(snapshot_file)
             except Exception:
