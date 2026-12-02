@@ -3,6 +3,7 @@
 import hashlib
 import os
 import tempfile
+from decimal import Decimal
 from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
@@ -13,8 +14,15 @@ from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase
 
+from portfolio.models import Portfolio
+from trading.models import Stock
 from trading.services import process_lock
 from trading.services.alpaca_client import AlpacaClient
+from trading.services.order_router import get_order_router
+from trading.services.risk_manager import (
+    RiskGuardrailService,
+    RiskViolationError,
+)
 
 DOCUMENTED_KEYS = (
     "PERSISTENT_DATA_DIR",
@@ -37,6 +45,8 @@ DOCUMENTED_KEYS = (
     "DJANGO_SUPERUSER_PASSWORD",
     "DJANGO_SUPERUSER_EMAIL",
     "DJANGO_SUPERUSER_FORCE_PASSWORD",
+    "TRADING_KILL_SWITCH",
+    "EMERGENCY_HALT",
 )
 
 
@@ -49,6 +59,7 @@ def _source_texts():
         root / "trading" / "services" / "order_router.py",
         root / "trading" / "services" / "portfolio_restorer.py",
         root / "trading" / "services" / "process_lock.py",
+        root / "trading" / "services" / "risk_manager.py",
         root / "trading" / "management" / "commands" / "ensure_superuser.py",
         root / "trading" / "management" / "commands" / "overnight_preflight.py",
     ]
@@ -131,3 +142,43 @@ class DotEnvSuperuserTests(TestCase):
         user = get_user_model().objects.get(username="dotenv-operator")
         self.assertTrue(user.check_password("dotenv-password"))
         self.assertEqual(user.email, "dotenv@example.com")
+
+
+class DotEnvKillSwitchTests(TestCase):
+    def test_trading_kill_switch_from_dotenv_blocks_orders(self):
+        portfolio = Portfolio.objects.create(
+            name="Dotenv Kill Switch",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            is_active=True,
+        )
+        stock = Stock.objects.create(
+            ticker="QQQ",
+            name="Invesco QQQ",
+            latest_close_price=Decimal("100.00"),
+        )
+        with tempfile.TemporaryDirectory(prefix="dotenv-kill-") as tmp:
+            env_file = Path(tmp) / ".env"
+            env_file.write_text(
+                "TRADING_KILL_SWITCH=1\n", encoding="utf-8"
+            )
+            dotenv = Config(RepositoryEnv(str(env_file)))
+            with (
+                patch.dict(os.environ, {}, clear=True),
+                patch("trading.services.risk_manager.config", dotenv),
+            ):
+                active, reason = RiskGuardrailService.is_kill_switch_active()
+                self.assertTrue(active)
+                self.assertIn("TRADING_KILL_SWITCH", reason)
+
+                with self.assertRaises(RiskViolationError) as ctx:
+                    get_order_router(portfolio).route_order(
+                        portfolio=portfolio,
+                        stock=stock,
+                        action="BUY",
+                        order_type="MARKET",
+                        quantity=1,
+                        price=Decimal("100.00"),
+                    )
+        self.assertEqual(ctx.exception.risk_code, "KILL_SWITCH_ACTIVE")

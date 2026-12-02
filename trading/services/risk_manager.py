@@ -1,11 +1,11 @@
 import logging
-import os
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from decouple import config
 from django.conf import settings
 from django.utils import timezone
 from django.core.cache import cache
@@ -80,9 +80,12 @@ class RiskGuardrailService:
         2. Persistent file flag: KILL_SWITCH in project root
         3. Database status: SystemSettings.kill_switch_active
         """
-        # 1. Environment variable check
-        for env_var in ("TRADING_KILL_SWITCH", "EMERGENCY_HALT"):
-            val = os.environ.get(env_var, "").strip().lower()
+        # 1. Environment / .env variable check
+        for env_var, raw in (
+            ("TRADING_KILL_SWITCH", config("TRADING_KILL_SWITCH", default="")),
+            ("EMERGENCY_HALT", config("EMERGENCY_HALT", default="")),
+        ):
+            val = raw.strip().lower()
             if val in ("1", "true", "yes", "on"):
                 return True, f"Kill-Switch active via environment variable [{env_var}={val}]."
 
