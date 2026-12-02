@@ -1,6 +1,7 @@
 """#245: broker/driver secrets never reach persisted or displayed error text."""
 
 import json
+import logging
 import tempfile
 from decimal import Decimal
 from pathlib import Path
@@ -192,6 +193,23 @@ class AuditLogRedactionTests(SimpleTestCase):
         dumped = json.dumps(records)
         self.assertNotIn("hunter2", dumped)
         self.assertNotIn("super-secret-token", dumped)
+
+
+class LogRecordRedactionTests(SimpleTestCase):
+    def test_logger_output_redacts_credentials_and_tracebacks(self):
+        logger = logging.getLogger("trading.tests.redaction_probe")
+        with self.assertLogs(logger, level="ERROR") as captured:
+            logger.error("broker failed password=hunter2 token=abc123")
+            logger.error("broker failed password=%s", "hunter2")
+            try:
+                raise RuntimeError("driver rejected password=hunter2")
+            except RuntimeError:
+                logger.exception("broker exception")
+
+        output = "\n".join(captured.output)
+        self.assertNotIn("hunter2", output)
+        self.assertNotIn("abc123", output)
+        self.assertIn("***", output)
 
 
 class AutomationLogRedactionTests(AuthenticatedTestCase):

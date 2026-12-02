@@ -30,6 +30,17 @@ class TradingConfig(AppConfig):
 
     def ready(self):
         import socket
+
+        # Application logs are an operator surface too: broker/driver exception
+        # text must never reveal a credential.  Install before any other app
+        # startup work logs anything.
+        try:
+            from trading.services.redaction import install_log_redaction
+
+            install_log_redaction()
+        except Exception:
+            logger.exception("[Startup] Could not install log redaction.")
+
         # Enforce global default socket timeout to prevent indefinite blocking in third-party SDKs and network calls
         try:
             socket.setdefaulttimeout(25.0)

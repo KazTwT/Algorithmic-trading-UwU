@@ -9,7 +9,9 @@ caller has to remember every pattern.
 
 from __future__ import annotations
 
+import logging
 import re
+import traceback
 from typing import Any
 
 REDACTED = "***"
@@ -98,3 +100,52 @@ def redact_secrets_in_obj(value: Any) -> Any:
     if isinstance(value, tuple):
         return tuple(redact_secrets_in_obj(item) for item in value)
     return value
+
+
+_LOG_FACTORY_INSTALLED = False
+
+
+def install_log_redaction() -> None:
+    """Redact credentials in every LogRecord before any handler formats it.
+
+    Broker SDKs and database drivers embed credentials in exception text, and
+    many call sites log that text directly.  A process-wide LogRecord factory
+    covers every logger/handler (including future ones) without touching each
+    ``logger.error(f"...{exc}")`` call.
+    """
+    global _LOG_FACTORY_INSTALLED
+    if _LOG_FACTORY_INSTALLED:
+        return
+
+    original_factory = logging.getLogRecordFactory()
+
+    def redacting_factory(*args: Any, **kwargs: Any) -> logging.LogRecord:
+        record = original_factory(*args, **kwargs)
+        try:
+            if isinstance(record.msg, str):
+                if record.args:
+                    try:
+                        # Render lazy %-formatting before redaction; redacting
+                        # the template alone can remove a placeholder and leave
+                        # stale args ("not all arguments converted").
+                        record.msg = redact_secrets(record.msg % record.args)
+                        record.args = ()
+                    except Exception:
+                        record.msg = redact_secrets(record.msg)
+                        record.args = redact_secrets_in_obj(record.args)
+                else:
+                    record.msg = redact_secrets(record.msg)
+            if record.exc_info:
+                record.exc_text = redact_secrets(
+                    "".join(traceback.format_exception(*record.exc_info))
+                )
+            if record.stack_info:
+                record.stack_info = redact_secrets(record.stack_info)
+        except Exception:
+            # Logging must never fail because redaction did; the record is
+            # still emitted exactly as the caller supplied it.
+            pass
+        return record
+
+    logging.setLogRecordFactory(redacting_factory)
+    _LOG_FACTORY_INSTALLED = True
