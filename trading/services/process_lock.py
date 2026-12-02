@@ -180,7 +180,10 @@ def cleanup_stale_lock_files(max_age_seconds: float = 7 * 86400) -> int:
             else:
                 import fcntl
 
-                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                lock_flags = getattr(fcntl, "LOCK_EX") | getattr(
+                    fcntl, "LOCK_NB"
+                )
+                fcntl.flock(fd, lock_flags)  # type: ignore[attr-defined]
         except OSError:
             os.close(fd)
             continue

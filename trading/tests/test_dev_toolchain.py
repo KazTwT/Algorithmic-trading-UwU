@@ -57,6 +57,16 @@ class DevToolchainTests(SimpleTestCase):
 
         self.assertIn("Union", vars(offline_replay_harness))
 
+    def test_mypy_safe_fcntl_pattern_in_lock_cleanup(self):
+        source = self._read("trading/services/process_lock.py")
+        cleanup = source.split("def cleanup_stale_lock_files", 1)[1].split(
+            "def portfolio_locked", 1
+        )[0]
+        self.assertIn('"LOCK_EX"', cleanup)
+        self.assertIn('"LOCK_NB"', cleanup)
+        self.assertIn("fcntl.flock(fd, lock_flags)", cleanup)
+        self.assertIn("# type: ignore[attr-defined]", cleanup)
+
     def test_gitignore_covers_tool_caches(self):
         ignore = self._read(".gitignore")
         for entry in (

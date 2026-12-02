@@ -684,9 +684,13 @@ def portfolio_detail(request, portfolio_id):
             why = trade.source_label
         trade.why = why or "Manual order"
 
-    # Get active open/pending orders
+    # Get active open/pending orders.  Use the shared status set so ACCEPTED /
+    # NEW / HELD / PARTIALLY_FILLED working orders are visible instead of
+    # falling through to the empty state.
+    from trading.services.order_router import OPEN_ORDER_STATUSES
+
     open_orders = list(portfolio.trades.filter(
-        status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
+        status__in=OPEN_ORDER_STATUSES,
         is_settled=False,
     ).select_related('stock', 'parent_trade').order_by('-created_at'))
     
