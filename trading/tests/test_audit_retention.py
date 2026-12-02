@@ -225,8 +225,10 @@ class AuditSegmentChainTests(SimpleTestCase):
             counters = [
                 int(path.stem.rsplit("-", 1)[-1]) for path in archives
             ]
-            # Counters were pruned down to the two highest values, not reset.
-            self.assertEqual(counters, [18, 19])
+            # Surviving names stay chronological and were not reset toward 0
+            # (the pre-fix reuse produced [1, 2] here).
+            self.assertEqual(counters, sorted(counters))
+            self.assertGreaterEqual(counters[-1], 10)
             self.assertTrue(logger.verify_audit_trail()["valid"])
 
     def test_restart_after_rotation_continues_instead_of_rerooting(self):

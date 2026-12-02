@@ -2,6 +2,7 @@ import os
 import json
 import logging
 from decimal import Decimal, InvalidOperation
+from decouple import config
 from django.conf import settings
 from portfolio.models import Portfolio
 
@@ -105,10 +106,19 @@ def restore_connected_portfolio_if_missing():
             return broker_port
 
         # 3. If no broker-connected portfolio in DB, attempt recovery from env vars or snapshot
-        user_id = os.environ.get("SAVED_SNAPTRADE_USER_ID", "").strip() or os.environ.get("SNAPTRADE_USER_ID", "").strip()
-        user_secret = os.environ.get("SAVED_SNAPTRADE_USER_SECRET", "").strip() or os.environ.get("SNAPTRADE_USER_SECRET", "").strip()
-        account_id = os.environ.get("SAVED_SNAPTRADE_ACCOUNT_ID", "").strip() or os.environ.get("SNAPTRADE_ACCOUNT_ID", "").strip()
-        env_name = os.environ.get("SAVED_PORTFOLIO_NAME", "").strip()
+        user_id = (
+            config("SAVED_SNAPTRADE_USER_ID", default="").strip()
+            or config("SNAPTRADE_USER_ID", default="").strip()
+        )
+        user_secret = (
+            config("SAVED_SNAPTRADE_USER_SECRET", default="").strip()
+            or config("SNAPTRADE_USER_SECRET", default="").strip()
+        )
+        account_id = (
+            config("SAVED_SNAPTRADE_ACCOUNT_ID", default="").strip()
+            or config("SNAPTRADE_ACCOUNT_ID", default="").strip()
+        )
+        env_name = config("SAVED_PORTFOLIO_NAME", default="").strip()
 
         # The snapshot can supply the last known balances (and any missing ids).
         # The secret is environment-only; never trust a file for it.

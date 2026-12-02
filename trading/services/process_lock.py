@@ -23,6 +23,8 @@ from typing import Any, Iterator, Optional
 
 from contextlib import contextmanager
 
+from decouple import config
+
 _LOCK_SUBDIR = "quanttrader-locks"
 
 
@@ -34,7 +36,7 @@ def _lock_namespace() -> str:
     An explicit ``QUANTTRADER_LOCK_NAMESPACE`` override lets a test that
     deliberately spawns a second interpreter point it at the same database.
     """
-    override = os.environ.get("QUANTTRADER_LOCK_NAMESPACE")
+    override = config("QUANTTRADER_LOCK_NAMESPACE", default="").strip()
     if override:
         return hashlib.sha256(override.encode("utf-8")).hexdigest()[:16]
     try:
@@ -52,7 +54,7 @@ def _lock_namespace() -> str:
             for key in ("ENGINE", "NAME", "HOST", "PORT")
         )
     except Exception:
-        ident = os.environ.get("SQLITE_PATH") or os.getcwd()
+        ident = config("SQLITE_PATH", default="").strip() or os.getcwd()
     if testing:
         # Parallel guarded-suite runs share the same in-memory test database
         # name; without a per-process component they would hold each other's

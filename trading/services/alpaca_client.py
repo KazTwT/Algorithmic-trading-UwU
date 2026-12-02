@@ -5,7 +5,6 @@ supporting standard order types (Market, Limit, Stop, Stop Limit, Trailing Stop,
 rate-limit resilience (HTTP 429 with exponential backoff), and pluggable exchange mock for offline replay.
 """
 
-import os
 import json
 import time
 import math
@@ -15,6 +14,8 @@ import urllib.request
 import urllib.error
 from decimal import Decimal
 from typing import Dict, List, Optional, Any, Tuple, Callable
+
+from decouple import config
 
 try:
     from django.utils import timezone
@@ -89,8 +90,18 @@ class AlpacaClient:
         max_retries: int = 3,
         backoff_factor: float = 0.5,
     ):
-        self.api_key = api_key or os.environ.get("APCA_API_KEY_ID") or os.environ.get("ALPACA_API_KEY") or ""
-        self.secret_key = secret_key or os.environ.get("APCA_API_SECRET_KEY") or os.environ.get("ALPACA_SECRET_KEY") or ""
+        self.api_key = (
+            api_key
+            or config("APCA_API_KEY_ID", default="").strip()
+            or config("ALPACA_API_KEY", default="").strip()
+            or ""
+        )
+        self.secret_key = (
+            secret_key
+            or config("APCA_API_SECRET_KEY", default="").strip()
+            or config("ALPACA_SECRET_KEY", default="").strip()
+            or ""
+        )
         self.is_paper = is_paper
         if base_url:
             self.base_url = base_url.rstrip("/")
@@ -252,7 +263,7 @@ class AlpacaClient:
 
         quote_feed = (
             feed
-            or os.environ.get("ALPACA_OVERNIGHT_QUOTE_FEED")
+            or config("ALPACA_OVERNIGHT_QUOTE_FEED", default="").strip()
             or "overnight"
         )
         payload = self._data_request(

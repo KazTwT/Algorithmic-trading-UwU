@@ -1,4 +1,3 @@
-import os
 import logging
 import threading
 import time
@@ -12,6 +11,7 @@ from django.utils import timezone
 from django.db import transaction
 from django.db.models import Q
 from django.core.cache import cache
+from decouple import config
 
 from portfolio.models import Portfolio, Position, Trade
 from trading.models import Stock, SystemSettings, AutomationLog
@@ -131,7 +131,7 @@ def _release_sor_lock(lock_key: str, token: str) -> None:
 
 
 def _env_flag_true(name: str) -> bool:
-    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
+    return config(name, default="").strip().lower() in ("1", "true", "yes", "on")
 
 
 def _get_broker_executor(portfolio: Portfolio):
@@ -160,8 +160,12 @@ def _is_broker_connected(portfolio: Portfolio) -> bool:
     if use_direct_alpaca:
         # Both halves are required; a key without its secret cannot place a
         # single order and must not make the desk look "connected".
-        api_key = os.environ.get("APCA_API_KEY_ID") or os.environ.get("ALPACA_API_KEY")
-        api_secret = os.environ.get("APCA_API_SECRET_KEY") or os.environ.get("ALPACA_SECRET_KEY")
+        api_key = config("APCA_API_KEY_ID", default="").strip() or config(
+            "ALPACA_API_KEY", default=""
+        ).strip()
+        api_secret = config("APCA_API_SECRET_KEY", default="").strip() or config(
+            "ALPACA_SECRET_KEY", default=""
+        ).strip()
         return bool(api_key and api_secret)
     uid = (getattr(portfolio, "snaptrade_user_id", "") or "").strip()
     aid = (getattr(portfolio, "snaptrade_account_id", "") or "").strip()

@@ -144,18 +144,12 @@ class DeployCheckTests(TestCase):
                     {
                         "SNAPTRADE_CLIENT_ID": "",
                         "SNAPTRADE_CLIENT_SECRET": "",
+                        "APCA_API_KEY_ID": "",
+                        "APCA_API_SECRET_KEY": "",
+                        "ALPACA_API_KEY": "",
+                        "ALPACA_SECRET_KEY": "",
                     }
                 ),
-            ),
-            patch.dict(
-                os.environ,
-                {
-                    "APCA_API_KEY_ID": "",
-                    "APCA_API_SECRET_KEY": "",
-                    "ALPACA_API_KEY": "",
-                    "ALPACA_SECRET_KEY": "",
-                },
-                clear=False,
             ),
         ):
             messages = checks.check_broker_credentials()
@@ -175,16 +169,10 @@ class DeployCheckTests(TestCase):
                     {
                         "SNAPTRADE_CLIENT_ID": "",
                         "SNAPTRADE_CLIENT_SECRET": "",
+                        "APCA_API_KEY_ID": "key",
+                        "APCA_API_SECRET_KEY": "secret",
                     }
                 ),
-            ),
-            patch.dict(
-                os.environ,
-                {
-                    "APCA_API_KEY_ID": "key",
-                    "APCA_API_SECRET_KEY": "secret",
-                },
-                clear=False,
             ),
         ):
             self.assertEqual(checks.check_broker_credentials(), [])

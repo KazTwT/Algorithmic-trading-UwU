@@ -8,8 +8,7 @@ are in place.
 
 from __future__ import annotations
 
-import os
-
+from decouple import config as env_config
 from django.core.management.base import BaseCommand, CommandError
 
 from portfolio.models import Portfolio
@@ -154,9 +153,11 @@ class Command(BaseCommand):
                         )
                     else:
                         feed = (
-                            os.environ.get("ALPACA_OVERNIGHT_QUOTE_FEED")
+                            env_config(
+                                "ALPACA_OVERNIGHT_QUOTE_FEED", default=""
+                            ).strip()
                             or "overnight"
-                        ).strip().lower()
+                        ).lower()
                         if feed not in ("overnight", "boats"):
                             record(
                                 "WARN",

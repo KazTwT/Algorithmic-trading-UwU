@@ -1,6 +1,5 @@
 """Deployment safety checks for ``manage.py check --deploy``."""
 
-import os
 import urllib.parse
 from pathlib import Path
 
@@ -27,7 +26,7 @@ def check_production_secret_key(app_configs=None, **kwargs):
 
 @register(Tags.security, deploy=True)
 def check_persistent_data_dir(app_configs=None, **kwargs):
-    raw = os.environ.get("PERSISTENT_DATA_DIR", "").strip()
+    raw = config("PERSISTENT_DATA_DIR", default="").strip()
     if not raw:
         return []
     path = Path(raw)
@@ -140,15 +139,13 @@ def check_broker_credentials(app_configs=None, **kwargs):
     snap_id = config("SNAPTRADE_CLIENT_ID", default="").strip()
     snap_secret = config("SNAPTRADE_CLIENT_SECRET", default="").strip()
     alpaca_key = (
-        os.environ.get("APCA_API_KEY_ID")
-        or os.environ.get("ALPACA_API_KEY")
-        or ""
-    ).strip()
+        config("APCA_API_KEY_ID", default="").strip()
+        or config("ALPACA_API_KEY", default="").strip()
+    )
     alpaca_secret = (
-        os.environ.get("APCA_API_SECRET_KEY")
-        or os.environ.get("ALPACA_SECRET_KEY")
-        or ""
-    ).strip()
+        config("APCA_API_SECRET_KEY", default="").strip()
+        or config("ALPACA_SECRET_KEY", default="").strip()
+    )
 
     if (snap_id and not snap_secret) or (snap_secret and not snap_id):
         return [
