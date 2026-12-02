@@ -1244,7 +1244,11 @@ class AutoTraderService:
 
         updated_count = 0
         sync_errors = []
-        if self.trading_executor is not None and self.settings.execution_mode == "broker":
+        sync_attempted = (
+            self.trading_executor is not None
+            and self.settings.execution_mode == "broker"
+        )
+        if sync_attempted:
             for trade in pending_trades:
                 try:
                     if self.trading_executor.update_trade_status(trade):
@@ -1268,14 +1272,15 @@ class AutoTraderService:
                         e,
                     )
 
-        if sync_errors:
-            from trading.services.trade_sync_status import record_failure
+        if sync_attempted:
+            if sync_errors:
+                from trading.services.trade_sync_status import record_failure
 
-            record_failure(sync_errors[-1])
-        else:
-            from trading.services.trade_sync_status import record_success
+                record_failure(sync_errors[-1])
+            else:
+                from trading.services.trade_sync_status import record_success
 
-            record_success()
+                record_success()
 
         # Sweeper 1: Reconcile orphaned pending trades (no broker ID, older than 5 minutes)
         orphaned_cutoff = timezone.now() - timedelta(minutes=5)

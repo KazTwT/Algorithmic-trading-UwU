@@ -27,18 +27,54 @@ class VerifyAuditTrailCommandTests(TestCase):
     def tearDown(self):
         cache.clear()
 
-    def test_valid_chain_is_reported_and_cached(self):
+    def _verify_default_path(self):
+        with patch(
+            "trading.management.commands.verify_audit_trail.settings."
+            "TRADE_AUDIT_LOG_FILE",
+            self.path,
+        ):
+            return call_command("verify_audit_trail", stdout=StringIO())
+
+    def test_default_log_is_verified_and_cached(self):
+        self._verify_default_path()
+
+        status = cache.get("audit_chain_status")
+        self.assertIsNotNone(status)
+        self.assertTrue(status["valid"])
+        self.assertTrue(status["initialized"])
+        self.assertEqual(status["total_records"], 3)
+
+    def test_custom_file_probe_does_not_overwrite_the_health_cache(self):
         out = StringIO()
 
         call_command("verify_audit_trail", "--file", str(self.path), stdout=out)
 
-        text = out.getvalue()
-        self.assertIn("[OK] audit_chain", text)
-        self.assertIn("Audit hash chain verified.", text)
-        status = cache.get("audit_chain_status")
-        self.assertIsNotNone(status)
-        self.assertTrue(status["valid"])
-        self.assertEqual(status["total_records"], 3)
+        self.assertIn("[OK] audit_chain", out.getvalue())
+        self.assertIn("Audit hash chain verified.", out.getvalue())
+        self.assertIsNone(cache.get("audit_chain_status"))
+
+    def test_missing_log_is_not_initialized_and_does_not_degrade_health(self):
+        missing = self.path.with_name("does-not-exist.jsonl")
+        out = StringIO()
+
+        call_command(
+            "verify_audit_trail",
+            "--file",
+            str(missing),
+            stdout=out,
+        )
+
+        self.assertIn("[SKIP] audit_chain: not initialized", out.getvalue())
+        self.assertIsNone(cache.get("audit_chain_status"))
+
+        with patch(
+            "trading.services.watchdog.get_watchdog_status",
+            return_value={"status": "HEALTHY", "active": True},
+        ):
+            health = check_system_health()
+
+        self.assertEqual(health["status"], "healthy")
+        self.assertIsNone(health["audit_chain"])
 
     def test_verification_is_read_only_for_a_torn_tail(self):
         self.path.write_bytes(
@@ -59,33 +95,9 @@ class VerifyAuditTrailCommandTests(TestCase):
         # logger constructor's repair behaviour, not a read-only audit.
         self.assertEqual(self.path.read_bytes(), before)
         self.assertFalse(sidecar.exists())
-        self.assertFalse(cache.get("audit_chain_status")["valid"])
+        self.assertIsNone(cache.get("audit_chain_status"))
 
-    def test_missing_log_is_invalid_and_degrades_health(self):
-        missing = self.path.with_name("does-not-exist.jsonl")
-
-        with self.assertRaises(CommandError):
-            call_command(
-                "verify_audit_trail",
-                "--file",
-                str(missing),
-                stdout=StringIO(),
-            )
-
-        status = cache.get("audit_chain_status")
-        self.assertFalse(status["valid"])
-        self.assertEqual(status["total_records"], 0)
-
-        with patch(
-            "trading.services.watchdog.get_watchdog_status",
-            return_value={"status": "HEALTHY", "active": True},
-        ):
-            health = check_system_health()
-
-        self.assertEqual(health["status"], "degraded")
-        self.assertFalse(health["audit_chain"]["valid"])
-
-    def test_tampered_chain_fails_and_marks_health_degraded(self):
+    def test_tampered_chain_fails_and_cached_status_degrades_health(self):
         lines = self.path.read_text(encoding="utf-8").splitlines()
         last = json.loads(lines[-1])
         last["status"] = "TAMPERED"
@@ -99,11 +111,21 @@ class VerifyAuditTrailCommandTests(TestCase):
                 str(self.path),
                 stdout=StringIO(),
             )
+        # A custom probe must not write the production health key.
+        self.assertIsNone(cache.get("audit_chain_status"))
 
-        status = cache.get("audit_chain_status")
-        self.assertFalse(status["valid"])
-        self.assertGreater(status["corrupted_records_count"], 0)
-
+        cache.set(
+            "audit_chain_status",
+            {
+                "valid": False,
+                "initialized": True,
+                "total_records": 3,
+                "corrupted_records_count": 1,
+                "head_seq": 2,
+                "checked_at": "2026-12-01T00:00:00+00:00",
+            },
+            timeout=900,
+        )
         with patch(
             "trading.services.watchdog.get_watchdog_status",
             return_value={"status": "HEALTHY", "active": True},

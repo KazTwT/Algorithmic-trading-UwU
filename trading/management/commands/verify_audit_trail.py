@@ -33,7 +33,36 @@ class Command(BaseCommand):
         )
 
     def handle(self, *args, **options):
-        path = Path(options["file"] or settings.TRADE_AUDIT_LOG_FILE)
+        default_path = Path(settings.TRADE_AUDIT_LOG_FILE)
+        path = (
+            Path(options["file"]).resolve()
+            if options["file"]
+            else default_path
+        )
+        is_production_path = path == default_path.resolve()
+        initialized = path.exists() and path.stat().st_size > 0
+
+        if not initialized:
+            # A fresh deployment has no audit file yet.  That is not a broken
+            # chain, and it must never poison the production health key.
+            status = {
+                "valid": None,
+                "initialized": False,
+                "total_records": 0,
+                "corrupted_records_count": 0,
+                "head_seq": None,
+                "checked_at": timezone.now().isoformat(),
+                "file": str(path),
+            }
+            if options["json"]:
+                self.stdout.write(json.dumps(status, sort_keys=True))
+            else:
+                self.stdout.write(
+                    "[SKIP] audit_chain: not initialized "
+                    "(no audit file/records yet)"
+                )
+            return
+
         # Read-only: do not run the logger constructor, which may quarantine
         # and truncate a torn tail.
         logger = TradeAuditLogger.__new__(TradeAuditLogger)
@@ -41,6 +70,7 @@ class Command(BaseCommand):
         report = logger.verify_audit_trail()
         status = {
             "valid": bool(report.get("valid")),
+            "initialized": True,
             "total_records": int(report.get("total_records") or 0),
             "corrupted_records_count": int(
                 report.get("corrupted_records_count") or 0
@@ -49,7 +79,10 @@ class Command(BaseCommand):
             "checked_at": timezone.now().isoformat(),
             "file": str(path),
         }
-        cache.set("audit_chain_status", status, timeout=900)
+        if is_production_path:
+            # A custom --file is an operator probe; it must not overwrite the
+            # status the production /health/ probe reads.
+            cache.set("audit_chain_status", status, timeout=900)
 
         if options["json"]:
             self.stdout.write(json.dumps(status, sort_keys=True))

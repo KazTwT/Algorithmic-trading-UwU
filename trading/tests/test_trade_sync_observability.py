@@ -77,6 +77,19 @@ class TradeSyncObservabilityTests(TestCase):
         self.assertEqual(status["consecutive_failures"], 1)
         self.assertFalse(status["healthy"])
 
+    def test_paper_cycle_does_not_clear_prior_failures(self):
+        record_failure("persistent settlement failure")
+
+        service = AutoTraderService(portfolio=self.portfolio)
+        service.settings.execution_mode = "paper"
+        service.trading_executor = None
+
+        service._sync_pending_trades_locked()
+
+        self.assertEqual(
+            get_trade_sync_status()["consecutive_failures"], 1
+        )
+
     def test_successful_sync_resets_the_counter(self):
         record_failure("old failure")
 

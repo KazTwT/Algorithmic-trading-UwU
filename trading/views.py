@@ -942,7 +942,7 @@ def delete_portfolio(request, portfolio_id):
             # the deletion: wiping local credentials while the brokerage link
             # remains active hides a live connection and falsely reports
             # success.
-            revoke_error = None
+            revoke_failed = False
             if portfolio.snaptrade_user_id:
                 try:
                     from trading.services.snaptrade_client import get_trading_executor
@@ -974,7 +974,7 @@ def delete_portfolio(request, portfolio_id):
                         executor.snaptrade.authentication.delete_snap_trade_user(user_id=portfolio.snaptrade_user_id)
                         logger.info(f"Deleted SnapTrade user {portfolio.snaptrade_user_id}")
                 except Exception as ex:
-                    revoke_error = str(ex)
+                    revoke_failed = True
                     logger.error(
                         "SnapTrade revoke failed for portfolio %s: %s",
                         portfolio.id,
@@ -982,7 +982,7 @@ def delete_portfolio(request, portfolio_id):
                         exc_info=True,
                     )
 
-            if revoke_error:
+            if revoke_failed:
                 messages.error(
                     request,
                     f'Portfolio "{portfolio_name}" was NOT deleted: the '

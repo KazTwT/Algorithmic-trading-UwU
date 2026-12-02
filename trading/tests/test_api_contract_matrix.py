@@ -1,6 +1,7 @@
 """#121: JSON API contract matrix for method and error envelopes."""
 
 from decimal import Decimal
+from unittest.mock import patch
 
 from django.urls import reverse
 
@@ -10,6 +11,8 @@ from trading.tests.support import AuthenticatedTestCase as TestCase
 
 class PostOnlyAPIContractTests(TestCase):
     def setUp(self):
+        from trading.models import Stock, TradingSignal
+
         self.portfolio = Portfolio.objects.create(
             name="API Contract Portfolio",
             initial_cash=Decimal("10000.00"),
@@ -17,14 +20,22 @@ class PostOnlyAPIContractTests(TestCase):
             total_value=Decimal("10000.00"),
             is_active=True,
         )
+        self.stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ")
+        self.signal = TradingSignal.objects.create(
+            stock=self.stock,
+            signal_date="2026-11-25",
+            signal_type="BUY",
+            target_quantity=1,
+        )
 
     def _urls(self):
         pid = self.portfolio.id
+        sid = self.signal.id
         return [
             ("execute_trade", [pid]),
             ("sync_portfolio", [pid]),
             ("liquidate_all_positions", [pid]),
-            ("unpend_signal", [1]),
+            ("unpend_signal", [sid]),
             ("execute_all_signals", []),
             ("execute_all_sells", []),
             ("execute_all_rebalance", []),
@@ -46,6 +57,60 @@ class PostOnlyAPIContractTests(TestCase):
             ("api_reset_kill_switch", []),
             ("api_run_simulation", []),
         ]
+
+    def test_every_post_endpoint_returns_a_json_envelope(self):
+        # refresh_all_stocks launches a background thread and the trigger_*
+        # endpoints run a full autotrader cycle (history refresh/provider calls);
+        # those paths have their own contract coverage.
+        skip = {
+            "refresh_all_stocks",
+            "trigger_autotrade_cycle",
+            "api_trigger_autotrade_cycle",
+            "api_trigger_rapid_fire_cycle",
+            "add_custom_stock",
+        }
+
+        class _NoNetworkClient:
+            def fetch_stock_data(self, *args, **kwargs):
+                return []
+
+        with (
+            patch("threading.Thread.start", return_value=None),
+            patch(
+                "trading.services.massive_client.get_massive_client",
+                return_value=_NoNetworkClient(),
+            ),
+        ):
+            for name, args in self._urls():
+                if name in skip:
+                    continue
+                with self.subTest(endpoint=name):
+                    url = (
+                        reverse(f"trading:{name}", args=args)
+                        if args
+                        else reverse(f"trading:{name}")
+                    )
+                    response = self.client.post(
+                        url, HTTP_X_REQUESTED_WITH="XMLHttpRequest"
+                    )
+
+                    self.assertIn(
+                        response.status_code, (200, 400, 404, 409, 502)
+                    )
+                    self.assertTrue(
+                        response.headers.get(
+                            "Content-Type", ""
+                        ).startswith("application/json")
+                    )
+                    payload = response.json()
+                    self.assertIn("success", payload)
+                    if not payload["success"]:
+                        self.assertTrue(
+                            "error" in payload or "message" in payload
+                        )
+                    body = response.content.decode("utf-8")
+                    self.assertNotIn("Traceback", body)
+                    self.assertNotIn('File "', body)
 
     def test_post_validation_failures_are_json_and_non_success(self):
         cases = [
@@ -91,14 +156,12 @@ class PostOnlyAPIContractTests(TestCase):
                 self.assertNotIn('File "', text)
 
     def test_recent_trades_is_bounded_and_returns_the_stream_envelope(self):
-        from trading.models import Stock
         from portfolio.models import Trade
 
-        stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ")
         for _ in range(3):
             Trade.objects.create(
                 portfolio=self.portfolio,
-                stock=stock,
+                stock=self.stock,
                 trade_type="BUY",
                 order_type="MARKET",
                 quantity=1,

@@ -258,23 +258,30 @@ class Command(BaseCommand):
     def _guard_market_hours_override(self, options, settings_obj):
         """Require an explicit, audited override for the market-hours gate."""
 
-        if not options.get("ignore_market_hours") or not getattr(
-            settings_obj, "market_hours_only", True
-        ):
+        if not getattr(settings_obj, "market_hours_only", True):
             return
-        if not options.get("force"):
+        ignore_flag = bool(options.get("ignore_market_hours"))
+        force = bool(options.get("force"))
+        if not (ignore_flag or force):
+            return
+        if ignore_flag and not force:
             raise CommandError(
                 "Refusing --ignore-market-hours while market_hours_only is "
                 "enabled: use --force for an explicit, audited override or "
                 "turn off the setting first."
             )
+        # --force alone also bypasses the gate in the cycle loop; record it so
+        # the safety override is never silent either way.
         try:
+            flags = "--force" + (
+                " --ignore-market-hours" if ignore_flag else ""
+            )
             AutomationLog.objects.create(
                 action="CYCLE_RUN",
                 status="WARNING",
                 details=(
-                    "[MarketGatekeeper] Explicit --ignore-market-hours "
-                    "override started while market_hours_only=True."
+                    f"[MarketGatekeeper] Explicit {flags} override started "
+                    "while market_hours_only=True."
                 ),
             )
         except Exception as audit_err:

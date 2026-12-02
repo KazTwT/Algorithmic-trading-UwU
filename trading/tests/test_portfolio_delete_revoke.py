@@ -37,7 +37,7 @@ class PortfolioDeleteRevokeTests(TestCase):
     def test_failed_revoke_keeps_the_portfolio_and_credentials(self):
         class _Connections:
             def list_brokerage_authorizations(self, **kwargs):
-                raise RuntimeError("SnapTrade 503")
+                raise RuntimeError()
 
             def disable_brokerage_authorization(self, **kwargs):
                 raise AssertionError("must not be reached")
