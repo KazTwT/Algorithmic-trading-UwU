@@ -232,6 +232,42 @@ class AuditSegmentChainTests(SimpleTestCase):
             self.assertIn(f"audit.{stamp}-0005.jsonl", names)
             self.assertNotIn(f"audit.{stamp}-0000.jsonl", names)
 
+    def test_replay_walks_every_rotated_archive(self):
+        with tempfile.TemporaryDirectory(
+            prefix="audit-replay-archives-"
+        ) as tmp:
+            directory = Path(tmp)
+            logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
+            logger.MAX_LOG_BYTES = 1
+            logger.MAX_ARCHIVES = 50
+            try:
+                for index in range(12):
+                    logger.log_event(
+                        "ORDER_FILLED",
+                        trade=None,
+                        data={
+                            "trade_id": 100 + index,
+                            "portfolio_id": 1,
+                            "trade_type": "BUY",
+                            "quantity": 1,
+                            "filled_quantity": 1,
+                            "filled_price": "100.00",
+                            "status": "FILLED",
+                        },
+                    )
+            finally:
+                logger.MAX_LOG_BYTES = 50 * 1024 * 1024
+                logger.MAX_ARCHIVES = 5
+
+            self.assertGreaterEqual(
+                len(list(directory.glob("audit.*.jsonl"))), 2
+            )
+            replay = logger.replay_audit_trail()
+
+        self.assertTrue(replay["success"])
+        self.assertEqual(replay["total_trades_reconstructed"], 12)
+        self.assertEqual(replay["total_fills_replayed"], 12)
+
     def test_restart_after_rotation_continues_instead_of_rerooting(self):
         directory, logger = self._rotate_many(count=6)
 

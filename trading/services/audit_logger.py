@@ -244,21 +244,28 @@ class TradeAuditLogger:
             return None, str(exc)
 
     def _write_state_file(self, path: Path, seq: int, hash_value: str) -> bool:
-        tmp = path.with_name(f"{path.name}.tmp-{os.getpid()}")
-        try:
-            tmp.write_text(
-                json.dumps({"seq": int(seq), "hash": str(hash_value)}),
-                encoding="utf-8",
+        payload = json.dumps({"seq": int(seq), "hash": str(hash_value)})
+        last_error: Optional[OSError] = None
+        for attempt in range(6):
+            # A fresh temp name per attempt avoids Windows sharing/AV locks on
+            # a just-replaced file and makes the retry actually retry.
+            tmp = path.with_name(
+                f"{path.name}.tmp-{os.getpid()}-{uuid.uuid4().hex}"
             )
-            os.replace(tmp, path)
-            return True
-        except OSError as exc:
-            logger.error("[AuditLogger] Could not write %s: %s", path, exc)
             try:
-                tmp.unlink()
-            except OSError:
-                pass
-            return False
+                tmp.write_text(payload, encoding="utf-8")
+                os.replace(tmp, path)
+                return True
+            except OSError as exc:
+                last_error = exc
+                try:
+                    tmp.unlink()
+                except OSError:
+                    pass
+                if attempt < 5:
+                    time.sleep(0.01 * (attempt + 1))
+        logger.error("[AuditLogger] Could not write %s: %s", path, last_error)
+        return False
 
     def _read_anchor(self) -> Tuple[Optional[Tuple[int, str]], Optional[str]]:
         return self._read_state_file(self._anchor_path())
@@ -378,21 +385,43 @@ class TradeAuditLogger:
                 )
             )
             keep = max(1, int(self.MAX_ARCHIVES))
+            anchor_path = self._anchor_path()
+            previous_anchor = self._read_anchor()[0]
             for old in archives[: -keep]:
                 tail = self._last_record_of(old)
+                # Persist the new anchor BEFORE deleting the segment.  If the
+                # anchor cannot be written, leave the archive in place rather
+                # than leaving a gap that verification can never reconcile.
+                if tail is not None and not self._write_state_file(
+                    anchor_path, *tail
+                ):
+                    logger.error(
+                        "[AuditLogger] Retention paused: could not persist "
+                        "the anchor before pruning %s.",
+                        old,
+                    )
+                    break
                 try:
                     old.unlink()
                 except OSError as exc:
                     logger.warning(
                         "[AuditLogger] Could not prune archive %s: %s", old, exc
                     )
-                    continue
-                # Advance the anchor only after a successful prune, so the
-                # remaining chain still starts exactly where verification
-                # expects.  Deleting an archive outside this path makes the
-                # first retained record's prev_hash disagree with the anchor.
+                    # The anchor now points at a segment that still exists;
+                    # restore the last still-correct anchor before leaving.
+                    if tail is not None:
+                        if previous_anchor is None:
+                            try:
+                                anchor_path.unlink()
+                            except OSError:
+                                pass
+                        else:
+                            self._write_state_file(
+                                anchor_path, *previous_anchor
+                            )
+                    break
                 if tail is not None:
-                    self._write_state_file(self._anchor_path(), *tail)
+                    previous_anchor = tail
         except OSError as exc:
             logger.warning("[AuditLogger] Log rotation failed: %s", exc)
 
@@ -812,6 +841,23 @@ class TradeAuditLogger:
 
         return record
 
+    def _segment_paths(self, target_path: Path) -> List[Path]:
+        """Return the ordered segments for the configured trail.
+
+        A custom single-file verification/replay stays on that file; the
+        canonical trail includes every rotated archive plus the live segment.
+        """
+
+        if target_path.resolve() != Path(self.log_file).resolve():
+            return [target_path]
+        archives = sorted(
+            self.log_file.parent.glob(
+                f"{self.log_file.stem}.*{self.log_file.suffix}"
+            ),
+            key=lambda path: path.name,
+        )
+        return archives + [target_path]
+
     def verify_audit_trail(self, file_path: Optional[Union[str, Path]] = None) -> Dict[str, Any]:
         """
         Scans and verifies the cryptographic SHA-256 hash chain and JSON integrity of the audit log.
@@ -835,13 +881,7 @@ class TradeAuditLogger:
         expected_prev_hash = GENESIS_HASH
 
         if segment_mode:
-            archives = sorted(
-                self.log_file.parent.glob(
-                    f"{self.log_file.stem}.*{self.log_file.suffix}"
-                ),
-                key=lambda path: path.name,
-            )
-            segment_paths = archives + [target_path]
+            segment_paths = self._segment_paths(target_path)
             anchor, anchor_error = self._read_anchor()
             if anchor_error:
                 corrupted_lines.append({
@@ -1003,56 +1043,57 @@ class TradeAuditLogger:
         cash_deltas: Dict[int, Decimal] = {}
         fills_count = 0
 
-        with open(target_path, "r", encoding="utf-8") as f:
-            for raw_line in f:
-                clean_line = raw_line.strip()
-                if not clean_line:
-                    continue
-                record = json.loads(clean_line)
-                ev = record.get("event_type")
-                tid = record.get("trade_id")
-                pid = record.get("portfolio_id")
+        for segment in self._segment_paths(target_path):
+            with open(segment, "r", encoding="utf-8") as f:
+                for raw_line in f:
+                    clean_line = raw_line.strip()
+                    if not clean_line:
+                        continue
+                    record = json.loads(clean_line)
+                    ev = record.get("event_type")
+                    tid = record.get("trade_id")
+                    pid = record.get("portfolio_id")
 
-                if not tid:
-                    continue
+                    if not tid:
+                        continue
 
-                if tid not in reconstructed_trades:
-                    reconstructed_trades[tid] = {
-                        "trade_id": tid,
-                        "portfolio_id": pid,
-                        "portfolio_name": record.get("portfolio_name"),
-                        "ticker": record.get("ticker"),
-                        "trade_type": record.get("trade_type"),
-                        "order_type": record.get("order_type"),
-                        "quantity": record.get("quantity"),
-                        "status": record.get("status"),
-                        "filled_quantity": 0,
-                        "filled_price": None,
-                        "fills": [],
-                        "events": [],
-                    }
+                    if tid not in reconstructed_trades:
+                        reconstructed_trades[tid] = {
+                            "trade_id": tid,
+                            "portfolio_id": pid,
+                            "portfolio_name": record.get("portfolio_name"),
+                            "ticker": record.get("ticker"),
+                            "trade_type": record.get("trade_type"),
+                            "order_type": record.get("order_type"),
+                            "quantity": record.get("quantity"),
+                            "status": record.get("status"),
+                            "filled_quantity": 0,
+                            "filled_price": None,
+                            "fills": [],
+                            "events": [],
+                        }
 
-                trade_state = reconstructed_trades[tid]
-                trade_state["events"].append(ev)
-                trade_state["status"] = record.get("status")
+                    trade_state = reconstructed_trades[tid]
+                    trade_state["events"].append(ev)
+                    trade_state["status"] = record.get("status")
 
-                if ev in ("ORDER_FILLED", "FILL_EXECUTED", "TRADE_FILLED"):
-                    fills_count += 1
-                    fq = record.get("filled_quantity") or record.get("quantity", 0)
-                    fp = Decimal(str(record.get("filled_price") or record.get("price", "0")))
-                    comm = Decimal(str(record.get("commission", "0.00")))
-                    trade_state["filled_quantity"] = fq
-                    trade_state["filled_price"] = str(fp)
+                    if ev in ("ORDER_FILLED", "FILL_EXECUTED", "TRADE_FILLED"):
+                        fills_count += 1
+                        fq = record.get("filled_quantity") or record.get("quantity", 0)
+                        fp = Decimal(str(record.get("filled_price") or record.get("price", "0")))
+                        comm = Decimal(str(record.get("commission", "0.00")))
+                        trade_state["filled_quantity"] = fq
+                        trade_state["filled_price"] = str(fp)
 
-                    if pid:
-                        if pid not in cash_deltas:
-                            cash_deltas[pid] = Decimal("0.00")
-                        cost = (Decimal(str(fq)) * fp)
-                        tt = (record.get("trade_type") or "").upper()
-                        if tt == "BUY":
-                            cash_deltas[pid] -= (cost + comm)
-                        elif tt == "SELL":
-                            cash_deltas[pid] += (cost - comm)
+                        if pid:
+                            if pid not in cash_deltas:
+                                cash_deltas[pid] = Decimal("0.00")
+                            cost = (Decimal(str(fq)) * fp)
+                            tt = (record.get("trade_type") or "").upper()
+                            if tt == "BUY":
+                                cash_deltas[pid] -= (cost + comm)
+                            elif tt == "SELL":
+                                cash_deltas[pid] += (cost - comm)
 
         return {
             "success": True,
