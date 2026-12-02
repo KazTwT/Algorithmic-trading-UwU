@@ -37,7 +37,23 @@ def _maybe_rotate_legacy_log(file_path: str) -> None:
             return
         base, ext = os.path.splitext(file_path)
         stamp = timezone.now().strftime("%Y%m%d%H%M%S%f")
-        archive = f"{base}.{stamp}{ext}"
+        # Windows clock resolution can repeat a microsecond under a fast loop;
+        # os.replace() onto an existing archive would silently destroy it.  Add
+        # a zero-padded counter (same scheme as the hash-chained audit log) so
+        # repeated timestamps stay unique and sort chronologically.
+        archive = None
+        for counter in range(10000):
+            candidate = f"{base}.{stamp}-{counter:04d}{ext}"
+            if not os.path.exists(candidate):
+                archive = candidate
+                break
+        if archive is None:
+            logger.error(
+                "[TradeAuditLogger] Rotation skipped: too many archives share "
+                "the timestamp %s.",
+                stamp,
+            )
+            return
         os.replace(file_path, archive)
 
         pattern = os.path.join(

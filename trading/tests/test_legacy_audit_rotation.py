@@ -1,6 +1,7 @@
 """#215: the legacy flat audit JSONL is bounded by rotation/retention."""
 
 import tempfile
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -46,6 +47,39 @@ class LegacyAuditRotationTests(SimpleTestCase):
         )
         self.assertTrue(integrity["is_intact"])
         self.assertGreater(integrity["valid_count"], 0)
+
+    def test_repeated_timestamp_never_overwrites_an_existing_archive(self):
+        """#250: a repeated rotation stamp must not replace a prior archive."""
+        stamp = "20261202091500123456"
+        with tempfile.TemporaryDirectory(
+            prefix="legacy-audit-collision-"
+        ) as tmp:
+            directory = Path(tmp)
+            path = directory / "audit_trades.jsonl"
+            existing = directory / f"audit_trades.{stamp}.jsonl"
+            existing.write_text("PRE-EXISTING-ARCHIVE-DATA\n", encoding="utf-8")
+            path.write_text("CURRENT-SEGMENT-DATA\n", encoding="utf-8")
+
+            with (
+                patch.object(trade_audit_logger, "MAX_LOG_BYTES", 1),
+                patch.object(
+                    trade_audit_logger.timezone,
+                    "now",
+                    return_value=datetime(2026, 12, 2, 9, 15, 0, 123456),
+                ),
+            ):
+                trade_audit_logger._maybe_rotate_legacy_log(str(path))
+
+            self.assertEqual(
+                existing.read_text(encoding="utf-8"),
+                "PRE-EXISTING-ARCHIVE-DATA\n",
+            )
+            rotated = sorted(directory.glob(f"audit_trades.{stamp}-*.jsonl"))
+            self.assertEqual(len(rotated), 1)
+            self.assertEqual(
+                rotated[0].read_text(encoding="utf-8"),
+                "CURRENT-SEGMENT-DATA\n",
+            )
 
     def test_small_legacy_log_is_not_rotated(self):
         directory = Path(tempfile.mkdtemp(prefix="legacy-audit-small-"))

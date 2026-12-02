@@ -1,5 +1,10 @@
+import importlib
+import logging
+
 from django.apps import AppConfig
 from django.db.backends.signals import connection_created
+
+logger = logging.getLogger(__name__)
 
 
 def enable_sqlite_optimizations(sender, connection, **kwargs):
@@ -32,14 +37,19 @@ class TradingConfig(AppConfig):
             pass
 
         connection_created.connect(enable_sqlite_optimizations)
-        try:
-            import trading.signals  # noqa: F401
-        except Exception:
-            pass
-        try:
-            import trading.checks  # noqa: F401
-        except Exception:
-            pass
+        # Importing these modules registers the audit/execution-quality signal
+        # receivers and the ``check --deploy`` checks.  A failure here silently
+        # disables those hooks, so never swallow it: log the full traceback and
+        # keep starting the rest of the app.
+        for module_name in ("trading.signals", "trading.checks"):
+            try:
+                importlib.import_module(module_name)
+            except Exception:
+                logger.exception(
+                    "[Startup] Failed to import %s; its hooks/checks are "
+                    "disabled for this process.",
+                    module_name,
+                )
 
         # Autonomous trading daemon is completely decoupled from Django process lifecycle.
         # Run exclusively via standalone command: python manage.py run_autotrader

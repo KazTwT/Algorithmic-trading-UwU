@@ -588,6 +588,10 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
     settings_info = None
     broker_sync_info = None
     broker_sync_stale = False
+    # A reachable database with an un-migrated/corrupt schema still cannot
+    # confirm settings or the active portfolio.  That is a degraded probe, not
+    # a healthy one, even though ``SELECT 1`` succeeds.
+    model_inspection_ok = False
     try:
         from portfolio.models import Portfolio
         from trading.models import SystemSettings
@@ -655,8 +659,14 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
                     # exists, never the raw broker/driver text.
                     "error_present": bool(port.broker_sync_error),
                 }
+        model_inspection_ok = True
     except Exception as model_err:
-        logger.debug(f"[HealthCheck] Model inspection note: {model_err}")
+        # A broken/un-migrated schema must be visible in server logs, not
+        # swallowed at debug: it disables every settings/portfolio degraded
+        # branch below.
+        logger.error(
+            "[HealthCheck] Settings/portfolio inspection failed: %s", model_err
+        )
 
     # Per-trade broker settlement failures are process-local.  Three failed
     # cycles in a row means the ledger may no longer match the broker; expose
@@ -718,6 +728,10 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
     # Determine overall status
     if not db_ok:
         overall_status = "unhealthy"
+    elif not model_inspection_ok:
+        # Connected but the ORM cannot read settings/portfolios: never claim
+        # healthy when the safety-critical state is unknown.
+        overall_status = "degraded"
     elif watchdog.get("status") in ("STALLED", "DEAD") and settings_info and settings_info.get("auto_trading_enabled"):
         overall_status = "degraded"
     elif not watchdog.get("active") and settings_info and settings_info.get("auto_trading_enabled"):
@@ -758,6 +772,7 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
         "timestamp": timezone.now().isoformat(),
         "database": {
             "connected": db_ok,
+            "schema_ok": model_inspection_ok,
             "vendor": connection.vendor,
             "latency_ms": db_latency_ms,
             "error": db_error,
