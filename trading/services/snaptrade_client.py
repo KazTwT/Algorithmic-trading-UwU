@@ -337,6 +337,59 @@ def _positions_market_value(positions_data):
     return total
 
 
+# SnapTrade spells a completed order in several ways across API versions.
+_FILLED_ORDER_STATUSES = frozenset(
+    {"EXECUTED", "FILLED", "COMPLETE", "SETTLED"}
+)
+
+
+def _confirmed_filled_net_quantities(orders_data):
+    """Net signed filled share quantity per ticker from confirmed broker orders.
+
+    Positive means bought, negative means sold.  This lets the cash-only-book
+    guard distinguish a genuine full exit (the broker confirms a SELL that
+    covers the local slice) from a truncated positions response.  Without it a
+    real sale stays a phantom local holding because the positions list is
+    empty and the guard refuses to close anything.
+    """
+
+    net: Dict[str, Decimal] = {}
+    for item in orders_data or []:
+        try:
+            status = str(
+                _extract_snaptrade_val(item, "status", "")
+            ).upper()
+            if status not in _FILLED_ORDER_STATUSES:
+                continue
+            action = str(
+                _extract_snaptrade_val(item, "action", "")
+            ).upper()
+            if "SELL" in action:
+                sign = Decimal("-1")
+            elif "BUY" in action:
+                sign = Decimal("1")
+            else:
+                continue
+            symbol, _ = _extract_ticker_and_name(item)
+            if not symbol:
+                continue
+            qty = (
+                _extract_snaptrade_float(item, "filled_quantity", 0)
+                or _extract_snaptrade_float(item, "total_quantity", 0)
+                or _extract_snaptrade_float(item, "units", 0)
+                or 0
+            )
+            if qty <= 0:
+                continue
+            key = symbol.strip().upper()
+            net[key] = net.get(key, Decimal("0.00")) + (
+                Decimal(str(qty)) * sign
+            )
+        except Exception:
+            continue
+    return net
+
+
 def _extract_ticker_and_name(pos_data):
     """
     Safely extract ticker symbol and company name from any SnapTrade position payload structure.
@@ -1171,14 +1224,45 @@ class TradingExecutor:
                     # The broker omitted total/equity, so the derived total is
                     # self-consistent with whatever (possibly truncated)
                     # positions list came back.  A local holding absent from
-                    # that list cannot be proven sold; preserve it and report
-                    # PARTIAL instead of zeroing a real book and claiming OK.
+                    # that list cannot be proven sold *by the list alone*.
+                    # Corroborate it against the confirmed filled orders
+                    # already fetched above: a net SELL covering the slice (or
+                    # a net BUY covering a short) is proof the broker closed
+                    # it, so the row must be zeroed even though the positions
+                    # list is untrustworthy.  Uncorroborated rows stay put and
+                    # keep the sync PARTIAL as true truncation.
+                    confirmed_net = _confirmed_filled_net_quantities(orders_data)
                     local_only = list(
                         port.positions.select_for_update()
                         .exclude(stock__ticker__in=active_symbols)
-                        .filter(quantity__gt=0)
+                        .exclude(quantity=0)
                     )
-                    if local_only:
+                    unexplained = []
+                    for old_pos in local_only:
+                        ticker = (old_pos.stock.ticker or "").strip().upper()
+                        net = confirmed_net.get(ticker, Decimal("0.00"))
+                        if old_pos.quantity > 0:
+                            corroborated = net <= -abs(old_pos.quantity)
+                        else:
+                            corroborated = net >= abs(old_pos.quantity)
+                        if corroborated:
+                            # Broker cash/equity already includes the
+                            # proceeds; only the local share row is stale.
+                            old_pos.quantity = Decimal("0")
+                            old_pos.current_value = Decimal("0.00")
+                            old_pos.unrealized_pnl = Decimal("0.00")
+                            old_pos.unrealized_pnl_percent = Decimal("0.00")
+                            old_pos.save(
+                                update_fields=[
+                                    "quantity",
+                                    "current_value",
+                                    "unrealized_pnl",
+                                    "unrealized_pnl_percent",
+                                ]
+                            )
+                        else:
+                            unexplained.append(old_pos)
+                    if unexplained:
                         book_confirmed = False
                         sync_complete = False
                         sync_error = (

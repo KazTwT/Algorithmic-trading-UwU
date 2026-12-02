@@ -231,6 +231,119 @@ class SnapTradeTruncatedCashOnlyTests(TestCase):
         )
 
 
+class _SoldOutCashOnlyAccountInfo(_CashOnlyBalanceAccountInfo):
+    """Cash-only balance, empty positions, and a confirmed filled SELL."""
+
+    def get_all_account_positions(self, **kwargs):
+        return _Response({"results": []})
+
+    def get_user_account_balance(self, **kwargs):
+        return _Response({"balances": [{"currency": "USD", "cash": 6000.0}]})
+
+    def list_all_user_accounts(self, **kwargs):
+        return _Response(
+            [
+                {
+                    "id": "cash-only-account",
+                    "number": "PA123456",
+                    "name": "Alpaca Paper",
+                    "balance": {"cash": 6000.0},
+                }
+            ]
+        )
+
+    def get_account_details(self, **kwargs):
+        return _Response(
+            {
+                "id": "cash-only-account",
+                "number": "PA123456",
+                "is_paper": True,
+                "balance": {"cash": 6000.0},
+            }
+        )
+
+    def get_user_account_orders_v2(self, **kwargs):
+        return _Response(
+            {
+                "orders": [
+                    {
+                        "brokerage_order_id": "ord-sell",
+                        "status": "FILLED",
+                        "action": "SELL",
+                        "symbol": "BIL",
+                        "total_quantity": 10,
+                        "filled_quantity": 10,
+                        "execution_price": 100.0,
+                    }
+                ]
+            }
+        )
+
+
+class _SoldOutCashOnlySnapTrade:
+    def __init__(self):
+        self.account_information = _SoldOutCashOnlyAccountInfo()
+
+
+class SnapTradeSoldOutCashOnlyTests(TestCase):
+    def test_confirmed_full_sale_closes_the_row_and_sync_recovers(self):
+        portfolio = Portfolio.objects.create(
+            name="Sold Out Cash Only",
+            initial_cash=Decimal("6000.00"),
+            current_cash=Decimal("5000.00"),
+            total_value=Decimal("6000.00"),
+            last_synced_at=timezone.now() - timedelta(hours=2),
+            snaptrade_user_id="cash-only-user",
+            snaptrade_account_id="cash-only-account",
+            snaptrade_user_secret="cash-only-secret",
+            is_active=True,
+        )
+        bil = Stock.objects.create(ticker="BIL", name="T-Bills")
+        Position.objects.create(
+            portfolio=portfolio,
+            stock=bil,
+            quantity=10,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("100.00"),
+            current_value=Decimal("1000.00"),
+        )
+        sell = Trade.objects.create(
+            portfolio=portfolio,
+            stock=bil,
+            trade_type="SELL",
+            order_type="MARKET",
+            quantity=10,
+            price=Decimal("100.00"),
+            status="SUBMITTED",
+            external_order_id="ord-sell",
+            is_settled=False,
+        )
+
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = _SoldOutCashOnlySnapTrade()
+        with patch("trading.services.autotrader.AutoTrader"):
+            executor.sync_portfolio_positions(portfolio)
+            # A second sync must stay healthy: the phantom row is gone and the
+            # imported trade is already settled.
+            executor.sync_portfolio_positions(portfolio)
+
+        portfolio.refresh_from_db()
+        sell.refresh_from_db()
+        self.assertTrue(portfolio._broker_sync_ok)
+        self.assertEqual(portfolio.sync_status, "OK")
+        self.assertEqual(portfolio.broker_sync_error, "")
+        self.assertEqual(portfolio.current_cash, Decimal("6000.00"))
+        self.assertEqual(portfolio.total_value, Decimal("6000.00"))
+        self.assertEqual(
+            Position.objects.get(
+                portfolio=portfolio, stock=bil
+            ).quantity,
+            0,
+        )
+        self.assertEqual(sell.status, "FILLED")
+        self.assertTrue(sell.is_settled)
+
+
 class _PartialAlpacaClient:
     is_paper = True
 
