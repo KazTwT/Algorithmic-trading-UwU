@@ -65,6 +65,47 @@ class Command(BaseCommand):
             else f"{len(empty_history)}: {', '.join(empty_history[:25])}",
         )
 
+        raw_only = [
+            stock.ticker
+            for stock in stocks.filter(num_bars__gt=0).order_by("ticker")
+            if stock.price_data.filter(adjusted_close__isnull=True).exists()
+        ]
+        report(
+            "OK" if not raw_only else "WARN",
+            "raw_only_history",
+            "none"
+            if not raw_only
+            else f"{len(raw_only)}: {', '.join(raw_only[:25])}",
+        )
+
+        folded = {}
+        for ticker in stocks.values_list("ticker", flat=True):
+            folded.setdefault(ticker.replace("-", "."), []).append(ticker)
+        dot_dash_duplicates = {
+            key: values for key, values in folded.items() if len(values) > 1
+        }
+        report(
+            "OK" if not dot_dash_duplicates else "WARN",
+            "dot_dash_duplicates",
+            "none"
+            if not dot_dash_duplicates
+            else "; ".join(
+                f"{key}: {', '.join(sorted(values))}"
+                for key, values in sorted(dot_dash_duplicates.items())
+            ),
+        )
+
+        tracked = set(stocks.values_list("ticker", flat=True))
+        if total >= 100:
+            from trading.services.massive_client import SP500_UNIVERSE
+
+            untracked = [ticker for ticker in SP500_UNIVERSE if ticker not in tracked]
+            report(
+                "OK" if not untracked else "WARN",
+                "bundled_symbols",
+                "complete" if not untracked else f"{len(untracked)} not tracked",
+            )
+
         invalid_symbols = [
             ticker
             for ticker in stocks.order_by("ticker").values_list("ticker", flat=True)

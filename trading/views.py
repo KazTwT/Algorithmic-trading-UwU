@@ -3055,9 +3055,15 @@ def add_custom_stock(request):
                         logger.warning(f"Async backfill error for {tk}: {err}")
             except Exception as e:
                 logger.error(f"Async backfill worker error: {e}")
+            finally:
+                cache.delete("universe_view_cached_stocks")
 
         import threading
         threading.Thread(target=_async_backfill, args=(list(backfill_deferred),), daemon=True).start()
+
+    # The universe table is cached for 30s; an add/repair must not keep showing
+    # the pre-add rows after the request returns.
+    cache.delete("universe_view_cached_stocks")
 
     msg = f"Successfully added {len(added_stocks)} stock(s) to universe."
     if repair_remaining:
@@ -3368,6 +3374,7 @@ def refresh_stock(request, ticker):
         latest_close = float(latest.close) if latest and latest.close else 0.0
         if latest and latest.close:
             stock.latest_close_price = latest.close
+        cache.delete("universe_view_cached_stocks")
         return JsonResponse({
             'success': True,
             'ticker': stock.ticker,
@@ -3444,6 +3451,7 @@ def refresh_all_stocks(request):
         )
 
     def background_worker():
+        cache.delete("universe_view_cached_stocks")
         for st in stocks:
             try:
                 rows = client.fetch_stock_data(st.ticker, start_date, end_date, use_cache=False, force_network=True)
@@ -3453,9 +3461,11 @@ def refresh_all_stocks(request):
                     st.latest_close_price = latest.close
             except Exception as e:
                 logger.warning(f"Background refresh failed for {st.ticker}: {e}")
+        cache.delete("universe_view_cached_stocks")
 
     thread = threading.Thread(target=background_worker, daemon=True)
     thread.start()
+    cache.delete("universe_view_cached_stocks")
     return JsonResponse({
         'success': True,
         'message': 'Price history refresh for all active stocks started in background.'

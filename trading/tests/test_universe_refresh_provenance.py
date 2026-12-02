@@ -4,6 +4,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from unittest.mock import patch
 
+from django.core.cache import cache
 from django.urls import reverse
 
 from trading.models import PriceData, Stock
@@ -53,6 +54,35 @@ def _seed_history(days, unverified_day=None):
 
 
 class UniverseRefreshProvenanceTests(TestCase):
+    def test_refresh_stock_invalidates_the_universe_view_cache(self):
+        stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust")
+        cache.set("universe_view_cached_stocks", ("stale", 0), 30)
+
+        class _Client:
+            def fetch_stock_data(self, *args, **kwargs):
+                return [
+                    {
+                        "date": date(2026, 12, 10),
+                        "open": 100.0,
+                        "high": 101.0,
+                        "low": 99.0,
+                        "close": 100.0,
+                        "volume": 1000,
+                        "adjusted_close": 100.0,
+                    }
+                ]
+
+        with patch(
+            "trading.services.massive_client.get_massive_client",
+            return_value=_Client(),
+        ):
+            response = self.client.post(
+                reverse("trading:refresh_stock", args=["QQQ"])
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(cache.get("universe_view_cached_stocks"))
+
     def test_refresh_stock_repairs_existing_raw_only_and_corrected_bars(self):
         stock = Stock.objects.create(ticker="QQQ", name="Invesco QQQ Trust")
         existing_day = date(2026, 12, 10)

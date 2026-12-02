@@ -166,7 +166,7 @@ only when missing and never resets an existing password (set
 | `overnight_preflight` | Read-only broker/quote-feed/window/RTH-close check before enabling 23/5. |
 | `verify_audit_trail` | Read-only SHA-256 audit-chain verification; caches status for `/healthz/`. |
 | `check_data_integrity` | Read-only ledger/settings/V10-history audit. |
-| `universe_audit` | Read-only stock-universe audit: size, retired/empty rows, symbols, V10 basket. |
+| `universe_audit` | Read-only stock-universe audit: size, empty/raw-only rows, symbol duplicates, bundled coverage. |
 | `ensure_superuser` | Create the first operator from `DJANGO_SUPERUSER_*` on deploy. |
 | `sync_portfolio` | Reconcile one portfolio with the connected broker. |
 | `pull_massive_data` | Backfill daily bars from the Massive provider. |
