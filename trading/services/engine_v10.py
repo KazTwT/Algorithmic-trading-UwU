@@ -270,6 +270,33 @@ class V10Engine:
 
     # -- decision ----------------------------------------------------------
 
+    def latest_provenance(self) -> Dict[str, Dict[str, Any]]:
+        """Newest stored bar provenance per V10 ticker (date/kind/minute/verified)."""
+
+        from trading.services.overnight_policy import rth_close_problem
+
+        cutoff = self._decision_cutoff()
+        out: Dict[str, Dict[str, Any]] = {}
+        for ticker in self.tickers():
+            row = (
+                PriceData.objects.filter(
+                    stock__ticker=ticker, date__lte=cutoff
+                )
+                .order_by("-date")
+                .values_list("date", "session_kind", "close_minute_et")
+                .first()
+            )
+            if row is None:
+                continue
+            day, kind, minute = row
+            out[ticker] = {
+                "date": day.isoformat(),
+                "session_kind": kind,
+                "close_minute_et": minute,
+                "verified": rth_close_problem(day, kind, minute) is None,
+            }
+        return out
+
     def decision(self) -> Tuple[Optional[V10Decision], str]:
         """Replayed decision, cached by the stored V10 data fingerprint.
 

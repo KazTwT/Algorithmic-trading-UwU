@@ -112,6 +112,24 @@ def _latest_stored_close(stock_id):
     )
 
 
+def _latest_verified_stored_close(stock_id):
+    """Newest stored RTH close for one stock (bounded tail scan)."""
+
+    from trading.services.overnight_policy import rth_close_problem
+
+    rows = (
+        PriceData.objects.filter(stock_id=stock_id, close__isnull=False)
+        .order_by("-date")
+        .values_list("date", "close", "session_kind", "close_minute_et")[:10]
+    )
+    for day, close, kind, minute in rows:
+        if close is None or close <= 0:
+            continue
+        if rth_close_problem(day, kind, minute) is None:
+            return close
+    return None
+
+
 def _row_adjusted_close(row):
     """Provider-adjusted close, or ``None`` when the provider did not supply it.
 
@@ -464,8 +482,16 @@ def dashboard(request):
         if close is not None and float(close) > 0:
             trade_prices[stock.ticker.upper()] = float(close)
 
+    try:
+        from trading.services.engine_v10 import V10Engine
+
+        v10_price_provenance = V10Engine().latest_provenance()
+    except Exception:
+        v10_price_provenance = {}
+
     context = {
         'trade_prices': trade_prices,
+        'v10_price_provenance': v10_price_provenance,
         'calculation_date': calculation_date,
         'momentum_stats': momentum_stats,
         'top_performers': top_performers,
@@ -1905,21 +1931,11 @@ def _execute_portfolio_sells_batch(portfolio, user_secret, use_broker, trading_e
     stock_ids = [signal.stock_id for signal in owned_pending_sells]
     latest_prices = {}
     if stock_ids:
-        cutoff = timezone.now().date() - timedelta(days=14)
-        recent_prices = PriceData.objects.filter(
-            stock_id__in=stock_ids, date__gte=cutoff
-        ).order_by('stock_id', '-date').values_list('stock_id', 'close')
-        for sid, close in recent_prices:
-            if sid not in latest_prices:
+        # Provenance-aware: a newer night/partial row must not price the batch.
+        for sid in dict.fromkeys(stock_ids):
+            close = _latest_verified_stored_close(sid)
+            if close is not None:
                 latest_prices[sid] = close
-        missing_ids = [sid for sid in stock_ids if sid not in latest_prices]
-        if missing_ids:
-            # Bounded per-stock lookup: never materialize a stock's entire
-            # price history just because it has no recent quote.
-            for sid in missing_ids:
-                close = _latest_stored_close(sid)
-                if close is not None:
-                    latest_prices[sid] = close
 
     executed_trades = []
     failed_orders = []
@@ -2057,21 +2073,11 @@ def _execute_portfolio_buys_batch(portfolio, user_secret, use_broker, trading_ex
     stock_ids = [signal.stock_id for signal in pending_buys]
     latest_prices = {}
     if stock_ids:
-        cutoff = timezone.now().date() - timedelta(days=14)
-        recent_prices = PriceData.objects.filter(
-            stock_id__in=stock_ids, date__gte=cutoff
-        ).order_by('stock_id', '-date').values_list('stock_id', 'close')
-        for sid, close in recent_prices:
-            if sid not in latest_prices:
+        # Provenance-aware: a newer night/partial row must not price the batch.
+        for sid in dict.fromkeys(stock_ids):
+            close = _latest_verified_stored_close(sid)
+            if close is not None:
                 latest_prices[sid] = close
-        missing_ids = [sid for sid in stock_ids if sid not in latest_prices]
-        if missing_ids:
-            # Bounded per-stock lookup: never materialize a stock's entire
-            # price history just because it has no recent quote.
-            for sid in missing_ids:
-                close = _latest_stored_close(sid)
-                if close is not None:
-                    latest_prices[sid] = close
 
     executed_trades = []
     failed_orders = []
@@ -2652,14 +2658,13 @@ def sync_portfolio(request, portfolio_id):
                 'sync_status': "PARTIAL",
             })
 
-        # Lock target portfolio and broker execution mode only after a fully
-        # confirmed sync.
+        # A confirmed sync may adopt the book and broker execution mode, but it
+        # must never turn automation back on: the operator may have disabled it
+        # deliberately, and "Sync" is a data action, not a trading opt-in.
         s_set = SystemSettings.get_settings()
         s_set.target_portfolio = portfolio
         s_set.execution_mode = "broker"
-        s_set.auto_trading_enabled = True
-        s_set.rapid_fire_enabled = True
-        s_set.save(update_fields=["target_portfolio", "execution_mode", "auto_trading_enabled", "rapid_fire_enabled"])
+        s_set.save(update_fields=["target_portfolio", "execution_mode"])
 
         return JsonResponse({
             'success': True,

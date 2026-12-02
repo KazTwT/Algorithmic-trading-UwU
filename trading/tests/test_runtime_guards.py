@@ -164,6 +164,35 @@ class AvailableCashPolicyTests(TestCase):
         )
 
 
+class PortfolioLockedContextTests(TestCase):
+    def test_portfolio_locked_refreshes_and_releases(self):
+        from trading.services.process_lock import portfolio_locked
+
+        portfolio = Portfolio.objects.create(
+            name="Locked Refresh Portfolio",
+            initial_cash=Decimal("100.00"),
+            current_cash=Decimal("100.00"),
+            total_value=Decimal("100.00"),
+            is_active=True,
+        )
+        stale = Portfolio.objects.get(pk=portfolio.pk)
+        Portfolio.objects.filter(pk=portfolio.pk).update(current_cash=Decimal("50.00"))
+
+        with portfolio_locked(stale) as acquired:
+            self.assertTrue(acquired)
+            self.assertEqual(stale.current_cash, Decimal("50.00"))
+
+        # The OS lock must be released for the next cycle.
+        from trading.services.process_lock import (
+            InterProcessLock,
+            portfolio_rebalance_lock_name,
+        )
+
+        lock = InterProcessLock(portfolio_rebalance_lock_name(portfolio.pk))
+        self.assertTrue(lock.acquire())
+        lock.release()
+
+
 class CrossProcessRebalanceLockTests(TestCase):
     def test_only_one_process_can_hold_the_same_lock(self):
         name = portfolio_rebalance_lock_name("lock-test")

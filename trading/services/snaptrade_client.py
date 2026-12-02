@@ -89,6 +89,24 @@ _UNIVERSAL_SYMBOL_CACHE: Dict[str, Tuple[str, str]] = {}
 _UNIVERSAL_SYMBOL_BY_TICKER_CACHE: Dict[str, str] = {}
 
 
+def _record_sync_attempt(portfolio, ok, error="", at=None):
+    """Persist the last broker-sync attempt, including failed/early returns."""
+
+    stamp = at or timezone.now()
+    message = (error or "")[:500]
+    try:
+        Portfolio.objects.filter(pk=portfolio.pk).update(
+            last_sync_attempt_at=stamp,
+            last_sync_attempt_ok=ok,
+            last_sync_attempt_error=message,
+        )
+    except Exception as exc:  # pragma: no cover - defensive
+        logger.debug("[Sync] Could not persist sync attempt: %s", exc)
+    portfolio.last_sync_attempt_at = stamp
+    portfolio.last_sync_attempt_ok = ok
+    portfolio.last_sync_attempt_error = message
+
+
 def _is_uuid(val: Any) -> bool:
     if not val or not isinstance(val, str):
         return False
@@ -620,6 +638,8 @@ class TradingExecutor:
         if not user_secret:
             raise ValueError("SnapTrade user secret is required for API operations")
 
+        _record_sync_attempt(portfolio, None)
+
         # Freshness marker for the execution host.  The caller must not size a
         # rotation against a portfolio that still holds last-seen local values
         # because the broker positions endpoint failed.
@@ -703,6 +723,11 @@ class TradingExecutor:
                 logger.warning(f"get_all_account_positions error (rate limit or network): {e}")
                 if not api_positions_success and not positions_data:
                     portfolio._broker_sync_error = f"positions endpoint failed: {e}"
+                    _record_sync_attempt(
+                        portfolio,
+                        False,
+                        portfolio._broker_sync_error,
+                    )
                     return list(portfolio.positions.filter(quantity__gt=0).select_related("stock"))
 
             # Strategy 3: Fetch live balance details
@@ -1392,10 +1417,12 @@ class TradingExecutor:
             portfolio._broker_sync_ok = sync_complete
             portfolio._broker_sync_error = sync_error
             portfolio._broker_sync_at = timezone.now()
+            _record_sync_attempt(portfolio, sync_complete, sync_error or "")
             return synced_positions
 
         except (ValueError, TypeError, KeyError) as e:
             portfolio._broker_sync_error = str(e)
+            _record_sync_attempt(portfolio, False, str(e))
             logger.error(f"Error syncing portfolio positions: {str(e)}")
             raise
 

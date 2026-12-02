@@ -447,14 +447,9 @@ class AutoTraderService:
             # processes with separate LocMem caches; without the OS file lock
             # both could read the same pre-trade book and submit opposite
             # BIL orders.  Skip (never queue) the overlapping cycle.
-            from trading.services.process_lock import (
-                interprocess_lock,
-                portfolio_rebalance_lock_name,
-            )
+            from trading.services.process_lock import portfolio_locked
 
-            with interprocess_lock(
-                portfolio_rebalance_lock_name(getattr(self.portfolio, "pk", "none"))
-            ) as acquired:
+            with portfolio_locked(self.portfolio) as acquired:
                 if not acquired:
                     logger.warning(
                         "[AutoTrader] Cross-process rebalance lock is held for portfolio %s; skipping overlapping cycle.",

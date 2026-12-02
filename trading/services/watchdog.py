@@ -580,6 +580,14 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
                     "status": sync_status,
                     "age_seconds": round(age, 1) if age is not None else None,
                     "stale_after_seconds": stale_after,
+                    "last_attempt_at": (
+                        port.last_sync_attempt_at.isoformat()
+                        if getattr(port, "last_sync_attempt_at", None)
+                        else None
+                    ),
+                    "last_attempt_ok": getattr(
+                        port, "last_sync_attempt_ok", None
+                    ),
                     # Public probe: report only that a persisted explanation
                     # exists, never the raw broker/driver text.
                     "error_present": bool(port.broker_sync_error),
@@ -620,6 +628,14 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
     audit_chain_invalid = bool(
         audit_chain_info and not audit_chain_info.get("valid", True)
     )
+
+    v10_data_info = None
+    try:
+        from trading.services.engine_v10 import V10Engine
+
+        v10_data_info = V10Engine().latest_provenance()
+    except Exception:
+        v10_data_info = None
 
     # Determine overall status
     if not db_ok:
@@ -673,6 +689,7 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
         "autotrader": public_watchdog_status(watchdog),
         "broker_sync": broker_sync_info,
         "trade_sync": trade_sync_info,
+        "v10_data": v10_data_info,
         "audit_chain": (
             {
                 key: audit_chain_info.get(key)

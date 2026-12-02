@@ -328,6 +328,14 @@ class Command(BaseCommand):
             logger.warning(f"[Boot] Schema check/migration note: {exc}")
 
     def _execute_supervised(self, *args, **options):
+        # Reclaim lock files left by old checkouts/test namespaces; held locks
+        # are skipped by the non-blocking acquire inside.
+        try:
+            from trading.services.process_lock import cleanup_stale_lock_files
+
+            cleanup_stale_lock_files()
+        except Exception:
+            pass
         self.stdout.write(self.style.SUCCESS("Starting QuantTrader Automation Engine & Watchdog Supervisor..."))
         # Pulse before any slow startup work so /health/ reports progress (and a
         # genuine hang shows the exact stage) instead of falling back to "init".

@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import os
 import tempfile
+import time
 from pathlib import Path
 from typing import Any, Iterator, Optional
 
@@ -149,6 +150,47 @@ def interprocess_lock(name: str) -> Iterator[bool]:
     finally:
         if acquired:
             lock.release()
+
+
+def cleanup_stale_lock_files(max_age_seconds: float = 7 * 86400) -> int:
+    """Remove old, unheld lock files from the shared lock directory.
+
+    A held lock is skipped (non-blocking acquire fails).  Removing an unlocked
+    file is safe: the next acquirer recreates it.  Without this, every test PID
+    namespace and every checkout left a permanent file behind.
+    """
+
+    root = Path(tempfile.gettempdir()) / _LOCK_SUBDIR
+    if not root.is_dir():
+        return 0
+    removed = 0
+    cutoff = time.time() - max_age_seconds
+    for path in root.glob("*.lock"):
+        try:
+            if path.stat().st_mtime > cutoff:
+                continue
+            fd = os.open(str(path), os.O_RDWR)
+        except OSError:
+            continue
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            os.close(fd)
+            continue
+        try:
+            os.close(fd)
+            path.unlink()
+            removed += 1
+        except OSError:
+            pass
+    return removed
 
 
 @contextmanager

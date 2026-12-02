@@ -55,6 +55,13 @@ def _install_cache_isolation():
         base._post_teardown = _post_teardown
         base._cache_isolation_installed = True
 
+    try:
+        from trading.services.process_lock import cleanup_stale_lock_files
+
+        cleanup_stale_lock_files()
+    except Exception:
+        pass
+
 
 _install_cache_isolation()
 

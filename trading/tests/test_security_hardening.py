@@ -57,10 +57,7 @@ class DeveloperToolingTests(SimpleTestCase):
         pyproject = (root / "pyproject.toml").read_text(encoding="utf-8")
         self.assertIn("[tool.ruff]", pyproject)
         self.assertIn("[tool.mypy]", pyproject)
-
-        pyright = (root / "pyrightconfig.json").read_text(encoding="utf-8")
-        self.assertIn('"include"', pyright)
-        self.assertIn('"typeCheckingMode"', pyright)
+        self.assertFalse((root / "pyrightconfig.json").exists())
 
     def test_windows_launchers_fail_clearly_without_a_venv(self):
         root = Path(settings.BASE_DIR)

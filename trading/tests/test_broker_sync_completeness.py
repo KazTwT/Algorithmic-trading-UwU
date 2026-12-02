@@ -103,6 +103,9 @@ class SnapTradePartialSyncTests(TestCase):
         self.assertEqual(self.portfolio.last_synced_at, self.old_sync)
         # The reason is persisted, so it survives a daemon restart.
         self.assertIn("balance", self.portfolio.broker_sync_error)
+        self.assertIsNotNone(self.portfolio.last_sync_attempt_at)
+        self.assertFalse(self.portfolio.last_sync_attempt_ok)
+        self.assertIn("balance", self.portfolio.last_sync_attempt_error)
         restarted = Portfolio.objects.get(pk=self.portfolio.pk)
         self.assertIn("balance", restarted.broker_sync_error)
         # The failed balance endpoint must not invent equity from stale cash.
@@ -231,6 +234,87 @@ class PartialSyncViewTests(TestCase):
         self.assertIsNone(settings.target_portfolio_id)
         portfolio.refresh_from_db()
         self.assertEqual(portfolio.last_synced_at, old_sync)
+
+
+class _PositionsDownAccountInfo:
+    def get_all_account_positions(self, **kwargs):
+        raise RuntimeError("positions endpoint 503")
+
+
+class _PositionsDownSnapTrade:
+    def __init__(self):
+        self.account_information = _PositionsDownAccountInfo()
+
+
+class SnapTradePositionsOutageAttemptTests(TestCase):
+    def test_positions_outage_is_recorded_as_a_failed_attempt(self):
+        portfolio = Portfolio.objects.create(
+            name="Positions Outage Portfolio",
+            initial_cash=Decimal("1000.00"),
+            current_cash=Decimal("1000.00"),
+            total_value=Decimal("1000.00"),
+            snaptrade_user_id="snap-pos-user",
+            snaptrade_account_id="snap-pos-account",
+            snaptrade_user_secret="snap-pos-secret",
+            is_active=True,
+        )
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = _PositionsDownSnapTrade()
+
+        with patch("trading.services.autotrader.AutoTrader"):
+            executor.sync_portfolio_positions(portfolio)
+
+        portfolio.refresh_from_db()
+        self.assertIsNotNone(portfolio.last_sync_attempt_at)
+        self.assertFalse(portfolio.last_sync_attempt_ok)
+        self.assertIn("positions", portfolio.last_sync_attempt_error)
+
+
+class SyncEndpointDoesNotArmTradingTests(TestCase):
+    def test_confirmed_sync_does_not_reenable_automation(self):
+        settings_obj = SystemSettings.get_settings()
+        settings_obj.execution_mode = "paper"
+        settings_obj.auto_trading_enabled = False
+        settings_obj.rapid_fire_enabled = False
+        settings_obj.target_portfolio = None
+        settings_obj.save()
+
+        portfolio = Portfolio.objects.create(
+            name="Sync Does Not Arm",
+            initial_cash=Decimal("1000.00"),
+            current_cash=Decimal("1000.00"),
+            total_value=Decimal("1000.00"),
+            snaptrade_user_id="sync-arm-user",
+            snaptrade_account_id="sync-arm-account",
+            snaptrade_user_secret="sync-arm-secret",
+            is_active=True,
+        )
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = _StableOrdersSnapTrade()
+
+        with (
+            patch(
+                "trading.services.order_router._is_broker_connected",
+                return_value=True,
+            ),
+            patch(
+                "trading.services.order_router._get_broker_executor",
+                return_value=executor,
+            ),
+            patch("trading.services.autotrader.AutoTrader"),
+        ):
+            response = self.client.post(
+                reverse("trading:sync_portfolio", args=[portfolio.id])
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["success"])
+
+        settings_obj.refresh_from_db()
+        self.assertFalse(settings_obj.auto_trading_enabled)
+        self.assertFalse(settings_obj.rapid_fire_enabled)
+        self.assertEqual(settings_obj.execution_mode, "broker")
+        self.assertEqual(settings_obj.target_portfolio_id, portfolio.id)
 
 
 class AlpacaPartialSyncTests(TestCase):

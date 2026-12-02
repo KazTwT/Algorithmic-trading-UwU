@@ -432,9 +432,15 @@ class AlpacaExecutionService:
         """
 
         from trading.services.db_concurrency import atomic_transaction
+        from trading.services.snaptrade_client import _record_sync_attempt
 
-        account = self.client.get_account() or {}
-        broker_positions = self.client.list_positions() or []
+        _record_sync_attempt(portfolio, None)
+        try:
+            account = self.client.get_account() or {}
+            broker_positions = self.client.list_positions() or []
+        except Exception as sync_exc:
+            _record_sync_attempt(portfolio, False, str(sync_exc))
+            raise
 
         with atomic_transaction():
             port = Portfolio.objects.select_for_update().get(pk=portfolio.pk)
@@ -618,6 +624,11 @@ class AlpacaExecutionService:
             portfolio.last_synced_at = port.last_synced_at
             portfolio.sync_status = port.sync_status
             portfolio.broker_sync_error = port.broker_sync_error
+            _record_sync_attempt(
+                portfolio,
+                bool(sync_complete),
+                "" if sync_complete else port.broker_sync_error,
+            )
             return synced
 
     def place_advanced_order(

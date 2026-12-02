@@ -30,6 +30,11 @@ class Portfolio(models.Model):
     # attribute) so a restart still explains a PARTIAL book; the health probe
     # exposes only its presence, never the raw text.
     broker_sync_error = models.TextField(blank=True, default="")
+    # Last sync *attempt* (successful or not), so a failed attempt is not
+    # indistinguishable from "never attempted" after a restart.
+    last_sync_attempt_at = models.DateTimeField(null=True, blank=True)
+    last_sync_attempt_ok = models.BooleanField(null=True, blank=True)
+    last_sync_attempt_error = models.TextField(blank=True, default="")
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
