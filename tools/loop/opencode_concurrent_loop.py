@@ -798,7 +798,7 @@ def _role_turn(workdir, role, prompt, session, fallback_label, runner):
                    f"{info['label']} turn | chat: {title or fallback_label} =====\n")
 
     brief_path = None
-    if len(prompt) > 20000:
+    if len(prompt) > 20000 and os.name == "nt":
         # Windows caps a command line at ~32 KB; deliver oversized prompts as
         # an attached brief instead of an argv argument (WinError 206).
         brief_dir = Path(tempfile.gettempdir()) / "opencode-prompts"
