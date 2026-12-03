@@ -32,6 +32,7 @@ jobs:
       SCOUT_BUDGET_MINUTES: ${{ inputs.minutes || '300' }}
       PYTHONUNBUFFERED: "1"
       PYTHONUTF8: "1"
+      LOOP_ROTATE_AFTER: "12"
     steps:
       - uses: actions/checkout@v4
         with:
