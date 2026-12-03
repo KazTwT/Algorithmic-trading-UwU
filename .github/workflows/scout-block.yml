@@ -103,8 +103,8 @@ jobs:
           fi
           elapsed=$(( $(date +%s) - ${BLOCK_START:-0} ))
           if [ "$elapsed" -lt 600 ]; then
-            echo "block ran ${elapsed}s; too short to chain (possible setup failure)"
-            exit 0
+            echo "block ran ${elapsed}s; backing off 15 min before chaining"
+            sleep 900
           fi
           curl -fsS -X POST \
             -H "Authorization: Bearer $DISPATCH_TOKEN" \
