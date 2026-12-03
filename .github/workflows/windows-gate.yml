@@ -1,8 +1,8 @@
 name: Windows gate
 
 # Full Windows suite against a chosen ref, on GitHub's runner.
-# This is the strong gate the Linux runner cannot provide (1,086+ tests,
-# including the cross-process lock tests). It never touches the operator's PC.
+# Checks out main (which holds the guard harness) and adds the target ref as a
+# separate worktree, so testing never runs on the operator's PC.
 
 on:
   push:
@@ -27,8 +27,6 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.ref || github.ref }}
 
       - uses: actions/setup-python@v5
         with:
@@ -37,8 +35,17 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
+      - name: Add target worktree
+        shell: pwsh
+        run: |
+          $target = "${{ inputs.ref }}"
+          if ([string]::IsNullOrWhiteSpace($target)) { $target = "${{ github.ref }}" }
+          git fetch --depth 1 origin $target
+          git worktree add ..\verify FETCH_HEAD
+          "VERIFY_DIR=$((Resolve-Path ..\verify).Path)" | Out-File -FilePath $env:GITHUB_ENV -Append
+
       - name: Guarded check, migrations, full suite
         env:
           PYTHONUTF8: "1"
           PYTHONUNBUFFERED: "1"
-        run: python tools/loop/offline_test_guard.py .
+        run: python tools/loop/offline_test_guard.py "$env:VERIFY_DIR"
