@@ -344,6 +344,80 @@ class SnapTradeSoldOutCashOnlyTests(TestCase):
         self.assertTrue(sell.is_settled)
 
 
+class _MalformedOrderAccountInfo(_CashOnlyBalanceAccountInfo):
+    """Cash-only book plus one unparseable order ahead of a good one."""
+
+    def get_user_account_orders_v2(self, **kwargs):
+        return _Response(
+            {
+                "orders": [
+                    {
+                        "brokerage_order_id": "bad-order",
+                        "status": "FILLED",
+                        "action": "BUY",
+                        "symbol": "QQQ",
+                        "total_quantity": 1e300,
+                        "filled_quantity": 1e300,
+                        "execution_price": 100.0,
+                    },
+                    {
+                        "brokerage_order_id": "good-order",
+                        "status": "FILLED",
+                        "action": "BUY",
+                        "symbol": "BIL",
+                        "total_quantity": 10,
+                        "filled_quantity": 10,
+                        "execution_price": 100.0,
+                    },
+                ]
+            }
+        )
+
+
+class _MalformedOrderSnapTrade:
+    def __init__(self):
+        self.account_information = _MalformedOrderAccountInfo()
+
+
+class SnapTradeMalformedOrderTests(TestCase):
+    def test_malformed_order_does_not_abort_import_or_report_ok(self):
+        """#288: skip the bad order, keep importing, and fail the sync closed."""
+        old_sync = timezone.now().replace(microsecond=0) - timedelta(hours=2)
+        portfolio = Portfolio.objects.create(
+            name="Malformed Order Portfolio",
+            initial_cash=Decimal("5000.00"),
+            current_cash=Decimal("5000.00"),
+            total_value=Decimal("6000.00"),
+            last_synced_at=old_sync,
+            snaptrade_user_id="cash-only-user",
+            snaptrade_account_id="cash-only-account",
+            snaptrade_user_secret="cash-only-secret",
+            is_active=True,
+        )
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = _MalformedOrderSnapTrade()
+
+        with patch("trading.services.autotrader.AutoTrader"):
+            executor.sync_portfolio_positions(portfolio)
+
+        portfolio.refresh_from_db()
+        self.assertFalse(portfolio._broker_sync_ok)
+        self.assertEqual(portfolio.sync_status, "PARTIAL")
+        self.assertIn("order import", portfolio.broker_sync_error)
+        # A partial sync must not advance the last fully confirmed timestamp.
+        self.assertEqual(portfolio.last_synced_at, old_sync)
+        self.assertTrue(
+            Trade.objects.filter(
+                portfolio=portfolio, external_order_id="good-order"
+            ).exists()
+        )
+        self.assertFalse(
+            Trade.objects.filter(
+                portfolio=portfolio, external_order_id="bad-order"
+            ).exists()
+        )
+
+
 class _PartialAlpacaClient:
     is_paper = True
 
