@@ -7,6 +7,7 @@ prompt, worktree and state helpers so behaviour matches the local pipeline.
 import os
 import sys
 import time
+import traceback
 
 import opencode_concurrent_loop as c
 
@@ -92,6 +93,7 @@ def main():
         except Exception as exc:  # keep the block alive across one bad turn
             failures += 1
             print(f"hunt failed ({failures}/3): {exc}", flush=True)
+            traceback.print_exc()
             if failures >= 3:
                 return 1
             time.sleep(30)
