@@ -348,8 +348,11 @@ class MassiveAPIClient:
         except Exception as poly_err:
             logger.warning(f"[MassiveClient] Polygon fetch notice for {ticker}: {poly_err}")
 
-        # If Polygon failed or yielded no bars and we didn't try Yahoo Finance yet:
-        if (not aggs or len(aggs) < 10) and not (timespan == "day" and multiplier == 1):
+        # Only fall back to the Yahoo daily chart when Polygon returned nothing
+        # at all.  The old ``len(aggs) < 10`` threshold also replaced valid
+        # intraday aggregates with daily bars, and it discarded a real result
+        # whenever the offline guard blocked the secondary request.
+        if not aggs and timespan == "day" and multiplier == 1:
             aggs = self._fetch_from_yahoo_finance(ticker, start_date, end_date)
 
         # Daily closes are only usable after that session has closed.  Apply the

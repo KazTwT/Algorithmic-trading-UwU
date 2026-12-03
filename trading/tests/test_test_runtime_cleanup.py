@@ -1,11 +1,14 @@
 """#200: test-runtime directories are reclaimed, not leaked per process."""
 
+import importlib
 import os
 import subprocess
 import sys
 import tempfile
 import time
+import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from django.conf import settings
 from django.test import SimpleTestCase
@@ -111,29 +114,20 @@ class TestRuntimeCleanupTests(SimpleTestCase):
                 tempfile.TemporaryDirectory(prefix="audit-leak-probe-")
             )
         )
-        env = os.environ.copy()
-        env["PYTHONPATH"] = str(settings.BASE_DIR) + os.pathsep + env.get(
-            "PYTHONPATH", ""
+        # Run the audit rotation tests in-process with tempfile redirected so
+        # this check also works under the offline guard, which blocks the
+        # child interpreter that an out-of-process run would need.
+        module = importlib.import_module(
+            "trading.tests.test_legacy_audit_rotation"
         )
-        # tempfile.gettempdir() honours TMPDIR on POSIX and TEMP/TMP on
-        # Windows; set all three so the child is isolated on any host.
-        for key in ("TMPDIR", "TEMP", "TMP"):
-            env[key] = str(child_temp)
-        result = subprocess.run(
-            [
-                sys.executable,
-                "manage.py",
-                "test",
-                "trading.tests.test_legacy_audit_rotation",
-                "-v",
-                "0",
-            ],
-            cwd=settings.BASE_DIR,
-            env=env,
-            capture_output=True,
-            text=True,
-            timeout=180,
+        suite = unittest.TestLoader().loadTestsFromModule(module)
+        result = unittest.TestResult()
+        with patch.object(tempfile, "tempdir", str(child_temp)):
+            suite.run(result)
+        self.assertTrue(
+            result.wasSuccessful(),
+            "audit tests failed: "
+            + repr([*result.failures, *result.errors]),
         )
-        self.assertEqual(result.returncode, 0, result.stderr)
         leaked = sorted(path.name for path in child_temp.glob("legacy-audit-*"))
         self.assertEqual(leaked, [], f"audit tests leaked temp dirs: {leaked}")

@@ -295,3 +295,40 @@ class PolygonAggregateDateTimezoneTests(TestCase):
         )
 
         self.assertEqual([bar["date"] for bar in bars], [date(2024, 1, 3)])
+
+    def test_intraday_polygon_result_is_not_replaced_by_the_daily_fallback(self):
+        from datetime import datetime, timezone as dt_timezone
+
+        timestamp_ms = int(
+            datetime(2024, 1, 3, 15, 0, tzinfo=dt_timezone.utc).timestamp()
+            * 1000
+        )
+        client = self._client_with(timestamp_ms)
+        fallback = [
+            {
+                "date": date(2024, 1, 2),
+                "open": 1.0,
+                "high": 1.0,
+                "low": 1.0,
+                "close": 1.0,
+                "volume": 1,
+            }
+        ]
+
+        with patch.object(
+            MassiveAPIClient,
+            "_fetch_from_yahoo_finance",
+            return_value=fallback,
+        ) as fallback_mock:
+            bars = client.fetch_stock_data(
+                "QQQ",
+                "2024-01-03",
+                "2024-01-03",
+                multiplier=30,
+                timespan="minute",
+                force_network=True,
+                use_cache=False,
+            )
+
+        fallback_mock.assert_not_called()
+        self.assertEqual([bar["date"] for bar in bars], [date(2024, 1, 3)])
