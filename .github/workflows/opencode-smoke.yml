@@ -1,0 +1,46 @@
+name: OpenCode smoke
+
+# Dispatch-only on purpose: proves the runner, the CLI version and the
+# SandBase secret work before any scheduled agent job is enabled.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install OpenCode 1.19.6 (V1 CLI)
+        run: npm install -g opencode-ai@1.19.6
+
+      - name: Write provider config
+        env:
+          SANDBASE_API_KEY: ${{ secrets.SANDBASE_API_KEY }}
+        run: python3 tools/loop/cloud_setup.py
+
+      - name: One model call
+        env:
+          SANDBASE_API_KEY: ${{ secrets.SANDBASE_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SANDBASE_API_KEY:-}" ]; then
+            echo "::error::SANDBASE_API_KEY secret is missing"
+            exit 1
+          fi
+          opencode --version
+          timeout 120 opencode run \
+            --model sandbase/deepseek/deepseek-v4.1-flash:free \
+            --format json \
+            "Reply with exactly OK." | tee /tmp/smoke.json
+          grep -qi '"text":"ok"' /tmp/smoke.json
+          echo "SMOKE OK"
