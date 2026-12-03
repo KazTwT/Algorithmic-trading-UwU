@@ -98,7 +98,8 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${DISPATCH_TOKEN:-}" ]; then
-            echo "::error::DISPATCH_TOKEN missing; chain stopped"\n            exit 1
+            echo "::error::DISPATCH_TOKEN missing; chain stopped"
+            exit 1
           fi
           elapsed=$(( $(date +%s) - ${BLOCK_START:-0} ))
           if [ "$elapsed" -lt 600 ]; then
