@@ -1,0 +1,82 @@
+name: Scout block
+
+# Discovery-only: files issues, never edits code, never merges.
+# Four blocks a day cover 24 h; each block is capped by GitHub at 6 h.
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: Minutes this block may run
+        default: "300"
+        required: false
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: scout-loop
+  cancel-in-progress: false
+
+jobs:
+  scout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      LOOP_PROJECT: ${{ github.workspace }}
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      SANDBASE_API_KEY: ${{ secrets.SANDBASE_API_KEY }}
+      SCOUT_BUDGET_MINUTES: ${{ inputs.minutes || '300' }}
+      PYTHONUNBUFFERED: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install app dependencies
+        run: pip install -r requirements.txt
+
+      - name: Install OpenCode 1.19.6 (V1 CLI)
+        run: npm install -g opencode-ai@1.19.6
+
+      - name: Write provider config
+        env:
+          SANDBASE_API_KEY: ${{ secrets.SANDBASE_API_KEY }}
+        run: python3 tools/loop/cloud_setup.py
+
+      - name: Prepare worktree and branches
+        run: bash tools/loop/cloud_boot.sh
+
+      - name: Scout block
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SANDBASE_API_KEY:-}" ]; then
+            echo "::error::SANDBASE_API_KEY secret is missing"
+            exit 1
+          fi
+          timeout --signal=TERM 20400 python3 tools/loop/cloud_scout.py
+
+      - name: Upload transcript
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: scout-transcript-${{ github.run_id }}
+          path: |
+            tools/loop/OpenCode concurrent output.txt
+            tools/loop/Concurrent scout output.txt
+            tools/loop/concurrent-loop-state.json
+          if-no-files-found: ignore
+          retention-days: 7
