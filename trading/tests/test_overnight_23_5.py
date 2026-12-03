@@ -907,6 +907,7 @@ class AlpacaExtendedHoursPayloadTests(TestCase):
             price=Decimal("50.00"),
             time_in_force="DAY",
             extended_hours=True,
+            night_book=True,
         )
         self.assertTrue(captured["extended_hours"])
         self.assertEqual(captured["type"], "limit")

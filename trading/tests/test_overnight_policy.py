@@ -289,6 +289,66 @@ class OvernightOrderGateTests(SimpleTestCase):
             CODE_THIN_BOOK,
         )
 
+    def test_non_finite_values_are_refused_without_raising(self):
+        """#300: NaN/Infinity must fail closed, not raise InvalidOperation."""
+        for bad in ("NaN", "sNaN", "Infinity", "-Infinity"):
+            for field in ("bid", "ask"):
+                values = {"bid": "100.00", "ask": "100.10"}
+                values[field] = bad
+                bad_quote = OvernightQuote(
+                    bid=Decimal(values["bid"]),
+                    ask=Decimal(values["ask"]),
+                    bid_size=1000,
+                    ask_size=1000,
+                    as_of=self.now - timedelta(seconds=5),
+                )
+                with self.subTest(field=field, value=bad):
+                    decision = self.assess(quote=bad_quote)
+                    self.assertFalse(decision.allowed)
+                    self.assertEqual(decision.code, CODE_BAD_QUOTE)
+
+            for field in ("bid_size", "ask_size"):
+                values = {"bid_size": 1000, "ask_size": 1000}
+                values[field] = Decimal(bad)
+                bad_quote = OvernightQuote(
+                    bid=Decimal("100.00"),
+                    ask=Decimal("100.10"),
+                    bid_size=values["bid_size"],
+                    ask_size=values["ask_size"],
+                    as_of=self.now - timedelta(seconds=5),
+                )
+                with self.subTest(field=field, value=bad):
+                    decision = self.assess(quote=bad_quote)
+                    self.assertFalse(decision.allowed)
+                    self.assertEqual(decision.code, CODE_BAD_QUOTE)
+
+        with self.subTest(field="last_rth_close"):
+            decision = self.assess(last_rth_close=Decimal("NaN"))
+            self.assertFalse(decision.allowed)
+            self.assertEqual(decision.code, CODE_BAD_QUOTE)
+
+    def test_broker_payload_drops_non_finite_quotes(self):
+        from trading.services.overnight_execution import quote_from_broker_payload
+
+        base = {
+            "bid": 100.0,
+            "ask": 100.1,
+            "bid_size": 1000,
+            "ask_size": 1000,
+            "timestamp": self.now.isoformat(),
+        }
+        self.assertIsNotNone(quote_from_broker_payload(base))
+        for field in ("bid", "ask"):
+            payload = dict(base)
+            payload[field] = float("nan")
+            with self.subTest(field=field):
+                self.assertIsNone(quote_from_broker_payload(payload))
+        for field in ("bid_size", "ask_size"):
+            payload = dict(base)
+            payload[field] = float("inf")
+            with self.subTest(field=field):
+                self.assertIsNone(quote_from_broker_payload(payload))
+
     def test_bracket_is_never_allowed_overnight(self):
         decision = self.assess(wants_bracket=True)
         self.assertFalse(decision.allowed)

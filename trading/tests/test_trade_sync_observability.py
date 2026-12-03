@@ -199,3 +199,121 @@ class TradeSyncObservabilityTests(TestCase):
         )
         self.assertFalse(health["trade_sync"]["healthy"])
         self.assertNotIn("failure-0", str(health))
+
+
+class BrokerStatusOutageTests(TradeSyncObservabilityTests):
+    """#290: a broker-status outage must not look like a healthy sync."""
+
+    def test_alpaca_status_outage_counts_as_a_failed_cycle(self):
+        from trading.services.alpaca_client import AlpacaExecutionService
+
+        class _OutageClient:
+            def get_order(self, order_id):
+                raise RuntimeError("broker order endpoint 503")
+
+            def cancel_order(self, order_id):
+                return True
+
+        self._pending_trade("alp-outage")
+        service = AutoTraderService(portfolio=self.portfolio)
+        service.settings.execution_mode = "broker"
+        service.trading_executor = AlpacaExecutionService(
+            client=_OutageClient()
+        )
+
+        with self.assertLogs("trading.services.autotrader", level="WARNING"):
+            service._sync_pending_trades_locked()
+
+        self.assertEqual(
+            get_trade_sync_status()["consecutive_failures"], 1
+        )
+        self.assertFalse(get_trade_sync_status()["healthy"])
+
+    def test_an_unchanged_pending_order_does_not_clear_prior_failures(self):
+        record_failure("persistent settlement failure")
+        self._pending_trade()
+
+        class _UnchangedExecutor:
+            def update_trade_status(self, trade):
+                return False
+
+        service = AutoTraderService(portfolio=self.portfolio)
+        service.settings.execution_mode = "broker"
+        service.trading_executor = _UnchangedExecutor()
+        service._sync_pending_trades_locked()
+
+        self.assertEqual(
+            get_trade_sync_status()["consecutive_failures"], 1
+        )
+
+    def test_a_confirmed_pending_order_resets_the_counter(self):
+        record_failure("old failure")
+        self._pending_trade()
+
+        class _ConfirmedExecutor:
+            def update_trade_status(self, trade):
+                return True
+
+        service = AutoTraderService(portfolio=self.portfolio)
+        service.settings.execution_mode = "broker"
+        service.trading_executor = _ConfirmedExecutor()
+        service._sync_pending_trades_locked()
+
+        self.assertEqual(
+            get_trade_sync_status()["consecutive_failures"], 0
+        )
+
+    def test_snaptrade_status_outage_raises_instead_of_returning_false(self):
+        from types import SimpleNamespace
+
+        from trading.services.snaptrade_client import TradingExecutor
+
+        portfolio = Portfolio.objects.create(
+            name="Snap Outage",
+            initial_cash=Decimal("1000.00"),
+            current_cash=Decimal("1000.00"),
+            total_value=Decimal("1000.00"),
+            snaptrade_user_id="snap-outage-user",
+            snaptrade_account_id="snap-outage-account",
+            snaptrade_user_secret="snap-outage-secret",
+            is_active=True,
+        )
+        trade = Trade.objects.create(
+            portfolio=portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            order_type="LIMIT",
+            quantity=1,
+            price=Decimal("100.00"),
+            status="SUBMITTED",
+            external_order_id="snap-outage-order",
+            is_settled=False,
+        )
+
+        class _DownAccountInfo:
+            def get_user_account_order_detail_v2(self, **kwargs):
+                raise RuntimeError("detail endpoint 503")
+
+            def get_user_account_orders_v2(self, **kwargs):
+                raise RuntimeError("orders endpoint 503")
+
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = SimpleNamespace(
+            account_information=_DownAccountInfo()
+        )
+        with patch(
+            "trading.services.order_router._get_broker_executor",
+            return_value=executor,
+        ):
+            service = AutoTraderService(portfolio=portfolio)
+        service.settings.execution_mode = "broker"
+        service.trading_executor = executor
+
+        with self.assertLogs("trading.services.autotrader", level="WARNING"):
+            service._sync_pending_trades_locked()
+
+        self.assertEqual(
+            get_trade_sync_status()["consecutive_failures"], 1
+        )
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "SUBMITTED")

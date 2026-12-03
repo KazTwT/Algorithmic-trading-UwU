@@ -30,6 +30,7 @@ from django.utils import timezone
 from portfolio.models import Trade
 from trading.models import AutomationLog, SystemSettings
 from trading.services.overnight_policy import (
+    CODE_BAD_QUOTE,
     CODE_DEFERRED_EXIT,
     CODE_DISABLED,
     CODE_NO_QUOTE,
@@ -57,9 +58,13 @@ def _decimal(value: Any) -> Optional[Decimal]:
     if value is None or value == "":
         return None
     try:
-        return Decimal(str(value))
+        parsed = Decimal(str(value))
     except Exception:
         return None
+    # NaN/Infinity are malformed book values, not tradeable prices.  Dropping
+    # them here means a bad broker payload becomes "no quote" and never reaches
+    # Decimal comparisons that would raise InvalidOperation (#300).
+    return parsed if parsed.is_finite() else None
 
 
 def _parse_timestamp(value: Any) -> Optional[datetime]:
@@ -94,7 +99,7 @@ def quote_from_broker_payload(raw: Any, now: Optional[datetime] = None) -> Optio
     try:
         bid_size = int(float(bid_size or 0))
         ask_size = int(float(ask_size or 0))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     as_of = _parse_timestamp(
         raw.get("timestamp") if raw.get("timestamp") is not None else raw.get("t")
@@ -383,17 +388,36 @@ class OvernightExecutionService:
                 continue
 
             quote = self._quote(ticker)
-            decision = assess_order(
-                action=action,
-                quantity=abs(int(delta)),
-                last_rth_close=price,
-                quote=quote,
-                now=self.now,
-                config=self.config,
-                window=self.window,
-                close_proven=True,
-                is_risk_exit=is_risk_exit,
-            )
+            try:
+                decision = assess_order(
+                    action=action,
+                    quantity=abs(int(delta)),
+                    last_rth_close=price,
+                    quote=quote,
+                    now=self.now,
+                    config=self.config,
+                    window=self.window,
+                    close_proven=True,
+                    is_risk_exit=is_risk_exit,
+                )
+            except Exception as exc:
+                # A malformed quote must fail closed for this symbol without
+                # aborting the other legs of the night cycle (#300).
+                logger.warning(
+                    "[Overnight] quote assessment failed for %s %s: %s",
+                    action,
+                    ticker,
+                    exc,
+                )
+                self._skip(
+                    base,
+                    ticker,
+                    action,
+                    CODE_BAD_QUOTE,
+                    f"quote assessment failed: {exc}",
+                )
+                sell_failed = sell_failed or action == "SELL"
+                continue
             if not decision.allowed:
                 self._skip(base, ticker, action, decision.code, decision.reason)
                 sell_failed = sell_failed or action == "SELL"
@@ -410,6 +434,7 @@ class OvernightExecutionService:
                     price=decision.limit_price,
                     time_in_force=OVERNIGHT_TIME_IN_FORCE,
                     extended_hours=True,
+                    night_book=True,
                     strategy_context="v10",
                     decision_reference_price=price,
                     decision_reference_source="rth_close",

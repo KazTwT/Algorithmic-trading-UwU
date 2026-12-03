@@ -39,6 +39,7 @@ except (ImportError, Exception):
 logger = logging.getLogger(__name__)
 
 from trading.services.process_lock import portfolio_sync_lock  # noqa: E402
+from trading.services.broker_errors import BrokerOrderStatusError  # noqa: E402
 
 # Alpaca API Default Endpoints
 ALPACA_PAPER_BASE_URL = "https://paper-api.alpaca.markets/v2"
@@ -660,6 +661,7 @@ class AlpacaExecutionService:
         client_order_id: Optional[str] = None,
         extra_params: Optional[Dict[str, Any]] = None,
         extended_hours: Optional[bool] = None,
+        night_book: bool = False,
         **kwargs,
     ) -> Trade:
         """
@@ -736,7 +738,9 @@ class AlpacaExecutionService:
             status="PENDING",
             external_order_id=cid,
         )
-        if extended_hours:
+        if night_book:
+            # Only a guarded 23/5 night-book order belongs to the 20:30 cutoff.
+            # An ordinary extended-hours LIMIT is not cancelled by maintenance.
             trade.is_overnight = True
             trade.save(update_fields=["is_overnight"])
         if is_short_authorized:
@@ -876,12 +880,42 @@ class AlpacaExecutionService:
                     if raw_status in ("canceled", "cancelled")
                     else raw_status.upper()
                 )
-                trade.save(update_fields=["status"])
+                update_fields = ["status"]
+                # A terminal status can still carry an executed slice (a
+                # partial fill followed by a cancel/expiry).  Record that
+                # slice before settling so the ledger and audit chain keep the
+                # real fill instead of a zero-share CANCELLED row (#289).
+                raw_qty = resp.get("filled_qty")
+                if raw_qty is not None:
+                    filled_qty = Decimal(str(raw_qty)).quantize(
+                        Decimal("0.000001")
+                    )
+                    if filled_qty > 0:
+                        trade.filled_quantity = filled_qty
+                        update_fields.append("filled_quantity")
+                        fill_p = resp.get("filled_avg_price") or trade.price
+                        if fill_p is not None:
+                            trade.filled_price = Decimal(str(fill_p))
+                            update_fields.append("filled_price")
+                        if trade.filled_price is not None:
+                            trade.order_value = (
+                                trade.filled_quantity * trade.filled_price
+                            )
+                            update_fields.append("order_value")
+                trade.save(update_fields=update_fields)
+                if trade.filled_quantity and trade.filled_quantity > 0:
+                    # Apply the terminal slice exactly once.  update_position
+                    # sets is_settled inside its locked transaction, so a
+                    # repeated poll (or the autotrader's own terminal-partial
+                    # settle) cannot add the shares twice.
+                    trade.update_position()
                 return True
             return False
         except Exception as ex:
             logger.warning(f"[AlpacaExecutionService] Failed to update trade status for {oid}: {ex}")
-            return False
+            raise BrokerOrderStatusError(
+                f"Alpaca order status unavailable for {oid}: {ex}"
+            ) from ex
 
     def replace_broker_order(
         self,

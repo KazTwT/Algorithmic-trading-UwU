@@ -26,6 +26,12 @@ from trading.models import (
 )
 from portfolio.models import Portfolio, Position, Trade, PerformanceMetric
 from trading.services.momentum_calculator import get_momentum_calculator
+from trading.services.market_calendar import (
+    get_eastern_time,
+    is_trading_day,
+    session_close_passed,
+    to_eastern_time,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -596,7 +602,7 @@ class AutoTraderService:
             }
 
         if calculation_date is None:
-            calculation_date = timezone.now().date()
+            calculation_date = get_eastern_time().date()
 
         # Refresh position valuations only if not passed from caller
         if positions is None:
@@ -1246,10 +1252,14 @@ class AutoTraderService:
             self.trading_executor is not None
             and self.settings.execution_mode == "broker"
         )
+        pending_count = 0
+        confirmed_count = 0
         if sync_attempted:
             for trade in pending_trades:
+                pending_count += 1
                 try:
                     if self.trading_executor.update_trade_status(trade):
+                        confirmed_count += 1
                         updated_count += 1
                         trade.refresh_from_db()
                         if (
@@ -1275,7 +1285,10 @@ class AutoTraderService:
                 from trading.services.trade_sync_status import record_failure
 
                 record_failure(sync_errors[-1])
-            else:
+            elif pending_count == 0 or confirmed_count > 0:
+                # Nothing was pending, so there was nothing to reconcile; or at
+                # least one pending row was actually confirmed by the broker.
+                # An unchanged row alone must not clear real failures (#290).
                 from trading.services.trade_sync_status import record_success
 
                 record_success()
@@ -1503,7 +1516,7 @@ class AutoTraderService:
 
         logger.info(f"[AutoTrader] Starting cycle for portfolio '{self.portfolio.name}' (Mode: {self.settings.execution_mode})")
         cycle_start = timezone.now()
-        calculation_date = cycle_start.date()
+        calculation_date = to_eastern_time(cycle_start).date()
 
         # Step 1: Sync broker positions if connected
         from trading.services.order_router import _is_broker_connected
@@ -1552,7 +1565,20 @@ class AutoTraderService:
         # Persist the daily baseline the circuit breaker compares against on
         # the next session.  Previously this table was never written.
         try:
-            PerformanceMetric.record_daily(self.portfolio, calculation_date)
+            # Only a session row is a valid next-session baseline.  Skip
+            # post-close/overnight and non-session cycles so an after-hours
+            # mark cannot overwrite the official close row or create a
+            # weekend/holiday point (#297).
+            if is_trading_day(calculation_date) and not session_close_passed(
+                calculation_date, now=cycle_start
+            ):
+                PerformanceMetric.record_daily(self.portfolio, calculation_date)
+            else:
+                logger.info(
+                    "[AutoTrader] Skipping daily metric for %s: regular "
+                    "session is closed or the day is not a trading session.",
+                    calculation_date,
+                )
         except Exception as metric_err:
             logger.warning(f"[AutoTrader] Daily performance metric note: {metric_err}")
 
@@ -1960,7 +1986,7 @@ class AutoTraderService:
         Optimized for sub-20ms signal ingestion-to-execution latency target.
         """
         if calculation_date is None:
-            calculation_date = timezone.now().date()
+            calculation_date = get_eastern_time().date()
 
         if not self.portfolio:
             return {"success": False, "message": "No active portfolio.", "executed_exits": []}

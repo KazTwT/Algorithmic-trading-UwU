@@ -342,3 +342,86 @@ class BrokerRotationSequencingTests(TestCase):
         self.assertEqual(Position.objects.get(portfolio=self.portfolio, stock=self.qqq).quantity, 0)
         self.assertEqual(Position.objects.get(portfolio=self.portfolio, stock=self.bil).quantity, 109)
         self.assertEqual(self.portfolio.current_cash, Decimal("26.50"))
+
+
+class AlpacaTerminalPartialFillTests(TestCase):
+    """#289: a cancelled order must keep its executed slice."""
+
+    class _CanceledPartialClient:
+        def __init__(self):
+            self.calls = 0
+
+        def get_order(self, order_id):
+            self.calls += 1
+            return {
+                "id": order_id,
+                "status": "canceled",
+                "filled_qty": "4",
+                "filled_avg_price": "100.00",
+            }
+
+        def cancel_order(self, order_id):
+            return True
+
+    def setUp(self):
+        self.settings = SystemSettings.get_settings()
+        self.settings.execution_mode = "broker"
+        self.settings.strategy = "v10"
+        self.settings.save()
+        self.portfolio = Portfolio.objects.create(
+            name="Terminal Partial Portfolio",
+            initial_cash=Decimal("1000.00"),
+            current_cash=Decimal("1000.00"),
+            total_value=Decimal("1000.00"),
+            is_active=True,
+        )
+        self.stock = Stock.objects.create(
+            ticker="QQQ", name="Invesco QQQ Trust", is_active=True
+        )
+
+    def _trade(self):
+        return Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            order_type="LIMIT",
+            quantity=10,
+            price=Decimal("110.00"),
+            limit_price=Decimal("110.00"),
+            status="SUBMITTED",
+            external_order_id="alp-cancel-partial",
+            is_settled=False,
+        )
+
+    def test_cancelled_order_keeps_partial_fill_and_settles_once(self):
+        from trading.services.autotrader import AutoTraderService
+
+        trade = self._trade()
+        client = self._CanceledPartialClient()
+        service = AutoTraderService(portfolio=self.portfolio)
+        service.settings.execution_mode = "broker"
+        service.trading_executor = AlpacaExecutionService(client=client)
+
+        service._sync_pending_trades_locked()
+
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "CANCELLED")
+        self.assertEqual(trade.filled_quantity, Decimal("4.000000"))
+        self.assertEqual(trade.filled_price, Decimal("100.0000"))
+        self.assertTrue(trade.is_settled)
+        position = Position.objects.get(
+            portfolio=self.portfolio, stock=self.stock
+        )
+        self.assertEqual(position.quantity, 4)
+        self.portfolio.refresh_from_db()
+        self.assertEqual(self.portfolio.current_cash, Decimal("600.00"))
+
+        # A repeated status poll / sync must not apply the slice twice.
+        AlpacaExecutionService(client=client).update_trade_status(trade)
+        service._sync_pending_trades_locked()
+        trade.refresh_from_db()
+        position.refresh_from_db()
+        self.portfolio.refresh_from_db()
+        self.assertEqual(trade.filled_quantity, Decimal("4.000000"))
+        self.assertEqual(position.quantity, 4)
+        self.assertEqual(self.portfolio.current_cash, Decimal("600.00"))

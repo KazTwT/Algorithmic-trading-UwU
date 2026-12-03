@@ -402,6 +402,7 @@ class OrderRouterService:
         extra_params: Optional[Dict[str, Any]] = None,
         strategy_context: Optional[str] = None,
         extended_hours: bool = False,
+        night_book: bool = False,
         decision_reference_price: Optional[Decimal] = None,
         decision_reference_source: str = "rth_close",
         confirm_fill: bool = False,
@@ -825,6 +826,7 @@ class OrderRouterService:
                         client_order_id=tracking_client_order_id,
                         extra_params=extra_params,
                         extended_hours=extended_hours,
+                        night_book=night_book,
                     )
                 except Exception as broker_exc:
                     logger.error(
@@ -1018,8 +1020,11 @@ class OrderRouterService:
                     )
 
             # 2b. Tag the ledger row.  The 20:30 cutoff and the dashboard both
-            # need to find night orders without inferring from timestamps.
-            if trade is not None and extended_hours and not trade.is_overnight:
+            # need to find guarded 23/5 night-book orders.  Extended-hours
+            # capability alone (pre-market/after-hours in ``extended`` or
+            # ``twenty_three_hour`` mode) is *not* a night-book order and must
+            # not be cancelled by the 20:30 maintenance (#299).
+            if trade is not None and night_book and not trade.is_overnight:
                 trade.is_overnight = True
                 trade.save(update_fields=["is_overnight"])
 

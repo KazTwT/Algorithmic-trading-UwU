@@ -1,5 +1,6 @@
 from django.core.management.base import BaseCommand, CommandError
 from trading.services.snaptrade_client import get_trading_executor
+from trading.services.broker_errors import BrokerOrderStatusError
 from portfolio.models import Portfolio, Trade
 
 
@@ -96,7 +97,7 @@ class Command(BaseCommand):
                                 f'  Updated trade {trade.id}: {trade.trade_type} '
                                 f'{trade.stock.ticker} - {trade.status}'
                             )
-                    except (ValueError, TypeError) as e:
+                    except (ValueError, TypeError, BrokerOrderStatusError) as e:
                         self.stdout.write(
                             self.style.WARNING(
                                 f'  Failed to update trade {trade.id}: {str(e)}'

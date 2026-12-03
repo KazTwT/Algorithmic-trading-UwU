@@ -16,6 +16,7 @@ import uuid
 logger = logging.getLogger(__name__)
 
 from trading.services.process_lock import portfolio_sync_lock  # noqa: E402
+from trading.services.broker_errors import BrokerOrderStatusError  # noqa: E402
 
 
 def _quantize_units(value: Any, default: Any = 0) -> Decimal:
@@ -2466,7 +2467,18 @@ class TradingExecutor:
                                 order_data = ord_item
                                 break
                 except Exception as ex2:
-                    logger.debug(f"get_user_account_orders_v2 fallback error: {ex2}")
+                    # Both status endpoints failed: this is an outage, not a
+                    # genuinely unchanged order.  Raise so the caller records
+                    # a settlement failure instead of a healthy sync (#290).
+                    logger.error(
+                        "SnapTrade order status unavailable for %s: %s",
+                        target_order_id,
+                        ex2,
+                    )
+                    raise BrokerOrderStatusError(
+                        f"SnapTrade order status unavailable for "
+                        f"{target_order_id}: {ex2}"
+                    ) from ex2
 
             if not order_data:
                 return False
@@ -2577,9 +2589,13 @@ class TradingExecutor:
 
             return True
 
+        except BrokerOrderStatusError:
+            raise
         except Exception as e:
             logger.error(f"Error updating trade status for trade {trade.id}: {str(e)}")
-            return False
+            raise BrokerOrderStatusError(
+                f"SnapTrade order status unavailable for trade {trade.id}: {e}"
+            ) from e
 
     def _get_current_stock_price(self, ticker: str) -> Optional[Decimal]:
         try:

@@ -13,6 +13,11 @@ from django.db.models import Q
 
 from trading.models import AutomationLog, Stock, SystemSettings, TradingSignal
 from portfolio.models import Portfolio, Position, Trade
+from trading.services.market_calendar import (
+    get_eastern_time,
+    is_trading_day,
+    session_close_passed,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -225,7 +230,7 @@ class RiskGuardrailService:
         threshold_pct = sys_settings.circuit_breaker_drawdown_pct or Decimal("5.00")
 
         if calculation_date is None:
-            calculation_date = timezone.now().date()
+            calculation_date = get_eastern_time().date()
 
         # Refresh positions valuation if requested
         if force_refresh:
@@ -263,6 +268,8 @@ class RiskGuardrailService:
 
             if (
                 portfolio.snaptrade_account_id
+                and is_trading_day(calculation_date)
+                and not session_close_passed(calculation_date)
                 and not PerformanceMetric.objects.filter(
                     portfolio=portfolio, date=calculation_date
                 ).exists()

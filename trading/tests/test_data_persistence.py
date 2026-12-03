@@ -210,3 +210,88 @@ class DuplicateSessionBarTests(TestCase):
             self.assertEqual(
                 PriceData.objects.filter(stock__ticker=ticker).count(), 1
             )
+
+
+class PolygonAggregateDateTimezoneTests(TestCase):
+    """#296: Polygon dates must not depend on the host timezone."""
+
+    def _client_with(self, timestamp_ms):
+        from types import SimpleNamespace
+
+        client = MassiveAPIClient(api_key="test-key")
+        agg = SimpleNamespace(
+            timestamp=timestamp_ms,
+            open=100.0,
+            high=101.0,
+            low=99.0,
+            close=100.5,
+            volume=1000,
+            vwap=100.2,
+            transactions=10,
+        )
+        client.client = SimpleNamespace(list_aggs=lambda *args, **kwargs: [agg])
+        return client
+
+    def _run_with_eastern_local_time(self, callable_):
+        import os
+        import time
+
+        old_tz = os.environ.get("TZ")
+        os.environ["TZ"] = "America/New_York"
+        if hasattr(time, "tzset"):
+            time.tzset()
+        try:
+            return callable_()
+        finally:
+            if old_tz is None:
+                os.environ.pop("TZ", None)
+            else:
+                os.environ["TZ"] = old_tz
+            if hasattr(time, "tzset"):
+                time.tzset()
+
+    def test_daily_aggregate_at_utc_midnight_keeps_the_utc_date(self):
+        from datetime import datetime, timezone as dt_timezone
+
+        timestamp_ms = int(
+            datetime(2024, 1, 3, tzinfo=dt_timezone.utc).timestamp() * 1000
+        )
+        client = self._client_with(timestamp_ms)
+
+        with patch.object(
+            MassiveAPIClient, "_fetch_from_yahoo_finance", return_value=[]
+        ):
+            bars = self._run_with_eastern_local_time(
+                lambda: client.fetch_stock_data(
+                    "QQQ",
+                    "2024-01-01",
+                    "2024-01-05",
+                    force_network=True,
+                    use_cache=False,
+                )
+            )
+
+        self.assertEqual([bar["date"] for bar in bars], [date(2024, 1, 3)])
+
+    def test_intraday_aggregate_near_midnight_uses_explicit_zone(self):
+        from datetime import datetime, timezone as dt_timezone
+
+        timestamp_ms = int(
+            datetime(2024, 1, 3, 2, 30, tzinfo=dt_timezone.utc).timestamp()
+            * 1000
+        )
+        client = self._client_with(timestamp_ms)
+
+        bars = self._run_with_eastern_local_time(
+            lambda: client.fetch_stock_data(
+                "QQQ",
+                "2024-01-03",
+                "2024-01-03",
+                multiplier=30,
+                timespan="minute",
+                force_network=True,
+                use_cache=False,
+            )
+        )
+
+        self.assertEqual([bar["date"] for bar in bars], [date(2024, 1, 3)])

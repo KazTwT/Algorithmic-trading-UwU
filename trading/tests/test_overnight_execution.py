@@ -221,6 +221,29 @@ class OvernightExecutionTests(TestCase):
         self.assertIn(("SELL", "TQQQ", "NO_OVERNIGHT_QUOTE"), codes)
         self.assertIn(("BUY", "BIL", "SELL_LEG_FAILED"), codes)
 
+    def test_nan_quote_skips_the_symbol_without_aborting_the_cycle(self):
+        """#300: one malformed quote must not crash the whole night cycle."""
+
+        def provider(ticker):
+            if ticker == "TQQQ":
+                return _quote_payload(bid=float("nan"))
+            return self._quotes(ticker)
+
+        router = RecordingRouter()
+        with patch(
+            "trading.services.order_router._is_broker_connected", return_value=True
+        ):
+            result = self._service(router, quote_provider=provider).execute(
+                self.plan, prices=self.prices
+            )
+
+        self.assertEqual(router.calls, [])
+        codes = {
+            (item["action"], item["ticker"], item["code"])
+            for item in result["skipped"]
+        }
+        self.assertIn(("SELL", "TQQQ", "NO_OVERNIGHT_QUOTE"), codes)
+
     def test_risk_off_exit_uses_the_wide_caps(self):
         def provider(ticker):
             if ticker == "TQQQ":

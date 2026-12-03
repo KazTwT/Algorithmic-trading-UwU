@@ -1063,7 +1063,11 @@ class PerformanceMetric(models.Model):
         value and the daily-drawdown breaker could never trip.  The autotrader
         calls this each cycle; later cycles on the same day refresh the row.
         """
-        day = when or timezone.now().date()
+        from trading.services.market_calendar import get_eastern_time, is_trading_day
+
+        day = when or get_eastern_time().date()
+        if not is_trading_day(day):
+            return None
         total_value = portfolio.calculate_total_value()
         positions_value = sum(
             (p.current_value for p in portfolio.positions.exclude(quantity=0)),

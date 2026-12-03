@@ -48,6 +48,7 @@ class ExtendedHoursTransportTests(TestCase):
             price=Decimal("500.00"),
             time_in_force="DAY",
             extended_hours=True,
+            night_book=True,
         )
         self.assertTrue(trade.is_overnight)
         self.assertTrue(client.calls)
