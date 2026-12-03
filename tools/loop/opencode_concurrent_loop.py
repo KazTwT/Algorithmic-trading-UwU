@@ -367,6 +367,8 @@ def guarded_check(project_dir, floor=0):
     python = MAIN_PROJECT / ".venv" / (
         Path("Scripts") / "python.exe" if os.name == "nt" else Path("bin") / "python"
     )
+    if not python.is_file():
+        python = Path(sys.executable)
     guard = HARNESS_DIR / "offline_test_guard.py"
     lines = []
     failed = False
@@ -785,6 +787,10 @@ def fetch_issues_cached(state):
 def _role_turn(workdir, role, prompt, session, fallback_label, runner):
     info = multi.ROLE_INFO[role]
     prompt = CHAT_RULE + prompt
+    if session and session_directory(session) is None:
+        # A chat saved on another machine does not exist on this runner.
+        CONSOLE.emit("saved chat is not on this runner; starting a new one", role=role)
+        session = None
     title = base.session_title(session, str(workdir))
     CONSOLE.emit(f"=== {info['label']} turn | chat: "
                  f"{base.chat_label(title or fallback_label)} ===", role=role)
