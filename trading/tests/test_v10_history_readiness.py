@@ -376,7 +376,7 @@ class AncientHistoryAndUpsertTests(TestCase):
                 return_value=self.LAST,
             ),
             patch.object(v10_history, "history_is_stale", return_value=True),
-            patch.object(v10_history, "_LAST_REFRESH_ATTEMPT", 0.0),
+            patch.object(v10_history, "_LAST_REFRESH_ATTEMPT", None),
             patch.object(v10_history, "ensure_v10_history", fake),
         ):
             v10_history.refresh_v10_history_if_stale()
@@ -386,6 +386,53 @@ class AncientHistoryAndUpsertTests(TestCase):
             kwargs["start"],
             self.LAST - timedelta(days=v10_history.REFRESH_LOOKBACK_DAYS),
         )
+
+    def test_first_refresh_after_boot_is_not_suppressed_by_cooldown(self):
+        """A fresh host has monotonic() < cooldown_seconds.
+
+        The "never attempted" sentinel must not be a real 0.0 timestamp, or
+        the first stale-history refresh is silently skipped for the first ten
+        minutes after boot.
+        """
+        from unittest.mock import MagicMock
+
+        fake = MagicMock(return_value={"attempted": True})
+        with (
+            patch.object(
+                v10_history,
+                "expected_decision_session",
+                return_value=self.LAST,
+            ),
+            patch.object(v10_history, "history_is_stale", return_value=True),
+            patch.object(v10_history, "_LAST_REFRESH_ATTEMPT", None),
+            patch.object(v10_history.time, "monotonic", return_value=30.0),
+            patch.object(v10_history, "ensure_v10_history", fake),
+        ):
+            result = v10_history.refresh_v10_history_if_stale()
+
+        self.assertTrue(fake.called)
+        self.assertTrue(result["attempted"])
+
+    def test_recent_attempt_is_still_cooldown_limited(self):
+        from unittest.mock import MagicMock
+
+        fake = MagicMock(return_value={})
+        with (
+            patch.object(
+                v10_history,
+                "expected_decision_session",
+                return_value=self.LAST,
+            ),
+            patch.object(v10_history, "history_is_stale", return_value=True),
+            patch.object(v10_history, "_LAST_REFRESH_ATTEMPT", 1000.0),
+            patch.object(v10_history.time, "monotonic", return_value=1200.0),
+            patch.object(v10_history, "ensure_v10_history", fake),
+        ):
+            result = v10_history.refresh_v10_history_if_stale()
+
+        self.assertFalse(fake.called)
+        self.assertFalse(result["attempted"])
+        self.assertEqual(result["reason"], "cooldown")
 
     def test_gap_inside_the_recent_indicator_window_is_stale(self):
         """#63: deleting one recent QQQ session must block the plan."""

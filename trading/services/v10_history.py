@@ -372,7 +372,11 @@ _REFRESH_LOCK = threading.Lock()
 _REFRESH_THREAD: Optional[threading.Thread] = None
 _REFRESH_STOP = threading.Event()
 _REFRESH_STARTED_LOCK = threading.Lock()
-_LAST_REFRESH_ATTEMPT = 0.0
+# ``None`` means "never attempted".  Using 0.0 as the sentinel collides with
+# a real ``time.monotonic()`` value on a freshly booted host: for the first
+# ten minutes of uptime the cooldown check would suppress the very first
+# stale-history refresh even though no request had been made.
+_LAST_REFRESH_ATTEMPT: Optional[float] = None
 _LAST_REFRESH_RESULT: Optional[Dict[str, Any]] = None
 REFRESH_COOLDOWN_SECONDS = 600.0
 
@@ -401,7 +405,10 @@ def refresh_v10_history_if_stale(
 
     now = time.monotonic()
     with _REFRESH_LOCK:
-        if now - _LAST_REFRESH_ATTEMPT < cooldown_seconds:
+        if (
+            _LAST_REFRESH_ATTEMPT is not None
+            and now - _LAST_REFRESH_ATTEMPT < cooldown_seconds
+        ):
             return {
                 "attempted": False,
                 "missing": [],
