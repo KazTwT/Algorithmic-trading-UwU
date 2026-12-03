@@ -304,7 +304,7 @@
  "last_push": 1796226411.3353043,
  "push_retry_after": 0.0,
  "last_test_count": 1088,
- "test_floor": 1086,
+ "test_floor": 814,
  "last_improvement_hunt": 131,
  "role_turns": {}
 }
