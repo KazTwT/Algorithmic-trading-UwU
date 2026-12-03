@@ -1,0 +1,16 @@
+name: Schedule ping
+
+# Temporary diagnostic: proves whether GitHub's cron fires for this repo.
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "scheduled run at $(date -u)"
