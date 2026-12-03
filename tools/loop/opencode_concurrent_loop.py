@@ -792,13 +792,18 @@ def _role_turn(workdir, role, prompt, session, fallback_label, runner):
         brief_path = brief_dir / f"brief-{uuid.uuid4().hex}.md"
         brief_path.write_text(prompt, encoding="utf-8")
         command = [str(base.OPENCODE), "run", "--model", MODEL, "--format", "json",
-                   "--auto", "--agent", info["agent"], "--session", session,
-                   "--file", str(brief_path),
-                   "Read the attached brief and carry it out exactly; it holds the "
-                   "full context, diff, checklist and required output format."]
+                   "--auto", "--agent", info["agent"]]
+        if session:
+            command += ["--session", session]
+        command += ["--file", str(brief_path),
+                    "Read the attached brief and carry it out exactly; it holds the "
+                    "full context, diff, checklist and required output format."]
     else:
         command = [str(base.OPENCODE), "run", "--model", MODEL, "--format", "json",
-                   "--auto", "--agent", info["agent"], "--session", session, prompt]
+                   "--auto", "--agent", info["agent"]]
+        if session:
+            command += ["--session", session]
+        command.append(prompt)
     env = dict(os.environ,
                OPENCODE_CONFIG=str(HARNESS_DIR / "opencode-loop.jsonc"),
                PYTHONUTF8="1", PYTHONUNBUFFERED="1")
