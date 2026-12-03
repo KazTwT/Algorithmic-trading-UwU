@@ -49,7 +49,9 @@ state machine, sizing, netting, broker sync gates, market calendar, data
 readiness, signal hygiene, API contracts, security and template/CSS contracts.
 
 Run both commands before opening a pull request; `manage.py check` must report
-zero issues and the full suite must pass.
+zero issues and the full suite must pass. To inspect the deployed runtime from
+a shell without HTTP/TLS, `manage.py system_health` prints the `/health/`
+payload and exits non-zero when the probe is degraded.
 
 ## Code standards
 

@@ -18,7 +18,7 @@ from trading.services.watchdog import check_system_health
 class VerifyAuditTrailCommandTests(TestCase):
     def setUp(self):
         cache.clear()
-        directory = Path(tempfile.mkdtemp(prefix="audit-verify-"))
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="audit-verify-")))
         self.path = directory / "audit.jsonl"
         logger = TradeAuditLogger(log_file=self.path)
         logger.log_event("ORDER_CREATED", trade=None, data={"trade_id": 1})

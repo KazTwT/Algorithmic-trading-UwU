@@ -48,7 +48,14 @@ class DeployCheckTests(TestCase):
         import tempfile
         from pathlib import Path
 
-        path = Path(tempfile.mkdtemp(prefix="audit-dir-check-")) / "not-a-dir"
+        path = (
+            Path(
+                self.enterContext(
+                    tempfile.TemporaryDirectory(prefix="audit-dir-check-")
+                )
+            )
+            / "not-a-dir"
+        )
         path.write_text("x", encoding="utf-8")
         with patch.dict(
             os.environ, {"PERSISTENT_DATA_DIR": str(path)}, clear=False

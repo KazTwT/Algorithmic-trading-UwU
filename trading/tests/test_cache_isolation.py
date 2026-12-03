@@ -1,8 +1,31 @@
 """#153: shared LocMem cache/settings state must not leak between tests."""
 
 from django.core.cache import cache
+from django.test import SimpleTestCase
 
 from trading.tests.support import TestCase
+
+
+class SnapTradeSymbolCacheIsolationTests(TestCase):
+    """#248: process-global SnapTrade symbol lookups must reset before each test."""
+
+    def test_pre_setup_clears_process_global_symbol_caches(self):
+        from trading.services import snaptrade_client
+
+        snaptrade_client._UNIVERSAL_SYMBOL_CACHE["uuid-key"] = (
+            "MSFT",
+            "Microsoft Corp",
+        )
+        snaptrade_client._UNIVERSAL_SYMBOL_BY_TICKER_CACHE["MSFT"] = "uuid-key"
+
+        probe = SimpleTestCase()
+        try:
+            probe._pre_setup()
+        finally:
+            probe._post_teardown()
+
+        self.assertEqual({}, snaptrade_client._UNIVERSAL_SYMBOL_CACHE)
+        self.assertEqual({}, snaptrade_client._UNIVERSAL_SYMBOL_BY_TICKER_CACHE)
 
 
 class CacheIsolationTests(TestCase):

@@ -1383,18 +1383,7 @@ class OrderExecutionAuditorTests(TestCase):
     )
     def test_snaptrade_units_parameter_decimal_typing_enforced(self):
         """Ensure float or int typing is enforced on all order endpoints (market, limit, stop, bracket, replacement) to prevent Decimal serialization failures."""
-        from trading.services.snaptrade_client import (
-            _UNIVERSAL_SYMBOL_BY_TICKER_CACHE,
-            _UNIVERSAL_SYMBOL_CACHE,
-            get_trading_executor,
-        )
-
-        # Global symbol caches are shared across the test process; clear them so
-        # an earlier test's cached NVDA lookup cannot bypass the stub below.
-        _UNIVERSAL_SYMBOL_BY_TICKER_CACHE.clear()
-        _UNIVERSAL_SYMBOL_CACHE.clear()
-        self.addCleanup(_UNIVERSAL_SYMBOL_BY_TICKER_CACHE.clear)
-        self.addCleanup(_UNIVERSAL_SYMBOL_CACHE.clear)
+        from trading.services.snaptrade_client import get_trading_executor
 
         executor = get_trading_executor()
 

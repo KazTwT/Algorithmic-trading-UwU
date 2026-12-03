@@ -21,7 +21,7 @@ from trading.services.audit_logger import (
 
 class AuditRotationTests(SimpleTestCase):
     def test_jsonl_rotates_and_keeps_the_chain_valid(self):
-        directory = Path(tempfile.mkdtemp(prefix="audit-rotate-"))
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="audit-rotate-")))
         logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
         original = logger.MAX_LOG_BYTES
         logger.MAX_LOG_BYTES = 300
@@ -38,7 +38,7 @@ class AuditRotationTests(SimpleTestCase):
         self.assertTrue(logger.verify_audit_trail()["valid"])
 
     def test_rotation_keeps_only_the_newest_archives(self):
-        directory = Path(tempfile.mkdtemp(prefix="audit-cap-"))
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="audit-cap-")))
         logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
         original_bytes = logger.MAX_LOG_BYTES
         original_archives = logger.MAX_ARCHIVES
@@ -61,7 +61,7 @@ class AuditMalformedRecordTests(SimpleTestCase):
     """#214: structural corruption is reported, never raised."""
 
     def _log_with_raw(self, raw_line):
-        directory = Path(tempfile.mkdtemp(prefix="audit-malformed-"))
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="audit-malformed-")))
         logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
         logger.log_event("ORDER_CREATED", trade=None, data={"trade_id": 1})
         path = directory / "audit.jsonl"
@@ -99,7 +99,7 @@ class AuditSegmentChainTests(SimpleTestCase):
     """#216: rotated segments form one verifiable chain."""
 
     def _rotate_many(self, *, max_bytes=300, max_archives=20, count=20):
-        directory = Path(tempfile.mkdtemp(prefix="audit-segments-"))
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="audit-segments-")))
         logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
         original_bytes = logger.MAX_LOG_BYTES
         original_archives = logger.MAX_ARCHIVES
@@ -169,7 +169,7 @@ class AuditSegmentChainTests(SimpleTestCase):
     def test_same_timestamp_rotations_never_overwrite_a_segment(self):
         from datetime import datetime, timezone as dt_timezone
 
-        directory = Path(tempfile.mkdtemp(prefix="audit-collision-"))
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="audit-collision-")))
         logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
         fixed = datetime(2026, 1, 1, 0, 0, 0, 123456, tzinfo=dt_timezone.utc)
         original_bytes = logger.MAX_LOG_BYTES
@@ -306,7 +306,7 @@ class AuditLockDegradationTests(SimpleTestCase):
         audit_module.reset_audit_lock_degraded_count()
 
     def test_lock_contention_warns_counts_and_marks_the_record(self):
-        directory = Path(tempfile.mkdtemp(prefix="audit-lock-"))
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="audit-lock-")))
         logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
 
         with (
@@ -330,7 +330,7 @@ class AuditLockDegradationTests(SimpleTestCase):
 
 class AuditTornTailTests(SimpleTestCase):
     def test_torn_tail_is_quarantined_and_chain_continues(self):
-        directory = Path(tempfile.mkdtemp(prefix="audit-torn-"))
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="audit-torn-")))
         logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
         first = logger.log_event(
             "ORDER_CREATED", trade=None, data={"trade_id": 1}
@@ -353,7 +353,7 @@ class AuditTornTailTests(SimpleTestCase):
         )
 
     def test_long_valid_final_record_is_not_mistaken_for_a_torn_tail(self):
-        directory = Path(tempfile.mkdtemp(prefix="audit-long-tail-"))
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="audit-long-tail-")))
         logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
         first = logger.log_event(
             "ORDER_CREATED",
@@ -374,7 +374,7 @@ class AuditTornTailTests(SimpleTestCase):
         self.assertFalse((directory / "audit.jsonl.corrupt").exists())
 
     def test_missing_trailing_newline_is_restored_before_append(self):
-        directory = Path(tempfile.mkdtemp(prefix="audit-no-newline-"))
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="audit-no-newline-")))
         logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
         first = logger.log_event(
             "ORDER_CREATED", trade=None, data={"trade_id": 1}
@@ -393,7 +393,11 @@ class AuditTornTailTests(SimpleTestCase):
         self.assertTrue(reopened.verify_audit_trail()["valid"])
 
     def test_torn_tail_is_repaired_before_rotation(self):
-        directory = Path(tempfile.mkdtemp(prefix="audit-rotate-torn-"))
+        directory = Path(
+            self.enterContext(
+                tempfile.TemporaryDirectory(prefix="audit-rotate-torn-")
+            )
+        )
         logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
         first = logger.log_event(
             "ORDER_CREATED", trade=None, data={"trade_id": 1}
@@ -415,7 +419,11 @@ class AuditTornTailTests(SimpleTestCase):
         self.assertEqual(list(directory.glob("audit.*.jsonl")), [])
 
     def test_unrecoverable_torn_tail_refuses_to_append(self):
-        directory = Path(tempfile.mkdtemp(prefix="audit-unrecoverable-"))
+        directory = Path(
+            self.enterContext(
+                tempfile.TemporaryDirectory(prefix="audit-unrecoverable-")
+            )
+        )
         logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
         logger.log_event("ORDER_CREATED", trade=None, data={"trade_id": 1})
         path = directory / "audit.jsonl"
@@ -461,7 +469,7 @@ class AuditContextTests(TestCase):
             slippage_source="decision",
             slippage_session="regular",
         )
-        directory = Path(tempfile.mkdtemp(prefix="audit-context-"))
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="audit-context-")))
         logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
 
         record = logger.log_event("ORDER_FILLED", trade=trade)
@@ -489,7 +497,7 @@ class AuditContextTests(TestCase):
 
 
     def test_startup_repairs_a_torn_tail_before_the_first_write(self):
-        directory = Path(tempfile.mkdtemp(prefix="audit-startup-"))
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="audit-startup-")))
         logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
         logger.log_event("ORDER_CREATED", trade=None, data={"trade_id": 1})
         path = directory / "audit.jsonl"
@@ -501,7 +509,11 @@ class AuditContextTests(TestCase):
         self.assertTrue((directory / "audit.jsonl.corrupt").exists())
 
     def test_data_only_record_stays_self_contained_across_a_restart(self):
-        directory = Path(tempfile.mkdtemp(prefix="audit-selfcontained-"))
+        directory = Path(
+            self.enterContext(
+                tempfile.TemporaryDirectory(prefix="audit-selfcontained-")
+            )
+        )
         logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
         logger.log_event(
             "ORDER_FILLED",
@@ -548,7 +560,7 @@ class AuditContextTests(TestCase):
     def test_regular_session_record_keeps_false_overnight_and_zero_slippage(
         self,
     ):
-        directory = Path(tempfile.mkdtemp(prefix="audit-regular-"))
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory(prefix="audit-regular-")))
         logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
         logger.log_event(
             "ORDER_FILLED",

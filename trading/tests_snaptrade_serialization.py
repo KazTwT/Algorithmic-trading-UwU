@@ -27,12 +27,12 @@ from trading.services.snaptrade_client import (
     TradingExecutor,
     get_trading_executor,
     _UNIVERSAL_SYMBOL_CACHE,
-    _UNIVERSAL_SYMBOL_BY_TICKER_CACHE,
 )
 from trading.services.notification_service import (
     get_notification_publisher,
     _resolve_clean_ticker_and_name,
 )
+import trading.tests.support  # noqa: F401  (installs the suite-wide isolation hook)
 import snaptrade_client.request_after_hook as rah
 from snaptrade_client import schemas
 
@@ -126,10 +126,6 @@ class TradingExecutorOrderSanitizationTests(TestCase):
     """Verifies that TradingExecutor order submission functions sanitize Decimals to int/float."""
 
     def setUp(self):
-        # These are process-global lookup caches; isolate this class from
-        # other broker tests that populate them with different symbol IDs.
-        _UNIVERSAL_SYMBOL_BY_TICKER_CACHE.clear()
-        _UNIVERSAL_SYMBOL_CACHE.clear()
         self.portfolio = Portfolio.objects.create(
             name="Broker Execution Portfolio",
             initial_cash=Decimal("50000.00"),
@@ -161,8 +157,6 @@ class TradingExecutorOrderSanitizationTests(TestCase):
         self.executor.snaptrade = MagicMock()
 
     def tearDown(self):
-        _UNIVERSAL_SYMBOL_BY_TICKER_CACHE.clear()
-        _UNIVERSAL_SYMBOL_CACHE.clear()
         cache.delete("system_settings_singleton")
 
     def test_place_advanced_order_sanitizes_decimal_quantities_and_prices(self):

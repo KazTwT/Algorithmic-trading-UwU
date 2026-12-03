@@ -22,7 +22,11 @@ class LegacyAuditRotationTests(SimpleTestCase):
         )
 
     def test_large_legacy_log_rotates_and_keeps_only_the_newest_archives(self):
-        directory = Path(tempfile.mkdtemp(prefix="legacy-audit-rotate-"))
+        directory = Path(
+            self.enterContext(
+                tempfile.TemporaryDirectory(prefix="legacy-audit-rotate-")
+            )
+        )
         path = directory / "audit_trades.jsonl"
 
         with (
@@ -113,7 +117,11 @@ class LegacyAuditRotationTests(SimpleTestCase):
             self.assertNotIn(f"audit_trades.{stamp}-0000.jsonl", names)
 
     def test_small_legacy_log_is_not_rotated(self):
-        directory = Path(tempfile.mkdtemp(prefix="legacy-audit-small-"))
+        directory = Path(
+            self.enterContext(
+                tempfile.TemporaryDirectory(prefix="legacy-audit-small-")
+            )
+        )
         path = directory / "audit_trades.jsonl"
 
         self.assertTrue(self._append(path, 1))

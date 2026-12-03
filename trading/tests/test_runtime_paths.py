@@ -60,7 +60,14 @@ class SingleInstanceLockPersistenceTests(SimpleTestCase):
             SingleInstanceLock,
         )
 
-        path = Path(tempfile.mkdtemp(prefix="daemon-lock-")) / "autotrader.lock"
+        path = (
+            Path(
+                self.enterContext(
+                    tempfile.TemporaryDirectory(prefix="daemon-lock-")
+                )
+            )
+            / "autotrader.lock"
+        )
         lock = SingleInstanceLock(str(path))
         self.assertTrue(lock.acquire())
         lock.release()

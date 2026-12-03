@@ -104,3 +104,36 @@ class TestRuntimeCleanupTests(SimpleTestCase):
             self.assertFalse(stale.exists())
         finally:
             remove_test_runtime_dir([stale])
+
+    def test_audit_modules_do_not_leak_temp_directories(self):
+        child_temp = Path(
+            self.enterContext(
+                tempfile.TemporaryDirectory(prefix="audit-leak-probe-")
+            )
+        )
+        env = os.environ.copy()
+        env["PYTHONPATH"] = str(settings.BASE_DIR) + os.pathsep + env.get(
+            "PYTHONPATH", ""
+        )
+        # tempfile.gettempdir() honours TMPDIR on POSIX and TEMP/TMP on
+        # Windows; set all three so the child is isolated on any host.
+        for key in ("TMPDIR", "TEMP", "TMP"):
+            env[key] = str(child_temp)
+        result = subprocess.run(
+            [
+                sys.executable,
+                "manage.py",
+                "test",
+                "trading.tests.test_legacy_audit_rotation",
+                "-v",
+                "0",
+            ],
+            cwd=settings.BASE_DIR,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=180,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        leaked = sorted(path.name for path in child_temp.glob("legacy-audit-*"))
+        self.assertEqual(leaked, [], f"audit tests leaked temp dirs: {leaked}")
