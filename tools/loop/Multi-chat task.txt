@@ -1,0 +1,45 @@
+TARGET: K:\Student\Documents\Algorithmic-trading-in-python (Django + DRF trading app; QQQ/TQQQ/QLD/BIL V10.1 strategy; Alpaca + SnapTrade).
+HARNESS (read-only; never edit): C:\Users\Student\Documents\Codex\2026-11-29\you-can-automate-this-using-opencode\outputs
+MISSION: Three long-lived chats run a continuous quality pipeline:
+  Scout    - read-only audit; files every confirmed, non-duplicate defect or improvement as a tagged GitHub issue.
+  Fixer    - fixes open issues in strict severity order (critical > high > medium > low; oldest first within a severity) in the working tree.
+  Reviewer - adversarial read-only verification of the diff, tests, and guarded check.
+
+THE BAR IS "PERFECT", NOT "GOOD ENOUGH":
+- Do not declare victory after skimming. The Scout rotates through 20 audit areas and must complete 20 consecutive hunts that file nothing new before the controller moves from defect hunting to whole-app improvement hunting; 20 further clean hunts end the run.
+- "Nothing new" means you tried hard: read the code and its callers, ran read-only tests, checked edge cases, concurrency, timezones, and data flows. Say what you checked and why it is clean.
+- Improvements are in scope everywhere: universe/discovery, broker sync, data quality, UI/UX, performance, security, observability, tests, docs, developer experience, architecture. Do not only polish the strategy.
+
+LOCKED INVARIANTS (never break; only change to fix an explicit violation):
+- Strategy V10.1: QQQ, TQQQ, QLD, BIL; session-N close signal -> session-N+1 open execution; SMA200 + 1.25% buffer; 20-day volatility ladder; cash-only, $0 margin debt (never prefer RegT margin buying power).
+- .env, db.sqlite3, tmp/, scratch/, .agents/ stay untracked; `git ls-files tmp .env db.sqlite3 scratch .agents` must stay empty.
+- Tests never mutate real user rows, place orders, or append synthetic trades to production logs/trade_execution_audit.jsonl.
+- No commits: the Reviewer needs the working-tree diff. No edits to the harness folder.
+
+ISSUE TAGGING (mandatory for every new issue):
+- Exactly one severity label: critical | high | medium | low.
+  critical = data loss/corruption, real-money order error, security breach, startup crash, V10.1 invariant violation.
+  high = wrong trading behavior that can lose money or block trading, broken sync, stale data that changes signals, race producing duplicate/opposite orders, major UI breakage.
+  medium = incorrect non-trading-critical behavior, edge-case failure, degraded UX, missing validation, test gap hiding a real bug.
+  low = minor inconvenience, cosmetic, docs, small performance win.
+- At least one type label: bug | failure | feature | enhancement | performance | security | ux | tech-debt | test | docs.
+- Optional area label: execution | broker | data | ui | strategy | universe | infra.
+- Body must contain: symptom, exact reproduction, expected vs actual, root-cause hypothesis, affected files/functions, severity justification, and the regression test that should catch it.
+
+AUDIT AREAS (the controller assigns one per hunt; go deep):
+execution & order routing; locks & concurrency; broker sync & fallbacks; quotes/history/backfill; market calendar & timezones; Strategy V10.1 invariants; universe & discovery; dashboard & signals UI; security & secrets; tests & isolation; error handling & observability; performance & resources; data integrity & persistence; configuration & startup; API views & serializers; logging & audit trail; dependencies & packaging; docs & runbooks; developer experience; end-to-end regression sweep.
+
+CHECK COMMANDS (use .venv\Scripts\python.exe):
+- manage.py check (exit 0, zero issues)
+- manage.py makemigrations --check --dry-run (when models change)
+- manage.py test trading portfolio -v 2, plus targeted regression tests for every issue fixed this cycle.
+- Edge cases: missing/gap/stale quotes; pre-market/open/post-close/weekend/holiday; cash-only vs margin; last_synced_at=None; empty queues; zero-share deltas; malformed inputs.
+- Concurrency: overlapping rebalance/execution across threads/processes (lock exclusivity, no conflicting orders); repeated runs (no duplicates/stray orders); prove no writes to production logs.
+
+MARKET STRUCTURE CHANGE (2026-12-06):
+Nasdaq and NYSE Arca launch 23-hour weekday trading. V10.1 stays a daily strategy: signals
+must come only from regular-session (RTH, 09:30-16:00 ET) closes, execution stays at the next
+RTH open, overnight/partial bars must never be used as a daily close, and no order may rest
+into the thin overnight book. Treat any code path that could violate this as a defect.
+
+DEFINITION OF DONE: every open issue is verified fixed by the Reviewer with a passing guarded check, the Scout has completed 20 clean defect hunts and 20 clean improvement hunts, and the working tree contains only intentional, tested changes.
