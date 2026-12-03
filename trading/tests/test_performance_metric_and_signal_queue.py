@@ -58,6 +58,23 @@ class DailyPerformanceMetricTests(TestCase):
         )
         self.assertEqual(updated.total_value, Decimal("98000.00"))
 
+    def test_record_daily_refuses_a_non_trading_day(self):
+        saturday = date(2026, 12, 5)
+        self.assertFalse(
+            PerformanceMetric.objects.filter(
+                portfolio=self.portfolio, date=saturday
+            ).exists()
+        )
+
+        self.assertIsNone(
+            PerformanceMetric.record_daily(self.portfolio, saturday)
+        )
+        self.assertFalse(
+            PerformanceMetric.objects.filter(
+                portfolio=self.portfolio, date=saturday
+            ).exists()
+        )
+
     def test_written_baseline_makes_the_live_breaker_trip(self):
         PerformanceMetric.record_daily(self.portfolio, self.yesterday)
         self.portfolio.broker_total_equity = Decimal("90000.00")

@@ -227,6 +227,59 @@ class RouterExtendedHoursFlagTests(TestCase):
         self.assertTrue(trade.is_overnight)
         self.assertTrue(executor.calls[0]["extended_hours"])
 
+    @override_settings(TRADING_SESSION_MODE="extended")
+    def test_night_book_order_is_only_cancelled_after_the_entry_window(self):
+        """#299: maintenance targets guarded night-book rows, not extended LMTs."""
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+
+        from trading.services.overnight_execution import OvernightExecutionService
+
+        self.settings.overnight_execution_mode = "guarded"
+        self.settings.save(update_fields=["overnight_execution_mode"])
+        trade = Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            order_type="LIMIT",
+            quantity=1,
+            price=Decimal("100.00"),
+            limit_price=Decimal("100.00"),
+            status="SUBMITTED",
+            external_order_id="night-book-1",
+            is_overnight=True,
+            is_settled=False,
+        )
+
+        class _CancellingRouter:
+            def __init__(self):
+                self.cancelled = []
+
+            def cancel_order(self, trade_id, reason=""):
+                self.cancelled.append(trade_id)
+                return True
+
+        router = _CancellingRouter()
+        et = ZoneInfo("America/New_York")
+        during = OvernightExecutionService(
+            self.portfolio,
+            settings=self.settings,
+            now=datetime(2026, 12, 2, 20, 5, tzinfo=et),
+            router=router,
+        )
+        self.assertEqual(during.maintain()["cancelled"], 0)
+        self.assertEqual(router.cancelled, [])
+
+        after = OvernightExecutionService(
+            self.portfolio,
+            settings=self.settings,
+            now=datetime(2026, 12, 2, 20, 31, tzinfo=et),
+            router=router,
+        )
+        self.assertEqual(after.maintain()["cancelled"], 1)
+        self.assertEqual(router.cancelled, [trade.id])
+
+
 class AlpacaExtendedHoursPayloadTests(TestCase):
     def test_service_forwards_the_flag_to_alpaca(self):
         captured = {}

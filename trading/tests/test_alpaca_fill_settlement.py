@@ -393,6 +393,38 @@ class AlpacaTerminalPartialFillTests(TestCase):
             is_settled=False,
         )
 
+    class _ExpiredPartialClient:
+        def get_order(self, order_id):
+            return {
+                "id": order_id,
+                "status": "expired",
+                "filled_qty": "4",
+                "filled_avg_price": None,
+            }
+
+        def cancel_order(self, order_id):
+            return False
+
+    def test_expired_order_keeps_partial_fill_without_a_quoted_average(self):
+        trade = self._trade()
+        service = AlpacaExecutionService(client=self._ExpiredPartialClient())
+
+        self.assertTrue(service.update_trade_status(trade))
+
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "EXPIRED")
+        self.assertEqual(trade.filled_quantity, Decimal("4.000000"))
+        # A missing terminal fill price falls back to the order's own price,
+        # never to zero (which would erase the executed slice's value).
+        self.assertEqual(trade.filled_price, Decimal("110.0000"))
+        self.assertTrue(trade.is_settled)
+        position = Position.objects.get(
+            portfolio=self.portfolio, stock=self.stock
+        )
+        self.assertEqual(position.quantity, 4)
+        self.portfolio.refresh_from_db()
+        self.assertEqual(self.portfolio.current_cash, Decimal("560.00"))
+
     def test_cancelled_order_keeps_partial_fill_and_settles_once(self):
         from trading.services.autotrader import AutoTraderService
 

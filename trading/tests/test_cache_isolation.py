@@ -27,6 +27,16 @@ class SnapTradeSymbolCacheIsolationTests(TestCase):
         self.assertEqual({}, snaptrade_client._UNIVERSAL_SYMBOL_CACHE)
         self.assertEqual({}, snaptrade_client._UNIVERSAL_SYMBOL_BY_TICKER_CACHE)
 
+    def test_the_isolation_hook_is_installed_on_every_django_test_base(self):
+        from django.test import TransactionTestCase
+
+        self.assertTrue(
+            SimpleTestCase.__dict__.get("_cache_isolation_installed")
+        )
+        self.assertTrue(
+            TransactionTestCase.__dict__.get("_cache_isolation_installed")
+        )
+
 
 class CacheIsolationTests(TestCase):
     def test_01_prime_the_shared_cache(self):

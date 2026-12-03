@@ -229,6 +229,23 @@ class BrokerStatusOutageTests(TradeSyncObservabilityTests):
         )
         self.assertFalse(get_trade_sync_status()["healthy"])
 
+    def test_alpaca_status_outage_raises_a_typed_transport_error(self):
+        from trading.services.alpaca_client import AlpacaExecutionService
+        from trading.services.broker_errors import BrokerOrderStatusError
+
+        class _OutageClient:
+            def get_order(self, order_id):
+                raise RuntimeError("broker order endpoint 503")
+
+            def cancel_order(self, order_id):
+                return True
+
+        trade = self._pending_trade("alp-typed-outage")
+        service = AlpacaExecutionService(client=_OutageClient())
+
+        with self.assertRaises(BrokerOrderStatusError):
+            service.update_trade_status(trade)
+
     def test_an_unchanged_pending_order_does_not_clear_prior_failures(self):
         record_failure("persistent settlement failure")
         self._pending_trade()

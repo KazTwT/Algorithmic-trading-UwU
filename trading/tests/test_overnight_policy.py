@@ -349,6 +349,28 @@ class OvernightOrderGateTests(SimpleTestCase):
             with self.subTest(field=field):
                 self.assertIsNone(quote_from_broker_payload(payload))
 
+    def test_broker_payload_drops_string_and_overflow_non_finite_values(self):
+        from trading.services.overnight_execution import quote_from_broker_payload
+
+        base = {
+            "bid": 100.0,
+            "ask": 100.1,
+            "bid_size": 1000,
+            "ask_size": 1000,
+            "timestamp": self.now.isoformat(),
+        }
+        for field in ("bid", "ask"):
+            for bad in ("NaN", "Infinity", "-Infinity"):
+                payload = dict(base)
+                payload[field] = bad
+                with self.subTest(field=field, value=bad):
+                    self.assertIsNone(quote_from_broker_payload(payload))
+        for field in ("bid_size", "ask_size"):
+            payload = dict(base)
+            payload[field] = "1e1000000"
+            with self.subTest(field=field):
+                self.assertIsNone(quote_from_broker_payload(payload))
+
     def test_bracket_is_never_allowed_overnight(self):
         decision = self.assess(wants_bracket=True)
         self.assertFalse(decision.allowed)

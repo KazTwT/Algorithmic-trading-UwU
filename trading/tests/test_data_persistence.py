@@ -273,6 +273,33 @@ class PolygonAggregateDateTimezoneTests(TestCase):
 
         self.assertEqual([bar["date"] for bar in bars], [date(2024, 1, 3)])
 
+    def test_daily_aggregate_near_eastern_midnight_keeps_the_utc_date(self):
+        # 2024-01-03 04:30 UTC is still 2024-01-02 23:30 in New York.  A
+        # host-local conversion (the #296 defect) would persist the bar under
+        # 2024-01-02 and shift the whole V10 ETF history by a session.
+        from datetime import datetime, timezone as dt_timezone
+
+        timestamp_ms = int(
+            datetime(2024, 1, 3, 4, 30, tzinfo=dt_timezone.utc).timestamp()
+            * 1000
+        )
+        client = self._client_with(timestamp_ms)
+
+        with patch.object(
+            MassiveAPIClient, "_fetch_from_yahoo_finance", return_value=[]
+        ):
+            bars = self._run_with_eastern_local_time(
+                lambda: client.fetch_stock_data(
+                    "QQQ",
+                    "2024-01-01",
+                    "2024-01-05",
+                    force_network=True,
+                    use_cache=False,
+                )
+            )
+
+        self.assertEqual([bar["date"] for bar in bars], [date(2024, 1, 3)])
+
     def test_intraday_aggregate_near_midnight_uses_explicit_zone(self):
         from datetime import datetime, timezone as dt_timezone
 

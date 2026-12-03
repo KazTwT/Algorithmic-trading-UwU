@@ -108,6 +108,17 @@ class TestRuntimeCleanupTests(SimpleTestCase):
         finally:
             remove_test_runtime_dir([stale])
 
+    def test_remove_test_runtime_dir_reclaims_read_only_files(self):
+        path = self.root / f"{TEST_RUNTIME_PREFIX}readonly"
+        path.mkdir()
+        audit_file = path / "audit.jsonl"
+        audit_file.write_text("x", encoding="utf-8")
+        os.chmod(audit_file, 0o400)
+
+        remove_test_runtime_dir([path])
+
+        self.assertFalse(path.exists())
+
     def test_audit_modules_do_not_leak_temp_directories(self):
         child_temp = Path(
             self.enterContext(
@@ -122,12 +133,20 @@ class TestRuntimeCleanupTests(SimpleTestCase):
         )
         suite = unittest.TestLoader().loadTestsFromModule(module)
         result = unittest.TestResult()
-        with patch.object(tempfile, "tempdir", str(child_temp)):
-            suite.run(result)
+        leaked_paths = []
+        try:
+            with patch.object(tempfile, "tempdir", str(child_temp)):
+                suite.run(result)
+            leaked_paths = sorted(child_temp.glob("legacy-audit-*"))
+        finally:
+            # Reclaim anything an inner test leaked before failing the probe.
+            # Otherwise the regression check itself would add to the %TEMP%
+            # pollution it exists to prevent (#247).
+            remove_test_runtime_dir(leaked_paths)
         self.assertTrue(
             result.wasSuccessful(),
             "audit tests failed: "
             + repr([*result.failures, *result.errors]),
         )
-        leaked = sorted(path.name for path in child_temp.glob("legacy-audit-*"))
+        leaked = sorted(path.name for path in leaked_paths)
         self.assertEqual(leaked, [], f"audit tests leaked temp dirs: {leaked}")
