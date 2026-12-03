@@ -13,6 +13,11 @@ curl -s http://127.0.0.1:8000/healthz/ | python -m json.tool
 tail -n 100 logs/autotrader.log
 ```
 
+Local `runserver` speaks plain HTTP. If `SECURE_HTTPS` was left at its
+`DEBUG=0` default of `1`, the probe returns a `301` redirect to `https://` and
+`json.tool` fails; set `SECURE_HTTPS=0` in `.env` for local HTTP runs (leave it
+at `1` behind the Render HTTPS proxy).
+
 `/healthz` returns 503 when the database is down, the autotrader heartbeat is
 stale/dead while auto-trading is enabled, or broker-mode sync is stale/partial.
 `broker_sync` in the payload shows `fresh`, `status`, `age_seconds`, and
@@ -93,8 +98,13 @@ cancel it at the broker and verify the position before the next session.
 ## Audit trail is invalid or lock-degraded
 
 ```bash
-python manage.py shell -c "from trading.services.audit_logger import TradeAuditLogger; a=TradeAuditLogger(); print(a.verify_audit_trail()); print(a.replay_audit_trail())"
+python manage.py verify_audit_trail
+python manage.py verify_audit_trail --json
 ```
+
+The command is read-only (it does not repair a torn tail), exits non-zero when the
+chain is invalid, and caches the result under `audit_chain_status`, which
+`/healthz/` exposes as `audit_chain` and uses to degrade the probe.
 
 A torn final JSONL line is quarantined to `trade_execution_audit.jsonl.corrupt`
 and the chain continues from the last valid hash. If `audit_lock_degraded` is

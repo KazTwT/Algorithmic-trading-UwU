@@ -73,6 +73,18 @@ class DocumentationFreshnessTests(SimpleTestCase):
             with self.subTest(doc=doc):
                 self.assertIn(doc, readme)
 
+    def test_local_quick_start_disables_https_redirects(self):
+        readme = self._text("README.md")
+        quick_start = readme[
+            readme.index("## Quick start") : readme.index("## Management commands")
+        ]
+        self.assertIn("runserver", quick_start)
+        self.assertIn("SECURE_HTTPS=0", quick_start)
+
+        runbook = self._text("docs/troubleshooting.md")
+        self.assertIn("SECURE_HTTPS=0", runbook)
+        self.assertIn("http://127.0.0.1:8000/healthz/", runbook)
+
     def test_env_template_lists_overnight_and_restore_aliases(self):
         example = self._text(".env.example")
         for var in (
@@ -103,3 +115,96 @@ class DocumentationFreshnessTests(SimpleTestCase):
         combined = readme + "\n" + contributing
         self.assertIn("manage.py test trading portfolio", combined)
         self.assertIn("manage.py check", combined)
+
+    def test_readme_tracks_the_pinned_django_and_overnight_execution(self):
+        import re
+
+        from trading.services.execution_quality import (
+            DEFAULT_SLIPPAGE_ALERT_CAP_BPS,
+        )
+        from trading.services.overnight_execution import (
+            OVERNIGHT_TIME_IN_FORCE,
+        )
+
+        lock = self._text("requirements.lock")
+        match = re.search(r"(?m)^Django==(\d+)\.(\d+)", lock)
+        self.assertIsNotNone(match)
+        readme = self._text("README.md")
+        self.assertIn(f"Django {match.group(1)}.{match.group(2)}", readme)
+
+        # The documented overnight policy must match what the code submits.
+        self.assertIn(f"{OVERNIGHT_TIME_IN_FORCE} time-in-force", readme)
+        forbidden_clause = readme.split(
+            "are never sent into the night book"
+        )[0]
+        self.assertNotIn("MARKET, DAY", forbidden_clause)
+        source = (
+            Path(settings.BASE_DIR)
+            / "trading"
+            / "services"
+            / "overnight_execution.py"
+        ).read_text(encoding="utf-8")
+        self.assertIn("time_in_force=OVERNIGHT_TIME_IN_FORCE", source)
+
+        self.assertIn(f"{DEFAULT_SLIPPAGE_ALERT_CAP_BPS} bps", readme)
+
+    def test_every_management_command_is_documented(self):
+        root = Path(settings.BASE_DIR)
+        command_dir = root / "trading" / "management" / "commands"
+        names = sorted(
+            path.stem
+            for path in command_dir.glob("*.py")
+            if not path.stem.startswith("__")
+        )
+        combined = self._text("README.md") + "\n" + self._text(
+            "CONTRIBUTING.md"
+        )
+        for name in names:
+            with self.subTest(command=name):
+                self.assertIn(f"`{name}`", combined)
+
+    def test_first_login_is_documented_for_local_and_render(self):
+        readme = self._text("README.md")
+        example = self._text(".env.example")
+
+        self.assertIn("manage.py createsuperuser", readme)
+        self.assertIn("ensure_superuser", readme)
+        for var in (
+            "DJANGO_SUPERUSER_USERNAME",
+            "DJANGO_SUPERUSER_PASSWORD",
+            "DJANGO_SUPERUSER_EMAIL",
+        ):
+            with self.subTest(var=var):
+                self.assertIn(var, readme)
+                self.assertIn(var, example)
+
+    def test_all_local_markdown_links_resolve(self):
+        import re
+
+        root = Path(settings.BASE_DIR)
+        files = [root / "README.md", root / "CONTRIBUTING.md"]
+        files.extend(sorted((root / "docs").glob("*.md")))
+        link = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+
+        for source in files:
+            if not source.exists():
+                continue
+            text = source.read_text(encoding="utf-8")
+            for target in link.findall(text):
+                target = target.strip().split("#", 1)[0]
+                if not target or target.startswith(
+                    ("http://", "https://", "mailto:", "#")
+                ):
+                    continue
+                with self.subTest(source=source.name, target=target):
+                    self.assertTrue((source.parent / target).exists())
+
+    def test_windows_launchers_use_the_pinned_python_and_lock(self):
+        root = Path(settings.BASE_DIR)
+        for launcher in sorted(root.glob("*.bat")):
+            text = launcher.read_text(encoding="utf-8", errors="replace")
+            with self.subTest(launcher=launcher.name):
+                self.assertIn("py -3.15", text)
+                self.assertIn("requirements.lock", text)
+                self.assertNotIn("3.12", text)
+                self.assertNotIn("requirements.txt", text)

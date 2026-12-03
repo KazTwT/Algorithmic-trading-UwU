@@ -555,17 +555,33 @@ def get_display_regime(
     try:
         from trading.services.engine_v10 import V10Engine
 
-        decision, _error = V10Engine().decision()
+        engine = V10Engine()
+        decision, _error = engine.decision()
+        sessions_available = engine.sessions_available
     except Exception:
         decision = None
+        sessions_available = 0
 
-    if decision is None:
+    # A 200-session warm-up is not a Risk-Off call.  ``decision()`` returns a
+    # not-ready cash decision (0.00 close/SMA) until the window exists; the UI
+    # must report "Data pending", never a fabricated BIL rotation.
+    warmup = decision is not None and (
+        "not_ready" in (getattr(decision, "notes", ()) or ())
+        or float(getattr(decision, "qqq_close", 0) or 0) <= 0
+        or float(getattr(decision, "qqq_sma_slow", 0) or 0) <= 0
+    )
+    if decision is None or warmup:
         pending_payload = {
             "label": "Data pending",
             "status": "DATA_PENDING",
             "description": (
                 "Waiting for QQQ history before the next V10.1 rotation. "
                 f"Expected completed session: {expected}."
+                + (
+                    f" Sessions available: {sessions_available} of 200 required."
+                    if sessions_available
+                    else ""
+                )
             ),
             "data_stale": True,
             "expected_session": str(expected),

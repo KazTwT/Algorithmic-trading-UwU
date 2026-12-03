@@ -135,6 +135,7 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.LoginRequiredMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    "trading.middleware.AdminLoginThrottleMiddleware",
     "trading.middleware.AutoTradeBackgroundMiddleware",
 ]
 
@@ -259,11 +260,25 @@ else:
 TESTING = "test" in sys.argv
 
 if TESTING:
+    import atexit
     import tempfile
 
-    _TEST_RUNTIME_DIR = Path(
-        tempfile.mkdtemp(prefix="quanttrader-test-runtime-")
+    from trading.services.test_runtime import (
+        TEST_RUNTIME_PREFIX,
+        cleanup_stale_test_runtime_dirs,
+        remove_test_runtime_dir,
     )
+
+    _TEST_RUNTIME_DIR = Path(tempfile.mkdtemp(prefix=TEST_RUNTIME_PREFIX))
+    # Registered during settings import, so it runs after handlers installed
+    # later (atexit unwinds in reverse order) and the logs are closed first.
+    atexit.register(remove_test_runtime_dir, [_TEST_RUNTIME_DIR])
+
+    # A crashed or killed test process never reaches its exit hook, so the next
+    # run sweeps older orphans.  The helper's age threshold protects this live
+    # directory and any concurrently running suite.
+    cleanup_stale_test_runtime_dirs(exclude=_TEST_RUNTIME_DIR)
+
     RUNTIME_DIR = _TEST_RUNTIME_DIR
     AUDIT_LOG_DIR = _TEST_RUNTIME_DIR / "logs"
     DATA_DIR = _TEST_RUNTIME_DIR / "data"
@@ -271,7 +286,9 @@ else:
     RUNTIME_DIR = BASE_DIR
     # A persistent disk (Render /var/data) must hold the hash-chained audit log
     # and data snapshots; otherwise every redeploy destroys them.
-    _PERSISTENT_ROOT = Path(os.environ.get("PERSISTENT_DATA_DIR", "/var/data"))
+    _PERSISTENT_ROOT = Path(
+        config("PERSISTENT_DATA_DIR", default="/var/data").strip() or "/var/data"
+    )
     if _PERSISTENT_ROOT.exists():
         _default_log_dir = _PERSISTENT_ROOT / "logs"
         _default_data_dir = _PERSISTENT_ROOT / "data"
@@ -279,9 +296,11 @@ else:
         _default_log_dir = BASE_DIR / "logs"
         _default_data_dir = BASE_DIR / "data"
     AUDIT_LOG_DIR = Path(
-        os.environ.get("AUDIT_LOG_DIR") or _default_log_dir
+        config("AUDIT_LOG_DIR", default="").strip() or _default_log_dir
     )
-    DATA_DIR = Path(os.environ.get("DATA_DIR") or _default_data_dir)
+    DATA_DIR = Path(
+        config("DATA_DIR", default="").strip() or _default_data_dir
+    )
 AUDIT_LOG_DIR.mkdir(parents=True, exist_ok=True)
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 TRADE_AUDIT_LOG_FILE = AUDIT_LOG_DIR / "trade_execution_audit.jsonl"
@@ -339,7 +358,15 @@ STATICFILES_DIRS = [
 ]
 try:
     import whitenoise
-    STATICFILES_STORAGE = "whitenoise.storage.CompressedStaticFilesStorage"
+    # Django 6 removed the STATICFILES_STORAGE setting; only ``STORAGES`` is
+    # read.  Keeping the old key silently disabled WhiteNoise's compressed
+    # storage (and its cache headers) with no warning.
+    STORAGES = {
+        "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+        "staticfiles": {
+            "BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"
+        },
+    }
     # Serve app CSS/JS straight from the staticfiles finders.  DEBUG is off in
     # production, so Django's dev static handler is not active; without this
     # WhiteNoise only looks in STATIC_ROOT, and a deployment that has not run

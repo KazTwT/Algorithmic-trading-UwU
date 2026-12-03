@@ -492,11 +492,11 @@
                         <!-- Status Toggle -->
                         <td>
                             {% if stock.is_active %}
-                            <button type="button" class="btn btn-link p-0 text-decoration-none" onclick="toggleStockStatus('{{ stock.ticker }}', this)" title="Click to pause screening">
+                            <button type="button" class="btn btn-link p-0 text-decoration-none" onclick="toggleStockStatus('{{ stock.ticker |escapejs }}', this)" title="Click to pause screening">
                                 <span class="pill-green-badge font-mono">Active</span>
                             </button>
                             {% else %}
-                            <button type="button" class="btn btn-link p-0 text-decoration-none" onclick="toggleStockStatus('{{ stock.ticker }}', this)" title="Click to activate screening">
+                            <button type="button" class="btn btn-link p-0 text-decoration-none" onclick="toggleStockStatus('{{ stock.ticker |escapejs }}', this)" title="Click to activate screening">
                                 <span class="pill-gray-badge font-mono">Paused</span>
                             </button>
                             {% endif %}
@@ -551,11 +551,11 @@
                         <td class="text-end">
                             <div class="d-inline-flex gap-1">
                                 <button type="button" class="btn-white-pill py-1 px-2" 
-                                    onclick="refreshStockData('{{ stock.ticker }}', this)" title="Refresh / Backfill price data">
+                                    onclick="refreshStockData('{{ stock.ticker |escapejs }}', this)" title="Refresh / Backfill price data">
                                     <i class="bi bi-arrow-repeat"></i>
                                 </button>
                                 <button type="button" class="btn-white-pill py-1 px-2 text-danger" 
-                                    onclick="deleteStock('{{ stock.ticker }}', this)" title="Remove from universe">
+                                    onclick="deleteStock('{{ stock.ticker |escapejs }}', this)" title="Remove from universe">
                                     <i class="bi bi-trash"></i>
                                 </button>
                             </div>
@@ -752,7 +752,7 @@ function quickAddStockChip(ticker, btn) {
 
     const origHtml = btn.innerHTML;
     btn.disabled = true;
-    btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1" style="width: 11px; height: 11px;"></span> ${ticker}`;
+    btn.innerHTML = `<span class="spinner-border spinner-border-sm me-1" style="width: 11px; height: 11px;"></span> ${escapeHtml(ticker)}`;
 
     const formData = new FormData();
     formData.append('tickers', ticker);
@@ -769,7 +769,7 @@ function quickAddStockChip(ticker, btn) {
     .then(data => {
         if (data.success) {
             btn.className = 'ticker-chip text-success border-success bg-white';
-            btn.innerHTML = `<i class="bi bi-check2 text-success"></i> ${ticker}`;
+            btn.innerHTML = `<i class="bi bi-check2 text-success"></i> ${escapeHtml(ticker)}`;
             showToast(`Added ${ticker} to tracked universe!`, true);
             setTimeout(() => window.location.reload(), 900);
         } else {
@@ -1160,22 +1160,67 @@ function renderDiscoveryTable(gainers) {
     const tbody = document.getElementById('discoveryTableBody');
     const countLabel = document.getElementById('discoveryCountLabel');
     if (countLabel) countLabel.textContent = `Top ${gainers.length}`;
-    tbody.innerHTML = '';
+    tbody.replaceChildren();
 
     gainers.forEach((g, idx) => {
         const tr = document.createElement('tr');
-        tr.innerHTML = `
-            <td class="font-mono fw-bold text-secondary">${idx + 1}</td>
-            <td><span class="ticker-symbol">${g.ticker}</span></td>
-            <td class="font-mono"><span class="pill-green-badge">+${g.return_12_1m}%</span></td>
-            <td class="font-mono text-dark">$${g.price_1m.toFixed(2)}</td>
-            <td class="font-mono text-secondary">${g.volume.toLocaleString()}</td>
-            <td class="text-end">
-                <button type="button" class="btn-exec-buy py-1 px-2" onclick="addSingleDiscovered('${g.ticker}', this)">
-                    <i class="bi bi-plus"></i> Add
-                </button>
-            </td>
-        `;
+
+        const rankCell = document.createElement('td');
+        rankCell.className = 'font-mono fw-bold text-secondary';
+        rankCell.textContent = String(idx + 1);
+        tr.appendChild(rankCell);
+
+        const tickerCell = document.createElement('td');
+        const tickerSpan = document.createElement('span');
+        tickerSpan.className = 'ticker-symbol';
+        // Provider data is untrusted: textContent, never an HTML template.
+        const ticker = String(g.ticker ?? '').trim();
+        tickerSpan.textContent = ticker;
+        tickerCell.appendChild(tickerSpan);
+        tr.appendChild(tickerCell);
+
+        const returnCell = document.createElement('td');
+        returnCell.className = 'font-mono';
+        const returnSpan = document.createElement('span');
+        returnSpan.className = 'pill-green-badge';
+        const returnPct = Number(g.return_12_1m);
+        returnSpan.textContent = Number.isFinite(returnPct)
+            ? `+${returnPct}%`
+            : '-';
+        returnCell.appendChild(returnSpan);
+        tr.appendChild(returnCell);
+
+        const priceCell = document.createElement('td');
+        priceCell.className = 'font-mono text-dark';
+        const price = Number(g.price_1m);
+        priceCell.textContent = Number.isFinite(price)
+            ? `$${price.toFixed(2)}`
+            : '-';
+        tr.appendChild(priceCell);
+
+        const volumeCell = document.createElement('td');
+        volumeCell.className = 'font-mono text-secondary';
+        const volume = Number(g.volume);
+        volumeCell.textContent = Number.isFinite(volume)
+            ? volume.toLocaleString()
+            : '-';
+        tr.appendChild(volumeCell);
+
+        const actionCell = document.createElement('td');
+        actionCell.className = 'text-end';
+        const addButton = document.createElement('button');
+        addButton.type = 'button';
+        addButton.className = 'btn-exec-buy py-1 px-2';
+        const icon = document.createElement('i');
+        icon.className = 'bi bi-plus';
+        addButton.appendChild(icon);
+        addButton.appendChild(document.createTextNode(' Add'));
+        addButton.addEventListener('click', () => {
+            addSingleDiscovered(ticker, addButton);
+        });
+        actionCell.appendChild(addButton);
+        tr.appendChild(actionCell);
+
         tbody.appendChild(tr);
     });
 

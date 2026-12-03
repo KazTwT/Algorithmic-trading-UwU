@@ -1,4 +1,3 @@
-import os
 import logging
 import threading
 import time
@@ -12,6 +11,7 @@ from django.utils import timezone
 from django.db import transaction
 from django.db.models import Q
 from django.core.cache import cache
+from decouple import config
 
 from portfolio.models import Portfolio, Position, Trade
 from trading.models import Stock, SystemSettings, AutomationLog
@@ -53,6 +53,33 @@ class LiquidationReport:
             and not self.remaining_open_orders
         )
 
+
+def _latest_verified_close(stock: Any) -> Optional[Decimal]:
+    """Newest stored close that proves an RTH session, or ``None``.
+
+    ``Stock.latest_close_price`` is a denormalized field that a night/partial
+    print can overwrite.  V10 sizes and risk-checks an order against the close
+    the engine replayed, so pricing must prefer a provenance-verified row.
+    """
+
+    from trading.models import PriceData
+    from trading.services.engine_v10 import LATEST_QUOTE_LOOKBACK_BARS
+    from trading.services.overnight_policy import rth_close_problem
+
+    rows = (
+        PriceData.objects.filter(stock=stock, close__isnull=False)
+        .order_by("-date")
+        .values_list("date", "close", "session_kind", "close_minute_et")[
+            :LATEST_QUOTE_LOOKBACK_BARS
+        ]
+    )
+    for day, close, kind, minute in rows:
+        if close is None or close <= Decimal("0"):
+            continue
+        if rth_close_problem(day, kind, minute) is None:
+            return Decimal(str(close))
+    return None
+
 # Thin extended/23-hour sessions cannot absorb market orders or resting DAY
 # orders, and a wide quote is a liquidity warning rather than a fill price.
 THIN_SESSION_SPREAD_LIMIT_PCT = Decimal("1.00")
@@ -62,41 +89,49 @@ logger = logging.getLogger(__name__)
 _local = threading.local()
 
 
+def _sor_lock_name(lock_key: str) -> str:
+    return f"sor:{lock_key}"
+
+
 def _acquire_sor_lock(lock_key: str, timeout: int = 15) -> Tuple[bool, str]:
+    """Acquire a cross-process, per-(portfolio, stock, action) order lock.
+
+    The Django cache is LocMem, so ``cache.add`` only excluded threads in one
+    process; a daemon and a web-triggered cycle could still route the same
+    symbol concurrently.  The OS file lock is host-wide and per database
+    namespace.  Contention is skipped rather than queued, with a short bounded
+    retry so a settlement in the same cycle does not fail spuriously.
     """
-    Acquires a distributed test-and-set lock via Django cache with reentrancy protection.
-    Eliminates check-then-act race conditions across concurrent threads/processes.
-    """
-    if not hasattr(_local, "held_locks"):
-        _local.held_locks = set()
-    if lock_key in _local.held_locks:
+    from trading.services.process_lock import InterProcessLock
+
+    held = getattr(_local, "held_locks", None)
+    if held is None:
+        held = {}
+        _local.held_locks = held
+    if lock_key in held:
         return True, "reentrant"
 
-    token = f"{threading.get_ident()}_{uuid.uuid4().hex}"
+    lock = InterProcessLock(_sor_lock_name(lock_key))
     for _ in range(20):
-        if cache.add(lock_key, token, timeout=timeout):
-            _local.held_locks.add(lock_key)
-            return True, token
+        if lock.acquire():
+            held[lock_key] = lock
+            return True, f"oslock_{uuid.uuid4().hex}"
         time.sleep(0.05)
     return False, ""
 
 
 def _release_sor_lock(lock_key: str, token: str) -> None:
-    """Releases the distributed lock if held by this thread/token."""
+    """Release the OS-backed order lock if this thread still holds it."""
     if token == "reentrant":
         return
-    if hasattr(_local, "held_locks"):
-        _local.held_locks.discard(lock_key)
-    try:
-        current = cache.get(lock_key)
-        if current == token:
-            cache.delete(lock_key)
-    except Exception:
-        pass
+    held = getattr(_local, "held_locks", None) or {}
+    lock = held.pop(lock_key, None)
+    if lock is not None:
+        lock.release()
 
 
 def _env_flag_true(name: str) -> bool:
-    return os.environ.get(name, "").strip().lower() in ("1", "true", "yes", "on")
+    return config(name, default="").strip().lower() in ("1", "true", "yes", "on")
 
 
 def _get_broker_executor(portfolio: Portfolio):
@@ -125,8 +160,12 @@ def _is_broker_connected(portfolio: Portfolio) -> bool:
     if use_direct_alpaca:
         # Both halves are required; a key without its secret cannot place a
         # single order and must not make the desk look "connected".
-        api_key = os.environ.get("APCA_API_KEY_ID") or os.environ.get("ALPACA_API_KEY")
-        api_secret = os.environ.get("APCA_API_SECRET_KEY") or os.environ.get("ALPACA_SECRET_KEY")
+        api_key = config("APCA_API_KEY_ID", default="").strip() or config(
+            "ALPACA_API_KEY", default=""
+        ).strip()
+        api_secret = config("APCA_API_SECRET_KEY", default="").strip() or config(
+            "ALPACA_SECRET_KEY", default=""
+        ).strip()
         return bool(api_key and api_secret)
     uid = (getattr(portfolio, "snaptrade_user_id", "") or "").strip()
     aid = (getattr(portfolio, "snaptrade_account_id", "") or "").strip()
@@ -277,14 +316,14 @@ class OrderRouterService:
             **kwargs,
         )
 
-    def _confirm_broker_market_fill(
+    def _confirm_broker_fill(
         self,
         executor: Any,
         trade: Trade,
         attempts: int = 10,
         interval: float = 0.2,
     ) -> Trade:
-        """Wait for a submitted MARKET order to fill and settle the local ledger.
+        """Wait for a submitted order to fill and settle the local ledger.
 
         Broker APIs commonly acknowledge a market order with ``accepted``/``new``
         before the matching engine reports the fill.  A V10.1 rotation sells the
@@ -363,8 +402,10 @@ class OrderRouterService:
         extra_params: Optional[Dict[str, Any]] = None,
         strategy_context: Optional[str] = None,
         extended_hours: bool = False,
+        night_book: bool = False,
         decision_reference_price: Optional[Decimal] = None,
         decision_reference_source: str = "rth_close",
+        confirm_fill: bool = False,
         **kwargs,
     ) -> Trade:
         """
@@ -498,7 +539,7 @@ class OrderRouterService:
                     f"MARKET orders are disabled in the {session_mode} session; place a LIMIT order.",
                     "THIN_SESSION_MARKET_ORDER",
                 )
-            if time_in_force == "DAY":
+            if time_in_force == "DAY" and not explicit_extended:
                 raise RiskViolationError(
                     f"DAY orders are disabled in the {session_mode} session; use GTC.",
                     "THIN_SESSION_DAY_ORDER",
@@ -609,10 +650,25 @@ class OrderRouterService:
                 "DUPLICATE_ORDER",
             )
 
-        allow_duplicate = kwargs.get("allow_duplicate", False)
-        is_liquidation = kwargs.get("is_liquidation", False)
-        is_short_cover = kwargs.get("is_short_cover", False) or (portfolio.positions.filter(stock=stock, quantity__lt=0).exists())
         try:
+            # Everything after the lock is inside try/finally.  A pre-try DB
+            # probe here used to raise and leak the OS lock into this thread's
+            # reentrant cache, silently bypassing it while other processes
+            # stayed blocked (#279).
+            allow_duplicate = kwargs.get("allow_duplicate", False)
+            is_liquidation = kwargs.get("is_liquidation", False)
+            is_short_cover = kwargs.get("is_short_cover", False) or (portfolio.positions.filter(stock=stock, quantity__lt=0).exists())
+            # Cash read under the per-symbol lock, before the risk gate: a
+            # concurrent fill may have committed since the caller loaded the
+            # portfolio object.
+            portfolio.refresh_from_db(
+                fields=[
+                    "current_cash",
+                    "total_value",
+                    "broker_buying_power",
+                    "broker_total_equity",
+                ]
+            )
             # Atomic in-flight duplicate order check inside critical section (60-second window)
             # Never block buy-to-cover orders and exclude expired orders (Resolves OMS-02)
             if parent_trade is None and action == "BUY" and not allow_duplicate and not is_short_cover:
@@ -770,6 +826,7 @@ class OrderRouterService:
                         client_order_id=tracking_client_order_id,
                         extra_params=extra_params,
                         extended_hours=extended_hours,
+                        night_book=night_book,
                     )
                 except Exception as broker_exc:
                     logger.error(
@@ -920,17 +977,23 @@ class OrderRouterService:
                 # Paper Ledger Execution
                 if order_type == "MARKET":
                     # Market order fills immediately
-                    trade = Trade.record_filled_trade(
-                        portfolio=portfolio,
-                        stock=stock,
-                        trade_type=action,
-                        quantity=quantity,
-                        price=nominal_p,
-                        order_type="MARKET",
-                        time_in_force=time_in_force,
-                        is_short_authorized=is_short_authorized,
-                        parent_trade=parent_trade,
-                    )
+                    try:
+                        trade = Trade.record_filled_trade(
+                            portfolio=portfolio,
+                            stock=stock,
+                            trade_type=action,
+                            quantity=quantity,
+                            price=nominal_p,
+                            order_type="MARKET",
+                            time_in_force=time_in_force,
+                            is_short_authorized=is_short_authorized,
+                            parent_trade=parent_trade,
+                            enforce_cash=True,
+                        )
+                    except ValueError as cash_err:
+                        raise RiskViolationError(
+                            str(cash_err), "INSUFFICIENT_CASH"
+                        ) from cash_err
                     logger.info(
                         f"[OrderRouter] Filled PAPER MARKET {action} {quantity} shs {stock.ticker} @ ${nominal_p:.2f} (Trade #{trade.id})"
                     )
@@ -957,8 +1020,11 @@ class OrderRouterService:
                     )
 
             # 2b. Tag the ledger row.  The 20:30 cutoff and the dashboard both
-            # need to find night orders without inferring from timestamps.
-            if trade is not None and extended_hours and not trade.is_overnight:
+            # need to find guarded 23/5 night-book orders.  Extended-hours
+            # capability alone (pre-market/after-hours in ``extended`` or
+            # ``twenty_three_hour`` mode) is *not* a night-book order and must
+            # not be cancelled by the 20:30 maintenance (#299).
+            if trade is not None and night_book and not trade.is_overnight:
                 trade.is_overnight = True
                 trade.save(update_fields=["is_overnight"])
 
@@ -981,14 +1047,15 @@ class OrderRouterService:
 
             # Market orders are the V10.1 rotation leg (sell releases cash for
             # the buy).  Confirm the broker fill and settle locally before the
-            # caller computes the next leg's buying power.
+            # caller computes the next leg's buying power.  Overnight callers
+            # pass ``confirm_fill`` for their limit sells for the same reason.
             if (
                 trade is not None
                 and is_broker_mode
                 and is_broker_connected
-                and order_type == "MARKET"
+                and (order_type == "MARKET" or confirm_fill)
             ):
-                trade = self._confirm_broker_market_fill(executor, trade)
+                trade = self._confirm_broker_fill(executor, trade)
                 if trade is not None:
                     from trading.services.execution_quality import (
                         recompute_trade_quality,
@@ -1086,11 +1153,16 @@ class OrderRouterService:
         self,
         portfolio: Optional[Portfolio] = None,
         ticks: Optional[Dict[str, Decimal]] = None,
+        session_guard: bool = False,
     ) -> List[Trade]:
         """
         High-Frequency Engine evaluating all open PENDING / SUBMITTED / TRIGGERED orders
         against live market ticks.
         Executes fills atomically with guaranteed position and cash synchronization.
+
+        ``session_guard`` (used by the live daemon) refuses to fill a paper DAY
+        order before its own session opens; direct/test callers keep the older
+        evaluation-only behavior.
         """
         p = portfolio or self.portfolio
         if not p:
@@ -1098,6 +1170,12 @@ class OrderRouterService:
 
         if ticks is None:
             ticks = {}
+
+        now_et = None
+        if session_guard:
+            from trading.services.market_calendar import get_eastern_time
+
+            now_et = get_eastern_time()
 
         pending_orders = list(
             Trade.objects.filter(
@@ -1135,6 +1213,32 @@ class OrderRouterService:
             ):
                 continue
 
+            # A paper DAY order submitted after the close belongs to the next
+            # session.  The evening evaluator must not fill it against a stale
+            # close before that session actually opens (residual of #140).
+            if (
+                session_guard
+                and now_et is not None
+                and (trade.time_in_force or "DAY").upper().strip() == "DAY"
+                and trade.created_at
+            ):
+                from trading.services.market_calendar import (
+                    day_order_session,
+                    session_open_passed,
+                )
+
+                is_broker_order = bool(
+                    trade.snaptrade_order_id
+                    or (
+                        trade.external_order_id
+                        and not trade.external_order_id.startswith("ORD-")
+                    )
+                )
+                if not is_broker_order and not session_open_passed(
+                    day_order_session(trade.created_at), now_et
+                ):
+                    continue
+
             # Double-fill prevention & partial-fill safety for OCO bracket child orders
             if trade.parent_trade_id:
                 sibling_filled = Trade.objects.filter(
@@ -1142,17 +1246,25 @@ class OrderRouterService:
                     status__in=["FILLED", "PARTIALLY_FILLED"],
                 ).exclude(pk=trade.pk).first()
                 if sibling_filled:
+                    needs_sibling_cancel = False
                     with atomic_transaction():
                         trade_db = Trade.objects.select_for_update().get(pk=trade.pk)
                         if trade_db.status in ("PENDING", "SUBMITTED", "TRIGGERED"):
                             sibling_fill_qty = sibling_filled.filled_quantity if (sibling_filled.filled_quantity and sibling_filled.filled_quantity > 0) else (
                                 sibling_filled.quantity if sibling_filled.status == "FILLED" else 0
                             )
-                            if sibling_filled.status == "FILLED" and sibling_fill_qty >= trade_db.quantity:
-                                trade_db.status = "CANCELLED"
-                                trade_db.error_message = f"Cancelled by OCO bracket completion: Sibling Trade #{sibling_filled.id} completely filled ({sibling_fill_qty} shs)."
-                                trade_db.save(update_fields=["status", "error_message"])
-                                continue
+                            if sibling_fill_qty >= trade_db.quantity:
+                                # Do not flip the row to CANCELLED until the
+                                # broker confirms: the opposite leg may still be
+                                # working, and a local cancel would release the
+                                # symbol while it can still fill.
+                                trade_db.error_message = (
+                                    f"OCO bracket completion: Sibling Trade #{sibling_filled.id} "
+                                    f"filled ({sibling_fill_qty} shs); awaiting broker "
+                                    "cancellation confirmation."
+                                )
+                                trade_db.save(update_fields=["error_message"])
+                                needs_sibling_cancel = True
                             elif sibling_fill_qty > 0 and sibling_fill_qty < trade_db.quantity:
                                 remaining_qty = trade_db.quantity - sibling_fill_qty
                                 trade_db.quantity = remaining_qty
@@ -1162,6 +1274,15 @@ class OrderRouterService:
                                     f"[OrderRouter] OCO Partial Fill Safety: Sibling #{sibling_filled.id} filled {sibling_fill_qty} shs; "
                                     f"decremented Trade #{trade_db.id} quantity to {remaining_qty} to keep open position protected."
                                 )
+                    if needs_sibling_cancel:
+                        self.cancel_order(
+                            trade.pk,
+                            reason=(
+                                "Cancelled by OCO bracket completion: Sibling "
+                                f"Trade #{sibling_filled.id} already filled."
+                            ),
+                        )
+                        continue
 
             ticker = trade.stock.ticker
 
@@ -1170,16 +1291,18 @@ class OrderRouterService:
             if (trade.time_in_force or "DAY").upper().strip() == "DAY" and trade.created_at:
                 from trading.services.market_calendar import (
                     day_order_session,
-                    get_eastern_time,
+                    session_close_passed,
                 )
 
-                # Compare NYSE sessions, not UTC calendar dates: an order
-                # placed after the close belongs to the next session and must
-                # not be expired at that session's open.  Broker orders expire
-                # at the broker; flipping them locally would release the symbol
-                # while the broker may still work the order.
-                # Paper/simulated ids start with ``ORD-``; only real broker
-                # ids are reconciled by the broker, not locally expired.
+                # Compare against the order's own session close, not the ET
+                # calendar date: after 16:00 the evening evaluator must expire
+                # the DAY order instead of filling it at a night print, and the
+                # order stays queued until its session (which may be the next
+                # one for an after-hours submission).  Broker orders expire at
+                # the broker; flipping them locally would release the symbol
+                # while the broker may still work the order.  Paper/simulated
+                # ids start with ``ORD-``; only real broker ids are reconciled
+                # by the broker, not locally expired.
                 is_broker_order = bool(
                     trade.snaptrade_order_id
                     or (
@@ -1189,8 +1312,9 @@ class OrderRouterService:
                 )
                 if (
                     not is_broker_order
-                    and day_order_session(trade.created_at)
-                    < get_eastern_time().date()
+                    and session_close_passed(
+                        day_order_session(trade.created_at)
+                    )
                 ):
                     with atomic_transaction():
                         trade_db = Trade.objects.select_for_update().get(pk=trade.pk)
@@ -1389,6 +1513,7 @@ class OrderRouterService:
                     # PHASE 1 (short write transaction): validate the local
                     # order and collect what the broker call needs.  No network.
                     # ---------------------------------------------------------
+                    pending_sibling_cancel = None
                     with atomic_transaction():
                         trade_db = Trade.objects.select_for_update().get(pk=trade.pk)
                         if trade_db.status in ("FILLED", "CANCELLED", "REJECTED") or trade_db.is_settled:
@@ -1402,10 +1527,10 @@ class OrderRouterService:
                                 status="FILLED",
                             ).exclude(pk=trade_db.pk).first()
                             if sibling_filled:
-                                trade_db.status = "CANCELLED"
-                                trade_db.error_message = f"Cancelled by OCO bracket completion: Sibling Trade #{sibling_filled.id} already filled."
-                                trade_db.save(update_fields=["status", "error_message"])
-                                continue
+                                # Never mark this leg cancelled before the broker
+                                # confirms; the live opposite leg is handled in
+                                # PHASE 4 / the retry loop.
+                                pending_sibling_cancel = sibling_filled
 
                         # Carry over short authorization flag so update_position executes open_short
                         is_short_auth = getattr(trade, "is_short_authorized", False) or bool(trade_db.error_message and "[SHORT]" in trade_db.error_message)
@@ -1440,17 +1565,40 @@ class OrderRouterService:
                         )
                         # Internally managed order -> dispatch a market order.
                         # Order already resting at the broker -> query its status.
-                        dispatch_to_broker = bool(
-                            broker_executor
-                            and (
-                                not trade_db.external_order_id
-                                or trade_db.external_order_id.startswith("ORD-")
+                        broker_owned = bool(
+                            trade_db.snaptrade_order_id
+                            or (
+                                trade_db.external_order_id
+                                and not trade_db.external_order_id.startswith(
+                                    "ORD-"
+                                )
                             )
                         )
-                        query_broker_status = bool(
-                            broker_executor and not dispatch_to_broker
+                        if broker_owned and broker_executor is None:
+                            # The broker owns this order and we cannot query it
+                            # (mode switched to paper or credentials lost).  A
+                            # local fill would double-apply the ledger.
+                            trade_db.error_message = (
+                                "Broker-owned order cannot be verified because "
+                                "broker execution is disabled/disconnected; "
+                                "refusing a local fill. Reconnect and reconcile."
+                            )
+                            trade_db.save(update_fields=["error_message"])
+                            logger.warning(
+                                "[OrderRouter] Refusing to locally fill broker-owned "
+                                "Trade #%s (%s): broker reconciliation unavailable.",
+                                trade_db.id,
+                                ticker,
+                            )
+                            continue
+                        dispatch_to_broker = bool(
+                            broker_executor
+                            and not broker_owned
                         )
-                        sibling_broker_orders = []
+                        query_broker_status = bool(
+                            broker_executor and broker_owned
+                        )
+                        sibling_cancel_targets = []
                         if dispatch_to_broker and trade_db.parent_trade_id:
                             for sib in Trade.objects.filter(
                                 parent_trade_id=trade_db.parent_trade_id,
@@ -1458,7 +1606,19 @@ class OrderRouterService:
                             ).exclude(pk=trade_db.pk):
                                 broker_oid = sib.external_order_id or sib.snaptrade_order_id
                                 if broker_oid and not broker_oid.startswith("ORD-"):
-                                    sibling_broker_orders.append(broker_oid)
+                                    sibling_cancel_targets.append(sib.pk)
+
+                    if pending_sibling_cancel is not None:
+                        # Broker-first: if the cancel is not confirmed the row
+                        # stays open and this path retries on the next pass.
+                        self.cancel_order(
+                            trade.pk,
+                            reason=(
+                                "Cancelled by OCO bracket completion: Sibling "
+                                f"Trade #{pending_sibling_cancel.id} already filled."
+                            ),
+                        )
+                        continue
 
                     # ---------------------------------------------------------
                     # PHASE 2 (no DB transaction): broker HTTP calls and retries.
@@ -1470,17 +1630,33 @@ class OrderRouterService:
                     if dispatch_to_broker:
                         # If this order is part of an OCO bracket, cancel resting
                         # broker siblings first so the matching engine releases
-                        # shares held at the broker.
-                        for broker_oid in sibling_broker_orders:
-                            try:
-                                broker_executor.cancel_order(broker_oid, portfolio=p)
-                                logger.info(
-                                    f"[OrderRouter] Pre-emptively cancelled resting broker sibling {broker_oid} for Trade #{trade_db.id}."
-                                )
-                            except Exception as sib_cx:
-                                logger.warning(
-                                    f"[OrderRouter] Failed to cancel broker resting sibling {broker_oid}: {sib_cx}"
-                                )
+                        # shares held at the broker.  A cancel the broker did not
+                        # confirm must abort this fill: submitting anyway risks a
+                        # rejection or a second live sell leg.
+                        sibling_cancels_confirmed = True
+                        for sib_pk in sibling_cancel_targets:
+                            if not self.cancel_order(
+                                sib_pk,
+                                reason=(
+                                    "Cancelled before bracket sibling fill "
+                                    f"(Trade #{trade_db.id})."
+                                ),
+                            ):
+                                sibling_cancels_confirmed = False
+                        if not sibling_cancels_confirmed:
+                            with atomic_transaction():
+                                trade_db = Trade.objects.select_for_update().get(pk=trade.pk)
+                                if trade_db.status in (
+                                    "PENDING",
+                                    "SUBMITTED",
+                                    "TRIGGERED",
+                                ):
+                                    trade_db.error_message = (
+                                        "Waiting for the broker to confirm OCO "
+                                        "sibling cancellation before filling."
+                                    )
+                                    trade_db.save(update_fields=["error_message"])
+                            continue
                         try:
                             broker_trade = broker_executor.place_advanced_order(
                                 portfolio=p,
@@ -1638,7 +1814,7 @@ class OrderRouterService:
                     # PHASE 3 (short write transaction): apply the local fill and
                     # cancel OCO siblings in the book.  No network here.
                     # ---------------------------------------------------------
-                    sibling_broker_cancels = []
+                    sibling_fill_cancels = []
                     with atomic_transaction():
                         trade_db = Trade.objects.select_for_update().get(pk=trade.pk)
                         if trade_db.status in ("CANCELLED", "REJECTED"):
@@ -1647,6 +1823,59 @@ class OrderRouterService:
                             continue
                         if trade_db.is_settled and not broker_confirmed_fill:
                             continue
+
+                        enforce_local_cash = (
+                            not dispatch_to_broker and not query_broker_status
+                        )
+                        # #276: the paper cash guard must run BEFORE the row is
+                        # written as FILLED.  Saving first fired ORDER_FILLED,
+                        # then the locked check rejected the fill and left a
+                        # phantom fill in the append-only audit trail.  Check
+                        # the same portfolio row the fill will lock, so a
+                        # passing check cannot then fail in update_position.
+                        if (
+                            enforce_local_cash
+                            and str(trade_db.trade_type or "").upper() == "BUY"
+                            and not getattr(trade_db, "is_short_authorized", False)
+                        ):
+                            locked_portfolio = (
+                                Portfolio.objects.select_for_update().get(
+                                    pk=trade_db.portfolio_id
+                                )
+                            )
+                            required_cash = (
+                                Decimal(str(trade_db.quantity or 0))
+                                * Decimal(str(fill_price))
+                                + Decimal(str(trade_db.commission or "0"))
+                            )
+                            if locked_portfolio.current_cash < required_cash:
+                                cash_err = (
+                                    "Insufficient settled cash for this paper "
+                                    f"fill: need {required_cash}, available "
+                                    f"{locked_portfolio.current_cash}."
+                                )
+                                trade_db.status = "REJECTED"
+                                trade_db.filled_quantity = 0
+                                trade_db.filled_price = None
+                                trade_db.filled_at = None
+                                trade_db.error_message = cash_err
+                                trade_db.save(
+                                    update_fields=[
+                                        "status",
+                                        "filled_quantity",
+                                        "filled_price",
+                                        "filled_at",
+                                        "error_message",
+                                    ]
+                                )
+                                logger.warning(
+                                    "[OrderRouter] Rejected paper pending BUY "
+                                    "Trade #%s (%s): %s",
+                                    trade_db.id,
+                                    ticker,
+                                    cash_err,
+                                )
+                                continue
 
                         trade_db.status = "FILLED"
                         trade_db.filled_at = timezone.now()
@@ -1666,46 +1895,79 @@ class OrderRouterService:
                         trade_db.save(update_fields=["status", "filled_at", "filled_quantity", "filled_price", "order_value", "external_order_id", "snaptrade_order_id"])
 
                         if not trade_db.is_settled:
-                            trade_db.update_position()
+                            try:
+                                trade_db.update_position(
+                                    # Only a purely local paper fill may
+                                    # refuse on local cash.  Broker-owned rows
+                                    # are settled from the broker's confirmed
+                                    # state even when local cash is stale.
+                                    enforce_cash=enforce_local_cash
+                                )
+                            except ValueError as cash_err:
+                                # A resting BUY may trigger after another fill
+                                # drained the account.  Book a rejection, never
+                                # a fill that would create a margin debit.
+                                trade_db.status = "REJECTED"
+                                trade_db.filled_quantity = 0
+                                trade_db.filled_price = None
+                                trade_db.filled_at = None
+                                trade_db.error_message = str(cash_err)
+                                trade_db.save(
+                                    update_fields=[
+                                        "status",
+                                        "filled_quantity",
+                                        "filled_price",
+                                        "filled_at",
+                                        "error_message",
+                                    ]
+                                )
+                                logger.warning(
+                                    "[OrderRouter] Rejected paper pending BUY "
+                                    "Trade #%s (%s): %s",
+                                    trade_db.id,
+                                    ticker,
+                                    cash_err,
+                                )
+                                continue
                         filled_trades.append(trade_db)
 
                         # Handle OCO (One-Cancels-the-Other) Bracket Cancellation:
                         # If this trade has sibling child trades under the same parent
-                        # trade, cancel the opposite sibling in the book now and
-                        # collect broker IDs for cancellation after commit.
+                        # trade, request cancellation of the opposite sibling.  The
+                        # rows stay open until the broker confirms; flipping them to
+                        # CANCELLED first would leave a live bracket leg untracked.
                         if trade_db.parent_trade_id:
                             sibling_orders = Trade.objects.filter(
                                 parent_trade_id=trade_db.parent_trade_id,
                                 status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
                             ).exclude(pk=trade_db.pk)
                             for sib in sibling_orders:
-                                sib.status = "CANCELLED"
-                                sib.error_message = f"Cancelled by OCO bracket completion: Trade #{trade_db.id} filled."
-                                sib.save(update_fields=["status", "error_message"])
-                                broker_oid = sib.external_order_id or sib.snaptrade_order_id
-                                if broker_oid:
-                                    sibling_broker_cancels.append(broker_oid)
-                                logger.info(f"[OrderRouter] OCO Bracket Cancelled Trade #{sib.id} due to Trade #{trade_db.id} fill.")
+                                sib.error_message = (
+                                    f"OCO bracket completion: Trade #{trade_db.id} "
+                                    "filled; awaiting broker cancellation confirmation."
+                                )
+                                sib.save(update_fields=["error_message"])
+                                sibling_fill_cancels.append(sib.pk)
+                                logger.info(
+                                    f"[OrderRouter] OCO bracket completion for Trade "
+                                    f"#{trade_db.id}; requesting cancellation of "
+                                    f"sibling Trade #{sib.id}."
+                                )
 
                     # ---------------------------------------------------------
                     # PHASE 4 (no DB transaction): broker cancellation of OCO
                     # siblings, bracket attachment, notification and audit log.
                     # ---------------------------------------------------------
-                    for broker_oid in sibling_broker_cancels:
-                        # Internal book IDs never exist at a broker, and the
-                        # cancellation must go back through the same backend
-                        # that owns the order (Alpaca direct or SnapTrade).
-                        if (
-                            not broker_oid
-                            or broker_oid.startswith("ORD-")
-                            or broker_executor is None
-                            or not hasattr(broker_executor, "cancel_order")
-                        ):
-                            continue
-                        try:
-                            broker_executor.cancel_order(broker_oid, portfolio=p)
-                        except Exception as sib_cx:
-                            logger.warning(f"[OrderRouter] Failed to cancel broker order for OCO sibling {broker_oid}: {sib_cx}")
+                    for sib_pk in sibling_fill_cancels:
+                        # Broker-first: a failed/unconfirmed cancel leaves the
+                        # sibling open so the next evaluation pass retries it.
+                        self.cancel_order(
+                            sib_pk,
+                            reason=(
+                                "Cancelled by OCO bracket completion: "
+                                f"Trade #{trade_db.id} filled."
+                            ),
+                        )
 
                     # Handle attached bracket orders for pending entries that just filled
                     if trade_db.error_message and "[ATTACH_BRACKET:" in trade_db.error_message:
@@ -1787,6 +2049,41 @@ class OrderRouterService:
 
         return filled_trades
 
+    def _record_unconfirmed_cancel(
+        self, trade: Trade, broker_order_id: str, error: object
+    ) -> None:
+        """Count and audit a cancellation the broker did not confirm.
+
+        The local row must stay open in this case: marking it CANCELLED would
+        release the symbol while a live leg still works at the broker.
+        """
+
+        from trading.services.cancel_status import record_unconfirmed
+
+        record_unconfirmed(broker_order_id)
+        try:
+            from trading.services.audit_logger import log_trade_event
+
+            log_trade_event(
+                "ORDER_CANCEL_UNCONFIRMED",
+                trade=trade,
+                data={
+                    "broker_order_id": str(broker_order_id),
+                    "reason": (
+                        "Broker did not confirm cancellation; the order may "
+                        "still be working and the local row stays open."
+                    ),
+                    "error": str(error)[:500],
+                },
+            )
+        except Exception as audit_err:
+            logger.error(
+                "[OrderRouter] Could not audit unconfirmed cancellation for "
+                "Trade #%s: %s",
+                trade.id,
+                audit_err,
+            )
+
     def cancel_order(self, trade_id: int, reason: str = "") -> bool:
         """Cancels an active pending or submitted order locally and at broker."""
         trade = Trade.objects.filter(pk=trade_id).first()
@@ -1811,6 +2108,11 @@ class OrderRouterService:
                         trade.id,
                         trade.stock.ticker,
                     )
+                    self._record_unconfirmed_cancel(
+                        trade,
+                        broker_order_id,
+                        "executor has no cancel_order",
+                    )
                     return False
                 broker_cancelled = executor.cancel_order(
                     broker_order_id, portfolio=trade.portfolio
@@ -1823,6 +2125,9 @@ class OrderRouterService:
                     trade.stock.ticker,
                     b_cx_err,
                 )
+                self._record_unconfirmed_cancel(
+                    trade, broker_order_id, b_cx_err
+                )
                 return False
             if broker_cancelled is False:
                 logger.warning(
@@ -1831,7 +2136,15 @@ class OrderRouterService:
                     trade.id,
                     trade.stock.ticker,
                 )
+                self._record_unconfirmed_cancel(
+                    trade,
+                    broker_order_id,
+                    "broker returned false",
+                )
                 return False
+            from trading.services.cancel_status import record_confirmed
+
+            record_confirmed()
 
         trade.status = "CANCELLED"
         trade.error_message = reason or "Cancelled by user or strategy supervisor."
@@ -2142,7 +2455,12 @@ class OrderRouterService:
         for ticker, stock, delta in pending_deltas:
             if delta >= 0:
                 continue
-            cur_p = stock.latest_close_price
+            # Price at the verified close the engine sized against, never at a
+            # newer night/partial print sitting in Stock.latest_close_price.
+            reference = (decision_references or {}).get(ticker)
+            cur_p = reference or _latest_verified_close(stock)
+            if not cur_p or cur_p <= Decimal("0"):
+                cur_p = stock.latest_close_price
             if not cur_p or cur_p <= Decimal("0"):
                 held = p.positions.filter(stock=stock).first()
                 cur_p = getattr(held, "current_price", None)
@@ -2156,7 +2474,7 @@ class OrderRouterService:
                         ticker,
                     )
                     continue
-            reference = (decision_references or {}).get(ticker) or cur_p
+            reference = reference or cur_p
             trade = self.route_order(
                 portfolio=p,
                 stock=stock,
@@ -2176,7 +2494,10 @@ class OrderRouterService:
         for ticker, stock, delta in pending_deltas:
             if delta <= 0:
                 continue
-            cur_p = stock.latest_close_price
+            reference = (decision_references or {}).get(ticker)
+            cur_p = reference or _latest_verified_close(stock)
+            if not cur_p or cur_p <= Decimal("0"):
+                cur_p = stock.latest_close_price
             if not cur_p or cur_p <= Decimal("0"):
                 held = p.positions.filter(stock=stock).first()
                 cur_p = getattr(held, "current_price", None)
@@ -2188,7 +2509,7 @@ class OrderRouterService:
                         ticker,
                     )
                     continue
-            reference = (decision_references or {}).get(ticker) or cur_p
+            reference = reference or cur_p
             trade = self.route_order(
                 portfolio=p,
                 stock=stock,

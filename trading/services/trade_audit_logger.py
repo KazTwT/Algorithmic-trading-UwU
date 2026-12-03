@@ -6,7 +6,9 @@ even in the event of database lock contention or sudden process crash.
 
 import os
 import json
+import glob
 import logging
+import re
 import threading
 from datetime import datetime
 from decimal import Decimal
@@ -14,9 +16,76 @@ from typing import Dict, List, Optional, Any, Union
 from django.conf import settings
 from django.utils import timezone
 
+from trading.services.redaction import redact_secrets_in_obj
+
 logger = logging.getLogger(__name__)
 
 _file_lock = threading.Lock()
+
+# The legacy flat JSONL is a duplicate of the hash-chained trail, but it is
+# still written and read by operators/tools.  Keep it bounded like the primary
+# audit log instead of letting it grow forever.
+MAX_LOG_BYTES = 50 * 1024 * 1024
+MAX_ARCHIVES = 5
+
+
+def _maybe_rotate_legacy_log(file_path: str) -> None:
+    """Rotate the flat JSONL when it exceeds the size cap (called under lock)."""
+
+    try:
+        if (
+            not os.path.exists(file_path)
+            or os.path.getsize(file_path) < MAX_LOG_BYTES
+        ):
+            return
+        base, ext = os.path.splitext(file_path)
+        stamp = timezone.now().strftime("%Y%m%d%H%M%S%f")
+        # Windows clock resolution can repeat a microsecond under a fast loop;
+        # os.replace() onto an existing archive would silently destroy it.  Add
+        # a zero-padded counter (same scheme as the hash-chained audit log) so
+        # repeated timestamps stay unique and sort chronologically.
+        # Do not reuse a pruned counter: retention removes the oldest names, so
+        # restarting at 0 would make the newest archive sort before a surviving
+        # older one.
+        next_counter = 0
+        counter_re = re.compile(
+            rf"^{re.escape(os.path.basename(base))}\.{re.escape(stamp)}"
+            rf"-(\d{{4}}){re.escape(ext)}$"
+        )
+        for existing in glob.glob(f"{base}.{stamp}-*{ext}"):
+            match = counter_re.match(os.path.basename(existing))
+            if match:
+                next_counter = max(next_counter, int(match.group(1)) + 1)
+        archive = None
+        for counter in range(next_counter, 10000):
+            candidate = f"{base}.{stamp}-{counter:04d}{ext}"
+            if not os.path.exists(candidate):
+                archive = candidate
+                break
+        if archive is None:
+            logger.error(
+                "[TradeAuditLogger] Rotation skipped: too many archives share "
+                "the timestamp %s.",
+                stamp,
+            )
+            return
+        os.replace(file_path, archive)
+
+        pattern = os.path.join(
+            os.path.dirname(file_path) or ".",
+            f"{os.path.basename(base)}.*{ext}",
+        )
+        archives = sorted(glob.glob(pattern))
+        keep = max(1, int(MAX_ARCHIVES))
+        for old in archives[:-keep]:
+            try:
+                os.remove(old)
+            except OSError as exc:
+                logger.warning(
+                    "[TradeAuditLogger] Could not prune archive %s: %s", old, exc
+                )
+    except OSError as exc:
+        logger.warning("[TradeAuditLogger] Log rotation failed: %s", exc)
 
 
 def get_default_audit_log_path() -> str:
@@ -30,6 +99,7 @@ def get_default_audit_log_path() -> str:
 
 
 def _sanitize_for_json(obj: Any) -> Any:
+    obj = redact_secrets_in_obj(obj)
     if isinstance(obj, Decimal):
         return float(obj)
     if isinstance(obj, (datetime,)):
@@ -83,6 +153,7 @@ def append_trade_audit_log(
             parent_dir = os.path.dirname(file_path)
             if parent_dir:
                 os.makedirs(parent_dir, exist_ok=True)
+            _maybe_rotate_legacy_log(file_path)
             with open(file_path, "a", encoding="utf-8") as f:
                 f.write(line)
                 f.flush()

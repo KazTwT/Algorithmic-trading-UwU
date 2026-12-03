@@ -1,8 +1,10 @@
 """Regression tests for the V10.1 runtime guards and cash-only policy."""
 
+import uuid
 from datetime import date, datetime, timedelta, timezone as dt_timezone
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 from django.conf import settings
@@ -19,6 +21,7 @@ from trading.services.process_lock import (
     _lock_path,
     pending_order_fill_lock_name,
     portfolio_rebalance_lock_name,
+    portfolio_sync_lock,
 )
 from trading.services.snaptrade_client import (
     TradingExecutor,
@@ -162,6 +165,35 @@ class AvailableCashPolicyTests(TestCase):
         )
 
 
+class PortfolioLockedContextTests(TestCase):
+    def test_portfolio_locked_refreshes_and_releases(self):
+        from trading.services.process_lock import portfolio_locked
+
+        portfolio = Portfolio.objects.create(
+            name="Locked Refresh Portfolio",
+            initial_cash=Decimal("100.00"),
+            current_cash=Decimal("100.00"),
+            total_value=Decimal("100.00"),
+            is_active=True,
+        )
+        stale = Portfolio.objects.get(pk=portfolio.pk)
+        Portfolio.objects.filter(pk=portfolio.pk).update(current_cash=Decimal("50.00"))
+
+        with portfolio_locked(stale) as acquired:
+            self.assertTrue(acquired)
+            self.assertEqual(stale.current_cash, Decimal("50.00"))
+
+        # The OS lock must be released for the next cycle.
+        from trading.services.process_lock import (
+            InterProcessLock,
+            portfolio_rebalance_lock_name,
+        )
+
+        lock = InterProcessLock(portfolio_rebalance_lock_name(portfolio.pk))
+        self.assertTrue(lock.acquire())
+        lock.release()
+
+
 class CrossProcessRebalanceLockTests(TestCase):
     def test_only_one_process_can_hold_the_same_lock(self):
         name = portfolio_rebalance_lock_name("lock-test")
@@ -201,6 +233,66 @@ class CrossProcessRebalanceLockTests(TestCase):
         finally:
             lock.release()
 
+    def test_sor_order_lock_is_os_backed_not_locmem(self):
+        from trading.services import order_router as router_module
+
+        key = f"sor-regression-{uuid.uuid4().hex}"
+        # Before #135 this path used cache.add; LocMem is per-process and a
+        # daemon/web pair could both route the same symbol.  It must not depend
+        # on the cache any more.
+        with patch.object(router_module.cache, "add", return_value=False):
+            acquired, token = router_module._acquire_sor_lock(key)
+
+        self.assertTrue(acquired)
+        self.assertNotEqual(token, "reentrant")
+        try:
+            contender = InterProcessLock(f"sor:{key}")
+            self.assertFalse(contender.acquire())
+            contender.release()
+        finally:
+            router_module._release_sor_lock(key, token)
+
+        again = InterProcessLock(f"sor:{key}")
+        self.assertTrue(again.acquire())
+        again.release()
+
+    def test_guarded_overnight_execution_skips_when_the_portfolio_lock_is_held(self):
+        from trading.services.autotrader import AutoTraderService
+
+        portfolio = Portfolio.objects.create(
+            name="Locked Overnight Portfolio",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            is_active=True,
+        )
+        service = AutoTraderService(portfolio=portfolio)
+        plan = {
+            "strategy": "v10",
+            "regime": "RISK_ON",
+            "holdings": "QQQ",
+            "targets": [],
+            "equity": Decimal("10000.00"),
+            "as_of": date(2026, 12, 1),
+            "notes": [],
+            "allocations": {},
+        }
+        engine = SimpleNamespace(latest_quotes=lambda: {})
+
+        lock = InterProcessLock(portfolio_rebalance_lock_name(portfolio.pk))
+        self.assertTrue(lock.acquire())
+        try:
+            with patch(
+                "trading.services.overnight_execution.OvernightExecutionService"
+            ) as overnight_cls:
+                result = service._execute_guarded_overnight(plan, engine)
+        finally:
+            lock.release()
+
+        overnight_cls.return_value.execute.assert_not_called()
+        self.assertFalse(result["success"])
+        self.assertEqual(result["overnight"]["code"], "REBALANCE_LOCK_HELD")
+
     def test_manual_rebalance_endpoint_returns_409_when_lock_is_held(self):
         from django.urls import reverse
 
@@ -223,6 +315,68 @@ class CrossProcessRebalanceLockTests(TestCase):
         self.assertEqual(response.status_code, 409)
         self.assertFalse(response.json()["success"])
         self.assertFalse(Trade.objects.filter(portfolio=portfolio).exists())
+
+    def test_manual_rebalance_syncs_after_sells_inside_its_own_lock(self):
+        """#278: the view's post-sell sync must reuse the lock it already holds."""
+        from django.urls import reverse
+
+        portfolio = Portfolio.objects.create(
+            name="Manual Rebalance Sync Portfolio",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            is_active=True,
+        )
+        settings_obj = SystemSettings.get_settings()
+        settings_obj.execution_mode = "broker"
+        settings_obj.save(update_fields=["execution_mode"])
+
+        class _SyncRecordingExecutor:
+            def __init__(self):
+                self.sync_calls = 0
+
+            @portfolio_sync_lock
+            def sync_portfolio_positions(self, portfolio, user_secret=None):
+                self.sync_calls += 1
+                return list(portfolio.positions.all())
+
+        executor = _SyncRecordingExecutor()
+        risk = SimpleNamespace(
+            is_kill_switch_active=lambda: (False, ""),
+            check_circuit_breaker=lambda p: {"triggered": False},
+        )
+        sold = [{"id": 1, "ticker": "QQQ"}]
+
+        with (
+            patch(
+                "trading.services.order_router._is_broker_connected",
+                return_value=True,
+            ),
+            patch(
+                "trading.services.order_router._get_broker_executor",
+                return_value=executor,
+            ),
+            patch(
+                "trading.services.risk_manager.get_risk_manager",
+                return_value=risk,
+            ),
+            patch(
+                "trading.views._execute_portfolio_sells_batch",
+                return_value=(sold, [], None),
+            ),
+            patch(
+                "trading.views._execute_portfolio_buys_batch",
+                return_value=([], [], Decimal("0.00"), None),
+            ),
+        ):
+            response = self.client.post(
+                reverse("trading:execute_all_rebalance"),
+                {"portfolio_id": portfolio.id},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["success"])
+        self.assertEqual(executor.sync_calls, 1)
 
     def test_batch_endpoints_share_the_rebalance_lock(self):
         from django.urls import reverse
@@ -472,6 +626,55 @@ class CrossProcessRebalanceLockTests(TestCase):
             self.assertTrue(after.acquire())
         finally:
             after.release()
+
+
+class SymbolOrderLockLeakTests(TestCase):
+    def test_preflight_probe_failure_releases_the_symbol_lock(self):
+        """#279: an exception before the try/finally must not leak the OS lock."""
+        from trading.services.order_router import (
+            _local,
+            _sor_lock_name,
+            get_order_router,
+        )
+
+        portfolio = Portfolio.objects.create(
+            name="Symbol Lock Leak Portfolio",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            is_active=True,
+        )
+        stock = Stock.objects.create(
+            ticker="BIL", name="BIL", latest_close_price=Decimal("100.00")
+        )
+        router = get_order_router(portfolio)
+        lock_key = f"sor_lock_{portfolio.id}_{stock.id}_BUY"
+
+        def _probe_raises(self):
+            raise RuntimeError("pre-lock position probe failed")
+
+        try:
+            with patch.object(Portfolio, "positions", new=property(_probe_raises)):
+                with self.assertRaises(RuntimeError):
+                    router.route_order(
+                        portfolio=portfolio,
+                        stock=stock,
+                        action="BUY",
+                        order_type="MARKET",
+                        quantity=1,
+                    )
+
+            # A leaked lock would still be cached in this thread (so the same
+            # thread silently bypasses it) and the host lock would stay held.
+            self.assertNotIn(lock_key, getattr(_local, "held_locks", {}))
+            probe_lock = InterProcessLock(_sor_lock_name(lock_key))
+            self.assertTrue(probe_lock.acquire())
+            probe_lock.release()
+        finally:
+            held = getattr(_local, "held_locks", None) or {}
+            leaked = held.pop(lock_key, None)
+            if leaked is not None:
+                leaked.release()
 
 
 class V10HistoryTargetBackfillTests(TestCase):

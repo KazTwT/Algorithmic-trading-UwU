@@ -13,7 +13,7 @@ from decimal import Decimal
 from datetime import timedelta
 from unittest.mock import patch, MagicMock
 from django.core.cache import cache
-from django.test import Client
+from django.test import Client, override_settings
 from trading.tests.support import AuthenticatedTestCase as TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -557,7 +557,22 @@ class AdvancedOrderAutotraderIntegrationTests(TestCase):
 
         # Autotrader evaluates ticks with MSFT @ $292.00
         ticks = {"MSFT": Decimal("292.00")}
-        self.autotrader.evaluate_rapid_fire_ticks(ticks)
+        from datetime import datetime
+
+        from trading.services.market_calendar import (
+            day_order_session,
+            get_eastern_tz_for_date,
+        )
+
+        session = day_order_session(trade.created_at)
+        with patch(
+            "trading.services.market_calendar.get_eastern_time",
+            return_value=datetime(
+                session.year, session.month, session.day, 10, 0,
+                tzinfo=get_eastern_tz_for_date(session),
+            ),
+        ):
+            self.autotrader.evaluate_rapid_fire_ticks(ticks)
 
         trade.refresh_from_db()
         self.assertEqual(trade.status, "FILLED")
@@ -1362,10 +1377,26 @@ class OrderExecutionAuditorTests(TestCase):
             )
         self.assertEqual(ctx.exception.risk_code, "DUPLICATE_ORDER")
 
+    @override_settings(
+        SNAPTRADE_CLIENT_ID="test-client",
+        SNAPTRADE_CLIENT_SECRET="test-secret",
+    )
     def test_snaptrade_units_parameter_decimal_typing_enforced(self):
         """Ensure float or int typing is enforced on all order endpoints (market, limit, stop, bracket, replacement) to prevent Decimal serialization failures."""
         from trading.services.snaptrade_client import get_trading_executor
+
         executor = get_trading_executor()
+
+        # Symbol resolution is a live broker lookup.  Stub it out so this test
+        # proves payload typing only: no credentials from .env and no provider
+        # I/O (a clean checkout must run the suite unchanged).
+        symbol_lookup = patch.object(
+            executor.snaptrade.reference_data,
+            "get_symbols_by_ticker",
+            return_value=[],
+        )
+        mock_symbol_lookup = symbol_lookup.start()
+        self.addCleanup(symbol_lookup.stop)
 
         self.portfolio.snaptrade_user_id = "test_user"
         self.portfolio.snaptrade_account_id = "test_account"
@@ -1461,6 +1492,15 @@ class OrderExecutionAuditorTests(TestCase):
             self.assertFalse(isinstance(kwargs["units"], Decimal))
             self.assertIsInstance(kwargs["stop"], float)
             self.assertEqual(kwargs["stop"], 92.0)
+
+        # The four place_advanced_order calls resolve the symbol before
+        # submitting; every lookup must have gone through the stub, never the
+        # live reference-data endpoint.
+        self.assertGreaterEqual(mock_symbol_lookup.call_count, 4)
+        self.assertEqual(
+            {call.kwargs["query"] for call in mock_symbol_lookup.call_args_list},
+            {"NVDA"},
+        )
 
     def test_oco_bracket_prevents_simultaneous_double_fill(self):
         """Ensure OCO and Bracket order handling prevents double-fill risk where limit and stop both fill."""

@@ -12,10 +12,9 @@ from trading.models import Stock, SystemSettings
 from trading.services.snaptrade_client import (
     TradingExecutor,
     get_trading_executor,
-    _UNIVERSAL_SYMBOL_CACHE,
-    _UNIVERSAL_SYMBOL_BY_TICKER_CACHE,
 )
 from trading.services.order_router import OrderRouterService
+import trading.tests.support  # noqa: F401  (installs the suite-wide isolation hook)
 import snaptrade_client.request_after_hook as rah
 
 
@@ -25,8 +24,6 @@ import snaptrade_client.request_after_hook as rah
 )
 class SnapTradeBrokerFixerTests(TestCase):
     def setUp(self):
-        _UNIVERSAL_SYMBOL_BY_TICKER_CACHE.clear()
-        _UNIVERSAL_SYMBOL_CACHE.clear()
         self.settings = SystemSettings.get_settings()
         self.settings.execution_mode = "broker"
         self.settings.save()
@@ -50,8 +47,6 @@ class SnapTradeBrokerFixerTests(TestCase):
         )
 
     def tearDown(self):
-        _UNIVERSAL_SYMBOL_BY_TICKER_CACHE.clear()
-        _UNIVERSAL_SYMBOL_CACHE.clear()
         cache.delete("system_settings_singleton")
 
     def test_compute_request_signature_monkey_patch_decimal_and_datetime(self):

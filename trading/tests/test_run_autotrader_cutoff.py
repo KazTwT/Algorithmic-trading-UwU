@@ -10,6 +10,173 @@ from django.test import TestCase
 from trading.management.commands.run_autotrader import Command
 
 
+class MarketHoursOverrideGuardTests(TestCase):
+    def test_ignore_flag_without_force_is_refused(self):
+        command = Command()
+
+        with self.assertRaises(CommandError) as ctx:
+            command._guard_market_hours_override(
+                {"ignore_market_hours": True, "force": False},
+                SimpleNamespace(market_hours_only=True),
+            )
+
+        self.assertIn("--force", str(ctx.exception))
+
+    def test_refusal_does_not_record_an_authorization(self):
+        from trading.models import AutomationLog
+
+        command = Command()
+        with self.assertRaises(CommandError):
+            command._guard_market_hours_override(
+                {"ignore_market_hours": True, "force": False},
+                SimpleNamespace(market_hours_only=True),
+            )
+
+        self.assertFalse(
+            AutomationLog.objects.filter(
+                details__contains="--ignore-market-hours"
+            ).exists()
+        )
+
+    def test_force_records_an_auditable_override(self):
+        from trading.models import AutomationLog
+
+        command = Command()
+        command._guard_market_hours_override(
+            {"ignore_market_hours": True, "force": True},
+            SimpleNamespace(market_hours_only=True),
+        )
+
+        log = AutomationLog.objects.filter(
+            details__contains="--ignore-market-hours"
+        ).first()
+        self.assertIsNotNone(log)
+        self.assertEqual(log.status, "WARNING")
+
+    def test_force_alone_is_recorded_as_an_audited_override(self):
+        from trading.models import AutomationLog
+
+        command = Command()
+        command._guard_market_hours_override(
+            {"ignore_market_hours": False, "force": True},
+            SimpleNamespace(market_hours_only=True),
+        )
+
+        log = AutomationLog.objects.filter(
+            details__contains="--force"
+        ).first()
+        self.assertIsNotNone(log)
+        self.assertIn("--force", log.details)
+        self.assertNotIn("--ignore-market-hours", log.details)
+        self.assertEqual(log.status, "WARNING")
+
+    def test_market_hours_override_matrix(self):
+        from trading.models import AutomationLog
+
+        cases = (
+            # (market_hours_only, ignore, force, raised, audited)
+            (True, True, False, True, False),
+            (True, False, True, False, True),
+            (True, True, True, False, True),
+            (False, True, False, False, False),
+            (False, False, True, False, False),
+        )
+        for market_only, ignore, force, raised, audited in cases:
+            with self.subTest(
+                market_only=market_only, ignore=ignore, force=force
+            ):
+                AutomationLog.objects.all().delete()
+                command = Command()
+                kwargs = {
+                    "ignore_market_hours": ignore,
+                    "force": force,
+                }
+                if raised:
+                    with self.assertRaises(CommandError):
+                        command._guard_market_hours_override(
+                            kwargs,
+                            SimpleNamespace(market_hours_only=market_only),
+                        )
+                else:
+                    command._guard_market_hours_override(
+                        kwargs,
+                        SimpleNamespace(market_hours_only=market_only),
+                    )
+                self.assertEqual(
+                    AutomationLog.objects.filter(
+                        details__contains="MarketGatekeeper"
+                    ).exists(),
+                    audited,
+                )
+
+    def test_flag_is_allowed_when_the_setting_is_already_off(self):
+        command = Command()
+        command._guard_market_hours_override(
+            {"ignore_market_hours": True, "force": False},
+            SimpleNamespace(market_hours_only=False),
+        )
+
+
+class MarketHoursGateIntegrationTests(TestCase):
+    def test_supervised_start_refuses_a_silent_market_hours_override(self):
+        service = MagicMock()
+        service.settings = SimpleNamespace(
+            market_hours_only=True,
+            rapid_fire_enabled=False,
+        )
+        options = {
+            "once": True,
+            "force": False,
+            "ignore_market_hours": True,
+            "rapid_fire": False,
+            "max_iterations": None,
+            "interval": None,
+            "stream_mode": None,
+            "prune_logs": False,
+        }
+
+        with (
+            patch.object(Command, "_ensure_schema", return_value=None),
+            patch(
+                "trading.management.commands.run_autotrader.prune_old_automation_logs",
+                return_value=0,
+            ),
+            patch(
+                "trading.services.portfolio_restorer.restore_connected_portfolio_if_missing",
+                return_value=None,
+            ),
+            patch(
+                "trading.services.market_regime.ensure_benchmark_history",
+                return_value=0,
+            ),
+            patch(
+                "trading.services.v10_history.refresh_v10_history_if_stale",
+                return_value={"attempted": False},
+            ),
+            patch(
+                "trading.services.v10_history.start_v10_history_refresh_thread",
+                return_value=None,
+            ),
+            patch(
+                "trading.management.commands.run_autotrader.start_render_keep_alive",
+                return_value=None,
+            ),
+            patch(
+                "trading.management.commands.run_autotrader.pulse_heartbeat",
+                return_value=None,
+            ),
+            patch(
+                "trading.management.commands.run_autotrader.AutoTraderService",
+                return_value=service,
+            ),
+        ):
+            with self.assertRaises(CommandError) as ctx:
+                Command()._execute_supervised(**options)
+
+        self.assertIn("--force", str(ctx.exception))
+        service.run_cycle.assert_not_called()
+
+
 class RunAutotraderCutoffCommandTests(TestCase):
     def test_once_cutoff_failure_raises_command_error(self):
         service = MagicMock()
@@ -28,7 +195,7 @@ class RunAutotraderCutoffCommandTests(TestCase):
         out = StringIO()
         options = {
             "once": True,
-            "force": False,
+            "force": True,
             "ignore_market_hours": True,
             "rapid_fire": False,
             "max_iterations": None,

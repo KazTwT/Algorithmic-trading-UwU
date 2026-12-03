@@ -1,11 +1,11 @@
 import logging
-import os
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from decouple import config
 from django.conf import settings
 from django.utils import timezone
 from django.core.cache import cache
@@ -13,6 +13,11 @@ from django.db.models import Q
 
 from trading.models import AutomationLog, Stock, SystemSettings, TradingSignal
 from portfolio.models import Portfolio, Position, Trade
+from trading.services.market_calendar import (
+    get_eastern_time,
+    is_trading_day,
+    session_close_passed,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -80,9 +85,12 @@ class RiskGuardrailService:
         2. Persistent file flag: KILL_SWITCH in project root
         3. Database status: SystemSettings.kill_switch_active
         """
-        # 1. Environment variable check
-        for env_var in ("TRADING_KILL_SWITCH", "EMERGENCY_HALT"):
-            val = os.environ.get(env_var, "").strip().lower()
+        # 1. Environment / .env variable check
+        for env_var, raw in (
+            ("TRADING_KILL_SWITCH", config("TRADING_KILL_SWITCH", default="")),
+            ("EMERGENCY_HALT", config("EMERGENCY_HALT", default="")),
+        ):
+            val = raw.strip().lower()
             if val in ("1", "true", "yes", "on"):
                 return True, f"Kill-Switch active via environment variable [{env_var}={val}]."
 
@@ -222,7 +230,7 @@ class RiskGuardrailService:
         threshold_pct = sys_settings.circuit_breaker_drawdown_pct or Decimal("5.00")
 
         if calculation_date is None:
-            calculation_date = timezone.now().date()
+            calculation_date = get_eastern_time().date()
 
         # Refresh positions valuation if requested
         if force_refresh:
@@ -260,6 +268,8 @@ class RiskGuardrailService:
 
             if (
                 portfolio.snaptrade_account_id
+                and is_trading_day(calculation_date)
+                and not session_close_passed(calculation_date)
                 and not PerformanceMetric.objects.filter(
                     portfolio=portfolio, date=calculation_date
                 ).exists()

@@ -5,15 +5,19 @@ by Alpaca but never settled locally, so the buy leg was refused with
 ``INSUFFICIENT_CASH`` and the portfolio was left sitting in cash.
 """
 
+import tempfile
 from datetime import date
 from decimal import Decimal
+from pathlib import Path
 from unittest.mock import patch
 
 from django.test import TestCase
+from django.utils import timezone
 
-from portfolio.models import Portfolio, Position, Trade
+from portfolio.models import Portfolio, Position, Trade, TradeFill
 from trading.models import PriceData, Stock, SystemSettings
 from trading.services.alpaca_client import AlpacaExecutionService
+from trading.services.audit_logger import TradeAuditLogger, log_fill_event
 from trading.services.order_router import get_order_router
 
 
@@ -93,7 +97,17 @@ class AlpacaFillSettlementTests(TestCase):
             external_order_id="ord-1",
         )
 
-        self.assertTrue(service.update_trade_status(trade))
+        with tempfile.TemporaryDirectory(prefix="alpaca-fill-audit-") as tmp:
+            audit = TradeAuditLogger(log_file=Path(tmp) / "audit.jsonl")
+            with (
+                patch(
+                    "trading.services.audit_logger.get_audit_logger",
+                    return_value=audit,
+                ),
+                self.captureOnCommitCallbacks(execute=True),
+            ):
+                self.assertTrue(service.update_trade_status(trade))
+            replay = audit.replay_audit_trail()
 
         trade.refresh_from_db()
         self.assertEqual(trade.status, "FILLED")
@@ -103,6 +117,152 @@ class AlpacaFillSettlementTests(TestCase):
         self.assertEqual(self.portfolio.current_cash, Decimal("1915.00"))
         self.position.refresh_from_db()
         self.assertEqual(self.position.quantity, 0)
+
+        fills = TradeFill.objects.filter(trade=trade)
+        self.assertEqual(fills.count(), 1)
+        fill = fills.get()
+        self.assertEqual(fill.fill_quantity, Decimal("10.000000"))
+        self.assertEqual(fill.fill_price, Decimal("91.5000"))
+
+        self.assertIn(
+            "FILL_EXECUTED", replay["trades"][trade.id]["events"]
+        )
+        self.assertEqual(replay["total_fills_replayed"], 1)
+        self.assertEqual(
+            replay["portfolio_cash_deltas"][self.portfolio.id],
+            "915.00000",
+        )
+
+        # A repeated status poll must not append a second broker fill.
+        with self.captureOnCommitCallbacks(execute=True):
+            self.assertTrue(service.update_trade_status(trade))
+        self.assertEqual(TradeFill.objects.filter(trade=trade).count(), 1)
+
+
+class AuditReplayFillDedupTests(TestCase):
+    """#265: replay must count one fill per broker fill, never twice.
+
+    A lifecycle save emits ``ORDER_FILLED`` and the matching ``TradeFill``
+    emits ``FILL_EXECUTED``.  Counting both double-books the trade and applies
+    its cash delta twice.  These tests pin the exact reviewer reproduction.
+    """
+
+    def setUp(self):
+        self.portfolio = Portfolio.objects.create(
+            name="Replay Dedup Portfolio",
+            initial_cash=Decimal("1000.00"),
+            current_cash=Decimal("1000.00"),
+            total_value=Decimal("1000.00"),
+            is_active=True,
+        )
+        self.stock = Stock.objects.create(
+            ticker="BIL",
+            name="SPDR Bloomberg 1-3 Month T-Bill ETF",
+            latest_close_price=Decimal("91.50"),
+            is_active=True,
+        )
+
+    def _buy_trade(self):
+        return Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            order_type="MARKET",
+            quantity=10,
+            price=Decimal("91.50"),
+            status="SUBMITTED",
+        )
+
+    def test_order_filled_plus_granular_fill_replays_exactly_once(self):
+        trade = self._buy_trade()
+
+        with tempfile.TemporaryDirectory(prefix="replay-dedup-") as tmp:
+            audit = TradeAuditLogger(log_file=Path(tmp) / "audit.jsonl")
+            with (
+                patch(
+                    "trading.services.audit_logger.get_audit_logger",
+                    return_value=audit,
+                ),
+                self.captureOnCommitCallbacks(execute=True),
+            ):
+                # The lifecycle transition emits ORDER_FILLED ...
+                trade.status = "FILLED"
+                trade.filled_quantity = Decimal("10")
+                trade.filled_price = Decimal("91.50")
+                trade.filled_at = timezone.now()
+                trade.save(
+                    update_fields=[
+                        "status",
+                        "filled_quantity",
+                        "filled_price",
+                        "filled_at",
+                    ]
+                )
+                # ... and the granular row emits FILL_EXECUTED.
+                fill = trade.ensure_fill_record()
+            replay = audit.replay_audit_trail()
+
+        self.assertIsNotNone(fill)
+        events = replay["trades"][trade.id]["events"]
+        self.assertIn("ORDER_FILLED", events)
+        self.assertIn("FILL_EXECUTED", events)
+        self.assertEqual(replay["total_fills_replayed"], 1)
+        self.assertEqual(
+            Decimal(replay["portfolio_cash_deltas"][self.portfolio.id]),
+            Decimal("-915.00"),
+        )
+
+    def test_same_trade_fill_logged_twice_replays_once(self):
+        trade = self._buy_trade()
+        trade.status = "FILLED"
+        trade.filled_quantity = Decimal("10")
+        trade.filled_price = Decimal("91.50")
+        trade.filled_at = timezone.now()
+        trade.save(
+            update_fields=[
+                "status",
+                "filled_quantity",
+                "filled_price",
+                "filled_at",
+            ]
+        )
+        fill = trade.ensure_fill_record()
+
+        with tempfile.TemporaryDirectory(prefix="replay-duplicate-fill-") as tmp:
+            audit = TradeAuditLogger(log_file=Path(tmp) / "audit.jsonl")
+            with (
+                patch(
+                    "trading.services.audit_logger.get_audit_logger",
+                    return_value=audit,
+                ),
+                self.captureOnCommitCallbacks(execute=True),
+            ):
+                log_fill_event(fill)
+                log_fill_event(fill)
+            replay = audit.replay_audit_trail()
+
+        self.assertEqual(replay["total_fills_replayed"], 1)
+        self.assertEqual(
+            Decimal(replay["portfolio_cash_deltas"][self.portfolio.id]),
+            Decimal("-915.00"),
+        )
+
+    def test_legacy_order_filled_without_granular_row_still_replays_once(self):
+        trade = self._buy_trade()
+        trade.filled_quantity = Decimal("10")
+        trade.filled_price = Decimal("91.50")
+        trade.status = "FILLED"
+
+        with tempfile.TemporaryDirectory(prefix="replay-legacy-fill-") as tmp:
+            audit = TradeAuditLogger(log_file=Path(tmp) / "audit.jsonl")
+            audit.log_event("ORDER_FILLED", trade=trade)
+            replay = audit.replay_audit_trail()
+
+        self.assertEqual(replay["total_fills_replayed"], 1)
+        self.assertEqual(
+            Decimal(replay["portfolio_cash_deltas"][self.portfolio.id]),
+            Decimal("-915.00"),
+        )
 
 
 class BrokerRotationSequencingTests(TestCase):
@@ -182,3 +342,118 @@ class BrokerRotationSequencingTests(TestCase):
         self.assertEqual(Position.objects.get(portfolio=self.portfolio, stock=self.qqq).quantity, 0)
         self.assertEqual(Position.objects.get(portfolio=self.portfolio, stock=self.bil).quantity, 109)
         self.assertEqual(self.portfolio.current_cash, Decimal("26.50"))
+
+
+class AlpacaTerminalPartialFillTests(TestCase):
+    """#289: a cancelled order must keep its executed slice."""
+
+    class _CanceledPartialClient:
+        def __init__(self):
+            self.calls = 0
+
+        def get_order(self, order_id):
+            self.calls += 1
+            return {
+                "id": order_id,
+                "status": "canceled",
+                "filled_qty": "4",
+                "filled_avg_price": "100.00",
+            }
+
+        def cancel_order(self, order_id):
+            return True
+
+    def setUp(self):
+        self.settings = SystemSettings.get_settings()
+        self.settings.execution_mode = "broker"
+        self.settings.strategy = "v10"
+        self.settings.save()
+        self.portfolio = Portfolio.objects.create(
+            name="Terminal Partial Portfolio",
+            initial_cash=Decimal("1000.00"),
+            current_cash=Decimal("1000.00"),
+            total_value=Decimal("1000.00"),
+            is_active=True,
+        )
+        self.stock = Stock.objects.create(
+            ticker="QQQ", name="Invesco QQQ Trust", is_active=True
+        )
+
+    def _trade(self):
+        return Trade.objects.create(
+            portfolio=self.portfolio,
+            stock=self.stock,
+            trade_type="BUY",
+            order_type="LIMIT",
+            quantity=10,
+            price=Decimal("110.00"),
+            limit_price=Decimal("110.00"),
+            status="SUBMITTED",
+            external_order_id="alp-cancel-partial",
+            is_settled=False,
+        )
+
+    class _ExpiredPartialClient:
+        def get_order(self, order_id):
+            return {
+                "id": order_id,
+                "status": "expired",
+                "filled_qty": "4",
+                "filled_avg_price": None,
+            }
+
+        def cancel_order(self, order_id):
+            return False
+
+    def test_expired_order_keeps_partial_fill_without_a_quoted_average(self):
+        trade = self._trade()
+        service = AlpacaExecutionService(client=self._ExpiredPartialClient())
+
+        self.assertTrue(service.update_trade_status(trade))
+
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "EXPIRED")
+        self.assertEqual(trade.filled_quantity, Decimal("4.000000"))
+        # A missing terminal fill price falls back to the order's own price,
+        # never to zero (which would erase the executed slice's value).
+        self.assertEqual(trade.filled_price, Decimal("110.0000"))
+        self.assertTrue(trade.is_settled)
+        position = Position.objects.get(
+            portfolio=self.portfolio, stock=self.stock
+        )
+        self.assertEqual(position.quantity, 4)
+        self.portfolio.refresh_from_db()
+        self.assertEqual(self.portfolio.current_cash, Decimal("560.00"))
+
+    def test_cancelled_order_keeps_partial_fill_and_settles_once(self):
+        from trading.services.autotrader import AutoTraderService
+
+        trade = self._trade()
+        client = self._CanceledPartialClient()
+        service = AutoTraderService(portfolio=self.portfolio)
+        service.settings.execution_mode = "broker"
+        service.trading_executor = AlpacaExecutionService(client=client)
+
+        service._sync_pending_trades_locked()
+
+        trade.refresh_from_db()
+        self.assertEqual(trade.status, "CANCELLED")
+        self.assertEqual(trade.filled_quantity, Decimal("4.000000"))
+        self.assertEqual(trade.filled_price, Decimal("100.0000"))
+        self.assertTrue(trade.is_settled)
+        position = Position.objects.get(
+            portfolio=self.portfolio, stock=self.stock
+        )
+        self.assertEqual(position.quantity, 4)
+        self.portfolio.refresh_from_db()
+        self.assertEqual(self.portfolio.current_cash, Decimal("600.00"))
+
+        # A repeated status poll / sync must not apply the slice twice.
+        AlpacaExecutionService(client=client).update_trade_status(trade)
+        service._sync_pending_trades_locked()
+        trade.refresh_from_db()
+        position.refresh_from_db()
+        self.portfolio.refresh_from_db()
+        self.assertEqual(trade.filled_quantity, Decimal("4.000000"))
+        self.assertEqual(position.quantity, 4)
+        self.assertEqual(self.portfolio.current_cash, Decimal("600.00"))

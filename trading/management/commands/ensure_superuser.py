@@ -13,8 +13,7 @@ for one deploy to reset an existing account's password and flags.  Run on every
 deploy; with the variables unset it does nothing.
 """
 
-import os
-
+from decouple import config
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand
 
@@ -23,9 +22,9 @@ class Command(BaseCommand):
     help = "Create the operator superuser from DJANGO_SUPERUSER_* if it does not exist."
 
     def handle(self, *args, **options):
-        username = (os.environ.get("DJANGO_SUPERUSER_USERNAME") or "").strip()
-        password = os.environ.get("DJANGO_SUPERUSER_PASSWORD") or ""
-        email = (os.environ.get("DJANGO_SUPERUSER_EMAIL") or "").strip()
+        username = config("DJANGO_SUPERUSER_USERNAME", default="").strip()
+        password = config("DJANGO_SUPERUSER_PASSWORD", default="")
+        email = config("DJANGO_SUPERUSER_EMAIL", default="").strip()
 
         if not username or not password:
             self.stdout.write(
@@ -34,7 +33,9 @@ class Command(BaseCommand):
             return
 
         User = get_user_model()
-        force = (os.environ.get("DJANGO_SUPERUSER_FORCE_PASSWORD") or "").strip() == "1"
+        force = (
+            config("DJANGO_SUPERUSER_FORCE_PASSWORD", default="").strip() == "1"
+        )
         existing = User.objects.filter(username=username).first()
         if existing is not None:
             if not force:

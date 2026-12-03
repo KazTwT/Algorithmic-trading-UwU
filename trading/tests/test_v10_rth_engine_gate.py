@@ -34,6 +34,81 @@ def _series(days, base, drift):
     ]
 
 
+class RthWindowGateTests(TestCase):
+    """#138: an unverified bar inside the SMA200 window must fail closed."""
+
+    def setUp(self):
+        self.expected = date(2026, 12, 21)
+        self.days = _weekdays_ending(self.expected, 260)
+        self.gap_day = self.days[-6]
+        self.assertGreaterEqual(self.gap_day, OVERNIGHT_ERA_START)
+        self.portfolio = Portfolio.objects.create(
+            name="RTH Window Gate",
+            initial_cash=Decimal("250000.00"),
+            current_cash=Decimal("250000.00"),
+        )
+        self._basket()
+
+    def _write(self, ticker, prices):
+        stock, _ = Stock.objects.get_or_create(ticker=ticker)
+        PriceData.objects.bulk_create(
+            [
+                PriceData(
+                    stock=stock,
+                    date=day,
+                    open_price=round(price, 4),
+                    high=round(price * 1.01, 4),
+                    low=round(price * 0.99, 4),
+                    close=round(price, 4),
+                    adjusted_close=round(price, 4),
+                    volume=1_000_000,
+                )
+                for day, price in zip(self.days, prices)
+            ]
+        )
+        return stock
+
+    def _basket(self):
+        self._write("QQQ", _series(self.days, 300.0, 0.0008))
+        self._write("TQQQ", _series(self.days, 50.0, 0.0024))
+        self._write("QLD", _series(self.days, 70.0, 0.0016))
+        self._write("BIL", [100.0] * len(self.days))
+
+    def _engine(self):
+        return V10Engine(
+            portfolio=self.portfolio,
+            settings=SystemSettings(),
+            decision_date=self.expected,
+        )
+
+    def _prove(self, days):
+        PriceData.objects.filter(date__in=days).update(
+            session_kind=PriceData.SESSION_RTH,
+            close_minute_et=16 * 60,
+        )
+
+    def test_unproven_bar_inside_the_indicator_window_fails_closed(self):
+        era_days = [d for d in self.days if d >= OVERNIGHT_ERA_START]
+        self._prove([d for d in era_days if d != self.gap_day])
+
+        plan = self._engine().plan()
+
+        self.assertFalse(plan["ready"])
+        self.assertEqual(plan["allocations"], {})
+        self.assertEqual(plan.get("bar_provenance"), "unverified")
+        self.assertIn("inside the indicator window", plan["message"])
+        self.assertIn(self.gap_day.isoformat(), plan["message"])
+
+    def test_fully_proven_window_still_replays(self):
+        era_days = [d for d in self.days if d >= OVERNIGHT_ERA_START]
+        self._prove(era_days)
+
+        plan = self._engine().plan()
+
+        self.assertTrue(plan["ready"], plan.get("message"))
+        self.assertEqual(plan["as_of"], self.expected)
+
+
 class RthEngineGateTests(TestCase):
     def setUp(self):
         self.expected = date(2026, 12, 7)

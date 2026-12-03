@@ -1,6 +1,5 @@
 """Deployment safety checks for ``manage.py check --deploy``."""
 
-import os
 import urllib.parse
 from pathlib import Path
 
@@ -27,7 +26,7 @@ def check_production_secret_key(app_configs=None, **kwargs):
 
 @register(Tags.security, deploy=True)
 def check_persistent_data_dir(app_configs=None, **kwargs):
-    raw = os.environ.get("PERSISTENT_DATA_DIR", "").strip()
+    raw = config("PERSISTENT_DATA_DIR", default="").strip()
     if not raw:
         return []
     path = Path(raw)
@@ -66,6 +65,62 @@ def check_database_url(app_configs=None, **kwargs):
     return []
 
 
+@register(Tags.staticfiles, deploy=True)
+def check_whitenoise_static_storage(app_configs=None, **kwargs):
+    """Fail the deploy when the installed Django ignores the static storage key.
+
+    Django 6 reads only ``STORAGES``; a leftover ``STATICFILES_STORAGE`` (or a
+    plain backend) silently disables WhiteNoise's compressed storage/cache
+    headers in production.
+    """
+
+    if getattr(settings, "TESTING", False) or getattr(settings, "DEBUG", False):
+        return []
+    try:
+        import whitenoise  # noqa: F401
+    except ImportError:
+        return []
+
+    storages = getattr(settings, "STORAGES", {}) or {}
+    backend = str(
+        (storages.get("staticfiles") or {}).get("BACKEND", "")
+    )
+    legacy = str(getattr(settings, "STATICFILES_STORAGE", "") or "")
+    expected = "whitenoise.storage.CompressedStaticFilesStorage"
+
+    if legacy and legacy != backend:
+        return [
+            Warning(
+                f"STATICFILES_STORAGE={legacy!r} is ignored by this Django; "
+                f"STORAGES['staticfiles'] is {backend!r}.",
+                hint=f"Set STORAGES['staticfiles']['BACKEND'] to {expected!r}.",
+                id="trading.W005",
+            )
+        ]
+    if backend != expected:
+        return [
+            Warning(
+                f"STORAGES['staticfiles']['BACKEND'] is {backend!r}; WhiteNoise "
+                "compressed storage is not active.",
+                hint=f"Set it to {expected!r}.",
+                id="trading.W005",
+            )
+        ]
+    if not any(
+        "whitenoise.middleware.WhiteNoiseMiddleware" in middleware
+        for middleware in (getattr(settings, "MIDDLEWARE", []) or [])
+    ):
+        return [
+            Warning(
+                "WhiteNoise storage is configured but WhiteNoiseMiddleware is "
+                "not installed.",
+                hint="Add whitenoise.middleware.WhiteNoiseMiddleware after SecurityMiddleware.",
+                id="trading.W005",
+            )
+        ]
+    return []
+
+
 @register(Tags.security, deploy=True)
 def check_broker_credentials(app_configs=None, **kwargs):
     try:
@@ -84,15 +139,13 @@ def check_broker_credentials(app_configs=None, **kwargs):
     snap_id = config("SNAPTRADE_CLIENT_ID", default="").strip()
     snap_secret = config("SNAPTRADE_CLIENT_SECRET", default="").strip()
     alpaca_key = (
-        os.environ.get("APCA_API_KEY_ID")
-        or os.environ.get("ALPACA_API_KEY")
-        or ""
-    ).strip()
+        config("APCA_API_KEY_ID", default="").strip()
+        or config("ALPACA_API_KEY", default="").strip()
+    )
     alpaca_secret = (
-        os.environ.get("APCA_API_SECRET_KEY")
-        or os.environ.get("ALPACA_SECRET_KEY")
-        or ""
-    ).strip()
+        config("APCA_API_SECRET_KEY", default="").strip()
+        or config("ALPACA_SECRET_KEY", default="").strip()
+    )
 
     if (snap_id and not snap_secret) or (snap_secret and not snap_id):
         return [

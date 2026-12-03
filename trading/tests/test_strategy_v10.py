@@ -824,8 +824,10 @@ class V10WarmupDiagnosticsTests(SimpleTestCase):
             ),
         )
         result = sim.run(days[0], days[-1])
-        # The first 10 sessions have no frame by design. That is warm-up, not a
-        # data defect; counting it as an error made a normal Time Machine run
-        # from the first stored bar report ~200 "decision errors".
+        # The first 9 sessions have no frame by design (min_history=10 means
+        # ten stored rows are required, so row 10 is the first evaluable one).
+        # That is warm-up, not a data defect; counting it as an error made a
+        # normal Time Machine run from the first stored bar report ~200
+        # "decision errors".
         self.assertEqual(result.diagnostics["decision_errors"], 0)
         self.assertEqual(result.equity_curve[0]["regime"], RISK_OFF)

@@ -264,7 +264,7 @@ class FakeVenue:
             status="FILLED",
             filled_at=datetime.now(tz=timezone.utc),
             is_settled=False,
-            is_overnight=bool(kwargs.get("extended_hours")),
+            is_overnight=bool(kwargs.get("night_book")),
             external_order_id=f"fake-{len(self.calls)}",
         )
 

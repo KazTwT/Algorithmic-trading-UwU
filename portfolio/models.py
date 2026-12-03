@@ -26,6 +26,15 @@ class Portfolio(models.Model):
     # used as a fallback.
     broker_is_paper = models.BooleanField(null=True, blank=True)
     sync_status = models.CharField(max_length=50, default="OK")
+    # Why the last broker sync was partial.  Persisted (not only an in-memory
+    # attribute) so a restart still explains a PARTIAL book; the health probe
+    # exposes only its presence, never the raw text.
+    broker_sync_error = models.TextField(blank=True, default="")
+    # Last sync *attempt* (successful or not), so a failed attempt is not
+    # indistinguishable from "never attempted" after a restart.
+    last_sync_attempt_at = models.DateTimeField(null=True, blank=True)
+    last_sync_attempt_ok = models.BooleanField(null=True, blank=True)
+    last_sync_attempt_error = models.TextField(blank=True, default="")
     is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
@@ -102,7 +111,7 @@ class Portfolio(models.Model):
         try:
             import os
             from django.conf import settings
-            snapshot_path = settings.BASE_DIR / "saved_portfolio_snapshot.json"
+            snapshot_path = settings.DATA_DIR / "saved_portfolio_snapshot.json"
             if os.path.exists(snapshot_path):
                 os.remove(snapshot_path)
         except Exception:
@@ -160,7 +169,7 @@ class Portfolio(models.Model):
                 try:
                     import os
                     from django.conf import settings
-                    snapshot_path = settings.BASE_DIR / "saved_portfolio_snapshot.json"
+                    snapshot_path = settings.DATA_DIR / "saved_portfolio_snapshot.json"
                     if os.path.exists(snapshot_path):
                         os.remove(snapshot_path)
                 except Exception:
@@ -665,7 +674,7 @@ class Trade(models.Model):
     )
     submitted_at = models.DateTimeField(null=True, blank=True)
     filled_at = models.DateTimeField(null=True, blank=True)
-    created_at = models.DateTimeField(auto_now_add=True)
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
 
     class Meta:
         db_table = "trades"
@@ -684,6 +693,18 @@ class Trade(models.Model):
                 update_fields = kwargs.get("update_fields")
                 if update_fields is not None and "order_value" not in update_fields:
                     kwargs["update_fields"] = list(update_fields) + ["order_value"]
+        if self.error_message:
+            # Broker/driver text can embed credentials.  Redact at the single
+            # persistence boundary so every caller (paper fills, broker
+            # reconciliation, OCO expiry, manual cancel) is covered.
+            from trading.services.redaction import redact_secrets
+
+            redacted = redact_secrets(self.error_message)
+            if redacted != self.error_message:
+                self.error_message = redacted
+                update_fields = kwargs.get("update_fields")
+                if update_fields is not None and "error_message" not in update_fields:
+                    kwargs["update_fields"] = list(update_fields) + ["error_message"]
         super().save(*args, **kwargs)
 
     @property
@@ -709,6 +730,7 @@ class Trade(models.Model):
         trail_amount: Optional[Decimal] = None,
         time_in_force: str = "DAY",
         parent_trade: Optional["Trade"] = None,
+        enforce_cash: bool = False,
     ) -> "Trade":
         """
         Atomically records a filled trade and immediately synchronizes the portfolio position and cash ledger.
@@ -750,7 +772,7 @@ class Trade(models.Model):
             if is_short_authorized:
                 trade.is_short_authorized = True
             trade.save()
-            trade.update_position()
+            trade.update_position(enforce_cash=enforce_cash)
             TradeFill.objects.create(
                 trade=trade,
                 timestamp=timezone.now(),
@@ -850,7 +872,7 @@ class Trade(models.Model):
 
         return execute_atomic_with_retry(_create_worker)
 
-    def update_position(self):
+    def update_position(self, enforce_cash: bool = False):
         """Update portfolio position and cash balances when a trade is filled."""
         qty = self.filled_quantity or self.quantity
         if qty <= 0:
@@ -874,6 +896,18 @@ class Trade(models.Model):
 
             # Refresh portfolio and position inside locked transaction to prevent lost updates
             portfolio = Portfolio.objects.select_for_update().get(pk=self.portfolio_id)
+            if (
+                enforce_cash
+                and tt == "BUY"
+                and not getattr(self, "is_short_authorized", False)
+                and portfolio.current_cash < (trade_cost + comm)
+            ):
+                # The pre-trade risk check may have read cash before a
+                # concurrent fill committed.  The locked row is authoritative.
+                raise ValueError(
+                    "Insufficient settled cash for this paper fill: "
+                    f"need {trade_cost + comm}, available {portfolio.current_cash}."
+                )
             position, _ = Position.objects.select_for_update().get_or_create(
                 portfolio=portfolio,
                 stock=self.stock,
@@ -954,6 +988,53 @@ class Trade(models.Model):
             self.portfolio.current_cash = portfolio.current_cash
             self.portfolio.total_value = portfolio.total_value
 
+    def ensure_fill_record(
+        self,
+        *,
+        fill_quantity=None,
+        fill_price=None,
+        commission=Decimal("0.00"),
+        external_fill_id: str = "",
+        exchange: str = "",
+        raw_response=None,
+    ):
+        """Create the granular fill row for a broker-imported FILLED trade.
+
+        Broker sync historically created/reconciled ``Trade`` rows directly,
+        bypassing ``record_filled_trade``.  Without a ``TradeFill`` the hash
+        audit never emits ``FILL_EXECUTED`` and offline replay reports the
+        trade with zero fills.  Idempotent: one broker fill per trade.
+        """
+        if self.status != "FILLED" or not self.pk:
+            return None
+        if self.fills.exists():
+            return None
+
+        qty = fill_quantity if fill_quantity is not None else (
+            self.filled_quantity or self.quantity
+        )
+        price = fill_price if fill_price is not None else (
+            self.filled_price or self.price or self.limit_price or self.stop_price
+        )
+        try:
+            qty = Decimal(str(qty))
+            price = Decimal(str(price))
+            commission = Decimal(str(commission or "0.00"))
+        except Exception:
+            return None
+        if qty <= 0 or price <= 0:
+            return None
+
+        return TradeFill.record_fill(
+            trade=self,
+            fill_price=price,
+            fill_quantity=qty,
+            commission=commission,
+            exchange=exchange or "",
+            external_fill_id=external_fill_id or "",
+            raw_response=raw_response or {},
+        )
+
 
 class PerformanceMetric(models.Model):
     portfolio = models.ForeignKey(
@@ -982,7 +1063,11 @@ class PerformanceMetric(models.Model):
         value and the daily-drawdown breaker could never trip.  The autotrader
         calls this each cycle; later cycles on the same day refresh the row.
         """
-        day = when or timezone.now().date()
+        from trading.services.market_calendar import get_eastern_time, is_trading_day
+
+        day = when or get_eastern_time().date()
+        if not is_trading_day(day):
+            return None
         total_value = portfolio.calculate_total_value()
         positions_value = sum(
             (p.current_value for p in portfolio.positions.exclude(quantity=0)),

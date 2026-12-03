@@ -146,6 +146,7 @@ class V10Decision:
     targets: Tuple[V10Target, ...]
     gross_target: float
     qqq_close: float
+    qqq_sma_fast: float
     qqq_sma_slow: float
     qqq_vol20: float
     state: V10State = field(compare=False, default_factory=V10State)
@@ -297,6 +298,7 @@ def generate_v10_decision(
             targets=_cash(cfg),
             gross_target=1.0,
             qqq_close=0.0,
+            qqq_sma_fast=0.0,
             qqq_sma_slow=0.0,
             qqq_vol20=0.0,
             state=new_state,
@@ -434,6 +436,7 @@ def generate_v10_decision(
         targets=targets,
         gross_target=max(0.0, min(1.0, gross)),
         qqq_close=close,
+        qqq_sma_fast=fast,
         qqq_sma_slow=slow,
         qqq_vol20=vol20,
         state=new_state,

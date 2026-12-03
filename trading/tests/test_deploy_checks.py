@@ -3,6 +3,7 @@
 import os
 from unittest.mock import patch
 
+from django.conf import settings
 from django.test import TestCase, override_settings
 
 from trading import checks
@@ -47,7 +48,14 @@ class DeployCheckTests(TestCase):
         import tempfile
         from pathlib import Path
 
-        path = Path(tempfile.mkdtemp(prefix="audit-dir-check-")) / "not-a-dir"
+        path = (
+            Path(
+                self.enterContext(
+                    tempfile.TemporaryDirectory(prefix="audit-dir-check-")
+                )
+            )
+            / "not-a-dir"
+        )
         path.write_text("x", encoding="utf-8")
         with patch.dict(
             os.environ, {"PERSISTENT_DATA_DIR": str(path)}, clear=False
@@ -55,6 +63,60 @@ class DeployCheckTests(TestCase):
             messages = checks.check_persistent_data_dir()
 
         self.assertEqual([message.id for message in messages], ["trading.W002"])
+
+    def test_whitenoise_storage_is_clean_in_a_deploy(self):
+        with override_settings(DEBUG=False, TESTING=False):
+            self.assertEqual(checks.check_whitenoise_static_storage(), [])
+
+    def test_plain_staticfiles_storage_is_reported(self):
+        with (
+            override_settings(DEBUG=False, TESTING=False),
+            override_settings(
+                STORAGES={
+                    "default": {
+                        "BACKEND": "django.core.files.storage.FileSystemStorage"
+                    },
+                    "staticfiles": {
+                        "BACKEND": (
+                            "django.contrib.staticfiles.storage."
+                            "StaticFilesStorage"
+                        )
+                    },
+                }
+            ),
+        ):
+            messages = checks.check_whitenoise_static_storage()
+
+        self.assertEqual([message.id for message in messages], ["trading.W005"])
+
+    def test_legacy_staticfiles_storage_key_is_reported(self):
+        with (
+            override_settings(DEBUG=False, TESTING=False),
+            override_settings(
+                STATICFILES_STORAGE=(
+                    "django.contrib.staticfiles.storage.StaticFilesStorage"
+                )
+            ),
+        ):
+            messages = checks.check_whitenoise_static_storage()
+
+        self.assertEqual([message.id for message in messages], ["trading.W005"])
+        self.assertIn("ignored", messages[0].msg)
+
+    def test_missing_whitenoise_middleware_is_reported(self):
+        with (
+            override_settings(DEBUG=False, TESTING=False),
+            override_settings(
+                MIDDLEWARE=[
+                    mw
+                    for mw in settings.MIDDLEWARE
+                    if "WhiteNoiseMiddleware" not in mw
+                ]
+            ),
+        ):
+            messages = checks.check_whitenoise_static_storage()
+
+        self.assertEqual([message.id for message in messages], ["trading.W005"])
 
     def test_unset_persistent_data_dir_is_not_a_deploy_warning(self):
         # Render build commands run without the persistent disk.  An unset
@@ -89,18 +151,12 @@ class DeployCheckTests(TestCase):
                     {
                         "SNAPTRADE_CLIENT_ID": "",
                         "SNAPTRADE_CLIENT_SECRET": "",
+                        "APCA_API_KEY_ID": "",
+                        "APCA_API_SECRET_KEY": "",
+                        "ALPACA_API_KEY": "",
+                        "ALPACA_SECRET_KEY": "",
                     }
                 ),
-            ),
-            patch.dict(
-                os.environ,
-                {
-                    "APCA_API_KEY_ID": "",
-                    "APCA_API_SECRET_KEY": "",
-                    "ALPACA_API_KEY": "",
-                    "ALPACA_SECRET_KEY": "",
-                },
-                clear=False,
             ),
         ):
             messages = checks.check_broker_credentials()
@@ -120,16 +176,10 @@ class DeployCheckTests(TestCase):
                     {
                         "SNAPTRADE_CLIENT_ID": "",
                         "SNAPTRADE_CLIENT_SECRET": "",
+                        "APCA_API_KEY_ID": "key",
+                        "APCA_API_SECRET_KEY": "secret",
                     }
                 ),
-            ),
-            patch.dict(
-                os.environ,
-                {
-                    "APCA_API_KEY_ID": "key",
-                    "APCA_API_SECRET_KEY": "secret",
-                },
-                clear=False,
             ),
         ):
             self.assertEqual(checks.check_broker_credentials(), [])

@@ -26,6 +26,12 @@ from trading.models import (
 )
 from portfolio.models import Portfolio, Position, Trade, PerformanceMetric
 from trading.services.momentum_calculator import get_momentum_calculator
+from trading.services.market_calendar import (
+    get_eastern_time,
+    is_trading_day,
+    session_close_passed,
+    to_eastern_time,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -323,7 +329,9 @@ class AutoTraderService:
 
             ticks = self.poll_live_prices(list(relevant_tickers)) if relevant_tickers else {}
 
-        return self.order_router.evaluate_pending_orders(self.portfolio, ticks)
+        return self.order_router.evaluate_pending_orders(
+            self.portfolio, ticks, session_guard=True
+        )
 
     def panic_liquidate_all(self, reason: str = "Emergency panic liquidation") -> List[Trade]:
         """
@@ -445,14 +453,9 @@ class AutoTraderService:
             # processes with separate LocMem caches; without the OS file lock
             # both could read the same pre-trade book and submit opposite
             # BIL orders.  Skip (never queue) the overlapping cycle.
-            from trading.services.process_lock import (
-                interprocess_lock,
-                portfolio_rebalance_lock_name,
-            )
+            from trading.services.process_lock import portfolio_locked
 
-            with interprocess_lock(
-                portfolio_rebalance_lock_name(getattr(self.portfolio, "pk", "none"))
-            ) as acquired:
+            with portfolio_locked(self.portfolio) as acquired:
                 if not acquired:
                     logger.warning(
                         "[AutoTrader] Cross-process rebalance lock is held for portfolio %s; skipping overlapping cycle.",
@@ -569,10 +572,11 @@ class AutoTraderService:
             return True
 
         elapsed_seconds = (timezone.now() - self.settings.last_autotrade_at).total_seconds()
-        if self.settings.rapid_fire_enabled:
-            target_seconds = max(2, self.settings.rapid_fire_interval_seconds or 5)
-        else:
-            target_seconds = max(60, self.settings.execution_interval_minutes * 60)
+        # The macro (universe screen + full rebalance) cadence is always the
+        # operator's execution interval.  Rapid-fire only accelerates the
+        # stop/tick loop; using its 3-5s interval here re-ran the whole V10.1
+        # macro on every tick (and every 30s in the polling daemon).
+        target_seconds = max(60, self.settings.execution_interval_minutes * 60)
         return elapsed_seconds >= target_seconds
 
     def check_circuit_breaker(
@@ -598,7 +602,7 @@ class AutoTraderService:
             }
 
         if calculation_date is None:
-            calculation_date = timezone.now().date()
+            calculation_date = get_eastern_time().date()
 
         # Refresh position valuations only if not passed from caller
         if positions is None:
@@ -1243,10 +1247,19 @@ class AutoTraderService:
         ).exclude(external_order_id="")
 
         updated_count = 0
-        if self.trading_executor is not None and self.settings.execution_mode == "broker":
+        sync_errors = []
+        sync_attempted = (
+            self.trading_executor is not None
+            and self.settings.execution_mode == "broker"
+        )
+        pending_count = 0
+        confirmed_count = 0
+        if sync_attempted:
             for trade in pending_trades:
+                pending_count += 1
                 try:
                     if self.trading_executor.update_trade_status(trade):
+                        confirmed_count += 1
                         updated_count += 1
                         trade.refresh_from_db()
                         if (
@@ -1259,7 +1272,26 @@ class AutoTraderService:
                             # moved shares and cash; apply it once.
                             trade.update_position()
                 except Exception as e:
-                    logger.debug(f"[AutoTrader] Error syncing trade {trade.id}: {e}")
+                    sync_errors.append(str(e))
+                    logger.warning(
+                        "[AutoTrader] Broker settlement failed for trade "
+                        "#%s: %s. The ledger may be stale until the next sync.",
+                        trade.id,
+                        e,
+                    )
+
+        if sync_attempted:
+            if sync_errors:
+                from trading.services.trade_sync_status import record_failure
+
+                record_failure(sync_errors[-1])
+            elif pending_count == 0 or confirmed_count > 0:
+                # Nothing was pending, so there was nothing to reconcile; or at
+                # least one pending row was actually confirmed by the broker.
+                # An unchanged row alone must not clear real failures (#290).
+                from trading.services.trade_sync_status import record_success
+
+                record_success()
 
         # Sweeper 1: Reconcile orphaned pending trades (no broker ID, older than 5 minutes)
         orphaned_cutoff = timezone.now() - timedelta(minutes=5)
@@ -1277,17 +1309,18 @@ class AutoTraderService:
             updated_count += 1
             logger.warning(f"[AutoTrader] Swept orphaned pending trade #{ot.id} ({ot.stock.ticker}) -> REJECTED.")
 
-        # Sweeper 2: Expire stale *paper* DAY orders past their session.
+        # Sweeper 2: Expire stale *paper* DAY orders past their session close
+        # (16:00/13:00 ET), not at ET midnight: the evening evaluator must not
+        # keep working an order after the session it belongs to has closed.
         # Broker orders are expired by the broker and reconciled through
         # update_trade_status; flipping them locally would release the symbol
         # while the broker still works the order.  The session comparison also
         # keeps an after-hours order queued for the next session.
         from trading.services.market_calendar import (
             day_order_session,
-            get_eastern_time,
+            session_close_passed,
         )
 
-        current_session_day = get_eastern_time().date()
         expired_paper = Trade.objects.filter(
             portfolio=self.portfolio,
             status__in=["PENDING", "SUBMITTED"],
@@ -1297,7 +1330,7 @@ class AutoTraderService:
             is_settled=False,
         )
         for et in expired_paper:
-            if day_order_session(et.created_at) >= current_session_day:
+            if not session_close_passed(day_order_session(et.created_at)):
                 continue
             et.status = "EXPIRED"
             et.error_message = (et.error_message + " [EXPIRED] Paper DAY order expired at end of session.").strip()
@@ -1437,15 +1470,42 @@ class AutoTraderService:
         from trading.services.risk_manager import get_risk_manager
         risk_mgr = get_risk_manager()
 
-        # Circuit Breaker & Stale Anomaly Reset for forced/manual operator runs
+        # A forced/manual run must never clear an operator safety control.  The
+        # kill switch and circuit breaker have explicit reset endpoints; this
+        # cycle simply refuses while either is active.
         if force:
             is_killed, kill_reason = risk_mgr.is_kill_switch_active()
-            if is_killed and any(k in kill_reason.upper() for k in ("RUNAWAY", "BURST", "MANUAL", "RATE")):
-                risk_mgr.reset_kill_switch(cleared_by="forced_autotrade_cycle")
+            if is_killed:
+                msg = (
+                    "Forced cycle refused: emergency kill switch is active "
+                    f"({kill_reason}); reset it explicitly after review."
+                )
+                logger.critical("[AutoTrader] %s", msg)
+                AutomationLog.objects.create(
+                    action="KILL_SWITCH", status="ERROR", details=msg
+                )
+                return {
+                    "success": False,
+                    "message": msg,
+                    "error": msg,
+                    "kill_switch": True,
+                }
             if self.settings.circuit_breaker_triggered:
-                risk_mgr.reset_circuit_breaker()
+                msg = (
+                    "Forced cycle refused: the circuit breaker is tripped; "
+                    "review and reset it explicitly."
+                )
+                logger.critical("[AutoTrader] %s", msg)
+                AutomationLog.objects.create(
+                    action="CIRCUIT_BREAKER", status="ERROR", details=msg
+                )
+                return {
+                    "success": False,
+                    "message": msg,
+                    "error": msg,
+                    "circuit_breaker": True,
+                }
             self.settings.refresh_from_db()
-            logger.info("[AutoTrader] Forced cycle: Circuit breaker and stale anomaly checks cleared.")
 
         is_killed, kill_reason = risk_mgr.is_kill_switch_active()
         if is_killed:
@@ -1456,7 +1516,7 @@ class AutoTraderService:
 
         logger.info(f"[AutoTrader] Starting cycle for portfolio '{self.portfolio.name}' (Mode: {self.settings.execution_mode})")
         cycle_start = timezone.now()
-        calculation_date = cycle_start.date()
+        calculation_date = to_eastern_time(cycle_start).date()
 
         # Step 1: Sync broker positions if connected
         from trading.services.order_router import _is_broker_connected
@@ -1505,7 +1565,20 @@ class AutoTraderService:
         # Persist the daily baseline the circuit breaker compares against on
         # the next session.  Previously this table was never written.
         try:
-            PerformanceMetric.record_daily(self.portfolio, calculation_date)
+            # Only a session row is a valid next-session baseline.  Skip
+            # post-close/overnight and non-session cycles so an after-hours
+            # mark cannot overwrite the official close row or create a
+            # weekend/holiday point (#297).
+            if is_trading_day(calculation_date) and not session_close_passed(
+                calculation_date, now=cycle_start
+            ):
+                PerformanceMetric.record_daily(self.portfolio, calculation_date)
+            else:
+                logger.info(
+                    "[AutoTrader] Skipping daily metric for %s: regular "
+                    "session is closed or the day is not a trading session.",
+                    calculation_date,
+                )
         except Exception as metric_err:
             logger.warning(f"[AutoTrader] Daily performance metric note: {metric_err}")
 
@@ -1515,7 +1588,9 @@ class AutoTraderService:
             if filled_pending:
                 logger.info(f"[AutoTrader] Filled {len(filled_pending)} pending orders prior to cycle run.")
         except Exception as pend_e:
-            logger.debug(f"[AutoTrader] Pending orders pre-evaluation note: {pend_e}")
+            logger.warning(
+                "[AutoTrader] Pending-order evaluation failed: %s", pend_e
+            )
 
         # Step 2: Unpend previous unexecuted signals
         unpended_count = 0
@@ -1798,9 +1873,68 @@ class AutoTraderService:
 
         from trading.services.overnight_execution import OvernightExecutionService
         from trading.services.overnight_policy import describe_policy, resolve_config
+        from trading.services.process_lock import (
+            interprocess_lock,
+            portfolio_rebalance_lock_name,
+        )
 
-        service = OvernightExecutionService(self.portfolio, settings=self.settings)
-        result = service.execute(plan, prices=engine.latest_quotes())
+        policy = describe_policy(resolve_config(self.settings))
+        lock_name = portfolio_rebalance_lock_name(
+            getattr(self.portfolio, "pk", "none")
+        )
+        with interprocess_lock(lock_name) as acquired:
+            if not acquired:
+                # The regular rebalance runs under this lock; the night book
+                # must too, otherwise the daemon and a manual cycle can both
+                # submit limit orders for the same allocation.
+                msg = (
+                    "guarded overnight execution skipped: another portfolio "
+                    "cycle holds the rebalance lock."
+                )
+                logger.warning(
+                    "[AutoTrader] %s Portfolio=%s", msg, self.portfolio.name
+                )
+                AutomationLog.objects.create(
+                    action="CYCLE_RUN",
+                    status="WARNING",
+                    details=(
+                        f"[AutoTrader Cycle] Mode: "
+                        f"{self.settings.execution_mode.upper()} | "
+                        f"Strategy: V10.1 | {msg}"
+                    ),
+                    signals_count=0,
+                    trades_count=0,
+                    total_value=self.portfolio.total_value,
+                )
+                return {
+                    "success": False,
+                    "message": msg,
+                    "portfolio": self.portfolio.name,
+                    "mode": self.settings.execution_mode,
+                    "strategy": plan.get("strategy", "v10"),
+                    "regime": plan.get("regime", "RISK_OFF"),
+                    "holding": plan.get("holdings", ""),
+                    "targets": plan.get("targets", []),
+                    "equity": float(plan.get("equity", 0)),
+                    "decision_date": str(plan.get("as_of")),
+                    "notes": list(plan.get("notes", ())),
+                    "bought": [],
+                    "sold": [],
+                    "total_executed": 0,
+                    "overnight": {
+                        "phase": "LOCK_HELD",
+                        "mode": "overnight",
+                        "code": "REBALANCE_LOCK_HELD",
+                        "executed": [],
+                        "skipped": [],
+                        "policy": policy,
+                    },
+                }
+
+            service = OvernightExecutionService(
+                self.portfolio, settings=self.settings
+            )
+            result = service.execute(plan, prices=engine.latest_quotes())
         bought = [
             leg["ticker"] for leg in result.get("executed", []) if leg["action"] == "BUY"
         ]
@@ -1830,7 +1964,7 @@ class AutoTraderService:
                 "code": result.get("code"),
                 "executed": result.get("executed", []),
                 "skipped": skipped,
-                "policy": describe_policy(resolve_config(self.settings)),
+                "policy": policy,
             },
             "timestamp": (
                 self.settings.last_autotrade_at.strftime("%Y-%m-%d %H:%M:%S")
@@ -1852,7 +1986,7 @@ class AutoTraderService:
         Optimized for sub-20ms signal ingestion-to-execution latency target.
         """
         if calculation_date is None:
-            calculation_date = timezone.now().date()
+            calculation_date = get_eastern_time().date()
 
         if not self.portfolio:
             return {"success": False, "message": "No active portfolio.", "executed_exits": []}
@@ -1883,7 +2017,9 @@ class AutoTraderService:
         # Step 0: Evaluate pending Limit, Stop, StopLimit, TrailingStop orders via OrderRouter
         filled_pending = []
         try:
-            filled_pending = self.order_router.evaluate_pending_orders(self.portfolio, ticks)
+            filled_pending = self.order_router.evaluate_pending_orders(
+                self.portfolio, ticks, session_guard=True
+            )
             for f_trade in filled_pending:
                 if (f_trade.trade_type or "BUY").upper() == "SELL":
                     executed_exits.append({
@@ -1896,7 +2032,7 @@ class AutoTraderService:
                     })
                     total_freed_capital += (f_trade.order_value or Decimal("0"))
         except Exception as e:
-            logger.debug(f"[RapidFire] Pending orders evaluation note: {e}")
+            logger.warning("[RapidFire] Pending-order evaluation failed: %s", e)
 
         # If any pending orders were filled in Step 0, reload positions from DB to prevent double liquidation
         if filled_pending or positions is None:
@@ -2106,7 +2242,7 @@ class AutoTraderService:
         """
         Rapid-Fire Continuous Execution Loop:
         Continuously executes instant risk evaluation (every 1-5s) while scheduling
-        macro momentum universe screening on the 15-minute cron.
+        the full macro momentum rebalance on ``execution_interval_minutes``.
         
         Args:
             poll_interval: Seconds between rapid-fire risk ticks (default: settings.rapid_fire_interval_seconds or 3.0s).
@@ -2230,7 +2366,9 @@ class AutoTraderService:
                         try:
                             self.sync_pending_trades()
                         except Exception as e:
-                            logger.debug(f"[RapidFire] Pending trades sync note: {e}")
+                            logger.warning(
+                                "[RapidFire] Pending-trade sync failed: %s", e
+                            )
 
                     # Step 1: Rapid-Fire Risk Cycle (Fast Loop)
                     pulse_heartbeat(
@@ -2247,13 +2385,13 @@ class AutoTraderService:
                         total_exits += len(exits)
                         logger.info(f"[RapidFire] Executed {len(exits)} instant exits: {[x['ticker'] for x in exits]}")
 
-                    # Step 2: Periodic Macro Momentum Rebalance (Slow Loop or Open Allocation Slots)
-                    held_count = self.portfolio.positions.filter(quantity__gt=0).count() if self.portfolio else 0
-                    target_slots = getattr(self.settings, "target_positions", 25) or 25
-                    has_open_slots = (held_count < target_slots)
-                    sec_since_last = (timezone.now() - (self.settings.last_autotrade_at or (timezone.now() - timedelta(minutes=60)))).total_seconds()
-
-                    if self.should_run() or (has_open_slots and sec_since_last >= 60):
+                    # Step 2: Periodic Macro Momentum Rebalance (slow loop).
+                    # Rapid-fire accelerates stops/tick evaluation only; the
+                    # full V10.1 rebalance stays on the configured execution
+                    # interval.  The retired 25-slot allocator's "open slots"
+                    # gate forced a macro run every 60s for a single-position
+                    # strategy and is gone.
+                    if self.should_run():
                         pulse_heartbeat(
                             source="run_autotrader",
                             mode=mode,
@@ -2262,7 +2400,7 @@ class AutoTraderService:
                             status="HEALTHY",
                             details={"total_exits": total_exits},
                         )
-                        logger.info("[RapidFire] Macro execution interval elapsed or open allocation slots available. Executing full momentum rebalance...")
+                        logger.info("[RapidFire] Macro execution interval elapsed. Executing full V10.1 rebalance...")
                         macro_res = self.run_cycle()
                         logger.info(f"[RapidFire] Macro cycle completed: {macro_res.get('message')}")
 

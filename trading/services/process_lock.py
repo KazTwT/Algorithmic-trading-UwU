@@ -17,10 +17,13 @@ from __future__ import annotations
 import hashlib
 import os
 import tempfile
+import time
 from pathlib import Path
 from typing import Any, Iterator, Optional
 
 from contextlib import contextmanager
+
+from decouple import config
 
 _LOCK_SUBDIR = "quanttrader-locks"
 
@@ -33,7 +36,7 @@ def _lock_namespace() -> str:
     An explicit ``QUANTTRADER_LOCK_NAMESPACE`` override lets a test that
     deliberately spawns a second interpreter point it at the same database.
     """
-    override = os.environ.get("QUANTTRADER_LOCK_NAMESPACE")
+    override = config("QUANTTRADER_LOCK_NAMESPACE", default="").strip()
     if override:
         return hashlib.sha256(override.encode("utf-8")).hexdigest()[:16]
     try:
@@ -51,7 +54,7 @@ def _lock_namespace() -> str:
             for key in ("ENGINE", "NAME", "HOST", "PORT")
         )
     except Exception:
-        ident = os.environ.get("SQLITE_PATH") or os.getcwd()
+        ident = config("SQLITE_PATH", default="").strip() or os.getcwd()
     if testing:
         # Parallel guarded-suite runs share the same in-memory test database
         # name; without a per-process component they would hold each other's
@@ -149,6 +152,69 @@ def interprocess_lock(name: str) -> Iterator[bool]:
     finally:
         if acquired:
             lock.release()
+
+
+def cleanup_stale_lock_files(max_age_seconds: float = 7 * 86400) -> int:
+    """Remove old, unheld lock files from the shared lock directory.
+
+    A held lock is skipped (non-blocking acquire fails).  Removing an unlocked
+    file is safe: the next acquirer recreates it.  Without this, every test PID
+    namespace and every checkout left a permanent file behind.
+    """
+
+    root = Path(tempfile.gettempdir()) / _LOCK_SUBDIR
+    if not root.is_dir():
+        return 0
+    removed = 0
+    cutoff = time.time() - max_age_seconds
+    for path in root.glob("*.lock"):
+        try:
+            if path.stat().st_mtime > cutoff:
+                continue
+            fd = os.open(str(path), os.O_RDWR)
+        except OSError:
+            continue
+        try:
+            if os.name == "nt":
+                import msvcrt
+
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+
+                lock_flags = getattr(fcntl, "LOCK_EX") | getattr(
+                    fcntl, "LOCK_NB"
+                )
+                fcntl.flock(fd, lock_flags)  # type: ignore[attr-defined]
+        except OSError:
+            os.close(fd)
+            continue
+        try:
+            os.close(fd)
+            path.unlink()
+            removed += 1
+        except OSError:
+            pass
+    return removed
+
+
+@contextmanager
+def portfolio_locked(portfolio: Any, *, already_locked: bool = False) -> Iterator[bool]:
+    """Serialize an order path and refresh the book under the lock.
+
+    Callers that already hold the portfolio lock pass ``already_locked=True``;
+    the portfolio row is still refreshed so cash/equity are revalidated under
+    the same exclusion boundary.
+    """
+
+    if already_locked:
+        portfolio.refresh_from_db()
+        yield True
+        return
+    with interprocess_lock(portfolio_rebalance_lock_name(portfolio.pk)) as acquired:
+        if acquired:
+            portfolio.refresh_from_db()
+        yield acquired
 
 
 def portfolio_rebalance_lock_name(portfolio_id: object) -> str:

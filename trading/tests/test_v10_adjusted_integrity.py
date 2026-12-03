@@ -61,6 +61,24 @@ def _yahoo_payload(stamp):
 
 
 class SeedFetcherAdjustedTests(TestCase):
+    def test_fetch_includes_the_requested_end_session(self):
+        from urllib.parse import parse_qs, urlparse
+
+        stamp = int(datetime(2024, 1, 4, 14, 30, tzinfo=UTC).timestamp())
+        captured = []
+
+        def _open(request, timeout=30):
+            captured.append(request.full_url)
+            return _YahooResponse(_yahoo_payload(stamp))
+
+        with patch("urllib.request.urlopen", side_effect=_open):
+            seed.fetch("QQQ", date(2024, 1, 2), date(2024, 1, 4))
+
+        query = parse_qs(urlparse(captured[0]).query)
+        self.assertEqual(
+            int(query["period2"][0]), seed.epoch(date(2024, 1, 5))
+        )
+
     def test_fetch_emits_none_when_adjclose_is_absent(self):
         stamp = int(datetime(2026, 11, 25, 15, 0, tzinfo=UTC).timestamp())
         payload = _yahoo_payload(stamp)
@@ -132,7 +150,7 @@ def _weekdays_ending(last, count):
 
 
 class EngineRefusesAdjustedGapsTests(TestCase):
-    def test_plan_is_not_ready_when_an_adjusted_close_is_missing(self):
+    def _seed_basket(self):
         days = _weekdays_ending(date(2026, 11, 27), 260)
         for ticker, base, drift in (
             ("QQQ", 300.0, 0.0008),
@@ -172,6 +190,10 @@ class EngineRefusesAdjustedGapsTests(TestCase):
                 for day in days
             ]
         )
+        return days
+
+    def test_plan_is_not_ready_when_an_adjusted_close_is_missing(self):
+        days = self._seed_basket()
         # One split-unadjusted row in the middle of the QQQ series.
         PriceData.objects.filter(
             stock__ticker="QQQ", date=days[100]
@@ -185,6 +207,24 @@ class EngineRefusesAdjustedGapsTests(TestCase):
 
         self.assertFalse(plan["ready"])
         self.assertIn("adjusted close missing", plan["message"])
+        self.assertEqual(plan["allocations"], {})
+
+    def test_plan_is_not_ready_when_an_adjusted_close_is_non_positive(self):
+        days = self._seed_basket()
+        # #292: load_bars drops a zero/negative adjusted close exactly like a
+        # NULL one, so the plan guard must refuse it too.
+        PriceData.objects.filter(
+            stock__ticker="QQQ", date=days[100]
+        ).update(adjusted_close=Decimal("0"))
+
+        with patch(
+            "trading.services.engine_v10.expected_decision_session",
+            return_value=days[-1],
+        ):
+            plan = V10Engine().plan()
+
+        self.assertFalse(plan["ready"])
+        self.assertIn("adjusted close missing or non-positive", plan["message"])
         self.assertEqual(plan["allocations"], {})
 
 

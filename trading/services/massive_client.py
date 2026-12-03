@@ -1,9 +1,10 @@
 from django.conf import settings
 from massive import RESTClient
 import pandas as pd
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import List, Dict, Optional
 import logging
+import threading
 import time
 from urllib3.exceptions import MaxRetryError
 from massive.exceptions import BadResponse
@@ -26,33 +27,51 @@ LOCAL_HISTORY_STALE_DAYS = 7
 
 class MassiveAPIClient:
     def __init__(self, api_key: str = None, requests_per_minute: int = 5):
-        self.api_key = api_key or getattr(settings, "MASSIVE_API_KEY", "")
-        if not self.api_key:
-            raise ValueError("Massive API key is required")
-        self.client = RESTClient(self.api_key)
+        self.api_key = (
+            api_key or getattr(settings, "MASSIVE_API_KEY", "") or ""
+        ).strip()
+        # The key is optional: the daily-bar path uses Yahoo first and local
+        # PriceData before that.  Raising here crashed dashboard/autotrader
+        # startup for a deployment that never configured the paid provider.
+        # Never fall back to a committed key; simply leave the Polygon client
+        # unbound when no key is configured.
+        self.client = RESTClient(self.api_key) if self.api_key else None
         self.requests_per_minute = requests_per_minute
         self._cache = {}  # Simple in-memory cache
         self.request_times = []
+        # Prefetch runs in worker threads; an unsynchronised read/append let
+        # every worker see an empty window and exceed the provider's limit.
+        self._rate_lock = threading.Lock()
 
     def _get_cache_key(self, ticker: str, start_date: str, end_date: str) -> str:
         """Generate cache key for API requests"""
         return f"{ticker}:{start_date}:{end_date}"
 
     def _rate_limit(self):
-        """Implement rate limiting to strictly respect Massive's 5 req/min limit"""
-        current_time = time.time()
-        # Remove requests older than 60 seconds
-        self.request_times = [t for t in self.request_times if current_time - t < 60]
+        """Implement rate limiting to strictly respect Massive's req/min limit."""
+        with self._rate_lock:
+            current_time = time.time()
+            # Remove requests older than 60 seconds
+            self.request_times = [
+                t for t in self.request_times if current_time - t < 60
+            ]
 
-        if len(self.request_times) >= self.requests_per_minute:
-            sleep_time = 60.0 - (current_time - self.request_times[0]) + 1.0
-            if sleep_time > 0:
-                logger.info(f"Rate limiting: sleeping for {sleep_time:.2f} seconds to respect 5 calls/min limit")
-                time.sleep(sleep_time)
-                current_time = time.time()
-                self.request_times = [t for t in self.request_times if current_time - t < 60]
+            if len(self.request_times) >= self.requests_per_minute:
+                sleep_time = 60.0 - (current_time - self.request_times[0]) + 1.0
+                if sleep_time > 0:
+                    logger.info(
+                        "Rate limiting: sleeping for %.2f seconds to respect "
+                        "%s calls/min limit",
+                        sleep_time,
+                        self.requests_per_minute,
+                    )
+                    time.sleep(sleep_time)
+                    current_time = time.time()
+                    self.request_times = [
+                        t for t in self.request_times if current_time - t < 60
+                    ]
 
-        self.request_times.append(time.time())
+            self.request_times.append(time.time())
 
     def get_sp500_tickers(self) -> list[str]:
         """Returns every S&P 500 ticker in the bundled universe."""
@@ -288,7 +307,17 @@ class MassiveAPIClient:
             except Exception as yf_err:
                 logger.warning(f"[FastDataHydration] Fast path Yahoo Finance note for {ticker}: {yf_err}")
 
-        # SECONDARY FALLBACK: Polygon RESTClient with strict rate limiting
+        # SECONDARY FALLBACK: Polygon RESTClient with strict rate limiting.
+        # Without a configured key there is no Polygon client; the Yahoo/local
+        # paths above are the only providers available.
+        if self.client is None:
+            logger.info(
+                "[FastDataHydration] MASSIVE_API_KEY is not configured; "
+                "no Polygon fallback for %s.",
+                ticker,
+            )
+            return []
+
         self._rate_limit()
 
         aggs = []
@@ -304,7 +333,9 @@ class MassiveAPIClient:
             ):
                 aggs.append(
                     {
-                        "date": datetime.fromtimestamp(agg.timestamp / 1000).date(),
+                        "date": datetime.fromtimestamp(
+                            agg.timestamp / 1000, tz=timezone.utc
+                        ).date(),
                         "open": agg.open,
                         "high": agg.high,
                         "low": agg.low,
@@ -317,8 +348,11 @@ class MassiveAPIClient:
         except Exception as poly_err:
             logger.warning(f"[MassiveClient] Polygon fetch notice for {ticker}: {poly_err}")
 
-        # If Polygon failed or yielded no bars and we didn't try Yahoo Finance yet:
-        if (not aggs or len(aggs) < 10) and not (timespan == "day" and multiplier == 1):
+        # Only fall back to the Yahoo daily chart when Polygon returned nothing
+        # at all.  The old ``len(aggs) < 10`` threshold also replaced valid
+        # intraday aggregates with daily bars, and it discarded a real result
+        # whenever the offline guard blocked the secondary request.
+        if not aggs and timespan == "day" and multiplier == 1:
             aggs = self._fetch_from_yahoo_finance(ticker, start_date, end_date)
 
         # Daily closes are only usable after that session has closed.  Apply the
@@ -362,6 +396,13 @@ class MassiveAPIClient:
         # Initialize all tickers with None values
         for ticker in tickers:
             momentum_data[ticker] = {"price_12m": None, "price_1m": None}
+
+        if self.client is None:
+            # Bulk grouped-daily requires the Polygon key; use the per-ticker
+            # fallback (local DB/Yahoo) instead of crashing the caller.
+            return self._fetch_bulk_momentum_data_fallback(
+                tickers, calculation_date
+            )
 
         try:
             # Apply rate limiting before API calls
@@ -435,6 +476,14 @@ class MassiveAPIClient:
             logger.error(
                 f"Error with grouped daily API, falling back to individual calls: {str(e)}"
             )
+            if getattr(settings, "TESTING", False):
+                # A guarded/offline test must not fan out hundreds of provider
+                # requests (each rate-limited and sleeping) after the grouped
+                # endpoint fails; return the initialized None map instead.
+                logger.info(
+                    "[MassiveClient] TESTING: skipping bulk fallback network fan-out"
+                )
+                return momentum_data
             # Fallback to the old method if grouped daily fails
             return self._fetch_bulk_momentum_data_fallback(tickers, calculation_date)
 
@@ -457,6 +506,9 @@ class MassiveAPIClient:
             data = SP500_UNIVERSE[ticker].copy()
             data["ticker"] = ticker
             return data
+
+        if self.client is None:
+            return None
 
         self._rate_limit()
         try:

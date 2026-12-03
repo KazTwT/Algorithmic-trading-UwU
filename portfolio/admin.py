@@ -1,9 +1,10 @@
 from django.contrib import admin
 from portfolio.models import Portfolio, Position, Trade, PerformanceMetric
+from trading.admin_guard import ProtectedLedgerAdmin
 
 
 @admin.register(Portfolio)
-class PortfolioAdmin(admin.ModelAdmin):
+class PortfolioAdmin(ProtectedLedgerAdmin):
     list_display = ("name", "total_value", "current_cash", "is_active", "created_at")
     list_filter = ("is_active", "created_at")
     search_fields = ("name", "description")
@@ -11,7 +12,7 @@ class PortfolioAdmin(admin.ModelAdmin):
 
 
 @admin.register(Position)
-class PositionAdmin(admin.ModelAdmin):
+class PositionAdmin(ProtectedLedgerAdmin):
     list_display = (
         "portfolio",
         "stock",
@@ -26,7 +27,7 @@ class PositionAdmin(admin.ModelAdmin):
 
 
 @admin.register(Trade)
-class TradeAdmin(admin.ModelAdmin):
+class TradeAdmin(ProtectedLedgerAdmin):
     list_display = (
         "portfolio",
         "stock",
@@ -43,7 +44,7 @@ class TradeAdmin(admin.ModelAdmin):
 
 
 @admin.register(PerformanceMetric)
-class PerformanceMetricAdmin(admin.ModelAdmin):
+class PerformanceMetricAdmin(ProtectedLedgerAdmin):
     list_display = (
         "portfolio",
         "date",

@@ -4,7 +4,7 @@ from unittest.mock import patch
 from django.test import TestCase
 
 from portfolio.models import Portfolio, Position, Trade
-from trading.models import Stock
+from trading.models import PriceData, Stock
 from trading.services.order_router import get_order_router
 
 
@@ -66,6 +66,74 @@ class RebalanceNettingTests(TestCase):
             )
 
         self.assertEqual(seen, [("SELL", "v10")])
+
+    def _poisoned_book(self):
+        """Verified RTH close 91.67, but a newer night print at 50.00."""
+        from datetime import date
+
+        PriceData.objects.create(
+            stock=self.bil,
+            date=date(2026, 11, 25),
+            open_price=Decimal("91.67"),
+            high=Decimal("91.67"),
+            low=Decimal("91.67"),
+            close=Decimal("91.67"),
+            adjusted_close=Decimal("91.67"),
+            volume=1000,
+            session_kind=PriceData.SESSION_RTH,
+            close_minute_et=16 * 60,
+        )
+        PriceData.objects.create(
+            stock=self.bil,
+            date=date(2026, 11, 26),
+            open_price=Decimal("50.00"),
+            high=Decimal("50.00"),
+            low=Decimal("50.00"),
+            close=Decimal("50.00"),
+            adjusted_close=Decimal("50.00"),
+            volume=1000,
+            session_kind=PriceData.SESSION_OVERNIGHT,
+            close_minute_et=20 * 60,
+        )
+        self.bil.refresh_from_db()
+
+    def test_rebalance_prices_at_the_verified_decision_reference(self):
+        self._position(10)
+        self._poisoned_book()
+        seen = {}
+
+        def _capture(**kwargs):
+            seen.update(kwargs)
+            return type(
+                "T", (), {"stock": kwargs["stock"], "quantity": kwargs["quantity"]}
+            )()
+
+        with patch.object(self.router, "route_order", side_effect=_capture):
+            self.router.rebalance(
+                {self.bil: 5},
+                portfolio=self.portfolio,
+                decision_references={"BIL": Decimal("91.67")},
+            )
+
+        self.assertEqual(seen["action"], "SELL")
+        self.assertEqual(seen["price"], Decimal("91.67"))
+        self.assertEqual(seen["decision_reference_price"], Decimal("91.67"))
+
+    def test_rebalance_ignores_a_newer_unverified_bar(self):
+        self._position(10)
+        self._poisoned_book()
+        seen = {}
+
+        def _capture(**kwargs):
+            seen.update(kwargs)
+            return type(
+                "T", (), {"stock": kwargs["stock"], "quantity": kwargs["quantity"]}
+            )()
+
+        with patch.object(self.router, "route_order", side_effect=_capture):
+            self.router.rebalance({self.bil: 5}, portfolio=self.portfolio)
+
+        self.assertEqual(seen["price"], Decimal("91.67"))
 
     def test_open_order_blocks_new_rebalance_order(self):
         self._position(10)

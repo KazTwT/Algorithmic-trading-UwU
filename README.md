@@ -23,7 +23,7 @@ roadmap, or the removed scratch research scripts.
 | Gross exposure | At most 1.0x; no account margin |
 | Order style | Whole-share market orders after net-delta rebalance |
 | Overnight (23/5) | Optional limit-only entries 20:00-20:30 ET; all night orders cancelled at the 20:30 cutoff |
-| Execution quality | Realized slippage vs the decision reference; 25/75 bps cap alerts |
+| Execution quality | Realized slippage vs the decision reference; configurable cap alerts (25 bps default) |
 | State | Replayed from stored daily bars; no hidden strategy state |
 
 ## How V10.1 decides
@@ -73,8 +73,12 @@ defaults. The locked defaults live in
 The guarded overnight book is **off by default**. When enabled in Settings, it
 may submit only simple LIMIT orders in the 20:00-20:30 ET window, using a fresh
 two-sided quote and a verified prior RTH close; every remaining night order is
-cancelled at 20:30 ET. MARKET, DAY, bracket/OCO/OTO, and stop/trailing orders
-are never sent into the night book. See
+cancelled at 20:30 ET. Night orders are LIMIT-only with DAY time-in-force;
+MARKET, bracket/OCO/OTO, and stop/trailing orders are never sent into the night
+book. Before enabling it, run
+`python manage.py overnight_preflight`; the read-only check verifies the broker
+connection, quote feed, current window, and a proven RTH close for every V10
+ticker. See
 [docs/23-5-overnight.md](docs/23-5-overnight.md) for the policy and
 [docs/overnight-asymmetry.md](docs/overnight-asymmetry.md) for the measured
 asymmetry.
@@ -91,7 +95,7 @@ cost model.
 | Layer | Technology |
 |---|---|
 | Runtime | Python 3.15.0 (matches `.python-version` and the resolved lock) |
-| Web | Django 5.2+, Bootstrap 5.3, Chart.js |
+| Web | Django 6.1 (pinned in `requirements.lock`), Bootstrap 5.3, Chart.js |
 | Persistence | SQLite by default; optional PostgreSQL via `DATABASE_URL` |
 | Market data | Yahoo daily bars through `seed_v10_history`; Massive optional |
 | Brokers | Alpaca direct API and SnapTrade aggregation |
@@ -128,11 +132,15 @@ py -3.15 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.lock
 Copy-Item .env.example .env
 # Edit .env and set SECRET_KEY plus any broker/data credentials you use.
+# The dev server below is plain HTTP: set SECURE_HTTPS=0 for local runs.
+# Render (HTTPS) keeps the default SECURE_HTTPS=1.
 
 .venv\Scripts\python.exe manage.py migrate --noinput
+# One-time operator login: every page and API requires authentication.
+.venv\Scripts\python.exe manage.py createsuperuser
 .venv\Scripts\python.exe manage.py seed_v10_history
 .venv\Scripts\python.exe manage.py check
-.venv\Scripts\python.exe manage.py test trading portfolio -v 1
+.venv\Scripts\python.exe manage.py test trading portfolio -v 1 --shuffle=1729
 .venv\Scripts\python.exe manage.py runserver 127.0.0.1:8000
 ```
 
@@ -142,6 +150,36 @@ the Windows paths.
 Open <http://127.0.0.1:8000/> for the dashboard. The health probe is available
 at `/health/` and `/healthz/`.
 
+On Render there is no interactive shell for `createsuperuser`. Set
+`DJANGO_SUPERUSER_USERNAME`, `DJANGO_SUPERUSER_PASSWORD`, and
+`DJANGO_SUPERUSER_EMAIL` in the service environment; `build.sh` and
+`render_start.sh` run `manage.py ensure_superuser`, which creates the operator
+only when missing and never resets an existing password (set
+`DJANGO_SUPERUSER_FORCE_PASSWORD=1` for one deploy if a reset is intended).
+
+## Management commands
+
+| Command | Purpose |
+|---|---|
+| `run_autotrader` | Long-lived daemon: cycles, pending-order evaluation, risk and overnight maintenance. |
+| `seed_v10_history` | Fetch/repair the four V10 ETFs' adjusted RTH daily history. |
+| `run_v10_paper_cycle` | Dry-run the V10.1 plan and share deltas; never submits an order. |
+| `execution_quality_report` | Print realized slippage versus the decision reference. |
+| `overnight_preflight` | Read-only broker/quote-feed/window/RTH-close check before enabling 23/5. |
+| `market_calendar` | Read-only trading-day, holiday, session-window and adjacent-session diagnostic. |
+| `v10_readiness` | Read-only V10 expected-session, per-ticker gap and repair-window diagnostic. |
+| `verify_audit_trail` | Read-only SHA-256 audit-chain verification; caches status for `/healthz/`. |
+| `system_health` | Read-only shell copy of the `/health/` probe payload; exits non-zero when degraded. |
+| `check_data_integrity` | Read-only ledger/settings/V10-history audit. |
+| `universe_audit` | Read-only stock-universe audit: size, empty/raw-only rows, symbol duplicates, bundled coverage. |
+| `ensure_superuser` | Create the first operator from `DJANGO_SUPERUSER_*` on deploy. |
+| `sync_portfolio` | Reconcile one portfolio with the connected broker. |
+| `pull_massive_data` | Backfill daily bars from the Massive provider. |
+| `backfill_data` | Retired momentum-scanner backfill, kept for research only. |
+| `update_momentum_scores` | Retired scanner scoring, kept for research only. |
+| `cleanup_zero_quantity_trades` | One-off cleanup of legacy zero/negative-quantity rows. |
+| `flush_demo_data` | Remove demo rows from a development database. |
+
 ## Environment configuration
 
 Start from [`.env.example`](.env.example). Only placeholders belong in that
@@ -150,6 +188,8 @@ file; never commit a real credential or `.env`.
 | Variable | Required | Purpose |
 |---|---|---|
 | `SECRET_KEY` | Production | Django session/CSRF signing key. If absent, an ephemeral key is generated and sessions do not survive restarts. |
+| `DJANGO_SUPERUSER_USERNAME` / `DJANGO_SUPERUSER_PASSWORD` / `DJANGO_SUPERUSER_EMAIL` | Deploy | First operator login: `ensure_superuser` creates it from these variables on Render. |
+| `DJANGO_SUPERUSER_FORCE_PASSWORD` | Deploy (one-off) | `1` resets an existing operator password from the deploy environment; omit otherwise. |
 | `DEBUG` | No | `1` enables Django debug mode. Defaults to off. |
 | `ALLOWED_HOSTS` | Production | Comma-separated hostnames. Defaults to localhost/testserver. |
 | `DATABASE_URL` | No | PostgreSQL URL. When set (and `USE_SQLITE` is not `1`) it is authoritative; an unreachable database fails startup instead of silently using SQLite. |
@@ -215,7 +255,7 @@ and history-upsert behavior are covered by regression tests in
 
 ```powershell
 .venv\Scripts\python.exe manage.py check
-.venv\Scripts\python.exe manage.py test trading portfolio -v 1
+.venv\Scripts\python.exe manage.py test trading portfolio -v 1 --shuffle=1729
 ```
 
 `manage.py test trading portfolio` is the canonical guarded suite: it runs the

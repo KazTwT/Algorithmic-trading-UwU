@@ -4,13 +4,19 @@ Provides authoritative US equity market session status (NYSE/NASDAQ 9:30 AM - 4:
 Prevents off-hours order accumulation and opening bell queue floods.
 """
 
-from datetime import datetime, time, date, timedelta, timezone as dt_timezone
+from datetime import datetime, time, date, timedelta, timezone as dt_timezone, tzinfo
 from typing import Tuple, Dict, Any, Optional
 import logging
 
 logger = logging.getLogger(__name__)
 
 from functools import lru_cache
+from zoneinfo import ZoneInfo
+
+# The IANA database carries the actual EST/EDT transition instants.  The old
+# helper picked a fixed -4/-5 offset from the *date*, which was wrong for the
+# hours around a DST change and depended on the server's local calendar date.
+EASTERN_TZ = ZoneInfo("America/New_York")
 
 # NYSE holiday and early-close rules, computed for any year.  The old static
 # tables ended in 2027 and silently treated every later holiday as a trading
@@ -40,6 +46,22 @@ def _observed_fixed(year: int, month: int, day: int) -> date:
     return d
 
 
+def _observed_new_year(year: int) -> date:
+    """New Year's Day observance, including the NYSE Rule 7.2 exception.
+
+    Unlike other fixed holidays, a Saturday New Year's Day is NOT observed on
+    the preceding Friday: Dec 31 stays a real trading session (e.g. 2021-12-31
+    and 2027-12-31).  A Sunday New Year's Day is observed on Monday.
+    """
+
+    d = date(year, 1, 1)
+    if d.weekday() == 5:
+        return d
+    if d.weekday() == 6:
+        return d + timedelta(days=1)
+    return d
+
+
 def _easter_sunday(year: int) -> date:
     """Gregorian Easter Sunday (anonymous computus)."""
     a = year % 19
@@ -59,9 +81,10 @@ def _easter_sunday(year: int) -> date:
 @lru_cache(maxsize=64)
 def _market_holidays(year: int) -> frozenset:
     days = set()
-    # New Year's observed can fall on Dec 31 of the previous calendar year.
+    # New Year's observed can fall on Dec 31 of the previous calendar year, but
+    # a Saturday New Year is not observed on Friday (NYSE Rule 7.2).
     for check_year in (year, year + 1):
-        observed = _observed_fixed(check_year, 1, 1)
+        observed = _observed_new_year(check_year)
         if observed.year == year:
             days.add(observed)
     days.update(
@@ -107,36 +130,28 @@ def is_trading_day(day: date) -> bool:
     return day.weekday() < 5 and not is_market_holiday(day)
 
 
-def _is_eastern_dst(d: date) -> bool:
-    """Returns True if date is within US Daylight Saving Time (second Sunday of March to first Sunday of November)."""
-    march_1 = date(d.year, 3, 1)
-    second_sunday_march = march_1 + timedelta(days=((6 - march_1.weekday()) % 7) + 7)
-    nov_1 = date(d.year, 11, 1)
-    first_sunday_nov = nov_1 + timedelta(days=(6 - nov_1.weekday()) % 7)
-    return second_sunday_march <= d < first_sunday_nov
+def get_eastern_tz_for_date(d: Optional[date] = None) -> tzinfo:
+    """Return the Eastern Time zone (IANA EST/EDT rules).
 
-
-def get_eastern_tz_for_date(d: Optional[date] = None) -> dt_timezone:
-    """Returns exact dt_timezone for Eastern Time (UTC-4 in EDT summer, UTC-5 in EST winter) (Resolves CAL-01)."""
-    check_date = d or date.today()
-    offset_hours = -4 if _is_eastern_dst(check_date) else -5
-    return dt_timezone(timedelta(hours=offset_hours))
+    ``d`` is accepted for API compatibility; the zone object resolves the
+    correct offset for every instant, including the DST transition hours.
+    """
+    return EASTERN_TZ
 
 
 def get_eastern_time() -> datetime:
-    """Returns the current datetime in US Eastern Time (handling daylight savings accurately)."""
-    tz = get_eastern_tz_for_date()
-    return datetime.now(tz)
+    """Returns the current datetime in US Eastern Time (DST-aware)."""
+    return datetime.now(EASTERN_TZ)
 
 
 def to_eastern_time(dt: datetime) -> datetime:
-    """Converts any datetime to US Eastern Time (Resolves CAL-02, Flaw 18)."""
-    check_d = dt.date()
-    tz = get_eastern_tz_for_date(check_d)
+    """Converts any datetime to US Eastern Time (Resolves CAL-02, Flaw 18).
+
+    A naive datetime is treated as UTC, matching the previous contract.
+    """
     if dt.tzinfo is None:
-        from datetime import timezone as dt_tz
-        dt = dt.replace(tzinfo=dt_tz.utc)
-    return dt.astimezone(tz)
+        dt = dt.replace(tzinfo=dt_timezone.utc)
+    return dt.astimezone(EASTERN_TZ)
 
 
 def previous_trading_session(day: date) -> date:
@@ -208,6 +223,40 @@ def get_market_close_minute(d: date, session: str = "regular") -> int:
     return 16 * 60      # 4:00 PM ET regular close
 
 
+def session_close_passed(
+    session: date,
+    now: Optional[datetime] = None,
+) -> bool:
+    """True once ``session``'s regular close (16:00/13:00 ET) has passed.
+
+    A DAY order expires with its session, not at ET midnight: after the close
+    the evening evaluator must expire it instead of filling it at a night
+    print, and before the session starts it is still queued for that session.
+    """
+
+    now_et = to_eastern_time(now) if now is not None else get_eastern_time()
+    if now_et.date() > session:
+        return True
+    if now_et.date() < session:
+        return False
+    minute = now_et.hour * 60 + now_et.minute
+    return minute >= get_market_close_minute(session, "regular")
+
+
+def session_open_passed(
+    session: date,
+    now: Optional[datetime] = None,
+) -> bool:
+    """True once ``session``'s regular 09:30 ET open has arrived."""
+
+    now_et = to_eastern_time(now) if now is not None else get_eastern_time()
+    if now_et.date() > session:
+        return True
+    if now_et.date() < session:
+        return False
+    return (now_et.hour * 60 + now_et.minute) >= 9 * 60 + 30
+
+
 def get_session_window(session: str = "regular", d: Optional[date] = None) -> Tuple[int, int]:
     """Return ``(open_minute, close_minute)`` in ET for a session mode.
 
@@ -222,7 +271,9 @@ def get_session_window(session: str = "regular", d: Optional[date] = None) -> Tu
         return 0, 23 * 60
     if session == "extended":
         return 4 * 60, 20 * 60
-    return 9 * 60 + 30, get_market_close_minute(d or date.today(), "regular")
+    return 9 * 60 + 30, get_market_close_minute(
+        d or get_eastern_time().date(), "regular"
+    )
 
 
 def is_market_open(dt: Optional[datetime] = None, session: str = "regular") -> bool:

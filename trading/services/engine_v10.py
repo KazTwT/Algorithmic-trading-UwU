@@ -23,17 +23,24 @@ This module is the bridge between the strategy and the database:
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
+from django.core.cache import cache
+from django.db.models import Count, Max, Min, Q, Sum
+
 from trading.models import PriceData, Stock
-from trading.services.market_calendar import expected_decision_session
+from trading.services.market_calendar import expected_decision_session, is_trading_day
 from trading.services.overnight_policy import rth_close_problem
 from trading.services.strategy_v10 import (
+    CALM,
+    CHOPPY,
     DEFAULT_V10_CONFIG,
+    ELEVATED,
     V10Decision,
     V10State,
     generate_v10_decision,
@@ -263,7 +270,104 @@ class V10Engine:
 
     # -- decision ----------------------------------------------------------
 
+    def latest_provenance(self) -> Dict[str, Dict[str, Any]]:
+        """Newest stored bar provenance per V10 ticker (date/kind/minute/verified)."""
+
+        from trading.services.overnight_policy import rth_close_problem
+
+        cutoff = self._decision_cutoff()
+        out: Dict[str, Dict[str, Any]] = {}
+        for ticker in self.tickers():
+            row = (
+                PriceData.objects.filter(
+                    stock__ticker=ticker, date__lte=cutoff
+                )
+                .order_by("-date")
+                .values_list("date", "session_kind", "close_minute_et")
+                .first()
+            )
+            if row is None:
+                continue
+            day, kind, minute = row
+            out[ticker] = {
+                "date": day.isoformat(),
+                "session_kind": kind,
+                "close_minute_et": minute,
+                "verified": rth_close_problem(day, kind, minute) is None,
+            }
+        return out
+
     def decision(self) -> Tuple[Optional[V10Decision], str]:
+        """Replayed decision, cached by the stored V10 data fingerprint.
+
+        A rapid-fire cycle used to load every stored bar and replay the whole
+        state machine on each wake-up.  The replay is still the source of truth,
+        but the same stored series/config/decision date yields the same result,
+        so cache it for a short window (and invalidate naturally when a bar is
+        added/repaired and the fingerprint changes).
+        """
+
+        cutoff = self._decision_cutoff()
+        stats = PriceData.objects.filter(
+            stock__ticker__in=self.tickers(), date__lte=cutoff
+        ).aggregate(
+            rows=Count("id"),
+            max_id=Max("id"),
+            last=Max("date"),
+            first=Min("date"),
+            close_sum=Sum("close"),
+            adjusted_sum=Sum("adjusted_close"),
+            volume_sum=Sum("volume"),
+            rth_rows=Count(
+                "id",
+                filter=Q(
+                    session_kind=PriceData.SESSION_RTH,
+                    close_minute_et__isnull=False,
+                ),
+            ),
+        )
+        fingerprint_raw = "|".join(
+            [
+                "v10_decision:v4",
+                str(cutoff),
+                str(stats["rows"]),
+                str(stats["max_id"]),
+                str(stats["last"]),
+                str(stats["first"]),
+                str(stats["close_sum"]),
+                str(stats["adjusted_sum"]),
+                str(stats["volume_sum"]),
+                str(stats["rth_rows"]),
+                str(sorted(self.config.items())),
+            ]
+        )
+        fingerprint = (
+            "v10_decision:" + hashlib.sha256(
+                fingerprint_raw.encode("utf-8")
+            ).hexdigest()
+        )
+        cached = cache.get(fingerprint)
+        if cached is not None:
+            decision, error, frame_ready, sessions = cached
+            self.last_frame_ready = bool(frame_ready)
+            self.sessions_available = int(sessions)
+            return decision, error
+
+        decision, error = self._compute_decision()
+        if decision is not None:
+            cache.set(
+                fingerprint,
+                (
+                    decision,
+                    error,
+                    self.last_frame_ready,
+                    self.sessions_available,
+                ),
+                60,
+            )
+        return decision, error
+
+    def _compute_decision(self) -> Tuple[Optional[V10Decision], str]:
         """Replay the state machine over stored history and return today's call.
 
         Sets ``self.last_frame_ready`` so the caller can tell a genuine cash
@@ -367,19 +471,75 @@ class V10Engine:
                 "bar_provenance": "unverified",
             }
 
+        # A bar that is present but cannot prove an RTH close is dropped by
+        # ``load_bars``.  Inside the SMA200/vol20 window that silently shifts
+        # every indicator, so a "ready" plan would size orders against a
+        # different series than the audited one.  Refuse instead.
+        unverified_window = []
+        for ticker, day, kind, minute in (
+            PriceData.objects.filter(
+                stock__ticker__in=ASSET_TICKERS,
+                date__lte=expected,
+                date__gte=window_start,
+            )
+            .values_list(
+                "stock__ticker", "date", "session_kind", "close_minute_et"
+            )
+            .order_by("date")
+        ):
+            # A weekend/holiday row is not a trading session and never formed
+            # part of the 200-session window; dropping it shifts nothing.
+            if not is_trading_day(day):
+                continue
+            if rth_close_problem(day, kind, minute):
+                unverified_window.append(f"{ticker} {day}")
+        if unverified_window:
+            shown = ", ".join(unverified_window[:5])
+            extra = (
+                f" (+{len(unverified_window) - 5} more)"
+                if len(unverified_window) > 5
+                else ""
+            )
+            message = (
+                "unverified daily close inside the indicator window for "
+                + shown
+                + extra
+                + "; refusing to rebalance (fail closed)"
+            )
+            return {
+                "ready": False,
+                "data_ready": False,
+                "decision_ready": False,
+                "message": message,
+                "strategy": STRATEGY_KEY,
+                "regime": "RISK_OFF",
+                "holdings": "",
+                "targets": [],
+                "allocations": {},
+                "equity": self.equity(),
+                "as_of": None,
+                "expected_session": expected.isoformat(),
+                "notes": (),
+                "bar_provenance": "unverified",
+            }
+
         gapped = sorted(
             set(
                 PriceData.objects.filter(
                     stock__ticker__in=ASSET_TICKERS,
                     date__lte=expected,
                     date__gte=window_start,
-                    adjusted_close__isnull=True,
-                ).values_list("stock__ticker", flat=True)
+                )
+                .filter(
+                    Q(adjusted_close__isnull=True)
+                    | Q(adjusted_close__lte=0)
+                )
+                .values_list("stock__ticker", flat=True)
             )
         )
         if gapped:
             message = (
-                "adjusted close missing for "
+                "adjusted close missing or non-positive for "
                 + ", ".join(gapped)
                 + "; refusing to rebalance on a raw-only series"
             )
@@ -643,8 +803,29 @@ class V10Engine:
             "notes": decision.notes,
             "weight_gross": round(sum(t.weight for t in decision.targets), 4),
             "qqq_close": decision.qqq_close,
+            "qqq_sma50": decision.qqq_sma_fast,
             "qqq_sma200": decision.qqq_sma_slow,
             "qqq_vol20": decision.qqq_vol20,
+            "ladder": decision.state.ladder,
+            "ladder_name": {
+                0: CALM,
+                1: ELEVATED,
+                2: CHOPPY,
+            }.get(decision.state.ladder, decision.regime),
+            "distance_to_sma200_pct": (
+                round(
+                    (decision.qqq_close / decision.qqq_sma_slow - 1) * 100, 4
+                )
+                if decision.qqq_sma_slow > 0
+                else None
+            ),
+            "reentry_buffer_pct": round(
+                float(self.config.get("reentry_buffer", 0.0)) * 100, 4
+            ),
+            "dual_sma_enabled": bool(self.config.get("use_dual_sma", False)),
+            "fast_above_slow": (
+                decision.qqq_sma_fast > decision.qqq_sma_slow
+            ),
             "bar_provenance": "rth",
         }
 

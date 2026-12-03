@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from portfolio.models import Portfolio, Position, Trade
-from trading.models import AutomationLog, SystemSettings
+from trading.models import AutomationLog, Stock, SystemSettings
 from trading.services.alpaca_client import AlpacaExecutionService
 from trading.services.market_calendar import to_eastern_time
 from trading.services.snaptrade_client import TradingExecutor
@@ -60,6 +60,537 @@ class _PartialBalanceSnapTrade:
         self.account_information = _PartialBalanceAccountInfo()
 
 
+class _CashOnlyBalanceAccountInfo:
+    """Re-linked Alpaca Paper shape: cash only, no total/equity anywhere."""
+
+    def get_all_account_positions(self, **kwargs):
+        return _Response(
+            {
+                "results": [
+                    {
+                        "symbol": "BIL",
+                        "units": 10,
+                        "price": 100.0,
+                        "market_value": 1000.0,
+                        "average_purchase_price": 100.0,
+                    }
+                ]
+            }
+        )
+
+    def get_user_account_balance(self, **kwargs):
+        return _Response({"balances": [{"currency": "USD", "cash": 5000.0}]})
+
+    def list_all_user_accounts(self, **kwargs):
+        return _Response(
+            [
+                {
+                    "id": "cash-only-account",
+                    "number": "PA123456",
+                    "name": "Alpaca Paper",
+                    "balance": {"cash": 5000.0},
+                }
+            ]
+        )
+
+    def list_user_accounts(self, **kwargs):
+        return self.list_all_user_accounts(**kwargs)
+
+    def get_account_details(self, **kwargs):
+        return _Response(
+            {
+                "id": "cash-only-account",
+                "number": "PA123456",
+                "is_paper": True,
+                "balance": {"cash": 5000.0},
+            }
+        )
+
+    def get_user_account_orders_v2(self, **kwargs):
+        return _Response({"orders": []})
+
+
+class _CashOnlyBalanceSnapTrade:
+    def __init__(self):
+        self.account_information = _CashOnlyBalanceAccountInfo()
+
+
+class SnapTradeCashOnlyBalanceTests(TestCase):
+    def setUp(self):
+        self.old_sync = timezone.now().replace(microsecond=0) - timedelta(hours=2)
+
+    def test_cash_plus_positions_confirms_the_book(self):
+        portfolio = Portfolio.objects.create(
+            name="Cash Only Alpaca Paper",
+            initial_cash=Decimal("5000.00"),
+            current_cash=Decimal("5000.00"),
+            total_value=Decimal("5000.00"),
+            last_synced_at=self.old_sync,
+            snaptrade_user_id="cash-only-user",
+            snaptrade_account_id="cash-only-account",
+            snaptrade_user_secret="cash-only-secret",
+            is_active=True,
+        )
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = _CashOnlyBalanceSnapTrade()
+
+        with patch("trading.services.autotrader.AutoTrader"):
+            executor.sync_portfolio_positions(portfolio)
+
+        portfolio.refresh_from_db()
+        self.assertTrue(portfolio._broker_sync_ok)
+        self.assertEqual(portfolio.sync_status, "OK")
+        self.assertEqual(portfolio.current_cash, Decimal("5000.00"))
+        self.assertEqual(portfolio.broker_total_equity, Decimal("6000.00"))
+        self.assertEqual(portfolio.total_value, Decimal("6000.00"))
+        self.assertIsNotNone(portfolio.last_synced_at)
+        self.assertNotEqual(portfolio.last_synced_at, self.old_sync)
+
+        position = Position.objects.get(
+            portfolio=portfolio, stock__ticker="BIL"
+        )
+        self.assertEqual(position.quantity, 10)
+
+
+class _TruncatedCashOnlyAccountInfo(_CashOnlyBalanceAccountInfo):
+    """Cash-only balance plus a positions list that omits a real holding."""
+
+    def get_all_account_positions(self, **kwargs):
+        return _Response(
+            {
+                "results": [
+                    {
+                        "symbol": "BIL",
+                        "units": 10,
+                        "price": 100.0,
+                        "market_value": 1000.0,
+                        "average_purchase_price": 100.0,
+                    }
+                ]
+            }
+        )
+
+
+class _TruncatedCashOnlySnapTrade:
+    def __init__(self):
+        self.account_information = _TruncatedCashOnlyAccountInfo()
+
+
+class SnapTradeTruncatedCashOnlyTests(TestCase):
+    def test_truncated_positions_do_not_zero_local_holdings_or_report_ok(self):
+        portfolio = Portfolio.objects.create(
+            name="Truncated Cash Only",
+            initial_cash=Decimal("5000.00"),
+            current_cash=Decimal("5000.00"),
+            total_value=Decimal("7000.00"),
+            last_synced_at=timezone.now() - timedelta(hours=2),
+            snaptrade_user_id="cash-only-user",
+            snaptrade_account_id="cash-only-account",
+            snaptrade_user_secret="cash-only-secret",
+            is_active=True,
+        )
+        bil = Stock.objects.create(ticker="BIL", name="T-Bills")
+        qqq = Stock.objects.create(ticker="QQQ", name="Invesco QQQ")
+        Position.objects.create(
+            portfolio=portfolio,
+            stock=bil,
+            quantity=10,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("100.00"),
+            current_value=Decimal("1000.00"),
+        )
+        Position.objects.create(
+            portfolio=portfolio,
+            stock=qqq,
+            quantity=10,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("100.00"),
+            current_value=Decimal("1000.00"),
+        )
+
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = _TruncatedCashOnlySnapTrade()
+        with patch("trading.services.autotrader.AutoTrader"):
+            executor.sync_portfolio_positions(portfolio)
+
+        portfolio.refresh_from_db()
+        self.assertFalse(portfolio._broker_sync_ok)
+        self.assertEqual(portfolio.sync_status, "PARTIAL")
+        self.assertIn("cash-only balance", portfolio.broker_sync_error)
+        self.assertEqual(
+            Position.objects.get(
+                portfolio=portfolio, stock=qqq
+            ).quantity,
+            10,
+        )
+        self.assertEqual(
+            Position.objects.get(
+                portfolio=portfolio, stock=bil
+            ).quantity,
+            10,
+        )
+
+
+class _SoldOutCashOnlyAccountInfo(_CashOnlyBalanceAccountInfo):
+    """Cash-only balance, empty positions, and a confirmed filled SELL."""
+
+    def get_all_account_positions(self, **kwargs):
+        return _Response({"results": []})
+
+    def get_user_account_balance(self, **kwargs):
+        return _Response({"balances": [{"currency": "USD", "cash": 6000.0}]})
+
+    def list_all_user_accounts(self, **kwargs):
+        return _Response(
+            [
+                {
+                    "id": "cash-only-account",
+                    "number": "PA123456",
+                    "name": "Alpaca Paper",
+                    "balance": {"cash": 6000.0},
+                }
+            ]
+        )
+
+    def get_account_details(self, **kwargs):
+        return _Response(
+            {
+                "id": "cash-only-account",
+                "number": "PA123456",
+                "is_paper": True,
+                "balance": {"cash": 6000.0},
+            }
+        )
+
+    def get_user_account_orders_v2(self, **kwargs):
+        return _Response(
+            {
+                "orders": [
+                    {
+                        "brokerage_order_id": "ord-sell",
+                        "status": "FILLED",
+                        "action": "SELL",
+                        "symbol": "BIL",
+                        "total_quantity": 10,
+                        "filled_quantity": 10,
+                        "execution_price": 100.0,
+                    }
+                ]
+            }
+        )
+
+
+class _SoldOutCashOnlySnapTrade:
+    def __init__(self):
+        self.account_information = _SoldOutCashOnlyAccountInfo()
+
+
+class SnapTradeSoldOutCashOnlyTests(TestCase):
+    def test_confirmed_full_sale_closes_the_row_and_sync_recovers(self):
+        portfolio = Portfolio.objects.create(
+            name="Sold Out Cash Only",
+            initial_cash=Decimal("6000.00"),
+            current_cash=Decimal("5000.00"),
+            total_value=Decimal("6000.00"),
+            last_synced_at=timezone.now() - timedelta(hours=2),
+            snaptrade_user_id="cash-only-user",
+            snaptrade_account_id="cash-only-account",
+            snaptrade_user_secret="cash-only-secret",
+            is_active=True,
+        )
+        bil = Stock.objects.create(ticker="BIL", name="T-Bills")
+        Position.objects.create(
+            portfolio=portfolio,
+            stock=bil,
+            quantity=10,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("100.00"),
+            current_value=Decimal("1000.00"),
+        )
+        sell = Trade.objects.create(
+            portfolio=portfolio,
+            stock=bil,
+            trade_type="SELL",
+            order_type="MARKET",
+            quantity=10,
+            price=Decimal("100.00"),
+            status="SUBMITTED",
+            external_order_id="ord-sell",
+            is_settled=False,
+        )
+
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = _SoldOutCashOnlySnapTrade()
+        with patch("trading.services.autotrader.AutoTrader"):
+            executor.sync_portfolio_positions(portfolio)
+            # A second sync must stay healthy: the phantom row is gone and the
+            # imported trade is already settled.
+            executor.sync_portfolio_positions(portfolio)
+
+        portfolio.refresh_from_db()
+        sell.refresh_from_db()
+        self.assertTrue(portfolio._broker_sync_ok)
+        self.assertEqual(portfolio.sync_status, "OK")
+        self.assertEqual(portfolio.broker_sync_error, "")
+        self.assertEqual(portfolio.current_cash, Decimal("6000.00"))
+        self.assertEqual(portfolio.total_value, Decimal("6000.00"))
+        self.assertEqual(
+            Position.objects.get(
+                portfolio=portfolio, stock=bil
+            ).quantity,
+            0,
+        )
+        self.assertEqual(sell.status, "FILLED")
+        self.assertTrue(sell.is_settled)
+
+
+class _MalformedOrderAccountInfo(_CashOnlyBalanceAccountInfo):
+    """Cash-only book plus one unparseable order ahead of a good one."""
+
+    def get_user_account_orders_v2(self, **kwargs):
+        return _Response(
+            {
+                "orders": [
+                    {
+                        "brokerage_order_id": "bad-order",
+                        "status": "FILLED",
+                        "action": "BUY",
+                        "symbol": "QQQ",
+                        "total_quantity": 1e300,
+                        "filled_quantity": 1e300,
+                        "execution_price": 100.0,
+                    },
+                    {
+                        "brokerage_order_id": "good-order",
+                        "status": "FILLED",
+                        "action": "BUY",
+                        "symbol": "BIL",
+                        "total_quantity": 10,
+                        "filled_quantity": 10,
+                        "execution_price": 100.0,
+                    },
+                ]
+            }
+        )
+
+
+class _MalformedOrderSnapTrade:
+    def __init__(self):
+        self.account_information = _MalformedOrderAccountInfo()
+
+
+class SnapTradeMalformedOrderTests(TestCase):
+    def test_malformed_order_does_not_abort_import_or_report_ok(self):
+        """#288: skip the bad order, keep importing, and fail the sync closed."""
+        old_sync = timezone.now().replace(microsecond=0) - timedelta(hours=2)
+        portfolio = Portfolio.objects.create(
+            name="Malformed Order Portfolio",
+            initial_cash=Decimal("5000.00"),
+            current_cash=Decimal("5000.00"),
+            total_value=Decimal("6000.00"),
+            last_synced_at=old_sync,
+            snaptrade_user_id="cash-only-user",
+            snaptrade_account_id="cash-only-account",
+            snaptrade_user_secret="cash-only-secret",
+            is_active=True,
+        )
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = _MalformedOrderSnapTrade()
+
+        with patch("trading.services.autotrader.AutoTrader"):
+            executor.sync_portfolio_positions(portfolio)
+
+        portfolio.refresh_from_db()
+        self.assertFalse(portfolio._broker_sync_ok)
+        self.assertEqual(portfolio.sync_status, "PARTIAL")
+        self.assertIn("order import", portfolio.broker_sync_error)
+        # A partial sync must not advance the last fully confirmed timestamp.
+        self.assertEqual(portfolio.last_synced_at, old_sync)
+        self.assertTrue(
+            Trade.objects.filter(
+                portfolio=portfolio, external_order_id="good-order"
+            ).exists()
+        )
+        self.assertFalse(
+            Trade.objects.filter(
+                portfolio=portfolio, external_order_id="bad-order"
+            ).exists()
+        )
+
+
+class _MissingTickerOrderAccountInfo(_CashOnlyBalanceAccountInfo):
+    """An order whose symbol cannot be resolved must not disappear silently."""
+
+    def get_user_account_orders_v2(self, **kwargs):
+        return _Response(
+            {
+                "orders": [
+                    {
+                        "brokerage_order_id": "no-ticker-order",
+                        "status": "FILLED",
+                        "action": "BUY",
+                        "total_quantity": 5,
+                        "filled_quantity": 5,
+                        "execution_price": 100.0,
+                    },
+                    {
+                        "brokerage_order_id": "good-order",
+                        "status": "FILLED",
+                        "action": "BUY",
+                        "symbol": "BIL",
+                        "total_quantity": 10,
+                        "filled_quantity": 10,
+                        "execution_price": 100.0,
+                    },
+                ]
+            }
+        )
+
+
+class _MissingTickerOrderSnapTrade:
+    def __init__(self):
+        self.account_information = _MissingTickerOrderAccountInfo()
+
+
+class SnapTradeMissingTickerOrderTests(TestCase):
+    def test_order_without_ticker_fails_the_sync_closed(self):
+        """#288: an unresolvable order is a partial import, not a silent skip."""
+        old_sync = timezone.now().replace(microsecond=0) - timedelta(hours=2)
+        portfolio = Portfolio.objects.create(
+            name="Missing Ticker Portfolio",
+            initial_cash=Decimal("5000.00"),
+            current_cash=Decimal("5000.00"),
+            total_value=Decimal("6000.00"),
+            last_synced_at=old_sync,
+            snaptrade_user_id="cash-only-user",
+            snaptrade_account_id="cash-only-account",
+            snaptrade_user_secret="cash-only-secret",
+            is_active=True,
+        )
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = _MissingTickerOrderSnapTrade()
+
+        with patch("trading.services.autotrader.AutoTrader"):
+            with self.assertLogs(
+                "trading.services.snaptrade_client", level="WARNING"
+            ) as logs:
+                executor.sync_portfolio_positions(portfolio)
+
+        portfolio.refresh_from_db()
+        self.assertFalse(portfolio._broker_sync_ok)
+        self.assertEqual(portfolio.sync_status, "PARTIAL")
+        self.assertIn("no-ticker-order", portfolio.broker_sync_error)
+        self.assertEqual(portfolio.last_synced_at, old_sync)
+        self.assertTrue(
+            Trade.objects.filter(
+                portfolio=portfolio, external_order_id="good-order"
+            ).exists()
+        )
+        self.assertFalse(
+            Trade.objects.filter(
+                portfolio=portfolio, external_order_id="no-ticker-order"
+            ).exists()
+        )
+        self.assertTrue(
+            any("without a resolvable ticker" in line for line in logs.output)
+        )
+
+
+class _RetryMalformedOrderAccountInfo(_CashOnlyBalanceAccountInfo):
+    """The first payload is unparseable; a later sync can repair it."""
+
+    def __init__(self):
+        self.bad_quantity = 1e300
+
+    def get_user_account_orders_v2(self, **kwargs):
+        return _Response(
+            {
+                "orders": [
+                    {
+                        "brokerage_order_id": "bad-order",
+                        "status": "FILLED",
+                        "action": "BUY",
+                        "symbol": "QQQ",
+                        "total_quantity": self.bad_quantity,
+                        "filled_quantity": self.bad_quantity,
+                        "execution_price": 100.0,
+                    },
+                    {
+                        "brokerage_order_id": "good-order",
+                        "status": "FILLED",
+                        "action": "BUY",
+                        "symbol": "BIL",
+                        "total_quantity": 10,
+                        "filled_quantity": 10,
+                        "execution_price": 100.0,
+                    },
+                ]
+            }
+        )
+
+
+class _RetryMalformedOrderSnapTrade:
+    def __init__(self):
+        self.account_information = _RetryMalformedOrderAccountInfo()
+
+
+class SnapTradeMalformedOrderRetryTests(TestCase):
+    def test_failed_order_is_retried_without_duplicating_good_orders(self):
+        """#288: the next sync imports the repaired order exactly once."""
+        old_sync = timezone.now().replace(microsecond=0) - timedelta(hours=2)
+        portfolio = Portfolio.objects.create(
+            name="Malformed Order Retry Portfolio",
+            initial_cash=Decimal("5000.00"),
+            current_cash=Decimal("5000.00"),
+            total_value=Decimal("6000.00"),
+            last_synced_at=old_sync,
+            snaptrade_user_id="cash-only-user",
+            snaptrade_account_id="cash-only-account",
+            snaptrade_user_secret="cash-only-secret",
+            is_active=True,
+        )
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = _RetryMalformedOrderSnapTrade()
+
+        with patch("trading.services.autotrader.AutoTrader"):
+            executor.sync_portfolio_positions(portfolio)
+
+        portfolio.refresh_from_db()
+        self.assertEqual(portfolio.sync_status, "PARTIAL")
+        self.assertFalse(
+            Trade.objects.filter(
+                portfolio=portfolio, external_order_id="bad-order"
+            ).exists()
+        )
+        self.assertEqual(
+            Trade.objects.filter(
+                portfolio=portfolio, external_order_id="good-order"
+            ).count(),
+            1,
+        )
+
+        executor.snaptrade.account_information.bad_quantity = 5
+        with patch("trading.services.autotrader.AutoTrader"):
+            executor.sync_portfolio_positions(portfolio)
+
+        portfolio.refresh_from_db()
+        self.assertTrue(portfolio._broker_sync_ok)
+        self.assertEqual(portfolio.sync_status, "OK")
+        self.assertNotEqual(portfolio.last_synced_at, old_sync)
+        self.assertEqual(
+            Trade.objects.filter(
+                portfolio=portfolio, external_order_id="bad-order"
+            ).count(),
+            1,
+        )
+        self.assertEqual(
+            Trade.objects.filter(
+                portfolio=portfolio, external_order_id="good-order"
+            ).count(),
+            1,
+        )
+
+
 class _PartialAlpacaClient:
     is_paper = True
 
@@ -101,6 +632,13 @@ class SnapTradePartialSyncTests(TestCase):
         self.portfolio.refresh_from_db()
         self.assertEqual(self.portfolio.sync_status, "PARTIAL")
         self.assertEqual(self.portfolio.last_synced_at, self.old_sync)
+        # The reason is persisted, so it survives a daemon restart.
+        self.assertIn("balance", self.portfolio.broker_sync_error)
+        self.assertIsNotNone(self.portfolio.last_sync_attempt_at)
+        self.assertFalse(self.portfolio.last_sync_attempt_ok)
+        self.assertIn("balance", self.portfolio.last_sync_attempt_error)
+        restarted = Portfolio.objects.get(pk=self.portfolio.pk)
+        self.assertIn("balance", restarted.broker_sync_error)
         # The failed balance endpoint must not invent equity from stale cash.
         self.assertEqual(self.portfolio.broker_total_equity, Decimal("2000.00"))
         self.assertEqual(self.portfolio.current_cash, Decimal("534.21"))
@@ -117,6 +655,60 @@ class SnapTradePartialSyncTests(TestCase):
         self.assertIsNotNone(latest)
         self.assertEqual(latest.status, "WARNING")
         self.assertIn("Partial broker sync", latest.details)
+
+
+class _EmptyPartialAccountInfo(_PartialBalanceAccountInfo):
+    """Positions answer with an empty list, but every balance endpoint fails."""
+
+    def get_all_account_positions(self, **kwargs):
+        return _Response({"results": []})
+
+
+class _EmptyPartialSnapTrade:
+    def __init__(self):
+        self.account_information = _EmptyPartialAccountInfo()
+
+
+class SnapTradeEmptyPartialBookTests(TestCase):
+    def test_empty_partial_positions_do_not_zero_the_local_book(self):
+        old_sync = timezone.now().replace(microsecond=0) - timedelta(hours=2)
+        portfolio = Portfolio.objects.create(
+            name="Empty Partial Portfolio",
+            initial_cash=Decimal("534.21"),
+            current_cash=Decimal("534.21"),
+            total_value=Decimal("1534.21"),
+            broker_total_equity=Decimal("2000.00"),
+            broker_buying_power=Decimal("534.21"),
+            last_synced_at=old_sync,
+            snaptrade_user_id="snap-empty-user",
+            snaptrade_account_id="snap-empty-account",
+            snaptrade_user_secret="snap-empty-secret",
+            is_active=True,
+        )
+        stock = Stock.objects.create(ticker="BIL", name="SPDR 1-3 Month T-Bill ETF")
+        Position.objects.create(
+            portfolio=portfolio,
+            stock=stock,
+            quantity=10,
+            average_cost=Decimal("100.00"),
+            current_price=Decimal("100.00"),
+            current_value=Decimal("1000.00"),
+        )
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = _EmptyPartialSnapTrade()
+
+        with patch("trading.services.autotrader.AutoTrader"):
+            executor.sync_portfolio_positions(portfolio)
+
+        portfolio.refresh_from_db()
+        self.assertFalse(portfolio._broker_sync_ok)
+        self.assertIn("balance", portfolio._broker_sync_error)
+        self.assertEqual(portfolio.sync_status, "PARTIAL")
+        self.assertEqual(portfolio.last_synced_at, old_sync)
+        # The empty positions answer came with an unconfirmed balance; it
+        # cannot be trusted to mean "the account is flat".
+        position = Position.objects.get(portfolio=portfolio, stock=stock)
+        self.assertEqual(position.quantity, 10)
 
 
 class PartialSyncViewTests(TestCase):
@@ -173,6 +765,87 @@ class PartialSyncViewTests(TestCase):
         self.assertIsNone(settings.target_portfolio_id)
         portfolio.refresh_from_db()
         self.assertEqual(portfolio.last_synced_at, old_sync)
+
+
+class _PositionsDownAccountInfo:
+    def get_all_account_positions(self, **kwargs):
+        raise RuntimeError("positions endpoint 503")
+
+
+class _PositionsDownSnapTrade:
+    def __init__(self):
+        self.account_information = _PositionsDownAccountInfo()
+
+
+class SnapTradePositionsOutageAttemptTests(TestCase):
+    def test_positions_outage_is_recorded_as_a_failed_attempt(self):
+        portfolio = Portfolio.objects.create(
+            name="Positions Outage Portfolio",
+            initial_cash=Decimal("1000.00"),
+            current_cash=Decimal("1000.00"),
+            total_value=Decimal("1000.00"),
+            snaptrade_user_id="snap-pos-user",
+            snaptrade_account_id="snap-pos-account",
+            snaptrade_user_secret="snap-pos-secret",
+            is_active=True,
+        )
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = _PositionsDownSnapTrade()
+
+        with patch("trading.services.autotrader.AutoTrader"):
+            executor.sync_portfolio_positions(portfolio)
+
+        portfolio.refresh_from_db()
+        self.assertIsNotNone(portfolio.last_sync_attempt_at)
+        self.assertFalse(portfolio.last_sync_attempt_ok)
+        self.assertIn("positions", portfolio.last_sync_attempt_error)
+
+
+class SyncEndpointDoesNotArmTradingTests(TestCase):
+    def test_confirmed_sync_does_not_reenable_automation(self):
+        settings_obj = SystemSettings.get_settings()
+        settings_obj.execution_mode = "paper"
+        settings_obj.auto_trading_enabled = False
+        settings_obj.rapid_fire_enabled = False
+        settings_obj.target_portfolio = None
+        settings_obj.save()
+
+        portfolio = Portfolio.objects.create(
+            name="Sync Does Not Arm",
+            initial_cash=Decimal("1000.00"),
+            current_cash=Decimal("1000.00"),
+            total_value=Decimal("1000.00"),
+            snaptrade_user_id="sync-arm-user",
+            snaptrade_account_id="sync-arm-account",
+            snaptrade_user_secret="sync-arm-secret",
+            is_active=True,
+        )
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = _StableOrdersSnapTrade()
+
+        with (
+            patch(
+                "trading.services.order_router._is_broker_connected",
+                return_value=True,
+            ),
+            patch(
+                "trading.services.order_router._get_broker_executor",
+                return_value=executor,
+            ),
+            patch("trading.services.autotrader.AutoTrader"),
+        ):
+            response = self.client.post(
+                reverse("trading:sync_portfolio", args=[portfolio.id])
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["success"])
+
+        settings_obj.refresh_from_db()
+        self.assertFalse(settings_obj.auto_trading_enabled)
+        self.assertFalse(settings_obj.rapid_fire_enabled)
+        self.assertEqual(settings_obj.execution_mode, "broker")
+        self.assertEqual(settings_obj.target_portfolio_id, portfolio.id)
 
 
 class AlpacaPartialSyncTests(TestCase):

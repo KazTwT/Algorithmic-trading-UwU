@@ -14,20 +14,25 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import sys
 import threading
 import time
 import uuid
 import hashlib
+from copy import copy
 from datetime import datetime, timezone as dt_timezone
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 from django.conf import settings
+from django.db import transaction
 from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.utils import timezone
+
+from trading.services.redaction import redact_secrets, redact_secrets_in_obj
 
 logger = logging.getLogger(__name__)
 
@@ -178,9 +183,14 @@ class TradeAuditLogger:
         """Ensures the parent directory and log file exist, and retrieves current tail hash/seq."""
         self.log_file.parent.mkdir(parents=True, exist_ok=True)
         if not self.log_file.exists():
-            # Initialize with GENESIS record
+            # Initialize with GENESIS record only when there is no continuation
+            # state from a rotated segment; otherwise a restart after rotation
+            # would silently re-root the chain.
             with FileLock(self.lock_file):
-                if not self.log_file.exists():
+                if (
+                    not self.log_file.exists()
+                    and not self._chain_state_path().exists()
+                ):
                     self._write_genesis_record()
         self._read_tail_state()
         if self._tail_corrupt or self._needs_separator:
@@ -199,6 +209,112 @@ class TradeAuditLogger:
     MAX_LOG_BYTES = 50 * 1024 * 1024
     MAX_ARCHIVES = 5
 
+    def _chain_state_path(self) -> Path:
+        """Sidecar holding the tail of the previous segment (continuation state)."""
+
+        return self.log_file.with_name(f"{self.log_file.stem}.chainstate.json")
+
+    def _anchor_path(self) -> Path:
+        """Sidecar holding the last record of the newest pruned archive."""
+
+        return self.log_file.with_name(f"{self.log_file.stem}.chainanchor.json")
+
+    @staticmethod
+    def _read_state_file(path: Path) -> Tuple[Optional[Tuple[int, str]], Optional[str]]:
+        """Return ``((seq, hash), error)``; a missing file is ``(None, None)``."""
+
+        if not path.exists():
+            return None, None
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                raise ValueError("expected a JSON object")
+            seq = data.get("seq")
+            hash_value = data.get("hash")
+            if (
+                isinstance(seq, bool)
+                or not isinstance(seq, int)
+                or seq < -1
+            ):
+                raise ValueError(f"invalid seq {seq!r}")
+            if not isinstance(hash_value, str) or not hash_value:
+                raise ValueError("missing hash")
+            return (int(seq), hash_value), None
+        except Exception as exc:
+            return None, str(exc)
+
+    def _write_state_file(self, path: Path, seq: int, hash_value: str) -> bool:
+        payload = json.dumps({"seq": int(seq), "hash": str(hash_value)})
+        last_error: Optional[OSError] = None
+        for attempt in range(6):
+            # A fresh temp name per attempt avoids Windows sharing/AV locks on
+            # a just-replaced file and makes the retry actually retry.
+            tmp = path.with_name(
+                f"{path.name}.tmp-{os.getpid()}-{uuid.uuid4().hex}"
+            )
+            try:
+                tmp.write_text(payload, encoding="utf-8")
+                os.replace(tmp, path)
+                return True
+            except OSError as exc:
+                last_error = exc
+                try:
+                    tmp.unlink()
+                except OSError:
+                    pass
+                if attempt < 5:
+                    time.sleep(0.01 * (attempt + 1))
+        logger.error("[AuditLogger] Could not write %s: %s", path, last_error)
+        return False
+
+    def _read_anchor(self) -> Tuple[Optional[Tuple[int, str]], Optional[str]]:
+        return self._read_state_file(self._anchor_path())
+
+    @staticmethod
+    def _last_record_of(path: Path) -> Optional[Tuple[int, str]]:
+        """Return ``(seq, hash)`` of a segment's final valid record."""
+
+        try:
+            with open(path, "rb") as f:
+                f.seek(0, os.SEEK_END)
+                size = f.tell()
+                if size == 0:
+                    return None
+                pos = size
+                chunk = b""
+                last_line = None
+                while pos > 0:
+                    step = min(8192, pos)
+                    pos -= step
+                    f.seek(pos)
+                    chunk = f.read(step) + chunk
+                    stripped = chunk.rstrip(b"\r\n")
+                    split = stripped.rfind(b"\n")
+                    if split != -1:
+                        last_line = stripped[split + 1 :]
+                        break
+                    if pos == 0:
+                        last_line = stripped
+            if not last_line:
+                return None
+            record = json.loads(last_line.decode("utf-8"))
+            if not isinstance(record, dict):
+                return None
+            seq = record.get("seq")
+            hash_value = record.get("hash")
+            if (
+                isinstance(seq, bool)
+                or not isinstance(seq, int)
+                or seq < 0
+                or not isinstance(hash_value, str)
+                or not hash_value
+            ):
+                return None
+            return int(seq), hash_value
+        except Exception as exc:
+            logger.warning("[AuditLogger] Could not read segment tail %s: %s", path, exc)
+            return None
+
     def _maybe_rotate_locked(self) -> None:
         """Rotate the JSONL once it exceeds the size cap (called under lock)."""
         try:
@@ -208,21 +324,104 @@ class TradeAuditLogger:
             ):
                 return
             stamp = timezone.now().strftime("%Y%m%d%H%M%S%f")
-            archive = self.log_file.with_name(
-                f"{self.log_file.stem}.{stamp}{self.log_file.suffix}"
+            # Windows clock resolution can repeat a microsecond under a fast
+            # loop; os.replace() onto an existing archive would overwrite a
+            # segment and silently break the chain.  Every segment name carries
+            # a zero-padded counter so repeats stay unique AND still sort
+            # chronologically by name (verification concatenates by name).
+            # Never reuse a counter that was pruned: retention deletes the
+            # oldest names, so restarting at 0 would make a newer segment sort
+            # before a surviving older one and break chain verification.
+            next_counter = 0
+            counter_re = re.compile(
+                rf"^{re.escape(self.log_file.stem)}\.{re.escape(stamp)}"
+                rf"-(\d{{4}}){re.escape(self.log_file.suffix)}$"
             )
-            os.replace(self.log_file, archive)
-            self._write_genesis_record()
+            for existing in self.log_file.parent.glob(
+                f"{self.log_file.stem}.{stamp}-*{self.log_file.suffix}"
+            ):
+                match = counter_re.match(existing.name)
+                if match:
+                    next_counter = max(
+                        next_counter, int(match.group(1)) + 1
+                    )
+            archive = None
+            for counter in range(next_counter, 10000):
+                candidate = self.log_file.with_name(
+                    f"{self.log_file.stem}.{stamp}-{counter:04d}"
+                    f"{self.log_file.suffix}"
+                )
+                if not candidate.exists():
+                    archive = candidate
+                    break
+            if archive is None:
+                logger.error(
+                    "[AuditLogger] Rotation skipped: too many segments share "
+                    "the timestamp %s.",
+                    stamp,
+                )
+                return
+            # Persist the continuation (seq/hash) BEFORE moving the file.  The
+            # next segment must continue this chain, not start a fresh genesis.
+            if not self._write_state_file(
+                self._chain_state_path(),
+                self._last_seq,
+                self._last_hash or GENESIS_HASH,
+            ):
+                logger.error(
+                    "[AuditLogger] Rotation skipped: could not persist the "
+                    "chain continuation state."
+                )
+                return
+            try:
+                os.replace(self.log_file, archive)
+            except OSError as exc:
+                logger.warning("[AuditLogger] Log rotation failed: %s", exc)
+                return
+
             archives = sorted(
                 self.log_file.parent.glob(
                     f"{self.log_file.stem}.*{self.log_file.suffix}"
                 )
             )
-            for old in archives[: -self.MAX_ARCHIVES]:
+            keep = max(1, int(self.MAX_ARCHIVES))
+            anchor_path = self._anchor_path()
+            previous_anchor = self._read_anchor()[0]
+            for old in archives[: -keep]:
+                tail = self._last_record_of(old)
+                # Persist the new anchor BEFORE deleting the segment.  If the
+                # anchor cannot be written, leave the archive in place rather
+                # than leaving a gap that verification can never reconcile.
+                if tail is not None and not self._write_state_file(
+                    anchor_path, *tail
+                ):
+                    logger.error(
+                        "[AuditLogger] Retention paused: could not persist "
+                        "the anchor before pruning %s.",
+                        old,
+                    )
+                    break
                 try:
                     old.unlink()
-                except OSError:
-                    pass
+                except OSError as exc:
+                    logger.warning(
+                        "[AuditLogger] Could not prune archive %s: %s", old, exc
+                    )
+                    # The anchor now points at a segment that still exists;
+                    # restore the last still-correct anchor before leaving.
+                    if tail is not None:
+                        if previous_anchor is None:
+                            try:
+                                anchor_path.unlink()
+                            except OSError:
+                                pass
+                        else:
+                            self._write_state_file(
+                                anchor_path, *previous_anchor
+                            )
+                    break
+                if tail is not None:
+                    previous_anchor = tail
         except OSError as exc:
             logger.warning("[AuditLogger] Log rotation failed: %s", exc)
 
@@ -276,6 +475,23 @@ class TradeAuditLogger:
         self._tail_corrupt = False
         self._needs_separator = False
         if not self.log_file.exists() or self.log_file.stat().st_size == 0:
+            # A rotated segment was moved away: continue from the persisted
+            # chain state instead of re-rooting at genesis.
+            state_path = self._chain_state_path()
+            if state_path.exists():
+                state, state_error = self._read_state_file(state_path)
+                if state_error or state is None:
+                    logger.error(
+                        "[AuditLogger] Unreadable chain continuation state %s: %s",
+                        state_path,
+                        state_error,
+                    )
+                    self._tail_corrupt = True
+                    self._last_seq = 0
+                    self._last_hash = GENESIS_HASH
+                    return
+                self._last_seq, self._last_hash = state
+                return
             self._last_hash = GENESIS_HASH
             self._last_seq = 0
             return
@@ -514,6 +730,7 @@ class TradeAuditLogger:
         }
         if "metadata" in data and isinstance(data["metadata"], dict):
             meta.update(data["metadata"])
+        meta = redact_secrets_in_obj(meta)
 
         with FileLock(self.lock_file) as lock:
             if lock.degraded:
@@ -562,7 +779,7 @@ class TradeAuditLogger:
                 "external_order_id": str(ext_oid) if ext_oid else None,
                 "snaptrade_order_id": str(snap_oid) if snap_oid else None,
                 "status": str(status) if status else None,
-                "error_message": str(err_msg) if err_msg else "",
+                "error_message": redact_secrets(str(err_msg)) if err_msg else "",
                 "source": str(source) if source else None,
                 "is_overnight": (
                     bool(is_overnight) if is_overnight is not None else None
@@ -624,10 +841,31 @@ class TradeAuditLogger:
 
         return record
 
+    def _segment_paths(self, target_path: Path) -> List[Path]:
+        """Return the ordered segments for the configured trail.
+
+        A custom single-file verification/replay stays on that file; the
+        canonical trail includes every rotated archive plus the live segment.
+        """
+
+        if target_path.resolve() != Path(self.log_file).resolve():
+            return [target_path]
+        archives = sorted(
+            self.log_file.parent.glob(
+                f"{self.log_file.stem}.*{self.log_file.suffix}"
+            ),
+            key=lambda path: path.name,
+        )
+        return archives + [target_path]
+
     def verify_audit_trail(self, file_path: Optional[Union[str, Path]] = None) -> Dict[str, Any]:
         """
         Scans and verifies the cryptographic SHA-256 hash chain and JSON integrity of the audit log.
-        Returns a detailed integrity report.
+
+        The live file and its rotated archives are verified as ONE continuous
+        chain (oldest archive -> live).  A deleted or reordered segment leaves a
+        sequence/hash gap instead of silently re-rooting, and retention pruning
+        advances a small anchor sidecar so legitimate pruning stays verifiable.
         """
         target_path = Path(file_path or self.log_file)
         if not target_path.exists():
@@ -637,54 +875,146 @@ class TradeAuditLogger:
                 "total_records": 0,
             }
 
-        total_records = 0
+        segment_mode = target_path.resolve() == Path(self.log_file).resolve()
         corrupted_lines: List[Dict[str, Any]] = []
         expected_seq = 0
         expected_prev_hash = GENESIS_HASH
 
-        with open(target_path, "r", encoding="utf-8") as f:
-            for line_no, raw_line in enumerate(f, start=1):
-                clean_line = raw_line.strip()
-                if not clean_line:
-                    continue
+        if segment_mode:
+            segment_paths = self._segment_paths(target_path)
+            anchor, anchor_error = self._read_anchor()
+            if anchor_error:
+                corrupted_lines.append({
+                    "line": 0,
+                    "segment": self._anchor_path().name,
+                    "error": f"Invalid audit chain anchor: {anchor_error}",
+                })
+            elif anchor is not None:
+                expected_seq = anchor[0] + 1
+                expected_prev_hash = anchor[1]
+        else:
+            segment_paths = [target_path]
 
-                total_records += 1
-                try:
-                    record = json.loads(clean_line)
-                except Exception as e:
-                    corrupted_lines.append({
-                        "line": line_no,
-                        "error": f"JSON decode error: {e}",
-                        "raw": clean_line[:120],
-                    })
-                    continue
+        total_records = 0
+        for segment in segment_paths:
+            try:
+                segment_file = open(segment, "r", encoding="utf-8")
+            except OSError as exc:
+                corrupted_lines.append({
+                    "line": 0,
+                    "segment": segment.name,
+                    "error": f"Cannot read audit segment: {exc}",
+                })
+                continue
 
-                rec_seq = record.get("seq")
-                rec_hash = record.get("hash")
-                rec_prev_hash = record.get("prev_hash")
+            with segment_file:
+                for line_no, raw_line in enumerate(segment_file, start=1):
+                    clean_line = raw_line.strip()
+                    if not clean_line:
+                        continue
 
-                if rec_seq != expected_seq:
-                    corrupted_lines.append({
-                        "line": line_no,
-                        "error": f"Sequence gap: expected {expected_seq}, found {rec_seq}",
-                    })
+                    total_records += 1
+                    try:
+                        record = json.loads(clean_line)
+                    except Exception as e:
+                        corrupted_lines.append({
+                            "line": line_no,
+                            "segment": segment.name,
+                            "error": f"JSON decode error: {e}",
+                            "raw": clean_line[:120],
+                        })
+                        continue
 
-                if rec_prev_hash != expected_prev_hash:
-                    corrupted_lines.append({
-                        "line": line_no,
-                        "error": f"Hash chain break: expected prev_hash '{expected_prev_hash}', got '{rec_prev_hash}'",
-                    })
+                    if not isinstance(record, dict):
+                        corrupted_lines.append({
+                            "line": line_no,
+                            "segment": segment.name,
+                            "error": (
+                                "Invalid record shape: expected a JSON object, "
+                                f"got {type(record).__name__}"
+                            ),
+                            "raw": clean_line[:120],
+                        })
+                        continue
 
-                # Recompute record hash
-                computed_hash = compute_record_hash(record, rec_prev_hash)
-                if computed_hash != rec_hash:
-                    corrupted_lines.append({
-                        "line": line_no,
-                        "error": f"Tampered record: computed hash '{computed_hash}' does not match '{rec_hash}'",
-                    })
+                    rec_seq = record.get("seq")
+                    rec_hash = record.get("hash")
+                    rec_prev_hash = record.get("prev_hash")
 
-                expected_seq = rec_seq + 1
-                expected_prev_hash = rec_hash
+                    if (
+                        not isinstance(rec_seq, int)
+                        or isinstance(rec_seq, bool)
+                        or rec_seq < 0
+                    ):
+                        corrupted_lines.append({
+                            "line": line_no,
+                            "segment": segment.name,
+                            "error": (
+                                "Invalid seq: expected a non-negative integer, "
+                                f"got {rec_seq!r}"
+                            ),
+                            "raw": clean_line[:120],
+                        })
+                        continue
+                    if not isinstance(rec_hash, str) or not rec_hash:
+                        corrupted_lines.append({
+                            "line": line_no,
+                            "segment": segment.name,
+                            "error": "Invalid record: missing hash",
+                            "raw": clean_line[:120],
+                        })
+                        continue
+                    if not isinstance(rec_prev_hash, str) or not rec_prev_hash:
+                        corrupted_lines.append({
+                            "line": line_no,
+                            "segment": segment.name,
+                            "error": "Invalid record: missing prev_hash",
+                            "raw": clean_line[:120],
+                        })
+                        continue
+
+                    if rec_seq != expected_seq:
+                        corrupted_lines.append({
+                            "line": line_no,
+                            "segment": segment.name,
+                            "error": f"Sequence gap: expected {expected_seq}, found {rec_seq}",
+                        })
+
+                    if rec_prev_hash != expected_prev_hash:
+                        corrupted_lines.append({
+                            "line": line_no,
+                            "segment": segment.name,
+                            "error": f"Hash chain break: expected prev_hash '{expected_prev_hash}', got '{rec_prev_hash}'",
+                        })
+
+                    # Recompute record hash.  A structurally bizarre but
+                    # parseable JSON object must be reported as corruption, not
+                    # crash the verifier.
+                    try:
+                        computed_hash = compute_record_hash(record, rec_prev_hash)
+                    except Exception as hash_err:
+                        corrupted_lines.append({
+                            "line": line_no,
+                            "segment": segment.name,
+                            "error": f"Cannot recompute record hash: {hash_err}",
+                        })
+                        continue
+                    if computed_hash != rec_hash:
+                        corrupted_lines.append({
+                            "line": line_no,
+                            "segment": segment.name,
+                            "error": f"Tampered record: computed hash '{computed_hash}' does not match '{rec_hash}'",
+                        })
+
+                    expected_seq = rec_seq + 1
+                    expected_prev_hash = rec_hash
+
+        if total_records == 0:
+            corrupted_lines.append({
+                "line": 0,
+                "segment": target_path.name,
+                "error": "Audit log contains no records",
+            })
 
         return {
             "valid": len(corrupted_lines) == 0,
@@ -713,56 +1043,91 @@ class TradeAuditLogger:
         cash_deltas: Dict[int, Decimal] = {}
         fills_count = 0
 
-        with open(target_path, "r", encoding="utf-8") as f:
-            for raw_line in f:
-                clean_line = raw_line.strip()
-                if not clean_line:
-                    continue
-                record = json.loads(clean_line)
-                ev = record.get("event_type")
-                tid = record.get("trade_id")
-                pid = record.get("portfolio_id")
+        records = []
+        for segment in self._segment_paths(target_path):
+            with open(segment, "r", encoding="utf-8") as f:
+                for raw_line in f:
+                    clean_line = raw_line.strip()
+                    if clean_line:
+                        records.append(json.loads(clean_line))
 
-                if not tid:
-                    continue
+        # A lifecycle save emits ORDER_FILLED when status reaches FILLED, and
+        # the matching TradeFill emits FILL_EXECUTED.  Counting both double-
+        # books the same fill.  Prefer the granular fill row when it exists;
+        # keep ORDER_FILLED as the legacy fallback for older trails.
+        granular_fill_trades = {
+            record.get("trade_id")
+            for record in records
+            if record.get("event_type") in ("FILL_EXECUTED", "TRADE_FILLED")
+            and record.get("trade_id")
+        }
+        # A fill row is the unit of truth.  If the same TradeFill reached the
+        # trail more than once (a retried hook, an explicit log_fill_event), it
+        # must still replay as one fill with one cash movement.  fill_id is the
+        # TradeFill primary key, so distinct partial fills keep distinct ids.
+        replayed_fill_ids = set()
 
-                if tid not in reconstructed_trades:
-                    reconstructed_trades[tid] = {
-                        "trade_id": tid,
-                        "portfolio_id": pid,
-                        "portfolio_name": record.get("portfolio_name"),
-                        "ticker": record.get("ticker"),
-                        "trade_type": record.get("trade_type"),
-                        "order_type": record.get("order_type"),
-                        "quantity": record.get("quantity"),
-                        "status": record.get("status"),
-                        "filled_quantity": 0,
-                        "filled_price": None,
-                        "fills": [],
-                        "events": [],
-                    }
+        for record in records:
+            ev = record.get("event_type")
+            tid = record.get("trade_id")
+            pid = record.get("portfolio_id")
 
-                trade_state = reconstructed_trades[tid]
-                trade_state["events"].append(ev)
-                trade_state["status"] = record.get("status")
+            if not tid:
+                continue
 
-                if ev in ("ORDER_FILLED", "FILL_EXECUTED", "TRADE_FILLED"):
-                    fills_count += 1
-                    fq = record.get("filled_quantity") or record.get("quantity", 0)
-                    fp = Decimal(str(record.get("filled_price") or record.get("price", "0")))
-                    comm = Decimal(str(record.get("commission", "0.00")))
-                    trade_state["filled_quantity"] = fq
-                    trade_state["filled_price"] = str(fp)
+            if tid not in reconstructed_trades:
+                reconstructed_trades[tid] = {
+                    "trade_id": tid,
+                    "portfolio_id": pid,
+                    "portfolio_name": record.get("portfolio_name"),
+                    "ticker": record.get("ticker"),
+                    "trade_type": record.get("trade_type"),
+                    "order_type": record.get("order_type"),
+                    "quantity": record.get("quantity"),
+                    "status": record.get("status"),
+                    "filled_quantity": 0,
+                    "filled_price": None,
+                    "fills": [],
+                    "events": [],
+                }
 
-                    if pid:
-                        if pid not in cash_deltas:
-                            cash_deltas[pid] = Decimal("0.00")
-                        cost = (Decimal(str(fq)) * fp)
-                        tt = (record.get("trade_type") or "").upper()
-                        if tt == "BUY":
-                            cash_deltas[pid] -= (cost + comm)
-                        elif tt == "SELL":
-                            cash_deltas[pid] += (cost - comm)
+            trade_state = reconstructed_trades[tid]
+            trade_state["events"].append(ev)
+            trade_state["status"] = record.get("status")
+
+            is_granular_fill = ev in ("FILL_EXECUTED", "TRADE_FILLED")
+            if is_granular_fill:
+                metadata = record.get("metadata")
+                fill_id = (
+                    metadata.get("fill_id")
+                    if isinstance(metadata, dict)
+                    else None
+                )
+                if fill_id is not None:
+                    if fill_id in replayed_fill_ids:
+                        # Same TradeFill row already replayed: keep the event
+                        # for traceability but do not count or move cash twice.
+                        is_granular_fill = False
+                    else:
+                        replayed_fill_ids.add(fill_id)
+            is_legacy_fill = ev == "ORDER_FILLED" and tid not in granular_fill_trades
+            if is_granular_fill or is_legacy_fill:
+                fills_count += 1
+                fq = record.get("filled_quantity") or record.get("quantity", 0)
+                fp = Decimal(str(record.get("filled_price") or record.get("price", "0")))
+                comm = Decimal(str(record.get("commission", "0.00")))
+                trade_state["filled_quantity"] = fq
+                trade_state["filled_price"] = str(fp)
+
+                if pid:
+                    if pid not in cash_deltas:
+                        cash_deltas[pid] = Decimal("0.00")
+                    cost = (Decimal(str(fq)) * fp)
+                    tt = (record.get("trade_type") or "").upper()
+                    if tt == "BUY":
+                        cash_deltas[pid] -= (cost + comm)
+                    elif tt == "SELL":
+                        cash_deltas[pid] += (cost - comm)
 
         return {
             "success": True,
@@ -861,16 +1226,33 @@ def auto_audit_trade_lifecycle(sender, instance, created, **kwargs):
             if not (set(update_fields) & lifecycle_fields):
                 return
 
-        get_audit_logger().log_event(
-            event_type=ev_type,
-            trade=instance,
-            data={
-                "metadata": {
-                    "created": created,
-                    "update_fields": list(kwargs.get("update_fields") or []),
-                }
-            },
-        )
+        # Snapshot the values at signal time.  The write itself must wait for
+        # the surrounding transaction to commit: a rolled-back fill must not
+        # leave a phantom ORDER_* record that the hash chain considers valid.
+        snapshot = copy(instance)
+        metadata = {
+            "created": created,
+            "update_fields": list(kwargs.get("update_fields") or []),
+        }
+
+        def _write_audit():
+            try:
+                get_audit_logger().log_event(
+                    event_type=ev_type,
+                    trade=snapshot,
+                    data={"metadata": metadata},
+                )
+            except Exception as exc:
+                logger.error(
+                    "[AuditLogger Hook] Failed to auto-audit trade %s: %s",
+                    getattr(snapshot, "id", None),
+                    exc,
+                )
+
+        if transaction.get_connection().in_atomic_block:
+            transaction.on_commit(_write_audit)
+        else:
+            _write_audit()
     except Exception as exc:
         logger.error(f"[AuditLogger Hook] Failed to auto-audit trade {getattr(instance, 'id', None)}: {exc}")
 
@@ -888,6 +1270,21 @@ def auto_audit_trade_fill(sender, instance, created, **kwargs):
         if kwargs.get("raw", False):
             return
 
-        log_fill_event(instance)
+        snapshot = copy(instance)
+
+        def _write_audit():
+            try:
+                log_fill_event(snapshot)
+            except Exception as exc:
+                logger.error(
+                    "[AuditLogger Hook] Failed to auto-audit fill %s: %s",
+                    getattr(snapshot, "id", None),
+                    exc,
+                )
+
+        if transaction.get_connection().in_atomic_block:
+            transaction.on_commit(_write_audit)
+        else:
+            _write_audit()
     except Exception as exc:
         logger.error(f"[AuditLogger Hook] Failed to auto-audit fill {getattr(instance, 'id', None)}: {exc}")

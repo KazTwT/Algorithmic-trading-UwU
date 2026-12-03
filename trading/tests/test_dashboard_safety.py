@@ -42,6 +42,21 @@ class DashboardDoesNotArmTradingTests(TestCase):
         self.assertIsNone(self.settings.target_portfolio_id)
 
 
+class DashboardEmptyStateTests(TestCase):
+    def setUp(self):
+        SystemSettings.get_settings()
+
+    def test_dashboard_get_does_not_fabricate_a_portfolio(self):
+        self.assertEqual(Portfolio.objects.count(), 0)
+
+        response = self.client.get(reverse("trading:dashboard"))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Portfolio.objects.count(), 0)
+        self.assertIsNone(response.context["main_portfolio"])
+        self.assertIn("$0.00", response.content.decode("utf-8"))
+
+
 class AlpacaDirectDashboardFlagTests(TestCase):
     def test_alpaca_direct_is_not_rendered_as_paper_mode(self):
         portfolio = Portfolio.objects.create(
@@ -65,7 +80,9 @@ class AlpacaDirectDashboardFlagTests(TestCase):
         self.assertTrue(response.context["is_broker_connected"])
         content = response.content.decode("utf-8")
         self.assertIn("Live Connected", content)
-        self.assertIn("Alpaca (Paper)", content)
+        # Backend-agnostic venue label; an Alpaca-direct paper account must
+        # still render as connected (not as the offline paper ledger).
+        self.assertIn("Broker (Paper)", content)
         self.assertNotIn("Paper Mode", content)
 
 

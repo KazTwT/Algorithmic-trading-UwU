@@ -267,8 +267,12 @@ class V10Feed:
         index = series.position.get(as_of)
         if index is None:
             return None
-        min_history = int(self.config["min_history"])
-        if index < min_history:
+        min_history = max(0, int(self.config["min_history"]))
+        # ``min_history`` is the number of stored sessions required, so the
+        # last of those sessions (index min_history - 1) already has a
+        # complete SMA200/vol window.  Requiring index >= min_history made a
+        # 200-row history wait for a 201st bar.
+        if index < min_history - 1:
             return None
         slow = float(series.sma_slow[index])
         fast = float(series.sma_fast[index])
@@ -685,7 +689,8 @@ class V10Simulator:
             # in-range session always has a frame.  Warm-up is expected, not a
             # decision error, and must not pollute the diagnostics count.
             index = self.feed.regime_series.position.get(session)
-            if index is not None and index >= int(self.cfg["min_history"]):
+            min_history = max(0, int(self.cfg["min_history"]))
+            if index is not None and index >= min_history - 1:
                 self.decision_errors.append(f"{session}: no frame")
             decision = generate_v10_decision(None, self.state, self.cfg)
             self.state = decision.state

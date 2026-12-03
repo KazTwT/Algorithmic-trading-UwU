@@ -431,10 +431,10 @@
                     </div>
 
                     <div class="pos-card-footer font-mono pt-1">
-                        <button type="button" class="btn btn-xs btn-outline-danger w-50" onclick="quickLiquidate('{{ pos.stock.ticker }}', {{ pos.quantity }})" title="Liquidate full position" style="font-size: 11px; padding: 4px;">
+                        <button type="button" class="btn btn-xs btn-outline-danger w-50" onclick="quickLiquidate('{{ pos.stock.ticker |escapejs }}', {{ pos.quantity |escapejs }})" title="Liquidate full position" style="font-size: 11px; padding: 4px;">
                             &times; Sell
                         </button>
-                        <button type="button" class="btn btn-xs btn-outline-secondary w-50" onclick="quickFillTrade('{{ pos.stock.ticker }}', 'BUY')" title="Buy more shares" style="font-size: 11px; padding: 4px;">
+                        <button type="button" class="btn btn-xs btn-outline-secondary w-50" onclick="quickFillTrade('{{ pos.stock.ticker |escapejs }}', 'BUY')" title="Buy more shares" style="font-size: 11px; padding: 4px;">
                             + Add
                         </button>
                     </div>
@@ -494,10 +494,10 @@
                                 {% endif %}
                             </td>
                             <td style="text-align:right;">
-                                <button type="button" class="btn btn-xs btn-outline-danger font-mono" onclick="quickLiquidate('{{ pos.stock.ticker }}', {{ pos.quantity }})" title="Liquidate position" style="font-size: 11px; padding: 2px 7px;">
+                                <button type="button" class="btn btn-xs btn-outline-danger font-mono" onclick="quickLiquidate('{{ pos.stock.ticker |escapejs }}', {{ pos.quantity |escapejs }})" title="Liquidate position" style="font-size: 11px; padding: 2px 7px;">
                                     &times; Sell
                                 </button>
-                                <button type="button" class="btn btn-xs btn-outline-secondary font-mono ms-1" onclick="quickFillTrade('{{ pos.stock.ticker }}', 'BUY')" title="Buy more shares" style="font-size: 11px; padding: 2px 7px;">
+                                <button type="button" class="btn btn-xs btn-outline-secondary font-mono ms-1" onclick="quickFillTrade('{{ pos.stock.ticker |escapejs }}', 'BUY')" title="Buy more shares" style="font-size: 11px; padding: 2px 7px;">
                                     + Add
                                 </button>
                             </td>
@@ -542,7 +542,7 @@
                             <span class="ticker-desc">{% if sig.signal_type == 'BUY' %}V10.1 buy{% else %}V10.1 exit{% endif %}</span>
                         </span>
                         {% if sig.signal_type == 'SELL' %}
-                        <button type="button" class="btn-exec-dismiss" onclick="dismissSignal('{{ sig.id }}')">Dismiss</button>
+                        <button type="button" class="btn-exec-dismiss" onclick="dismissSignal('{{ sig.id |escapejs }}')">Dismiss</button>
                         {% endif %}
                     </div>
                     {% endfor %}

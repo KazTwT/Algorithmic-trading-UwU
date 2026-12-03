@@ -98,10 +98,12 @@ class SingleInstanceLock:
     """
     def __init__(self, lockfile_path: Optional[str] = None):
         if not lockfile_path:
-            runtime_dir = getattr(
-                settings, "RUNTIME_DIR", getattr(settings, "BASE_DIR", os.getcwd())
-            )
-            lockfile_path = os.path.join(runtime_dir, "autotrader.lock")
+            # Scope the daemon lock to the database being traded (and honour
+            # QUANTTRADER_LOCK_NAMESPACE), so two independent databases on one
+            # host can each run their own autotrader.
+            from trading.services.process_lock import _lock_path
+
+            lockfile_path = str(_lock_path("autotrader-single-instance"))
         self.lockfile_path = lockfile_path
         self.fp = None
         self.is_locked = False
@@ -255,6 +257,41 @@ class Command(BaseCommand):
         finally:
             lock.release()
 
+    def _guard_market_hours_override(self, options, settings_obj):
+        """Require an explicit, audited override for the market-hours gate."""
+
+        if not getattr(settings_obj, "market_hours_only", True):
+            return
+        ignore_flag = bool(options.get("ignore_market_hours"))
+        force = bool(options.get("force"))
+        if not (ignore_flag or force):
+            return
+        if ignore_flag and not force:
+            raise CommandError(
+                "Refusing --ignore-market-hours while market_hours_only is "
+                "enabled: use --force for an explicit, audited override or "
+                "turn off the setting first."
+            )
+        # --force alone also bypasses the gate in the cycle loop; record it so
+        # the safety override is never silent either way.
+        try:
+            flags = "--force" + (
+                " --ignore-market-hours" if ignore_flag else ""
+            )
+            AutomationLog.objects.create(
+                action="CYCLE_RUN",
+                status="WARNING",
+                details=(
+                    f"[MarketGatekeeper] Explicit {flags} override started "
+                    "while market_hours_only=True."
+                ),
+            )
+        except Exception as audit_err:
+            logger.warning(
+                "[MarketGatekeeper] Could not record the market-hours override: %s",
+                audit_err,
+            )
+
     def _pending_migrations(self):
         """Return the unapplied migration plan for the current database."""
 
@@ -293,6 +330,14 @@ class Command(BaseCommand):
             logger.warning(f"[Boot] Schema check/migration note: {exc}")
 
     def _execute_supervised(self, *args, **options):
+        # Reclaim lock files left by old checkouts/test namespaces; held locks
+        # are skipped by the non-blocking acquire inside.
+        try:
+            from trading.services.process_lock import cleanup_stale_lock_files
+
+            cleanup_stale_lock_files()
+        except Exception:
+            pass
         self.stdout.write(self.style.SUCCESS("Starting QuantTrader Automation Engine & Watchdog Supervisor..."))
         # Pulse before any slow startup work so /health/ reports progress (and a
         # genuine hang shows the exact stage) instead of falling back to "init".
@@ -386,6 +431,11 @@ class Command(BaseCommand):
         service = AutoTraderService()
         is_rapid_fire = options["rapid_fire"] or bool(getattr(service.settings, "rapid_fire_enabled", False))
         pulse_heartbeat(source="run_autotrader", mode="rapid_fire", stage="boot_service")
+
+        # An explicit --ignore-market-hours on top of the configured safety
+        # gate must be deliberate and auditable: refuse the silent combination,
+        # accept it only with --force, and record the override.
+        self._guard_market_hours_override(options, service.settings)
 
         # Check NYSE Market Hours
         market_open = is_market_open(session=configured_session_mode())

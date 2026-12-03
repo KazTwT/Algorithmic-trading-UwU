@@ -5,7 +5,6 @@ supporting standard order types (Market, Limit, Stop, Stop Limit, Trailing Stop,
 rate-limit resilience (HTTP 429 with exponential backoff), and pluggable exchange mock for offline replay.
 """
 
-import os
 import json
 import time
 import math
@@ -15,6 +14,8 @@ import urllib.request
 import urllib.error
 from decimal import Decimal
 from typing import Dict, List, Optional, Any, Tuple, Callable
+
+from decouple import config
 
 try:
     from django.utils import timezone
@@ -38,6 +39,7 @@ except (ImportError, Exception):
 logger = logging.getLogger(__name__)
 
 from trading.services.process_lock import portfolio_sync_lock  # noqa: E402
+from trading.services.broker_errors import BrokerOrderStatusError  # noqa: E402
 
 # Alpaca API Default Endpoints
 ALPACA_PAPER_BASE_URL = "https://paper-api.alpaca.markets/v2"
@@ -89,8 +91,18 @@ class AlpacaClient:
         max_retries: int = 3,
         backoff_factor: float = 0.5,
     ):
-        self.api_key = api_key or os.environ.get("APCA_API_KEY_ID") or os.environ.get("ALPACA_API_KEY") or ""
-        self.secret_key = secret_key or os.environ.get("APCA_API_SECRET_KEY") or os.environ.get("ALPACA_SECRET_KEY") or ""
+        self.api_key = (
+            api_key
+            or config("APCA_API_KEY_ID", default="").strip()
+            or config("ALPACA_API_KEY", default="").strip()
+            or ""
+        )
+        self.secret_key = (
+            secret_key
+            or config("APCA_API_SECRET_KEY", default="").strip()
+            or config("ALPACA_SECRET_KEY", default="").strip()
+            or ""
+        )
         self.is_paper = is_paper
         if base_url:
             self.base_url = base_url.rstrip("/")
@@ -252,7 +264,7 @@ class AlpacaClient:
 
         quote_feed = (
             feed
-            or os.environ.get("ALPACA_OVERNIGHT_QUOTE_FEED")
+            or config("ALPACA_OVERNIGHT_QUOTE_FEED", default="").strip()
             or "overnight"
         )
         payload = self._data_request(
@@ -432,9 +444,15 @@ class AlpacaExecutionService:
         """
 
         from trading.services.db_concurrency import atomic_transaction
+        from trading.services.snaptrade_client import _record_sync_attempt
 
-        account = self.client.get_account() or {}
-        broker_positions = self.client.list_positions() or []
+        _record_sync_attempt(portfolio, None)
+        try:
+            account = self.client.get_account() or {}
+            broker_positions = self.client.list_positions() or []
+        except Exception as sync_exc:
+            _record_sync_attempt(portfolio, False, str(sync_exc))
+            raise
 
         with atomic_transaction():
             port = Portfolio.objects.select_for_update().get(pk=portfolio.pk)
@@ -587,10 +605,14 @@ class AlpacaExecutionService:
             if sync_complete:
                 port.last_synced_at = timezone.now()
                 port.sync_status = "OK"
+                port.broker_sync_error = ""
             else:
                 # Keep the last fully confirmed timestamp; a partial account
-                # response is not a successful sync.
+                # response is not a successful sync.  Persist the reason.
                 port.sync_status = "PARTIAL"
+                port.broker_sync_error = (
+                    book_error or "account endpoint did not confirm cash/equity"
+                )
             port.broker_is_paper = bool(getattr(self.client, "is_paper", True))
             port.calculate_total_value()
             port.save(
@@ -602,6 +624,7 @@ class AlpacaExecutionService:
                     "broker_is_paper",
                     "last_synced_at",
                     "sync_status",
+                    "broker_sync_error",
                     "updated_at",
                 ]
             )
@@ -612,6 +635,12 @@ class AlpacaExecutionService:
             portfolio.broker_is_paper = port.broker_is_paper
             portfolio.last_synced_at = port.last_synced_at
             portfolio.sync_status = port.sync_status
+            portfolio.broker_sync_error = port.broker_sync_error
+            _record_sync_attempt(
+                portfolio,
+                bool(sync_complete),
+                "" if sync_complete else port.broker_sync_error,
+            )
             return synced
 
     def place_advanced_order(
@@ -632,6 +661,7 @@ class AlpacaExecutionService:
         client_order_id: Optional[str] = None,
         extra_params: Optional[Dict[str, Any]] = None,
         extended_hours: Optional[bool] = None,
+        night_book: bool = False,
         **kwargs,
     ) -> Trade:
         """
@@ -708,7 +738,9 @@ class AlpacaExecutionService:
             status="PENDING",
             external_order_id=cid,
         )
-        if extended_hours:
+        if night_book:
+            # Only a guarded 23/5 night-book order belongs to the 20:30 cutoff.
+            # An ordinary extended-hours LIMIT is not cancelled by maintenance.
             trade.is_overnight = True
             trade.save(update_fields=["is_overnight"])
         if is_short_authorized:
@@ -781,6 +813,10 @@ class AlpacaExecutionService:
                 trade.status = "SUBMITTED"
 
             trade.save()
+            if trade.status == "FILLED":
+                trade.ensure_fill_record(
+                    external_fill_id=trade.external_order_id or cid,
+                )
             return trade
 
         except Exception as exc:
@@ -815,6 +851,10 @@ class AlpacaExecutionService:
                 trade.filled_price = Decimal(str(fill_p))
                 trade.order_value = Decimal(str(trade.filled_quantity)) * trade.filled_price
                 trade.save(update_fields=["status", "filled_at", "filled_quantity", "filled_price", "order_value"])
+                if trade.status == "FILLED":
+                    trade.ensure_fill_record(
+                        external_fill_id=trade.external_order_id or oid,
+                    )
                 # A broker fill must reach the local ledger: persist cash and
                 # position changes before any caller sizes the next order.
                 if not trade.is_settled:
@@ -840,12 +880,42 @@ class AlpacaExecutionService:
                     if raw_status in ("canceled", "cancelled")
                     else raw_status.upper()
                 )
-                trade.save(update_fields=["status"])
+                update_fields = ["status"]
+                # A terminal status can still carry an executed slice (a
+                # partial fill followed by a cancel/expiry).  Record that
+                # slice before settling so the ledger and audit chain keep the
+                # real fill instead of a zero-share CANCELLED row (#289).
+                raw_qty = resp.get("filled_qty")
+                if raw_qty is not None:
+                    filled_qty = Decimal(str(raw_qty)).quantize(
+                        Decimal("0.000001")
+                    )
+                    if filled_qty > 0:
+                        trade.filled_quantity = filled_qty
+                        update_fields.append("filled_quantity")
+                        fill_p = resp.get("filled_avg_price") or trade.price
+                        if fill_p is not None:
+                            trade.filled_price = Decimal(str(fill_p))
+                            update_fields.append("filled_price")
+                        if trade.filled_price is not None:
+                            trade.order_value = (
+                                trade.filled_quantity * trade.filled_price
+                            )
+                            update_fields.append("order_value")
+                trade.save(update_fields=update_fields)
+                if trade.filled_quantity and trade.filled_quantity > 0:
+                    # Apply the terminal slice exactly once.  update_position
+                    # sets is_settled inside its locked transaction, so a
+                    # repeated poll (or the autotrader's own terminal-partial
+                    # settle) cannot add the shares twice.
+                    trade.update_position()
                 return True
             return False
         except Exception as ex:
             logger.warning(f"[AlpacaExecutionService] Failed to update trade status for {oid}: {ex}")
-            return False
+            raise BrokerOrderStatusError(
+                f"Alpaca order status unavailable for {oid}: {ex}"
+            ) from ex
 
     def replace_broker_order(
         self,

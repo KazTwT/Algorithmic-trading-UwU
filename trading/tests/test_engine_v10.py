@@ -164,6 +164,40 @@ class V10EnginePlanTests(V10EngineTestCase):
             [stock.ticker for stock in plan["allocations"]], ["TQQQ"]
         )
 
+    def test_regime_inputs_are_exposed_in_the_plan(self):
+        self.write_uptrend()
+        plan = self.engine().plan()
+
+        self.assertTrue(plan["ready"])
+        self.assertGreater(plan["qqq_sma50"], 0)
+        self.assertGreater(plan["qqq_sma200"], 0)
+        self.assertEqual(plan["ladder"], 0)
+        self.assertEqual(plan["ladder_name"], CALM)
+        self.assertAlmostEqual(plan["reentry_buffer_pct"], 1.25, places=2)
+        self.assertTrue(plan["dual_sma_enabled"])
+        self.assertTrue(plan["fast_above_slow"])
+        self.assertIsNotNone(plan["distance_to_sma200_pct"])
+
+    def test_decision_replay_is_cached_by_data_fingerprint(self):
+        from unittest.mock import patch
+
+        from django.core.cache import cache
+
+        self.write_uptrend()
+        cache.clear()
+        engine = self.engine()
+
+        with patch.object(
+            engine, "load_bars", wraps=engine.load_bars
+        ) as load_bars:
+            first, first_error = engine.decision()
+            second, second_error = engine.decision()
+
+        self.assertEqual(first_error, "")
+        self.assertEqual(second_error, "")
+        self.assertEqual(first.regime, second.regime)
+        self.assertEqual(load_bars.call_count, 1)
+
     def test_sizing_never_commits_more_than_equity(self):
         self.write_uptrend()
         plan = self.engine().plan()

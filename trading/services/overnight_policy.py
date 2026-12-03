@@ -494,7 +494,17 @@ def assess_order(
         return refuse(CODE_BAD_QUANTITY, "overnight quantity must be at least 1 share")
 
     price = _dec(last_rth_close)
-    if price is None or price <= 0:
+    if price is None:
+        return refuse(
+            CODE_UNVERIFIED_CLOSE,
+            "no positive last regular-session close to bound the limit price",
+        )
+    if not price.is_finite():
+        return refuse(
+            CODE_BAD_QUOTE,
+            f"non-finite last regular-session close ({last_rth_close})",
+        )
+    if price <= 0:
         return refuse(
             CODE_UNVERIFIED_CLOSE,
             "no positive last regular-session close to bound the limit price",
@@ -504,10 +514,34 @@ def assess_order(
         return refuse(CODE_NO_QUOTE, "no two-sided overnight quote for the symbol")
 
     bid, ask = _dec(quote.bid), _dec(quote.ask)
-    if bid is None or ask is None or bid <= 0 or ask <= 0 or ask < bid:
+    if bid is None or ask is None:
         return refuse(
             CODE_BAD_QUOTE,
             f"malformed overnight quote (bid={quote.bid}, ask={quote.ask})",
+        )
+    if not bid.is_finite() or not ask.is_finite():
+        return refuse(
+            CODE_BAD_QUOTE,
+            f"non-finite overnight quote (bid={quote.bid}, ask={quote.ask})",
+        )
+    if bid <= 0 or ask <= 0 or ask < bid:
+        return refuse(
+            CODE_BAD_QUOTE,
+            f"malformed overnight quote (bid={quote.bid}, ask={quote.ask})",
+        )
+
+    bid_size, ask_size = _dec(quote.bid_size), _dec(quote.ask_size)
+    if (
+        bid_size is None
+        or ask_size is None
+        or not bid_size.is_finite()
+        or not ask_size.is_finite()
+        or bid_size < 0
+        or ask_size < 0
+    ):
+        return refuse(
+            CODE_BAD_QUOTE,
+            f"malformed overnight book sizes (bid={quote.bid_size}, ask={quote.ask_size})",
         )
 
     # A naive timestamp cannot prove which session the quote belongs to.  The
@@ -536,12 +570,12 @@ def assess_order(
             f"{spread_cap} bps cap",
         )
 
-    touch_size = quote.ask_size if action == "BUY" else quote.bid_size
+    touch_size = ask_size if action == "BUY" else bid_size
     required = min(qty, MIN_TOP_OF_BOOK_SHARES)
-    if int(touch_size or 0) < required:
+    if int(touch_size) < required:
         return refuse(
             CODE_THIN_BOOK,
-            f"top of book shows {int(touch_size or 0)} shares; need at least "
+            f"top of book shows {int(touch_size)} shares; need at least "
             f"{required} for a {action}",
         )
 

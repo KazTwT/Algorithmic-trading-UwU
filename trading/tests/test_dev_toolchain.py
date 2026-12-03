@@ -12,7 +12,7 @@ class DevToolchainTests(SimpleTestCase):
 
     def test_dev_requirements_are_exactly_pinned(self):
         dev = self._read("requirements-dev.txt")
-        for tool in ("ruff", "mypy", "pyright", "pre-commit"):
+        for tool in ("ruff", "mypy", "pre-commit"):
             with self.subTest(tool=tool):
                 lines = [l for l in dev.splitlines() if l.startswith(tool)]
                 self.assertEqual(len(lines), 1, dev)
@@ -34,10 +34,12 @@ class DevToolchainTests(SimpleTestCase):
         self.assertNotIn("--fix", precommit)
         self.assertNotIn("ruff-format", precommit)
 
-    def test_pyright_strictness_matches_the_runtime(self):
-        config = self._read("pyrightconfig.json")
-        self.assertIn('"pythonVersion": "3.15"', config)
-        self.assertIn('"useLibraryCodeForTypes": true', config)
+    def test_unusable_pyright_toolchain_is_not_advertised(self):
+        # Pyright produced thousands of pre-existing errors on a clean HEAD and
+        # was pinned but never gated; mypy is the documented type gate.
+        dev = self._read("requirements-dev.txt")
+        self.assertNotIn("pyright", dev)
+        self.assertFalse((Path(settings.BASE_DIR) / "pyrightconfig.json").exists())
 
     def test_required_checks_include_lint_and_typecheck(self):
         contributing = self._read("CONTRIBUTING.md")
@@ -54,6 +56,16 @@ class DevToolchainTests(SimpleTestCase):
         from trading.services import offline_replay_harness
 
         self.assertIn("Union", vars(offline_replay_harness))
+
+    def test_mypy_safe_fcntl_pattern_in_lock_cleanup(self):
+        source = self._read("trading/services/process_lock.py")
+        cleanup = source.split("def cleanup_stale_lock_files", 1)[1].split(
+            "def portfolio_locked", 1
+        )[0]
+        self.assertIn('"LOCK_EX"', cleanup)
+        self.assertIn('"LOCK_NB"', cleanup)
+        self.assertIn("fcntl.flock(fd, lock_flags)", cleanup)
+        self.assertIn("# type: ignore[attr-defined]", cleanup)
 
     def test_gitignore_covers_tool_caches(self):
         ignore = self._read(".gitignore")

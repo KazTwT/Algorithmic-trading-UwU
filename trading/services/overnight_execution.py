@@ -30,6 +30,7 @@ from django.utils import timezone
 from portfolio.models import Trade
 from trading.models import AutomationLog, SystemSettings
 from trading.services.overnight_policy import (
+    CODE_BAD_QUOTE,
     CODE_DEFERRED_EXIT,
     CODE_DISABLED,
     CODE_NO_QUOTE,
@@ -47,14 +48,23 @@ from trading.services.overnight_policy import (
 
 logger = logging.getLogger(__name__)
 
+# Alpaca's overnight book accepts DAY or GTC on LIMIT orders.  V10.1 uses DAY
+# (the order remains active through the next day's sessions until 20:00 ET).
+# Kept as a constant so the documentation freshness test tracks the code.
+OVERNIGHT_TIME_IN_FORCE = "DAY"
+
 
 def _decimal(value: Any) -> Optional[Decimal]:
     if value is None or value == "":
         return None
     try:
-        return Decimal(str(value))
+        parsed = Decimal(str(value))
     except Exception:
         return None
+    # NaN/Infinity are malformed book values, not tradeable prices.  Dropping
+    # them here means a bad broker payload becomes "no quote" and never reaches
+    # Decimal comparisons that would raise InvalidOperation (#300).
+    return parsed if parsed.is_finite() else None
 
 
 def _parse_timestamp(value: Any) -> Optional[datetime]:
@@ -89,7 +99,7 @@ def quote_from_broker_payload(raw: Any, now: Optional[datetime] = None) -> Optio
     try:
         bid_size = int(float(bid_size or 0))
         ask_size = int(float(ask_size or 0))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return None
     as_of = _parse_timestamp(
         raw.get("timestamp") if raw.get("timestamp") is not None else raw.get("t")
@@ -316,6 +326,7 @@ class OvernightExecutionService:
 
         priced: Dict[str, Tuple[Any, Decimal]] = {}
         sell_failed = False
+        sell_working = False
         for ticker, _stock, _delta, action in deltas:
             quote_price = prices.get(ticker)
             if quote_price is None:
@@ -345,8 +356,12 @@ class OvernightExecutionService:
                     base,
                     ticker,
                     action,
-                    "SELL_LEG_FAILED",
-                    "funding sell leg was not placed",
+                    "SELL_NOT_FILLED" if sell_working else "SELL_LEG_FAILED",
+                    (
+                        "funding sell is still working (unfilled)"
+                        if sell_working
+                        else "funding sell leg was not placed"
+                    ),
                 )
                 continue
 
@@ -373,17 +388,36 @@ class OvernightExecutionService:
                 continue
 
             quote = self._quote(ticker)
-            decision = assess_order(
-                action=action,
-                quantity=abs(int(delta)),
-                last_rth_close=price,
-                quote=quote,
-                now=self.now,
-                config=self.config,
-                window=self.window,
-                close_proven=True,
-                is_risk_exit=is_risk_exit,
-            )
+            try:
+                decision = assess_order(
+                    action=action,
+                    quantity=abs(int(delta)),
+                    last_rth_close=price,
+                    quote=quote,
+                    now=self.now,
+                    config=self.config,
+                    window=self.window,
+                    close_proven=True,
+                    is_risk_exit=is_risk_exit,
+                )
+            except Exception as exc:
+                # A malformed quote must fail closed for this symbol without
+                # aborting the other legs of the night cycle (#300).
+                logger.warning(
+                    "[Overnight] quote assessment failed for %s %s: %s",
+                    action,
+                    ticker,
+                    exc,
+                )
+                self._skip(
+                    base,
+                    ticker,
+                    action,
+                    CODE_BAD_QUOTE,
+                    f"quote assessment failed: {exc}",
+                )
+                sell_failed = sell_failed or action == "SELL"
+                continue
             if not decision.allowed:
                 self._skip(base, ticker, action, decision.code, decision.reason)
                 sell_failed = sell_failed or action == "SELL"
@@ -398,11 +432,13 @@ class OvernightExecutionService:
                     quantity=abs(int(delta)),
                     limit_price=decision.limit_price,
                     price=decision.limit_price,
-                    time_in_force="DAY",
+                    time_in_force=OVERNIGHT_TIME_IN_FORCE,
                     extended_hours=True,
+                    night_book=True,
                     strategy_context="v10",
                     decision_reference_price=price,
                     decision_reference_source="rth_close",
+                    confirm_fill=(action == "SELL"),
                 )
             except Exception as exc:
                 logger.warning(
@@ -416,6 +452,21 @@ class OvernightExecutionService:
                 continue
 
             if trade is not None:
+                status = str(getattr(trade, "status", "") or "").upper()
+                if status in ("REJECTED", "CANCELLED", "CANCELED", "EXPIRED", "FAILED"):
+                    # The router can persist a terminal row instead of raising
+                    # (broker rejection, immediate cancel/expiry).  That order
+                    # was not placed: a SELL must not fund the BUY leg and the
+                    # run must not report success on it.
+                    self._skip(
+                        base,
+                        ticker,
+                        action,
+                        f"ORDER_{status}",
+                        f"router returned a terminal {status} order",
+                    )
+                    sell_failed = sell_failed or action == "SELL"
+                    continue
                 if (
                     getattr(trade, "source", "manual") == "manual"
                     and hasattr(trade, "save")
@@ -432,6 +483,13 @@ class OvernightExecutionService:
                         "reason": decision.reason,
                     }
                 )
+                if action == "SELL":
+                    filled = getattr(trade, "filled_quantity", 0) or 0
+                    if status != "FILLED" or filled < abs(int(delta)):
+                        # A working sell does not release cash; the backing BUY
+                        # must wait for a confirmed fill or the 09:30 rotation.
+                        sell_working = True
+                        sell_failed = True
             else:
                 # A router that silently returns None did not place the order;
                 # a sell leg that did not happen cannot fund the buy leg.

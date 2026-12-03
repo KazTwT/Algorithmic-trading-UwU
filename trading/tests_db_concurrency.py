@@ -289,7 +289,8 @@ class DatabaseConcurrencyTestCase(TransactionTestCase):
         ]
 
         mock_balance_response = MagicMock()
-        mock_balance_response.body = [{"cash": 85000.50}]
+        # Confirmed cash and equity: reconciliation may close stale rows.
+        mock_balance_response.body = [{"cash": 85000.50, "total": 95050.50}]
 
         # Seed an old stale position that should be closed out
         stale_pos, _ = Position.objects.get_or_create(

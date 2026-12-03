@@ -1,11 +1,14 @@
-from datetime import date, datetime, timezone as dt_timezone
+from datetime import date, datetime, timedelta, timezone as dt_timezone
 
 from django.test import SimpleTestCase
 
 from trading.services.market_calendar import (
+    EASTERN_TZ,
+    get_eastern_time,
     get_market_session_info,
     get_session_window,
     is_market_open,
+    to_eastern_time,
 )
 
 
@@ -82,6 +85,44 @@ class MarketSessionWindowTests(SimpleTestCase):
         self.assertEqual(get_session_window("regular", date(2026, 11, 27)), (570, 780))
         self.assertEqual(get_session_window("extended", date(2026, 11, 27)), (240, 1200))
         self.assertEqual(get_session_window("twenty_three_hour", date(2026, 11, 27)), (0, 1380))
+
+
+class EasternTimeZoneTests(SimpleTestCase):
+    """#141: the Eastern helper follows the IANA DST rules, not a fixed offset."""
+
+    def test_spring_forward_uses_est_then_edt(self):
+        before = to_eastern_time(
+            datetime(2026, 3, 8, 6, 59, tzinfo=dt_timezone.utc)
+        )
+        after = to_eastern_time(
+            datetime(2026, 3, 8, 7, 0, tzinfo=dt_timezone.utc)
+        )
+
+        self.assertEqual(before.utcoffset(), timedelta(hours=-5))
+        self.assertEqual(after.utcoffset(), timedelta(hours=-4))
+        # Both inputs are one real minute apart even though the Eastern wall
+        # clock skips 02:00-02:59.
+        self.assertEqual(
+            after.astimezone(dt_timezone.utc) - before.astimezone(dt_timezone.utc),
+            timedelta(minutes=1),
+        )
+
+    def test_fall_back_uses_edt_then_est(self):
+        before = to_eastern_time(
+            datetime(2026, 11, 1, 5, 59, tzinfo=dt_timezone.utc)
+        )
+        after = to_eastern_time(
+            datetime(2026, 11, 1, 6, 0, tzinfo=dt_timezone.utc)
+        )
+
+        self.assertEqual(before.utcoffset(), timedelta(hours=-4))
+        self.assertEqual(after.utcoffset(), timedelta(hours=-5))
+        self.assertEqual(after.hour, 1)
+
+    def test_current_eastern_time_uses_the_iana_zone(self):
+        now = get_eastern_time()
+
+        self.assertIs(now.tzinfo, EASTERN_TZ)
 
 
 class JuneteenthAndHolidayWeekendTests(SimpleTestCase):

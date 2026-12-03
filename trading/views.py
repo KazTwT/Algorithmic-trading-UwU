@@ -12,10 +12,15 @@ import uuid
 import re
 import secrets
 import logging
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
 from django.db.models import Count, Min, Max, F
 from trading.models import Stock, PriceData, MomentumScore, TradingSignal, RebalanceEvent, SystemSettings, AutomationLog, SimulationRun
+from trading.services.numeric import (
+    parse_finite_decimal,
+    parse_positive_finite_decimal,
+)
 from trading.services.price_cache import invalidate_latest_close_cache
+from trading.services.v10_history import provider_daily_bar_fields
 from portfolio.models import Portfolio, Position, Trade, PerformanceMetric
 
 logger = logging.getLogger(__name__)
@@ -42,38 +47,91 @@ def get_latest_close_prices(stock_ids):
     missing_ids = []
     for sid, k in cache_keys.items():
         if k in cached:
-            result[sid] = cached[k]
+            # Raw SQL / an older cache entry can yield a float; every caller
+            # multiplies this by a Decimal (signals target value), so normalize
+            # the public resolver contract to Decimal.
+            value = cached[k]
+            result[sid] = (
+                value if isinstance(value, Decimal) else Decimal(str(value))
+            )
         else:
             missing_ids.append(sid)
 
     if missing_ids:
+        from datetime import date as _date
+
         from django.db import connection
+
+        from trading.services.overnight_policy import rth_close_problem
 
         placeholders = ",".join(["%s"] * len(missing_ids))
         to_cache = {}
+        best = {}
         with connection.cursor() as cursor:
-            # MAX(id) returns whichever row was inserted last, which is not the
-            # same as the newest session: a gap backfill for an old date would
-            # win and the UI/risk code would value the book at that old close.
+            # MAX(date) is not enough: a present night/partial print has a later
+            # date but cannot prove an RTH close.  Rank rows per stock and keep
+            # the newest bar the engine would actually accept.
             cursor.execute(
-                "SELECT p.stock_id, p.close "
-                "FROM trading_pricedata p "
-                "INNER JOIN ("
-                "  SELECT stock_id, MAX(date) AS max_date "
+                "SELECT stock_id, date, session_kind, close_minute_et, close "
+                "FROM ("
+                "  SELECT stock_id, date, session_kind, close_minute_et, close,"
+                "         ROW_NUMBER() OVER ("
+                "             PARTITION BY stock_id ORDER BY date DESC"
+                "         ) AS rn "
                 "  FROM trading_pricedata "
-                f"  WHERE stock_id IN ({placeholders}) "
-                "  GROUP BY stock_id"
-                ") latest "
-                "ON p.stock_id = latest.stock_id AND p.date = latest.max_date",
+                f"  WHERE stock_id IN ({placeholders}) AND close > 0"
+                ") ranked "
+                "WHERE rn <= 30 "
+                "ORDER BY stock_id, date DESC",
                 missing_ids,
             )
-            for sid, close in cursor.fetchall():
-                result[sid] = close
-                to_cache[cache_keys[sid]] = close
+            for sid, day, kind, minute, close in cursor.fetchall():
+                if sid in best:
+                    continue
+                if not hasattr(day, "year"):
+                    try:
+                        day = _date.fromisoformat(str(day)[:10])
+                    except ValueError:
+                        continue
+                if rth_close_problem(day, kind, minute) is None:
+                    best[sid] = close
+        for sid, close in best.items():
+            value = close if isinstance(close, Decimal) else Decimal(str(close))
+            result[sid] = value
+            to_cache[cache_keys[sid]] = value
         if to_cache:
             cache.set_many(to_cache, 60)
 
     return result
+
+
+def _latest_stored_close(stock_id):
+    """Newest stored close for one stock, without materializing its history."""
+
+    return (
+        PriceData.objects.filter(stock_id=stock_id)
+        .order_by('-date')
+        .values_list('close', flat=True)
+        .first()
+    )
+
+
+def _latest_verified_stored_close(stock_id):
+    """Newest stored RTH close for one stock (bounded tail scan)."""
+
+    from trading.services.overnight_policy import rth_close_problem
+
+    rows = (
+        PriceData.objects.filter(stock_id=stock_id, close__isnull=False)
+        .order_by("-date")
+        .values_list("date", "close", "session_kind", "close_minute_et")[:10]
+    )
+    for day, close, kind, minute in rows:
+        if close is None or close <= 0:
+            continue
+        if rth_close_problem(day, kind, minute) is None:
+            return close
+    return None
 
 
 def _row_adjusted_close(row):
@@ -84,6 +142,73 @@ def _row_adjusted_close(row):
     """
     value = row.get("adjusted_close")
     return Decimal(str(value)) if value is not None else None
+
+
+def _upsert_price_history(stock, rows):
+    """Insert unseen bars and repair existing dates in place.
+
+    Universe Refresh used to skip every date it already had, so a raw-only,
+    split-adjusted or provider-corrected bar could never be repaired.  Returns
+    ``(created, updated)`` and writes RTH provenance for every repaired row.
+    """
+
+    existing = {
+        day: (pk, adjusted)
+        for day, pk, adjusted in stock.price_data.values_list(
+            "date", "id", "adjusted_close"
+        )
+    }
+    by_date = {}
+    for row in rows:
+        day = row["date"]
+        adjusted = _row_adjusted_close(row)
+        if (
+            adjusted is None
+            and day in existing
+            and existing[day][1] is not None
+        ):
+            # A provider payload without adjclose must not wipe a valid one.
+            adjusted = existing[day][1]
+        by_date[day] = dict(
+            open_price=Decimal(str(row["open"])),
+            high=Decimal(str(row["high"])),
+            low=Decimal(str(row["low"])),
+            close=Decimal(str(row["close"])),
+            volume=int(row["volume"] or 0),
+            adjusted_close=adjusted,
+            **provider_daily_bar_fields(day),
+        )
+
+    new_objs = []
+    update_objs = []
+    for day, values in by_date.items():
+        existing_id = existing.get(day, (None, None))[0]
+        if existing_id is not None:
+            update_objs.append(
+                PriceData(id=existing_id, stock=stock, date=day, **values)
+            )
+        else:
+            new_objs.append(PriceData(stock=stock, date=day, **values))
+
+    if new_objs:
+        PriceData.objects.bulk_create(new_objs)
+    if update_objs:
+        PriceData.objects.bulk_update(
+            update_objs,
+            [
+                "open_price",
+                "high",
+                "low",
+                "close",
+                "volume",
+                "adjusted_close",
+                "session_kind",
+                "close_minute_et",
+            ],
+        )
+    if new_objs or update_objs:
+        invalidate_latest_close_cache(stock_ids=[stock.id])
+    return len(new_objs), len(update_objs)
 
 
 def _coerce_int(value, default, minimum=None, maximum=None):
@@ -106,6 +231,40 @@ def _parse_portfolio_id(raw):
     except (TypeError, ValueError):
         return None
     return portfolio_id if portfolio_id > 0 else None
+
+
+def _safe_order_error(error: object) -> str:
+    """Map a broker/DB exception to a public message without raw details.
+
+    Manual order endpoints show this text (JSON or flash); the raw exception is
+    logged server-side by the caller.  Never include hostnames, driver text,
+    SQL, credentials, or broker payloads in it.
+    """
+
+    text = str(error).lower()
+    if "closed" in text:
+        return (
+            "Market is currently closed. Brokerage rejected the order. Orders "
+            "can be submitted during market hours (Mon-Fri 9:30 AM - 4:00 PM ET)."
+        )
+    if "insufficient qty" in text or "held for orders" in text:
+        return (
+            "The broker could not release the shares for this order. "
+            "Reconcile open orders and retry."
+        )
+    if "buying power" in text or "insufficient funds" in text:
+        return "The broker rejected the order for insufficient buying power."
+    if "timeout" in text or "timed out" in text or "no response" in text:
+        return (
+            "The broker did not confirm the order. Check open orders before "
+            "retrying."
+        )
+    if "401" in text or "unauthorized" in text or "signature" in text:
+        return "The broker rejected the request credentials. Reconnect the broker account."
+    return (
+        "The order could not be completed. Check the broker connection and "
+        "open orders; details were written to the server log."
+    )
 
 
 def home_portfolio(request):
@@ -160,24 +319,10 @@ def dashboard(request):
     # Get recent rebalance events
     recent_rebalances = list(RebalanceEvent.objects.order_by('-date')[:5])
     
-    # Get active portfolios and main portfolio holdings
+    # Get active portfolios and main portfolio holdings.  Rendering the
+    # dashboard is a read-only operation: it must never fabricate a $100k
+    # portfolio or restore/retarget a broker connection on a plain GET.
     portfolios = list(Portfolio.objects.filter(is_active=True))
-    if not portfolios:
-        from trading.services.portfolio_restorer import restore_connected_portfolio_if_missing
-        restored = restore_connected_portfolio_if_missing()
-        if restored:
-            portfolios = [restored]
-        else:
-            default_port, _ = Portfolio.objects.get_or_create(
-                name="Strategy V10.1 Master Portfolio",
-                defaults={
-                    "initial_cash": Decimal("100000.00"),
-                    "current_cash": Decimal("100000.00"),
-                    "total_value": Decimal("100000.00"),
-                    "is_active": True,
-                }
-            )
-            portfolios = [default_port]
     connected_ports = []
     try:
         from trading.services.order_router import _is_broker_connected
@@ -310,19 +455,32 @@ def dashboard(request):
     # 28-day GitHub contribution-style grid (4 weeks) - Cached with 60s TTL
     activity_grid = cache.get("dashboard_activity_grid_28d")
     if activity_grid is None:
+        from django.db.models.functions import TruncDate
+
         today = timezone.now().date()
         start_date = today - timedelta(days=27)
+        window_start = timezone.now() - timedelta(days=28)
 
-        recent_28d_trades = list(Trade.objects.filter(created_at__gte=timezone.now() - timedelta(days=28)).values_list('created_at', flat=True))
-        recent_28d_logs = list(AutomationLog.objects.filter(timestamp__gte=timezone.now() - timedelta(days=28)).values_list('timestamp', flat=True))
-
+        # Aggregate per day in SQL: loading every trade/log timestamp into
+        # Python made the dashboard cost grow with total history.
+        trade_counts = dict(
+            Trade.objects.filter(created_at__gte=window_start)
+            .annotate(day=TruncDate("created_at"))
+            .values("day")
+            .annotate(actions=Count("id"))
+            .values_list("day", "actions")
+        )
+        log_counts = dict(
+            AutomationLog.objects.filter(timestamp__gte=window_start)
+            .annotate(day=TruncDate("timestamp"))
+            .values("day")
+            .annotate(actions=Count("id"))
+            .values_list("day", "actions")
+        )
         daily_actions = {}
-        for dt in recent_28d_trades:
-            d = dt.date()
-            daily_actions[d] = daily_actions.get(d, 0) + 1
-        for dt in recent_28d_logs:
-            d = dt.date()
-            daily_actions[d] = daily_actions.get(d, 0) + 1
+        for source in (trade_counts, log_counts):
+            for day, actions in source.items():
+                daily_actions[day] = daily_actions.get(day, 0) + int(actions)
 
         activity_grid = []
         for day_offset in range(28):
@@ -369,7 +527,7 @@ def dashboard(request):
             'type': 'LOG',
             'action': l.get_action_display() if hasattr(l, 'get_action_display') else l.action,
             'badge_class': 'bg-primary-subtle text-primary border border-primary-subtle' if l.status == 'SUCCESS' else ('bg-danger-subtle text-danger border border-danger-subtle' if l.status == 'ERROR' else 'bg-secondary-subtle text-secondary border'),
-            'details': l.details or 'Engine cycle executed',
+            'details': l.redacted_details or 'Engine cycle executed',
             'source_page': 'Strategy Engine' if 'SIGNAL' in l.action or 'V5' in l.action else ('Risk Desk' if 'STOP' in l.action or 'CIRCUIT' in l.action else 'System'),
             'icon': 'bi-cpu' if 'STRATEGY' in l.action or 'V5' in l.action else ('bi-shield-check' if 'STOP' in l.action or 'CIRCUIT' in l.action else 'bi-activity'),
         })
@@ -421,8 +579,16 @@ def dashboard(request):
         if close is not None and float(close) > 0:
             trade_prices[stock.ticker.upper()] = float(close)
 
+    try:
+        from trading.services.engine_v10 import V10Engine
+
+        v10_price_provenance = V10Engine().latest_provenance()
+    except Exception:
+        v10_price_provenance = {}
+
     context = {
         'trade_prices': trade_prices,
+        'v10_price_provenance': v10_price_provenance,
         'calculation_date': calculation_date,
         'momentum_stats': momentum_stats,
         'top_performers': top_performers,
@@ -504,6 +670,8 @@ def portfolio_detail(request, portfolio_id):
             .order_by("stock_id", "-created_at")[:500]
         ):
             signals_by_stock.setdefault(sig.stock_id, []).append(sig)
+    from trading.services.redaction import redact_secrets
+
     for trade in recent_trades:
         why = ""
         candidates = signals_by_stock.get(trade.stock_id, [])
@@ -519,14 +687,18 @@ def portfolio_detail(request, portfolio_id):
                     why = sig.reason
                     break
         if not why:
-            why = (trade.error_message or "").strip()
+            why = redact_secrets((trade.error_message or "").strip())
         if not why and getattr(trade, "source", "manual") != "manual":
             why = trade.source_label
         trade.why = why or "Manual order"
 
-    # Get active open/pending orders
+    # Get active open/pending orders.  Use the shared status set so ACCEPTED /
+    # NEW / HELD / PARTIALLY_FILLED working orders are visible instead of
+    # falling through to the empty state.
+    from trading.services.order_router import OPEN_ORDER_STATUSES
+
     open_orders = list(portfolio.trades.filter(
-        status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
+        status__in=OPEN_ORDER_STATUSES,
         is_settled=False,
     ).select_related('stock', 'parent_trade').order_by('-created_at'))
     
@@ -616,34 +788,19 @@ def trading_signals(request):
         selected_portfolio = active_portfolios[0]
 
     if not active_portfolios:
-        TradingSignal.objects.all().delete()
         signals = []
     else:
         target_portfolios = [selected_portfolio] if selected_portfolio else active_portfolios
-        # 1. Purge executed signals and orphan sell signals (debounced 60s to prevent locks on GET)
-        if not cache.get("signals_purged_recently"):
-            TradingSignal.objects.filter(is_executed=True).delete()
-            all_held_stock_ids = set(Stock.objects.filter(position__portfolio__in=active_portfolios, position__quantity__gt=0).values_list('id', flat=True))
-            TradingSignal.objects.filter(is_executed=False, signal_type='SELL').exclude(stock_id__in=all_held_stock_ids).delete()
-            cache.set("signals_purged_recently", True, 60)
-            active_stock_ids = all_held_stock_ids if (len(target_portfolios) == len(active_portfolios)) else set(Stock.objects.filter(position__portfolio__in=target_portfolios, position__quantity__gt=0).values_list('id', flat=True))
-        else:
-            active_stock_ids = set(Stock.objects.filter(position__portfolio__in=target_portfolios, position__quantity__gt=0).values_list('id', flat=True))
-
         from trading.services.engine_v10 import ASSET_TICKERS as _V10_ASSETS
 
-        # 1. Purge executed signals and orphan sell signals (debounced 60s to prevent locks on GET)
-        if not cache.get("signals_purged_recently"):
-            TradingSignal.objects.filter(is_executed=True).delete()
-            TradingSignal.objects.filter(is_executed=False).exclude(
-                stock__ticker__in=_V10_ASSETS
-            ).delete()
-            all_held_stock_ids = set(Stock.objects.filter(position__portfolio__in=active_portfolios, position__quantity__gt=0).values_list('id', flat=True))
-            TradingSignal.objects.filter(is_executed=False, signal_type='SELL').exclude(stock_id__in=all_held_stock_ids).delete()
-            cache.set("signals_purged_recently", True, 60)
-            active_stock_ids = all_held_stock_ids if (len(target_portfolios) == len(active_portfolios)) else set(Stock.objects.filter(position__portfolio__in=target_portfolios, position__quantity__gt=0).values_list('id', flat=True))
-        else:
-            active_stock_ids = set(Stock.objects.filter(position__portfolio__in=target_portfolios, position__quantity__gt=0).values_list('id', flat=True))
+        # A GET only filters in memory.  Deleting non-V10/executed/orphan rows
+        # here made a page refresh mutate the signal table.
+        active_stock_ids = set(
+            Stock.objects.filter(
+                position__portfolio__in=target_portfolios,
+                position__quantity__gt=0,
+            ).values_list('id', flat=True)
+        )
 
         all_signals = list(
             TradingSignal.objects.filter(
@@ -672,8 +829,8 @@ def trading_signals(request):
     pending_buys = [s for s in signals if s.signal_type == 'BUY']
     pending_sells = [s for s in signals if s.signal_type == 'SELL']
 
-    # Ensure every pending buy has a valid non-zero target_value using cached prices (batch updated)
-    signals_to_update = []
+    # Display a computed notional for a pending buy without persisting it on a
+    # GET; execution sizes from target_quantity/price when target_value is unset.
     for s in pending_buys:
         if not s.target_value or s.target_value <= Decimal("0"):
             price = s.stock._cached_latest_close
@@ -682,10 +839,7 @@ def trading_signals(request):
             # empty so the execution path reports "price unavailable" instead
             # of inventing a $150 fill.
             if price and price > Decimal("0"):
-                s.target_value = Decimal(str(qty)) * price
-                signals_to_update.append(s)
-    if signals_to_update:
-        TradingSignal.objects.bulk_update(signals_to_update, ['target_value'])
+                s.target_value = Decimal(str(qty)) * Decimal(str(price))
 
     total_to_invest = sum((s.target_value or Decimal('0')) for s in pending_buys)
 
@@ -711,16 +865,6 @@ def trading_signals(request):
             s.computed_target_price = None
             s.computed_stop_price = None
 
-    # 25-Holding Slot Structure Metrics for target portfolio
-    total_slots = 25
-    active_holdings_count = 0
-    if selected_portfolio:
-        active_holdings_count = selected_portfolio.positions.exclude(quantity=0).count()
-    open_slots_count = max(0, total_slots - active_holdings_count)
-    slot_capacity_pct = round((active_holdings_count / total_slots) * 100, 1)
-    planned_fill_count = min(total_slots, active_holdings_count + len(pending_buys))
-    planned_fill_pct = round((planned_fill_count / total_slots) * 100, 1)
-
     context = {
         'signals': signals,
         'buy_signals_count': buy_signals_count,
@@ -732,14 +876,7 @@ def trading_signals(request):
         'market_regime': market_regime,
         'market_regime_data': market_regime_data,
         'system_settings': settings_obj,
-        'max_stock_capital': getattr(settings, 'MAX_PER_STOCK_CAPITAL', 5000.00),
         'selected_portfolio': selected_portfolio,
-        'total_slots': total_slots,
-        'occupied_slots_count': active_holdings_count,
-        'open_slots_count': open_slots_count,
-        'slot_capacity_pct': slot_capacity_pct,
-        'planned_fill_count': planned_fill_count,
-        'planned_fill_pct': planned_fill_pct,
         'last_cycle_log': AutomationLog.objects.filter(action='CYCLE_RUN').order_by('-timestamp').first(),
     }
 
@@ -843,11 +980,10 @@ def create_portfolio(request):
         description = request.POST.get('description', '').strip()
         account_type = request.POST.get('account_type', 'simulated')
         
-        try:
-            cash_val = Decimal(str(request.POST.get('initial_cash') or request.POST.get('account_cash') or '100000.00'))
-            if cash_val <= 0:
-                cash_val = Decimal('100000.00')
-        except Exception:
+        cash_val = parse_positive_finite_decimal(
+            request.POST.get('initial_cash') or request.POST.get('account_cash')
+        )
+        if cash_val is None:
             cash_val = Decimal('100000.00')
             
         if not name:
@@ -899,12 +1035,6 @@ def create_portfolio(request):
 def portfolio_list(request):
     """Render list of all active user portfolios."""
     portfolios = list(Portfolio.objects.filter(is_active=True).order_by('name'))
-    if not portfolios:
-        from trading.services.portfolio_restorer import restore_connected_portfolio_if_missing
-        restored = restore_connected_portfolio_if_missing()
-        if restored:
-            portfolios = [restored]
-    
     context = {
         'portfolios': portfolios,
     }
@@ -921,7 +1051,11 @@ def delete_portfolio(request, portfolio_id):
         if request.POST.get('confirm_delete') == 'yes':
             portfolio_name = portfolio.name
             
-            # SnapTrade user & connection cleanup
+            # SnapTrade user & connection cleanup.  A failed revoke must abort
+            # the deletion: wiping local credentials while the brokerage link
+            # remains active hides a live connection and falsely reports
+            # success.
+            revoke_failed = False
             if portfolio.snaptrade_user_id:
                 try:
                     from trading.services.snaptrade_client import get_trading_executor
@@ -929,27 +1063,21 @@ def delete_portfolio(request, portfolio_id):
 
                     # Try to disable/delete the brokerage authorization for this connection
                     if portfolio.snaptrade_user_secret and hasattr(executor.snaptrade, "connections"):
-                        try:
-                            auths_resp = executor.snaptrade.connections.list_brokerage_authorizations(
-                                user_id=portfolio.snaptrade_user_id,
-                                user_secret=portfolio.snaptrade_user_secret,
-                            )
-                            auths = auths_resp.body if hasattr(auths_resp, "body") else auths_resp
-                            if isinstance(auths, list):
-                                for auth in auths:
-                                    auth_id = getattr(auth, "id", None) or (auth.get("id") if isinstance(auth, dict) else None)
-                                    if auth_id:
-                                        try:
-                                            executor.snaptrade.connections.disable_brokerage_authorization(
-                                                authorization_id=str(auth_id),
-                                                user_id=portfolio.snaptrade_user_id,
-                                                user_secret=portfolio.snaptrade_user_secret,
-                                            )
-                                            logger.info(f"Disabled SnapTrade authorization {auth_id} for portfolio {portfolio.id}")
-                                        except Exception as d_ex:
-                                            logger.debug(f"Auth disable notice: {d_ex}")
-                        except Exception as list_ex:
-                            logger.debug(f"List auths notice: {list_ex}")
+                        auths_resp = executor.snaptrade.connections.list_brokerage_authorizations(
+                            user_id=portfolio.snaptrade_user_id,
+                            user_secret=portfolio.snaptrade_user_secret,
+                        )
+                        auths = auths_resp.body if hasattr(auths_resp, "body") else auths_resp
+                        if isinstance(auths, list):
+                            for auth in auths:
+                                auth_id = getattr(auth, "id", None) or (auth.get("id") if isinstance(auth, dict) else None)
+                                if auth_id:
+                                    executor.snaptrade.connections.disable_brokerage_authorization(
+                                        authorization_id=str(auth_id),
+                                        user_id=portfolio.snaptrade_user_id,
+                                        user_secret=portfolio.snaptrade_user_secret,
+                                    )
+                                    logger.info(f"Disabled SnapTrade authorization {auth_id} for portfolio {portfolio.id}")
 
                     other_ports = Portfolio.objects.filter(
                         snaptrade_user_id=portfolio.snaptrade_user_id,
@@ -959,7 +1087,25 @@ def delete_portfolio(request, portfolio_id):
                         executor.snaptrade.authentication.delete_snap_trade_user(user_id=portfolio.snaptrade_user_id)
                         logger.info(f"Deleted SnapTrade user {portfolio.snaptrade_user_id}")
                 except Exception as ex:
-                    logger.warning(f"Error deregistering SnapTrade connection for portfolio {portfolio.id}: {ex}")
+                    revoke_failed = True
+                    logger.error(
+                        "SnapTrade revoke failed for portfolio %s: %s",
+                        portfolio.id,
+                        ex,
+                        exc_info=True,
+                    )
+
+            if revoke_failed:
+                messages.error(
+                    request,
+                    f'Portfolio "{portfolio_name}" was NOT deleted: the '
+                    "brokerage authorization could not be revoked. Retry, or "
+                    "revoke the connection in SnapTrade first. The details "
+                    "were written to the server log.",
+                )
+                return redirect(
+                    'trading:portfolio_detail', portfolio_id=portfolio.id
+                )
 
             # Disconnect and soft delete
             portfolio.is_active = False
@@ -972,7 +1118,7 @@ def delete_portfolio(request, portfolio_id):
             try:
                 import os
                 from django.conf import settings as django_settings
-                snapshot_file = django_settings.BASE_DIR / "saved_portfolio_snapshot.json"
+                snapshot_file = django_settings.DATA_DIR / "saved_portfolio_snapshot.json"
                 if os.path.exists(snapshot_file):
                     os.remove(snapshot_file)
             except Exception:
@@ -1160,7 +1306,7 @@ def initiate_snaptrade_auth(request):
         logger.exception("SnapTrade authentication initialization failed")
         return JsonResponse({
             'success': False,
-            'error': f"Failed to initialize brokerage connection: {str(e)}"
+            'error': "Failed to initialize brokerage connection. The details were written to the server log."
         })
 
 
@@ -1328,7 +1474,7 @@ def snaptrade_callback(request):
         
     except Exception as e:
         logger.exception("SnapTrade callback handling error")
-        messages.error(request, f"Error completing brokerage connection: {str(e)}")
+        messages.error(request, "Error completing brokerage connection. The details were written to the server log.")
         return redirect('trading:create_portfolio')
 
 
@@ -1383,24 +1529,29 @@ def execute_trade(request, portfolio_id):
 
     limit_price = None
     if request.POST.get('limit_price'):
-        try:
-            limit_price = Decimal(str(request.POST.get('limit_price')).strip())
-        except (ValueError, TypeError, InvalidOperation):
-            limit_price = None
+        limit_price = parse_positive_finite_decimal(request.POST.get('limit_price'))
+        if limit_price is None:
+            return _err_res(
+                'limit_price must be a positive finite number.', status=400
+            )
 
     stop_price = None
     if request.POST.get('stop_price'):
-        try:
-            stop_price = Decimal(str(request.POST.get('stop_price')).strip())
-        except (ValueError, TypeError, InvalidOperation):
-            stop_price = None
+        stop_price = parse_positive_finite_decimal(request.POST.get('stop_price'))
+        if stop_price is None:
+            return _err_res(
+                'stop_price must be a positive finite number.', status=400
+            )
 
     trail_percent = None
     if request.POST.get('trail_percent'):
-        try:
-            trail_percent = Decimal(str(request.POST.get('trail_percent')).strip())
-        except (ValueError, TypeError, InvalidOperation):
-            trail_percent = None
+        trail_percent = parse_positive_finite_decimal(
+            request.POST.get('trail_percent')
+        )
+        if trail_percent is None:
+            return _err_res(
+                'trail_percent must be a positive finite number.', status=400
+            )
 
     from trading.services.massive_client import get_massive_client, SP500_UNIVERSE
     meta = SP500_UNIVERSE.get(stock_ticker, {})
@@ -1485,6 +1636,8 @@ def execute_trade(request, portfolio_id):
             'A portfolio cycle or manual order is already running for this portfolio.',
             status=409,
         )
+    # Revalidate cash/equity under the same exclusion boundary as the order.
+    portfolio.refresh_from_db()
     try:
         trade = order_router.route_order(
             portfolio=portfolio,
@@ -1506,7 +1659,13 @@ def execute_trade(request, portfolio_id):
             return _err_res(f'Failed to place {order_type} {trade_type} order for {stock_ticker}.', status=400)
 
         if trade.status in ('REJECTED', 'FAILED', 'ERROR'):
-            err_reason = getattr(trade, 'rejection_reason', None) or trade.error_message or f"Broker order status: {trade.status}"
+            from trading.services.redaction import redact_secrets
+
+            err_reason = redact_secrets(
+                getattr(trade, 'rejection_reason', None)
+                or trade.error_message
+                or f"Broker order status: {trade.status}"
+            )
             return _err_res(f'Order {trade.status.lower()} for {stock_ticker}: {err_reason}', status=400)
 
         if trade.status == "FILLED":
@@ -1521,10 +1680,7 @@ def execute_trade(request, portfolio_id):
         return _err_res(f'Risk Guardrail Rejection: {rve.message}', risk_code=rve.risk_code)
     except Exception as e:
         logger.error(f"Error executing trade: {e}", exc_info=True)
-        err_msg = str(e)
-        if "closed" in err_msg.lower():
-            err_msg = f"Broker note: Market is currently closed. Brokerage rejected the market order. Try again during market hours (Mon-Fri 9:30 AM - 4:00 PM ET) or orders will queue."
-        return _err_res(f'Broker Error: {err_msg}')
+        return _err_res(f'Broker Error: {_safe_order_error(e)}')
     finally:
         trade_lock.release()
 
@@ -1613,13 +1769,13 @@ def execute_signal_trade(request, signal_id):
     # Determine trade amount (custom override or rank-weighted target_value, max $5,000 per stock)
     custom_amount = request.POST.get('trade_value') or request.POST.get('custom_amount')
     trade_amount = None
-    if custom_amount:
-        try:
-            val = Decimal(str(custom_amount))
-            if val > 0:
-                trade_amount = val
-        except (ValueError, TypeError):
-            pass
+    if custom_amount is not None and str(custom_amount).strip():
+        trade_amount = parse_positive_finite_decimal(custom_amount)
+        if trade_amount is None:
+            return JsonResponse({
+                'success': False,
+                'error': 'trade_value must be a positive finite number.',
+            }, status=400)
 
     if trade_amount is not None:
         # Max per-stock cap ceiling from dynamic SystemSettings
@@ -1722,13 +1878,10 @@ def execute_signal_trade(request, signal_id):
             'risk_code': rve.risk_code,
         }, status=400)
     except Exception as e:
-        err_str = str(e)
-        logger.error(f"Error executing {signal.signal_type} trade for {signal.stock.ticker}: {err_str}")
-        if "closed" in err_str.lower():
-            err_str = "Market is currently closed. Brokerage rejected the order. Orders can be submitted during market hours (Mon-Fri 9:30 AM - 4:00 PM ET)."
+        logger.error(f"Error executing {signal.signal_type} trade for {signal.stock.ticker}: {e}", exc_info=True)
         return JsonResponse({
             'success': False,
-            'error': f'Order Error: {err_str}'
+            'error': f'Order Error: {_safe_order_error(e)}'
         })
     finally:
         signal_lock.release()
@@ -1788,7 +1941,7 @@ def generate_signals(request):
         logger.error(f"V10.1 cycle failed for portfolio {portfolio.name}: {e}")
         return JsonResponse({
             'success': False,
-            'error': f'Failed to run the V10.1 cycle: {str(e)}'
+            'error': 'Failed to run the V10.1 cycle. The details were written to the server log.'
         })
 
     if not result.get('success'):
@@ -1870,21 +2023,11 @@ def _execute_portfolio_sells_batch(portfolio, user_secret, use_broker, trading_e
     stock_ids = [signal.stock_id for signal in owned_pending_sells]
     latest_prices = {}
     if stock_ids:
-        cutoff = timezone.now().date() - timedelta(days=14)
-        recent_prices = PriceData.objects.filter(
-            stock_id__in=stock_ids, date__gte=cutoff
-        ).order_by('stock_id', '-date').values_list('stock_id', 'close')
-        for sid, close in recent_prices:
-            if sid not in latest_prices:
+        # Provenance-aware: a newer night/partial row must not price the batch.
+        for sid in dict.fromkeys(stock_ids):
+            close = _latest_verified_stored_close(sid)
+            if close is not None:
                 latest_prices[sid] = close
-        missing_ids = [sid for sid in stock_ids if sid not in latest_prices]
-        if missing_ids:
-            fallback_prices = PriceData.objects.filter(
-                stock_id__in=missing_ids
-            ).order_by('stock_id', '-date').values_list('stock_id', 'close')
-            for sid, close in fallback_prices:
-                if sid not in latest_prices:
-                    latest_prices[sid] = close
 
     executed_trades = []
     failed_orders = []
@@ -2022,21 +2165,11 @@ def _execute_portfolio_buys_batch(portfolio, user_secret, use_broker, trading_ex
     stock_ids = [signal.stock_id for signal in pending_buys]
     latest_prices = {}
     if stock_ids:
-        cutoff = timezone.now().date() - timedelta(days=14)
-        recent_prices = PriceData.objects.filter(
-            stock_id__in=stock_ids, date__gte=cutoff
-        ).order_by('stock_id', '-date').values_list('stock_id', 'close')
-        for sid, close in recent_prices:
-            if sid not in latest_prices:
+        # Provenance-aware: a newer night/partial row must not price the batch.
+        for sid in dict.fromkeys(stock_ids):
+            close = _latest_verified_stored_close(sid)
+            if close is not None:
                 latest_prices[sid] = close
-        missing_ids = [sid for sid in stock_ids if sid not in latest_prices]
-        if missing_ids:
-            fallback_prices = PriceData.objects.filter(
-                stock_id__in=missing_ids
-            ).order_by('stock_id', '-date').values_list('stock_id', 'close')
-            for sid, close in fallback_prices:
-                if sid not in latest_prices:
-                    latest_prices[sid] = close
 
     executed_trades = []
     failed_orders = []
@@ -2452,7 +2585,13 @@ def execute_all_rebalance(request):
             try:
                 if hasattr(trading_executor, "sync_portfolio_positions"):
                     trading_executor.sync_portfolio_positions(
-                        portfolio, user_secret=user_secret
+                        portfolio,
+                        user_secret=user_secret,
+                        # This view already holds the per-portfolio
+                        # rebalance lock; without this flag the sync decorator
+                        # tries to re-acquire it, fails, and silently returns
+                        # stale local positions just before the BUY leg.
+                        already_locked=True,
                     )
                 portfolio.refresh_from_db()
             except Exception as sync_ex:
@@ -2592,8 +2731,10 @@ def sync_portfolio(request, portfolio_id):
         sync_ok = bool(getattr(portfolio, "_broker_sync_ok", False))
         sync_status = portfolio.sync_status or ("OK" if sync_ok else "PARTIAL")
         if not sync_ok:
-            sync_error = getattr(
-                portfolio, "_broker_sync_error", "broker response was incomplete"
+            sync_error = (
+                getattr(portfolio, "_broker_sync_error", None)
+                or portfolio.broker_sync_error
+                or "broker response was incomplete"
             )
             return JsonResponse({
                 'success': False,
@@ -2615,14 +2756,13 @@ def sync_portfolio(request, portfolio_id):
                 'sync_status': "PARTIAL",
             })
 
-        # Lock target portfolio and broker execution mode only after a fully
-        # confirmed sync.
+        # A confirmed sync may adopt the book and broker execution mode, but it
+        # must never turn automation back on: the operator may have disabled it
+        # deliberately, and "Sync" is a data action, not a trading opt-in.
         s_set = SystemSettings.get_settings()
         s_set.target_portfolio = portfolio
         s_set.execution_mode = "broker"
-        s_set.auto_trading_enabled = True
-        s_set.rapid_fire_enabled = True
-        s_set.save(update_fields=["target_portfolio", "execution_mode", "auto_trading_enabled", "rapid_fire_enabled"])
+        s_set.save(update_fields=["target_portfolio", "execution_mode"])
 
         return JsonResponse({
             'success': True,
@@ -2642,13 +2782,13 @@ def sync_portfolio(request, portfolio_id):
         logger.error(f"Error syncing portfolio {portfolio_id}: {str(e)}")
         return JsonResponse({
             'success': False,
-            'error': f'Failed to sync portfolio: {str(e)}'
+            'error': 'Failed to sync portfolio. The details were written to the server log.'
         })
     except Exception as e:
         logger.exception(f"Unexpected error syncing portfolio {portfolio_id}: {e}")
         return JsonResponse({
             'success': False,
-            'error': f'Failed to sync broker: {str(e)}'
+            'error': 'Failed to sync broker. The details were written to the server log.'
         })
 
 
@@ -2665,14 +2805,34 @@ def add_custom_stock(request):
 
     tickers_raw = request.POST.get('tickers') or request.POST.get('ticker') or ''
     import re
-    if not tickers_raw or tickers_raw.strip().upper() in ('ALL_MISSING', 'BACKFILL', 'FETCH_ALL'):
+
+    # One request must not be able to ask for an unbounded download/DB fan-out,
+    # and random text must never become a Stock row.
+    max_add_tickers = 50
+    ticker_pattern = re.compile(r"^[A-Z][A-Z0-9.\-]{0,9}$")
+    invalid_tickers = []
+
+    repair_all = (
+        not tickers_raw
+        or tickers_raw.strip().upper() in ('ALL_MISSING', 'BACKFILL', 'FETCH_ALL')
+    )
+    repair_remaining = 0
+    if repair_all:
         from django.db.models import Count
-        tickers = list(
+        missing = (
             Stock.objects.all()
             .annotate(num_bars=Count('price_data'))
             .filter(num_bars__lt=500)
-            .values_list('ticker', flat=True)
+            .order_by('ticker')
         )
+        total_missing = missing.count()
+        tickers = list(
+            missing.values_list('ticker', flat=True)[:max_add_tickers]
+        )
+        # Repair is paged exactly like an explicit add: one request may only
+        # prefetch the bounded batch.  The old unbounded selection fetched every
+        # under-populated row and the 10 workers bypassed the 5/min limiter.
+        repair_remaining = max(0, total_missing - len(tickers))
         if not tickers:
             msg = 'All universe stocks already have complete price history (500+ bars).'
             if is_native_html:
@@ -2681,11 +2841,28 @@ def add_custom_stock(request):
             return JsonResponse({'success': True, 'message': msg})
     else:
         tickers = [t.strip().upper() for t in re.split(r'[\s,;]+', tickers_raw.strip()) if t.strip()]
-        if not tickers:
+        tickers = list(dict.fromkeys(tickers))
+        if len(tickers) > max_add_tickers:
+            msg = (
+                f"Too many tickers in one request ({len(tickers)}); add at "
+                f"most {max_add_tickers} at a time."
+            )
             if is_native_html:
-                messages.error(request, 'No valid tickers entered.')
+                messages.error(request, msg)
                 return redirect('trading:universe')
-            return JsonResponse({'success': False, 'error': 'No valid tickers entered.'})
+            return JsonResponse({'success': False, 'error': msg}, status=400)
+        invalid_tickers = [
+            ticker for ticker in tickers if not ticker_pattern.fullmatch(ticker)
+        ]
+        tickers = [
+            ticker for ticker in tickers if ticker_pattern.fullmatch(ticker)
+        ]
+        if not tickers:
+            msg = 'No valid ticker symbols entered.'
+            if is_native_html:
+                messages.error(request, msg)
+                return redirect('trading:universe')
+            return JsonResponse({'success': False, 'error': msg})
 
     import time
     from trading.services.massive_client import get_massive_client, SP500_UNIVERSE
@@ -2698,7 +2875,10 @@ def add_custom_stock(request):
     end_date = timezone.now().date().isoformat()
 
     added_stocks = []
-    failed_stocks = []
+    failed_stocks = [
+        {'ticker': ticker[:10], 'error': 'invalid ticker symbol'}
+        for ticker in invalid_tickers
+    ]
     backfill_deferred = []
 
     # Merge SP500_UNIVERSE metadata with extra popular equities
@@ -2754,6 +2934,28 @@ def add_custom_stock(request):
             sector_val = meta[1] if meta else "Equities"
             mcap_val = meta[2] if meta else None
 
+            existing_stock = Stock.objects.filter(ticker=ticker).first()
+            existing_bars = (
+                existing_stock.price_data.count() if existing_stock else 0
+            )
+            rows = fetched_data.get(ticker)
+            if (existing_stock is None or existing_bars < 500) and rows is None:
+                rows = client.fetch_stock_data(
+                    ticker,
+                    start_date,
+                    end_date,
+                    use_cache=False,
+                    force_network=True,
+                )
+
+            # Never arm a ticker with an empty history: it would appear in the
+            # universe with no price data and silently break scoring/UI.
+            if existing_stock is None and not rows:
+                failed_stocks.append(
+                    {'ticker': ticker, 'error': 'no price history returned'}
+                )
+                continue
+
             stock, created = Stock.objects.get_or_create(
                 ticker=ticker,
                 defaults={'name': name_val, 'sector': sector_val, 'market_cap': mcap_val, 'is_active': True}
@@ -2766,10 +2968,7 @@ def add_custom_stock(request):
                 stock.save(update_fields=['name', 'sector', 'market_cap'])
 
             # Store price history if missing (< 500 bars)
-            if stock.price_data.count() < 500:
-                rows = fetched_data.get(ticker)
-                if rows is None:
-                    rows = client.fetch_stock_data(ticker, start_date, end_date, use_cache=False, force_network=True)
+            if rows and stock.price_data.count() < 500:
                 existing = set(stock.price_data.values_list('date', flat=True))
                 objs = [
                     PriceData(
@@ -2780,7 +2979,8 @@ def add_custom_stock(request):
                         low=Decimal(str(r['low'])),
                         close=Decimal(str(r['close'])),
                         volume=int(r['volume'] or 0),
-                        adjusted_close=_row_adjusted_close(r)
+                        adjusted_close=_row_adjusted_close(r),
+                        **provider_daily_bar_fields(r['date']),
                     )
                     for r in rows if r['date'] not in existing
                 ]
@@ -2790,6 +2990,14 @@ def add_custom_stock(request):
                     latest_bar = stock.price_data.order_by("-date").first()
                     if latest_bar and latest_bar.close:
                         stock.latest_close_price = latest_bar.close
+
+            if not stock.price_data.exists():
+                failed_stocks.append(
+                    {'ticker': ticker, 'error': 'no price history available'}
+                )
+                if created:
+                    stock.delete()
+                continue
 
             stock.is_active = True
             stock.save(update_fields=['is_active'])
@@ -2843,7 +3051,8 @@ def add_custom_stock(request):
                                 low=Decimal(str(r['low'])),
                                 close=Decimal(str(r['close'])),
                                 volume=int(r['volume'] or 0),
-                                adjusted_close=_row_adjusted_close(r)
+                                adjusted_close=_row_adjusted_close(r),
+                                **provider_daily_bar_fields(r['date']),
                             )
                             for r in rows if r['date'] not in existing
                         ]
@@ -2870,11 +3079,22 @@ def add_custom_stock(request):
                         logger.warning(f"Async backfill error for {tk}: {err}")
             except Exception as e:
                 logger.error(f"Async backfill worker error: {e}")
+            finally:
+                cache.delete("universe_view_cached_stocks")
 
         import threading
         threading.Thread(target=_async_backfill, args=(list(backfill_deferred),), daemon=True).start()
 
+    # The universe table is cached for 30s; an add/repair must not keep showing
+    # the pre-add rows after the request returns.
+    cache.delete("universe_view_cached_stocks")
+
     msg = f"Successfully added {len(added_stocks)} stock(s) to universe."
+    if repair_remaining:
+        msg += (
+            f" {repair_remaining} more under-populated stock(s) remain; "
+            "submit repair again to continue."
+        )
     if backfill_deferred:
         msg += f" Price history for {len(backfill_deferred)} stock(s) queued for background sync."
     if failed_stocks:
@@ -2892,7 +3112,8 @@ def add_custom_stock(request):
         'message': msg,
         'added': added_stocks,
         'deferred': backfill_deferred,
-        'failed': failed_stocks
+        'failed': failed_stocks,
+        'remaining': repair_remaining,
     })
 
 
@@ -3171,34 +3392,24 @@ def refresh_stock(request, ticker):
                 },
                 status=502,
             )
-        existing = set(stock.price_data.values_list('date', flat=True))
-        new_objs = []
-        for r in rows:
-            if r['date'] not in existing:
-                new_objs.append(PriceData(
-                    stock=stock,
-                    date=r['date'],
-                    open_price=Decimal(str(r['open'])),
-                    high=Decimal(str(r['high'])),
-                    low=Decimal(str(r['low'])),
-                    close=Decimal(str(r['close'])),
-                    volume=int(r['volume'] or 0),
-                    adjusted_close=_row_adjusted_close(r)
-                ))
-        if new_objs:
-            PriceData.objects.bulk_create(new_objs)
-            invalidate_latest_close_cache(stock_ids=[stock.id])
+        created, updated = _upsert_price_history(stock, rows)
         total_count = stock.price_data.count()
         latest = stock.price_data.order_by('-date').first()
         latest_close = float(latest.close) if latest and latest.close else 0.0
         if latest and latest.close:
             stock.latest_close_price = latest.close
+        cache.delete("universe_view_cached_stocks")
         return JsonResponse({
             'success': True,
             'ticker': stock.ticker,
             'bars_count': total_count,
+            'bars_created': created,
+            'bars_updated': updated,
             'latest_close': latest_close,
-            'message': f"Updated {stock.ticker}: {total_count} bars available."
+            'message': (
+                f"Updated {stock.ticker}: {created} new / {updated} repaired "
+                f"bar(s), {total_count} available."
+            ),
         })
     except Exception as e:
         logger.exception("Error refreshing %s: %s", ticker, e)
@@ -3264,33 +3475,21 @@ def refresh_all_stocks(request):
         )
 
     def background_worker():
+        cache.delete("universe_view_cached_stocks")
         for st in stocks:
             try:
                 rows = client.fetch_stock_data(st.ticker, start_date, end_date, use_cache=False, force_network=True)
-                existing = set(st.price_data.values_list('date', flat=True))
-                new_objs = [
-                    PriceData(
-                        stock=st,
-                        date=r['date'],
-                        open_price=Decimal(str(r['open'])),
-                        high=Decimal(str(r['high'])),
-                        low=Decimal(str(r['low'])),
-                        close=Decimal(str(r['close'])),
-                        volume=int(r['volume'] or 0),
-                        adjusted_close=_row_adjusted_close(r)
-                    ) for r in rows if r['date'] not in existing
-                ]
-                if new_objs:
-                    PriceData.objects.bulk_create(new_objs)
-                    invalidate_latest_close_cache(stock_ids=[st.id])
+                _upsert_price_history(st, rows)
                 latest = st.price_data.order_by("-date").first()
                 if latest and latest.close:
                     st.latest_close_price = latest.close
             except Exception as e:
                 logger.warning(f"Background refresh failed for {st.ticker}: {e}")
+        cache.delete("universe_view_cached_stocks")
 
     thread = threading.Thread(target=background_worker, daemon=True)
     thread.start()
+    cache.delete("universe_view_cached_stocks")
     return JsonResponse({
         'success': True,
         'message': 'Price history refresh for all active stocks started in background.'
@@ -3448,7 +3647,7 @@ def settings_view(request):
         "latest_event_payload": {
             "action": first_log.action if first_log else None,
             "status": first_log.status if first_log else None,
-            "details": first_log.details if first_log else None,
+            "details": first_log.redacted_details if first_log else None,
             "timestamp": first_log.timestamp.isoformat() if first_log else None,
         } if first_log else None,
     }
@@ -3487,9 +3686,17 @@ def save_settings(request):
 
     s = SystemSettings.get_settings()
 
+    def _finite_setting(field: str, current):
+        """Keep the stored value when a form field is not a finite number."""
+
+        parsed = parse_finite_decimal(request.POST.get(field))
+        return parsed if parsed is not None else current
+
     try:
         if "max_capital_per_stock" in request.POST:
-            s.max_capital_per_stock = Decimal(request.POST.get("max_capital_per_stock", "5000.00"))
+            s.max_capital_per_stock = _finite_setting(
+                "max_capital_per_stock", s.max_capital_per_stock
+            )
         if "max_signals" in request.POST:
             try:
                 s.max_signals = max(5, min(50, int(request.POST.get("max_signals", "10") or 10)))
@@ -3522,11 +3729,13 @@ def save_settings(request):
             except (ValueError, TypeError):
                 s.active_slots = 20
         if "slot_max_weight" in request.POST:
-            try:
-                raw_weight = Decimal(str(request.POST.get("slot_max_weight", "0.04") or "0.04"))
-                s.slot_max_weight = max(Decimal("0.001"), min(Decimal("0.20"), raw_weight))
-            except (ArithmeticError, TypeError, ValueError):
+            raw_weight = parse_finite_decimal(request.POST.get("slot_max_weight"))
+            if raw_weight is None:
                 s.slot_max_weight = Decimal("0.0400")
+            else:
+                s.slot_max_weight = max(
+                    Decimal("0.001"), min(Decimal("0.20"), raw_weight)
+                )
         if "execution_interval_minutes" in request.POST:
             val = str(request.POST.get("execution_interval_minutes", "15")).strip().lower()
             if val.endswith("s") or val.startswith("sec"):
@@ -3564,11 +3773,15 @@ def save_settings(request):
             chosen_mode = str(request.POST.get("execution_mode", "paper")).strip().lower()
             s.execution_mode = chosen_mode if chosen_mode in ("paper", "broker") else "paper"
         if "stop_loss_pct" in request.POST:
-            s.stop_loss_pct = Decimal(request.POST.get("stop_loss_pct", "2.50"))
+            s.stop_loss_pct = _finite_setting("stop_loss_pct", s.stop_loss_pct)
         if "profit_target_pct" in request.POST:
-            s.profit_target_pct = Decimal(request.POST.get("profit_target_pct", "6.00"))
+            s.profit_target_pct = _finite_setting(
+                "profit_target_pct", s.profit_target_pct
+            )
         if "trailing_stop_pct" in request.POST:
-            s.trailing_stop_pct = Decimal(request.POST.get("trailing_stop_pct", "3.00"))
+            s.trailing_stop_pct = _finite_setting(
+                "trailing_stop_pct", s.trailing_stop_pct
+            )
 
         if "rapid_fire_interval_seconds" in request.POST:
             s.rapid_fire_interval_seconds = max(1, min(3600, int(request.POST.get("rapid_fire_interval_seconds", "3"))))
@@ -3582,13 +3795,21 @@ def save_settings(request):
 
         # Risk Guardrail Parameters
         if "circuit_breaker_drawdown_pct" in request.POST:
-            s.circuit_breaker_drawdown_pct = Decimal(request.POST.get("circuit_breaker_drawdown_pct", "5.00"))
+            s.circuit_breaker_drawdown_pct = _finite_setting(
+                "circuit_breaker_drawdown_pct", s.circuit_breaker_drawdown_pct
+            )
         if "max_portfolio_margin_ratio" in request.POST:
-            s.max_portfolio_margin_ratio = Decimal(request.POST.get("max_portfolio_margin_ratio", "1.50"))
+            s.max_portfolio_margin_ratio = _finite_setting(
+                "max_portfolio_margin_ratio", s.max_portfolio_margin_ratio
+            )
         if "max_position_pct_portfolio" in request.POST:
-            s.max_position_pct_portfolio = Decimal(request.POST.get("max_position_pct_portfolio", "30.00"))
+            s.max_position_pct_portfolio = _finite_setting(
+                "max_position_pct_portfolio", s.max_position_pct_portfolio
+            )
         if "max_short_exposure_pct" in request.POST:
-            s.max_short_exposure_pct = Decimal(request.POST.get("max_short_exposure_pct", "20.00"))
+            s.max_short_exposure_pct = _finite_setting(
+                "max_short_exposure_pct", s.max_short_exposure_pct
+            )
 
         # Parse boolean fields safely (handles partial updates and explicit 'false')
         def _parse_bool(val):
@@ -3631,11 +3852,8 @@ def save_settings(request):
             raw = request.POST.get(field)
             if raw is None or str(raw).strip() == "":
                 return current
-            try:
-                value = Decimal(str(raw).strip())
-            except (InvalidOperation, TypeError, ValueError):
-                return current
-            if not value.is_finite() or value <= 0:
+            value = parse_positive_finite_decimal(raw)
+            if value is None:
                 return current
             return min(value, maximum)
 
@@ -3706,7 +3924,7 @@ def save_settings(request):
 
     except Exception as e:
         logger.error(f"Error saving settings: {e}")
-        err_msg = f"Failed to save settings: {str(e)}"
+        err_msg = "Failed to save settings. The details were written to the server log."
         if request.headers.get("x-requested-with") == "XMLHttpRequest" or request.POST.get("format") == "json":
             return JsonResponse({"success": False, "error": err_msg})
         messages.error(request, err_msg)
@@ -3846,10 +4064,25 @@ def trigger_autotrade_cycle(request):
     try:
         from trading.services.risk_manager import get_risk_manager
         risk_mgr = get_risk_manager()
-        risk_mgr.reset_circuit_breaker()
         is_killed, kill_reason = risk_mgr.is_kill_switch_active()
-        if is_killed and any(k in kill_reason.upper() for k in ("RUNAWAY", "BURST", "MANUAL", "RATE")):
-            risk_mgr.reset_kill_switch(cleared_by="manual_operator_trigger")
+        if is_killed:
+            return JsonResponse({
+                "success": False,
+                "error": (
+                    "Trading is halted by the emergency kill switch "
+                    f"({kill_reason}). Reset it explicitly before running a cycle."
+                ),
+                "kill_switch_active": True,
+            }, status=409)
+        if SystemSettings.get_settings().circuit_breaker_triggered:
+            return JsonResponse({
+                "success": False,
+                "error": (
+                    "Trading is halted by a tripped circuit breaker. Review "
+                    "and reset it explicitly before running a cycle."
+                ),
+                "circuit_breaker_triggered": True,
+            }, status=409)
 
         from trading.services.autotrader import AutoTraderService
         service = AutoTraderService()
@@ -3857,7 +4090,10 @@ def trigger_autotrade_cycle(request):
         return JsonResponse(result)
     except Exception as e:
         logger.error(f"Manual autotrade cycle error: {e}")
-        return JsonResponse({"success": False, "error": str(e)})
+        return JsonResponse({
+            "success": False,
+            "error": "Manual cycle failed. The details were written to the server log.",
+        })
     finally:
         cache.delete("manual_autotrade_lock")
 
@@ -3877,10 +4113,25 @@ def trigger_rapid_fire_cycle(request):
     try:
         from trading.services.risk_manager import get_risk_manager
         risk_mgr = get_risk_manager()
-        risk_mgr.reset_circuit_breaker()
         is_killed, kill_reason = risk_mgr.is_kill_switch_active()
-        if is_killed and any(k in kill_reason.upper() for k in ("RUNAWAY", "BURST", "MANUAL", "RATE")):
-            risk_mgr.reset_kill_switch(cleared_by="manual_operator_trigger")
+        if is_killed:
+            return JsonResponse({
+                "success": False,
+                "error": (
+                    "Trading is halted by the emergency kill switch "
+                    f"({kill_reason}). Reset it explicitly before running a cycle."
+                ),
+                "kill_switch_active": True,
+            }, status=409)
+        if SystemSettings.get_settings().circuit_breaker_triggered:
+            return JsonResponse({
+                "success": False,
+                "error": (
+                    "Trading is halted by a tripped circuit breaker. Review "
+                    "and reset it explicitly before running a cycle."
+                ),
+                "circuit_breaker_triggered": True,
+            }, status=409)
 
         from trading.services.autotrader import AutoTraderService
         service = AutoTraderService()
@@ -3888,7 +4139,10 @@ def trigger_rapid_fire_cycle(request):
         return JsonResponse(result)
     except Exception as e:
         logger.error(f"Manual rapid-fire cycle error: {e}")
-        return JsonResponse({"success": False, "error": str(e)})
+        return JsonResponse({
+            "success": False,
+            "error": "Rapid-fire cycle failed. The details were written to the server log.",
+        })
     finally:
         cache.delete("manual_rapid_fire_lock")
 
@@ -4077,13 +4331,60 @@ def api_run_simulation(request):
         if request.content_type == "application/json" and request.body:
             data = json.loads(request.body.decode("utf-8"))
 
-        start_date_str = data.get("start_date")
+        start_date_str = str(data.get("start_date") or "").strip()
         if not start_date_str:
-            return JsonResponse({"success": False, "error": "Start date is required."})
+            return JsonResponse(
+                {"success": False, "error": "Start date is required."},
+                status=400,
+            )
+        try:
+            start_date = datetime.strptime(start_date_str, "%Y-%m-%d").date()
+        except (TypeError, ValueError):
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "Start date must be a valid YYYY-MM-DD date.",
+                },
+                status=400,
+            )
+        try:
+            duration_days = int(data.get("duration_days", "60"))
+        except (TypeError, ValueError):
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "duration_days must be a positive integer.",
+                },
+                status=400,
+            )
+        if duration_days < 1 or duration_days > 3650:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "duration_days must be between 1 and 3650.",
+                },
+                status=400,
+            )
+        import math
 
-        start_date = datetime.strptime(start_date_str, "%Y-%m-%d").date()
-        duration_days = int(data.get("duration_days", "60"))
-        initial_capital = float(data.get("initial_capital", "250000.00"))
+        try:
+            initial_capital = float(data.get("initial_capital", "250000.00"))
+        except (TypeError, ValueError):
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "initial_capital must be a positive number.",
+                },
+                status=400,
+            )
+        if not math.isfinite(initial_capital) or initial_capital <= 0:
+            return JsonResponse(
+                {
+                    "success": False,
+                    "error": "initial_capital must be a positive number.",
+                },
+                status=400,
+            )
 
         bars = V10Engine().load_bars()
         if not bars.get("QQQ"):
@@ -4132,7 +4433,10 @@ def api_run_simulation(request):
 
     except Exception as e:
         logger.error(f"V10.1 simulation failed: {e}", exc_info=True)
-        return JsonResponse({"success": False, "error": str(e)})
+        return JsonResponse({
+            "success": False,
+            "error": "Simulation failed. The details were written to the server log.",
+        }, status=500)
 
 
 def api_recent_trades(request):
@@ -4159,7 +4463,7 @@ def api_recent_trades(request):
         logger.error(f"Error in api_recent_trades: {e}", exc_info=True)
         return JsonResponse({
             "success": False,
-            "error": str(e),
+            "error": "Could not load recent trades. The details were written to the server log.",
             "latest_id": 0,
             "has_more": False,
             "trades": [],
@@ -4312,7 +4616,7 @@ def api_bot_activity(request):
             "timestamp": l.timestamp.strftime("%H:%M:%S"),
             "action": l.action,
             "status": l.status,
-            "details": l.details,
+            "details": l.redacted_details,
             "signals_count": l.signals_count,
             "trades_count": l.trades_count,
             "total_value": float(l.total_value),

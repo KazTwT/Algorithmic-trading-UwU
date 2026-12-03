@@ -41,7 +41,9 @@ class WatchdogState:
 
     def __init__(self):
         self.lock = threading.Lock()
-        self.last_pulse_timestamp: float = time.time()
+        # ``None`` means this process has never pulsed.  Seeding it with the
+        # import time made a daemon that never started look freshly alive.
+        self.last_pulse_timestamp: Optional[float] = None
         self.last_stage: str = "init"
         self.consecutive_errors: int = 0
         self.last_error: Optional[str] = None
@@ -52,16 +54,25 @@ class WatchdogState:
         self.pid: int = os.getpid()
         self.source: str = "run_autotrader"
         self.mode: str = "hybrid"
-        self.status: str = "HEALTHY"
+        self.status: str = "OFFLINE"
         self.extra_details: Dict[str, Any] = {}
 
     def to_dict(self) -> Dict[str, Any]:
         with self.lock:
             now = time.time()
-            age = max(0.0, round(now - self.last_pulse_timestamp, 3))
+            last_pulse = self.last_pulse_timestamp
+            age = (
+                max(0.0, round(now - last_pulse, 3))
+                if last_pulse is not None
+                else None
+            )
             uptime = max(0.0, round(now - self.started_at, 1))
             return {
-                "active": self.status in ("HEALTHY", "RUNNING", "IDLE") and age <= 60.0,
+                "active": bool(
+                    last_pulse is not None
+                    and self.status in ("HEALTHY", "RUNNING", "IDLE")
+                    and age <= 60.0
+                ),
                 "status": self.status,
                 "pid": self.pid,
                 "source": self.source,
@@ -72,8 +83,14 @@ class WatchdogState:
                 "consecutive_errors": self.consecutive_errors,
                 "last_error": self.last_error,
                 "last_error_time": self.last_error_time,
-                "last_pulse_timestamp": self.last_pulse_timestamp,
-                "last_pulse_iso": datetime.fromtimestamp(self.last_pulse_timestamp, tz=dt_timezone.utc).isoformat(),
+                "last_pulse_timestamp": last_pulse,
+                "last_pulse_iso": (
+                    datetime.fromtimestamp(
+                        last_pulse, tz=dt_timezone.utc
+                    ).isoformat()
+                    if last_pulse is not None
+                    else None
+                ),
                 "age_seconds": age,
                 "uptime_seconds": uptime,
                 "started_at_iso": datetime.fromtimestamp(self.started_at, tz=dt_timezone.utc).isoformat(),
@@ -304,9 +321,19 @@ def get_watchdog_status(stale_threshold_seconds: float = 60.0) -> Dict[str, Any]
             data["active"] = False
             data["status"] = "DEAD"
     else:
+        # No pulse has ever been recorded: there is no liveness evidence.  Keep
+        # an explicit error/terminal state, but never report the default seed as
+        # a running daemon.
         data["active"] = False
-        data["status"] = "OFFLINE"
         data["age_seconds"] = None
+        if data.get("status") in (
+            None,
+            "HEALTHY",
+            "RUNNING",
+            "IDLE",
+            "OFFLINE",
+        ):
+            data["status"] = "OFFLINE"
 
     return data
 
@@ -335,11 +362,46 @@ class TradingWatchdogThread(threading.Thread):
         self.recovery_callback = recovery_callback
         self._stop_event = threading.Event()
         self._hang_detected_count = 0
+        # One alert per hang episode: the monitor samples every interval, but a
+        # sustained freeze must not re-log/re-audit on every pass.
+        self._hang_alert_active = False
 
 
     def stop(self):
         """Signals watchdog thread to terminate cleanly."""
         self._stop_event.set()
+
+    def _evaluate_hang(self, now: float) -> bool:
+        """Sample the worker heartbeat once; alert on entry to a hang episode.
+
+        Returns True while the worker is hung.  The CRITICAL log and the
+        AutomationLog row are emitted only on the first sample of an episode;
+        recovery keeps running on each sample.
+        """
+
+        with _GLOBAL_STATE.lock:
+            last_pulse = _GLOBAL_STATE.last_pulse_timestamp
+            started_at = _GLOBAL_STATE.started_at
+
+        # Before the first pulse, measure silence from thread start: a worker
+        # that never pulses is hung, not healthy.
+        age = now - (last_pulse if last_pulse is not None else started_at)
+
+        if age > self.hang_threshold:
+            self._hang_detected_count += 1
+            alert = not self._hang_alert_active
+            self._hang_alert_active = True
+            self._handle_hang(age, alert=alert)
+            return True
+
+        if self._hang_alert_active:
+            self._hang_alert_active = False
+            logger.info(
+                "[Watchdog] Worker thread '%s' recovered after a hang; "
+                "re-arming the hang alert.",
+                self.target_thread.name,
+            )
+        return False
 
     def run(self):
         logger.info(
@@ -357,17 +419,7 @@ class TradingWatchdogThread(threading.Thread):
                     logger.debug(f"[Watchdog] Target thread '{self.target_thread.name}' finished. Stopping monitor.")
                     break
 
-                now = time.time()
-                with _GLOBAL_STATE.lock:
-                    last_pulse = _GLOBAL_STATE.last_pulse_timestamp
-                    consecutive_errs = _GLOBAL_STATE.consecutive_errors
-
-                age = now - last_pulse
-
-                # If the worker has not pulsed within the hang threshold, inspect stack frames
-                if age > self.hang_threshold:
-                    self._hang_detected_count += 1
-                    self._handle_hang(age)
+                self._evaluate_hang(time.time())
         finally:
             try:
                 if not connection.in_atomic_block:
@@ -378,7 +430,7 @@ class TradingWatchdogThread(threading.Thread):
         logger.info("[Watchdog] Thread monitor stopped.")
 
 
-    def _handle_hang(self, silence_duration: float):
+    def _handle_hang(self, silence_duration: float, alert: bool = True):
         """Captures thread frames and triggers diagnostic logging & recovery."""
         if not self.target_thread.is_alive():
             logger.debug(f"[Watchdog] Target thread '{self.target_thread.name}' is no longer alive; skipping hang alert.")
@@ -399,7 +451,17 @@ class TradingWatchdogThread(threading.Thread):
             f"has been silent for {silence_duration:.1f}s (Threshold: {self.hang_threshold}s)!\n"
             f"Current Execution Frame:\n{stack_trace}"
         )
-        logger.critical(msg)
+        if alert:
+            logger.critical(msg)
+        else:
+            # Still the same hang episode: recovery keeps running, but do not
+            # spam the CRITICAL log (and AutomationLog) once per check interval.
+            logger.debug(
+                "[Watchdog] Worker thread '%s' still hung for %.1fs; "
+                "alert already raised for this episode.",
+                self.target_thread.name,
+                silence_duration,
+            )
 
         # Mark status as STALLED in watchdog state
         with _GLOBAL_STATE.lock:
@@ -410,23 +472,24 @@ class TradingWatchdogThread(threading.Thread):
         state_dict = _GLOBAL_STATE.to_dict()
         write_heartbeat_file(state_dict)
 
-        # Log to AutomationLog for UI visibility
-        try:
-            from trading.models import AutomationLog
-            AutomationLog.objects.create(
-                action="ERROR",
-                status="ERROR",
-                details=f"[WATCHDOG WARNING] Autotrader thread frozen for {silence_duration:.1f}s. "
-                        f"Stack trace sample: {stack_lines[-3:] if frame else 'N/A'}",
-            )
-        except Exception as log_err:
-            logger.debug(f"[Watchdog] Failed to write AutomationLog: {log_err}")
-        finally:
+        # Log to AutomationLog for UI visibility, once per hang episode.
+        if alert:
             try:
-                if not connection.in_atomic_block:
-                    connection.close_if_unusable_or_obsolete()
-            except Exception as db_err:
-                logger.debug(f"[Watchdog] Connection cleanup after log note: {db_err}")
+                from trading.models import AutomationLog
+                AutomationLog.objects.create(
+                    action="ERROR",
+                    status="ERROR",
+                    details=f"[WATCHDOG WARNING] Autotrader thread frozen for {silence_duration:.1f}s. "
+                            f"Stack trace sample: {stack_lines[-3:] if frame else 'N/A'}",
+                )
+            except Exception as log_err:
+                logger.debug(f"[Watchdog] Failed to write AutomationLog: {log_err}")
+            finally:
+                try:
+                    if not connection.in_atomic_block:
+                        connection.close_if_unusable_or_obsolete()
+                except Exception as db_err:
+                    logger.debug(f"[Watchdog] Connection cleanup after log note: {db_err}")
 
 
         # Execute recovery callback or reset DB connection
@@ -525,6 +588,10 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
     settings_info = None
     broker_sync_info = None
     broker_sync_stale = False
+    # A reachable database with an un-migrated/corrupt schema still cannot
+    # confirm settings or the active portfolio.  That is a degraded probe, not
+    # a healthy one, even though ``SELECT 1`` succeeds.
+    model_inspection_ok = False
     try:
         from portfolio.models import Portfolio
         from trading.models import SystemSettings
@@ -580,18 +647,102 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
                     "status": sync_status,
                     "age_seconds": round(age, 1) if age is not None else None,
                     "stale_after_seconds": stale_after,
+                    "last_attempt_at": (
+                        port.last_sync_attempt_at.isoformat()
+                        if getattr(port, "last_sync_attempt_at", None)
+                        else None
+                    ),
+                    "last_attempt_ok": getattr(
+                        port, "last_sync_attempt_ok", None
+                    ),
+                    # Public probe: report only that a persisted explanation
+                    # exists, never the raw broker/driver text.
+                    "error_present": bool(port.broker_sync_error),
                 }
+        model_inspection_ok = True
     except Exception as model_err:
-        logger.debug(f"[HealthCheck] Model inspection note: {model_err}")
+        # A broken/un-migrated schema must be visible in server logs, not
+        # swallowed at debug: it disables every settings/portfolio degraded
+        # branch below.
+        logger.error(
+            "[HealthCheck] Settings/portfolio inspection failed: %s", model_err
+        )
+
+    # Per-trade broker settlement failures are process-local.  Three failed
+    # cycles in a row means the ledger may no longer match the broker; expose
+    # the counter (never the raw error) and degrade status-code probes while
+    # automation is enabled.
+    trade_sync_info = None
+    trade_sync_stale = False
+    try:
+        from trading.services.trade_sync_status import get_trade_sync_status
+
+        trade_sync_info = get_trade_sync_status()
+        trade_sync_stale = int(trade_sync_info["consecutive_failures"]) >= 3
+    except Exception:
+        trade_sync_info = None
+
+    # Unconfirmed broker cancellations leave a possibly-live order behind while
+    # the local book believes it is gone.  Three consecutive unconfirmed
+    # cancels while automation is enabled is an operator incident.
+    cancel_status_info = None
+    cancel_status_stale = False
+    try:
+        from trading.services.cancel_status import get_cancel_status
+
+        cancel_status_info = get_cancel_status()
+        cancel_status_stale = (
+            int(cancel_status_info["consecutive_unconfirmed"]) >= 3
+        )
+    except Exception:
+        cancel_status_info = None
+
+    # Set by the read-only `verify_audit_trail` command.  The CLI runs in a
+    # different process, so prefer the on-disk sidecar over the per-process
+    # LocMem cache (fall back to cache for older deployments/tests).
+    audit_chain_info = None
+    try:
+        status_path = Path(settings.TRADE_AUDIT_LOG_FILE).with_name(
+            "audit_chain_status.json"
+        )
+        if status_path.exists():
+            audit_chain_info = json.loads(
+                status_path.read_text(encoding="utf-8")
+            )
+    except Exception:
+        audit_chain_info = None
+    if audit_chain_info is None:
+        audit_chain_info = cache.get("audit_chain_status")
+    audit_chain_invalid = bool(
+        audit_chain_info and not audit_chain_info.get("valid", True)
+    )
+
+    v10_data_info = None
+    try:
+        from trading.services.engine_v10 import V10Engine
+
+        v10_data_info = V10Engine().latest_provenance()
+    except Exception:
+        v10_data_info = None
 
     # Determine overall status
     if not db_ok:
         overall_status = "unhealthy"
+    elif not model_inspection_ok:
+        # Connected but the ORM cannot read settings/portfolios: never claim
+        # healthy when the safety-critical state is unknown.
+        overall_status = "degraded"
     elif watchdog.get("status") in ("STALLED", "DEAD") and settings_info and settings_info.get("auto_trading_enabled"):
         overall_status = "degraded"
     elif not watchdog.get("active") and settings_info and settings_info.get("auto_trading_enabled"):
         overall_status = "degraded"
     elif broker_sync_stale and settings_info and settings_info.get("auto_trading_enabled"):
+        overall_status = "degraded"
+    elif trade_sync_stale and settings_info and settings_info.get("auto_trading_enabled"):
+        overall_status = "degraded"
+    elif cancel_status_stale and settings_info and settings_info.get("auto_trading_enabled"):
+        overall_status = "degraded"
+    elif audit_chain_invalid:
         overall_status = "degraded"
     else:
         overall_status = "healthy"
@@ -621,6 +772,7 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
         "timestamp": timezone.now().isoformat(),
         "database": {
             "connected": db_ok,
+            "schema_ok": model_inspection_ok,
             "vendor": connection.vendor,
             "latency_ms": db_latency_ms,
             "error": db_error,
@@ -631,6 +783,23 @@ def check_system_health(strict: bool = False) -> Dict[str, Any]:
         },
         "autotrader": public_watchdog_status(watchdog),
         "broker_sync": broker_sync_info,
+        "trade_sync": trade_sync_info,
+        "order_cancels": cancel_status_info,
+        "v10_data": v10_data_info,
+        "audit_chain": (
+            {
+                key: audit_chain_info.get(key)
+                for key in (
+                    "valid",
+                    "total_records",
+                    "corrupted_records_count",
+                    "head_seq",
+                    "checked_at",
+                )
+            }
+            if audit_chain_info
+            else None
+        ),
         "audit_lock_degraded": audit_lock_degraded,
         "portfolio": (
             {"positions_count": portfolio_info["positions_count"]}

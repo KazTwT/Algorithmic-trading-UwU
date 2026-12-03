@@ -39,7 +39,7 @@ On macOS/Linux, replace `.venv\Scripts\python.exe` with `.venv/bin/python`.
 .venv\Scripts\python.exe -m ruff check trading portfolio momentum_trader
 .venv\Scripts\python.exe -m mypy trading/services/process_lock.py trading/services/market_calendar.py
 .venv\Scripts\python.exe manage.py check
-.venv\Scripts\python.exe manage.py test trading portfolio -v 1
+.venv\Scripts\python.exe manage.py test trading portfolio -v 1 --shuffle=1729
 .venv\Scripts\pre-commit.exe run --all-files
 ```
 
@@ -49,7 +49,9 @@ state machine, sizing, netting, broker sync gates, market calendar, data
 readiness, signal hygiene, API contracts, security and template/CSS contracts.
 
 Run both commands before opening a pull request; `manage.py check` must report
-zero issues and the full suite must pass.
+zero issues and the full suite must pass. To inspect the deployed runtime from
+a shell without HTTP/TLS, `manage.py system_health` prints the `/health/`
+payload and exits non-zero when the probe is degraded.
 
 ## Code standards
 
@@ -111,7 +113,7 @@ issues listed as open.
 Before opening a pull request, confirm:
 
 - [ ] `manage.py check` passes.
-- [ ] `manage.py test trading portfolio -v 1` passes.
+- [ ] `manage.py test trading portfolio -v 1 --shuffle=1729` passes.
 - [ ] `git status` contains only the intended files.
 - [ ] No `.env`, database, log, cache, `tmp/`, `scratch/`, or `.agents/` file is
       staged.

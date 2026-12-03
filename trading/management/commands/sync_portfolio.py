@@ -1,5 +1,6 @@
 from django.core.management.base import BaseCommand, CommandError
 from trading.services.snaptrade_client import get_trading_executor
+from trading.services.broker_errors import BrokerOrderStatusError
 from portfolio.models import Portfolio, Trade
 
 
@@ -42,27 +43,40 @@ class Command(BaseCommand):
             self.stdout.write('Syncing positions from SnapTrade...')
             try:
                 synced_positions = trading_executor.sync_portfolio_positions(portfolio)
-                
-                self.stdout.write(f'Successfully synced {len(synced_positions)} positions')
-                
-                # Display current positions
-                if synced_positions:
-                    self.stdout.write('\nCurrent positions:')
-                    for position in synced_positions:
-                        if position.quantity > 0:
-                            pnl_color = self.style.SUCCESS if position.unrealized_pnl >= 0 else self.style.ERROR
-                            self.stdout.write(
-                                f'  {position.stock.ticker}: {position.quantity} shares @ '
-                                f'${position.average_cost:.2f}, Current: ${position.current_price:.2f}, '
-                                f'P&L: {pnl_color(f"${position.unrealized_pnl:.2f} ({position.unrealized_pnl_percent:.2f}%)")}'
-                            )
-                else:
-                    self.stdout.write('  No active positions')
-
-            except (ValueError, TypeError) as e:
+            except Exception as sync_exc:
                 self.stdout.write(
-                    self.style.ERROR(f'Failed to sync positions: {str(e)}')
+                    self.style.ERROR(f'Failed to sync positions: {sync_exc}')
                 )
+                raise CommandError(f'Broker sync failed: {sync_exc}') from sync_exc
+
+            sync_ok = bool(getattr(portfolio, "_broker_sync_ok", True))
+            sync_status = str(getattr(portfolio, "sync_status", "") or "").upper()
+            if not sync_ok or sync_status == "PARTIAL":
+                reason = (
+                    getattr(portfolio, "_broker_sync_error", "")
+                    or getattr(portfolio, "broker_sync_error", "")
+                    or f"sync_status={sync_status or 'UNKNOWN'}"
+                )
+                self.stdout.write(
+                    self.style.ERROR(f'Broker sync incomplete: {reason}')
+                )
+                raise CommandError(f'Broker sync incomplete: {reason}')
+
+            self.stdout.write(f'Successfully synced {len(synced_positions or [])} positions')
+
+            # Display current positions
+            if synced_positions:
+                self.stdout.write('\nCurrent positions:')
+                for position in synced_positions:
+                    if position.quantity > 0:
+                        pnl_color = self.style.SUCCESS if position.unrealized_pnl >= 0 else self.style.ERROR
+                        self.stdout.write(
+                            f'  {position.stock.ticker}: {position.quantity} shares @ '
+                            f'${position.average_cost:.2f}, Current: ${position.current_price:.2f}, '
+                            f'P&L: {pnl_color(f"${position.unrealized_pnl:.2f} ({position.unrealized_pnl_percent:.2f}%)")}'
+                        )
+            else:
+                self.stdout.write('  No active positions')
 
             # Update trade statuses if requested
             if options['update_trades']:
@@ -83,7 +97,7 @@ class Command(BaseCommand):
                                 f'  Updated trade {trade.id}: {trade.trade_type} '
                                 f'{trade.stock.ticker} - {trade.status}'
                             )
-                    except (ValueError, TypeError) as e:
+                    except (ValueError, TypeError, BrokerOrderStatusError) as e:
                         self.stdout.write(
                             self.style.WARNING(
                                 f'  Failed to update trade {trade.id}: {str(e)}'

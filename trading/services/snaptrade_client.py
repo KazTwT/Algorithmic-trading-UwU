@@ -16,6 +16,7 @@ import uuid
 logger = logging.getLogger(__name__)
 
 from trading.services.process_lock import portfolio_sync_lock  # noqa: E402
+from trading.services.broker_errors import BrokerOrderStatusError  # noqa: E402
 
 
 def _quantize_units(value: Any, default: Any = 0) -> Decimal:
@@ -87,6 +88,24 @@ _UUID_REGEX = re.compile(
 )
 _UNIVERSAL_SYMBOL_CACHE: Dict[str, Tuple[str, str]] = {}
 _UNIVERSAL_SYMBOL_BY_TICKER_CACHE: Dict[str, str] = {}
+
+
+def _record_sync_attempt(portfolio, ok, error="", at=None):
+    """Persist the last broker-sync attempt, including failed/early returns."""
+
+    stamp = at or timezone.now()
+    message = (error or "")[:500]
+    try:
+        Portfolio.objects.filter(pk=portfolio.pk).update(
+            last_sync_attempt_at=stamp,
+            last_sync_attempt_ok=ok,
+            last_sync_attempt_error=message,
+        )
+    except Exception as exc:  # pragma: no cover - defensive
+        logger.debug("[Sync] Could not persist sync attempt: %s", exc)
+    portfolio.last_sync_attempt_at = stamp
+    portfolio.last_sync_attempt_ok = ok
+    portfolio.last_sync_attempt_error = message
 
 
 def _is_uuid(val: Any) -> bool:
@@ -278,6 +297,98 @@ def _best_buying_power(entries, reference_equity=None):
         plausible = [c for c in candidates if c <= reference_equity]
         best = max(plausible) if plausible else None
     return best
+
+
+def _positions_market_value(positions_data):
+    """Broker-confirmed market value of the returned positions.
+
+    Some re-linked accounts (notably Alpaca Paper) return only ``cash`` in the
+    balance payload, with no total/equity.  The cash figure plus the broker's
+    own position values is still a confirmed book, not a local estimate.  A
+    row whose value cannot be derived makes the whole calculation unknown.
+    """
+
+    total = Decimal("0")
+    for pos_data in positions_data or []:
+        if pos_data is None:
+            continue
+        units = (
+            _extract_snaptrade_float(pos_data, "units")
+            or _extract_snaptrade_float(pos_data, "total_quantity")
+            or _extract_snaptrade_float(pos_data, "quantity")
+            or _extract_snaptrade_float(pos_data, "shares")
+            or 0.0
+        )
+        market = (
+            _extract_snaptrade_float(pos_data, "market_value")
+            or _extract_snaptrade_float(pos_data, "current_value")
+            or _extract_snaptrade_float(pos_data, "value")
+        )
+        if market is None:
+            price = _extract_snaptrade_float(pos_data, "price")
+            if price is None:
+                if not units:
+                    continue
+                return None
+            market = price * units
+        if not units and not market:
+            continue
+        value = Decimal(str(abs(market)))
+        total += -value if units < 0 else value
+    return total
+
+
+# SnapTrade spells a completed order in several ways across API versions.
+_FILLED_ORDER_STATUSES = frozenset(
+    {"EXECUTED", "FILLED", "COMPLETE", "SETTLED"}
+)
+
+
+def _confirmed_filled_net_quantities(orders_data):
+    """Net signed filled share quantity per ticker from confirmed broker orders.
+
+    Positive means bought, negative means sold.  This lets the cash-only-book
+    guard distinguish a genuine full exit (the broker confirms a SELL that
+    covers the local slice) from a truncated positions response.  Without it a
+    real sale stays a phantom local holding because the positions list is
+    empty and the guard refuses to close anything.
+    """
+
+    net: Dict[str, Decimal] = {}
+    for item in orders_data or []:
+        try:
+            status = str(
+                _extract_snaptrade_val(item, "status", "")
+            ).upper()
+            if status not in _FILLED_ORDER_STATUSES:
+                continue
+            action = str(
+                _extract_snaptrade_val(item, "action", "")
+            ).upper()
+            if "SELL" in action:
+                sign = Decimal("-1")
+            elif "BUY" in action:
+                sign = Decimal("1")
+            else:
+                continue
+            symbol, _ = _extract_ticker_and_name(item)
+            if not symbol:
+                continue
+            qty = (
+                _extract_snaptrade_float(item, "filled_quantity", 0)
+                or _extract_snaptrade_float(item, "total_quantity", 0)
+                or _extract_snaptrade_float(item, "units", 0)
+                or 0
+            )
+            if qty <= 0:
+                continue
+            key = symbol.strip().upper()
+            net[key] = net.get(key, Decimal("0.00")) + (
+                Decimal(str(qty)) * sign
+            )
+        except Exception:
+            continue
+    return net
 
 
 def _extract_ticker_and_name(pos_data):
@@ -620,6 +731,8 @@ class TradingExecutor:
         if not user_secret:
             raise ValueError("SnapTrade user secret is required for API operations")
 
+        _record_sync_attempt(portfolio, None)
+
         # Freshness marker for the execution host.  The caller must not size a
         # rotation against a portfolio that still holds last-seen local values
         # because the broker positions endpoint failed.
@@ -703,6 +816,11 @@ class TradingExecutor:
                 logger.warning(f"get_all_account_positions error (rate limit or network): {e}")
                 if not api_positions_success and not positions_data:
                     portfolio._broker_sync_error = f"positions endpoint failed: {e}"
+                    _record_sync_attempt(
+                        portfolio,
+                        False,
+                        portfolio._broker_sync_error,
+                    )
                     return list(portfolio.positions.filter(quantity__gt=0).select_related("stock"))
 
             # Strategy 3: Fetch live balance details
@@ -822,6 +940,31 @@ class TradingExecutor:
                 except Exception as det_ex:
                     logger.debug(f"Account detail balance inspection note: {det_ex}")
 
+            # Re-linked Alpaca Paper accounts can report only ``cash`` in the
+            # balance payload (no total/equity).  When the positions call was
+            # successful, cash + the broker's own position values is still a
+            # confirmed book.  This must never use local/stale values.
+            equity_derived_from_positions = False
+            if (
+                api_positions_success
+                and cash_balance is not None
+                and (total_equity is None or total_equity <= 0)
+            ):
+                holdings = _positions_market_value(positions_data)
+                if holdings is not None:
+                    derived = Decimal(str(cash_balance)) + holdings
+                    if derived > 0:
+                        total_equity = float(derived)
+                        equity_derived_from_positions = True
+                        logger.info(
+                            "[SnapTrade] Balance payload omitted total/equity for "
+                            "portfolio %s; derived %.2f from confirmed cash + "
+                            "%d position(s).",
+                            portfolio.pk,
+                            float(derived),
+                            len(positions_data),
+                        )
+
             synced_positions = []
             active_symbols = set()
 
@@ -893,6 +1036,7 @@ class TradingExecutor:
 
             with atomic_transaction():
                 port = Portfolio.objects.select_for_update().get(pk=portfolio.pk)
+                previous_synced_at = port.last_synced_at
                 self._cleanup_uuid_stocks()
 
                 for pos_data in positions_data:
@@ -1048,7 +1192,11 @@ class TradingExecutor:
                     (abs(p.current_value) for p in synced_positions),
                     Decimal("0.00"),
                 )
-                book_confirmed = True
+                # Only a confirmed balance can tell an empty book from a
+                # truncated positions response.  When cash/equity failed we
+                # must not close local rows: an empty list would otherwise
+                # erase a real position book on a partial sync.
+                book_confirmed = balance_confirmed
                 if (
                     cash_balance is not None
                     and total_equity is not None
@@ -1072,6 +1220,56 @@ class TradingExecutor:
                         sync_complete = False
                         sync_error = (
                             "positions list is incomplete relative to account equity"
+                        )
+
+                if equity_derived_from_positions:
+                    # The broker omitted total/equity, so the derived total is
+                    # self-consistent with whatever (possibly truncated)
+                    # positions list came back.  A local holding absent from
+                    # that list cannot be proven sold *by the list alone*.
+                    # Corroborate it against the confirmed filled orders
+                    # already fetched above: a net SELL covering the slice (or
+                    # a net BUY covering a short) is proof the broker closed
+                    # it, so the row must be zeroed even though the positions
+                    # list is untrustworthy.  Uncorroborated rows stay put and
+                    # keep the sync PARTIAL as true truncation.
+                    confirmed_net = _confirmed_filled_net_quantities(orders_data)
+                    local_only = list(
+                        port.positions.select_for_update()
+                        .exclude(stock__ticker__in=active_symbols)
+                        .exclude(quantity=0)
+                    )
+                    unexplained = []
+                    for old_pos in local_only:
+                        ticker = (old_pos.stock.ticker or "").strip().upper()
+                        net = confirmed_net.get(ticker, Decimal("0.00"))
+                        if old_pos.quantity > 0:
+                            corroborated = net <= -abs(old_pos.quantity)
+                        else:
+                            corroborated = net >= abs(old_pos.quantity)
+                        if corroborated:
+                            # Broker cash/equity already includes the
+                            # proceeds; only the local share row is stale.
+                            old_pos.quantity = Decimal("0")
+                            old_pos.current_value = Decimal("0.00")
+                            old_pos.unrealized_pnl = Decimal("0.00")
+                            old_pos.unrealized_pnl_percent = Decimal("0.00")
+                            old_pos.save(
+                                update_fields=[
+                                    "quantity",
+                                    "current_value",
+                                    "unrealized_pnl",
+                                    "unrealized_pnl_percent",
+                                ]
+                            )
+                        else:
+                            unexplained.append(old_pos)
+                    if unexplained:
+                        book_confirmed = False
+                        sync_complete = False
+                        sync_error = (
+                            "positions list is incomplete relative to the "
+                            "cash-only balance"
                         )
 
                 # Close out any local positions that were completely sold/covered in SnapTrade
@@ -1114,14 +1312,17 @@ class TradingExecutor:
                 if sync_complete:
                     port.last_synced_at = timezone.now()
                     port.sync_status = "OK"
+                    port.broker_sync_error = ""
                 else:
                     # Keep the last fully confirmed timestamp so the UI cannot
-                    # present a partial sync as fresh.
+                    # present a partial sync as fresh.  Persist the reason so a
+                    # restart still explains the PARTIAL status.
                     port.sync_status = "PARTIAL"
+                    port.broker_sync_error = sync_error or ""
                 port.calculate_total_value()
                 if broker_is_paper is not None:
                     port.broker_is_paper = bool(broker_is_paper)
-                port.save(update_fields=["current_cash", "total_value", "broker_total_equity", "broker_buying_power", "broker_is_paper", "last_synced_at", "sync_status", "description", "name", "updated_at"])
+                port.save(update_fields=["current_cash", "total_value", "broker_total_equity", "broker_buying_power", "broker_is_paper", "last_synced_at", "sync_status", "broker_sync_error", "description", "name", "updated_at"])
 
                 portfolio.current_cash = port.current_cash
                 portfolio.total_value = port.total_value
@@ -1130,209 +1331,295 @@ class TradingExecutor:
                 portfolio.broker_buying_power = port.broker_buying_power
                 portfolio.broker_is_paper = port.broker_is_paper
                 portfolio.sync_status = port.sync_status
+                portfolio.broker_sync_error = port.broker_sync_error
                 portfolio.description = port.description
                 portfolio.name = port.name
 
                 # Phase 4: Sync Broker Orders and Executed Trades (pre-fetched outside atomic block)
                 synced_orders_count = 0
+                order_import_errors = []
                 try:
                     if orders_data:
                         seen_order_ids = set()
                         for o_item in orders_data:
-                            b_order_id = str(_extract_snaptrade_val(o_item, "brokerage_order_id") or _extract_snaptrade_val(o_item, "id") or "").strip()
-                            if not b_order_id or b_order_id in seen_order_ids:
-                                continue
-                            seen_order_ids.add(b_order_id)
-
-                            sym, comp_name = _extract_ticker_and_name(o_item)
-                            if not sym:
-                                continue
-
-                            for u_key in ("symbol", "universal_symbol_id", "symbol_id"):
-                                u_cand = _extract_snaptrade_val(o_item, u_key)
-                                if isinstance(u_cand, str) and _is_uuid(u_cand):
-                                    bad_stk = Stock.objects.filter(ticker__iexact=u_cand.strip()).first()
-                                    if bad_stk:
-                                        self._merge_uuid_stock(bad_stk, sym, comp_name)
-
-                            stock, _ = Stock.objects.get_or_create(
-                                ticker=sym,
-                                defaults={"name": comp_name or sym, "is_active": True}
-                            )
-
-                            raw_action = str(_extract_snaptrade_val(o_item, "action", "BUY")).upper()
-                            trade_type = "SELL" if "SELL" in raw_action else "BUY"
-
-                            raw_status = str(_extract_snaptrade_val(o_item, "status", "PENDING")).upper()
-                            if raw_status in ("EXECUTED", "FILLED", "COMPLETE", "SETTLED"):
-                                trade_status = "FILLED"
-                            elif raw_status in ("CANCELED", "CANCELLED", "VOID"):
-                                trade_status = "CANCELLED"
-                            elif raw_status in ("REJECTED", "FAILED", "ERROR"):
-                                trade_status = "REJECTED"
-                            elif raw_status in ("EXPIRED",):
-                                trade_status = "EXPIRED"
-                            else:
-                                trade_status = "SUBMITTED"
-
-                            raw_ot = str(_extract_snaptrade_val(o_item, "order_type", "MARKET")).upper()
-                            if "LIMIT" in raw_ot and "STOP" in raw_ot:
-                                order_type = "STOP_LIMIT"
-                            elif "TRAILING" in raw_ot:
-                                order_type = "TRAILING_STOP"
-                            elif "STOP" in raw_ot:
-                                order_type = "STOP"
-                            elif "LIMIT" in raw_ot:
-                                order_type = "LIMIT"
-                            else:
-                                order_type = "MARKET"
-
-                            tot_qty = Decimal(
-                                str(
-                                    _extract_snaptrade_float(
-                                        o_item, "total_quantity", 0
+                            b_order_id = ""
+                            try:
+                                b_order_id = str(_extract_snaptrade_val(o_item, "brokerage_order_id") or _extract_snaptrade_val(o_item, "id") or "").strip()
+                                if not b_order_id:
+                                    order_import_errors.append(
+                                        "order without a brokerage id"
                                     )
-                                    or _extract_snaptrade_float(
-                                        o_item, "units", 0
+                                    logger.warning(
+                                        "[SnapTrade] Skipping broker order "
+                                        "without an id for portfolio %s",
+                                        port.pk,
                                     )
-                                    or 1
+                                    continue
+                                if b_order_id in seen_order_ids:
+                                    continue
+                                seen_order_ids.add(b_order_id)
+
+                                sym, comp_name = _extract_ticker_and_name(o_item)
+                                if not sym:
+                                    # A malformed order with no resolvable ticker
+                                    # must not vanish silently: the next sync
+                                    # would never revisit it and the caller
+                                    # would keep reporting a fresh, healthy sync.
+                                    order_import_errors.append(
+                                        f"{b_order_id}: order without a ticker"
+                                    )
+                                    logger.warning(
+                                        "[SnapTrade] Skipping broker order %s "
+                                        "without a resolvable ticker for "
+                                        "portfolio %s",
+                                        b_order_id,
+                                        port.pk,
+                                    )
+                                    continue
+
+                                for u_key in ("symbol", "universal_symbol_id", "symbol_id"):
+                                    u_cand = _extract_snaptrade_val(o_item, u_key)
+                                    if isinstance(u_cand, str) and _is_uuid(u_cand):
+                                        bad_stk = Stock.objects.filter(ticker__iexact=u_cand.strip()).first()
+                                        if bad_stk:
+                                            self._merge_uuid_stock(bad_stk, sym, comp_name)
+
+                                stock, _ = Stock.objects.get_or_create(
+                                    ticker=sym,
+                                    defaults={"name": comp_name or sym, "is_active": True}
                                 )
-                            ).quantize(Decimal("0.000001"))
-                            filled_qty = Decimal(
-                                str(
-                                    _extract_snaptrade_float(
-                                        o_item, "filled_quantity", 0
+
+                                raw_action = str(_extract_snaptrade_val(o_item, "action", "BUY")).upper()
+                                trade_type = "SELL" if "SELL" in raw_action else "BUY"
+
+                                raw_status = str(_extract_snaptrade_val(o_item, "status", "PENDING")).upper()
+                                if raw_status in ("EXECUTED", "FILLED", "COMPLETE", "SETTLED"):
+                                    trade_status = "FILLED"
+                                elif raw_status in ("CANCELED", "CANCELLED", "VOID"):
+                                    trade_status = "CANCELLED"
+                                elif raw_status in ("REJECTED", "FAILED", "ERROR"):
+                                    trade_status = "REJECTED"
+                                elif raw_status in ("EXPIRED",):
+                                    trade_status = "EXPIRED"
+                                else:
+                                    trade_status = "SUBMITTED"
+
+                                raw_ot = str(_extract_snaptrade_val(o_item, "order_type", "MARKET")).upper()
+                                if "LIMIT" in raw_ot and "STOP" in raw_ot:
+                                    order_type = "STOP_LIMIT"
+                                elif "TRAILING" in raw_ot:
+                                    order_type = "TRAILING_STOP"
+                                elif "STOP" in raw_ot:
+                                    order_type = "STOP"
+                                elif "LIMIT" in raw_ot:
+                                    order_type = "LIMIT"
+                                else:
+                                    order_type = "MARKET"
+
+                                tot_qty = Decimal(
+                                    str(
+                                        _extract_snaptrade_float(
+                                            o_item, "total_quantity", 0
+                                        )
+                                        or _extract_snaptrade_float(
+                                            o_item, "units", 0
+                                        )
+                                        or 1
                                     )
-                                )
-                            ).quantize(Decimal("0.000001"))
-                            exec_price = _extract_snaptrade_float(o_item, "execution_price") or _extract_snaptrade_float(o_item, "price")
-                            limit_price = _extract_snaptrade_float(o_item, "limit_price")
-                            stop_price = _extract_snaptrade_float(o_item, "stop_price")
+                                ).quantize(Decimal("0.000001"))
+                                filled_qty = Decimal(
+                                    str(
+                                        _extract_snaptrade_float(
+                                            o_item, "filled_quantity", 0
+                                        )
+                                    )
+                                ).quantize(Decimal("0.000001"))
+                                exec_price = _extract_snaptrade_float(o_item, "execution_price") or _extract_snaptrade_float(o_item, "price")
+                                limit_price = _extract_snaptrade_float(o_item, "limit_price")
+                                stop_price = _extract_snaptrade_float(o_item, "stop_price")
 
-                            trade = Trade.objects.filter(
-                                portfolio=port,
-                                external_order_id=b_order_id
-                            ).first()
-
-                            if not trade and trade_status in ("PENDING", "SUBMITTED"):
                                 trade = Trade.objects.filter(
                                     portfolio=port,
-                                    stock=stock,
-                                    trade_type=trade_type,
-                                    status__in=["PENDING", "SUBMITTED"]
+                                    external_order_id=b_order_id
                                 ).first()
 
-                            if trade:
-                                # Snapshot to avoid re-saving unchanged rows:
-                                # every save fires an audit post_save hook.
-                                before = {
-                                    "external_order_id": trade.external_order_id,
-                                    "status": trade.status,
-                                    "filled_quantity": trade.filled_quantity,
-                                    "filled_price": trade.filled_price,
-                                    "filled_at": trade.filled_at,
-                                    "is_settled": trade.is_settled,
-                                    "order_value": trade.order_value,
-                                }
-                                trade.external_order_id = b_order_id
-                                trade.status = trade_status
-                                if filled_qty > 0:
-                                    trade.filled_quantity = filled_qty
-                                elif trade_status == "FILLED" and (not trade.filled_quantity or trade.filled_quantity <= 0):
-                                    trade.filled_quantity = trade.quantity
-                                if exec_price and exec_price > 0:
-                                    trade.filled_price = Decimal(str(round(exec_price, 4)))
-                                elif trade_status == "FILLED" and (not trade.filled_price or trade.filled_price <= Decimal("0")):
-                                    if trade.price and trade.price > Decimal("0"):
-                                        trade.filled_price = trade.price
-                                    elif trade.limit_price and trade.limit_price > Decimal("0"):
-                                        trade.filled_price = trade.limit_price
-                                    elif trade.stop_price and trade.stop_price > Decimal("0"):
-                                        trade.filled_price = trade.stop_price
-                                if trade_status == "FILLED":
-                                    if not trade.filled_at:
-                                        trade.filled_at = timezone.now()
-                                    if not api_positions_success and not getattr(trade, "is_settled", False):
-                                        # If broker positions/holdings API failed, reconcile position and cash from trade fill
-                                        trade.update_position()
-                                    else:
-                                        trade.is_settled = True
+                                if not trade and trade_status in ("PENDING", "SUBMITTED"):
+                                    trade = Trade.objects.filter(
+                                        portfolio=port,
+                                        stock=stock,
+                                        trade_type=trade_type,
+                                        status__in=["PENDING", "SUBMITTED"]
+                                    ).first()
 
-                                    # Sibling OCO bracket order cancellation
-                                    if trade.parent_trade_id:
-                                        sibs = Trade.objects.filter(
-                                            parent_trade_id=trade.parent_trade_id,
-                                            status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
-                                        ).exclude(pk=trade.pk)
-                                        for sib in sibs:
-                                            sib.status = "CANCELLED"
-                                            sib.error_message = f"Cancelled by OCO bracket completion: Sibling Trade #{trade.id} filled."
-                                            sib.save(update_fields=["status", "error_message"])
-                                            b_oid = sib.external_order_id or sib.snaptrade_order_id
-                                            if b_oid and not b_oid.startswith("ORD-"):
-                                                try:
-                                                    self.cancel_order(b_oid, portfolio=port)
-                                                except Exception:
-                                                    pass
-                                elif trade_status in (
-                                    "CANCELLED",
-                                    "EXPIRED",
-                                    "REJECTED",
-                                ):
-                                    # If positions came from the broker, the
-                                    # partial slice is already in the local book;
-                                    # do not let the evaluator apply it again.
-                                    if api_positions_success and not trade.is_settled:
-                                        trade.is_settled = True
-                                eff_price = trade.filled_price or trade.price or trade.limit_price or trade.stop_price or Decimal("0")
-                                t_qty = trade.filled_quantity or trade.quantity or tot_qty
-                                if eff_price > Decimal("0") and t_qty:
-                                    trade.order_value = (Decimal(str(t_qty)) * eff_price).quantize(Decimal("0.01"))
-                                changed = [
-                                    field
-                                    for field in (
-                                        "external_order_id",
-                                        "status",
-                                        "filled_quantity",
-                                        "filled_price",
-                                        "filled_at",
-                                        "is_settled",
-                                        "order_value",
+                                if trade:
+                                    # Snapshot to avoid re-saving unchanged rows:
+                                    # every save fires an audit post_save hook.
+                                    before = {
+                                        "external_order_id": trade.external_order_id,
+                                        "status": trade.status,
+                                        "filled_quantity": trade.filled_quantity,
+                                        "filled_price": trade.filled_price,
+                                        "filled_at": trade.filled_at,
+                                        "is_settled": trade.is_settled,
+                                        "order_value": trade.order_value,
+                                    }
+                                    trade.external_order_id = b_order_id
+                                    trade.status = trade_status
+                                    if filled_qty > 0:
+                                        trade.filled_quantity = filled_qty
+                                    elif trade_status == "FILLED" and (not trade.filled_quantity or trade.filled_quantity <= 0):
+                                        trade.filled_quantity = trade.quantity
+                                    if exec_price and exec_price > 0:
+                                        trade.filled_price = Decimal(str(round(exec_price, 4)))
+                                    elif trade_status == "FILLED" and (not trade.filled_price or trade.filled_price <= Decimal("0")):
+                                        if trade.price and trade.price > Decimal("0"):
+                                            trade.filled_price = trade.price
+                                        elif trade.limit_price and trade.limit_price > Decimal("0"):
+                                            trade.filled_price = trade.limit_price
+                                        elif trade.stop_price and trade.stop_price > Decimal("0"):
+                                            trade.filled_price = trade.stop_price
+                                    if trade_status == "FILLED":
+                                        if not trade.filled_at:
+                                            trade.filled_at = timezone.now()
+                                        if not api_positions_success and not getattr(trade, "is_settled", False):
+                                            # If broker positions/holdings API failed, reconcile position and cash from trade fill
+                                            trade.update_position()
+                                        else:
+                                            trade.is_settled = True
+
+                                        # Sibling OCO bracket order cancellation
+                                        if trade.parent_trade_id:
+                                            sibs = Trade.objects.filter(
+                                                parent_trade_id=trade.parent_trade_id,
+                                                status__in=["PENDING", "SUBMITTED", "TRIGGERED"],
+                                            ).exclude(pk=trade.pk)
+                                            for sib in sibs:
+                                                sib.status = "CANCELLED"
+                                                sib.error_message = f"Cancelled by OCO bracket completion: Sibling Trade #{trade.id} filled."
+                                                sib.save(update_fields=["status", "error_message"])
+                                                b_oid = sib.external_order_id or sib.snaptrade_order_id
+                                                if b_oid and not b_oid.startswith("ORD-"):
+                                                    try:
+                                                        self.cancel_order(b_oid, portfolio=port)
+                                                    except Exception:
+                                                        pass
+                                    elif trade_status in (
+                                        "CANCELLED",
+                                        "EXPIRED",
+                                        "REJECTED",
+                                    ):
+                                        # If positions came from the broker, the
+                                        # partial slice is already in the local book;
+                                        # do not let the evaluator apply it again.
+                                        if api_positions_success and not trade.is_settled:
+                                            trade.is_settled = True
+                                    eff_price = trade.filled_price or trade.price or trade.limit_price or trade.stop_price or Decimal("0")
+                                    t_qty = trade.filled_quantity or trade.quantity or tot_qty
+                                    if eff_price > Decimal("0") and t_qty:
+                                        trade.order_value = (Decimal(str(t_qty)) * eff_price).quantize(Decimal("0.01"))
+                                    changed = [
+                                        field
+                                        for field in (
+                                            "external_order_id",
+                                            "status",
+                                            "filled_quantity",
+                                            "filled_price",
+                                            "filled_at",
+                                            "is_settled",
+                                            "order_value",
+                                        )
+                                        if getattr(trade, field) != before[field]
+                                    ]
+                                    if changed:
+                                        trade.save(update_fields=changed)
+                                    if trade.status == "FILLED":
+                                        trade.ensure_fill_record(
+                                            external_fill_id=b_order_id,
+                                        )
+                                    synced_orders_count += 1
+                                else:
+                                    f_qty = filled_qty if filled_qty > 0 else (tot_qty if trade_status == "FILLED" else 0)
+                                    f_prc = Decimal(str(round(exec_price, 4))) if exec_price else (
+                                        Decimal(str(round(limit_price or stop_price or 1.0, 4))) if trade_status == "FILLED" else None
                                     )
-                                    if getattr(trade, field) != before[field]
-                                ]
-                                if changed:
-                                    trade.save(update_fields=changed)
-                                synced_orders_count += 1
-                            else:
-                                f_qty = filled_qty if filled_qty > 0 else (tot_qty if trade_status == "FILLED" else 0)
-                                f_prc = Decimal(str(round(exec_price, 4))) if exec_price else (
-                                    Decimal(str(round(limit_price or stop_price or 1.0, 4))) if trade_status == "FILLED" else None
+                                    eff_p = f_prc or Decimal(str(round(exec_price or limit_price or stop_price or 1.0, 4)))
+                                    ord_val = (Decimal(str(tot_qty)) * eff_p).quantize(Decimal("0.01"))
+                                    created_t = Trade.objects.create(
+                                        portfolio=port,
+                                        stock=stock,
+                                        trade_type=trade_type,
+                                        order_type=order_type,
+                                        quantity=tot_qty,
+                                        price=Decimal(str(round(exec_price or limit_price or 1.0, 4))) if (exec_price or limit_price) else None,
+                                        limit_price=Decimal(str(round(limit_price, 4))) if limit_price else None,
+                                        stop_price=Decimal(str(round(stop_price, 4))) if stop_price else None,
+                                        filled_quantity=f_qty,
+                                        filled_price=f_prc,
+                                        order_value=ord_val,
+                                        status=trade_status,
+                                        external_order_id=b_order_id,
+                                        is_settled=(trade_status == "FILLED"),
+                                        filled_at=timezone.now() if trade_status == "FILLED" else None,
+                                    )
+                                    if created_t.status == "FILLED":
+                                        created_t.ensure_fill_record(
+                                            external_fill_id=b_order_id,
+                                        )
+                                    if trade_status == "FILLED" and not api_positions_success:
+                                        created_t.update_position()
+                                    synced_orders_count += 1
+                            except Exception as ord_sync_err:
+                                order_import_errors.append(
+                                    f"{b_order_id or 'unknown order'}: {ord_sync_err}"
                                 )
-                                eff_p = f_prc or Decimal(str(round(exec_price or limit_price or stop_price or 1.0, 4)))
-                                ord_val = (Decimal(str(tot_qty)) * eff_p).quantize(Decimal("0.01"))
-                                created_t = Trade.objects.create(
-                                    portfolio=port,
-                                    stock=stock,
-                                    trade_type=trade_type,
-                                    order_type=order_type,
-                                    quantity=tot_qty,
-                                    price=Decimal(str(round(exec_price or limit_price or 1.0, 4))) if (exec_price or limit_price) else None,
-                                    limit_price=Decimal(str(round(limit_price, 4))) if limit_price else None,
-                                    stop_price=Decimal(str(round(stop_price, 4))) if stop_price else None,
-                                    filled_quantity=f_qty,
-                                    filled_price=f_prc,
-                                    order_value=ord_val,
-                                    status=trade_status,
-                                    external_order_id=b_order_id,
-                                    is_settled=(trade_status == "FILLED"),
-                                    filled_at=timezone.now() if trade_status == "FILLED" else None,
+                                logger.warning(
+                                    "[SnapTrade] Skipping malformed broker order %s for portfolio %s: %s",
+                                    b_order_id or "unknown",
+                                    port.pk,
+                                    ord_sync_err,
                                 )
-                                if trade_status == "FILLED" and not api_positions_success:
-                                    created_t.update_position()
-                                synced_orders_count += 1
+                                continue
                 except Exception as ord_sync_err:
-                    logger.debug(f"[SnapTrade] Order sync note: {ord_sync_err}")
+                    order_import_errors.append(
+                        f"order import loop failed: {ord_sync_err}"
+                    )
+                    logger.warning(
+                        "[SnapTrade] Broker order import failed for portfolio %s: %s",
+                        port.pk,
+                        ord_sync_err,
+                    )
+
+                if order_import_errors:
+                    sync_complete = False
+                    skipped = len(order_import_errors)
+                    detail = order_import_errors[0]
+                    if skipped > 1:
+                        detail += f" (+{skipped - 1} more)"
+                    order_error = (
+                        f"broker order import incomplete: {skipped} order(s) "
+                        f"skipped: {detail}"
+                    )
+                    sync_error = (
+                        f"{sync_error}; {order_error}"
+                        if sync_error
+                        else order_error
+                    )
+                    # The status write above may already have advanced to
+                    # OK/fresh.  Undo it: an incomplete trade history cannot
+                    # be presented as a confirmed sync (#288).
+                    port.sync_status = "PARTIAL"
+                    port.broker_sync_error = sync_error
+                    port.last_synced_at = previous_synced_at
+                    port.save(
+                        update_fields=[
+                            "sync_status",
+                            "broker_sync_error",
+                            "last_synced_at",
+                        ]
+                    )
+                    portfolio.sync_status = port.sync_status
+                    portfolio.broker_sync_error = port.broker_sync_error
+                    portfolio.last_synced_at = port.last_synced_at
 
                 portfolio._last_synced_orders_count = synced_orders_count
                 self._cleanup_uuid_stocks()
@@ -1384,10 +1671,12 @@ class TradingExecutor:
             portfolio._broker_sync_ok = sync_complete
             portfolio._broker_sync_error = sync_error
             portfolio._broker_sync_at = timezone.now()
+            _record_sync_attempt(portfolio, sync_complete, sync_error or "")
             return synced_positions
 
         except (ValueError, TypeError, KeyError) as e:
             portfolio._broker_sync_error = str(e)
+            _record_sync_attempt(portfolio, False, str(e))
             logger.error(f"Error syncing portfolio positions: {str(e)}")
             raise
 
@@ -2178,12 +2467,35 @@ class TradingExecutor:
                                 order_data = ord_item
                                 break
                 except Exception as ex2:
-                    logger.debug(f"get_user_account_orders_v2 fallback error: {ex2}")
+                    # Both status endpoints failed: this is an outage, not a
+                    # genuinely unchanged order.  Raise so the caller records
+                    # a settlement failure instead of a healthy sync (#290).
+                    logger.error(
+                        "SnapTrade order status unavailable for %s: %s",
+                        target_order_id,
+                        ex2,
+                    )
+                    raise BrokerOrderStatusError(
+                        f"SnapTrade order status unavailable for "
+                        f"{target_order_id}: {ex2}"
+                    ) from ex2
 
             if not order_data:
                 return False
 
             old_status = trade.status
+            before = {
+                field: getattr(trade, field, None)
+                for field in (
+                    "status",
+                    "filled_quantity",
+                    "filled_price",
+                    "filled_at",
+                    "is_settled",
+                    "order_value",
+                    "error_message",
+                )
+            }
             raw_state = str(order_data.get("state") or order_data.get("status") or "").strip().upper()
 
             if raw_state in ("EXECUTED", "FILLED", "COMPLETE", "COMPLETED", "ALL_DONE"):
@@ -2255,7 +2567,20 @@ class TradingExecutor:
                                 except Exception:
                                     pass
 
-                trade.save()
+                # Persist only a real status/fill change.  Saving an unchanged
+                # row fires the post_save audit hook and appends a duplicate
+                # ORDER_<STATUS> record on every pending-order poll (#165).
+                changed = [
+                    field
+                    for field, previous in before.items()
+                    if getattr(trade, field, None) != previous
+                ]
+                if changed:
+                    trade.save(update_fields=changed)
+                if trade.status == "FILLED":
+                    trade.ensure_fill_record(
+                        external_fill_id=target_order_id,
+                    )
 
             if old_status != trade.status:
                 logger.info(
@@ -2264,9 +2589,13 @@ class TradingExecutor:
 
             return True
 
+        except BrokerOrderStatusError:
+            raise
         except Exception as e:
             logger.error(f"Error updating trade status for trade {trade.id}: {str(e)}")
-            return False
+            raise BrokerOrderStatusError(
+                f"SnapTrade order status unavailable for trade {trade.id}: {e}"
+            ) from e
 
     def _get_current_stock_price(self, ticker: str) -> Optional[Decimal]:
         try:
