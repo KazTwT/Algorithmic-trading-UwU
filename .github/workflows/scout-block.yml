@@ -69,6 +69,9 @@ jobs:
           restore-keys: |
             scout-state-
 
+      - name: Mark start
+        run: echo "BLOCK_START=$(date +%s)" >> "$GITHUB_ENV"
+
       - name: Scout block
         working-directory: ${{ github.workspace }}
         run: |
@@ -87,6 +90,29 @@ jobs:
             tools/loop/concurrent-loop-state.json
             ~/.local/share/opencode
           key: scout-state-${{ github.run_id }}
+
+      - name: Chain the next block
+        if: always()
+        env:
+          DISPATCH_TOKEN: ${{ secrets.DISPATCH_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${DISPATCH_TOKEN:-}" ]; then
+            echo "no DISPATCH_TOKEN; chain stops"
+            exit 0
+          fi
+          elapsed=$(( $(date +%s) - ${BLOCK_START:-0} ))
+          if [ "$elapsed" -lt 600 ]; then
+            echo "block ran ${elapsed}s; too short to chain (possible setup failure)"
+            exit 0
+          fi
+          curl -fsS -X POST \
+            -H "Authorization: Bearer $DISPATCH_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/workflows/scout-block.yml/dispatches" \
+            -d '{"ref":"main","inputs":{"minutes":"300"}}'
+          echo "next block dispatched"
 
       - name: Upload transcript
         if: always()
