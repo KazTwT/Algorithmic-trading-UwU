@@ -37,8 +37,19 @@ def one_hunt(state, runner):
 
     before_paths = c.multi.tracked_changes(c.SCOUT_WT)
     before_head = c.multi.head_commit(c.SCOUT_WT)
-    _, summary = c.role_turn(state, c.SCOUT_WT, "scout", prompt,
-                             state["sessions"]["scout"], "Bug Scout", runner)
+    try:
+        _, summary = c.role_turn(state, c.SCOUT_WT, "scout", prompt,
+                                 state["sessions"].get("scout"), "Bug Scout", runner)
+    except RuntimeError as exc:
+        if "Session not found" in str(exc):
+            # The saved chat does not exist on this runner (fresh state or a
+            # different machine). Drop it and let OpenCode create a new one.
+            state["sessions"].pop("scout", None)
+            c.save_state(state)
+            _, summary = c.role_turn(state, c.SCOUT_WT, "scout", prompt, None,
+                                     "Bug Scout", runner)
+        else:
+            raise
     violation = c.multi.readonly_violation(c.SCOUT_WT, before_paths, before_head)
     if violation:
         print(f"readonly violation: {violation}", flush=True)
@@ -58,10 +69,9 @@ def main():
     state = c.load_state()
     state["done"] = False
     state.pop("stop_reason", None)
-    state["sessions"] = {}
-    state["role_turns"] = {}
+    state["sessions"] = state.get("sessions") or {}
+    state["role_turns"] = state.get("role_turns") or {}
     state.setdefault("repo", "KazTwT/Algorithmic-trading-UwU")
-    c.ensure_sessions(state)
 
     runner = c.JobRunner("scout")
     deadline = time.time() + BUDGET_SECONDS
