@@ -1,0 +1,44 @@
+name: Windows gate
+
+# Full Windows suite against a chosen ref, on GitHub's runner.
+# This is the strong gate the Linux runner cannot provide (1,086+ tests,
+# including the cross-process lock tests). It never touches the operator's PC.
+
+on:
+  push:
+    branches: [loop/integration]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or SHA to test
+        default: loop/integration
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-gate
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Guarded check, migrations, full suite
+        env:
+          PYTHONUTF8: "1"
+          PYTHONUNBUFFERED: "1"
+        run: python tools/loop/offline_test_guard.py .
