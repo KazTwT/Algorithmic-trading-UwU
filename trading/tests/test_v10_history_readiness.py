@@ -377,10 +377,15 @@ class AncientHistoryAndUpsertTests(TestCase):
             ),
             patch.object(v10_history, "history_is_stale", return_value=True),
             patch.object(v10_history, "_LAST_REFRESH_ATTEMPT", None),
+            # Simulate a host that has only been up a few seconds: the
+            # "never attempted" sentinel must not be mistaken for a recent
+            # attempt (guarded check flake from the old 0.0 sentinel).
+            patch.object(v10_history.time, "monotonic", return_value=5.0),
             patch.object(v10_history, "ensure_v10_history", fake),
         ):
             v10_history.refresh_v10_history_if_stale()
 
+        self.assertTrue(fake.called)
         kwargs = fake.call_args.kwargs
         self.assertGreaterEqual(
             kwargs["start"],

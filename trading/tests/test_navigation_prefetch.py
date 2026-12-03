@@ -1,5 +1,6 @@
 """#283: in-app navigation warms the next document before the click."""
 
+import re
 from pathlib import Path
 
 from django.conf import settings
@@ -24,6 +25,30 @@ class NavigationPrefetchTests(TestCase):
         self.assertIn("hint.rel = 'prefetch'", html)
         for event_name in ("pointerover", "pointerdown", "focusin", "touchstart"):
             self.assertIn(event_name, html)
+
+    def test_prefetch_targets_are_same_origin_and_skip_the_current_url(self):
+        """#283: only real in-app destinations may be warmed."""
+        response = self.client.get(reverse("trading:dashboard"))
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode("utf-8")
+
+        anchors = re.findall(r"<a\b[^>]*data-prefetch=\"true\"[^>]*>", html)
+        self.assertGreaterEqual(len(anchors), 7)
+        for anchor in anchors:
+            match = re.search(r"\bhref=\"([^\"]+)\"", anchor)
+            self.assertIsNotNone(match, anchor)
+            href = match.group(1)
+            self.assertTrue(
+                href.startswith("/") and not href.startswith("//"),
+                f"prefetch target is not same-origin: {href}",
+            )
+
+        script = re.search(
+            r"<script>(.*?hint\.rel = 'prefetch'.*?)</script>", html, re.S
+        )
+        self.assertIsNotNone(script)
+        self.assertIn("url.origin === window.location.origin", script.group(1))
+        self.assertIn("url.href !== window.location.href", script.group(1))
 
     def test_document_navigation_crossfades_instead_of_flashing(self):
         css = (

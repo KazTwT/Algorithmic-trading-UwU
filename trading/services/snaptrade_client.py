@@ -1360,6 +1360,20 @@ class TradingExecutor:
 
                                 sym, comp_name = _extract_ticker_and_name(o_item)
                                 if not sym:
+                                    # A malformed order with no resolvable ticker
+                                    # must not vanish silently: the next sync
+                                    # would never revisit it and the caller
+                                    # would keep reporting a fresh, healthy sync.
+                                    order_import_errors.append(
+                                        f"{b_order_id}: order without a ticker"
+                                    )
+                                    logger.warning(
+                                        "[SnapTrade] Skipping broker order %s "
+                                        "without a resolvable ticker for "
+                                        "portfolio %s",
+                                        b_order_id,
+                                        port.pk,
+                                    )
                                     continue
 
                                 for u_key in ("symbol", "universal_symbol_id", "symbol_id"):

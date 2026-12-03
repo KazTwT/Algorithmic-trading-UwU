@@ -418,6 +418,179 @@ class SnapTradeMalformedOrderTests(TestCase):
         )
 
 
+class _MissingTickerOrderAccountInfo(_CashOnlyBalanceAccountInfo):
+    """An order whose symbol cannot be resolved must not disappear silently."""
+
+    def get_user_account_orders_v2(self, **kwargs):
+        return _Response(
+            {
+                "orders": [
+                    {
+                        "brokerage_order_id": "no-ticker-order",
+                        "status": "FILLED",
+                        "action": "BUY",
+                        "total_quantity": 5,
+                        "filled_quantity": 5,
+                        "execution_price": 100.0,
+                    },
+                    {
+                        "brokerage_order_id": "good-order",
+                        "status": "FILLED",
+                        "action": "BUY",
+                        "symbol": "BIL",
+                        "total_quantity": 10,
+                        "filled_quantity": 10,
+                        "execution_price": 100.0,
+                    },
+                ]
+            }
+        )
+
+
+class _MissingTickerOrderSnapTrade:
+    def __init__(self):
+        self.account_information = _MissingTickerOrderAccountInfo()
+
+
+class SnapTradeMissingTickerOrderTests(TestCase):
+    def test_order_without_ticker_fails_the_sync_closed(self):
+        """#288: an unresolvable order is a partial import, not a silent skip."""
+        old_sync = timezone.now().replace(microsecond=0) - timedelta(hours=2)
+        portfolio = Portfolio.objects.create(
+            name="Missing Ticker Portfolio",
+            initial_cash=Decimal("5000.00"),
+            current_cash=Decimal("5000.00"),
+            total_value=Decimal("6000.00"),
+            last_synced_at=old_sync,
+            snaptrade_user_id="cash-only-user",
+            snaptrade_account_id="cash-only-account",
+            snaptrade_user_secret="cash-only-secret",
+            is_active=True,
+        )
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = _MissingTickerOrderSnapTrade()
+
+        with patch("trading.services.autotrader.AutoTrader"):
+            with self.assertLogs(
+                "trading.services.snaptrade_client", level="WARNING"
+            ) as logs:
+                executor.sync_portfolio_positions(portfolio)
+
+        portfolio.refresh_from_db()
+        self.assertFalse(portfolio._broker_sync_ok)
+        self.assertEqual(portfolio.sync_status, "PARTIAL")
+        self.assertIn("no-ticker-order", portfolio.broker_sync_error)
+        self.assertEqual(portfolio.last_synced_at, old_sync)
+        self.assertTrue(
+            Trade.objects.filter(
+                portfolio=portfolio, external_order_id="good-order"
+            ).exists()
+        )
+        self.assertFalse(
+            Trade.objects.filter(
+                portfolio=portfolio, external_order_id="no-ticker-order"
+            ).exists()
+        )
+        self.assertTrue(
+            any("without a resolvable ticker" in line for line in logs.output)
+        )
+
+
+class _RetryMalformedOrderAccountInfo(_CashOnlyBalanceAccountInfo):
+    """The first payload is unparseable; a later sync can repair it."""
+
+    def __init__(self):
+        self.bad_quantity = 1e300
+
+    def get_user_account_orders_v2(self, **kwargs):
+        return _Response(
+            {
+                "orders": [
+                    {
+                        "brokerage_order_id": "bad-order",
+                        "status": "FILLED",
+                        "action": "BUY",
+                        "symbol": "QQQ",
+                        "total_quantity": self.bad_quantity,
+                        "filled_quantity": self.bad_quantity,
+                        "execution_price": 100.0,
+                    },
+                    {
+                        "brokerage_order_id": "good-order",
+                        "status": "FILLED",
+                        "action": "BUY",
+                        "symbol": "BIL",
+                        "total_quantity": 10,
+                        "filled_quantity": 10,
+                        "execution_price": 100.0,
+                    },
+                ]
+            }
+        )
+
+
+class _RetryMalformedOrderSnapTrade:
+    def __init__(self):
+        self.account_information = _RetryMalformedOrderAccountInfo()
+
+
+class SnapTradeMalformedOrderRetryTests(TestCase):
+    def test_failed_order_is_retried_without_duplicating_good_orders(self):
+        """#288: the next sync imports the repaired order exactly once."""
+        old_sync = timezone.now().replace(microsecond=0) - timedelta(hours=2)
+        portfolio = Portfolio.objects.create(
+            name="Malformed Order Retry Portfolio",
+            initial_cash=Decimal("5000.00"),
+            current_cash=Decimal("5000.00"),
+            total_value=Decimal("6000.00"),
+            last_synced_at=old_sync,
+            snaptrade_user_id="cash-only-user",
+            snaptrade_account_id="cash-only-account",
+            snaptrade_user_secret="cash-only-secret",
+            is_active=True,
+        )
+        executor = TradingExecutor.__new__(TradingExecutor)
+        executor.snaptrade = _RetryMalformedOrderSnapTrade()
+
+        with patch("trading.services.autotrader.AutoTrader"):
+            executor.sync_portfolio_positions(portfolio)
+
+        portfolio.refresh_from_db()
+        self.assertEqual(portfolio.sync_status, "PARTIAL")
+        self.assertFalse(
+            Trade.objects.filter(
+                portfolio=portfolio, external_order_id="bad-order"
+            ).exists()
+        )
+        self.assertEqual(
+            Trade.objects.filter(
+                portfolio=portfolio, external_order_id="good-order"
+            ).count(),
+            1,
+        )
+
+        executor.snaptrade.account_information.bad_quantity = 5
+        with patch("trading.services.autotrader.AutoTrader"):
+            executor.sync_portfolio_positions(portfolio)
+
+        portfolio.refresh_from_db()
+        self.assertTrue(portfolio._broker_sync_ok)
+        self.assertEqual(portfolio.sync_status, "OK")
+        self.assertNotEqual(portfolio.last_synced_at, old_sync)
+        self.assertEqual(
+            Trade.objects.filter(
+                portfolio=portfolio, external_order_id="bad-order"
+            ).count(),
+            1,
+        )
+        self.assertEqual(
+            Trade.objects.filter(
+                portfolio=portfolio, external_order_id="good-order"
+            ).count(),
+            1,
+        )
+
+
 class _PartialAlpacaClient:
     is_paper = True
 
