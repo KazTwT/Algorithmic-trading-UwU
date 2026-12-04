@@ -523,9 +523,14 @@ class V10Engine:
                 "bar_provenance": "unverified",
             }
 
+        # A weekend/holiday row is not a session: ``load_bars`` never reads it
+        # and ``unverified_window`` already skips it.  Counting a malformed
+        # non-session row here used to block the plan forever because the
+        # trading-session repair could never replace it.
         gapped = sorted(
-            set(
-                PriceData.objects.filter(
+            {
+                ticker
+                for ticker, day in PriceData.objects.filter(
                     stock__ticker__in=ASSET_TICKERS,
                     date__lte=expected,
                     date__gte=window_start,
@@ -534,8 +539,9 @@ class V10Engine:
                     Q(adjusted_close__isnull=True)
                     | Q(adjusted_close__lte=0)
                 )
-                .values_list("stock__ticker", flat=True)
-            )
+                .values_list("stock__ticker", "date")
+                if is_trading_day(day)
+            }
         )
         if gapped:
             message = (

@@ -13,6 +13,7 @@ from unittest.mock import patch
 
 from django.core.cache import cache
 from django.core.management import call_command
+from django.test import override_settings
 from trading.tests.support import AuthenticatedTestCase as TestCase
 from trading.management.commands import seed_v10_history as seed_cmd
 from trading.models import PriceData, Stock
@@ -100,6 +101,68 @@ class MassiveLocalFreshnessTests(TestCase):
 
         fetch.assert_not_called()
         self.assertEqual(len(rows), len(self.days))
+
+
+class LocalCacheCompletenessTests(TestCase):
+    """#318: a fresh tail is not enough to answer an older/adjusted request."""
+
+    def setUp(self):
+        cache.delete("system_settings_singleton")
+        self.stock = Stock.objects.create(ticker="QQQ", name="QQQ")
+        # 70 weekday sessions ending 2024-01-05 (~100 calendar days).
+        self.days = _weekdays(70, end=date(2024, 1, 5))
+        PriceData.objects.bulk_create(_price_rows(self.stock, self.days))
+        self.client = MassiveAPIClient(api_key="test-key")
+
+    @override_settings(TESTING=False)
+    @patch.object(MassiveAPIClient, "_fetch_from_yahoo_finance")
+    def test_local_cache_missing_requested_start_falls_through_to_provider(self, fetch):
+        remote = [
+            _remote_bar(day)
+            for day in _weekdays(260, end=date(2024, 1, 5))
+        ]
+        fetch.return_value = remote
+
+        # The local tail is recent, but it does not reach two years back.
+        rows = self.client.fetch_stock_data("QQQ", "2022-11-01", "2024-01-05")
+
+        fetch.assert_called_once()
+        self.assertEqual(len(rows), len(remote))
+        self.assertEqual(rows[0]["date"], remote[0]["date"])
+
+    @override_settings(TESTING=False)
+    @patch.object(MassiveAPIClient, "_fetch_from_yahoo_finance")
+    def test_backfill_repairs_null_adjusted_when_local_cache_is_fresh(self, fetch):
+        from trading.services.momentum_calculator import MomentumCalculator
+
+        days = _weekdays(250, end=date.today())
+        self.stock.price_data.all().delete()
+        PriceData.objects.bulk_create(_price_rows(self.stock, days))
+        raw_day = days[100]
+        PriceData.objects.filter(stock=self.stock, date=raw_day).update(
+            adjusted_close=None
+        )
+        fetch.return_value = [
+            {
+                "date": day,
+                "open": 100.0,
+                "high": 101.0,
+                "low": 99.0,
+                "close": 100.0,
+                "adjusted_close": 100.0,
+                "volume": 1000,
+            }
+            for day in days
+        ]
+
+        written = MomentumCalculator().backfill_price_data(
+            self.stock, days_back=365
+        )
+
+        fetch.assert_called_once()
+        self.assertGreaterEqual(written, len(days))
+        repaired = PriceData.objects.get(stock=self.stock, date=raw_day)
+        self.assertIsNotNone(repaired.adjusted_close)
 
 
 class PriceOnDateAlignmentTests(TestCase):

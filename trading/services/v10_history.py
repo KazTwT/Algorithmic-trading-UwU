@@ -16,7 +16,7 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Any, Callable, Dict, Iterable, List, Optional
 
-from django.db.models import Count, Max, Min, Q
+from django.db.models import Count, Max, Min
 
 from trading.models import PriceData, Stock
 from trading.services.market_calendar import (
@@ -25,7 +25,10 @@ from trading.services.market_calendar import (
     get_market_close_minute,
     is_trading_day,
 )
-from trading.services.overnight_policy import OVERNIGHT_ERA_START
+from trading.services.overnight_policy import (
+    OVERNIGHT_ERA_START,
+    rth_close_problem,
+)
 from trading.services.process_lock import InterProcessLock
 
 logger = logging.getLogger(__name__)
@@ -42,6 +45,10 @@ MIN_HISTORY_ROWS = 200
 # outside this range must not (see #57).
 DIAGNOSTIC_LOOKBACK_DAYS = 350
 REFRESH_LOOKBACK_DAYS = 350
+# A repair that only lacks recent sessions starts a few calendar days before
+# the first missing day.  The buffer absorbs weekends/holidays and any bar the
+# provider dates one session off, without re-downloading ten months of history.
+REFRESH_TAIL_BUFFER_DAYS = 5
 
 
 def completed_sessions_only(
@@ -133,9 +140,6 @@ def history_diagnostics(
     for ticker in tickers:
         qs = PriceData.objects.filter(stock__ticker=ticker)
         agg = qs.aggregate(rows=Count("id"), first=Min("date"), last=Max("date"))
-        # Only rows the V10 ladder can read matter for readiness.  An ancient
-        # raw-only bar outside the lookback window must not block trading.
-        recent = qs.filter(date__gte=window_start)
         rows_count = int(agg["rows"] or 0)
         # A gap anywhere inside the stored indicator range is fatal to SMA200 /
         # vol20.  Check every session in [max(window_start, first_row), expected]
@@ -146,45 +150,86 @@ def history_diagnostics(
             range_start = first_seen
         required_sessions = _required_sessions(range_start, expected)
         required_set = set(required_sessions)
-        present = set(
-            qs.filter(date__in=required_set).values_list("date", flat=True)
-        )
-        missing_sessions = sum(
-            1 for day in required_sessions if day not in present
-        )
-        diagnostics[ticker] = {
-            "rows": rows_count,
-            "first": agg["first"].isoformat() if agg["first"] else None,
-            "last": agg["last"].isoformat() if agg["last"] else None,
-            "expected_present": qs.filter(date=expected).exists(),
-            "missing_sessions": missing_sessions,
+        # Only actual NYSE sessions can affect the ladder.  A weekend/holiday
+        # row is dropped by ``load_bars`` and ``rth_close_problem`` rejects it
+        # outright, so it must never make readiness (or its repair) fail.
+        present: set[date] = set()
+        missing_adjusted = 0
+        invalid_close = 0
+        unverified_recent = 0
+        for day, kind, minute, adjusted, close_value in qs.filter(
+            date__in=required_set
+        ).values_list(
+            "date", "session_kind", "close_minute_et", "adjusted_close", "close"
+        ):
+            present.add(day)
             # A NULL or non-positive adjusted close is unusable: ``load_bars``
             # drops the row, which shifts the SMA200/vol20 window while the
             # date/row counts still look complete.  Both cases must force a
             # re-fetch, exactly like a raw-only row.
-            "missing_adjusted": recent.filter(
-                Q(adjusted_close__isnull=True) | Q(adjusted_close__lte=0)
-            ).count(),
-            # ``close`` is NOT NULL, so a null check is dead.  A stored close
-            # of zero (or negative) is the real bad row: the V10 ladder would
-            # read it as a valid session close.  Such a bar must be re-fetched.
-            "invalid_close": recent.filter(close__lte=0).count(),
-            # Rows on/after the 23/5 launch that cannot prove an RTH close.
-            # They are deliberately not auto-refetched: a legacy daily feed
-            # cannot manufacture the missing provenance, so the engine must
-            # fail closed until a session-aware feed supplies it.
-            "unverified_close": qs.filter(date__gte=OVERNIGHT_ERA_START)
-            .exclude(session_kind=PriceData.SESSION_RTH, close_minute_et__isnull=False)
-            .count(),
+            if adjusted is None or adjusted <= 0:
+                missing_adjusted += 1
+            # A stored close of zero (or negative) is the real bad row: the V10
+            # ladder would read it as a valid session close.  Re-fetch it.
+            if close_value is None or close_value <= 0:
+                invalid_close += 1
+            # Use the exact same predicate as ``V10Engine.load_bars``/``plan``.
+            # A raw ``session_kind='rth'`` row with an off-session close minute
+            # was previously counted as verified here while the engine refused
+            # it, so the plan deadlocked and the auto-repair never ran.
+            if rth_close_problem(day, kind, minute):
+                unverified_recent += 1
+        missing_sessions = sum(
+            1 for day in required_sessions if day not in present
+        )
+        earliest_missing_session = next(
+            (day for day in required_sessions if day not in present), None
+        )
+        # The newest actual session, not MAX(date): a weekend/holiday row must
+        # not make a missing-session tail look like a mid-window gap.
+        last_session = max(present) if present else None
+        # Rows on/after the 23/5 launch that cannot prove an RTH close.  They
+        # are deliberately not auto-refetched: a legacy daily feed cannot
+        # manufacture the missing provenance, so the engine must fail closed
+        # until a session-aware feed supplies it.
+        unverified_close = sum(
+            1
+            for day, kind, minute in qs.filter(
+                date__gte=OVERNIGHT_ERA_START, date__lte=expected
+            ).values_list("date", "session_kind", "close_minute_et")
+            if rth_close_problem(day, kind, minute)
+        )
+        expected_row = qs.filter(date=expected).values_list(
+            "session_kind", "close_minute_et"
+        ).first()
+        diagnostics[ticker] = {
+            "rows": rows_count,
+            "first": agg["first"].isoformat() if agg["first"] else None,
+            "last": agg["last"].isoformat() if agg["last"] else None,
+            "expected_present": expected_row is not None,
+            "missing_sessions": missing_sessions,
+            # Earliest absent session inside the indicator window.  The refresh
+            # uses it to fetch only the missing tail instead of re-downloading
+            # the full 350-day window for a one-session repair.
+            "earliest_missing_session": (
+                earliest_missing_session.isoformat()
+                if earliest_missing_session is not None
+                else None
+            ),
+            "last_session": (
+                last_session.isoformat() if last_session is not None else None
+            ),
+            "missing_adjusted": missing_adjusted,
+            "invalid_close": invalid_close,
+            "unverified_close": unverified_close,
             # The subset inside the SMA200/vol20 window: the engine refuses a
             # plan when any of these bars is present but unverified, because
             # dropping it would shift the indicators.
-            "unverified_recent": recent.filter(date__gte=OVERNIGHT_ERA_START)
-            .exclude(session_kind=PriceData.SESSION_RTH, close_minute_et__isnull=False)
-            .count(),
-            "unverified_expected": qs.filter(date=expected)
-            .exclude(session_kind=PriceData.SESSION_RTH, close_minute_et__isnull=False)
-            .exists(),
+            "unverified_recent": unverified_recent,
+            "unverified_expected": (
+                expected_row is not None
+                and rth_close_problem(expected, *expected_row) is not None
+            ),
         }
     return diagnostics
 
@@ -349,8 +394,29 @@ def ensure_v10_history(
 
     fetched: Dict[str, int] = {}
     for ticker in missing:
+        row = diag[ticker]
+        ticker_start = start
+        earliest = row.get("earliest_missing_session")
+        # A missing tail (the common post-holiday/outage case) only needs the
+        # sessions after the newest stored bar.  A mid-window gap or a bad
+        # (raw-only/invalid/unverified) row can need a wider refetch, so keep
+        # the caller's full window in those cases.
+        tail_only = (
+            int(row.get("rows") or 0) >= min_rows
+            and row.get("last_session") is not None
+            and earliest is not None
+            and str(earliest) > str(row["last_session"])
+            and int(row.get("missing_adjusted") or 0) == 0
+            and int(row.get("invalid_close") or 0) == 0
+            and int(row.get("unverified_recent") or 0) == 0
+        )
+        if tail_only:
+            tail_start = date.fromisoformat(earliest) - timedelta(
+                days=REFRESH_TAIL_BUFFER_DAYS
+            )
+            ticker_start = max(start, tail_start)
         try:
-            bars = normalize_bars(fetcher(ticker, start, end))
+            bars = normalize_bars(fetcher(ticker, ticker_start, end))
             bars = completed_sessions_only(bars)
             if not bars:
                 logger.warning("[V10History] %s returned no bars", ticker)

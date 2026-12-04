@@ -234,7 +234,8 @@ class MassiveAPIClient:
         # 1. Local Database Lookup First (Zero bandwidth / zero network)
         if not force_network:
             try:
-                from trading.models import Stock, PriceData, SystemSettings
+                from trading.models import PriceData
+                from trading.services.market_calendar import is_trading_day
                 s_date = datetime.strptime(start_date[:10], "%Y-%m-%d").date() if isinstance(start_date, str) else (start_date.date() if isinstance(start_date, datetime) else start_date)
                 e_date = datetime.strptime(end_date[:10], "%Y-%m-%d").date() if isinstance(end_date, str) else (end_date.date() if isinstance(end_date, datetime) else end_date)
                 local_bars = list(
@@ -244,18 +245,49 @@ class MassiveAPIClient:
                         date__lte=e_date,
                     )
                     .order_by("date")
-                    .values("date", "open_price", "high", "low", "close", "volume")
+                    .values(
+                        "date",
+                        "open_price",
+                        "high",
+                        "low",
+                        "close",
+                        "volume",
+                        "adjusted_close",
+                    )
                 )
                 if local_bars and len(local_bars) >= 50:
-                    # Only a cache that reaches the requested end is complete.
-                    # A stale local series used to short-circuit the network
-                    # here, so a backfill asked for the missing recent sessions
-                    # and got the old ones back: "no new records" forever.
+                    # A local cache may only answer the request without a
+                    # network call when it is complete in *both* directions and
+                    # carries the adjusted prices the caller asked for.  Before
+                    # this check a fresh tail short-circuited the fetch even
+                    # when the requested start was years older, and the returned
+                    # dicts omitted adjusted_close so a raw-only row could never
+                    # be repaired.
                     newest = local_bars[-1]["date"]
-                    if (
+                    oldest = local_bars[0]["date"]
+                    # A requested start may fall on a weekend/holiday; only a
+                    # gap over actual sessions means the local series is
+                    # missing history.
+                    start_gap_days = (oldest - s_date).days
+                    if start_gap_days <= 0:
+                        start_covered = True
+                    elif start_gap_days > LOCAL_HISTORY_STALE_DAYS:
+                        start_covered = False
+                    else:
+                        start_covered = not any(
+                            is_trading_day(s_date + timedelta(days=offset))
+                            for offset in range(start_gap_days)
+                        )
+                    end_current = (
                         e_date is None
                         or (e_date - newest).days <= LOCAL_HISTORY_STALE_DAYS
-                    ):
+                    )
+                    adjusted_ok = not adjusted or all(
+                        b["adjusted_close"] is not None
+                        and b["adjusted_close"] > 0
+                        for b in local_bars
+                    )
+                    if start_covered and end_current and adjusted_ok:
                         res = [
                             {
                                 "date": b["date"],
@@ -263,6 +295,11 @@ class MassiveAPIClient:
                                 "high": float(b["high"]),
                                 "low": float(b["low"]),
                                 "close": float(b["close"]),
+                                "adjusted_close": (
+                                    float(b["adjusted_close"])
+                                    if b["adjusted_close"] is not None
+                                    else None
+                                ),
                                 "volume": b["volume"],
                             }
                             for b in local_bars
@@ -271,21 +308,12 @@ class MassiveAPIClient:
                             self._cache[cache_key] = res
                         return res
 
-                sys_settings = SystemSettings.get_settings()
                 if getattr(settings, "TESTING", False):
-                    if local_bars:
-                        res = [
-                            {
-                                "date": b["date"],
-                                "open": float(b["open_price"]),
-                                "high": float(b["high"]),
-                                "low": float(b["low"]),
-                                "close": float(b["close"]),
-                                "volume": b["volume"],
-                            }
-                            for b in local_bars
-                        ]
-                        return res
+                    # Test mode still never reaches a real provider, but it must
+                    # not hand back the same incomplete cache the production
+                    # path just refused: that hides range/adjusted gaps in
+                    # tests.  Callers that need offline local data preload a
+                    # complete series.
                     return []
             except Exception as e:
                 logger.debug(f"Local PriceData read note for {ticker}: {e}")

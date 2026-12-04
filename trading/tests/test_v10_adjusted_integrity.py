@@ -227,6 +227,35 @@ class EngineRefusesAdjustedGapsTests(TestCase):
         self.assertIn("adjusted close missing or non-positive", plan["message"])
         self.assertEqual(plan["allocations"], {})
 
+    def test_plan_ignores_a_malformed_non_session_row(self):
+        """#317: a weekend bar with a null adjusted close is not a session."""
+        days = self._seed_basket()
+        qqq = Stock.objects.get(ticker="QQQ")
+        PriceData.objects.create(
+            stock=qqq,
+            date=date(2026, 11, 21),  # Saturday inside the 350-day window
+            open_price=Decimal("0"),
+            high=Decimal("0"),
+            low=Decimal("0"),
+            close=Decimal("0"),
+            adjusted_close=None,
+            volume=0,
+        )
+        portfolio = Portfolio.objects.create(
+            name="Non-session Gap Portfolio",
+            initial_cash=Decimal("250000.00"),
+            current_cash=Decimal("250000.00"),
+            total_value=Decimal("250000.00"),
+        )
+
+        with patch(
+            "trading.services.engine_v10.expected_decision_session",
+            return_value=days[-1],
+        ):
+            plan = V10Engine(portfolio=portfolio).plan()
+
+        self.assertTrue(plan["ready"], plan["message"])
+
 
 class BenchmarkRepairTests(TestCase):
     def test_raw_only_spy_does_not_block_the_v10_plan(self):
