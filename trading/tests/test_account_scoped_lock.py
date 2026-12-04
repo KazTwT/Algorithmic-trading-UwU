@@ -95,6 +95,32 @@ class AccountScopedLockTests(TestCase):
             f"rebalance:portfolio:{first.pk}",
         )
 
+    def test_snaptrade_alias_pending_fill_lock_is_blocked_across_processes(self):
+        """#313: fill settlement is serialized on the same account lock.
+
+        ``pending_order_fill_lock_name`` is the other half of the duplicate-order
+        race the issue names.  A child process holding alias A's account lock
+        must also stop alias B's fill settlement even though the rows differ.
+        """
+        first = self._portfolio("Fill Cross A", "acct-shared")
+        second = self._portfolio("Fill Cross B", "acct-shared")
+        # The pinned path below is only legitimate because the fill lock and
+        # the rebalance lock resolve the same account-scoped name.
+        self.assertEqual(
+            pending_order_fill_lock_name(second),
+            portfolio_rebalance_lock_name(first),
+        )
+
+        with lock_held_by_another_process(
+            portfolio_rebalance_lock_name(first)
+        ) as lock_path:
+            contender = InterProcessLock(
+                pending_order_fill_lock_name(second)
+            )
+            contender.path = lock_path
+            self.assertFalse(contender.acquire())
+            self.assertFalse(contender.is_locked)
+
     def test_alias_rebalance_is_blocked_by_the_shared_account_lock(self):
         settings_obj = SystemSettings.get_settings()
         settings_obj.execution_mode = "paper"

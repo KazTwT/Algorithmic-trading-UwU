@@ -527,6 +527,32 @@ class AncientHistoryAndUpsertTests(TestCase):
         finally:
             lock.release()
 
+    def test_diagnostics_failure_after_acquiring_releases_the_host_lock(self):
+        """#314: the host lock must be released on every exit path.
+
+        The post-acquire staleness re-read can raise (e.g. a DB error).  The
+        manual acquire/finally rewrite must still free the lock, otherwise
+        every later cycle in both processes would skip as ``lock_held``.
+        """
+        from trading.services.process_lock import InterProcessLock
+
+        with (
+            patch.object(
+                v10_history,
+                "history_is_stale",
+                side_effect=[True, RuntimeError("diagnostics unavailable")],
+            ),
+            patch.object(v10_history, "_LAST_REFRESH_ATTEMPT", None),
+        ):
+            with self.assertRaises(RuntimeError):
+                v10_history.refresh_v10_history_if_stale()
+
+        lock = InterProcessLock(v10_history.REFRESH_LOCK_NAME)
+        try:
+            self.assertTrue(lock.acquire())
+        finally:
+            lock.release()
+
     def test_unwritable_lock_path_falls_back_to_refreshing(self):
         """#314: a broken lock file must not permanently block history repair.
 

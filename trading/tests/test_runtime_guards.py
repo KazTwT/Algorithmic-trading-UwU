@@ -1018,7 +1018,7 @@ class TestRuntimeIsolationTests(TestCase):
                 is_settled=True,
             )
             # A filled trade also exercises the second, data/ audit writer.
-            Trade.record_filled_trade(
+            filled = Trade.record_filled_trade(
                 portfolio=portfolio,
                 stock=stock,
                 trade_type="BUY",
@@ -1045,6 +1045,17 @@ class TestRuntimeIsolationTests(TestCase):
         # duplicate ORDER_CREATED record would corrupt the hash-chain ledger.
         self.assertEqual(
             new_audit.count(f'"trade_id": {created.pk},'),
+            1,
+        )
+        # The TradeFill post_save receiver is deferred separately.  It must
+        # also fire exactly once after commit: a duplicate FILL_EXECUTED record
+        # would double-count the fill in the replay/reconciliation report.
+        self.assertEqual(
+            new_audit.count(f'"trade_id": {filled.pk},'),
+            2,  # ORDER_CREATED + FILL_EXECUTED, exactly once each
+        )
+        self.assertEqual(
+            new_audit.count('"event_type": "FILL_EXECUTED"'),
             1,
         )
 
