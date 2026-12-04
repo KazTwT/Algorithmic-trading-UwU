@@ -568,13 +568,16 @@ class CrossProcessRebalanceLockTests(TestCase):
         reproduce it with a child interpreter that really holds the OS lock.
         """
         name = portfolio_rebalance_lock_name("xproc-lock")
-        with lock_held_by_another_process(name):
+        with lock_held_by_another_process(name) as lock_path:
             contender = InterProcessLock(name)
+            contender.path = lock_path
             self.assertFalse(contender.acquire())
             self.assertFalse(contender.is_locked)
 
-        # Killing the child must release the OS lock for the next cycle.
+        # The child's clean release must free the same OS path for the next
+        # cycle (this is the path the helper pinned, not a fresh namespace).
         after = InterProcessLock(name)
+        after.path = lock_path
         try:
             self.assertTrue(after.acquire())
         finally:

@@ -129,15 +129,20 @@ def _terminate_child(proc, wait_timeout=15.0):
         stderr = proc.stderr.read() or ""
     except Exception:
         pass
-    for stream in (proc.stdout, proc.stderr):
-        try:
-            stream.close()
-        except Exception:
-            pass
+    _close_child_streams(proc)
     return stderr
 
 
-def _poll_lock_released(lock_name, timeout=10.0):
+def _close_child_streams(proc):
+    for stream in (proc.stdin, proc.stdout, proc.stderr):
+        try:
+            if stream is not None:
+                stream.close()
+        except Exception:
+            pass
+
+
+def _poll_lock_released(lock_path, timeout=10.0):
     """Wait for the OS to release a child-held lock after the child exits.
 
     Terminating a process closes its handles, but Windows can lag briefly
@@ -150,29 +155,34 @@ def _poll_lock_released(lock_name, timeout=10.0):
 
     deadline = time.monotonic() + timeout
     while True:
-        probe = InterProcessLock(lock_name)
+        probe = InterProcessLock(str(lock_path))
+        probe.path = lock_path
         if probe.acquire():
             probe.release()
             return
         if time.monotonic() >= deadline:
             raise RuntimeError(
-                f"child exited but the OS still holds lock {lock_name!r}"
+                f"child exited but the OS still holds lock {str(lock_path)!r}"
             )
         time.sleep(0.05)
 
 
 @contextmanager
 def lock_held_by_another_process(
-    lock_name, attempts=3, startup_timeout=15.0, release_timeout=10.0
+    lock_name, attempts=3, startup_timeout=20.0, release_timeout=20.0
 ):
     """Hold an OS lock in a real child interpreter for a cross-process test.
 
-    The lock name is resolved through the same namespace override in both
-    interpreters.  Startup is retried a few times because a slow or blocked
-    child interpreter is an environment problem, not a lock failure: the body
-    still asserts that this process cannot acquire the lock.  On exit the
-    helper waits until the OS has actually released the lock (``release_timeout``)
-    so a following ``acquire()`` cannot flake on Windows handle teardown.
+    The parent resolves the exact lock path and hands it to the child, so the
+    two interpreters cannot disagree about the namespace (the child has no
+    Django settings/test database and previously could hash a different
+    namespace on Windows).  The child releases the lock cleanly on a stdin
+    signal; killing it and waiting for Windows to reclaim the byte-range lock
+    was timing-sensitive.  Startup is retried because a slow interpreter is an
+    environment problem, not a lock failure: the body still asserts that this
+    process cannot acquire the lock.
+
+    Yields the resolved ``Path`` so a test can verify the OS released it.
     """
     import os
     import subprocess
@@ -182,61 +192,85 @@ def lock_held_by_another_process(
 
     from django.conf import settings
 
+    from trading.services.process_lock import InterProcessLock, _lock_path
+
     module_path = (
         Path(settings.BASE_DIR) / "trading" / "services" / "process_lock.py"
     )
     namespace = f"xproc-{uuid.uuid4().hex}"
-    script = (
-        "import os, runpy, sys, time\n"
-        f"os.environ['QUANTTRADER_LOCK_NAMESPACE'] = {namespace!r}\n"
-        f"ns = runpy.run_path({str(module_path)!r})\n"
-        f"lock = ns['InterProcessLock']({str(lock_name)!r})\n"
-        "if not lock.acquire():\n"
-        "    sys.exit(3)\n"
-        "print('LOCKED', flush=True)\n"
-        "time.sleep(60)\n"
-    )
     previous = os.environ.get("QUANTTRADER_LOCK_NAMESPACE")
     os.environ["QUANTTRADER_LOCK_NAMESPACE"] = namespace
-    child_env = os.environ.copy()
-    proc = None
     try:
-        last_stderr = ""
-        for _ in range(max(1, attempts)):
-            proc = subprocess.Popen(
-                [sys.executable, "-c", script],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                env=child_env,
-            )
-            ready = _readline_with_timeout(proc.stdout, startup_timeout)
-            if ready is not None and ready.strip() == "LOCKED":
-                break
-            last_stderr = _terminate_child(proc)
-            proc = None
-        if proc is None:
-            raise RuntimeError(
-                f"child lock process failed to start: {last_stderr}"
-            )
-        yield
-    finally:
+        lock_path = _lock_path(str(lock_name))
+        script = (
+            "import pathlib, runpy, sys\n"
+            f"ns = runpy.run_path({str(module_path)!r})\n"
+            f"lock = ns['InterProcessLock']({str(lock_name)!r})\n"
+            f"lock.path = pathlib.Path({str(lock_path)!r})\n"
+            "if not lock.acquire():\n"
+            "    sys.stderr.write('child could not acquire the lock\\n')\n"
+            "    sys.exit(3)\n"
+            "print('LOCKED', flush=True)\n"
+            "sys.stdin.read(1)\n"
+            "lock.release()\n"
+            "print('RELEASED', flush=True)\n"
+        )
+        child_env = os.environ.copy()
+        proc = None
+        body_failed = False
         try:
+            last_stderr = ""
+            for _ in range(max(1, attempts)):
+                proc = subprocess.Popen(
+                    [sys.executable, "-c", script],
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    env=child_env,
+                )
+                ready = _readline_with_timeout(proc.stdout, startup_timeout)
+                if ready is not None and ready.strip() == "LOCKED":
+                    break
+                last_stderr = _terminate_child(proc)
+                proc = None
+            if proc is None:
+                raise RuntimeError(
+                    f"child lock process failed to start: {last_stderr}"
+                )
+            yield lock_path
+        finally:
+            body_failed = sys.exc_info()[0] is not None
             if proc is not None:
-                _terminate_child(proc)
-                body_failed = sys.exc_info()[0] is not None
+                released = False
                 try:
-                    _poll_lock_released(lock_name, release_timeout)
+                    proc.stdin.write("x")
+                    proc.stdin.flush()
+                    line = _readline_with_timeout(proc.stdout, release_timeout)
+                    released = line is not None and line.strip() == "RELEASED"
+                except Exception:
+                    released = False
+                if released:
+                    try:
+                        proc.wait(timeout=release_timeout)
+                    except Exception:
+                        released = False
+                if not released:
+                    _terminate_child(proc)
+                else:
+                    _close_child_streams(proc)
+                try:
+                    _poll_lock_released(lock_path, release_timeout)
                 except Exception:
                     # Surface a release failure only when the body passed;
                     # a body failure is the more useful diagnosis.
                     if not body_failed:
                         raise
-        finally:
-            if previous is None:
-                os.environ.pop("QUANTTRADER_LOCK_NAMESPACE", None)
-            else:
-                os.environ["QUANTTRADER_LOCK_NAMESPACE"] = previous
+    finally:
+        if previous is None:
+            os.environ.pop("QUANTTRADER_LOCK_NAMESPACE", None)
+        else:
+            os.environ["QUANTTRADER_LOCK_NAMESPACE"] = previous
 
 
 class AuthenticatedTestCase(TestCase):
