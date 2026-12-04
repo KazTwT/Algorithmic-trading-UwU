@@ -93,7 +93,7 @@ class InterProcessLock:
             if os.name == "nt":
                 import msvcrt
 
-                msvcrt.locking(fp.fileno(), msvcrt.LK_NBLCK, 1)
+                getattr(msvcrt, "locking")(fp.fileno(), getattr(msvcrt, "LK_NBLCK"), 1)
             else:
                 import fcntl
 
@@ -124,7 +124,7 @@ class InterProcessLock:
                 import msvcrt
 
                 fp.seek(0)
-                msvcrt.locking(fp.fileno(), msvcrt.LK_UNLCK, 1)
+                getattr(msvcrt, "locking")(fp.fileno(), getattr(msvcrt, "LK_UNLCK"), 1)
             else:
                 import fcntl
 
@@ -178,7 +178,7 @@ def cleanup_stale_lock_files(max_age_seconds: float = 7 * 86400) -> int:
             if os.name == "nt":
                 import msvcrt
 
-                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                getattr(msvcrt, "locking")(fd, getattr(msvcrt, "LK_NBLCK"), 1)
             else:
                 import fcntl
 
