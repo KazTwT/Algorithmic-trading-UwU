@@ -26,6 +26,7 @@ from trading.services.market_calendar import (
     is_trading_day,
 )
 from trading.services.overnight_policy import OVERNIGHT_ERA_START
+from trading.services.process_lock import interprocess_lock
 
 logger = logging.getLogger(__name__)
 
@@ -369,6 +370,11 @@ def ensure_v10_history(
 
 
 _REFRESH_LOCK = threading.Lock()
+# The in-process lock cannot stop the web process and the autotrader daemon
+# from fetching the same stale session.  A host-wide file lock makes the
+# refresh a single owner operation: the loser skips this cycle instead of
+# issuing a duplicate Yahoo request.
+REFRESH_LOCK_NAME = "v10-history-refresh"
 _REFRESH_THREAD: Optional[threading.Thread] = None
 _REFRESH_STOP = threading.Event()
 _REFRESH_STARTED_LOCK = threading.Lock()
@@ -405,35 +411,56 @@ def refresh_v10_history_if_stale(
 
     now = time.monotonic()
     with _REFRESH_LOCK:
-        if (
-            _LAST_REFRESH_ATTEMPT is not None
-            and now - _LAST_REFRESH_ATTEMPT < cooldown_seconds
-        ):
-            return {
-                "attempted": False,
-                "missing": [],
-                "reason": "cooldown",
-                "diagnostics": diag,
-            }
-        _LAST_REFRESH_ATTEMPT = now
-        try:
-            # Bound the re-fetch to the sessions the strategy can read.  The
-            # old default start of 2010 re-downloaded ~15 years whenever a
-            # single readiness check failed.
-            refresh_start = expected_decision_session() - timedelta(
-                days=REFRESH_LOOKBACK_DAYS
-            )
-            result = ensure_v10_history(fetcher=fetcher, start=refresh_start)
-        except Exception as exc:  # network/parse failure must not kill a cycle
-            logger.warning("[V10History] refresh failed: %s", exc)
-            result = {
-                "attempted": True,
-                "missing": [],
-                "error": str(exc),
-                "diagnostics": diag,
-            }
-        _LAST_REFRESH_RESULT = result
-        return result
+        with interprocess_lock(REFRESH_LOCK_NAME) as acquired:
+            if not acquired:
+                # The daemon or another web worker is already fetching this
+                # session.  Skipping here means exactly one upstream request.
+                return {
+                    "attempted": False,
+                    "missing": [],
+                    "reason": "locked_by_peer",
+                    "diagnostics": diag,
+                }
+            # A peer may have finished between our stale check and acquiring
+            # the OS lock (or while we waited for the in-process lock).  Re-read
+            # the diagnostics so a completed refresh is never duplicated.
+            diag = history_diagnostics()
+            if not history_is_stale(diag):
+                return {
+                    "attempted": False,
+                    "missing": [],
+                    "reason": "up_to_date",
+                    "diagnostics": diag,
+                }
+            if (
+                _LAST_REFRESH_ATTEMPT is not None
+                and now - _LAST_REFRESH_ATTEMPT < cooldown_seconds
+            ):
+                return {
+                    "attempted": False,
+                    "missing": [],
+                    "reason": "cooldown",
+                    "diagnostics": diag,
+                }
+            _LAST_REFRESH_ATTEMPT = now
+            try:
+                # Bound the re-fetch to the sessions the strategy can read.  The
+                # old default start of 2010 re-downloaded ~15 years whenever a
+                # single readiness check failed.
+                refresh_start = expected_decision_session() - timedelta(
+                    days=REFRESH_LOOKBACK_DAYS
+                )
+                result = ensure_v10_history(fetcher=fetcher, start=refresh_start)
+            except Exception as exc:  # network/parse failure must not kill a cycle
+                logger.warning("[V10History] refresh failed: %s", exc)
+                result = {
+                    "attempted": True,
+                    "missing": [],
+                    "error": str(exc),
+                    "diagnostics": diag,
+                }
+            _LAST_REFRESH_RESULT = result
+            return result
 
 
 def start_v10_history_refresh_thread(interval_seconds: float = 900.0) -> threading.Thread:
@@ -480,6 +507,7 @@ __all__ = [
     "HISTORY_TICKERS",
     "MIN_HISTORY_ROWS",
     "REFRESH_COOLDOWN_SECONDS",
+    "REFRESH_LOCK_NAME",
     "completed_sessions_only",
     "ensure_v10_history",
     "history_diagnostics",

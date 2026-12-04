@@ -439,6 +439,49 @@ class AncientHistoryAndUpsertTests(TestCase):
         self.assertFalse(result["attempted"])
         self.assertEqual(result["reason"], "cooldown")
 
+    def test_peer_holding_the_refresh_lock_skips_the_fetch(self):
+        """#314: daemon + web must fetch one stale session only once."""
+        from unittest.mock import MagicMock
+
+        from trading.services.process_lock import InterProcessLock
+
+        fake = MagicMock(return_value={})
+        lock = InterProcessLock(v10_history.REFRESH_LOCK_NAME)
+        self.assertTrue(lock.acquire())
+        try:
+            with (
+                patch.object(
+                    v10_history, "history_is_stale", return_value=True
+                ),
+                patch.object(v10_history, "_LAST_REFRESH_ATTEMPT", None),
+                patch.object(v10_history, "ensure_v10_history", fake),
+            ):
+                result = v10_history.refresh_v10_history_if_stale()
+        finally:
+            lock.release()
+
+        fake.assert_not_called()
+        self.assertFalse(result["attempted"])
+        self.assertEqual(result["reason"], "locked_by_peer")
+
+    def test_refresh_completed_by_a_peer_is_not_fetched_again(self):
+        """#314: re-read staleness under the lock before downloading."""
+        from unittest.mock import MagicMock
+
+        fake = MagicMock(return_value={})
+        with (
+            patch.object(
+                v10_history, "history_is_stale", side_effect=[True, False]
+            ),
+            patch.object(v10_history, "_LAST_REFRESH_ATTEMPT", None),
+            patch.object(v10_history, "ensure_v10_history", fake),
+        ):
+            result = v10_history.refresh_v10_history_if_stale()
+
+        fake.assert_not_called()
+        self.assertFalse(result["attempted"])
+        self.assertEqual(result["reason"], "up_to_date")
+
     def test_gap_inside_the_recent_indicator_window_is_stale(self):
         """#63: deleting one recent QQQ session must block the plan."""
         self._seed_recent()

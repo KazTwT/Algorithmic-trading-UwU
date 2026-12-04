@@ -1036,22 +1036,27 @@ class TestRuntimeIsolationTests(TestCase):
             is_active=True,
         )
         stock = Stock.objects.create(ticker="BIL", name="BIL")
-        Trade.objects.create(
-            portfolio=portfolio,
-            stock=stock,
-            trade_type="BUY",
-            quantity=1,
-            status="FILLED",
-            is_settled=True,
-        )
-        # A filled trade also exercises the second, data/ audit writer.
-        Trade.record_filled_trade(
-            portfolio=portfolio,
-            stock=stock,
-            trade_type="BUY",
-            quantity=1,
-            price=Decimal("91.67"),
-        )
+        # Audit writes are deferred with transaction.on_commit while a
+        # TestCase wraps the test in an atomic block.  Execute them before the
+        # assertions so the isolated writers are proven to receive the events
+        # (and the production paths are proven untouched).
+        with self.captureOnCommitCallbacks(execute=True):
+            Trade.objects.create(
+                portfolio=portfolio,
+                stock=stock,
+                trade_type="BUY",
+                quantity=1,
+                status="FILLED",
+                is_settled=True,
+            )
+            # A filled trade also exercises the second, data/ audit writer.
+            Trade.record_filled_trade(
+                portfolio=portfolio,
+                stock=stock,
+                trade_type="BUY",
+                quantity=1,
+                price=Decimal("91.67"),
+            )
 
         after = production_log.stat().st_size if production_log.exists() else 0
         after_data = production_data_log.stat().st_size if production_data_log.exists() else 0
