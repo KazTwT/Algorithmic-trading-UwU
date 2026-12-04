@@ -482,6 +482,29 @@ class AncientHistoryAndUpsertTests(TestCase):
         self.assertFalse(result["attempted"])
         self.assertEqual(result["reason"], "up_to_date")
 
+    def test_another_os_process_holding_the_refresh_lock_skips_the_fetch(self):
+        """#314: the daemon and the web worker are separate OS processes.
+
+        The in-process lock cannot serialize them, so prove the host-wide lock
+        is what prevents a duplicate Yahoo request when a peer process owns it.
+        """
+        from unittest.mock import MagicMock
+
+        from trading.tests.support import lock_held_by_another_process
+
+        fake = MagicMock(return_value={})
+        with (
+            patch.object(v10_history, "history_is_stale", return_value=True),
+            patch.object(v10_history, "_LAST_REFRESH_ATTEMPT", None),
+            patch.object(v10_history, "ensure_v10_history", fake),
+            lock_held_by_another_process(v10_history.REFRESH_LOCK_NAME),
+        ):
+            result = v10_history.refresh_v10_history_if_stale()
+
+        fake.assert_not_called()
+        self.assertFalse(result["attempted"])
+        self.assertEqual(result["reason"], "locked_by_peer")
+
     def test_gap_inside_the_recent_indicator_window_is_stale(self):
         """#63: deleting one recent QQQ session must block the plan."""
         self._seed_recent()

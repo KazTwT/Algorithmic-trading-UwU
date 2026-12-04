@@ -1015,5 +1015,14 @@ class TestRuntimeIsolationTests(TestCase):
         after_data = production_data_log.stat().st_size if production_data_log.exists() else 0
         self.assertEqual(after, before)
         self.assertEqual(after_data, before_data)
-        self.assertTrue(Path(settings.TRADE_AUDIT_LOG_FILE).exists())
-        self.assertTrue((Path(settings.DATA_DIR) / "audit_trades.jsonl").exists())
+
+        audit_file = Path(settings.TRADE_AUDIT_LOG_FILE)
+        data_file = Path(settings.DATA_DIR) / "audit_trades.jsonl"
+        self.assertTrue(audit_file.exists())
+        self.assertTrue(data_file.exists())
+        # #315: the deferred on_commit writers must have actually received the
+        # events, not merely left the production tree untouched.
+        audit_text = audit_file.read_text(encoding="utf-8")
+        self.assertIn("ORDER_CREATED", audit_text)
+        self.assertIn("BIL", audit_text)
+        self.assertIn("BIL", data_file.read_text(encoding="utf-8"))

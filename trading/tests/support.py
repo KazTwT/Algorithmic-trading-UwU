@@ -79,14 +79,100 @@ def _install_cache_isolation():
 _install_cache_isolation()
 
 
+def _readline_with_timeout(stream, timeout):
+    """Read one line without letting a hung child block the test forever."""
+    import queue
+    import threading
+
+    result = queue.Queue(maxsize=1)
+
+    def _reader():
+        try:
+            result.put(stream.readline())
+        except Exception as exc:  # pragma: no cover - pipe teardown races
+            result.put(exc)
+
+    reader = threading.Thread(target=_reader, daemon=True)
+    reader.start()
+    reader.join(timeout)
+    if reader.is_alive():
+        return None
+    try:
+        value = result.get_nowait()
+    except queue.Empty:
+        return None
+    if isinstance(value, BaseException):
+        return None
+    return value
+
+
+def _terminate_child(proc, wait_timeout=15.0):
+    """Kill and reap the child, then drain its pipes without blocking."""
+    import subprocess
+
+    stderr = ""
+    try:
+        proc.kill()
+    except Exception:
+        pass
+    try:
+        proc.wait(timeout=wait_timeout)
+    except subprocess.TimeoutExpired:
+        try:
+            proc.kill()
+            proc.wait(timeout=wait_timeout)
+        except Exception:
+            pass
+    except Exception:
+        pass
+    try:
+        stderr = proc.stderr.read() or ""
+    except Exception:
+        pass
+    for stream in (proc.stdout, proc.stderr):
+        try:
+            stream.close()
+        except Exception:
+            pass
+    return stderr
+
+
+def _poll_lock_released(lock_name, timeout=10.0):
+    """Wait for the OS to release a child-held lock after the child exits.
+
+    Terminating a process closes its handles, but Windows can lag briefly
+    before the byte-range lock is free.  Polling here makes the follow-up
+    ``acquire()`` in the test deterministic instead of racy.
+    """
+    import time
+
+    from trading.services.process_lock import InterProcessLock
+
+    deadline = time.monotonic() + timeout
+    while True:
+        probe = InterProcessLock(lock_name)
+        if probe.acquire():
+            probe.release()
+            return
+        if time.monotonic() >= deadline:
+            raise RuntimeError(
+                f"child exited but the OS still holds lock {lock_name!r}"
+            )
+        time.sleep(0.05)
+
+
 @contextmanager
-def lock_held_by_another_process(lock_name, attempts=3):
+def lock_held_by_another_process(
+    lock_name, attempts=3, startup_timeout=15.0, release_timeout=10.0
+):
     """Hold an OS lock in a real child interpreter for a cross-process test.
 
     The lock name is resolved through the same namespace override in both
     interpreters.  Startup is retried a few times because a slow or blocked
     child interpreter is an environment problem, not a lock failure: the body
-    still asserts that this process cannot acquire the lock.
+    still asserts that this process cannot acquire the lock.  On exit the
+    helper waits until the OS has actually released the lock (``release_timeout``)
+    so a following ``acquire()`` cannot flake on Windows handle teardown.
     """
     import os
     import subprocess
@@ -124,18 +210,10 @@ def lock_held_by_another_process(lock_name, attempts=3):
                 text=True,
                 env=child_env,
             )
-            ready = proc.stdout.readline().strip()
-            if ready == "LOCKED":
+            ready = _readline_with_timeout(proc.stdout, startup_timeout)
+            if ready is not None and ready.strip() == "LOCKED":
                 break
-            try:
-                last_stderr = proc.stderr.read()
-            except Exception:
-                last_stderr = ""
-            try:
-                proc.kill()
-                proc.wait(timeout=10)
-            except Exception:
-                pass
+            last_stderr = _terminate_child(proc)
             proc = None
         if proc is None:
             raise RuntimeError(
@@ -143,21 +221,22 @@ def lock_held_by_another_process(lock_name, attempts=3):
             )
         yield
     finally:
-        if proc is not None:
-            try:
-                proc.kill()
-                proc.wait(timeout=15)
-            except Exception:
-                pass
-            for stream in (proc.stdout, proc.stderr):
+        try:
+            if proc is not None:
+                _terminate_child(proc)
+                body_failed = sys.exc_info()[0] is not None
                 try:
-                    stream.close()
+                    _poll_lock_released(lock_name, release_timeout)
                 except Exception:
-                    pass
-        if previous is None:
-            os.environ.pop("QUANTTRADER_LOCK_NAMESPACE", None)
-        else:
-            os.environ["QUANTTRADER_LOCK_NAMESPACE"] = previous
+                    # Surface a release failure only when the body passed;
+                    # a body failure is the more useful diagnosis.
+                    if not body_failed:
+                        raise
+        finally:
+            if previous is None:
+                os.environ.pop("QUANTTRADER_LOCK_NAMESPACE", None)
+            else:
+                os.environ["QUANTTRADER_LOCK_NAMESPACE"] = previous
 
 
 class AuthenticatedTestCase(TestCase):
