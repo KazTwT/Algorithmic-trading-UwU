@@ -1218,7 +1218,7 @@ class AutoTraderService:
         )
 
         lock = InterProcessLock(
-            portfolio_rebalance_lock_name(self.portfolio.pk)
+            portfolio_rebalance_lock_name(self.portfolio)
         )
         if not lock.acquire():
             logger.warning(
@@ -1879,9 +1879,7 @@ class AutoTraderService:
         )
 
         policy = describe_policy(resolve_config(self.settings))
-        lock_name = portfolio_rebalance_lock_name(
-            getattr(self.portfolio, "pk", "none")
-        )
+        lock_name = portfolio_rebalance_lock_name(self.portfolio)
         with interprocess_lock(lock_name) as acquired:
             if not acquired:
                 # The regular rebalance runs under this lock; the night book

@@ -198,6 +198,53 @@ def cleanup_stale_lock_files(max_age_seconds: float = 7 * 86400) -> int:
     return removed
 
 
+def _env_flag_true(name: str) -> bool:
+    return config(name, default="").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _uses_direct_alpaca(portfolio: Any) -> bool:
+    """Mirror the executor selector so the lock and the executor agree."""
+    if (getattr(portfolio, "broker_name", "") or "").upper() == "ALPACA_DIRECT":
+        return True
+    try:
+        from trading.models import SystemSettings
+
+        backend = (
+            getattr(SystemSettings.get_settings(), "broker_backend", "") or ""
+        ).lower()
+    except Exception:
+        backend = ""
+    return backend == "alpaca" or _env_flag_true("ALPACA_DIRECT_EXECUTION")
+
+
+def broker_account_key(portfolio: Any) -> Optional[str]:
+    """Return a stable identity for the broker account a portfolio trades.
+
+    Execution mutates a broker account, not a local ``Portfolio`` row.  Two
+    rows can point at the same account (a reconnect/re-import creates a new
+    active row, and direct-Alpaca is process-wide), so keying a critical
+    section by ``Portfolio.pk`` lets them race the same broker book.  Accounts
+    with an explicit SnapTrade id are keyed by that id; the env-configured
+    direct Alpaca account is a single process-wide identity.  A paper/local
+    portfolio has no broker account and falls back to its own row.
+    """
+    if not hasattr(portfolio, "pk"):
+        return None
+    if _uses_direct_alpaca(portfolio):
+        return "alpaca-direct"
+    account_id = (getattr(portfolio, "snaptrade_account_id", "") or "").strip()
+    if account_id:
+        return f"snaptrade:{account_id}"
+    return None
+
+
+def _lock_scope(portfolio: Any) -> str:
+    account = broker_account_key(portfolio)
+    if account:
+        return f"account:{account}"
+    return f"portfolio:{getattr(portfolio, 'pk', portfolio)}"
+
+
 @contextmanager
 def portfolio_locked(portfolio: Any, *, already_locked: bool = False) -> Iterator[bool]:
     """Serialize an order path and refresh the book under the lock.
@@ -211,14 +258,19 @@ def portfolio_locked(portfolio: Any, *, already_locked: bool = False) -> Iterato
         portfolio.refresh_from_db()
         yield True
         return
-    with interprocess_lock(portfolio_rebalance_lock_name(portfolio.pk)) as acquired:
+    with interprocess_lock(portfolio_rebalance_lock_name(portfolio)) as acquired:
         if acquired:
             portfolio.refresh_from_db()
         yield acquired
 
 
-def portfolio_rebalance_lock_name(portfolio_id: object) -> str:
-    return f"rebalance:portfolio:{portfolio_id}"
+def portfolio_rebalance_lock_name(portfolio: object) -> str:
+    """Name the account-level cycle lock for a portfolio (or a raw id).
+
+    Accepting either a ``Portfolio`` or its pk keeps older callers/tests
+    working while resolving broker-connected rows to their shared account.
+    """
+    return f"rebalance:{_lock_scope(portfolio)}"
 
 
 def portfolio_sync_lock(method):
@@ -233,7 +285,7 @@ def portfolio_sync_lock(method):
     def wrapper(self, portfolio, *args, **kwargs):
         if kwargs.pop("already_locked", False):
             return method(self, portfolio, *args, **kwargs)
-        lock = InterProcessLock(portfolio_rebalance_lock_name(portfolio.pk))
+        lock = InterProcessLock(portfolio_rebalance_lock_name(portfolio))
         if not lock.acquire():
             portfolio._broker_sync_ok = False
             portfolio._broker_sync_error = (
@@ -250,17 +302,18 @@ def portfolio_sync_lock(method):
     return wrapper
 
 
-def pending_order_fill_lock_name(portfolio_id: object) -> str:
-    """Fills serialize on the same per-portfolio lock as rebalance/manual runs.
+def pending_order_fill_lock_name(portfolio: object) -> str:
+    """Fills serialize on the same account/portfolio lock as rebalance runs.
 
     A separate fill namespace let a settlement land between a rebalance's
     position and open-order snapshots, duplicating sells and inflating cash.
     """
-    return portfolio_rebalance_lock_name(portfolio_id)
+    return portfolio_rebalance_lock_name(portfolio)
 
 
 __all__ = [
     "InterProcessLock",
+    "broker_account_key",
     "interprocess_lock",
     "pending_order_fill_lock_name",
     "portfolio_rebalance_lock_name",

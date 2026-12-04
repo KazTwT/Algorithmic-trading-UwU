@@ -1624,7 +1624,7 @@ def execute_trade(request, portfolio_id):
         portfolio_rebalance_lock_name,
     )
 
-    trade_lock = InterProcessLock(portfolio_rebalance_lock_name(portfolio.pk))
+    trade_lock = InterProcessLock(portfolio_rebalance_lock_name(portfolio))
     if not trade_lock.acquire():
         return _err_res(
             'A portfolio cycle or manual order is already running for this portfolio.',
@@ -1700,7 +1700,7 @@ def cancel_order_view(request, portfolio_id, trade_id):
         portfolio_rebalance_lock_name,
     )
 
-    cancel_lock = InterProcessLock(portfolio_rebalance_lock_name(portfolio.pk))
+    cancel_lock = InterProcessLock(portfolio_rebalance_lock_name(portfolio))
     if not cancel_lock.acquire():
         return JsonResponse({
             'success': False,
@@ -1822,7 +1822,7 @@ def execute_signal_trade(request, signal_id):
         portfolio_rebalance_lock_name,
     )
 
-    signal_lock = InterProcessLock(portfolio_rebalance_lock_name(portfolio.pk))
+    signal_lock = InterProcessLock(portfolio_rebalance_lock_name(portfolio))
     if not signal_lock.acquire():
         return JsonResponse({
             'success': False,
@@ -2371,7 +2371,7 @@ def execute_all_signals(request):
         portfolio_rebalance_lock_name,
     )
 
-    with interprocess_lock(portfolio_rebalance_lock_name(portfolio.pk)) as acquired:
+    with interprocess_lock(portfolio_rebalance_lock_name(portfolio)) as acquired:
         if not acquired:
             return JsonResponse({
                 'success': False,
@@ -2464,7 +2464,7 @@ def execute_all_sells(request):
         portfolio_rebalance_lock_name,
     )
 
-    with interprocess_lock(portfolio_rebalance_lock_name(portfolio.pk)) as acquired:
+    with interprocess_lock(portfolio_rebalance_lock_name(portfolio)) as acquired:
         if not acquired:
             return JsonResponse({
                 'success': False,
@@ -2563,7 +2563,7 @@ def execute_all_rebalance(request):
         portfolio_rebalance_lock_name,
     )
 
-    with interprocess_lock(portfolio_rebalance_lock_name(portfolio.pk)) as acquired:
+    with interprocess_lock(portfolio_rebalance_lock_name(portfolio)) as acquired:
         if not acquired:
             return JsonResponse({
                 'success': False,
@@ -3511,7 +3511,7 @@ def liquidate_all_positions(request, portfolio_id):
 
     order_router = get_order_router(portfolio)
     liquidation_lock = InterProcessLock(
-        portfolio_rebalance_lock_name(portfolio.pk)
+        portfolio_rebalance_lock_name(portfolio)
     )
     if not liquidation_lock.acquire():
         return JsonResponse({

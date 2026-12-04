@@ -93,8 +93,16 @@ def _sor_lock_name(lock_key: str) -> str:
     return f"sor:{lock_key}"
 
 
+def _sor_lock_key(portfolio: Portfolio, stock: Stock, action: str) -> str:
+    """Serialise a symbol/action per broker account, not per local row."""
+    from trading.services.process_lock import broker_account_key
+
+    scope = broker_account_key(portfolio) or portfolio.id
+    return f"sor_lock_{scope}_{stock.id}_{action}"
+
+
 def _acquire_sor_lock(lock_key: str, timeout: int = 15) -> Tuple[bool, str]:
-    """Acquire a cross-process, per-(portfolio, stock, action) order lock.
+    """Acquire a cross-process, per-(account, stock, action) order lock.
 
     The Django cache is LocMem, so ``cache.add`` only excluded threads in one
     process; a daemon and a web-triggered cycle could still route the same
@@ -639,8 +647,10 @@ class OrderRouterService:
         )
 
         # 0C. Concurrency Mutex & Check-Then-Act Race Prevention
-        # Acquires distributed lock per (portfolio, stock, action) to serialize concurrent routing
-        lock_key = f"sor_lock_{portfolio.id}_{stock.id}_{action}"
+        # Serialize concurrent routing per (broker account, stock, action).
+        # Account scope matters because two ``Portfolio`` rows can point at
+        # the same live broker book; a pk-scoped key would let them race.
+        lock_key = _sor_lock_key(portfolio, stock, action)
         lock_acquired, lock_token = _acquire_sor_lock(lock_key, timeout=15)
         if not lock_acquired:
             logger.debug(f"[OrderRouter] Blocking order due to risk rule: {self.strategy if hasattr(self, 'strategy') else ''}")
@@ -1495,10 +1505,10 @@ class OrderRouterService:
                 )
 
                 # One evaluator at a time may act on this order, across
-                # processes.  The name is per-portfolio (bounded file count)
-                # and the lock path is scoped to this database.
+                # processes.  The name follows the broker account (bounded
+                # file count) and the lock path is scoped to this database.
                 with interprocess_lock(
-                    pending_order_fill_lock_name(p.pk)
+                    pending_order_fill_lock_name(p)
                 ) as fill_lock:
                     if not fill_lock:
                         logger.info(
@@ -2261,7 +2271,7 @@ class OrderRouterService:
             portfolio_rebalance_lock_name,
         )
 
-        lock = InterProcessLock(portfolio_rebalance_lock_name(p.pk))
+        lock = InterProcessLock(portfolio_rebalance_lock_name(p))
         if not lock.acquire():
             logger.warning(
                 "[OrderRouter] Panic liquidation skipped: portfolio %s is "
