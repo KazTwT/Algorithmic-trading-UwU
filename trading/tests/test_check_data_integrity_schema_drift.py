@@ -6,17 +6,22 @@ from unittest.mock import patch
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.db import OperationalError, connection
+from django.db.migrations.loader import MigrationLoader
 from django.db.migrations.recorder import MigrationRecorder
 from django.test import TestCase
-
-_LEAF_MIGRATION = ("trading", "0025_alter_automationlog_action")
 
 
 class CheckDataIntegritySchemaDriftTests(TestCase):
     def _hide_leaf_migration(self):
+        # Delete the app's current graph leaf, whatever it is, so this test
+        # keeps working as new migrations are added.
+        loader = MigrationLoader(connection)
+        leaves = [node for node in loader.graph.leaf_nodes() if node[0] == "trading"]
+        self.assertEqual(len(leaves), 1)
+        self.leaf = leaves[0]
         recorder = MigrationRecorder(connection)
         deleted, _ = recorder.migration_qs.filter(
-            app=_LEAF_MIGRATION[0], name=_LEAF_MIGRATION[1]
+            app=self.leaf[0], name=self.leaf[1]
         ).delete()
         self.assertEqual(deleted, 1)
 
@@ -29,7 +34,7 @@ class CheckDataIntegritySchemaDriftTests(TestCase):
         text = out.getvalue()
         self.assertIn("schema_drift", text)
         self.assertIn("unapplied migration", text)
-        self.assertIn(_LEAF_MIGRATION[1], text)
+        self.assertIn(self.leaf[1], text)
         self.assertIn("manage.py migrate", text)
         # The ledger checks cannot be trusted before the schema is migrated.
         self.assertNotIn("settings_singleton:", text)
