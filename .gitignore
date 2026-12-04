@@ -61,3 +61,11 @@ saved_portfolio_snapshot.json
 .pytest_cache/
 .coverage
 htmlcov/
+# Real Yahoo bars used only by the V10.1 comparison in tools/v11_backtest_runner.py.
+# A negated subdirectory only works after the ignored parent is re-included.
+!data/
+data/*
+!data/yahoo/
+!data/yahoo/*.csv
+!data/yahoo_v10/
+!data/yahoo_v10/*.csv
