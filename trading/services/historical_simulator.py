@@ -38,6 +38,7 @@ from trading.services.strategy_v11 import (
     ACTION_PYRAMID,
     CASH,
     DEFAULT_V11_CONFIG,
+    RISK_ON,
     RiskLimitError,
     V11Candidate,
     V11Decision,
@@ -540,6 +541,8 @@ class V11Simulator:
         self.decision_errors: List[str] = []
         self.max_gross_seen = 0.0
         self.forced_exits: set[str] = set()
+        self._last_targets: Optional[Tuple[V11Target, ...]] = None
+        self._since_rebalance = 0
 
     def _mark(self, session: date, *, at_open: bool = False) -> None:
         for position in self.positions.values():
@@ -860,6 +863,33 @@ class V11Simulator:
                 gross_target=sum(target.weight for target in targets),
                 notes=decision.notes + ("stop_exit",),
             )
+
+        cadence = max(1, int(self.cfg.get("rebalance_sessions", 1)))
+        if self._last_targets is None:
+            self._last_targets = decision.targets
+            self._since_rebalance = 0
+        elif decision.regime == RISK_ON and not self.forced_exits:
+            if self._since_rebalance + 1 >= cadence:
+                self._last_targets = decision.targets
+                self._since_rebalance = 0
+            else:
+                self._since_rebalance += 1
+                targets = self._last_targets
+                state = replace(
+                    decision.state,
+                    held_tickers=tuple(target.ticker for target in targets),
+                    last_gross=sum(target.weight for target in targets),
+                )
+                decision = replace(
+                    decision,
+                    targets=targets,
+                    gross_target=sum(target.weight for target in targets),
+                    state=state,
+                    notes=decision.notes + ("cadence_hold",),
+                )
+        else:
+            self._last_targets = decision.targets
+            self._since_rebalance = 0
         return decision
 
     def run(

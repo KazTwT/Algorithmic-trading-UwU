@@ -26,6 +26,7 @@ committed V11 default and is not a candidate for promotion by itself.
 
 | Date | Hypothesis / change | IS CAGR | IS Sharpe | OOS CAGR | OOS Sharpe | OOS MaxDD | Verdict |
 |---|---|---:|---:|---:|---:|---:|---|
+| 2026-12-04 | Candidate: single-name 252-session momentum rotation, rebalanced every 5 sessions, QQQ admitted, defensive overlays disabled because they whipsaw the concentrated book (`--profile candidate`) | 2.80% | 0.25 | 28.73% | 1.15 | 26.04% | **Kept**: OOS CAGR +20.14 pp vs baseline and MaxDD 26.04% ≤ 30%; still 0.75 pp short of V10.1 CAGR |
 | 2026-12-04 | Baseline: current `DEFAULT_V11_CONFIG` (15-name inverse-vol book, 21-session nominal cadence, regime brake + drawdown breaker) | 7.90% | 0.83 | 8.59% | 0.86 | 17.44% | Baseline reference; gate closed (CAGR 8.59% < V10.1 29.48%) |
 
 ## Notes
