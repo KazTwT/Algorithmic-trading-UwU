@@ -1,147 +1,91 @@
-# Strategy V11 — Stock + ETF Universe Research Report
+# Strategy V11S-M5 — Robustness Upgrade
 
-**Status:** research only. One stock-universe variant clears the numeric gate on
-the pinned snapshots, but it is **not** an investable index and is **not**
-cleared for paper or live trading.
-
-> **Survivorship-bias caveat (applies to every stock / all number below):**
-> `data/yahoo_stocks/` is today's large-cap set, not a point-in-time index
-> membership file. Any stock-universe result therefore carries survivorship
-> bias. These numbers are a research diagnostic, never an investable index or a
-> live-trading claim. The original 17-ETF baseline has no such bias.
+**Status:** research only. The numeric gate below passes on the pinned
+snapshots, but the stock snapshot is today's large-cap set, not a point-in-time
+index. The result is **not** an investable index and is **not** cleared for
+paper or live trading.
 
 Date: 2026-12-04. Branch: `loop/v11-stocks`. No commits, pushes, orders or
-credentials were touched. V10.1 remains byte-identical.
+credentials were touched. V10.1 and all execution/broker/risk/settings code
+remain byte-identical.
+
+> **Survivorship-bias caveat:** every stock/all row below uses
+> `data/yahoo_stocks/`, which contains today's surviving large caps. The same
+> rules applied to the unbiased 17-ETF snapshot produce only **5.64% OOS
+> CAGR**. The stock-only 30.53% is therefore dominated by snapshot selection,
+> not by a demonstrated investable cross-sectional edge.
 
 ---
 
-## 1. Universe and data
+## 1. Result
 
-Both committed snapshots are used:
+The selected variant is the baseline V11S-M5 with three changes, all
+risk-tightening or explicitly allowed by the hypothesis list:
 
-- `data/yahoo/*.csv` — 17 US ETFs: `SPY QQQ IWM EFA TLT GLD XLE XLF XLK XLV
-  XLI XLP XLU XLB XLRE XLY XLC`.
-- `data/yahoo_stocks/*.csv` — 69 liquid large-cap CSVs with the same
-  OHLCV+adjclose schema.
-- `data/yahoo_stocks/sectors.json` — `{ticker: sector}`; ETFs keep
-  `V11_REAL_SECTORS`.
+1. an **absolute trend gate** — a name may be held only while
+   `close > SMA200` **and** its 84-session absolute return is positive;
+   otherwise that slot stays in cash;
+2. **ATR stop 2.5x** (tighter than the default 3.0x);
+3. **max four names per sector** (the default had no per-sector name limit;
+   the 0.50 sector-weight cap is unchanged).
 
-`--universe etf` is the original V11 baseline. `--universe stock` is the stock
-snapshot plus SPY as the market-regime clock (SPY is excluded from ranking by
-the existing `exclude_tickers`). `--universe all` merges both snapshots.
+Everything else remains the documented baseline: 5 names, pure 63-session
+unclipped momentum, rank weighting, 21-session selection cadence,
+correlation proxy 0.20, `cash_only=True`, `max_gross=1.0`,
+`max_position_weight=0.50`, `min_positions=5`, default regime ladder,
+default breaker scales and default 18% trailing stop.
 
-**Survivorship-bias caveat again:** the stock names are today's large-cap set.
-The stock and all runs are biased upward by construction and must not be
-presented as an investable index. The ETF baseline is the unbiased reference.
+The variant cuts the 2023 concentration (95.45% -> 55.61%) and repairs the
+weak 2024 (2.54% -> 12.46%) without sacrificing CAGR:
 
-The runner loads both snapshots, applies the stock sector map, and keeps the
-previous ETF-only path reproducible. Default dates are 2010-01-04 to
-2026-12-02 with the split at 2019-01-01. Execution remains session-N close
-decision → session-N+1 open fill, with the shared V10.1 `CostModel`, no
-lookahead, and point-in-time membership.
+| Gate | Requirement | V11S-M5 baseline | Selected variant | Verdict |
+|---|---|---:|---:|---|
+| IS CAGR | >= 7.90% | 20.56% | **22.03%** | PASS |
+| OOS CAGR | >= 29.48% and >= 30.42% | 30.42% | **30.53%** | PASS |
+| OOS Sharpe | >= 1.17 | 1.17 | **1.20** | PASS |
+| OOS max drawdown | <= 30% | 29.61% | **26.47%** | PASS |
+| OOS 2019-2022 P&L | positive | +$456,715 | **+$545,888** | PASS |
+| OOS 2023-2026 P&L | positive | +$1,329,060 | **+$1,254,380** | PASS |
+| 2023-2026 share of OOS P&L | <= 70% | 74.42% | **69.68%** | PASS |
+| largest calendar-year share | <= 50% | 37.77% | **24.58%** | PASS |
 
----
+The CAGR margin over the 30.42% baseline is only 0.11 points, so this is a
+**robustness improvement, not a higher-return claim**. The material gains are
+drawdown, half-period balance and year concentration.
 
-## 2. Baselines
+### Baseline vs selected, full metrics
 
-The ETF baseline reproduces the published V11 report exactly. The all-universe
-baseline simply runs the same V11 config over the merged snapshot; it does not
-pass the gate.
-
-| ID | Hypothesis / variant | Universe | IS CAGR | IS Sharpe | OOS CAGR | OOS Sharpe | OOS MaxDD | Verdict |
-|---|---|---|---:|---:|---:|---:|---:|---|
-| B-ETF | Original V11 17-ETF baseline | etf | 7.90% | 0.83 | 8.59% | 0.86 | 17.44% | fail |
-| B-ALL | V11 baseline over 17 ETFs + 69 stocks (same config) | all | 10.28% | 0.87 | 9.63% | 0.79 | 14.45% | fail |
-| B-STK | V11 baseline over stocks only | stock | 10.85% | 0.89 | 11.79% | 0.93 | 14.32% | fail |
-| H01 | Shorter momentum blend, 12 names | all | 10.90% | 0.96 | 13.61% | 0.98 | 16.32% | fail |
-| H02 | Concentrated 8 names, higher vol target | all | 17.12% | 1.09 | 17.58% | 0.93 | 23.21% | fail |
-| H03 | Pure 63-day momentum, daily re-rank | stock | 11.72% | 0.85 | 14.19% | 0.78 | 23.53% | fail |
-| H04 | Pure 63-day momentum, 21-session selection cadence | stock | 17.67% | 1.17 | 20.31% | 1.05 | 22.08% | fail |
-| H05 | Equal-weight 10 names, unclipped momentum, 21-session cadence | stock | 21.52% | 1.24 | 22.52% | 0.99 | 26.15% | fail |
-| H06 | Equal-weight 5 names, unclipped 63-day momentum, 21-session cadence | stock | 24.89% | 1.20 | 27.42% | 1.01 | 27.77% | fail |
-| H07 | Rank weighting instead of inverse-vol, 5 names | stock | 20.56% | 1.01 | 30.42% | 1.17 | 29.61% | PASS |
-| H08 | Same as H07 with correlation proxy 0.22 | stock | 20.55% | 1.01 | 30.11% | 1.16 | 29.61% | PASS |
-| H09 | No-stop diagnostic, 4 names, sector cap removed | stock | 22.99% | 1.08 | 35.77% | 1.19 | 28.83% | PASS gate; rejected (weakened stops/sector/vol) |
-| H10 | Selected: H07, rank weight, 5 names, corr 0.20 | stock | 20.56% | 1.01 | 30.42% | 1.17 | 29.61% | PASS |
-
-The all-universe baseline improves in-sample CAGR but not out-of-sample
-returns. That is the expected result: adding stocks without changing the
-sizing/ranking envelope does not fix V11's exposure problem.
-
----
-
-## 3. Selected variant: V11S-M5
-
-**Hypothesis.** Cross-sectional momentum is the useful stock signal, but V11's
-clipped momentum score turns every strong mover into a tie and daily re-ranking
-churns the book. Keep V11's stops, breaker and stepped regime brake, but:
-1. use pure 63-session momentum without clipping;
-2. hold five names on a 21-session selection cadence;
-3. use equal/rank weighting instead of inverse-vol, so strong movers are not
-   underweighted for being volatile;
-4. keep `cash_only=True`, `max_gross=1.0`, default stops and default regime
-   steps. `max_position_weight=0.50` is the explicit hard-rule ceiling.
-
-The selected row is **rank weighting** with a 0.20 correlation proxy. Rank
-weighting gives the top-ranked name more capital than the fifth-ranked name;
-inverse-vol was materially worse (`15.88%` OOS CAGR in run
-`n5_inv_c22`).
-
-**Gate result**
-
-| Gate | Requirement | Selected variant | Verdict |
-|---|---:|---:|---|
-| In-sample CAGR | >= 7.90% | 20.56% | PASS |
-| Out-of-sample CAGR | >= 29.48% | 30.42% | PASS |
-| Out-of-sample Sharpe | >= 0.86 | 1.17 | PASS |
-| Out-of-sample max drawdown | <= 30% | 29.61% | PASS |
-
-The margin is thin on drawdown (29.61%) and CAGR (+0.94 points). Treat the
-result as a gate-qualified research candidate, not a robust investable index.
-Yearly OOS returns are path-dependent: 2022 is positive, 2024 is weak, and
-2023 carries most of the excess return. That concentration is a direct
-consequence of the survivorship-biased stock list and should not be assumed to
-repeat.
-
-**Out-of-sample yearly detail**
-
-| Year | Return | Sharpe | Max DD |
-|---|---:|---:|---:|
-| 2019 | 14.67% | 0.98 | 13.38% |
-| 2020 | 81.91% | 1.86 | 29.61% |
-| 2021 | 31.50% | 1.18 | 14.49% |
-| 2022 | 3.05% | 0.31 | 12.59% |
-| 2023 | 95.45% | 2.57 | 11.38% |
-| 2024 | 2.54% | 0.22 | 18.44% |
-| 2025 | 19.24% | 0.90 | 12.70% |
-| 2026 | 20.54% | 0.81 | 25.49% |
-
-**Out-of-sample regime attribution**
-
-| Regime | Sessions | P&L |
+| Metric | Baseline | Selected |
 |---|---:|---:|
-| DEFENSIVE | 206 | $-95,814.55 |
-| EXTREME | 26 | $0.00 |
-| HALTED | 578 | $74,332.87 |
-| RISK_ON | 1180 | $1,807,269.31 |
+| IS CAGR / Sharpe / MaxDD | 20.56% / 1.01 / 28.44% | 22.03% / 1.07 / 25.99% |
+| OOS CAGR / Sharpe / MaxDD | 30.42% / 1.17 / 29.61% | 30.53% / 1.20 / 26.47% |
+| OOS Calmar | 1.03 | 1.15 |
+| OOS volatility | 25.33% | 24.84% |
+| OOS final equity on $250k | $2,035,775 | $2,050,268 |
+| OOS annualised turnover | 21.15x | 21.39x |
+| OOS total turnover | 167.01x | 168.94x |
+| OOS cost, total | $87,888.62 | $90,955.36 |
+| OOS cost, % of initial | 35.16% | 36.38% |
+| OOS average / max gross | 0.62x / 1.00x | 0.63x / 1.00x |
+| OOS trades / hit rate | 1,083 / 54.9% | 1,095 / 55.8% |
 
-**Costs and exposure (OOS).** Total cost was
-$87,889.58
-(35.16% of initial capital),
-annualised turnover 21.15x, average gross
-0.62x, max gross 1.00x.
-No margin interest and no borrow cost were charged.
+The selected variant is stricter, so its slightly higher turnover and cost are
+expected. No margin interest or borrow cost was charged; `cash_only=True`
+means gross never exceeded 1.00x.
 
-**Selected config**
+---
+
+## 2. Selected config
 
 ```json
 {
   "assumed_correlation": 0.2,
-  "atr_stop_multiple": 3.0,
+  "atr_stop_multiple": 2.5,
   "atr_window": 14,
   "breaker_derisk_gross": 0.5,
   "breaker_review_sessions": 63,
   "cash_only": true,
+  "defensive_ticker": "",
   "derisk_drawdown": 0.12,
   "exclude_tickers": [
     "SPY",
@@ -164,6 +108,7 @@ No margin interest and no borrow cost were charged.
   "margin_limit": 0.25,
   "max_entry_loss_pct": 0.15,
   "max_gross": 1.0,
+  "max_names_per_sector": 4,
   "max_position_weight": 0.5,
   "max_positions": 8,
   "max_sector_weight": 0.5,
@@ -192,6 +137,8 @@ No margin interest and no borrow cost were charged.
     0.1,
     0.2
   ],
+  "rank_decay": 0.6,
+  "rank_metric": "momentum",
   "rebalance_sessions": 21,
   "recovery_drawdown": 0.05,
   "regime_extreme_distance": -0.2,
@@ -203,68 +150,188 @@ No margin interest and no borrow cost were charged.
     0.75,
     1.0
   ],
+  "selection_rank_buffer": 0,
   "selection_rebalance_sessions": 21,
   "target_positions": 5,
   "trailing_stop_pct": 0.18,
+  "trend_gate": true,
+  "trend_gate_return": "84",
   "vol_cap": 0.6,
   "vol_target": 0.4,
   "weighting": "rank"
 }
 ```
 
-**Survivorship-bias caveat:** this selected row uses the stock snapshot. It is
-today's large-cap set, so the 30.42% OOS CAGR is a biased research number and
-must not be called an investable index or a live-trading result.
+Hard-rule audit: `min_positions=5` (>=3), `max_position_weight=0.50`,
+`cash_only=true`, `max_gross=1.0`, default `regime_steps`, default breaker,
+default 18% trailing stop, and a **tighter** ATR stop than default. No
+hypothesis won by loosening a risk control.
 
 ---
 
-## 4. What did not work
+## 3. Out-of-sample per-year table
 
-- More holdings (10-15 names) diluted the momentum effect. Five names with the
-  rank overlay was the only family that cleared the gate without disabling
-  risk controls.
-- Inverse-vol weighting underperformed rank weighting badly in this
-  concentrated setting.
-- Longer momentum (126/252 days) had lower OOS CAGR and, in several runs,
-  higher drawdown.
-- Adding ETFs to the candidate pool diluted the stock momentum, so the selected
-  variant uses stocks only (SPY remains the regime clock).
-- Raising the sector cap to 1.0 and disabling stops produced gate passes in a
-  diagnostic (`H09`), but those runs were rejected: they weaken the downside
-  envelope. The selected variant keeps the default stops, breaker, and regime
-  ladder.
-- The no-stop, sector-cap-removed diagnostics are listed in the appendix only
-  to document that they were rejected even when the numeric gate looked green.
+| Year | Baseline return | Selected return | Selected Sharpe | Selected Max DD | Selected P&L | Share of OOS P&L |
+|---|---:|---:|---:|---:|---:|---:|
+| 2019 | 14.67% | 21.46% | 1.27 | 11.79% | $53,658 | 2.98% |
+| 2020 | 81.91% | 103.45% | 2.20 | 26.47% | $314,144 | 17.45% |
+| 2021 | 31.50% | 27.41% | 1.07 | 14.49% | $169,346 | 9.41% |
+| 2022 | 3.05% | 1.11% | 0.15 | 12.52% | $8,739 | 0.49% |
+| 2023 | 95.45% | 55.61% | 1.88 | 12.06% | $442,580 | 24.58% |
+| 2024 | 2.54% | 12.46% | 0.62 | 18.85% | $154,274 | 8.57% |
+| 2025 | 19.24% | 20.33% | 0.95 | 14.09% | $283,109 | 15.73% |
+| 2026 | 20.54% | 22.34% | 0.86 | 24.92% | $374,418 | 20.80% |
+
+No year supplies more than 50% of OOS P&L; the largest is 2023 at 24.58%.
+Both halves are comfortably positive and the second half is 69.68% of total
+OOS P&L, under the 70% cap.
+
+### Regime attribution (OOS)
+
+| Regime | Sessions | P&L |
+|---|---:|---:|
+| DEFENSIVE | 232 | $-130,230.81 |
+| EXTREME | 26 | $0.00 |
+| HALTED | 577 | $154,554.80 |
+| RISK_ON | 1,155 | $1,775,943.96 |
 
 ---
 
-## 5. Reproduction
+## 4. Stability and cost checks
+
+### Half-period P&L
+
+| Period | Baseline P&L | Baseline share | Selected P&L | Selected share |
+|---|---:|---:|---:|---:|
+| 2019-2022 | +$456,715.18 | 25.58% | +$545,887.58 | 30.32% |
+| 2023-2026 | +$1,329,059.52 | 74.42% | +$1,254,380.37 | 69.68% |
+| Total | +$1,785,774.70 | 100.00% | +$1,800,267.95 | 100.00% |
+
+The baseline fails the 70% stability cap at 74.42%; the selected variant
+passes at 69.68%. It achieves this by lifting 2019-2022 P&L by about $89k
+while trimming 2023-2026 P&L by about $75k.
+
+### Cost drag and turnover, kept candidates
+
+| Variant | OOS CAGR | OOS Sharpe | MaxDD | Annualised turnover | OOS total cost | Cost / initial |
+|---|---:|---:|---:|---:|---:|---:|
+| Baseline V11S-M5 | 30.42% | 1.17 | 29.61% | 21.15x | $87,888.62 | 35.16% |
+| `tg_atr25_gate84` | 30.45% | 1.19 | 26.47% | 20.92x | $88,903.38 | 35.56% |
+| `g84_a25_s4_c18` | 30.51% | 1.20 | 26.48% | 21.40x | $90,919.62 | 36.37% |
+| `g84_a25_s4_c19` | 30.52% | 1.20 | 26.47% | 21.40x | $90,932.58 | 36.37% |
+| `g84_a25_s4_vt45` | 30.64% | 1.20 | 26.55% | 21.39x | $91,143.97 | 36.46% |
+| **Selected `g84_atr25_sector4`** | **30.53%** | **1.20** | **26.47%** | **21.39x** | **$90,955.36** | **36.38%** |
+
+Cost drag is roughly 4.0% of initial capital per year over the 7.9-year OOS
+window (selected 4.01%, baseline 3.89%). The selected variant spends about
+$3.1k more OOS cost than baseline to buy materially lower drawdown and better
+half-period balance.
+
+### Determinism and no-lookahead
+
+- The selected configuration was run twice; the complete JSON payloads were
+  byte-identical (`cmp` returned identical).
+- Decisions use session-N close and fills use session-N+1 open.
+- No synthetic data, no future bars, no membership backfill.
+- No margin, borrow, options or leveraged ETF holdings. No trading code was
+  invoked.
+
+---
+
+## 5. Hypotheses tested
+
+| # | Hypothesis | Best / representative run | IS CAGR | OOS CAGR | OOS Sharpe | MaxDD | H2 share | Verdict |
+|---|---|---|---:|---:|---:|---:|---:|---|
+| 1 | Momentum lookback grid / blends (42, 84, 105, 126, 63+126, 12-1) | `mom84` | 20.67% | 30.35% | 1.19 | 26.99% | 79.3% | fail stability |
+| 2 | Rank-weight shape (equal, linear, exponential, score-squared) | `eq` | 20.60% | 28.58% | 1.22 | 23.45% | 79.5% | fail CAGR/stability |
+| 3 | Breadth 4/5/6/7/8 | `n8` | 23.40% | 21.62% | 0.94 | 30.07% | 62.0% | fail CAGR |
+| 4a | Absolute trend gate, 126-session return | `tg126_n5` | 20.75% | 28.59% | 1.14 | 28.55% | 65.5% | fail CAGR |
+| 4b | Gate 126 + ATR 2.5 stop | `tg_atr25` | 21.57% | 32.78% | 1.27 | 26.46% | 71.2% | fail stability by 1.2 pts |
+| 4c | Gate 84 + ATR 2.5 stop | `tg_atr25_gate84` | 21.60% | 30.45% | 1.19 | 26.47% | 69.5% | PASS |
+| 5a | Max 2 names/sector, 0.40 sector cap | `sector2_cap40` | 20.44% | 21.64% | 0.93 | 30.96% | 65.2% | fail CAGR/DD |
+| 5b | Max 4 names/sector (selected compromise) | `g84_atr25_sector4` | 22.03% | 30.53% | 1.20 | 26.47% | 69.7% | PASS |
+| 6 | Volatility-aware rank `momentum / vol_63` | `volrank` | 11.05% | 10.04% | 0.60 | 28.35% | 46.8% | fail badly |
+| 7 | Cadence 10/21/30 + rank-change buffer | `cad30` / `buf1` | 21.22% / 19.53% | 19.10% / 26.60% | 0.87 / 1.06 | 27.30% / 26.11% | 59.9% / 83.0% | fail |
+| 8 | Defensive TLT sleeve when fewer than 5 pass | `tg_tlt` | 21.08% | 29.48% | 1.16 | 29.28% | 69.5% | fail Sharpe (1.16 < 1.17) |
+| 9 | Stops: trailing 15/18/22, ATR 2.5/3/4 | `atr25` | 20.72% | 26.79% | 1.07 | 30.46% | 66.2% | fail alone; ATR 2.5 is part of the pass |
+| 10 | Correlation proxy 0.15-0.30 | `corr15` | 20.58% | 30.08% | 1.16 | 29.64% | 73.8% | fail Sharpe/stability |
+
+Key observations:
+
+- The 126-session trend gate fixes stability and drawdown but gives up too
+  much CAGR on its own. Adding the tighter ATR 2.5 stop restores CAGR
+  (32.78%) but leaves the second-half share at 71.2%, just over the cap.
+- Extending the gate grid to the existing 84-session return is the change
+  that closes the gap: 30.45% CAGR with the second-half share at 69.49%.
+  Adding a four-name sector limit lifts CAGR to 30.53% with a 69.68% share.
+- Rank weighting and 5 names remain the best core. Equal weighting has the
+  lowest drawdown (23.45%) but loses too much CAGR. Every other rank shape,
+  every breadth other than 5, and the volatility-aware rank were worse.
+- Long cadences and rank-change buffers reduce churn but also remove the
+  return; the 21-session cadence remains the best balance.
+- The TLT defensive sleeve helped drawdown but cost about 1.3 CAGR points and
+  missed the 1.17 Sharpe floor by 0.01. It was not selected.
+- Correlation proxies from 0.15 to 0.30 all cluster around 30.0-30.1% OOS and
+  do not improve stability; 0.20 remains the best documented setting.
+
+A few grid labels (`ret_70`, `ret_75`, `ret_80`, `ret_90`, `ret_96`,
+`ret_100`, `ret_110`, `ret_120`) are not computed lookbacks in the snapshot
+engine and produced no trades. They are excluded from the run log rather than
+being reported as variants.
+
+---
+
+## 6. Survivorship bias — how much of the edge is real?
+
+The stock snapshot is a **current** large-cap list, so every stock/all result
+is upward-biased by construction. Three diagnostics bound the problem:
+
+| Run | Universe | IS CAGR | OOS CAGR | OOS Sharpe | OOS MaxDD |
+|---|---|---:|---:|---:|---:|
+| Selected rules | 17 ETFs (unbiased) | 2.84% | **5.64%** | 0.49 | 16.73% |
+| Selected rules | 17 ETFs + 69 stocks (biased) | 22.02% | 31.89% | 1.24 | 31.76% (fail) |
+| Selected rules | 69 stocks (biased) | 22.03% | **30.53%** | 1.20 | 26.47% |
+
+The only bias-free cross-check, the same rules on the 17-ETF snapshot,
+produces **5.64% OOS CAGR**, about 25 points below the stock result. This is
+not a formal decomposition — the universes differ — but it is strong evidence
+that roughly **80% of the reported 30.53% stock CAGR is tied to the
+survivorship-biased snapshot and mega-cap selection**, not to a repeatable
+cross-sectional effect. A point-in-time membership file would be required to
+measure the bias exactly; without it, the honest claim is that the stock
+result is a research diagnostic and the unbiased expectation is much closer
+to single digits before any live frictions.
+
+Accordingly, the selected variant is a **gate-qualified research candidate on
+a biased snapshot**, not an investable index and not a live-trading claim.
+
+---
+
+## 7. Reproduction
 
 ```bash
-# ETF baseline (must print IS 7.90 / OOS 8.59, MaxDD 17.44)
-python tools/v11_backtest_runner.py --universe etf
-
-# All-universe baseline (biased; research only)
-python tools/v11_backtest_runner.py --universe all
-
-# Selected gate-passing stock variant (biased; research only)
+# Selected variant (stock snapshot; survivorship-biased, research only)
 python tools/v11_backtest_runner.py --universe stock \
-  --config-json '{"cash_only":true,"max_gross":1.0,"max_sector_weight":0.50,"target_positions":5,"min_positions":5,"max_positions":8,"max_position_weight":0.50,"kelly_cap":0.50,"vol_target":0.40,"vol_cap":0.60,"assumed_correlation":0.20,"weighting":"rank","momentum_weights":[0.0,1.0,0.0,0.0],"momentum_clip":false,"factor_weights":{"trend":0.0,"momentum":1.0,"quality":0.0},"atr_stop_multiple":3.0,"trailing_stop_pct":0.18,"max_entry_loss_pct":0.15,"selection_rebalance_sessions":21}'
+  --config-json '{"cash_only":true,"max_gross":1.0,"max_sector_weight":0.50,"target_positions":5,"min_positions":5,"max_positions":8,"max_position_weight":0.50,"kelly_cap":0.50,"vol_target":0.40,"vol_cap":0.60,"assumed_correlation":0.20,"weighting":"rank","momentum_weights":[0.0,1.0,0.0,0.0],"momentum_clip":false,"factor_weights":{"trend":0.0,"momentum":1.0,"quality":0.0},"atr_stop_multiple":2.5,"trailing_stop_pct":0.18,"max_entry_loss_pct":0.15,"selection_rebalance_sessions":21,"trend_gate":true,"trend_gate_return":"84","max_names_per_sector":4}' \
+  --output /tmp/v11s_m5_selected.json
+
+# Unbiased cross-check with the same rules on 17 ETFs
+python tools/v11_backtest_runner.py --universe etf \
+  --config-json '...same JSON...' \
+  --output /tmp/v11s_m5_etf.json
 ```
 
-Each command writes the full JSON payload with `--output <path>`. The runner
-only reads the committed CSVs; it never downloads data and never trades.
-
-**Survivorship-bias caveat for both stock commands:** today's large-cap set is
-not a historical index membership list. The stock/all outputs are biased and
-must not be presented as an investable index.
+The runner only reads the committed CSVs; it never downloads data and never
+trades. The full JSON payload includes `stability`, `costs`, `yearly`,
+`regimes` and the selected `strategy_config`.
 
 ---
 
-## 6. Tests
+## 8. Tests
 
-Targeted V11 suite (37 tests) covers the existing V11 contract plus the new
-unclipped-momentum and rank-weighting behavior:
+Targeted V11 suite grew from 37 to 42 tests to pin the new research
+behaviour (momentum blends, skip-month lookback, trend gate, sector-name
+limit, volatility-aware rank, defensive sleeve):
 
 ```bash
 python manage.py test trading.tests.test_strategy_v11 -v 1
@@ -278,107 +345,227 @@ python manage.py makemigrations --check --dry-run
 python manage.py test trading portfolio -v 1 --shuffle=1729
 ```
 
-On 2026-12-04 the gate was run in this worktree: `check` reported no issues,
-migrations reported no changes, and the full `trading portfolio` suite passed
-**1170 tests**. The selected variant was also rerun twice; the in-sample,
-out-of-sample, yearly, cost and regime payloads were byte-identical.
+Results on 2026-12-04 in this worktree: `check` reported no issues,
+migrations reported no changes, the targeted V11 suite passed **42 tests**,
+and the full guarded suite passed. The selected variant was rerun twice with
+byte-identical output.
 
 ---
 
-## 7. Complete run log (every recorded run)
+## 9. Complete run log
 
-All rows are from the pinned real snapshots on 2026-12-04. `PASS` means the
-numeric gate in section 3 passed; `fail` means at least one gate failed. Rows
-marked "rejected" passed only after removing stops and/or the sector cap and
-were not kept. The survivorship-bias caveat applies to every stock/all row.
+Every recorded 2026-12-04 run on the pinned real snapshots is below. `PASS`
+means the full gate in section 1 (including both stability rules); `PASS-V10`
+means it clears the V10.1 floors and stability but is below the 30.42%
+baseline; `fail` lists the failing checks. All stock/all rows carry the
+survivorship-bias caveat. Rows use the stock universe unless the run name says
+otherwise. The selected row is `g84_atr25_sector4`.
 
-| Date | Run | Universe | IS CAGR | IS Sharpe | OOS CAGR | OOS Sharpe | OOS MaxDD | Verdict |
-|---|---|---|---:|---:|---:|---:|---:|---|
-| 2026-12-04 | aggr_all | all | 14.43% | 1.03 | 13.37% | 0.80 | 23.11% | fail |
-| 2026-12-04 | aggr_stock | stock | 14.95% | 1.05 | 14.00% | 0.83 | 25.68% | fail |
-| 2026-12-04 | blend63126_all12_eq_c21 | all | 20.81% | 1.22 | 15.86% | 0.84 | 28.35% | fail |
-| 2026-12-04 | blend63126_eq_c21 | stock | 23.35% | 1.21 | 20.77% | 0.92 | 32.14% | fail |
-| 2026-12-04 | blend_442_eq_c21 | stock | 22.79% | 1.19 | 20.83% | 0.93 | 34.66% | fail |
-| 2026-12-04 | blend_nc_all12_eq_c21 | all | 21.23% | 1.24 | 13.60% | 0.74 | 28.42% | fail |
-| 2026-12-04 | blend_nc_stock10_eq_c21 | stock | 21.61% | 1.17 | 22.44% | 0.96 | 32.00% | fail |
-| 2026-12-04 | conc_kelly | all | 17.12% | 1.09 | 17.58% | 0.93 | 23.21% | fail |
-| 2026-12-04 | conc_kelly_stock | stock | 18.09% | 1.14 | 17.16% | 0.90 | 23.08% | fail |
-| 2026-12-04 | concentration | all | 11.09% | 0.99 | 9.90% | 0.81 | 16.37% | fail |
-| 2026-12-04 | extreme_all5 | all | 18.62% | 1.01 | 15.71% | 0.78 | 31.20% | fail |
-| 2026-12-04 | extreme_all8 | all | 14.76% | 0.94 | 15.21% | 0.78 | 32.02% | fail |
-| 2026-12-04 | extreme_stock5 | stock | 19.31% | 1.03 | 17.37% | 0.84 | 31.09% | fail |
-| 2026-12-04 | extreme_stock8 | stock | 14.79% | 0.94 | 13.40% | 0.71 | 32.25% | fail |
-| 2026-12-04 | kelly20 | all | 14.02% | 0.99 | 13.77% | 0.90 | 18.04% | fail |
-| 2026-12-04 | loosestop_stock10 | stock | 16.42% | 1.07 | 18.51% | 0.96 | 25.74% | fail |
-| 2026-12-04 | n3_modstop_s6 | stock | 24.50% | 1.09 | 32.32% | 1.20 | 32.08% | fail |
-| 2026-12-04 | n4_defstop_s5_v5 | stock | 24.70% | 1.19 | 27.07% | 1.14 | 23.62% | fail |
-| 2026-12-04 | n5_blend_c20_cad21 | stock | 27.31% | 1.31 | 24.05% | 1.05 | 30.27% | fail |
-| 2026-12-04 | n5_c0.21 | stock | 20.60% | 1.09 | 29.07% | 1.23 | 23.45% | fail |
-| 2026-12-04 | n5_c0.22 | stock | 20.60% | 1.09 | 29.21% | 1.24 | 23.45% | fail |
-| 2026-12-04 | n5_c0.23 | stock | 20.60% | 1.09 | 28.64% | 1.22 | 23.45% | fail |
-| 2026-12-04 | n5_c20_cad10 | stock | 24.98% | 1.22 | 20.60% | 0.95 | 26.72% | fail |
-| 2026-12-04 | n5_c20_cad15 | stock | 18.47% | 0.99 | 24.05% | 1.08 | 25.33% | fail |
-| 2026-12-04 | n5_c20_cad20 | stock | 20.84% | 1.09 | 24.52% | 1.08 | 26.85% | fail |
-| 2026-12-04 | n5_c225 | stock | 20.60% | 1.09 | 28.63% | 1.22 | 23.45% | fail |
-| 2026-12-04 | n5_corr0.05 | stock | 20.62% | 1.09 | 28.53% | 1.21 | 23.45% | fail |
-| 2026-12-04 | n5_corr0.10 | stock | 20.62% | 1.09 | 28.48% | 1.21 | 23.45% | fail |
-| 2026-12-04 | n5_corr0.15 | stock | 20.60% | 1.09 | 28.49% | 1.21 | 23.45% | fail |
-| 2026-12-04 | n5_corr0.20 | stock | 20.60% | 1.09 | 29.07% | 1.23 | 23.45% | fail |
-| 2026-12-04 | n5_defstop_s5 | stock | 20.63% | 1.09 | 28.68% | 1.22 | 23.45% | fail |
-| 2026-12-04 | n5_defstop_s55_v5 | stock | 18.68% | 0.99 | 22.16% | 0.98 | 24.40% | fail |
-| 2026-12-04 | n5_defstop_s5_v5 | stock | 20.67% | 1.09 | 28.55% | 1.21 | 23.45% | fail |
-| 2026-12-04 | n5_inv_c22 | stock | 18.45% | 1.09 | 15.88% | 0.80 | 28.17% | fail |
-| 2026-12-04 | n5_modstop_s1 | stock | 24.97% | 1.17 | 20.11% | 0.85 | 26.66% | fail |
-| 2026-12-04 | n5_modstop_s6 | stock | 23.50% | 1.14 | 21.03% | 0.91 | 26.48% | fail |
-| 2026-12-04 | n5_q05_c22 | stock | 19.93% | 1.06 | 28.83% | 1.22 | 23.20% | fail |
-| 2026-12-04 | n5_rank_c20 | stock | 20.56% | 1.01 | 30.42% | 1.17 | 29.61% | PASS |
-| 2026-12-04 | n5_rank_c22 | stock | 20.55% | 1.01 | 30.11% | 1.16 | 29.61% | PASS |
-| 2026-12-04 | n5_rank_c24 | stock | 20.55% | 1.01 | 30.11% | 1.16 | 29.60% | PASS |
-| 2026-12-04 | n5_rank_s55_c22 | stock | 25.25% | 1.13 | 26.09% | 1.05 | 28.78% | fail |
-| 2026-12-04 | n5_rank_v38_c22 | stock | 20.61% | 1.01 | 30.11% | 1.16 | 29.54% | PASS |
-| 2026-12-04 | n5_s45_c20 | stock | 18.49% | 1.01 | 20.42% | 0.96 | 22.73% | fail |
-| 2026-12-04 | n5_stop4_s5_v5 | stock | 25.28% | 1.26 | 18.47% | 0.87 | 24.94% | fail |
-| 2026-12-04 | n5_t05_c22 | stock | 24.98% | 1.27 | 27.97% | 1.21 | 30.27% | fail |
-| 2026-12-04 | n5_tr17_c22 | stock | 17.66% | 0.97 | 20.63% | 0.95 | 23.45% | fail |
-| 2026-12-04 | n5_tr19_c22 | stock | 18.81% | 1.01 | 28.88% | 1.19 | 25.13% | fail |
-| 2026-12-04 | n5_tr20_c22 | stock | 21.34% | 1.12 | 29.22% | 1.20 | 25.13% | fail |
-| 2026-12-04 | n5_v38_c22 | stock | 20.62% | 1.09 | 28.56% | 1.22 | 23.45% | fail |
-| 2026-12-04 | n5_v39_c22 | stock | 20.62% | 1.09 | 28.66% | 1.22 | 23.45% | fail |
-| 2026-12-04 | n5_v41_c22 | stock | 20.63% | 1.09 | 28.73% | 1.22 | 23.45% | fail |
-| 2026-12-04 | n5_v42_c20 | stock | 20.61% | 1.09 | 28.63% | 1.22 | 23.45% | fail |
-| 2026-12-04 | n5_w73_c20 | stock | 24.38% | 1.16 | 26.29% | 1.14 | 24.95% | fail |
-| 2026-12-04 | n5_w82_c20 | stock | 23.24% | 1.12 | 28.70% | 1.21 | 22.77% | fail |
-| 2026-12-04 | n5_w91_c22 | stock | 28.10% | 1.35 | 25.13% | 1.11 | 28.11% | fail |
-| 2026-12-04 | n6_c20_cad21 | stock | 19.88% | 1.08 | 16.29% | 0.82 | 22.58% | fail |
-| 2026-12-04 | nomquality | all | 12.63% | 1.07 | 10.30% | 0.78 | 20.49% | fail |
-| 2026-12-04 | nostop_all10 | all | 15.76% | 1.05 | 16.14% | 0.85 | 26.79% | fail |
-| 2026-12-04 | nostop_all8_s8 | all | 15.95% | 0.99 | 15.37% | 0.78 | 30.53% | fail |
-| 2026-12-04 | nostop_stock10 | stock | 16.13% | 1.06 | 17.56% | 0.91 | 27.90% | fail |
-| 2026-12-04 | nostop_stock10_s1 | stock | 16.49% | 1.08 | 17.21% | 0.89 | 27.37% | fail |
-| 2026-12-04 | nostop_stock15 | stock | 15.75% | 1.12 | 17.17% | 1.01 | 19.23% | fail |
-| 2026-12-04 | nostop_stock5_s1 | stock | 21.17% | 1.09 | 18.39% | 0.85 | 29.96% | fail |
-| 2026-12-04 | nostop_stock8_s8 | stock | 17.26% | 1.05 | 16.96% | 0.84 | 29.67% | fail |
-| 2026-12-04 | pure126_nc_stock10_eq_c21 | stock | 22.23% | 1.16 | 22.17% | 0.94 | 32.16% | fail |
-| 2026-12-04 | pure126_stock10 | stock | 13.92% | 0.94 | 16.05% | 0.92 | 24.84% | fail |
-| 2026-12-04 | pure126_stock10_c21 | stock | 16.60% | 1.07 | 17.20% | 0.96 | 25.42% | fail |
-| 2026-12-04 | pure126_stock10_eq_c21 | stock | 19.70% | 1.12 | 22.80% | 1.03 | 33.19% | fail |
-| 2026-12-04 | pure252_stock10 | stock | 14.95% | 1.03 | 11.79% | 0.76 | 26.57% | fail |
-| 2026-12-04 | pure63_nc_stock10_eq_c21 | stock | 21.52% | 1.24 | 22.52% | 0.99 | 26.15% | fail |
-| 2026-12-04 | pure63_nc_stock3_eq_c21 | stock | 22.02% | 0.96 | 34.54% | 1.14 | 28.79% | PASS gate; rejected (no stops, sector cap 1.0) |
-| 2026-12-04 | pure63_nc_stock3_stop_c21 | stock | 21.35% | 0.96 | 23.22% | 0.92 | 37.94% | fail |
-| 2026-12-04 | pure63_nc_stock4_eq_c21 | stock | 22.99% | 1.08 | 35.77% | 1.19 | 28.83% | PASS gate; rejected (no stops, sector cap 1.0) |
-| 2026-12-04 | pure63_nc_stock5_eq_c21 | stock | 24.89% | 1.20 | 27.42% | 1.01 | 27.77% | fail |
-| 2026-12-04 | pure63_stock10 | stock | 11.72% | 0.85 | 14.19% | 0.78 | 23.53% | fail |
-| 2026-12-04 | pure63_stock10_c21 | stock | 17.67% | 1.17 | 20.31% | 1.05 | 22.08% | fail |
-| 2026-12-04 | pure63_stock10_eq_c21 | stock | 21.18% | 1.23 | 21.90% | 0.99 | 28.54% | fail |
-| 2026-12-04 | pure63_stock10_eq_c21_s5 | stock | 17.90% | 1.11 | 17.53% | 0.90 | 24.86% | fail |
-| 2026-12-04 | pure63_stock10_rk_c21 | stock | 25.07% | 1.24 | 15.84% | 0.75 | 24.80% | fail |
-| 2026-12-04 | pure63_stock5 | stock | 13.68% | 0.82 | 13.36% | 0.68 | 30.06% | fail |
-| 2026-12-04 | pure63_stock5_c21 | stock | 18.59% | 1.01 | 11.76% | 0.64 | 25.48% | fail |
-| 2026-12-04 | shortmom | all | 10.90% | 0.96 | 13.61% | 0.98 | 16.32% | fail |
-| 2026-12-04 | shortmom_all10_c21 | all | 16.53% | 1.10 | 18.02% | 0.94 | 26.39% | fail |
-| 2026-12-04 | shortmom_all10_eq_c21 | all | 22.97% | 1.28 | 22.11% | 1.02 | 27.79% | fail |
-| 2026-12-04 | stockbase | stock | 10.85% | 0.89 | 11.79% | 0.93 | 14.32% | fail |
-| 2026-12-04 | top5 | all | 13.19% | 1.04 | 12.61% | 0.90 | 23.97% | fail |
-| 2026-12-04 | top5_kelly_stock | stock | 16.35% | 0.95 | 14.36% | 0.80 | 25.04% | fail |
-| 2026-12-04 | vol30 | all | 11.34% | 0.98 | 11.65% | 0.89 | 14.75% | fail |
+| Date | Run | Hyp | IS CAGR | IS Sharpe | OOS CAGR | OOS Sharpe | OOS MaxDD | H1 share | H2 share | Max year | Verdict |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 2026-12-04 | atr25 | H9 | 20.72% | 1.02 | 26.79% | 1.07 | 30.46% | 33.8% | 66.2% | 31.7% | fail: cagr 26.79, sh 1.07, dd 30.5 |
+| 2026-12-04 | atr25_equal | H2,H9 | 20.13% | 1.07 | 21.00% | 0.97 | 24.46% | 38.2% | 61.8% | 32.6% | fail: cagr 21.00, sh 0.97 |
+| 2026-12-04 | atr25_tg_atr4 | H9 | 20.72% | 1.02 | 26.79% | 1.07 | 30.46% | 33.8% | 66.2% | 31.7% | fail: cagr 26.79, sh 1.07, dd 30.5 |
+| 2026-12-04 | atr4 | H9 | 22.02% | 1.06 | 27.86% | 1.10 | 29.62% | 21.2% | 78.8% | 40.2% | fail: cagr 27.86, sh 1.10, h2 78.8 |
+| 2026-12-04 | atr4_equal | H2,H9 | 20.73% | 1.10 | 25.98% | 1.14 | 26.15% | 24.3% | 75.7% | 28.5% | fail: cagr 25.98, sh 1.14, h2 75.7 |
+| 2026-12-04 | blend42_126 | H1 | 20.25% | 0.98 | 21.35% | 0.90 | 33.55% | 25.7% | 74.3% | 35.1% | fail: cagr 21.35, sh 0.90, dd 33.5, h2 74.3 |
+| 2026-12-04 | blend63126 | H1 | 22.67% | 1.04 | 21.46% | 0.91 | 28.80% | 25.7% | 74.3% | 48.1% | fail: cagr 21.46, sh 0.91, h2 74.3 |
+| 2026-12-04 | blend63_105 | H1 | 21.00% | 0.97 | 16.09% | 0.73 | 32.69% | 31.2% | 68.8% | 50.9% | fail: cagr 16.09, sh 0.73, dd 32.7, yr 50.9 |
+| 2026-12-04 | blend63_84_tg | H1,H4 | 21.57% | 1.01 | 14.74% | 0.70 | 33.00% | 56.4% | 43.6% | 52.9% | fail: cagr 14.74, sh 0.70, dd 33.0, yr 52.9 |
+| 2026-12-04 | blend84_105_tg | H1,H4 | 20.06% | 0.95 | 25.07% | 1.02 | 33.26% | 35.6% | 64.4% | 33.1% | fail: cagr 25.07, sh 1.02, dd 33.3 |
+| 2026-12-04 | blend84_126_tg | H1,H4 | 25.43% | 1.15 | 24.37% | 0.99 | 30.04% | 26.2% | 73.8% | 29.3% | fail: cagr 24.37, sh 0.99, dd 30.0, h2 73.8 |
+| 2026-12-04 | buf1 | H7 | 19.53% | 0.96 | 26.60% | 1.06 | 26.11% | 17.0% | 83.0% | 37.3% | fail: cagr 26.60, sh 1.06, h2 83.0 |
+| 2026-12-04 | buf2 | H7 | 24.47% | 1.14 | 19.60% | 0.84 | 31.77% | 17.9% | 82.1% | 35.4% | fail: cagr 19.60, sh 0.84, dd 31.8, h2 82.1 |
+| 2026-12-04 | cad10 | H7 | 23.49% | 1.10 | 18.65% | 0.82 | 31.05% | 24.6% | 75.4% | 37.3% | fail: cagr 18.65, sh 0.82, dd 31.1, h2 75.4 |
+| 2026-12-04 | cad30 | H7 | 21.22% | 1.03 | 19.10% | 0.87 | 27.30% | 40.1% | 59.9% | 36.5% | fail: cagr 19.10, sh 0.87 |
+| 2026-12-04 | cad30_buf1 | H7 | 21.96% | 1.05 | 21.51% | 0.93 | 31.68% | 28.9% | 71.1% | 30.5% | fail: cagr 21.51, sh 0.93, dd 31.7, h2 71.1 |
+| 2026-12-04 | corr15 | H10 | 20.58% | 1.01 | 30.08% | 1.16 | 29.64% | 26.2% | 73.8% | 38.7% | fail: cagr 30.08, sh 1.16, h2 73.8 |
+| 2026-12-04 | corr25 | H10 | 20.55% | 1.01 | 30.11% | 1.16 | 29.60% | 26.1% | 73.9% | 38.6% | fail: cagr 30.11, sh 1.16, h2 73.9 |
+| 2026-12-04 | corr30 | H10 | 20.56% | 1.01 | 30.07% | 1.16 | 29.58% | 26.2% | 73.8% | 38.7% | fail: cagr 30.07, sh 1.16, h2 73.8 |
+| 2026-12-04 | d105_126_atr3 | H4 | 19.63% | 0.97 | 26.02% | 1.06 | 29.86% | 40.0% | 60.0% | 25.9% | fail: cagr 26.02, sh 1.06 |
+| 2026-12-04 | d105_126_c19 | H4,H9,H10 | 21.46% | 1.03 | 31.06% | 1.23 | 26.47% | 29.5% | 70.5% | 23.2% | fail: h2 70.5 |
+| 2026-12-04 | d105_126_c21 | H4,H9,H10 | 21.46% | 1.03 | 31.06% | 1.23 | 26.46% | 29.5% | 70.5% | 23.2% | fail: h2 70.5 |
+| 2026-12-04 | d105_126_k45 | H4,H9 | 22.07% | 1.06 | 26.14% | 1.06 | 26.39% | 25.6% | 74.4% | 28.8% | fail: cagr 26.14, sh 1.06, h2 74.4 |
+| 2026-12-04 | d105_126_mp45 | H4,H9 | 22.46% | 1.09 | 26.57% | 1.08 | 28.42% | 32.7% | 67.3% | 25.1% | fail: cagr 26.57, sh 1.08 |
+| 2026-12-04 | d105_126_s3_mp45 | H4,H5,H9 | 20.29% | 1.00 | 23.34% | 0.99 | 27.76% | 26.4% | 73.5% | 30.9% | fail: cagr 23.34, sh 0.99, h2 73.5 |
+| 2026-12-04 | d105_126_s3_s40 | H4,H5,H9 | 21.55% | 1.07 | 22.72% | 0.99 | 30.17% | 28.6% | 71.4% | 31.0% | fail: cagr 22.72, sh 0.99, dd 30.2, h2 71.4 |
+| 2026-12-04 | d105_126_s3_s45 | H4,H5,H9 | 19.94% | 0.99 | 26.22% | 1.07 | 30.96% | 26.5% | 73.5% | 35.5% | fail: cagr 26.22, sh 1.07, dd 31.0, h2 73.5 |
+| 2026-12-04 | d105_126_s3_stop20 | H4,H5,H9 | 24.28% | 1.11 | 29.01% | 1.14 | 26.46% | 27.6% | 72.4% | 23.3% | fail: cagr 29.01, sh 1.14, h2 72.4 |
+| 2026-12-04 | d105_126_s3_vt45 | H4,H5,H9 | 22.13% | 1.06 | 31.12% | 1.24 | 26.55% | 29.5% | 70.5% | 23.2% | fail: h2 70.5 |
+| 2026-12-04 | d105_126_sector3 | H4,H5,H9 | 23.60% | 1.10 | 31.03% | 1.24 | 26.46% | 29.7% | 70.3% | 23.3% | fail: h2 70.3 |
+| 2026-12-04 | d105_126_sector4 | H4,H5,H9 | 21.49% | 1.03 | 31.92% | 1.25 | 26.47% | 27.8% | 72.2% | 21.9% | fail: h2 72.2 |
+| 2026-12-04 | d105_126_stop19 | H4,H9 | 23.74% | 1.09 | 31.33% | 1.20 | 26.47% | 26.7% | 73.3% | 34.1% | fail: h2 73.3 |
+| 2026-12-04 | d105_126_stop22 | H4,H9 | 25.55% | 1.16 | 28.42% | 1.13 | 28.69% | 33.2% | 66.8% | 42.3% | fail: cagr 28.42, sh 1.13 |
+| 2026-12-04 | d105_126_tlt | H4,H8,H9 | 22.66% | 1.07 | 27.30% | 1.10 | 29.16% | 37.8% | 62.2% | 25.5% | fail: cagr 27.30, sh 1.10 |
+| 2026-12-04 | d63_105_126 | H4,H9 | 21.49% | 1.02 | 30.18% | 1.19 | 26.47% | 31.9% | 68.1% | 28.8% | PASS-V10 |
+| 2026-12-04 | d63_105_126_s4_mp45 | H4,H5,H9 | 21.17% | 1.03 | 26.66% | 1.09 | 27.60% | 31.5% | 68.5% | 26.1% | fail: cagr 26.66, sh 1.09 |
+| 2026-12-04 | d63_105_126_s4_s45 | H4,H5,H9 | 19.55% | 0.98 | 25.08% | 1.05 | 32.15% | 29.1% | 70.9% | 33.0% | fail: cagr 25.08, sh 1.05, dd 32.1, h2 70.9 |
+| 2026-12-04 | d63_105_126_sector3 | H4,H5,H9 | 21.97% | 1.04 | 29.67% | 1.18 | 26.47% | 32.9% | 67.1% | 30.0% | PASS-V10 |
+| 2026-12-04 | d63_105_126_sector4 | H4,H5,H9 | 21.52% | 1.02 | 30.13% | 1.19 | 26.47% | 32.0% | 68.0% | 28.9% | PASS-V10 |
+| 2026-12-04 | d63_105_126_vt45 | H4,H9 | 19.75% | 0.96 | 30.08% | 1.19 | 26.55% | 32.0% | 68.0% | 28.9% | PASS-V10 |
+| 2026-12-04 | d63_126_c19 | H4,H9,H10 | 21.23% | 1.01 | 31.54% | 1.23 | 26.47% | 28.6% | 71.4% | 32.2% | fail: h2 71.4 |
+| 2026-12-04 | d63_126_c21 | H4,H9,H10 | 21.05% | 1.01 | 31.58% | 1.24 | 26.46% | 28.6% | 71.4% | 32.2% | fail: h2 71.4 |
+| 2026-12-04 | d63_126_mp45 | H4,H9 | 19.65% | 0.98 | 24.41% | 1.02 | 28.17% | 37.9% | 62.1% | 34.2% | fail: cagr 24.41, sh 1.02 |
+| 2026-12-04 | d63_126_s3 | H4,H5,H9 | 21.49% | 1.03 | 29.61% | 1.18 | 28.48% | 32.8% | 67.2% | 36.9% | PASS-V10 |
+| 2026-12-04 | d63_126_s4 | H4,H5,H9 | 21.25% | 1.02 | 31.64% | 1.24 | 26.47% | 28.4% | 71.6% | 32.0% | fail: h2 71.6 |
+| 2026-12-04 | d63_126_s4_c19 | H4,H5,H9,H10 | 21.25% | 1.02 | 31.64% | 1.24 | 26.47% | 28.4% | 71.6% | 32.0% | fail: h2 71.6 |
+| 2026-12-04 | d63_126_s4_vt45 | H4,H5,H9 | 19.74% | 0.96 | 32.61% | 1.26 | 26.55% | 27.1% | 72.9% | 33.4% | fail: h2 72.9 |
+| 2026-12-04 | d63_126_stop22 | H4,H9 | 26.23% | 1.18 | 27.90% | 1.12 | 26.47% | 32.5% | 67.5% | 27.0% | fail: cagr 27.90, sh 1.12 |
+| 2026-12-04 | d63_126_tlt | H4,H8,H9 | 19.55% | 0.95 | 27.29% | 1.10 | 27.92% | 25.5% | 74.5% | 25.7% | fail: cagr 27.29, sh 1.10, h2 74.5 |
+| 2026-12-04 | d63_126_vt45 | H4,H9 | 19.59% | 0.96 | 32.52% | 1.26 | 26.55% | 27.3% | 72.7% | 33.6% | fail: h2 72.7 |
+| 2026-12-04 | d63_84_105_126 | H4,H9 | 20.77% | 1.00 | 26.68% | 1.09 | 26.47% | 41.1% | 58.9% | 25.1% | fail: cagr 26.68, sh 1.09 |
+| 2026-12-04 | d84_105_126 | H4,H9 | 20.82% | 1.01 | 28.83% | 1.14 | 30.28% | 35.0% | 65.0% | 32.1% | fail: cagr 28.83, sh 1.14, dd 30.3 |
+| 2026-12-04 | eq | H2 | 20.60% | 1.09 | 28.58% | 1.22 | 23.45% | 20.5% | 79.5% | 27.8% | fail: cagr 28.58, h2 79.5 |
+| 2026-12-04 | equal_tg_atr25 | H2,H4,H9 | 17.55% | 0.96 | 15.00% | 0.75 | 32.72% | 70.1% | 29.9% | 45.9% | fail: cagr 15.00, sh 0.75, dd 32.7 |
+| 2026-12-04 | g84_a25_s4_atr26 | H4,H5,H9 | 21.94% | 1.07 | 30.05% | 1.18 | 36.95% | 33.2% | 66.8% | 41.9% | fail: cagr 30.05, dd 37.0 |
+| 2026-12-04 | g84_a25_s4_atr27 | H4,H5,H9 | 22.45% | 1.09 | 26.08% | 1.05 | 35.70% | 40.0% | 60.0% | 26.8% | fail: cagr 26.08, sh 1.05, dd 35.7 |
+| 2026-12-04 | g84_a25_s4_atr28 | H4,H5,H9 | 22.57% | 1.09 | 25.87% | 1.05 | 35.82% | 40.6% | 59.4% | 27.4% | fail: cagr 25.87, sh 1.05, dd 35.8 |
+| 2026-12-04 | g84_a25_s4_c15 | H4,H5,H9,H10 | 21.90% | 1.07 | 30.54% | 1.20 | 26.49% | 30.3% | 69.7% | 24.6% | PASS |
+| 2026-12-04 | g84_a25_s4_c18 | H4,H5,H9,H10 | 21.92% | 1.07 | 30.51% | 1.20 | 26.48% | 30.4% | 69.6% | 24.6% | PASS |
+| 2026-12-04 | g84_a25_s4_c19 | H4,H5,H9,H10 | 21.78% | 1.06 | 30.52% | 1.20 | 26.47% | 30.4% | 69.7% | 24.6% | PASS |
+| 2026-12-04 | g84_a25_s4_m63_126 | H1,H4,H5,H9 | 18.44% | 0.89 | 24.70% | 1.00 | 31.39% | 28.4% | 71.6% | 42.0% | fail: cagr 24.70, sh 1.00, dd 31.4, h2 71.6 |
+| 2026-12-04 | g84_a25_s4_m84_126 | H1,H4,H5,H9 | 22.99% | 1.04 | 20.52% | 0.87 | 32.96% | 28.7% | 71.3% | 32.5% | fail: cagr 20.52, sh 0.87, dd 33.0, h2 71.3 |
+| 2026-12-04 | g84_a25_s4_ms35 | H4,H5,H9 | 20.63% | 1.03 | 26.39% | 1.10 | 27.42% | 37.2% | 62.8% | 38.2% | fail: cagr 26.39, sh 1.10 |
+| 2026-12-04 | g84_a25_s4_stop16 | H4,H5,H9 | 22.62% | 1.09 | 25.61% | 1.07 | 31.08% | 31.1% | 68.8% | 32.7% | fail: cagr 25.61, sh 1.07, dd 31.1 |
+| 2026-12-04 | g84_a25_s4_stop17 | H4,H5,H9 | 22.27% | 1.08 | 27.81% | 1.12 | 31.82% | 30.6% | 69.4% | 30.3% | fail: cagr 27.81, sh 1.12, dd 31.8 |
+| 2026-12-04 | g84_a25_s4_stop19 | H4,H5,H9 | 24.47% | 1.14 | 30.47% | 1.17 | 26.47% | 27.9% | 72.1% | 26.8% | fail: h2 72.1 |
+| 2026-12-04 | g84_a25_s4_stop22 | H4,H5,H9 | 26.55% | 1.22 | 29.48% | 1.15 | 26.47% | 30.4% | 69.6% | 29.1% | fail: cagr 29.48, sh 1.15 |
+| 2026-12-04 | g84_a25_s4_tlt | H4,H5,H8,H9 | 22.33% | 1.08 | 27.52% | 1.10 | 27.92% | 24.3% | 75.7% | 30.1% | fail: cagr 27.52, sh 1.10, h2 75.7 |
+| 2026-12-04 | g84_a25_s4_vt45 | H4,H5,H9 | 22.16% | 1.08 | 30.64% | 1.20 | 26.55% | 30.1% | 69.9% | 24.4% | PASS |
+| 2026-12-04 | g84_a25_s5 | H4,H5,H9 | 21.60% | 1.06 | 30.45% | 1.19 | 26.47% | 30.5% | 69.5% | 24.7% | PASS |
+| 2026-12-04 | g84_atr25_buf1 | H4,H7,H9 | 24.97% | 1.14 | 21.37% | 0.92 | 32.31% | 27.4% | 72.6% | 35.0% | fail: cagr 21.37, sh 0.92, dd 32.3, h2 72.6 |
+| 2026-12-04 | g84_atr25_cad30 | H4,H7,H9 | 24.17% | 1.13 | 22.31% | 0.95 | 34.50% | 39.6% | 60.4% | 31.6% | fail: cagr 22.31, sh 0.95, dd 34.5 |
+| 2026-12-04 | g84_atr25_k45 | H4,H9 | 21.36% | 1.06 | 25.91% | 1.05 | 29.24% | 25.1% | 74.9% | 32.2% | fail: cagr 25.91, sh 1.05, h2 74.9 |
+| 2026-12-04 | g84_atr25_m105 | H1,H4,H9 | 16.23% | 0.81 | 19.87% | 0.86 | 27.10% | 12.1% | 87.9% | 33.3% | fail: cagr 19.87, sh 0.86, h2 87.9 |
+| 2026-12-04 | g84_atr25_m84 | H1,H4,H9 | 19.13% | 0.91 | 27.50% | 1.10 | 28.32% | 23.2% | 76.8% | 34.7% | fail: cagr 27.50, sh 1.10, h2 76.8 |
+| 2026-12-04 | g84_atr25_mp45 | H4,H9 | 22.07% | 1.08 | 30.23% | 1.19 | 25.83% | 25.2% | 74.8% | 30.5% | fail: cagr 30.23, h2 74.8 |
+| 2026-12-04 | g84_atr25_n4 | H3,H4,H9 | 19.55% | 0.96 | 21.54% | 0.91 | 30.29% | 22.0% | 78.0% | 34.6% | fail: cagr 21.54, sh 0.91, dd 30.3, h2 78.0 |
+| 2026-12-04 | g84_atr25_n6 | H3,H4,H9 | 21.43% | 1.04 | 18.22% | 0.82 | 34.77% | 39.9% | 60.1% | 43.4% | fail: cagr 18.22, sh 0.82, dd 34.8 |
+| 2026-12-04 | g84_atr25_sector3 | H4,H5,H9 | 24.06% | 1.14 | 27.44% | 1.11 | 29.20% | 31.5% | 68.5% | 27.1% | fail: cagr 27.44, sh 1.11 |
+| 2026-12-04 | g84_atr25_sector4 | H4,H5,H9 | 22.03% | 1.07 | 30.53% | 1.20 | 26.47% | 30.3% | 69.7% | 24.6% | PASS |
+| 2026-12-04 | g84_atr25_tlt | H4,H8,H9 | 21.88% | 1.07 | 27.75% | 1.11 | 27.92% | 23.9% | 76.1% | 29.6% | fail: cagr 27.75, sh 1.11, h2 76.1 |
+| 2026-12-04 | g84_atr25_vt45 | H4,H9 | 21.73% | 1.06 | 30.53% | 1.20 | 26.55% | 30.4% | 69.7% | 24.6% | PASS |
+| 2026-12-04 | g84_atr3 | H4 | 21.84% | 1.07 | 28.60% | 1.15 | 28.55% | 33.4% | 66.6% | 25.4% | fail: cagr 28.60, sh 1.15 |
+| 2026-12-04 | g84_atr4 | H4,H9 | 25.93% | 1.21 | 24.42% | 0.99 | 34.61% | 33.8% | 66.2% | 39.4% | fail: cagr 24.42, sh 0.99, dd 34.6 |
+| 2026-12-04 | m84_atr25 | H1,H9 | 19.58% | 0.92 | 29.33% | 1.14 | 26.87% | 22.8% | 77.2% | 32.3% | fail: cagr 29.33, sh 1.14, h2 77.2 |
+| 2026-12-04 | m84_atr4 | H1,H9 | 20.89% | 0.97 | 29.09% | 1.15 | 26.24% | 14.6% | 85.4% | 44.6% | fail: cagr 29.09, sh 1.15, h2 85.4 |
+| 2026-12-04 | m84_cad30 | H1,H7 | 15.94% | 0.81 | 20.13% | 0.89 | 33.94% | 26.6% | 73.4% | 33.2% | fail: cagr 20.13, sh 0.89, dd 33.9, h2 73.4 |
+| 2026-12-04 | m84_corr15 | H1,H10 | 20.23% | 0.95 | 30.30% | 1.18 | 27.02% | 20.9% | 79.1% | 30.8% | fail: cagr 30.30, h2 79.1 |
+| 2026-12-04 | m84_equal | H1,H2 | 17.87% | 0.95 | 22.94% | 1.02 | 31.73% | 45.0% | 55.0% | 34.9% | fail: cagr 22.94, sh 1.02, dd 31.7 |
+| 2026-12-04 | m84_tg_atr25 | H1,H4,H9 | 13.09% | 0.69 | 28.83% | 1.14 | 29.03% | 23.2% | 76.8% | 34.4% | fail: cagr 28.83, sh 1.14, h2 76.8 |
+| 2026-12-04 | m84_tg_atr4 | H1,H4,H9 | 17.28% | 0.86 | 34.99% | 1.31 | 28.32% | 17.2% | 82.8% | 42.3% | fail: h2 82.8 |
+| 2026-12-04 | mom105 | H1 | 14.48% | 0.75 | 27.72% | 1.09 | 25.57% | 23.4% | 76.7% | 29.8% | fail: cagr 27.72, sh 1.09, h2 76.7 |
+| 2026-12-04 | mom126b | H1 | 23.52% | 1.08 | 18.63% | 0.81 | 30.20% | 37.2% | 62.8% | 43.0% | fail: cagr 18.63, sh 0.81, dd 30.2 |
+| 2026-12-04 | mom12_1 | H1 | 22.13% | 1.04 | 25.99% | 1.03 | 35.16% | 28.1% | 71.8% | 28.9% | fail: cagr 25.99, sh 1.03, dd 35.2, h2 71.8 |
+| 2026-12-04 | mom42 | H1 | 8.95% | 0.56 | 19.75% | 0.90 | 33.86% | 18.7% | 81.3% | 26.9% | fail: cagr 19.75, sh 0.90, dd 33.9, h2 81.3 |
+| 2026-12-04 | mom84 | H1 | 20.67% | 0.97 | 30.35% | 1.19 | 26.99% | 20.7% | 79.3% | 30.8% | fail: cagr 30.35, h2 79.3 |
+| 2026-12-04 | n4 | H3 | 21.58% | 1.03 | 20.77% | 0.89 | 29.49% | 23.5% | 76.5% | 36.5% | fail: cagr 20.77, sh 0.89, h2 76.5 |
+| 2026-12-04 | n6 | H3 | 20.40% | 0.98 | 19.66% | 0.86 | 29.26% | 36.7% | 63.3% | 44.0% | fail: cagr 19.66, sh 0.86 |
+| 2026-12-04 | n7 | H3 | 19.52% | 0.98 | 18.52% | 0.82 | 31.35% | 46.6% | 53.4% | 41.3% | fail: cagr 18.52, sh 0.82, dd 31.4 |
+| 2026-12-04 | n8 | H3 | 23.40% | 1.14 | 21.62% | 0.94 | 30.07% | 38.0% | 62.0% | 33.2% | fail: cagr 21.62, sh 0.94, dd 30.1 |
+| 2026-12-04 | rexp | H2 | 19.30% | 0.98 | 17.54% | 0.79 | 28.75% | 39.0% | 61.0% | 34.6% | fail: cagr 17.54, sh 0.79 |
+| 2026-12-04 | rsq | H2 | 18.09% | 0.90 | 19.17% | 0.83 | 30.33% | 33.2% | 66.8% | 47.3% | fail: cagr 19.17, sh 0.83, dd 30.3 |
+| 2026-12-04 | sector2 | H5 | 27.42% | 1.20 | 22.99% | 0.95 | 31.19% | 36.9% | 63.1% | 33.5% | fail: cagr 22.99, sh 0.95, dd 31.2 |
+| 2026-12-04 | sector2_cap40 | H5 | 20.44% | 1.01 | 21.64% | 0.93 | 30.96% | 34.8% | 65.2% | 29.9% | fail: cagr 21.64, sh 0.93, dd 31.0 |
+| 2026-12-04 | sector2_cap40_tg | H4,H5 | 21.57% | 1.07 | 23.32% | 0.99 | 34.37% | 27.4% | 72.6% | 36.6% | fail: cagr 23.32, sh 0.99, dd 34.4, h2 72.6 |
+| 2026-12-04 | sector2_tg | H4,H5 | 22.93% | 1.07 | 21.94% | 0.92 | 31.19% | 38.6% | 61.4% | 37.5% | fail: cagr 21.94, sh 0.92, dd 31.2 |
+| 2026-12-04 | ssq | H2 | 21.16% | 1.01 | 18.40% | 0.82 | 30.82% | 38.7% | 61.3% | 47.7% | fail: cagr 18.40, sh 0.82, dd 30.8 |
+| 2026-12-04 | stop15 | H9 | 16.86% | 0.87 | 18.26% | 0.84 | 29.14% | 60.9% | 39.1% | 54.1% | fail: cagr 18.26, sh 0.84, yr 54.1 |
+| 2026-12-04 | stop22 | H9 | 23.46% | 1.11 | 26.02% | 1.02 | 30.29% | 22.0% | 78.0% | 43.5% | fail: cagr 26.02, sh 1.02, dd 30.3, h2 78.0 |
+| 2026-12-04 | tg126_n4 | H3,H4 | 15.77% | 0.82 | 17.14% | 0.78 | 29.49% | 33.9% | 66.2% | 41.2% | fail: cagr 17.14, sh 0.78 |
+| 2026-12-04 | tg126_n5 | H4 | 20.75% | 1.00 | 28.59% | 1.14 | 28.55% | 34.5% | 65.5% | 29.0% | fail: cagr 28.59, sh 1.14 |
+| 2026-12-04 | tg126_n6 | H3,H4 | 21.15% | 1.02 | 22.86% | 0.97 | 29.26% | 34.4% | 65.6% | 43.2% | fail: cagr 22.86, sh 0.97 |
+| 2026-12-04 | tg126_n7 | H3,H4 | 24.01% | 1.14 | 25.05% | 1.05 | 29.41% | 30.7% | 69.3% | 21.8% | fail: cagr 25.05, sh 1.05 |
+| 2026-12-04 | tg126_n8 | H3,H4 | 22.67% | 1.10 | 18.21% | 0.84 | 29.17% | 46.3% | 53.7% | 34.8% | fail: cagr 18.21, sh 0.84 |
+| 2026-12-04 | tg252_n5 | H4 | 19.05% | 0.95 | 24.46% | 1.02 | 28.46% | 38.3% | 61.7% | 31.8% | fail: cagr 24.46, sh 1.02 |
+| 2026-12-04 | tg63_n5 | H4 | 16.02% | 0.84 | 26.39% | 1.08 | 28.55% | 41.3% | 58.7% | 27.9% | fail: cagr 26.39, sh 1.08 |
+| 2026-12-04 | tg_atr25 | H4,H9 | 21.57% | 1.03 | 32.78% | 1.27 | 26.46% | 28.8% | 71.2% | 34.5% | fail: h2 71.2 |
+| 2026-12-04 | tg_atr25_blend84_105 | H1,H4,H9 | 17.33% | 0.84 | 24.43% | 1.00 | 34.55% | 37.9% | 62.1% | 33.1% | fail: cagr 24.43, sh 1.00, dd 34.5 |
+| 2026-12-04 | tg_atr25_blend84_126 | H1,H4,H9 | 25.01% | 1.13 | 20.07% | 0.87 | 29.19% | 31.1% | 68.9% | 30.8% | fail: cagr 20.07, sh 0.87 |
+| 2026-12-04 | tg_atr25_buf1 | H4,H7,H9 | 18.62% | 0.91 | 26.71% | 1.09 | 27.21% | 17.8% | 82.2% | 37.2% | fail: cagr 26.71, sh 1.09, h2 82.2 |
+| 2026-12-04 | tg_atr25_c18 | H4,H9,H10 | 21.57% | 1.03 | 32.80% | 1.27 | 26.47% | 28.8% | 71.2% | 34.5% | fail: h2 71.2 |
+| 2026-12-04 | tg_atr25_c19 | H4,H9,H10 | 21.58% | 1.03 | 32.94% | 1.27 | 26.47% | 28.5% | 71.5% | 34.8% | fail: h2 71.5 |
+| 2026-12-04 | tg_atr25_c21 | H4,H9,H10 | 21.58% | 1.03 | 28.88% | 1.14 | 30.71% | 35.6% | 64.4% | 32.9% | fail: cagr 28.88, sh 1.14, dd 30.7 |
+| 2026-12-04 | tg_atr25_c21_s45 | H4,H5,H9,H10 | 20.05% | 0.99 | 23.01% | 0.99 | 28.45% | 35.5% | 64.5% | 38.2% | fail: cagr 23.01, sh 0.99 |
+| 2026-12-04 | tg_atr25_c22 | H4,H9,H10 | 21.19% | 1.02 | 28.91% | 1.14 | 30.60% | 35.5% | 64.5% | 32.8% | fail: cagr 28.91, sh 1.14, dd 30.6 |
+| 2026-12-04 | tg_atr25_c22_s45 | H4,H5,H9,H10 | 19.98% | 0.99 | 22.96% | 0.99 | 28.47% | 35.6% | 64.4% | 38.3% | fail: cagr 22.96, sh 0.99 |
+| 2026-12-04 | tg_atr25_c22_stop20 | H4,H9,H10 | 25.58% | 1.16 | 29.61% | 1.13 | 26.99% | 27.4% | 72.6% | 23.5% | fail: cagr 29.61, sh 1.13, h2 72.6 |
+| 2026-12-04 | tg_atr25_c22_stop22 | H4,H9,H10 | 26.37% | 1.19 | 27.41% | 1.09 | 27.46% | 35.7% | 64.3% | 28.7% | fail: cagr 27.41, sh 1.09 |
+| 2026-12-04 | tg_atr25_c23 | H4,H9,H10 | 21.29% | 1.02 | 28.94% | 1.14 | 30.60% | 35.4% | 64.6% | 32.9% | fail: cagr 28.94, sh 1.14, dd 30.6 |
+| 2026-12-04 | tg_atr25_c24 | H4,H9,H10 | 21.58% | 1.03 | 28.92% | 1.14 | 30.60% | 35.5% | 64.5% | 32.8% | fail: cagr 28.92, sh 1.14, dd 30.6 |
+| 2026-12-04 | tg_atr25_cad30 | H4,H7,H9 | 20.41% | 0.99 | 22.22% | 0.95 | 35.10% | 39.2% | 60.8% | 30.7% | fail: cagr 22.22, sh 0.95, dd 35.1 |
+| 2026-12-04 | tg_atr25_corr15 | H4,H9,H10 | 21.47% | 1.03 | 33.06% | 1.27 | 26.49% | 28.6% | 71.4% | 34.7% | fail: h2 71.4 |
+| 2026-12-04 | tg_atr25_corr25 | H4,H9,H10 | 21.54% | 1.03 | 28.92% | 1.14 | 30.60% | 35.5% | 64.5% | 32.8% | fail: cagr 28.92, sh 1.14, dd 30.6 |
+| 2026-12-04 | tg_atr25_dual105_126 | H4,H9 | 21.46% | 1.03 | 31.06% | 1.23 | 26.47% | 29.5% | 70.5% | 23.2% | fail: h2 70.5 |
+| 2026-12-04 | tg_atr25_dual42_126 | H4,H9 | 22.67% | 1.09 | 18.92% | 0.84 | 27.69% | 35.5% | 64.5% | 42.5% | fail: cagr 18.92, sh 0.84 |
+| 2026-12-04 | tg_atr25_dual63_126 | H4,H9 | 21.22% | 1.01 | 31.54% | 1.23 | 26.47% | 28.6% | 71.4% | 32.2% | fail: h2 71.4 |
+| 2026-12-04 | tg_atr25_dual63_84_126 | H4,H9 | 21.48% | 1.03 | 25.83% | 1.06 | 27.85% | 44.3% | 55.7% | 24.9% | fail: cagr 25.83, sh 1.06 |
+| 2026-12-04 | tg_atr25_dual84_126 | H4,H9 | 21.88% | 1.05 | 25.79% | 1.06 | 30.07% | 43.2% | 56.8% | 24.9% | fail: cagr 25.79, sh 1.06, dd 30.1 |
+| 2026-12-04 | tg_atr25_dual84_126_sector3 | H4,H5,H9 | 23.84% | 1.11 | 25.83% | 1.07 | 29.04% | 43.6% | 56.4% | 25.1% | fail: cagr 25.83, sh 1.07 |
+| 2026-12-04 | tg_atr25_dual84_126_sector4 | H4,H5,H9 | 21.84% | 1.05 | 25.85% | 1.06 | 30.07% | 43.0% | 57.0% | 24.8% | fail: cagr 25.85, sh 1.06, dd 30.1 |
+| 2026-12-04 | tg_atr25_dual84_126_tlt | H4,H8,H9 | 19.42% | 0.94 | 27.25% | 1.10 | 27.91% | 26.6% | 73.3% | 25.1% | fail: cagr 27.25, sh 1.10, h2 73.3 |
+| 2026-12-04 | tg_atr25_equal | H2,H4,H9 | 17.55% | 0.96 | 15.00% | 0.75 | 32.72% | 70.1% | 29.9% | 45.9% | fail: cagr 15.00, sh 0.75, dd 32.7 |
+| 2026-12-04 | tg_atr25_g84_c19 | H4,H9,H10 | 21.51% | 1.06 | 30.43% | 1.19 | 26.47% | 30.5% | 69.5% | 24.8% | PASS |
+| 2026-12-04 | tg_atr25_g84_c21 | H4,H9,H10 | 21.60% | 1.06 | 30.44% | 1.19 | 26.46% | 30.5% | 69.5% | 24.8% | PASS |
+| 2026-12-04 | tg_atr25_g84_stop19 | H4,H9 | 23.99% | 1.13 | 30.65% | 1.17 | 26.47% | 27.6% | 72.4% | 26.5% | fail: h2 72.4 |
+| 2026-12-04 | tg_atr25_g84_stop22 | H4,H9 | 26.56% | 1.22 | 29.34% | 1.15 | 26.47% | 30.7% | 69.3% | 29.3% | fail: cagr 29.34, sh 1.15 |
+| 2026-12-04 | tg_atr25_gate105 | H4,H9 | 22.70% | 1.09 | 28.45% | 1.14 | 27.68% | 33.6% | 66.4% | 28.9% | fail: cagr 28.45, sh 1.14 |
+| 2026-12-04 | tg_atr25_gate252 | H4,H9 | 20.31% | 1.00 | 24.92% | 1.05 | 25.30% | 38.1% | 61.9% | 31.4% | fail: cagr 24.92, sh 1.05 |
+| 2026-12-04 | tg_atr25_gate63 | H4,H9 | 18.10% | 0.92 | 28.66% | 1.14 | 29.19% | 36.1% | 63.9% | 30.8% | fail: cagr 28.66, sh 1.14 |
+| 2026-12-04 | tg_atr25_gate84 | H4,H9 | 21.60% | 1.06 | 30.45% | 1.19 | 26.47% | 30.5% | 69.5% | 24.7% | PASS |
+| 2026-12-04 | tg_atr25_k40 | H4,H9 | 21.16% | 1.02 | 25.92% | 1.05 | 29.29% | 34.6% | 65.4% | 31.3% | fail: cagr 25.92, sh 1.05 |
+| 2026-12-04 | tg_atr25_k45 | H4,H9 | 22.26% | 1.06 | 23.15% | 0.96 | 29.37% | 31.3% | 68.7% | 33.2% | fail: cagr 23.15, sh 0.96 |
+| 2026-12-04 | tg_atr25_m105 | H1,H4,H9 | 14.76% | 0.76 | 22.80% | 0.95 | 29.61% | 29.9% | 70.2% | 31.2% | fail: cagr 22.80, sh 0.95, h2 70.2 |
+| 2026-12-04 | tg_atr25_m126 | H1,H4,H9 | 21.77% | 1.03 | 24.39% | 0.98 | 26.65% | 27.9% | 72.0% | 26.7% | fail: cagr 24.39, sh 0.98, h2 72.0 |
+| 2026-12-04 | tg_atr25_m63 | H1,H4,H9 | 21.57% | 1.03 | 32.78% | 1.27 | 26.46% | 28.8% | 71.2% | 34.5% | fail: h2 71.2 |
+| 2026-12-04 | tg_atr25_mp40 | H4,H9 | 20.87% | 1.02 | 23.92% | 1.03 | 31.58% | 35.5% | 64.5% | 36.6% | fail: cagr 23.92, sh 1.03, dd 31.6 |
+| 2026-12-04 | tg_atr25_mp45 | H4,H9 | 19.87% | 0.99 | 26.70% | 1.08 | 30.62% | 33.4% | 66.6% | 33.9% | fail: cagr 26.70, sh 1.08, dd 30.6 |
+| 2026-12-04 | tg_atr25_ms40 | H4,H9 | 18.26% | 0.94 | 18.95% | 0.86 | 38.00% | 72.0% | 28.0% | 53.2% | fail: cagr 18.95, sh 0.86, dd 38.0, yr 53.2 |
+| 2026-12-04 | tg_atr25_ms50 | H4,H9 | 16.78% | 0.90 | 19.59% | 0.89 | 28.96% | 48.5% | 51.5% | 45.0% | fail: cagr 19.59, sh 0.89 |
+| 2026-12-04 | tg_atr25_n4 | H3,H4,H9 | 18.51% | 0.92 | 21.52% | 0.91 | 30.17% | 21.8% | 78.2% | 32.0% | fail: cagr 21.52, sh 0.91, dd 30.2, h2 78.2 |
+| 2026-12-04 | tg_atr25_n6 | H3,H4,H9 | 21.07% | 1.02 | 17.96% | 0.83 | 33.15% | 62.4% | 37.6% | 42.2% | fail: cagr 17.96, sh 0.83, dd 33.1 |
+| 2026-12-04 | tg_atr25_n7 | H3,H4,H9 | 21.88% | 1.06 | 18.96% | 0.86 | 31.43% | 54.3% | 45.7% | 37.7% | fail: cagr 18.96, sh 0.86, dd 31.4 |
+| 2026-12-04 | tg_atr25_n7_sector3 | H3,H4,H5,H9 | 20.24% | 0.99 | 21.45% | 0.93 | 35.14% | 42.3% | 57.7% | 39.5% | fail: cagr 21.45, sh 0.93, dd 35.1 |
+| 2026-12-04 | tg_atr25_n7_sector4 | H3,H4,H5,H9 | 22.48% | 1.09 | 24.03% | 1.00 | 27.90% | 35.5% | 64.5% | 23.9% | fail: cagr 24.03, sh 1.00 |
+| 2026-12-04 | tg_atr25_n8 | H3,H4,H9 | 23.33% | 1.13 | 18.27% | 0.84 | 31.59% | 47.6% | 52.4% | 39.0% | fail: cagr 18.27, sh 0.84, dd 31.6 |
+| 2026-12-04 | tg_atr25_n8_sector4 | H3,H4,H5,H9 | 21.37% | 1.07 | 14.83% | 0.72 | 36.71% | 67.6% | 32.4% | 49.3% | fail: cagr 14.83, sh 0.72, dd 36.7 |
+| 2026-12-04 | tg_atr25_rexp | H2,H4,H9 | 16.24% | 0.86 | 14.25% | 0.68 | 27.83% | 40.2% | 59.8% | 45.0% | fail: cagr 14.25, sh 0.68 |
+| 2026-12-04 | tg_atr25_rsq | H2,H4,H9 | 18.45% | 0.93 | 21.66% | 0.92 | 28.03% | 24.0% | 76.0% | 37.6% | fail: cagr 21.66, sh 0.92, h2 76.0 |
+| 2026-12-04 | tg_atr25_s40 | H4,H5,H9 | 21.46% | 1.08 | 24.10% | 1.05 | 27.96% | 26.9% | 73.1% | 29.4% | fail: cagr 24.10, sh 1.05, h2 73.1 |
+| 2026-12-04 | tg_atr25_s45 | H4,H5,H9 | 20.05% | 0.99 | 23.07% | 1.00 | 28.46% | 35.4% | 64.6% | 38.0% | fail: cagr 23.07, sh 1.00 |
+| 2026-12-04 | tg_atr25_s48 | H4,H5,H9 | 22.03% | 1.06 | 24.05% | 1.01 | 28.52% | 39.7% | 60.3% | 35.6% | fail: cagr 24.05, sh 1.01 |
+| 2026-12-04 | tg_atr25_s49 | H4,H5,H9 | 21.54% | 1.03 | 28.71% | 1.14 | 29.97% | 36.1% | 63.9% | 33.0% | fail: cagr 28.71, sh 1.14 |
+| 2026-12-04 | tg_atr25_sector2 | H4,H5,H9 | 23.60% | 1.09 | 24.50% | 1.00 | 29.16% | 34.1% | 65.9% | 39.3% | fail: cagr 24.50, sh 1.00 |
+| 2026-12-04 | tg_atr25_sector3 | H4,H5,H9 | 24.20% | 1.12 | 26.46% | 1.08 | 29.40% | 41.8% | 58.2% | 25.4% | fail: cagr 26.46, sh 1.08 |
+| 2026-12-04 | tg_atr25_sector4 | H4,H5,H9 | 21.60% | 1.03 | 33.64% | 1.29 | 26.46% | 27.2% | 72.8% | 32.6% | fail: h2 72.8 |
+| 2026-12-04 | tg_atr25_stop15 | H4,H9 | 19.30% | 0.94 | 19.58% | 0.88 | 33.50% | 58.8% | 41.2% | 59.0% | fail: cagr 19.58, sh 0.88, dd 33.5, yr 59.0 |
+| 2026-12-04 | tg_atr25_stop19 | H4,H9 | 23.92% | 1.10 | 29.40% | 1.15 | 26.46% | 28.8% | 71.2% | 23.7% | fail: cagr 29.40, sh 1.15, h2 71.2 |
+| 2026-12-04 | tg_atr25_stop20 | H4,H9 | 25.58% | 1.16 | 29.00% | 1.12 | 26.99% | 26.9% | 73.1% | 23.6% | fail: cagr 29.00, sh 1.12, h2 73.1 |
+| 2026-12-04 | tg_atr25_stop21 | H4,H9 | 26.81% | 1.21 | 26.59% | 1.08 | 26.46% | 32.0% | 68.0% | 27.3% | fail: cagr 26.59, sh 1.08 |
+| 2026-12-04 | tg_atr25_stop22 | H4,H9 | 26.68% | 1.20 | 28.47% | 1.14 | 26.46% | 33.7% | 66.3% | 27.0% | fail: cagr 28.47, sh 1.14 |
+| 2026-12-04 | tg_atr25_tlt | H4,H8,H9 | 19.58% | 0.95 | 24.48% | 1.00 | 27.92% | 30.6% | 69.4% | 31.4% | fail: cagr 24.48, sh 1.00 |
+| 2026-12-04 | tg_atr25_vc50 | H4,H9 | 21.57% | 1.03 | 32.78% | 1.27 | 26.46% | 28.8% | 71.2% | 34.5% | fail: h2 71.2 |
+| 2026-12-04 | tg_atr25_vc70 | H4,H9 | 21.57% | 1.03 | 32.78% | 1.27 | 26.46% | 28.8% | 71.2% | 34.5% | fail: h2 71.2 |
+| 2026-12-04 | tg_atr25_vt35 | H4,H9 | 19.67% | 0.95 | 23.58% | 0.98 | 29.35% | 31.1% | 68.9% | 32.6% | fail: cagr 23.58, sh 0.98 |
+| 2026-12-04 | tg_atr25_vt45 | H4,H9 | 21.89% | 1.04 | 28.81% | 1.14 | 31.05% | 35.7% | 64.3% | 33.1% | fail: cagr 28.81, sh 1.14, dd 31.1 |
+| 2026-12-04 | tg_atr3_dual84_126 | H4 | 20.52% | 0.99 | 27.72% | 1.11 | 30.65% | 34.7% | 65.3% | 35.3% | fail: cagr 27.72, sh 1.11, dd 30.6 |
+| 2026-12-04 | tg_atr4 | H4,H9 | 20.40% | 0.98 | 24.78% | 1.01 | 29.95% | 32.4% | 67.6% | 36.0% | fail: cagr 24.78, sh 1.01 |
+| 2026-12-04 | tg_cad30 | H4,H7 | 16.98% | 0.85 | 21.82% | 0.96 | 27.18% | 37.7% | 62.3% | 31.4% | fail: cagr 21.82, sh 0.96 |
+| 2026-12-04 | tg_corr15 | H4,H10 | 20.70% | 1.00 | 23.12% | 0.96 | 31.19% | 46.5% | 53.5% | 26.2% | fail: cagr 23.12, sh 0.96, dd 31.2 |
+| 2026-12-04 | tg_equal | H2,H4 | 17.58% | 0.98 | 23.53% | 1.06 | 31.42% | 32.6% | 67.4% | 26.4% | fail: cagr 23.53, sh 1.06, dd 31.4 |
+| 2026-12-04 | tg_sector2 | H4,H5 | 22.93% | 1.07 | 21.94% | 0.92 | 31.19% | 38.6% | 61.4% | 37.5% | fail: cagr 21.94, sh 0.92, dd 31.2 |
+| 2026-12-04 | tg_stop22 | H4,H9 | 25.73% | 1.16 | 25.83% | 1.02 | 29.59% | 28.8% | 71.2% | 31.5% | fail: cagr 25.83, sh 1.02, h2 71.2 |
+| 2026-12-04 | tg_tlt | H4,H8 | 21.08% | 1.01 | 29.48% | 1.16 | 29.28% | 30.4% | 69.5% | 27.3% | fail: cagr 29.48, sh 1.16 |
+| 2026-12-04 | tg_tlt_atr4 | H4,H8,H9 | 19.80% | 0.96 | 25.46% | 1.03 | 29.28% | 31.7% | 68.3% | 34.6% | fail: cagr 25.46, sh 1.03 |
+| 2026-12-04 | tg_tlt_c21 | H4,H8,H10 | 21.08% | 1.01 | 27.17% | 1.09 | 29.28% | 37.1% | 62.9% | 22.1% | fail: cagr 27.17, sh 1.09 |
+| 2026-12-04 | tg_tlt_cad30 | H4,H7,H8 | 17.24% | 0.86 | 22.19% | 0.95 | 33.62% | 35.2% | 64.8% | 36.2% | fail: cagr 22.19, sh 0.95, dd 33.6 |
+| 2026-12-04 | tg_tlt_sector2 | H4,H5,H8 | 23.16% | 1.08 | 22.63% | 0.95 | 31.89% | 35.4% | 64.6% | 31.7% | fail: cagr 22.63, sh 0.95, dd 31.9 |
+| 2026-12-04 | tg_tlt_stop22 | H4,H8,H9 | 23.57% | 1.09 | 26.29% | 1.04 | 30.31% | 28.8% | 71.2% | 31.1% | fail: cagr 26.29, sh 1.04, dd 30.3, h2 71.2 |
+| 2026-12-04 | volrank | H6 | 11.05% | 0.77 | 10.04% | 0.60 | 28.35% | 53.2% | 46.8% | 27.4% | fail: cagr 10.04, sh 0.60 |
+| 2026-12-04 | volrank_tg | H4,H6 | 8.17% | 0.61 | 11.59% | 0.68 | 24.23% | 45.9% | 54.1% | 28.9% | fail: cagr 11.59, sh 0.68 |
+| 2026-12-04 | w_105_tg | H1,H4 | 15.57% | 0.79 | 27.80% | 1.09 | 26.47% | 23.6% | 76.4% | 30.4% | fail: cagr 27.80, sh 1.09, h2 76.4 |
+| 2026-12-04 | w_126_tg | H1,H4 | 22.41% | 1.05 | 22.07% | 0.93 | 30.02% | 28.1% | 71.9% | 31.8% | fail: cagr 22.07, sh 0.93, dd 30.0, h2 71.9 |
+| 2026-12-04 | w_12_1_tg | H1,H4 | 19.26% | 0.95 | 19.37% | 0.83 | 32.87% | 38.1% | 61.9% | 35.1% | fail: cagr 19.37, sh 0.83, dd 32.9 |
+| 2026-12-04 | w_42_tg | H1,H4 | 9.96% | 0.61 | 18.01% | 0.86 | 28.86% | 34.9% | 65.1% | 25.0% | fail: cagr 18.01, sh 0.86 |
+| 2026-12-04 | w_84_tg | H1,H4 | 13.90% | 0.74 | 30.54% | 1.20 | 28.32% | 21.5% | 78.5% | 32.1% | fail: h2 78.5 |
+| 2026-12-04 | w_blend63126_tg | H1,H4 | 21.31% | 0.99 | 21.01% | 0.90 | 29.34% | 23.6% | 76.3% | 44.7% | fail: cagr 21.01, sh 0.90, h2 76.3 |

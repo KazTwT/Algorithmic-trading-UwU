@@ -174,6 +174,51 @@ def evaluate(result: Any) -> Dict[str, Any]:
     }
 
 
+def _stability(curve: Any, initial: float) -> Dict[str, Any]:
+    rows = list(curve or ())
+    if not rows:
+        return {}
+    final = float(rows[-1]["equity"])
+    total_pnl = final - initial
+    first_half_end = None
+    for row in rows:
+        if row["date"].year <= 2022:
+            first_half_end = float(row["equity"])
+        else:
+            break
+    if first_half_end is None:
+        first_half_end = initial
+    half1 = first_half_end - initial
+    half2 = final - first_half_end
+    per_year: Dict[str, float] = {}
+    previous = initial
+    for row in rows:
+        year = str(row["date"].year)
+        equity = float(row["equity"])
+        per_year[year] = per_year.get(year, 0.0) + (equity - previous)
+        previous = equity
+    shares = {
+        year: (pnl / total_pnl * 100.0 if total_pnl else 0.0)
+        for year, pnl in per_year.items()
+    }
+    half1_share = half1 / total_pnl * 100.0 if total_pnl else 0.0
+    half2_share = half2 / total_pnl * 100.0 if total_pnl else 0.0
+    max_year_share = max(shares.values()) if shares else 0.0
+    return {
+        "total_pnl": round(total_pnl, 2),
+        "half_2019_2022_pnl": round(half1, 2),
+        "half_2023_2026_pnl": round(half2, 2),
+        "half_2019_2022_share_pct": round(half1_share, 2),
+        "half_2023_2026_share_pct": round(half2_share, 2),
+        "half_2023_2026_share_within_70": half2_share <= 70.0 + 1e-9,
+        "both_halves_positive": half1 > 0 and half2 > 0,
+        "per_year_pnl": {year: round(pnl, 2) for year, pnl in per_year.items()},
+        "per_year_share_pct": {year: round(value, 2) for year, value in shares.items()},
+        "max_year_share_pct": round(max_year_share, 2),
+        "max_year_share_within_50": max_year_share <= 50.0 + 1e-9,
+    }
+
+
 def run(
     *,
     universe: str,
@@ -185,6 +230,22 @@ def run(
     stock_dir: Path = ROOT / "data" / "yahoo_stocks",
 ) -> Dict[str, Any]:
     snapshot = load_universe(universe, etf_dir=etf_dir, stock_dir=stock_dir)
+    extra = str((config_overrides or {}).get("defensive_ticker") or "").strip()
+    if extra and extra not in snapshot.bars:
+        etf = load_yahoo_snapshot(etf_dir)
+        if extra in etf.bars:
+            snapshot = _merge(
+                snapshot,
+                SyntheticSnapshot(
+                    bars={extra: etf.bars[extra]},
+                    sectors={extra: V11_REAL_SECTORS.get(extra, "ETF")},
+                    membership={extra: etf.membership[extra]},
+                    quality={},
+                    start=etf.start,
+                    end=etf.end,
+                    seed=0,
+                ),
+            )
     feed = feed_from_snapshot(snapshot)
     strategy_config = dict(feed.config)
     if config_overrides:
@@ -241,6 +302,14 @@ def run(
                     "rebalance_sessions",
                     "selection_rebalance_sessions",
                     "weighting",
+                    "rank_metric",
+                    "rank_decay",
+                    "trend_gate",
+                    "trend_gate_return",
+                    "trend_gate_returns",
+                    "defensive_ticker",
+                    "max_names_per_sector",
+                    "selection_rank_buffer",
                     "derisk_drawdown",
                     "halt_drawdown",
                     "recovery_drawdown",
@@ -271,6 +340,10 @@ def run(
                 "in_sample": result.in_sample.regime_attribution,
                 "out_of_sample": result.out_of_sample.regime_attribution,
             },
+            "stability": _stability(
+                result.out_of_sample.equity_curve,
+                float(result.out_of_sample.initial_capital),
+            ),
         }
     )
     return payload

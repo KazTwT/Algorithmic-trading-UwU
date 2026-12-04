@@ -75,6 +75,19 @@ DEFAULT_V11_CONFIG: Dict[str, Any] = {
     # are optional research variants that keep the same gross / per-name /
     # sector validation; they only change how the selected names are weighted.
     "weighting": "inverse_vol",
+    # Optional rank-metric overlay: "momentum" is the default; the research
+    # variant "momentum_vol" divides momentum by 63-session volatility so the
+    # ranking rewards risk-adjusted rather than raw strength.
+    "rank_metric": "momentum",
+    "rank_decay": 0.60,
+    # Absolute trend gate (research only, off by default): a name may be held
+    # only while close > SMA200 and its absolute return over the gate window
+    # is positive.  Slots that fail the gate stay in cash.
+    "trend_gate": False,
+    "trend_gate_return": "126",
+    "defensive_ticker": "",
+    "max_names_per_sector": 0,
+    "selection_rank_buffer": 0,
     "derisk_drawdown": 0.12,
     "halt_drawdown": 0.20,
     "recovery_drawdown": 0.05,
@@ -137,9 +150,13 @@ class V11Candidate:
     sma200: float
     sma50: float = 0.0
     ret_21: float = 0.0
+    ret_42: float = 0.0
     ret_63: float = 0.0
+    ret_84: float = 0.0
+    ret_105: float = 0.0
     ret_126: float = 0.0
     ret_252: float = 0.0
+    ret_12_1: float = 0.0
     vol_63: float = 0.20
     atr_pct: float = 0.02
     dollar_volume: float = 0.0
@@ -285,18 +302,39 @@ def _trend_score(candidate: V11Candidate) -> float:
     return _clip(0.65 * _clip(distance / 0.15) + 0.35 * _clip(slope / 0.05))
 
 
+_LOOKBACK_ALIASES = {
+    "12_1": "ret_12_1",
+    "12-1": "ret_12_1",
+    "252_skip21": "ret_12_1",
+    "252-skip-21": "ret_12_1",
+}
+
+
+def _lookback_value(candidate: V11Candidate, label: Any) -> float:
+    key = str(label).strip()
+    attr = _LOOKBACK_ALIASES.get(key, f"ret_{key}")
+    return float(getattr(candidate, attr, 0.0))
+
+
 def _momentum_score(candidate: V11Candidate, cfg: Mapping[str, Any]) -> float:
-    windows = tuple(cfg["momentum_windows"])
-    weights = tuple(cfg["momentum_weights"])
-    values = (
-        candidate.ret_21,
-        candidate.ret_63,
-        candidate.ret_126,
-        candidate.ret_252,
-    )
-    if len(windows) != len(weights):
-        raise ValueError("momentum_windows and momentum_weights must align")
-    blended = sum(weight * value for weight, value in zip(weights, values))
+    blend = cfg.get("momentum_blend")
+    if blend:
+        blended = sum(
+            float(weight) * _lookback_value(candidate, label)
+            for label, weight in dict(blend).items()
+        )
+    else:
+        windows = tuple(cfg["momentum_windows"])
+        weights = tuple(cfg["momentum_weights"])
+        values = (
+            candidate.ret_21,
+            candidate.ret_63,
+            candidate.ret_126,
+            candidate.ret_252,
+        )
+        if len(windows) != len(weights):
+            raise ValueError("momentum_windows and momentum_weights must align")
+        blended = sum(weight * value for weight, value in zip(weights, values))
     scale = float(cfg.get("momentum_scale", 0.30) or 0.30)
     score = blended / scale if scale > 0 else blended
     if bool(cfg.get("momentum_clip", True)):
@@ -332,6 +370,8 @@ def score_candidates(
 
     cfg = resolve_config(config)
     factor = cfg["factor_weights"]
+    rank_metric = str(cfg.get("rank_metric", "momentum") or "momentum").lower()
+    risk_adjusted = rank_metric in {"momentum_vol", "momentum/vol", "mom_vol"}
     rows: List[V11Score] = []
     for candidate in candidates:
         trend = _trend_score(candidate)
@@ -342,6 +382,8 @@ def score_candidates(
             + float(factor.get("momentum", 0.0)) * momentum
             + float(factor.get("quality", 0.0)) * quality
         )
+        if risk_adjusted:
+            composite = momentum / max(float(candidate.vol_63), 0.01)
         rows.append(
             V11Score(
                 candidate=candidate,
@@ -351,7 +393,18 @@ def score_candidates(
                 composite=composite,
             )
         )
-    rows.sort(key=lambda row: (-round(row.composite, 12), -round(row.momentum, 12), row.candidate.ticker))
+    def tie_break(row: V11Score) -> float:
+        if risk_adjusted:
+            return row.momentum / max(float(row.candidate.vol_63), 0.01)
+        return row.momentum
+
+    rows.sort(
+        key=lambda row: (
+            -round(row.composite, 12),
+            -round(tie_break(row), 12),
+            row.candidate.ticker,
+        )
+    )
     return tuple(replace(row, rank=index) for index, row in enumerate(rows))
 
 
@@ -370,29 +423,71 @@ def eligible_candidates(
     )
 
 
+def _passes_trend_gate(row: V11Score, cfg: Mapping[str, Any]) -> bool:
+    if not bool(cfg.get("trend_gate")):
+        return True
+    candidate = row.candidate
+    if candidate.sma200 <= 0 or candidate.close <= candidate.sma200:
+        return False
+    windows = cfg.get("trend_gate_returns")
+    if windows:
+        return all(_lookback_value(candidate, window) > 0.0 for window in windows)
+    window = cfg.get("trend_gate_return", "126")
+    return _lookback_value(candidate, window) > 0.0
+
+
 def select_positions(
     scored: Sequence[V11Score],
     config: Optional[Mapping[str, Any]] = None,
     *,
     allowed: Optional[Iterable[str]] = None,
+    previous: Optional[Iterable[str]] = None,
 ) -> Tuple[V11Score, ...]:
     cfg = resolve_config(config)
     allowed_set = set(allowed) if allowed is not None else None
+    defensive = str(cfg.get("defensive_ticker") or "").strip()
     rows = [
         row
         for row in eligible_candidates(scored, cfg)
-        if allowed_set is None or row.candidate.ticker in allowed_set
+        if (allowed_set is None or row.candidate.ticker in allowed_set)
+        and (not defensive or row.candidate.ticker != defensive)
+        and _passes_trend_gate(row, cfg)
     ]
     cap = max(1, min(int(cfg["max_positions"]), int(cfg["target_positions"])))
-    rows = rows[:cap]
-    minimum = max(0, int(cfg["min_positions"]))
-    if len(rows) < minimum:
-        rows = [
-            row
-            for row in eligible_candidates(scored, cfg)
-            if allowed_set is None or row.candidate.ticker in allowed_set
-        ][:cap]
-    return tuple(rows)
+    max_per_sector = max(0, int(cfg.get("max_names_per_sector", 0) or 0))
+    buffer = max(0, int(cfg.get("selection_rank_buffer", 0) or 0))
+
+    def take(ordered: Sequence[V11Score]) -> Tuple[V11Score, ...]:
+        chosen: List[V11Score] = []
+        counts: Dict[str, int] = {}
+        seen: set[str] = set()
+        for row in ordered:
+            ticker = row.candidate.ticker
+            if ticker in seen:
+                continue
+            sector = _sector_of(row.candidate)
+            if max_per_sector and counts.get(sector, 0) >= max_per_sector:
+                continue
+            chosen.append(row)
+            seen.add(ticker)
+            counts[sector] = counts.get(sector, 0) + 1
+            if len(chosen) >= cap:
+                break
+        return tuple(chosen)
+
+    if buffer and previous:
+        order = {row.candidate.ticker: index for index, row in enumerate(rows)}
+        locked = [
+            row.candidate.ticker
+            for row in rows
+            if row.candidate.ticker in set(previous)
+            and order.get(row.candidate.ticker, cap + buffer) < cap + buffer
+        ]
+        if locked:
+            priority = [row for row in rows if row.candidate.ticker in set(locked)]
+            rest = [row for row in rows if row.candidate.ticker not in set(locked)]
+            return take(priority + rest)
+    return take(rows)
 
 
 def _sector_of(candidate: V11Candidate) -> str:
@@ -433,8 +528,19 @@ def _inverse_vol_weights(
     weighting = str(cfg.get("weighting", "inverse_vol") or "inverse_vol").lower()
     if weighting == "equal":
         raw = [1.0 / len(rows)] * len(rows)
-    elif weighting == "rank":
-        scores = [max(1, len(rows) - int(row.rank)) for row in rows]
+    elif weighting in {"rank", "rank_exp", "rank_sq"}:
+        count = len(rows)
+        if weighting == "rank":
+            scores = [float(max(1, count - int(row.rank))) for row in rows]
+        elif weighting == "rank_sq":
+            scores = [float(max(1, count - int(row.rank)) ** 2) for row in rows]
+        else:
+            decay = max(0.0, float(cfg.get("rank_decay", 0.60) or 0.60))
+            scores = [math.exp(-decay * max(0, int(row.rank))) for row in rows]
+        total_score = sum(scores)
+        raw = [score / total_score for score in scores]
+    elif weighting in {"score_sq", "score_squared"}:
+        scores = [max(0.01, float(row.momentum)) ** 2 for row in rows]
         total_score = sum(scores)
         raw = [score / total_score for score in scores]
     else:
@@ -834,6 +940,9 @@ def generate_v11_decision(
     scored = score_candidates(frame.candidates, cfg)
     allowed = held_set if breaker.halted else None
     cadence = max(1, int(cfg.get("selection_rebalance_sessions", 1)))
+    trend_gate = bool(cfg.get("trend_gate"))
+    defensive = str(cfg.get("defensive_ticker") or "").strip()
+    previous_selection = tuple(state.selection_tickers)
     if breaker.halted:
         # While entries are halted the book is limited to names already held;
         # force a fresh selection once the halt releases.
@@ -849,9 +958,11 @@ def generate_v11_decision(
             by_ticker[ticker]
             for ticker in state.selection_tickers
             if ticker in by_ticker
+            and (not defensive or ticker != defensive)
+            and _passes_trend_gate(by_ticker[ticker], cfg)
         )
-        if len(selected) < int(cfg["min_positions"]):
-            selected = select_positions(scored, cfg)
+        if len(selected) < int(cfg["min_positions"]) and not trend_gate:
+            selected = select_positions(scored, cfg, previous=previous_selection)
             state.selection_tickers = tuple(
                 row.candidate.ticker for row in selected
             )
@@ -859,13 +970,38 @@ def generate_v11_decision(
         else:
             state.selection_remaining -= 1
     else:
-        selected = select_positions(scored, cfg)
+        selected = select_positions(scored, cfg, previous=previous_selection)
         state.selection_tickers = tuple(row.candidate.ticker for row in selected)
         state.selection_remaining = cadence - 1
     gross = effective_max_gross(cfg) * brake.multiplier * breaker.gross_multiplier
     if breaker.halted:
         gross = min(gross, effective_max_gross(cfg) * brake.multiplier * float(cfg["breaker_derisk_gross"]))
-    targets = size_positions(selected, gross, cfg) if gross > 0 else ()
+    targets = list(size_positions(selected, gross, cfg)) if gross > 0 else []
+    if defensive and len(selected) < int(cfg["target_positions"]):
+        row = next(
+            (item for item in scored if item.candidate.ticker == defensive),
+            None,
+        )
+        if row is not None:
+            used = sum(target.weight for target in targets)
+            spare = max(0.0, gross - used)
+            sleeve = min(
+                spare,
+                float(cfg["max_position_weight"]),
+                float(cfg["max_sector_weight"]),
+            )
+            if sleeve >= float(cfg["min_weight"]):
+                targets.append(
+                    V11Target(
+                        ticker=defensive,
+                        sector=_sector_of(row.candidate),
+                        weight=sleeve,
+                        score=row.composite,
+                        volatility=row.candidate.vol_63,
+                        reason="defensive_sleeve",
+                    )
+                )
+    targets = tuple(targets)
     if targets:
         validate_targets(targets, {t.ticker: t.sector for t in targets}, cfg)
 

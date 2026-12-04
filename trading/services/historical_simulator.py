@@ -215,8 +215,9 @@ class V11Series:
         self.atr14 = self._atr(14)
         self.dollar_volume = _rolling_mean(self.close * self.volume.astype(float), 20)
         self.returns: Dict[int, np.ndarray] = {}
-        for window in (21, 63, 126, 252):
+        for window in (21, 42, 63, 84, 105, 126, 252):
             self.returns[window] = self._total_return(window)
+        self.returns_12_1 = self._skip_return(252, 21)
 
     def _annualised_vol(self, window: int) -> np.ndarray:
         n = len(self.close)
@@ -255,6 +256,19 @@ class V11Series:
             return out
         with np.errstate(divide="ignore", invalid="ignore"):
             out[window:] = self.close[window:] / self.close[:-window] - 1.0
+        return out
+
+    def _skip_return(self, lookback: int, skip: int) -> np.ndarray:
+        """Return over ``lookback`` sessions, skipping the latest ``skip``."""
+
+        n = len(self.close)
+        out = np.full(n, np.nan)
+        if n <= lookback or skip <= 0 or skip >= lookback:
+            return out
+        with np.errstate(divide="ignore", invalid="ignore"):
+            numerator = self.close[lookback - skip : n - skip]
+            denominator = self.close[: n - lookback]
+            out[lookback:] = numerator / denominator - 1.0
         return out
 
     def __len__(self) -> int:
@@ -392,8 +406,11 @@ class V11Feed:
             window: float(series.returns[window][index])
             if math.isfinite(float(series.returns[window][index]))
             else 0.0
-            for window in (21, 63, 126, 252)
+            for window in (21, 42, 63, 84, 105, 126, 252)
         }
+        ret_12_1 = float(series.returns_12_1[index])
+        if not math.isfinite(ret_12_1):
+            ret_12_1 = 0.0
         return V11Candidate(
             ticker=ticker,
             sector=self.sectors.get(ticker, meta.get("sector", "Unknown")),
@@ -401,9 +418,13 @@ class V11Feed:
             sma200=sma200,
             sma50=sma50,
             ret_21=returns[21],
+            ret_42=returns[42],
             ret_63=returns[63],
+            ret_84=returns[84],
+            ret_105=returns[105],
             ret_126=returns[126],
             ret_252=returns[252],
+            ret_12_1=ret_12_1,
             vol_63=max(0.01, float(series.vol63[index])),
             atr_pct=(atr / close) if close > 0 else 0.02,
             dollar_volume=float(series.dollar_volume[index])

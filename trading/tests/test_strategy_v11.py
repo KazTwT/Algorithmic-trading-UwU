@@ -48,6 +48,7 @@ from trading.services.strategy_v11 import (
     generate_v11_decision,
     pyramid_add_fraction,
     score_candidates,
+    select_positions,
     size_positions,
     update_drawdown_breaker,
     validate_margin,
@@ -190,6 +191,66 @@ class V11RankingTests(SimpleTestCase):
         targets = {target.ticker: target.weight for target in size_positions(ranked, 1.0, cfg)}
         self.assertGreater(targets["AAA"], targets["DDD"])
 
+    def test_momentum_blend_and_skip_month_lookbacks(self):
+        rows = [
+            candidate("FAST", ret=0.10, ret_42=0.90, ret_12_1=0.05),
+            candidate("SLOW", ret=0.20, ret_42=0.10, ret_12_1=0.50),
+        ]
+        cfg = {
+            "factor_weights": {"trend": 0.0, "momentum": 1.0, "quality": 0.0},
+            "momentum_blend": {"42": 1.0},
+            "momentum_clip": False,
+        }
+        ranked = score_candidates(rows, cfg)
+        self.assertEqual(ranked[0].candidate.ticker, "FAST")
+        cfg["momentum_blend"] = {"12_1": 1.0}
+        ranked = score_candidates(rows, cfg)
+        self.assertEqual(ranked[0].candidate.ticker, "SLOW")
+
+    def test_trend_gate_leaves_failed_names_in_cash(self):
+        rows = [
+            candidate("UP", ret=0.20, ret_126=0.10, close=120.0, sma200=100.0),
+            candidate("BELOW", ret=0.40, ret_126=0.10, close=90.0, sma200=100.0),
+            candidate("NEG", ret=0.50, ret_126=-0.05, close=120.0, sma200=100.0),
+        ]
+        cfg = {
+            **DEFAULT_V11_CONFIG,
+            "factor_weights": {"trend": 0.0, "momentum": 1.0, "quality": 0.0},
+            "momentum_weights": (0.0, 1.0, 0.0, 0.0),
+            "momentum_clip": False,
+            "target_positions": 2,
+            "min_positions": 1,
+            "trend_gate": True,
+            "trend_gate_return": "126",
+        }
+        selected = select_positions(score_candidates(rows, cfg), cfg)
+        self.assertEqual([row.candidate.ticker for row in selected], ["UP"])
+
+    def test_max_names_per_sector_limits_a_single_sector_book(self):
+        rows = candidate_set(8, same_sector=True)
+        cfg = {
+            **DEFAULT_V11_CONFIG,
+            "target_positions": 5,
+            "min_positions": 3,
+            "max_names_per_sector": 2,
+        }
+        selected = select_positions(score_candidates(rows), cfg)
+        self.assertEqual(len(selected), 2)
+
+    def test_volatility_aware_rank_prefers_the_calmer_name(self):
+        rows = [
+            candidate("HOT", ret=0.30, vol=0.60),
+            candidate("CALM", ret=0.30, vol=0.20),
+        ]
+        cfg = {
+            "factor_weights": {"trend": 0.0, "momentum": 1.0, "quality": 0.0},
+            "momentum_weights": (0.0, 1.0, 0.0, 0.0),
+            "momentum_clip": False,
+            "rank_metric": "momentum_vol",
+        }
+        ranked = score_candidates(rows, cfg)
+        self.assertEqual(ranked[0].candidate.ticker, "CALM")
+
 
 class V11SizingTests(SimpleTestCase):
     def test_gross_never_exceeds_cash_only_cap(self):
@@ -255,6 +316,34 @@ class V11SizingTests(SimpleTestCase):
         ]
         with self.assertRaises(RiskLimitError):
             validate_targets(targets, {"A": "Technology", "B": "Technology"})
+
+    def test_defensive_sleeve_parks_unused_weight_in_tlt(self):
+        rows = [
+            candidate("AAA", ret=0.20, ret_126=0.20),
+            candidate("BBB", "Financials", ret=0.15, ret_126=0.15),
+            candidate("TLT", "US Treasuries", ret=0.02, ret_126=0.02),
+        ]
+        cfg = {
+            **DEFAULT_V11_CONFIG,
+            "factor_weights": {"trend": 0.0, "momentum": 1.0, "quality": 0.0},
+            "momentum_weights": (0.0, 1.0, 0.0, 0.0),
+            "momentum_clip": False,
+            "cash_only": True,
+            "max_gross": 1.0,
+            "target_positions": 3,
+            "min_positions": 1,
+            "max_position_weight": 0.40,
+            "kelly_cap": 0.40,
+            "vol_target": 1.0,
+            "vol_cap": 1.0,
+            "trend_gate": True,
+            "trend_gate_return": "126",
+            "defensive_ticker": "TLT",
+        }
+        decision = generate_v11_decision(frame(rows), V11State(), cfg)
+        sleeves = [target for target in decision.targets if target.ticker == "TLT"]
+        self.assertEqual(len(sleeves), 1)
+        self.assertEqual(sleeves[0].reason, "defensive_sleeve")
 
 
 class V11BreakerTests(SimpleTestCase):
