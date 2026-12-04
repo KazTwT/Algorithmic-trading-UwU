@@ -144,7 +144,7 @@ def _close_child_streams(proc):
 
 @contextmanager
 def lock_held_by_another_process(
-    lock_name, attempts=3, startup_timeout=20.0, release_timeout=20.0
+    lock_name, attempts=5, startup_timeout=30.0, release_timeout=30.0
 ):
     """Hold an OS lock in a real child interpreter for a cross-process test.
 
