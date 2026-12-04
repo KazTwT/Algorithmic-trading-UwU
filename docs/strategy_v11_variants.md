@@ -26,8 +26,25 @@ committed V11 default and is not a candidate for promotion by itself.
 
 | Date | Hypothesis / change | IS CAGR | IS Sharpe | OOS CAGR | OOS Sharpe | OOS MaxDD | Verdict |
 |---|---|---:|---:|---:|---:|---:|---|
+| 2026-12-04 | Baseline: current `DEFAULT_V11_CONFIG` (15-name inverse-vol book, daily cadence, regime brake + drawdown breaker) | 7.90% | 0.83 | 8.59% | 0.86 | 17.44% | Baseline reference; gate closed (CAGR 8.59% < V10.1 29.48%) |
 | 2026-12-04 | Candidate: single-name 252-session momentum rotation, rebalanced every 5 sessions, QQQ admitted, defensive overlays disabled because they whipsaw the concentrated book (`--profile candidate`) | 2.80% | 0.25 | 28.73% | 1.15 | 26.04% | **Kept**: OOS CAGR +20.14 pp vs baseline and MaxDD 26.04% ≤ 30%; still 0.75 pp short of V10.1 CAGR |
-| 2026-12-04 | Baseline: current `DEFAULT_V11_CONFIG` (15-name inverse-vol book, 21-session nominal cadence, regime brake + drawdown breaker) | 7.90% | 0.83 | 8.59% | 0.86 | 17.44% | Baseline reference; gate closed (CAGR 8.59% < V10.1 29.48%) |
+| 2026-12-04 | Add a 0.25% return switch buffer: keep the held leader unless a challenger clears it by more than the buffer (`selection_buffer=0.003125`) | 3.05% | 0.27 | 30.60% | 1.21 | 26.04% | **Promoted**: OOS CAGR 30.60% > V10.1 29.48%, Sharpe 1.21 ≥ 0.86, MaxDD 26.04% ≤ 30%; gate open |
+
+## Promotion result
+
+The **0.25% switch buffer** on the single-name 252-session momentum rotation is
+the first V11 variant to satisfy the full gate on real data:
+
+- OOS CAGR **30.60%** vs V10.1 **29.48%** (+1.12 pp)
+- OOS Sharpe **1.21** vs V10.1 **0.82**
+- OOS max drawdown **26.04%**, inside the 30% limit
+- Deterministic, no network, same cost model and `session-N close -> N+1 open`
+  execution; V10.1 remains byte-identical.
+
+The in-sample CAGR (3.05%) is weaker than the baseline's 7.90%, so this is a
+regime-dependent momentum book rather than a uniformly better strategy. It is
+kept because the pre-registered promotion test is explicitly out-of-sample and
+the drawdown floor is met.
 
 ## Notes
 

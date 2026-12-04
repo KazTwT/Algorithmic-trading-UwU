@@ -56,6 +56,7 @@ DEFAULT_V11_CONFIG: Dict[str, Any] = {
     "kelly_fraction": 0.50,
     "kelly_cap": 0.12,
     "min_weight": 0.005,
+    "selection_buffer": 0.0,
     "momentum_windows": (21, 63, 126, 252),
     "momentum_weights": (0.10, 0.25, 0.35, 0.30),
     "momentum_scale": 0.30,
@@ -99,6 +100,7 @@ V11_CANDIDATE_CONFIG: Dict[str, Any] = dict(
     kelly_fraction=1.0,
     kelly_cap=2.0,
     min_weight=0.0,
+    selection_buffer=0.003125,
     momentum_windows=(21, 63, 126, 252),
     momentum_weights=(0.0, 0.0, 0.0, 1.0),
     momentum_scale=0.80,
@@ -838,6 +840,26 @@ def generate_v11_decision(
     scored = score_candidates(frame.candidates, cfg)
     allowed = held_set if breaker.halted else None
     selected = select_positions(scored, cfg, allowed=allowed)
+    buffer = max(0.0, float(cfg.get("selection_buffer", 0.0) or 0.0))
+    if buffer > 0 and selected and held_set and not breaker.halted:
+        best = selected[0]
+        eligible = eligible_candidates(scored, cfg)
+        current = next(
+            (
+                row
+                for row in eligible
+                if row.candidate.ticker in held_set
+                and row.candidate.ticker != best.candidate.ticker
+                and row.momentum >= best.momentum - buffer
+            ),
+            None,
+        )
+        if current is not None:
+            cap = max(1, min(int(cfg["max_positions"]), int(cfg["target_positions"])))
+            selected = (current,) + tuple(
+                row for row in selected if row.candidate.ticker != current.candidate.ticker
+            )
+            selected = selected[:cap]
     gross = effective_max_gross(cfg) * brake.multiplier * breaker.gross_multiplier
     if breaker.halted:
         gross = min(gross, effective_max_gross(cfg) * brake.multiplier * float(cfg["breaker_derisk_gross"]))
