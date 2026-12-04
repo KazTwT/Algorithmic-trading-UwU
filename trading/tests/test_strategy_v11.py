@@ -7,8 +7,10 @@ stepped regime brake, corporate-action adjustment, point-in-time membership and
 a walk-forward split that reports in-sample and out-of-sample separately.
 """
 
+import tempfile
 from datetime import date, timedelta
 from decimal import Decimal
+from pathlib import Path
 
 from django.test import SimpleTestCase
 
@@ -24,6 +26,8 @@ from trading.services.historical_simulator import (
     build_synthetic_snapshot,
     feed_from_snapshot,
     head_to_head,
+    load_yahoo_csv,
+    load_yahoo_snapshot,
     run_walk_forward,
 )
 from trading.services.strategy_v11 import (
@@ -470,3 +474,101 @@ class V11SimulatorTests(SimpleTestCase):
         self.assertIn("borrow", result.costs)
         self.assertGreater(result.metrics["sessions"], 200)
         self.assertTrue(result.equity_curve)
+
+
+class V11YahooLoaderTests(SimpleTestCase):
+    def _write(self, root, ticker, rows, header):
+        path = root / f"{ticker}.csv"
+        lines = [",".join(header)]
+        for row in rows:
+            lines.append(",".join(str(value) for value in row))
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return path
+
+    def test_loader_uses_adjusted_close_and_keeps_real_inception(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            self._write(
+                root,
+                "AAA",
+                [
+                    ("2020-01-02", 100, 110, 90, 100, 50, 1000),
+                    ("2020-01-03", 102, 112, 92, 102, 51, 2000),
+                ],
+                ("date", "open", "high", "low", "close", "adjclose", "volume"),
+            )
+            self._write(
+                root,
+                "SPY",
+                [
+                    ("2019-01-02", 200, 210, 190, 200, 100, 3000),
+                    ("2020-01-02", 210, 220, 200, 210, 105, 4000),
+                ],
+                ("date", "open", "high", "low", "close", "adjclose", "volume"),
+            )
+            snapshot = load_yahoo_snapshot(root, tickers=("AAA", "SPY"))
+        first = snapshot.bars["AAA"][0]
+        self.assertAlmostEqual(first.close, 50.0)
+        self.assertAlmostEqual(first.open, 50.0)
+        self.assertAlmostEqual(first.high, 55.0)
+        self.assertAlmostEqual(first.low, 45.0)
+        self.assertEqual(first.volume, 1000)
+        self.assertEqual(snapshot.membership["AAA"].start, date(2020, 1, 2))
+        self.assertEqual(snapshot.membership["SPY"].start, date(2019, 1, 2))
+        self.assertNotIn(date(2019, 1, 2), [bar.date for bar in snapshot.bars["AAA"]])
+
+    def test_loader_repairs_a_swapped_adjclose_volume_header(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            path = self._write(
+                root,
+                "SWAP",
+                [
+                    ("2020-01-02", 100, 110, 90, 100, 1000, 50),
+                    ("2020-01-03", 102, 112, 92, 102, 2000, 51),
+                ],
+                ("date", "open", "high", "low", "close", "adjclose", "volume"),
+            )
+            bars = load_yahoo_csv(path)
+        self.assertAlmostEqual(bars[0].close, 50.0)
+        self.assertEqual(bars[0].volume, 1000)
+        self.assertAlmostEqual(bars[1].close, 51.0)
+        self.assertEqual(bars[1].volume, 2000)
+
+
+class V11NoLookaheadTests(SimpleTestCase):
+    def _frame(self, *, mutate_future):
+        days = [date(2020, 1, 1) + timedelta(days=index) for index in range(280)]
+        spy = [100.0 * (1.0 + 0.001 * index) for index in range(280)]
+        stock = [50.0 * (1.0 + 0.002 * index) for index in range(280)]
+        if mutate_future:
+            spy = [
+                value * (8.0 if index >= 256 else 1.0)
+                for index, value in enumerate(spy)
+            ]
+            stock = [
+                value * (8.0 if index >= 256 else 1.0)
+                for index, value in enumerate(stock)
+            ]
+        bars = {
+            "SPY": [
+                V11Bar(day, value, value * 1.01, value * 0.99, value, 1_000_000)
+                for day, value in zip(days, spy)
+            ],
+            "AAA": [
+                V11Bar(day, value, value * 1.01, value * 0.99, value, 500_000)
+                for day, value in zip(days, stock)
+            ],
+        }
+        feed = V11Feed(
+            bars,
+            {"SPY": "ETF", "AAA": "Technology"},
+            config={**DEFAULT_V11_CONFIG, "min_history": 252},
+        )
+        return feed.frame(days[255])
+
+    def test_future_bars_do_not_change_the_decision_session_frame(self):
+        first = self._frame(mutate_future=False)
+        second = self._frame(mutate_future=True)
+        self.assertIsNotNone(first)
+        self.assertEqual(first, second)

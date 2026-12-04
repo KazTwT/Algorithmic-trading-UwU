@@ -1,8 +1,8 @@
 # Strategy V11 — breadth with a hard downside envelope
 
 **Status:** implemented and tested, **not live**, **not yet paper-eligible**.
-The synthetic walk-forward in [strategy_v11_backtest.md](strategy_v11_backtest.md)
-shows V11 beating V10.1 on Sharpe and drawdown but *not* on out-of-sample CAGR,
+The real-data walk-forward in [strategy_v11_backtest.md](strategy_v11_backtest.md)
+shows V11 beating V10.1 on out-of-sample Sharpe and drawdown but *not* on CAGR,
 so the promotion gate is closed. V10.1 remains the only live strategy.
 
 V11 is a new versioned engine in `trading/services/strategy_v11.py` with its own
@@ -209,13 +209,14 @@ Data handling:
 - **Corporate actions:** `adjust_bars_for_corporate_actions` adjusts all prices
   *before* the ex-date by the split ratio or dividend factor, so a 2:1 split is
   not a fake −50 % day.
-- **Determinism:** `build_synthetic_snapshot(seed=11)` is pinned; every run in
-  the report is reproducible with the same seed, start and end dates.
+- **Determinism:** the real snapshot is deterministic; every run in the report
+  is reproducible from the same `data/yahoo` CSVs, start and end dates. The
+  seeded `build_synthetic_snapshot(seed=11)` remains for mechanical unit tests.
 
 ## 6. Walk-forward and promotion gate
 
 The canonical split is 2010-01-04 → 2018-12-31 in-sample and
-2019-01-01 → 2026-09-30 out-of-sample. V11 is eligible for paper only if, on the
+2019-01-01 → 2026-12-02 out-of-sample. V11 is eligible for paper only if, on the
 same capital and date range:
 
 ```
@@ -228,13 +229,13 @@ V11 max drawdown ≤ 30 %
 reasons for failure. The result is a data object, not a boolean hidden in a
 report.
 
-The synthetic walk-forward does **not** pass the out-of-sample leg: V11 has the
-better Sharpe (0.82 vs 0.70) and drawdown (18.7 % vs 48.3 %) but a lower CAGR
-(9.15 % vs 20.09 %). V11 therefore remains in research, not paper trading.
+The real-data walk-forward does **not** pass the out-of-sample leg: V11 has the
+better Sharpe (0.86 vs 0.82) and drawdown (17.4 % vs 39.6 %) but a lower CAGR
+(8.59 % vs 29.48 %). V11 therefore remains in research, not paper trading.
 
 ## 7. Paper A/B protocol
 
-The paper A/B cannot start until the promotion gate passes on a licensed
+The paper A/B cannot start until the promotion gate passes on the real
 point-in-time snapshot. When it does:
 
 1. run V11 and V10.1 in separate paper ledgers on the same starting capital;
@@ -247,10 +248,9 @@ point-in-time snapshot. When it does:
 
 ### Known issues (as of this build)
 
-- **Synthetic report only.** The repository does not ship a licensed 2010–2026
-  constituent history, so the report numbers come from the seeded synthetic
-  snapshot. They validate mechanics and risk limits, not real alpha. A real
-  snapshot must be dropped in before the promotion gate is meaningful.
+- **Real-data report, closed gate.** The report now uses the Yahoo ETF snapshot
+  in `data/yahoo` (17 tickers, 2010-01-04 → 2026-12-02). V11 still fails the
+  out-of-sample CAGR leg against V10.1, so the promotion gate is closed.
 - **No live wiring.** V11 is not in `SystemSettings.STRATEGY_CHOICES`; the
   existing live-settings invariant test intentionally keeps that list at V10.1.
   Enabling V11 requires a separate migration and a new live host.
@@ -275,11 +275,11 @@ python - <<'PY'
 from datetime import date
 from decimal import Decimal
 from trading.services.historical_simulator import (
-    build_synthetic_snapshot, feed_from_snapshot, V11SimConfig,
-    run_walk_forward,
+    V11_REAL_TICKERS, feed_from_snapshot, load_yahoo_snapshot,
+    V11SimConfig, run_walk_forward,
 )
-start, end, split = date(2010, 1, 4), date(2026, 9, 30), date(2019, 1, 1)
-snapshot = build_synthetic_snapshot(date(2010, 1, 1), end)
+start, end, split = date(2010, 1, 4), date(2026, 12, 2), date(2019, 1, 1)
+snapshot = load_yahoo_snapshot("data/yahoo", tickers=V11_REAL_TICKERS)
 feed = feed_from_snapshot(snapshot)
 result = run_walk_forward(
     feed, split,

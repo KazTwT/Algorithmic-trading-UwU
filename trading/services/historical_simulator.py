@@ -22,10 +22,12 @@ the borrow line is zero in practice but the accounting is present).
 
 from __future__ import annotations
 
+import csv
 import math
 from dataclasses import dataclass, field, replace
 from datetime import date, timedelta
 from decimal import Decimal, ROUND_HALF_UP
+from pathlib import Path
 from typing import Any, Dict, Iterable, List, Mapping, Optional, Sequence, Tuple
 
 import numpy as np
@@ -1539,6 +1541,197 @@ def feed_from_snapshot(
     )
 
 
+V11_REAL_TICKERS: Tuple[str, ...] = (
+    "SPY",
+    "QQQ",
+    "IWM",
+    "EFA",
+    "TLT",
+    "GLD",
+    "XLE",
+    "XLF",
+    "XLK",
+    "XLV",
+    "XLI",
+    "XLP",
+    "XLU",
+    "XLB",
+    "XLRE",
+    "XLY",
+    "XLC",
+)
+
+V11_REAL_SECTORS: Dict[str, str] = {
+    "SPY": "US Broad Market",
+    "QQQ": "US Technology",
+    "IWM": "US Small Cap",
+    "EFA": "International Developed",
+    "TLT": "US Treasuries",
+    "GLD": "Gold",
+    "XLE": "Energy",
+    "XLF": "Financials",
+    "XLK": "Technology",
+    "XLV": "Healthcare",
+    "XLI": "Industrials",
+    "XLP": "Consumer Defensive",
+    "XLU": "Utilities",
+    "XLB": "Basic Materials",
+    "XLRE": "Real Estate",
+    "XLY": "Consumer Cyclical",
+    "XLC": "Communication Services",
+}
+
+
+def _median(values: Sequence[float]) -> float:
+    ordered = sorted(values)
+    if not ordered:
+        return float("inf")
+    middle = len(ordered) // 2
+    if len(ordered) % 2:
+        return ordered[middle]
+    return 0.5 * (ordered[middle - 1] + ordered[middle])
+
+
+def load_yahoo_csv(path: Any) -> List[V11Bar]:
+    """Read one Yahoo daily CSV into a total-return adjusted OHLCV series.
+
+    Yahoo stores raw OHLC and a separately adjusted close.  ``adjclose/close``
+    is the cumulative split and dividend factor for that row; applying it to
+    open, high and low keeps the whole bar on the same adjusted scale as the
+    close.  Volume stays as reported (share volume is not a price series).
+
+    Some repository snapshots were written with the last two header labels
+    swapped even though the values are ``...,volume,adjclose``.  The loader
+    identifies which trailing column behaves like a price relative to
+    ``close`` instead of trusting the label, so both layouts parse correctly.
+    """
+
+    source = Path(path)
+    records: List[Tuple[date, float, float, float, float, float, float]] = []
+    with source.open("r", encoding="utf-8", newline="") as handle:
+        reader = csv.DictReader(handle)
+        for row in reader:
+            raw = str(row.get("date") or "").strip()
+            if not raw:
+                continue
+            try:
+                day = date.fromisoformat(raw[:10])
+                raw_close = float(row["close"])
+                open_price = float(row["open"])
+                high = float(row["high"])
+                low = float(row["low"])
+                first = float(row.get("adjclose") or 0.0)
+                second = float(row.get("volume") or 0.0)
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not math.isfinite(raw_close) or raw_close <= 0:
+                continue
+            records.append((day, open_price, high, low, raw_close, first, second))
+    if not records:
+        return []
+    first_scores = [
+        abs(math.log(value / record[4]))
+        for record in records
+        for value in (record[5],)
+        if value > 0 and record[4] > 0
+    ]
+    second_scores = [
+        abs(math.log(value / record[4]))
+        for record in records
+        for value in (record[6],)
+        if value > 0 and record[4] > 0
+    ]
+    swapped = _median(first_scores) > _median(second_scores)
+    bars: List[V11Bar] = []
+    for day, open_price, high, low, raw_close, first, second in records:
+        adjusted, volume_value = (second, first) if swapped else (first, second)
+        if not math.isfinite(adjusted) or adjusted <= 0:
+            adjusted = raw_close
+        factor = adjusted / raw_close
+        bars.append(
+            V11Bar(
+                day,
+                open_price * factor,
+                high * factor,
+                low * factor,
+                adjusted,
+                max(0, int(volume_value)),
+            )
+        )
+    bars.sort(key=lambda bar: bar.date)
+    return bars
+
+
+def load_yahoo_snapshot(
+    data_dir: Any = "data/yahoo",
+    tickers: Optional[Iterable[str]] = None,
+    *,
+    start: Optional[date] = None,
+    end: Optional[date] = None,
+) -> SyntheticSnapshot:
+    """Load a directory of Yahoo CSVs into the snapshot ``feed_from_snapshot`` consumes.
+
+    A ticker is present only from its own first bar to its own last bar; the
+    loader never backfills before inception or carries a series past its final
+    observation.  Because the returned object is the same shape as the
+    synthetic snapshot, the simulator and its no-survivorship membership path
+    are unchanged.
+    """
+
+    root = Path(data_dir)
+    if tickers is None:
+        names = sorted(path.stem for path in root.glob("*.csv"))
+    else:
+        names = [str(ticker) for ticker in tickers]
+    bars: Dict[str, List[V11Bar]] = {}
+    membership: Dict[str, Membership] = {}
+    sectors: Dict[str, str] = {}
+    for ticker in names:
+        path = root / f"{ticker}.csv"
+        if not path.exists():
+            continue
+        series = load_yahoo_csv(path)
+        if start is not None:
+            series = [bar for bar in series if bar.date >= start]
+        if end is not None:
+            series = [bar for bar in series if bar.date <= end]
+        if not series:
+            continue
+        bars[ticker] = series
+        membership[ticker] = Membership(ticker, series[0].date, series[-1].date)
+        sectors[ticker] = V11_REAL_SECTORS.get(ticker, "ETF")
+    if not bars:
+        raise ValueError(f"no usable Yahoo CSV data in {root}")
+    first = start or min(series[0].date for series in bars.values())
+    last = end or max(series[-1].date for series in bars.values())
+    return SyntheticSnapshot(
+        bars=bars,
+        sectors=sectors,
+        membership=membership,
+        quality={},
+        start=first,
+        end=last,
+        seed=0,
+    )
+
+
+def load_yahoo_bars(
+    data_dir: Any, tickers: Iterable[str]
+) -> Dict[str, List[V11Bar]]:
+    """Load named Yahoo CSVs as raw bar lists (used for the V10.1 comparison)."""
+
+    root = Path(data_dir)
+    loaded: Dict[str, List[V11Bar]] = {}
+    for ticker in tickers:
+        path = root / f"{ticker}.csv"
+        if not path.exists():
+            continue
+        series = load_yahoo_csv(path)
+        if series:
+            loaded[str(ticker)] = series
+    return loaded
+
+
 __all__ = [
     "CorporateAction",
     "Membership",
@@ -1555,6 +1748,11 @@ __all__ = [
     "adjust_bars_for_corporate_actions",
     "build_synthetic_snapshot",
     "compute_metrics",
+    "load_yahoo_bars",
+    "load_yahoo_csv",
+    "load_yahoo_snapshot",
+    "V11_REAL_SECTORS",
+    "V11_REAL_TICKERS",
     "feed_from_snapshot",
     "head_to_head",
     "run_walk_forward",
