@@ -18,7 +18,10 @@ from trading.tests.support import AuthenticatedTestCase as TestCase
 from trading.management.commands import seed_v10_history as seed_cmd
 from trading.models import PriceData, Stock
 from trading.services.market_calendar import is_trading_day
-from trading.services.massive_client import MassiveAPIClient
+from trading.services.massive_client import (
+    LOCAL_HISTORY_STALE_DAYS,
+    MassiveAPIClient,
+)
 from trading.services.v10_history import ensure_v10_history, history_diagnostics
 
 
@@ -163,6 +166,34 @@ class LocalCacheCompletenessTests(TestCase):
         self.assertGreaterEqual(written, len(days))
         repaired = PriceData.objects.get(stock=self.stock, date=raw_day)
         self.assertIsNotNone(repaired.adjusted_close)
+
+    @override_settings(TESTING=False)
+    @patch.object(MassiveAPIClient, "_fetch_from_yahoo_finance")
+    def test_short_start_gap_containing_a_session_falls_through(self, fetch):
+        # The local cache starts only a few calendar days after the requested
+        # start, well inside LOCAL_HISTORY_STALE_DAYS.  One of those skipped
+        # days is still an NYSE session, so the cache cannot answer the range.
+        oldest = self.days[0]
+        requested_start = oldest - timedelta(days=3)
+        gap = (oldest - requested_start).days
+        self.assertGreater(gap, 0)
+        self.assertLessEqual(gap, LOCAL_HISTORY_STALE_DAYS)
+        self.assertTrue(
+            any(
+                is_trading_day(requested_start + timedelta(days=offset))
+                for offset in range(gap)
+            )
+        )
+        remote = [_remote_bar(day) for day in _weekdays(260, end=date(2024, 1, 5))]
+        fetch.return_value = remote
+
+        rows = self.client.fetch_stock_data(
+            "QQQ", requested_start.isoformat(), "2024-01-05"
+        )
+
+        fetch.assert_called_once()
+        self.assertEqual(len(rows), len(remote))
+        self.assertEqual(rows[0]["date"], remote[0]["date"])
 
 
 class PriceOnDateAlignmentTests(TestCase):

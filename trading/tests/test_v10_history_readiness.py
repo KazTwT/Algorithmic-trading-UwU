@@ -15,6 +15,7 @@ from django.test import TestCase
 
 from trading.models import PriceData, Stock
 from trading.services import v10_history
+from trading.services.market_calendar import is_market_holiday
 from trading.services.v10_history import (
     completed_sessions_only,
     ensure_v10_history,
@@ -368,6 +369,30 @@ class AncientHistoryAndUpsertTests(TestCase):
             self.assertEqual(diag["QQQ"]["unverified_recent"], 1)
             self.assertTrue(history_is_stale())
 
+    def test_pre_era_non_rth_row_is_unverified(self):
+        """#316: an explicit non-RTH row in the window is unverified pre-era.
+
+        The old diagnostics only inspected rows on/after ``OVERNIGHT_ERA_START``,
+        so an explicit overnight/extended row from before the launch was
+        rejected by the engine yet still reported as ready.
+        """
+        self._seed_recent()
+        qqq = Stock.objects.get(ticker="QQQ")
+        bad_day = self.LAST - timedelta(days=2)
+        self.assertLess(bad_day, v10_history.OVERNIGHT_ERA_START)
+        PriceData.objects.filter(stock=qqq, date=bad_day).update(
+            session_kind=PriceData.SESSION_OVERNIGHT, close_minute_et=None
+        )
+
+        with patch.object(
+            v10_history,
+            "expected_decision_session",
+            return_value=self.LAST,
+        ):
+            diag = history_diagnostics()
+            self.assertGreaterEqual(diag["QQQ"]["unverified_recent"], 1)
+            self.assertTrue(history_is_stale())
+
     def test_auto_repair_refetches_a_bar_with_an_off_session_close_minute(self):
         """#316: the deadlock must actually heal, not just be detected."""
         from trading.services.market_calendar import get_market_close_minute
@@ -460,6 +485,27 @@ class AncientHistoryAndUpsertTests(TestCase):
             )
             self.assertFalse(result["attempted"])
 
+    def test_holiday_bad_bar_does_not_block_readiness(self):
+        """#317: a market-holiday row is not a session and cannot gate V10."""
+        self._seed_recent()
+        qqq = Stock.objects.get(ticker="QQQ")
+        thanksgiving = date(2026, 11, 26)
+        self.assertTrue(is_market_holiday(thanksgiving))
+        PriceData.objects.filter(stock=qqq, date=thanksgiving).update(
+            adjusted_close=None, close=Decimal("0.0000")
+        )
+
+        with patch.object(
+            v10_history,
+            "expected_decision_session",
+            return_value=self.LAST,
+        ):
+            diag = history_diagnostics()
+
+        self.assertEqual(diag["QQQ"]["missing_adjusted"], 0)
+        self.assertEqual(diag["QQQ"]["invalid_close"], 0)
+        self.assertFalse(history_is_stale(diag, expected=self.LAST))
+
     def test_refresh_fetches_only_the_missing_tail(self):
         """#319: a one-session repair must not re-download the full window."""
         self._seed_recent()
@@ -493,6 +539,37 @@ class AncientHistoryAndUpsertTests(TestCase):
         self.assertEqual(
             start,
             missing_days[1] - timedelta(days=v10_history.REFRESH_TAIL_BUFFER_DAYS),
+        )
+
+    def test_refresh_fetches_only_the_single_missing_session(self):
+        """#319: the common one-session tail repair must not fetch 350 days."""
+        self._seed_recent()
+        qqq = Stock.objects.get(ticker="QQQ")
+        PriceData.objects.filter(stock=qqq, date=self.LAST).delete()
+        calls = []
+
+        def fetcher(ticker, start, end):
+            calls.append((ticker, start, end))
+            return [(self.LAST, 100.0, 101.0, 99.0, 100.0, 1000, 100.0)]
+
+        with patch.object(
+            v10_history,
+            "expected_decision_session",
+            return_value=self.LAST,
+        ):
+            result = ensure_v10_history(
+                min_rows=200,
+                start=self.LAST - timedelta(days=v10_history.REFRESH_LOOKBACK_DAYS),
+                end=self.LAST,
+                fetcher=fetcher,
+            )
+
+        self.assertEqual(result["missing"], ["QQQ"])
+        self.assertEqual(len(calls), 1)
+        _ticker, start, _end = calls[0]
+        self.assertEqual(
+            start,
+            self.LAST - timedelta(days=v10_history.REFRESH_TAIL_BUFFER_DAYS),
         )
 
     def test_upsert_reports_updates_and_keeps_existing_adjusted_close(self):
