@@ -15,6 +15,7 @@ from django.test import TestCase
 
 from portfolio.models import Portfolio
 from trading.models import Stock, SystemSettings
+from trading.tests.support import lock_held_by_another_process
 from trading.services.autotrader import AutoTraderService
 from trading.services.process_lock import (
     InterProcessLock,
@@ -112,6 +113,29 @@ class AccountScopedLockTests(TestCase):
 
         route.assert_not_called()
         self.assertEqual(result, {"sells": [], "buys": []})
+
+    @patch.dict(
+        os.environ, {"ALPACA_DIRECT_EXECUTION": ""}, clear=False
+    )
+    def test_snaptrade_aliases_are_mutually_excluded_across_processes(self):
+        first = self._portfolio("Cross Process Alias A", "acct-shared")
+        second = self._portfolio("Cross Process Alias B", "acct-shared")
+        self.assertEqual(
+            portfolio_rebalance_lock_name(first),
+            portfolio_rebalance_lock_name(second),
+        )
+
+        # A child process holding the account lock must block the alias row
+        # too.  Before the account-scoped fix the two rows had different lock
+        # names, so this contender acquired and the aliases could race.
+        with lock_held_by_another_process(
+            portfolio_rebalance_lock_name(first)
+        ):
+            contender = InterProcessLock(
+                portfolio_rebalance_lock_name(second)
+            )
+            self.assertFalse(contender.acquire())
+            self.assertFalse(contender.is_locked)
 
     def test_symbol_order_lock_is_account_scoped(self):
         from trading.services.order_router import _sor_lock_key

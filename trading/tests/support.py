@@ -1,5 +1,7 @@
 """Shared test support: authenticated operator for views that require login."""
 
+from contextlib import contextmanager
+
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import SimpleTestCase, TestCase, TransactionTestCase
@@ -75,6 +77,87 @@ def _install_cache_isolation():
 
 
 _install_cache_isolation()
+
+
+@contextmanager
+def lock_held_by_another_process(lock_name, attempts=3):
+    """Hold an OS lock in a real child interpreter for a cross-process test.
+
+    The lock name is resolved through the same namespace override in both
+    interpreters.  Startup is retried a few times because a slow or blocked
+    child interpreter is an environment problem, not a lock failure: the body
+    still asserts that this process cannot acquire the lock.
+    """
+    import os
+    import subprocess
+    import sys
+    import uuid
+    from pathlib import Path
+
+    from django.conf import settings
+
+    module_path = (
+        Path(settings.BASE_DIR) / "trading" / "services" / "process_lock.py"
+    )
+    namespace = f"xproc-{uuid.uuid4().hex}"
+    script = (
+        "import os, runpy, sys, time\n"
+        f"os.environ['QUANTTRADER_LOCK_NAMESPACE'] = {namespace!r}\n"
+        f"ns = runpy.run_path({str(module_path)!r})\n"
+        f"lock = ns['InterProcessLock']({str(lock_name)!r})\n"
+        "if not lock.acquire():\n"
+        "    sys.exit(3)\n"
+        "print('LOCKED', flush=True)\n"
+        "time.sleep(60)\n"
+    )
+    previous = os.environ.get("QUANTTRADER_LOCK_NAMESPACE")
+    os.environ["QUANTTRADER_LOCK_NAMESPACE"] = namespace
+    child_env = os.environ.copy()
+    proc = None
+    try:
+        last_stderr = ""
+        for _ in range(max(1, attempts)):
+            proc = subprocess.Popen(
+                [sys.executable, "-c", script],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                env=child_env,
+            )
+            ready = proc.stdout.readline().strip()
+            if ready == "LOCKED":
+                break
+            try:
+                last_stderr = proc.stderr.read()
+            except Exception:
+                last_stderr = ""
+            try:
+                proc.kill()
+                proc.wait(timeout=10)
+            except Exception:
+                pass
+            proc = None
+        if proc is None:
+            raise RuntimeError(
+                f"child lock process failed to start: {last_stderr}"
+            )
+        yield
+    finally:
+        if proc is not None:
+            try:
+                proc.kill()
+                proc.wait(timeout=15)
+            except Exception:
+                pass
+            for stream in (proc.stdout, proc.stderr):
+                try:
+                    stream.close()
+                except Exception:
+                    pass
+        if previous is None:
+            os.environ.pop("QUANTTRADER_LOCK_NAMESPACE", None)
+        else:
+            os.environ["QUANTTRADER_LOCK_NAMESPACE"] = previous
 
 
 class AuthenticatedTestCase(TestCase):

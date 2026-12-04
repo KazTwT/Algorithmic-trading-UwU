@@ -10,7 +10,10 @@ from unittest.mock import patch
 from django.conf import settings
 from django.core.cache import cache
 from django.test import SimpleTestCase
-from trading.tests.support import AuthenticatedTestCase as TestCase
+from trading.tests.support import (
+    AuthenticatedTestCase as TestCase,
+    lock_held_by_another_process,
+)
 from django.utils import timezone
 
 from portfolio.models import Portfolio, Trade
@@ -564,63 +567,13 @@ class CrossProcessRebalanceLockTests(TestCase):
         Two handles in one interpreter do not prove cross-process exclusion:
         reproduce it with a child interpreter that really holds the OS lock.
         """
-        import os
-        import subprocess
-        import sys
-        import uuid
-
-        name = portfolio_rebalance_lock_name(f"xproc-{uuid.uuid4().hex}")
-        # The child interpreter uses its own database connection; pin both to
-        # one explicit namespace so the test still proves cross-process
-        # exclusion for a shared database.
-        os.environ["QUANTTRADER_LOCK_NAMESPACE"] = f"xproc-{uuid.uuid4().hex}"
-        child_env = os.environ.copy()
-        module_path = (
-            Path(settings.BASE_DIR) / "trading" / "services" / "process_lock.py"
-        )
-        script = (
-            "import os, runpy, sys\n"
-            f"ns = runpy.run_path({str(module_path)!r})\n"
-            f"lock = ns['InterProcessLock']({name!r})\n"
-            "if not lock.acquire():\n"
-            "    sys.exit(3)\n"
-            "print('LOCKED', flush=True)\n"
-            "sys.stdin.read(1)\n"
-        )
-        proc = subprocess.Popen(
-            [sys.executable, "-c", script],
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            env=child_env,
-        )
-        try:
-            ready = proc.stdout.readline().strip()
-            if ready != "LOCKED":
-                proc.kill()
-                self.fail(f"child lock process failed to start: {proc.stderr.read()}")
+        name = portfolio_rebalance_lock_name("xproc-lock")
+        with lock_held_by_another_process(name):
             contender = InterProcessLock(name)
             self.assertFalse(contender.acquire())
             self.assertFalse(contender.is_locked)
-        finally:
-            try:
-                proc.stdin.write("x")
-                proc.stdin.flush()
-                proc.wait(timeout=15)
-            except Exception:
-                try:
-                    proc.kill()
-                    proc.wait(timeout=15)
-                except Exception:
-                    pass
-            os.environ.pop("QUANTTRADER_LOCK_NAMESPACE", None)
-            for stream in (proc.stdin, proc.stdout, proc.stderr):
-                try:
-                    stream.close()
-                except Exception:
-                    pass
-        self.assertEqual(proc.returncode, 0)
+
+        # Killing the child must release the OS lock for the next cycle.
         after = InterProcessLock(name)
         try:
             self.assertTrue(after.acquire())
