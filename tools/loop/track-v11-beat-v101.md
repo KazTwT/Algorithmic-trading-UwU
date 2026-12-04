@@ -61,3 +61,30 @@ Reply with a line containing exactly `DONE` when either:
 - the turn budget is exhausted.
 
 Either way `docs/strategy_v11_variants.md` must be current, and the tests green.
+
+## Anti-gaming rules (added after the first lab run)
+
+A variant that reaches the OOS numbers by weakening the strategy is INVALID,
+even if the table would show a pass. Specifically, a variant is rejected if it:
+
+- sets `min_positions`, `target_positions` or `max_positions` below 3,
+- sets `max_position_weight` above 0.50 or `max_sector_weight` above 0.60,
+- sets `cash_only=False`, `max_gross` above 1.0, or `margin_limit` above 0,
+- inflates any safety threshold to disable it: `derisk_drawdown`,
+  `halt_drawdown`, `trailing_stop_pct`, `atr_stop_multiple`, `max_entry_loss_pct`,
+  `regime_extreme_vol`, `regime_extreme_distance`, or flattens `regime_steps`,
+- removes names from `exclude_tickers` to admit leveraged funds (TQQQ, QLD, UPRO,
+  SSO, BIL, SHY, SPY).
+
+The downside envelope IS the product. A 30% OOS CAGR delivered by a single
+levered name with no brakes is not a V11 improvement and will not be promoted.
+
+The promotion test is now BOTH windows:
+
+- in-sample CAGR >= 7.90% (the baseline), AND
+- out-of-sample CAGR >= 29.48% (V10.1), AND
+- out-of-sample Sharpe >= 0.86, AND
+- out-of-sample max drawdown <= 30%.
+
+Report the full config diff in `docs/strategy_v11_variants.md` for every kept
+variant, so the safety settings are auditable.
