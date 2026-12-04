@@ -82,13 +82,35 @@ class InterProcessLock:
         self.path = _lock_path(name)
         self._fp: Optional[Any] = None
         self.is_locked = False
+        # ``unavailable`` distinguishes "another process owns the lock" from
+        # "the lock file could not even be created" (e.g. an unwritable temp
+        # directory).  Most callers must treat both as "do not proceed", but a
+        # redundant-data refresh may safely run unlocked when the mechanism
+        # itself is broken.
+        self.unavailable = False
+        self.last_error: Optional[BaseException] = None
 
     def acquire(self) -> bool:
         if self.is_locked:
             return True
+        self.unavailable = False
+        self.last_error = None
+        fp: Optional[Any] = None
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             fp = open(self.path, "a+")
+        except (OSError, IOError) as exc:
+            self.last_error = exc
+            self.unavailable = True
+            try:
+                if fp is not None:
+                    fp.close()
+            except Exception:
+                pass
+            self._fp = None
+            self.is_locked = False
+            return False
+        try:
             fp.seek(0)
             if os.name == "nt":
                 import msvcrt
@@ -104,7 +126,8 @@ class InterProcessLock:
             self._fp = fp
             self.is_locked = True
             return True
-        except (OSError, IOError):
+        except (OSError, IOError) as exc:
+            self.last_error = exc
             try:
                 fp.close()
             except Exception:

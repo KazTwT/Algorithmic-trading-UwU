@@ -462,7 +462,7 @@ class AncientHistoryAndUpsertTests(TestCase):
 
         fake.assert_not_called()
         self.assertFalse(result["attempted"])
-        self.assertEqual(result["reason"], "locked_by_peer")
+        self.assertEqual(result["reason"], "lock_held")
 
     def test_refresh_completed_by_a_peer_is_not_fetched_again(self):
         """#314: re-read staleness under the lock before downloading."""
@@ -503,7 +503,7 @@ class AncientHistoryAndUpsertTests(TestCase):
 
         fake.assert_not_called()
         self.assertFalse(result["attempted"])
-        self.assertEqual(result["reason"], "locked_by_peer")
+        self.assertEqual(result["reason"], "lock_held")
 
     def test_refresh_failure_releases_the_host_lock(self):
         """#314: a provider failure must not leave the host-wide lock held."""
@@ -526,6 +526,35 @@ class AncientHistoryAndUpsertTests(TestCase):
             self.assertTrue(lock.acquire())
         finally:
             lock.release()
+
+    def test_unwritable_lock_path_falls_back_to_refreshing(self):
+        """#314: a broken lock file must not permanently block history repair.
+
+        If the temp lock directory is unavailable, refusing the fetch would
+        leave the V10.1 history stale forever.  A duplicate provider request is
+        harmless, so the refresh must proceed unlocked.
+        """
+        import tempfile
+        from pathlib import Path
+        from unittest.mock import MagicMock
+
+        from trading.services import process_lock
+
+        fake = MagicMock(return_value={"attempted": True, "missing": []})
+        blocker = Path(tempfile.mkdtemp()) / "not-a-directory"
+        blocker.write_text("x", encoding="utf-8")
+        bad_path = blocker / "v10-history.lock"
+
+        with (
+            patch.object(v10_history, "history_is_stale", return_value=True),
+            patch.object(v10_history, "_LAST_REFRESH_ATTEMPT", None),
+            patch.object(v10_history, "ensure_v10_history", fake),
+            patch.object(process_lock, "_lock_path", return_value=bad_path),
+        ):
+            result = v10_history.refresh_v10_history_if_stale()
+
+        self.assertTrue(fake.called)
+        self.assertTrue(result["attempted"])
 
     def test_gap_inside_the_recent_indicator_window_is_stale(self):
         """#63: deleting one recent QQQ session must block the plan."""

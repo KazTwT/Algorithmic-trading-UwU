@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from django.conf import settings
 from django.core.cache import cache
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, TransactionTestCase
 from trading.tests.support import (
     AuthenticatedTestCase as TestCase,
     lock_held_by_another_process,
@@ -1047,3 +1047,40 @@ class TestRuntimeIsolationTests(TestCase):
             new_audit.count(f'"trade_id": {created.pk},'),
             1,
         )
+
+
+class AuditCommitIsolationTests(TransactionTestCase):
+    """#315: a real commit writes exactly one lifecycle record.
+
+    ``TestRuntimeIsolationTests`` captures deferred callbacks inside
+    ``TestCase``; this companion lets the transaction commit for real so the
+    post_save hook runs through its production branch and proves it neither
+    suppresses nor duplicates the append.
+    """
+
+    reset_sequences = True
+
+    def test_committed_trade_writes_exactly_one_audit_record(self):
+        audit_file = Path(settings.TRADE_AUDIT_LOG_FILE)
+        before = audit_file.read_text(encoding="utf-8") if audit_file.exists() else ""
+
+        portfolio = Portfolio.objects.create(
+            name="Audit Commit Portfolio",
+            initial_cash=Decimal("10000.00"),
+            current_cash=Decimal("10000.00"),
+            total_value=Decimal("10000.00"),
+            is_active=True,
+        )
+        stock = Stock.objects.create(ticker="BIL", name="BIL")
+        trade = Trade.objects.create(
+            portfolio=portfolio,
+            stock=stock,
+            trade_type="BUY",
+            quantity=1,
+            status="FILLED",
+            is_settled=True,
+        )
+
+        new_audit = audit_file.read_text(encoding="utf-8")[len(before):]
+        self.assertEqual(new_audit.count(f'"trade_id": {trade.pk},'), 1)
+        self.assertEqual(new_audit.count('"event_type": "ORDER_CREATED"'), 1)

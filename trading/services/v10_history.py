@@ -26,7 +26,7 @@ from trading.services.market_calendar import (
     is_trading_day,
 )
 from trading.services.overnight_policy import OVERNIGHT_ERA_START
-from trading.services.process_lock import interprocess_lock
+from trading.services.process_lock import InterProcessLock
 
 logger = logging.getLogger(__name__)
 
@@ -411,16 +411,26 @@ def refresh_v10_history_if_stale(
 
     now = time.monotonic()
     with _REFRESH_LOCK:
-        with interprocess_lock(REFRESH_LOCK_NAME) as acquired:
-            if not acquired:
+        lock = InterProcessLock(REFRESH_LOCK_NAME)
+        if not lock.acquire():
+            if not getattr(lock, "unavailable", False):
                 # The daemon or another web worker is already fetching this
                 # session.  Skipping here means exactly one upstream request.
                 return {
                     "attempted": False,
                     "missing": [],
-                    "reason": "locked_by_peer",
+                    "reason": "lock_held",
                     "diagnostics": diag,
                 }
+            # The lock mechanism itself is broken (e.g. an unwritable temp
+            # directory).  A duplicate fetch is harmless; permanently refusing
+            # to repair stale history would block every V10.1 cycle, so fall
+            # back to the previous single-process behaviour.
+            logger.warning(
+                "[V10History] refresh lock unavailable (%s); refreshing unlocked",
+                getattr(lock, "last_error", None),
+            )
+        try:
             # A peer may have finished between our stale check and acquiring
             # the OS lock (or while we waited for the in-process lock).  Re-read
             # the diagnostics so a completed refresh is never duplicated.
@@ -461,6 +471,8 @@ def refresh_v10_history_if_stale(
                 }
             _LAST_REFRESH_RESULT = result
             return result
+        finally:
+            lock.release()
 
 
 def start_v10_history_refresh_thread(interval_seconds: float = 900.0) -> threading.Thread:

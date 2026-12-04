@@ -20,6 +20,7 @@ from trading.services.autotrader import AutoTraderService
 from trading.services.process_lock import (
     InterProcessLock,
     broker_account_key,
+    pending_order_fill_lock_name,
     portfolio_rebalance_lock_name,
 )
 
@@ -158,4 +159,23 @@ class AccountScopedLockTests(TestCase):
         self.assertNotEqual(
             _sor_lock_key(first, stock, "BUY"),
             _sor_lock_key(first, stock, "SELL"),
+        )
+
+    def test_pending_fill_lock_uses_the_same_account_scope(self):
+        first = self._portfolio("Fill Alias A", "acct-shared")
+        second = self._portfolio("Fill Alias B", "acct-shared")
+
+        self.assertEqual(
+            pending_order_fill_lock_name(first),
+            pending_order_fill_lock_name(second),
+        )
+        self.assertEqual(
+            pending_order_fill_lock_name(first),
+            portfolio_rebalance_lock_name(first),
+        )
+
+    def test_raw_portfolio_id_keeps_the_legacy_lock_name(self):
+        self.assertEqual(
+            portfolio_rebalance_lock_name(7),
+            "rebalance:portfolio:7",
         )
