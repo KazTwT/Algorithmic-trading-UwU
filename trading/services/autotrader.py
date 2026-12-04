@@ -1665,10 +1665,28 @@ class AutoTraderService:
                 "total_executed": 0,
             }
 
-        # Strategy Dispatch: V10.1 is the only live strategy.  The 5+20
-        # multi-slot allocator is research-only: a legacy slot_mode row must
-        # never hand the live book to a universe/ladder the audited strategy
-        # does not recognise.  Repair the persisted value and keep V10.1.
+        # Strategy Dispatch: V10.1 runs in the in-app daemon.  When V11 is
+        # selected the daemon must stay idle: V11 is executed by the 09:25 ET
+        # cloud paper cycle against the same broker account, and two engines
+        # must never fight over one book.
+        selected_strategy = str(getattr(self.settings, "strategy", "v10")).strip().lower()
+        if selected_strategy == "v11":
+            msg = (
+                "Strategy V11 is selected. The in-app daemon is idle; V11 runs "
+                "in the 09:25 ET cloud paper cycle."
+            )
+            AutomationLog.objects.create(action="CYCLE_SKIPPED", status="INFO", details=msg)
+            return {
+                "success": True,
+                "message": msg,
+                "reason": msg,
+                "strategy": "v11",
+                "regime": "CLOUD",
+                "bought": [],
+                "sold": [],
+                "total_executed": 0,
+            }
+
         from trading.services.engine_v10 import STRATEGY_KEY, V10Engine
         from trading.services.multi_slot import is_multi_slot_enabled
 

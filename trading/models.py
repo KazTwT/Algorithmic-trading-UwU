@@ -256,10 +256,11 @@ class RebalanceEvent(models.Model):
 
 class SystemSettings(models.Model):
     """Global system configuration for quant trading, position sizing, auto-execution, and risk rules."""
-    # Strategy V10.1 is the only strategy: a leveraged-ETF rotation on a QQQ
-    # regime ladder. See docs/strategy_v10_scorecard.md.
+    # Two selectable engines.  V10.1 is executed by the in-app daemon; V11 is
+    # executed by the 09:25 ET cloud paper cycle.  Only one runs at a time.
     STRATEGY_CHOICES = [
         ("v10", "Strategy V10.1 (Leveraged ETF Rotation)"),
+        ("v11", "Strategy V11 (Breadth + Downside Envelope)"),
     ]
 
     EXECUTION_MODE_CHOICES = [
@@ -315,7 +316,7 @@ class SystemSettings(models.Model):
     )
     strategy = models.CharField(
         max_length=50, choices=STRATEGY_CHOICES, default="v10",
-        help_text="The quantitative algorithm used for screening and signal generation. Must be 'v10'."
+        help_text="Active engine: 'v10' (in-app daemon) or 'v11' (09:25 ET cloud paper cycle)."
     )
     developer_mode = models.BooleanField(
         default=False,
