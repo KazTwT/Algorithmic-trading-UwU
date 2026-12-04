@@ -1,0 +1,328 @@
+#!/usr/bin/env python3
+"""Real-data walk-forward runner for Strategy V11 with stock + ETF universes.
+
+The runner never trades and never touches credentials.  It only loads the
+pinned Yahoo snapshots that live in the repository, builds the point-in-time
+feed and prints the in-sample / out-of-sample gate.
+
+Universes
+---------
+``etf``    the original 17 US ETF snapshot in ``data/yahoo`` (reproducible
+           V11 baseline).
+``stock``  the large-cap stock snapshot in ``data/yahoo_stocks`` plus SPY from
+           the ETF snapshot, used only as the market-regime series.
+``all``    both snapshots together: 17 ETFs + every stock CSV.
+
+The stock list is today's large-cap set, so every ``stock`` / ``all`` run
+carries survivorship bias.  The numbers are research diagnostics, not an
+investable index.
+
+Usage
+-----
+    python tools/v11_backtest_runner.py --universe all
+    python tools/v11_backtest_runner.py --universe etf --output /tmp/etf.json
+    python tools/v11_backtest_runner.py --universe all --config-json '{"target_positions": 12}'
+
+The default split is 2019-01-01.  The gate mirrors the V11 promotion rule:
+out-of-sample CAGR >= 29.48 %, Sharpe >= 0.86, max drawdown <= 30 %, and
+in-sample CAGR >= 7.90 % (the ETF baseline).
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import date
+from decimal import Decimal
+from pathlib import Path
+from typing import Any, Dict, Mapping, Optional, Tuple
+
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from trading.services.historical_simulator import (  # noqa: E402
+    SyntheticSnapshot,
+    V11_REAL_SECTORS,
+    V11SimConfig,
+    feed_from_snapshot,
+    load_yahoo_snapshot,
+    run_walk_forward,
+)
+
+DEFAULT_START = date(2010, 1, 4)
+DEFAULT_SPLIT = date(2019, 1, 1)
+DEFAULT_END = date(2026, 12, 2)
+DEFAULT_CAPITAL = Decimal("250000")
+
+# The V10.1 reference is the locked figure from docs/strategy_v11_backtest.md,
+# produced from the same cost model and date window.  The local worktree does
+# not commit the TQQQ/QLD/BIL comparison cache, so the gate uses those pinned
+# numbers instead of re-downloading data.
+V10_1_REFERENCE = {
+    "in_sample": {"cagr_pct": 27.28, "sharpe": 0.84, "max_drawdown_pct": 47.74},
+    "out_of_sample": {"cagr_pct": 29.48, "sharpe": 0.82, "max_drawdown_pct": 39.56},
+}
+GATE = {
+    "in_sample_cagr_pct": 7.90,
+    "out_of_sample_cagr_pct": 29.48,
+    "out_of_sample_sharpe": 0.86,
+    "out_of_sample_max_drawdown_pct": 30.0,
+}
+
+
+def _stock_sectors(stock_dir: Path) -> Dict[str, str]:
+    path = stock_dir / "sectors.json"
+    if not path.exists():
+        raise SystemExit(f"missing {path}")
+    with path.open("r", encoding="utf-8") as handle:
+        payload = json.load(handle)
+    if not isinstance(payload, Mapping):
+        raise SystemExit(f"{path} must contain a ticker -> sector object")
+    return {str(ticker): str(sector) for ticker, sector in payload.items()}
+
+
+def _merge(*snapshots: SyntheticSnapshot) -> SyntheticSnapshot:
+    bars: Dict[str, Any] = {}
+    sectors: Dict[str, str] = {}
+    membership: Dict[str, Any] = {}
+    quality: Dict[str, Mapping[str, Any]] = {}
+    for snapshot in snapshots:
+        bars.update(snapshot.bars)
+        sectors.update(snapshot.sectors)
+        membership.update(snapshot.membership)
+        quality.update(snapshot.quality)
+    if not bars:
+        raise SystemExit("empty universe after merge")
+    return SyntheticSnapshot(
+        bars=bars,
+        sectors=sectors,
+        membership=membership,
+        quality=quality,
+        start=min(series[0].date for series in bars.values() if series),
+        end=max(series[-1].date for series in bars.values() if series),
+        seed=0,
+    )
+
+
+def load_universe(name: str, *, etf_dir: Path, stock_dir: Path) -> SyntheticSnapshot:
+    name = name.lower()
+    if name not in {"etf", "stock", "all"}:
+        raise SystemExit("--universe must be etf|stock|all")
+    etf = load_yahoo_snapshot(etf_dir)
+    if name == "etf":
+        return etf
+
+    stock = load_yahoo_snapshot(stock_dir)
+    # The loader defaults every non-ETF name to "ETF"; overwrite the stock
+    # sectors with sectors.json so the 25 % sector cap is meaningful.
+    sectors = _stock_sectors(stock_dir)
+    sectors = {
+        ticker: sectors.get(ticker, stock.sectors.get(ticker, "Unknown"))
+        for ticker in stock.bars
+    }
+    stock = SyntheticSnapshot(
+        bars=stock.bars,
+        sectors=sectors,
+        membership=stock.membership,
+        quality=stock.quality,
+        start=stock.start,
+        end=stock.end,
+        seed=0,
+    )
+    if name == "stock":
+        # SPY is the regime series only; exclude_tickers keeps it out of the
+        # candidate ranking.  Without it the feed has no market clock.
+        regime = {key: etf.bars[key] for key in ("SPY",) if key in etf.bars}
+        if not regime:
+            raise SystemExit("SPY regime series missing from data/yahoo")
+        regime_sectors = {key: V11_REAL_SECTORS.get(key, "ETF") for key in regime}
+        regime_membership = {key: etf.membership[key] for key in regime}
+        return _merge(
+            SyntheticSnapshot(
+                bars=regime,
+                sectors=regime_sectors,
+                membership=regime_membership,
+                quality={},
+                start=etf.start,
+                end=etf.end,
+                seed=0,
+            ),
+            stock,
+        )
+    return _merge(etf, stock)
+
+
+def evaluate(result: Any) -> Dict[str, Any]:
+    ins = result.in_sample.metrics
+    oos = result.out_of_sample.metrics
+    checks = {
+        "in_sample_cagr": float(ins["cagr_pct"]) >= GATE["in_sample_cagr_pct"],
+        "out_of_sample_cagr": float(oos["cagr_pct"]) >= GATE["out_of_sample_cagr_pct"],
+        "out_of_sample_sharpe": float(oos["sharpe"]) >= GATE["out_of_sample_sharpe"],
+        "out_of_sample_max_drawdown": float(oos["max_drawdown_pct"])
+        <= GATE["out_of_sample_max_drawdown_pct"],
+    }
+    return {
+        "in_sample": dict(ins),
+        "out_of_sample": dict(oos),
+        "v10_1_reference": V10_1_REFERENCE,
+        "gate": GATE,
+        "checks": checks,
+        "eligible": all(checks.values()),
+    }
+
+
+def run(
+    *,
+    universe: str,
+    start: date = DEFAULT_START,
+    split: date = DEFAULT_SPLIT,
+    end: date = DEFAULT_END,
+    config_overrides: Optional[Mapping[str, Any]] = None,
+    etf_dir: Path = ROOT / "data" / "yahoo",
+    stock_dir: Path = ROOT / "data" / "yahoo_stocks",
+) -> Dict[str, Any]:
+    snapshot = load_universe(universe, etf_dir=etf_dir, stock_dir=stock_dir)
+    feed = feed_from_snapshot(snapshot)
+    strategy_config = dict(feed.config)
+    if config_overrides:
+        strategy_config.update(dict(config_overrides))
+    result = run_walk_forward(
+        feed,
+        split,
+        V11SimConfig(
+            initial_capital=DEFAULT_CAPITAL,
+            start=start,
+            end=end,
+            strategy_config=strategy_config,
+        ),
+        start=start,
+        end=end,
+    )
+    payload = evaluate(result)
+    payload.update(
+        {
+            "universe": universe,
+            "survivorship_bias": universe != "etf",
+            "start": start.isoformat(),
+            "split": split.isoformat(),
+            "end": end.isoformat(),
+            "tickers": sorted(snapshot.bars),
+            "strategy_config": {
+                key: value
+                for key, value in strategy_config.items()
+                if key
+                in {
+                    "min_positions",
+                    "target_positions",
+                    "max_positions",
+                    "max_position_weight",
+                    "max_sector_weight",
+                    "max_gross",
+                    "margin_limit",
+                    "assumed_correlation",
+                    "kelly_fraction",
+                    "kelly_cap",
+                    "min_position_vol",
+                    "min_weight",
+                    "min_price",
+                    "min_dollar_volume",
+                    "min_history",
+                    "cash_only",
+                    "vol_target",
+                    "vol_cap",
+                    "momentum_windows",
+                    "momentum_weights",
+                    "momentum_scale",
+                    "momentum_clip",
+                    "factor_weights",
+                    "rebalance_sessions",
+                    "selection_rebalance_sessions",
+                    "weighting",
+                    "derisk_drawdown",
+                    "halt_drawdown",
+                    "recovery_drawdown",
+                    "breaker_derisk_gross",
+                    "breaker_review_sessions",
+                    "regime_steps",
+                    "regime_extreme_vol",
+                    "regime_extreme_distance",
+                    "atr_window",
+                    "atr_stop_multiple",
+                    "trailing_stop_pct",
+                    "max_entry_loss_pct",
+                    "pyramid_thresholds",
+                    "pyramid_add_fraction",
+                    "exclude_tickers",
+                }
+            },
+            "diagnostics": result.out_of_sample.diagnostics,
+            "yearly": {
+                "in_sample": result.in_sample.yearly,
+                "out_of_sample": result.out_of_sample.yearly,
+            },
+            "costs": {
+                "in_sample": result.in_sample.costs,
+                "out_of_sample": result.out_of_sample.costs,
+            },
+            "regimes": {
+                "in_sample": result.in_sample.regime_attribution,
+                "out_of_sample": result.out_of_sample.regime_attribution,
+            },
+        }
+    )
+    return payload
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--universe", default="all", choices=("etf", "stock", "all"))
+    parser.add_argument("--start", default=DEFAULT_START.isoformat())
+    parser.add_argument("--split", default=DEFAULT_SPLIT.isoformat())
+    parser.add_argument("--end", default=DEFAULT_END.isoformat())
+    parser.add_argument(
+        "--config-json",
+        default="{}",
+        help="JSON object merged over the V11 strategy config",
+    )
+    parser.add_argument("--output", default="", help="write the full JSON payload here")
+    return parser
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    args = _parser().parse_args(argv)
+    overrides = json.loads(args.config_json or "{}")
+    if not isinstance(overrides, Mapping):
+        raise SystemExit("--config-json must be a JSON object")
+    payload = run(
+        universe=args.universe,
+        start=date.fromisoformat(args.start),
+        split=date.fromisoformat(args.split),
+        end=date.fromisoformat(args.end),
+        config_overrides=overrides,
+    )
+    if args.output:
+        Path(args.output).write_text(
+            json.dumps(payload, indent=2, sort_keys=True) + "\n", encoding="utf-8"
+        )
+    print(
+        f"{payload['universe']:5s} "
+        f"IS CAGR {payload['in_sample']['cagr_pct']:6.2f}% "
+        f"Sharpe {payload['in_sample']['sharpe']:.2f} | "
+        f"OOS CAGR {payload['out_of_sample']['cagr_pct']:6.2f}% "
+        f"Sharpe {payload['out_of_sample']['sharpe']:.2f} "
+        f"MaxDD {payload['out_of_sample']['max_drawdown_pct']:5.2f}% | "
+        f"{'ELIGIBLE' if payload['eligible'] else 'rejected'}"
+    )
+    if payload.get("survivorship_bias"):
+        print(
+            "Caveat: stock list is today's large-cap set; these numbers carry "
+            "survivorship bias and are not an investable index."
+        )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

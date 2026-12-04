@@ -151,6 +151,45 @@ class V11RankingTests(SimpleTestCase):
         self.assertEqual(ranked[0].candidate.ticker, "STRONG")
         self.assertGreater(ranked[0].composite, ranked[1].composite)
 
+    def test_unclipped_momentum_keeps_strong_movers_ordered(self):
+        rows = [
+            candidate("AAA", ret=0.31),
+            candidate("BBB", ret=0.60),
+            candidate("CCC", ret=0.90),
+        ]
+        cfg = {
+            "factor_weights": {"trend": 0.0, "momentum": 1.0, "quality": 0.0},
+            "momentum_weights": (0.0, 1.0, 0.0, 0.0),
+            "momentum_clip": False,
+        }
+        ranked = score_candidates(rows, cfg)
+        self.assertEqual(
+            [row.candidate.ticker for row in ranked], ["CCC", "BBB", "AAA"]
+        )
+
+    def test_rank_weighting_favours_the_top_ranked_name(self):
+        rows = [
+            candidate("AAA", ret=0.90),
+            candidate("BBB", ret=0.60),
+            candidate("CCC", ret=0.31),
+            candidate("DDD", ret=0.10),
+        ]
+        cfg = {
+            **DEFAULT_V11_CONFIG,
+            "factor_weights": {"trend": 0.0, "momentum": 1.0, "quality": 0.0},
+            "momentum_weights": (0.0, 1.0, 0.0, 0.0),
+            "momentum_clip": False,
+            "weighting": "rank",
+            "max_sector_weight": 1.0,
+            "max_position_weight": 0.50,
+            "kelly_cap": 0.50,
+            "vol_target": 1.0,
+            "vol_cap": 1.0,
+        }
+        ranked = score_candidates(rows, cfg)
+        targets = {target.ticker: target.weight for target in size_positions(ranked, 1.0, cfg)}
+        self.assertGreater(targets["AAA"], targets["DDD"])
+
 
 class V11SizingTests(SimpleTestCase):
     def test_gross_never_exceeds_cash_only_cap(self):

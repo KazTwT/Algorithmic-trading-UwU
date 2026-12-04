@@ -58,10 +58,23 @@ DEFAULT_V11_CONFIG: Dict[str, Any] = {
     "min_weight": 0.005,
     "momentum_windows": (21, 63, 126, 252),
     "momentum_weights": (0.10, 0.25, 0.35, 0.30),
+    # The original score saturates at +/-1 after dividing by 30 %; that turns
+    # every very strong name into a tie.  Set momentum_clip=False to keep the
+    # linear ordering among strong movers without touching any risk limit.
+    "momentum_scale": 0.30,
+    "momentum_clip": True,
     "factor_weights": {"trend": 0.40, "momentum": 0.40, "quality": 0.20},
     "min_dollar_volume": 1_000_000.0,
     "min_price": 1.0,
     "rebalance_sessions": 21,
+    # Selection cadence.  The legacy default re-ranks every session; a longer
+    # interval keeps the chosen names fixed between rebalances while the
+    # regime brake, breaker and stops are still evaluated every session.
+    "selection_rebalance_sessions": 1,
+    # Sizing overlay: inverse_vol is the original V11 book.  equal and rank
+    # are optional research variants that keep the same gross / per-name /
+    # sector validation; they only change how the selected names are weighted.
+    "weighting": "inverse_vol",
     "derisk_drawdown": 0.12,
     "halt_drawdown": 0.20,
     "recovery_drawdown": 0.05,
@@ -171,6 +184,8 @@ class V11State:
     last_equity: Optional[float] = None
     last_gross: float = 0.0
     held_tickers: Tuple[str, ...] = ()
+    selection_tickers: Tuple[str, ...] = ()
+    selection_remaining: int = 0
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -185,6 +200,8 @@ class V11State:
             "last_equity": self.last_equity,
             "last_gross": self.last_gross,
             "held_tickers": list(self.held_tickers),
+            "selection_tickers": list(self.selection_tickers),
+            "selection_remaining": self.selection_remaining,
         }
 
     @classmethod
@@ -201,6 +218,8 @@ class V11State:
             last_equity=payload.get("last_equity"),
             last_gross=float(payload.get("last_gross", 0.0)),
             held_tickers=tuple(payload.get("held_tickers") or ()),
+            selection_tickers=tuple(payload.get("selection_tickers") or ()),
+            selection_remaining=int(payload.get("selection_remaining", 0)),
         )
 
 
@@ -278,7 +297,11 @@ def _momentum_score(candidate: V11Candidate, cfg: Mapping[str, Any]) -> float:
     if len(windows) != len(weights):
         raise ValueError("momentum_windows and momentum_weights must align")
     blended = sum(weight * value for weight, value in zip(weights, values))
-    return _clip(blended / 0.30)
+    scale = float(cfg.get("momentum_scale", 0.30) or 0.30)
+    score = blended / scale if scale > 0 else blended
+    if bool(cfg.get("momentum_clip", True)):
+        return _clip(score)
+    return score
 
 
 def _quality_score(candidate: V11Candidate) -> float:
@@ -407,9 +430,17 @@ def _inverse_vol_weights(
         max(float(cfg["min_position_vol"]), max(row.candidate.vol_63, 0.01))
         for row in rows
     ]
-    inverse = [1.0 / vol for vol in vols]
-    total_inverse = sum(inverse)
-    raw = [value / total_inverse for value in inverse]
+    weighting = str(cfg.get("weighting", "inverse_vol") or "inverse_vol").lower()
+    if weighting == "equal":
+        raw = [1.0 / len(rows)] * len(rows)
+    elif weighting == "rank":
+        scores = [max(1, len(rows) - int(row.rank)) for row in rows]
+        total_score = sum(scores)
+        raw = [score / total_score for score in scores]
+    else:
+        inverse = [1.0 / vol for vol in vols]
+        total_inverse = sum(inverse)
+        raw = [value / total_inverse for value in inverse]
     rho = _clip(float(cfg["assumed_correlation"]), 0.0, 0.95)
     variance = 0.0
     for i, wi in enumerate(raw):
@@ -802,7 +833,35 @@ def generate_v11_decision(
 
     scored = score_candidates(frame.candidates, cfg)
     allowed = held_set if breaker.halted else None
-    selected = select_positions(scored, cfg, allowed=allowed)
+    cadence = max(1, int(cfg.get("selection_rebalance_sessions", 1)))
+    if breaker.halted:
+        # While entries are halted the book is limited to names already held;
+        # force a fresh selection once the halt releases.
+        selected = select_positions(scored, cfg, allowed=allowed)
+        state.selection_remaining = 0
+    elif (
+        cadence > 1
+        and state.selection_tickers
+        and state.selection_remaining > 0
+    ):
+        by_ticker = {row.candidate.ticker: row for row in scored}
+        selected = tuple(
+            by_ticker[ticker]
+            for ticker in state.selection_tickers
+            if ticker in by_ticker
+        )
+        if len(selected) < int(cfg["min_positions"]):
+            selected = select_positions(scored, cfg)
+            state.selection_tickers = tuple(
+                row.candidate.ticker for row in selected
+            )
+            state.selection_remaining = cadence - 1
+        else:
+            state.selection_remaining -= 1
+    else:
+        selected = select_positions(scored, cfg)
+        state.selection_tickers = tuple(row.candidate.ticker for row in selected)
+        state.selection_remaining = cadence - 1
     gross = effective_max_gross(cfg) * brake.multiplier * breaker.gross_multiplier
     if breaker.halted:
         gross = min(gross, effective_max_gross(cfg) * brake.multiplier * float(cfg["breaker_derisk_gross"]))
