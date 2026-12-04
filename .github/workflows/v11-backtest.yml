@@ -70,6 +70,8 @@ jobs:
           fi
 
       - name: Run the V11 real-data agent block
+        env:
+          SANDBASE_API_KEY: ${{ secrets.SANDBASE_API_KEY }}
         run: |
           set -euo pipefail
           if [ -z "${SANDBASE_API_KEY:-}" ]; then
