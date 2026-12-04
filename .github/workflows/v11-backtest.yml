@@ -57,13 +57,17 @@ jobs:
           git config user.name "OpenCode Loop"
           git config user.email "loop@localhost"
           git fetch -q origin loop/v11
-          git worktree add ../seed origin/loop/v11
-          mkdir -p ../seed/data
-          cp -r data/yahoo ../seed/data/yahoo
+          git worktree add --detach ../seed origin/loop/v11
+          mkdir -p ../seed/data/yahoo
+          cp -r data/yahoo/. ../seed/data/yahoo/
           cd ../seed
-          git add data/yahoo
-          git commit -q -m "v11: real ETF price snapshot (Yahoo, 2010-2026)" || echo "snapshot unchanged"
-          git push -q origin HEAD:loop/v11
+          git add -f data/yahoo
+          if git diff --cached --quiet; then
+            echo "snapshot unchanged"
+          else
+            git commit -q -m "v11: real ETF price snapshot (Yahoo, 2010-2026)"
+            git push -q origin HEAD:loop/v11
+          fi
 
       - name: Run the V11 real-data agent block
         run: |
