@@ -142,31 +142,6 @@ def _close_child_streams(proc):
             pass
 
 
-def _poll_lock_released(lock_path, timeout=10.0):
-    """Wait for the OS to release a child-held lock after the child exits.
-
-    Terminating a process closes its handles, but Windows can lag briefly
-    before the byte-range lock is free.  Polling here makes the follow-up
-    ``acquire()`` in the test deterministic instead of racy.
-    """
-    import time
-
-    from trading.services.process_lock import InterProcessLock
-
-    deadline = time.monotonic() + timeout
-    while True:
-        probe = InterProcessLock(str(lock_path))
-        probe.path = lock_path
-        if probe.acquire():
-            probe.release()
-            return
-        if time.monotonic() >= deadline:
-            raise RuntimeError(
-                f"child exited but the OS still holds lock {str(lock_path)!r}"
-            )
-        time.sleep(0.05)
-
-
 @contextmanager
 def lock_held_by_another_process(
     lock_name, attempts=3, startup_timeout=20.0, release_timeout=20.0
@@ -176,13 +151,15 @@ def lock_held_by_another_process(
     The parent resolves the exact lock path and hands it to the child, so the
     two interpreters cannot disagree about the namespace (the child has no
     Django settings/test database and previously could hash a different
-    namespace on Windows).  The child releases the lock cleanly on a stdin
-    signal; killing it and waiting for Windows to reclaim the byte-range lock
-    was timing-sensitive.  Startup is retried because a slow interpreter is an
-    environment problem, not a lock failure: the body still asserts that this
-    process cannot acquire the lock.
+    namespace on Windows).  The parent signals the child to exit and waits for
+    the process to terminate; process exit closes the OS handle, which frees
+    the byte-range lock on every platform.  An explicit ``release()`` in the
+    child plus a parent-side release poll were timing-sensitive on Windows.
 
-    Yields the resolved ``Path`` so a test can verify the OS released it.
+    Startup is retried because a slow interpreter is an environment problem,
+    not a lock failure: the body still asserts that this process cannot
+    acquire the lock.  Yields the resolved ``Path`` so a test can verify the
+    OS released it.
     """
     import os
     import subprocess
@@ -192,7 +169,7 @@ def lock_held_by_another_process(
 
     from django.conf import settings
 
-    from trading.services.process_lock import InterProcessLock, _lock_path
+    from trading.services.process_lock import _lock_path
 
     module_path = (
         Path(settings.BASE_DIR) / "trading" / "services" / "process_lock.py"
@@ -212,23 +189,27 @@ def lock_held_by_another_process(
             "    sys.exit(3)\n"
             "print('LOCKED', flush=True)\n"
             "sys.stdin.read(1)\n"
-            "lock.release()\n"
-            "print('RELEASED', flush=True)\n"
+            # Do not call lock.release(): process exit closes the handle and
+            # the OS reclaims the byte-range lock without a Windows unlock race.
         )
         child_env = os.environ.copy()
         proc = None
-        body_failed = False
         try:
             last_stderr = ""
             for _ in range(max(1, attempts)):
-                proc = subprocess.Popen(
-                    [sys.executable, "-c", script],
-                    stdin=subprocess.PIPE,
-                    stdout=subprocess.PIPE,
-                    stderr=subprocess.PIPE,
-                    text=True,
-                    env=child_env,
-                )
+                try:
+                    proc = subprocess.Popen(
+                        [sys.executable, "-c", script],
+                        stdin=subprocess.PIPE,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        text=True,
+                        env=child_env,
+                    )
+                except OSError as exc:
+                    last_stderr = str(exc)
+                    proc = None
+                    continue
                 ready = _readline_with_timeout(proc.stdout, startup_timeout)
                 if ready is not None and ready.strip() == "LOCKED":
                     break
@@ -240,32 +221,17 @@ def lock_held_by_another_process(
                 )
             yield lock_path
         finally:
-            body_failed = sys.exc_info()[0] is not None
             if proc is not None:
-                released = False
                 try:
                     proc.stdin.write("x")
                     proc.stdin.flush()
-                    line = _readline_with_timeout(proc.stdout, release_timeout)
-                    released = line is not None and line.strip() == "RELEASED"
                 except Exception:
-                    released = False
-                if released:
-                    try:
-                        proc.wait(timeout=release_timeout)
-                    except Exception:
-                        released = False
-                if not released:
-                    _terminate_child(proc)
-                else:
-                    _close_child_streams(proc)
+                    pass
                 try:
-                    _poll_lock_released(lock_path, release_timeout)
+                    proc.wait(timeout=release_timeout)
                 except Exception:
-                    # Surface a release failure only when the body passed;
-                    # a body failure is the more useful diagnosis.
-                    if not body_failed:
-                        raise
+                    _terminate_child(proc)
+                _close_child_streams(proc)
     finally:
         if previous is None:
             os.environ.pop("QUANTTRADER_LOCK_NAMESPACE", None)

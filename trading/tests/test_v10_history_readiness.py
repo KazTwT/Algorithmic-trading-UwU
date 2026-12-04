@@ -505,6 +505,28 @@ class AncientHistoryAndUpsertTests(TestCase):
         self.assertFalse(result["attempted"])
         self.assertEqual(result["reason"], "locked_by_peer")
 
+    def test_refresh_failure_releases_the_host_lock(self):
+        """#314: a provider failure must not leave the host-wide lock held."""
+        from unittest.mock import MagicMock
+
+        from trading.services.process_lock import InterProcessLock
+
+        fake = MagicMock(side_effect=RuntimeError("provider down"))
+        with (
+            patch.object(v10_history, "history_is_stale", return_value=True),
+            patch.object(v10_history, "_LAST_REFRESH_ATTEMPT", None),
+            patch.object(v10_history, "ensure_v10_history", fake),
+        ):
+            result = v10_history.refresh_v10_history_if_stale()
+
+        self.assertTrue(result["attempted"])
+        self.assertIn("provider down", result["error"])
+        lock = InterProcessLock(v10_history.REFRESH_LOCK_NAME)
+        try:
+            self.assertTrue(lock.acquire())
+        finally:
+            lock.release()
+
     def test_gap_inside_the_recent_indicator_window_is_stale(self):
         """#63: deleting one recent QQQ session must block the plan."""
         self._seed_recent()

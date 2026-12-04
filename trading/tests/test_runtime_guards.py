@@ -574,12 +574,21 @@ class CrossProcessRebalanceLockTests(TestCase):
             self.assertFalse(contender.acquire())
             self.assertFalse(contender.is_locked)
 
-        # The child's clean release must free the same OS path for the next
+        # The child's process exit must free the same OS path for the next
         # cycle (this is the path the helper pinned, not a fresh namespace).
+        # Windows can lag briefly while the terminated child's handle closes,
+        # so poll the same path instead of racing the teardown.
+        import time
+
         after = InterProcessLock(name)
         after.path = lock_path
+        deadline = time.monotonic() + 20.0
         try:
-            self.assertTrue(after.acquire())
+            while not after.acquire():
+                if time.monotonic() >= deadline:
+                    break
+                time.sleep(0.05)
+            self.assertTrue(after.is_locked)
         finally:
             after.release()
 
@@ -983,6 +992,9 @@ class TestRuntimeIsolationTests(TestCase):
         production_data_log = Path(settings.BASE_DIR) / "data" / "audit_trades.jsonl"
         before = production_log.stat().st_size if production_log.exists() else 0
         before_data = production_data_log.stat().st_size if production_data_log.exists() else 0
+        audit_file = Path(settings.TRADE_AUDIT_LOG_FILE)
+        data_file = Path(settings.DATA_DIR) / "audit_trades.jsonl"
+        before_audit = audit_file.read_text(encoding="utf-8") if audit_file.exists() else ""
 
         portfolio = Portfolio.objects.create(
             name="Audit Isolation Portfolio",
@@ -997,7 +1009,7 @@ class TestRuntimeIsolationTests(TestCase):
         # assertions so the isolated writers are proven to receive the events
         # (and the production paths are proven untouched).
         with self.captureOnCommitCallbacks(execute=True):
-            Trade.objects.create(
+            created = Trade.objects.create(
                 portfolio=portfolio,
                 stock=stock,
                 trade_type="BUY",
@@ -1019,13 +1031,19 @@ class TestRuntimeIsolationTests(TestCase):
         self.assertEqual(after, before)
         self.assertEqual(after_data, before_data)
 
-        audit_file = Path(settings.TRADE_AUDIT_LOG_FILE)
-        data_file = Path(settings.DATA_DIR) / "audit_trades.jsonl"
         self.assertTrue(audit_file.exists())
         self.assertTrue(data_file.exists())
         # #315: the deferred on_commit writers must have actually received the
-        # events, not merely left the production tree untouched.
+        # events, not merely left the production tree untouched.  Only inspect
+        # the bytes appended by this test: earlier tests share the runtime log.
         audit_text = audit_file.read_text(encoding="utf-8")
-        self.assertIn("ORDER_CREATED", audit_text)
-        self.assertIn("BIL", audit_text)
+        new_audit = audit_text[len(before_audit):]
+        self.assertIn("ORDER_CREATED", new_audit)
+        self.assertIn("BIL", new_audit)
         self.assertIn("BIL", data_file.read_text(encoding="utf-8"))
+        # The deferred writer must fire exactly once per created trade: a
+        # duplicate ORDER_CREATED record would corrupt the hash-chain ledger.
+        self.assertEqual(
+            new_audit.count(f'"trade_id": {created.pk},'),
+            1,
+        )
