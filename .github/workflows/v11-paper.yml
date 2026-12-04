@@ -61,8 +61,23 @@ jobs:
             echo "run=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Check selected strategy
+        id: gate
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-client >/dev/null
+          row="$(psql "$DATABASE_URL" -tAc "select strategy || ':' || auto_trading_enabled from trading_systemsettings order by id limit 1")"
+          echo "settings=$row"
+          case "$row" in
+            v11:true|v11:t) echo "run=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "run=false" >> "$GITHUB_OUTPUT" ;;
+          esac
+
       - name: V11 paper rebalance
-        if: steps.window.outputs.run == 'true'
+        if: steps.window.outputs.run == 'true' && steps.gate.outputs.run == 'true'
         env:
           DRY: ${{ inputs.dry || 'false' }}
           CAP: ${{ inputs.cap || '0' }}

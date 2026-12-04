@@ -326,9 +326,9 @@ class V10EnginePlanTests(V10EngineTestCase):
 
 
 class V10SoleStrategySettingsTests(TestCase):
-    def test_v10_is_the_only_choice_and_the_default(self):
+    def test_v10_and_v11_are_the_only_choices(self):
         choices = [key for key, _ in SystemSettings.STRATEGY_CHOICES]
-        self.assertEqual(choices, ["v10"])
+        self.assertEqual(choices, ["v10", "v11"])
         self.assertEqual(SystemSettings._meta.get_field("strategy").default, "v10")
 
     def test_legacy_strategy_value_is_coerced_on_save(self):

@@ -459,8 +459,8 @@
     <form id="settingsForm" method="post" action="{% url 'trading:save_settings' %}" onsubmit="handleSettingsSubmit(event)">
         {% csrf_token %}
 
-        <!-- Strategy Selection: V10.1 is the only strategy -->
-        <input type="hidden" name="strategy" id="strategy" value="v10">
+        <!-- Strategy Selection: V10.1 (daemon) or V11 (cloud paper cycle) -->
+        <input type="hidden" name="strategy" id="strategy" value="{{ settings.strategy|default:'v10' }}">
         <input type="hidden" id="developer_mode_field" name="developer_mode" value="{% if settings.developer_mode %}true{% else %}false{% endif %}">
         <input type="hidden" id="rapid_fire_enabled_field" name="rapid_fire_enabled" value="{% if settings.rapid_fire_enabled %}true{% else %}false{% endif %}">
 
@@ -474,7 +474,7 @@
                 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                     <div>
                         <h5 class="fw-bold text-dark mb-1">Quantitative Strategy Engine Selection</h5>
-                        <p class="text-secondary small mb-0">Strategy V10.1 is the only algorithm the system can run; there is nothing else to select.</p>
+                        <p class="text-secondary small mb-0">Pick the engine to run. V10.1 trades only inside the app daemon; V11 trades only in the 09:25 ET cloud paper cycle. The other engine stays idle.</p>
                     </div>
                     <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-mono" style="font-size: 11px;">
                         <i class="bi bi-cpu-fill me-1"></i>CORE QUANT ENGINE
@@ -483,11 +483,11 @@
 
                 <div class="strategy-select-grid">
                     <!-- Strategy V10.1 - the only strategy -->
-                    <div class="strategy-card-option active" id="strategyCardV10" onclick="selectStrategy('v10')" role="button" tabindex="0">
+                    <div class="strategy-card-option {% if settings.strategy == 'v10' %}active{% endif %}" id="strategyCardV10" onclick="selectStrategy('v10')" role="button" tabindex="0">
                         <div>
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <span class="badge bg-primary text-white font-mono px-2 py-1" style="font-size: 10.5px;">
-                                    <i class="bi bi-stars me-1"></i>SOLE STRATEGY
+                                    <i class="bi bi-stars me-1"></i>DAEMON ENGINE
                                 </span>
                                 <div class="strategy-check-indicator" id="checkV10">
                                     <i class="bi bi-check-lg" style="font-size: 13px;"></i>
@@ -508,6 +508,33 @@
                             <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">Zero Margin</span>
                         </div>
                     </div>
+
+                    <!-- Strategy V11 - cloud paper cycle -->
+                    <div class="strategy-card-option {% if settings.strategy == 'v11' %}active{% endif %}" id="strategyCardV11" onclick="selectStrategy('v11')" role="button" tabindex="0">
+                        <div>
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="badge bg-dark text-white font-mono px-2 py-1" style="font-size: 10.5px;">
+                                    <i class="bi bi-cloud-arrow-up me-1"></i>CLOUD PAPER
+                                </span>
+                                <div class="strategy-check-indicator" id="checkV11">
+                                    <i class="bi bi-check-lg" style="font-size: 13px;"></i>
+                                </div>
+                            </div>
+                            <h6 class="fw-bold text-dark mb-1 font-mono d-flex align-items-center gap-2">
+                                Strategy V11
+                                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size: 10px;">Breadth + Downside Envelope</span>
+                            </h6>
+                            <div class="text-secondary small mb-3" style="font-size: 12px; line-height: 1.55;">
+                                Ranks 17 US ETFs on trend, momentum and quality, sizes them by inverse volatility behind a 12% per-name and 25% per-sector cap, and de-risks to 75% gross when SPY is below its 200-day SMA. Decides on the close, fills at the next open, cash only.
+                            </div>
+                        </div>
+                        <div class="d-flex flex-wrap gap-1 mt-2">
+                            <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">17 ETFs</span>
+                            <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">Trend + Momentum</span>
+                            <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">Sector Caps</span>
+                            <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">75% Brake</span>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -516,10 +543,10 @@
                     <div>
                         <h5 class="fw-bold text-dark mb-1">Portfolio Construction</h5>
                         <p class="text-secondary small mb-0">
-                            Strategy V10.1 is the only live strategy: a QQQ/TQQQ/QLD/BIL rotation driven by the session-N close, a SMA200 regime with a 1.25% buffer, and a 20-day volatility ladder. Cash-only, no margin.
+                            The engine selected above decides the book. V10.1 holds one of QQQ/TQQQ/QLD/BIL from the session-N close; V11 holds up to 15 of 17 US ETFs, ranked on trend, momentum and quality and sized by inverse volatility. Only the selected engine trades; the other stays idle.
                         </p>
                     </div>
-                    <span class="badge bg-primary font-mono">V10.1 FIXED</span>
+                    <span class="badge bg-primary font-mono">{% if settings.strategy == 'v11' %}V11 SELECTED{% else %}V10.1 SELECTED{% endif %}</span>
                 </div>
                 <div class="settings-param-row">
                     <div>
@@ -1236,9 +1263,15 @@ async function clearAuditLogs() {
 
 function selectStrategy(strat) {
     const input = document.getElementById('strategy');
-    const cardV10 = document.getElementById('strategyCardV10');
-    if (input) input.value = 'v10';
-    if (cardV10) cardV10.classList.add('active');
+    if (input) input.value = strat;
+    const cards = { v10: 'strategyCardV10', v11: 'strategyCardV11' };
+    const checks = { v10: 'checkV10', v11: 'checkV11' };
+    for (const key of Object.keys(cards)) {
+        const card = document.getElementById(cards[key]);
+        const check = document.getElementById(checks[key]);
+        if (card) card.classList.toggle('active', key === strat);
+        if (check) check.style.visibility = key === strat ? 'visible' : 'hidden';
+    }
 }
 window.selectStrategy = selectStrategy;
 
