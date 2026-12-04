@@ -216,7 +216,7 @@ Data handling:
 ## 6. Walk-forward and promotion gate
 
 The canonical split is 2010-01-04 → 2018-12-31 in-sample and
-2019-01-01 → 2026-12-02 out-of-sample. V11 is eligible for paper only if, on the
+2019-01-01 → 2026-12-03 out-of-sample. V11 is eligible for paper only if, on the
 same capital and date range:
 
 ```
@@ -231,7 +231,7 @@ report.
 
 The real-data walk-forward does **not** pass the out-of-sample leg: V11 has the
 better Sharpe (0.86 vs 0.82) and drawdown (17.4 % vs 39.6 %) but a lower CAGR
-(8.59 % vs 29.48 %). V11 therefore remains in research, not paper trading.
+(8.58 % vs 29.47 %). V11 therefore remains in research, not paper trading.
 
 ## 7. Paper A/B protocol
 
@@ -249,7 +249,7 @@ point-in-time snapshot. When it does:
 ### Known issues (as of this build)
 
 - **Real-data report, closed gate.** The report now uses the Yahoo ETF snapshot
-  in `data/yahoo` (17 tickers, 2010-01-04 → 2026-12-02). V11 still fails the
+  in `data/yahoo` (17 tickers, 2010-01-04 → 2026-12-03). V11 still fails the
   out-of-sample CAGR leg against V10.1, so the promotion gate is closed.
 - **No live wiring.** V11 is not in `SystemSettings.STRATEGY_CHOICES`; the
   existing live-settings invariant test intentionally keeps that list at V10.1.
