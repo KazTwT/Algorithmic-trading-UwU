@@ -1,0 +1,89 @@
+name: V11 real-data backtest
+
+# One-shot agent run on the cloud: adapt the simulator to the real ETF snapshot,
+# rerun the walk-forward, rewrite the report. Never touches the operator's PC.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: v11-backtest
+  cancel-in-progress: false
+
+jobs:
+  backtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      LOOP_PROJECT: ${{ github.workspace }}
+      LOOP_TEST_TARGETS: "trading.tests.test_strategy_v10 trading.tests.test_strategy_v11"
+      LOOP_TURN_TIMEOUT: "2400"
+      LOOP_STALL_SECONDS: "300"
+      PYTHONUNBUFFERED: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install app dependencies
+        run: pip install -r requirements.txt
+
+      - name: Install OpenCode 1.19.6
+        run: npm install -g opencode-ai@1.19.6
+
+      - name: Write provider config
+        env:
+          SANDBASE_API_KEY: ${{ secrets.SANDBASE_API_KEY }}
+        run: python3 tools/loop/cloud_setup.py
+
+      - name: Download real ETF snapshot
+        run: python3 tools/loop/yahoo_dl.py
+
+      - name: Seed the snapshot onto loop/v11
+        run: |
+          set -euo pipefail
+          git config user.name "OpenCode Loop"
+          git config user.email "loop@localhost"
+          git fetch -q origin loop/v11
+          git worktree add ../seed origin/loop/v11
+          mkdir -p ../seed/data
+          cp -r data/yahoo ../seed/data/yahoo
+          cd ../seed
+          git add data/yahoo
+          git commit -q -m "v11: real ETF price snapshot (Yahoo, 2010-2026)" || echo "snapshot unchanged"
+          git push -q origin HEAD:loop/v11
+
+      - name: Run the V11 real-data agent block
+        run: |
+          set -euo pipefail
+          if [ -z "${SANDBASE_API_KEY:-}" ]; then
+            echo "::error::SANDBASE_API_KEY secret is missing"
+            exit 1
+          fi
+          timeout --signal=TERM 19800 python3 tools/loop/opencode_specialist_loop.py \
+            --name v11real --base origin/loop/v11 \
+            --brief track-v11-realdata.md \
+            --spec docs/strategy_v11_backtest.md --turns 3
+
+      - name: Upload transcript
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v11-backtest-${{ github.run_id }}
+          path: |
+            tools/loop/OpenCode v11real output.txt
+            tools/loop/v11real-state.json
+          if-no-files-found: ignore
+          retention-days: 14
