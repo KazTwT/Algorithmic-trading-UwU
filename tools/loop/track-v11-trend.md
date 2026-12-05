@@ -68,3 +68,36 @@ Report the unbiased universe result as the headline - there is no stock
 snapshot in this track, so there is no survivorship excuse.
 
 Reply `DONE` when the best variant is found or turns are exhausted.
+
+## Track L: the leverage frontier (required by the operator)
+
+The operator requires 30-40% a year. That is a leverage question, not a signal
+question: max sustainable growth is approximately Sharpe^2 / 2, so a Sharpe-0.5
+trend book cannot exceed ~12% even at optimal leverage.
+
+After the 1.0x variants are measured, map the leverage frontier on the best
+trend variant. One deterministic run per rung:
+
+- portfolio volatility targets: 10%, 15%, 20%, 25%, 30%, 35%
+  (these imply roughly 1x, 1.5x, 2x, 2.5x, 3x gross on a 10%-vol book),
+- allow margin up to 3x gross, charge the pinned margin rate,
+- keep the trend gate, sizing, and cost model unchanged.
+
+For every rung report: OOS CAGR, Sharpe, MaxDD, worst year, Calmar, margin
+interest, and annualised turnover.
+
+Selection:
+- **promotable**: highest OOS CAGR with OOS MaxDD <= 40%,
+- **aggressive diagnostic**: highest CAGR overall, labelled
+  `AGGRESSIVE - NOT PROMOTABLE`, with its drawdown stated plainly.
+
+Also place both next to V10.1 (29.48% OOS CAGR, ~48% MaxDD) so the operator can
+see which route actually delivers.
+
+Do not hide the ruin argument: report what a 40-50% drawdown does to a book
+that is also withdrawing for tuition (selling into the trough), and state the
+return the strategy must earn after a 50% loss just to get back to even (+100%).
+
+Rules unchanged: no V10.1 edits, no orders, no credentials, deterministic,
+same costs. Survivorship is not a factor in this track (real ETFs only), so
+there is no bias excuse - but also no free lunch.
