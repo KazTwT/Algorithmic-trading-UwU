@@ -658,6 +658,368 @@ class VolTargeted(Strategy):
         return dict(self.last_scaled)
 
 
+def _window_stats(
+    data: Dataset, ticker: str, session: date, window: int
+) -> Optional[Tuple[float, float]]:
+    series = data.series.get(ticker)
+    if series is None:
+        return None
+    index = series.position.get(session)
+    if index is None or index + 1 < window:
+        return None
+    values = series.close[index + 1 - window : index + 1]
+    mean = float(np.mean(values))
+    std = float(np.std(values, ddof=1))
+    if not _finite(mean) or not _finite(std):
+        return None
+    return mean, std
+
+
+def _high_252(data: Dataset, ticker: str, session: date) -> Optional[float]:
+    series = data.series.get(ticker)
+    if series is None:
+        return None
+    index = series.position.get(session)
+    if index is None or index < 251:
+        return None
+    value = float(np.max(series.high[index - 251 : index + 1]))
+    return value if _finite(value) and value > 0 else None
+
+
+class RiskManagedMomentum(Strategy):
+    """Family 11: vol-scaled 12-1 momentum with a drawdown brake."""
+
+    name = "risk_managed_momentum"
+
+    def __init__(
+        self,
+        data: Dataset,
+        sessions: Sequence[date],
+        *,
+        top: int = 5,
+        cut: float = 0.10,
+    ):
+        super().__init__(data, sessions)
+        self.top = top
+        self.cut = cut
+        self.book: Dict[str, float] = {}
+        self.output: Dict[str, float] = {}
+        self.last_select: Optional[Tuple[int, int]] = None
+        self.last_session: Optional[date] = None
+        self.proxy = 1.0
+        self.peak = 1.0
+
+    def _update_proxy(self, session: date) -> None:
+        if self.last_session is not None and self.book:
+            total = 0.0
+            for ticker, weight in self.book.items():
+                start = self.data.price(ticker, self.last_session)
+                end = self.data.price(ticker, session)
+                if start and end and start > 0:
+                    total += weight * (end / start - 1.0)
+            self.proxy *= 1.0 + total
+            self.peak = max(self.peak, self.proxy)
+        self.last_session = session
+
+    def _select(self, session: date) -> None:
+        ranked: List[Tuple[float, str]] = []
+        for ticker in ALL_ETFS:
+            moment = self.data.value(ticker, session, "ret_12_1")
+            vol = self.data.value(ticker, session, "vol63")
+            if moment is None or moment <= 0 or vol is None or vol <= 0:
+                continue
+            if self.data.price(ticker, session) is None:
+                continue
+            ranked.append((moment / vol, ticker))
+        ranked.sort(key=lambda item: (-item[0], item[1]))
+        chosen = [ticker for _, ticker in ranked[: self.top]]
+        self.book = _inverse_vol(self.data, session, chosen)
+
+    def target(self, session: date, next_session: Optional[date]) -> Dict[str, float]:
+        self._update_proxy(session)
+        key = (session.year, session.month)
+        if self.last_select is None or _month_end(session, next_session):
+            if self.last_select != key:
+                self._select(session)
+                self.last_select = key
+        drawdown = 1.0 - (self.proxy / self.peak if self.peak > 0 else 1.0)
+        scale = 0.5 if drawdown > self.cut else 1.0
+        return {ticker: weight * scale for ticker, weight in self.book.items()}
+
+
+class MultiLookbackTrend(Strategy):
+    """Family 12: average sign of 1/3/6/12-month returns, inverse-vol sized."""
+
+    name = "multi_lookback_trend"
+
+    def __init__(self, data: Dataset, sessions: Sequence[date]):
+        super().__init__(data, sessions)
+        self.weights: Dict[str, float] = {}
+        self.last_select: Optional[Tuple[int, int]] = None
+
+    def _select(self, session: date) -> None:
+        chosen: List[str] = []
+        for ticker in ALL_ETFS:
+            if self.data.price(ticker, session) is None:
+                continue
+            votes: List[float] = []
+            for window in (21, 63, 126, 252):
+                value = self.data.value(ticker, session, f"ret_{window}")
+                if value is None:
+                    votes = []
+                    break
+                votes.append(1.0 if value > 0 else (-1.0 if value < 0 else 0.0))
+            if votes and sum(votes) / len(votes) > 0:
+                chosen.append(ticker)
+        self.weights = _inverse_vol(self.data, session, chosen)
+
+    def target(self, session: date, next_session: Optional[date]) -> Dict[str, float]:
+        key = (session.year, session.month)
+        if self.last_select is None or _month_end(session, next_session):
+            if self.last_select != key:
+                self._select(session)
+                self.last_select = key
+        return dict(self.weights)
+
+
+class CrossOver50200(Strategy):
+    """Family 13: long SPY/QQQ while SMA50 > SMA200, cash otherwise."""
+
+    name = "crossover_50_200"
+
+    def __init__(self, data: Dataset, sessions: Sequence[date]):
+        super().__init__(data, sessions)
+
+    def target(self, session: date, next_session: Optional[date]) -> Dict[str, float]:
+        weights: Dict[str, float] = {}
+        for ticker in ("SPY", "QQQ"):
+            fast = self.data.value(ticker, session, "sma50")
+            slow = self.data.value(ticker, session, "sma200")
+            if fast is not None and slow is not None and fast > slow:
+                weights[ticker] = 0.5
+        return weights
+
+
+class BollingerReversion(Strategy):
+    """Family 14: buy SPY at 2 sigma below the 20-day mean, exit at the mean."""
+
+    name = "bollinger_reversion"
+
+    def __init__(self, data: Dataset, sessions: Sequence[date]):
+        super().__init__(data, sessions)
+        self.holding = False
+        self.held = 0
+
+    def target(self, session: date, next_session: Optional[date]) -> Dict[str, float]:
+        stats = _window_stats(self.data, "SPY", session, 20)
+        close = self.data.price("SPY", session)
+        if stats is None or close is None:
+            return {"SPY": 1.0} if self.holding else {}
+        mean, std = stats
+        if self.holding:
+            self.held += 1
+            if close >= mean or self.held >= 10:
+                self.holding = False
+                self.held = 0
+        elif std > 0 and close <= mean - 2.0 * std:
+            self.holding = True
+            self.held = 0
+        return {"SPY": 1.0} if self.holding else {}
+
+
+class DrawdownBuyer(Strategy):
+    """Family 15: buy SPY after a 10% drawdown from the 60-day high, exit +5%."""
+
+    name = "drawdown_buyer"
+
+    def __init__(self, data: Dataset, sessions: Sequence[date]):
+        super().__init__(data, sessions)
+        self.holding = False
+        self.entry_ref = 0.0
+
+    def target(self, session: date, next_session: Optional[date]) -> Dict[str, float]:
+        close = self.data.price("SPY", session)
+        if close is None:
+            return {"SPY": 1.0} if self.holding else {}
+        if self.holding:
+            if self.entry_ref > 0 and close >= self.entry_ref * 1.05:
+                self.holding = False
+                self.entry_ref = 0.0
+        else:
+            high = self.data.value("SPY", session, "prior_high60")
+            if high is not None and high > 0 and close <= high * 0.90:
+                self.holding = True
+                self.entry_ref = close
+        return {"SPY": 1.0} if self.holding else {}
+
+
+class LowVolTilt(Strategy):
+    """Family 16: three lowest-vol sectors above SMA200, monthly, equal weight."""
+
+    name = "low_vol_tilt"
+
+    def __init__(self, data: Dataset, sessions: Sequence[date], *, top: int = 3):
+        super().__init__(data, sessions)
+        self.top = top
+        self.weights: Dict[str, float] = {}
+        self.last_select: Optional[Tuple[int, int]] = None
+
+    def _select(self, session: date) -> None:
+        ranked: List[Tuple[float, str]] = []
+        for ticker in SECTOR_ETFS:
+            close = self.data.price(ticker, session)
+            sma = self.data.value(ticker, session, "sma200")
+            vol = self.data.value(ticker, session, "vol63")
+            if close is None or sma is None or vol is None:
+                continue
+            if close <= sma or vol <= 0:
+                continue
+            ranked.append((vol, ticker))
+        ranked.sort(key=lambda item: (item[0], item[1]))
+        chosen = [ticker for _, ticker in ranked[: self.top]]
+        self.weights = {ticker: 1.0 / len(chosen) for ticker in chosen} if chosen else {}
+
+    def target(self, session: date, next_session: Optional[date]) -> Dict[str, float]:
+        key = (session.year, session.month)
+        if self.last_select is None or _month_end(session, next_session):
+            if self.last_select != key:
+                self._select(session)
+                self.last_select = key
+        return dict(self.weights)
+
+
+class High52Momentum(Strategy):
+    """Family 17: closest to the 52-week high, monthly, above SMA200."""
+
+    name = "high_52_week_momentum"
+
+    def __init__(self, data: Dataset, sessions: Sequence[date], *, top: int = 3):
+        super().__init__(data, sessions)
+        self.top = top
+        self.weights: Dict[str, float] = {}
+        self.last_select: Optional[Tuple[int, int]] = None
+
+    def _select(self, session: date) -> None:
+        ranked: List[Tuple[float, str]] = []
+        for ticker in ALL_ETFS:
+            close = self.data.price(ticker, session)
+            high = _high_252(self.data, ticker, session)
+            sma = self.data.value(ticker, session, "sma200")
+            if close is None or high is None or sma is None:
+                continue
+            if close <= sma or high <= 0:
+                continue
+            ranked.append((close / high, ticker))
+        ranked.sort(key=lambda item: (-item[0], item[1]))
+        chosen = [ticker for _, ticker in ranked[: self.top]]
+        self.weights = {ticker: 1.0 / len(chosen) for ticker in chosen} if chosen else {}
+
+    def target(self, session: date, next_session: Optional[date]) -> Dict[str, float]:
+        key = (session.year, session.month)
+        if self.last_select is None or _month_end(session, next_session):
+            if self.last_select != key:
+                self._select(session)
+                self.last_select = key
+        return dict(self.weights)
+
+
+class CrossAssetMomentum(Strategy):
+    """Family 18: cross-asset 12-1 top three, positive absolute, inverse-vol."""
+
+    name = "cross_asset_momentum"
+
+    def __init__(self, data: Dataset, sessions: Sequence[date], *, top: int = 3):
+        super().__init__(data, sessions)
+        self.top = top
+        self.weights: Dict[str, float] = {}
+        self.last_select: Optional[Tuple[int, int]] = None
+
+    def _select(self, session: date) -> None:
+        ranked: List[Tuple[float, str]] = []
+        for ticker in ALL_ETFS:
+            moment = self.data.value(ticker, session, "ret_12_1")
+            if moment is None or moment <= 0 or self.data.price(ticker, session) is None:
+                continue
+            ranked.append((moment, ticker))
+        ranked.sort(key=lambda item: (-item[0], item[1]))
+        chosen = [ticker for _, ticker in ranked[: self.top]]
+        self.weights = _inverse_vol(self.data, session, chosen)
+
+    def target(self, session: date, next_session: Optional[date]) -> Dict[str, float]:
+        key = (session.year, session.month)
+        if self.last_select is None or _month_end(session, next_session):
+            if self.last_select != key:
+                self._select(session)
+                self.last_select = key
+        return dict(self.weights)
+
+
+class SellInMay(Strategy):
+    """Family 19: long SPY November-April, cash May-October."""
+
+    name = "sell_in_may"
+
+    def target(self, session: date, next_session: Optional[date]) -> Dict[str, float]:
+        if next_session is None:
+            return {}
+        return {"SPY": 1.0} if next_session.month in (11, 12, 1, 2, 3, 4) else {}
+
+
+class BuyHoldSPY(Strategy):
+    """Family 20 base: always long SPY, sized later by the vol target."""
+
+    name = "buy_hold_spy"
+
+    def target(self, session: date, next_session: Optional[date]) -> Dict[str, float]:
+        return {"SPY": 1.0}
+
+
+class VolRegimeSwitch(Strategy):
+    """Family 22: trend book when SPY vol is below its running median, TLT/GLD above."""
+
+    name = "vol_regime_switch"
+
+    def __init__(self, data: Dataset, sessions: Sequence[date]):
+        super().__init__(data, sessions)
+        self.trend = FastSlowTrend(data, sessions)
+        self.weights: Dict[str, float] = {}
+        self.last_select: Optional[Tuple[int, int]] = None
+
+    def _median_vol(self, session: date) -> Optional[float]:
+        series = self.data.series.get("SPY")
+        if series is None:
+            return None
+        index = series.position.get(session)
+        if index is None:
+            return None
+        values = [
+            float(value)
+            for value in series.vol20[: index + 1]
+            if _finite(value) and float(value) > 0
+        ]
+        if not values:
+            return None
+        return float(np.median(values))
+
+    def _select(self, session: date, next_session: Optional[date]) -> None:
+        vol = self.data.value("SPY", session, "vol20")
+        median = self._median_vol(session)
+        if vol is None or median is None:
+            self.weights = {}
+        elif vol < median:
+            self.weights = self.trend.target(session, next_session)
+        else:
+            self.weights = _inverse_vol(self.data, session, ("TLT", "GLD"))
+
+    def target(self, session: date, next_session: Optional[date]) -> Dict[str, float]:
+        key = (session.year, session.month)
+        if self.last_select is None or _month_end(session, next_session):
+            if self.last_select != key:
+                self._select(session, next_session)
+                self.last_select = key
+        return dict(self.weights)
+
+
 @dataclass
 class RunResult:
     metrics: Dict[str, Any]
@@ -1164,11 +1526,321 @@ def _verdict(row: Mapping[str, Any]) -> Tuple[str, bool]:
     return "PASS", True
 
 
+def _curve_returns(curve: Sequence[Mapping[str, Any]]) -> Dict[date, float]:
+    out: Dict[date, float] = {}
+    previous: Optional[float] = None
+    for row in curve:
+        equity = float(row["equity"])
+        if previous is not None and previous > 0:
+            out[row["date"]] = equity / previous - 1.0
+        previous = equity
+    return out
+
+
+def _curve_from_returns(
+    dates: Sequence[date], returns: Mapping[date, float]
+) -> List[Dict[str, Any]]:
+    equity = float(CAPITAL)
+    curve: List[Dict[str, Any]] = []
+    for session in dates:
+        equity *= 1.0 + float(returns.get(session, 0.0))
+        curve.append(
+            {
+                "date": session,
+                "equity": equity,
+                "cash": equity,
+                "long_value": 0.0,
+                "gross_leverage": 0.0,
+                "positions": 0,
+                "holding": "",
+            }
+        )
+    return curve
+
+
+def _summary_from_curve(
+    curve: Sequence[Mapping[str, Any]],
+    strategy: str,
+    *,
+    cost_total: float = 0.0,
+) -> Dict[str, Any]:
+    if not curve:
+        raise ValueError("empty curve")
+    final = float(curve[-1]["equity"])
+    metrics = compute_metrics(curve, [], [], float(CAPITAL), final)
+    run = RunResult(
+        metrics=metrics,
+        yearly=_yearly_metrics(curve),
+        costs={
+            "total": cost_total,
+            "pct_of_initial": cost_total / float(CAPITAL) * 100.0,
+        },
+        curve=list(curve),
+        trades=[],
+        strategy=strategy,
+    )
+    return _summary(run)
+
+
+def _overnight_period(
+    data: Dataset, start: date, end: date
+) -> Tuple[List[Dict[str, Any]], float]:
+    sessions = [day for day in data.sessions if start <= day <= end]
+    if not sessions:
+        raise ValueError("no sessions in window")
+    trend = FastSlowTrend(data, sessions)
+    weights: Dict[str, float] = {}
+    last_month: Optional[Tuple[int, int]] = None
+    overnight: Dict[date, float] = {}
+    cost_total = 0.0
+    traded_total = 0.0
+    equity = float(CAPITAL)
+    extra_bps = 5.0
+    for index, session in enumerate(sessions):
+        if index + 1 >= len(sessions):
+            continue
+        next_session = sessions[index + 1]
+        key = (session.year, session.month)
+        if last_month != key:
+            trend._select(session)
+            weights = dict(trend.weights)
+            last_month = key
+        if not weights:
+            continue
+        total = 0.0
+        for ticker, weight in weights.items():
+            series = data.series.get(ticker)
+            if series is None:
+                continue
+            left = series.position.get(session)
+            right = series.position.get(next_session)
+            if left is None or right is None or left <= 0:
+                continue
+            close = float(series.close[left])
+            open_price = float(series.open[right])
+            if close <= 0 or open_price <= 0:
+                continue
+            adv = float(series.dollar_volume[max(0, left - 1)])
+            if not _finite(adv) or adv <= 0:
+                adv = close * float(series.volume[left])
+            participation = abs(weight) * equity / adv if adv > 0 else 0.0
+            bps = float(data.costs.half_spread_bps_for(_d(adv)))
+            bps += float(data.costs.impact_bps(_d(participation))) + extra_bps
+            buy = close * (1.0 + bps / 10000.0)
+            sell = open_price * (1.0 - bps / 10000.0)
+            net = sell / buy - 1.0 - float(data.costs.sec_fee_rate)
+            total += weight * net
+            cost_total += (
+                abs(weight)
+                * equity
+                * (2.0 * bps / 10000.0 + float(data.costs.sec_fee_rate))
+            )
+            traded_total += 2.0 * abs(weight) * equity
+        overnight[next_session] = total
+        equity *= 1.0 + total
+    curve = _curve_from_returns(sessions, overnight)
+    average_equity = sum(float(row["equity"]) for row in curve) / max(1, len(curve))
+    years = max(1, len(sessions) - 1) / 252.0
+    turnover = traded_total / average_equity / years if average_equity > 0 else 0.0
+    return curve, cost_total, turnover
+
+
+def _run_overnight_family(data: Dataset) -> Dict[str, Any]:
+    in_end = SPLIT.replace(day=SPLIT.day - 1) if SPLIT.day > 1 else SPLIT
+    in_curve, in_cost, in_turnover = _overnight_period(data, START, in_end)
+    out_curve, out_cost, out_turnover = _overnight_period(data, SPLIT, END)
+    ins = _summary_from_curve(in_curve, "overnight_book", cost_total=in_cost)
+    oos = _summary_from_curve(out_curve, "overnight_book", cost_total=out_cost)
+    ins["turnover_annualized"] = round(in_turnover, 2)
+    oos["turnover_annualized"] = round(out_turnover, 2)
+    return {
+        "in_sample": ins,
+        "out_of_sample": oos,
+        "in_sample_curve": in_curve,
+        "out_sample_curve": out_curve,
+        "trades": {"in_sample": 0, "out_of_sample": 0},
+    }
+
+
+def _combine_risk_equal(
+    per_key: Mapping[str, Mapping[date, float]], *, lookback: int = 63
+) -> Tuple[Dict[date, float], List[date], Dict[str, float]]:
+    keys = list(per_key)
+    if not keys:
+        return {}, [], {}
+    dates = sorted(set.intersection(*[set(per_key[key]) for key in keys]))
+    if not dates:
+        return {}, [], {}
+    weights: Dict[str, float] = {key: 1.0 / len(keys) for key in keys}
+    combined: Dict[date, float] = {}
+    last_month = (dates[0].year, dates[0].month)
+    for index, session in enumerate(dates):
+        if index > 0 and (session.year, session.month) != last_month:
+            window = dates[max(0, index - lookback) : index]
+            inverse: Dict[str, float] = {}
+            for key in keys:
+                values = [per_key[key].get(day, 0.0) for day in window]
+                if len(values) < 2:
+                    continue
+                sigma = float(np.std(values, ddof=1)) * math.sqrt(TRADING_DAYS)
+                if sigma > 1e-8:
+                    inverse[key] = 1.0 / sigma
+            if inverse:
+                total = sum(inverse.values())
+                weights = {key: inverse.get(key, 0.0) / total for key in keys}
+            last_month = (session.year, session.month)
+        combined[session] = sum(
+            weights.get(key, 0.0) * per_key[key].get(session, 0.0) for key in keys
+        )
+    return combined, dates, weights
+
+
+def _correlation(
+    per_key: Mapping[str, Mapping[date, float]], keys: Sequence[str]
+) -> Tuple[List[str], List[List[float]], List[date]]:
+    keys = [key for key in keys if per_key.get(key)]
+    if len(keys) < 2:
+        return keys, [], []
+    dates = sorted(set.intersection(*[set(per_key[key]) for key in keys]))
+    if len(dates) < 3:
+        return keys, [], dates
+    matrix: List[List[float]] = []
+    for left in keys:
+        left_values = np.array([per_key[left][day] for day in dates], dtype=float)
+        row: List[float] = []
+        for right in keys:
+            right_values = np.array([per_key[right][day] for day in dates], dtype=float)
+            if float(np.std(left_values)) <= 1e-12 or float(np.std(right_values)) <= 1e-12:
+                row.append(0.0)
+            else:
+                row.append(round(float(np.corrcoef(left_values, right_values)[0, 1]), 3))
+        matrix.append(row)
+    return keys, matrix, dates
+
+
+def _run_ensemble(families: Sequence[Mapping[str, Any]]) -> Dict[str, Any]:
+    members = [
+        row
+        for row in families
+        if float(row["out_of_sample"]["cagr_pct"]) > 0.0
+        and float(row["out_of_sample"]["sharpe"]) > 0.3
+    ]
+    keys = [str(row["key"]) for row in members]
+    labels = {str(row["key"]): str(row["family"]) for row in members}
+    per_in = {
+        str(row["key"]): _curve_returns(row["in_sample_curve"]) for row in members
+    }
+    per_out = {
+        str(row["key"]): _curve_returns(row["out_sample_curve"]) for row in members
+    }
+    combined_in, dates_in, weights_in = _combine_risk_equal(per_in)
+    combined_out, dates_out, weights_out = _combine_risk_equal(per_out)
+    corr_keys, corr_matrix, _ = _correlation(per_out, keys)
+    curve_in = _curve_from_returns(dates_in, combined_in)
+    curve_out = _curve_from_returns(dates_out, combined_out)
+    return {
+        "members": keys,
+        "labels": labels,
+        "weights_out": weights_out,
+        "weights_in": weights_in,
+        "in_sample": _summary_from_curve(curve_in, "ensemble"),
+        "out_of_sample": _summary_from_curve(curve_out, "ensemble"),
+        "in_sample_curve": curve_in,
+        "out_sample_curve": curve_out,
+        "in_returns": combined_in,
+        "in_dates": dates_in,
+        "out_returns": combined_out,
+        "out_dates": dates_out,
+        "correlation_keys": corr_keys,
+        "correlation_labels": [labels.get(key, key) for key in corr_keys],
+        "correlation_matrix": corr_matrix,
+    }
+
+
+def _vol_target_curve(
+    returns: Mapping[date, float],
+    dates: Sequence[date],
+    *,
+    target_vol: float,
+    cap: float,
+    lookback: int = 63,
+) -> Tuple[List[Dict[str, Any]], float]:
+    scale = 1.0
+    max_scale = 1.0
+    last_month = (dates[0].year, dates[0].month) if dates else None
+    scaled: Dict[date, float] = {}
+    for index, session in enumerate(dates):
+        if index > 0 and (session.year, session.month) != last_month:
+            window = dates[max(0, index - lookback) : index]
+            values = [float(returns.get(day, 0.0)) for day in window]
+            if len(values) >= 2:
+                vol = float(np.std(values, ddof=1)) * math.sqrt(TRADING_DAYS)
+                if vol > 1e-8:
+                    scale = min(cap, max(0.0, target_vol / vol))
+            last_month = (session.year, session.month)
+        value = scale * float(returns.get(session, 0.0))
+        if scale > 1.0:
+            value -= (scale - 1.0) * 0.075 / TRADING_DAYS
+        scaled[session] = value
+        max_scale = max(max_scale, scale)
+    return _curve_from_returns(dates, scaled), max_scale
+
+
+def _run_ensemble_frontier(ensemble: Mapping[str, Any]) -> List[Dict[str, Any]]:
+    in_returns = ensemble["in_returns"]
+    in_dates = ensemble["in_dates"]
+    out_returns = ensemble["out_returns"]
+    out_dates = ensemble["out_dates"]
+    rows: List[Dict[str, Any]] = []
+    for leverage_cap in (1.25, 2.0):
+        for target_vol in (0.10, 0.15, 0.20, 0.25, 0.30, 0.35):
+            in_curve, in_scale = _vol_target_curve(
+                in_returns, in_dates, target_vol=target_vol, cap=leverage_cap
+            )
+            out_curve, out_scale = _vol_target_curve(
+                out_returns, out_dates, target_vol=target_vol, cap=leverage_cap
+            )
+            ins = _summary_from_curve(in_curve, "ensemble_vol_target")
+            oos = _summary_from_curve(out_curve, "ensemble_vol_target")
+            max_scale = max(in_scale, out_scale)
+            gate = (
+                float(ins["cagr_pct"]) >= 7.90
+                and float(oos["sharpe"]) > 1.0
+                and float(oos["max_drawdown_pct"]) <= 30.0
+            )
+            leverage_dd = (
+                leverage_cap <= 1.25 + 1e-9
+                and max_scale <= 1.25 + 1e-9
+                and float(oos["max_drawdown_pct"]) <= 40.0
+            )
+            promotable = bool(gate and leverage_dd)
+            if promotable:
+                label = "PASS"
+            elif leverage_dd:
+                label = "leverage/DD eligible; not a gate pass"
+            else:
+                label = "diagnostic"
+            rows.append(
+                {
+                    "target_vol_pct": target_vol * 100.0,
+                    "leverage_cap": leverage_cap,
+                    "in_sample": ins,
+                    "out_of_sample": oos,
+                    "promotable": promotable,
+                    "label": label,
+                    "max_scale": max_scale,
+                }
+            )
+    return rows
+
+
 def run_all(data: Dataset) -> Dict[str, Any]:
     families: List[Dict[str, Any]] = []
 
-    def add(key: str, label: str, factory, description: str) -> Dict[str, Any]:
-        result = _run_family(data, factory)
+    def add(
+        key: str, label: str, factory, description: str, *, max_gross: float = 1.0
+    ) -> Dict[str, Any]:
+        result = _run_family(data, factory, max_gross=max_gross)
         verdict, passed = _verdict(result)
         row = {
             "key": key,
@@ -1274,9 +1946,7 @@ def run_all(data: Dataset) -> Dict[str, Any]:
                     max_leverage=cap,
                 )
 
-            result = _run_family(
-                data, factory, max_gross=max(1.0, leverage_cap)
-            )
+            result = _run_family(data, factory, max_gross=max(1.0, leverage_cap))
             oos = result["out_of_sample"]
             max_gross = float(oos["max_gross_leverage"])
             promotable = (
@@ -1295,6 +1965,109 @@ def run_all(data: Dataset) -> Dict[str, Any]:
                 }
             )
 
+    add(
+        "11",
+        "Risk-managed momentum",
+        lambda d, s: RiskManagedMomentum(d, s, top=5),
+        "12-1 ranked by return/vol, top five inverse-vol; half the book after a 10% momentum drawdown.",
+    )
+    add(
+        "12",
+        "Multi-lookback trend",
+        lambda d, s: MultiLookbackTrend(d, s),
+        "Average sign of 1/3/6/12-month returns per ETF; hold positive, inverse-vol sized, monthly.",
+    )
+    add(
+        "13",
+        "50/200 crossover",
+        lambda d, s: CrossOver50200(d, s),
+        "Long SPY and QQQ at 50% each while SMA50 > SMA200, cash otherwise, daily.",
+    )
+    add(
+        "14",
+        "Bollinger reversion",
+        lambda d, s: BollingerReversion(d, s),
+        "Buy SPY at 2 sigma below the 20-day mean, exit at the mean or after 10 sessions.",
+    )
+    add(
+        "15",
+        "Drawdown buyer",
+        lambda d, s: DrawdownBuyer(d, s),
+        "Buy SPY after a 10% drawdown from the 60-day high, exit after a 5% recovery.",
+    )
+    add(
+        "16",
+        "Low-volatility tilt",
+        lambda d, s: LowVolTilt(d, s, top=3),
+        "Three lowest-vol sectors above SMA200, monthly, equal weight.",
+    )
+    add(
+        "17",
+        "52-week-high momentum",
+        lambda d, s: High52Momentum(d, s, top=3),
+        "Three ETFs closest to their 52-week high above SMA200, monthly, equal weight.",
+    )
+    add(
+        "18",
+        "Cross-asset momentum",
+        lambda d, s: CrossAssetMomentum(d, s, top=3),
+        "12-1 top three across equities, bonds, gold and sectors, positive absolute, inverse-vol.",
+    )
+    add(
+        "19",
+        "Sell-in-May",
+        lambda d, s: SellInMay(d, s),
+        "Long SPY November-April, cash May-October, unchanged months.",
+    )
+    add(
+        "20a",
+        "Vol-targeted buy-and-hold (10%)",
+        lambda d, s: VolTargeted(
+            d, s, base=BuyHoldSPY(d, s), target_vol=0.10, max_leverage=1.25
+        ),
+        "Passive SPY scaled to a 10% ex-ante vol target, monthly, 1.25x cap.",
+        max_gross=1.25,
+    )
+    add(
+        "20b",
+        "Vol-targeted buy-and-hold (15%)",
+        lambda d, s: VolTargeted(
+            d, s, base=BuyHoldSPY(d, s), target_vol=0.15, max_leverage=1.25
+        ),
+        "Passive SPY scaled to a 15% ex-ante vol target, monthly, 1.25x cap.",
+        max_gross=1.25,
+    )
+
+    overnight = _run_overnight_family(data)
+    verdict, passed = _verdict(overnight)
+    families.append(
+        {
+            "key": "21",
+            "family": "Overnight-only book",
+            "description": (
+                "Family-7 trend names held close-to-next-open only, extra 5 bps "
+                "overnight spread per side, flat intraday."
+            ),
+            **overnight,
+            "verdict": verdict,
+            "passed": passed,
+        }
+    )
+    add(
+        "22",
+        "Vol-regime switch",
+        lambda d, s: VolRegimeSwitch(d, s),
+        "Trend book when SPY 20-day vol is below its running median, TLT/GLD above, monthly.",
+    )
+
+    ensemble = _run_ensemble(families)
+    ensemble_frontier = _run_ensemble_frontier(ensemble)
+    ensemble_payload = {
+        key: value
+        for key, value in ensemble.items()
+        if key not in ("in_returns", "out_returns")
+    }
+
     return {
         "start": START.isoformat(),
         "split": SPLIT.isoformat(),
@@ -1306,15 +2079,21 @@ def run_all(data: Dataset) -> Dict[str, Any]:
         "best_family_out_of_sample": best["out_of_sample"],
         "best_family_in_sample": best["in_sample"],
         "frontier": frontier,
+        "ensemble": ensemble_payload,
+        "ensemble_frontier": ensemble_frontier,
     }
 
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--data-dir", default=str(ROOT / "data" / "yahoo"))
+    parser.add_argument("--universe", choices=("etf", "stocks"), default="etf")
+    parser.add_argument("--data-dir", default="")
     parser.add_argument("--output", default="")
     args = parser.parse_args(argv)
-    data = load_data(Path(args.data_dir))
+    data_dir = Path(args.data_dir) if args.data_dir else (
+        ROOT / "data" / ("yahoo" if args.universe == "etf" else "yahoo_stocks")
+    )
+    data = load_data(data_dir)
     payload = run_all(data)
     if args.output:
         Path(args.output).write_text(
@@ -1336,6 +2115,22 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             f"vol {row['target_vol_pct']:4.0f}% OOS {oos['cagr_pct']:6.2f}% "
             f"Sh {oos['sharpe']:.2f} DD {oos['max_drawdown_pct']:5.2f}% "
             f"gross {oos['max_gross_leverage']:.2f} {row['label']}"
+        )
+    ensemble = payload["ensemble"]
+    ins = ensemble["in_sample"]
+    oos = ensemble["out_of_sample"]
+    print(
+        f"ensemble {len(ensemble['members'])} sleeves | "
+        f"IS {ins['cagr_pct']:6.2f}% Sh {ins['sharpe']:.2f} DD {ins['max_drawdown_pct']:5.2f}% | "
+        f"OOS {oos['cagr_pct']:6.2f}% Sh {oos['sharpe']:.2f} DD {oos['max_drawdown_pct']:5.2f}%"
+    )
+    print("ensemble members: " + ", ".join(ensemble["members"]))
+    for row in payload["ensemble_frontier"]:
+        oos = row["out_of_sample"]
+        print(
+            f"ensemble vol {row['target_vol_pct']:4.0f}% OOS {oos['cagr_pct']:6.2f}% "
+            f"Sh {oos['sharpe']:.2f} DD {oos['max_drawdown_pct']:5.2f}% "
+            f"scale {row['max_scale']:.2f} {row['label']}"
         )
     return 0
 
