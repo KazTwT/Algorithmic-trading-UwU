@@ -1,0 +1,5 @@
+{
+  "since": "2026-12-04",
+  "equity": 107377.71,
+  "note": "Alpaca paper equity immediately before the first V11 book was placed. After-tax P&L is measured from here, not from the account's lifetime."
+}

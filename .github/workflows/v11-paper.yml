@@ -88,11 +88,22 @@ jobs:
           python tools/v11_paper.py "${args[@]}" --cap "$CAP"
           cat tools/loop/v11-paper-last.json
 
+      - name: After-tax report
+        if: steps.window.outputs.run == 'true' && steps.gate.outputs.run == 'true'
+        run: |
+          set -euo pipefail
+          since="$(python -c "import json;print(json.load(open('tools/loop/v11-baseline.json'))['since'])")"
+          base="$(python -c "import json;print(json.load(open('tools/loop/v11-baseline.json'))['equity'])")"
+          python tools/tax_report.py --since "$since" --start-equity "$base" | tee tools/loop/v11-tax-last.txt
+
       - name: Upload report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: v11-paper-${{ github.run_id }}
-          path: tools/loop/v11-paper-last.json
+          path: |
+            tools/loop/v11-paper-last.json
+            tools/loop/v11-tax-last.json
+            tools/loop/v11-tax-last.txt
           if-no-files-found: ignore
           retention-days: 30
