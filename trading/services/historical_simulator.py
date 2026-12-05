@@ -215,9 +215,11 @@ class V11Series:
         self.atr14 = self._atr(14)
         self.dollar_volume = _rolling_mean(self.close * self.volume.astype(float), 20)
         self.returns: Dict[int, np.ndarray] = {}
-        for window in (21, 42, 63, 84, 105, 126, 252):
+        for window in (5, 10, 21, 42, 63, 84, 105, 126, 252):
             self.returns[window] = self._total_return(window)
         self.returns_12_1 = self._skip_return(252, 21)
+        self.prior_high20 = self._prior_high(20)
+        self.prior_high60 = self._prior_high(60)
 
     def _annualised_vol(self, window: int) -> np.ndarray:
         n = len(self.close)
@@ -269,6 +271,22 @@ class V11Series:
             numerator = self.close[lookback - skip : n - skip]
             denominator = self.close[: n - lookback]
             out[lookback:] = numerator / denominator - 1.0
+        return out
+
+    def _prior_high(self, window: int) -> np.ndarray:
+        """Highest high over the ``window`` sessions *before* each session.
+
+        A breakout compares today's close with a level that excludes today's
+        bar, so the comparison is point-in-time and cannot see the break it is
+        supposed to detect.
+        """
+
+        n = len(self.close)
+        out = np.full(n, np.nan)
+        if n <= window or window <= 0:
+            return out
+        view = np.lib.stride_tricks.sliding_window_view(self.high, window)
+        out[window:] = view[: n - window].max(axis=1)
         return out
 
     def __len__(self) -> int:
@@ -406,17 +424,27 @@ class V11Feed:
             window: float(series.returns[window][index])
             if math.isfinite(float(series.returns[window][index]))
             else 0.0
-            for window in (21, 42, 63, 84, 105, 126, 252)
+            for window in (5, 10, 21, 42, 63, 84, 105, 126, 252)
         }
         ret_12_1 = float(series.returns_12_1[index])
         if not math.isfinite(ret_12_1):
             ret_12_1 = 0.0
+        high_20 = float(series.prior_high20[index])
+        if not math.isfinite(high_20):
+            high_20 = 0.0
+        high_60 = float(series.prior_high60[index])
+        if not math.isfinite(high_60):
+            high_60 = 0.0
         return V11Candidate(
             ticker=ticker,
             sector=self.sectors.get(ticker, meta.get("sector", "Unknown")),
             close=close,
             sma200=sma200,
             sma50=sma50,
+            ret_5=returns[5],
+            ret_10=returns[10],
+            high_20=high_20,
+            high_60=high_60,
             ret_21=returns[21],
             ret_42=returns[42],
             ret_63=returns[63],
@@ -738,7 +766,7 @@ class V11Simulator:
     def _desired_weight(self, target: V11Target, ticker: str, equity_ref: float) -> float:
         weight = target.weight
         position = self.positions.get(ticker)
-        if position is not None and equity_ref > 0:
+        if position is not None and equity_ref > 0 and target.reason != "tactical":
             current = float(position.last_price * Decimal(position.quantity)) / equity_ref
             add = pyramid_add_fraction(
                 float(position.entry_price),
@@ -867,6 +895,13 @@ class V11Simulator:
             self.state = decision.state
             return decision
         frame = replace(frame, equity=float(self.equity()))
+        if bool(self.cfg.get("tactical_enabled")):
+            for ticker in self.state.tactical_tickers:
+                position = self.positions.get(ticker)
+                if position is not None:
+                    self.state.tactical_entry_price[ticker] = float(
+                        position.entry_price
+                    )
         decision = self._decision_fn(frame, self.state, set(self.positions))
         self.state = decision.state
         if self.forced_exits:

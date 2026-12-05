@@ -87,6 +87,18 @@ DEFAULT_V11_CONFIG: Dict[str, Any] = {
     "trend_gate_return": "126",
     "defensive_ticker": "",
     "max_names_per_sector": 0,
+    # Barbell (core + tactical) research overlay.  When disabled the engine is
+    # byte-for-byte the single-book V11 strategy.  The tactical sleeve is a
+    # separate, fixed slice of gross devoted to short-horizon trades; the core
+    # sleeve keeps the documented V11S-M5R rules on the remaining slice.
+    "tactical_enabled": False,
+    "tactical_weight": 0.0,
+    "tactical_rule": "momentum10",
+    "tactical_positions": 5,
+    "tactical_rebalance_sessions": 1,
+    "tactical_hold_sessions": 7,
+    "tactical_stop_pct": 0.05,
+    "tactical_max_names_per_sector": 2,
     "selection_rank_buffer": 0,
     "derisk_drawdown": 0.12,
     "halt_drawdown": 0.20,
@@ -149,6 +161,10 @@ class V11Candidate:
     close: float
     sma200: float
     sma50: float = 0.0
+    ret_5: float = 0.0
+    ret_10: float = 0.0
+    high_20: float = 0.0
+    high_60: float = 0.0
     ret_21: float = 0.0
     ret_42: float = 0.0
     ret_63: float = 0.0
@@ -203,6 +219,10 @@ class V11State:
     held_tickers: Tuple[str, ...] = ()
     selection_tickers: Tuple[str, ...] = ()
     selection_remaining: int = 0
+    tactical_tickers: Tuple[str, ...] = ()
+    tactical_remaining: Dict[str, int] = field(default_factory=dict)
+    tactical_entry_price: Dict[str, float] = field(default_factory=dict)
+    tactical_rebalance_remaining: int = 0
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -219,6 +239,10 @@ class V11State:
             "held_tickers": list(self.held_tickers),
             "selection_tickers": list(self.selection_tickers),
             "selection_remaining": self.selection_remaining,
+            "tactical_tickers": list(self.tactical_tickers),
+            "tactical_remaining": dict(self.tactical_remaining),
+            "tactical_entry_price": dict(self.tactical_entry_price),
+            "tactical_rebalance_remaining": self.tactical_rebalance_remaining,
         }
 
     @classmethod
@@ -237,6 +261,18 @@ class V11State:
             held_tickers=tuple(payload.get("held_tickers") or ()),
             selection_tickers=tuple(payload.get("selection_tickers") or ()),
             selection_remaining=int(payload.get("selection_remaining", 0)),
+            tactical_tickers=tuple(payload.get("tactical_tickers") or ()),
+            tactical_remaining={
+                str(ticker): int(value)
+                for ticker, value in dict(payload.get("tactical_remaining") or {}).items()
+            },
+            tactical_entry_price={
+                str(ticker): float(value)
+                for ticker, value in dict(payload.get("tactical_entry_price") or {}).items()
+            },
+            tactical_rebalance_remaining=int(
+                payload.get("tactical_rebalance_remaining", 0)
+            ),
         )
 
 
@@ -488,6 +524,197 @@ def select_positions(
             rest = [row for row in rows if row.candidate.ticker not in set(locked)]
             return take(priority + rest)
     return take(rows)
+
+
+def _tactical_score(row: V11Score, cfg: Mapping[str, Any]) -> Optional[float]:
+    """Return a descending sort score for the configured tactical rule.
+
+    ``None`` means the name fails the rule's eligibility filter.  All inputs
+    are known at the decision close, so there is no lookahead.
+    """
+
+    candidate = row.candidate
+    rule = str(cfg.get("tactical_rule", "momentum10") or "momentum10").lower()
+    if rule in {"none", "off", "cash"}:
+        return None
+    if rule in {"breakout", "breakout20", "high20"}:
+        if candidate.sma200 <= 0 or candidate.close <= candidate.sma200:
+            return None
+        if candidate.high_20 <= 0 or candidate.close < candidate.high_20:
+            return None
+        return candidate.ret_10
+    if rule in {"reversal", "reversal5", "short_reversal"}:
+        if candidate.sma200 <= 0 or candidate.close <= candidate.sma200:
+            return None
+        return -candidate.ret_5
+    if rule in {"earnings_drift", "drift", "drift10"}:
+        if candidate.sma50 <= 0 or candidate.close <= candidate.sma50:
+            return None
+        if candidate.high_20 <= 0 or candidate.close < candidate.high_20:
+            return None
+        return candidate.ret_10
+    # Default: 10-session momentum above the 50-session mean.
+    if candidate.sma50 <= 0 or candidate.close <= candidate.sma50:
+        return None
+    return candidate.ret_10
+
+
+def tactical_candidates(
+    scored: Sequence[V11Score], config: Optional[Mapping[str, Any]] = None
+) -> Tuple[V11Score, ...]:
+    cfg = resolve_config(config)
+    rows: List[Tuple[float, V11Score]] = []
+    for row in eligible_candidates(scored, cfg):
+        score = _tactical_score(row, cfg)
+        if score is not None and math.isfinite(score):
+            rows.append((score, row))
+    rows.sort(key=lambda item: (-round(item[0], 12), item[1].candidate.ticker))
+    return tuple(row for _, row in rows)
+
+
+def select_tactical(
+    scored: Sequence[V11Score],
+    config: Optional[Mapping[str, Any]] = None,
+    *,
+    exclude: Optional[Iterable[str]] = None,
+    limit: Optional[int] = None,
+) -> Tuple[V11Score, ...]:
+    cfg = resolve_config(config)
+    excluded = set(exclude or ())
+    cap = max(1, int(limit if limit is not None else cfg["tactical_positions"]))
+    max_per_sector = max(0, int(cfg.get("tactical_max_names_per_sector", 0) or 0))
+    chosen: List[V11Score] = []
+    counts: Dict[str, int] = {}
+    for row in tactical_candidates(scored, cfg):
+        ticker = row.candidate.ticker
+        if ticker in excluded:
+            continue
+        sector = _sector_of(row.candidate)
+        if max_per_sector and counts.get(sector, 0) >= max_per_sector:
+            continue
+        chosen.append(row)
+        counts[sector] = counts.get(sector, 0) + 1
+        if len(chosen) >= cap:
+            break
+    return tuple(chosen)
+
+
+def size_tactical(
+    rows: Sequence[V11Score],
+    gross_target: float,
+    config: Optional[Mapping[str, Any]] = None,
+) -> Tuple[V11Target, ...]:
+    """Equal-weight the tactical sleeve inside its fixed gross budget."""
+
+    cfg = resolve_config(config)
+    if not rows or gross_target <= 0:
+        return ()
+    per_name = min(
+        float(cfg["max_position_weight"]), float(gross_target) / len(rows)
+    )
+    if per_name < float(cfg["min_weight"]):
+        return ()
+    return tuple(
+        V11Target(
+            ticker=row.candidate.ticker,
+            sector=_sector_of(row.candidate),
+            weight=per_name,
+            score=row.composite,
+            volatility=row.candidate.vol_63,
+            reason="tactical",
+        )
+        for row in rows
+    )
+
+
+def update_tactical_targets(
+    scored: Sequence[V11Score],
+    state: V11State,
+    config: Optional[Mapping[str, Any]] = None,
+    *,
+    gross_target: float,
+    exclude: Optional[Iterable[str]] = None,
+    allow_new: bool = True,
+) -> Tuple[V11Target, ...]:
+    """Advance the tactical sleeve one session and return its targets.
+
+    The sleeve is a fixed gross slice.  It holds each name for a configured
+    number of sessions, exits early on the tactical stop, and only refreshes
+    its names every ``tactical_rebalance_sessions`` sessions.  The countdown
+    lives in ``V11State`` so the decision remains a pure function of the frame
+    plus persisted state.
+    """
+
+    cfg = resolve_config(config)
+    excluded = set(exclude or ())
+    if gross_target <= 0 or not bool(cfg.get("tactical_enabled")):
+        state.tactical_tickers = ()
+        state.tactical_remaining = {}
+        state.tactical_entry_price = {}
+        state.tactical_rebalance_remaining = 0
+        return ()
+
+    by_ticker = {row.candidate.ticker: row for row in scored}
+    stop = max(0.0, float(cfg.get("tactical_stop_pct", 0.05)))
+    hold = max(1, int(cfg.get("tactical_hold_sessions", 7)))
+    cap = max(1, int(cfg.get("tactical_positions", 5)))
+
+    surviving: List[str] = []
+    dropped: set[str] = set()
+    remaining: Dict[str, int] = {}
+    prices: Dict[str, float] = {}
+    for ticker, countdown in dict(state.tactical_remaining).items():
+        row = by_ticker.get(ticker)
+        if row is None or ticker in excluded:
+            dropped.add(ticker)
+            continue
+        left = int(countdown) - 1
+        if left <= 0:
+            dropped.add(ticker)
+            continue
+        entry = float(state.tactical_entry_price.get(ticker, 0.0))
+        if entry > 0 and row.candidate.close <= entry * (1.0 - stop):
+            dropped.add(ticker)
+            continue
+        surviving.append(ticker)
+        remaining[ticker] = left
+        prices[ticker] = entry if entry > 0 else row.candidate.close
+
+    cadence = max(1, int(cfg.get("tactical_rebalance_sessions", 1)))
+    cooldown = int(state.tactical_rebalance_remaining)
+    if cooldown > 0:
+        cooldown -= 1
+        add_new = False
+    else:
+        add_new = allow_new
+    if add_new and len(surviving) < cap:
+        fresh = select_tactical(
+            scored,
+            cfg,
+            exclude=excluded | set(surviving) | dropped,
+            limit=cap - len(surviving),
+        )
+        if fresh:
+            for row in fresh:
+                ticker = row.candidate.ticker
+                if ticker in remaining:
+                    continue
+                surviving.append(ticker)
+                remaining[ticker] = hold
+                prices[ticker] = row.candidate.close
+            cooldown = cadence - 1
+
+    surviving = surviving[:cap]
+    state.tactical_tickers = tuple(surviving)
+    state.tactical_remaining = {
+        ticker: remaining[ticker] for ticker in surviving if ticker in remaining
+    }
+    state.tactical_entry_price = {
+        ticker: prices[ticker] for ticker in surviving if ticker in prices
+    }
+    state.tactical_rebalance_remaining = cooldown
+    rows = [by_ticker[ticker] for ticker in surviving if ticker in by_ticker]
+    return size_tactical(rows, gross_target, cfg)
 
 
 def _sector_of(candidate: V11Candidate) -> str:
@@ -973,10 +1200,22 @@ def generate_v11_decision(
         selected = select_positions(scored, cfg, previous=previous_selection)
         state.selection_tickers = tuple(row.candidate.ticker for row in selected)
         state.selection_remaining = cadence - 1
-    gross = effective_max_gross(cfg) * brake.multiplier * breaker.gross_multiplier
+    total_gross = effective_max_gross(cfg) * brake.multiplier * breaker.gross_multiplier
     if breaker.halted:
-        gross = min(gross, effective_max_gross(cfg) * brake.multiplier * float(cfg["breaker_derisk_gross"]))
-    targets = list(size_positions(selected, gross, cfg)) if gross > 0 else []
+        total_gross = min(
+            total_gross,
+            effective_max_gross(cfg)
+            * brake.multiplier
+            * float(cfg["breaker_derisk_gross"]),
+        )
+    tactical_weight = 0.0
+    if bool(cfg.get("tactical_enabled")):
+        tactical_weight = _clip(
+            float(cfg.get("tactical_weight", 0.0) or 0.0), 0.0, 1.0
+        )
+    core_gross = total_gross * (1.0 - tactical_weight)
+    tactical_gross = total_gross * tactical_weight
+    targets = list(size_positions(selected, core_gross, cfg)) if core_gross > 0 else []
     if defensive and len(selected) < int(cfg["target_positions"]):
         row = next(
             (item for item in scored if item.candidate.ticker == defensive),
@@ -984,7 +1223,7 @@ def generate_v11_decision(
         )
         if row is not None:
             used = sum(target.weight for target in targets)
-            spare = max(0.0, gross - used)
+            spare = max(0.0, core_gross - used)
             sleeve = min(
                 spare,
                 float(cfg["max_position_weight"]),
@@ -1001,6 +1240,32 @@ def generate_v11_decision(
                         reason="defensive_sleeve",
                     )
                 )
+    if bool(cfg.get("tactical_enabled")):
+        tactical_targets = update_tactical_targets(
+            scored,
+            state,
+            cfg,
+            gross_target=tactical_gross,
+            exclude={target.ticker for target in targets},
+            allow_new=not breaker.halted and not brake.extreme,
+        )
+        combined = {target.ticker: target for target in targets}
+        for target in tactical_targets:
+            combined.setdefault(target.ticker, target)
+        if combined:
+            sectors = {ticker: target.sector for ticker, target in combined.items()}
+            capped = apply_sector_caps(
+                {ticker: target.weight for ticker, target in combined.items()},
+                sectors,
+                cfg,
+            )
+            targets = [
+                replace(target, weight=capped[ticker])
+                for ticker, target in combined.items()
+                if capped.get(ticker, 0.0) >= float(cfg["min_weight"])
+            ]
+        else:
+            targets = []
     targets = tuple(targets)
     if targets:
         validate_targets(targets, {t.ticker: t.sector for t in targets}, cfg)
@@ -1071,7 +1336,11 @@ __all__ = [
     "resolve_config",
     "score_candidates",
     "select_positions",
+    "select_tactical",
     "size_positions",
+    "size_tactical",
+    "tactical_candidates",
+    "update_tactical_targets",
     "update_drawdown_breaker",
     "validate_margin",
     "validate_targets",

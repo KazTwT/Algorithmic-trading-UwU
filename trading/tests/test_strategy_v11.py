@@ -49,8 +49,12 @@ from trading.services.strategy_v11 import (
     pyramid_add_fraction,
     score_candidates,
     select_positions,
+    select_tactical,
     size_positions,
+    size_tactical,
+    tactical_candidates,
     update_drawdown_breaker,
+    update_tactical_targets,
     validate_margin,
     validate_targets,
 )
@@ -529,6 +533,191 @@ class V11SurvivorshipTests(SimpleTestCase):
         later = date(2020, 9, 1)
         self.assertIsNone(feed._candidate("DEAD", later))
         self.assertIsNotNone(feed._candidate("LIVE", later))
+
+
+class V11TacticalSleeveTests(SimpleTestCase):
+    def _scored(self, rows, rule):
+        cfg = {
+            **DEFAULT_V11_CONFIG,
+            "factor_weights": {"trend": 0.0, "momentum": 1.0, "quality": 0.0},
+            "momentum_weights": (0.0, 1.0, 0.0, 0.0),
+            "momentum_clip": False,
+            "tactical_enabled": True,
+            "tactical_rule": rule,
+        }
+        return score_candidates(rows, cfg), cfg
+
+    def test_tactical_rules_rank_as_documented(self):
+        rows = [
+            candidate(
+                "TOP",
+                close=125.0,
+                sma50=110.0,
+                sma200=100.0,
+                ret_10=0.30,
+                ret_5=-0.02,
+                high_20=120.0,
+            ),
+            candidate(
+                "MID",
+                close=120.0,
+                sma50=110.0,
+                sma200=100.0,
+                ret_10=0.15,
+                ret_5=-0.08,
+                high_20=125.0,
+            ),
+            candidate(
+                "WEAK",
+                close=90.0,
+                sma50=110.0,
+                sma200=100.0,
+                ret_10=0.40,
+                ret_5=-0.20,
+                high_20=95.0,
+            ),
+        ]
+        scored, cfg = self._scored(rows, "momentum10")
+        self.assertEqual(
+            [row.candidate.ticker for row in tactical_candidates(scored, cfg)],
+            ["TOP", "MID"],
+        )
+        cfg["tactical_rule"] = "reversal"
+        self.assertEqual(
+            [row.candidate.ticker for row in tactical_candidates(scored, cfg)][
+                :2
+            ],
+            ["MID", "TOP"],
+        )
+        cfg["tactical_rule"] = "breakout"
+        self.assertEqual(
+            [row.candidate.ticker for row in tactical_candidates(scored, cfg)],
+            ["TOP"],
+        )
+        cfg["tactical_rule"] = "earnings_drift"
+        self.assertEqual(
+            [row.candidate.ticker for row in tactical_candidates(scored, cfg)],
+            ["TOP"],
+        )
+
+    def test_tactical_sizing_respects_the_fixed_sleeve_budget(self):
+        scored, cfg = self._scored(candidate_set(8), "momentum10")
+        chosen = select_tactical(scored, cfg, limit=5)
+        targets = size_tactical(
+            chosen, 0.40, {**cfg, "max_position_weight": 0.50}
+        )
+        self.assertEqual(len(targets), 5)
+        self.assertAlmostEqual(sum(target.weight for target in targets), 0.40, places=9)
+        self.assertTrue(all(target.reason == "tactical" for target in targets))
+        self.assertTrue(
+            all(target.weight <= float(cfg["max_position_weight"]) for target in targets)
+        )
+
+    def _momentum_rows(self, values):
+        return [
+            candidate(
+                f"T{index:02d}",
+                SECTORS[index % len(SECTORS)],
+                close=120.0,
+                sma50=110.0,
+                sma200=100.0,
+                ret_10=value,
+                high_20=110.0,
+            )
+            for index, value in enumerate(values)
+        ]
+
+    def test_tactical_hold_countdown_and_stop_drop_the_name(self):
+        rows = self._momentum_rows([0.10 + index * 0.001 for index in range(8)])
+        scored, cfg = self._scored(rows, "momentum10")
+        cfg.update(
+            {
+                "tactical_positions": 3,
+                "tactical_hold_sessions": 2,
+                "tactical_rebalance_sessions": 1,
+                "tactical_stop_pct": 0.05,
+            }
+        )
+        state = V11State()
+        first = update_tactical_targets(scored, state, cfg, gross_target=0.30)
+        self.assertEqual(len(first), 3)
+        self.assertEqual(set(state.tactical_remaining.values()), {2})
+        second = update_tactical_targets(scored, state, cfg, gross_target=0.30)
+        self.assertEqual(len(second), 3)
+        self.assertEqual(set(state.tactical_remaining.values()), {1})
+        held = tuple(state.tactical_tickers)
+        state.tactical_entry_price[held[0]] = 1000.0
+        third = update_tactical_targets(scored, state, cfg, gross_target=0.30)
+        self.assertNotIn(held[0], {target.ticker for target in third})
+
+    def test_tactical_cadence_waits_before_adding_a_new_name(self):
+        rows = self._momentum_rows([0.01 * index for index in range(8)])
+        scored, cfg = self._scored(rows, "momentum10")
+        cfg.update(
+            {
+                "tactical_positions": 1,
+                "tactical_hold_sessions": 10,
+                "tactical_rebalance_sessions": 2,
+            }
+        )
+        state = V11State()
+        update_tactical_targets(scored, state, cfg, gross_target=0.20)
+        self.assertEqual(state.tactical_tickers, ("T07",))
+        faster = self._momentum_rows(
+            [1.0 if index == 0 else 0.01 * index for index in range(8)]
+        )
+        scored_fast = score_candidates(
+            faster, {**cfg, "tactical_rule": "momentum10"}
+        )
+        update_tactical_targets(
+            scored_fast, state, cfg, gross_target=0.20, exclude={"T07"}
+        )
+        self.assertEqual(state.tactical_tickers, ())
+        update_tactical_targets(scored_fast, state, cfg, gross_target=0.20)
+        self.assertEqual(state.tactical_tickers, ("T00",))
+
+    def test_barbell_generator_splits_gross_and_stays_cash_only(self):
+        rows = self._momentum_rows(
+            [0.05 + 0.001 * index for index in range(30)]
+        )
+        cfg = {
+            **DEFAULT_V11_CONFIG,
+            "factor_weights": {"trend": 0.0, "momentum": 1.0, "quality": 0.0},
+            "momentum_weights": (0.0, 1.0, 0.0, 0.0),
+            "momentum_clip": False,
+            "weighting": "rank",
+            "cash_only": True,
+            "max_gross": 1.0,
+            "min_positions": 5,
+            "target_positions": 5,
+            "max_positions": 8,
+            "max_position_weight": 0.50,
+            "max_sector_weight": 0.50,
+            "kelly_cap": 0.50,
+            "vol_target": 0.40,
+            "vol_cap": 0.60,
+            "selection_rebalance_sessions": 21,
+            "tactical_enabled": True,
+            "tactical_weight": 0.40,
+            "tactical_rule": "momentum10",
+            "tactical_positions": 5,
+        }
+        decision = generate_v11_decision(
+            frame(rows, close=105.0, sma=100.0, vol=0.18), V11State(), cfg
+        )
+        core = [t for t in decision.targets if t.reason != "tactical"]
+        tactical = [t for t in decision.targets if t.reason == "tactical"]
+        self.assertEqual(len(core), 5)
+        self.assertGreaterEqual(len(tactical), 3)
+        self.assertLessEqual(sum(t.weight for t in decision.targets), 1.0 + 1e-9)
+        self.assertAlmostEqual(sum(t.weight for t in tactical), 0.40, places=6)
+        self.assertLessEqual(decision.state.last_gross, 1.0 + 1e-9)
+        payload = decision.state.to_dict()
+        round_trip = V11State.from_dict(payload)
+        self.assertEqual(round_trip.tactical_tickers, decision.state.tactical_tickers)
+        self.assertEqual(
+            round_trip.tactical_remaining, decision.state.tactical_remaining
+        )
 
 
 class V11WalkForwardTests(SimpleTestCase):

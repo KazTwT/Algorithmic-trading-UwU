@@ -872,11 +872,16 @@ class NoInventedExecutionPriceTests(TestCase):
         self.assertFalse(Trade.objects.filter(portfolio=self.portfolio).exists())
 
     def test_paper_batch_does_not_convert_total_equity_into_cash(self):
-        from datetime import date
+        from datetime import date, timedelta
 
         from trading.models import PriceData
+        from trading.services.market_calendar import is_trading_day
         from trading.services.risk_manager import get_risk_manager
         from trading.views import _execute_portfolio_buys_batch
+
+        session = date.today()
+        while not is_trading_day(session):
+            session -= timedelta(days=1)
 
         broke = Portfolio.objects.create(
             name="No Cash But Equity Portfolio",
@@ -888,7 +893,7 @@ class NoInventedExecutionPriceTests(TestCase):
         quoted = Stock.objects.create(ticker="QLD", name="ProShares Ultra QQQ")
         PriceData.objects.create(
             stock=quoted,
-            date=date.today(),
+            date=session,
             open_price=Decimal("80.00"),
             high=Decimal("80.00"),
             low=Decimal("80.00"),
@@ -897,7 +902,7 @@ class NoInventedExecutionPriceTests(TestCase):
         )
         TradingSignal.objects.create(
             stock=quoted,
-            signal_date=date.today(),
+            signal_date=session,
             signal_type="BUY",
             target_value=Decimal("1000.00"),
             target_quantity=10,

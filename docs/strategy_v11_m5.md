@@ -569,3 +569,163 @@ otherwise. The selected row is `g84_atr25_sector4`.
 | 2026-12-04 | w_42_tg | H1,H4 | 9.96% | 0.61 | 18.01% | 0.86 | 28.86% | 34.9% | 65.1% | 25.0% | fail: cagr 18.01, sh 0.86 |
 | 2026-12-04 | w_84_tg | H1,H4 | 13.90% | 0.74 | 30.54% | 1.20 | 28.32% | 21.5% | 78.5% | 32.1% | fail: h2 78.5 |
 | 2026-12-04 | w_blend63126_tg | H1,H4 | 21.31% | 0.99 | 21.01% | 0.90 | 29.34% | 23.6% | 76.3% | 44.7% | fail: cagr 21.01, sh 0.90, h2 76.3 |
+
+---
+
+## 10. Barbell (core + tactical)
+
+**Status:** research only. Date: 2026-12-05. Branch: `loop/v11-stocks`.
+No commits, pushes, orders or credentials were touched. V10.1 and all
+execution/broker/risk/settings code remain unchanged.
+
+> **Survivorship-bias caveat:** every stock row below uses
+> `data/yahoo_stocks/`, i.e. today's surviving large-cap set. The tactical
+> sleeve is evaluated on the same biased snapshot as the core, so its absolute
+> return is not an investable expectation. The earlier unbiased ETF
+> cross-check of the same core rules produced only 5.64% OOS CAGR.
+
+### 10.1 What was implemented
+
+The single 5-name book is split into two fixed sleeves inside one simulator
+and one shared cost model:
+
+- **Core sleeve:** the V11S-M5R rules unchanged — 5 names, 63-session
+  momentum, 21-session selection cadence, rank weighting, absolute trend gate
+  (`close > SMA200` and 84-session return > 0), ATR 2.5x, max 4 names/sector,
+  18% trailing stop.
+- **Tactical sleeve:** equal-weight 3-5 names, re-ranked daily (`c1`) or every
+  two sessions (`c2`), 7-session hold, 5% tactical stop, 20-session-high
+  breakout / 5-day reversal / 10-session momentum / 10-session drift after a
+  20-session high.
+
+The split is a fixed fraction of gross: a 60/40 variant gives the core 60% of
+the total gross budget and the tactical sleeve 40%; 50/50 is the same at half
+each. `cash_only=True`, `max_gross=1.0`, `max_position_weight=0.50`, default
+breacher and `regime_steps` are preserved. Core `min_positions` remains 5 and
+the tactical palette is 3-5 names. The simulator still uses session-N close
+decisions and session-N+1 open fills; the tactical hold and stop countdown are
+evaluated on the close and executed on the next open, like every other exit.
+
+Two control runs isolate the sleeve. They keep the same 60/40 or 50/50 split
+but park the tactical slice in cash (`tactical_rule="none"`), so the difference
+between a barbell row and its control is the tactical sleeve itself.
+
+### 10.2 Variant table
+
+All rows are the stock snapshot, 2019-2026 OOS, $250,000 initial capital,
+shared cost model. `c1` = daily re-rank, `c2` = every two sessions. Cost is
+the OOS total in dollars and as a percentage of initial capital. Gate lines are
+OOS CAGR >= 29.48%, OOS Sharpe >= 1.00, OOS MaxDD <= 30%, IS CAGR >= 7.90%,
+both OOS halves positive and no year worse than -15%.
+
+| Split | Tactical rule | Rank | IS CAGR | OOS CAGR | Sharpe | MaxDD | Turnover | OOS cost | Cost/init | Verdict |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|
+| 60/40 | 20-session breakout | c1 | 17.38% | 12.65% | 0.69 | 28.49% | 40.82x | $86,497 | 34.60% | fail: CAGR, Sharpe, year |
+| 50/50 | 20-session breakout | c1 | 17.38% | 11.90% | 0.67 | 33.48% | 44.55x | $96,754 | 38.70% | fail: CAGR, Sharpe, DD, year |
+| 60/40 | 20-session breakout | c2 | 18.06% | 14.60% | 0.77 | 29.58% | 38.96x | $86,462 | 34.58% | fail: CAGR, Sharpe, year |
+| 50/50 | 20-session breakout | c2 | 15.58% | 9.92% | 0.59 | 33.94% | 44.49x | $79,803 | 31.92% | fail: CAGR, Sharpe, DD, year |
+| 60/40 | 5-day reversal | c1 | 18.75% | 21.59% | 1.00 | 26.00% | 38.66x | $119,769 | 47.91% | fail: CAGR, year |
+| 50/50 | 5-day reversal | c1 | 19.87% | 17.88% | 0.91 | 24.20% | 43.57x | $115,305 | 46.12% | fail: CAGR, Sharpe, year |
+| **60/40** | **5-day reversal** | **c2** | **18.73%** | **21.73%** | **1.01** | **23.73%** | **41.71x** | **$117,030** | **46.81%** | **fail: CAGR only** |
+| 50/50 | 5-day reversal | c2 | 17.14% | 19.52% | 0.96 | 29.08% | 45.88x | $134,332 | 53.73% | fail: CAGR, Sharpe, year |
+| 60/40 | 10-session momentum | c1 | 19.75% | 14.56% | 0.74 | 34.19% | 36.64x | $84,006 | 33.60% | fail: CAGR, Sharpe, DD, year |
+| 50/50 | 10-session momentum | c1 | 19.80% | 17.44% | 0.89 | 22.89% | 39.97x | $92,068 | 36.83% | fail: CAGR, Sharpe |
+| 60/40 | 10-session momentum | c2 | 22.66% | 15.96% | 0.80 | 31.87% | 37.99x | $94,874 | 37.95% | fail: CAGR, Sharpe, DD |
+| 50/50 | 10-session momentum | c2 | 20.21% | 20.87% | 0.99 | 22.37% | 47.19x | $125,951 | 50.38% | fail: CAGR, Sharpe |
+| 60/40 | drift after 20-day high | c1 | 19.52% | 17.32% | 0.87 | 29.93% | 40.16x | $109,223 | 43.69% | fail: CAGR, Sharpe, year |
+| 50/50 | drift after 20-day high | c1 | 16.13% | 15.04% | 0.82 | 24.20% | 42.73x | $95,404 | 38.16% | fail: CAGR, Sharpe |
+| 60/40 | drift after 20-day high | c2 | 18.65% | 13.69% | 0.73 | 31.57% | 38.93x | $81,905 | 32.76% | fail: CAGR, Sharpe, DD, year |
+| 50/50 | drift after 20-day high | c2 | 15.73% | 13.86% | 0.78 | 34.09% | 43.40x | $96,327 | 38.53% | fail: CAGR, Sharpe, DD, year |
+| 60/40 | control: core + cash | - | 15.91% | 15.21% | 0.84 | 23.86% | 17.11x | $35,700 | 14.28% | control |
+| 50/50 | control: core + cash | - | 14.86% | 15.07% | 0.93 | 19.60% | 16.21x | $31,687 | 12.67% | control |
+
+The best barbell is **60/40, 5-day reversal, every two sessions**. It is the
+only variant that clears every non-CAGR line: IS 18.73%, OOS Sharpe 1.01,
+OOS MaxDD 23.73%, both halves positive, worst year -13.81%, largest year share
+23.30%. It still misses the OOS CAGR floor by 7.75 points (21.73% vs 29.48%)
+and is 8.84 points below the measured M5R single-book (30.57%).
+
+### 10.3 Year-by-year, best barbell vs V10.1 vs M5R
+
+V10.1 yearly returns are the full-run reference in
+`docs/strategy_v11_backtest.md` (2019-2026); V10.1's OOS CAGR is 29.48%. The
+M5R column is the measured single-book baseline on the current stock snapshot
+(30.57% OOS). Beat/lose is barbell versus V10.1 for that year.
+
+| Year | Barbell 60/40 reversal c2 | M5R single book | V10.1 | Beat/lose vs V10.1 | Barbell Sharpe | Barbell MaxDD |
+|---|---:|---:|---:|---|---:|---:|
+| 2019 | 26.91% | 21.46% | +38.63% | lose | 1.60 | 11.52% |
+| 2020 | 68.42% | 103.46% | +54.30% | beat | 1.81 | 23.73% |
+| 2021 | 19.40% | 27.64% | +66.78% | lose | 0.90 | 12.07% |
+| 2022 | -13.81% | 1.17% | -22.11% | beat | -1.55 | 15.04% |
+| 2023 | 25.47% | 55.58% | +100.18% | lose | 1.36 | 12.33% |
+| 2024 | 24.77% | 12.47% | +56.90% | lose | 1.15 | 14.11% |
+| 2025 | 24.54% | 20.32% | +1.47% | beat | 1.18 | 12.82% |
+| 2026 | 10.20% | 22.32% | -14.05% | beat | 0.51 | 23.53% |
+
+The barbell beats V10.1 in four years and loses in four, but it is far less
+concentrated than either the M5R book or V10.1. Its first half (2019-2022)
+contributes +$299,907 (32.2%) and the second half +$631,624 (67.8%), both
+positive. The 2022 loss is -13.81%, inside the -15% line; every other year is
+positive.
+
+### 10.4 Turnover and cost drag
+
+The tactical sleeve is expensive and the result must be read net of that cost:
+
+| Variant | OOS turnover | OOS cost | Cost/initial | Cost/year |
+|---|---:|---:|---:|---:|
+| M5R single book | 21.42x | $91,271 | 36.51% | 4.61% |
+| Best barbell 60/40 reversal c2 | 41.71x | $117,030 | 46.81% | 5.90% |
+| Control core+cash 60/40 | 17.11x | $35,700 | 14.28% | 1.80% |
+
+The barbell roughly doubles turnover versus the single book and spends about
+$25.8k more OOS cost than M5R, almost all of it the tactical sleeve's extra
+slippage. Versus its own core+cash control it spends $81,330 more over the
+7.9-year OOS window. Short-term trading is not free: the raw tactical sleeve
+must overcome ~4 points of extra annual cost before it contributes anything.
+
+### 10.5 Verdict
+
+**Does the tactical sleeve add net return after costs?** Yes at the sleeve
+level, but not enough to make the barbell competitive.
+
+- The best barbell's core+cash control at the same 60/40 split earns 15.21%
+  OOS CAGR with a 0.84 Sharpe and 23.86% MaxDD. Adding the 5-day-reversal
+  tactical sleeve lifts that to 21.73% CAGR, 1.01 Sharpe and 23.73% MaxDD.
+  That is **+6.52 CAGR points and +0.17 Sharpe after the shared cost model**,
+  so the tactical rule pays for its own spreads and impact and adds net return
+  over the cash alternative.
+- The tactical sleeve alone earns only 13.59% OOS CAGR (Sharpe 0.80, 30.51%
+  MaxDD) versus 30.57% for the core. Moving 40% of capital from the core to a
+  13.6% sleeve necessarily dilutes the book: the 60/40 barbell lands at 21.73%
+  and the 50/50 variants are lower still. No split can reach the 29.48% floor
+  unless the tactical rule itself approaches the core's return.
+- **No barbell variant passes the promotion gate.** The best one fails only
+  OOS CAGR (21.73% vs 29.48%), and it also does not beat the M5R single-book
+  baseline (30.57%). The single 5-name 63-session momentum book remains better
+  than every core+tactical split tested.
+
+**Recommendation:** keep the M5R single book for this track; do not implement
+the tactical sleeve for paper or live trading. The sleeve is a genuine net
+contributor against cash, but the barbell is a return-dilutive way to own it.
+A future test would need a tactical rule whose standalone OOS CAGR is close to
+the core's before a capital split can clear the gate. All results remain
+research-only on a survivorship-biased snapshot.
+
+### 10.6 Reproduction
+
+```bash
+python tools/v11_backtest_runner.py --universe stock \
+  --config-json '{"cash_only":true,"max_gross":1.0,"max_sector_weight":0.50,"target_positions":5,"min_positions":5,"max_positions":8,"max_position_weight":0.50,"kelly_cap":0.50,"vol_target":0.40,"vol_cap":0.60,"assumed_correlation":0.20,"weighting":"rank","momentum_weights":[0.0,1.0,0.0,0.0],"momentum_clip":false,"factor_weights":{"trend":0.0,"momentum":1.0,"quality":0.0},"atr_stop_multiple":2.5,"trailing_stop_pct":0.18,"max_entry_loss_pct":0.15,"selection_rebalance_sessions":21,"trend_gate":true,"trend_gate_return":"84","max_names_per_sector":4,"tactical_enabled":true,"tactical_weight":0.40,"tactical_rule":"reversal","tactical_positions":5,"tactical_rebalance_sessions":2,"tactical_hold_sessions":7,"tactical_stop_pct":0.05}' \
+  --output /tmp/barbell_best.json
+```
+
+Replace `tactical_rule` with `breakout`, `momentum10`, `earnings_drift` or
+`none` (control), and `tactical_weight` with 0.40 or 0.50. The runner only
+reads the committed CSVs; it never downloads data and never trades.
+
+The targeted V11 suite grew from 42 to 47 tests to pin tactical rule ranking,
+fixed-sleeve sizing, hold/stop/cadence state and the cash-only gross split. On
+2026-12-05 in this worktree the targeted suite passed 47 tests and the guarded
+gate passed (`check`, `makemigrations --check`, full `trading portfolio`).
