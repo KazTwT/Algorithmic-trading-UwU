@@ -95,7 +95,7 @@ def main() -> int:
     if len(sys.argv) != 3:
         print(__doc__)
         return 2
-    spec = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+    spec = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8-sig"))
     tickers = [t.strip().upper() for t in spec["tickers"] if t.strip()]
     out = Path(sys.argv[2])
     out.mkdir(parents=True, exist_ok=True)
