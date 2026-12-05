@@ -885,6 +885,9 @@ class NoInventedExecutionPriceTests(TestCase):
             total_value=Decimal("100000.00"),
             is_active=True,
         )
+        # Isolation: other tests can leave pending BUY signals for V10 tickers
+        # (e.g. QQQ) that this batch would also try to price.
+        TradingSignal.objects.all().delete()
         quoted = Stock.objects.create(ticker="QLD", name="ProShares Ultra QQQ")
         PriceData.objects.create(
             stock=quoted,
@@ -893,7 +896,10 @@ class NoInventedExecutionPriceTests(TestCase):
             high=Decimal("80.00"),
             low=Decimal("80.00"),
             close=Decimal("80.00"),
+            adjusted_close=Decimal("80.00"),
             volume=1000,
+            session_kind=PriceData.SESSION_RTH,
+            close_minute_et=960,
         )
         TradingSignal.objects.create(
             stock=quoted,
