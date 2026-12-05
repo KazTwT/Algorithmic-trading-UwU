@@ -181,6 +181,8 @@ def build_frame(bars: dict[str, list[dict]], equity: float) -> V11Frame:
         )
     if not candidates:
         die("no eligible candidates built from market data")
+    if len(candidates) < 12:
+        die(f"only {len(candidates)} eligible names; refusing to trade a degraded universe")
     return V11Frame(
         as_of=date.today().isoformat(),
         market_close=spy_close[-1] if spy_close else 0.0,
@@ -221,6 +223,12 @@ def main() -> int:
     guard()
     account = http("GET", f"{TRADE_API}/v2/account")
     equity = float(account["equity"])
+    last_equity = float(account.get("last_equity") or equity)
+    if last_equity > 0 and equity < last_equity * 0.95:
+        die(
+            f"daily loss guard: equity {equity:.2f} is below 95% of prior close "
+            f"{last_equity:.2f}; no new orders today"
+        )
     cash = float(account["cash"])
     capital = min(equity, args.cap) if args.cap > 0 else equity
     gross_cap = capital * args.max_gross
