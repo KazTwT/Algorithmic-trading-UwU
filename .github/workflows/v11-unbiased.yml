@@ -1,0 +1,98 @@
+name: V11 de-biased 2010 universe
+
+# One-off measurement: run the current best rules on a point-in-time 2010
+# S&P 500 sample instead of today's survivors. Research only: never merges,
+# never trades.
+
+on:
+  workflow_dispatch:
+    inputs:
+      turns:
+        description: Turns this block may run
+        default: "3"
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: v11-unbiased
+  cancel-in-progress: false
+
+jobs:
+  unbiased:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      LOOP_PROJECT: ${{ github.workspace }}
+      LOOP_TEST_TARGETS: "trading.tests.test_strategy_v10 trading.tests.test_strategy_v11"
+      LOOP_TURN_TIMEOUT: "5400"
+      LOOP_STALL_SECONDS: "900"
+      SANDBASE_API_KEY: ${{ secrets.SANDBASE_API_KEY }}
+      PYTHONUNBUFFERED: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install app dependencies
+        run: pip install -r requirements.txt
+
+      - name: Install OpenCode 1.19.6
+        run: npm install -g opencode-ai@1.19.6
+
+      - name: Write provider config
+        run: python3 tools/loop/cloud_setup.py
+
+      - name: Download the 2010 universe
+        run: python3 tools/loop/yahoo_universe.py tools/loop/universe_2010.json data/yahoo_2010
+
+      - name: Seed the snapshot onto loop/v11-unbiased
+        run: |
+          set -euo pipefail
+          git config user.name "OpenCode Loop"
+          git config user.email "loop@localhost"
+          if ! git ls-remote --exit-code --heads origin loop/v11-unbiased >/dev/null 2>&1; then
+            git push -q origin origin/loop/v11-stocks:refs/heads/loop/v11-unbiased
+            echo "created loop/v11-unbiased from loop/v11-stocks"
+          fi
+          git fetch -q origin loop/v11-unbiased
+          git worktree add --detach ../seed FETCH_HEAD
+          mkdir -p ../seed/data/yahoo_2010
+          cp -r data/yahoo_2010/. ../seed/data/yahoo_2010/
+          cd ../seed
+          git add -f data/yahoo_2010
+          if git diff --cached --quiet; then
+            echo "snapshot unchanged"
+          else
+            git commit -q -m "v11: point-in-time 2010 universe snapshot (Yahoo)"
+            git push -q origin HEAD:loop/v11-unbiased
+          fi
+
+      - name: Run the de-biased measurement block
+        run: |
+          set -euo pipefail
+          timeout --signal=TERM 19200 python3 tools/loop/opencode_specialist_loop.py \
+            --name v11-unbiased --base origin/loop/v11-unbiased \
+            --brief track-v11-2010.md \
+            --spec docs/strategy_v11_2010.md --turns "${{ inputs.turns || '3' }}"
+
+      - name: Upload transcript
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v11-unbiased-${{ github.run_id }}
+          path: |
+            tools/loop/OpenCode v11-unbiased output.txt
+            tools/loop/v11-unbiased-state.json
+          if-no-files-found: ignore
+          retention-days: 14
