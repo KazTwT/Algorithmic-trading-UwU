@@ -100,3 +100,39 @@ and has no breakeven ratchet or chandelier exit. Test these, one at a time:
 Report the effect on both CAGR and drawdown; a winner-adding rule that also
 raises drawdown must be judged against the 40% cap. These rules are only for
 promotable variants if the gate and the unbiased ETF cross-check both hold.
+## Consistency objective (replaces per-year matching)
+
+Do NOT tune to match V10.1 year by year - that is curve fitting. Optimise the
+full-period result with a consistency constraint:
+
+- OOS CAGR >= 28% (average, not a floor),
+- OOS Sharpe >= 1.10,
+- OOS MaxDD <= 30%,
+- at least 7 of the 8 OOS calendar years positive,
+- worst OOS year >= -10%,
+- both OOS halves positive.
+
+M5R already meets the positive-years and worst-year tests (8 of 8 positive,
+worst +1.11% in 2022). Its shortfall is **magnitude in the melt-up years**: it
+beats V10.1 only 4 of 8 times because a 1.0x book cannot outrun 3x QQQ in
+2019, 2021, 2023 and 2024.
+
+## Where the gap actually is
+
+The gap is the strong-bull years, not the bear years. Do not fix it by curving
+the yearly numbers. Test, one per turn:
+
+1. **Higher-beta selection within the same rules**: add higher-beta growth and
+   small-cap names to the candidate pool, keep the trend gate and 5-name
+   concentration, and measure the melt-up years and MaxDD.
+2. **Momentum acceleration**: rank on 63-session momentum *and* the change in
+   that momentum over the last 21 sessions, so the book rotates into names
+   still accelerating rather than already-extended winners.
+3. **Concentration with a cap**: 4 names at 0.25 each vs 5 at 0.20, within the
+   50% per-name cap, and measure both CAGR and MaxDD.
+4. **Optional crash protection**: 1x inverse ETFs (SH, PSQ, TBF) may be added
+   as candidates or as a defensive sleeve. They are allowed because they are
+   1x; TQQQ/QLD/UPRO/SSO stay banned.
+
+A variant is kept only if it passes the consistency gate above and does not
+regress the unbiased 17-ETF cross-check by more than one point.
