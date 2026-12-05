@@ -136,3 +136,20 @@ the yearly numbers. Test, one per turn:
 
 A variant is kept only if it passes the consistency gate above and does not
 regress the unbiased 17-ETF cross-check by more than one point.
+## Gate update: every OOS year must be positive
+
+The consistency gate is now:
+
+- **every one of the 8 OOS calendar years strictly positive (worst year > 0%)**,
+- OOS CAGR >= 28%,
+- OOS Sharpe >= 1.10,
+- OOS MaxDD <= 30%,
+- both OOS halves positive.
+
+The current M5R winner already satisfies the per-year rule on the stock
+snapshot (2019 +21.46, 2020 +103.45, 2021 +27.41, 2022 +1.11, 2023 +55.61,
+2024 +12.46, 2025 +20.33, 2026 +22.34; worst +1.11%). Treat that as the floor
+to protect, not as evidence that the edge is real: the unbiased 17-ETF version
+of the same rules has a *negative* 2022, so the all-positive record is partly a
+property of the biased stock snapshot. Report both numbers for every kept
+variant and never claim the biased all-positive record as an investable fact.
