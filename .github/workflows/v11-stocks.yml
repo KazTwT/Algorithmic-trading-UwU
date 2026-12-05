@@ -4,6 +4,10 @@ name: V11 stock universe
 # improvement loop over stocks + ETFs. Research only: never merges, never trades.
 
 on:
+  schedule:
+    # Continuous research: one block every four hours until the brief writes
+    # the PLATEAU marker. concurrency keeps them from overlapping.
+    - cron: "0 */4 * * *"
   workflow_dispatch:
     inputs:
       turns:
@@ -43,6 +47,18 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Stop if the lab has plateaued
+        id: plateau
+        run: |
+          set -euo pipefail
+          git fetch -q origin loop/v11-stocks || true
+          if git show origin/loop/v11-stocks:docs/strategy_v11_m5.md 2>/dev/null | grep -q "PLATEAU: STOP"; then
+            echo "stop=true" >> "$GITHUB_OUTPUT"
+            echo "PLATEAU marker found; research is complete."
+          else
+            echo "stop=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Install app dependencies
         run: pip install -r requirements.txt
 
@@ -78,11 +94,12 @@ jobs:
           fi
 
       - name: Run the V11 stock-universe block
+        if: steps.plateau.outputs.stop != 'true'
         run: |
           set -euo pipefail
           timeout --signal=TERM 19200 python3 tools/loop/opencode_specialist_loop.py \
             --name v11-stocks --base origin/loop/v11-stocks \
-            --brief track-v11-stocks.md \
+            --brief track-v11-perpetual.md \
             --spec docs/strategy_v11_stocks.md --turns "${{ inputs.turns || '4' }}"
 
       - name: Upload transcript
