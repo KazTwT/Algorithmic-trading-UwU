@@ -1,68 +1,67 @@
-# T-V11M: make V11S-M5 the best it can be
+# T-V11D: beat V10.1 year by year
 
-## Baseline to beat
+## Baseline
 
-V11S-M5 (already on this branch, see `docs/strategy_v11_stocks.md`):
+V11S-M5R (on this branch, `docs/strategy_v11_m5.md`): trend-gated 5-name
+63-session momentum, rank weighting, 21-session cadence, ATR 2.5x, max 4 names
+per sector, cash-only, `max_gross=1.0`.
 
-- 5 names, pure 63-session momentum (unclipped), rank weighting,
-  21-session selection cadence, correlation proxy 0.20.
-- Default stops, breaker and stepped regime ladder. `cash_only=True`,
-  `max_gross=1.0`, `max_position_weight=0.50`.
-- Stock snapshot results (survivorship-biased): **IS 20.56%, OOS 30.42%,
-  OOS Sharpe 1.17, OOS MaxDD 29.61%**.
+OOS: CAGR 30.53%, Sharpe 1.20, MaxDD 26.47%. Per year vs V10.1:
 
-Its weakness: 2023 supplies most of the excess, 2024 is weak (2.54%), and
-drawdown sits right at the 30% line. Make it robust, not just lucky.
+| Year | M5R | V10.1 | Beat? |
+|---|---:|---:|---|
+| 2019 | 21.46% | 38.63% | no |
+| 2020 | 103.45% | 54.30% | YES |
+| 2021 | 27.41% | 66.78% | no |
+| 2022 | 1.11% | -22.11% | YES |
+| 2023 | 55.61% | 100.18% | no |
+| 2024 | 12.46% | 56.90% | no |
+| 2025 | 20.33% | 1.47% | YES |
+| 2026 | 22.34% | -14.05% | YES |
 
-## Optimisation gate (all must hold)
+## Objective
 
-- OOS CAGR >= 29.48% (V10.1) and >= the current 30.42% baseline where possible,
-- OOS Sharpe >= 1.17,
-- OOS max drawdown <= 30%,
-- IS CAGR >= 7.90% (do not regress),
-- **stability**: OOS split 2019-2022 and 2023-2026, both halves positive, and
-  neither half may supply more than 70% of total OOS P&L,
-- no single calendar year may supply more than 50% of cumulative OOS P&L,
-- deterministic, same costs, `session-N close -> N+1 open`, no lookahead.
+Maximise the **number of OOS calendar years in which V11 beats V10.1**, then
+maximise CAGR, subject to:
 
-Report turnover and cost drag for every kept variant.
+- OOS max drawdown **<= 30%** (hard),
+- no OOS calendar year worse than **-10%**,
+- IS CAGR >= 7.90%,
+- OOS Sharpe >= 1.00,
+- both OOS halves positive.
 
-## Hypotheses, one per turn
+Report a year-by-year table (V11, V10.1, beat/lose) for every kept variant.
 
-1. Momentum lookback grid and blends: 42, 84, 105, 126, (63+126), 12-minus-1
-   (skip the most recent month).
-2. Rank weighting shape: equal, linear, exponential decay, score-squared.
-3. Breadth: 4, 5, 6, 7, 8 names.
-4. **Absolute trend gate**: hold a name only while `close > SMA200` and its
-   126-session absolute return is positive; otherwise hold cash for that slot.
-5. Sector discipline: max two names per sector, 0.40 sector weight cap.
-6. Volatility-aware rank: `momentum / vol_63` instead of raw momentum.
-7. Cadence and churn: 10 / 21 / 30-session selection, plus a rank-change buffer.
-8. Defensive sleeve: when fewer than 5 stocks pass the trend gate, park the
-   unused weight in TLT (or BIL) from the ETF snapshot.
-9. Stop policy inside the documented defaults: trailing 15/18/22%, ATR 2.5/3/4x.
-10. Correlation proxy 0.15-0.30 and its effect on gross.
+## What is allowed for this track (changes from the previous rules)
 
-## Hard rules (unchanged)
+- `max_gross` up to **1.25** (the engine's documented default), with
+  `margin_limit` <= 0.25. `cash_only` may be False only when gross > 1.0.
+- **Regime-scaled leverage**: e.g. 1.25x in RISK_ON, 1.0x neutral, 0.75x
+  DEFENSIVE, 0.0-0.25x in EXTREME. This is the main hypothesis for closing the
+  melt-up years.
+- Breadth 4-8 names; rank-weight shape; 63/84/105/126 momentum and blends;
+  12-minus-1; volatility-adjusted rank; cadence 10/21/30; sector caps.
+- Everything else stays at documented defaults: stops, breaker, `regime_steps`.
 
-- Never edit `strategy_v10.py`, execution, order, broker, risk or settings code.
-- Never enable trading, never place orders, never touch credentials.
-- No synthetic data. No leveraged ETFs (TQQQ/QLD/UPRO/SSO/SHY/BIL as holdings;
-  BIL may be used only as the defensive sleeve in hypothesis 8).
-- Not allowed to win by weakening: `min_positions` >= 3, `max_position_weight`
-  <= 0.50, `cash_only=True`, `max_gross` <= 1.0, default `regime_steps`,
-  default breaker and stops unless a hypothesis above explicitly tests them.
-- Do not commit or push; the controller commits after each turn.
+## Still forbidden (non-negotiable)
+
+- `max_gross` above 1.25 for any promotable variant. A 1.5x/2x run may appear
+  only as a **labelled diagnostic** and is never promotable.
+- Disabling or inflating broker/stops/breaker thresholds; flattened regime
+  ladder; `min_positions` < 3; `max_position_weight` > 0.50; leveraged ETFs
+  (TQQQ/QLD/UPRO/SSO/SHY) as holdings; any V10.1, execution, broker or settings
+  edit; any order; any credential access.
+- No synthetic data. Survivorship bias must be stated in every report.
 
 ## Deliverable
 
-Rewrite `docs/strategy_v11_m5.md` (create it) with:
+Update `docs/strategy_v11_m5.md` (append a "Year-by-year dominance" section and
+the new variant table) with:
 
-- the baseline row and every tested variant (date, hypothesis, IS/OOS CAGR,
-  Sharpe, MaxDD, both OOS halves, verdict),
-- the selected variant's full config JSON and per-year table,
-- the stability and cost checks,
-- an explicit statement of how much of the edge is survivorship bias.
+- each variant's config, IS/OOS CAGR, Sharpe, MaxDD,
+- the year-by-year beat/lose table,
+- the count of years beaten, and the honest statement that beating 3x-beta
+  years (2013/2017/2023/2024) may be impossible under the 1.25x cap.
 
-Reply `DONE` when the best variant passing the full gate is found, or when the
-turn budget is exhausted with the document current and tests green.
+Reply `DONE` when the best variant under these rules is found, or when turns are
+exhausted.
