@@ -56,3 +56,54 @@ plain statement of which families are worth pursuing and which are dead.
 
 Reply `DONE` when the queue is exhausted or a family passes the gate and the
 leverage frontier is mapped on it.
+
+## Extended family queue (11-22)
+
+Continue after family 10, one per turn. Same universe, costs, dates, gate.
+
+11. **Risk-managed momentum**: 12-1 momentum scaled by realised vol; cut the
+    book by half after a momentum drawdown > 10%.
+12. **Multi-lookback trend**: average the sign of 1/3/6/12-month returns per
+    asset; hold when the average is positive, size by inverse vol.
+13. **50/200 crossover**: long SPY/QQQ when SMA50 > SMA200, cash otherwise;
+    the simplest possible trend rule, as a control.
+14. **Bollinger reversion**: buy SPY at 2 sigma below its 20-day mean, exit at
+    the mean or after 10 sessions; cash otherwise.
+15. **Drawdown buyer**: buy SPY after a 10% drawdown from its 60-day high, hold
+    until a 5% recovery, then flat.
+16. **Low-volatility tilt**: hold the 3 lowest-vol sector ETFs that are above
+    SMA200, monthly.
+17. **52-week-high momentum**: hold the ETFs closest to their 52-week high
+    (George-Hwang), monthly, absolute trend filter.
+18. **Cross-asset momentum**: rank equities/bonds/gold/sectors together by 12-1
+    and hold the top 3 with positive absolute momentum.
+19. **Sell-in-May**: long equities November-April, cash May-October; measure
+    honestly, do not tune the months.
+20. **Vol-targeted buy-and-hold**: SPY exposure scaled to a 10-15% vol target;
+    the passive control that tells us whether any timing rule beats it.
+21. **Overnight-only book**: hold the trend names from close to next open and
+    flatten intraday, charging the extra overnight spread; uses the measured
+    overnight edge.
+22. **Vol-regime switch**: when SPY 20-day vol is below its median, hold the
+    trend book; when above, hold TLT/GLD only.
+
+## Phase 2 - ensemble the survivors
+
+Do not stop at single families. After the family rows are recorded:
+
+1. Select every family with a positive OOS return and Sharpe > 0.3.
+2. Build a combined book: allocate risk equally across selected sleeves,
+   rebalance monthly, and account for their realised correlation (report the
+   correlation matrix).
+3. Report the ensemble's IS/OOS CAGR, Sharpe, MaxDD and worst year.
+4. Diversification is the point: several 0.3-0.5 Sharpe sleeves with low
+   correlation can produce a 0.8-1.0 Sharpe book. That is the credible path to
+   a high CAGR at a survivable drawdown.
+
+## Phase 3 - leverage frontier on the ensemble
+
+Vol targets 10-35% on the ensemble, same reporting as family 10. Promotable
+only under 40% MaxDD.
+
+This is the whole program: many families, keep the survivors, combine them,
+then size them. Do not declare the ceiling until Phase 2 and 3 are reported.
