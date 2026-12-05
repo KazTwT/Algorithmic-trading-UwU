@@ -891,7 +891,10 @@ class NoInventedExecutionPriceTests(TestCase):
         quoted = Stock.objects.create(ticker="QLD", name="ProShares Ultra QQQ")
         PriceData.objects.create(
             stock=quoted,
-            date=date.today(),
+            # A fixed, known RTH session. date.today() is UTC and becomes a
+            # weekend/non-session after 00:00 UTC, which the RTH resolver
+            # correctly rejects.
+            date=date(2024, 1, 2),
             open_price=Decimal("80.00"),
             high=Decimal("80.00"),
             low=Decimal("80.00"),
