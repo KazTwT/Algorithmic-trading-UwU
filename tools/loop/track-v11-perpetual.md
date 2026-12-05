@@ -78,3 +78,25 @@ that cost. State that this is an out-of-sample structural change with no direct
 history, so any overnight result is a hypothesis, not a validated edge.
 
 Rules, gate and plateau rule are unchanged.
+## V6 lessons (from the retired engine)
+
+V6 reached high daily P&L with a broad book plus leverage and compounding into
+winners, not with a single leveraged bet: up to 35 positions, half-Kelly
+(8.31%), 1.25x in a strong bull, pyramiding at +10% (0.35x tranche) and +25%
+(0.25x tranche), chandelier and breakeven ratchets.
+
+V11 currently has pyramid machinery but the selected variants do not use it,
+and has no breakeven ratchet or chandelier exit. Test these, one at a time:
+
+1. **Pyramiding into confirmed winners** - add 0.25-0.35x of the original
+   tranche at +10%, again at +25%, never exceeding `max_position_weight`.
+2. **Breakeven ratchet** - once a position is +8%, raise the stop to entry
+   (or entry plus costs) so a winner cannot become a loser.
+3. **Chandelier exit** - trail at the highest close minus 2.5-3x ATR(14)
+   instead of a fixed percentage.
+4. **Half-Kelly sizing with the concentration cap** - size by
+   `score x kelly_fraction / vol`, capped as today.
+
+Report the effect on both CAGR and drawdown; a winner-adding rule that also
+raises drawdown must be judged against the 40% cap. These rules are only for
+promotable variants if the gate and the unbiased ETF cross-check both hold.
