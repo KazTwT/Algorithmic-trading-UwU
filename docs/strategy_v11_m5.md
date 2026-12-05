@@ -729,3 +729,202 @@ The targeted V11 suite grew from 42 to 47 tests to pin tactical rule ranking,
 fixed-sleeve sizing, hold/stop/cadence state and the cash-only gross split. On
 2026-12-05 in this worktree the targeted suite passed 47 tests and the guarded
 gate passed (`check`, `makemigrations --check`, full `trading portfolio`).
+
+---
+
+## 11. Return frontier
+
+**Status:** research only. Date: 2026-12-05. Branch: `loop/v11-stocks`.
+No commits, pushes, orders or credentials were touched. V10.1, the broker
+adapter, settings and the live execution path are unchanged. The only engine
+change is to the V11 **research** simulator's gross reconciliation: a
+configured `max_gross` above 1.0 is now actually reachable, the debit cash
+balance is charged the pinned margin rate, and an open gap that pushes the
+book over the hard cap triggers a small open-mark trim.
+
+> **Survivorship-bias caveat:** every stock row in this section uses
+> `data/yahoo_stocks/`, i.e. today's surviving large-cap set. The absolute
+> stock returns are upward-biased by construction and are not an investable
+> expectation. The unbiased 17-ETF cross-check of the same winning rules is
+> reported in section 11.4 and is far lower.
+
+### 11.1 Method
+
+Fixed grid, each cell run once deterministically on the pinned snapshots:
+
+- `max_gross` in {1.00, 1.25, 1.50, 2.00}
+- breadth (`target_positions` = `min_positions`) in {3, 5, 8}
+- momentum lookback in {63, 105, 126} sessions
+- default `regime_steps` retained: RISK_ON uses the full regime-scaled gross,
+  the brake steps through 0.75x / 0.50x / 0.25x as SPY moves below its SMA200,
+  and the extreme branch forces 0. The DEFENSIVE label coincides with the
+  0.50x rung and EXTREME with 0.
+- M5R absolute trend gate (`close > SMA200` and 84-session return > 0),
+  ATR 2.5x stop, 18% trailing stop, max 4 names per sector, 50% sector cap,
+  50% per-name cap, 21-session selection and rebalance cadence, rank
+  weighting, 40% vol target, 60% vol cap, default 12% breaker / 5% recovery.
+
+Promotable rows use `max_gross <= 1.25` and `margin_limit <= 0.25`. The
+1.50x and 2.00x rows are diagnostics and raise `margin_limit` to 0.50 and
+1.00 respectively so the requested gross is reachable; they are labelled
+non-promotable regardless of their metrics. No leveraged ETFs are held.
+
+Cost drag is the OOS cost model total as a percentage of initial capital,
+with the annualised figure in parentheses. Turnover is the OOS annualised
+figure. "Years > V10.1" counts the OOS calendar years whose return exceeds
+the locked V10.1 yearly reference (2019 +38.63%, 2020 +54.30%, 2021 +66.78%,
+2022 -22.11%, 2023 +100.18%, 2024 +56.90%, 2025 +1.47%, 2026 -14.05%).
+
+### 11.2 Full grid (all 36 rows)
+
+| max_gross | breadth | lookback | IS CAGR | OOS CAGR | OOS Sharpe | OOS MaxDD | Worst year | Calmar | Ann. turnover | Cost drag % init (per yr) | Years > V10.1 |
+|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 1.00 | 3 | 63 | 18.30% | 26.36% | 1.07 | 30.16% | -10.98% (2022) | 0.87 | 18.99x | 25.21 (3.19) | 5 |
+| 1.00 | 3 | 105 | 13.25% | 22.82% | 0.96 | 28.08% | -8.42% (2022) | 0.81 | 14.78x | 16.33 (2.07) | 4 |
+| 1.00 | 3 | 126 | 17.43% | 17.04% | 0.78 | 35.04% | -15.10% (2026) | 0.49 | 14.94x | 15.67 (1.98) | 3 |
+| 1.00 | 5 | 63 | 22.03% | 30.53% | 1.20 | 26.47% | 1.11% (2022) | 1.15 | 21.39x | 36.38 (4.61) | 4 |
+| 1.00 | 5 | 105 | 16.22% | 22.31% | 0.93 | 26.84% | -12.33% (2022) | 0.83 | 19.63x | 18.99 (2.40) | 4 |
+| 1.00 | 5 | 126 | 22.10% | 22.59% | 0.94 | 26.82% | -10.72% (2022) | 0.84 | 19.24x | 22.42 (2.84) | 4 |
+| 1.00 | 8 | 63 | 22.03% | 18.06% | 0.82 | 36.37% | -16.64% (2026) | 0.50 | 24.38x | 28.27 (3.58) | 3 |
+| 1.00 | 8 | 105 | 16.72% | 20.98% | 0.91 | 27.51% | -12.92% (2022) | 0.76 | 21.87x | 24.40 (3.09) | 4 |
+| 1.00 | 8 | 126 | 20.00% | 20.85% | 0.89 | 28.20% | -10.58% (2022) | 0.74 | 20.31x | 23.29 (2.95) | 4 |
+| 1.25 | 3 | 63 | 17.45% | 25.30% | 1.02 | 31.34% | -18.24% (2022) | 0.81 | 16.51x | 22.68 (2.87) | 4 |
+| 1.25 | 3 | 105 | 17.41% | 21.22% | 0.88 | 29.65% | -17.72% (2022) | 0.72 | 14.91x | 16.54 (2.09) | 4 |
+| 1.25 | 3 | 126 | 19.60% | 19.76% | 0.85 | 35.33% | -15.86% (2026) | 0.56 | 15.57x | 20.19 (2.56) | 3 |
+| 1.25 | 5 | 63 | 27.88% | 26.83% | 1.07 | 30.61% | -10.34% (2022) | 0.88 | 23.64x | 42.15 (5.34) | 4 |
+| 1.25 | 5 | 105 | 17.67% | 22.17% | 0.90 | 28.19% | -12.53% (2022) | 0.79 | 21.43x | 27.66 (3.50) | 4 |
+| 1.25 | 5 | 126 | 27.24% | 23.47% | 0.92 | 27.99% | -9.11% (2022) | 0.84 | 20.24x | 30.37 (3.84) | 4 |
+| 1.25 | 8 | 63 | 25.94% | 21.50% | 0.89 | 37.44% | -18.55% (2026) | 0.57 | 25.76x | 44.68 (5.66) | 3 |
+| 1.25 | 8 | 105 | 17.62% | 19.18% | 0.81 | 30.69% | -16.17% (2022) | 0.62 | 25.37x | 35.44 (4.49) | 4 |
+| 1.25 | 8 | 126 | 20.35% | 21.34% | 0.86 | 30.70% | -5.52% (2022) | 0.70 | 22.89x | 34.27 (4.34) | 4 |
+| 1.50 | 3 | 63 | 19.36% | 23.70% | 0.97 | 34.60% | -21.58% (2022) | 0.68 | 17.03x | 24.37 (3.09) | 4 |
+| 1.50 | 3 | 105 | 18.26% | 21.54% | 0.87 | 29.54% | -15.34% (2022) | 0.73 | 14.59x | 17.54 (2.22) | 4 |
+| 1.50 | 3 | 126 | 21.85% | 22.98% | 0.92 | 27.22% | -12.33% (2022) | 0.84 | 15.61x | 24.02 (3.04) | 4 |
+| 1.50 | 5 | 63 | 27.61% | 27.38% | 1.03 | 30.06% | -12.83% (2022) | 0.91 | 25.65x | 50.56 (6.40) | 4 |
+| 1.50 | 5 | 105 | 18.20% | 19.22% | 0.79 | 30.71% | -15.70% (2022) | 0.63 | 21.17x | 27.64 (3.50) | 4 |
+| 1.50 | 5 | 126 | 26.14% | 20.55% | 0.84 | 29.42% | -8.82% (2022) | 0.70 | 21.47x | 30.60 (3.87) | 4 |
+| 1.50 | 8 | 63 | 24.49% | 24.17% | 0.93 | 38.29% | -18.79% (2026) | 0.63 | 29.55x | 69.15 (8.75) | 3 |
+| 1.50 | 8 | 105 | 19.50% | 20.86% | 0.81 | 34.92% | -24.96% (2022) | 0.60 | 28.08x | 48.31 (6.12) | 3 |
+| 1.50 | 8 | 126 | 19.10% | 25.28% | 0.93 | 32.54% | -13.59% (2022) | 0.78 | 24.97x | 47.20 (5.98) | 4 |
+| 2.00 | 3 | 63 | 20.57% | 16.09% | 0.73 | 35.34% | -21.95% (2022) | 0.46 | 19.73x | 28.35 (3.59) | 3 |
+| 2.00 | 3 | 105 | 15.65% | 22.10% | 0.89 | 29.56% | -14.58% (2022) | 0.75 | 14.75x | 18.88 (2.39) | 4 |
+| 2.00 | 3 | 126 | 20.95% | 22.13% | 0.91 | 36.00% | -16.42% (2026) | 0.61 | 14.98x | 25.43 (3.22) | 3 |
+| 2.00 | 5 | 63 | 25.49% | 28.34% | 1.05 | 34.19% | -4.01% (2024) | 0.83 | 25.24x | 56.87 (7.20) | 4 |
+| 2.00 | 5 | 105 | 24.66% | 21.35% | 0.84 | 30.72% | -17.59% (2022) | 0.70 | 22.06x | 32.82 (4.16) | 4 |
+| 2.00 | 5 | 126 | 23.74% | 20.25% | 0.81 | 29.42% | -9.39% (2022) | 0.69 | 21.29x | 33.27 (4.21) | 3 |
+| 2.00 | 8 | 63 | 26.79% | 25.59% | 0.93 | 39.37% | -21.01% (2026) | 0.65 | 32.91x | 93.53 (11.84) | 4 |
+| 2.00 | 8 | 105 | 22.64% | 22.92% | 0.84 | 33.37% | -19.87% (2022) | 0.69 | 26.86x | 57.31 (7.25) | 4 |
+| 2.00 | 8 | 126 | 23.81% | 22.23% | 0.82 | 35.15% | -10.32% (2022) | 0.63 | 26.78x | 54.56 (6.91) | 4 |
+
+Every row has OOS MaxDD <= 40% and no calendar year worse than -30%; the
+survival constraint therefore never binds, even at 2.00x. The frontier is
+still clear: the best OOS CAGR is at **1.00x**, breadth **5**, lookback
+**63**. Leverage raises average gross and cost but lowers net CAGR because
+the drawdowns and margin interest compound against it. Breadth 5 beats 3 and
+8; 63-session momentum is the best lookback in 10 of the 12 leverage /
+breadth cells. The two exceptions are 2.00x breadth 3, where 105 and 126 are
+marginally ahead of 63 (22.10% / 22.13% vs 16.09%).
+
+### 11.3 Selection
+
+**Promotable winner: `g1.00_b5_m63`.** It is the existing V11S-M5R book and
+the highest OOS CAGR of all promotable rows, with all survival constraints
+satisfied.
+
+| Metric | Winner |
+|---|---:|
+| IS CAGR / Sharpe / MaxDD | 22.03% / 1.07 / 25.99% |
+| OOS CAGR / Sharpe / MaxDD | **30.53%** / **1.20** / **26.47%** |
+| OOS Calmar | 1.15 |
+| Worst OOS calendar year | +1.11% (2022) |
+| OOS annualised turnover | 21.39x |
+| OOS cost drag | $90,955.47 = 36.38% of initial (4.61%/yr) |
+| OOS average / max gross | 0.63x / 1.00x |
+| OOS margin interest | $0.00 |
+| Years beaten vs V10.1 | 4 of 8 |
+
+The winner beats V10.1's 29.48% OOS CAGR by 1.05 points with a lower max
+drawdown (26.47% vs 39.56%) and a higher Sharpe (1.20 vs 0.82). Its first
+half (2019-2022) supplies 30.32% of OOS P&L and the second half 69.68%; the
+largest calendar-year share is 24.58%.
+
+| Year | Winner return | Winner Sharpe | Winner MaxDD | V10.1 return | Beat/lose vs V10.1 |
+|---|---:|---:|---:|---:|---|
+| 2019 | 21.46% | 1.27 | 11.79% | +38.63% | lose |
+| 2020 | 103.45% | 2.20 | 26.47% | +54.30% | beat |
+| 2021 | 27.41% | 1.07 | 14.49% | +66.78% | lose |
+| 2022 | 1.11% | 0.15 | 12.52% | -22.11% | beat |
+| 2023 | 55.61% | 1.88 | 12.06% | +100.18% | lose |
+| 2024 | 12.46% | 0.62 | 18.85% | +56.90% | lose |
+| 2025 | 20.33% | 0.95 | 14.09% | +1.47% | beat |
+| 2026 | 22.34% | 0.86 | 24.92% | -14.05% | beat |
+
+**Aggressive diagnostic: `g2.00_b5_m63` - AGGRESSIVE - NOT PROMOTABLE.**
+The highest OOS CAGR overall is the 1.00x winner above; leverage did not
+produce a higher return. The highest OOS CAGR among the above-1.25x rows is
+the 2.00x, breadth-5, 63-session book, reported here so the aggressive end of
+the frontier is visible:
+
+| Metric | Aggressive diagnostic |
+|---|---:|
+| Label | **AGGRESSIVE - NOT PROMOTABLE** |
+| IS CAGR / Sharpe / MaxDD | 25.49% / 1.04 / 30.77% |
+| OOS CAGR / Sharpe / MaxDD | 28.34% / 1.05 / 34.19% |
+| OOS Calmar | 0.83 |
+| Worst OOS calendar year | -4.01% (2024) |
+| OOS annualised turnover | 25.24x |
+| OOS cost drag | $142,171.39 = 56.87% of initial (7.20%/yr) |
+| OOS margin interest | $35,834.07 |
+| OOS average / max gross | 0.78x / 1.89x |
+| Years beaten vs V10.1 | 4 of 8 |
+
+It is not promotable because it uses `max_gross=2.00` and
+`margin_limit=1.00`, above the 1.25x / 0.25 hard ceiling. Even if that rule
+were ignored it would lose to the winner: 2.19 points less OOS CAGR, 7.72
+points more max drawdown and almost double the cost drag.
+
+### 11.4 Unbiased 17-ETF cross-check
+
+The same winning rules on the separate 17-ETF snapshot (bias-free by
+construction) are the honesty check:
+
+| Universe | IS CAGR | OOS CAGR | OOS Sharpe | OOS MaxDD | Worst year | Cost % init |
+|---|---:|---:|---:|---:|---:|---:|
+| Stocks (biased) | 22.03% | **30.53%** | 1.20 | 26.47% | +1.11% | 36.38% |
+| 17 ETFs (unbiased) | 2.84% | **5.64%** | 0.49 | 16.73% | -7.05% | 16.66% |
+| Stocks, 2.00x aggressive (biased) | 25.49% | 28.34% | 1.05 | 34.19% | -4.01% | 56.87% |
+| 17 ETFs, 2.00x aggressive (unbiased) | 1.95% | 7.30% | 0.46 | 25.06% | -5.36% | 56.59% |
+
+The unbiased ETF result is **5.64% OOS CAGR**, about 25 points below the
+biased stock number. The stock edge is therefore overwhelmingly tied to the
+survivorship-biased large-cap snapshot, not to a bias-free cross-sectional
+effect. The unbiased ETF result does not clear V10.1 or the V11 gate, so the
+promotable winner remains a **research candidate on a biased snapshot**, not
+an investable index and not a live-trading claim.
+
+### 11.5 Determinism and reproduction
+
+The winning stock run was repeated and the complete JSON payload was
+byte-identical (`cmp` returned equal). Decisions use session-N close and
+fills use session-N+1 open; no synthetic data, future bars or membership
+backfill were used.
+
+```bash
+# Promotable winner: 1.00x, breadth 5, 63-session momentum (stock, biased)
+python tools/v11_backtest_runner.py --universe stock \
+  --config-json '{"cash_only":false,"max_gross":1.0,"margin_limit":0.25,"max_sector_weight":0.50,"target_positions":5,"min_positions":5,"max_positions":8,"max_position_weight":0.50,"kelly_cap":0.50,"vol_target":0.40,"vol_cap":0.60,"assumed_correlation":0.20,"weighting":"rank","momentum_blend":{"63":1.0},"momentum_clip":false,"factor_weights":{"trend":0.0,"momentum":1.0,"quality":0.0},"atr_stop_multiple":2.5,"trailing_stop_pct":0.18,"max_entry_loss_pct":0.15,"selection_rebalance_sessions":21,"trend_gate":true,"trend_gate_return":"84","max_names_per_sector":4}' \
+  --output /tmp/v11_frontier_winner.json
+
+# Unbiased cross-check: same rules on the 17-ETF snapshot
+python tools/v11_backtest_runner.py --universe etf \
+  --config-json '...same JSON...' \
+  --output /tmp/v11_frontier_winner_etf.json
+```
+
+Change `max_gross` to 1.25/1.5/2.0 for the other rows; for 1.5 and 2.0 also
+set `margin_limit` to 0.5 and 1.0 so the gross target is reachable. Change
+`momentum_blend` to `{"105":1.0}` or `{"126":1.0}` for the other lookbacks.
+The runner only reads the committed CSVs; it never downloads data and never
+trades. On 2026-12-05 the targeted V11 suite passed 47 tests and the guarded
+gate passed: `check`, `makemigrations --check`, and the full
+`trading portfolio` run (1,180 tests, shuffle seed 1729).

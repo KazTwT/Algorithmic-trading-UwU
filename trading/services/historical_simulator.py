@@ -791,6 +791,10 @@ class V11Simulator:
             effective_max_gross(self.cfg),
             max(0.0, float(decision.gross_target)),
         )
+        if max_gross > 1.0 + 1e-12:
+            # Leave a little room for open-fill slippage and fees so a
+            # leveraged book never mark-to-markets above its hard cap.
+            max_gross *= 0.995
 
         for ticker in list(self.positions):
             position = self.positions[ticker]
@@ -811,7 +815,13 @@ class V11Simulator:
             delta = position.quantity - want
             held_notional = float(position.quantity) * float(price)
             reference_notional = max(weight * equity_ref, held_notional)
-            if float(delta) * float(price) < band * reference_notional:
+            current_gross = float(
+                self.long_value() / max(self.equity(), Decimal("0.01"))
+            )
+            if (
+                float(delta) * float(price) < band * reference_notional
+                and current_gross <= effective_max_gross(self.cfg) + 1e-9
+            ):
                 continue
             self._execute(
                 SELL,
@@ -846,12 +856,14 @@ class V11Simulator:
                 continue
             if held == 0 and target_notional < min_notional:
                 continue
-            room = min(gross_cap - float(self.long_value()), float(self.cash) * 0.997)
-            if room <= 0 and self.equity() <= self.initial_capital * Decimal("1.25"):
-                room = min(
-                    gross_cap - float(self.long_value()),
-                    max(0.0, float(self.equity()) * max_gross - float(self.long_value())),
-                )
+            gross_room = max(0.0, gross_cap - float(self.long_value()))
+            if max_gross <= 1.0 + 1e-12:
+                # Cash-only books may never spend the fee reserve.
+                room = min(gross_room, float(self.cash) * 0.997)
+            else:
+                # Leveraged research books may borrow up to the regime-scaled
+                # gross target; margin interest is charged on the debit cash.
+                room = gross_room
             if room <= 0:
                 continue
             quantity = min(delta, int(room / (float(price) * price_bound)))
@@ -866,6 +878,39 @@ class V11Simulator:
                 "ENTRY" if held == 0 else "ADD",
             )
 
+        # A leveraged book can drift over its hard cap when the open gaps or
+        # when fills mark above the prior close.  Trim the largest position
+        # until the cap is restored; cash-only books never enter this branch.
+        cap = effective_max_gross(self.cfg)
+        for _ in range(20):
+            gross = float(
+                self.long_value() / max(self.equity(), Decimal("0.01"))
+            )
+            if gross <= cap + 1e-9:
+                break
+            ticker, position = max(
+                self.positions.items(),
+                key=lambda item: float(
+                    item[1].last_price * Decimal(item[1].quantity)
+                ),
+            )
+            bar = self.feed.bar(ticker, session)
+            if bar is None or bar.open <= 0:
+                break
+            price = _d(bar.open)
+            excess = float(
+                self.long_value() - self.equity() * Decimal(str(cap))
+            )
+            quantity = int(excess / (float(price) * (1.0 + worst_bps))) + 1
+            quantity = min(max(1, quantity), position.quantity)
+            self._execute(
+                SELL,
+                ticker,
+                session,
+                quantity,
+                price,
+                "EXIT" if quantity >= position.quantity else "TRIM",
+            )
         gross = float(self.long_value() / max(self.equity(), Decimal("0.01")))
         if gross > self.max_gross_seen:
             self.max_gross_seen = gross
