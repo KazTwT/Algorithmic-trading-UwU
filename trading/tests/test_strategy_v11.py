@@ -255,6 +255,30 @@ class V11RankingTests(SimpleTestCase):
         selected = select_positions(score_candidates(rows, cfg), cfg)
         self.assertEqual([row.candidate.ticker for row in selected], ["UP"])
 
+    def test_overnight_drift_gate_keeps_only_positive_overnight_names(self):
+        rows = [
+            candidate(
+                "POS", ret=0.20, ret_126=0.10, overnight_drift_21=0.001
+            ),
+            candidate(
+                "NEG", ret=0.30, ret_126=0.10, overnight_drift_21=-0.001
+            ),
+        ]
+        cfg = {
+            **DEFAULT_V11_CONFIG,
+            "factor_weights": {"trend": 0.0, "momentum": 1.0, "quality": 0.0},
+            "momentum_weights": (0.0, 1.0, 0.0, 0.0),
+            "momentum_clip": False,
+            "target_positions": 2,
+            "min_positions": 1,
+            "trend_gate": True,
+            "trend_gate_return": "126",
+            "overnight_drift_gate": True,
+            "overnight_drift_window": 21,
+        }
+        selected = select_positions(score_candidates(rows, cfg), cfg)
+        self.assertEqual([row.candidate.ticker for row in selected], ["POS"])
+
     def test_max_names_per_sector_limits_a_single_sector_book(self):
         rows = candidate_set(8, same_sector=True)
         cfg = {

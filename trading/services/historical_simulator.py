@@ -218,6 +218,7 @@ class V11Series:
         for window in (5, 10, 21, 42, 63, 84, 105, 126, 252):
             self.returns[window] = self._total_return(window)
         self.returns_12_1 = self._skip_return(252, 21)
+        self.overnight_drift = self._overnight_drift()
         self.prior_high20 = self._prior_high(20)
         self.prior_high60 = self._prior_high(60)
 
@@ -271,6 +272,25 @@ class V11Series:
             numerator = self.close[lookback - skip : n - skip]
             denominator = self.close[: n - lookback]
             out[lookback:] = numerator / denominator - 1.0
+        return out
+
+    def _overnight_drift(self) -> Dict[int, np.ndarray]:
+        """Rolling mean close-to-next-open return for each session.
+
+        The overnight return for session ``t`` is ``open[t] / close[t-1] - 1``
+        and is known at session ``t``'s close, so no future bar is used.
+        """
+
+        n = len(self.close)
+        overnight = np.full(n, np.nan)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            overnight[1:] = self.open[1:] / self.close[:-1] - 1.0
+        out: Dict[int, np.ndarray] = {}
+        for window in (21, 63):
+            values = np.full(n, np.nan)
+            if n > window:
+                values[1:] = _rolling_mean(overnight[1:], window)
+            out[window] = values
         return out
 
     def _prior_high(self, window: int) -> np.ndarray:
@@ -453,6 +473,16 @@ class V11Feed:
             ret_126=returns[126],
             ret_252=returns[252],
             ret_12_1=ret_12_1,
+            overnight_drift_21=(
+                float(series.overnight_drift[21][index])
+                if math.isfinite(float(series.overnight_drift[21][index]))
+                else 0.0
+            ),
+            overnight_drift_63=(
+                float(series.overnight_drift[63][index])
+                if math.isfinite(float(series.overnight_drift[63][index]))
+                else 0.0
+            ),
             vol_63=max(0.01, float(series.vol63[index])),
             atr_pct=(atr / close) if close > 0 else 0.02,
             dollar_volume=float(series.dollar_volume[index])

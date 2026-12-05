@@ -91,6 +91,12 @@ DEFAULT_V11_CONFIG: Dict[str, Any] = {
     # is positive.  Slots that fail the gate stay in cash.
     "trend_gate": False,
     "trend_gate_return": "126",
+    # Optional session filter (research only, off by default): require the
+    # trailing mean close-to-next-open return to be positive.  This is the
+    # daily-bar proxy for the 23/5 overnight leg, not a continuous overnight
+    # history.
+    "overnight_drift_gate": False,
+    "overnight_drift_window": 21,
     "defensive_ticker": "",
     "max_names_per_sector": 0,
     # Barbell (core + tactical) research overlay.  When disabled the engine is
@@ -179,6 +185,8 @@ class V11Candidate:
     ret_126: float = 0.0
     ret_252: float = 0.0
     ret_12_1: float = 0.0
+    overnight_drift_21: float = 0.0
+    overnight_drift_63: float = 0.0
     vol_63: float = 0.20
     atr_pct: float = 0.02
     dollar_volume: float = 0.0
@@ -480,9 +488,22 @@ def _passes_trend_gate(row: V11Score, cfg: Mapping[str, Any]) -> bool:
         return False
     windows = cfg.get("trend_gate_returns")
     if windows:
-        return all(_lookback_value(candidate, window) > 0.0 for window in windows)
-    window = cfg.get("trend_gate_return", "126")
-    return _lookback_value(candidate, window) > 0.0
+        trend_ok = all(
+            _lookback_value(candidate, window) > 0.0 for window in windows
+        )
+    else:
+        window = cfg.get("trend_gate_return", "126")
+        trend_ok = _lookback_value(candidate, window) > 0.0
+    if not trend_ok:
+        return False
+    if bool(cfg.get("overnight_drift_gate")):
+        drift_window = int(cfg.get("overnight_drift_window", 21) or 21)
+        drift = float(
+            getattr(candidate, f"overnight_drift_{drift_window}", 0.0) or 0.0
+        )
+        if drift <= 0.0:
+            return False
+    return True
 
 
 def select_positions(

@@ -1,3 +1,17 @@
+PLATEAU: STOP
+
+> **Plateau summary (2026-12-05).** Three consecutive T-V11P turns (momentum
+> acceleration, overnight/intraday decomposition, overnight-drift filter)
+> produced no gate-passing improvement. The best passing row is
+> `g84_a25_s4_vt45` (`vol_target=0.45`) at **30.57% OOS CAGR**, 1.20 Sharpe and
+> 26.55% MaxDD; it is statistically indistinguishable from the selected
+> 30.52-30.53% M5R row and is not a new investable claim. The unbiased 17-ETF
+> cross-check of the same rules is **5.64% OOS CAGR**, so the stock edge is
+> dominated by the survivorship-biased large-cap snapshot. The last passing
+> rows sit within 0.5 CAGR points with no better drawdown, and the two new
+> session ideas lost 10-16 CAGR points. Further search would be noise-fitting.
+> Research only; not cleared for paper or live.
+
 # Strategy V11S-M5 — Robustness Upgrade
 
 **Status:** research only. The numeric gate below passes on the pinned
@@ -1134,3 +1148,109 @@ python tools/v11_backtest_runner.py --universe stock --session-attribution \
 The JSON now carries `session_attribution.totals` and
 `session_attribution.by_year`; the runner still only reads the committed CSVs
 and never trades.
+
+---
+
+## 14. T-V11P turn 3 — overnight-drift filter
+
+**Status:** research only. Date: 2026-12-05. Branch: `loop/v11-stocks`.
+No commits, pushes, orders or credentials were touched. V10.1 and all
+execution/broker/risk/settings code are unchanged. The only engine change is
+an optional, default-off overnight-drift gate in the V11 research strategy.
+
+> **Survivorship-bias caveat:** every stock row below uses the biased
+> large-cap snapshot. The unbiased 17-ETF cross-check is 5.64% OOS CAGR for the
+> same core rules, so the stock result is not an investable expectation.
+
+### 14.1 Best-row re-verification
+
+Before testing the session filter, the highest gate-passing row already in the
+research log was rerun on the current engine: `g84_a25_s4_vt45`
+(`vol_target=0.45`, everything else the M5R book).
+
+| Metric | `g84_a25_s4_vt45` |
+|---|---:|
+| IS CAGR / Sharpe / MaxDD | 22.16% / 1.08 / 25.99% |
+| OOS CAGR / Sharpe / MaxDD | **30.57% / 1.20 / 26.55%** |
+| OOS Calmar | 1.15 |
+| Worst OOS year | +1.11% (2022) |
+| OOS turnover | 21.41x |
+| OOS cost / initial | 36.42% |
+| H2 share / max year share | 69.77% / 24.51% |
+| Unbiased 17-ETF OOS CAGR | 5.64% |
+
+The yearly returns are 2019 +21.46%, 2020 +103.38%, 2021 +27.43%, 2022
++1.11%, 2023 +55.59%, 2024 +12.44%, 2025 +20.53%, 2026 +22.47%. The 0.05-point
+gain over the selected 30.52% row is noise, not a new finding; it is recorded
+so the benchmark is the highest passing row rather than a selected preference.
+
+### 14.2 Hypothesis
+
+The turn-2 decomposition showed that the book's net P&L is overnight. If
+overnight drift is persistent at the name level, requiring a positive trailing
+21-session close-to-open mean should keep the overnight winners and avoid the
+names whose gap is negative.
+
+Implementation: for every candidate, compute the mean of
+`open[t] / close[t-1] - 1` over the last 21 sessions using daily bars that are
+already in the snapshot. The new `overnight_drift_gate` requires that mean to
+be positive in addition to the existing 84-session trend gate. It is default
+off; no new data, no future bar and no synthetic series.
+
+### 14.3 One deterministic run
+
+Base: the re-verified `g84_a25_s4_vt45` book. Change: `overnight_drift_gate =
+true`, `overnight_drift_window = 21`.
+
+| Metric | Best row | Overnight-drift filter |
+|---|---:|---:|
+| IS CAGR / Sharpe / MaxDD | 22.16% / 1.08 / 25.99% | 13.98% / 0.77 / 28.74% |
+| OOS CAGR | **30.57%** | **20.62%** |
+| OOS Sharpe | **1.20** | **0.96** |
+| OOS MaxDD | 26.55% | **24.51%** |
+| OOS turnover | 21.41x | 32.25x |
+| OOS cost / initial | 36.42% | 38.52% |
+
+| Year | Filter return |
+|---|---:|
+| 2019 | 34.85% |
+| 2020 | 86.11% |
+| 2021 | -3.14% |
+| 2022 | -9.70% |
+| 2023 | 48.95% |
+| 2024 | 18.01% |
+| 2025 | 20.73% |
+| 2026 | -5.67% |
+
+The filter lowers drawdown by 2.04 points but loses 9.95 CAGR points, turns
+2021, 2022 and 2026 negative and fails the every-year-positive, 28% CAGR and
+1.10 Sharpe rules. **Not kept.** The overnight edge is real at the book level
+but not stable enough per name to filter on: the names with the strongest
+recent overnight drift are not the same names that carry the next period's
+trend. This is consistent with the turn-2 finding that 2022's positive return
+was intraday, not overnight.
+
+### 14.4 Why the program stops here
+
+This is the third consecutive T-V11P turn with no gate-passing improvement:
+
+1. momentum acceleration (`w=1.0`): OOS CAGR 14.10%, failed;
+2. overnight/intraday decomposition: diagnostic, no variant;
+3. overnight-drift filter: OOS CAGR 20.62%, failed.
+
+The last passing rows sit within 0.5 CAGR points of each other with no better
+drawdown (30.52% selected, 30.57% `vt45`), and the two new session ideas lost
+10-16 points of CAGR. The unbiased 17-ETF cross-check remains 5.64% OOS CAGR.
+Further search over this eight-year window would be fitting the survivorship-
+biased snapshot, not finding a repeatable edge.
+
+### 14.5 Reproduction
+
+```bash
+python tools/v11_backtest_runner.py --universe stock \
+  --config-json '{"cash_only":false,"max_gross":1.0,"margin_limit":0.25,"max_sector_weight":0.50,"target_positions":5,"min_positions":5,"max_positions":8,"max_position_weight":0.50,"kelly_cap":0.50,"vol_target":0.45,"vol_cap":0.60,"assumed_correlation":0.20,"weighting":"rank","momentum_blend":{"63":1.0},"momentum_clip":false,"factor_weights":{"trend":0.0,"momentum":1.0,"quality":0.0},"atr_stop_multiple":2.5,"trailing_stop_pct":0.18,"max_entry_loss_pct":0.15,"selection_rebalance_sessions":21,"trend_gate":true,"trend_gate_return":"84","overnight_drift_gate":true,"overnight_drift_window":21,"max_names_per_sector":4}' \
+  --output /tmp/v11_vt45_ondrift21.json
+```
+
+Drop `overnight_drift_gate` to reproduce the re-verified best row. The runner
+only reads the committed CSVs; it never downloads data and never trades.

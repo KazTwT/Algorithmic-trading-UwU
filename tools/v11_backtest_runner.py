@@ -409,6 +409,8 @@ def run(
                     "trend_gate",
                     "trend_gate_return",
                     "trend_gate_returns",
+                    "overnight_drift_gate",
+                    "overnight_drift_window",
                     "defensive_ticker",
                     "max_names_per_sector",
                     "selection_rank_buffer",
