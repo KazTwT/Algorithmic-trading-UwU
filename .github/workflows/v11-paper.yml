@@ -80,7 +80,7 @@ jobs:
         if: steps.window.outputs.run == 'true' && steps.gate.outputs.run == 'true'
         env:
           DRY: ${{ inputs.dry || 'false' }}
-          CAP: ${{ inputs.cap || '0' }}
+          CAP: ${{ inputs.cap || '50000' }}
         run: |
           set -euo pipefail
           args=()
