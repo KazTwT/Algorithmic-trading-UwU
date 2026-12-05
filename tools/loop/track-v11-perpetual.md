@@ -153,3 +153,37 @@ to protect, not as evidence that the edge is real: the unbiased 17-ETF version
 of the same rules has a *negative* 2022, so the all-positive record is partly a
 property of the biased stock snapshot. Report both numbers for every kept
 variant and never claim the biased all-positive record as an investable fact.
+## Two tracks (operator decision)
+
+### Track A - hedged long/short (PROMOTABLE)
+
+Add **1x inverse ETFs** to the universe or as a defensive sleeve: SH (inverse
+S&P), PSQ (inverse QQQ), TBF (short 20y). No SQQQ in this track.
+
+Test, one per turn:
+1. inverse ETFs as candidates in the same momentum rank (they must pass the
+   same trend gate);
+2. inverse sleeve: 15-25% of gross in SH/PSQ when SPY is below its SMA200;
+3. bear-regime switch: 0% long equities plus an inverse sleeve when both SPY
+   and breadth are below trend.
+
+Gate: every OOS year strictly positive, average CAGR >= 28%, Sharpe >= 1.10,
+MaxDD <= 30%, both halves positive. Report turnover and cost, and the effect on
+the melt-up years (2019/2021/2023/2024) explicitly - a hedge that fixes 2022
+but guts 2023 is a bad trade.
+
+### Track B - force a 28% floor (NON-PROMOTABLE DIAGNOSTIC)
+
+Answer the question "what would it take?" and label the row
+`AGGRESSIVE - NOT PROMOTABLE` no matter how good it looks:
+
+- allow `max_gross` up to 2.0 and inverse ETFs including SQQQ (3x),
+- test whether ANY configuration produces every OOS year >= 28%,
+- report the full year table, MaxDD, margin interest, and how much of the
+  result depends on the 2022 short leg.
+
+Never propose Track B for paper or live. Its purpose is to show the operator
+the real cost of a guaranteed floor.
+
+Anti-gaming rules still apply to Track A. Track B is exempt from the promotion
+rules but must be reported honestly.
