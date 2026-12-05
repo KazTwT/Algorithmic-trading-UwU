@@ -298,6 +298,7 @@ def run(
                     "momentum_weights",
                     "momentum_scale",
                     "momentum_clip",
+                    "momentum_acceleration_weight",
                     "factor_weights",
                     "rebalance_sessions",
                     "selection_rebalance_sessions",

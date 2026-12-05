@@ -928,3 +928,113 @@ The runner only reads the committed CSVs; it never downloads data and never
 trades. On 2026-12-05 the targeted V11 suite passed 47 tests and the guarded
 gate passed: `check`, `makemigrations --check`, and the full
 `trading portfolio` run (1,180 tests, shuffle seed 1729).
+
+---
+
+## 12. T-V11P turn 1 — momentum acceleration
+
+**Status:** research only. Date: 2026-12-05. Branch: `loop/v11-stocks`.
+No commits, pushes, orders or credentials were touched. V10.1, the broker
+adapter, settings and the live execution path are byte-identical. The only
+engine change is an optional, default-off ranking overlay in the V11 research
+strategy.
+
+> **Survivorship-bias caveat:** every stock row below uses
+> `data/yahoo_stocks/`, i.e. today's surviving large-cap set. The absolute
+> stock returns are upward-biased and are not an investable expectation. The
+> unbiased 17-ETF cross-check is reported in 12.3 and remains far lower.
+
+### 12.1 Hypothesis
+
+M5R already satisfies the all-positive-year gate, but its shortfall is the
+strong-bull years: a 5-name rank-weighted book at 1.0x cannot outrun 3x QQQ in
+2019, 2021, 2023 and 2024. If the book rotates into names whose 63-session
+momentum is still *accelerating* rather than into names whose gain is already
+in the past, the melt-up years should improve without adding leverage.
+
+The acceleration measure is built only from fields that already exist at the
+decision close:
+
+```
+ret_63_prior = (1 + ret_84) / (1 + ret_21) - 1
+acceleration = ret_63 - ret_63_prior
+score        = (ret_63 + w * acceleration) / 0.30
+```
+
+The overlay is `momentum_acceleration_weight`, default `0.0`, so every earlier
+run and test is unchanged. This turn tests one a-priori value, `w = 1.0`
+(equal weight to the acceleration term). It was not tuned after the result.
+
+### 12.2 One deterministic run
+
+The configuration is the current V11S-M5R winner plus
+`momentum_acceleration_weight = 1.0`; every risk control, sleeve, stop,
+breaker and regime rule is unchanged.
+
+| Metric | M5R winner | Momentum acceleration `w=1.0` |
+|---|---:|---:|
+| IS CAGR / Sharpe / MaxDD | 22.04% / 1.07 / 25.99% | 15.47% / 0.88 / 28.85% |
+| OOS CAGR | **30.52%** | **14.10%** |
+| OOS Sharpe | **1.20** | **0.73** |
+| OOS MaxDD | 26.47% | 28.82% |
+| OOS Calmar | 1.15 | 0.49 |
+| Worst OOS calendar year | +1.11% (2022) | -20.64% (2022) |
+| 2022 return | +1.11% | -20.64% |
+| 2026 return | +22.34% | -2.55% |
+| OOS annualised turnover | 21.39x | 31.02x |
+| OOS cost / initial | 36.37% | 27.08% |
+| Final equity on $250k | $2,048,949 | $708,344 |
+
+OOS per-year table for the acceleration variant:
+
+| Year | Return | Sharpe | MaxDD |
+|---|---:|---:|---:|
+| 2019 | 16.27% | 1.12 | 13.93% |
+| 2020 | 76.35% | 1.83 | 25.38% |
+| 2021 | 4.79% | 0.33 | 15.48% |
+| 2022 | -20.64% | -2.83 | 21.39% |
+| 2023 | 48.13% | 1.92 | 13.78% |
+| 2024 | 7.20% | 0.42 | 19.08% |
+| 2025 | 7.37% | 0.49 | 12.89% |
+| 2026 | -2.55% | -0.03 | 18.17% |
+
+The acceleration book is not merely worse in the melt-up years; it is worse in
+2021 (4.79% vs 27.42%), turns the protected 2022 into a -20.64% loss and makes
+2026 negative. It fails the every-year-positive rule, the 28% CAGR floor, the
+1.10 Sharpe floor and the 30% drawdown cap. **Not kept.** The current best row
+remains the V11S-M5R single book at 30.52% OOS CAGR.
+
+### 12.3 Unbiased 17-ETF cross-check
+
+| Rules | Universe | IS CAGR | OOS CAGR | OOS Sharpe | OOS MaxDD | Worst year |
+|---|---|---:|---:|---:|---:|---:|
+| M5R | 17 ETFs (unbiased) | 2.84% | 5.64% | 0.49 | 16.73% | -7.05% (2022) |
+| M5R + acceleration `w=1.0` | 17 ETFs (unbiased) | 0.71% | 7.22% | 0.62 | 22.51% | -14.88% (2022) |
+
+Acceleration raises the unbiased ETF CAGR by 1.58 points but still loses in
+2022 and is nowhere near the gate. Combined with the stock result, the honest
+reading is that acceleration is not a reliable fix for the bull-year gap; it
+was a hypothesis that failed out of sample.
+
+### 12.4 Why this is not noise-fitting
+
+One value was chosen before the run and not adjusted afterwards. The failure is
+large and in the direction the hypothesis predicted could go wrong (chasing
+recent strength), so a smaller-weight sweep would be parameter fitting on the
+same eight years. The overlay stays in the engine as a default-off research
+knob, and the previous winner is untouched.
+
+### 12.5 Reproduction and test
+
+```bash
+python tools/v11_backtest_runner.py --universe stock \
+  --config-json '{"cash_only":false,"max_gross":1.0,"margin_limit":0.25,"max_sector_weight":0.50,"target_positions":5,"min_positions":5,"max_positions":8,"max_position_weight":0.50,"kelly_cap":0.50,"vol_target":0.40,"vol_cap":0.60,"assumed_correlation":0.20,"weighting":"rank","momentum_blend":{"63":1.0},"momentum_clip":false,"momentum_acceleration_weight":1.0,"factor_weights":{"trend":0.0,"momentum":1.0,"quality":0.0},"atr_stop_multiple":2.5,"trailing_stop_pct":0.18,"max_entry_loss_pct":0.15,"selection_rebalance_sessions":21,"trend_gate":true,"trend_gate_return":"84","max_names_per_sector":4}' \
+  --output /tmp/v11_accel1.json
+
+python tools/v11_backtest_runner.py --universe etf --config-json '...same JSON...' \
+  --output /tmp/v11_accel1_etf.json
+```
+
+The targeted V11 ranking tests grew by one case for the acceleration term
+(`test_momentum_acceleration_prefers_the_accelerating_name`). The runner only
+reads the committed CSVs; it never downloads data and never trades.

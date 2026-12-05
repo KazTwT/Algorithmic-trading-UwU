@@ -63,6 +63,12 @@ DEFAULT_V11_CONFIG: Dict[str, Any] = {
     # linear ordering among strong movers without touching any risk limit.
     "momentum_scale": 0.30,
     "momentum_clip": True,
+    # Optional momentum-acceleration overlay (research only, off by default).
+    # Adds ``weight * (ret_63 - ret_63_21_sessions_ago)`` to the 63-session
+    # momentum score so the book rotates into names still accelerating rather
+    # than names whose 63-session gain is already in the past.  The prior
+    # 63-session return is rebuilt from ret_84 and ret_21 without new data.
+    "momentum_acceleration_weight": 0.0,
     "factor_weights": {"trend": 0.40, "momentum": 0.40, "quality": 0.20},
     "min_dollar_volume": 1_000_000.0,
     "min_price": 1.0,
@@ -371,6 +377,13 @@ def _momentum_score(candidate: V11Candidate, cfg: Mapping[str, Any]) -> float:
         if len(windows) != len(weights):
             raise ValueError("momentum_windows and momentum_weights must align")
         blended = sum(weight * value for weight, value in zip(weights, values))
+    accel_weight = float(cfg.get("momentum_acceleration_weight", 0.0) or 0.0)
+    if accel_weight:
+        prior_21 = 1.0 + candidate.ret_21
+        prior_84 = 1.0 + candidate.ret_84
+        if prior_21 > 0 and prior_84 > 0:
+            ret_63_prior = prior_84 / prior_21 - 1.0
+            blended += accel_weight * (candidate.ret_63 - ret_63_prior)
     scale = float(cfg.get("momentum_scale", 0.30) or 0.30)
     score = blended / scale if scale > 0 else blended
     if bool(cfg.get("momentum_clip", True)):

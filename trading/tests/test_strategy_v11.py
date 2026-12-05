@@ -172,6 +172,31 @@ class V11RankingTests(SimpleTestCase):
             [row.candidate.ticker for row in ranked], ["CCC", "BBB", "AAA"]
         )
 
+    def test_momentum_acceleration_prefers_the_accelerating_name(self):
+        # Same 63-session return; AAA's gain is more recent (lower ret_84) so
+        # its 63-session momentum accelerated over the last 21 sessions.
+        rows = [
+            candidate("AAA", ret_21=0.10, ret_63=0.30, ret_84=0.30),
+            candidate("BBB", ret_21=0.30, ret_63=0.30, ret_84=0.60),
+        ]
+        base = {
+            "factor_weights": {"trend": 0.0, "momentum": 1.0, "quality": 0.0},
+            "momentum_blend": {"63": 1.0},
+            "momentum_clip": False,
+        }
+        flat = score_candidates(rows, base)
+        self.assertEqual([row.candidate.ticker for row in flat], ["AAA", "BBB"])
+        accelerating = score_candidates(
+            rows, dict(base, momentum_acceleration_weight=1.0)
+        )
+        self.assertEqual(
+            [row.candidate.ticker for row in accelerating], ["AAA", "BBB"]
+        )
+        self.assertGreater(
+            accelerating[0].composite - accelerating[1].composite,
+            flat[0].composite - flat[1].composite,
+        )
+
     def test_rank_weighting_favours_the_top_ranked_name(self):
         rows = [
             candidate("AAA", ret=0.90),
