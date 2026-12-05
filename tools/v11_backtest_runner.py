@@ -12,15 +12,23 @@ Universes
 ``stock``  the large-cap stock snapshot in ``data/yahoo_stocks`` plus SPY from
            the ETF snapshot, used only as the market-regime series.
 ``all``    both snapshots together: 17 ETFs + every stock CSV.
+``2010``   the point-in-time 2010 S&P 500 sample in ``data/yahoo_2010`` plus
+           SPY from the ETF snapshot.  Delisted names without Yahoo history
+           drop out, so residual survivorship bias remains.
 
-The stock list is today's large-cap set, so every ``stock`` / ``all`` run
-carries survivorship bias.  The numbers are research diagnostics, not an
+The ``stock`` / ``all`` stock list is today's large-cap set, so those runs
+carry full survivorship bias.  The numbers are research diagnostics, not an
 investable index.
+
+``--data-dir`` points the stock side at any other directory of Yahoo CSVs,
+which must include a ``sectors.json`` map.
 
 Usage
 -----
     python tools/v11_backtest_runner.py --universe all
     python tools/v11_backtest_runner.py --universe etf --output /tmp/etf.json
+    python tools/v11_backtest_runner.py --universe 2010
+    python tools/v11_backtest_runner.py --universe stock --data-dir data/yahoo_2010
     python tools/v11_backtest_runner.py --universe all --config-json '{"target_positions": 12}'
 
 The default split is 2019-01-01.  The gate mirrors the V11 promotion rule:
@@ -108,8 +116,8 @@ def _merge(*snapshots: SyntheticSnapshot) -> SyntheticSnapshot:
 
 def load_universe(name: str, *, etf_dir: Path, stock_dir: Path) -> SyntheticSnapshot:
     name = name.lower()
-    if name not in {"etf", "stock", "all"}:
-        raise SystemExit("--universe must be etf|stock|all")
+    if name not in {"etf", "stock", "all", "2010"}:
+        raise SystemExit("--universe must be etf|stock|all|2010")
     etf = load_yahoo_snapshot(etf_dir)
     if name == "etf":
         return etf
@@ -131,7 +139,7 @@ def load_universe(name: str, *, etf_dir: Path, stock_dir: Path) -> SyntheticSnap
         end=stock.end,
         seed=0,
     )
-    if name == "stock":
+    if name in {"stock", "2010"}:
         # SPY is the regime series only; exclude_tickers keeps it out of the
         # candidate ranking.  Without it the feed has no market clock.
         regime = {key: etf.bars[key] for key in ("SPY",) if key in etf.bars}
@@ -329,7 +337,14 @@ def run(
     session_attribution: bool = False,
     etf_dir: Path = ROOT / "data" / "yahoo",
     stock_dir: Path = ROOT / "data" / "yahoo_stocks",
+    data_dir: Optional[Path] = None,
 ) -> Dict[str, Any]:
+    universe = universe.lower()
+    if data_dir is not None:
+        stock_dir = Path(data_dir)
+    elif universe == "2010":
+        stock_dir = ROOT / "data" / "yahoo_2010"
+    point_in_time_universe = universe == "2010" or stock_dir.name == "yahoo_2010"
     snapshot = load_universe(universe, etf_dir=etf_dir, stock_dir=stock_dir)
     extra = str((config_overrides or {}).get("defensive_ticker") or "").strip()
     if extra and extra not in snapshot.bars:
@@ -367,6 +382,9 @@ def run(
     payload.update(
         {
             "universe": universe,
+            "data_dir": str(stock_dir),
+            "point_in_time_universe": point_in_time_universe,
+            "custom_snapshot": data_dir is not None,
             "survivorship_bias": universe != "etf",
             "start": start.isoformat(),
             "split": split.isoformat(),
@@ -467,7 +485,18 @@ def run(
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--universe", default="all", choices=("etf", "stock", "all"))
+    parser.add_argument(
+        "--universe",
+        default="all",
+        choices=("etf", "stock", "all", "2010"),
+        help="etf = pinned ETF snapshot; stock = today's large caps; "
+        "all = ETFs + stocks; 2010 = point-in-time 2010 S&P 500 sample",
+    )
+    parser.add_argument(
+        "--data-dir",
+        default="",
+        help="override the stock snapshot directory (e.g. data/yahoo_2010)",
+    )
     parser.add_argument("--start", default=DEFAULT_START.isoformat())
     parser.add_argument("--split", default=DEFAULT_SPLIT.isoformat())
     parser.add_argument("--end", default=DEFAULT_END.isoformat())
@@ -497,6 +526,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         end=date.fromisoformat(args.end),
         config_overrides=overrides,
         session_attribution=args.session_attribution,
+        data_dir=Path(args.data_dir) if args.data_dir else None,
     )
     if args.output:
         Path(args.output).write_text(
@@ -511,7 +541,19 @@ def main(argv: Optional[list[str]] = None) -> int:
         f"MaxDD {payload['out_of_sample']['max_drawdown_pct']:5.2f}% | "
         f"{'ELIGIBLE' if payload['eligible'] else 'rejected'}"
     )
-    if payload.get("survivorship_bias"):
+    if payload.get("point_in_time_universe"):
+        print(
+            f"Caveat: point-in-time 2010 snapshot ({payload['data_dir']}); delisted "
+            "names without Yahoo history drop out, so residual survivorship bias "
+            "remains. These numbers are not an investable index."
+        )
+    elif payload.get("custom_snapshot"):
+        print(
+            f"Caveat: custom stock snapshot ({payload['data_dir']}); it may carry "
+            "survivorship bias and is not an investable index without checking "
+            "its point-in-time membership."
+        )
+    elif payload.get("survivorship_bias"):
         print(
             "Caveat: stock list is today's large-cap set; these numbers carry "
             "survivorship bias and are not an investable index."
