@@ -1,67 +1,54 @@
-# T-V11D: beat V10.1 year by year
+# T-V11B2: 5 core slots + a short-term sleeve
 
-## Baseline
+## Idea under test
 
-V11S-M5R (on this branch, `docs/strategy_v11_m5.md`): trend-gated 5-name
-63-session momentum, rank weighting, 21-session cadence, ATR 2.5x, max 4 names
-per sector, cash-only, `max_gross=1.0`.
+Replace the single 5-name momentum book with a barbell:
 
-OOS: CAGR 30.53%, Sharpe 1.20, MaxDD 26.47%. Per year vs V10.1:
+- **Core sleeve**: the current V11S-M5R rules - 5 names, 63-session momentum,
+  21-session selection cadence, rank weighting, absolute trend gate
+  (`close > SMA200` and 84-session return > 0), ATR 2.5x, max 4 names/sector.
+- **Tactical sleeve**: the rest of the capital in short-horizon trades with
+  5-10 session holds, re-ranked daily or every 2 sessions.
+- Capital splits to test: **60/40 and 50/50** core/tactical.
 
-| Year | M5R | V10.1 | Beat? |
-|---|---:|---:|---|
-| 2019 | 21.46% | 38.63% | no |
-| 2020 | 103.45% | 54.30% | YES |
-| 2021 | 27.41% | 66.78% | no |
-| 2022 | 1.11% | -22.11% | YES |
-| 2023 | 55.61% | 100.18% | no |
-| 2024 | 12.46% | 56.90% | no |
-| 2025 | 20.33% | 1.47% | YES |
-| 2026 | 22.34% | -14.05% | YES |
+## Tactical sleeve candidates (one per turn, not a parameter sweep)
 
-## Objective
+1. 5-session breakout: buy names making a new 20-session high, exit after
+   5-10 sessions or on a 5% stop.
+2. Short-term reversal: buy the worst 5-day performers among liquid names that
+   are still above SMA200, exit after 3-5 sessions.
+3. 10-session momentum: top 3-5 names by 10-session return above SMA50.
+4. Earnings-drift style proxy: 10-session momentum after a 20-session high,
+   exit on a 7-session hold.
 
-Maximise the **number of OOS calendar years in which V11 beats V10.1**, then
-maximise CAGR, subject to:
+## Gate (net of the shared cost model)
 
-- OOS max drawdown **<= 30%** (hard),
-- no OOS calendar year worse than **-10%**,
-- IS CAGR >= 7.90%,
+- OOS CAGR >= 29.48% and >= the M5R baseline 30.53% if possible,
 - OOS Sharpe >= 1.00,
-- both OOS halves positive.
+- OOS max drawdown <= 30%,
+- IS CAGR >= 7.90%,
+- both OOS halves positive, no year worse than -15%,
+- **report turnover and total cost drag explicitly** - short-term trading must
+  pay for itself after spreads and impact.
 
-Report a year-by-year table (V11, V10.1, beat/lose) for every kept variant.
+Report a year-by-year table (V11 barbell, V10.1, beat/lose) for every kept
+variant, and compare against the M5R single-book baseline.
 
-## What is allowed for this track (changes from the previous rules)
+## Hard rules
 
-- `max_gross` up to **1.25** (the engine's documented default), with
-  `margin_limit` <= 0.25. `cash_only` may be False only when gross > 1.0.
-- **Regime-scaled leverage**: e.g. 1.25x in RISK_ON, 1.0x neutral, 0.75x
-  DEFENSIVE, 0.0-0.25x in EXTREME. This is the main hypothesis for closing the
-  melt-up years.
-- Breadth 4-8 names; rank-weight shape; 63/84/105/126 momentum and blends;
-  12-minus-1; volatility-adjusted rank; cadence 10/21/30; sector caps.
-- Everything else stays at documented defaults: stops, breaker, `regime_steps`.
-
-## Still forbidden (non-negotiable)
-
-- `max_gross` above 1.25 for any promotable variant. A 1.5x/2x run may appear
-  only as a **labelled diagnostic** and is never promotable.
-- Disabling or inflating broker/stops/breaker thresholds; flattened regime
-  ladder; `min_positions` < 3; `max_position_weight` > 0.50; leveraged ETFs
-  (TQQQ/QLD/UPRO/SSO/SHY) as holdings; any V10.1, execution, broker or settings
-  edit; any order; any credential access.
-- No synthetic data. Survivorship bias must be stated in every report.
+- `cash_only=True`, `max_gross` <= 1.0 for promotable variants. No leverage in
+  this track (leverage is tested elsewhere).
+- `min_positions` >= 3 in each sleeve; `max_position_weight` <= 0.50; default
+  stops, breaker and `regime_steps` preserved.
+- No leveraged ETFs, no V10.1/execution/broker/settings edits, no orders, no
+  credentials, no synthetic data.
+- State survivorship bias in every report.
+- Do not commit or push; the controller commits after each turn.
 
 ## Deliverable
 
-Update `docs/strategy_v11_m5.md` (append a "Year-by-year dominance" section and
-the new variant table) with:
-
-- each variant's config, IS/OOS CAGR, Sharpe, MaxDD,
-- the year-by-year beat/lose table,
-- the count of years beaten, and the honest statement that beating 3x-beta
-  years (2013/2017/2023/2024) may be impossible under the 1.25x cap.
-
-Reply `DONE` when the best variant under these rules is found, or when turns are
-exhausted.
+Append a "Barbell (core + tactical)" section to `docs/strategy_v11_m5.md`:
+variant table (split, sleeve rule, IS/OOS CAGR, Sharpe, MaxDD, turnover, cost),
+the year-by-year table, and an explicit verdict on whether the tactical sleeve
+adds net return after costs. Reply `DONE` when the best barbell variant is found
+or turns are exhausted.
