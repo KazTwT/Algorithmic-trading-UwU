@@ -63,7 +63,7 @@ DEFAULT_V11_CONFIG: Dict[str, Any] = {
     "factor_weights": {"trend": 0.40, "momentum": 0.40, "quality": 0.20},
     "min_dollar_volume": 1_000_000.0,
     "min_price": 1.0,
-    "rebalance_sessions": 1,
+    "rebalance_sessions": 21,
     "derisk_drawdown": 0.12,
     "halt_drawdown": 0.20,
     "recovery_drawdown": 0.05,
@@ -82,38 +82,34 @@ DEFAULT_V11_CONFIG: Dict[str, Any] = {
     "exclude_tickers": ("SPY", "QQQ", "TQQQ", "QLD", "BIL", "UPRO", "SSO", "SHY"),
 }
 
-# Candidate profile for the T-V11B research track.  It is deliberately a
-# separate constant so the audited DEFAULT_V11_CONFIG and its tests remain
-# unchanged.  The runner selects it with ``--profile candidate``.
-V11_CANDIDATE_CONFIG: Dict[str, Any] = dict(
+# Research profile for the T-V11B momentum-tilt hypothesis.  It is a separate
+# constant so the audited DEFAULT_V11_CONFIG and its tests remain unchanged.
+# The runner selects it with ``--profile momentum``.  It deliberately keeps the
+# full downside envelope (drawdown breaker, stepped regime brake, ATR/trailing
+# stops) and stays cash-only at a 1.00x gross cap; only the ranking, sizing and
+# holding count differ from the baseline.
+V11_MOMENTUM_CONFIG: Dict[str, Any] = dict(
     DEFAULT_V11_CONFIG,
-    min_positions=1,
-    target_positions=1,
-    max_positions=1,
-    max_position_weight=2.0,
-    max_sector_weight=2.0,
-    cash_only=False,
-    max_gross=1.25,
-    margin_limit=0.25,
-    vol_target=0.90,
-    vol_cap=1.0,
+    min_positions=7,
+    target_positions=7,
+    max_positions=7,
+    max_position_weight=0.50,
+    max_sector_weight=0.60,
+    cash_only=True,
+    max_gross=1.0,
+    margin_limit=0.0,
+    vol_target=0.35,
+    vol_cap=0.50,
+    min_position_vol=0.06,
     kelly_fraction=1.0,
-    kelly_cap=2.0,
+    kelly_cap=0.50,
     min_weight=0.0,
-    selection_buffer=0.003125,
+    selection_buffer=0.0,
     momentum_windows=(21, 63, 126, 252),
-    momentum_weights=(0.0, 0.0, 0.0, 1.0),
-    momentum_scale=0.80,
+    momentum_weights=(0.10, 0.25, 0.35, 0.30),
+    momentum_scale=0.30,
     factor_weights={"trend": 0.0, "momentum": 1.0, "quality": 0.0},
-    rebalance_sessions=5,
-    derisk_drawdown=10.0,
-    halt_drawdown=10.0,
-    regime_steps=(1.0, 1.0, 1.0, 1.0, 1.0),
-    regime_extreme_vol=10.0,
-    regime_extreme_distance=-10.0,
-    trailing_stop_pct=10.0,
-    atr_stop_multiple=100.0,
-    max_entry_loss_pct=1.0,
+    rebalance_sessions=1,
     exclude_tickers=("SPY", "TQQQ", "QLD", "BIL", "UPRO", "SSO", "SHY"),
 )
 
@@ -909,7 +905,7 @@ __all__ = [
     "ACTION_PYRAMID",
     "CASH",
     "DEFAULT_V11_CONFIG",
-    "V11_CANDIDATE_CONFIG",
+    "V11_MOMENTUM_CONFIG",
     "DEFENSIVE",
     "EXTREME",
     "HALTED",

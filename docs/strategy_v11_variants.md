@@ -21,30 +21,86 @@ leveraged-ETF comparison). No synthetic data and no network access is used.
 ## Variants
 
 A variant is kept only when its OOS CAGR improves over the prior kept variant
-**and** OOS max drawdown stays at or below 30%. The baseline row is the current
-committed V11 default and is not a candidate for promotion by itself.
+**and** OOS max drawdown stays at or below 30% **and** it passes the anti-gaming
+audit below. The baseline row is the committed V11 default and is not itself a
+promotion candidate.
 
 | Date | Hypothesis / change | IS CAGR | IS Sharpe | OOS CAGR | OOS Sharpe | OOS MaxDD | Verdict |
 |---|---|---:|---:|---:|---:|---:|---|
-| 2026-12-04 | Baseline: current `DEFAULT_V11_CONFIG` (15-name inverse-vol book, daily cadence, regime brake + drawdown breaker) | 7.90% | 0.83 | 8.59% | 0.86 | 17.44% | Baseline reference; gate closed (CAGR 8.59% < V10.1 29.48%) |
-| 2026-12-04 | Candidate: single-name 252-session momentum rotation, rebalanced every 5 sessions, QQQ admitted, defensive overlays disabled because they whipsaw the concentrated book (`--profile candidate`) | 2.80% | 0.25 | 28.73% | 1.15 | 26.04% | **Kept**: OOS CAGR +20.14 pp vs baseline and MaxDD 26.04% ≤ 30%; still 0.75 pp short of V10.1 CAGR |
-| 2026-12-04 | Add a 0.25% return switch buffer: keep the held leader unless a challenger clears it by more than the buffer (`selection_buffer=0.003125`) | 3.05% | 0.27 | 30.60% | 1.21 | 26.04% | **Promoted**: OOS CAGR 30.60% > V10.1 29.48%, Sharpe 1.21 ≥ 0.86, MaxDD 26.04% ≤ 30%; gate open |
+| 2026-12-04 | Baseline: `DEFAULT_V11_CONFIG` (15-name inverse-vol book, 21-session rebalance setting, regime brake + drawdown breaker) | 7.90% | 0.83 | 8.59% | 0.86 | 17.44% | Baseline reference; gate closed (CAGR 8.59% < V10.1 29.48%) |
+| 2026-12-04 | Single-name 252-session momentum rotation, 5-session cadence, QQQ admitted, defensive overlays disabled (`--profile candidate`) | 2.80% | 0.25 | 28.73% | 1.15 | 26.04% | **INVALID / REVERTED**: fails anti-gaming (`min/target/max_positions=1`, `max_position_weight=2.0`, `max_sector_weight=2.0`, safety thresholds disabled, `regime_steps` flattened) and IS CAGR 2.80% < 7.90% |
+| 2026-12-04 | Add a 0.25% return switch buffer to the single-name rotation (`selection_buffer=0.003125`) | 3.05% | 0.27 | 30.60% | 1.21 | 26.04% | **INVALID / REVERTED**: same anti-gaming violations as above; also IS CAGR 3.05% < 7.90%, so it fails the both-window test |
+| 2026-12-05 | Momentum tilt with a diversified book: 7 equal-cap names, pure cross-sectional momentum (21/63/126/252), daily decision, 35% vol target, QQQ admitted, full safety envelope and cash-only 1.00x cap (`--profile momentum`) | 7.96% | 0.80 | 9.96% | 0.87 | 14.87% | **KEPT as research profile**: OOS CAGR +1.37 pp vs baseline, Sharpe 0.87 ≥ 0.86, MaxDD 14.87% ≤ 30%, IS 7.96% ≥ 7.90%; still far below V10.1 CAGR so the promotion gate stays closed |
 
 ## Promotion result
 
-The **0.25% switch buffer** on the single-name 252-session momentum rotation is
-the first V11 variant to satisfy the full gate on real data:
+**No valid variant passes the both-window promotion test. The gate remains
+closed.** The best valid configuration (the 7-name momentum profile) reaches
+OOS CAGR 9.96%, not 29.48%. The only 30%+ rows in the earlier lab log were
+produced by a single-name book with the drawdown breaker, regime brake and
+stops switched off; those rows are invalid under the anti-gaming rules and were
+reverted.
 
-- OOS CAGR **30.60%** vs V10.1 **29.48%** (+1.12 pp)
-- OOS Sharpe **1.21** vs V10.1 **0.82**
-- OOS max drawdown **26.04%**, inside the 30% limit
-- Deterministic, no network, same cost model and `session-N close -> N+1 open`
-  execution; V10.1 remains byte-identical.
+The honest conclusion is that V11's downside envelope is expensive: with
+`min_positions >= 3`, no leverage, a 1.00x gross cap and all safety thresholds
+active, the 17-ETF universe cannot reproduce V10.1's 29.48% out-of-sample CAGR
+over 2019–2026. Reaching it would require either the prohibited leveraged names
+or disabling the brakes, neither of which is a V11 improvement.
 
-The in-sample CAGR (3.05%) is weaker than the baseline's 7.90%, so this is a
-regime-dependent momentum book rather than a uniformly better strategy. It is
-kept because the pre-registered promotion test is explicitly out-of-sample and
-the drawdown floor is met.
+## Kept variant — full config diff vs `DEFAULT_V11_CONFIG`
+
+`V11_MOMENTUM_CONFIG` (runner: `--profile momentum`):
+
+| Key | Baseline | Kept variant |
+|---|---:|---:|
+| `min_positions` | 10 | 7 |
+| `target_positions` | 15 | 7 |
+| `max_positions` | 25 | 7 |
+| `max_position_weight` | 0.12 | 0.50 |
+| `max_sector_weight` | 0.25 | 0.60 |
+| `cash_only` | False | True |
+| `max_gross` | 1.25 | 1.00 |
+| `margin_limit` | 0.25 | 0.00 |
+| `vol_target` | 0.16 | 0.35 |
+| `vol_cap` | 0.22 | 0.50 |
+| `min_position_vol` | 0.08 | 0.06 |
+| `kelly_fraction` | 0.50 | 1.00 |
+| `kelly_cap` | 0.12 | 0.50 |
+| `min_weight` | 0.005 | 0.00 |
+| `factor_weights` | trend 0.40 / momentum 0.40 / quality 0.20 | trend 0.00 / momentum 1.00 / quality 0.00 |
+| `momentum_windows` | (21, 63, 126, 252) | (21, 63, 126, 252) |
+| `momentum_weights` | (0.10, 0.25, 0.35, 0.30) | (0.10, 0.25, 0.35, 0.30) |
+| `rebalance_sessions` | 21 | 1 (daily decision) |
+| `exclude_tickers` | SPY, QQQ, TQQQ, QLD, BIL, UPRO, SSO, SHY | SPY, TQQQ, QLD, BIL, UPRO, SSO, SHY |
+
+QQQ is a 1x broad-market ETF, not a leveraged or cash proxy. Every name in the
+prohibited list (SPY, TQQQ, QLD, BIL, UPRO, SSO, SHY) remains excluded.
+
+## Anti-gaming audit — kept variant
+
+| Rule | Kept variant | Pass |
+|---|---|---|
+| `min_positions` ≥ 3 | 7 | yes |
+| `target_positions` ≥ 3 | 7 | yes |
+| `max_positions` ≥ 3 | 7 | yes |
+| `max_position_weight` ≤ 0.50 | 0.50 | yes |
+| `max_sector_weight` ≤ 0.60 | 0.60 | yes |
+| `cash_only` must not be False | True | yes |
+| `max_gross` ≤ 1.0 | 1.00 | yes |
+| `margin_limit` ≤ 0 | 0.00 | yes |
+| `derisk_drawdown` not inflated | 0.12 (baseline) | yes |
+| `halt_drawdown` not inflated | 0.20 (baseline) | yes |
+| `trailing_stop_pct` not inflated | 0.18 (baseline) | yes |
+| `atr_stop_multiple` not inflated | 3.0 (baseline) | yes |
+| `max_entry_loss_pct` not inflated | 0.15 (baseline) | yes |
+| `regime_extreme_vol` not inflated | 0.55 (baseline) | yes |
+| `regime_extreme_distance` not inflated | -0.20 (baseline) | yes |
+| `regime_steps` not flattened | (0.00, 0.25, 0.50, 0.75, 1.00) | yes |
+| No prohibited name admitted | SPY/TQQQ/QLD/BIL/UPRO/SSO/SHY all excluded | yes |
+
+All safety settings listed above are inherited unchanged from
+`DEFAULT_V11_CONFIG`; the kept variant only changes selection, sizing, holding
+count, cadence, the 1x QQQ admission and the (tighter) cash-only gross cap.
 
 ## Notes
 
@@ -53,5 +109,11 @@ the drawdown floor is met.
 - V10.1 is run from its native QQQ/TQQQ/QLD/BIL series with the same cost model
   and execution timing; the runner falls back to the published reference
   metrics only if `data/yahoo_v10` is absent.
-- The promotion target is OOS CAGR ≥ 29.48% with OOS max drawdown ≤ 30% and
-  OOS Sharpe ≥ 0.86.
+- The promotion target is IS CAGR ≥ 7.90%, OOS CAGR ≥ 29.48%, OOS Sharpe ≥ 0.86
+  and OOS max drawdown ≤ 30%.
+- Reproduce:
+
+```bash
+python tools/v11_backtest_runner.py --profile baseline
+python tools/v11_backtest_runner.py --profile momentum
+```
