@@ -49,3 +49,32 @@ Do not delete or weaken earlier rows.
   credentials, no synthetic data.
 - Do not commit or push; the controller commits after each turn.
 - Never touch `main` or any branch other than this one.
+
+## Session timing and the 23/5 market
+
+The market is moving to a 23/5 schedule. Continuous overnight history does not
+exist, so it cannot be backtested directly - but the daily bars already contain
+both components of every session:
+
+- overnight return = next open / today's close - 1
+- intraday return  = today's close / today's open - 1
+
+Test these as hypotheses, one per turn:
+
+1. **Decompose the current best variant's P&L** into overnight and intraday
+   components. Report the split per year. If the edge is mostly overnight, the
+   23/5 schedule is a tailwind and execution should move into the overnight
+   session; if it is intraday, overnight trading adds cost for nothing.
+2. **Overnight-only sleeve**: hold names with positive trailing overnight drift
+   from close to next open and flatten during the regular session.
+3. **Avoid/flatten names with negative overnight drift** (a filter, not a new
+   universe).
+4. **Session-spanning holds** versus flat-at-open, and the cost of the extra
+   session.
+
+Overnight sessions are thinner than RTH: apply a conservative extra spread
+(+10 to +25 bps) to any overnight leg and keep the variant only if it survives
+that cost. State that this is an out-of-sample structural change with no direct
+history, so any overnight result is a hypothesis, not a validated edge.
+
+Rules, gate and plateau rule are unchanged.
