@@ -1,0 +1,83 @@
+name: V11 family sprint
+
+# Systematic multi-family research on unbiased ETF data. Research only.
+
+on:
+  schedule:
+    - cron: "0 */3 * * *"
+  workflow_dispatch:
+    inputs:
+      turns:
+        description: Turns this block may run
+        default: "5"
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: v11-sprint
+  cancel-in-progress: false
+
+jobs:
+  sprint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      LOOP_PROJECT: ${{ github.workspace }}
+      LOOP_TEST_TARGETS: "trading.tests.test_strategy_v10 trading.tests.test_strategy_v11"
+      LOOP_TURN_TIMEOUT: "5400"
+      LOOP_STALL_SECONDS: "900"
+      SANDBASE_API_KEY: ${{ secrets.SANDBASE_API_KEY }}
+      PYTHONUNBUFFERED: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install app dependencies
+        run: pip install -r requirements.txt
+
+      - name: Install OpenCode 1.19.6
+        run: npm install -g opencode-ai@1.19.6
+
+      - name: Write provider config
+        run: python3 tools/loop/cloud_setup.py
+
+      - name: Seed the sprint branch
+        run: |
+          set -euo pipefail
+          git config user.name "OpenCode Loop"
+          git config user.email "loop@localhost"
+          if ! git ls-remote --exit-code --heads origin loop/v11-sprint >/dev/null 2>&1; then
+            git push -q origin origin/loop/v11-trend:refs/heads/loop/v11-sprint
+            echo "created loop/v11-sprint from loop/v11-trend"
+          fi
+
+      - name: Run the family sprint
+        run: |
+          set -euo pipefail
+          timeout --signal=TERM 19200 python3 tools/loop/opencode_specialist_loop.py \
+            --name v11-sprint --base origin/loop/v11-sprint \
+            --brief track-v11-sprint.md \
+            --spec docs/strategy_v11_sprint.md --turns "${{ inputs.turns || '5' }}"
+
+      - name: Upload transcript
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v11-sprint-${{ github.run_id }}
+          path: |
+            tools/loop/OpenCode v11-sprint output.txt
+            tools/loop/v11-sprint-state.json
+          if-no-files-found: ignore
+          retention-days: 14
