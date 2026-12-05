@@ -219,6 +219,106 @@ def _stability(curve: Any, initial: float) -> Dict[str, Any]:
     }
 
 
+
+def _session_attribution(result: Any, feed: Any) -> Dict[str, Any]:
+    """Split the OOS P&L into overnight (prev close->open) and intraday (open->close).
+
+    This is a post-processing diagnostic over the simulator's own trade and
+    equity records; it never changes a fill or invents a bar.  Costs are
+    charged to the intraday leg so ``overnight + intraday_net`` reconciles to
+    the recorded equity change.
+    """
+    trades_by_date: Dict[Any, list] = {}
+    for trade in result.trades:
+        trades_by_date.setdefault(trade["date"], []).append(trade)
+    positions: Dict[str, int] = {}
+    prior_close: Dict[str, float] = {}
+    by_year: Dict[str, Dict[str, Any]] = {}
+    totals = {"overnight_pnl": 0.0, "intraday_pnl": 0.0, "costs": 0.0, "net_pnl": 0.0}
+    previous_equity = float(result.initial_capital)
+    max_error = 0.0
+    for row in result.equity_curve:
+        session = row["date"]
+        year = str(session.year)
+        bucket = by_year.setdefault(
+            year,
+            {
+                "overnight_pnl": 0.0,
+                "intraday_pnl": 0.0,
+                "costs": 0.0,
+                "net_pnl": 0.0,
+                "sessions": 0,
+                "max_abs_reconcile_error": 0.0,
+            },
+        )
+        overnight = 0.0
+        for ticker, quantity in positions.items():
+            if quantity == 0:
+                continue
+            bar = feed.bar(ticker, session)
+            prior = prior_close.get(ticker)
+            if bar is None or prior is None or bar.open <= 0:
+                continue
+            overnight += float(quantity) * (float(bar.open) - prior)
+        costs = 0.0
+        for trade in trades_by_date.get(session, ()):
+            ticker = str(trade["ticker"])
+            quantity = int(trade["quantity"])
+            sign = 1 if str(trade["side"]) == "BUY" else -1
+            positions[ticker] = positions.get(ticker, 0) + sign * quantity
+            costs += float(trade.get("fees", 0.0)) + float(trade.get("slippage", 0.0))
+        intraday = 0.0
+        for ticker, quantity in positions.items():
+            if quantity == 0:
+                continue
+            bar = feed.bar(ticker, session)
+            if bar is None or bar.open <= 0 or bar.close <= 0:
+                continue
+            intraday += float(quantity) * (float(bar.close) - float(bar.open))
+        for ticker in list(positions):
+            bar = feed.bar(ticker, session)
+            if bar is not None and bar.close > 0:
+                prior_close[ticker] = float(bar.close)
+        net = overnight + intraday - costs
+        equity = float(row["equity"])
+        error = abs((equity - previous_equity) - net)
+        max_error = max(max_error, error)
+        previous_equity = equity
+        bucket["overnight_pnl"] += overnight
+        bucket["intraday_pnl"] += intraday
+        bucket["costs"] += costs
+        bucket["net_pnl"] += net
+        bucket["sessions"] += 1
+        bucket["max_abs_reconcile_error"] = max(
+            float(bucket["max_abs_reconcile_error"]), error
+        )
+        totals["overnight_pnl"] += overnight
+        totals["intraday_pnl"] += intraday
+        totals["costs"] += costs
+        totals["net_pnl"] += net
+    gross = totals["overnight_pnl"] + totals["intraday_pnl"]
+    return {
+        "method": "prev_close_to_open = overnight; open_to_close = intraday; costs on intraday",
+        "totals": {
+            **{key: round(value, 2) for key, value in totals.items()},
+            "gross_pnl": round(gross, 2),
+            "overnight_share_of_gross_pct": round(
+                totals["overnight_pnl"] / gross * 100.0, 2
+            )
+            if gross
+            else 0.0,
+            "max_abs_reconcile_error": round(max_error, 4),
+        },
+        "by_year": {
+            year: {
+                key: (round(value, 2) if isinstance(value, float) else value)
+                for key, value in bucket.items()
+            }
+            for year, bucket in sorted(by_year.items())
+        },
+    }
+
+
 def run(
     *,
     universe: str,
@@ -226,6 +326,7 @@ def run(
     split: date = DEFAULT_SPLIT,
     end: date = DEFAULT_END,
     config_overrides: Optional[Mapping[str, Any]] = None,
+    session_attribution: bool = False,
     etf_dir: Path = ROOT / "data" / "yahoo",
     stock_dir: Path = ROOT / "data" / "yahoo_stocks",
 ) -> Dict[str, Any]:
@@ -355,6 +456,10 @@ def run(
             ),
         }
     )
+    if session_attribution:
+        payload["session_attribution"] = _session_attribution(
+            result.out_of_sample, feed
+        )
     return payload
 
 
@@ -370,6 +475,11 @@ def _parser() -> argparse.ArgumentParser:
         help="JSON object merged over the V11 strategy config",
     )
     parser.add_argument("--output", default="", help="write the full JSON payload here")
+    parser.add_argument(
+        "--session-attribution",
+        action="store_true",
+        help="split the OOS P&L into overnight and intraday components",
+    )
     return parser
 
 
@@ -384,6 +494,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         split=date.fromisoformat(args.split),
         end=date.fromisoformat(args.end),
         config_overrides=overrides,
+        session_attribution=args.session_attribution,
     )
     if args.output:
         Path(args.output).write_text(

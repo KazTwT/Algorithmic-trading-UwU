@@ -1038,3 +1038,99 @@ python tools/v11_backtest_runner.py --universe etf --config-json '...same JSON..
 The targeted V11 ranking tests grew by one case for the acceleration term
 (`test_momentum_acceleration_prefers_the_accelerating_name`). The runner only
 reads the committed CSVs; it never downloads data and never trades.
+
+---
+
+## 13. T-V11P turn 2 — overnight vs intraday P&L decomposition
+
+**Status:** research only. Date: 2026-12-05. Branch: `loop/v11-stocks`.
+No commits, pushes, orders or credentials were touched. V10.1 and all
+execution/broker/risk/settings code are unchanged. The only change is an
+optional `--session-attribution` diagnostic in the research runner.
+
+> **Survivorship-bias caveat:** the decomposition uses the same biased stock
+> snapshot as every other stock row. It describes the P&L of that snapshot,
+> not an investable index.
+
+### 13.1 Method
+
+The current V11S-M5R winner was rerun once on the pinned snapshot with the new
+runner diagnostic. For every OOS session the diagnostic separates the
+mark-to-market change into:
+
+- **overnight** = prior session close -> today's open, on the shares held at
+  the prior close;
+- **intraday** = today's open -> today's close, on the shares held after the
+  open fills;
+- **costs** = fees + modelled slippage on that session's trades, charged to the
+  intraday leg.
+
+This is arithmetic over the simulator's own trade and equity records; it does
+not change a fill or invent a bar. `overnight + intraday - costs` reconciles to
+the recorded equity change with a maximum absolute error of **$0.03** over the
+whole OOS window.
+
+### 13.2 Result
+
+| Component | OOS 2019-2026 |
+|---|---:|
+| Overnight P&L | **+$2,382,965.39** |
+| Intraday P&L, gross | -$493,086.00 |
+| Trading costs | -$90,929.93 |
+| Intraday P&L, net of costs | -$584,015.93 |
+| Net OOS P&L | **+$1,798,949.46** |
+| Overnight share of gross P&L | **126.09%** |
+
+Per year:
+
+| Year | Overnight P&L | Intraday P&L | Costs | Net P&L | Overnight share of net |
+|---|---:|---:|---:|---:|---:|
+| 2019 | +$39,365 | +$19,637 | $5,346 | +$53,656 | 73.4% |
+| 2020 | +$247,543 | +$71,513 | $4,895 | +$314,161 | 78.8% |
+| 2021 | +$266,991 | -$86,952 | $10,650 | +$169,389 | 157.6% |
+| 2022 | -$56,093 | +$73,187 | $8,359 | +$8,734 | -642.2% |
+| 2023 | +$351,255 | +$100,181 | $8,889 | +$442,547 | 79.4% |
+| 2024 | +$480,831 | -$311,418 | $15,969 | +$153,444 | 313.4% |
+| 2025 | +$497,577 | -$197,237 | $17,510 | +$282,830 | 176.0% |
+| 2026 | +$555,497 | -$161,996 | $19,312 | +$374,189 | 148.5% |
+
+### 13.3 What this means for the 23/5 schedule
+
+The M5R edge is **overwhelmingly overnight**. The regular session is a drag:
+intraday gross P&L is negative in 2021 and 2024-2026, and even after adding
+the positive 2019/2020/2022/2023 intraday years, the RTH leg loses $493k
+before costs. That is the structural case for moving execution into the
+overnight session: the close-to-open gap is where the return is earned, so a
+23/5 schedule is a potential tailwind rather than an extra cost.
+
+It is not a validated edge yet, for three reasons:
+
+1. **2022 is the exception.** The current winner's protected 2022 (+$8.7k) is
+   entirely intraday; the overnight leg lost -$56.1k that year. A naive
+   overnight-only sleeve would have made 2022 worse, not better. Any overnight
+   variant must be tested on the full year table, not just the average.
+2. **Overnight sessions are thinner.** The structural overnight session has no
+   continuous history here. A realistic overnight-only implementation pays an
+   extra +10 to +25 bps spread on each leg and daily round-trip costs, which
+   this diagnostic does not charge.
+3. **The decomposition is conditional on holding the same names.** It says
+   where the existing book's P&L comes from, not that a rule which buys at the
+   close and sells at the open would select the same names or capture the same
+   gap.
+
+No strategy row is kept from this turn; the current best remains V11S-M5R at
+30.52% OOS CAGR, 1.20 Sharpe and 26.47% MaxDD. The next turn can test an
+overnight filter or sleeve against this measured split, with the extra spread
+charged explicitly.
+
+### 13.4 Reproduction
+
+```bash
+python tools/v11_backtest_runner.py --universe stock --session-attribution \
+  --config-json '{"cash_only":false,"max_gross":1.0,"margin_limit":0.25,"max_sector_weight":0.50,"target_positions":5,"min_positions":5,"max_positions":8,"max_position_weight":0.50,"kelly_cap":0.50,"vol_target":0.40,"vol_cap":0.60,"assumed_correlation":0.20,"weighting":"rank","momentum_blend":{"63":1.0},"momentum_clip":false,"factor_weights":{"trend":0.0,"momentum":1.0,"quality":0.0},"atr_stop_multiple":2.5,"trailing_stop_pct":0.18,"max_entry_loss_pct":0.15,"selection_rebalance_sessions":21,"trend_gate":true,"trend_gate_return":"84","max_names_per_sector":4}' \
+  --output /tmp/v11_baseline_sessions.json
+```
+
+The JSON now carries `session_attribution.totals` and
+`session_attribution.by_year`; the runner still only reads the committed CSVs
+and never trades.
