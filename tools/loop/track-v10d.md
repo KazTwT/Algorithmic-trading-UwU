@@ -54,3 +54,23 @@ best row against V10.1 and the blend, and a verdict: does diversified execution
 improve risk-adjusted return, or does it just dilute the edge?
 
 Reply `DONE` when the variants are measured.
+
+## Max-return frontier (operator prioritises return over Sharpe)
+
+The operator has said return matters more than risk-adjusted metrics. Measure the
+return frontier honestly, with the drawdown and ruin statistics attached:
+
+- **V10.1 sleeve** at gross 1.0x, 1.25x, 1.5x, 2.0x (margin at the pinned 7.5%).
+- **Risk-parity blend** at 1.0x, 1.5x, 2.0x.
+- **Trend book** at 2x and 3x vol-scaled.
+
+For each: OOS CAGR, MaxDD, worst year, margin interest, and Monte Carlo
+(1,000 paths) 5th-percentile CAGR, 95th-percentile MaxDD, and the probability of
+ever touching a 50% drawdown.
+
+Rules: above 1.25x is a labelled diagnostic and not promotable. No signal edits,
+no V10.1 code changes, no orders. Report the recovery fact for each row (after
+a 50% loss the book needs +100% just to get even).
+
+The deliverable is one table: return vs drawdown vs ruin probability, so the
+operator can choose the risk they actually want.
