@@ -1,0 +1,84 @@
+name: V15 minute-bar test
+
+# Free Alpaca IEX minute bars: intraday and auction tests. Research only.
+
+on:
+  workflow_dispatch:
+    inputs:
+      turns:
+        description: Turns this block may run
+        default: "3"
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: v15-minute
+  cancel-in-progress: false
+
+jobs:
+  minute:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      LOOP_PROJECT: ${{ github.workspace }}
+      LOOP_TEST_TARGETS: "trading.tests.test_strategy_v10 trading.tests.test_strategy_v11"
+      LOOP_TURN_TIMEOUT: "5400"
+      LOOP_STALL_SECONDS: "900"
+      SANDBASE_API_KEY: ${{ secrets.SANDBASE_API_KEY }}
+      ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
+      ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+      ALPACA_BASE_URL: ${{ secrets.ALPACA_BASE_URL }}
+      PYTHONUNBUFFERED: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install app dependencies
+        run: pip install -r requirements.txt
+
+      - name: Install OpenCode 1.19.6
+        run: npm install -g opencode-ai@1.19.6
+
+      - name: Write provider config
+        run: python3 tools/loop/cloud_setup.py
+
+      - name: Seed the branch
+        run: |
+          set -euo pipefail
+          git config user.name "OpenCode Loop"
+          git config user.email "loop@localhost"
+          if ! git ls-remote --exit-code --heads origin loop/v15-minute >/dev/null 2>&1; then
+            git push -q origin origin/loop/v11-trend:refs/heads/loop/v15-minute
+            echo "created loop/v15-minute from loop/v11-trend"
+          fi
+
+      - name: Run the minute test
+        run: |
+          set -euo pipefail
+          timeout --signal=TERM 19200 python3 tools/loop/opencode_specialist_loop.py \
+            --name v15-minute --base origin/loop/v15-minute \
+            --brief track-v15-minute.md \
+            --spec docs/strategy_v15_minute.md --turns "${{ inputs.turns || '3' }}"
+
+      - name: Upload transcript
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v15-minute-${{ github.run_id }}
+          path: |
+            tools/loop/OpenCode v15-minute output.txt
+            tools/loop/v15-minute-state.json
+          if-no-files-found: ignore
+          retention-days: 14
