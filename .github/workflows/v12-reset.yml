@@ -1,0 +1,99 @@
+name: V12 cross-asset reset
+
+# New asset classes (crypto, commodities, bonds) with cross-asset trend.
+# Research only: never merges, never trades.
+
+on:
+  schedule:
+    - cron: "30 */4 * * *"
+  workflow_dispatch:
+    inputs:
+      turns:
+        description: Turns this block may run
+        default: "5"
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: v12-reset
+  cancel-in-progress: false
+
+jobs:
+  reset:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      LOOP_PROJECT: ${{ github.workspace }}
+      LOOP_TEST_TARGETS: "trading.tests.test_strategy_v10 trading.tests.test_strategy_v11"
+      LOOP_TURN_TIMEOUT: "5400"
+      LOOP_STALL_SECONDS: "900"
+      SANDBASE_API_KEY: ${{ secrets.SANDBASE_API_KEY }}
+      PYTHONUNBUFFERED: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install app dependencies
+        run: pip install -r requirements.txt
+
+      - name: Install OpenCode 1.19.6
+        run: npm install -g opencode-ai@1.19.6
+
+      - name: Write provider config
+        run: python3 tools/loop/cloud_setup.py
+
+      - name: Download the cross-asset universe
+        run: python3 tools/loop/yahoo_universe.py tools/loop/universe_all.json data/yahoo_all
+
+      - name: Seed the reset branch
+        run: |
+          set -euo pipefail
+          git config user.name "OpenCode Loop"
+          git config user.email "loop@localhost"
+          if ! git ls-remote --exit-code --heads origin loop/v12-reset >/dev/null 2>&1; then
+            git push -q origin origin/loop/v11-trend:refs/heads/loop/v12-reset
+            echo "created loop/v12-reset from loop/v11-trend"
+          fi
+          git fetch -q origin loop/v12-reset
+          git worktree add --detach ../seed FETCH_HEAD
+          mkdir -p ../seed/data/yahoo_all
+          cp -r data/yahoo_all/. ../seed/data/yahoo_all/
+          cd ../seed
+          git add -f data/yahoo_all
+          if git diff --cached --quiet; then
+            echo "snapshot unchanged"
+          else
+            git commit -q -m "v12: cross-asset snapshot (Yahoo)"
+            git push -q origin HEAD:loop/v12-reset
+          fi
+
+      - name: Run the reset block
+        run: |
+          set -euo pipefail
+          timeout --signal=TERM 19200 python3 tools/loop/opencode_specialist_loop.py \
+            --name v12-reset --base origin/loop/v12-reset \
+            --brief track-v12-reset.md \
+            --spec docs/strategy_v12_reset.md --turns "${{ inputs.turns || '5' }}"
+
+      - name: Upload transcript
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v12-reset-${{ github.run_id }}
+          path: |
+            tools/loop/OpenCode v12-reset output.txt
+            tools/loop/v12-reset-state.json
+          if-no-files-found: ignore
+          retention-days: 14
