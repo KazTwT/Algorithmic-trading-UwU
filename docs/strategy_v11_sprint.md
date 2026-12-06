@@ -520,7 +520,7 @@ On 2026-12-06 in this worktree the guarded gate passed: `manage.py check`,
 `makemigrations --check --dry-run --noinput`, and the full
 `trading portfolio` test run (1182 tests, OK). Two identical runner invocations
 produced byte-identical JSON (SHA-256
-`051e3223dbe784843c78dd8902c5d3607fa5633da582537e960b3c51d4a51b48`). No
+`8c497a3acbaf5740914efd2ec8ce646e87eb5622dd4e781b61d5e96cdd23d834`). No
 existing test was changed or weakened; the one date-sensitive guard test was
 made date-robust by restoring explicit RTH provenance, which is strictly
 stronger.

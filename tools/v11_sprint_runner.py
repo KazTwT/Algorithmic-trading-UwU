@@ -1947,21 +1947,34 @@ def run_all(data: Dataset) -> Dict[str, Any]:
                 )
 
             result = _run_family(data, factory, max_gross=max(1.0, leverage_cap))
+            ins = result["in_sample"]
             oos = result["out_of_sample"]
             max_gross = float(oos["max_gross_leverage"])
-            promotable = (
+            gate = (
+                float(ins["cagr_pct"]) >= 7.90
+                and float(oos["sharpe"]) > 1.0
+                and float(oos["max_drawdown_pct"]) <= 30.0
+            )
+            leverage_dd = (
                 leverage_cap <= 1.25 + 1e-9
                 and max_gross <= 1.25 + 1e-9
                 and float(oos["max_drawdown_pct"]) <= 40.0
             )
+            promotable = bool(gate and leverage_dd)
+            if promotable:
+                label = "PASS"
+            elif leverage_dd:
+                label = "leverage/DD eligible; not a gate pass"
+            else:
+                label = "diagnostic"
             frontier.append(
                 {
                     "target_vol_pct": target_vol * 100.0,
                     "leverage_cap": leverage_cap,
-                    "in_sample": result["in_sample"],
+                    "in_sample": ins,
                     "out_of_sample": oos,
                     "promotable": promotable,
-                    "label": "promotable" if promotable else "diagnostic",
+                    "label": label,
                 }
             )
 
