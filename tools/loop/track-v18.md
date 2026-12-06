@@ -58,3 +58,18 @@ configuration, a priori.
 
 `docs/strategy_v18_composite.md`: the spec-to-code map, IS/OOS table, fold
 table, MC, year table, and a plain verdict.
+
+## Keep-only-if-better rule (operator mandate)
+
+Do not accumulate components. Evaluate every change against the current best on
+the SAME out-of-sample window:
+
+- keep a change only if it **improves OOS CAGR** without worsening MaxDD, OR
+- improves OOS Sharpe by >= 0.05 with no CAGR loss, OR
+- cuts MaxDD by >= 3 points with no CAGR loss.
+
+Otherwise revert it immediately and record one row: "no improvement".
+
+Test one change at a time. If the base engine is already worse than the current
+best honest book (24.26% CAGR / 24.95% DD), say so in the first turn and stop
+adding components; report the base result and the gap.
