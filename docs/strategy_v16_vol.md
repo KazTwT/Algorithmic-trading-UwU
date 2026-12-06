@@ -721,3 +721,30 @@ Guarded gate re-run on this branch after the audit:
 `USE_SQLITE=1 python manage.py test trading portfolio -v 1 --shuffle=1729`
 (1,182 tests, OK). No V10.1 setting, execution path, order, test or credential
 was touched. No commit or push was made by this research run.
+
+---
+
+## 12. Round-4 gate re-verification
+
+No new construction, weight, or stress result was introduced this turn. The
+artifact above was re-checked against the mission deliverable and the guarded
+gate was re-run on `loop/v16-vol`:
+
+| Check | Command | Result |
+|---|---|---|
+| Django system check | `python tools/loop/offline_test_guard.py . check` | **PASS** (0 issues) |
+| Migration drift | `python tools/loop/offline_test_guard.py . migrations` | **PASS** (no changes) |
+| Trading + portfolio suite | `python tools/loop/offline_test_guard.py . test` | **PASS** (1,182 tests, OK) |
+
+The deliverable is complete: builder proposal (§1, §5.1, §5.2), red-team attack
+(§2, §5.1, §5.2), gatekeeper verdict (§3, §5, §6, §7), per-construction
+CAGR/Sharpe/MaxDD/worst-day/MC-5th/P(DD) tables (§3.2, §5, §6, §7, §8, §11),
+2018-02-05/06 stress on every short-vol row (§3.2, §6, §11), and the required
+`FALSIFIED`/`UNREJECTED` label on the SPY put-spread test (§7, §11). The verdict
+is unchanged: **the 40% CAGR / 25% MaxDD gate is closed**; the best honest
+construction remains the 29/52/19 V10.1 + trend + SV-high+hedge blend at
+**24.26% CAGR / 24.95% MaxDD** (23.62% / 24.26% in the stress harness), and the
+SPY put-spread carry remains **UNREJECTED - still not a candidate**.
+
+No V10.1 setting, execution path, order, test, credential or `main` checkout
+was touched. Deterministic seeds only. No commit or push was made.
