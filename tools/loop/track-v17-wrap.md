@@ -60,3 +60,18 @@ Verdict: this is a falsification tool only (Gatekeeper). No promotion from
 tracking error. If the replica explains most of the NAV, the sleeve is
 testable without buying fund data; if not, the wrapper is doing something we
 cannot see for free. Do not tune the trend rule.
+## Operator mandate: 30/40/50 leverage frontier on the stacked blend
+
+The operator wants to see how far the best stacked sleeve can be pushed. On the
+best risk-parity blend from section 6 (managed-futures or income sleeve +
+V10.1 + trend), run:
+
+- gross 1.00x, 1.25x, 1.50x, 2.00x (2x is a labelled diagnostic),
+- margin at 7.5% on the borrowed part,
+- report OOS CAGR, Sharpe, MaxDD, worst year, MC 5th-pct CAGR and P(touch 40% DD),
+- report the 30/40/50 rows side by side: what gross is needed and what drawdown
+  it implies.
+
+Do not tune weights or signals. If 30% requires >1.25x, say so; if 50% requires
+>3x or a drawdown above 60%, say so. This is the last free-data frontier for the
+operator's target, so make the table explicit.
