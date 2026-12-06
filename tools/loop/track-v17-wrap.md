@@ -43,3 +43,20 @@ CAOS 2022+, BUFR 2020+).
 `docs/strategy_v17_wrap.md`: wrapper table, trend-overlay table, sleeves,
 blend, falsification, and a plain verdict on whether any wrapper class adds
 enough to matter.
+
+## Next test (Builder): look through DBMF's NAV
+
+Does the managed-futures wrapper's edge come from real trend exposure, or from
+its roll schedule and fee structure? Free data, new test:
+
+1. Pull free Yahoo front-month futures: CL=F, GC=F, ZN=F, ES=F, 6E=F (state
+   which exist and their history).
+2. Build a simple 200-session trend signal per contract, equal risk.
+3. Regress DBMF's daily NAV returns on that replica (beta, RÂ², tracking error).
+4. Report whether DBMF's return is explained by the replica, and whether the
+   residual (roll/selection) is positive and persistent.
+
+Verdict: this is a falsification tool only (Gatekeeper). No promotion from
+tracking error. If the replica explains most of the NAV, the sleeve is
+testable without buying fund data; if not, the wrapper is doing something we
+cannot see for free. Do not tune the trend rule.
