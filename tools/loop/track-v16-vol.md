@@ -42,3 +42,18 @@ produce the closest construction and the gap.
 `docs/strategy_v16_vol.md`: builder proposal, red-team attack, gatekeeper
 verdict, and the table (CAGR, Sharpe, MaxDD, worst day, MC 5th-pct CAGR,
 P(50% DD)) for each construction.
+
+## Council additions (Builder, round 1) - test after the carry sleeve
+
+2. **Leverage-drag harvesting**: beta-neutral pair, long 1x sector ETF and short
+   the matched 2x/3x fund (e.g. XLK vs ROM), rebalanced monthly. The short leg
+   bleeds from daily-reset decay in choppy markets. Test net of costs and state
+   the failure mode: a sustained trend makes the short leg lose more than the
+   drag income.
+3. **VIX-spike mean reversion**: buy UPRO/TQQQ only after a VIX percentile
+   extreme, exit on normalisation. Test entry timing (first spike vs second)
+   and sequential-crash losses.
+
+Both use only free data. Keep the Gatekeeper bar: report CAGR, MaxDD, 2018-type
+stress, MC 5th percentile, and reject anything below 40% CAGR / 25% MaxDD
+without softening the bar.
