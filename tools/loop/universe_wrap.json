@@ -1,0 +1,10 @@
+{
+  "as_of": "2026-12-06",
+  "note": "wrapper-ETF universe: covered call, managed futures, tail/buffer, plus core",
+  "tickers": [
+    "QYLD", "JEPI", "DIVO", "XYLD", "RYLD",
+    "DBMF", "KMLM",
+    "CAOS", "BUFR",
+    "SPY", "QQQ", "TLT", "GLD", "SVXY", "VIXY"
+  ]
+}
