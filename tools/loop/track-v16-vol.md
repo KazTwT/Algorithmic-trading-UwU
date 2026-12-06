@@ -75,3 +75,28 @@ blows through, state the DD and stop.
 
 Do not change weights to repair the stressed result; the point is robustness,
 not a prettier number.
+## Gatekeeper-approved falsification test: SPY put-spread carry
+
+The Gatekeeper ruled that a VIX-implied model may be used to KILL an idea, never
+to promote it. Run exactly this, once, and label the result "UNREJECTED" or
+"FALSIFIED" - never "candidate".
+
+Rules:
+- Monthly, sell a 1-month SPY put spread: short put 5% OTM, long put 15% OTM.
+- Size so the maximum loss (width minus credit) is at most **4% of equity**.
+- Price both legs with Black-Scholes at flat IV = same-day VIX close.
+- One-sided penalties so every unknown hurts:
+  * long put IV = VIX + delta_skew,
+  * short put IV = VIX - delta_skew,
+  * delta_skew from the free VIX3M/VVIX spread (state the mapping),
+  * add **2x** the measured ETF half-spread to each leg,
+  * no mid fills: pay the worse side on entry and exit.
+- Hold to expiry or close at 21 DTE; roll monthly. Cash-secured, capped loss.
+- Window 2011-2026, real ^VIX/^VIX3M/VVIX/SPY prices only.
+
+Report: CAGR, Sharpe, MaxDD, 2018-02-05 and 2020-03-16 gap-through P&L, MC
+5th-percentile CAGR, P(touch 25% DD). Compare with the V16 best blend.
+
+Verdict rule: if net edge after all penalties is positive over the sample, mark
+**UNREJECTED - still not a candidate**; if negative, mark **FALSIFIED** and
+close the options door. Do not tune strikes or sizing to rescue it.
