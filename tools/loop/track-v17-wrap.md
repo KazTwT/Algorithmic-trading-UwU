@@ -1,0 +1,45 @@
+# T-V17: wrapper ETFs (honest, free, untested classes)
+
+We cannot price options ourselves, but real funds already run those strategies
+and publish honest NAVs. Test the wrappers, not a model.
+
+Universe (`data/yahoo_wrap`): QYLD JEPI DIVO XYLD RYLD (covered-call/income),
+DBMF KMLM (managed futures), CAOS BUFR (tail/buffer), SPY QQQ TLT GLD SVXY VIXY.
+Real prices only; each fund's own fees and execution are inside its NAV.
+
+## Tests, one per turn
+
+1. **Buy-and-hold each wrapper** 2019-2026 (or from inception): CAGR, Sharpe,
+   MaxDD, worst year. Establish which wrapper actually delivers.
+2. **Wrapper + 200-session trend overlay**: hold the wrapper above its own SMA200,
+   cash otherwise. Does timing improve the wrapper?
+3. **Income sleeve**: equal-weight QYLD/JEPI/DIVO/XYLD/RYLD, monthly, and its
+   correlation to SPY. Report total return, not yield.
+4. **Managed-futures sleeve**: DBMF + KMLM equal weight; correlation to SPY and
+   to the 185d/8-ETF trend book. This is the free proxy for the futures
+   diversification we could not test directly.
+5. **Blend**: best wrapper sleeve + V10.1 + trend book, risk-parity weights.
+   Report CAGR, Sharpe, MaxDD, MC 5th percentile.
+6. **Falsification check**: for any sleeve that looks good, rerun with a one-day
+   signal delay and 2x costs. If it dies, say so.
+
+## Gate
+
+40% CAGR / 25% DD remains the target, but this track is honest measurement:
+report the real numbers, and mark any winner `UNREJECTED - needs audited data`
+rather than candidate if it relies on a short history (DBMF 2019+, KMLM 2020+,
+CAOS 2022+, BUFR 2020+).
+
+## Rules
+
+- No model-priced options, no synthetic data, no back-filled tickers.
+- No V10.1/execution/settings edits, no orders, no printed credentials.
+- Short histories must be stated; no claiming a 7-year result from 2 years.
+- Do not commit or push; the controller commits.
+- Never touch `main`; work only on this branch.
+
+## Deliverable
+
+`docs/strategy_v17_wrap.md`: wrapper table, trend-overlay table, sleeves,
+blend, falsification, and a plain verdict on whether any wrapper class adds
+enough to matter.
