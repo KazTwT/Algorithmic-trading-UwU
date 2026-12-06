@@ -672,3 +672,52 @@ blend and the 40% bar is not met.
   `manage.py test trading portfolio --shuffle=1729` (1,182 tests, OK).
 - Deterministic seeds only. No commit or push was made by this research run;
   the controller commits.
+
+---
+
+## 11. Independent reproduction audit (round 3)
+
+The round-2 harness was rebuilt from scratch for this turn (no reuse of the
+prior turn's in-memory state) to check that the rejected numbers are not an
+artifact of one script. Price sources were the same pinned `data/yahoo*` CSVs
+and a fresh Yahoo chart-API fetch of `^VIX`, `^VIX3M`, `^VVIX`, `TQQQ`, `QLD`
+and `BIL` on 2026-12-06. The V10.1 book was run through the unmodified
+`trading.services.v10_simulator` with `DEFAULT_V10_CONFIG`, the 185d/8 trend
+book was rebuilt on the 17-ETF snapshot with per-ticker inception, and the SV
+sleeves used close-to-close accounting with the old weight borne through the
+`N close -> N+1 open` gap (i.e. no look-ahead on the exit).
+
+| Construction (OOS 2019-01-01 -> 2026-12-04) | CAGR | Sharpe | MaxDD | 2018-02-05 | MC 5th-pct CAGR | P(50% DD) |
+|---|---:|---:|---:|---:|---:|---:|
+| V10.1 alone | 29.30% | 0.82 | 39.58% | n/a | 1.99% | 71.58% |
+| Trend 185d / 8 ETF | 16.63% | 1.04 | 22.68% | n/a | 7.05% | 0.16% |
+| SV-12.5 contango+SMA200 | 0.41% | 0.09 | 20.98% | -1.49% | - | - |
+| SV-noSMA 35% / 0.5 cap | 8.43% | 0.58 | 24.07% | -2.33% | - | - |
+| SV-noSMA 100% / 1.5 cap | 16.91% | 0.58 | 64.29% | -8.35% | - | - |
+| **Best <=25% DD 29/52/19** | **23.21%** | **0.95** | **24.84%** | **-6.69%** | **7.61%** | **6.56%** |
+| Proposal 25/60/15 | 18.60% | 0.98 | 23.89% | -5.69% | 7.09% | 1.11% |
+| Best <=30% DD 55/30/15 | 26.36% | 0.90 | 29.29% | -8.50% | 6.62% | 24.43% |
+| Max CAGR 80/0/20 | 28.75% | 0.83 | 36.89% | -10.88% | 2.99% | 61.63% |
+
+The rebuilt numbers land within about 1 percentage point of §3.2 (the 29/52/19
+row is 23.21% / 24.84% here versus 24.26% / 24.95% in §3.2), so the gate
+verdict is unchanged: the best admissible construction misses the 40% CAGR bar
+by about 16.8 points and the 25% MaxDD bar is only met by giving up the return
+engine that could approach 40%. The SV-12.5 sleeve is the most sensitive row;
+the independent build is slightly worse (0.41% versus 1.11%), which strengthens
+rather than weakens the rejection.
+
+The SPY put-spread test was also rerun exactly as specified. It produced the
+same **191 trades** and the same near-zero daily mark on 2018-02-05 (+0.006% of
+equity); a strict daily current-VIX mark gave **0.001% CAGR / -1.31% MaxDD /
+-0.0007% MC 5th percentile**. The sign is still non-negative, so the formal
+verdict remains **UNREJECTED - still not a candidate**; the economic edge is
+even smaller than the §7 point estimate and the options door stays closed for
+promotion purposes.
+
+Guarded gate re-run on this branch after the audit:
+`python manage.py check` (0 issues),
+`python manage.py makemigrations --check --dry-run` (no changes), and
+`USE_SQLITE=1 python manage.py test trading portfolio -v 1 --shuffle=1729`
+(1,182 tests, OK). No V10.1 setting, execution path, order, test or credential
+was touched. No commit or push was made by this research run.
