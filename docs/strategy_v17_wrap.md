@@ -15,8 +15,11 @@ is too low-return to matter for the gate. A risk-parity blend with V10.1 and
 the trend book reaches only ~14–17 % CAGR. The DBMF look-through (§10) shows a
 free 5-contract replica explains only ~17 % of DBMF's variance, and the
 30/40/50 leverage frontier (§11) tops out below 30 % CAGR, so leverage does not
-rescue the gate. Marked **UNREJECTED — needs audited data** wherever a short
-history is doing the work.
+rescue the gate. The final council-approved income + managed-futures mix (§12)
+fails its own pre-registered kill test at the operator's 7.5 % financing: at
+equal CAGR it improves drawdown by only ~2.5 pp, not 5 pp, so the mix is
+dropped and the book runs income alone. Marked **UNREJECTED — needs audited
+data** wherever a short history is doing the work.
 
 ---
 
@@ -650,7 +653,132 @@ left tail.
 
 ---
 
-## 12. Final take after the look-through and the frontier
+## 12. Council-approved final test — income + managed-futures mix
+
+**Status: robustness test, not a promotion.** This test asks whether a 1.25x
+income sleeve plus a 1.25x managed-futures sleeve, risk-budgeted between the
+two, improves the book the operator actually runs. It cannot buy the missing
+23 points of CAGR; the only question is whether it improves drawdown enough at
+equal return to justify replacing income alone.
+
+### 12.1 Construction and window
+
+- **Sleeve A:** equal-weight QYLD / JEPI / DIVO / XYLD / RYLD, monthly
+  rebalance, 5 bps one-way turnover cost, then **1.25x gross** with **7.5 %
+  annual margin on the 0.25x borrowed part**.
+- **Sleeve B:** equal-weight DBMF / KMLM, monthly rebalance, 5 bps one-way,
+  then **1.25x gross** with the same 7.5 % margin.
+- **Blend:** equal-volatility risk budget between A and B, monthly rebalance.
+  Weights are the inverse of each sleeve's trailing 63-session realised
+  volatility at the rebalance date, so the weights use only past data. Average
+  realised weights were **54.2 % income / 45.8 % managed futures** (range
+  20–73 % income).
+- **Window:** **2020-12-03 → 2026-12-04** (6.0 years), the common window
+  forced by KMLM's 2020-12-02 inception. Every leg uses the same window and
+  the same costs. 2020 is a one-month partial.
+- **Walk-forward:** four contiguous folds of the recursive, no-lookahead
+  monthly blend. **MC:** 1,000 paths, 21-session block bootstrap, five-year
+  horizon, fixed seed.
+
+**Arithmetic note.** The §5 managed-futures sleeve said “5.7 years”; the real
+calendar span is 6.0 years. The total return (+60.1 %) is unchanged, but the
+correct unlevered CAGR on that series is **8.16 %**, not 8.60 %. At 1.25x with
+7.5 % financing the MF sleeve is **8.02 %**, because the financing cost is
+larger than the return gained from the extra 0.25x. This note does not change
+any earlier conclusion.
+
+### 12.2 Headline results
+
+| Strategy | CAGR | Sharpe | MaxDD | Worst year | MC 5th-pct CAGR | MC median | P(touch 40 % DD) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Income alone, 1.25x | **+8.38 %** | 0.635 | **−22.06 %** | 2022 −14.24 % | −0.37 % | +8.24 % | 0.9 % |
+| Managed futures alone, 1.25x | +8.02 % | 0.589 | −30.58 % | 2023 −10.78 % | −3.03 % | +7.50 % | 4.1 % |
+| **Income + MF mix** | **+7.97 %** | **0.796** | **−13.48 %** | **2023 +0.18 %** | **+1.34 %** | +7.75 % | **0.0 %** |
+| Income alone, 1.0x (reference) | +8.44 % | 0.766 | −16.95 % | 2022 −9.93 % | — | — | — |
+
+The mix is the calmest series: −13.5 % MaxDD, a positive worst year, a 1.34 %
+MC 5th percentile and essentially no chance of a 40 % drawdown. But it also
+earns **less than income alone** (7.97 % vs 8.38 % at 1.25x, or 8.44 % at 1.0x).
+The diversification is real; the return is not.
+
+Calendar years:
+
+| Year | 2020* | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Income 1.25x | +1.86 % | +22.24 % | −14.24 % | +10.35 % | +17.51 % | +9.83 % | +6.61 % |
+| MF 1.25x | +5.09 % | +9.49 % | +26.62 % | −10.78 % | +1.48 % | +4.50 % | +15.26 % |
+| Mix | +3.45 % | +15.89 % | +3.69 % | +0.18 % | +9.87 % | +5.34 % | +9.94 % |
+
+\* 2020 is a one-month partial.
+
+### 12.3 Walk-forward, four folds
+
+| Fold | Window | Mix CAGR | Mix Sharpe | Mix MaxDD | Income CAGR | Income MaxDD |
+|---|---|---:|---:|---:|---:|---:|
+| 1 | 2020-12-03 → 2022-06-02 | **+20.09 %** | 1.591 | −6.24 % | +7.68 % | −14.53 % |
+| 2 | 2022-06-03 → 2023-12-01 | **−3.63 %** | −0.340 | −12.16 % | +2.08 % | −14.67 % |
+| 3 | 2023-12-04 → 2025-06-05 | **+2.98 %** | 0.342 | −12.37 % | +10.36 % | −19.60 % |
+| 4 | 2025-06-06 → 2026-12-04 | **+14.14 %** | 1.436 | −9.48 % | +13.83 % | −10.52 % |
+
+The mix wins fold 1, loses folds 2 and 3, and only matches income in fold 4.
+The full-sample Sharpe is better, but the fold record is not a consistent
+improvement — it is a drawdown smoother with a return cost.
+
+### 12.4 Pre-registered kill criterion
+
+The rule was fixed before the run: **if the blend's MaxDD is not at least
+5 pp better than income alone at equal CAGR, drop the mix and run income
+alone.**
+
+| Comparison at equal CAGR | CAGR | MaxDD | Sharpe | Worst year |
+|---|---:|---:|---:|---:|
+| Income + MF mix (actual) | +7.97 % | **−13.48 %** | 0.796 | 2023 +0.18 % |
+| Income alone de-levered to the mix's CAGR (94.3 % income + 5.7 % cash at 0 %) | +7.97 % | **−16.01 %** | 0.766 | 2022 −9.33 % |
+
+The drawdown improvement is **2.53 pp**, not 5 pp. **The kill criterion
+triggers: drop the mix and run income alone.** The mix does not earn its return
+cost; it turns a 22 % income drawdown into a 13.5 % drawdown, but only by
+giving up more return than the de-levered income comparison gives up.
+
+**Financing sensitivity (important).** If the 7.5 % margin on the borrowed
+part is ignored, the mix earns 10.01 % / −12.14 % and income levered to the
+same 10.01 % has a −20.13 % drawdown — a **7.98 pp** improvement, which would
+pass. The pass therefore depends entirely on free borrowing. Under the
+operator's actual 7.5 % financing, the mix fails. The base case above is the
+funded case, not the free-leverage case.
+
+### 12.5 Cost falsification and gap to the benchmark
+
+At **2x costs** the mix is still +7.90 % CAGR / 0.789 Sharpe / −13.52 % MaxDD;
+income is +8.38 % / −22.07 % and MF is +8.01 % / −30.60 %. The mix does not die
+at 2x costs, but it also does not overtake income.
+
+Gap to the **16.7 % CAGR / 50 % drawdown** reference:
+
+| Metric | Mix | Reference | Gap |
+|---|---:|---:|---:|
+| CAGR | +7.97 % | +16.7 % | **−8.73 pp** |
+| MaxDD | −13.48 % | −50 % | **36.52 pp inside the ceiling** |
+| MaxDD vs the 25 % gate | −13.48 % | −25 % | 11.52 pp inside |
+
+The 50 % drawdown ceiling is not the problem; the return is. The mix misses the
+16.7 % CAGR reference by 8.7 pp and misses the 40 % gate by ~32 pp. It also
+misses the return of the simpler income sleeve it was meant to improve.
+
+### 12.6 Verdict
+
+**KILL the mix; run income alone.** The council-approved mix is a genuine
+drawdown smoother — −13.5 % vs −22.1 % for 1.25x income, with a positive worst
+year and a 1.3 % MC 5th percentile — but it fails the pre-registered
+equal-CAGR test (2.53 pp < 5 pp) and it earns less than income alone. It cannot
+buy the missing 23 points, and it does not improve the book enough to justify
+the added sleeve. KMLM (2020+), DBMF (2019+), JEPI (2020+) and the whole
+2020-12+ window remain short-history **UNREJECTED — needs audited data**; no
+promotion is claimed.
+
+---
+
+## 13. Final take after the look-through, the frontier and the council mix
 
 1. **Wrapper classes:** covered-call/income is a lower-vol equity proxy, not a
    new engine; managed futures is the only real diversifier but is low-return;
@@ -664,7 +792,13 @@ left tail.
    (income) / 25.26 % (MF) at ~4x, with −64 % / −55 % drawdowns. 30 % is
    unreachable; 40 % and 50 % are further away. Leverage is not a path to the
    operator's target on this data.
-4. **Honest measurement:** every apparently attractive result relies on a short
+4. **Council mix:** the final 1.25x income + 1.25x managed-futures blend is a
+   real drawdown smoother (−13.5 % vs −22.1 % MaxDD) but fails its own
+   pre-registered equal-CAGR kill test at 7.5 % financing: 2.53 pp of drawdown
+   improvement, not the required 5 pp, and a lower CAGR than income alone. It
+   is dropped; the book runs income alone. The pass only appears if borrowing
+   is free, which is not the operator's cost model.
+5. **Honest measurement:** every apparently attractive result relies on a short
    history (DBMF 2019+, KMLM 2020+, CAOS 2023+, BUFR 2020+, JEPI 2020+, income
    blend 2020+, MF blend 2020+). Nothing here is eligible for promotion; the
    correct label is **UNREJECTED — needs audited data**.
