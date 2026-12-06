@@ -1,0 +1,12 @@
+{
+  "as_of": "2026-12-05",
+  "note": "cross-asset reset universe: equities, bonds, commodities, sectors, crypto",
+  "tickers": [
+    "SPY", "QQQ", "IWM", "EFA", "EEM", "EWJ",
+    "TLT", "IEF", "SHY", "LQD", "HYG", "TIP",
+    "GLD", "SLV", "DBC", "USO",
+    "XLE", "XLF", "XLK", "XLV", "XLI", "XLP", "XLU", "XLB", "XLRE", "XLY", "XLC",
+    "BTC-USD", "ETH-USD",
+    "BIL", "SGOV"
+  ]
+}
