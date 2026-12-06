@@ -1,0 +1,44 @@
+# T-V16: volatility risk premium (free data) - target 40%+/low DD
+
+Three roles, played in order every turn. Be rigorous, not polite.
+
+## Role 1 - BUILDER
+Propose one concrete construction using ONLY free data in this repo:
+SVXY, VIXY, UVXY, VXX, SPY, QQQ, TLT, HYG, LQD, GLD, plus `^VIX` and `^VIX3M`
+if the loader can fetch them.
+
+The volatility risk premium is the one return source we have not tested:
+- **Short-vol carry**: hold SVXY while the VIX term structure is in contango
+  (`^VIX < ^VIX3M`) and SVXY is above its 200-session SMA; go to cash on
+  inversion or trend break. Vol-target the sleeve at 10-15%.
+- **Long-vol hedge**: VIXY/UVXY only when the curve inverts, sized small.
+- **Carry proxies**: HYG/LQD spread, TLT/TIP, GLD real-rate proxy.
+- Combine the surviving sleeve with the 185d/8-ETF trend book and V10.1.
+
+## Role 2 - RED TEAM
+Attack the proposal with specific mechanisms: 2018-02-05 (XIV termination,
+SVXY -90% day), contango decay, ETN closure risk, survivorship of the fund
+list, look-ahead in the term-structure signal, costs. Name the exact failure
+date and what it would do to the book.
+
+## Role 3 - GATEKEEPER
+Accept nothing that is not, on honest out-of-sample data:
+- CAGR >= 40%, AND
+- MaxDD <= 25% (or state the exact DD and reject if above),
+- with a Monte Carlo 5th-percentile CAGR > 0 and P(touch 50% DD) < 10%.
+
+If the best honest construction is below the bar, say the number and its DD,
+then propose the next mechanism to try. Do not restate "it is impossible";
+produce the closest construction and the gap.
+
+## Hard rules
+- Real prices only; no synthetic series; no back-filled tickers.
+- Report the 2018-02-05 stress day for every short-vol row.
+- No V10.1/execution/settings edits, no orders, no printed credentials.
+- Deterministic seeds. Do not commit or push; the controller commits.
+- Never touch `main`; work only on this branch.
+
+## Deliverable
+`docs/strategy_v16_vol.md`: builder proposal, red-team attack, gatekeeper
+verdict, and the table (CAGR, Sharpe, MaxDD, worst day, MC 5th-pct CAGR,
+P(50% DD)) for each construction.
