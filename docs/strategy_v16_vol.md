@@ -13,6 +13,17 @@ positive MC 5th-percentile CAGR. It still misses the 40% CAGR bar by **15.74
 percentage points**. The closest 30%-DD row reaches 27.21%, and the highest
 CAGR row reaches 29.91% at 36.50% MaxDD; neither is admissible.
 
+**Round-2 update (this turn):** the Council's leverage-drag pair and VIX-spike
+mean-reversion mechanisms are both rejected (negative or badly drawdown-bound
+OOS). The execution-staleness stress on the best <=25%-DD blend reproduces that
+blend at **23.62% OOS CAGR / 24.26% MaxDD** and shows a **-30.70% two-session
+loss** on the forced 2018-02-05/06 stale-signal case; splicing that event into
+the OOS path pushes MaxDD to **30.70%**, so the blend is **not paper-eligible**.
+The Gatekeeper-approved SPY put-spread carry test is **UNREJECTED - still not a
+candidate**: its positive point edge is only **0.18% CAGR at -5.84% MaxDD**, with
+a negative MC 5th-percentile CAGR. The 40% bar remains unmet; the best honest
+construction is still the 24-25% CAGR blend.
+
 ---
 
 ## 1. Builder proposal
@@ -381,7 +392,252 @@ should attack the two things that cap this construction:
 
 ---
 
-## 4. Reproducibility notes
+## 5. Council round-1 additions (Builder -> Red Team -> Gatekeeper)
+
+Both additions use only real Yahoo/repository prices. `ROM`, `TECL`, `UPW`,
+`UYM`, `RXL`, `UXI`, `UGE`, `ERX`, `FAS`, `UPRO` and the index closes
+(`^VIX`, `^VIX3M`, `^VVIX`) were fetched from the Yahoo chart API on
+2026-12-06 with shell `curl`; the local ETF/ETP CSVs are the repository
+snapshots. No ticker is back-filled before its real first bar.
+
+### 5.1 Leverage-drag harvesting: long 1x sector, short matched 2x/3x fund
+
+**Builder.** For each session, estimate the leveraged fund's beta to its 1x
+sector over the prior 126 daily close returns (OLS, point-in-time). At the last
+session of each month, rebalance to a beta-neutral pair:
+
+```
+beta(N)    = cov(r_lev, r_1x) / var(r_1x) over N-125..N
+L(N)       = gross / (1 + beta(N))
+S(N)       = beta(N) * L(N)
+long  L(N) * equity of the 1x sector ETF
+short S(N) * equity of the 2x/3x fund
+```
+
+`gross` is 1.0x, 2.0x or 3.0x of sleeve capital. Fills are at the next open;
+costs are 5 bps per side on both legs plus a 3% annual borrow fee on the short
+notional. There is no margin interest because the short proceeds stay in cash.
+The pairs tested were `XLK/ROM`, `XLK/TECL`, `XLE/ERX`, `XLF/FAS`, `XLU/UPW`,
+`XLB/UYM`, `XLV/RXL`, `XLI/UXI` and `XLP/UGE`.
+
+**Red Team.** The failure is not a crash; it is a sustained trend. In a
+monotone up-trend the daily-reset fund compounds faster than a constant multiple
+of the 1x cumulative return, so the short leg loses more than the variance drag
+it collects. `XLK/ROM` at gross 1.0x bleeds from 1.00 to about 0.024 by
+**2026-10-06** (the max-drawdown trough); `XLU/UPW` bottoms on **2026-04-09**.
+The pair actually *gains* on the two crash dates (`XLK/ROM` +3.37% on
+2018-02-05 and +4.27% on 2020-03-16), so a crash hedge is irrelevant: the book
+dies in the calm bull trend. Borrow cost, short-sale recall, fund closure and
+the funds' own reverse-split history are additional one-sided risks.
+
+**Gatekeeper.** Every pair is rejected. The best pair, `XLU/UPW` at gross 1.0x,
+still loses 9.21% CAGR with a 56.88% drawdown. The Council's example pair is
+much worse.
+
+| Pair | Gross | OOS CAGR | OOS Sharpe | OOS MaxDD | Worst OOS day | MC 5th-pct CAGR | P(50% DD) | 2018-02-05 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| XLK / ROM | 1.0x | -22.87% | -0.86 | -89.64% | -7.65% (2020-04-07) | -33.54% | 99.76% | +3.37% |
+| XLK / ROM | 2.0x | -45.22% | -0.86 | -99.43% | -15.61% (2020-04-07) | -59.88% | 100.00% | +3.37% |
+| XLK / ROM | 3.0x | -65.24% | -0.86 | -99.99% | -23.87% (2020-04-07) | -78.85% | 100.00% | +3.37% |
+| XLK / TECL | 1.0x | -44.56% | -0.89 | -99.40% | -18.41% (2020-04-07) | -59.23% | 100.00% | — |
+| XLU / UPW | 1.0x | -9.21% | -0.37 | -56.88% | -6.06% (2020-03-09) | -17.79% | 82.29% | -0.09% |
+
+All eight pairs were negative at gross 1.0x: CAGR from -9.21% to -30.92%,
+MaxDD from -56.88% to -95.27%. **Rejected: no admissible row.**
+
+### 5.2 VIX-spike mean reversion: buy UPRO/TQQQ after a percentile extreme
+
+**Builder.** At each close compute the percentile rank of `^VIX` in its trailing
+252-session distribution (today excluded). Hold 100% UPRO or TQQQ from the next
+open while the spike is on; exit at the next open after the percentile falls to
+50% or after 63 sessions, whichever comes first. Three entry timings were
+tested:
+
+- **first spike:** enter on a >=90th-percentile day only if no >=90 event
+  occurred in the prior 21 sessions;
+- **second spike:** enter only if a prior >=90 event occurred 5–126 sessions
+  earlier;
+- **all spikes:** enter on every >=90 crossing.
+
+**Red Team.** The exit is procyclical. VIX stays high after the first crash leg,
+so the book is still long into the second leg. The sequential-crash losses are
+the mechanism: UPRO's first-spike book loses **-65.5%** over the 21 sessions
+after the 2020-02-24 entry, **-25.0%** after 2011-07-28 and **-23.1%** after
+2022-04-22. On **2018-02-05** the UPRO book is already long and loses **-14.78%**
+that day. Waiting for the second spike is worse, not better: it misses the first
+rebound and buys the 2020-02-25 second leg (-50.9% to -59.9% over 21 sessions).
+The mean reversion is not a hedge; it is a leveraged long-volatility entry.
+
+**Gatekeeper.** Rejected. The best row (UPRO first spike) is 8.93% CAGR with a
+46.80% MaxDD, a negative MC 5th percentile and a 41.3% chance of touching a 50%
+drawdown.
+
+| Asset / entry | OOS CAGR | OOS Sharpe | OOS MaxDD | Worst OOS day | MC 5th-pct CAGR | P(50% DD) | 2018-02-05 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| UPRO / first | 8.93% | 0.43 | -46.80% | -19.68% | -6.04% | 41.30% | -14.78% |
+| UPRO / second | 2.30% | 0.26 | -68.75% | -26.41% | -21.89% | 80.68% | -14.78% |
+| UPRO / all | 2.11% | 0.26 | -71.59% | -26.41% | -22.28% | 81.07% | -14.78% |
+| TQQQ / first | 6.77% | 0.37 | -64.72% | -20.09% | -12.34% | 75.38% | -13.27% |
+| TQQQ / second | 3.78% | 0.32 | -68.31% | -24.75% | -20.76% | 90.58% | -13.27% |
+| TQQQ / all | 4.56% | 0.34 | -69.82% | -24.75% | -20.71% | 90.71% | -13.27% |
+
+**Rejected: no row is close to the 40% / 25% bar.**
+
+---
+
+## 6. Red Team execution-staleness stress
+
+This section re-implements the best <=25%-DD blend (**29% V10.1 / 52% trend
+185d-8 / 19% SV-high+hedge**) from the raw sleeves. The re-implementation lands
+at **23.62% OOS CAGR / 24.26% MaxDD**, 0.64 pp below the original 24.26% /
+24.95% row; the difference is the from-scratch trend/V10 fill alignment. The
+stress verdict is applied to the harness's own baseline, not to the original
+number. No weight was changed to repair a stressed result.
+
+Stresses applied:
+
+1. **One-session delay:** every sleeve signal is shifted one full session, so a
+   decision made at `N` close is used at `N+2` open instead of `N+1` open. For
+   the daily V10.1 return stream this is implemented as a one-day return shift;
+   for the SV and trend sleeves the target-weight vector is shifted one more
+   session.
+2. **3-sigma SV gap:** the stress input is the largest observed one-day SVXY
+   move in the real snapshot, **-88.30%** (2018-02-06, open-to-open). It is
+   applied additively to the SV sleeve at its worst OOS day, 2024-08-02, where
+   the sleeve still has a live 1.5x SVXY weight. Applying it at the portfolio's
+   worst point (2020-03-20) would hit a zero SV weight, so it would understate
+   the SV-specific stress.
+3. **Forced 2018-02-05/06 stale case:** the SV sleeve is held at its last
+   positive 1.5x weight from the 2018-02-01 close through the 2018-02-06 open,
+   i.e. through the inversion and both crash legs, instead of exiting at the
+   2018-02-05 open.
+
+| Book | OOS CAGR | OOS Sharpe | OOS MaxDD | Worst OOS day | MC 5th-pct CAGR | P(50% DD) | 2018-02-05/06 two-session |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Baseline 29/52/19 | 23.62% | 1.03 | -24.26% | -11.55% | 8.12% | 5.77% | -1.00% |
+| Every signal delayed one session | 23.78% | 1.18 | **-25.28%** | -11.57% | 8.68% | 4.57% | **-30.70%** |
+| 3-sigma SV gap at 2024-08-02 | 22.75% | 0.99 | -28.27% | -16.34% | 7.02% | 8.29% | -1.00% |
+| Forced 2018 stale-signal hold | 23.62% | 1.03 | -24.26% | -11.55% | 8.12% | 5.77% | **-27.19%** |
+
+**Verdict: not paper-eligible; stop.** On the literal OOS window the
+one-session-delayed book's MaxDD is **25.28%**, under 30%. But the explicitly
+forced 2018-02-05/06 stale-signal case is a **-30.70% two-session loss** (the
+delayed signal from 2018-02-01 is executed at the 2018-02-05 open and holds
+through the -88.30% 2018-02-06 move). Splicing that forced event into the OOS
+path makes MaxDD **30.70%**, which blows through the 30% threshold. The 3-sigma
+row (28.27%) stays below 30%, but the 2018 event is the binding failure. The
+blend is robust to a one-day delay in calm periods and not robust to a one-day
+delay across a real inversion; do not add weight or a new filter to repair it.
+
+---
+
+## 7. Gatekeeper-approved falsification test: SPY put-spread carry
+
+This test was run exactly once with the specified structure. It is a
+falsification test, not a candidate search. No strike or sizing tuning was done.
+
+**Rules implemented.** Monthly, on the first trading session of each month,
+sell a 1-month SPY put spread:
+
+```
+short put strike K_short = 0.95 * SPY_close(N)
+long  put strike K_long  = 0.85 * SPY_close(N)
+expiry = third Friday of the month, or next month's third Friday if DTE < 21
+hold to expiry or close at 21 DTE, whichever comes first
+```
+
+Both legs are priced with Black-Scholes at `r = 0` and actual calendar time to
+expiry. The base IV is the same-day `^VIX` close. The one-sided skew is:
+
+```
+delta_skew = clip(0.005 + 0.10 * max(0, VIX3M/VIX - 1)
+                        + 0.0005 * max(0, VVIX - 80), 0.005, 0.04)
+long-put IV  = VIX/100 + delta_skew
+short-put IV = VIX/100 - delta_skew
+```
+
+This mapping raises the long-put IV and lowers the short-put IV in contango and
+in high-VVIX states, so every unknown hurts. The measured SPY half-spread is
+**5 bps** (the shared `CostModel` liquid-name base); **2x = 10 bps** is applied
+to each leg's premium. No mid fill is assumed: the short is sold at bid and the
+long is bought at ask on entry; the short is bought back at ask and the long is
+sold at bid on exit and on every daily mark. Size is
+`n = floor(0.04 * equity / ((width - credit) * 100))`; trades with non-positive
+credit or `n < 1` are skipped. Cash-secured, capped loss. Window:
+2011-01-03 -> 2026-12-04, using only real SPY, `^VIX`, `^VIX3M` and `^VVIX`
+prices.
+
+| Construction | CAGR | Sharpe | MaxDD | Worst day | MC 5th-pct CAGR | P(25% DD) | 2018-02-05 gap | 2020-03-16 gap | Trades |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Primary: premium penalty, current-VIX marks** | **0.18%** | **0.11** | **-5.84%** | **-0.87%** | **-0.47%** | **0.00%** | **-0.43%** | **-3.72%** | 191 |
+| Hold-to-expiry sensitivity | 0.28% | 0.17 | -5.37% | -1.27% | -0.43% | 0.00% | — | — | 95 |
+| Underlying-price penalty sensitivity | 0.04% | 0.03 | -6.13% | -0.89% | -0.62% | 0.00% | — | — | 191 |
+
+The 2018 and 2020 gap columns are **intrinsic-value losses as a fraction of
+equity** if the spread were closed at that day's close, not mark-to-market. The
+daily mark-to-market P&L on those two dates was +0.006% and +0.003% because the
+long put's vega offset the short put's intrinsic loss when VIX spiked. That vega
+offset is real but model-dependent, so the table reports the one-sided intrinsic
+gap as the stress number. The 2020-03-16 intrinsic gap consumes 3.72% of the
+4.00% maximum-loss budget, which is the expected gap-through behaviour of a
+capped put spread.
+
+**Verdict: UNREJECTED - still not a candidate.** Net edge after all penalties is
+positive over the sample (0.18% CAGR primary; 0.04% under the more conservative
+underlying-price penalty; 0.28% if held to expiry). But the point estimate is not
+robust: the MC 5th-percentile CAGR is **negative**, the 40% CAGR gate is missed
+by 39.8 percentage points, and the result is not remotely competitive with the
+V16 best blend (24.26% CAGR / 24.95% MaxDD, or 23.62% / 24.26% in the stress
+harness). The options door is not formally "closed" by the sign test, but the
+mechanism is **not investable at this size and is not a candidate**. It may be
+used only to kill other ideas, never to promote one.
+
+---
+
+## 8. Consolidated round-2 table
+
+| Construction | CAGR | Sharpe | MaxDD | MC 5th-pct CAGR | P(DD) | 2018 stress |
+|---|---:|---:|---:|---:|---:|---:|
+| Best original blend 29/52/19 | 24.26% | 0.99 | -24.95% | 8.86% | 5.00% (50% DD) | -6.69% |
+| Stress baseline 29/52/19 (reimplementation) | 23.62% | 1.03 | -24.26% | 8.12% | 5.77% (50% DD) | -1.00% (two-session) |
+| Stress: one-session-delayed | 23.78% | 1.18 | -25.28% | 8.68% | 4.57% (50% DD) | **-30.70% (two-session)** |
+| Stress: 3-sigma SV gap | 22.75% | 0.99 | -28.27% | 7.02% | 8.29% (50% DD) | -1.00% (two-session) |
+| Stress: forced 2018 stale hold | 23.62% | 1.03 | -24.26% | 8.12% | 5.77% (50% DD) | **-27.19% (two-session)** |
+| Leverage pair XLK/ROM 1.0x | -22.87% | -0.86 | -89.64% | -33.54% | 99.76% (50% DD) | +3.37% |
+| Leverage pair XLU/UPW 1.0x | -9.21% | -0.37 | -56.88% | -17.79% | 82.29% (50% DD) | -0.09% |
+| VIX-spike UPRO first | 8.93% | 0.43 | -46.80% | -6.04% | 41.30% (50% DD) | -14.78% |
+| VIX-spike TQQQ first | 6.77% | 0.37 | -64.72% | -12.34% | 75.38% (50% DD) | -13.27% |
+| SPY put-spread carry | 0.18% | 0.11 | -5.84% | -0.47% | 0.00% (25% DD) | -0.43% (intrinsic gap) |
+
+---
+
+## 9. Updated verdict and next mechanism
+
+The 40% CAGR / 25% MaxDD gate is still **closed**. The best honest construction
+remains the 29/52/19 V10.1 + trend + SV-high+hedge blend at **24.26% CAGR /
+24.95% MaxDD** (or 23.62% / 24.26% in the stress harness); the gap to 40% is
+**15.74 percentage points**. None of the round-2 mechanisms changes that:
+
+- leverage-drag harvesting loses money in the sample's sustained trends
+  (-9.21% to -30.92% CAGR across all eight pairs);
+- VIX-spike mean reversion is a leveraged long that holds through sequential
+  crashes (best 8.93% CAGR / 46.80% MaxDD);
+- the execution-staleness stress fails the 30% paper-eligibility threshold once
+  the forced 2018-02-05/06 event is included (30.70% MaxDD);
+- the SPY put-spread carry has a positive but economically negligible point
+  edge (0.18% CAGR) and a negative MC 5th percentile; it is **not a candidate**.
+
+Do not tune the surviving weights to repair the stressed result. The next honest
+mechanism is the one already named in §3.4: acquire free continuous VIX futures
+settlements and test a vol-targeted short front-month / long second-month roll
+book directly, or buy a pre-emptive VIX call spread before the term-structure
+inversion. Both require data that is not in this repository today. With the
+current free data set, the closest admissible construction is the 24-25% CAGR
+blend and the 40% bar is not met.
+
+---
+
+## 10. Reproducibility notes
 
 - IS: 2011-01-04 → 2018-12-31. OOS: 2019-01-01 → 2026-12-04. The OOS window was
   also used for the final weight search; §2.4 and §3.2 give the IS-only control.
@@ -395,9 +651,24 @@ should attack the two things that cap this construction:
 - Monte Carlo: moving-block bootstrap, block length 20, 10,000 paths, seed
   20180205. It resamples the OOS daily returns, so it measures path risk
   conditional on the historical OOS distribution, not a new fundamental model.
-- `^VIX` and `^VIX3M` were fetched with shell `curl` from the Yahoo chart API on
-  2026-12-06; their last common close is 2026-09-21. `TQQQ`, `QLD` and `BIL`
-  were fetched the same way for the V10.1 reference only.
+- `^VIX`, `^VIX3M` and `^VVIX` were fetched with shell `curl` from the Yahoo
+  chart API on 2026-12-06. The round-1 snapshot ended 2026-09-21; the round-2
+  fetch extends all three to 2026-12-04 and is the series used in §5–§7.
+  `TQQQ`, `QLD`, `BIL`, `UPRO`, `ROM`, `TECL` and the 2x sector funds were
+  fetched the same way; each series begins on its real inception date.
+- Round-2 stress/options harness: the 29/52/19 blend is rebuilt from the raw
+  V10.1 simulator, the 185d/8 trend book and the SV-high+hedge sleeve. The
+  one-session-delay rows shift the target-weight vectors one session and the
+  V10.1 return stream one day. The options test uses the Black-Scholes formulas,
+  VIX/VIX3M/VVIX mapping and 5 bps/2x SPY half-spread stated in §7. No price is
+  synthetic or back-filled; the only overlay is the explicitly labelled
+  2018-02-05/06 stress return.
+- Monte Carlo in §5–§7 uses the same moving-block bootstrap, block length 20,
+  10,000 paths, seed 20180205. The options test reports P(touch 25% DD); the
+  blend rows report P(touch 50% DD).
 - No credentials, orders, V10.1 settings, execution code, or tests were touched.
-- Deterministic seeds only. No commit was made by this research run; the
-  controller commits.
+  The guarded gate was run on this branch: `manage.py check`,
+  `makemigrations --check --dry-run`, and
+  `manage.py test trading portfolio --shuffle=1729` (1,182 tests, OK).
+- Deterministic seeds only. No commit or push was made by this research run;
+  the controller commits.
