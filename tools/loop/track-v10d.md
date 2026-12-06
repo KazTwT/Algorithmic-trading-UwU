@@ -74,3 +74,33 @@ a 50% loss the book needs +100% just to get even).
 
 The deliverable is one table: return vs drawdown vs ruin probability, so the
 operator can choose the risk they actually want.
+## 2x gross with drawdown control (operator's chosen base)
+
+The operator wants V10.1 at **2x gross** but with the drawdown reduced. Keep the
+V10.1 signal and ladder; add overlays and measure each honestly.
+
+Baseline: V10.1 at 2x gross (margin at 7.5%), no overlay. Report its CAGR and
+MaxDD first so the overlays are measured against a real number.
+
+Overlays, one per turn, then combined:
+
+1. **Vol targeting**: scale = min(2.0, target_vol / trailing 63-session vol),
+   with target vols 15%, 20%, 25%, 30%. Never scale above 2.0x.
+2. **Drawdown brake**: track equity high; cut gross to 1.5x at -10% DD, 1.0x at
+   -20%, 0.5x at -30%, restore one step after a 5% recovery. Hysteresis to
+   avoid whipsaw.
+3. **Crash filter**: go to cash when QQQ is below its SMA50 OR SPY 20-session
+   vol is above its trailing 80th percentile; re-enter when both clear.
+4. **Diversified 2x**: build 2x from TQQQ/QLD/QQQ with a 50% per-fund cap
+   (e.g. 50% TQQQ + 50% QLD = 2.5x; adjust weights to hit exactly 2x).
+5. **Combined**: best vol target + drawdown brake + crash filter + diversified
+   execution. This is the row the operator actually wants.
+
+For every row: CAGR, MaxDD, worst year, Calmar, margin interest, Monte Carlo
+5th-percentile CAGR and 95th-percentile MaxDD, and the probability of a 50% DD.
+
+Target to report against: CAGR >= 30% with MaxDD <= 35%. Say plainly if it is
+not reachable; do not tune individual years.
+
+Rules unchanged: no signal edits, no V10.1 code changes, no orders, no
+credentials. Above 1.25x is labelled diagnostic.
