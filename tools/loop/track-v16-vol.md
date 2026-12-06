@@ -57,3 +57,21 @@ P(50% DD)) for each construction.
 Both use only free data. Keep the Gatekeeper bar: report CAGR, MaxDD, 2018-type
 stress, MC 5th percentile, and reject anything below 40% CAGR / 25% MaxDD
 without softening the bar.
+## Red Team demand: execution-staleness stress (free, run next)
+
+Take the best <=25% DD blend (29/52/19 V10/trend/SV-high+hedge) and rerun it
+with:
+
+1. every signal delayed by one full session (decision at N close used at N+2
+   open instead of N+1),
+2. a 3-sigma gap applied to the SV sleeve at the worst point (use the largest
+   observed one-day move as the stress input),
+3. the 2018-02-05 stale-signal case explicitly forced (hold SVXY through the
+   inversion).
+
+Report CAGR, MaxDD, and the 2018-02-05/06 two-session loss for each. If the
+1-day-delayed book's MaxDD stays under 30%, the blend is paper-eligible; if it
+blows through, state the DD and stop.
+
+Do not change weights to repair the stressed result; the point is robustness,
+not a prettier number.
