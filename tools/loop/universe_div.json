@@ -1,0 +1,14 @@
+{
+  "as_of": "2026-12-06",
+  "note": "broad diversified ETF universe: factors, sectors, international, bonds, real assets",
+  "tickers": [
+    "SPY", "QQQ", "IWM", "RSP", "VTI", "EFA", "EEM", "EWJ",
+    "MTUM", "QUAL", "USMV", "VTV", "VUG", "IWD", "IWF", "SCHD", "VYM",
+    "XLE", "XLF", "XLK", "XLV", "XLI", "XLP", "XLU", "XLB", "XLRE", "XLY", "XLC",
+    "TLT", "IEF", "SHY", "LQD", "HYG", "TIP",
+    "GLD", "SLV", "DBC",
+    "UPRO", "TQQQ", "TMF", "TYD",
+    "JEPI", "QYLD",
+    "BIL", "SGOV"
+  ]
+}
