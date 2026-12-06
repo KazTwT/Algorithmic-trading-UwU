@@ -75,3 +75,18 @@ V10.1 + trend), run:
 Do not tune weights or signals. If 30% requires >1.25x, say so; if 50% requires
 >3x or a drawdown above 60%, say so. This is the last free-data frontier for the
 operator's target, so make the table explicit.
+## Council-approved final test: income + managed-futures mix
+
+Builder's proposal, accepted by the Gatekeeper as a robustness test (it cannot
+buy the missing 23 points, but it can improve the book the operator actually
+runs).
+
+Rules:
+- sleeve A = 1.25x income (QYLD/JEPI/DIVO/XYLD/RYLD equal weight),
+- sleeve B = 1.25x managed futures (DBMF/KMLM equal weight),
+- equal volatility risk budget between A and B, monthly rebalance,
+- same window and costs, walk-forward 4 folds, MC 1,000 paths.
+
+Kill criterion (pre-registered): if the blend's MaxDD is not at least **5pp
+better than income alone at equal CAGR**, drop the mix and run income alone.
+Report CAGR, Sharpe, MaxDD, worst year, and the gap to 16.7%/50% explicitly.
