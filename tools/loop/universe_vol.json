@@ -1,0 +1,5 @@
+{
+  "as_of": "2026-12-06",
+  "note": "free-data volatility-risk-premium universe",
+  "tickers": ["SVXY", "VIXY", "UVXY", "VXX", "SPY", "QQQ", "TLT", "HYG", "LQD", "GLD"]
+}
