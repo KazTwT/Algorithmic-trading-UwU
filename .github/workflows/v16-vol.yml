@@ -1,0 +1,98 @@
+name: V16 volatility premium
+
+# Free-data vol risk premium with builder/red-team/gatekeeper. Research only.
+
+on:
+  schedule:
+    - cron: "45 */4 * * *"
+  workflow_dispatch:
+    inputs:
+      turns:
+        description: Turns this block may run
+        default: "5"
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: v16-vol
+  cancel-in-progress: false
+
+jobs:
+  vol:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      LOOP_PROJECT: ${{ github.workspace }}
+      LOOP_TEST_TARGETS: "trading.tests.test_strategy_v10 trading.tests.test_strategy_v11"
+      LOOP_TURN_TIMEOUT: "5400"
+      LOOP_STALL_SECONDS: "900"
+      SANDBASE_API_KEY: ${{ secrets.SANDBASE_API_KEY }}
+      PYTHONUNBUFFERED: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install app dependencies
+        run: pip install -r requirements.txt
+
+      - name: Install OpenCode 1.19.6
+        run: npm install -g opencode-ai@1.19.6
+
+      - name: Write provider config
+        run: python3 tools/loop/cloud_setup.py
+
+      - name: Download the vol universe
+        run: python3 tools/loop/yahoo_universe.py tools/loop/universe_vol.json data/yahoo_vol
+
+      - name: Seed the branch
+        run: |
+          set -euo pipefail
+          git config user.name "OpenCode Loop"
+          git config user.email "loop@localhost"
+          if ! git ls-remote --exit-code --heads origin loop/v16-vol >/dev/null 2>&1; then
+            git push -q origin origin/loop/v11-trend:refs/heads/loop/v16-vol
+            echo "created loop/v16-vol from loop/v11-trend"
+          fi
+          git fetch -q origin loop/v16-vol
+          git worktree add --detach ../seed FETCH_HEAD
+          mkdir -p ../seed/data/yahoo_vol
+          cp -r data/yahoo_vol/. ../seed/data/yahoo_vol/
+          cd ../seed
+          git add -f data/yahoo_vol
+          if git diff --cached --quiet; then
+            echo "snapshot unchanged"
+          else
+            git commit -q -m "v16: free vol-premium snapshot (Yahoo)"
+            git push -q origin HEAD:loop/v16-vol
+          fi
+
+      - name: Run the vol block
+        run: |
+          set -euo pipefail
+          timeout --signal=TERM 19200 python3 tools/loop/opencode_specialist_loop.py \
+            --name v16-vol --base origin/loop/v16-vol \
+            --brief track-v16-vol.md \
+            --spec docs/strategy_v16_vol.md --turns "${{ inputs.turns || '5' }}"
+
+      - name: Upload transcript
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v16-vol-${{ github.run_id }}
+          path: |
+            tools/loop/OpenCode v16-vol output.txt
+            tools/loop/v16-vol-state.json
+          if-no-files-found: ignore
+          retention-days: 14
