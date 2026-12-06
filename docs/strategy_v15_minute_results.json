@@ -1,0 +1,264 @@
+{
+  "study": "T-V15 free minute-bar test (Alpaca IEX)",
+  "generated": "2026-12-06",
+  "symbols": [
+    "SPY",
+    "QQQ"
+  ],
+  "requested_window": {
+    "start": "2020-01-01",
+    "end": "2026-12-04"
+  },
+  "actual_window": {
+    "start": "2020-07-27",
+    "end": "2026-12-04",
+    "note": "Alpaca IEX 1-minute history begins 2020-07-27 for these symbols; nothing before that exists on this feed."
+  },
+  "feed": "iex",
+  "adjustment": "all",
+  "timeframe": "1Min",
+  "data_coverage": {
+    "SPY": {
+      "first_date": "2020-07-27",
+      "last_date": "2026-12-04",
+      "sessions_common": 1585,
+      "sessions_total": 1585,
+      "first30_ok_days": 1584,
+      "last30_ok_days": 1585,
+      "median_first30_bars": 30.0,
+      "median_last30_bars": 30.0
+    },
+    "QQQ": {
+      "first_date": "2020-07-27",
+      "last_date": "2026-12-04",
+      "sessions_common": 1585,
+      "sessions_total": 1589,
+      "first30_ok_days": 1566,
+      "last30_ok_days": 1585,
+      "median_first30_bars": 30.0,
+      "median_last30_bars": 30.0
+    }
+  },
+  "iex_volume_share_vs_consolidated": {
+    "SPY": {
+      "n_days": 1583,
+      "median_iex_share": 0.016242,
+      "mean_iex_share": 0.017422,
+      "p10": 0.010982,
+      "p90": 0.025742
+    },
+    "QQQ": {
+      "n_days": 1587,
+      "median_iex_share": 0.012164,
+      "mean_iex_share": 0.0124,
+      "p10": 0.007854,
+      "p90": 0.017051
+    }
+  },
+  "tests": {
+    "opening_reversal": {
+      "entry": "rank first-30-minute (09:30->10:00) return at 10:00; long weakest / short strongest; exit session close",
+      "dates": {
+        "first": "2020-07-27",
+        "last": "2026-12-04"
+      },
+      "turnover_definition": "one-way traded notional / $1 capital per day; L/S entry+exit=2.0, long-only entry+exit=2.0",
+      "long_short": {
+        "gross": {
+          "days": 1566,
+          "cagr": -0.017813,
+          "sharpe": -0.605556,
+          "maxdd": -0.129275,
+          "worst_day": -0.008445,
+          "mean_daily": -7e-05,
+          "hit_rate": 0.480843,
+          "total_return": -0.105679,
+          "turnover_avg": 2.0
+        },
+        "net_5bps": {
+          "days": 1566,
+          "cagr": -0.23671,
+          "sharpe": -9.299355,
+          "maxdd": -0.812987,
+          "worst_day": -0.009445,
+          "mean_daily": -0.00107,
+          "hit_rate": 0.243295,
+          "total_return": -0.813363,
+          "turnover_avg": 2.0
+        },
+        "net_10bps": {
+          "days": 1566,
+          "cagr": -0.406973,
+          "sharpe": -17.993153,
+          "maxdd": -0.960994,
+          "worst_day": -0.010445,
+          "mean_daily": -0.00207,
+          "hit_rate": 0.104725,
+          "total_return": -0.961111,
+          "turnover_avg": 2.0
+        }
+      },
+      "long_only_weakest": {
+        "gross": {
+          "days": 1566,
+          "cagr": -0.0165,
+          "sharpe": -0.040282,
+          "maxdd": -0.218621,
+          "worst_day": -0.049762,
+          "mean_daily": -2.3e-05,
+          "hit_rate": 0.539591,
+          "total_return": -0.098228,
+          "turnover_avg": 2.0
+        },
+        "net_5bps": {
+          "days": 1566,
+          "cagr": -0.235697,
+          "sharpe": -1.760224,
+          "maxdd": -0.818218,
+          "worst_day": -0.050762,
+          "mean_daily": -0.001023,
+          "hit_rate": 0.476373,
+          "total_return": -0.811818,
+          "turnover_avg": 2.0
+        },
+        "net_10bps": {
+          "days": 1566,
+          "cagr": -0.406191,
+          "sharpe": -3.480167,
+          "maxdd": -0.961631,
+          "worst_day": -0.051762,
+          "mean_daily": -0.002023,
+          "hit_rate": 0.418263,
+          "total_return": -0.960792,
+          "turnover_avg": 2.0
+        }
+      }
+    },
+    "last30_momentum": {
+      "entry": "buy each symbol whose final-30-minute (15:30->close) return is positive at the close; hold to next session open; equal weight selected names",
+      "dates": {
+        "first": "2020-07-27",
+        "last": "2026-12-03"
+      },
+      "days_invested": 865,
+      "days_flat": 719,
+      "turnover_definition": "entry+exit notional / $1 capital on invested days (2.0); 0 when flat",
+      "gross": {
+        "days": 1584,
+        "cagr": 0.013972,
+        "sharpe": 0.205405,
+        "maxdd": -0.235498,
+        "worst_day": -0.04021,
+        "mean_daily": 7e-05,
+        "hit_rate": 0.299242,
+        "total_return": 0.091132,
+        "turnover_avg": 1.092172
+      },
+      "net_5bps": {
+        "days": 1584,
+        "cagr": -0.116441,
+        "sharpe": -1.403414,
+        "maxdd": -0.574677,
+        "worst_day": -0.04121,
+        "mean_daily": -0.000477,
+        "hit_rate": 0.252525,
+        "total_return": -0.540746,
+        "turnover_avg": 1.092172
+      },
+      "net_10bps": {
+        "days": 1584,
+        "cagr": -0.230187,
+        "sharpe": -2.976901,
+        "maxdd": -0.813825,
+        "worst_day": -0.04221,
+        "mean_daily": -0.001023,
+        "hit_rate": 0.202652,
+        "total_return": -0.806869,
+        "turnover_avg": 1.092172
+      }
+    },
+    "auction_vs_continuous": {
+      "strategy": "unconditional always-long equal-weight SPY+QQQ overnight exposure, re-entered each close and exited each next open",
+      "dates": {
+        "first": "2020-07-27",
+        "last": "2026-12-03"
+      },
+      "fill_assumptions": "auction proxy = last RTH minute close -> next session first RTH minute open; continuous = last-30m volume-weighted VWAP -> next first-30m volume-weighted VWAP; minute bars exclude auction prints",
+      "turnover_definition": "entry+exit notional / $1 capital (2.0)",
+      "auction": {
+        "gross": {
+          "days": 1565,
+          "cagr": 0.127091,
+          "sharpe": 1.047021,
+          "maxdd": -0.226369,
+          "worst_day": -0.046912,
+          "mean_daily": 0.000504,
+          "hit_rate": 0.566134,
+          "total_return": 1.102235,
+          "turnover_avg": 2.0
+        },
+        "net_5bps": {
+          "days": 1565,
+          "cagr": -0.123987,
+          "sharpe": -1.030221,
+          "maxdd": -0.619561,
+          "worst_day": -0.047912,
+          "mean_daily": -0.000496,
+          "hit_rate": 0.486901,
+          "total_return": -0.560485,
+          "turnover_avg": 2.0
+        },
+        "net_10bps": {
+          "days": 1565,
+          "cagr": -0.319304,
+          "sharpe": -3.107462,
+          "maxdd": -0.910449,
+          "worst_day": -0.048912,
+          "mean_daily": -0.001496,
+          "hit_rate": 0.404473,
+          "total_return": -0.908254,
+          "turnover_avg": 2.0
+        }
+      },
+      "vwap": {
+        "gross": {
+          "days": 1565,
+          "cagr": 0.118802,
+          "sharpe": 0.968996,
+          "maxdd": -0.20282,
+          "worst_day": -0.040875,
+          "mean_daily": 0.000476,
+          "hit_rate": 0.565495,
+          "total_return": 1.008043,
+          "turnover_avg": 2.0
+        },
+        "net_5bps": {
+          "days": 1565,
+          "cagr": -0.130436,
+          "sharpe": -1.066841,
+          "maxdd": -0.612571,
+          "worst_day": -0.041875,
+          "mean_daily": -0.000524,
+          "hit_rate": 0.490735,
+          "total_return": -0.580198,
+          "turnover_avg": 2.0
+        },
+        "net_10bps": {
+          "days": 1565,
+          "cagr": -0.324321,
+          "sharpe": -3.102678,
+          "maxdd": -0.912992,
+          "worst_day": -0.042875,
+          "mean_daily": -0.001524,
+          "hit_rate": 0.41278,
+          "total_return": -0.912374,
+          "turnover_avg": 2.0
+        }
+      }
+    }
+  },
+  "verdict": {
+    "any_intraday_edge_survives_costs": false,
+    "summary": "All three tests fail after 10 bps per side. None reaches net Sharpe >= 1.0; no parameter search was run after that gate failed."
+  }
+}
