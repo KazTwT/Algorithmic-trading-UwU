@@ -9,11 +9,14 @@ cash-only at $0 margin. Nothing in this document changes that.
 **One-line verdict:** No wrapper class comes close to the 40 % CAGR / 25 %
 drawdown target. The best wrapper sleeve is a lower-volatility equity proxy
 (income, ~10.7 % CAGR, ~0.94 Sharpe, −17 % MaxDD) that is ~0.93 correlated to
-SPY; the only genuine diversifier is managed futures (~8.6 % CAGR, ~0.73
-Sharpe, negative SPY correlation), but it is too low-return to matter for the
-gate. A risk-parity blend with V10.1 and the trend book reaches only ~14–17 %
-CAGR. Marked **UNREJECTED — needs audited data** wherever a short history is
-doing the work.
+SPY; the managed-futures sleeve is the only real diversifier (~8.6 % CAGR,
+~0.73 Sharpe, near-zero/negative SPY correlation over its short window), but it
+is too low-return to matter for the gate. A risk-parity blend with V10.1 and
+the trend book reaches only ~14–17 % CAGR. The DBMF look-through (§10) shows a
+free 5-contract replica explains only ~17 % of DBMF's variance, and the
+30/40/50 leverage frontier (§11) tops out below 30 % CAGR, so leverage does not
+rescue the gate. Marked **UNREJECTED — needs audited data** wherever a short
+history is doing the work.
 
 ---
 
@@ -414,3 +417,254 @@ not reached by this route. The best that can be said is that the managed-futures
 sleeve is a real diversifier and the income/buffer sleeves are real
 drawdown-control tools. Everything that looks like a winner is on a short
 history and remains **UNREJECTED — needs audited data**.
+
+---
+
+## 10. DBMF look-through — real trend exposure, or a black box?
+
+**Status: falsification tool only (Gatekeeper). No promotion from tracking
+error.** The question is narrow: can a free 5-contract futures replica explain
+DBMF's daily NAV? If it can, the managed-futures sleeve is testable without
+buying fund data. If it cannot, the wrapper is doing something we cannot see
+for free. The trend rule was fixed before the regression was run and was not
+tuned.
+
+### 10.1 Free front-month futures: which exist
+
+All five requested Yahoo continuous front-month contracts exist and have long
+histories. The local snapshot was fetched from Yahoo Finance on **2026-12-06**
+and is stored under `data/yahoo_futures` (the repository's `data/` directory is
+git-ignored, so this is a local research snapshot, not part of the commit).
+
+| Contract | Yahoo symbol | Rows | First bar | Last bar |
+|---|---|---:|---|---|
+| Crude oil | CL=F | 5,514 | 2005-01-03 | 2026-12-04 |
+| Gold | GC=F | 5,512 | 2005-01-03 | 2026-12-04 |
+| 10-year Treasury note | ZN=F | 5,505 | 2005-01-03 | 2026-12-04 |
+| S&P 500 E-mini | ES=F | 5,524 | 2005-01-03 | 2026-12-04 |
+| Euro FX | 6E=F | 5,524 | 2005-01-03 | 2026-12-04 |
+
+These are **front-month continuous** series. They contain real roll gaps and
+contract switches; that is a limitation of free data, not synthetic data. The
+DBMF overlap used below is **2019-05-09 → 2026-12-04, 1,905 daily
+observations**, so DBMF's 2019 inception is the binding constraint, not the
+futures history.
+
+### 10.2 Replica rule (fixed a priori, not tuned)
+
+For each contract `i`:
+
+1. Compute the 200-session simple moving average of the continuous close.
+2. Signal `+1` while close > SMA200, `−1` while close ≤ SMA200 (long/short,
+   because DBMF is a trend-following managed-futures fund, not a long-only
+   commodity fund).
+3. Signal is formed at session-N close and applied to session-N+1's return.
+4. Risk-weight each contract by the inverse of its 60-session realised daily
+   volatility; normalise the absolute weights each day so `Σ|w_i| = 1` across
+   the contracts that have data. This is equal risk contribution, not equal
+   dollars.
+5. No costs in the headline regression; a 5 bps per-unit-turnover check was
+   run and does not change the conclusion.
+
+The replica's natural annualised volatility is **5.6 %**. DBMF's is **12.3 %**.
+That scale difference does not affect `R²` or correlation; it only scales
+beta. If the replica is rescaled to DBMF's 12.3 % vol, beta falls from 0.91 to
+about 0.41, with the same `R²` and tracking error.
+
+### 10.3 Regression: DBMF NAV on the replica
+
+Ordinary least squares with an intercept on daily returns. "Total return" uses
+DBMF's adjusted NAV. "Excess" subtracts the BIL daily total return to remove
+the T-bill collateral that DBMF holds but a pure futures replica does not.
+"Replica + BIL" adds the same collateral back to the replica.
+
+| Dependent return | Alpha (ann.) | Alpha t | Beta | Beta t | R² | Tracking error | Correlation |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| DBMF total | **+6.17 %** | 1.51 | **0.906** | 19.87 | **0.172** | **11.23 %** | 0.414 |
+| DBMF excess over BIL | **+3.54 %** | 0.86 | **0.905** | 19.80 | **0.171** | **11.25 %** | 0.413 |
+| DBMF vs replica + BIL | +3.84 % | 0.94 | 0.897 | 19.69 | 0.169 | 11.24 % | 0.411 |
+
+**The replica explains very little of DBMF.** `R²` is only ~0.17, so ~83 % of
+DBMF's daily variance is not explained by the free 5-contract trend replica.
+Tracking error is **11.2 %**, almost as large as DBMF's own 12.3 % volatility.
+The beta is statistically strong (t ≈ 20) but economically low: DBMF's return
+series has a lot of independent movement.
+
+Annualised returns over the same overlap:
+
+| Series | CAGR | Sharpe | MaxDD | Vol |
+|---|---:|---:|---:|---:|
+| DBMF | +9.25 % | 0.78 | −20.39 % | 12.3 % |
+| Free replica | +3.70 % | 0.67 | −8.29 % | 5.6 % |
+| Free replica + BIL collateral | +6.47 % | — | — | — |
+| BIL alone | +2.67 % | — | — | — |
+
+The replica and the wrapper are not the same return stream. Over this longer
+DBMF window, DBMF's own daily correlation to SPY is **+0.19**, not negative;
+the near-zero/negative figure in §5 is specific to the shorter 2020-12+
+MF-sleeve window. The replica is actually negatively correlated to SPY
+(−0.21), so the two are not interchangeable.
+
+### 10.4 Residual: is roll/selection positive and persistent?
+
+With an intercept, the regression residual has zero mean by construction. The
+economic "unexplained" return is the **alpha** (a constant earned every day)
+plus the noise around it. The alpha is positive in the total-return regression
+(+6.17 % annualised) but not statistically significant (t = 1.51), and it is
+smaller once collateral is removed (+3.54 %, t = 0.86). The residual
+autocorrelation is **−0.10**, i.e. no persistence.
+
+Calendar-year unexplained return from the total-return regression:
+
+| Year | 2019* | 2020 | 2021 | 2022 | 2023 | 2024 | 2025 | 2026 |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Residual | +6.49 % | −9.29 % | +2.60 % | +9.07 % | −14.81 % | −4.11 % | +3.20 % | +4.61 % |
+
+\* 2019 is partial from 2019-05-09.
+
+Four positive and four negative years, with the largest single year
+(**2023 −14.81 %**) dominating the cumulative result. The excess-return
+residual tells the same story: +7.00 %, −7.22 %, +5.44 %, +10.41 %, −16.68 %,
+−6.41 %, +1.71 %, +3.98 % by year, alpha +3.54 % (t = 0.86). There is no
+persistent positive roll/selection residual that survives the 2023–2024 swing.
+
+**Verdict (DBMF look-through):** the free replica does **not** explain most of
+DBMF's NAV. Only ~17 % of daily variance and a 11.2 % tracking error mean the
+wrapper is doing something the five free contracts do not capture — a broader
+contract set, a different roll schedule, position sizing/vol targeting, fees,
+and cash management. This is a falsification result, not a discovery: the
+managed-futures sleeve cannot be promoted from tracking error and remains
+**UNREJECTED — needs audited data**. The replica is a useful stress diagnostic,
+not a replacement for the fund.
+
+---
+
+## 11. Operator mandate — 30/40/50 leverage frontier on the stacked blend
+
+The mandate is explicit: take the best risk-parity blend from §6 and apply
+gross 1.00x, 1.25x, 1.50x, 2.00x (2x is a labelled diagnostic), with **7.5 %
+annual margin on the borrowed part**, and report OOS CAGR, Sharpe, MaxDD, worst
+year, MC 5th-percentile CAGR and P(touch 40 % DD). No weights or signals were
+tuned.
+
+### 11.1 Which blend, and the local reproduction
+
+Section 6 contains two blends. Both are run, because "best" depends on the
+objective:
+
+- **Income blend**: higher CAGR, `16.79 %` local reproduction (`16.73 %` in the
+  committed §6 table), Sharpe `1.106`, MaxDD `−17.29 %`, MC 5th `6.17 %`.
+- **MF blend**: higher Sharpe and lower drawdown, `14.61 %` local
+  (`14.01 %` committed), Sharpe `1.151`, MaxDD `−12.09 %`, MC 5th `5.81 %`.
+
+The local reproduction uses the same monthly inverse-volatility weights and
+the same legs; small differences from §6 are the 2026-12-04 data end and the
+close-to-close trend-book reproduction. The weights are unchanged:
+
+| Blend | Window | Sleeve | V10.1 | Trend | 1x CAGR | 1x Sharpe | 1x MaxDD |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| Income | 2020-05-22 → 2026-12-02 | 49.65 % | 13.24 % | 37.11 % | +16.79 % | 1.106 | −17.29 % |
+| MF | 2020-12-03 → 2026-12-02 | 48.27 % | 13.88 % | 37.85 % | +14.61 % | 1.151 | −12.09 % |
+
+Both are **OOS windows of only 6.5 and 6.0 years**. Neither is a 7-year result,
+and the sleeve legs (DBMF 2019+, KMLM 2020+) remain short-history
+**UNREJECTED — needs audited data**.
+
+Construction of the levered series: daily net return = `gross × blend_return −
+(gross − 1) × 0.075 / 252`. The blend's existing transaction costs stay inside
+its return; no extra trading cost is added for the leverage rebalance. The
+Monte Carlo is a 20,000-path, 21-session block bootstrap of the daily levered
+returns over a 5-year horizon, same seed for every row.
+
+### 11.2 Gross ladder
+
+**Income blend**
+
+| Gross | OOS CAGR | Sharpe | MaxDD | Worst year | MC 5th pct CAGR | P(touch 40 % DD) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1.00x | +16.79 % | 1.106 | −17.29 % | 2022 −5.57 % | +6.17 % | 0.07 % |
+| 1.25x | +18.73 % | 1.006 | −22.42 % | 2022 −8.98 % | +5.39 % | 1.36 % |
+| 1.50x | +20.53 % | 0.940 | −27.32 % | 2022 −12.40 % | +4.44 % | 5.59 % |
+| 2.00x (diagnostic) | +23.68 % | 0.857 | −36.41 % | 2022 −19.22 % | +2.08 % | **27.83 %** |
+
+**MF blend**
+
+| Gross | OOS CAGR | Sharpe | MaxDD | Worst year | MC 5th pct CAGR | P(touch 40 % DD) |
+|---:|---:|---:|---:|---:|---:|---:|
+| 1.00x | +14.61 % | 1.151 | −12.09 % | 2020* +4.02 % | +5.81 % | 0.00 % |
+| 1.25x | +16.09 % | 1.031 | −15.49 % | 2020* +4.90 % | +5.04 % | 0.29 % |
+| 1.50x | +17.48 % | 0.951 | −19.01 % | 2020* +5.77 % | +4.17 % | 1.95 % |
+| 2.00x (diagnostic) | +19.94 % | 0.851 | −26.43 % | 2020* +7.53 % | +2.09 % | **13.90 %** |
+
+\* 2020 is a partial first year for the MF blend.
+
+Leverage buys return at a steep risk cost. The income blend's Sharpe falls from
+1.106 to 0.857 by 2x and its drawdown doubles; the 25 % DD budget is breached
+between 1.25x and 1.50x. The MF blend breaches 25 % DD at 2x, not before, but
+it starts from a much lower CAGR.
+
+### 11.3 The 30/40/50 rows, side by side
+
+"Naive gross" is `target ÷ 1x CAGR`, i.e. the leverage that would be needed if
+margin were free. The next columns show what actually happens at that gross
+once 7.5 % margin is charged. The final columns show the maximum CAGR that is
+reachable at **any** gross under 7.5 % financing.
+
+| Target | Blend | Naive gross | CAGR at that gross | MaxDD at that gross | Worst year | MC 5th | P(touch 40 %) | Max CAGR reachable | Gross at max | DD at max |
+|---:|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 30 % | Income | 1.79x | +22.42 % | −32.65 % | 2022 −16.31 % | +3.15 % | 16.66 % | **29.37 %** | 3.95x | −64.20 % |
+| 30 % | MF | 2.05x | +20.18 % | −27.20 % | 2020* +7.72 % | +1.85 % | 15.98 % | **25.26 %** | 4.30x | −54.94 % |
+| 40 % | Income | 2.38x | +25.65 % | −42.75 % | 2022 −24.38 % | −0.07 % | 51.12 % | **29.37 %** | 3.95x | −64.20 % |
+| 40 % | MF | 2.74x | +22.77 % | −36.60 % | 2026 +8.41 % | −1.63 % | 48.79 % | **25.26 %** | 4.30x | −54.94 % |
+| 50 % | Income | 2.98x | +27.92 % | −51.67 % | 2022 −32.26 % | −4.07 % | 80.88 % | **29.37 %** | 3.95x | −64.20 % |
+| 50 % | MF | 3.42x | +24.46 % | −45.16 % | 2026 +6.45 % | −5.75 % | 77.83 % | **25.26 %** | 4.30x | −54.94 % |
+
+The reachable-max rows are the important ones: with 7.5 % margin, the income
+blend peaks at **29.37 % CAGR at 3.95x** and the MF blend peaks at **25.26 %
+at 4.30x**. Both peaks are below 30 %, and both imply drawdowns of **−64.2 %**
+and **−54.9 %** respectively. The Monte Carlo 5th-percentile CAGR at those
+peaks is **negative** (−11.9 % and −11.8 %), and P(touch 40 % DD) is **98.2 %**
+and **95.3 %**. Leverage does not merely miss the target; it destroys the
+left tail.
+
+### 11.4 Leverage-frontier verdict
+
+- **1.25x is not enough for 30 %.** It produces 18.73 % CAGR (income) and
+  16.09 % (MF), with drawdowns of −22.4 % and −15.5 %.
+- **30 % is not reachable at any gross under 7.5 % financing.** The income
+  blend needs >3.9x just to peak at 29.37 %, and the MF blend needs >4.3x to
+  peak at 25.26 %; both miss 30 % and both exceed a 60 % / 55 % drawdown.
+- **40 % and 50 % are not reachable.** The naive no-margin gross figures
+  (2.38x and 2.98x for income; 2.74x and 3.42x for MF) do not hit the target
+  once financing is charged: they deliver 25.7 % / 27.9 % (income) and 22.8 % /
+  24.5 % (MF), with drawdowns of −42.8 % / −51.7 % and −36.6 % / −45.2 %,
+  and P(touch 40 % DD) of 51 % / 81 % and 49 % / 78 %.
+- **The 2x row is a diagnostic, not a candidate.** It already has a 27.8 %
+  (income) / 13.9 % (MF) chance of touching a 40 % drawdown over five years
+  and a −36.4 % / −26.4 % historical MaxDD.
+- **No promotion.** The leverage frontier confirms the free-data stack cannot
+  reach 40 % CAGR / 25 % DD. The only rows that stay inside a 25 % historical
+  drawdown are low leverage (income 1.25x at −22.4 %, MF up to 1.50x at
+  −19.0 %), and they deliver 18.7 % / 17.5 % CAGR. Any wrapper-linked winner is
+  still short-history and remains **UNREJECTED — needs audited data**.
+
+---
+
+## 12. Final take after the look-through and the frontier
+
+1. **Wrapper classes:** covered-call/income is a lower-vol equity proxy, not a
+   new engine; managed futures is the only real diversifier but is low-return;
+   tail/buffer funds dampen, they do not compound. No wrapper class adds enough
+   to matter for the gate.
+2. **DBMF look-through:** a free 5-contract 200-session trend replica explains
+   only ~17 % of DBMF's variance, with an 11.2 % tracking error and a
+   non-persistent residual. The managed-futures edge cannot be reproduced from
+   free futures data; the sleeve stays a wrapper-only result.
+3. **Leverage frontier:** the best stacked blend tops out at 29.37 % CAGR
+   (income) / 25.26 % (MF) at ~4x, with −64 % / −55 % drawdowns. 30 % is
+   unreachable; 40 % and 50 % are further away. Leverage is not a path to the
+   operator's target on this data.
+4. **Honest measurement:** every apparently attractive result relies on a short
+   history (DBMF 2019+, KMLM 2020+, CAOS 2023+, BUFR 2020+, JEPI 2020+, income
+   blend 2020+, MF blend 2020+). Nothing here is eligible for promotion; the
+   correct label is **UNREJECTED — needs audited data**.
