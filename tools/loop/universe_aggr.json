@@ -1,0 +1,9 @@
+{
+  "as_of": "2026-12-06",
+  "note": "aggressive leveraged-ETF momentum universe (3x sector/index funds)",
+  "tickers": [
+    "TQQQ", "UPRO", "TNA", "FAS", "SOXL", "LABU", "NAIL", "RETL",
+    "DFEN", "DUSL", "UTSL", "CURE", "TMF", "TYD", "UGL", "UCO",
+    "YINN", "EDC"
+  ]
+}
