@@ -70,6 +70,9 @@ jobs:
             git checkout -B loop/v19
             echo "created loop/v19 from main"
           fi
+          # The council branch keeps its transcript, but the runner must use
+          # the current controller code from main.
+          git checkout origin/main -- tools/loop/council_v19.py tools/loop/cloud_setup.py
 
       - name: Run the council
         run: |
