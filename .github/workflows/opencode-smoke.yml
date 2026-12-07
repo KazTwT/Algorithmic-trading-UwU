@@ -45,4 +45,9 @@ jobs:
             --format json \
             "Reply with exactly OK." | tee /tmp/smoke.json
           grep -qi '"text":"ok"' /tmp/smoke.json
+          timeout 120 opencode run \
+            --model nvidia/z-ai/glm-5.3-flash \
+            --format json \
+            "Reply with exactly OK." | tee /tmp/smoke-nvidia.json
+          grep -qi '"text":"ok"' /tmp/smoke-nvidia.json
           echo "SMOKE OK"

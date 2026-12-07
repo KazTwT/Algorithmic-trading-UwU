@@ -797,6 +797,7 @@ def _role_turn(workdir, role, prompt, session, fallback_label, runner):
     role_log(role, f"\n\n===== {time.strftime('%Y-%m-%d %H:%M:%S')} | "
                    f"{info['label']} turn | chat: {title or fallback_label} =====\n")
 
+    model = base.REVIEW_MODEL if role == "reviewer" else MODEL
     brief_path = None
     if len(prompt) > 20000 and os.name == "nt":
         # Windows caps a command line at ~32 KB; deliver oversized prompts as
@@ -805,7 +806,7 @@ def _role_turn(workdir, role, prompt, session, fallback_label, runner):
         brief_dir.mkdir(parents=True, exist_ok=True)
         brief_path = brief_dir / f"brief-{uuid.uuid4().hex}.md"
         brief_path.write_text(prompt, encoding="utf-8")
-        command = [str(base.OPENCODE), "run", "--model", MODEL, "--format", "json",
+        command = [str(base.OPENCODE), "run", "--model", model, "--format", "json",
                    "--auto", "--agent", info["agent"]]
         if session:
             command += ["--session", session]
@@ -813,7 +814,7 @@ def _role_turn(workdir, role, prompt, session, fallback_label, runner):
                     "Read the attached brief and carry it out exactly; it holds the "
                     "full context, diff, checklist and required output format."]
     else:
-        command = [str(base.OPENCODE), "run", "--model", MODEL, "--format", "json",
+        command = [str(base.OPENCODE), "run", "--model", model, "--format", "json",
                    "--auto", "--agent", info["agent"]]
         if session:
             command += ["--session", session]
