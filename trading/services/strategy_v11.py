@@ -113,6 +113,18 @@ V11_MOMENTUM_CONFIG: Dict[str, Any] = dict(
     exclude_tickers=("SPY", "TQQQ", "QLD", "BIL", "UPRO", "SSO", "SHY"),
 )
 
+# A second research profile adds a small slow-trend and quality overlay to the
+# 7-name momentum book.  The overlay only changes the ranking blend; the
+# downside envelope, 1.00x cash-only gross cap and safety thresholds are the
+# same as V11_MOMENTUM_CONFIG.  The runner selects it with
+# ``--profile momentum_blend``.
+V11_MOMENTUM_BLEND_CONFIG: Dict[str, Any] = dict(
+    V11_MOMENTUM_CONFIG,
+    min_position_vol=0.08,
+    momentum_weights=(0.0, 0.30, 0.40, 0.30),
+    factor_weights={"trend": 0.10, "momentum": 0.80, "quality": 0.10},
+)
+
 class RiskLimitError(ValueError):
     """Raised when a requested target would breach the V11 risk envelope."""
 
@@ -906,6 +918,7 @@ __all__ = [
     "CASH",
     "DEFAULT_V11_CONFIG",
     "V11_MOMENTUM_CONFIG",
+    "V11_MOMENTUM_BLEND_CONFIG",
     "DEFENSIVE",
     "EXTREME",
     "HALTED",
