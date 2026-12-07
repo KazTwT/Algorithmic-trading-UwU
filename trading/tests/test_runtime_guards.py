@@ -15,7 +15,10 @@ from django.utils import timezone
 
 from portfolio.models import Portfolio, Trade
 from trading.models import PriceData, Stock, SystemSettings, TradingSignal
-from trading.services.market_calendar import expected_decision_session
+from trading.services.market_calendar import (
+    expected_decision_session,
+    get_market_close_minute,
+)
 from trading.services.process_lock import (
     InterProcessLock,
     _lock_path,
@@ -899,6 +902,8 @@ class NoInventedExecutionPriceTests(TestCase):
             low=Decimal("80.00"),
             close=Decimal("80.00"),
             volume=1000,
+            session_kind=PriceData.SESSION_RTH,
+            close_minute_et=get_market_close_minute(session, "regular"),
         )
         TradingSignal.objects.create(
             stock=quoted,
