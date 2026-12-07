@@ -1,0 +1,259 @@
+#!/usr/bin/env python3
+"""Run a shared-transcript strategy council through the OpenCode CLI.
+
+Each role sees every earlier message and replies by name. The council must
+invent its own strategy; V6 is a reference case, not a book to copy.
+"""
+
+from __future__ import annotations
+
+import argparse
+from dataclasses import dataclass
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import time
+import uuid
+
+MODEL = os.environ.get(
+    "COUNCIL_MODEL", "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free"
+)
+MIN_CAGR = float(os.environ.get("COUNCIL_MIN_CAGR", "0.35"))
+MAX_RETRIES = max(0, int(os.environ.get("COUNCIL_MAX_RETRIES", "2")))
+TURN_TIMEOUT = int(os.environ.get("COUNCIL_TURN_TIMEOUT", "1200"))
+RETRY_WAIT = int(os.environ.get("COUNCIL_RETRY_WAIT", "15"))
+
+MANDATE = f"""
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- Target 35-50% net out-of-sample CAGR with low drawdown. 35% is the hard floor.
+  Never claim PASS below 35%, and never lower the bar. 40-50% with low drawdown
+  is the preferred outcome.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to 35% explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+"""
+
+
+@dataclass(frozen=True)
+class Role:
+    name: str
+    agent: str
+    instruction: str
+
+
+ROLES = (
+    Role(
+        "V6 Analyst",
+        "plan",
+        "Reconstruct what V6 actually did and what could explain a large one-day "
+        "P&L. Separate signal, sizing, compounding, stops, leverage and luck. "
+        "Name the exact evidence you found and what remains unproven.",
+    ),
+    Role(
+        "Builder",
+        "build",
+        "Propose an original composite strategy. Specify universe, signals, "
+        "sizing, rebalance cadence, risk overlay, gross/financing limits, costs, "
+        "execution, and the one cheap experiment to run first. Do not copy V6. "
+        "If you implement code, keep it inside `trading/services/strategy_v19*`, "
+        "`tools/*v19*`, `docs/strategy_v19*`, or matching tests; never edit V10.1, "
+        "broker, execution, live risk, or settings code.",
+    ),
+    Role(
+        "Red Team",
+        "plan",
+        "Attack the proposal. Find hidden beta, duplicated factors, survivorship, "
+        "lookahead, cost drag, drawdown fragility, and the exact market path that "
+        "breaks it. Offer a concrete repair, not vague doubt.",
+    ),
+    Role(
+        "Gatekeeper",
+        "plan",
+        "Audit against the 35% floor and the evidence rules. End with one JSON "
+        'line: {"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,'
+        '"reasons":["..."]}. PASS is allowed only for measured net OOS CAGR '
+        ">= 0.35 with a documented drawdown.",
+    ),
+    Role(
+        "Strategist",
+        "plan",
+        "Synthesize the debate into one decision: the strongest original design, "
+        "the exact next test, the numeric PASS/KILL thresholds, and the gap to "
+        "40-50%. Do not let the council settle for a lower target.",
+    ),
+)
+
+
+def run_agent(role: Role, prompt: str, session: str) -> str:
+    command = [
+        "opencode",
+        "run",
+        "--model",
+        MODEL,
+        "--agent",
+        role.agent,
+        "--format",
+        "json",
+        "--auto",
+        "--session",
+        session,
+        prompt,
+    ]
+    last_error = ""
+    for attempt in range(MAX_RETRIES + 1):
+        try:
+            result = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                timeout=TURN_TIMEOUT,
+            )
+            if result.returncode:
+                raise RuntimeError(
+                    f"OpenCode exited {result.returncode}: "
+                    f"{(result.stdout or result.stderr or '')[-3000:]}"
+                )
+            text = ""
+            for raw in result.stdout.splitlines():
+                raw = raw.strip()
+                if not raw:
+                    continue
+                try:
+                    event = json.loads(raw)
+                except json.JSONDecodeError:
+                    continue
+                if event.get("type") == "error":
+                    raise RuntimeError(str(event.get("error")))
+                if event.get("type") == "text":
+                    chunk = (event.get("part") or {}).get("text", "")
+                    if chunk:
+                        text = chunk
+            if text.strip():
+                return text.strip()
+            raise RuntimeError("OpenCode returned no response text")
+        except Exception as exc:  # noqa: BLE001 - retry all provider failures
+            last_error = str(exc)
+            if attempt >= MAX_RETRIES:
+                break
+            print(
+                f"{role.name}: attempt {attempt + 1}/{MAX_RETRIES + 1} failed: "
+                f"{last_error[:300]}; retrying in {RETRY_WAIT}s",
+                flush=True,
+            )
+            time.sleep(RETRY_WAIT)
+    raise RuntimeError(f"{role.name} failed after {MAX_RETRIES + 1} attempts: {last_error}")
+
+
+def append(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as handle:
+        handle.write(text)
+        if not text.endswith("\n"):
+            handle.write("\n")
+
+
+def enforce_gatekeeper(text: str) -> None:
+    for line in reversed(text.splitlines()):
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            payload = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if "verdict" not in payload:
+            continue
+        cagr = payload.get("cagr_oos")
+        if str(payload.get("verdict", "")).upper() == "PASS":
+            if cagr is None:
+                raise SystemExit("Gatekeeper policy violation: PASS without measured CAGR")
+            value = float(cagr)
+            if value > 1:
+                value /= 100.0
+            if value < MIN_CAGR:
+                raise SystemExit(
+                    f"Gatekeeper policy violation: PASS at {value:.2%} < {MIN_CAGR:.0%}"
+                )
+        return
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--rounds", type=int, default=3)
+    parser.add_argument("--transcript", type=Path, default=Path("docs/strategy_v19_council.md"))
+    parser.add_argument("--max-transcript-chars", type=int, default=60000)
+    args = parser.parse_args()
+    if args.rounds < 1:
+        raise SystemExit("--rounds must be >= 1")
+
+    stamp = datetime.now(tz=timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    append(
+        args.transcript,
+        f"\n\n# V19 council run - {stamp}\n\nModel: `{MODEL}`\n\nMANDATE\n{MANDATE}\n",
+    )
+
+    sessions = {role.name: "ses_" + uuid.uuid4().hex for role in ROLES}
+    history: list[str] = []
+
+    for round_number in range(1, args.rounds + 1):
+        header = f"\n---\n\n## Round {round_number}\n"
+        append(args.transcript, header)
+        history.append(header)
+        for role in ROLES:
+            recent = "\n".join(history)
+            if len(recent) > args.max_transcript_chars:
+                recent = recent[-args.max_transcript_chars :]
+            prompt = (
+                f"{MANDATE}\n\nYou are {role.name} in a live, multi-round council. "
+                "Read the shared transcript below and reply as yourself. You are "
+                "speaking to the other named members, not to an anonymous user. "
+                f"Address disagreements directly.\n\n{role.instruction}\n\n"
+                f"SHARED TRANSCRIPT SO FAR:\n{recent}\n\n"
+                f"Write {role.name}'s Round {round_number} message now. Be concrete "
+                "and numerically explicit. Do not restate the whole mandate."
+            )
+            print(f"\n===== Round {round_number} | {role.name} =====", flush=True)
+            text = run_agent(role, prompt, sessions[role.name])
+            if role.name == "Gatekeeper":
+                enforce_gatekeeper(text)
+            block = f"\n### {role.name}\n\n{text}\n"
+            append(args.transcript, block)
+            history.append(block)
+            print(text, flush=True)
+
+    append(
+        args.transcript,
+        "\n---\n\n## Run complete\n\n"
+        "The council transcript is an artifact, not a promotion. No live trading "
+        "or paper eligibility is granted by this run.\n",
+    )
+    print(f"\nwrote {args.transcript}", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

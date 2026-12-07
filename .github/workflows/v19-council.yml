@@ -1,0 +1,102 @@
+name: V19 council
+
+# A shared-transcript research council. Each member reads every earlier message
+# and replies by name. Research only: no live orders, no promotion by fiat.
+
+on:
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: Debate rounds
+        default: "3"
+        required: false
+  schedule:
+    - cron: "30 */6 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: v19-council
+  cancel-in-progress: false
+
+jobs:
+  council:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      COUNCIL_MODEL: tokenrouter/deepseek/deepseek-v4.1-flash-1017-free
+      COUNCIL_MIN_CAGR: "0.35"
+      COUNCIL_MAX_RETRIES: "2"
+      COUNCIL_TURN_TIMEOUT: "1200"
+      COUNCIL_RETRY_WAIT: "15"
+      TOKENROUTER_API_KEY: ${{ secrets.TOKENROUTER_API_KEY }}
+      NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+      PYTHONUNBUFFERED: "1"
+      PYTHONUTF8: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install research dependencies
+        run: pip install -r requirements.txt
+
+      - name: Install OpenCode 1.19.6
+        run: npm install -g opencode-ai@1.19.6
+
+      - name: Write provider config
+        run: python3 tools/loop/cloud_setup.py
+
+      - name: Continue the council branch
+        run: |
+          set -euo pipefail
+          git config user.name "OpenCode Council"
+          git config user.email "council@localhost"
+          if git ls-remote --exit-code --heads origin loop/v19 >/dev/null 2>&1; then
+            git fetch origin loop/v19
+            git checkout -B loop/v19 FETCH_HEAD
+            echo "continuing loop/v19"
+          else
+            git checkout -B loop/v19
+            echo "created loop/v19 from main"
+          fi
+
+      - name: Run the council
+        run: |
+          set -euo pipefail
+          timeout --signal=TERM 18000 python3 tools/loop/council_v19.py \
+            --rounds "${{ inputs.rounds || '3' }}"
+
+      - name: Save the transcript and agent work
+        if: always()
+        run: |
+          set -euo pipefail
+          git add -A
+          if git diff --cached --quiet; then
+            echo "no council changes"
+          else
+            git commit -m "v19: council transcript $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push origin loop/v19
+          fi
+
+      - name: Upload council artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v19-council-${{ github.run_id }}
+          path: |
+            docs/strategy_v19_council.md
+            docs/strategy_v19_design.md
+            tools/loop/council_v19.py
+          if-no-files-found: ignore
+          retention-days: 30
