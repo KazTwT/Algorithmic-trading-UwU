@@ -25,21 +25,23 @@ jobs:
 
       - name: Write provider config
         env:
-          SANDBASE_API_KEY: ${{ secrets.SANDBASE_API_KEY }}
+          TOKENROUTER_API_KEY: ${{ secrets.TOKENROUTER_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
         run: python3 tools/loop/cloud_setup.py
 
       - name: One model call
         env:
-          SANDBASE_API_KEY: ${{ secrets.SANDBASE_API_KEY }}
+          TOKENROUTER_API_KEY: ${{ secrets.TOKENROUTER_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
         run: |
           set -euo pipefail
-          if [ -z "${SANDBASE_API_KEY:-}" ]; then
-            echo "::error::SANDBASE_API_KEY secret is missing"
+          if [ -z "${TOKENROUTER_API_KEY:-}" ]; then
+            echo "::error::TOKENROUTER_API_KEY secret is missing"
             exit 1
           fi
           opencode --version
           timeout 120 opencode run \
-            --model sandbase/deepseek/deepseek-v4.1-flash:free \
+            --model tokenrouter/deepseek/deepseek-v4.1-flash-1017-free \
             --format json \
             "Reply with exactly OK." | tee /tmp/smoke.json
           grep -qi '"text":"ok"' /tmp/smoke.json

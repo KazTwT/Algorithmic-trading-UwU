@@ -22,6 +22,7 @@ jobs:
       LOOP_TEST_TARGETS: "trading.tests.test_strategy_v10 trading.tests.test_strategy_v11"
       LOOP_TURN_TIMEOUT: "2400"
       LOOP_STALL_SECONDS: "300"
+      LOOP_MAX_RETRIES: "2"
       PYTHONUNBUFFERED: "1"
       PYTHONUTF8: "1"
     steps:
@@ -45,7 +46,8 @@ jobs:
 
       - name: Write provider config
         env:
-          SANDBASE_API_KEY: ${{ secrets.SANDBASE_API_KEY }}
+          TOKENROUTER_API_KEY: ${{ secrets.TOKENROUTER_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
         run: python3 tools/loop/cloud_setup.py
 
       - name: Download real ETF snapshot
@@ -71,11 +73,12 @@ jobs:
 
       - name: Run the V11 real-data agent block
         env:
-          SANDBASE_API_KEY: ${{ secrets.SANDBASE_API_KEY }}
+          TOKENROUTER_API_KEY: ${{ secrets.TOKENROUTER_API_KEY }}
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
         run: |
           set -euo pipefail
-          if [ -z "${SANDBASE_API_KEY:-}" ]; then
-            echo "::error::SANDBASE_API_KEY secret is missing"
+          if [ -z "${TOKENROUTER_API_KEY:-}" ]; then
+            echo "::error::TOKENROUTER_API_KEY secret is missing"
             exit 1
           fi
           timeout --signal=TERM 19800 python3 tools/loop/opencode_specialist_loop.py \

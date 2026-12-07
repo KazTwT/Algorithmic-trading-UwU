@@ -26,7 +26,9 @@ jobs:
       LOOP_TEST_TARGETS: "trading.tests.test_strategy_v10 trading.tests.test_strategy_v11"
       LOOP_TURN_TIMEOUT: "5400"
       LOOP_STALL_SECONDS: "900"
-      SANDBASE_API_KEY: ${{ secrets.SANDBASE_API_KEY }}
+      LOOP_MAX_RETRIES: "2"
+      TOKENROUTER_API_KEY: ${{ secrets.TOKENROUTER_API_KEY }}
+      NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
       ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
       ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
       ALPACA_BASE_URL: ${{ secrets.ALPACA_BASE_URL }}

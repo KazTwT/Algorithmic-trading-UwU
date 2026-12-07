@@ -28,7 +28,9 @@ jobs:
       LOOP_TEST_TARGETS: "trading.tests.test_strategy_v10 trading.tests.test_strategy_v11"
       LOOP_TURN_TIMEOUT: "5400"
       LOOP_STALL_SECONDS: "900"
-      SANDBASE_API_KEY: ${{ secrets.SANDBASE_API_KEY }}
+      LOOP_MAX_RETRIES: "2"
+      TOKENROUTER_API_KEY: ${{ secrets.TOKENROUTER_API_KEY }}
+      NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
       PYTHONUNBUFFERED: "1"
       PYTHONUTF8: "1"
     steps:

@@ -19,8 +19,10 @@ import threading
 import time
 import uuid
 
-MODEL = "sandbase/deepseek/deepseek-v4.1-flash:free"
-REVIEW_MODEL = MODEL
+MODEL = os.environ.get(
+    "LOOP_MODEL", "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free"
+)
+REVIEW_MODEL = os.environ.get("LOOP_REVIEW_MODEL", "nvidia/z-ai/glm-5.3-flash")
 OPENCODE = (
     Path(os.environ["OPENCODE_BIN"]) if os.environ.get("OPENCODE_BIN")
     else Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "@opencode-aidesktop" / "resources" / "opencode-cli.exe"

@@ -28,6 +28,8 @@ MAIN = Path(base.PROJECT)
 MODEL = base.MODEL
 TURN_TIMEOUT = int(os.environ.get("LOOP_TURN_TIMEOUT", str(60 * 60)))
 STALL_SECONDS = int(os.environ.get("LOOP_STALL_SECONDS", "900"))
+MAX_TURN_RETRIES = max(0, int(os.environ.get("LOOP_MAX_RETRIES", "2")))
+RETRY_WAIT_SECONDS = int(os.environ.get("LOOP_RETRY_WAIT", "20"))
 MAX_TURNS = 8
 
 NAME = ""
@@ -264,23 +266,34 @@ def main():
             "\n\nYOUR PREVIOUS REPLY (tail):\n" + (last_reply[-2000:] or "(none)")
         )
         prompt = c.CHAT_RULE + prompt
-        try:
-            last_reply, session = run_turn(state["session"], prompt, number, state)
-            if session and session != state.get("session"):
-                state["session"] = session
-                save(state)
-        except Exception as exc:
-            text = str(exc)
-            fatal = ("Payment Required", "spending limit", "statusCode': 402",
-                     "401 Unauthorized", "invalid_api_key", "invalid api key")
-            if any(marker.lower() in text.lower() for marker in fatal):
-                emit(f"blocked: {text[:300]}")
-                state["blocked"] = text[:500]
-                save(state)
-                return 2
-            emit(f"turn failed: {exc}")
-            time.sleep(20)
-            continue
+        attempts = 0
+        while True:
+            try:
+                last_reply, session = run_turn(state["session"], prompt, number, state)
+                if session and session != state.get("session"):
+                    state["session"] = session
+                    save(state)
+                break
+            except Exception as exc:
+                text = str(exc)
+                fatal = ("Payment Required", "spending limit", "statusCode': 402",
+                         "401 Unauthorized", "invalid_api_key", "invalid api key")
+                if any(marker.lower() in text.lower() for marker in fatal):
+                    emit(f"blocked: {text[:300]}")
+                    state["blocked"] = text[:500]
+                    save(state)
+                    return 2
+                attempts += 1
+                if attempts > MAX_TURN_RETRIES:
+                    emit(f"turn failed after {attempts} attempts: {exc}")
+                    state["stopped_reason"] = "retry limit"
+                    save(state)
+                    return 2
+                emit(
+                    f"turn failed (attempt {attempts}/{MAX_TURN_RETRIES + 1}): {exc}; "
+                    f"retrying in {RETRY_WAIT_SECONDS}s"
+                )
+                time.sleep(RETRY_WAIT_SECONDS)
 
         commit_turn(state, number)
         status, output, count = c.guarded_check(WT)
