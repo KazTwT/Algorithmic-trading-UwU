@@ -875,7 +875,7 @@ class NoInventedExecutionPriceTests(TestCase):
         from datetime import date, timedelta
 
         from trading.models import PriceData
-        from trading.services.market_calendar import is_trading_day
+        from trading.services.market_calendar import get_market_close_minute, is_trading_day
         from trading.services.risk_manager import get_risk_manager
         from trading.views import _execute_portfolio_buys_batch
 
@@ -899,6 +899,8 @@ class NoInventedExecutionPriceTests(TestCase):
             low=Decimal("80.00"),
             close=Decimal("80.00"),
             volume=1000,
+            session_kind=PriceData.SESSION_RTH,
+            close_minute_et=get_market_close_minute(session),
         )
         TradingSignal.objects.create(
             stock=quoted,
