@@ -16,7 +16,6 @@ from pathlib import Path
 import subprocess
 import sys
 import time
-import uuid
 
 MODEL = os.environ.get(
     "COUNCIL_MODEL", "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free"
@@ -106,7 +105,7 @@ ROLES = (
 )
 
 
-def run_agent(role: Role, prompt: str, session: str) -> str:
+def run_agent(role: Role, prompt: str, session: str | None) -> tuple[str, str]:
     command = [
         "opencode",
         "run",
@@ -117,10 +116,10 @@ def run_agent(role: Role, prompt: str, session: str) -> str:
         "--format",
         "json",
         "--auto",
-        "--session",
-        session,
-        prompt,
     ]
+    if session:
+        command += ["--session", session]
+    command.append(prompt)
     last_error = ""
     for attempt in range(MAX_RETRIES + 1):
         try:
@@ -138,6 +137,7 @@ def run_agent(role: Role, prompt: str, session: str) -> str:
                     f"{(result.stdout or result.stderr or '')[-3000:]}"
                 )
             text = ""
+            active_session = session or ""
             for raw in result.stdout.splitlines():
                 raw = raw.strip()
                 if not raw:
@@ -146,15 +146,17 @@ def run_agent(role: Role, prompt: str, session: str) -> str:
                     event = json.loads(raw)
                 except json.JSONDecodeError:
                     continue
+                if event.get("sessionID"):
+                    active_session = str(event["sessionID"])
                 if event.get("type") == "error":
                     raise RuntimeError(str(event.get("error")))
                 if event.get("type") == "text":
                     chunk = (event.get("part") or {}).get("text", "")
                     if chunk:
                         text = chunk
-            if text.strip():
-                return text.strip()
-            raise RuntimeError("OpenCode returned no response text")
+            if text.strip() and active_session:
+                return text.strip(), active_session
+            raise RuntimeError("OpenCode returned no response text or session ID")
         except Exception as exc:  # noqa: BLE001 - retry all provider failures
             last_error = str(exc)
             if attempt >= MAX_RETRIES:
@@ -216,7 +218,7 @@ def main() -> int:
         f"\n\n# V19 council run - {stamp}\n\nModel: `{MODEL}`\n\nMANDATE\n{MANDATE}\n",
     )
 
-    sessions = {role.name: "ses_" + uuid.uuid4().hex for role in ROLES}
+    sessions: dict[str, str | None] = {role.name: None for role in ROLES}
     history: list[str] = []
 
     for round_number in range(1, args.rounds + 1):
@@ -237,7 +239,9 @@ def main() -> int:
                 "and numerically explicit. Do not restate the whole mandate."
             )
             print(f"\n===== Round {round_number} | {role.name} =====", flush=True)
-            text = run_agent(role, prompt, sessions[role.name])
+            text, sessions[role.name] = run_agent(
+                role, prompt, sessions[role.name]
+            )
             if role.name == "Gatekeeper":
                 enforce_gatekeeper(text)
             block = f"\n### {role.name}\n\n{text}\n"
