@@ -872,16 +872,16 @@ class NoInventedExecutionPriceTests(TestCase):
         self.assertFalse(Trade.objects.filter(portfolio=self.portfolio).exists())
 
     def test_paper_batch_does_not_convert_total_equity_into_cash(self):
-        from datetime import date, timedelta
+        from datetime import date
 
         from trading.models import PriceData
-        from trading.services.market_calendar import is_trading_day
         from trading.services.risk_manager import get_risk_manager
         from trading.views import _execute_portfolio_buys_batch
 
-        session = date.today()
-        while not is_trading_day(session):
-            session -= timedelta(days=1)
+        # A fixed, known RTH session. date.today() is UTC and becomes a
+        # weekend/non-session after 00:00 UTC, which the RTH resolver
+        # correctly rejects.
+        session = date(2024, 1, 2)
 
         broke = Portfolio.objects.create(
             name="No Cash But Equity Portfolio",
@@ -890,6 +890,9 @@ class NoInventedExecutionPriceTests(TestCase):
             total_value=Decimal("100000.00"),
             is_active=True,
         )
+        # Isolation: other tests can leave pending BUY signals for V10 tickers
+        # (e.g. QQQ) that this batch would also try to price.
+        TradingSignal.objects.all().delete()
         quoted = Stock.objects.create(ticker="QLD", name="ProShares Ultra QQQ")
         PriceData.objects.create(
             stock=quoted,
@@ -898,7 +901,10 @@ class NoInventedExecutionPriceTests(TestCase):
             high=Decimal("80.00"),
             low=Decimal("80.00"),
             close=Decimal("80.00"),
+            adjusted_close=Decimal("80.00"),
             volume=1000,
+            session_kind=PriceData.SESSION_RTH,
+            close_minute_et=960,
         )
         TradingSignal.objects.create(
             stock=quoted,

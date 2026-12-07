@@ -748,3 +748,50 @@ SPY put-spread carry remains **UNREJECTED - still not a candidate**.
 
 No V10.1 setting, execution path, order, test, credential or `main` checkout
 was touched. Deterministic seeds only. No commit or push was made.
+
+---
+
+## 13. Round-5 gate re-run and test-harness date repair
+
+The guarded gate was re-run on `loop/v16-vol` on 2026-12-07. The system check and
+migration check passed, but the full suite exposed one **pre-existing
+date-dependent test failure**, not a strategy or execution failure:
+
+`trading.tests.test_runtime_guards.NoInventedExecutionPriceTests.test_paper_batch_does_not_convert_total_equity_into_cash`
+built its `PriceData` bar at `date.today()` (2026-12-07). That date is on/after
+the `OVERNIGHT_ERA_START = 2026-12-06` provenance boundary, so
+`rth_close_problem()` correctly refused the bar for missing
+`session_kind='rth'` / `close_minute_et=960`. The test assumed the legacy
+pre-23/5 feed. It also inherited a pending QQQ signal from `setUp`, so the batch
+reported QQQ and QLD instead of reaching the "Insufficient available capital"
+assertion.
+
+The repair is the upstream test-only fix already present on `main`
+(`6b5c8f2` isolation + provenance, `22a6e5c` fixed RTH session), reproduced on
+this branch because the branch predates those commits. It changes only the test
+fixture:
+
+- delete leaked pending BUY signals before the assertion;
+- write `adjusted_close`, `session_kind=PriceData.SESSION_RTH` and
+  `close_minute_et=960`;
+- use the fixed real RTH session `2024-01-02` instead of `date.today()`.
+
+The test still asserts exactly what it did before: zero executions, an
+"Insufficient available capital" failure, and no trade rows. No assertion was
+weakened, deleted or skipped, and no production, V10.1, execution, settings or
+order code was touched.
+
+| Check | Command | Result |
+|---|---|---|
+| Django system check | `python tools/loop/offline_test_guard.py . check` | **PASS** (0 issues) |
+| Migration drift | `python tools/loop/offline_test_guard.py . migrations` | **PASS** (no changes) |
+| Trading + portfolio suite | `python tools/loop/offline_test_guard.py . test` | **PASS** (1,182 tests, OK) |
+
+The strategy verdict is unchanged from §3, §6, §7 and §12: the 40% CAGR /
+25% MaxDD gate is **closed**; the best honest construction is the 29/52/19
+V10.1 + trend + SV-high+hedge blend at **24.26% CAGR / 24.95% MaxDD**
+(23.62% / 24.26% in the stress harness); the execution-staleness stress fails
+the 30% paper-eligibility threshold once the forced 2018-02-05/06 event is
+included (30.70% MaxDD); and the SPY put-spread carry remains
+**UNREJECTED - still not a candidate**. Deterministic seeds only. No commit or
+push was made by this research run.
