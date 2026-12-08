@@ -516,10 +516,10 @@ N+1's open, and never imports the live execution path. It emits all 23 family
 rows, the family-10 frontier, the 20-sleeve ensemble with its correlation
 matrix, and the ensemble leverage frontier.
 
-On 2026-12-06 in this worktree the guarded gate passed: `manage.py check`,
-`makemigrations --check --dry-run --noinput`, and the full
-`trading portfolio` test run (1182 tests, OK). Two identical runner invocations
-produced byte-identical JSON (SHA-256
+On 2026-12-06 in this worktree the guarded gate passed, and it was re-verified
+on 2026-12-08: `manage.py check`, `makemigrations --check --dry-run --noinput`,
+and the full `trading portfolio` test run (1182 tests, OK). Two identical runner
+invocations produced byte-identical JSON (SHA-256
 `8c497a3acbaf5740914efd2ec8ce646e87eb5622dd4e781b61d5e96cdd23d834`). No
 existing test was changed or weakened; the one date-sensitive guard test was
 made date-robust by restoring explicit RTH provenance, which is strictly
