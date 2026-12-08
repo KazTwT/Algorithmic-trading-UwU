@@ -333,7 +333,25 @@ BANNED_PRIMARY = (
 )
 
 
-def enforce_strategist(text: str) -> dict:
+def changed_code_artifact() -> str | None:
+    """Return the first new V19 code file in the working tree."""
+    result = subprocess.run(
+        ["git", "status", "--porcelain"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    for line in result.stdout.splitlines():
+        path = line[3:].strip().strip('"')
+        if path.startswith("trading/services/strategy_v19_") and path.endswith(".py"):
+            return path
+        if path.startswith("tools/v19_") and path.endswith(".py"):
+            return path
+    return None
+
+
+def enforce_strategist(text: str, builder_code: str | None = None) -> dict:
     payload = None
     for line in reversed(text.splitlines()):
         line = line.strip()
@@ -387,6 +405,10 @@ def enforce_strategist(text: str) -> dict:
             f"Strategist policy violation: '{name}' has no novel data/behavior"
         )
     code_path = str(payload.get("code_path", "")).strip()
+    if (not code_path or not Path(code_path).is_file()) and builder_code:
+        if Path(builder_code).is_file():
+            code_path = builder_code
+            payload["code_path"] = builder_code
     if not code_path or not Path(code_path).is_file():
         raise SystemExit(
             f"Strategist policy violation: '{name}' has no committed code artifact"
@@ -447,6 +469,7 @@ def main() -> int:
 
     gatekeeper_payload: dict = {}
     strategist_payload: dict = {}
+    builder_code: str | None = None
     for round_number in range(1, args.rounds + 1):
         header = f"\n---\n\n## Round {round_number}\n"
         append(args.transcript, header)
@@ -455,12 +478,19 @@ def main() -> int:
             recent = "\n".join(history)
             if len(recent) > args.max_transcript_chars:
                 recent = recent[-args.max_transcript_chars :]
+            artifact_note = (
+                f"\nBUILDER CODE ARTIFACT THIS ROUND: `{builder_code}`. "
+                "Use this exact path and the Builder's exact strategy name; "
+                "do not rename the built candidate.\n"
+                if builder_code and role.name == "Strategist"
+                else ""
+            )
             prompt = (
                 f"{MANDATE}\n\nYou are {role.name} in a live, multi-round council. "
                 "Read the shared transcript below and reply as yourself. You are "
                 "speaking to the other named members, not to an anonymous user. "
                 f"Address disagreements directly.\n\n{role.instruction}\n\n"
-                f"SHARED TRANSCRIPT SO FAR:\n{recent}\n\n"
+                f"SHARED TRANSCRIPT SO FAR:\n{recent}\n\n{artifact_note}"
                 f"Write {role.name}'s Round {round_number} message now. Be concrete "
                 "and numerically explicit. Do not restate the whole mandate."
             )
@@ -468,10 +498,12 @@ def main() -> int:
             text, sessions[role.name] = run_agent(
                 role, prompt, sessions[role.name]
             )
+            if role.name == "Builder":
+                builder_code = changed_code_artifact() or builder_code
             if role.name == "Gatekeeper":
                 gatekeeper_payload = enforce_gatekeeper(text)
             if role.name == "Strategist":
-                strategist_payload = enforce_strategist(text)
+                strategist_payload = enforce_strategist(text, builder_code)
             block = f"\n### {role.name}\n\n{text}\n"
             append(args.transcript, block)
             history.append(block)
