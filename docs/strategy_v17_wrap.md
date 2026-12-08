@@ -25,8 +25,11 @@ data** wherever a short history is doing the work.
 
 ## 1. Data and method
 
-**Universe:** `data/yahoo_wrap`, real Yahoo daily bars through **2026-12-04**.
-The wrapper set is exactly the one in the brief:
+**Universe:** `data/yahoo_wrap`, real Yahoo daily bars. Every result in this
+document is frozen at the **2026-12-04** close. The committed snapshot now also
+carries two later sessions (2026-12-07 and 2026-12-08); those two sessions are
+excluded here so all tables share one cutoff and the data date matches the
+analysis date. The wrapper set is exactly the one in the brief:
 
 | Class | Tickers |
 |---|---|
