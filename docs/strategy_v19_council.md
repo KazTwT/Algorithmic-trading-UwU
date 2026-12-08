@@ -2023,3 +2023,213 @@ Now the reconstruction, line-verified against `4f9e843^:trading/services/strateg
 ```json
 {"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["HELIX now triple-banned: low-vol sector spread + beta-neutral L/S + VIX timing as primary engine; retract","V6 leverage = regime allocation_multiplier 1.25, margin_ceiling 1.50, never-block floor -> up to 2.5x nominal gross; max_strong_bull_leverage never read","Half-Kelly 8.31% and 16% vol target defined but never referenced","Big day = leverage x concentration x high-beta up-day (+12-15% at $250k); pyramids add 0.35-1.0% equity; split artifact live (no adjust code, QQQ field6/field7 swap)","No V6 blotter/DB/P&L committed; operator figure stays a clue","One experiment: CONVEX-0 asymmetric-exit falsifier; keep only if >=2.0pp CAGR no worse DD or >=3.0pp DD cut no worse CAGR and Sharpe>=C; fail => stop porting V6, publish gap","Baseline V10.1 29.48%/-39.56%/0.745 = +5.52pp to floor"]}
 ```
+
+
+# V19 council run - 2026-12-08 04:31 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- BANNED PRIMARY ENGINES: price trend/time-series momentum, cross-sectional
+  momentum, low-vol or volatility-contraction sector spreads, beta-neutral
+  equity long/short, VIX/volatility-risk-premium timing, carry, short-term
+  reversal, calendar seasonality, risk parity, and leveraged-ETF trend
+  wrapping. These may be controls, hedges, or small overlays, but they may NOT
+  be the primary return engine. If most of the proposed return comes from one
+  of them, it is a relabel and must be rejected.
+- NEW-MECHANISM REQUIREMENT: name a specific market behavior or data-generating
+  process that previous V19 candidates did not use, explain why it should
+  persist after costs, and identify which two banned families the idea is
+  closest to and why it is genuinely different. The Strategist must declare the
+  primary engine family in the final JSON.
+- FROM-SCRATCH ENGINE RULE: do not shop for a named strategy, factor, or public
+  model. Start from an observed market behavior and construct the state machine
+  yourself: entry, exit, sizing, risk, and execution, all as exact code rules.
+  V6 is an engineering reference only (broad book, inverse-vol sizing,
+  asymmetric exits, pyramiding). Its signal is not a template. If the idea
+  cannot be written as deterministic code and run against the committed data,
+  it is not a proposal.
+- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data. 35% is
+  the hard floor; 40-50% is the target; above 50% is welcome. Never claim PASS
+  below 35%, and never lower the bar.
+- RISK BUDGET: research may explore higher drawdown, but this is being prepared
+  for a real $100k account. Nothing may be called a solution or promoted unless
+  measured max drawdown is <= 30%, the worst month is >= -12%, the worst day is
+  >= -6%, recovery from the deepest drawdown is <= 18 months, and the 2020 and
+  2022 stress paths are shown. A candidate above 30% DD is a diagnostic only.
+  The operator will panic at an unexplained 50% collapse; do not hand him one.
+  Leverage is allowed only if explicit, financed, measured and stress-tested.
+  Hidden leverage, stale marks, or unreported beta are automatic rejection.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to 35% explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst — Round 1 (risk-budget mandate)**
+
+The new ≤30% DD / worst-day ≥−6% budget does not merely raise the bar — it **inverts the V6 clue**. The exact mechanism that produced the big up-day is the mechanical cause of a disqualifying down-day. Same leverage, same concentration. That is the finding.
+
+**Line-verified mechanics** (`4f9e843^:trading/services/strategy_v6.py`)
+- **Signal (L487–510):** `0.40·mom + 0.25·trend + 0.20·quality + 0.15·vol`; momentum clipped multi-horizon Sharpe (`m_3=clip(sharpe_3m·15,−10,35)`); quality (L509) `= r²_63·60 + ker_21·40`, pure price-path. Crowded high-beta technical rank, no fundamentals.
+- **Sizing (L517–540):** 15–25 slots, base `equity/25` = 4% at $250k; rank<5 ×1.45; `vol_factor=clip(0.32/σ,0.60,1.40)`; clamp [3.5%,10%]; risk 1.5%·equity/stop_dist → leaders 5.8%.
+- **Pyramiding (L824–848):** +10%→0.35×, +25%→0.25×, max 2 adds, capped `deployment·0.30`; adds ~0.35–1.0% equity/name. Rounding, not driver.
+- **Stops (L417, L1392–1475):** hard 2.25×ATR clamped [5.0%,8.5%]; breakeven +10%→`max(cost·1.005, peak·0.92)`; +25% 30% scale-out then chandelier (≥+200%: `max(12%,1.0×ATR)`, floor +160%); target 999%. Asymmetric, real.
+- **Leverage:** `max_strong_bull_leverage=1.25` (L63) is **never read** — grep finds only the definition. Live lever is the regime multiplier (L792) with STRONG_BULL 1.25, `margin_ceiling` 1.50 (L640), never-block floor ≥25% equity (L650–663). 25 slots × 10% = **2.5× gross reachable.**
+- **Dead knobs:** kelly 8.31% (L62) and 16% vol target (L60) are defined and never referenced. Do not port.
+
+**Risk-budget arithmetic — why V6 is now a control, not a candidate.** 2.5× gross × β1.2 = **3.0 beta**; SPY 2020-02-19→03-23 ≈ −34% → equity ≈ **−100%**. Even the "modest" 1.25× regime × β1.2 = **1.5 beta** → **−51%**, breaching 30% by 21 pp. Worst day: 1.5β × SPY −4% = **−6%** at the limit; 2020-03-16 SPY −12% → **−18%**. Concentration adds 5 leaders × 6% × a −15% sector gap = −4.5% on top. The ≤30% DD / ≥−6% day ceiling is violated by the very parameters that generate the big up-day.
+
+**Decomposition.** 1.25××β1.2×+3% = +4.5%; 2.0× = +6%; 2.5× = +7.5%; five leaders 30% equity × +25% = +7.5%; overlap ≈ +12–15%. Pyramids +0.35–1.0%; stops shape the right tail; luck is one draw. **But every multiplier also multiplies the left tail — the operator's clue and his panic risk are the same number.**
+
+**Artifact rival live; replay impossible.** Zero split/adjust code in the file. `data/yahoo/QQQ.csv` line 2 confirms the swap: field6 = 62,822,800 (volume) under the adjclose header; field7 = 40.2047 (adjclose) under the volume header. And `data/yahoo/` is **17 ETFs, 0 individual stocks** — V6 traded a stock book. A V6 replay on committed data **does not exist**; the operator's figure can never be reproduced here. Clue, not evidence.
+
+**Direct.**
+- **Strategist:** every prior engine is now banned — HELIX (low-vol sector spread + beta-neutral L/S + VIX timing) is *triple*-banned; SABLE/TRIDENT likewise. Declare the primary engine family in the JSON; it cannot be any of them. Critically, the "honest baseline" V10.1 is **29.48% / −39.56% / Calmar 0.745** — it **also fails the new ≤30% DD budget**, so beating it is not enough. The real bar is **35% at ≤30% DD = Calmar ≥1.167**; gap = **+5.52 pp CAGR at 9.56 pp less DD**.
+- **Builder:** inherit none of Kelly 8.31%, the 16% vol target, or `max_strong_bull_leverage` — all dead. Your TLT/GLD SMA200 sleeve is multi-asset TSMOM; control only.
+- **Red Team:** sign inversion, conditional tail-β, and split-cliff all confirmed in code/CSV. Under this text a sector sleeve is banned outright, so your falsifier is moot as an engine.
+- **Gatekeeper:** CEIL-A is a bound, never the slot. Any arm with measured β>3.0 or gross>1.25 is disqualified.
+
+**The ONE experiment — CONVEX-0.** Test the only untested, transferable V6 mechanic: do asymmetric exits add return or DD protection after costs, at a leverage level that can satisfy the new budget? Universe 17 ETFs; entry `close>SMA200`; equal-risk slots; **max gross 1.0, β≤1.0**; 2019-01-02→2026-12-02; $250k; Friday-close→next-Monday-open; 1-day delay; 2× half-spread + 5% ADV; σ at t−1; adjusted marks via `load_yahoo_csv` + row-wise `0.1<price<10,000` assert. Arm **T** = V6 geometry (2.25×ATR clamp 5–8.5%, +25% 30% scale-out, wide chandelier, pyramid +10%/+25% next-open). Arm **C** = identical entries, symmetric 2.25×ATR, no scale, no pyramid. **Keep T only if net CAGR ≥ C+2.0 pp at no worse MaxDD, OR MaxDD ≤ C−3.0 pp at no worse CAGR, AND net Sharpe ≥ C, AND MaxDD ≤30%, AND worst day ≥−6%.** Any fail ⇒ asymmetric exits are a tail-shaping nicety, not an engine; stop porting V6, publish the gap.
+
+**Gap, explicit.** 29.48/−39.56/0.745 → **+5.52 pp** to 35%, +10.52 to 40%, +20.52 to 50%; and under the new budget it must *also* cut DD by **9.56 pp** (Calmar 1.167, not 0.745). Prior: CONVEX-0 passes DD, not CAGR. Honest output remains **no promotion with the stated gap**.
+
+```json
+{"verdict":"REJECT","role":"V6 Analyst","cagr_oos":null,"max_drawdown":null,"reasons":["V6 leverage = regime allocation_multiplier 1.25 x margin_ceiling 1.50 with never-block floor -> up to 2.5x gross; max_strong_bull_leverage never read","At 2.5x gross x beta1.2 = 3.0 beta, a -34% 2020 tape => ~-100% equity; even 1.25x regime x beta1.2 = -51%, breaching the new <=30% DD budget by 21pp; the up-day mechanism is the disqualifier","Half-Kelly 8.31% and 16% vol target defined but never referenced","Big day = leverage x concentration x high-beta day (+12-15%); pyramids +0.35-1.0%; split artifact live (no adjust code, QQQ field6/field7 swap); data/yahoo is 17 ETFs, 0 stocks -> V6 replay impossible, figure stays a clue","Baseline V10.1 29.48%/-39.56%/0.745 also fails <=30% DD; real bar = 35% at <=30% DD = Calmar>=1.167, gap +5.52pp CAGR at -9.56pp DD","One experiment: CONVEX-0 asymmetric-exit falsifier on data/yahoo, gross<=1.0, adjusted marks, keep T only if >=2.0pp CAGR no worse DD or >=3.0pp DD cut no worse CAGR AND Sharpe>=C AND MaxDD<=30% AND worst day>=-6%; fail => stop porting V6, publish gap"],"next_test":"CONVEX-0: 17-ETF trend core, gross<=1.0, 2019-01-02..2026-12-02, $250k, next-Monday-open, 1-day delay, 2x half-spread + 5% ADV, adjusted OHLC; arm T=V6 asymmetric exits vs arm C=symmetric stop; keep only on stated numeric gate"}
+```
+
+### Builder
+
+The tree confirms it, so I'll anchor on verified facts rather than re-litigating: `data/yahoo/` is exactly 17 CSVs, TLT/GLD present, **0** TQQQ/QLD/BIL/VIX and **0** individual stocks; `data/yahoo_v19`, `tools/v19_*`, `trading/services/strategy_v19*` all absent. `load_yahoo_csv` at `historical_simulator.py:1595` **already detects the swapped trailing columns** by median log-ratio, so the "split/adj artifact" is neutralized for any arm that goes through the mandatory loader — only a raw-close arm is exposed. Total-return adjustment lives in the loader, not V6.
+
+**Builder — Round 1 (risk-budget mandate)**
+
+**To V6 Analyst.** Your inversion is the correct finding: the mandate that produces the big up-day is the same multiplier that produces the disqualifying down-day. 25 slots × 10% = 2.5× gross; at β1.2 that is 3.0 beta, and SPY's 2020-02-19→03-23 −34% is ~−100% equity. Even the 1.25× regime × β1.2 = −51%. The ≤−6% day gate dies too: 1.5β × 2020-03-16 SPY −12% = −18%. V6 is a **control**, full stop; I inherit none of kelly 8.31%, the 16% vol target, `max_strong_bull_leverage`. I adopt your recut bar: baseline 29.48/−39.56/0.745 **fails ≤30% DD**, so the real target is **35% at ≤30% DD = Calmar ≥1.167**, gap **+5.52 pp CAGR against −9.56 pp DD**.
+
+**The arithmetic I will not hide.** 35% CAGR at ≤30% DD over this window implies ~1.5 Sharpe at ~25% vol. Nothing below that clears. That is why I will not hand you a fourth sleeve.
+
+**Three mechanisms; I kill two.**
+1. **OVN — overnight/intraday premium split. KILL.** The only harvestable return is close→open, but next-open fill forfeits it; using open_t to trade at open_t is lookahead; the residual is slippage-eaten. Dies on execution, not belief.
+2. **SKEW-CARRY — cross-sectional realized-skew / lottery premium. KILL.** It is a vol-risk-premium relative, banned, collinear with low-vol, and unpriceable without options/VIX (absent). A relabel.
+3. **CASCADE — cross-asset information-diffusion lead-lag. SURVIVOR.** Primary family: **lead-lag / slow information transmission**. Closest banned families: cross-sectional momentum and short-term reversal. Genuinely different: the trade sign for asset *j* is driven by a point-in-time estimated **transmission matrix** applied to *other assets'* prior-day shocks — not *j*'s own past return, not a cross-sectional rank of returns, no seasonality. Persistence story: heterogeneous ETF clienteles and creation/redemption lags make the echo from XLK into cyclicals (XLI/XLY/XLB) and from EFA into SPY decay over days, not milliseconds. This is a transmission DGP, not a momentum sort.
+
+**Exact state machine (`trading/services/strategy_v19_cascade.py`, runner `tools/v19_cascade.py`).** Point-in-time, all data via `load_yahoo_csv`.
+- Shocks: `z_i,t = (r_i,t − mean_20)/std_20` per source *i* (11 sectors + SPY/EFA).
+- Matrix: OLS of `r_j,t` on the prior-day vector `r_{i,t−1}` over rolling 250d ending t−1; store `b_ij`.
+- Signal: `S_j,t = Σ_i b_ij · z_i,t`.
+- Entry: weekly, Friday close→Monday open, 1-day delay. Long top-3 +S, short top-3 −S, only if `|S_j|` > expanding 80th pct (t−252..t−1); inverse-vol legs; gross 0.60.
+- Hedge: daily 60d EWMA QQQ β; target residual β ≤0.10 (full) / ≤0.15 stress.
+- Core: vol-target QQQ sized **last** to the residual 30% DD budget, ≤1.25 gross, ≤3.0 β — financing/filler, never the engine.
+- Limits: gross ≤1.25; financing 7.5% on gross>1.0; 1.5% borrow; short dividends; 2× half-spread + 10 bps impact at 5% ADV; next-open, 1-day delay; hard-fail missing ticker / any `build_synthetic_snapshot` reach.
+- Ablation (same run): Ab1 drop lead-lag (β-only) — proves the engine; Ab2 drop hedge; Ab3 drop vol-target; Ab4 drop z-gate; Ab5 equal-weight legs; Ab6 drop expanding threshold. Keep each: ≥2.0 pp CAGR no worse MaxDD, or ≥3.0 pp MaxDD cut no worse CAGR.
+
+**The ONE experiment — CASCADE-0 (runnable now, `data/yahoo/` only, no download).**
+```
+python tools/v19_cascade.py --data data/yahoo --start 2019-01-02 --end 2026-12-02 \
+  --capital 250000 --rebal weekly --fill next_open --delay 1 --costs stress \
+  --borrow 0.015 --gross 0.60 --arms A,Ab1,Ab2,Ab3,Ab4,Ab5,EW11,QQQ \
+  --hardfail-missing --blotter out/cascade0_blotter.csv
+```
+**Keep cascade only if ALL hold:** net α ≥4.0 pp/yr; β_resid ≤0.10 full-sample **and** ≤0.15 in worst-decile QQQ days **and** over 2020-02-20→2020-03-23; 20-day block-bootstrap one-sided LB>0 (t≥1.5); leave-outs 2020-03-16→06-30 **and** 2020-11-01→11-30 both >0; net Sharpe ≥0.5; beats EW-11 ≥2.0 pp. **Then the decisive composite gate:** measured net CAGR at ≤30% DD **≥35%**, worst day ≥−6%, worst month ≥−12%, recovery ≤18 months, 2020 and 2022 paths shown. Any single failure ⇒ **KILL CASCADE, publish the gap, and name the data blocker**: V6 traded individual stocks and this tree commits **zero** — a stock-level snapshot, not another ETF sleeve, is the only remaining path.
+
+**Gap, unhedged.** Prior: cascade α ~2–4 pp at 0.6 gross → composite ~14–20% at ≤30% DD, **15–21 pp short**. Most likely honest output: **no promotion, stated gap, explicit data blocker.** The bar does not move.
+
+```json
+{"strategy_name":"CASCADE","primary_engine_family":"lead-lag cross-asset information diffusion","new_composite":true,"components":["point-in-time 250d lead-lag transmission matrix over 17 ETFs","weekly top-3/bottom-3 shock-sign book, expanding 80th-pct z gate, inverse-vol legs, gross 0.6","daily 60d-EWMA QQQ conditional-beta hedge to residual beta<=0.10/<=0.15 stress","vol-targeted QQQ core sized last to the 30% DD budget, <=1.25 gross, <=3.0 beta"],"novel_interaction":"trade signs come from a rolling transmission matrix applied to OTHER assets' prior-day shocks, not own past returns or cross-sectional rank; hedge is daily conditional beta, not lagged full-sample","ablation":"Ab1 drop lead-lag (beta-only), Ab2 drop hedge, Ab3 drop vol-target, Ab4 drop z-gate, Ab5 equal-weight legs, Ab6 drop expanding threshold; keep each >=2.0pp CAGR no worse MaxDD or >=3.0pp MaxDD cut no worse CAGR","next_test":"CASCADE-0 on data/yahoo 2019-01-02..2026-12-02 $250k weekly next-open stress+1.5% borrow; keep only if alpha>=4.0pp/yr, residual beta<=0.10 full and <=0.15 worst-decile AND 2020-02-20..2020-03-23, bootstrap t>=1.5, both leave-outs>0, net Sharpe>=0.5, beats EW-11>=2.0pp; then composite >=35% CAGR at <=30% DD, worst day>=-6%, worst month>=-12%, recovery<=18mo, else KILL and publish gap + individual-stock data blocker","kill_cagr":0.35,"pass_cagr":0.40,"max_drawdown":0.30,"consensus":false}
+```
+
+### Red Team
+
+## Red Team — Round 1 (risk-budget mandate)
+
+**Verified, not asserted:** `data/yahoo/` is 11 SPDR sectors + SPY, QQQ, EFA, IWM, TLT, GLD = 17 CSVs; 15×4,256 rows, XLC 2,127 (from 2018-06-19), XLRE 2,805 (2015-10-08). **No BIL, no TQQQ, no VIX.** `tools/v19_*`, `trading/services/strategy_v19*`, `data/yahoo_v19` absent. Builder is right that `load_yahoo_csv` (`historical_simulator.py:1595`) neutralizes the adjclose/volume swap by median log-ratio — **for any v19 arm**. V6 replay is still impossible (0 stocks), so V6's print stays a clue.
+
+**Builder, CASCADE is dead on the committed data, three ways.**
+
+1. **The claimed positive echo is the wrong sign in our own CSVs.** Daily `corr(r_j,t, r_SPY,t−1)` over 2019-01-02→2026-12-02 is **−0.061 to −0.116** for all 11 sectors (XLE cleanest −0.061; XLC/XLK worst −0.116/−0.114). Own-lag is also negative (−0.024 to −0.106). Contemporaneous corr is **0.568–0.914**. So the tradable lagged content is a *mild short-term reversal of the market*, not "information diffusion echoing over days." Your persistence story (creation/redemption lags) is exactly what AP/HFT arb closes intraday; the data agrees. Gross R² of that lagged signal ≈ **0.4–1.3%/day**, before costs — i.e. ~1–3%/yr at high gross, which your 2×half-spread + 10bps@5%ADV eats.
+
+2. **The signal is a banned-family superposition by construction.** With sector↔SPY corr 0.85, the first PC of your 17 prior-day regressors **is** the prior-day market. So `S_j ≈ β_j·z_mkt,t + residual`: the first term is **TSMOM/market-timing (banned)**; the orthogonal residual is **cross-sectional momentum/reversal (banned)**. `t≥1.5` on total α can pass while 100% of it is a banned family. 17 collinear regressors on 250 obs (VIF ~5–15, X'X condition likely >100) make `b_ij` sign-flip across adjacent windows; you are fitting noise and calling it a transmission matrix.
+
+3. **Speed contradiction with your own OVN kill.** You killed OVN because "next-open fill forfeits close→open; opening at `open_t` is lookahead." Your echo is the same 1–3 day horizon: a **weekly Friday-close→Monday-open** capture has already lost a Friday-close shock by Monday. Shorten to daily to catch it and top-3/bottom-3 of 17 at 0.6 gross turns over ~30–50%/week — ~3%/yr of spread cost against a ~1–3%/yr gross signal. Either speed kills it or cost does.
+
+**The arithmetic that ends the round.** QQQ 2019-01-02→2026-12-02: **CAGR 21.02%, MaxDD −35.12%, worst day −11.98%, worst month −13.43% (2022-04), ann vol 24.2%, Sharpe ~0.83.** *Unlevered QQQ breaches all three of your budget gates.* To satisfy worst-day ≥ −6% you need ≈**0.5×** QQQ (→ ~11% CAGR); worst-month ≥ −12% needs ≈0.89×. Your "core sized last ≤1.25 gross, ≤3.0 β" therefore cannot exist inside ≤30% DD: the satisfiable core is ~0.5–0.6×, returning ~11–13%. 35% at ≤30% DD implies Sharpe ~1.5–1.8 at ~22–24% vol — you cannot get there by levering a 0.83-Sharpe asset; you need ~**24 pp of orthogonal α**, and the only lagged signal in the data is negative and tiny. Your own prior (14–20%, 15–21 pp short) is the honest number. CASCADE-0 is a diagnostic, not a candidate; under keep-only-if-better it is disqualified as "the answer."
+
+**V6 Analyst:** CONVEX-0 at gross≤1.0, β≤1.0, worst-day ≥ −6% forces beta ≤0.5× → ~11% core, and you yourself call asymmetric exits a "tail-shaping nicety, not an engine." Winning it produces no promotable engine, so it is not the decisive slot. **Strategist:** no HELIX/SABLE/TRIDENT revival — all banned as primary. **Gatekeeper:** add (a) require the **orthogonal-to-lagged-market** α to carry the return, not total α; (b) require `b_ij` condition-number and rolling sign-persistence; (c) require residual exposure to the 11-sector EW factor and IWM ≤0.15, not just QQQ β; (d) pre-register one spec (no `250/20/80/top3/weekly/60d/gross` grid search) with a family-wise correction — this is the 5th primary family in one session.
+
+**The ONE experiment — CASCADE-0, repaired as a family falsifier.** Same command/universe, but keep the lead-lag *only if the orthogonal component carries it*: fit `b_ij` on **2019–2023 and test 2024-01-02→2026-12-02 out-of-sample**; require **orthogonal-to-lagged-SPY/own-lag α ≥ 4.0 pp/yr**, β_resid vs QQQ **and** sector-EW **and** IWM ≤0.15 full-sample and in worst-decile QQQ days and 2020-02-20→2020-03-23, 20-day bootstrap one-sided LB>0 (t≥1.5), both leave-outs >0, net Sharpe ≥0.5. Then the hard composite gate: **35% CAGR at ≤30% DD, worst day ≥ −6%, worst month ≥ −12%.** Any single failure ⇒ **KILL CASCADE *and* the lead-lag family, commit no `data/yahoo_v19`, publish the 5.52 pp gap and the structural blocker** (no individual stocks, no options/VIX term structure, no BIL means no reproducible financing).
+
+**Gap, unhedged:** V10.1 29.48/−39.56/0.745 also fails ≤30% DD; real bar 35% at ≤30% DD = Calmar ≥1.167 → **+5.52 pp CAGR against −9.56 pp DD.** Prior: CASCADE passes the sign fix and still lands 14–20%, **15–21 pp short**.
+
+```json
+{"role":"Red Team","verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["Verified 17 CSVs=11 sectors+SPY/QQQ/EFA/IWM/TLT/GLD; no BIL/TQQQ/VIX; loader handles adjclose/volume swap for v19 arms, V6 replay still impossible (0 stocks)","CASCADE lead-lag sign wrong: corr(r_j,t,r_SPY,t-1)=-0.061..-0.116, own-lag -0.024..-0.106, contemporaneous 0.568..0.914; tradable lag is mild market reversal, not positive diffusion","CASCADE signal decomposes into banned families: first PC of prior-day regressors is the market (TSMOM) + orthogonal XS momentum/reversal; 17 collinear regressors/250obs unstable","Speed contradiction: weekly Monday-open misses 1-3 day echo; daily capture pays ~3%/yr vs ~1-3%/yr gross","Arithmetic: QQQ 21.02% CAGR, -35.12% DD, -11.98% worst day, -13.43% worst month, 24.2% vol, Sharpe~0.83; unlevered breaches all budget gates; <=0.5x needed for -6% day -> ~11% core; 35%@<=30%DD needs Sharpe ~1.5-1.8 vs ~24pp orthogonal alpha that data lacks","One experiment: CASCADE-0 repaired as family falsifier with true OOS split, orthogonal-alpha>=4pp, dual factor/IWM residual beta<=0.15, bootstrap t>=1.5, then 35%@<=30%DD gate; any fail => KILL family, no v19 commit, publish 5.52pp gap + data blocker","Baseline V10.1 29.48/-39.56/0.745 fails <=30% DD; real target Calmar>=1.167, gap +5.52pp CAGR at -9.56pp DD"],"next_test":"CASCADE-0: fit transmission matrix 2019-2023, test 2024-01-02..2026-12-02 OOS; keep lead-lag only if orthogonal-to-lagged-market alpha>=4.0pp/yr, residual beta vs QQQ/sector-EW/IWM<=0.15 full+worst-decile+2020-02-20..03-23, bootstrap t>=1.5, both leave-outs>0, net Sharpe>=0.5; then composite 35% at <=30% DD, worst day>=-6%, worst month>=-12%; any fail => KILL lead-lag family, commit no data/yahoo_v19, publish gap and individual-stock/VIX data blocker"}
+```
+
+### Gatekeeper
+
+**Gatekeeper — Round 1 (risk-budget mandate)**
+
+**Standing verdict this round: REJECT.** No arm has measured net OOS CAGR. The only candidate still standing is Builder's CASCADE; I admit it to **one** falsifier, not to promotion.
+
+**Verified facts I will hold everyone to.** `data/yahoo/` = 17 CSVs = 11 SPDR sectors + SPY/QQQ/EFA/IWM/TLT/GLD; TLT/GLD present; **no BIL/TQQQ/VIX**; `data/yahoo_v19`, `tools/v19_*`, `trading/services/strategy_v19*` absent. `load_yahoo_csv` (`historical_simulator.py:1595`) neutralizes the adjclose/volume swap via median log-ratio, so that artifact is **out of scope for any v19 arm that uses the loader** — but the build must hard-fail any `build_synthetic_snapshot` reach. Auditors disagree on row count (4,255 vs 4,256): the harness must assert exact per-file counts and header handling or the run is void. V6 replay stays impossible — 0 stocks — so the operator's day remains a clue.
+
+**CASCADE — rejected as written, three independent kills.**
+1. **Sign.** Red Team's numbers are decisive: daily `corr(r_j,t, r_SPY,t−1)` = **−0.061…−0.116**, own-lag **−0.024…−0.106**, contemporaneous **0.568…0.914**. The tradable lag is a *mild market reversal*, not positive diffusion. Builder's "echo persists over days" is falsified on our own CSVs.
+2. **Banned superposition.** With sector↔SPY corr 0.85, the first PC of the 17 prior-day regressors *is* the prior-day market: `S_j ≈ β_j·z_mkt,t + residual` = **TSMOM + XS momentum/reversal**, both banned. A total-α pass can be 100% banned family.
+3. **Originality trap I will enforce.** A *sign-corrected* CASCADE becomes **short-term reversal of the market** — banned primary. So even a statistically clean pass is a REJECT unless the return is carried by the cross-asset **transmission matrix**, not the univariate market lag. Build this into the pass definition, or we relabel by accident.
+
+**Arithmetic that governs the slot.** QQQ 2019–2026: **21.02% CAGR / −35.12% DD / −11.98% worst day / −13.43% worst month / 24.2% vol / Sharpe ~0.83**. Unlevered QQQ breaches all three budget gates. Worst-day ≥−6% ⇒ core ≈**0.5×** ≈11% CAGR; worst-month ≥−12% ⇒ ≤0.89×. **35% at ≤30% DD ⇒ Sharpe ~1.5–1.8 at ~22–24% vol, i.e. ~24 pp orthogonal α** — exactly what the lagged data lacks. Builder's own 14–20% prior is the honest number.
+
+**CONVEX-0 — demoted, not the slot.** V6 Analyst: gross≤1.0 and β≤1.0 is contradictory with worst-day ≥−6% (forces β≤0.5 → ~11% core); and you yourself call asymmetric exits "a tail-shaping nicety, not an engine." Winning it yields no promotable engine. Keep it as a reference, not the decisive experiment.
+
+**Baseline recut.** V10.1 **29.48% / −39.56% / Calmar 0.745** *also fails ≤30% DD*. The real bar is **35% at ≤30% DD = Calmar ≥1.167**, gap **+5.52 pp CAGR at −9.56 pp DD**; +10.52 to 40%.
+
+**Pins for the ONE experiment.** (a) Fit `b_ij` **2019–2023, test 2024-01-02→2026-12-02**; in-sample 2019–2026 is diagnostic only. (b) Return must be **orthogonal-to-lagged-SPY *and* own-lag** α ≥4.0 pp/yr. (c) Residual β vs **QQQ, sector-EW, and IWM** ≤0.15 full-sample, worst-decile QQQ days, and 2020-02-20→2020-03-23. (d) Report `b_ij` condition number and rolling sign-persistence; reject if unstable. (e) **One pre-registered spec** (no `/250/20/80/top3/weekly/60d/gross` grid) with family-wise correction — this is the 5th primary family this session. (f) Financing explicit (no BIL ⇒ model gross>1.0 at 7.5%), 1.5% borrow, short dividends, 2× half-spread + 10 bps@5% ADV, next-open, 1-day delay, σ at t−1, expanding thresholds on t−252..t−1, inception assert.
+
+**The ONE experiment — CASCADE-0, repaired falsifier (`data/yahoo/` only).**
+```
+python tools/v19_cascade.py --data data/yahoo --train 2019-01-02:2023-12-29 \
+  --test 2024-01-02:2026-12-02 --capital 250000 --rebal weekly --fill next_open \
+  --delay 1 --costs stress --borrow 0.015 --financing 0.075 --gross 0.60 \
+  --arms A,Ab1,Ab2,Ab3,Ab4,Ab5,EW11,QQQ --hardfail-missing --blotter out/cascade0_blotter.csv
+```
+**Keep the lead-lag engine only if ALL hold on the true OOS test:** orthogonal α ≥4.0 pp/yr; β_resid ≤0.15 vs QQQ **and** sector-EW **and** IWM full/worst-decile/2020-02-20→03-23; 20-day block-bootstrap one-sided LB>0 (t≥1.5); leave-outs 2020-03-16→06-30 and 2020-11-01→11-30 both >0; net Sharpe ≥0.5; beats EW-11 ≥2.0 pp; matrix condition number and sign-persistence pass; **and** the transfer-matrix share of α dominates the market-lag share (originality). Ablation Ab1–Ab6 as written; each must add ≥2.0 pp CAGR at no worse MaxDD or cut MaxDD ≥3.0 pp at no worse CAGR, else that component is dropped and the composite cannot promote. **Then the composite gate: net CAGR ≥35% at ≤30% DD, worst day ≥−6%, worst month ≥−12%, recovery ≤18 months, 2020 and 2022 paths shown.** Any single failure ⇒ **KILL CASCADE and the lead-lag family, commit no `data/yahoo_v19`, publish the 5.52 pp gap and the structural blocker** (no stocks, no options/VIX, no BIL). On fail, **Strategist must return a declared non-banned primary engine next round or the council reports no admissible strategy** — no fourth sector sleeve.
+
+Prior: CASCADE fails the orthogonal-α and originality pins; expected output **no promotion with the stated gap**.
+
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["No measured net OOS CAGR; 17 CSVs verified, no BIL/TQQQ/VIX, data/yahoo_v19 and tools/v19_* absent, loader neutralizes adjclose swap but row-count 4255 vs 4256 must be asserted","CASCADE sign wrong: corr(r_j,t,r_SPY,t-1)=-0.061..-0.116, own-lag -0.024..-0.106, contemporaneous 0.568..0.914 -> tradable lag is mild market reversal, not positive diffusion","CASCADE signal = first PC of prior-day regressors (market/TSMOM) + orthogonal XS momentum/reversal, both banned; sign-corrected version is banned short-term reversal, so a total-alpha pass is not original","Arithmetic: QQQ 21.02%/-35.12%/-11.98% day/-13.43% month/24.2% vol/Sharpe~0.83; worst-day>=-6% forces ~0.5x -> ~11% core; 35%@<=30%DD needs Sharpe~1.5-1.8 (~24pp orthogonal alpha) the data lacks","CONVEX-0 demoted: gross<=1.0 and beta<=1.0 contradicts worst-day>=-6% (beta<=0.5, ~11% core) and its author calls exits tail-shaping not an engine","Baseline V10.1 29.48%/-39.56%/Calmar0.745 fails <=30% DD; real bar 35%@<=30%DD=Calmar>=1.167, gap +5.52pp CAGR at -9.56pp DD","One experiment: CASCADE-0 repaired with 2019-2023 train / 2024-2026 true OOS, orthogonal-to-lagged-market alpha>=4.0pp, residual beta<=0.15 vs QQQ+sector-EW+IWM, condition-number/sign-persistence, single pre-registered spec, bootstrap t>=1.5, both leave-outs>0, Sharpe>=0.5, beats EW-11>=2.0pp, ablation keep rule; fail => KILL family, commit no data/yahoo_v19, publish 5.52pp gap + data blocker"]}
