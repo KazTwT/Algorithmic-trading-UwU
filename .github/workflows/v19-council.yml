@@ -75,21 +75,37 @@ jobs:
           git checkout origin/main -- \
             tools/loop/council_v19.py \
             tools/loop/notify_council.py \
+            tools/loop/notify_cycle.py \
             tools/loop/cloud_setup.py
 
       - name: Run one fast council round
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           timeout --signal=TERM 5400 python3 tools/loop/council_v19.py \
             --rounds "${{ inputs.rounds || '1' }}"
-          python3 tools/loop/notify_council.py || echo "notification step failed"
+
+      - name: Commit the cycle
+        if: always()
+        run: |
+          set -euo pipefail
           git add -A
           if ! git diff --cached --quiet; then
             git commit -m "v19: council cycle $(date -u +%Y-%m-%dT%H:%MZ)"
             git push origin loop/v19
           fi
+
+      - name: Notify consensus
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tools/loop/notify_council.py || echo "consensus notification failed"
+
+      - name: Notify cycle completion
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CYCLE_STATUS: ${{ job.status }}
+        run: python3 tools/loop/notify_cycle.py || echo "cycle notification failed"
 
       - name: Dispatch the next cycle
         if: success()
@@ -113,5 +129,6 @@ jobs:
             council/notified.json
             tools/loop/council_v19.py
             tools/loop/notify_council.py
+            tools/loop/notify_cycle.py
           if-no-files-found: ignore
           retention-days: 30
