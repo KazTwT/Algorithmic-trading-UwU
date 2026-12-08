@@ -53,6 +53,13 @@ the base case, **10 bps** in the falsification. The overlay uses session-N
 close signal → session-N+1 open fill. Monthly sleeves rebalance at the last
 session of the month and charge turnover.
 
+**Annualisation convention.** CAGR uses trading-day annualisation,
+`years = sessions / 252`, so a 7.9-calendar-year series with ~1,990 sessions is
+treated as 7.9 years. Sharpe is the daily mean excess return over daily
+volatility × √252. Calendar-year rows are labelled as such. This is the same
+convention in the standalone wrapper table and the DBMF look-through, so
+DBMF's CAGR is **+9.25 %** in both places.
+
 **Reference legs used in the blend.**
 
 - **V10.1** is reproduced with the repository's own `V10Simulator` on real
@@ -86,8 +93,8 @@ Worst year is the worst calendar-year total return inside that window.
 | DIVO | 2019-01-02 → 2026-12-04 | 7.9 | +165.4 % | +13.14 % | 0.89 | −30.04 % | 2022 −1.5 % |
 | XYLD | 2019-01-02 → 2026-12-04 | 7.9 | +91.9 % | +8.59 % | 0.63 | −33.46 % | 2022 −12.1 % |
 | RYLD | 2019-04-22 → 2026-12-04 | 7.6 | +45.7 % | +5.08 % | 0.38 | −41.52 % | 2022 −13.0 % |
-| DBMF | 2019-05-08 → 2026-12-04 | 7.6 | +95.2 % | +9.51 % | 0.79 | −20.39 % | 2023 −8.9 % |
-| KMLM | 2020-12-02 → 2026-12-04 | 6.0 | +41.5 % | +6.27 % | 0.48 | −31.01 % | 2023 −5.7 % |
+| DBMF | 2019-05-08 → 2026-12-04 | 7.6 | +95.2 % | +9.25 % | 0.78 | −20.39 % | 2023 −8.9 % |
+| KMLM | 2020-12-02 → 2026-12-04 | 6.0 | +41.5 % | +5.97 % | 0.47 | −31.01 % | 2023 −5.7 % |
 | CAOS | 2023-03-06 → 2026-12-04 | 3.7 | +18.7 % | +4.71 % | 1.09 | −3.60 % | 2026 +1.8 % |
 | BUFR | 2020-08-11 → 2026-12-04 | 6.3 | +82.5 % | +10.02 % | 0.98 | −13.73 % | 2022 −7.6 % |
 
@@ -106,8 +113,8 @@ Worst year is the worst calendar-year total return inside that window.
 - **CAOS** has the highest Sharpe (**1.09**) but only **4.71 % CAGR** over
   **3.7 years** and a tiny −3.6 % drawdown. Too short to promote; any claim is
   **UNREJECTED — needs audited data**.
-- **DBMF** is the better managed-futures wrapper (**9.51 % CAGR**, 0.79 Sharpe,
-  −20 % MaxDD); **KMLM** is weaker (**6.27 %**, 0.48, −31 %). Both are marked
+- **DBMF** is the better managed-futures wrapper (**9.25 % CAGR**, 0.78 Sharpe,
+  −20 % MaxDD); **KMLM** is weaker (**5.97 %**, 0.47, −31 %). Both are marked
   **UNREJECTED — needs audited data** because their histories start in 2019 and
   2020.
 - **QYLD / XYLD / RYLD** are the classic yield traps on total return: 5–9 %
@@ -365,7 +372,7 @@ Target: **40 % CAGR / 25 % MaxDD**.
 | CAOS (best wrapper Sharpe) | +4.71 % | −3.60 % | No | Yes | UNREJECTED — needs audited data (3.7y) |
 | JEPI (best income wrapper) | +10.95 % | −13.71 % | No | Yes | UNREJECTED — needs audited data (6.5y) |
 | BUFR (best buffer wrapper) | +10.02 % | −13.73 % | No | Yes | UNREJECTED — needs audited data (6.3y) |
-| DBMF (best managed futures) | +9.51 % | −20.39 % | No | Yes | UNREJECTED — needs audited data (7.6y) |
+| DBMF (best managed futures) | +9.25 % | −20.39 % | No | Yes | UNREJECTED — needs audited data (7.6y) |
 | Income sleeve | +10.66 % | −16.95 % | No | Yes | UNREJECTED — needs audited data |
 | MF sleeve | +8.60 % | −22.00 % | No | Yes | UNREJECTED — needs audited data |
 | Income blend | +16.73 % | −17.54 % | No | Yes | UNREJECTED — needs audited data |
@@ -435,9 +442,11 @@ tuned.
 ### 10.1 Free front-month futures: which exist
 
 All five requested Yahoo continuous front-month contracts exist and have long
-histories. The local snapshot was fetched from Yahoo Finance on **2026-12-06**
-and is stored under `data/yahoo_futures` (the repository's `data/` directory is
-git-ignored, so this is a local research snapshot, not part of the commit).
+histories. The snapshot was fetched from Yahoo Finance on **2026-12-06** into
+the git-ignored `data/yahoo_futures` research cache (the repository's `data/`
+directory is not committed, so this snapshot is local and disposable). The row
+counts below come from that fetch; the regression does not depend on the raw
+files being committed.
 
 | Contract | Yahoo symbol | Rows | First bar | Last bar |
 |---|---|---:|---|---|
