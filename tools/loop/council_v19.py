@@ -36,9 +36,34 @@ COUNCIL MANDATE
   final design must be a new composite created in this council, and it must
   include an ablation showing that each of its components adds return or
   drawdown protection after costs. A rename is an automatic rejection.
-- Target 35-50% net out-of-sample CAGR with low drawdown. 35% is the hard floor.
-  Never claim PASS below 35%, and never lower the bar. 40-50% with low drawdown
-  is the preferred outcome.
+- BANNED PRIMARY ENGINES: price trend/time-series momentum, cross-sectional
+  momentum, low-vol or volatility-contraction sector spreads, beta-neutral
+  equity long/short, VIX/volatility-risk-premium timing, carry, short-term
+  reversal, calendar seasonality, risk parity, and leveraged-ETF trend
+  wrapping. These may be controls, hedges, or small overlays, but they may NOT
+  be the primary return engine. If most of the proposed return comes from one
+  of them, it is a relabel and must be rejected.
+- NEW-MECHANISM REQUIREMENT: name a specific market behavior or data-generating
+  process that previous V19 candidates did not use, explain why it should
+  persist after costs, and identify which two banned families the idea is
+  closest to and why it is genuinely different. The Strategist must declare the
+  primary engine family in the final JSON.
+- FROM-SCRATCH ENGINE RULE: do not shop for a named strategy, factor, or public
+  model. Start from an observed market behavior and construct the state machine
+  yourself: entry, exit, sizing, risk, and execution, all as exact code rules.
+  V6 is an engineering reference only (broad book, inverse-vol sizing,
+  asymmetric exits, pyramiding). Its signal is not a template. If the idea
+  cannot be written as deterministic code and run against the committed data,
+  it is not a proposal.
+- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data. 35% is
+  the hard floor; 40-50% is the target; above 50% is welcome. Never claim PASS
+  below 35%, and never lower the bar.
+- RISK BUDGET: the operator accepts meaningful risk in research. Do not kill a
+  design solely because drawdown exceeds 35%. Report max drawdown, worst year,
+  worst day and recovery time; 50% max drawdown is the survival ceiling for a
+  research candidate. Leverage is allowed if it is explicit, financed, measured
+  and stress-tested. Hidden leverage, stale marks, or unreported beta are
+  automatic rejection.
 - Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
   indices. No crypto, paid data, options-chain data, subscriptions, live orders,
   or credentials.
@@ -84,8 +109,16 @@ ROLES = (
         "Builder",
         "build",
         "Generate at least three genuinely different mechanisms, kill the two "
-        "weakest yourself, then propose one original composite. It must not be "
-        "CTC, VTC, V10.1, V11, V16, V17, V18, or a renamed family. Specify "
+        "weakest yourself, then propose one original composite. Its primary "
+        "return engine must NOT be a banned family or a repackaged combination "
+        "of trend, cross-sectional momentum, low-vol spreads, beta-neutral "
+        "equity long/short, VIX/vol timing, carry, reversal, seasonality, risk "
+        "parity, or leveraged-ETF trend. Start from a data-generating behavior "
+        "previous rounds did not use. Build the exact state machine as code, not "
+        "a concept menu. Put the engine in `trading/services/strategy_v19_<name>.py` "
+        "and a deterministic runner in `tools/v19_<name>.py`, then run it on the "
+        "committed 17-ETF snapshot if the data is sufficient; report the result "
+        "or the exact data blocker. Specify "
         "universe, signals, sizing, rebalance cadence, risk overlay, "
         "gross/financing limits, costs, execution, the exact novel interaction, "
         "the ablation that proves each component adds value, and the one cheap "
@@ -99,16 +132,16 @@ ROLES = (
         "plan",
         "Attack the proposal. Find hidden beta, duplicated factors, survivorship, "
         "lookahead, cost drag, drawdown fragility, and the exact market path that "
-        "breaks it. If it is an existing strategy or a renamed family, say so and "
-        "reject it outright. Offer a concrete repair or a genuinely new mechanism, "
-        "not vague doubt.",
+        "breaks it. If the primary return engine is a banned family, even with a "
+        "new name, say so and reject it outright. Offer a concrete repair or a "
+        "genuinely new mechanism, not vague doubt.",
     ),
     Role(
         "Gatekeeper",
         "plan",
         "Audit against the 35% floor and the evidence rules. Reject any final "
-        "answer that is a renamed existing book or has no ablation proving its "
-        "components add value. End with one JSON line: "
+        "answer whose primary engine is a banned family, even if renamed, or has "
+        "no ablation proving its components add value. End with one JSON line: "
         '{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,'
         '"reasons":["..."]}. PASS is allowed only for measured net OOS CAGR '
         ">= 0.35 with a documented drawdown.",
@@ -119,12 +152,18 @@ ROLES = (
         "Synthesize the debate into one decision: the strongest original design, "
         "the exact next test, the numeric PASS/KILL thresholds, and the gap to "
         "40-50%. Do not crown the most polished earlier proposal. If it is an "
-        "existing strategy or a rename, reject it and create the new composite "
-        "yourself. Do not let the council settle for a lower target. End with one "
-        'JSON line: {"strategy_name":"NEW_NAME","new_composite":true,'
+        "existing strategy, a rename, or whose primary engine is a banned family, "
+        "reject it and create the new composite yourself. Do not let the council "
+        "settle for a lower target. End with one JSON line: "
+        '{"strategy_name":"NEW_NAME","new_composite":true,'
+        '"from_scratch":true,"primary_engine_family":"...",'
+        '"outside_banned_families":true,'
+        '"novel_data_or_behavior":"...","closest_banned_families":["...","..."],'
         '"components":["..."],"novel_interaction":"...",'
+        '"code_path":"trading/services/strategy_v19_<name>.py",'
+        '"run_command":"python tools/v19_<name>.py ...",'
         '"ablation":"...","next_test":"...","consensus":true,'
-        '"pass_cagr":0.40,"kill_cagr":0.35,"max_drawdown":0.35}.',
+        '"pass_cagr":0.40,"kill_cagr":0.35,"max_drawdown":0.50}.',
     ),
 )
 
@@ -240,6 +279,27 @@ BANNED_FINAL = {
     "tqqq-sma200",
 }
 
+BANNED_PRIMARY = (
+    "trend",
+    "momentum",
+    "low-vol",
+    "low vol",
+    "volatility-contraction",
+    "vol contraction",
+    "beta-neutral",
+    "beta neutral",
+    "long/short",
+    "long-short",
+    "vix",
+    "volatility risk premium",
+    "vol premium",
+    "carry",
+    "reversal",
+    "seasonality",
+    "risk parity",
+    "leveraged etf",
+)
+
 
 def enforce_strategist(text: str) -> dict:
     payload = None
@@ -272,6 +332,37 @@ def enforce_strategist(text: str) -> dict:
         raise SystemExit(
             f"Strategist policy violation: '{name}' is not declared a new composite"
         )
+    if payload.get("from_scratch") is not True:
+        raise SystemExit(
+            f"Strategist policy violation: '{name}' is not declared from-scratch"
+        )
+    primary = str(payload.get("primary_engine_family", "")).lower()
+    if not primary or any(token in primary for token in BANNED_PRIMARY):
+        raise SystemExit(
+            f"Strategist policy violation: '{name}' primary engine '{primary}' "
+            "is a banned family"
+        )
+    if payload.get("outside_banned_families") is not True:
+        raise SystemExit(
+            f"Strategist policy violation: '{name}' does not declare an outside-family engine"
+        )
+    if len(payload.get("closest_banned_families") or []) < 2:
+        raise SystemExit(
+            f"Strategist policy violation: '{name}' must name two closest banned families"
+        )
+    if not str(payload.get("novel_data_or_behavior", "")).strip():
+        raise SystemExit(
+            f"Strategist policy violation: '{name}' has no novel data/behavior"
+        )
+    code_path = str(payload.get("code_path", "")).strip()
+    if not code_path or not Path(code_path).is_file():
+        raise SystemExit(
+            f"Strategist policy violation: '{name}' has no committed code artifact"
+        )
+    if not str(payload.get("run_command", "")).strip():
+        raise SystemExit(
+            f"Strategist policy violation: '{name}' has no runnable backtest command"
+        )
     for field, minimum in (("kill_cagr", 0.35), ("pass_cagr", 0.40)):
         value = float(payload.get(field, -1))
         if value < minimum:
@@ -279,9 +370,9 @@ def enforce_strategist(text: str) -> dict:
                 f"Strategist policy violation: {field}={value:.2f} below {minimum:.2f}"
             )
     drawdown = float(payload.get("max_drawdown", 9))
-    if drawdown > 0.35:
+    if drawdown > 0.50:
         raise SystemExit(
-            f"Strategist policy violation: max_drawdown={drawdown:.2f} above 0.35"
+            f"Strategist policy violation: max_drawdown={drawdown:.2f} above 0.50"
         )
     if payload.get("consensus") is not True:
         raise SystemExit(

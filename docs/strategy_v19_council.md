@@ -1911,3 +1911,115 @@ I read the retired file at `4f9e843^`, not the mandate's summary. Three of the s
 ```json
 {"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["V6 leverage is the regime allocation_multiplier 1.25 with margin_ceiling 1.50 and a never-block floor -> nominal gross up to 2.5x; max_strong_bull_leverage=1.25 is never read","Half-Kelly 8.31% (L62) and 16% vol target (L60) are defined but never referenced; not executed","Big day decomposes to leverage x concentration x high-beta up-day (+12-15% at $250k); pyramiding adds only 0.35-1.0% equity; artifact rival real (no split/adjust code, QQQ field6/field7 swap)","No V6 blotter/DB/P&L committed, so signal/sizing/convexity/luck cannot be apportioned; operator figure remains a clue","One experiment adopted: CONVEX-0 asymmetric-exit falsifier on data/yahoo, keep T only if >=2.0pp CAGR at no worse MaxDD or >=3.0pp DD cut at no worse CAGR and net Sharpe>=C; fail => stop porting V6 and publish gap","Gap unchanged: V10.1 29.48%/-39.56%/0.745 = +5.52pp to 35% floor"]}
 ```
+
+
+# V19 council run - 2026-12-08 04:27 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- BANNED PRIMARY ENGINES: price trend/time-series momentum, cross-sectional
+  momentum, low-vol or volatility-contraction sector spreads, beta-neutral
+  equity long/short, VIX/volatility-risk-premium timing, carry, short-term
+  reversal, calendar seasonality, risk parity, and leveraged-ETF trend
+  wrapping. These may be controls, hedges, or small overlays, but they may NOT
+  be the primary return engine. If most of the proposed return comes from one
+  of them, it is a relabel and must be rejected.
+- NEW-MECHANISM REQUIREMENT: name a specific market behavior or data-generating
+  process that previous V19 candidates did not use, explain why it should
+  persist after costs, and identify which two banned families the idea is
+  closest to and why it is genuinely different. The Strategist must declare the
+  primary engine family in the final JSON.
+- FROM-SCRATCH ENGINE RULE: do not shop for a named strategy, factor, or public
+  model. Start from an observed market behavior and construct the state machine
+  yourself: entry, exit, sizing, risk, and execution, all as exact code rules.
+  V6 is an engineering reference only (broad book, inverse-vol sizing,
+  asymmetric exits, pyramiding). Its signal is not a template. If the idea
+  cannot be written as deterministic code and run against the committed data,
+  it is not a proposal.
+- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data. 35% is
+  the hard floor; 40-50% is the target; above 50% is welcome. Never claim PASS
+  below 35%, and never lower the bar.
+- RISK BUDGET: the operator accepts meaningful risk in research. Do not kill a
+  design solely because drawdown exceeds 35%. Report max drawdown, worst year,
+  worst day and recovery time; 50% max drawdown is the survival ceiling for a
+  research candidate. Leverage is allowed if it is explicit, financed, measured
+  and stress-tested. Hidden leverage, stale marks, or unreported beta are
+  automatic rejection.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to 35% explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst — Round 1 (new mandate)**
+
+The new banned-engine list changes the board, and I want to say it before anyone builds: **HELIX's engine is now a banned primary.** A sign-corrected low-vol spread (long quiet defensives / short volatile cyclicals) is literally "low-vol … sector spreads." Its CBH is "beta-neutral equity long/short" and its VTS is "VIX … timing." Those are three of the newly banned families stacked. SABLE and TRIDENT were already the same book; under this text they are not merely below floor, they are inadmissible as primary. No relabel survives this round.
+
+Now the reconstruction, line-verified against `4f9e843^:trading/services/strategy_v6.py`.
+
+**Signal (L487–510).** Composite `0.40·mom + 0.25·trend + 0.20·quality + 0.15·vol`. Momentum is clipped multi-horizon Sharpe, `m_3=clip(sharpe_3m·15, −10, 35)`. Quality at L509 is `r²_63·60 + ker_21·40` — pure price-path statistics; no fundamentals. This is a crowded high-beta technical rank, not alpha.
+
+**Sizing (L517–540).** `target_pos=max(15,min(25,target))`; rank<5 gets `1.45×`; `vol_factor=clip(0.32/σ,0.60,1.40)`; clamp `[3.5%,10%]` equity; risk budget `1.5%·equity/stop_dist`. Base slot at $250k = 4% ($10k), leaders 5.8%.
+
+**Compounding.** Slots re-size to `equity/25`, so gains recycle into gross mechanically; the never-block floor (below) redeploys at least 25% equity even at the margin ceiling. It amplifies both tails equally.
+
+**Stops (L417–419, L1392–1475).** Hard `2.25×ATR` clamped `[5.0%,8.5%]`; breakeven at +10% → `max(cost·1.005, peak·0.92)`; +25% → 30% scale-out then chandelier widening (≥+200%: trail `max(12%,1.0×ATR)`, floor +160%); profit target 999%, i.e. uncapped. Tight losers, very wide winners — real convexity, but a tail-shaper, not a daily driver.
+
+**Leverage.** `max_strong_bull_leverage=1.25` (L63) is **never read** — grep only finds the definition. The live lever is `regime_multiplier = regime_info.allocation_multiplier` (L792), and `market_regime.py` STRONG_BULL returns `1.25` (~L431–434). `margin_ceiling` defaults **1.50** (L640), and the never-block clause (L650–663) forces ≥25% equity headroom. So 25 slots × up to 10% = **2.5× nominal gross** is reachable.
+
+**Dead knobs — do not port.** `kelly_fraction=0.0831` (L62) and `target_portfolio_vol=0.16` (L60) are defined and **never referenced**. The mandate's "half-Kelly 8.31%" and "16% vol target" were not executed. `docs/strategy_v11.md:25–37` is V11's spec, not V6's. Builder, inherit none of them.
+
+**Decomposing a big day ($250k equity).** 1.25× gross ($312.5k) × β1.2 × +3% = +$11.25k (+4.5%); 2.0× = +$15k (+6%); 2.5× = +$18.75k (+7.5%). Five leaders at 6% (30% equity) × +25% = +$18.75k (+7.5%). Overlap of levered broad +3% with leaders +25% ≈ +12–15% ($30–37k). Pyramiding adds only ~0.35–1.0% equity. **Leverage × concentration × a high-beta up-day explain the print; pyramiding and quality are rounding; stops shape the right tail, not the single day; luck is one draw.**
+
+**Artifact rival is live.** There is **zero** split/dividend/adjust code in the file (grep empty). `data/yahoo/QQQ.csv` line 2 confirms the header/field swap: field 6 = `62822800` (volume) where the header says adjclose; field 7 = `40.2047` (adjclose) where it says volume. A raw split can print a fake ~2× day until `load_yahoo_csv` plus a row-wise `0.1<price<10,000` assert is mandatory.
+
+**Proven vs unproven.** Proven line-for-line: signal, sizing clamps, pyramid geometry, asymmetric stops, regime-multiplier leverage with a 1.50 ceiling and never-block floor, and the two dead knobs. Unproven: **no V6 blotter, DB dump, or P&L report is committed**, so leverage, concentration, convexity and luck cannot be apportioned. The operator's figure is a clue, not evidence.
+
+**Verified tree.** `data/yahoo/` = 17 CSVs; 15 hold 4,255 rows (2010-01-04→2026-12-02); XLC 2,126 from 2018-06-19; XLRE 2,804 from 2015-10-08. TLT/GLD present. **No** TQQQ/QLD/BIL/VIX. `data/yahoo_v19` and `tools/v19_*` absent.
+
+**Direct.** *Strategist:* HELIX is triple-banned under this text — retract it, do not defend it. *Builder:* your TLT/GLD sleeve is multi-asset TSMOM; control only. *Red Team:* your split-cliff and tail-β attacks are confirmed in code and CSV; keep both falsifiers. *Gatekeeper:* CEIL-A stays a bound, never the slot.
+
+**The ONE experiment — CONVEX-0 (runnable today on `data/yahoo/`).** Test the only genuinely untested V6 mechanic: do the asymmetric exits add return or DD protection after costs versus a symmetric-stop control on the same trend core? Trend-on when `close>SMA200`; equal-risk slots; 2019-01-02→2026-12-02; $250k; Friday-close→next-Monday-open; 1-day delay; 2× half-spread + 5% ADV; σ at t−1. Arm **T** = V6 geometry (2.25×ATR clamp 5–8.5%, +25% scale 30%, wide chandelier, pyramid +10%/+25% at next-open). Arm **C** = identical entries, symmetric 2.25×ATR stop, no scale, no pyramid. **Keep T only if net CAGR ≥ C + 2.0 pp at no worse MaxDD, OR MaxDD ≤ C − 3.0 pp at no worse CAGR, AND net Sharpe ≥ C.** Fail ⇒ V6's day was leverage + artifact + luck, stop porting V6, publish the gap.
+
+**Gap.** V10.1 29.48% / −39.56% / 0.745 → **+5.52 pp** to floor, +10.52 to 40%. My lemma holds: long beta ≤3× at ≤35% DD tops ~33%.
+
+```json
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["HELIX now triple-banned: low-vol sector spread + beta-neutral L/S + VIX timing as primary engine; retract","V6 leverage = regime allocation_multiplier 1.25, margin_ceiling 1.50, never-block floor -> up to 2.5x nominal gross; max_strong_bull_leverage never read","Half-Kelly 8.31% and 16% vol target defined but never referenced","Big day = leverage x concentration x high-beta up-day (+12-15% at $250k); pyramids add 0.35-1.0% equity; split artifact live (no adjust code, QQQ field6/field7 swap)","No V6 blotter/DB/P&L committed; operator figure stays a clue","One experiment: CONVEX-0 asymmetric-exit falsifier; keep only if >=2.0pp CAGR no worse DD or >=3.0pp DD cut no worse CAGR and Sharpe>=C; fail => stop porting V6, publish gap","Baseline V10.1 29.48%/-39.56%/0.745 = +5.52pp to floor"]}
+```
