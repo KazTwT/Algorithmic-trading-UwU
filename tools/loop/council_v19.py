@@ -68,6 +68,12 @@ COUNCIL MANDATE
   no continuous 23/5 history. Test overnight-only, flatten-at-open, and
   session-spanning variants. A 23/5 result is a structural hypothesis until it
   survives costs and out-of-sample data.
+- TWO-STAGE SEARCH: Stage A must prove a high-CAGR return engine first.
+  Target 40-50% net; a Stage A engine may run as high as 60% drawdown while
+  being researched. Do not reject a Stage A engine merely because its DD is
+  above 30%. Stage B then adds sizing, hedges, stops and regime controls to
+  bring drawdown to <=30% while preserving >=35% CAGR, and must show the
+  return/DD frontier before and after each control. Only Stage B can promote.
 - NO TEST-GAMING: freeze every rule before the final holdout. Do not tune to
   the holdout, do not select the best of a parameter grid on the test window,
   do not drop bad years, and do not count in-sample or gross returns. Every
@@ -195,6 +201,8 @@ ROLES = (
         '"code_path":"trading/services/strategy_v19_<name>.py",'
         '"run_command":"python tools/v19_<name>.py ...",'
         '"ablation":"...","next_test":"...","consensus":true,'
+        '"stage":"A","stage_a_cagr":0.45,"stage_a_drawdown":0.55,'
+        '"stage_b_cagr":null,"stage_b_drawdown":null,'
         '"holdout_months":12,"cost_stress":2.0,"paper_sessions":20,'
         '"pass_cagr":0.40,"kill_cagr":0.35,"max_drawdown":0.30}.',
     ),
@@ -439,10 +447,15 @@ def enforce_strategist(text: str, builder_code: str | None = None) -> dict:
             raise SystemExit(
                 f"Strategist policy violation: {field}={value:.2f} below {minimum:.2f}"
             )
+    stage = str(payload.get("stage", "B")).upper()
+    if stage not in {"A", "B"}:
+        raise SystemExit(f"Strategist policy violation: invalid stage '{stage}'")
     drawdown = float(payload.get("max_drawdown", 9))
-    if drawdown > 0.30:
+    drawdown_limit = 0.60 if stage == "A" else 0.30
+    if drawdown > drawdown_limit:
         raise SystemExit(
-            f"Strategist policy violation: max_drawdown={drawdown:.2f} above 0.30"
+            f"Strategist policy violation: Stage {stage} max_drawdown="
+            f"{drawdown:.2f} above {drawdown_limit:.2f}"
         )
     if float(payload.get("holdout_months", 0)) < 12:
         raise SystemExit("Strategist policy violation: holdout shorter than 12 months")
@@ -573,6 +586,11 @@ def main() -> int:
         "model": MODEL,
         "consensus": strategist_payload.get("consensus") is True,
         "strategy_name": strategist_payload.get("strategy_name"),
+        "stage": strategist_payload.get("stage"),
+        "stage_a_cagr": strategist_payload.get("stage_a_cagr"),
+        "stage_a_drawdown": strategist_payload.get("stage_a_drawdown"),
+        "stage_b_cagr": strategist_payload.get("stage_b_cagr"),
+        "stage_b_drawdown": strategist_payload.get("stage_b_drawdown"),
         "new_composite": strategist_payload.get("new_composite"),
         "components": strategist_payload.get("components", []),
         "novel_interaction": strategist_payload.get("novel_interaction"),

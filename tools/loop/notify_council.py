@@ -91,6 +91,17 @@ def main() -> int:
     if cagr < 0.35:
         print(f"candidate CAGR {cagr:.2%} is below the floor; staying silent")
         return 0
+    if str(payload.get("stage", "")).upper() != "B":
+        print("candidate is still Stage A; staying silent")
+        return 0
+    try:
+        drawdown = abs(float(payload.get("max_drawdown_measured")))
+    except (TypeError, ValueError):
+        print("candidate has no measured drawdown; staying silent")
+        return 0
+    if drawdown > 0.30:
+        print(f"drawdown {drawdown:.2%} exceeds 30%; staying silent")
+        return 0
 
     name = str(payload["strategy_name"]).strip()
     notified_path = Path("council/notified.json")
