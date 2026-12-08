@@ -58,6 +58,10 @@ COUNCIL MANDATE
   only in a strong bull. Verify any historical claim before repeating it.
 - The council must produce ONE decisive next experiment, not a menu, with a
   numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
 """
 
 

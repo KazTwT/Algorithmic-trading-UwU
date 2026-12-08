@@ -1,18 +1,17 @@
 name: V19 council
 
-# A shared-transcript research council. Each member reads every earlier message
-# and replies by name. Research only: no live orders, no promotion by fiat.
-# Runs in repeating five-hour cloud blocks and dispatches the next block itself.
+# One fast shared-transcript round per run. The run commits immediately and
+# dispatches the next run, so coverage is continuous while progress is visible.
 
 on:
   workflow_dispatch:
     inputs:
       rounds:
-        description: Debate rounds per cycle
-        default: "3"
+        description: Debate rounds this fast cycle
+        default: "1"
         required: false
   schedule:
-    - cron: "30 */6 * * *"
+    - cron: "30 */2 * * *"
 
 permissions:
   contents: write
@@ -25,12 +24,12 @@ concurrency:
 jobs:
   council:
     runs-on: ubuntu-latest
-    timeout-minutes: 350
+    timeout-minutes: 110
     env:
       COUNCIL_MODEL: tokenrouter/deepseek/deepseek-v4.1-flash-1017-free
       COUNCIL_MIN_CAGR: "0.35"
       COUNCIL_MAX_RETRIES: "2"
-      COUNCIL_TURN_TIMEOUT: "1200"
+      COUNCIL_TURN_TIMEOUT: "900"
       COUNCIL_RETRY_WAIT: "15"
       COUNCIL_ASSIGNEE: KazTwT
       TOKENROUTER_API_KEY: ${{ secrets.TOKENROUTER_API_KEY }}
@@ -73,32 +72,26 @@ jobs:
             git checkout -B loop/v19
             echo "created loop/v19 from main"
           fi
-          # The branch keeps its transcript; the runner uses the current
-          # controller and notifier from main.
           git checkout origin/main -- \
             tools/loop/council_v19.py \
             tools/loop/notify_council.py \
             tools/loop/cloud_setup.py
 
-      - name: Run the council continuously
+      - name: Run one fast council round
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          deadline=$((SECONDS + 18000))
-          while [ "$SECONDS" -lt "$deadline" ]; do
-            python3 tools/loop/council_v19.py \
-              --rounds "${{ inputs.rounds || '3' }}"
-            python3 tools/loop/notify_council.py || echo "notification step failed"
-            git add -A
-            if ! git diff --cached --quiet; then
-              git commit -m "v19: council cycle $(date -u +%Y-%m-%dT%H:%MZ)"
-              git push origin loop/v19
-            fi
-            sleep 15
-          done
+          timeout --signal=TERM 5400 python3 tools/loop/council_v19.py \
+            --rounds "${{ inputs.rounds || '1' }}"
+          python3 tools/loop/notify_council.py || echo "notification step failed"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "v19: council cycle $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push origin loop/v19
+          fi
 
-      - name: Dispatch the next five-hour block
+      - name: Dispatch the next cycle
         if: success()
         env:
           GH_TOKEN: ${{ secrets.DISPATCH_TOKEN }}
@@ -107,7 +100,7 @@ jobs:
           gh workflow run v19-council.yml \
             --repo "$GITHUB_REPOSITORY" \
             --ref main \
-            -f rounds="${{ inputs.rounds || '3' }}"
+            -f rounds="${{ inputs.rounds || '1' }}"
 
       - name: Upload council artifact
         if: always()
