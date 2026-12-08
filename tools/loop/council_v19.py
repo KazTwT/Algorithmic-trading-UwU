@@ -297,6 +297,14 @@ def main() -> int:
 
     sessions: dict[str, str | None] = {role.name: None for role in ROLES}
     history: list[str] = []
+    if args.transcript.is_file():
+        prior = args.transcript.read_text(encoding="utf-8")
+        if prior.strip():
+            history.append(
+                "\nPRIOR COUNCIL TRANSCRIPT (for continuity only; it is not "
+                "evidence and its proposals are not automatically adopted):\n"
+                + prior[-args.max_transcript_chars :]
+            )
 
     for round_number in range(1, args.rounds + 1):
         header = f"\n---\n\n## Round {round_number}\n"
