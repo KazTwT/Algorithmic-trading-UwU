@@ -1,32 +1,32 @@
 {
-  "run_utc": "2026-12-08 03:07 UTC",
+  "run_utc": "2026-12-08 03:45 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": true,
-  "strategy_name": "TRIDENT",
+  "strategy_name": "HELIX",
   "new_composite": true,
   "components": [
-    "beta-hedged sector-momentum spread (top-3 long/bottom-3 short, QQQ-hedged to residual beta<=0.10)",
-    "cross-asset crisis-alpha TSMOM (TLT/GLD above own SMA200)",
-    "vol-targeted TQQQ beta core (<=3x beta, DD-budgeted gross)",
-    "vol-contraction exposure halving",
-    "12% drawdown governor with breadth-thrust re-entry",
+    "sign-corrected low-vol sector spread (long 3 lowest RV60, short 3 highest, inverse-vol legs)",
+    "daily conditional QQQ beta hedge to residual beta<=0.10",
+    "continuous vol-targeted QQQ/TQQQ core sized last to residual risk budget",
+    "VIX term-structure leverage envelope",
     "BIL cash discipline",
-    "point-in-time sector denominator"
+    "point-in-time inception denominator"
   ],
-  "novel_interaction": "alpha book is beta-free by construction via a QQQ-hedged momentum spread; CAT supplies negative-beta crisis alpha; all residual market beta is deliberately supplied by the capped carrier, so the drawdown governor rarely touches the return engine - leverage amplifies hedged Sharpe and capped beta, never unhedged timing",
-  "ablation": "Ab1 drop hedged momentum spread, Ab2 drop QQQ hedge, Ab3 drop crisis-alpha TSMOM, Ab4 drop vol-contraction, Ab5 drop drawdown governor, Ab6 equal-weight legs; each must add >=2.0pp CAGR at no worse MaxDD or cut MaxDD >=3.0pp at no worse CAGR",
-  "next_test": "TRIDENT-P0 on data/yahoo (17 ETFs) 2019-01-02..2026-12-02 $250k weekly next-open stress costs +1.5% borrow: keep hedged momentum spread only if residual beta<=0.10, alpha>=4.0pp/yr, bootstrap LB>0 t>=1.5, leave-out COVID and Nov-2020 both >0, net Sharpe>=0.5, beats EW-11>=2.0pp; keep crisis-alpha only if net Sharpe>=0.4, corr<=0 full-window, positive 2022 contribution; else KILL and commit no leverage snapshot; if pass, Stage 1 O,A=TRIDENT,B,C,Ab1-6 with A>=35% at <=35% DD Calmar>=1.0",
+  "novel_interaction": "alpha book is beta-free via a daily conditional hedge (not lagged full-sample); the beta core is sized continuously by realized vol (not by a post-drawdown governor); VIX term structure sets the leverage envelope, so market risk is deliberate, continuous and regime-conditional and only the hedged low-vol spread is levered",
+  "ablation": "Ab1 drop low-vol spread, Ab2 drop conditional hedge, Ab3 drop continuous vol-target (discrete governor), Ab4 drop VIX envelope, Ab5 equal-weight legs, Ab6 drop BIL exit; each must add >=2.0pp CAGR at no worse MaxDD or cut MaxDD >=3.0pp at no worse CAGR",
+  "next_test": "HELIX-P0 on data/yahoo (17 ETFs) 2019-01-02..2026-12-02 $250k monthly next-open stress costs +1.5% borrow + short dividends: keep low-vol spread only if residual beta<=0.10 full-sample and <=0.15 in worst-decile QQQ days and 2020-02-20..2020-03-23, alpha>=4.0pp/yr, bootstrap LB>0 t>=1.5, leave-out COVID and Nov-2020 both >0, net Sharpe>=0.5, beats EW-11>=2.0pp, pre-registered sign positive; any fail => KILL, commit no data/yahoo_v19, publish gap; if pass, commit v19 with TQQQ/QLD/BIL/^VIX/^VIX3M and run O,A=HELIX,B,C,Ab1-6 with A>=35% at <=35% DD Calmar>=1.0 and A beats B by >=3.0pp",
   "pass_cagr": 0.4,
   "kill_cagr": 0.35,
   "max_drawdown": 0.35,
   "gatekeeper_verdict": "REJECT",
   "gatekeeper_reasons": [
-    "CEIL-1 rejected: O/L/C/artifact are controls, no candidate can promote; data/yahoo_v19 absent so leveraged arms are KILL-by-nonreproducibility",
-    "No measured net OOS CAGR exists; verified tree has 17 ETFs (4,256 rows), no TQQQ/QLD/BIL/VIX, tools absent",
-    "VRA-1 adopted only as Stage 0 alpha falsifier: XREV dollar-neutral spread must show residual beta <=0.15, alpha >=4.0pp/yr, bootstrap LB>0 (t>=1.5), leave-out COVID and Nov-2020 both >0, net Sharpe >=0.5, beat EW-11 >=2.0pp; any fail => KILL, no leverage snapshot",
-    "Builder carrier target 0.30 (avg beta ~1.45) is a de-levered VT already 2.2pp short at beta 1.69; VRA-1 lands ~28-31%, 4-7pp under floor before 12% governor drag",
-    "Dispersion threshold pinned to expanding-history 60th pct on t-252..t-1; inverse-vol sigma at t-1; n_t inception assert; turnover measured not assumed",
-    "Baseline gap: V10.1 29.48%/-39.56%/Calmar 0.745 = +5.52pp to 35% floor; bar unchanged"
+    "No measured net OOS CAGR; verified 17 CSVs (15x4256 rows, XLC 2127 from 2018-06-19, XLRE 2805 from 2015-10-08), TLT/GLD present but no TQQQ/QLD/BIL/VIX; data/yahoo_v19 ABSENT, tools/v19_* NONE; QQQ column swap confirmed (field6=62,822,800 volume, field7=40.2047 adjclose)",
+    "CEIL-A rejected as slot: O is banned trend control, L/C controls, raw-vs-adjusted is a harness assert; nonreproducible -> KILL-by-nonreproducibility",
+    "SABLE rejected: RV60/RV10 sign inverted (lowest = recently expanded vol => long cyclicals into crash); 126d full-sample hedge leaves tail beta 0.3-0.5; AR collinear with E1 so Ab4 fails own keep rule; short-defensive dividend drag ~0.8-1.0%/yr uncosted",
+    "TRIDENT rejected: CAT is multi-asset TSMOM renamed (same as SABLE E2); HMS inherits tail-beta failure; crisis sleeves demoted to controls under originality rule",
+    "Meta: VRA-1 ~28-31, TRIDENT 32-38, SABLE 22-30 all price below floor before 12% governor drag; <=3x beta and <=35% DD on free ETF data cannot reach 35%; bar unchanged",
+    "One experiment adopted: VCS-0 corrected-sign falsifier on data/yahoo only, 2019-01-02..2026-12-02, monthly next-open, stress+borrow; keep only if residual beta<=0.15 full-sample AND worst-decile AND 2020-02-20..2020-03-23, alpha>=4.0pp/yr, bootstrap LB>0 t>=1.5, both leave-outs >0, net Sharpe>=0.5, beats EW-11>=2.0pp; any fail => KILL family, no leverage snapshot, publish gap",
+    "Baseline gap unchanged: V10.1 29.48%/-39.56%/Calmar 0.745 = +5.52pp to 35% floor"
   ],
   "transcript": "docs/strategy_v19_council.md"
 }
