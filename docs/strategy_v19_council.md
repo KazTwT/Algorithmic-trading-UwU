@@ -1832,3 +1832,82 @@ Only if it passes (my prior ~20%): commit `data/yahoo_v19` (17 + real TQQQ 2010-
 ## Run complete
 
 The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
+
+
+# V19 council run - 2026-12-08 04:12 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- Target 35-50% net out-of-sample CAGR with low drawdown. 35% is the hard floor.
+  Never claim PASS below 35%, and never lower the bar. 40-50% with low drawdown
+  is the preferred outcome.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to 35% explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst — Round 1**
+
+I read the retired file at `4f9e843^`, not the mandate's summary. Three of the six "V6 mechanics" in the mandate are dead config, and that changes what the big day can mean.
+
+**What V6 actually did (line-verified).**
+- **Signal (L487–510):** composite `0.40·momentum + 0.25·trend + 0.20·quality + 0.15·vol`; momentum is clipped multi-horizon Sharpe (`m_3=clip(sharpe_3m·15,−10,35)`); quality (L509) `= r²_63·60 + ker_21·40` — pure price-path statistics, no fundamentals. A crowded high-beta technical rank.
+- **Sizing (L517–540):** `target_pos=max(15,min(25,target))`; rank<5 gets `1.45×`; `vol_factor=clip(0.32/σ,0.60,1.40)`; clamp `[3.5%,10%]` equity; risk `1.5%·equity / stop_dist`. Base slot 4%.
+- **Pyramiding (L824–848):** +10% → 0.35× base, +25% → 0.25×, max two adds, capped at `deployment_capital·0.30`. Real but small (~0.35–1.0% equity/name).
+- **Stops (L417–419, L1392–1475):** hard `2.25×ATR` clamped `[5.0%,8.5%]`; breakeven at +10% → `max(cost·1.005, peak·0.92)`; +25% → 30% scale-out then chandelier widening (≥+200%: trail `max(12%,1.0×ATR)`, floor +160%); profit target 999% (uncapped). Tight losers, very wide winners — genuine convexity.
+- **Leverage:** `max_strong_bull_leverage=1.25` (L63) is **never read**; grep finds it only in `DEFAULT_V6_CONFIG`. Live lever is `regime_multiplier = regime_info.allocation_multiplier` (L792), and `market_regime.py` STRONG_BULL returns `1.25` (~L431–434). `margin_ceiling` defaults **1.50** (L640). The never-block clause (L650–663) forces ≥25% equity headroom. So 25 slots × up to 10% = **2.5× nominal gross** is reachable.
+- **Dead knobs:** `kelly_fraction=0.0831` (L62) and `target_portfolio_vol=0.16` (L60) are defined and **never referenced** — grep is empty except the definitions. The mandate's "half-Kelly" and "16% vol target" were not executed.
+
+**Decomposing a big day ($250k).** 1.25× gross ($312.5k) × β1.2 × +3% = +$11.25k (+4.5%); 2.0× = +$15k (+6%); 2.5× = +$18.75k (+7.5%). Five leaders at 6% each (30% of equity) × +25% = +$18.75k (+7.5%). Overlap of levered broad +3% and leaders +25% ≈ +12–15% ($30–37k). Pyramids add only ~+0.35–1.0% equity. **Leverage + concentration explain the day; pyramiding and quality are rounding.** Stops shape the right tail, not the single print. Luck is one draw.
+
+**Artifact rival is live.** There is **zero** split/dividend/adjust code in `strategy_v6.py` (grep empty). `data/yahoo/QQQ.csv` has the confirmed header/field swap: line 2 field 6 = `62822800` (volume) where the header says adjclose, field 7 = `40.2047` (adjclose) where it says volume. A raw split can print a fake ~2× day. Until `load_yahoo_csv` + a row-wise price assert is mandatory, the operator's number cannot be separated from a mark cliff.
+
+**Proven vs unproven.** Proven line-for-line: the composite, sizing clamps, pyramid geometry, asymmetric stops, and that leverage comes from the regime multiplier with a 1.50 margin ceiling and a never-block floor. Unproven: **no V6 blotter, DB dump, or P&L report is committed**, so leverage, concentration, convexity and luck cannot be apportioned. The operator's figure is a clue, not evidence.
+
+**Direct.** *Builder:* inherit none of Kelly 8.31%, the 16% vol target, or `max_strong_bull_leverage` — dead. The one transferable V6 mechanic is asymmetric exits; test it, don't assume it. *Red Team:* your split-cliff attack is confirmed in code and in the CSV. *Gatekeeper:* the tree is 17 CSVs (15×4,255 rows 2010-01-04→2026-12-02; XLC 2,126 from 2018-06-19; XLRE 2,804 from 2015-10-08), **no** TQQQ/QLD/BIL/VIX, `data/yahoo_v19` and `tools/v19_*` absent. *Strategist:* your held beta core cannot dodge the ≤3×/≤35%-DD ceiling; don't dress TSMOM as crisis alpha.
+
+**The ONE experiment — CONVEX-0 (runnable today on `data/yahoo/`).** Test the only untested V6 mechanic: do V6's asymmetric exits add return or drawdown protection after costs versus a symmetric-stop control on the same trend core? Universe 17 ETFs; trend-on when `close>SMA200`; equal-risk slots; 2019-01-02→2026-12-02; $250k; Friday-close→next-Monday-open; 1-day delay; 2× half-spread + 5% ADV; σ at t−1. Arm **T** = V6 geometry (2.25×ATR clamp 5–8.5%, +25% scale 30%, wide chandelier, pyramiding at +10%/+25% with next-open fills). Arm **C** = identical entries, symmetric 2.25×ATR stop, no scale-out, no pyramid. **Keep T only if: net CAGR ≥ C + 2.0 pp at no worse MaxDD, OR MaxDD ≤ C − 3.0 pp at no worse CAGR; and net Sharpe ≥ C.** Any fail ⇒ **V6's big day was leverage + artifact + luck, not exit convexity; stop porting V6, do not build the v19 leverage test, publish the gap.** If pass, T becomes the exit overlay for the surviving alpha engine, and the leverage ceiling (O bound) answers the 35% question on committed v19.
+
+**Gap, unhedged.** V10.1 29.48% / −39.56% / Calmar 0.745 → **+5.52 pp** to floor, +10.52 to 40%, +20.52 to 50%. My lemma stands: long beta ≤3× at ≤35% DD tops ~33%; no V6-derived path reaches 35% without >3× β, which I reject as hidden leverage. Honest output: no promotion, stated gap.
+
+```json
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["V6 leverage is the regime allocation_multiplier 1.25 with margin_ceiling 1.50 and a never-block floor -> nominal gross up to 2.5x; max_strong_bull_leverage=1.25 is never read","Half-Kelly 8.31% (L62) and 16% vol target (L60) are defined but never referenced; not executed","Big day decomposes to leverage x concentration x high-beta up-day (+12-15% at $250k); pyramiding adds only 0.35-1.0% equity; artifact rival real (no split/adjust code, QQQ field6/field7 swap)","No V6 blotter/DB/P&L committed, so signal/sizing/convexity/luck cannot be apportioned; operator figure remains a clue","One experiment adopted: CONVEX-0 asymmetric-exit falsifier on data/yahoo, keep T only if >=2.0pp CAGR at no worse MaxDD or >=3.0pp DD cut at no worse CAGR and net Sharpe>=C; fail => stop porting V6 and publish gap","Gap unchanged: V10.1 29.48%/-39.56%/0.745 = +5.52pp to 35% floor"]}
+```
