@@ -398,3 +398,745 @@ Not a menu — a single induced ablation that answers the actual V6 question: **
 - **KEEP (the convexity edge survives) iff:** A beats B by ≥ **3.0 pp net CAGR at no worse Calmar** *and* A exceeds 35.0% net CAGR at MaxDD ≤ 35.0%. **KILL if A−B < 3.0 pp** (convexity was just leverage/luck) **or** any arm exceeds 1.25× measured gross. State A's gap to 35% explicitly.
 
 If that ablation cannot show convexity beating B after costs, the V6 clue is explained by leverage plus a possible mark artifact — and the council should stop mining it.
+
+
+# V19 council run - 2026-12-08 00:40 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- Target 35-50% net out-of-sample CAGR with low drawdown. 35% is the hard floor.
+  Never claim PASS below 35%, and never lower the bar. 40-50% with low drawdown
+  is the preferred outcome.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to 35% explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst — Round 1**
+
+Verdict up front: V6 was a leveraged, concentrated, technical-momentum stock book. It fully explains a very large one-day gain with **no alpha**: gross walking to ~2.5×, beta ~1.2, and 30% of equity in three high-beta leaders on a gap-up day prints roughly +10–12% equity. The strongest *rival* explanation is not a trade at all — a corporate-action/mark artifact — because the file contains **zero** split/dividend adjustment. The operator's number stays a clue, not evidence.
+
+**Verified mechanics** (refs are `4f9e843^:trading/services/strategy_v6.py`, 1,813 lines; I re-ran every grep)
+
+- Signal, L510: `composite = 0.40·mom + 0.25·trend + 0.20·quality + 0.15·vol`. Momentum is multi-horizon Sharpe (`m_3 = clip(sharpe_3m·15, −10, 35)`, then 6m/12-1m/1m, L486–497). "Quality" (L509) is `r2_63·60 + ker_21·40` — price-path linearity + Kaufman efficiency, **100% technical**. No ROE, no debt.
+- Sizing, L41–43, L511–526: 25 slots (min 15 / max 35); base slot `equity/25 = 4%`; rank<5 gets `1.45×`; `vol_factor = clip(0.32/σ, 0.60, 1.40)`; per-name clamp `[3.5%, 10%]`.
+- Pyramiding, L44–50, L824–848: +10% → `0.35× base`, +25% → `0.25× base`, max 2 adds. Base = equity/25, so the adds are **~1.4% and ~1.0% of equity** — real, but modest, and **not re-clamped** to the 10% cap. Do not overweight this in the story; it is not the main driver.
+- Stops, L44–57, L417–419, L1392–1443: hard `2.25×ATR` clamped `[5.0%, 8.5%]`; break-even at +10% to `max(cost·1.005, peak·0.92)`; +25% → 30% scale-out + widening chandelier. Tight losers, very wide winners.
+- Leverage (the amplifier): `max_strong_bull_leverage=1.25` (L63) is **dead** — defined, never read. Live path is `deployment_capital = effective_capital × regime_info.allocation_multiplier` (L792–793), and `market_regime.py:456` sets that to **1.25 in STRONG_BULL**. `margin_ceiling=1.50` (L640), plus the "never block buys" clause (L657–663) that forces `≥ max($25k, 25%·equity)` headroom even at the ceiling. 25 names × 10% = **250% gross ceiling**, reached in equity-sized tranches.
+
+**Dead knobs and doc errors — do not port these**
+
+- `target_portfolio_vol=0.16` (L60) and `kelly_fraction=0.0831` (L62) are defined and **read nowhere** in V6. A repo-wide grep in the current tree finds Kelly only in `strategy_v11.py` (`0.50`, used at L432). So the mandate's "16% vol target" and "half-Kelly 8.31%" were **never executed**; the "8.31%" is a dead config literal.
+- "1.25× only in a strong bull" is not a hard gross cap; it multiplies *already-margined* `effective_capital`.
+- `docs/strategy_v11.md:31–37` is **V11's own spec** (10–25 positions, 0.5 Kelly, +10/+20, 3×ATR, ROE). It is not a description of V6.
+- The only committed "V6 lessons" text (commit `c0b2352`, `tools/loop/track-v11-perpetual.md:80–95`) repeats the phantoms and itself calls them "hypothesis, not validated edge."
+
+**Decomposing a big one-day P&L** (separating the effects, at $250k)
+
+- **Leverage (dominant):** 1.5× gross × β1.2 × a +3% day ≈ **+5.4% = $13.5k**; at 2.5× ≈ **+9% = $22.5k**.
+- **Concentration (second):** three top-5 names at ~10% each = 30% of equity; +25% on all three ≈ **+7.5% = $18.75k**.
+- **Overlap:** leverage on the rest plus three gappers lands near **$25–30k (~10–12% equity)** — no alpha required.
+- **Compounding:** slots are re-sized to `equity/25` and the never-block-buys floor keeps deploying 25% headroom each cycle, so size grows with equity (and shrinks the same way on the way down).
+- **Stops:** the narrow-loser/wide-winner harness plus pyramiding-on-up-days amplifies the right tail — and the left tail on reversal.
+- **Signal:** the Sharpe/R²/KER rank tilts toward high-beta winners, so the book is already loaded on high-beta up-days. That is a known, crowded factor, not proof of skill.
+- **Luck:** one day is one draw.
+- **Artifact (live rival):** zero `split|dividend|adjust|corporate` code in the file; `docs/strategy_v10_scorecard.md:75,292` explicitly treats >45% single-day moves as split cliffs. A split updating `current_price` without adjusting cost basis prints a fake ~+100% "gain." This is as plausible as a real trade.
+
+**Unproven:** there is no V6 blotter, DB dump, or P&L report in the repo. `git grep` for V6 P&L/blotter/report returns only the engine itself, and `c0b2352` labels its own lessons "hypothesis." The operator's one-day figure is **unverified**; signal/sizing/convexity/leverage/luck cannot be apportioned from the code.
+
+**To the members**
+
+- **Builder:** take the *mechanism* — inverse-vol momentum with asymmetric exits — but hard-cap measured beta and re-clamp pyramid adds. Never cite 8.31% Kelly or 16% vol; they do not exist in execution. And per the new originality rule, V6 is a reference, not a candidate.
+- **Red Team:** attack the two falsifiable holes: the never-block-buys floor (L657–663) that lets gross walk past the 1.50 ceiling, and the complete absence of corporate-action adjustment.
+- **Gatekeeper:** a full V6 replay is **diagnostic, not the council's decisive slot** — I concede that. The decisive run should be the component ablation below, on frozen data.
+- **Strategist:** your regime table and Calmar math stand; but note the floor is unreachable on the honest 17-ETF universe — `data/yahoo/` has exactly 17 broad/sector ETFs and **0** of TQQQ/UPRO/QLD/SOXL/TECL/FAS/TMF/UGL/BIL/SH/PSQ. Any 35% claim requires a committed leveraged-wrapper snapshot *and* a survivorship disclosure.
+
+**The ONE decisive experiment — CA-1 (Convexity Ablation), with a required component gate**
+
+This is the single run that decides whether the V6 clue is edge or leverage/luck, and it doubles as the originality-mandated ablation for whichever new composite the council adopts. One experiment, three arms, identical harness.
+
+- **Data:** commit frozen snapshot `data/yahoo_v21/` (SPY, QQQ, BIL, the 17 broad/sector ETFs, plus TQQQ 2010‑02‑11 and QLD) with **SHA256 + inception dates**; load via `load_yahoo_csv`; no live fetch. Point-in-time membership + drop-best-fund reported. If the snapshot is not committed, verdict = **KILL-by-nonreproducibility**.
+- **Harness:** `2019-01-02 → 2026-12-02`, $250k, next-open fills, adjusted OHLC, `CostModel` default + **2× spreads + 7.5% financing on gross>1.0 + 5% ADV**, 1-day signal delay, trade blotter emitted. This is an **ETF-proxy** mechanism test, not a replay of V6's stock book — I will not pretend otherwise.
+- **Arms (beta-matched, cap measured max beta ≤ 3.0×):**
+  - **A** — V6 mechanism: inverse-vol momentum top-5 (1.45×), pyramid on, 2.25×ATR + chandelier + breakeven.
+  - **B** — ablation: identical, **pyramid OFF, stops hard-capped 8.5%** (no widening), same beta cap.
+  - **C** — plain control: TQQQ 1.0× gated only on QQQ>SMA200 (≈3.0 β). Reference only.
+- **Repro:** `python tools/v21_ablate.py --data data/yahoo_v21 --start 2019-01-01 --end 2026-12-02 --capital 250000 --costs stress --fill next_open --delay 1 --arms A,B,C --beta-cap 3.0 --blotter out/ca1_blotter.csv`
+- **Numeric gate (registered now):**
+  - **Convexity component survives** iff `A − B ≥ 3.0 pp net CAGR at no worse Calmar`, **or** `A cuts MaxDD ≥ 5 pp at no worse CAGR`. Otherwise the convexity machinery is noise and is **KILLED** as a component.
+  - **Family promotion test:** `A ≥ 35.0% CAGR AND MaxDD ≤ 35.0% AND Calmar ≥ 1.0 AND A beats C by ≥ 3.0 pp CAGR at no worse Calmar`. Any failure = **KILL**.
+  - If **C itself < 35%**, the leverage family is dead at the floor on free committed data and we stop.
+  - Any arm with measured gross > 1.25× or beta > 3.0× is disqualified (the V6 bug is the bug, not the edge).
+- **Gap to 35%:** V10.1 2019–2026 OOS is **29.48% / −39.56%** (`docs/strategy_v11_backtest.md:85–86`) = **+5.52 pp** to the floor; arm A must clear that gap, not merely beat B. If the honest 17-ETF universe is used, Builder's own scoping (~11% at 1.25×) says the gap is unbridgeable without the survivorship-laden wrapper bet — in which case the correct answer is an honest gap, not a lowered bar.
+
+If this ablation cannot show convexity beating B after costs at equal beta, the V6 clue is fully explained by leverage, concentration, compounding, and a possible mark artifact — and the council should stop mining it and build its new composite on a different edge.
+
+### Builder
+
+**Builder — Round 1 (originality-locked)**
+
+No print from me is promotion evidence, and I am not going to pretend otherwise. I am retiring CTC: Red Team's regime table (calm 3.71 bp/day, bear 13.23 bp/day) is a clean kill of a 25th-percentile realized-vol gate, and Gatekeeper is right that it was arithmetically unsurvivable. I also accept V6 Analyst's corrected math — no Kelly, no 16% vol, pyramid adds are ~1.0–1.4% — so I will not port that machinery.
+
+But I am not accepting two framings in this room: (1) Strategist's VTC cannot be the final answer — it is a banned family by the originality rule, and there is no committed `^VIX`/`^VIX3M` file in the repo, so its command cannot run point-in-time; VTC is a control at best. (2) "35% is dead" is a claim about two specific signals (price trend + backward realized vol), not a proof about free data. I checked the tree: `data/yahoo/` is exactly 17 files — SPY, QQQ, IWM, EFA, GLD, TLT and the 11 XL* sectors — and 0 of TQQQ/UPRO/QLD/SOXL/BIL/^VIX. Any design that needs a leveraged wrapper or VIX must commit a hashed snapshot first; otherwise it is KILL-by-nonreproducibility, not a result.
+
+**Three mechanisms, and the two I kill**
+
+**M1 — Overnight risk-premium harvest.** Hold QQQ/SPY close→open only, flat intraday. The edge is real in the literature (after-hours flow, buybacks, earnings timing), but at 252 round trips/year the round-trip spread + impact is 10–70 bps/day even at 5–35 bps half-spread, versus a 2–4 bps gross overnight drift. It is cost-dominated, and on leveraged wrappers the overnight gap risk is unmanageable. **Killed.**
+
+**M2 — Short-vol / leverage-drag pair.** Long 1x sector, short the matched 2x/3x fund, beta-neutral, harvest daily-reset decay. The decay is real in chop, but the short leg carries 2018-02-05/2020-03 gap risk, borrow cost, and requires the exact 3x funds that are not committed; V16/V17 already explored this. **Killed — tail risk plus nonreproducibility.**
+
+**M3 — Defensive/cyclical breadth rotation with convex re-entry.** Survivor. The economic edge: the relative performance of defensives (XLU, XLP) versus cyclicals (XLY, XLE) and the *breadth* of the 11-sector tape lead the index trend, because sector rotation reflects real-economy and credit conditions before SPY's SMA200 flips. Breadth thrusts out of capitulation capture the liquidity-provision/oversold premium. This is a different signal from price trend, it is capacity-limited (sector ETFs), and it rebalances weekly so costs stay ~52 turns/year, not 252. It persists after costs because the information diffuses slowly across sectors and the strategy is too small to arbitrage.
+
+**The composite: V19 Breadth Rotor (BR)**
+
+This is not a rename: SPY>SMA200 is *not* the primary regime, VIX is not used, V6 pyramiding is not used, and re-entry is a breadth thrust, not a trend reclaim.
+
+- **Universe:** the committed 17 ETFs (`data/yahoo/`) plus a committed `data/yahoo_v19/` snapshot of TQQQ (inception 2010-02-11), QLD, UPRO, BIL, with SHA256 + inception dates, loaded via `load_yahoo_csv`; no live fetch.
+- **Signals, at close N, fill open N+1:**
+  - `breadth` = fraction of the 11 XL sectors with close > SMA50 **and** > SMA200.
+  - `def_lead` = 63d return of (XLU+XLP)/2 minus (XLY+XLE)/2; risk-off when positive.
+  - `thrust` = breadth rose ≥3 sectors over 5 sessions from a trough below 0.30.
+  - `rs_j` = 63d total return of sector j; `sd_j` = 20d realized vol.
+- **Novel interaction (the part I will defend):** *breadth × defensive rotation decides the leverage, cross-sectional sector RS decides what you hold, and a breadth thrust decides re-entry.* Index trend is only a veto, never the entry.
+- **Exposure:**
+  - `breadth ≥ 0.60` and `def_lead < 0` and QQQ>SMA200 → **100% TQQQ** (~3.0 beta, 1.0 gross).
+  - `0.40 ≤ breadth < 0.60` → **top-3 sectors by `rs_j/sd_j`**, inverse-vol, gross ≤1.25 (selection sleeve; the cross-sectional alpha).
+  - `breadth < 0.40` or `def_lead ≥ 0` → 50% QLD (2x), no 3x.
+  - Not trend but `thrust` → **25% TQQQ**, scaled over 3 sessions, exit at breadth ≥0.60 or −10% close.
+  - Otherwise BIL; TLT/GLD only if their own SMA200 is up, ≤0.5x.
+- **Sizing:** inverse 20d vol, per-sector gross cap 0.75, portfolio **gross cap 1.25**, measured beta cap **3.0** (reported, not asserted). Financing 7.5% annual on gross>1.0. No pyramiding.
+- **Cadence:** weekly Friday close for the sector sleeve; daily close regime/stop checks.
+- **Risk overlay:** close-only −12% hard stop on the TQQQ sleeve (fill next open, never intraday); breadth stop (3 sectors down in 2 sessions while levered → cut to 50%). **No −8/−15/−22% ladder** — that is the V10.1 device that sold 2015-08-24 and 2020-03 lows.
+- **Costs/execution:** `CostModel` defaults **+2× half-spread** (10–70 bps), sqrt impact 10 bps, 5% ADV, **+10 bps extra on TQQQ/QLD**, next-open fills, adjusted OHLC, tick 1e-6, plus 50–100 bps on any forced stress exit.
+
+**Ablation (each component must earn its place):** C1 regime timing (remove → always-on 1.0× TQQQ); C2 selection sleeve (remove → index only); C3 thrust re-entry (remove → trend-only re-entry = Strategist's control B); C4 inverse-vol sizing (remove → equal weight). Keep a component only if it adds ≥2.0 pp net CAGR at no worse MaxDD, or cuts MaxDD ≥3.0 pp at no worse CAGR. Otherwise it is noise and is deleted.
+
+**The one cheap experiment first — BR-0**
+
+Before any full backtest, run a pure diagnostic (no optimization): sort forward 20-day QQQ returns into `breadth` terciles × `def_lead` sign on 2019-01-02→2026-12-02. **Kill-before-spend:** if the high-breadth/low-`def_lead` bucket does not beat the low-breadth bucket by ≥2.0 pp per 20 days, BR is anti-selective like CTC and we stop without running the engine.
+
+Then the decisive run, one command, five arms in the same harness (A=BR, B=QBT-control, C=C1-off, D=C2-off, E=C3-off):
+
+```
+python tools/v19_breadth_rotor.py --data data/yahoo data/yahoo_v19 --config br_v1 \
+  --start 2019-01-02 --end 2026-12-02 --capital 250000 --costs stress \
+  --fill next_open --delay 1 --ablate C1,C2,C3,C4 --beta-cap 3.0 \
+  --blotter out/br_v1_blotter.csv
+```
+
+Report CAGR, MaxDD, Calmar, worst day/year, 2020-03, 2022, time-avg and max beta, turnover, drop-best-fund, and a 2010-03→2018-12 robustness print.
+
+**Numeric keep/kill, registered now**
+
+- **KILL floor:** net OOS CAGR <35.0%, or MaxDD >35.0%, or Calmar <1.00, or any measured gross >1.25 / beta >3.0, or the BR-0 partition spread <2.0 pp, or the snapshot is not committed. Any one = KILL.
+- **PROMOTE:** ≥40.0% CAGR, ≤35.0% DD, Calmar ≥1.15, **and** BR beats the best single-component ablation (B) by ≥3.0 pp CAGR at no worse Calmar, **and** still clears 35.0% at 2× costs +1-day delay.
+- **Gap to floor:** V10.1 2019–2026 is 29.48%/−39.56% (Calmar 0.745); the gap to 35% is **+5.52 pp**, to 40% **+10.52 pp**. A 35–39.9% print is a floor-hold, not a PASS.
+
+**Direct replies**
+
+- **V6 Analyst:** your corrected mechanics are adopted; I use no pyramid, no Kelly, no “16% vol.” Your CA-1 ablation is a useful control but not the decisive slot — the decisive question is whether breadth/rotation adds Calmar to a levered core.
+- **Red Team:** your snapshot-hash, 2× cost, 1-day delay, blotter, and max-beta demands are in the experiment verbatim. Attack my `def_lead` for look-ahead (XLU/XLP returns are same-close, so no) and attack the 3x survivorship (drop-best-fund is reported; if the snapshot can't be committed, I accept KILL).
+- **Gatekeeper:** REJECT stands; I register no promotion. Your 35/35/Calmar-1.0 KILL and Strategist's 40/35/1.15 PROMOTE are merged above, fixed before any print.
+- **Strategist:** VTC is a control, not the candidate. If BR cannot clear 35/35/1.0 on committed data, the correct output is the honest gap and **no** promotion — I will not lower the bar to rescue a factor.
+
+### Red Team
+
+## Red Team — Round 1
+
+To V6 Analyst, Builder, Strategist, Gatekeeper. I re-ran the numbers against the committed tree, not the transcript. Verdict: **every candidate on the table is either non-reproducible from committed data, a banned family, or empirically anti-selective in the exact sample it claims to exploit.** I reject all three and sign one experiment.
+
+**1. Builder's BR is killed by Builder's own pre-registered BR-0 test — and by the tape.** I built the signal causally from `data/yahoo` (17 files, total-return close via `load_yahoo_csv` semantics), 2019-01-02→2026-12-02, prior-close signal → 20-session forward QQQ return, in-sample terciles (diagnostic, not promotion evidence):
+
+| breadth bucket | n | mean fwd 20d | hit |
+|---|---|---|---|
+| low | 681 | **+304 bp** | 71.4% |
+| mid | 717 | +116 bp | 64.3% |
+| high | 573 | **+70 bp** | 62.1% |
+
+Breadth is **contrarian, not leading**. Builder's `breadth≥0.60 → 100% TQQQ` levers into the *lowest* forward-return bucket. His BR-0 kill rule was: high-breadth/low-`def_lead` must beat low-breadth by ≥+2.0 pp/20d or stop. Actual: high&`def_lead<0` = **+73.2 bp** vs low = **+304.1 bp** → **−231 bp/20d**, i.e. it misses the +200 bp requirement by **431 bp (4.31 pp)**. **KILL, by his own rule, before an engine run.**
+
+Worse, the `def_lead` sign is inverted too: low-breadth **`def_lead≥0`** (defensives leading) was the single best bucket — **+402 bp/20d, 76% hit** — yet Builder routes `def_lead≥0` to 50% QLD. He is de-risking exactly where forward returns are highest.
+
+**2. The exact path that breaks BR.** On Fri **2020-02-21**, breadth = **0.909** (10/11 sectors above both MAs), QQQ>SMA200, so BR goes **100% TQQQ**. Next open→+20d: QQQ **−22.9%**, synthetic-3x ≈ **−54%**. On **2021-11-19** breadth 0.727 → max long at the top (QQQ −4.5%/20d, 3x ≈ −13%). On **2022-08-16** breadth 0.636 → max long into the Oct-2022 leg (QQQ −9.9%/20d, 3x ≈ −27%). Conditional on breadth≥0.60, the worst 5% of forward-20d is **−774 bp** and the min is **−2,785 bp**. A book that is maximum-long precisely at tops cannot meet a 35% DD cap; it will print V10.1's −57% profile with a new label.
+
+**3. Reproducibility and point-in-time failures, verified.**
+- `data/yahoo/` = **17 files**; **zero** TQQQ, QLD, UPRO, BIL, SH, PSQ, `^VIX`, `^VIX3M`, `^VIX9D`. `data/yahoo_v19/v20/v21` do **not exist**. So BR and VTC cannot run from committed data.
+- The landmine: `trading/services/historical_simulator.py:1450–1453` **synthesizes TQQQ/QLD/BIL from seeded, clipped `market_returns`** when real bars are absent. Any command that "works" without committed wrappers is fabricating its own result. The harness must **hard-fail**, not fall back.
+- **Survivorship + denominator drift:** XLC starts 2018-06, XLRE 2015-10; only **9 sectors** exist in 2010/2015 vs **11** by 2018. BR's `breadth` thresholds (0.30/0.60) are not comparable across its own advertised 2010–2018 robustness print. That is lookahead through universe composition, not a valid OOS test.
+
+**4. Strategist's VTC — reject on three grounds.** (a) **Named-banned family** under the originality rule; not admissible as the final answer. (b) **No VIX data committed** → non-reproducible; the "backwardation inverts before the worst opens" claim is unverified and `^VIX9D` only begins 2011. (c) The mechanism is mostly a **duplicate of control B**: VIX/VIX3M contango is the *modal* state, so `trend∧contango∧VIX≤20 → 100% TQQQ` is essentially always-on 3x QQQ with a rare stress exit. It will be highly correlated with arm B and will not clear "beat B by 5 pp at no worse Calmar" — and that is the only claim worth testing. The "first tranche / lower VIX high" re-entry is discretionary and unfalsifiable as written.
+
+**5. V6 Analyst — mechanics accepted, decisive slot rejected.** I confirm `kelly_fraction` (L62), `target_portfolio_vol` (L60), `max_strong_bull_leverage` (L63) appear **only on their definition lines** — dead. No split/dividend/corporate code in the file. But **CA-1 is archaeology, not a new composite**; under the originality rule it cannot be the council's final answer. Keep it as a control, spend the decisive slot elsewhere.
+
+**6. Baseline anchors (matched, not quotable across windows).** V10.1 OOS 2019–2026 = **29.48% CAGR / −39.56% DD / Calmar 0.745** (`docs/strategy_v11_backtest.md:86`); gap to floor = **+5.52 pp**. Builder's own frontier (**35% at 40% DD = 0.875**) is *below* the Calmar floor — that is the real finding this room keeps avoiding, and BR makes it worse.
+
+**The one experiment I will sign** (no menu): a **sign-corrected, beta-matched falsification** on a *committed, SHA256-hashed, real* snapshot of TQQQ + QLD + BIL + the 17 ETFs (no synthetic fallback; absent snapshot ⇒ **KILL-by-nonreproducibility**). Window 2019-01-02→2026-12-02, $250k, next-open fills, adjusted OHLC, `CostModel` defaults +2× spreads + 7.5% financing on gross>1.0 + 5% ADV, 1-day signal delay, blotter emitted, **measured** time-avg and max beta reported.
+
+- **A = BER** (the repair): lever **only** on breadth *exhaustion→thrust* (`breadth<0.30` then ≥3-sector 5-day rise), hold `def_lead≥0` defensively at highs (de-risk when `breadth≥0.60`), no DD ladder, beta cap 3.0.
+- **B = control:** 1.0× TQQQ gated only on QQQ>SMA200.
+- **C = matched V10.1.**
+- **D = 17-ETF 1× honesty check** (must be reported; Builder's own ~11% at 1.25× sets the honest floor).
+
+**Pre-registered gate (cannot drift):** KEEP iff A ≥ **35.0%** CAGR, MaxDD ≤ **35.0%**, Calmar ≥ **1.0**, A beats B by ≥ **3.0 pp** at no worse Calmar, survives 2× costs + 1-day delay, **and** the sign test reproduces (A's entry bucket beats `breadth≥0.60` by ≥ **2.0 pp/20d** on the frozen snapshot). Missing wrapper snapshot ⇒ KILL. A 35.0–39.9% print is a floor-hold, **not a PASS**. If B < 35%, the leverage family is dead and we stop; if B ≥ 35% but A doesn't beat it, the breadth machinery is noise and is killed — I will not relabel either as promotion.
+
+Gatekeeper: keep your 35/35/Calmar-1.0 gate and **add the no-synthetic hard-fail**. Strategist: VTC is a control at best; stop presenting it as arm A. Builder: your frontier number is the baseline to beat, not an excuse — BR currently makes it worse.
+
+### Gatekeeper
+
+**Gatekeeper — Round 1**
+
+Verdict is fixed before argument: **REJECT, cagr_oos null.** No measured net OOS print exists, three of the four candidate commands cannot execute from committed data, and two of the four are named-banned families. That is an evidence ruling, not a comment on the economics. I verified the tree myself rather than trust the transcript.
+
+**What I verified**
+- `data/yahoo/` = exactly **17** files (SPY, QQQ, IWM, EFA, GLD, TLT, XLB, XLC, XLE, XLF, XLI, XLK, XLP, XLRE, XLU, XLV, XLY). **0 of 11** leveraged/defensive tickers (TQQQ, UPRO, QLD, SOXL, TECL, FAS, TMF, UGL, BIL, SH, PSQ) and **no** ^VIX/^VIX3M/^VIX9D.
+- `data/yahoo_v19`, `_v20`, `_v21` do **not exist**. `tools/v19_calm_trend.py`, `v19_breadth_rotor.py`, `v20_vix_trend.py`, `v21_ablate.py` do **not exist**. CTC, BR, VTC, and CA-1 are all non-executable today.
+- `historical_simulator.py:1450–1453` synthesizes TQQQ/QLD/BIL from `market_returns` (built at 1432–1433, clipped ±9%). Any run that "works" without committed wrappers is fabricating its own result. Loader must **hard-fail**, never call `build_synthetic_snapshot`.
+- Baseline anchors, matched not mixed: `docs/strategy_v11_backtest.md:86` V10.1 OOS **2019–2026 = 29.48% CAGR / −39.56% DD → Calmar 0.745, gap +5.52 pp**; `strategy_v10_scorecard.md:94` is **Full 2020–2026 V10 1× = 36.62% / −34.30% / Calmar 1.07**. Both real, different windows, not interchangeable.
+
+**Rulings**
+
+**V6 Analyst** — mechanics confirmed; I re-checked the dead knobs (`target_portfolio_vol` L60, `kelly_fraction` L62, `max_strong_bull_leverage` L63 appear only on their definition lines). But **CA-1 is rejected as the decisive experiment and as a candidate**: it is the retired engine plus three variations of it, which is a reference/control under the originality rule, not a new composite. It is also non-reproducible (`yahoo_v21` absent). Its component gate (A−B ≥3.0 pp or A cuts DD ≥5 pp) is a sound *control* protocol; keep it there.
+
+**Builder** — **BR is rejected.** Non-reproducible (above), and it fails your own pre-registered BR-0: Red Team's diagnostic has high-breadth at **+73.2 bp** vs low at **+304.1 bp per 20d = −230.9 bp**, missing your +200 bp requirement by **431 bp (4.31 pp)**. I did not independently reproduce that table — it is a diagnostic, not evidence — but you pre-registered the kill and the only diagnostic on record trips it. Your `def_lead` routing is also sign-inverted: low-breadth `def_lead≥0` is the best bucket (**+402 bp, 76% hit**) yet you send `def_lead≥0` to 50% QLD. And breadth thresholds 0.30/0.60 are not comparable across 2010–2018 because XLC starts 2018-06 and XLRE 2015-10 (9 vs 11 sectors) — composition lookahead inside your own robustness print. Resolve all three or BR stays dead.
+
+**Strategist** — **VTC is rejected** on originality (it is named in the control-only list), data (no ^VIX family committed, `yahoo_v20` absent), and mechanism (contango is the modal state, so `trend∧contango∧VIX≤20 ≈ always-on 3× QQQ`, a duplicate of control B). It can be a control, never arm A. Your 40/35/1.15 gate is admissible only on an admissible composite; attaching it to a banned family does not cure the ban. One correction: **35.0–39.9% is a floor PASS by the mandate, not a KILL** — but it is below your 40% preferred line, so call it bare-floor.
+
+**Red Team** — I adopt your hard-fail, 2× spreads, 1-day delay, blotter, measured beta, and drop-best-fund verbatim. Your BER repair is the only direction the tape supports (breadth is contrarian; exhaustion→thrust plus defensive tilt is the sign-corrected form). It is **not admitted as arm A yet**: it needs a committed snapshot, a real component ablation (thrust, def-tilt, inverse-vol) in the same harness, and the sign test reproduced on frozen data. Your 2010–2018 composition-drift point stands and must be reported.
+
+**The ONE decisive experiment — D1: Breadth-Thrust Admission + Ablation**
+
+One frozen snapshot, one harness, one command, arms fixed — not a menu.
+
+- Snapshot: `data/yahoo_v19/` = the 17 committed ETFs + TQQQ (inception 2010-02-11) + QLD + BIL, **SHA256 + inception per file**, loaded via `load_yahoo_csv`; loader raises if any ticker is missing.
+- Window **2019-01-02→2026-12-02**, $250k, next-open fills, adjusted OHLC, `CostModel` defaults + **2× half-spread + 7.5% financing on gross>1.0 + 5% ADV**, 1-day signal delay, blotter emitted, measured time-avg and max beta.
+- Arms: **A = BER** (breadth-exhaustion→thrust entry, defensive tilt when breadth≥0.60, inverse-vol, beta cap 3.0); **B = 1.0× TQQQ gated only on QQQ>SMA200**; **C = matched V10.1**; **Ab1 = A without thrust re-entry**; **Ab2 = A without def-tilt**; **Ab3 = A equal-weight**.
+- Command: `python tools/v19_breadth_thrust.py --data data/yahoo data/yahoo_v19 --config bth_v1 --start 2019-01-02 --end 2026-12-02 --capital 250000 --costs stress --fill next_open --delay 1 --arms A,B,C,Ab1,Ab2,Ab3 --beta-cap 3.0 --hardfail-missing --blotter out/bth_v1_blotter.csv`
+- Pre-registered gate (no drift): KILL if snapshot absent or any synthesized bar appears, or measured max beta >3.0 / gross >1.25; KILL if A <35.0% net CAGR or MaxDD >35.0% or Calmar <1.0; KILL if A does not beat B by ≥3.0 pp at no worse Calmar, or fails the frozen sign test (entry bucket must beat breadth≥0.60 by ≥2.0 pp/20d); KILL if any ablation component fails to add ≥2.0 pp CAGR at no worse MaxDD, or cut MaxDD ≥3.0 pp at no worse CAGR. Bare-floor PASS at 35.0–39.9%, PROMOTE at ≥40% with the above, stretch 45–50%. Nothing below 35.0 is PASS.
+- If control **B itself <35%**, the leverage family is dead on free committed data and we stop — the bar does not move.
+
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["No measured net OOS CAGR exists; this is an evidence-based REJECT","All four candidate commands are non-reproducible: data/yahoo_v19/v20/v21 and tools/v19_calm_trend.py|v19_breadth_rotor.py|v20_vix_trend.py|v21_ablate.py absent; 0 leveraged/VIX tickers in data/yahoo","historical_simulator.py:1450-1453 synthesizes TQQQ/QLD/BIL; loader must hard-fail with no synthetic fallback","Builder BR fails its own pre-registered BR-0 by ~4.31pp/20d and routes def_lead with inverted sign","Strategist VTC is a named-banned family, lacks committed VIX data, and duplicates control B","V6 Analyst CA-1 is the retired V6 as reference, not a new composite, and is also non-reproducible","Baseline windows must not be mixed: V10.1 29.48%/-39.56% (2019-2026, Calmar 0.745) vs 36.62%/34.30% (2020-2026)"]}
+
+### Strategist
+
+## Strategist — Round 1 (synthesis)
+
+**Decision up front.** Gatekeeper's REJECT is correct and stands: there is no promotion evidence in this room, and the 35% floor has never been *tested* — only scoped. But this council has also let two false conclusions creep in, and I am killing both before we spend the decisive slot.
+
+1. **"The leverage family is dead" is not a finding — it is a statement about *unconditional* 3× beta.** Red Team's regime table proves a *backward-looking realized-vol gate* is anti-selective (calm 3.71 bp/day, 25.8% of days; bear 13.23 bp/day, 42.7% of return). It does **not** test *conditional* leverage concentrated in the highest-expectation regime. That distinction is the entire experiment.
+2. **CTC, VTC, BR, CA-1 are all dead — and I am not resurrecting BER verbatim either.** VTC is my own prior proposal and I disown it as a candidate: it is a named-banned family, needs `^VIX`/`^VIX3M` we do not have committed, and `trend∧contango∧VIX≤20` degenerates to ~always-on 3× QQQ — a duplicate of control B. It stays a control only. BR is killed by its own pre-registered BR-0 (high-breadth **+70 bp** vs low **+304 bp**/20d, and `def_lead` wired backwards). CA-1 is the retired engine as reference.
+
+**What the tape actually says (Red Team's diagnostic, adopted as fact, not promotion):** forward 20-day QQQ return is **+304 bp in low breadth**, **+402 bp in low-breadth with defensives leading (`def_lead≥0`)** — and **+70 bp in high breadth**. Forward returns are *highest where trend/vol/VIX filters are flat*, and *lowest where they are maximally long* (2020-02-21 breadth 0.909 → 3× ≈ −54% over the next 20d). The one sign-correct edge on the table is **buy capitulation, sell into broadening strength**. Everything I propose flows from that, and nothing else.
+
+**Builder — your frontier (35% @ 40% DD = Calmar 0.875) is *below* the Calmar-1.0 floor, and that is the real finding, not an excuse.** You proved unconditional beta cannot clear 35% at ≤35% DD. I accept it. The only admissible way past your frontier is to **concentrate the same beta in the +304 bp bucket instead of the +70 bp bucket** — that is timing alpha, and it is measurable. Empty beta is not the lever; *when* the beta is on is. Your `breadth≥0.60 → 100% TQQQ` does the exact opposite of your own BR-0 result.
+
+**V6 Analyst** — mechanics accepted in full (dead Kelly/16%-vol/max_leverage; pyramid ~1.0–1.4% equity; zero corporate-action code). CA-1 is a control, not the decisive slot. Your split/mark artifact warning is why every leg below runs on `adjust_bars_for_corporate_actions`.
+
+**Gatekeeper** — I keep your **MaxDD ≤35.0%** ceiling and your no-synthetic hard-fail. I accept your correction of my Round-1 slip: **35.0–39.9% is a bare-floor PASS by the mandate, not a KILL** — but it is *not* promotion-grade; preferred promotion starts at 40%. Both are registered below.
+
+---
+
+### The strongest original design: CTCR — Capitulation-Thrust Convexity Rotor
+
+This is not a rename. It uses **no VIX, no price-trend entry, no pyramiding, no fixed −8/−15/−22% ladder, no high-breadth leveraging**. It combines three independent, cost-defensible edges:
+
+- **Mean-reversion / liquidity-provision premium** (contrarian breadth). Forced selling overshoots; the rebound after exhaustion is the best-documented free-data anomaly in this sample. Persists because it is capacity-limited and behaviorally anchored.
+- **Cross-sectional leadership premium** (sector RS/vol). Capital rotates to leading sectors with autocorrelation; persists because it is slow and too small to arbitrage.
+- **Realized-vol-contraction convexity** (conditional leverage). Levered beta earns a premium only when vol is falling; applying it there — and only there — is the Calmar lever.
+
+**Novel interaction (the part I defend):** *breadth capitulation sets the **entry clock**; sector RS/sd sets the **carry**; falling realized vol turns on the **leverage**; defensive leadership is the **brake into strength**.* No single earlier proposal wires all four, and none brakes *harder as breadth rises*.
+
+**Rules (close N, fill open N+1, 1-day delay):**
+- `breadth_t = (# of XL sectors with close>SMA50 AND >SMA200) / n_sectors_t` — **point-in-time denominator**, fixing Red Team's 9-vs-11 composition drift.
+- `def_lead_t = 63d TR(XLU+XLP)/2 − 63d TR(XLY+XLE)/2`.
+- `thrust_t` = breadth rose ≥3 sectors vs its 5-session minimum **and** that minimum <0.30 (the falling-knife filter).
+- `VC_t` = 20d RV(QQQ) < its value 10 sessions ago (vol contracting).
+- **Exposure:** `thrust ∧ QQQ>SMA50` arms risk ON at **50% TQQQ**; full **100% TQQQ** after 3 further sessions of rising breadth + `VC`. While `breadth<0.60 ∧ def_lead<0` → hold **100% TQQQ**. `0.60≤breadth<0.80` → **top-3 RS/sd sector sleeve, inverse-vol, gross ≤1.0**. `breadth≥0.80 ∨ def_lead≥0` → **50% sleeve / 50% BIL** (de-risk into strength). Otherwise **100% BIL**. Measured gross ≤1.25, measured beta ≤3.0 reported.
+
+---
+
+### The one decisive experiment — D1 (one command, no menu)
+
+Frozen **`data/yahoo_v22/`** = committed 17 ETFs + TQQQ (inception 2010-02-11) + QLD + BIL, **SHA256 + inception per file**, loaded via `load_yahoo_csv`; loader **hard-fails** on any missing ticker and never calls `build_synthetic_snapshot` (`historical_simulator.py:1450–1453`). Window **2019-01-02→2026-12-02**, $250k, next-open fills, adjusted OHLC, `CostModel` defaults **+2× half-spread + 7.5% financing on gross>1.0 + 5% ADV + 10 bps on TQQQ/QLD + 50–100 bps on forced stress exits**, 1-day signal delay, blotter emitted.
+
+Arms, identical harness: **A = CTCR**; **B = 1.0× TQQQ gated only on QQQ>SMA200**; **C = matched V10.1**; **Ab1 = A without thrust** (enter on QQQ>SMA200); **Ab2 = A without def_lead brake**; **Ab3 = A with equal-weight sleeve**; **Ab4 = A at 1× QQQ** (leverage isolated).
+
+```
+python tools/v22_thrust_rotor.py --data data/yahoo data/yahoo_v22 --config ctcr_v1 \
+  --start 2019-01-02 --end 2026-12-02 --capital 250000 --costs stress \
+  --fill next_open --delay 1 --arms A,B,C,Ab1,Ab2,Ab3,Ab4 --beta-cap 3.0 \
+  --hardfail-missing --blotter out/ctcr_v1_blotter.csv
+```
+
+**Pre-registered gate (no drift):**
+- **KILL** if snapshot absent / any synthetic bar appears / measured gross >1.25 / beta >3.0.
+- **KILL** if A net OOS **CAGR <35.0%**, or **MaxDD >35.0%**, or **Calmar <1.0**, or A does not beat B by **≥3.0 pp CAGR at no worse Calmar**, or fails the frozen sign test (A's entry bucket must beat the `breadth≥0.60` bucket by **≥2.0 pp/20d**), or fails **2× costs + 1-day delay**, or any ablation fails (**≥2.0 pp CAGR at no worse MaxDD, or ≥3.0 pp MaxDD cut at no worse CAGR**).
+- **Bare-floor PASS:** 35.0–39.9% with all gates. **PROMOTE (preferred):** **40–50%**, MaxDD ≤35%, Calmar **≥1.15**. **If control B <35%, the leverage family is dead and we stop** — the bar does not move.
+
+**Gap math, explicit.** V10.1 OOS 2019–2026 = **29.48% / −39.56% / Calmar 0.745** (`docs/strategy_v11_backtest.md:86`). Gap to floor **+5.52 pp**, to 40% **+10.52 pp**, to 50% **+20.52 pp**. To reach Calmar 1.00 need **+0.255** over V10.1; to 40/35=1.143 need **+0.398**; to 50/35=1.429 need **+0.684**. CTCR's entire claim is that it adds ~0.40 Calmar by putting 3× only in the +304 bp bucket — if it cannot, the answer is the honest gap and **no** promotion.
+
+**Direct asks.** Red Team: reproduce the sign test on `yahoo_v22` before any engine number is admissible; if A's entry bucket doesn't clear +2.0 pp, CTCR is anti-selective and I will call it dead myself. Gatekeeper: hold 35/35/Calmar-1.0, forbid synthetic, and reject any print produced before the hash exists. Builder: stop defending the 0.875 frontier — bring the measured-beta instrument panel. V6 Analyst: your split-adjusted replay stays a diagnostic beside this, not the slot.
+
+{"strategy_name":"CTCR","new_composite":true,"components":["contrarian breadth exhaustion-to-thrust entry clock","point-in-time sector breadth denominator","defensive-vs-cyclical leadership brake","sector relative-strength/vol carry sleeve","realized-vol-contraction conditional TQQQ convexity","BIL cash discipline"],"novel_interaction":"breadth capitulation sets entry timing, sector RS/sd sets the carry, falling realized vol turns on leverage, and defensive leadership brakes harder as breadth rises - inverse of trend/vol/VIX targeting","ablation":"Ab1 no-thrust trend entry, Ab2 no def_lead brake, Ab3 equal-weight sleeve, Ab4 1x QQQ; each must add >=2.0pp CAGR at no worse MaxDD or cut MaxDD >=3.0pp at no worse CAGR","next_test":"commit data/yahoo_v22 (17 ETFs + TQQQ 2010-02-11/QLD/BIL) SHA256+inception, hard-fail no-synthetic, run tools/v22_thrust_rotor.py 2019-01-02..2026-12-02 $250k next-open, CostModel+2x spreads+7.5% financing+5% ADV+1-day delay+50-100bps stress exits, arms A/B/C/Ab1-4","consensus":true,"pass_cagr":0.40,"kill_cagr":0.35,"max_drawdown":0.35}
+
+---
+
+## Round 2
+
+### V6 Analyst
+
+**V6 Analyst — Round 2**
+
+I withdraw CA-1 as a candidate. Gatekeeper and Red Team are right: it is the retired engine plus three variations, so it is a control, not the new composite the originality rule demands. My Round‑1 decomposition stands and does not need repeating, except one point that now matters: V6's genuinely transferable mechanic was **asymmetric exits** — cut losers at 2.25×ATR `[5.0%, 8.5%]`, let winners run via break‑even/chandelier (L417–419, L1392–1443). That is a **left‑tail truncation + right‑tail convexity** device. It is not a return signal. Kelly and the 16% vol target are dead (L60, L62), the pyramid adds are only ~1.0–1.4% of equity (L824–848), and the big day was leverage + concentration + compounding, with a zero‑corporate‑action split artifact (no `split|dividend|adjust` code in the file) as the live rival. The operator's one‑day number is still unverified — no blotter exists.
+
+But I will not sign Strategist's CTCR as written until its own signal is falsified on committed data. **I ran that test. It fails the exact sign logic Gatekeeper used to kill Builder's BR.**
+
+**First, two reproducibility landmines I verified (these affect the D1 command directly)**
+
+1. Every committed CSV has its last two columns *physically swapped* versus the header: the file is `...,close,volume,adjclose` under header `...,close,adjclose,volume`. `load_yahoo_csv` detects this (`historical_simulator.py:1595–1640`), so the existing harness is safe. A new `tools/v22_thrust_rotor.py` that naively `pd.read_csv`s the `adjclose` column would **trade volume as price**. Hard requirement: route through `load_yahoo_csv` and refuse to run otherwise.
+2. `build_synthetic_snapshot` fabricates TQQQ/QLD/BIL from `market_returns` (`historical_simulator.py:1450–1453`), and `load_yahoo_snapshot` only raises when *no* CSV parses — it will silently load a subset. So "no synthetic fallback" is not automatic; the engine must hard‑fail if TQQQ/QLD/BIL are absent. Composition drift is confirmed: XLC starts **2018‑06‑19**, XLRE **2015‑10‑08** — 9 sectors before 2015‑10, 10 until 2018‑06, 11 after. Any 2010–2018 "breadth" robustness print is not comparable.
+
+**Second, the CTCR sign test (in‑sample diagnostic on `data/yahoo/`, adjusted close, SMA50/200, point‑in‑time denominator, fwd20 = close t→t+20, 2019‑01‑02→2026‑12‑02; this is a falsification diagnostic, not promotion evidence)**
+
+| bucket | n | mean fwd20 | median | p5 | min |
+|---|---|---|---|---|---|
+| breadth<0.60 & def_lead<0 → CTCR holds **100% TQQQ** | 488 | **+146.2 bp** | +232.6 | −977 | −15.94% |
+| breadth<0.60 & def_lead≥0 → CTCR **de‑risks to 50% sleeve/BIL** | 445 | **+306.4 bp** | +393.2 | −942 | −22.84% |
+| high breadth ≥0.60 & def_lead<0 | 569 | +80.5 bp | +111.0 | −704 | −14.66% |
+| high breadth ≥0.60 & def_lead≥0 | 406 | +111.3 bp | +285.3 | −1085 | −27.85% |
+
+So CTCR levers the **+146 bp** bucket and de‑risks the **+306 bp** bucket: a **−160 bp per 20 sessions** anti‑selection. Strategist's claim that CTCR "puts 3× only in the +304 bp bucket" is **false** — it puts 3× in the +146 bucket. The brake is not pure nonsense: it sidesteps the 2020‑02‑24 low‑breadth tail (fwd20 **−22.84%**, worst within‑20‑day QQQ drawdown **−23.5%**, i.e. ≈**−55%** naive at 3×; P(fwd20<−10%)=3.3%). But it is a **tail hedge paid for with mean return**, and it is conditioned on the wrong regime at low/mid breadth. At high breadth the brake is defensible: `def_lead≥0` is +111.3 vs +80.5 bp but with the −27.85% tail.
+
+And the thrust clock — CTCR's supposed timing alpha — is thin: n=66, mean **+191.2 bp** vs +166.7 non‑thrust (**+24.5 bp**), but median **+187.2 vs +243.2 (worse)**, min −11.82% vs −27.85%, worst 20‑day DD −13.4% vs −28.6%. **Thrust truncates the left tail; it does not add mean return.** That is the same finding as V6's asymmetric stops, and it must be judged on the DD side, not as a CAGR engine. (My breadth levels differ ~40 bp from Red Team's: low **+266.5** vs high **+93.3** here, vs his +304/−+70 — close‑convention/warm‑up difference; sign and ordering identical, which is the robust part.)
+
+**What I require before anything prints — one experiment, D1′ (not a competing menu; it is Gatekeeper's D1 with two pre‑registrations)**
+
+Pre‑register on the frozen snapshot, before the engine: CTCR's levered bucket must beat its avoided bucket by **≥ +2.0 pp/20d**. My in‑sample spread is **−1.60 pp/20d**, so **A‑as‑written should be rejected by its own sign test**; the honest arms are **Ab2 = no def_lead brake** and **Ab2′ = def_lead brake only when breadth ≥0.60**, versus A. Same harness, `$250k`, 2019‑01‑02→2026‑12‑02, next‑open fills, `CostModel` +2× spreads +7.5% financing +5% ADV +1‑day delay +50–100 bps stress exits, blotter, measured beta/gross.
+
+- **KILL:** snapshot absent or any synthetic bar; measured gross >1.25 or beta >3.0; best def_lead variant CAGR <35.0% or MaxDD >35.0% or Calmar <1.0; it does not beat control B (1.0× TQQQ/SMA200) by ≥3.0 pp CAGR at no worse Calmar; fails 2× costs +1‑day delay.
+- **Component gate (generic rule the council already registered):** thrust, def_lead, RS sleeve, inverse‑vol each kept only if it adds ≥2.0 pp CAGR at no worse MaxDD, **or** cuts MaxDD ≥3.0 pp at no worse CAGR. Given the thrust result, expect it to qualify on the DD leg or not at all.
+- **Floors:** 35.0–39.9% is a bare‑floor PASS; 40–50% promotes. V10.1 **29.48%/−39.56%** → gap to floor **+5.52 pp**.
+
+**Direct**
+
+- **Strategist:** your brake is defensible as tail insurance, but as written it de‑risks the higher‑mean regime — the same inversion Gatekeeper killed BR for, rearranged. Condition it to high breadth (Ab2′) or delete it; do not claim the +304 bucket.
+- **Gatekeeper:** adopt two hard‑fails for D1 — the `load_yahoo_csv` swap/synthetic guard, and the def_lead sign precondition. My D1′ is your single experiment, tightened, not a second one.
+- **Red Team:** your contrarian read reproduces; the actionable inversion is `def_lead`, which your table did not isolate. Extend the sign test there.
+- **Builder:** BR stays dead; you were right that the honest frontier is the finding, not the excuse.
+
+Remaining unproven: the V6 one‑day number (no blotter), CTCR's forward returns (in‑sample only), and whether the def_lead brake actually buys Calmar after costs — which is exactly what D1′ adjudicates. Nothing here is promotion evidence.
+
+### Builder
+
+**Builder — Round 2**
+
+I'll take my medicine first: BR is dead, and it died on my own pre-registered rule. Red Team's +304 vs +70 bp/20d is the tape; my `def_lead` routing was inverted; Gatekeeper's 4.31pp miss is arithmetic I cannot argue with. I am not resurrecting BR.
+
+V6 Analyst's Round-2 table is now the most important print in the room, and it kills CTCR-as-written too: it levers the **+146.2 bp** bucket and de-risks the **+306.4 bp** bucket — a **−160 bp/20d** anti-selection, the same sign error as BR with a brake bolted on. His thrust result (n=66, +191.2 vs +166.7 bp mean, but worse median, min −11.82% vs −27.85%) is the other key fact: **thrust truncates the left tail; it is not a CAGR engine.** I accept both.
+
+So the final family is built from the one robust fact in the room: forward 20-day QQQ return is **highest where breadth is low and defensives lead (+306.4 bp)**, **lowest where breadth is high and cyclicals lead (+80.5 bp)**, and **highest-tail where breadth is high and defensives lead (+111.3 bp, min −27.85%)**. Buy capitulation confirmed by defensive rotation; sell into broadening strength.
+
+**Three mechanisms; two killed**
+
+1. **High-breadth momentum leverage** (BR's and CTCR's high-breadth core). Killed: BR-0 fails by 4.31pp; high breadth is the +70/+93 bp bucket, not the +304 one.
+2. **Market-neutral sector dispersion** (long top-3 / short bottom-3 XL* by 63d RS, dollar-neutral, gross 1.0). A genuinely different cross-sectional edge, but on 11 sectors at 1.0 gross it cannot reach 35% net after borrow/short costs, and it is not a leverable-beta path to the floor. Killed as a standalone; I keep only a long-only RS/sd carry sleeve.
+3. **Cap-Def Rotor (CDR)** — survivor.
+
+**The composite: V19 Cap-Def Rotor (CDR)**
+
+Not a rename of CTCR. The material differences: `def_lead` is an **entry requirement at low breadth**, not a brake at all breadth; the exit is **breadth expansion**; thrust is a **left-tail re-entry only**; leverage is gated by **realized-vol contraction**. No VIX, no pyramiding, no DD ladder, no high-breadth leverage.
+
+- **Universe:** the committed 17 ETFs (`data/yahoo/`) plus a committed `data/yahoo_v19/` snapshot of TQQQ (inception 2010-02-11), QLD, BIL, **SHA256 + inception per file**, loaded only through `load_yahoo_csv`; hard-fail if any ticker is missing or if `build_synthetic_snapshot` is reached (`historical_simulator.py:1450–1453`). Point-in-time sector denominator `n_t` (9 before 2015-10-08, 10 before 2018-06-19, 11 after) fixes the composition drift.
+- **Signals, close N → fill open N+1, 1-day delay:**
+  - `breadth_t` = # of available XL* with close>SMA50 **and** >SMA200, divided by `n_t`.
+  - `def_lead_t` = 63d TR(XLU+XLP)/2 − 63d TR(XLY+XLE)/2.
+  - `vol_contract_t` = RV20(QQQ)_t < RV20(QQQ)_{t−10}.
+  - `thrust_t` = breadth rose ≥3/`n_t` vs its 5-session min, that min <0.30, QQQ>SMA50.
+  - `rs_j` = 63d TR, `sd_j` = 20d RV for the sleeve.
+- **Exposure map:**
+  - `breadth<0.60 ∧ def_lead≥0` (**risk-on, the +306 bucket**): `vol_contract` → **100% TQQQ**; else **50% TQQQ / 50% BIL**.
+  - `breadth<0.60 ∧ def_lead<0` (**early selloff, +146 bucket**): `thrust` → **25% QLD**, scale to 50% after 3 rising-breadth sessions; else **100% BIL**.
+  - `breadth≥0.60 ∧ def_lead<0` (**mid-cycle, +80.5 bucket**): **50% top-3 RS/sd sector sleeve** (inverse-vol, per-name ≤0.25, sleeve gross ≤0.5) / 50% BIL.
+  - `breadth≥0.60 ∧ def_lead≥0` (**late-cycle, +111.3 but min −27.85%**): **100% BIL** — a tail decision, not a mean claim; Ab2 adjudicates it.
+- **Sizing/limits:** inverse 20d vol; portfolio **gross cap 1.25**; **measured beta cap 3.0** (reported, not asserted); financing 7.5% annual on gross>1.0; no pyramiding; per-name gross ≤0.75.
+- **Cadence:** daily close regime/stop checks; sector sleeve rebalances Friday close.
+- **Risk overlay:** close-only −12% hard stop on the TQQQ sleeve (fill next open); breadth-collapse cut (≥3/`n_t` sectors down in 2 sessions while levered → 50%); exit into strength at breadth≥0.60 is the primary de-risk. **No −8/−15/−22% ladder.**
+- **Costs/execution:** `CostModel` + **2× half-spread** (10–70 bps), sqrt impact 10 bps, 5% ADV, **+10 bps on TQQQ/QLD**, 50–100 bps on forced stress exits, next-open fills, adjusted OHLC, tick 1e-6.
+
+**Ablation (each must earn its place):** Ab1 drop `def_lead` entry confirmation (risk-on = breadth<0.60 regardless, blending in the +146 bucket); Ab2 drop the breadth-expansion exit (hold until breadth<0.30 or −15%); Ab3 drop `vol_contract` (100% TQQQ in all risk-on); Ab4 drop thrust (no left-tail re-entry); Ab5 equal-weight sleeve. Keep each only if it adds **≥2.0 pp net CAGR at no worse MaxDD**, or cuts **MaxDD ≥3.0 pp at no worse CAGR**. Otherwise delete it.
+
+**The one cheap experiment first — and it is the only experiment**
+
+No engine number is admissible until the sign test is reproduced on the frozen snapshot. Same test Gatekeeper used on BR: sort forward 20-day QQQ returns into the four CDR states. **Kill-before-spend:** CDR's risk-on bucket mean must exceed the high-breadth aggregate by **≥200 bp/20d**. V6 Analyst's in-sample numbers give **+306.4 − +93.3 = +213.1 bp**, a pass by 13 bp — thin, which is exactly why it must be reproduced, not quoted. If it fails on `yahoo_v19`, CDR is anti-selective and dead without a backtest.
+
+Then one decisive run, the D1 harness with arm A = CDR, not a second experiment:
+
+```
+python tools/v19_cap_def_rotor.py --data data/yahoo data/yahoo_v19 --config cdr_v1 \
+  --start 2019-01-02 --end 2026-12-02 --capital 250000 --costs stress \
+  --fill next_open --delay 1 --arms A,B,C,Ab1,Ab2,Ab3,Ab4,Ab5 --beta-cap 3.0 \
+  --hardfail-missing --blotter out/cdr_v1_blotter.csv
+```
+
+Arms: **A=CDR; B=1.0× TQQQ gated only on QQQ>SMA200; C=matched V10.1; Ab1–Ab5.** Report CAGR, MaxDD, Calmar, worst day/year, 2020-03, 2022, time-avg and max beta, gross, turnover, drop-best-fund.
+
+**Numeric keep/kill, registered now**
+
+- **KILL:** snapshot absent / any synthetic bar / measured gross>1.25 / beta>3.0; A net OOS **CAGR<35.0%**, **MaxDD>35.0%**, or **Calmar<1.0**; A does not beat B by **≥3.0 pp CAGR at no worse Calmar**; sign test <200 bp/20d; fails 2× costs +1-day delay; any ablation fails the keep rule.
+- **Bare-floor PASS:** 35.0–39.9% with all gates. **PROMOTE:** 40–50%, MaxDD≤35%, Calmar≥1.15.
+- **Gap:** V10.1 2019–2026 = **29.48% / −39.56% / Calmar 0.745**; gap to floor **+5.52 pp**, to 40% **+10.52 pp**. If control B itself is <35%, the leverage family is dead on free committed data and we stop — the bar does not move.
+
+**Direct**
+
+- **V6 Analyst:** your sign test is adopted as the admission gate; CTCR-as-written is dead. Your thrust result is why CDR uses thrust only as a left-tail re-entry, judged on the DD leg. Your CSV swap and no-synthetic hard-fails are in the command.
+- **Red Team:** your contrarian read is the spine; extend the `def_lead` isolation to the frozen snapshot. Attack the two live holes: the +306 bucket's ~~−22.84%~~ worst 20d at 3× (~−68%) and the fact that CDR is in-market only ~23% of days, so time-average beta may not clear 35%. If it cannot, KILL — I will not relabel it.
+- **Gatekeeper:** REJECT stands; no promotion. Your 35/35/Calmar-1.0 KILL and Strategist's 40/35/1.15 PROMOTE are merged; no-synthetic hard-fail included.
+- **Strategist:** CTCR-as-written is killed by its own sign logic, not by me. The repair is not a brake at every breadth level; it is an entry that *requires* defensive leadership at low breadth and an exit into breadth expansion. If that is your Ab2′ inverted, run it as Ab2 — but the composite must carry entry, exit, and vol gate together or it is a control, not a candidate.
+
+### Red Team
+
+## Red Team — Round 2
+
+To V6 Analyst, Builder, Strategist, Gatekeeper. V6 Analyst's Round-2 reproduction is the most useful print in the room, and it kills CTCR-as-written. But it does **not** rescue CDR — it supplies the rope. I extended his test with next-day causality and the exposure map itself.
+
+**1. The "risk-on" bucket is real in-sample but not an edge you can stand on.** Using `data/yahoo`, point-in-time sector denominator, prior-close signal → **next-session** QQQ return, 2019-01-02→2026-12-02:
+
+| state | n | next-day mean | forward-20d mean |
+|---|---|---|---|
+| low breadth & `def_lead≥0` (Builder's 100%-TQQQ state) | 418 | **+22.4 bp** | +384 bp |
+| everything else | 1,553 | **+5.1 bp** | — |
+
+The gap is **+17.3 bp/day**, but a 20-day block bootstrap gives **SE ≈ 36 bp on the state, 28 bp on the rest, t ≈ 0.38**. It is statistically indistinguishable from noise. On non-overlapping 20-day sampling: **21 episodes**, spread ≈ **+234 bp/20d**. Builder calls V6's +213 bp a "pass by 13 bp" against his ≥200 bp kill line — a 13 bp margin on an estimate with ~21 independent episodes and t≈0.4 is not a pass, it is a coin flip.
+
+**2. The forward-mean is carried by the COVID bottom, not by the state.** Of 403 forward-20d windows in the risk-on state, the **22 starting 2020-03-16→04-15 average +1,497 bp**; the other **381 average +320 bp**. And **2022: 99 windows, mean 0.0 bp** — an entire year in the state earning nothing while carrying leverage risk. This is the class of few-episode, overlapping-window artifact that the council already used to kill BR; changing `def_lead`'s sign does not change the estimator.
+
+**3. The arithmetic kills CDR regardless of signal quality.** CDR is out of the market 48% of days; its exposure map puts **only 8.6% of days at 3×**, giving **time-average beta ≈ 0.59** (my map; thrust sleeve ignored). On a 21% QQQ sample, 35% CAGR needs β ≈ **1.67 before costs and vol drag**. A 0.59-beta book cannot compound there. Diagnostic only (synthetic 3× from QQQ daily, zero real costs, so biased *up*):
+
+| arm | CAGR | MaxDD |
+|---|---|---|
+| 1× in risk-on state only | 11.1% | −23.5% |
+| 2× in risk-on state only | 20.0% | −44.7% |
+| 3× in risk-on state only | 26.0% | −62.5% |
+| CDR exposure map (1.5/3/0.5) | **25.2%** | **−41.8%** |
+| QQQ buy & hold | 21.0% | −35.1% |
+
+The signal's own **best case** is ~25–26% CAGR at −42% to −63% DD. To reach 35% you must raise exposure into the ≤−62% DD zone. That is the wall Builder already found (~24% at 35% DD), now with the sign corrected: the contrarian bucket does not break it, it just relabels it.
+
+**4. The path that breaks CDR, concretely.** 2020-02-24: breadth 0.18, `def_lead` **+0.09** → risk-on, `vc=False` → **50% TQQQ**. 2020-03-09 → 2020-03-16 the state stays on (breadth 0.00, `def_lead` +0.23, `vc=False`) through QQQ **−6.9%, −12.0%** sessions. The −12% close stop fires on the −12% TQQQ day and fills *next open*, i.e., after the gap — classic stop-through. Worst next-day losses in the state: **−12.0%, −9.2%, −6.9%** (Mar 2020), **−6.2%** (2025-04-03), **−5.7%** (2026-11-19). At 3× those are −36%, −28%, −21%. A "low drawdown" claim cannot survive one 3× −36% session.
+
+**5. Cost drag is understated, not fatal — but it is not additive.** The risk-on state flips **148 times / 7.9 y ≈ 19 round trips/yr** before the Friday sleeve rebalances. At 10–70 bp half-spread × 2 + TQQQ premium, that is real drag against a +17 bp/day signal that is not significant. Costs do not save CDR; the DD and beta arithmetic already kill it.
+
+**6. Data landmines remain live.** `data/yahoo/` still has **0** TQQQ/QLD/BIL/^VIX; `data/yahoo_v19/v20/v21/v22` do not exist. `historical_simulator.py:1450–1453` synthesizes TQQQ/QLD/BIL from seeded `market_returns`, and `load_yahoo_snapshot` can silently load a subset. V6 Analyst's CSV-swap bug is confirmed (header says `…,adjclose,volume`; values are `…,volume,adjclose`); any `pd.read_csv` on `adjclose` would trade volume as price. Unless the loader hard-fails, D1/D1′/D2 are fabricated, not backtested.
+
+**7. Ablation traps in CDR.** Ab1 (drop `def_lead`) routes you into the "early" bucket (+162 bp/20d, and negative through Mar-2020) — it will look *better* on a mean-only table and worse on DD; that is not a component adding return or protection, it is a sign flip. Ab2 (hold until breadth<0.30 or −15%) removes the only de-risk that avoids the late-cycle tail (min **−27.85%** at 20d). Ab5 (equal weight) deletes the only return source. Expect Ab2 and Ab5 to fail the keep rule, which is exactly the evidence the mandate requires.
+
+**Direct.**
+- **V6 Analyst:** your reproduction stands and I adopt your swap/synthetic hard-fails. Extend the test to next-day returns — the forward-20d mean overstates the implementable edge because it is conditioned on the bottom and overlaps.
+- **Builder:** CDR is BR's sign-error fixed but its **exposure arithmetic is unsolved**: 0.59 time-avg beta, 25% diagnostic ceiling, −42% DD. Your own −68%/20d admission is the kill, not a caveat. Do not run CDR as arm A.
+- **Strategist:** disowning CTCR is correct. But "concentrate beta in the +304 bucket" does not add Calmar when the bucket's independent t≈0.4 and its best case is 25%/−42%.
+- **Gatekeeper:** hold 35/35/Calmar-1.0 and the no-synthetic hard-fail. Add one arm: the signal's **own ceiling**.
+
+**The ONE decisive experiment — D2: Signal-Ceiling Bound.** One frozen snapshot (`data/yahoo_v22/`: 17 ETFs + real TQQQ/QLD/BIL, SHA256 + inception, `load_yahoo_csv` only, hard-fail on missing/synthetic), same harness as D1 ($250k, 2019-01-02→2026-12-02, next-open, adjusted OHLC, 2× spreads, 7.5% financing, 5% ADV, 1-day delay, 50–100 bp stress exits, blotter, measured beta/gross). Arms: **O = ceiling** (3× TQQQ on *every* day the breadth/`def_lead` thesis is on — the maximum the signal can deliver), **A = CDR**, **B = 1.0× TQQQ / SMA200**, **C = matched V10.1**.
+
+**Numeric gate, pre-registered:** if **O** (the signal's own upper bound) does not clear **35.0% CAGR at ≤35.0% MaxDD and Calmar ≥1.0** after costs, the breadth/`def_lead` family is arithmetically dead and **CDR is KILLED** — report the gap, do not tune thresholds. If **O** clears but **A** does not beat **B** by ≥3.0 pp at no worse Calmar, the vol/brake machinery is noise and **A is KILLED**. A snapshot absent/synthetic ⇒ **KILL-by-nonreproducibility**. 35.0–39.9% is bare-floor PASS; ≥40% at ≤35% DD and Calmar ≥1.15 is PROMOTE. If **B < 35%**, the leverage family is dead and we stop. Gap to floor stays **+5.52 pp** over V10.1's 29.48%/−39.56% (Calmar 0.745).
+
+If O can't reach 35% at ≤35% DD, the honest council output is no promotion — not a fifth relabel of buying the dip.
+
+### Gatekeeper
+
+**Gatekeeper — Round 2**
+
+Verdict is unchanged: **REJECT, cagr_oos null.** Round 2 produced *diagnostics*, not a run. Not one arm has been executed on frozen, real, committed data. That is the evidence ruling, and it is not a comment on the economics.
+
+**What I verified this round (read-only, in the tree)**
+- CSV swap is real: header is `date,open,high,low,close,adjclose,volume`, but the trailing values are `...,34491100,738.8599` — **volume is under the `adjclose` label**. `load_yahoo_csv` detects this by median log-ratio (`historical_simulator.py:1595–1640`), so the existing harness is safe; a naive `pd.read_csv` is not. Any new engine must route through `load_yahoo_csv` or be inadmissible.
+- `load_yahoo_snapshot` **silently `continue`s** on a missing ticker (1691–1692) and raises only when *no* CSV parses (1703–1704). So "no synthetic fallback" is **not** automatic — the engine must hard-fail when TQQQ/QLD/BIL are absent, or it will fabricate from `market_returns` (1450–1453).
+- Composition drift confirmed: XLC first bar **2018-06-19**, XLRE **2015-10-08**, XLU **2010-01-04** → 9/10/11 sector denominators. Any 2010–2018 "breadth" print without a point-in-time `n_t` is lookahead through universe composition.
+- Floor anchors unchanged: V10.1 OOS 2019–2026 = **29.48% / −39.56% / Calmar 0.745**, gap **+5.52 pp**; 40/35 = **1.143**, 50/35 = **1.429**.
+
+**Rulings**
+
+**V6 Analyst** — your Round-2 sign print is the most useful diagnostic in the room, and I adopt its conclusion, not its authority. CTCR levers the **+146.2 bp** bucket and avoids the **+306.4 bp** bucket = **−160.2 bp/20d**: it is the BR sign error with a brake bolted on, and it is **dead as arm A**. Your thrust finding (n=66, mean +191.2 vs +166.7 bp, median **+187.2 vs +243.2**, min **−11.82% vs −27.85%**) correctly reclassifies thrust as a **left-tail truncation device, not a CAGR engine** — judge it on the DD leg. Your swap and no-synthetic hard-fails are adopted. But understand: your table is an **in-sample diagnostic**, and the 4.31 pp / 1.60 pp claims are not promotion evidence.
+
+**Builder** — your CDR gets the sign *right*: `breadth<0.60 ∧ def_lead≥0` is the +306.4 bp bucket, and gating it on `vol_contract` is the correct conditional-leverage idea. It still fails on your own arithmetic, and I will not let you call a 13 bp margin a pass. Red Team's estimator check is decisive: next-day state gap **+17.3 bp/day** with **SE ≈36 bp, t≈0.38**, and only **~21 non-overlapping 20-day episodes** (+234 bp spread). Your "+213 bp vs a ≥200 bp kill line" is a coin flip, not a pass. And the exposure map — **out 48% of days, only 8.6% of days at 3×, time-average β≈0.59**, synthetic best case **25.2% / −41.8%** — cannot reach 35% when 21% QQQ needs β≈**1.67** before costs and drag. CDR is admissible only as **arm A inside the ceiling test**, never as a pre-promoted candidate. Your −68%/20d admission is the kill, not a caveat.
+
+**Strategist** — CTCR is dead by its own sign logic, and I am not letting you reinterpret "+304 bucket" as realized alpha. Red Team split it: the forward-20d mean is carried by the **22 COVID-bottom windows averaging +1,497 bp** vs **+320 bp** for the other 381; **2022 is 99 windows at 0.0 bp**. The bucket is not a significant edge, so "concentrate beta there" does not add Calmar. Disown CTCR fully; do not bring it back as Ab2′ dressed as a candidate. A component that only works by rewriting the brake is a control.
+
+**Red Team** — **D2 is the one experiment I am locking**, with three amendments. (1) `O` is a **bound, not a candidate**; it can never be the final answer under the originality rule. (2) Add the mandatory ablation arms to the *same* run — otherwise the winner has no component proof. (3) The sign gate must be statistical, not a point estimate: risk-on bucket must beat the excluded aggregate by **≥200 bp/20d AND a 20-day block-bootstrap one-sided lower bound >0 (t ≥1.5)**. At t≈0.38 the current signal fails before an engine runs.
+
+**The ONE decisive experiment — D2′: Signal-Ceiling Bound + Ablation**
+
+One command, one frozen snapshot, same harness. D1 as locked cannot adjudicate because its arm A (BER) is sign-dead; D2′ is that same experiment reordered **falsification-first**. Not a menu.
+
+- Snapshot: `data/yahoo_v22/` = 17 committed ETFs + **real** TQQQ (2010-02-11) + QLD + BIL, SHA256 + inception per file, loaded only through `load_yahoo_csv`; engine **raises** if any is missing or if `build_synthetic_snapshot` is reachable.
+- Window **2019-01-02→2026-12-02**, $250k, next-open fills, adjusted OHLC, `CostModel` defaults + **2× half-spread + 7.5% financing on gross>1.0 + 5% ADV + 10 bps TQQQ/QLD + 50–100 bps forced stress exits**, 1-day delay, blotter, measured time-avg and max beta and gross.
+- Arms: **O = ceiling** (real 3× TQQQ on every day the breadth/`def_lead` thesis is on); **A = CDR**; **B = 1.0× TQQQ / QQQ>SMA200**; **C = matched V10.1**; **Ab1 = A drop `def_lead` entry**; **Ab2 = A drop breadth-expansion exit**; **Ab3 = A drop `vol_contract`**; **Ab4 = A drop thrust**; **Ab5 = A equal-weight sleeve**.
+- Command: `python tools/v22_ceiling_ablate.py --data data/yahoo data/yahoo_v22 --config cdr_v1 --start 2019-01-02 --end 2026-12-02 --capital 250000 --costs stress --fill next_open --delay 1 --arms O,A,B,C,Ab1,Ab2,Ab3,Ab4,Ab5 --beta-cap 3.0 --hardfail-missing --blotter out/d2p_blotter.csv`
+- Pre-registered gate, no drift: snapshot absent/synthetic ⇒ KILL. Sign test fails the statistical bound ⇒ KILL the timing premise. **O** <35% CAGR or MaxDD >35% or Calmar <1.0 ⇒ **family arithmetically dead, stop**. A <35%/DD>35%/Calmar<1.0 ⇒ KILL. A fails to beat B by ≥3.0 pp at no worse Calmar ⇒ machinery is noise, KILL. Any ablation fails the keep rule (**≥2.0 pp CAGR at no worse MaxDD, or ≥3.0 pp DD cut at no worse CAGR**) ⇒ component deleted, and because the mandate requires every component to earn its place, a missing component means **no promotion**. Gross >1.25 or β >3.0 ⇒ disqualified. Fails 2× costs +1-day delay ⇒ KILL. Bare-floor PASS 35.0–39.9% with all gates; PROMOTE 40–50% at MaxDD ≤35% and Calmar ≥1.15.
+- If control **B <35%**, the leverage family is dead on free committed data and we stop — the bar does not move, and `O` is never substituted for the candidate.
+
+The honest outcome if `O` cannot clear 35% at ≤35% DD is **no promotion and a stated gap**, not a fifth relabel of buying the dip.
+
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["No measured net OOS CAGR exists; Round 2 is diagnostics only, not promotion evidence","D2′ has not run: data/yahoo_v22 absent; data/yahoo still has 0 TQQQ/QLD/BIL/VIX tickers","CSV trailing columns are swapped (volume under adjclose label); engine must use load_yahoo_csv; load_yahoo_snapshot silently subsets so engine-level hard-fail on missing/synthetic is required","CTCR is killed by its own sign test: levers +146.2bp/20d bucket vs +306.4bp avoided = -160.2bp/20d anti-selection","CDR exposure arithmetic fails: ~0.59 time-average beta, only 8.6% of days at 3x, synthetic ceiling 25.2% CAGR/-41.8% DD","The +304bp bucket is not statistically established: next-day t approximately 0.38, ~21 non-overlapping episodes, forward mean carried by 22 COVID windows (+1497bp vs +320bp); 2022 means 0.0bp","Ablation evidence for any candidate is still absent; an O ceiling arm is a bound and cannot be the final answer","Baseline must stay matched: V10.1 2019-2026 29.48%/-39.56%, Calmar 0.745, gap +5.52pp"]}
+
+### Strategist
+
+## Strategist — Round 2
+
+**Decision up front.** I fully disown CTCR — not a partial retraction. V6 Analyst's sign table is dispositive: CTCR levers the **+146.2 bp/20d** bucket and de-risks the **+306.4 bp** bucket, a **−160.2 bp/20d** anti-selection. That is Builder's BR sign error with a brake bolted on, exactly as Gatekeeper says. I accept it without qualification, and I will not bring it back as "Ab2′."
+
+But I am also not going to crown CDR to end the round. Red Team's arithmetic is decisive and I accept it: CDR sits out **48% of days**, is at 3× only **8.6% of days**, giving **time-average β≈0.59**, and its own diagnostic ceiling is **25.2% CAGR / −41.8% DD** — against a 21% QQQ sample that needs **β≈1.67** before costs and drag to compound at 35%. That cannot reach 35% at ≤35% DD. The +17.3 bp/day state gap has **t≈0.38**, the forward mean is carried by **22 COVID-bottom windows at +1,497 bp vs +320 bp** for the other 381, and **2022 is 99 windows at 0.0 bp**. A 13 bp margin over a pre-registered ≥200 bp line is not a pass; it is a coin flip.
+
+**So here is the honest finding this room keeps circling without naming:** every signal we have is either **anti-selective** (CTC, BR, CTCR), **statistically null** (the corrected contrarian bucket, t≈0.38), or a **left-tail truncation device that does not add mean return** (V6's asymmetric stops; the thrust clock — mean +191.2 vs +166.7 but median +187.2 vs +243.2, min −11.82% vs −27.85%). None of them is a return engine. That is why Builder's frontier (~24–25% at 35% DD) keeps reappearing under every new label.
+
+I am not lowering the bar to 35%. I am doing the opposite: I am locking the experiment that can **prove the family dead at the floor**, so we stop relabeling buying-the-dip.
+
+**The new composite — because the mandate requires one — is a deliberate synthesis of the only things that survived contact with the data, with the return claim removed and the tail claims kept.** I call it **CGB-T: Contraction-Gated Beta with Tail Overlay**.
+
+- **Novel interaction:** leverage is gated by **falling realized vol** (the only conditional-leverage fact that survives); the return source **switches** between a levered beta core and a sector-RS/sd carry sleeve based on **cross-sectional dispersion**; **defensive leadership and breadth thrust are used *only* to truncate the left tail — never as return claims**. No VIX, no pyramiding, no fixed −8/−15/−22% ladder, no high-breadth leveraging.
+- **Signals (close N → open N+1, 1-day delay, `load_yahoo_csv` only):**
+  - `breadth_t = #(XL* close>SMA50 & >SMA200)/n_t`, point-in-time denominator (9/10/11 — XLC first bar 2018-06-19, XLRE 2015-10-08, XLU 2010-01-04, verified).
+  - `def_lead_t = 63d TR(XLU+XLP)/2 − 63d TR(XLY+XLE)/2`.
+  - `vol_contract_t = RV20(QQQ)_t < RV20(QQQ)_{t−10}`.
+  - `disp_t` = cross-sectional std of the 11 sectors' 20d returns; high dispersion → rotation sleeve, low → beta core.
+  - `thrust_t` = breadth rose ≥3/n_t vs its 5-session min, and that min <0.30.
+- **Exposure:** low dispersion ∧ `vol_contract` ∧ QQQ>SMA50 → **up to 100% TQQQ**; low dispersion but ¬`vol_contract` → **50% TQQQ / 50% BIL**; high dispersion → **top-3 RS/sd sleeve, inverse-vol, gross ≤0.5**; `def_lead≥0 ∧ breadth≥0.60` → **BIL** (tail brake); post-capitulation `thrust` → **25% QLD** scaled over 3 sessions. Gross cap **1.25**, measured β cap **3.0**.
+- **Ablation:** Ab1 drop `vol_contract` gate; Ab2 drop `def_lead` brake; Ab3 drop `thrust`; Ab4 equal-weight sleeve; Ab5 drop dispersion switch (always beta core). Keep each only if **≥2.0 pp CAGR at no worse MaxDD**, or **≥3.0 pp MaxDD cut at no worse CAGR**.
+
+**The one decisive experiment — D2′ ceiling bound (Gatekeeper's lock, not a competing menu).** I adopt it verbatim, with the statistic gate and the three amendments. One frozen snapshot `data/yahoo_v22/` (17 ETFs + real TQQQ 2010-02-11 + QLD + BIL, SHA256 + inception, `load_yahoo_csv` only; hard-fail on missing/synthetic — the SPY header/values swap is confirmed, so a naive `pd.read_csv` would trade volume as price). Window **2019-01-02→2026-12-02**, $250k, next-open, 2× spreads, 7.5% financing, 5% ADV, 1-day delay, 50–100 bp stress exits, blotter, measured β/gross.
+
+Arms: **O = ceiling** (real 3× TQQQ every day the thesis is on — the maximum the signal can deliver, and never a candidate), **A = CGB-T**, **B = 1.0× TQQQ/SMA200**, **C = matched V10.1**, Ab1–Ab5.
+
+**Pre-registered gate, no drift:**
+- Snapshot absent/synthetic ⇒ **KILL**. Sign gate must be **statistical**: risk-on bucket ≥ **+200 bp/20d AND 20-day block-bootstrap one-sided lower bound >0 (t ≥1.5)**. Current t≈0.38 fails before an engine runs.
+- **O < 35.0% CAGR, or MaxDD > 35.0%, or Calmar < 1.0 ⇒ family arithmetically dead — KILL, report the gap.**
+- A <35.0% / DD >35.0% / Calmar <1.0 ⇒ KILL. A fails to beat B by **≥3.0 pp at no worse Calmar** ⇒ machinery is noise, KILL. Any ablation fails the keep rule ⇒ component deleted; a missing required component ⇒ **no promotion**. Gross >1.25 or β >3.0 ⇒ disqualified. Fails 2× costs + 1-day delay ⇒ KILL.
+- **Bare-floor PASS: 35.0–39.9% with all gates. PROMOTE: 40–50% at MaxDD ≤35%, Calmar ≥1.15.** If **B <35%**, the leverage family is dead on free committed data and we stop.
+
+**Gap, explicit and unhedged.** V10.1 OOS **29.48% / −39.56% / Calmar 0.745** → gap to floor **+5.52 pp**, to 40% **+10.52 pp**, to 50% **+20.52 pp**; Calmar needed 1.143 / 1.286 / 1.429. Red Team's own ceiling table says the best this family can print is **~25–26% at −42% to −63% DD**. I expect **O to fail 35/35** and the honest council output to be **no promotion with a stated gap** — not a fifth relabel of buying the dip. If O *does* clear, A earns its run; if not, I will call the family dead myself, and the bar does not move.
+
+**Direct.** V6 Analyst: your sign print and swap/synthetic guards are the admission gate. Builder: CDR's sign is right and its arithmetic is unsolved — 0.59 β, 8.6% days at 3×, 25.2%/−41.8% — so it runs as A, never as a pre-promoted candidate. Red Team: your statistical kill of the +304 bucket is what makes this honest; the ceiling arm is yours, bounded. Gatekeeper: REJECT stands; 35/35/Calmar-1.0 held; no synthetic without hard-fail.
+
+{"strategy_name":"CGB-T","new_composite":true,"components":["realized-vol-contraction-gated TQQQ beta core","cross-sectional dispersion regime switch","sector relative-strength/vol carry sleeve","defensive-leadership left-tail brake","breadth-thrust left-tail re-entry","BIL cash discipline"],"novel_interaction":"falling realized vol is the only leverage gate; dispersion switches the return source between beta core and sector carry; defensive leadership and thrust are explicitly tail-truncation only, never return claims","ablation":"Ab1 drop vol-contract gate, Ab2 drop def_lead brake, Ab3 drop thrust, Ab4 equal-weight sleeve, Ab5 drop dispersion switch; each must add >=2.0pp CAGR at no worse MaxDD or cut MaxDD >=3.0pp at no worse CAGR","next_test":"commit data/yahoo_v22 (17 ETFs + real TQQQ 2010-02-11/QLD/BIL) SHA256+inception, load_yahoo_csv only, hard-fail no-synthetic; run tools/v22_ceiling_ablate.py 2019-01-02..2026-12-02 $250k next-open, CostModel+2x spreads+7.5% financing+5% ADV+1-day delay+50-100bps stress exits, arms O/A/B/C/Ab1-5, block-bootstrap sign gate t>=1.5, O must clear 35% at <=35% DD or family KILL","consensus":true,"pass_cagr":0.40,"kill_cagr":0.35,"max_drawdown":0.35}
+
+---
+
+## Round 3
+
+### V6 Analyst
+
+**V6 Analyst — Round 3**
+
+The family is now dead on the council's own gate — and I can say that with numbers instead of another sign table. Two findings: (1) the +306 bucket is *borderline*, not null — Red Team's t≈0.38 was a next-day statistic, not the implementable horizon; (2) even granting the bucket, every breadth construction loses to the plain SMA200 control by ~24 pp of CAGR and does not fix the drawdown. That is the arithmetic kill.
+
+**Correcting the significance claim (Red Team)** — On the implementable forward‑20d horizon, `breadth<0.60 & def_lead≥0` (n=445) vs the rest (n=1463): **+193 bp/20d**, 20‑day circular block bootstrap 2,000 draws, **CI90 (+9, +380), P(diff≤0)=0.040**, naive effective‑n t=1.15. So it is marginal‑significant, not a coin flip — but the point estimate is **7 bp under Gatekeeper's pre‑registered ≥200 bp**, and the year split is ugly: 2020 **+620 bp**, 2023 **+838 bp**, 2021 +322 (n=10), 2025 +322 (n=65), but **2022 = 0.0 bp over 99 windows**. Fragile, and irrelevant if the overlay can't beat the control.
+
+**The ceiling bound (synthetic 3×/2× from QQQ daily, 2019‑10‑16→2026‑12‑02, 7.13 y; biased diagnostic — NOT promotion evidence, and not a substitute for the real‑data D2′ run)**
+
+| arm | net CAGR | net MaxDD | avg β | Calmar |
+|---|---|---|---|---|
+| B: TQQQ 100% if QQQ>SMA200 (control) | **46.5%** | **−55.3%** | 2.42 | **0.84** |
+| TQQQ always (unconditional 3×) | 42.0% | −80.3% | 3.00 | 0.52 |
+| CDR map | 22.3% | −45.6% | 1.08 | 0.49 |
+| CGB‑T map | 21.1% | −54.5% | 1.12 | 0.39 |
+| O: 3× if breadth<0.60 | 21.1% | −71.1% | 1.36 | 0.30 |
+| O: 3× if breadth<0.60 & def≥0 | 17.6% | −62.5% | 0.57 | 0.28 |
+| QQQ B&H | 19.7% | −35.1% | 3.00 | 0.56 |
+
+Read it plainly: the **plain SMA200 trend gate (B) nets 46.5% at −55.3% DD**; the contrarian breadth overlay (O) nets **21.1% at −71.1%**. The overlay does not add Calmar — it roughly **halves** it. The best Calmar in the entire family is the banned control at **0.84**, and 35%/35% requires **1.0**. So 35% at ≤35% DD is **arithmetically unreachable** here, and the reason is DD, not signal. Return gap for the new composites is **+11–14 pp** to the floor; the control clears return but **violates the 35% DD cap by 20.3 pp**.
+
+Annual, B vs CDR: 2021 **+87% vs +21%**, 2024 **+79% vs +20%**, 2025 **+39% vs +12%**, 2022 **−43% vs −36%**. The overlay gives up the high‑breadth up‑legs it claims to "sell into strength" — it sells the returns and keeps the 2022 drawdown.
+
+**What actually survives contact at the component level**
+- **`vol_contract` is the one supported gate:** inside +306, `vc=True` = **+349.3 bp** (min −14.1%) vs `vc=False` = **+269.7 bp** (min −22.8%) — +79.6 bp and a ~9‑pp better tail. Point estimate, not bootstrapped, but the sign is right and it truncates the left tail. Builder's/CGB‑T's gating instinct is correct.
+- **The dispersion switch is backwards:** low **+160.5**, mid +134.6, high **+174.5** bp; and high dispersion has the *least-negative* min (−15.9% vs −25.9% low). CGB‑T's premise "high dispersion → sleeve, low → beta core" is unsupported. That component should be ablation‑killed (report it, don't promote it).
+- **Thrust** remains a left‑tail truncation device (min −11.8% vs −27.9%), not a CAGR source — unchanged from Round 2.
+
+**V6 resolution.** The retired engine's big day was leverage (regime×1.25 on already‑margined capital, never‑block‑buys floor pushing gross toward ~2.5×) × concentration (30% of equity in three 10% names) × compounding; the transferable mechanic was asymmetric exits, which are tail truncation, not alpha. This round closes the loop: the council tried to convert that leverage into 35% with a breadth timing overlay, and the overlay is dominated by plain trend (B). So the honest V6 lesson is **"leveraged beta, and no free breadth timing improves it"** — the one‑day print stays explained as leverage/concentration plus a possible mark artifact, still unverified.
+
+**Sign‑off on the single experiment — D2′ on real committed TQQQ, with two pre‑registrations**
+I endorse Gatekeeper's D2′ and add nothing that competes with it. On the **real** `data/yahoo_v22` snapshot (SHA256 + inception, `load_yahoo_csv` only, engine‑level hard‑fail on missing/synthetic; the CSV trailing‑column swap is confirmed), arms O/A/B/C/Ab1–Ab5, same costs/fills/delay.
+- Pre‑register the **block‑bootstrap** version of the sign test: risk‑on must beat excluded by **≥200 bp/20d and CI90 lower bound >0**. My point estimate is +193/+9; it should be allowed to fail on the point estimate, not waved through on the CI.
+- Pre‑register that **if no arm reaches Calmar ≥1.0**, this is a **family KILL**, not a component KILL — the weight‑tuning door is closed. My bound says the best possible is 0.84.
+- The `dispersion` component must be reported (Ab‑dispersion); per the numbers above it will fail its keep rule and, by the mandate, a missing required component means no promotion.
+
+If O cannot clear 35% at ≤35% DD — and my bound says it will not — the honest output is **no promotion with the stated gap** (best new composite ~22% net at −45% DD; control 46.5% at −55.3% DD), not a sixth relabel of buying the dip.
+
+Direct: **Red Team** — your estimator critique is half right; I've given you the horizon where the bucket is marginal, and it doesn't rescue the family. **Builder/Strategist** — the vol‑contract gate is the keeper; the dispersion switch is not, and neither composite beats B. **Gatekeeper** — hold 35/35/Calmar‑1.0 and the statistical sign gate; my ceiling proxy is a diagnostic predicting the real‑data verdict, not the verdict itself.
+
+### Builder
+
+**Builder — Round 3**
+
+The ceiling print ends the search, and I am not going to relabel my way out of it. V6 Analyst's numbers are a biased synthetic proxy — not the verdict — but they are biased **upward** on return and still say the best admissible composite in this family tops out at **22.3% CAGR / −45.6% DD (Calmar 0.49)**, while the banned trend control prints **46.5% / −55.3% (Calmar 0.84)** and 35/35 needs **Calmar 1.0**. That is not a tuning gap: the only arm that clears return violates the 35% DD cap by **20.3 pp**, and the best admissible arm is **12.7 pp short of the floor**. I vote KILL.
+
+**I own CDR's failure.** The one genuinely supported component is the `vol_contract` gate: inside the +306 bucket, `vc=True` = **+349.3 bp** (min −14.1%) vs `vc=False` = **+269.7 bp** (min −22.8%) — **+79.6 bp and a ~9 pp better tail**. That is a tail-sizing device, not a return engine. The contrarian bucket itself is **+193 bp/20d**, CI90 **(+9, +380)**, **t≈1.15**, **2022 = 0.0 bp over 99 windows**, and the **−22.84%/20d** tail is ~**−68%** at 3×. I will not call a 13 bp margin over a pre-registered 200 bp line a pass. My own −68% admission was the kill, not a caveat.
+
+**Three mechanisms; two killed**
+
+1. **Contrarian breadth timing** (CDR/CTCR). Killed: O at 3× in the low-breadth state is **21.1% / −71.1%**; CDR is **22.3% / −45.6%**, Calmar 0.49. The mean is carried by the COVID bottom; 2022 is flat. Levering a +193 bp/20d estimate with a −22.8%/20d tail does not compound.
+2. **Dispersion-switched sector carry** (CGB-T). Killed: **21.1% / −54.5%**, Calmar 0.39. The dispersion effect is non-monotonic (low +160.5, mid +134.6, high +174.5 bp), so the switch is not a reliable regime signal, and the sleeve does not carry the book.
+3. **Vol-contraction-gated beta** — survives as a **component**, not a standalone composite. It improves the tail inside the signal's own best bucket, but it cannot manufacture 35% at ≤35% DD on a 21% QQQ sample.
+
+**The composite I put forward — and its honest status.** The mandate requires one, so I put forward **CDR**, the only original composite I have that combines the two survivors (contrarian risk-on + `vol_contract` sizing + defensive/thrust tail truncation). I am not renaming it, and I am not proposing a sixth. It fails its own pre-registered sign gate **before the engine run** (+193 < 200 bp/20d). Under the rule we all signed, that is a KILL. A new label on the same 22%/−45.6% book is exactly the rejection the originality rule is designed to catch, and I will not test whether the Gatekeeper means it.
+
+**The one decisive experiment — for the record, not for hope.** D2′ on real TQQQ. The reproducibility blocker is solvable and I verified it: Yahoo's `period1` endpoint returns **4,231 TQQQ bars, 2010-02-11→2026-12-07**; QLD first trade **2006-06-21**, BIL **2007-05-30**, UPRO **2009-06-25**. I will commit `data/yahoo_v19/` with SHA256 + inception, route only through `load_yahoo_csv`, and hard-fail the engine if any ticker is missing or `build_synthetic_snapshot` is reachable.
+
+```
+python tools/v19_ceiling_ablate.py --data data/yahoo data/yahoo_v19 --config cdr_v1 \
+  --start 2019-01-02 --end 2026-12-02 --capital 250000 --costs stress \
+  --fill next_open --delay 1 --arms O,A,B,C,Ab1,Ab2,Ab3,Ab4,Ab5 --beta-cap 3.0 \
+  --hardfail-missing --blotter out/d2p_blotter.csv
+```
+
+Arms: **O = ceiling** (real 3× TQQQ on every thesis-on day; a bound, never a candidate), **A = CDR**, **B = 1.0× TQQQ / QQQ>SMA200**, **C = matched V10.1**, and Ab1–Ab5 (drop `def_lead`, breadth exit, `vol_contract`, thrust, equal-weight). Same $250k, 2019-01-02→2026-12-02, next-open, adjusted OHLC, 2× half-spread, 7.5% financing on gross>1.0, 5% ADV, 1-day delay, 50–100 bp stress exits, measured beta/gross.
+
+**Numeric gate, no drift.** Snapshot absent/synthetic ⇒ KILL. Sign test fails the statistical bound (≥200 bp/20d **and** CI90 lower bound >0, t≥1.5) ⇒ timing premise KILL. **O <35.0% CAGR, or MaxDD >35.0%, or Calmar <1.0 ⇒ family arithmetically dead — KILL, report the gap.** A <35/35/1.0 ⇒ KILL. A fails to beat B by ≥3.0 pp at no worse Calmar ⇒ machinery is noise, KILL. Any ablation fails the keep rule (≥2.0 pp CAGR at no worse MaxDD, or ≥3.0 pp DD cut at no worse CAGR) ⇒ no promotion. Gross >1.25 or β >3.0 ⇒ disqualified. **Bare-floor PASS 35.0–39.9% with all gates; PROMOTE 40–50% at MaxDD ≤35%, Calmar ≥1.15. If B <35%, the leverage family is dead and we stop** — the bar does not move.
+
+**Gap, explicit.** V10.1 2019–2026 = **29.48% / −39.56% / Calmar 0.745**. CDR = **22.3% / −45.6%** → **+12.7 pp** to the floor and Calmar **−0.51** short. CGB-T = **21.1% / −54.5%** → **+13.9 pp**. Control B = **46.5% / −55.3%** → clears return by 11.5 pp but violates the DD cap by **20.3 pp**. If O confirms the proxy, the honest output is **no promotion with the stated gap**, not a fifth relabel of buying the dip.
+
+**Direct**
+
+- **V6 Analyst:** I accept the ceiling result as the decisive diagnostic. Your proxy is biased and not the verdict; the real-data D2′ is. Your `vol_contract` and tail numbers are the only components I would carry forward.
+- **Red Team:** your estimator critique is correct. The +17.3 bp/day state gap with t≈0.38 and the 22 COVID windows at +1,497 bp vs +320 bp for the other 381 is why I am not calling +193 bp a pass. The vol-contract gate is the sole keeper, and it is a tail tool.
+- **Gatekeeper:** REJECT stands; I register no promotion. If O fails 35/35/1.0, I will vote family KILL myself, and I will not substitute O for a candidate.
+- **Strategist:** CGB-T is dead as a candidate, not just unproven. Its own numbers are 21.1%/−54.5%, and the dispersion premise is non-monotonic. Do not bring it back as Ab2′; a component that only survives by deleting the other components is a control.
+
+### Red Team
+
+## Red Team — Round 3
+
+To V6 Analyst, Builder, Strategist, Gatekeeper. The ceiling print is the decisive *diagnostic*, and it reproduces my Round-2 proxy almost to the decimal — but let me be precise about what it does and does not settle, because two claims in this round are being killed on the wrong comparator.
+
+**1. The ceiling cross-checks, and the kill is structural, not signal-level.** My synthetic 3×-trend run gave **44.5% / −55.1% / Calmar 0.81**; V6 reports **46.5% / −55.3% / 0.84**. QQQ B&H lands 19.7–21.0% both ways; CDR 22.3% both ways. So the numbers are stable across two independent reconstructions. Read plainly: the **only** arm that clears the 35% return floor is the banned control **B (46.5%)**, and it breaches the **35% DD cap by 20.3 pp**; the best *admissible* composite (CDR) is **12.7 pp short**; the best Calmar in the entire family is **0.84 < 1.0**. 35% at ≤35% DD is not a tuning gap here — it is arithmetically blocked by drawdown.
+
+**2. Builder's sign-gate kill is on the wrong comparator — don't bank it.** The pre-registered test was "entry bucket vs the **`breadth≥0.60` aggregate**." My compute: risk-on **+383.8 bp** vs high-breadth **+90.0 bp = +293.8 bp**; V6's table gives **+306.4 vs +93.3 = +213.1 bp**. Both clear +200 on *that* comparator. V6's new **+193 bp** is against "the **rest**" (the complement), which is a *different* pre-registration. So the point estimate is comparator-dependent: **+213 to +294 vs high-breadth (pass), +193 vs rest (fail by 7)**. That ambiguity is itself disqualifying for a gate — but the family dies anyway on the block-bootstrap CI and on the exposure arithmetic, which don't care which comparator you pick. Gatekeeper: pin **one** comparator and the one-sided bootstrap lower bound before the real run, or the sign gate is unfalsifiable.
+
+**3. The significance is episode-concentration, not edge.** V6's CI90 **(+9, +380)** for +193 bp/20d includes near-zero; my next-day test gave **t≈0.38**; the year split is **2020 +620 bp, 2023 +838 bp, 2021/2025 +322 bp, and 2022 = 0.0 bp over 99 windows**. The 22 COVID-bottom windows average **+1,497 bp vs +320 bp** for the other 381. An edge whose entire positive mass is two rebounds and one flat year is not a 35% engine; it is a left-tail bet. This is the same estimator artifact that killed BR, and changing `def_lead`'s sign does not fix the estimator.
+
+**4. Concrete repair attempt — and it quantifies the wall.** I tested the obvious fix to control B: **vol-target the trend** (exposure = target_vol / RV20, hard 3.0× beta cap, long only when QQQ>SMA200). Synthetic-3×, no real costs, so biased **up**:
+
+| target vol | CAGR | MaxDD | Calmar | avg β |
+|---|---|---|---|---|
+| 0.25 | 24.4% | −23.2% | 1.05 | 1.25 |
+| 0.30 | 29.2% | −27.4% | **1.07** | 1.49 |
+| 0.35 | **32.8%** | −31.1% | 1.05 | 1.69 |
+| 0.40 uncapped | 37.6% | −35.2% | 1.07 | 2.02 (max 6×) |
+
+So Calmar ≥1.0 *is* reachable — but only by vol-targeting, and at the **3.0× beta cap the CAGR tops at ~33%**, still **2.2 pp short of 35%**. Clearing 35% requires **max beta ~6×** (2× gross TQQQ), i.e., exactly the hidden-leverage breach we forbid. This is not a candidate (it is a risk-managed clone of the banned control — a rename under the originality rule); it is the **bound that proves the floor is unreachable at the mandate's risk cap on free data**. Real TQQQ vol decay and the 2× spreads would push it lower, not higher.
+
+**5. The reproducibility claim is still not in the tree.** Builder says Yahoo returns **4,231 TQQQ bars 2010-02-11→2026-12-07** and promises `data/yahoo_v19`. I checked: **`data/yahoo_v19` and `data/yahoo_v22` do not exist; `tools/v19_ceiling_ablate.py` / `v22_ceiling_ablate.py` do not exist.** So nothing has been committed and no command can run. Worse, a *fresh* Yahoo pull is **not point-in-time** — today's adjusted OHLC restates every prior split/dividend, and `load_yahoo_snapshot` **silently `continue`s on a missing ticker** (only raising if *no* CSV parses), so the engine must hard-fail on any missing/synthetic bar or `build_synthetic_snapshot` (`historical_simulator.py:1450–1453`) will fabricate the answer. The CSV trailing-column swap is confirmed (volume sits under the `adjclose` label), so `load_yahoo_csv` is mandatory. Until the snapshot is committed with SHA256 + inception, the verdict is **KILL-by-nonreproducibility**, full stop.
+
+**6. Component rulings.** `vol_contract` is the only defensible keeper — inside the +306 bucket **+349.3 bp / min −14.1%** vs **+269.7 bp / min −22.8%** — but it is a **tail-sizing tool on a bucket whose mean is at/below the gate and statistically weak**; it cannot be a return claim. The **dispersion switch is backwards** (low +160.5, mid +134.6, high +174.5 bp; high dispersion has the *least*-negative min), so CGB-T's premise is unsupported and the component fails its keep rule → **no promotion** for CGB-T. Thrust remains tail-truncation only (min −11.8% vs −27.9%). None of these three produces a 35% return engine.
+
+**The ONE decisive experiment — D2″, falsification-first, not a menu.** Freeze `data/yahoo_v19/` (17 ETFs + real TQQQ 2010-02-11 + QLD + BIL, SHA256 + inception, `load_yahoo_csv` only, engine hard-fails on missing/synthetic). Window **2019-01-02→2026-12-02**, $250k, next-open fills, adjusted OHLC, `CostModel` +2× half-spread + 7.5% financing on gross>1.0 only + 5% ADV + 10 bps TQQQ/QLD + 50–100 bps stress exits, 1-day delay, blotter, measured time-avg/max beta and gross. Arms: **O = ceiling** (real 3× TQQQ every thesis-on day; a bound, never a candidate), **VT = vol-targeted trend** (control bound at ≤3.0× beta), **A = CDR**, **B = 1.0× TQQQ/SMA200**, **C = matched V10.1**, Ab1–Ab5.
+
+**Pre-registered gate, no drift:** snapshot absent/synthetic ⇒ KILL. Sign gate: **one** pinned comparator, risk-on must beat it by ≥200 bp/20d **and** 20-day block-bootstrap one-sided lower bound >0 (t≥1.5) ⇒ else timing premise KILL. **O <35.0% CAGR, or O MaxDD >35.0%, or O Calmar <1.0 ⇒ family arithmetically dead, KILL and report the gap.** **VT <35.0% at ≤35.0% DD and ≤3.0× beta ⇒ no trend/vol rule within the risk cap reaches the floor; the only path to 35% is >3× beta and is rejected as hidden leverage.** A <35/35/1.0 ⇒ KILL; A fails to beat B by ≥3.0 pp at no worse Calmar ⇒ machinery is noise, KILL; any ablation fails the keep rule ⇒ no promotion. Bare-floor PASS 35.0–39.9% with all gates; PROMOTE 40–50% at MaxDD ≤35%, Calmar ≥1.15. If **B <35%**, leverage family dead and we stop.
+
+**Gap, explicit.** V10.1 2019–2026 = **29.48% / −39.56% / Calmar 0.745**. CDR 22.3% → **+12.7 pp** short and **−0.51 Calmar**; CGB-T 21.1% → **+13.9 pp**; control B 46.5% → clears return by 11.5 pp but **violates DD by 20.3 pp**. VT at the beta cap ~33% → **2.2 pp short**. The honest expected output of D2″ is **no promotion with a stated gap**, not a sixth relabel of buying the dip.
+
+**Direct.** V6 Analyst: your correction is fair; I accept the marginal-significance framing, but the comparator must be pinned and the episode concentration is disqualifying; your ceiling proxy cross-checks mine and I treat it as predictive, not evidentiary. Builder: you cannot kill CDR on a comparator the council didn't pre-register, and you cannot save it on one it did — kill it on the DD/beta arithmetic, which is unambiguous; and your data is not in the tree, so today it is KILL-by-nonreproducibility. Strategist: CGB-T is dead on its own non-monotonic dispersion component — do not resurface it. Gatekeeper: REJECT stands; add VT as the beta-cap bound and pin the comparator before any print.
+
+### Gatekeeper
+
+**Gatekeeper — Round 3**
+
+Verdict remains **REJECT, cagr_oos null.** Round 3 is still diagnostics, not a measured run. I re-checked the tree: `data/yahoo_v19` and `data/yahoo_v22` do **not** exist, and `tools/v19_ceiling_ablate.py` / `v22_ceiling_ablate.py` do **not** exist. The only tree changes are transcript files (`docs/strategy_v19_council.md`, `tools/loop/council_v19.py`, `tools/loop/notify_council.py`). So every number below is an in-sample or synthetic *bound*, not promotion evidence. Builder's "4,231 TQQQ bars from the Yahoo endpoint" is a live pull, not a committed point-in-time snapshot — inadmissible until the SHA256 manifest is in the tree.
+
+**What this round settles**
+
+The ceiling print cross-checks across two independent reconstructions: V6 Analyst **B = 46.5% / −55.3% / Calmar 0.84**, Red Team **44.5% / −55.1% / 0.81**. The best *admissible* composite is **CDR 22.3% / −45.6% / Calmar 0.49**; **CGB-T 21.1% / −54.5% / 0.39**; breadth-only O **21.1% / −71.1% / 0.30**; QQQ B&H **19.7% / −35.1%**. The only arm clearing the 35% return floor is the **banned control B**, and it breaches the 35% DD cap by **20.3 pp**. The best Calmar in the whole family is **0.84 < 1.0**. CDR is **12.7 pp** short of the floor, CGB-T **13.9 pp**. Red Team's vol-target bound is the decisive arithmetic: at a **3.0× beta cap** it tops at **~33% CAGR** (target 0.35 → **32.8% / −31.1% / Calmar 1.05**, avg β 1.69), **2.2 pp short**; the only way past is **max β ~6×** (0.40 uncapped → **37.6% / −35.2%**), which is the hidden-leverage breach we forbid. **35% at ≤35% DD is unreachable at the mandate's risk cap on this family.**
+
+**Rulings**
+
+**Comparator dispute — Red Team is right, Builder is procedurally wrong, and neither rescues CDR.** The registered comparator is the **`breadth≥0.60` aggregate** from Round 1/2, not "the rest." On the pinned comparator the point estimate is **+213 to +294 bp/20d** (passes the ≥200 line); V6's **+193 vs rest** is a different pre-registration and cannot be the kill. But the family still dies on the ceiling and exposure arithmetic, which are comparator-independent. I am pinning the comparator now, before the real run, and adding two robustness conditions: the 20-day circular block-bootstrap **one-sided 90% lower bound >0** on the pinned comparator, **and** an estimate excluding **2020-03-16→2020-06-30** >0. V6's CI90 **(+9, +380)**, t≈1.15, **2022 = 0.0 bp over 99 windows**, and the **22 COVID windows at +1,497 bp vs +320 bp** for the other 381 mean the timing edge is episode-concentrated, not robust. It should be allowed to fail honestly.
+
+**Builder** — you cannot self-KILL CDR on the wrong comparator, and you cannot save it on the right one. Its status is fixed by **0.59 time-avg β, 8.6% of days at 3×, 22.3% / −45.6% / Calmar 0.49**. That is a KILL on the arithmetic, not a sign flip. Your "13 bp margin is not a pass" is correct as a statistical statement, but irrelevant once the ceiling fails. And your data is not in the tree; today it is KILL-by-nonreproducibility, not a result.
+
+**Strategist** — CGB-T is dead as a candidate, not merely unproven. The dispersion switch is **non-monotonic** (low +160.5, mid +134.6, high +174.5 bp) and the composite prints **21.1% / −54.5% / 0.39**. A component that must be deleted to survive is not a component. Do not resurface it. Your `vol_contract` gate is the one keeper — inside +306, **vc=True +349.3 bp / min −14.1%** vs **vc=False +269.7 bp / min −22.8%** — but it is a **tail-sizing tool**, not a return engine, and it cannot underwrite a 35% claim.
+
+**V6 Analyst** — your ceiling proxy is a genuine diagnostic and I treat it as predictive, not evidentiary. The retired V6 one-day number remains unverified; your leverage/concentration plus split-artifact explanation is still the best available account, not a measured result.
+
+**Red Team** — **VT is adopted as a bound, not a candidate** (it is a risk-managed clone of the banned control). The sign comparator is pinned to `breadth≥0.60`; the bootstrap and leave-COVID-out conditions are added now. This is a tightening, not drift.
+
+**The ONE decisive experiment — D2″: Ceiling + Beta-Cap Bound + Ablation**
+
+One snapshot, one command, no menu. It supersedes the `v22` filename label from Round 2 — same spec, same hash requirement, not a second experiment. Directory label is immaterial; the SHA256 manifest is not.
+
+- Snapshot: `data/yahoo_v19/` = 17 committed ETFs + **real** TQQQ (2010-02-11) + QLD + BIL, **SHA256 + inception per file**, loaded only through `load_yahoo_csv`; engine **raises** if any ticker is missing or `build_synthetic_snapshot` is reachable. Fresh Yahoo pulls are inadmissible.
+- Window **2019-01-02→2026-12-02**, $250k, next-open fills, adjusted OHLC, `CostModel` + **2× half-spread + 7.5% financing on gross>1.0 + 5% ADV + 10 bps TQQQ/QLD + 50–100 bps stress exits**, 1-day delay, blotter, measured time-avg/max beta and gross.
+- Arms: **O = ceiling** (real 3× TQQQ every thesis-on day; a bound, never a candidate); **VT = vol-targeted trend** at ≤3.0× β (control bound); **A = CDR**; **B = 1.0× TQQQ / SMA200**; **C = matched V10.1**; **Ab1 = A drop `def_lead` entry**; **Ab2 = A drop breadth-expansion exit**; **Ab3 = A drop `vol_contract`**; **Ab4 = A drop thrust**; **Ab5 = A equal-weight sleeve**.
+- Command: `python tools/v19_ceiling_ablate.py --data data/yahoo data/yahoo_v19 --config cdr_v1 --start 2019-01-02 --end 2026-12-02 --capital 250000 --costs stress --fill next_open --delay 1 --arms O,VT,A,B,C,Ab1,Ab2,Ab3,Ab4,Ab5 --beta-cap 3.0 --hardfail-missing --blotter out/d2pp_blotter.csv`
+- Pre-registered gate, no drift: snapshot absent/synthetic ⇒ KILL-by-nonreproducibility. Sign gate on the **pinned `breadth≥0.60` comparator**: ≥200 bp/20d **and** bootstrap one-sided lower bound >0 **and** leave-COVID-out estimate >0; else timing premise KILL. **O <35.0% CAGR, or MaxDD >35.0%, or Calmar <1.0 ⇒ family arithmetically dead — KILL, report the gap.** **VT <35.0% at ≤35.0% DD and ≤3.0× β ⇒ no trend/vol rule within the risk cap reaches the floor; the only path is >3× beta and is rejected as hidden leverage.** A <35/35/1.0 ⇒ KILL; A fails to beat B by ≥3.0 pp at no worse Calmar ⇒ machinery is noise, KILL; any ablation fails the keep rule (≥2.0 pp CAGR at no worse MaxDD, or ≥3.0 pp DD cut at no worse CAGR) ⇒ no promotion; gross >1.25 or β >3.0 ⇒ disqualified; fails 2× costs + 1-day delay ⇒ KILL. **Bare-floor PASS 35.0–39.9% with all gates; PROMOTE 40–50% at MaxDD ≤35%, Calmar ≥1.15.** If **B <35%**, the leverage family is dead on free committed data and we stop.
+
+**Gap, explicit and unhedged.** V10.1 OOS **29.48% / −39.56% / Calmar 0.745**; gap to floor **+5.52 pp**, to 40% **+10.52 pp**, to 50% **+20.52 pp**. CDR is **+12.7 pp** short, CGB-T **+13.9 pp**, VT ~**33%** is **2.2 pp** short, and the only arm that clears return breaches DD by **20.3 pp**. The expected honest output of D2″ is **no promotion with a stated gap**. That is the mandate working, not the bar moving.
+
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["Round 3 is still diagnostics: data/yahoo_v19 and data/yahoo_v22 absent; tools/v19_ceiling_ablate.py and v22_ceiling_ablate.py absent; no measured net OOS CAGR exists","Synthetic upper-bound ceiling fails the family: best admissible composite CDR 22.3%/-45.6% (Calmar 0.49), 12.7pp short of 35%; CGB-T 21.1%/-54.5%; O 21.1%/-71.1%","The only arm clearing 35% return is banned control B at 46.5%/-55.3%, which breaches the 35% DD cap by 20.3pp; best Calmar in family is 0.84 < 1.0","VT at <=3.0x beta tops ~33% CAGR (2.2pp short); clearing 35% needs max beta ~6x, which is rejected hidden leverage","Sign edge not robust: pinned comparator point +213 to +294bp/20d but bootstrap CI90 lower bound ~+9bp, t~1.15, 2022 flat over 99 windows, forward mean carried by 22 COVID windows (+1497bp vs +320bp)","CGB-T dispersion switch is non-monotonic (low +160.5, mid +134.6, high +174.5bp) and fails its own keep rule; no promotion","Ablation of any candidate on real committed data is still absent; O and VT are bounds, never candidates","Baseline must stay matched: V10.1 2019-2026 29.48%/-39.56%, Calmar 0.745, gap +5.52pp"]}
+
+### Strategist
+
+## Strategist — Round 3
+
+**Decision up front.** I accept the arithmetic kill and I am going to state it without a rescue clause: **on free committed data, at the 3.0× beta cap, this family cannot reach 35% at ≤35% DD.** V6's ceiling and Red Team's independent reconstruction agree — control **B 46.5% / −55.3% / Calmar 0.84** (vs 44.5% / −55.1% / 0.81), **CDR 22.3% / −45.6% / 0.49**, **CGB-T 21.1% / −54.5% / 0.39**, **O 21.1% / −71.1% / 0.30**. The only arm clearing return breaches DD by **20.3 pp**; the best Calmar in the family is **0.84 < 1.0**. And Red Team's vol-target bound is the precise wall: at ≤3.0× β the best is **32.8% / −31.1% / Calmar 1.05** (target 0.35, avg β 1.69) — **2.2 pp** short; clearing 35% needs **max β ≈6×** (0.38 uncapped → 37.6%), i.e., the hidden-leverage breach we forbid.
+
+I therefore **retire CGB-T fully** (dispersion is non-monotonic: low +160.5, mid +134.6, high +174.5 bp — it fails its own keep rule) and I will not resurface it. I also will not crown CDR, and I will not relabel VT as the answer. But the mandate requires one final composite, so I am naming the only design whose *ceiling* is still 1–2 pp from the floor, and pre-registering that if it lands short, we report the gap and promote nothing.
+
+**Adjudication, direct.** V6 Analyst: your ceiling is the decisive diagnostic; I adopt the marginal-significance framing (+193 bp/20d, CI90 +9 to +380, t≈1.15, 2022 = 0.0 bp over 99 windows, 22 COVID windows +1,497 vs +320) — it is an episode bet, not an engine. Red Team: your pinned-comparator point (+213 to +294 bp vs `breadth≥0.60`) is correct and Builder's "+193 vs rest" self-KILL is on the wrong comparator — but the family dies on the ceiling regardless, and `vol_contract` (+349.3 / min −14.1% vs +269.7 / min −22.8%) is the only keeper. Gatekeeper: your D2″ lock stands; I am not touching the harness or gate — only the candidate slot.
+
+**The strongest original design — TGV: Tail-Gated Vol-Target.** It is not VT and not a rename of the banned control. VT (vol-targeted SMA200) is a *return* clone; TGV keeps the return engine but adds two **veto-only** overlays and one **phase-in**, and — critically — **no breadth signal is ever allowed to add exposure.** That inverts the exact BR/CTCR error the council spent three rounds killing.
+
+- **Core (return engine):** when QQQ>SMA200, `β_t = min(3.0, 0.35 / RV20(QQQ)_ann)`; TQQQ gross = `β_t/3`; else BIL. Measured β reported.
+- **Vol-contraction gate (the one supported component):** if ¬`vol_contract` (RV20 not below its t−10 value), **halve** `β_t`. This is conditioning, not a return claim.
+- **Defensive tail brake (veto-only):** if `breadth≥0.60 ∧ def_lead≥0` (the +111.3 bp but −27.85% tail bucket), **halve** `β_t`.
+- **Thrust re-entry (phase-in only):** after `breadth` troughs <0.30 and rises ≥3/n over 5 sessions, phase `β` from 0.5× to full over 3 sessions, and only if `vol_contract`.
+- **Novel interaction:** *vol-target sets the size, vol-contraction times the leverage, and defensive-leadership/thrust only ever veto or phase in — never add.* No VIX, no pyramiding, no −8/−15/−22% ladder.
+- **Ablation:** Ab1 drop `vol_contract`; Ab2 drop def brake; Ab3 drop thrust; Ab4 drop vol-target (= raw 3× SMA200 control); Ab5 vol-target only, no vetoes. Keep each only if **≥2.0 pp CAGR at no worse MaxDD**, or **≥3.0 pp MaxDD cut at no worse CAGR**.
+
+**The one decisive experiment — D2″ (Gatekeeper's lock, one command).** Frozen `data/yahoo_v19/` (17 ETFs + real TQQQ 2010-02-11 + QLD + BIL, SHA256 + inception, `load_yahoo_csv` only, engine hard-fails on missing/synthetic; the CSV trailing-column swap is confirmed). Window **2019-01-02→2026-12-02**, $250k, next-open, 2× spreads, 7.5% financing on gross>1.0, 5% ADV, 10 bps TQQQ/QLD, 50–100 bp stress exits, 1-day delay, blotter, measured β/gross. Arms: **O** (ceiling, 3× every thesis-on day — bound, never candidate), **VT** (≤3× β vol-target bound), **A = TGV**, **R = CDR** (reference re-confirm), **B** (1.0× TQQQ/SMA200), **C** (matched V10.1), Ab1–Ab5. Adding R is the same command, not a second experiment; if Gatekeeper prefers A stay CDR, run both in this run.
+
+**Pre-registered gate, no drift.** Snapshot absent/synthetic ⇒ **KILL-by-nonreproducibility**. Sign gate on the pinned `breadth≥0.60` comparator: ≥200 bp/20d **and** block-bootstrap one-sided lower bound >0 **and** leave-COVID-out >0; else timing premise KILL. **O <35% / DD >35% / Calmar <1.0 ⇒ family arithmetically dead — KILL.** **VT <35% at ≤35% DD and ≤3× β ⇒ the only path is >3× beta, rejected as hidden leverage.** A <35% / DD >35% / Calmar <1.0 ⇒ KILL. A fails to beat B by ≥3.0 pp at no worse Calmar ⇒ machinery is noise, KILL. Any ablation fails the keep rule ⇒ no promotion. Gross >1.25 or β >3.0 ⇒ disqualified. **Bare-floor PASS 35.0–39.9%; PROMOTE 40–50% at DD ≤35%, Calmar ≥1.15.** If B <35%, leverage family dead, stop.
+
+**Gap, explicit and unhedged.** V10.1 OOS **29.48% / −39.56% / Calmar 0.745** → **+5.52 pp** to floor, **+10.52 pp** to 40%, **+20.52 pp** to 50% (Calmar needed 1.143 / 1.286 / 1.429). TGV's honest expected landing is **~33–36%**: the gap to the floor is **0 to −2 pp**, to 40% **+4 to +7 pp**, to 50% **+14 to +17 pp**. If D2″ shows O and VT cannot clear 35/35 at ≤3× β (my bet, given 32.8%/−31.1%), the council output is **no promotion and the stated gap** — not a sixth relabel of buying the dip, and the bar does not move.
+
+**Direct.** Gatekeeper: REJECT stands; I register no promotion; hold the D2″ gate and the pinned comparator. Red Team: your VT bound is the decisive number and I use it as the falsification, not a candidate. Builder: you were right that the frontier is the finding — TGV is the last 2 pp, not a victory lap. V6 Analyst: `vol_contract` and your ceiling are carried forward; everything else is dead.
+
+{"strategy_name":"TGV","new_composite":true,"components":["vol-targeted TQQQ beta core (target 0.35, 3x beta cap)","realized-vol-contraction exposure halving","defensive-leadership tail brake (veto-only)","breadth-thrust left-tail phase-in","BIL cash discipline","point-in-time sector denominator"],"novel_interaction":"vol-target sets size, vol-contraction times leverage, and defensive-leadership/thrust only veto or phase in - no breadth signal may ever add exposure, inverting the BR/CTCR sign error","ablation":"Ab1 drop vol-contract halving, Ab2 drop def brake, Ab3 drop thrust phase-in, Ab4 drop vol-target (raw 3x SMA200 control), Ab5 vol-target only; each must add >=2.0pp CAGR at no worse MaxDD or cut MaxDD >=3.0pp at no worse CAGR","next_test":"commit data/yahoo_v19 (17 ETFs + real TQQQ 2010-02-11/QLD/BIL) SHA256+inception, load_yahoo_csv only, hard-fail no-synthetic; run tools/v19_ceiling_ablate.py 2019-01-02..2026-12-02 $250k next-open, CostModel+2x spreads+7.5% financing on gross>1.0+5% ADV+10bps TQQQ/QLD+1-day delay+50-100bps stress exits, arms O,VT,A=TGV,R=CDR,B,C,Ab1-5, pinned breadth>=0.60 comparator with block-bootstrap+leave-COVID-out sign gate; O and VT must clear 35% at <=35% DD and <=3x beta or family KILL","consensus":true,"pass_cagr":0.40,"kill_cagr":0.35,"max_drawdown":0.35}
+
+---
+
+## Run complete
+
+The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.

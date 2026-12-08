@@ -119,8 +119,8 @@ ROLES = (
         "yourself. Do not let the council settle for a lower target. End with one "
         'JSON line: {"strategy_name":"NEW_NAME","new_composite":true,'
         '"components":["..."],"novel_interaction":"...",'
-        '"ablation":"...","next_test":"...","pass_cagr":0.40,'
-        '"kill_cagr":0.35,"max_drawdown":0.35}.',
+        '"ablation":"...","next_test":"...","consensus":true,'
+        '"pass_cagr":0.40,"kill_cagr":0.35,"max_drawdown":0.35}.',
     ),
 )
 
@@ -198,7 +198,7 @@ def append(path: Path, text: str) -> None:
             handle.write("\n")
 
 
-def enforce_gatekeeper(text: str) -> None:
+def enforce_gatekeeper(text: str) -> dict:
     for line in reversed(text.splitlines()):
         line = line.strip()
         if not line.startswith("{"):
@@ -220,7 +220,8 @@ def enforce_gatekeeper(text: str) -> None:
                 raise SystemExit(
                     f"Gatekeeper policy violation: PASS at {value:.2%} < {MIN_CAGR:.0%}"
                 )
-        return
+        return payload
+    raise SystemExit("Gatekeeper policy violation: no machine-readable verdict")
 
 
 BANNED_FINAL = {
@@ -236,7 +237,7 @@ BANNED_FINAL = {
 }
 
 
-def enforce_strategist(text: str) -> None:
+def enforce_strategist(text: str) -> dict:
     payload = None
     for line in reversed(text.splitlines()):
         line = line.strip()
@@ -278,6 +279,11 @@ def enforce_strategist(text: str) -> None:
         raise SystemExit(
             f"Strategist policy violation: max_drawdown={drawdown:.2f} above 0.35"
         )
+    if payload.get("consensus") is not True:
+        raise SystemExit(
+            f"Strategist policy violation: '{name}' has no declared council consensus"
+        )
+    return payload
 
 
 def main() -> int:
@@ -306,6 +312,8 @@ def main() -> int:
                 + prior[-args.max_transcript_chars :]
             )
 
+    gatekeeper_payload: dict = {}
+    strategist_payload: dict = {}
     for round_number in range(1, args.rounds + 1):
         header = f"\n---\n\n## Round {round_number}\n"
         append(args.transcript, header)
@@ -328,9 +336,9 @@ def main() -> int:
                 role, prompt, sessions[role.name]
             )
             if role.name == "Gatekeeper":
-                enforce_gatekeeper(text)
+                gatekeeper_payload = enforce_gatekeeper(text)
             if role.name == "Strategist":
-                enforce_strategist(text)
+                strategist_payload = enforce_strategist(text)
             block = f"\n### {role.name}\n\n{text}\n"
             append(args.transcript, block)
             history.append(block)
@@ -342,7 +350,28 @@ def main() -> int:
         "The council transcript is an artifact, not a promotion. No live trading "
         "or paper eligibility is granted by this run.\n",
     )
+    latest = {
+        "run_utc": stamp,
+        "model": MODEL,
+        "consensus": strategist_payload.get("consensus") is True,
+        "strategy_name": strategist_payload.get("strategy_name"),
+        "new_composite": strategist_payload.get("new_composite"),
+        "components": strategist_payload.get("components", []),
+        "novel_interaction": strategist_payload.get("novel_interaction"),
+        "ablation": strategist_payload.get("ablation"),
+        "next_test": strategist_payload.get("next_test"),
+        "pass_cagr": strategist_payload.get("pass_cagr"),
+        "kill_cagr": strategist_payload.get("kill_cagr"),
+        "max_drawdown": strategist_payload.get("max_drawdown"),
+        "gatekeeper_verdict": gatekeeper_payload.get("verdict"),
+        "gatekeeper_reasons": gatekeeper_payload.get("reasons", []),
+        "transcript": str(args.transcript),
+    }
+    latest_path = Path("council") / "latest.json"
+    latest_path.parent.mkdir(parents=True, exist_ok=True)
+    latest_path.write_text(json.dumps(latest, indent=2) + "\n", encoding="utf-8")
     print(f"\nwrote {args.transcript}", flush=True)
+    print("CONSENSUS_JSON " + json.dumps(latest), flush=True)
     return 0
 
 
