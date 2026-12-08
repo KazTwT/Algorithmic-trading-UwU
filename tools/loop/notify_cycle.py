@@ -33,7 +33,7 @@ def gh(*args: str, check: bool = True) -> subprocess.CompletedProcess:
 def main() -> int:
     latest = {}
     path = Path("council/latest.json")
-    if path.is_file():
+    if STATUS == "success" and path.is_file():
         latest = json.loads(path.read_text(encoding="utf-8"))
 
     consensus = latest.get("consensus") is True
