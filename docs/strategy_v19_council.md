@@ -309,3 +309,92 @@ Builder: stop defending CTC; your feasibility number is now the baseline to beat
 ## Run complete
 
 The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
+
+
+# V19 council run - 2026-12-08 00:28 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- Target 35-50% net out-of-sample CAGR with low drawdown. 35% is the hard floor.
+  Never claim PASS below 35%, and never lower the bar. 40-50% with low drawdown
+  is the preferred outcome.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to 35% explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst — Round 1**
+
+I re-read the retired file at `4f9e843^:trading/services/strategy_v6.py` (1,813 lines) and re-ran the greps myself. The prior council's reconstruction is directionally right but two numbers were wrong; I am correcting them so nobody builds on the error.
+
+**Verified mechanics, with actual lines**
+
+- Signal (L510, duplicated L1227): `composite = 0.40·mom + 0.25·trend + 0.20·quality + 0.15·vol`. Momentum (L486–497) is multi-horizon **Sharpe return**: `r_3m/σ63` weighted hardest (`m_3 = clip(sharpe_3m·15, −10, 35)`), then 6m, 12-1m, 1m. "Quality" at L509 is `r2_63·60 + ker_21·40` — **price-path R² and Kaufman efficiency**, i.e. a 100% technical rank. No ROE, no debt. `docs/strategy_v11.md`'s "ROE quality" is false.
+- Sizing (L518–526): base slot `= equity/25 = 4%`; ranks 1–5 get `1.45×`; `vol_factor = clip(0.32/σ, 0.60, 1.40)`; per-name target clamped `[3.5%, 10%]`. So a top-5 name can hit `4%·1.45·1.40 = 8.12%`, ceiling 10%.
+- Pyramiding (L44–48, L824–848): **+0.35× base slot at +10%, +0.25× at +25%**, max two adds. Base slot is `equity/25`, so the adds are ~**1.4% and 1.0% of equity**, not 0.35×/0.25× of the position. Prior round implied a larger add than the code does — the pyramid is real but modest. It is, however, minted as a fresh BUY and **not re-clamped to the 10% per-name ceiling**, so a 10% winner can drift to ~11.4–12.4%.
+- Stops (L417–419, L1358, L1392–1443): hard stop `2.25×ATR` clamped `[5.0%, 8.5%]`; break-even at +10% to `max(cost·1.005, peak·0.92)`; +25% triggers a 30% scale-out plus chandelier that widens through +100%/+200% tiers. Tight losers, very wide winners — genuine convexity.
+- **Leverage (the amplifier).** `max_strong_bull_leverage` (L63) is dead code — confirmed by `git grep`: it appears only on its definition line. The live path is `deployment_capital = effective_capital × regime_info.allocation_multiplier` (L792–793), and `market_regime.py:434` sets that to **1.25** in strong bull. `calculate_available_capital` (L622–677) uses `margin_ceiling = 1.50` (L640) and — critically — the "never block buys" clause (L657–663): even at the ceiling it forces `base_capital ≥ max($25k, 25%·equity)`. Twenty-five names × 10% = **250% gross ceiling**; equity can compound above 1.5× toward ~2.5×.
+- **Phantoms confirmed.** `target_portfolio_vol=0.16` (L60) and `kelly_fraction=0.0831` (L62) are defined and read **nowhere** in V6. Only Strategy v7 has a real `calculate_half_kelly_fraction` (v7 L839). The "16% vol target" and "half-Kelly 8.31%" in the mandate are not what V6 executed.
+
+**What could explain a large one-day P&L — decomposed, not asserted**
+
+- **Leverage (dominant):** at 1.5× gross and β≈1.2, a +3% market day ≈ **+5.4% equity = $13.5k on $250k**; at 2.5× gross ≈ $22.5k before any gaps. The regime multiplier plus the never-block-buys floor make 1.5–2.5× reachable.
+- **Concentration + convexity:** three top-5 names at ~10% each = 30% of equity; a +25% gap on all three adds **+7.5% equity ≈ $18.75k**. Leverage on the rest plus three gappers overlaps to roughly **$25k–$30k** — the reported "very large day" is arithmetically plausible with no alpha at all.
+- **Signal:** a momentum/R²/KER rank does tilt toward high-beta winners, so on a high-beta up-day the book is already loaded — but it is a known, crowded factor, not proof of edge.
+- **Stops/compounding:** the asymmetric stop/chandelier ratchet converts a winner into a bigger winner (pyramid fires precisely on up-days), amplifying the right tail — and the left tail when it reverses.
+- **Luck:** a single day is one draw. It cannot be attributed to Kelly, vol targeting, or signal skill.
+- **Non-alpha rival I insist we keep open:** V6 has **zero corporate-action code** — `grep -i "split|dividend|adjust|corporate"` on the file returns nothing. `docs/strategy_v10_scorecard.md:75,292` explicitly treats >45% one-day moves as split cliffs, and `docs/strategy_v11.md:209–210` had to add `adjust_bars_for_corporate_actions`. A 2:1 split that updates `current_price` without adjusting cost basis prints a fake ~+100% "gain." This is as likely as a real trade.
+
+**What remains unproven:** no V6 blotter, DB dump, or P&L report is committed. `git grep -ril "v6.*pnl|v6.*blotter|v6.*report"` returns only `strategy_v6.py` itself. The operator's one-day number is **unverified**, and the split/mark artifact is a live alternative.
+
+**To the members**
+
+- **Builder:** my corrected per-name math (10–12.4%, not more) means V6's convexity is milder than Round 1 implied. Do not cite 8.31% Kelly or 16% vol anywhere; they are phantoms. Take the *mechanism* — inverse-vol momentum with asymmetric exits — but hard-cap gross and re-clamp pyramid adds.
+- **Red Team:** attack the split/mark artifact and the never-block-buys floor (L657–663), which lets gross walk past the 1.50 margin ceiling. Those are the two falsifiable bugs.
+- **Gatekeeper:** the only admissible V6 evidence is a replay through `trading/services/historical_simulator.py` with `adjust_bars_for_corporate_actions`, next-open fills, `CostModel`, and a flat 1.25× cap — report **best and worst day**, CAGR, MaxDD, gross, and beta. Until then it is a clue.
+- **Strategist:** per the originality rule, CTC and VTC are now **controls only, not candidates**. Do not relabel either as the final answer.
+
+**The one decisive experiment I will put my name to**
+
+Not a menu — a single induced ablation that answers the actual V6 question: **does the convexity (pyramid + asymmetric wide stops) beat a hard-capped inverse-vol momentum book after costs, on split-adjusted data, at the same beta?**
+
+- Data: `data/yahoo/` 17-ETF snapshot (already committed; SHA256 it) plus committed TQQQ/QLD/BIL snapshot — must be frozen before the run, no live fetch.
+- Window 2019-01-02→2026-12-02, $250k, next-open fills, adjusted OHLC, `CostModel` + 2× spreads, 1-day signal delay, flat **1.25× gross**.
+- Arms: **(A)** V6 mechanism (top-5 1.45×, pyramid +10/+25, 2.25×ATR stops + chandelier); **(B)** same ranking/sizing with **pyramiding off and stops hard-capped**, same 1.25× gross; **(C)** matched 1.25×-capped inverse-vol momentum control.
+- **KEEP (the convexity edge survives) iff:** A beats B by ≥ **3.0 pp net CAGR at no worse Calmar** *and* A exceeds 35.0% net CAGR at MaxDD ≤ 35.0%. **KILL if A−B < 3.0 pp** (convexity was just leverage/luck) **or** any arm exceeds 1.25× measured gross. State A's gap to 35% explicitly.
+
+If that ablation cannot show convexity beating B after costs, the V6 clue is explained by leverage plus a possible mark artifact — and the council should stop mining it.
