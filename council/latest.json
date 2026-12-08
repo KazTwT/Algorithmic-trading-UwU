@@ -1,33 +1,31 @@
 {
-  "run_utc": "2026-12-08 00:40 UTC",
+  "run_utc": "2026-12-08 02:44 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": true,
-  "strategy_name": "TGV",
+  "strategy_name": "SPARC",
   "new_composite": true,
   "components": [
-    "vol-targeted TQQQ beta core (target 0.35, 3x beta cap)",
-    "realized-vol-contraction exposure halving",
-    "defensive-leadership tail brake (veto-only)",
-    "breadth-thrust left-tail phase-in",
+    "market-neutral sector-momentum alpha sleeve (top-3 long / bottom-3 short, dollar-neutral)",
+    "vol-targeted TQQQ beta core (target 0.30, <=3.0x beta, SMA200-gated)",
+    "vol-contraction exposure halving",
+    "12% drawdown governor with thrust re-entry",
     "BIL cash discipline",
     "point-in-time sector denominator"
   ],
-  "novel_interaction": "vol-target sets size, vol-contraction times leverage, and defensive-leadership/thrust only veto or phase in - no breadth signal may ever add exposure, inverting the BR/CTCR sign error",
-  "ablation": "Ab1 drop vol-contract halving, Ab2 drop def brake, Ab3 drop thrust phase-in, Ab4 drop vol-target (raw 3x SMA200 control), Ab5 vol-target only; each must add >=2.0pp CAGR at no worse MaxDD or cut MaxDD >=3.0pp at no worse CAGR",
-  "next_test": "commit data/yahoo_v19 (17 ETFs + real TQQQ 2010-02-11/QLD/BIL) SHA256+inception, load_yahoo_csv only, hard-fail no-synthetic; run tools/v19_ceiling_ablate.py 2019-01-02..2026-12-02 $250k next-open, CostModel+2x spreads+7.5% financing on gross>1.0+5% ADV+10bps TQQQ/QLD+1-day delay+50-100bps stress exits, arms O,VT,A=TGV,R=CDR,B,C,Ab1-5, pinned breadth>=0.60 comparator with block-bootstrap+leave-COVID-out sign gate; O and VT must clear 35% at <=35% DD and <=3x beta or family KILL",
+  "novel_interaction": "beta-neutral sector-momentum spread supplies beta-independent return; trend core adds beta only up to the drawdown budget; vol-contraction times the core; governor truncates the left tail - leverage amplifies hedged alpha, never unhedged beta",
+  "ablation": "Ab1 drop alpha sleeve, Ab2 drop beta core, Ab3 drop vol-contraction halving, Ab4 drop drawdown governor, Ab5 equal-weight sectors; each must add >=2.0pp CAGR at no worse MaxDD or cut MaxDD >=3.0pp at no worse CAGR",
+  "next_test": "Stage 0 on data/yahoo unlevered: long-only XSM beta-adjusted alpha >=2.0pp/yr and long-short top3-minus-bottom3 alpha >=4.0pp/yr (bootstrap LB>0, t>=1.5, leave-COVID-out>0, net Sharpe>=0.5); then Stage 1 on committed data/yahoo_v19 (17 ETFs + real TQQQ/QLD/BIL, SHA256+inception, load_yahoo_csv only, hard-fail synthetic) 2019-01-02..2026-12-02 $250k next-open stress costs arms O,A=SPARC,B,C,Ab1-5; A must clear 35% at <=35% DD and Calmar>=1.0",
   "pass_cagr": 0.4,
   "kill_cagr": 0.35,
   "max_drawdown": 0.35,
   "gatekeeper_verdict": "REJECT",
   "gatekeeper_reasons": [
-    "Round 3 is still diagnostics: data/yahoo_v19 and data/yahoo_v22 absent; tools/v19_ceiling_ablate.py and v22_ceiling_ablate.py absent; no measured net OOS CAGR exists",
-    "Synthetic upper-bound ceiling fails the family: best admissible composite CDR 22.3%/-45.6% (Calmar 0.49), 12.7pp short of 35%; CGB-T 21.1%/-54.5%; O 21.1%/-71.1%",
-    "The only arm clearing 35% return is banned control B at 46.5%/-55.3%, which breaches the 35% DD cap by 20.3pp; best Calmar in family is 0.84 < 1.0",
-    "VT at <=3.0x beta tops ~33% CAGR (2.2pp short); clearing 35% needs max beta ~6x, which is rejected hidden leverage",
-    "Sign edge not robust: pinned comparator point +213 to +294bp/20d but bootstrap CI90 lower bound ~+9bp, t~1.15, 2022 flat over 99 windows, forward mean carried by 22 COVID windows (+1497bp vs +320bp)",
-    "CGB-T dispersion switch is non-monotonic (low +160.5, mid +134.6, high +174.5bp) and fails its own keep rule; no promotion",
-    "Ablation of any candidate on real committed data is still absent; O and VT are bounds, never candidates",
-    "Baseline must stay matched: V10.1 2019-2026 29.48%/-39.56%, Calmar 0.745, gap +5.52pp"
+    "No measured net OOS CAGR exists: data/yahoo_v19 and data/yahoo_v22 absent; tools/v19_* and v21_ablate.py absent; leverage arms are KILL-by-nonreproducibility",
+    "CA-1 rejected: M is V6 relabeled (top-25/1.45x/2.25xATR) and nonreproducible (no 25-name snapshot, tree has 17 ETFs)",
+    "XSM/MVR is unproven beta: top-3-of-11 likely XLK/XLY/XLC/XLF, the banned trend control with a sector tilt; turnover ~600%/yr (~120bps/yr at 20bps stress)",
+    "Baseline gap: V10.1 29.48%/-39.56%/Calmar 0.745 = +5.52pp to 35% floor",
+    "Prior-cycle bounds: B 46.5%/-55.3%/0.84 breaches 35% DD by 20.3pp; best admissible CDR 22.3%/-45.6%/0.49; VT ~32.8%/-31.1%/1.05 at <=3x beta is 2.2pp short",
+    "One experiment adopted: XSM-BA gate-first; Stage 0 requires >=2.0pp beta-adjusted alpha vs QQQ (bootstrap UB>0, t>=1.5, leave-COVID-out>0) before any leverage snapshot is committed"
   ],
   "transcript": "docs/strategy_v19_council.md"
 }

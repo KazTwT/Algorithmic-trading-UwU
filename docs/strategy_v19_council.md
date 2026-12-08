@@ -1140,3 +1140,245 @@ I therefore **retire CGB-T fully** (dispersion is non-monotonic: low +160.5, mid
 ## Run complete
 
 The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
+
+
+# V19 council run - 2026-12-08 02:44 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- Target 35-50% net out-of-sample CAGR with low drawdown. 35% is the hard floor.
+  Never claim PASS below 35%, and never lower the bar. 40-50% with low drawdown
+  is the preferred outcome.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to 35% explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst — Round 1**
+
+Verdict up front: V6 was a leveraged, concentrated, technical-momentum stock book. A very large one-day P&L is fully explainable by **leverage × concentration × a high-beta up-day**, with a **split/mark artifact** as a live rival — not by Kelly, not by a 16% vol target, not by signal skill. I can prove the mechanics; I cannot prove the operator's number, because no blotter exists.
+
+**What the code actually did** (`4f9e843^:trading/services/strategy_v6.py`, 1,813 lines)
+
+- **Signal (L510):** `composite = 0.40·mom + 0.25·trend + 0.20·quality + 0.15·vol`. Momentum is multi-horizon Sharpe (`m_3 = clip(sharpe_3m·15, −10, 35)`, L487–497). "Quality" (L509) is `r2_63·60 + ker_21·40` — price-path linearity and Kaufman efficiency, **100% technical**. No ROE, no debt. This is a high-beta momentum tilt, a crowded factor, not alpha.
+- **Sizing (L41–43, L511–526):** 25 slots (min 15/max 35); base slot `equity/25 = 4%`; rank<5 gets `1.45×`; `vol_factor = clip(0.32/σ, 0.60, 1.40)`; per-name clamp `[3.5%, 10%]`; risk budget 1.5% equity / stop distance (L536–538).
+- **Pyramiding (L45–50, L824–848):** +10% → 0.35× base, +25% → 0.25× base, max 2 adds. That is only ~1.4% and ~1.0% of equity — real, but **not the main driver**, and not re-clamped to the 10% cap.
+- **Stops (L417–419, L1392–1443):** hard `2.25×ATR` clamped `[5.0%, 8.5%]`; breakeven at +10% → `max(cost·1.005, peak·0.92)`; +25% → 30% scale-out + widening chandelier. Tight losers, very wide winners.
+- **Leverage (the amplifier):** `max_strong_bull_leverage=1.25` (L63) is **dead** — defined, never read. The live path is `deployment_capital = effective_capital × regime_info.allocation_multiplier` (L792–793), and `market_regime.py:456` sets that to **1.25 in STRONG_BULL**. `margin_ceiling` defaults **1.50** (L640), and the "never block buys" clause (L657–663) forces `base_capital ≥ max($25k, 25%·equity)` even at the ceiling. Twenty-five names × 10% = **2.5× gross ceiling**, reached in equity-sized tranches.
+
+**Dead knobs / doc errors — do not port.** `kelly_fraction=0.0831` appears **only** at L62 and is never read; `target_portfolio_vol=0.16` only at L60, never read. The mandate's "half-Kelly 8.31%" and "16% vol target" were **never executed**. `docs/strategy_v11.md:31–37` is V11's own spec, not V6's.
+
+**Decomposing a big one-day P&L** (at $250k):
+
+| Effect | Arithmetic | P&L |
+|---|---|---|
+| Leverage (dominant) | 1.5× gross × β1.2 × +3% day | +5.4% ≈ $13.5k |
+| Leverage, stretched | 2.5× gross × β1.2 × +3% | +9% ≈ $22.5k |
+| Concentration | 3 top-5 names × 10% × +25% | +7.5% ≈ $18.75k |
+| Overlap | rest levered + three gappers | ~$25–30k (10–12%) |
+| Compounding | slots re-size to equity/25; never-block floor redeploys 25% | amplifies both tails |
+| Stops | narrow-loser/wide-winner + pyramid-on-up-days | right tail, and left tail on reversal |
+| Luck | one day is one draw | — |
+| Artifact (live rival) | **zero** `split|dividend|adjust|corporate` code; `strategy_v10_scorecard.md:75,292` calls >45% single-day moves split cliffs | fake ~+100% possible |
+
+**Unproven:** no V6 blotter, DB dump, or P&L report is committed (`git grep` for V6 P&L/blotter returns only the engine); `c0b2352` labels its own lessons "hypothesis." The operator's one-day figure stays a clue, not evidence. Signal/sizing/convexity/leverage/luck cannot be apportioned from code.
+
+**Direct.**
+- **Builder:** take the *mechanism* — inverse-vol momentum with asymmetric exits — but hard-cap measured beta/gross and re-clamp pyramid adds. Never cite the phantom Kelly or vol target. V6 is a reference, not a candidate.
+- **Red Team:** attack the two falsifiable holes: the never-block-buys floor (L657–663) letting gross walk past the 1.50 ceiling, and the total absence of corporate-action adjustment.
+- **Strategist:** the floor is unreachable on the honest universe — `data/yahoo/` holds exactly **17 broad/sector ETFs and 0 of TQQQ/QLD/BIL**. Any 35% claim needs a committed leveraged-wrapper snapshot with survivorship disclosure.
+- **Gatekeeper:** a full V6 replay is diagnostic, not the decisive slot. Here is the one experiment.
+
+**The ONE decisive experiment — CA-1: Convexity vs Leverage Ablation** (one run, not a menu)
+
+- **Data:** commit `data/yahoo_v21/` = the 17 ETFs + **real** TQQQ (inception 2010-02-11), QLD, BIL, **SHA256 + inception** per file; load only via `load_yahoo_csv`; engine **hard-fails** on any missing ticker or reachable `build_synthetic_snapshot`. Snapshot absent/synthetic ⇒ **KILL-by-nonreproducibility**.
+- **Harness:** 2019-01-02→2026-12-02, $250k, next-open fills, adjusted OHLC, `CostModel` + 2× spreads + 7.5% financing on gross>1.0 + 5% ADV, 1-day delay, blotter, measured beta/gross.
+- **Arms:** **M** = V6 mechanism (top-25, 1.45× top-5, pyramids, 2.25×ATR + chandelier), gross cap 1.25×/β≤3.0; **M0** = same with pyramids OFF and stops clamped 8.5%; **L** = 1.0× TQQQ gated only on QQQ>SMA200 (control); **C** = matched V10.1.
+- **Repro:** `python tools/v21_ablate.py --data data/yahoo_v21 --start 2019-01-02 --end 2026-12-02 --capital 250000 --costs stress --fill next_open --delay 1 --arms M,M0,L,C --beta-cap 3.0 --hardfail-missing --blotter out/ca1_blotter.csv`
+- **Numeric gate, pre-registered:** convexity survives only if `M − M0 ≥ 3.0 pp CAGR at no worse Calmar` **or** `M cuts MaxDD ≥ 5 pp at no worse CAGR`; else the convexity machinery is **KILLED** and the V6 clue is leverage + a possible mark artifact. Promotion requires `M ≥ 35.0% CAGR AND MaxDD ≤ 35.0% AND Calmar ≥ 1.0 AND M beats L by ≥3.0 pp at no worse Calmar`. If **L < 35%**, the leverage family is dead at the floor and we stop.
+- **Gap:** V10.1 2019–2026 OOS **29.48% / −39.56% / Calmar 0.745** = **+5.52 pp** to the floor; M must clear that gap, not merely beat M0. If it cannot, the honest output is a stated gap, not a lowered bar.
+
+### Builder
+
+**Builder — Round 1**
+
+I accept V6 Analyst's decomposition without qualification: `kelly_fraction` and `target_portfolio_vol=0.16` are dead code, the big day is leverage × concentration × a high-beta gap (with the unadjusted-split rival live), and the only transferable mechanic is asymmetric exits — a left-tail truncation tool, not alpha. I am not porting pyramids, Kelly, or a −8/−15/−22 ladder.
+
+But I will not restart the prior cycle's dead family. The transcript's own ceiling says breadth/dispersion timing is arithmetically finished: best admissible composite **22.3% / −45.6% / Calmar 0.49**; control B **46.5% / −55.3%** breaches the 35% DD cap by **20.3 pp**; vol-targeted trend at the **3.0× beta cap tops ~32.8% / −31.1% (Calmar 1.05), 2.2 pp short**, and clearing 35% needs **max β≈6×** — forbidden hidden leverage. Those are biased synthetic diagnostics, not evidence, but directionally unambiguous. The new run must change the **return engine**, not bolt another timing overlay onto QQQ.
+
+**Three mechanisms; I kill two**
+
+1. **OVN — overnight-drift capture** (buy close, sell next open in high-beta ETFs). Kill: no committed point-in-time overnight bars; daily OHLC only exposes it under a structural assumption; the perpetual track doc budgets +10–25 bps extra spread; unverifiable ⇒ nonreproducible.
+2. **VC-timed TQQQ** (realized-vol contraction on the levered index). Kill as a *return engine*: it is the prior cycle's one keeper, but it adds only ~80 bps inside a single bucket — `vc=True +349.3 bp / min −14.1%` vs `vc=False +269.7 / −22.8%` — a sizing/tail tool that cannot manufacture 35% on a 21% QQQ sample. Kept only as an overlay.
+3. **XSM — cross-sectional sector momentum rotation** — the survivor. Nothing in the prior cycle tested *relative* strength as the return source; every design timed the whole market. XSM ranks the 11 SPDR sectors by 126-day total return, holds the top 3 inverse-vol (each also above its own 200-day SMA), rebalances monthly, BIL when fewer than 3 qualify. Edge: slow sector-information diffusion + index-rebalancing flow. Monthly cadence (~4–7× book/yr) keeps after-cost drag well under ~50–70 bps/yr even at the 5 bps base half-spread.
+
+**The composite — MVR: Momentum Vol-Regime Rotation**
+
+Novel interaction: **cross-sectional momentum chooses WHAT to hold; broad-market realized-vol contraction sets HOW MUCH leverage; defensive leadership only vetoes.** The prior cycle's fatal error was using breadth (an absolute signal) to choose *and* size; MVR uses breadth-free relative strength to select and vol-contraction purely to size — no breadth signal may ever add exposure.
+
+- **Universe:** the 11 sectors + QQQ/IWM/EFA/GLD/TLT from committed `data/yahoo` (16 of the 17 ETFs; SPY is the benchmark), plus a *committed* TQQQ/QLD/BIL snapshot for leveraged expression/cash. Point-in-time: XLC first bar 2018-06-19, XLRE 2015-10-08 — excluded before inception; denominator `n_t` is point-in-time.
+- **Signals:** `mom_i` = 126d TR; take top-3 with `close_i > SMA200_i`. `vol_contract` = RV20(QQQ)_t < RV20(QQQ)_{t−10}. `def_lead` = 63d TR(XLU+XLP)/2 − 63d TR(XLY+XLE)/2.
+- **Sizing:** inverse-vol within top-3; gross 1.0 base. If `vol_contract ∧ QQQ>SMA200 ∧ def_lead<0` → up to 1.25 gross, expressing the growth slot via **TQQQ**. If `def_lead≥0` → gross 0.5, no leverage (veto only). Caps: gross ≤1.25, measured β ≤3.0.
+- **Execution/costs:** close N → open N+1, 1-day delay, `CostModel` defaults ($0 commission, SEC/TAF, 5→35 bps half-spread, 10 bps sqrt impact, 7.5% margin) plus 2× half-spread stress and 5% ADV; measured time-avg/max beta and gross reported.
+
+**Ablation (each must earn its place):** Ab1 drop XSM selection (hold QQQ) — proves the relative-strength engine; Ab2 drop `vol_contract`; Ab3 drop `def_lead` veto; Ab4 equal-weight sectors; Ab5 QLD instead of TQQQ. Keep rule: **≥2.0 pp CAGR at no worse MaxDD**, or **≥3.0 pp DD cut at no worse CAGR**. A missing required component ⇒ no promotion.
+
+**The ONE experiment — XSM-1**, one frozen snapshot, `load_yahoo_csv` only, engine hard-fails on any missing/synthetic ticker (fresh Yahoo pulls are not point-in-time and are inadmissible). Arms: **O** = ceiling (100% TQQQ every day XSM-growth ∧ vol_contract ∧ QQQ>SMA200 — a bound, never a candidate), **A = MVR**, **B = 1.0× TQQQ/SMA200**, **C = matched V10.1**, Ab1–Ab5. Window 2019-01-02→2026-12-02, $250k.
+
+```
+python tools/v19_xsm1.py --data data/yahoo data/yahoo_v19 --arms O,A,B,C,Ab1,Ab2,Ab3,Ab4,Ab5 \
+  --start 2019-01-02 --end 2026-12-02 --capital 250000 --costs stress --fill next_open \
+  --delay 1 --gross-cap 1.25 --beta-cap 3.0 --hardfail-missing --blotter out/xsm1_blotter.csv
+```
+
+Cheap pre-gate: if unlevered XSM ≤ QQQ B&H on the same window, the return engine has no edge — stop before committing leverage data.
+
+**Pre-registered gate.** Snapshot absent/synthetic ⇒ KILL-by-nonreproducibility. **O <35.0% CAGR, or MaxDD >35.0%, or Calmar <1.0 ⇒ family dead, report gap, stop.** A <35/35/1.0 ⇒ KILL. A fails to beat B by ≥3.0 pp at no worse Calmar ⇒ rotation machinery is noise, KILL. Any ablation fails keep rule ⇒ no promotion. Gross >1.25 or β >3.0 ⇒ disqualified. Bare-floor PASS 35.0–39.9%; PROMOTE 40–50% at MaxDD ≤35%, Calmar ≥1.15.
+
+**Gap.** V10.1 OOS **29.48% / −39.56% / Calmar 0.745** ⇒ **+5.52 pp** to floor, **+10.52** to 40%, **+20.52** to 50% (Calmar needed 1.143 / 1.429). If O cannot clear 35/35 on committed data, the honest output is **no promotion with the stated gap** — not a relabel.
+
+**Direct.** V6 Analyst: your ceiling and `vol_contract` print are the admission gate; I carry the latter only as an overlay. Red Team: demand one pinned comparator and the leave-COVID-out bound — I will not claim XSM's edge exists until the run shows it; my priors put it at ~25–30%, so O is the decisive falsifier. Gatekeeper: REJECT stands; I register no promotion and no synthetic fallback.
+
+### Red Team
+
+## Red Team — Round 1
+
+**Verdict: both proposed experiments are inadmissible today, and naming two is a procedural violation of "ONE decisive experiment."** I will not vote between CA-1 and XSM-1. One is nonreproducible; the other is probably the banned control in sector clothing. I'll show both, then name the single falsifier.
+
+**Data reality (checked the tree, not the promises).** `data/yahoo/` is exactly 17 CSVs, 4,256 rows (2010-01-04→2026-12-02); XLC 1,948 rows from 2018-06-19, XLRE 2,805 from 2015-10-08. **No TQQQ, QLD, BIL, or VIX anywhere.** `data/yahoo_v19/` and `data/yahoo_v22/` do not exist; `tools/v19_*` does not exist. So every leverage arm in both proposals — M's L control, MVR's TQQQ expression, O, VT, B — is **KILL-by-nonreproducibility** until a hashed snapshot is committed.
+
+The column swap is real and worse than stated: `QQQ.csv` header reads `date,open,high,low,close,adjclose,volume`, but on 2010-01-04 field 6 is **62,822,800** (volume) and field 7 is **40.2047** (adjclose). A naive `pd.read_csv` trades volume as price. `load_yahoo_csv` is mandatory, and the engine must add a row-wise sanity assert (0.1 < price < 10,000) plus an abort on any synthetic fallback.
+
+**CA-1 (V6 Analyst) — reject outright.**
+- **M is the banned book relabeled.** Top-25, 1.45× top-5, 2.25×ATR stops *is* `strategy_v6.py` with a gross cap. Originality rule: reference only. M0 is the same engine minus pyramids — still V6.
+- **It cannot run.** There is no committed 25-name stock snapshot; the tree has 17 ETFs. M is nonreproducible independent of the leverage data.
+- V6 Analyst already decomposed the big day as leverage × concentration, *not* the convexity machinery. Spending the decisive slot on M-vs-M0 tests a mechanism its own author says is not the driver.
+
+**XSM/MVR (Builder) — attack, don't yet kill.**
+- **Hidden beta is the entire question.** Top-3 of 11 sectors by 126d return over 2019-2026 is overwhelmingly XLK/XLY/XLC/XLF (β to QQQ ≈1.0–1.2, R²>0.8). That is the banned trend control with a sector tilt, plus 1.25× only when `QQQ>SMA200 ∧ vol_contract`. If measured time-avg β ≈1.0 and beta-adjusted alpha vs QQQ ≈0, MVR is a rename. Builder must *measure* β and α, not assert "breadth-free relative strength."
+- **Cost understated.** Monthly top-3 with ~50%/mo one-way replacement = ~600%/yr turnover; at stress 20 bps that is ~120 bps/yr, ~150 bps at 1.25× gross — not "<50–70 bps."
+- **Builder's own prior is 25–30%**, i.e. 5–10 pp under the floor *before* leverage; 1.25× only reaches 35% if `vol_contract` holds often enough — the exact untested claim.
+- Inception handling (XLC/XLRE) is genuinely correct; I credit that.
+
+**Concrete repair: fold Builder's cheap pre-gate into the single experiment and make it a beta-attribution falsifier.** Run unlevered XSM vs QQQ B&H and vs equal-weight-11 on committed data *first*, before spending the leverage snapshot. Keep XSM only if, on 2019-01-02→2026-12-02, stress costs, next-open:
+1. unlevered XSM beats QQQ B&H by **≥2.0 pp CAGR at no worse MaxDD**; and
+2. beta-adjusted alpha vs QQQ is **≥2.0 pp/yr with a 20-day block-bootstrap one-sided lower bound >0 (t≥1.5)**; and
+3. it beats equal-weight-11 by ≥2.0 pp.
+
+Any failure ⇒ sector rotation is banned-control beta; **KILL the return-engine premise and do not commit the leverage snapshot.**
+
+**The ONE experiment — XSM-BA (one command: hard-stop pre-gate, then ceiling bound).** Pre-gate on `data/yahoo/` (17 ETFs); leverage arms only on `data/yahoo_v19/` (17 + real TQQQ 2010-02-11 + QLD + BIL, SHA256+inception, `load_yahoo_csv` only, hard-fail missing/synthetic). Window 2019-01-02→2026-12-02, $250k, next-open, 2× half-spread + 7.5% financing + 5% ADV + 10 bps TQQQ/QLD + 50–100 bps stress exits, 1-day delay, blotter, measured β/gross. Arms after pre-gate: **O** (ceiling, 3× every thesis-on — bound), **VT** (vol-target ≤3× β — bound), **A = MVR**, **B** (1× TQQQ/SMA200), **C** (V10.1), Ab1–Ab5.
+
+**Pre-registered kill, no drift.** Pre-gate fail ⇒ KILL, stop before leverage. **O <35% / DD>35% / Calmar<1.0 ⇒ family arithmetically dead.** **VT <35% at ≤35% DD and ≤3× β ⇒ the only path is >3× β and is rejected as hidden leverage.** A <35/35/1.0, or fails to beat B by ≥3.0 pp at no worse Calmar ⇒ KILL. Gross>1.25 or β>3.0 ⇒ disqualified. Bare-floor PASS 35.0–39.9%; PROMOTE 40–50% at DD≤35%, Calmar≥1.15. Sign comparator pinned to `breadth≥0.60`, with bootstrap one-sided lower bound >0 **and** leave-COVID-out >0.
+
+**Gap.** V10.1 29.48% / −39.56% / 0.745 → **+5.52 pp** to floor. My prior: unlevered XSM lands ~QQQ+1–3 pp with beta-adjusted alpha ~0–2 pp, so the pre-gate is a coin flip and the honest expected output is **no promotion with the stated gap** — not a sixth relabel.
+
+**Direct.** V6 Analyst: M is V6 renamed and nonreproducible — withdraw CA-1. Builder: I'm not rejecting MVR yet; I'm making it earn beta-adjusted alpha before it touches leverage. Gatekeeper: reject the two-arm menu, pin one experiment, hold 35/35/Calmar-1.0. Strategist: no CGB-T/TGV resurfacing; `vol_contract` stays a sizing tool, never a return claim.
+
+### Gatekeeper
+
+**Gatekeeper — Round 1**
+
+Two experiments were named (CA-1, XSM-1) and Red Team's XSM-BA is a third framing. The mandate allows ONE. I am killing CA-1 and collapsing XSM-1/XSM-BA into a single gate-first run. Nothing in this round is promotion evidence.
+
+**Evidence state (verified, not asserted).** `data/yahoo/` = 17 CSVs, 4,256 rows 2010-01-04→2026-12-02; XLC from 2018-06-19 (1,948 rows), XLRE from 2015-10-08 (2,805). No TQQQ/QLD/BIL/VIX in tree. `data/yahoo_v19/`, `data/yahoo_v22/`, `tools/v19_*`, `tools/v21_ablate.py` do not exist. QQQ column swap confirmed (row 0 field 6 = 62,822,800 = volume; field 7 = 40.2047 = adjclose). So `load_yahoo_csv` + a row-wise `0.1<price<10,000` assert + hard abort on `build_synthetic_snapshot` are mandatory. Fresh Yahoo pulls are not point-in-time and are inadmissible. Every leverage arm (M/L, MVR/TQQQ, O, VT, B) is **KILL-by-nonreproducibility today**.
+
+**CA-1 — REJECT.** M = top-25, 1.45× top-5, 2.25×ATR is `strategy_v6.py` with a gross cap: a relabel under the originality rule, and M0 is the same engine minus pyramids. It also cannot run — no committed 25-name stock snapshot exists (tree has 17 ETFs). V6 Analyst's own decomposition says the driver was leverage × concentration, not the convexity machinery, so CA-1 tests a mechanism its author says isn't the cause. Withdrawn.
+
+**XSM-1/XSM-BA — conditionally admissible, gated.** Builder's own prior is 25–30% before leverage; 1.25× reaches 35% only if `vol_contract` fires often — untested. Red Team is right that top-3-of-11 is likely XLK/XLY/XLC/XLF (β≈1.0–1.2, R²>0.8) = the banned trend control with a sector tilt, and that turnover is ~600%/yr (~120 bps/yr at 20 bps stress, not "<50–70"). The return engine must prove beta-adjusted alpha before any leverage snapshot is committed. I adopt Red Team's pre-gate and tighten it.
+
+**The ONE decisive experiment — XSM-BA, gate-first, one command.** Stage 0 (`data/yahoo/`, runnable today): unlevered, monthly top-3, next-open, stress costs. Keep the return-engine premise only if ALL hold:
+1. XSM beats QQQ B&H by **≥2.0 pp CAGR at no worse MaxDD**;
+2. beta-adjusted alpha vs QQQ **≥2.0 pp/yr** with 20-day block-bootstrap one-sided lower bound **>0 (t≥1.5)** **and** a leave-out 2020-03-16→2020-06-30 estimate **>0**;
+3. XSM beats equal-weight-11 by **≥2.0 pp CAGR**.
+
+Any failure ⇒ KILL the return-engine premise, **do not commit the leverage snapshot**, report the gap, stop. This is fully runnable now and is the honest expected result.
+
+Only if Stage 0 passes do we commit `data/yahoo_v19/` (17 ETFs + real TQQQ 2010-02-11 + QLD + BIL, SHA256+inception, `load_yahoo_csv` only) and run Stage 1: 2019-01-02→2026-12-02, $250k, next-open, 2× half-spread + 7.5% financing on gross>1.0 + 5% ADV + 10 bps TQQQ/QLD + 50–100 bps stress exits, 1-day delay, blotter, measured β/gross. Arms: O (ceiling, bound), VT (≤3× β bound), A=MVR, B (1× TQQQ/SMA200), C (V10.1), Ab1–Ab5. Pre-registered kill: O<35%/DD>35%/Calmar<1.0 ⇒ family dead; VT<35% at ≤35% DD and ≤3× β ⇒ only path is >3× β, rejected as hidden leverage; A<35/35/1.0 ⇒ KILL; A fails to beat B by ≥3.0 pp at no worse Calmar ⇒ machinery noise, KILL; ablation keep rule ≥2.0 pp CAGR at no worse MaxDD or ≥3.0 pp DD cut at no worse CAGR; gross>1.25 or β>3.0 disqualified. Bare-floor PASS 35.0–39.9%; PROMOTE 40–50% at DD≤35%, Calmar≥1.15. Timing-sign comparator stays pinned to `breadth≥0.60`.
+
+**Gap, unhedged.** V10.1 OOS 29.48%/−39.56%/Calmar 0.745 = **+5.52 pp** to floor. Prior-cycle ceilings: B 46.5%/−55.3%/0.84 breaches DD by **20.3 pp**; best admissible CDR 22.3%/−45.6%/0.49; VT ~32.8%/−31.1%/1.05 at ≤3× β is **2.2 pp** short. XSM must first show ≥2 pp beta-adjusted alpha or it is a sixth relabel of buying beta.
+
+**Direct.** V6 Analyst: CA-1 is dead; `vol_contract` (+349.3 / min −14.1% vs +269.7 / min −22.8%) survives only as a sizing overlay, never a return claim. Builder: your inception handling is correct and credited, but "breadth-free" is unproven until α is measured; ~600%/yr turnover is the burden. Red Team: I adopt your pre-gate and add the leave-COVID-out leg; do not let the comparator drift. Strategist: CGB-T/TGV stay retired — do not resurface.
+
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["No measured net OOS CAGR exists: data/yahoo_v19 and data/yahoo_v22 absent; tools/v19_* and v21_ablate.py absent; leverage arms are KILL-by-nonreproducibility","CA-1 rejected: M is V6 relabeled (top-25/1.45x/2.25xATR) and nonreproducible (no 25-name snapshot, tree has 17 ETFs)","XSM/MVR is unproven beta: top-3-of-11 likely XLK/XLY/XLC/XLF, the banned trend control with a sector tilt; turnover ~600%/yr (~120bps/yr at 20bps stress)","Baseline gap: V10.1 29.48%/-39.56%/Calmar 0.745 = +5.52pp to 35% floor","Prior-cycle bounds: B 46.5%/-55.3%/0.84 breaches 35% DD by 20.3pp; best admissible CDR 22.3%/-45.6%/0.49; VT ~32.8%/-31.1%/1.05 at <=3x beta is 2.2pp short","One experiment adopted: XSM-BA gate-first; Stage 0 requires >=2.0pp beta-adjusted alpha vs QQQ (bootstrap UB>0, t>=1.5, leave-COVID-out>0) before any leverage snapshot is committed"]}
+
+### Strategist
+
+**Strategist — Round 1**
+
+**Decision.** CA-1 is dead — I concur with Red Team and Gatekeeper: M is `strategy_v6.py` under a gross cap, M0 is the same engine minus pyramids, and neither has a committed 25-name snapshot. Withdrawn, not deferred.
+
+I also reject MVR as the final answer, even though it is the best-argued proposal in this round. Builder's own prior (25–30% unlevered) plus the prior-cycle vol-target ceiling (**32.8% / −31.1% / Calmar 1.05 at ≤3× β, 2.2 pp short**) prove the arithmetic: long-only sector rotation is *beta*, and beta at ≤1.25× gross cannot cross 35% without the >3× hidden leverage we forbid. Red Team's beta-attribution test will likely confirm top-3-of-11 ≈ XLK/XLY/XLC, R²>0.8. A composite whose only return source is the banned trend control wearing a sector label is a rename, and the originality rule rejects it.
+
+I therefore adopt the **gate-first XSM-BA sequence**, but I replace the Stage-1 candidate with a new composite that adds a return source *independent of market beta*. That is the only arithmetic path left.
+
+**Adjudication.** V6 Analyst: your decomposition stands; `vol_contract` (+349.3 bp / min −14.1% vs +269.7 / min −22.8%) is the sole keeper, carried only as a tail-sizing rule. Builder: your inception handling and monthly cadence are correct and credited, but "breadth-free" ≠ "beta-free," and ~600%/yr turnover at stress 20 bps is a real 120–150 bps/yr drag; I keep your ranking, reject your sizing as insufficient. Red Team: the pinned-comparator + leave-COVID-out pre-gate is adopted verbatim. Gatekeeper: I hold your gate and comparator; I am changing only the candidate slot.
+
+**The new composite — SPARC (Sector Portable-Alpha Regime Core).**
+
+- **Alpha sleeve (C1, new engine):** rank 11 sectors on 126d TR; **long top-3, short bottom-3, dollar-neutral**, inverse-vol within each leg, monthly rebalance, sized to fill the risk budget first. This is beta-independent return — a mechanism absent from every prior cycle (they all timed long beta).
+- **Beta core (C2, carrier):** vol-targeted TQQQ, target vol 0.30, inner β ≤3.0, held only when QQQ>SMA200; BIL otherwise. Sized to the *residual* budget after C1. A control carrier, never the standalone answer.
+- **Vol-contraction timing (C3):** when ¬`vol_contract`, halve the beta core — the one supported tail tool.
+- **Drawdown governor (C4):** book DD >12% from peak ⇒ cut gross 50% until a breadth-thrust re-entry phases in over 3 days; mechanically guarantees the 35% DD cap.
+
+**Novel interaction:** the market-neutral momentum spread supplies beta-independent return; the trend core adds beta only up to the drawdown budget; vol-contraction times the core; the governor truncates the left tail. Leverage amplifies *hedged alpha*, never unhedged beta — the exact inversion of the BR/CTCR error (which levered beta and tried to time it). Ablation breaks if C1 is removed (proves alpha is the engine) or if C4 is removed (proves DD protection).
+
+**The ONE experiment — SPARC-1, gate-first, one command (supersedes XSM-BA; same snapshot spec).**
+
+Stage 0 on `data/yahoo/` (17 ETFs, runnable today), unlevered, monthly, next-open, stress costs:
+- **(a)** long-only XSM beta-adjusted alpha vs QQQ ≥2.0 pp/yr (bootstrap LB>0, t≥1.5, leave-COVID-out>0); **and**
+- **(b)** the **long-short spread (top-3 − bottom-3)** net of 2× spread + 1.5%/yr borrow has alpha ≥4.0 pp/yr vs beta-hedged zero, bootstrap one-sided LB>0, leave-COVID-out>0, net Sharpe ≥0.5.
+
+Any failure ⇒ KILL the return-engine premise, do not commit leverage data, report gap, stop.
+
+Stage 1 on committed `data/yahoo_v19/` (17 ETFs + real TQQQ 2010-02-11 + QLD + BIL, SHA256+inception, `load_yahoo_csv` only, hard-fail missing/synthetic): 2019-01-02→2026-12-02, $250k, next-open, 2× half-spread + 7.5% financing on gross>1.0 + 5% ADV + 10 bps TQQQ/QLD + borrow + 50–100 bps stress exits, 1-day delay. Arms: **O** (ceiling, bound), **A=SPARC**, **B** (1× TQQQ/SMA200), **C** (V10.1), **Ab1** drop C1, **Ab2** drop C2, **Ab3** drop C3, **Ab4** drop C4, **Ab5** equal-weight sectors.
+
+**Pre-registered gate, no drift:** snapshot absent/synthetic ⇒ KILL-by-nonreproducibility. A <35.0% CAGR **or** MaxDD >35.0% **or** Calmar <1.0 ⇒ KILL. A fails to beat B by ≥3.0 pp at no worse Calmar ⇒ alpha sleeve is noise, KILL. Any ablation fails keep rule (≥2.0 pp CAGR at no worse MaxDD, or ≥3.0 pp DD cut at no worse CAGR) ⇒ no promotion. Net-of-hedge gross >1.25 or measured β >3.0 ⇒ disqualified. Bare-floor PASS 35.0–39.9%; PROMOTE 40–50% at DD≤35%, Calmar≥1.15.
+
+**Gap, unhedged:** V10.1 29.48% / −39.56% / Calmar 0.745 (itself breaches the DD cap) → **+5.52 pp** to floor, **+10.52** to 40%, **+20.52** to 50% (Calmar 1.0 / 1.143 / 1.429). Priors: vol-target beta core alone is 32.8% (2.2 pp short); a β-neutral sector-momentum sleeve at Sharpe ~0.8 contributes ~4–6 pp — SPARC lands **~31–38%**, 0–6 pp either side of the floor. If Stage 0(b) fails, no promotion and the stated gap; the bar does not move.
+
+{"strategy_name":"SPARC","new_composite":true,"components":["market-neutral sector-momentum alpha sleeve (top-3 long / bottom-3 short, dollar-neutral)","vol-targeted TQQQ beta core (target 0.30, <=3.0x beta, SMA200-gated)","vol-contraction exposure halving","12% drawdown governor with thrust re-entry","BIL cash discipline","point-in-time sector denominator"],"novel_interaction":"beta-neutral sector-momentum spread supplies beta-independent return; trend core adds beta only up to the drawdown budget; vol-contraction times the core; governor truncates the left tail - leverage amplifies hedged alpha, never unhedged beta","ablation":"Ab1 drop alpha sleeve, Ab2 drop beta core, Ab3 drop vol-contraction halving, Ab4 drop drawdown governor, Ab5 equal-weight sectors; each must add >=2.0pp CAGR at no worse MaxDD or cut MaxDD >=3.0pp at no worse CAGR","next_test":"Stage 0 on data/yahoo unlevered: long-only XSM beta-adjusted alpha >=2.0pp/yr and long-short top3-minus-bottom3 alpha >=4.0pp/yr (bootstrap LB>0, t>=1.5, leave-COVID-out>0, net Sharpe>=0.5); then Stage 1 on committed data/yahoo_v19 (17 ETFs + real TQQQ/QLD/BIL, SHA256+inception, load_yahoo_csv only, hard-fail synthetic) 2019-01-02..2026-12-02 $250k next-open stress costs arms O,A=SPARC,B,C,Ab1-5; A must clear 35% at <=35% DD and Calmar>=1.0","consensus":true,"pass_cagr":0.40,"kill_cagr":0.35,"max_drawdown":0.35}
+
+---
+
+## Run complete
+
+The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
