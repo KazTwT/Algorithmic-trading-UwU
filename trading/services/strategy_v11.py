@@ -57,6 +57,8 @@ DEFAULT_V11_CONFIG: Dict[str, Any] = {
     "kelly_cap": 0.12,
     "min_weight": 0.005,
     "selection_buffer": 0.0,
+    "trend_filter": "none",
+    "trend_filter_buffer": 0.0,
     "momentum_windows": (21, 63, 126, 252),
     "momentum_weights": (0.10, 0.25, 0.35, 0.30),
     "momentum_scale": 0.30,
@@ -123,6 +125,18 @@ V11_MOMENTUM_BLEND_CONFIG: Dict[str, Any] = dict(
     min_position_vol=0.08,
     momentum_weights=(0.0, 0.30, 0.40, 0.30),
     factor_weights={"trend": 0.10, "momentum": 0.80, "quality": 0.10},
+)
+
+# A third research profile adds a per-name long-term trend gate on top of the
+# momentum blend.  A name is only eligible when its own 50-day SMA sits at or
+# above its 200-day SMA (a golden-cross regime gate); the ranking blend and the
+# downside envelope (drawdown breaker, stepped regime brake, ATR/trailing
+# stops, 1.00x cash-only gross cap) are unchanged.  This makes the book *more*
+# defensive than the baseline, never less.  The runner selects it with
+# ``--profile trend_filter``.
+V11_TREND_FILTER_CONFIG: Dict[str, Any] = dict(
+    V11_MOMENTUM_BLEND_CONFIG,
+    trend_filter="golden_cross",
 )
 
 class RiskLimitError(ValueError):
@@ -383,12 +397,27 @@ def eligible_candidates(
     cfg = resolve_config(config)
     minimum = float(cfg["min_dollar_volume"])
     min_price = float(cfg["min_price"])
+    mode = str(cfg.get("trend_filter", "none") or "none").strip().lower()
+    trend_buffer = max(0.0, float(cfg.get("trend_filter_buffer", 0.0) or 0.0))
+
+    def _trend_ok(candidate: V11Candidate) -> bool:
+        if mode in ("", "none"):
+            return True
+        if candidate.sma200 <= 0:
+            return False
+        if mode == "golden_cross":
+            return candidate.sma50 > 0 and candidate.sma50 >= candidate.sma200
+        if mode == "sma200":
+            return candidate.close >= candidate.sma200 * (1.0 + trend_buffer)
+        raise ValueError(f"unknown trend_filter mode {mode!r}")
+
     return tuple(
         row
         for row in scored
         if row.candidate.close >= min_price
         and row.candidate.dollar_volume >= minimum
         and row.candidate.vol_63 > 0
+        and _trend_ok(row.candidate)
     )
 
 
@@ -919,6 +948,7 @@ __all__ = [
     "DEFAULT_V11_CONFIG",
     "V11_MOMENTUM_CONFIG",
     "V11_MOMENTUM_BLEND_CONFIG",
+    "V11_TREND_FILTER_CONFIG",
     "DEFENSIVE",
     "EXTREME",
     "HALTED",

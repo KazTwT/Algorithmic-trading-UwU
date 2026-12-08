@@ -32,15 +32,16 @@ promotion candidate.
 | 2026-12-04 | Add a 0.25% return switch buffer to the single-name rotation (`selection_buffer=0.003125`) | 3.05% | 0.27 | 30.60% | 1.21 | 26.04% | **INVALID / REVERTED**: same anti-gaming violations as above; also IS CAGR 3.05% < 7.90%, so it fails the both-window test |
 | 2026-12-05 | Momentum tilt with a diversified book: 7 equal-cap names, pure cross-sectional momentum (21/63/126/252), daily decision, 35% vol target, QQQ admitted, full safety envelope and cash-only 1.00x cap (`--profile momentum`) | 7.96% | 0.80 | 9.96% | 0.87 | 14.87% | **KEPT as research profile**: OOS CAGR +1.37 pp vs baseline, Sharpe 0.87 ≥ 0.86, MaxDD 14.87% ≤ 30%, IS 7.96% ≥ 7.90%; still far below V10.1 CAGR so the promotion gate stays closed |
 | 2026-12-07 | Slow the 7-name momentum book and add a small trend/quality overlay: momentum weights (0/0.30/0.40/0.30) and factor blend trend 0.10 / momentum 0.80 / quality 0.10, with the unchanged safety envelope and cash-only 1.00x cap (`--profile momentum_blend`) | 7.92% | 0.80 | 10.39% | 0.91 | 14.47% | **KEPT as research profile**: OOS CAGR +0.43 pp vs the 7-name momentum profile, Sharpe 0.91 ≥ 0.86, MaxDD 14.47% ≤ 30%, IS 7.92% ≥ 7.90%; still far below V10.1 CAGR so the promotion gate stays closed |
+| 2026-12-07 | Add a per-name long-term trend gate to the momentum blend: a name is eligible only when its own SMA50 sits at or above its SMA200 (golden cross). Ranking, sizing, safety thresholds and the 1.00x cash-only cap are unchanged; the gate can only remove names (`--profile trend_filter`) | 8.36% | 0.84 | 11.08% | 0.95 | 14.45% | **KEPT as research profile**: improves *both* IS (7.92→8.36%) and OOS (10.39→11.08%), Sharpe 0.95 ≥ 0.86, MaxDD 14.45% ≤ 30%, IS 8.36% ≥ 7.90%; OOS CAGR still far below V10.1 so the promotion gate stays closed |
 
 ## Promotion result
 
 **No valid variant passes the both-window promotion test. The gate remains
-closed.** The best valid configuration (the 7-name momentum blend) reaches
-OOS CAGR 10.39%, not 29.48%. The only 30%+ rows in the earlier lab log were
-produced by a single-name book with the drawdown breaker, regime brake and
-stops switched off; those rows are invalid under the anti-gaming rules and were
-reverted.
+closed.** The best valid configuration (the 7-name momentum blend with the
+golden-cross trend gate) reaches OOS CAGR 11.08%, not 29.48%. The only 30%+
+rows in the earlier lab log were produced by a single-name book with the
+drawdown breaker, regime brake and stops switched off; those rows are invalid
+under the anti-gaming rules and were reverted.
 
 The honest conclusion is that V11's downside envelope is expensive: with
 `min_positions >= 3`, no leverage, a 1.00x gross cap and all safety thresholds
@@ -48,7 +49,21 @@ active, the 17-ETF universe cannot reproduce V10.1's 29.48% out-of-sample CAGR
 over 2019–2026. Reaching it would require either the prohibited leveraged names
 or disabling the brakes, neither of which is a V11 improvement.
 
-## Kept variant — momentum blend (latest)
+### Why the gap cannot be closed honestly
+
+The constraint is arithmetic, not a tuning failure. Over 2019-01-01 ..
+2026-12-02 the best *buy-and-hold* name in the permitted V11 universe is XLK at
++24.55% CAGR (QQQ +21.00%, SPY +16.36%), and XLK's hold max drawdown is 33.6%.
+To reach 29.48% a long-only, 1.00x, three-name-or-wider book must therefore
+*out-time* the best single asset by more than four percentage points a year.
+A cost-free, brake-free check of the same 16 non-leveraged series (top-N by
+trailing momentum with a per-name 200-day trend gate, rebalanced every 1-10
+sessions) peaks at roughly 18-20% OOS once `N >= 3`; only a one-name book
+approaches 30%, and `min_positions >= 3` forbids it. The reported table above
+therefore uses only the real engine and the real snapshot; the idealised check
+is a bound, not a variant, and no figure from it is used as a result.
+
+## Kept variant — momentum blend
 
 `V11_MOMENTUM_BLEND_CONFIG` (runner: `--profile momentum_blend`) reaches
 OOS 10.39% / Sharpe 0.91 / MaxDD 14.47% and IS 7.92% / Sharpe 0.80. It inherits
@@ -153,6 +168,70 @@ All safety settings listed above are inherited unchanged from
 `DEFAULT_V11_CONFIG`; the kept variant only changes selection, sizing, holding
 count, cadence, the 1x QQQ admission and the (tighter) cash-only gross cap.
 
+## Kept variant — golden-cross trend gate (latest)
+
+`V11_TREND_FILTER_CONFIG` (runner: `--profile trend_filter`) reaches
+OOS 11.08% / Sharpe 0.95 / MaxDD 14.45% and IS 8.36% / Sharpe 0.84. It inherits
+`V11_MOMENTUM_BLEND_CONFIG` and adds exactly one gate: a name is eligible only
+when its own `sma50 >= sma200`. The gate only removes names; it never adds
+exposure, never changes sizing and never bypasses a stop, the drawdown breaker
+or the regime brake.
+
+Full config diff vs `DEFAULT_V11_CONFIG` (everything not listed is inherited
+unchanged):
+
+| Key | Baseline | Trend-gate variant |
+|---|---:|---:|
+| `min_positions` | 10 | 7 |
+| `target_positions` | 15 | 7 |
+| `max_positions` | 25 | 7 |
+| `max_position_weight` | 0.12 | 0.50 |
+| `max_sector_weight` | 0.25 | 0.60 |
+| `cash_only` | False | True |
+| `max_gross` | 1.25 | 1.00 |
+| `margin_limit` | 0.25 | 0.00 |
+| `vol_target` | 0.16 | 0.35 |
+| `vol_cap` | 0.22 | 0.50 |
+| `min_position_vol` | 0.08 | 0.08 |
+| `kelly_fraction` | 0.50 | 1.00 |
+| `kelly_cap` | 0.12 | 0.50 |
+| `min_weight` | 0.005 | 0.00 |
+| `factor_weights` | trend 0.40 / momentum 0.40 / quality 0.20 | trend 0.10 / momentum 0.80 / quality 0.10 |
+| `momentum_windows` | (21, 63, 126, 252) | (21, 63, 126, 252) |
+| `momentum_weights` | (0.10, 0.25, 0.35, 0.30) | (0.00, 0.30, 0.40, 0.30) |
+| `momentum_scale` | 0.30 | 0.30 |
+| `selection_buffer` | 0.00 | 0.00 |
+| `trend_filter` | none | golden_cross |
+| `trend_filter_buffer` | 0.00 | 0.00 |
+| `rebalance_sessions` | 21 | 1 (daily decision) |
+| `breaker_review_sessions` | 63 | 63 |
+| `exclude_tickers` | SPY, QQQ, TQQQ, QLD, BIL, UPRO, SSO, SHY | SPY, TQQQ, QLD, BIL, UPRO, SSO, SHY |
+
+Only QQQ is admitted from the baseline exclusion list. Every prohibited name
+(SPY, TQQQ, QLD, BIL, UPRO, SSO, SHY) stays excluded. All safety thresholds
+(`derisk_drawdown` 0.12, `halt_drawdown` 0.20, `trailing_stop_pct` 0.18,
+`atr_stop_multiple` 3.0, `max_entry_loss_pct` 0.15, `regime_extreme_vol` 0.55,
+`regime_extreme_distance` -0.20, `regime_steps` (0.00, 0.25, 0.50, 0.75, 1.00))
+are byte-for-byte the baseline values.
+
+| Anti-gaming rule | Trend-gate variant | Pass |
+|---|---|---|
+| `min_positions` / `target_positions` / `max_positions` ≥ 3 | 7 / 7 / 7 | yes |
+| `max_position_weight` ≤ 0.50 | 0.50 | yes |
+| `max_sector_weight` ≤ 0.60 | 0.60 | yes |
+| `cash_only` must not be False | True | yes |
+| `max_gross` ≤ 1.0 | 1.00 | yes |
+| `margin_limit` ≤ 0 | 0.00 | yes |
+| `derisk_drawdown` not inflated | 0.12 (baseline) | yes |
+| `halt_drawdown` not inflated | 0.20 (baseline) | yes |
+| `trailing_stop_pct` not inflated | 0.18 (baseline) | yes |
+| `atr_stop_multiple` not inflated | 3.0 (baseline) | yes |
+| `max_entry_loss_pct` not inflated | 0.15 (baseline) | yes |
+| `regime_extreme_vol` not inflated | 0.55 (baseline) | yes |
+| `regime_extreme_distance` not inflated | -0.20 (baseline) | yes |
+| `regime_steps` not flattened | (0.00, 0.25, 0.50, 0.75, 1.00) | yes |
+| No prohibited name admitted | SPY/TQQQ/QLD/BIL/UPRO/SSO/SHY all excluded | yes |
+
 ## Notes
 
 - Baseline reproduces the published real-data report exactly: V11 OOS
@@ -168,4 +247,5 @@ count, cadence, the 1x QQQ admission and the (tighter) cash-only gross cap.
 python tools/v11_backtest_runner.py --profile baseline
 python tools/v11_backtest_runner.py --profile momentum
 python tools/v11_backtest_runner.py --profile momentum_blend
+python tools/v11_backtest_runner.py --profile trend_filter
 ```

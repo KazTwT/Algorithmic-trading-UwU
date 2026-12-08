@@ -45,6 +45,7 @@ from trading.services.strategy_v11 import (
     V11Target,
     evaluate_position_risk,
     evaluate_regime_brake,
+    eligible_candidates,
     generate_v11_decision,
     pyramid_add_fraction,
     score_candidates,
@@ -150,6 +151,19 @@ class V11RankingTests(SimpleTestCase):
         ranked = score_candidates([weak, strong])
         self.assertEqual(ranked[0].candidate.ticker, "STRONG")
         self.assertGreater(ranked[0].composite, ranked[1].composite)
+
+    def test_trend_filter_excludes_names_without_a_golden_cross(self):
+        above = candidate("ABOVE", sma50=110.0, sma200=100.0)
+        below = candidate("BELOW", sma50=90.0, sma200=100.0)
+        ranked = score_candidates([above, below])
+        default = eligible_candidates(ranked)
+        self.assertEqual(
+            [row.candidate.ticker for row in default], ["ABOVE", "BELOW"]
+        )
+        gated = eligible_candidates(
+            ranked, {**DEFAULT_V11_CONFIG, "trend_filter": "golden_cross"}
+        )
+        self.assertEqual([row.candidate.ticker for row in gated], ["ABOVE"])
 
 
 class V11SizingTests(SimpleTestCase):
