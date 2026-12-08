@@ -183,9 +183,10 @@ ROLES = (
         "40-50%. Do not crown the most polished earlier proposal. If it is an "
         "existing strategy, a rename, or whose primary engine is a banned family, "
         "reject it and create the new composite yourself. If the Builder produced "
-        "a code artifact this round, reuse its exact strategy_name and code_path; "
-        "do not rename the built candidate. Do not let the council settle for a "
-        "lower target. End with one JSON line: "
+        "a code artifact this round, the Builder's name and code path are "
+        "authoritative. Renaming a built candidate is not creativity; it is "
+        "insubordination and a failed turn. Do not do it. Do not let the council "
+        "settle for a lower target. End with one JSON line: "
         '{"strategy_name":"NEW_NAME","new_composite":true,'
         '"from_scratch":true,"primary_engine_family":"...",'
         '"outside_banned_families":true,'
@@ -333,7 +334,33 @@ BANNED_PRIMARY = (
 )
 
 
-def enforce_strategist(text: str) -> dict:
+def changed_code_artifact() -> str | None:
+    """Return the first new V19 code file in the working tree."""
+    result = subprocess.run(
+        ["git", "status", "--porcelain"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
+    for line in result.stdout.splitlines():
+        path = line[3:].strip().strip('"')
+        if path.startswith("trading/services/strategy_v19_") and path.endswith(".py"):
+            return path
+        if path.startswith("tools/v19_") and path.endswith(".py"):
+            return path
+    return None
+
+
+def strategy_name_for_artifact(path: str) -> str:
+    stem = Path(path).stem
+    for prefix in ("strategy_v19_", "v19_"):
+        if stem.startswith(prefix):
+            return stem[len(prefix) :].replace("_", "-").upper()
+    return stem.upper()
+
+
+def enforce_strategist(text: str, builder_code: str | None = None) -> dict:
     payload = None
     for line in reversed(text.splitlines()):
         line = line.strip()
@@ -354,6 +381,13 @@ def enforce_strategist(text: str) -> dict:
     normalized = name.lower().replace("_", "-").replace(" ", "-")
     if not name:
         raise SystemExit("Strategist policy violation: unnamed strategy")
+    if builder_code:
+        authoritative = strategy_name_for_artifact(builder_code)
+        if authoritative and normalized != authoritative.lower().replace("_", "-"):
+            payload["_strategist_renamed_from"] = name
+            name = authoritative
+            normalized = name.lower().replace("_", "-")
+            payload["strategy_name"] = name
     if normalized in BANNED_FINAL or any(
         normalized.startswith(banned + "-") for banned in BANNED_FINAL
     ):
@@ -387,6 +421,10 @@ def enforce_strategist(text: str) -> dict:
             f"Strategist policy violation: '{name}' has no novel data/behavior"
         )
     code_path = str(payload.get("code_path", "")).strip()
+    if (not code_path or not Path(code_path).is_file()) and builder_code:
+        if Path(builder_code).is_file():
+            code_path = builder_code
+            payload["code_path"] = builder_code
     if not code_path or not Path(code_path).is_file():
         raise SystemExit(
             f"Strategist policy violation: '{name}' has no committed code artifact"
@@ -447,6 +485,7 @@ def main() -> int:
 
     gatekeeper_payload: dict = {}
     strategist_payload: dict = {}
+    builder_code: str | None = None
     for round_number in range(1, args.rounds + 1):
         header = f"\n---\n\n## Round {round_number}\n"
         append(args.transcript, header)
@@ -455,12 +494,19 @@ def main() -> int:
             recent = "\n".join(history)
             if len(recent) > args.max_transcript_chars:
                 recent = recent[-args.max_transcript_chars :]
+            artifact_note = (
+                f"\nBUILDER CODE ARTIFACT THIS ROUND: `{builder_code}`. "
+                "Use this exact path and the Builder's exact strategy name; "
+                "do not rename the built candidate.\n"
+                if builder_code and role.name == "Strategist"
+                else ""
+            )
             prompt = (
                 f"{MANDATE}\n\nYou are {role.name} in a live, multi-round council. "
                 "Read the shared transcript below and reply as yourself. You are "
                 "speaking to the other named members, not to an anonymous user. "
                 f"Address disagreements directly.\n\n{role.instruction}\n\n"
-                f"SHARED TRANSCRIPT SO FAR:\n{recent}\n\n"
+                f"SHARED TRANSCRIPT SO FAR:\n{recent}\n\n{artifact_note}"
                 f"Write {role.name}'s Round {round_number} message now. Be concrete "
                 "and numerically explicit. Do not restate the whole mandate."
             )
@@ -468,14 +514,28 @@ def main() -> int:
             text, sessions[role.name] = run_agent(
                 role, prompt, sessions[role.name]
             )
+            if role.name == "Builder":
+                builder_code = changed_code_artifact() or builder_code
             if role.name == "Gatekeeper":
                 gatekeeper_payload = enforce_gatekeeper(text)
             if role.name == "Strategist":
-                strategist_payload = enforce_strategist(text)
+                strategist_payload = enforce_strategist(text, builder_code)
             block = f"\n### {role.name}\n\n{text}\n"
             append(args.transcript, block)
             history.append(block)
             print(text, flush=True)
+            if role.name == "Strategist":
+                renamed = strategist_payload.get("_strategist_renamed_from")
+                if renamed:
+                    ruling = (
+                        f"\n> **Controller ruling:** the Strategist tried to rename "
+                        f"`{renamed}`. That is a failed turn, not ingenuity. The "
+                        f"authoritative artifact is `{builder_code}` and the "
+                        f"candidate is `{strategist_payload.get('strategy_name')}`.\n"
+                    )
+                    append(args.transcript, ruling)
+                    history.append(ruling)
+                    print(ruling, flush=True)
 
     append(
         args.transcript,
