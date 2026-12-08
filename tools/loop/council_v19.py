@@ -56,6 +56,11 @@ COUNCIL MANDATE
   asymmetric exits, pyramiding). Its signal is not a template. If the idea
   cannot be written as deterministic code and run against the committed data,
   it is not a proposal.
+- STOCK DATA: `origin/loop/v11-stocks:data/yahoo_stocks` holds 69 individual
+  large-cap CSVs (current survivors). Use them for exploratory stock-level
+  tests because V6 traded single names, but label every result
+  survivorship-biased and non-promotable until a point-in-time membership file
+  exists. Do not claim an investable edge from that snapshot.
 - 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
   need to sleep. Treat overnight/close-to-open and session-spanning holds as a
   first-class research source. Decompose P&L into overnight and intraday legs,
