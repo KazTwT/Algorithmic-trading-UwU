@@ -36,6 +36,18 @@ def main() -> int:
     if STATUS == "success" and path.is_file():
         latest = json.loads(path.read_text(encoding="utf-8"))
 
+    if STATUS != "success" or latest.get("gatekeeper_verdict") != "PASS":
+        print("no passing result; staying silent")
+        return 0
+    try:
+        cagr = float(latest.get("cagr_oos"))
+    except (TypeError, ValueError):
+        print("no measured CAGR; staying silent")
+        return 0
+    if cagr < 0.35:
+        print(f"CAGR {cagr:.2%} is below the floor; staying silent")
+        return 0
+
     consensus = latest.get("consensus") is True
     strategy = latest.get("strategy_name") or "none declared"
     verdict = latest.get("gatekeeper_verdict") or "none"

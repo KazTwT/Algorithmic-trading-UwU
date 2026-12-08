@@ -36,7 +36,7 @@ def body(payload: dict) -> str:
     reasons = payload.get("gatekeeper_reasons") or []
     reason_lines = "\n".join(f"- {item}" for item in reasons) or "- none recorded"
     verdict = payload.get("gatekeeper_verdict") or "unknown"
-    return f"""## V19 council consensus
+    return f"""## V19 GOOD RESULT
 
 The council declared a new composite for testing.
 
@@ -80,6 +80,17 @@ def main() -> int:
     if payload.get("consensus") is not True or not payload.get("strategy_name"):
         print("no consensus in latest council run")
         return 0
+    if payload.get("gatekeeper_verdict") != "PASS":
+        print("candidate not accepted by Gatekeeper; staying silent")
+        return 0
+    try:
+        cagr = float(payload.get("cagr_oos"))
+    except (TypeError, ValueError):
+        print("candidate has no measured CAGR; staying silent")
+        return 0
+    if cagr < 0.35:
+        print(f"candidate CAGR {cagr:.2%} is below the floor; staying silent")
+        return 0
 
     name = str(payload["strategy_name"]).strip()
     notified_path = Path("council/notified.json")
@@ -90,12 +101,12 @@ def main() -> int:
         print(f"already notified for {name} at {payload.get('run_utc')}")
         return 0
 
-    gh("label", "create", "v19-consensus", "--color", "5319E7",
-       "--description", "V19 council consensus on a new test candidate", "--force",
+    gh("label", "create", "v19-good", "--color", "5319E7",
+       "--description", "V19 candidate that cleared the real-money gate", "--force",
        check=False)
-    title = f"V19 council consensus: {name}"
+    title = f"V19 GOOD RESULT: {name}"
     existing = gh(
-        "issue", "list", "--state", "all", "--label", "v19-consensus",
+        "issue", "list", "--state", "all", "--label", "v19-good",
         "--search", f'"{name}" in:title', "--json", "number,title,state", "--limit", "10",
     )
     issues = json.loads(existing.stdout or "[]")
@@ -106,7 +117,7 @@ def main() -> int:
     else:
         created = gh(
             "issue", "create", "--title", title, "--body", body(payload),
-            "--label", "v19-consensus", "--assignee", ASSIGNEE,
+            "--label", "v19-good", "--assignee", ASSIGNEE,
         )
         print(created.stdout.strip())
 

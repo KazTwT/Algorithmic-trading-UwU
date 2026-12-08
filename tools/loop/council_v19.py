@@ -582,6 +582,8 @@ def main() -> int:
         "kill_cagr": strategist_payload.get("kill_cagr"),
         "max_drawdown": strategist_payload.get("max_drawdown"),
         "gatekeeper_verdict": gatekeeper_payload.get("verdict"),
+        "cagr_oos": gatekeeper_payload.get("cagr_oos"),
+        "max_drawdown_measured": gatekeeper_payload.get("max_drawdown"),
         "gatekeeper_reasons": gatekeeper_payload.get("reasons", []),
         "transcript": str(args.transcript),
     }
