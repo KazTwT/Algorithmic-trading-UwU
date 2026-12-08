@@ -57,12 +57,12 @@ TREND_BOOK = [
 IS_START = pd.Timestamp("2010-01-04")
 IS_END = pd.Timestamp("2018-12-31")
 OOS_START = pd.Timestamp("2019-01-01")
-OOS_END = pd.Timestamp("2026-12-04")
+OOS_END = pd.Timestamp("2026-12-07")
 SPLIT_4 = [
     (pd.Timestamp("2015-01-01"), pd.Timestamp("2017-12-31")),
     (pd.Timestamp("2018-01-01"), pd.Timestamp("2020-12-31")),
     (pd.Timestamp("2021-01-01"), pd.Timestamp("2023-12-31")),
-    (pd.Timestamp("2024-01-01"), pd.Timestamp("2026-12-04")),
+    (pd.Timestamp("2024-01-01"), pd.Timestamp("2026-12-07")),
 ]
 MARGIN_RATE = 0.075
 BASE_COST_BPS = 10.0          # 5 bps half-spread + 5 bps slippage
