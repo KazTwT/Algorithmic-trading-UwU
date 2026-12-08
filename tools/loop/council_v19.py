@@ -58,12 +58,14 @@ COUNCIL MANDATE
 - PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data. 35% is
   the hard floor; 40-50% is the target; above 50% is welcome. Never claim PASS
   below 35%, and never lower the bar.
-- RISK BUDGET: the operator accepts meaningful risk in research. Do not kill a
-  design solely because drawdown exceeds 35%. Report max drawdown, worst year,
-  worst day and recovery time; 50% max drawdown is the survival ceiling for a
-  research candidate. Leverage is allowed if it is explicit, financed, measured
-  and stress-tested. Hidden leverage, stale marks, or unreported beta are
-  automatic rejection.
+- RISK BUDGET: research may explore higher drawdown, but this is being prepared
+  for a real $100k account. Nothing may be called a solution or promoted unless
+  measured max drawdown is <= 30%, the worst month is >= -12%, the worst day is
+  >= -6%, recovery from the deepest drawdown is <= 18 months, and the 2020 and
+  2022 stress paths are shown. A candidate above 30% DD is a diagnostic only.
+  The operator will panic at an unexplained 50% collapse; do not hand him one.
+  Leverage is allowed only if explicit, financed, measured and stress-tested.
+  Hidden leverage, stale marks, or unreported beta are automatic rejection.
 - Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
   indices. No crypto, paid data, options-chain data, subscriptions, live orders,
   or credentials.
@@ -163,7 +165,7 @@ ROLES = (
         '"code_path":"trading/services/strategy_v19_<name>.py",'
         '"run_command":"python tools/v19_<name>.py ...",'
         '"ablation":"...","next_test":"...","consensus":true,'
-        '"pass_cagr":0.40,"kill_cagr":0.35,"max_drawdown":0.50}.',
+        '"pass_cagr":0.40,"kill_cagr":0.35,"max_drawdown":0.30}.',
     ),
 )
 
@@ -370,9 +372,9 @@ def enforce_strategist(text: str) -> dict:
                 f"Strategist policy violation: {field}={value:.2f} below {minimum:.2f}"
             )
     drawdown = float(payload.get("max_drawdown", 9))
-    if drawdown > 0.50:
+    if drawdown > 0.30:
         raise SystemExit(
-            f"Strategist policy violation: max_drawdown={drawdown:.2f} above 0.50"
+            f"Strategist policy violation: max_drawdown={drawdown:.2f} above 0.30"
         )
     if payload.get("consensus") is not True:
         raise SystemExit(
