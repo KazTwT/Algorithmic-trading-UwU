@@ -2,12 +2,13 @@ name: V19 council
 
 # A shared-transcript research council. Each member reads every earlier message
 # and replies by name. Research only: no live orders, no promotion by fiat.
+# Runs in repeating five-hour cloud blocks and dispatches the next block itself.
 
 on:
   workflow_dispatch:
     inputs:
       rounds:
-        description: Debate rounds
+        description: Debate rounds per cycle
         default: "3"
         required: false
   schedule:
@@ -15,6 +16,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 concurrency:
   group: v19-council
@@ -23,13 +25,14 @@ concurrency:
 jobs:
   council:
     runs-on: ubuntu-latest
-    timeout-minutes: 330
+    timeout-minutes: 350
     env:
       COUNCIL_MODEL: tokenrouter/deepseek/deepseek-v4.1-flash-1017-free
       COUNCIL_MIN_CAGR: "0.35"
       COUNCIL_MAX_RETRIES: "2"
       COUNCIL_TURN_TIMEOUT: "1200"
       COUNCIL_RETRY_WAIT: "15"
+      COUNCIL_ASSIGNEE: KazTwT
       TOKENROUTER_API_KEY: ${{ secrets.TOKENROUTER_API_KEY }}
       NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
       PYTHONUNBUFFERED: "1"
@@ -70,27 +73,41 @@ jobs:
             git checkout -B loop/v19
             echo "created loop/v19 from main"
           fi
-          # The council branch keeps its transcript, but the runner must use
-          # the current controller code from main.
-          git checkout origin/main -- tools/loop/council_v19.py tools/loop/cloud_setup.py
+          # The branch keeps its transcript; the runner uses the current
+          # controller and notifier from main.
+          git checkout origin/main -- \
+            tools/loop/council_v19.py \
+            tools/loop/notify_council.py \
+            tools/loop/cloud_setup.py
 
-      - name: Run the council
+      - name: Run the council continuously
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          timeout --signal=TERM 18000 python3 tools/loop/council_v19.py \
-            --rounds "${{ inputs.rounds || '3' }}"
+          deadline=$((SECONDS + 18000))
+          while [ "$SECONDS" -lt "$deadline" ]; do
+            python3 tools/loop/council_v19.py \
+              --rounds "${{ inputs.rounds || '3' }}"
+            python3 tools/loop/notify_council.py || echo "notification step failed"
+            git add -A
+            if ! git diff --cached --quiet; then
+              git commit -m "v19: council cycle $(date -u +%Y-%m-%dT%H:%MZ)"
+              git push origin loop/v19
+            fi
+            sleep 15
+          done
 
-      - name: Save the transcript and agent work
-        if: always()
+      - name: Dispatch the next five-hour block
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.DISPATCH_TOKEN }}
         run: |
           set -euo pipefail
-          git add -A
-          if git diff --cached --quiet; then
-            echo "no council changes"
-          else
-            git commit -m "v19: council transcript $(date -u +%Y-%m-%dT%H:%MZ)"
-            git push origin loop/v19
-          fi
+          gh workflow run v19-council.yml \
+            --repo "$GITHUB_REPOSITORY" \
+            --ref main \
+            -f rounds="${{ inputs.rounds || '3' }}"
 
       - name: Upload council artifact
         if: always()
@@ -99,7 +116,9 @@ jobs:
           name: v19-council-${{ github.run_id }}
           path: |
             docs/strategy_v19_council.md
-            docs/strategy_v19_design.md
+            council/latest.json
+            council/notified.json
             tools/loop/council_v19.py
+            tools/loop/notify_council.py
           if-no-files-found: ignore
           retention-days: 30
