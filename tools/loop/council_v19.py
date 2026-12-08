@@ -183,9 +183,10 @@ ROLES = (
         "40-50%. Do not crown the most polished earlier proposal. If it is an "
         "existing strategy, a rename, or whose primary engine is a banned family, "
         "reject it and create the new composite yourself. If the Builder produced "
-        "a code artifact this round, reuse its exact strategy_name and code_path; "
-        "do not rename the built candidate. Do not let the council settle for a "
-        "lower target. End with one JSON line: "
+        "a code artifact this round, the Builder's name and code path are "
+        "authoritative. Renaming a built candidate is not creativity; it is "
+        "insubordination and a failed turn. Do not do it. Do not let the council "
+        "settle for a lower target. End with one JSON line: "
         '{"strategy_name":"NEW_NAME","new_composite":true,'
         '"from_scratch":true,"primary_engine_family":"...",'
         '"outside_banned_families":true,'
@@ -351,6 +352,14 @@ def changed_code_artifact() -> str | None:
     return None
 
 
+def strategy_name_for_artifact(path: str) -> str:
+    stem = Path(path).stem
+    for prefix in ("strategy_v19_", "v19_"):
+        if stem.startswith(prefix):
+            return stem[len(prefix) :].replace("_", "-").upper()
+    return stem.upper()
+
+
 def enforce_strategist(text: str, builder_code: str | None = None) -> dict:
     payload = None
     for line in reversed(text.splitlines()):
@@ -372,6 +381,13 @@ def enforce_strategist(text: str, builder_code: str | None = None) -> dict:
     normalized = name.lower().replace("_", "-").replace(" ", "-")
     if not name:
         raise SystemExit("Strategist policy violation: unnamed strategy")
+    if builder_code:
+        authoritative = strategy_name_for_artifact(builder_code)
+        if authoritative and normalized != authoritative.lower().replace("_", "-"):
+            payload["_strategist_renamed_from"] = name
+            name = authoritative
+            normalized = name.lower().replace("_", "-")
+            payload["strategy_name"] = name
     if normalized in BANNED_FINAL or any(
         normalized.startswith(banned + "-") for banned in BANNED_FINAL
     ):
@@ -508,6 +524,18 @@ def main() -> int:
             append(args.transcript, block)
             history.append(block)
             print(text, flush=True)
+            if role.name == "Strategist":
+                renamed = strategist_payload.get("_strategist_renamed_from")
+                if renamed:
+                    ruling = (
+                        f"\n> **Controller ruling:** the Strategist tried to rename "
+                        f"`{renamed}`. That is a failed turn, not ingenuity. The "
+                        f"authoritative artifact is `{builder_code}` and the "
+                        f"candidate is `{strategist_payload.get('strategy_name')}`.\n"
+                    )
+                    append(args.transcript, ruling)
+                    history.append(ruling)
+                    print(ruling, flush=True)
 
     append(
         args.transcript,
