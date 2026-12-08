@@ -172,7 +172,7 @@ by average equity, annualised.
 | `trend_all_equal` (equal weight, sensitivity) | 7.44% | 0.78 | 14.73% | 12.67% | 0.96 | 20.89% | -13.68% | -9.40% | 5.12x | 28.17 |
 | `crypto_trend` (raw, -25% stop) | 38.62% | 0.96 | 71.36% | 27.39% | 0.72 | 80.11% | -37.87% | -49.25% | 2.96x | 14.82 |
 | `commodity_trend` (GLD/SLV/DBC/USO) | -5.09% | -0.33 | 55.39% | 17.46% | 0.87 | 28.34% | -4.25% | -14.49% | 5.87x | 49.73 |
-| `risk_parity` (5 classes) | 5.10% | 0.84 | 9.62% | 8.78% | 0.97 | 17.83% | -12.27% | -7.17% | 3.40x | 20.08 |
+| `risk_parity` (5 classes) | 5.10% | 0.84 | 9.62% | 8.78% | 0.97 | 17.84% | -12.27% | -7.17% | 3.40x | 20.08 |
 | `risk_parity_trend` (with 200d filter) | 5.08% | 0.83 | 11.51% | 6.88% | 0.75 | 23.74% | -17.67% | -9.64% | 7.11x | 39.79 |
 | `dual_momentum` (top 5, inv-vol) | 7.94% | 0.66 | 20.66% | 17.11% | 0.92 | 25.25% | -11.65% | -9.88% | 9.66x | 53.70 |
 | `dual_momentum_equal` (top 5, equal) | 15.19% | 0.96 | 26.95% | 24.08% | 0.95 | 31.48% | -15.43% | -10.56% | 6.80x | 37.77 |
@@ -231,7 +231,7 @@ Class-level inverse-vol with within-class inverse-vol, monthly:
 
 | Variant | OOS CAGR | OOS Sharpe | OOS MaxDD | Worst year | Turnover | Cost |
 |---|---:|---:|---:|---:|---:|---:|
-| No trend filter | **8.78%** | **0.97** | **17.83%** | -12.27% | 3.40x | 20.1 bps/yr |
+| No trend filter | **8.78%** | **0.97** | **17.84%** | -12.27% | 3.40x | 20.1 bps/yr |
 | With 200d trend filter | 6.88% | 0.75 | 23.74% | -17.67% | 7.11x | 39.8 bps/yr |
 
 The trend filter **hurt** on every metric and more than doubled turnover. In
@@ -525,7 +525,7 @@ to **−11.63%**.
    correlation, not through a stable standalone record.
 4. **Risk-parity trend filtering hurt.** The 200-session filter lowered OOS
    CAGR from 8.78% to 6.88%, lowered Sharpe from 0.97 to 0.75, raised MaxDD
-   from 17.83% to 23.74%, and doubled turnover.
+   from 17.84% to 23.74%, and doubled turnover.
 5. **Dual momentum is the highest-CAGR engine.** Top-5 equal weight reaches
    **24.08%** OOS at 1.0x, but with **31.48%** MaxDD and **−15.43%** worst
    year. At 1.25x it reaches **26.69%** with **40.23%** MaxDD and a **63.31%**
