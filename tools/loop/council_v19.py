@@ -30,6 +30,12 @@ COUNCIL MANDATE
 - Invent a new strategy. Do not select, relabel, or assemble a predetermined
   book. You may combine independent economic edges only if you can explain why
   each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
 - Target 35-50% net out-of-sample CAGR with low drawdown. 35% is the hard floor.
   Never claim PASS below 35%, and never lower the bar. 40-50% with low drawdown
   is the preferred outcome.
@@ -73,9 +79,13 @@ ROLES = (
     Role(
         "Builder",
         "build",
-        "Propose an original composite strategy. Specify universe, signals, "
-        "sizing, rebalance cadence, risk overlay, gross/financing limits, costs, "
-        "execution, and the one cheap experiment to run first. Do not copy V6. "
+        "Generate at least three genuinely different mechanisms, kill the two "
+        "weakest yourself, then propose one original composite. It must not be "
+        "CTC, VTC, V10.1, V11, V16, V17, V18, or a renamed family. Specify "
+        "universe, signals, sizing, rebalance cadence, risk overlay, "
+        "gross/financing limits, costs, execution, the exact novel interaction, "
+        "the ablation that proves each component adds value, and the one cheap "
+        "experiment to run first. Do not copy V6. "
         "If you implement code, keep it inside `trading/services/strategy_v19*`, "
         "`tools/*v19*`, `docs/strategy_v19*`, or matching tests; never edit V10.1, "
         "broker, execution, live risk, or settings code.",
@@ -85,13 +95,17 @@ ROLES = (
         "plan",
         "Attack the proposal. Find hidden beta, duplicated factors, survivorship, "
         "lookahead, cost drag, drawdown fragility, and the exact market path that "
-        "breaks it. Offer a concrete repair, not vague doubt.",
+        "breaks it. If it is an existing strategy or a renamed family, say so and "
+        "reject it outright. Offer a concrete repair or a genuinely new mechanism, "
+        "not vague doubt.",
     ),
     Role(
         "Gatekeeper",
         "plan",
-        "Audit against the 35% floor and the evidence rules. End with one JSON "
-        'line: {"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,'
+        "Audit against the 35% floor and the evidence rules. Reject any final "
+        "answer that is a renamed existing book or has no ablation proving its "
+        "components add value. End with one JSON line: "
+        '{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,'
         '"reasons":["..."]}. PASS is allowed only for measured net OOS CAGR '
         ">= 0.35 with a documented drawdown.",
     ),
@@ -100,7 +114,13 @@ ROLES = (
         "plan",
         "Synthesize the debate into one decision: the strongest original design, "
         "the exact next test, the numeric PASS/KILL thresholds, and the gap to "
-        "40-50%. Do not let the council settle for a lower target.",
+        "40-50%. Do not crown the most polished earlier proposal. If it is an "
+        "existing strategy or a rename, reject it and create the new composite "
+        "yourself. Do not let the council settle for a lower target. End with one "
+        'JSON line: {"strategy_name":"NEW_NAME","new_composite":true,'
+        '"components":["..."],"novel_interaction":"...",'
+        '"ablation":"...","next_test":"...","pass_cagr":0.40,'
+        '"kill_cagr":0.35,"max_drawdown":0.35}.',
     ),
 )
 
@@ -203,6 +223,63 @@ def enforce_gatekeeper(text: str) -> None:
         return
 
 
+BANNED_FINAL = {
+    "v10",
+    "v10.1",
+    "v11",
+    "v16",
+    "v17",
+    "v18",
+    "ctc",
+    "vtc",
+    "tqqq-sma200",
+}
+
+
+def enforce_strategist(text: str) -> None:
+    payload = None
+    for line in reversed(text.splitlines()):
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            candidate = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if "strategy_name" in candidate:
+            payload = candidate
+            break
+    if payload is None:
+        raise SystemExit(
+            "Strategist policy violation: no machine-readable new-strategy declaration"
+        )
+    name = str(payload.get("strategy_name", "")).strip()
+    normalized = name.lower().replace("_", "-").replace(" ", "-")
+    if not name:
+        raise SystemExit("Strategist policy violation: unnamed strategy")
+    if normalized in BANNED_FINAL or any(
+        normalized.startswith(banned + "-") for banned in BANNED_FINAL
+    ):
+        raise SystemExit(
+            f"Strategist policy violation: '{name}' is a relabeled predetermined strategy"
+        )
+    if payload.get("new_composite") is not True:
+        raise SystemExit(
+            f"Strategist policy violation: '{name}' is not declared a new composite"
+        )
+    for field, minimum in (("kill_cagr", 0.35), ("pass_cagr", 0.40)):
+        value = float(payload.get(field, -1))
+        if value < minimum:
+            raise SystemExit(
+                f"Strategist policy violation: {field}={value:.2f} below {minimum:.2f}"
+            )
+    drawdown = float(payload.get("max_drawdown", 9))
+    if drawdown > 0.35:
+        raise SystemExit(
+            f"Strategist policy violation: max_drawdown={drawdown:.2f} above 0.35"
+        )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rounds", type=int, default=3)
@@ -244,6 +321,8 @@ def main() -> int:
             )
             if role.name == "Gatekeeper":
                 enforce_gatekeeper(text)
+            if role.name == "Strategist":
+                enforce_strategist(text)
             block = f"\n### {role.name}\n\n{text}\n"
             append(args.transcript, block)
             history.append(block)
