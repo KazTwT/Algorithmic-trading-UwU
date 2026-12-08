@@ -72,38 +72,42 @@ The universe is exactly the V12 mandate:
 `BTC-USD ETH-USD` · `BIL SGOV`.
 
 | Ticker | Role | First bar | Last bar | Rows |
-|---|---|---|---:|---:|
-| SPY | Equity | 2010-01-04 | 2026-12-04 | 4,257 |
-| QQQ | Equity | 2010-01-04 | 2026-12-04 | 4,257 |
-| IWM | Equity | 2010-01-04 | 2026-12-04 | 4,257 |
-| EFA | Equity | 2010-01-04 | 2026-12-04 | 4,257 |
-| EEM | Equity | 2010-01-04 | 2026-12-04 | 4,257 |
-| EWJ | Equity | 2010-01-04 | 2026-12-04 | 4,257 |
-| TLT | Bond | 2010-01-04 | 2026-12-04 | 4,257 |
-| IEF | Bond | 2010-01-04 | 2026-12-04 | 4,257 |
-| SHY | Bond | 2010-01-04 | 2026-12-04 | 4,257 |
-| LQD | Bond | 2010-01-04 | 2026-12-04 | 4,257 |
-| HYG | Bond | 2010-01-04 | 2026-12-04 | 4,257 |
-| TIP | Bond | 2010-01-04 | 2026-12-04 | 4,257 |
-| GLD | Commodity | 2010-01-04 | 2026-12-04 | 4,257 |
-| SLV | Commodity | 2010-01-04 | 2026-12-04 | 4,257 |
-| DBC | Commodity | 2010-01-04 | 2026-12-04 | 4,257 |
-| USO | Commodity | 2010-01-04 | 2026-12-04 | 4,257 |
-| XLE | Sector | 2010-01-04 | 2026-12-04 | 4,257 |
-| XLF | Sector | 2010-01-04 | 2026-12-04 | 4,257 |
-| XLK | Sector | 2010-01-04 | 2026-12-04 | 4,257 |
-| XLV | Sector | 2010-01-04 | 2026-12-04 | 4,257 |
-| XLI | Sector | 2010-01-04 | 2026-12-04 | 4,257 |
-| XLP | Sector | 2010-01-04 | 2026-12-04 | 4,257 |
-| XLU | Sector | 2010-01-04 | 2026-12-04 | 4,257 |
-| XLB | Sector | 2010-01-04 | 2026-12-04 | 4,257 |
-| XLRE | Sector | 2015-10-08 | 2026-12-04 | 2,806 |
-| XLY | Sector | 2010-01-04 | 2026-12-04 | 4,257 |
-| XLC | Sector | 2018-06-19 | 2026-12-04 | 2,128 |
+|---|---|---:|---:|---:|
+| SPY | Equity | 2010-01-04 | 2026-12-08 | 4,259 |
+| QQQ | Equity | 2010-01-04 | 2026-12-08 | 4,259 |
+| IWM | Equity | 2010-01-04 | 2026-12-08 | 4,259 |
+| EFA | Equity | 2010-01-04 | 2026-12-08 | 4,259 |
+| EEM | Equity | 2010-01-04 | 2026-12-08 | 4,259 |
+| EWJ | Equity | 2010-01-04 | 2026-12-08 | 4,259 |
+| TLT | Bond | 2010-01-04 | 2026-12-08 | 4,259 |
+| IEF | Bond | 2010-01-04 | 2026-12-08 | 4,259 |
+| SHY | Bond | 2010-01-04 | 2026-12-08 | 4,259 |
+| LQD | Bond | 2010-01-04 | 2026-12-08 | 4,259 |
+| HYG | Bond | 2010-01-04 | 2026-12-08 | 4,259 |
+| TIP | Bond | 2010-01-04 | 2026-12-08 | 4,259 |
+| GLD | Commodity | 2010-01-04 | 2026-12-08 | 4,259 |
+| SLV | Commodity | 2010-01-04 | 2026-12-08 | 4,259 |
+| DBC | Commodity | 2010-01-04 | 2026-12-08 | 4,259 |
+| USO | Commodity | 2010-01-04 | 2026-12-08 | 4,259 |
+| XLE | Sector | 2010-01-04 | 2026-12-08 | 4,259 |
+| XLF | Sector | 2010-01-04 | 2026-12-08 | 4,259 |
+| XLK | Sector | 2010-01-04 | 2026-12-08 | 4,259 |
+| XLV | Sector | 2010-01-04 | 2026-12-08 | 4,259 |
+| XLI | Sector | 2010-01-04 | 2026-12-08 | 4,259 |
+| XLP | Sector | 2010-01-04 | 2026-12-08 | 4,259 |
+| XLU | Sector | 2010-01-04 | 2026-12-08 | 4,259 |
+| XLB | Sector | 2010-01-04 | 2026-12-08 | 4,259 |
+| XLRE | Sector | 2015-10-08 | 2026-12-08 | 2,808 |
+| XLY | Sector | 2010-01-04 | 2026-12-08 | 4,259 |
+| XLC | Sector | 2018-06-19 | 2026-12-08 | 2,130 |
 | BTC-USD | Crypto | 2014-09-17 | 2026-12-06 | 4,463 |
 | ETH-USD | Crypto | 2017-11-09 | 2026-12-06 | 3,314 |
-| BIL | Cash proxy | 2010-01-04 | 2026-12-04 | 4,257 |
-| SGOV | Cash proxy | 2020-06-01 | 2026-12-04 | 1,638 |
+| BIL | Cash proxy | 2010-01-04 | 2026-12-08 | 4,259 |
+| SGOV | Cash proxy | 2020-06-01 | 2026-12-08 | 1,640 |
+
+The snapshot on disk runs through **2026-12-08**; the simulation stops at the
+last complete week, **2026-12-04**, so every report below is measured through
+that date (4,257 SPY sessions inside the simulation window).
 
 All prices are split/dividend adjusted; the loader applies the
 adjusted-close factor to open, high and low. A name is present only from its
@@ -112,7 +116,8 @@ inception or carries a series past its final observation. There are no
 delisted names in this snapshot.
 
 **Clock and crypto alignment.** The simulation clock is the US equity session
-calendar taken from SPY (4,257 sessions). Crypto is sampled on those same
+calendar taken from SPY (4,257 sessions through the 2026-12-04 simulation end;
+4,259 bars exist in the refreshed file). Crypto is sampled on those same
 sessions: a crypto position is marked and traded at the crypto bar whose date
 is the US session date. Weekend and US-holiday crypto bars are deliberately
 not inserted into the equity clock. This avoids fabricating an equity bar on a
