@@ -182,8 +182,10 @@ ROLES = (
         "the exact next test, the numeric PASS/KILL thresholds, and the gap to "
         "40-50%. Do not crown the most polished earlier proposal. If it is an "
         "existing strategy, a rename, or whose primary engine is a banned family, "
-        "reject it and create the new composite yourself. Do not let the council "
-        "settle for a lower target. End with one JSON line: "
+        "reject it and create the new composite yourself. If the Builder produced "
+        "a code artifact this round, reuse its exact strategy_name and code_path; "
+        "do not rename the built candidate. Do not let the council settle for a "
+        "lower target. End with one JSON line: "
         '{"strategy_name":"NEW_NAME","new_composite":true,'
         '"from_scratch":true,"primary_engine_family":"...",'
         '"outside_banned_families":true,'

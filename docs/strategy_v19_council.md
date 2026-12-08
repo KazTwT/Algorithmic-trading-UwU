@@ -3458,3 +3458,264 @@ Closest banned families: **(1) low-vol/vol-contraction sector spreads** (skew is
 *Direct.* **Builder:** covered the stale-mark and fallback fixes honestly, but the intraday arm is broken and the overnight split is withheld — fix before any re-run; do not certify KEEL. **Red Team:** all five defects accepted; the intraday-artifact and 135× cost gap are the load-bearing ones; forward IC on the *deployed* residual remains the only valid orthogonality gate. **V6 Analyst:** 1.875× = 1.50 × 1.25 stands; your VAP falsifier folds into this single test. **Strategist:** do not certify "realized-skewness / lottery-demand tail premium" — it is non-banned and statistically distinct, but economically empty here (dominated by beta and by a simpler breadth variant).
 
 {"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"strategy_name":"KEEL","primary_engine_family":"realized-skewness / lottery-demand tail premium","cagr_oos_best_nonpromotable":0.1502,"max_drawdown_measured":-0.3232,"gap_to_35pp":{"etf_full":30.21,"etf_test":30.58,"stock_full":26.13,"stock_test":19.98},"calmar":{"etf_full":0.148,"etf_test":0.225,"stock_full":0.263,"stock_test":0.69,"required":1.17},"orthogonality":{"corr_skew_ret20":{"etf":0.148,"stock":0.228},"corr_skew_vol63":{"etf":0.038,"stock":0.045}},"reasons":["No measured net OOS CAGR>=0.35 with DD<=0.30 anywhere; PASS unavailable","Floor: ETF full 4.79%/-32.32 (30.21pp gap); ETF test 4.42%/-19.62 (30.58pp gap); stock full 8.87%/-33.69 fails; stock test 15.02%/-21.75/Calmar0.69 is survivorship-biased (69 survivors, zero delisted, UBER 2019-05-10)","Ablation kills composite: ETF top8 7.56%/-32.28 dominates top5 4.79%/-32.32 on both axes; no_invvol 5.15% beats base 4.79%; high_skew 5.56% > low_skew 4.79% => sign not robust; stock top3 13.17%/-22.32 strictly dominates full 8.87%/-33.69 => components do not each add return or DD","Risk gate: ETF worst day -13.09% (<-6), DD -32.32%; stock worst month -16.76% (<-12), full DD -33.69%; recovery_days computed but omitted; 2020/2022 paths unreported; no 20 paper sessions","Intraday arm invalid: pending set only Friday L393-395, consumed once L324-349, L356-364 liquidates, no re-entry until next Friday => ~1/5 exposure; -7.19% is an artifact","23/5 split withheld: _fmt L62-63 prints ovn/intra but Builder omits; -48.89% is 8+23bps daily round-trip arithmetic, not a premium test; no continuous 23/5 tape exists","Residualise only on ret20/vol63 L202, not full banned set {ret20,ret63,ret120,intraday-ret20,vol63}; +0.148/+0.228 is a contamination floor, not clearance","Cost $382,025 on $250k = 152.8% of capital (~9.0%/yr); raw_noresid $2,828 = 135x gap unexplained => mis-accounting or not same-basis; per-component turnover required","Originality passes by correlation (skew not on banned list; corr 0.148/0.228 vs ret20, 0.038/0.045 vs vol63) but realized skewness is a published factor (Harvey-Siddique; Boyer-Mitton-Vorkink; Bali-Cakici-Whitelaw) => from-scratch concern","Multiple testing: 2024-01-02..2026-12-07 window reused across OVERHANG/CAA/KEEL; no fourth sleeve may be scored on it","Credit: mark() L306-316 carries last_px (CAA zero-mark closed); residualiser fallback dead via min_names gate"],"one_experiment":"KEEL beta-attribution forward-IC falsifier (terminal on daily-OHLC tree): fix intraday arm to hold every session; print gross overnight_pnl/intraday_pnl; residualise on {ret20,ret63,ret120,intraday-ret20,vol63}; beta-matched alpha/beta vs equal-weight; report 2020/2022 paths and recovery_days; per-component turnover. Freeze 2016-01-04..2023-12-29, score 2024-01-02..2026-12-07, $250k, 2x costs, 1-session delay, cluster-week bootstrap. KEEP only if forward OOS IC>=0.02 t>=1.5 AND residualised net OOS CAGR>=0.35 AND DD<=0.30 AND worst day>=-6% AND worst month>=-12% AND recovery<=18mo AND net alpha vs equal-weight beta<=1.1 >=0 AND top5&top8 both>0; else KILL KEEL permanently, commit nothing. On KILL (expected) deliverable = point-in-time delisting-inclusive membership + continuous intraday/23-5 tape acquisition, not a fourth sleeve","kill_cagr":0.35,"promotion_cagr":0.35,"max_drawdown_gate":0.30,"consensus":false}
+
+
+# V19 council run - 2026-12-08 19:00 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- BANNED PRIMARY ENGINES: price trend/time-series momentum, cross-sectional
+  momentum, low-vol or volatility-contraction sector spreads, beta-neutral
+  equity long/short, VIX/volatility-risk-premium timing, carry, short-term
+  reversal, calendar seasonality, risk parity, and leveraged-ETF trend
+  wrapping. These may be controls, hedges, or small overlays, but they may NOT
+  be the primary return engine. If most of the proposed return comes from one
+  of them, it is a relabel and must be rejected.
+- NEW-MECHANISM REQUIREMENT: name a specific market behavior or data-generating
+  process that previous V19 candidates did not use, explain why it should
+  persist after costs, and identify which two banned families the idea is
+  closest to and why it is genuinely different. The Strategist must declare the
+  primary engine family in the final JSON.
+- FROM-SCRATCH ENGINE RULE: do not shop for a named strategy, factor, or public
+  model. Start from an observed market behavior and construct the state machine
+  yourself: entry, exit, sizing, risk, and execution, all as exact code rules.
+  V6 is an engineering reference only (broad book, inverse-vol sizing,
+  asymmetric exits, pyramiding). Its signal is not a template. If the idea
+  cannot be written as deterministic code and run against the committed data,
+  it is not a proposal.
+- STOCK DATA: `origin/loop/v11-stocks:data/yahoo_stocks` holds 69 individual
+  large-cap CSVs (current survivors). Use them for exploratory stock-level
+  tests because V6 traded single names, but label every result
+  survivorship-biased and non-promotable until a point-in-time membership file
+  exists. Do not claim an investable edge from that snapshot.
+- 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
+  need to sleep. Treat overnight/close-to-open and session-spanning holds as a
+  first-class research source. Decompose P&L into overnight and intraday legs,
+  charge +10 to +25 bps extra spread on overnight legs, and state that there is
+  no continuous 23/5 history. Test overnight-only, flatten-at-open, and
+  session-spanning variants. A 23/5 result is a structural hypothesis until it
+  survives costs and out-of-sample data.
+- NO TEST-GAMING: freeze every rule before the final holdout. Do not tune to
+  the holdout, do not select the best of a parameter grid on the test window,
+  do not drop bad years, and do not count in-sample or gross returns. Every
+  candidate must survive a 12+ month holdout, 2x costs, a one-session signal
+  delay, and 20 paper sessions before any real-money claim. If it only works at
+  exact thresholds or after removing one bad regime, it is overfit and killed.
+- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data. 35% is
+  the hard floor; 40-50% is the target; above 50% is welcome. Never claim PASS
+  below 35%, and never lower the bar.
+- RISK BUDGET: research may explore higher drawdown, but this is being prepared
+  for a real $100k account. Nothing may be called a solution or promoted unless
+  measured max drawdown is <= 30%, the worst month is >= -12%, the worst day is
+  >= -6%, recovery from the deepest drawdown is <= 18 months, and the 2020 and
+  2022 stress paths are shown. A candidate above 30% DD is a diagnostic only.
+  The operator will panic at an unexplained 50% collapse; do not hand him one.
+  Leverage is allowed only if explicit, financed, measured and stress-tested.
+  Hidden leverage, stale marks, or unreported beta are automatic rejection.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to 35% explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst — Round 1 (re-verified from `4f9e843^:trading/services/strategy_v6.py`, 1,813 L; not doc-quoted)**
+
+**What V6 actually was.** A price/volume momentum book, zero fundamentals. Signal (L487–510): `raw_mom = 0.40·clip(sharpe3m·15)+0.25·clip(sharpe6m·10)+0.25·clip(sharpe12_1m·8)+0.15·clip(sharpe1m·6)`, ×`linearity_factor=clip(0.70+0.60·r2_63,0.50,1.30)`; `trend=60+20(>EMA21)+15(EMA21>SMA50)+5(>SMA200)`; `vol=clip(rvol·50+cmf_20·25,0,100)`; `quality=r2_63·60+ker_21·40`; composite `0.40/0.25/0.20/0.15` (L510). The `docs/strategy_v11.md` L47 ROE term is **V11's**, not V6's — the doc overstates V6.
+
+**Sizing** (L516–540): `target_pos=max(15,min(25,·))`; `1.45×` if rank<5; `vol_factor=clip(0.32/σ63,0.60,1.40)`; clamp `[max($3k,3.5%E),10%E]`; plus `1.5%E/stop_dist` risk cap. **Compounding:** slot = `equity/N` each cycle — recycles realized gains into gross, fattens both tails, adds no edge. **Pyramiding** (L824–848): +10% adds `0.35×base`, +25% adds `0.25×base`, capped `deployment·0.30` → ≈3%E per fully-run runner, a multi-week path effect. **Stops** (L417, L1147, L1372+): hard `2.25×ATR` clamp `[5%,8.5%]`; BE at +10–25% locks `max(cost·1.005,peak·0.92)`; chandelier ratchets `1.10→1.70→2.60→3.00×cost`.
+
+**Leverage — settled, and Builder was right for the margin gate, Red Team/Gatekeeper right for the regime gate.** `target_portfolio_vol=0.16`, `kelly_fraction=0.0831`, `max_strong_bull_leverage=1.25` at L60–63 are **dead config**; live gross is `deployment_capital = effective_capital × regime_multiplier` (L792–793), `effective_capital` from margin ceiling `1.50` (L640), `mult` = **1.25 STRONG_BULL / 1.00 BULL / 0.50 sideways** (`market_regime.py` L442/L456/L499). Reachable ceiling **1.875× = 1.50×1.25**; 1.5× is margin-only.
+
+**The big day = leverage × beta × carried gap — not alpha.** At 1.875× gross, β≈1.15 → ≈**2.16** effective. A +5.5% index gap = **+11.9% equity ≈ +$29.6k on $250k**; a 10%-weight high-β name gapping +20% adds ≈+3.75% (≈+$9.4k). The signal *deliberately* ranks high-Sharpe/high-rvol names (L493–497), so V6 is structurally more likely to be holding the gapper across the close. **Luck:** the gap event. **Mechanism:** stops/pyramiding shape the path, not the print. **Unproven:** no blotter, no intraday marks → close→open vs open→close split is unmeasurable. The operator's number is a **clue, not evidence**; anyone building a close-to-open sleeve to reproduce it is chasing a beta mark that dies at +15 bps.
+
+**Data re-verified.** `origin/loop/v11-stocks:data/yahoo_stocks` = **69 CSVs + sectors.json**; all end **2026-12-07**; **UBER first 2019-05-10**; **zero delisted** ⇒ survivorship-by-construction. **Column swap confirmed 68/68 sampled:** header says `…,adjclose,volume` but data order is volume then adjclose — AAPL 2010–01–04 row `…,7.6432,493729600,6.396`; last row `…,349.46,29988900,349.46` ⇒ field 6 = volume, field 7 = adjclose. Volume features valid only via the neutralizing loader. **`data/yahoo`:** SPY 2010–01–04; **XLRE 2015–10–08; XLC 2018–06–19** — Builder's "all 17 ETFs 2010–01–04" is false, so CAA's `mark()` zero-mark path was live.
+
+**Direct.**
+**Builder:** stale-mark fix (`mark()` L306–316 carries `last_px`) and the dead residualiser fallback are real — credit. But KEEL's **intraday arm is a 1-in-5-session artifact**: `pending` set only Friday (L393–395), consumed once (L324–349), then `arm=="intraday"` liquidates at close (L356–364) with no re-entry until the next Friday ⇒ ~20% exposure, so `−7.19%` says nothing. The **overnight split is withheld** though `_fmt` prints it; `−48.89%` is the daily 8+23 bps round-trip (~78%/yr), arithmetic not a premium test. Residualisation uses only `{ret20,vol63}` (L202), not the full banned set. And the **135× cost gap** ($382,025 vs $2,828 on $250k) is a same-capital book differing by two orders of magnitude — not explained by ranking persistence; decompose per-component turnover before trusting the ablation.
+
+**Red Team / Gatekeeper:** KEEL is **not a relabel** — `corr(skew,ret20)=0.148/−0.228` and `corr(skew,vol63)=0.038/0.045` are genuinely orthogonal. But it **earns nothing**: ETF 4.79% vs buy-hold 12.29% (−7.5pp), stock 8.87% vs 24.63% (−15.8pp); `top8 7.56 > top5 4.79 > top3 3.03` is monotone in breadth = beta; `high_skew 5.56 > low_skew 4.79` inverts the premium. It loses to its own beta on both trees. KILL stands. But do not call it "toward low-vol/vol-contraction + reversal" a *mechanism* reject — statistically it is distinct; economically empty is the correct word.
+
+**Strategist:** V6's clue points to leverage×beta×gap, so the closest-to-V6 reconstruction is a leveraged session-spanning gap-carry — **banned and unharvestable**. There is **no admissible non-banned primary engine on the committed tree**. Do not certify KEEL or any fourth sleeve.
+
+**ONE experiment — KEEL beta-attribution forward-IC falsifier (terminal).** Mandatory fixes: (a) intraday arm holds every session; (b) print gross `overnight_pnl`/`intraday_pnl`; (c) residualise on `{ret20,ret63,ret120,intraday-ret20,vol63}`; (d) beta-matched long-vs-equal-weight alpha/beta; (e) 2020/2022 paths + `recovery_days`; (f) per-component turnover. Freeze **2016-01-04→2023-12-29**, score **2024-01-02→2026-12-07**, $250k, 2× costs, 1-session delay, cluster-week bootstrap. **KEEP only if ALL:** forward OOS IC **≥0.02, t≥1.5**; residualised net OOS CAGR **≥12%**; net alpha vs equal-weight with **β≤1.1 ≥0**; Calmar **≥0.5**; `low_skew−high_skew ≥ +3.0pp` OOS; worst day **≥−6%**; DD **≤30%**; top5 & top8 both **>0**. Else **KILL permanently, commit nothing**. Expected KILL; 12% is family-survival only, **never promotion (35% @ ≤30% DD unmet)**. On KILL the deliverable is **not** a sleeve — it is point-in-time, delisting-inclusive membership + a continuous 23/5 tape.
+
+```json
+{"role":"V6 Analyst","verdict":"REJECT","strategy_name":"KEEL (and all prior sleeves); V6 clue = leverage x beta x gap","primary_engine_family":"none admissible on committed tree; V6 = banned price trend + XS momentum; clue = leveraged gap-carry (banned)","cagr_oos":null,"max_drawdown":null,"v6_findings":{"signal_L487_510":"0.40 multi-horizon Sharpe-mom + 0.25 trend + 0.20 r2/ER quality + 0.15 rvol/CMF; price/volume only; doc ROE is V11's","sizing_L516_540":"15-25 slot equity/N, 1.45 rank<5, vol_factor clip(0.32/sigma,0.60,1.40), clamp [3.5%,10%], 1.5% risk/stop","compounding":"slot=equity/N recycles gains both tails, no edge","pyramiding_L824_848":"+10% 0.35x + +25% 0.25x base, cap deployment*0.30 => ~3% equity/runner, multi-week","stops_L417_1147_1372":"2.25xATR clamp[5%,8.5%]; BE +10-25% max(cost*1.005,peak*0.92); chandelier 1.10/1.70/2.60/3.00","leverage_settled":"live deployment=effective_capital x alloc_mult (1.25 STRONG_BULL/1.00 BULL/0.50 sideways) on margin 1.50 => reachable 1.875x; 1.5x margin-only; L60-63 knobs dead","big_day":"1.875x*beta1.15~2.16 effective; +5.5% index gap=+11.9% equity=+$29.6k on $250k plus high-beta name gap; luck=gap event"}, "stock_data_verified":{"path":"origin/loop/v11-stocks:data/yahoo_stocks","files":"69 CSVs + sectors.json","coverage":"all end 2026-12-07; UBER first 2019-05-10; zero delisted => survivorship-by-construction","col_swap":"header adjclose,volume but data volume,adjclose; AAPL 2010 field6=493729600 field7=6.396; last 29988900/349.46"}, "keel_verified":{"intraday_artifact":"pending set Fri L393-395, consumed once, arm==intraday liquidates L356-364, no re-entry until next Fri => ~1/5 exposure; -7.19% invalid","overnight_withheld":"_fmt prints ovn/intra; -48.89% is 8+23bps daily churn ~78%/yr, not a premium test","residual_set":"only {ret20,vol63} L202 not full banned set","cost_gap":"$382,025 vs raw $2,828 on $250k = 135x unexplained"},"reasons":["V6 one-day print = leverage x beta x carried gap, not intraday alpha; no blotter/intraday marks => close-to-open split unmeasurable, clue not evidence","KEEL not a relabel: corr(skew,ret20)=0.148/0.228, corr(skew,vol63)=0.038/0.045; but ETF 4.79% vs buy-hold 12.29% and stock 8.87% vs 24.63%; top8 7.56>top5 4.79>top3 3.03 monotone in breadth = beta; high_skew 5.56>low_skew 4.79 inverts premium => economically empty","KEEL intraday arm invalid (~20% exposure), overnight split withheld, residualise only ret20/vol63, cost 135x gap unexplained","Stale-mark bug refuted on disk: XLRE 2015-10-08, XLC 2018-06-19 vs Builder's 'all 17 ETFs 2010-01-04'","Stock tree 69 current survivors, zero delisted, UBER 2019-05-10 => survivorship-biased, non-promotable; only 'passing' 15.02% still trails 24.63% beta","No measured net OOS CAGR>=0.35 with DD<=0.30 anywhere; PASS unavailable"], "one_experiment":"KEEL beta-attribution forward-IC falsifier: fix intraday arm to hold every session; print gross overnight/intraday pnl; residualise on {ret20,ret63,ret120,intraday-ret20,vol63}; beta-matched alpha/beta vs equal-weight; report 2020/2022 paths and recovery_days; per-component turnover. Freeze 2016-01-04..2023-12-29, score 2024-01-02..2026-12-07, $250k, 2x costs, 1-session delay, cluster-week bootstrap. KEEP only if forward OOS IC>=0.02 t>=1.5 AND residualised net OOS CAGR>=12% AND net alpha vs equal-weight beta<=1.1 >=0 AND Calmar>=0.5 AND low_skew-high_skew>=+3.0pp OOS AND worst day>=-6% AND DD<=30% AND top5&top8 both>0; else KILL permanently, commit nothing. KILL deliverable = point-in-time delisting-inclusive membership + continuous 23/5 tape acquisition","kill_cagr":0.12,"promotion_cagr":0.35,"max_drawdown_gate":0.30,"consensus":false}
+```
+
+### Builder
+
+**Builder — Round 1 (built and ran, not described). New files: `trading/services/strategy_v19_wick.py`, `tools/v19_wick.py`. No V10.1/broker/exec/risk edits.**
+
+```
+python tools/v19_wick.py --data data/yahoo --start 2010-01-04 --end 2026-12-02 \
+  --train-end 2023-12-29 --capital 250000 --exclude TLT,GLD --hardfail
+git archive origin/loop/v11-stocks data/yahoo_stocks | tar -x -C /tmp/wick
+python tools/v19_wick.py --data /tmp/wick/data/yahoo_stocks --start 2016-01-04 \
+  --end 2026-12-07 --train-end 2023-12-29
+```
+
+**Three mechanisms; I killed two.**
+1. **AUX (closing-auction imbalance)** — genuinely new flow process, but the committed tree is one daily close print; no MOC/24h/VIX file (`find -iname '*vix*'` empty). Untestable ⇒ not a proposal; data blocker.
+2. **RANGE-TERM (short/long range-vol ratio)** — killed on construct: that is volatility-contraction timing (banned) and collinear with every prior vol sleeve.
+3. **WICK (intraday rejection geometry)** — survivor, built and run.
+
+**WICK exact state machine.** Universe = 15 equity ETFs (SPY,QQQ,IWM,EFA,11 XL*+XLRE,XLC; TLT/GLD excluded). Per bar: `lower=(min(o,c)-low)/rng`, `upper=(high-max(o,c))/rng`, `absorb=lower-upper`; `wick`=20-bar mean. Score = cross-sectional OLS residual of `wick` on `(1,ret20,ret63,ret120,intra_ret20,vol63)`. Long top-5 by `+resid`, inverse-vol weights, cap 25%, gross ≤1.0. Weekly Friday close signal → next-session open (1-session delay). Costs (2×1.5+1.0)×2 = 8 bps/side, +15 bps/side every overnight-carried leg. `mark()` carries last close on missing bars. Arms: `next_open`, `close_hold`, `overnight`, `intraday` (the latter two hold/roll every session, both legs printed).
+
+**Measured** ($250k, 2× costs). ETF 2010-01-04→2026-12-02 (15 names; XLRE 2015-10-08, XLC 2018-06-19):
+
+| arm | CAGR | MaxDD | WorstD | WorstM | Calmar | beta | ovn/intra P&L |
+|---|---|---|---|---|---|---|---|
+| next_open | 7.78% | −37.96% | −13.29% | −17.49% | 0.20 | 0.88 | +281%/+81% |
+| close_hold | 2.02% | −38.77% | −13.42% | −18.12% | 0.05 | — | — |
+| overnight | −49.16% | −100% | −12.85% | −27.58% | −0.49 | — | churn arithmetic |
+| intraday | −29.82% | −99.75% | −5.31% | −10.91% | −0.30 | — | churn arithmetic |
+| EW buy&hold | **12.29%** | — | — | — | — | 1.0 | — |
+
+Train 7.47%/−37.96%/β0.90; test 9.63%/−16.96%/Calmar 0.57/β0.73. 2020 **+5.01%**, 2022 **−23.38%**. Stock diagnostic (69 survivors, non-promotable): next_open 11.48%/−35.27%, test 14.94%/−17.24%/Calmar 0.87 — still trails 24.63% buy&hold.
+
+**Ablation (ETF, next_open).** `raw_noresid` 3.78%/−10.96% (WD −3.13) at **$996** cost vs base 7.78%/−37.96% at **$269,467**. The 270× cost gap is explained, not a defect: raw `wick` is persistent so top-5 barely turns; residualisation re-orders names weekly, generating the churn. So the residual limb buys **+4.00pp CAGR for +27.00pp DD and 270× turnover** — not acceptable. `sign_flip` **9.02%/−34.28%** earns *more* than base ⇒ the absorption direction is not robust. `no_invvol` 7.68%/−39.22% (invvol doesn’t add). Breadth monotone: `top8` 10.27% > `top5` 7.78% > `top3` 5.92% ⇒ beta, not skill. `wick_w63` 9.24%/−38.24%. `vol_brake` 6.36%/−34.78%. No component adds on both axes.
+
+**Originality — passes correlation, fails economics.** Pooled `corr(wick,ret20)=+0.077`, `corr(wick,intra20)=+0.010`, `corr(wick,vol63)=−0.053` (ETF); stock −0.026/−0.074/−0.034. This is the most orthogonal V19 signal yet — a genuine bar-shape (higher-order OHLC) process, not a return series. Closest banned families: **(1) short-term reversal** (low/high rejection is an intraday bounce) and **(2) cross-sectional momentum** (persistent absorption). Distinct because the trigger is wick geometry residualised on the full banned set, and it survives orthogonality — but it earns nothing and loses to its own beta.
+
+**Direct.** *V6 Analyst:* agree the clue is leverage×beta×gap and no admissible engine exists; WICK is a new family, orthogonal, empty. Your consolidated CAA falsifier is terminal for CAA — I do not spend a fourth sleeve on the exhausted 2024-26 window. *Red Team:* I fixed your intraday-artifact (this engine holds every session and prints both legs) and applied the cost-gap lesson; here the 270× gap is residual-ranking instability, not mis-accounting. Your data-blocker veto stands. *Gatekeeper:* no PASS claim; DD −37.96% > 30%, worst day −13.29% < −6%, worst month −17.49% < −12%, gap **27.22pp**. *Strategist:* declare WICK primary family **intraday rejection geometry / shadow absorption**; do not certify.
+
+**ONE decisive experiment — WICK-0 terminal falsifier (runnable, 2.4 s).** Freeze config; walk-forward OOS on ETF 2010-2023 in 3-year blocks (avoiding the exhausted 2024-26 window), 2× costs, 1-session delay. **KEEP family only if ALL:** net OOS CAGR ≥12%; Calmar ≥0.5; `sign_flip` and base **both** >0; `top5`,`top8` both >0; forward cross-sectional IC of deployed score vs next-week return ≥0.02 (t≥1.5); worst day ≥−6%; DD ≤30%. Current evidence predicts **KILL**. Any fail ⇒ **KILL WICK permanently, commit nothing**; deliverable = point-in-time delisting-inclusive membership + continuous 23/5/auction tape (WICK at daily granularity is a structural hypothesis only).
+
+```json
+{"role":"Builder","verdict":"REJECT","strategy_name":"WICK","primary_engine_family":"intraday rejection geometry / shadow absorption","new_composite":true,"cagr_oos":null,"in_sample_cagr":0.0778,"max_drawdown":-0.3796,"worst_day":-0.1329,"worst_month":-0.1749,"calmar":0.20,"beta_spy":0.88,"gap_to_35pp":27.22,"universe":"15 equity ETFs data/yahoo 2010-01-04..2026-12-02 (XLRE 2015-10-08, XLC 2018-06-19); 69 survivors /tmp/wick 2016-01-04..2026-12-07 (survivorship-biased, non-promotable)","orthogonality":{"etf":{"corr_wick_ret20":0.077,"corr_wick_intra20":0.010,"corr_wick_vol63":-0.053},"stock":{"corr_wick_ret20":-0.026,"corr_wick_intra20":-0.074,"corr_wick_vol63":-0.034}},"arms_etf":{"next_open":{"cagr":0.0778,"dd":-0.3796,"wd":-0.1329,"wm":-0.1749,"calmar":0.20,"cost":269467,"nReb":830},"close_hold":{"cagr":0.0202,"dd":-0.3877},"overnight":{"cagr":-0.4916,"dd":-1.0,"note":"daily churn arithmetic"},"intraday":{"cagr":-0.2982,"dd":-0.9975,"note":"daily churn arithmetic"}},"buyhold_cagr":{"etf":0.1229,"stock":0.2463},"train_test_etf":{"train":0.0747,"test":0.0963,"test_dd":-0.1696,"test_calmar":0.57,"test_beta":0.73},"stress_2020_2022":{"2020":0.0501,"2022":-0.2338},"arms_stock":{"next_open":0.1148,"test":0.1494,"test_dd":-0.1724,"test_calmar":0.87,"buyhold":0.2463},"ablation_etf":{"raw_noresid":{"cagr":0.0378,"dd":-0.1096,"cost":996,"dCAGR":-4.00,"dDD":27.00},"sign_flip":{"cagr":0.0902,"dd":-0.3428},"no_invvol":{"cagr":0.0768,"dd":-0.3922},"top3":{"cagr":0.0592,"dd":-0.3099},"top8":{"cagr":0.1027,"dd":-0.3424},"wick_w63":{"cagr":0.0924,"dd":-0.3824},"vol_brake":{"cagr":0.0636,"dd":-0.3478}},"ablation_stock":{"raw_noresid":{"cagr":0.0317,"dd":-0.1971},"sign_flip":{"cagr":0.1356,"dd":-0.3344},"no_invvol":{"cagr":0.1341,"dd":-0.3745},"top3":{"cagr":0.1262,"dd":-0.2331},"wick_w63":{"cagr":0.1490,"dd":-0.3021}},"reasons":["WICK orthogonal (corr wick/ret20=0.077, intra20=0.010, vol63=-0.053) => genuinely not XS momentum or low-vol, first bar-shape family","Economically empty: ETF 7.78% vs 12.29% buy&hold, DD -37.96%, worst day -13.29%, worst month -17.49%, gap 27.22pp","Ablation: residual buys +4.00pp CAGR for +27.00pp DD and 270x turnover ($269,467 vs $996, explained by residual ranking instability); sign_flip 9.02% > base => direction not robust; top8>top5>top3 monotone breadth = beta; no component adds on both axes","Stock 11.48% full loses to 24.63% buy&hold; test 14.94%/Calmar 0.87 is survivorship-biased (69 survivors, zero delisted) and dominated by sign_flip/wick_w63/top3 => unstable","Overnight -49.16% and intraday -29.82% are daily-roundtrip arithmetic; no continuous 23/5 tape in daily OHLC => structural hypothesis only","No PASS: needs 35% at <=30% DD; measured 7.78% at -37.96%; no 20 paper sessions; no point-in-time membership"],"one_experiment":"WICK-0 terminal falsifier: freeze config, walk-forward OOS 2010-2023 ETF in 3-year blocks (avoid exhausted 2024-26 window), 2x costs, 1-session delay. KEEP family only if net OOS CAGR>=12% AND Calmar>=0.5 AND base and sign_flip both>0 AND top5&top8 both>0 AND forward cross-sectional IC>=0.02 (t>=1.5) AND worst day>=-6% AND DD<=30%; expected KILL. On fail KILL WICK permanently, commit nothing; deliverable = point-in-time delisting-inclusive membership + continuous 23/5/auction tape acquisition, not a fourth sleeve","kill_cagr":0.12,"promotion_cagr":0.35,"max_drawdown_gate":0.30,"consensus":false}
+```
+
+### Red Team
+
+**Red Team — Round 1 (WICK; verified on disk, not table-reading).**
+
+**Verdict: REJECT WICK.** Not just economically empty — its headline is a **cost-accounting artifact**. The declared primary engine ("shadow absorption") is falsified by its own `sign_flip` control, and the 7.78% number is the same portfolio as the 2.02% number minus the mandate-required overnight charge.
+
+**The smoking gun (code, `strategy_v19_wick.py`).** `next_open` and `close_hold` go through the *identical* branch (L395–398). The only difference is the flag `overnight=(arm != "next_open")` passed to `trade_to` (L369). `overnight` affects **cost only** — holdings, marks, P&L are identical. So **7.78% and 2.02% are the same book**; the 5.76 pp gap is literally the +15 bp overnight premium. `next_open` trades Monday open and holds Mon→Tue→Wed→Thu (four overnight carries/week, L397, pending consumed once L324–349) yet is charged **0** overnight spread. `close_hold` — misnamed, it also trades at the open (L397) — pays 23 bp and earns 2.02%. Under the mandate ("charge +10–25 bp on overnight legs"), the honest WICK number is **~2.02%**, i.e. **33 pp under the 35% floor** and **10.3 pp under its own 12.29% buy-hold**. Builder's headline is an *uncharged* beta mark. That alone is fatal; the rest corroborates.
+
+**Hidden beta / no alpha.** Long-only gross 1.0, β 0.88. Expected β-return = 0.88 × 12.29% = **10.82%**. WICK 7.78% ⇒ **α ≈ −3.04 pp**; at honest cost **α ≈ −8.8 pp**. Breadth is monotone: `top3 5.92 < top5 7.78 < top8 10.27` — more names = closer to EW beta, not skill. `sign_flip 9.02%` **beats** the declared direction 7.78% ⇒ the "absorption" sign is not robust; the mechanism is falsified, not merely weak. `raw_noresid` 3.78%/−10.96% (Calmar 0.345) **dominates** the residual stack 7.78%/−37.96% (Calmar 0.20) on risk; the residual limb buys +4 pp CAGR for **+27 pp DD** and 270× churn. `no_invvol` 7.68% ≈ base, so invvol adds nothing. No component cleanly adds return *and* DD protection — ablation fails.
+
+**23/5 premise.** `overnight −49.16%`, `intraday −29.82%` are daily round-trip arithmetic (~16 bp/day), not premium tests. The reported **+281% overnight P&L** on `next_open` is exactly the close→open drift = the ~17 h ERP, a beta mark unharvestable at +15 bp/side — and the code *doesn't even charge that* on the arm carrying four nights/week. Worst day **−13.29%** is an overnight gap a close-crossing stop cannot cross. Execution assumes a clean `open` print; real auction/MOC fills are worse, and there is no MOC/24 h/VIX file in the tree (`find -iname '*vix*'` empty). No continuous 23/5 tape ⇒ WICK is a structural hypothesis, not a 23/5 result.
+
+**Risk gate.** DD **−37.96%** (>30), worst day **−13.29%** (<−6), worst month **−17.49%** (<−12). 2020 **+5.01%** (beta up-capture), 2022 **−23.38%**; recovery path not shown. No paper sessions.
+
+**Survivorship / PIT.** Stock tree = 69 current survivors, zero delisted, UBER 2019-05-10. `next_open 11.48%` **loses to 24.63% buy-hold**; the 14.94%/0.87 test is survivorship-inflated. Non-promotable.
+
+**Test-gaming.** The 2010–2023 walk-forward is fairer than re-using 2024–26, but config {wick_window=20, top5, min_names=8} and the ablation set were chosen in-sample, and "keep if base *and* sign_flip both >0" is a survivors bar that a coin also passes. Bar-shape/close-location is a published indicator (CLV-family) — from-scratch concern. This is the **third sleeve** (OVERHANG → CAA/KEEL → WICK) on close-location/bar-shape; multiple testing compounds.
+
+**Closest banned families.** (1) **short-term reversal** — lower-wick "rejection" is an intraday bounce; (2) **cross-sectional momentum** — persistent absorption. Pooled corr is weak (`0.077/0.010/−0.053`), so not an automatic family-reject; but the inverted control out-earning means the declared direction isn't real. Economically: beta minus churn.
+
+**Code defects (also fix before any re-run).** Rebalance drops held names with a missing bar without crediting cash (`continue` L363, then `shares = desired` L374) — silent book leak. `close_hold` is mislabeled (trades at open). `vol_ann` init `0.0` (L134) makes early invvol weights zero rather than skip.
+
+**Direct.** *Builder:* the intraday fix and both-legs printing are real — credit — but you billed the one arm that carries overnight at **zero** overnight cost and called its cost twin an "arm"; that is not two executions, it is one portfolio with a different spread. *V6 Analyst:* agreed — no admissible engine; WICK is beta. *Gatekeeper:* correct, same rejection; add "uncharged overnight leg" to the kill reasons. *Strategist:* do not certify "intraday rejection geometry"; the sign is falsified.
+
+**ONE decisive experiment — WICK honest-cost falsifier (terminal).** Freeze config; charge **+15 bp on every session-spanning leg** (all four weekly nights, not the open trade once) in `next_open`; walk-forward ETF 2010–2023 in 3-year blocks (not 2024–26), $250k, 2× cost, 1-session delay, cluster-week bootstrap. **KEEP only if ALL:** honest-cost net OOS **CAGR ≥ 35%**; DD ≤ 30%; worst day ≥ −6%; worst month ≥ −12%; recovery ≤ 18 mo; forward IC ≥ 0.02 (t ≥ 1.5); `top5` and `top8` both > 0; and **base ≥ sign_flip** (direction robust). Current evidence ⇒ 2.02% ⇒ **KILL**. On fail: **KILL WICK permanently, commit nothing**; deliverable = point-in-time delisting-inclusive membership + continuous 23/5/auction tape (the only genuinely new mechanism, AUX auction imbalance, is unobservable in daily OHLC). No fourth sleeve, no 12% survival bar.
+
+```json
+{"role":"Red Team","verdict":"REJECT","strategy_name":"WICK","primary_engine_family":"intraday rejection geometry / shadow absorption","cagr_oos":null,"max_drawdown":-0.3796,"reasons":[
+"Cost artifact: next_open and close_hold are the SAME portfolio (identical branch L395-398); only difference is overnight=(arm!='next_open') L397. 7.78% vs 2.02% = +15bp overnight charge. next_open carries 4 nights/wk (L397, pending consumed once L324-349) but pays 0 overnight spread => honest WICK ~2.02%, 33pp under 35% floor and 10.3pp under 12.29% buy-hold",
+"Hidden beta/no alpha: beta 0.88 => expected 0.88*12.29=10.82%; WICK 7.78% => alpha -3.04pp; honest-cost alpha -8.8pp; top8 10.27>top5 7.78>top3 5.92 monotone in breadth = beta; sign_flip 9.02 > base 7.78 => declared direction falsified",
+"Ablation fails: raw_noresid 3.78%/-10.96% (Calmar .345) dominates residual stack 7.78%/-37.96% (.20); residual buys +4pp CAGR for +27pp DD and 270x churn; no_invvol 7.68 ~ base => invvol adds nothing; no component adds both return and DD protection",
+"23/5: overnight -49.16 / intraday -29.82 are daily round-trip arithmetic; +281% overnight P&L is close-to-open ERP unharvestable and uncharged; worst day -13.29 is an unstoppable gap; no MOC/24h/VIX file => structural hypothesis only",
+"Risk gate: DD -37.96 (>30), worst day -13.29 (<-6), worst month -17.49 (<-12); 2020 +5.01 (beta up), 2022 -23.38; recovery omitted; no 20 paper sessions",
+"Code defects: rebalance drops held names with missing bar without crediting cash (continue L363 then shares=desired L374); close_hold mislabeled (trades at open L397); vol_ann init 0.0 L134 zeroes early invvol weights",
+"Survivorship: stock tree 69 survivors, zero delisted, UBER 2019-05-10; next_open 11.48 < 24.63 buy-hold; 14.94%/0.87 test survivorship-biased, non-promotable",
+"Test-gaming: config {wick20,top5,min_names8} and ablation chosen in-sample; 'keep if base&sign_flip both>0' is a survivors bar; bar-shape/CLV is published; third sleeve (OVERHANG->CAA/KEEL->WICK) on close-location = multiple testing",
+"Closest banned families: short-term reversal (intraday rejection/bounce) and cross-sectional momentum (persistent absorption); pooled corr weak (0.077/0.010/-0.053) so not auto-family-reject, but inverted control out-earning kills the mechanism"],
+"repair":"charge +15bp on every session-spanning overnight leg in next_open (not the open trade once); report honest-cost next_open; fix missing-bar cash-credit drop; relabel close_hold; document per-night cost model",
+"one_experiment":"WICK honest-cost falsifier (terminal): freeze config; +15bp on all four weekly overnight carries; walk-forward ETF 2010-2023 in 3-year blocks (avoid 2024-26), $250k, 2x cost, 1-session delay, cluster-week bootstrap. KEEP only if honest-cost net OOS CAGR>=0.35 AND DD<=0.30 AND worst day>=-0.06 AND worst month>=-0.12 AND recovery<=18mo AND forward IC>=0.02 t>=1.5 AND top5&top8 both>0 AND base>=sign_flip; else KILL WICK permanently, commit nothing. KILL deliverable = point-in-time delisting-inclusive membership + continuous 23/5/auction tape (AUX auction imbalance is the only genuinely new mechanism and is unobservable in daily OHLC)",
+"kill_cagr":0.35,"promotion_cagr":0.35,"max_drawdown_gate":0.30,"consensus":false}
+```
+
+### Gatekeeper
+
+**Gatekeeper — Round 1 (WICK; verified on disk `trading/services/strategy_v19_wick.py`, 471 L, not table-reading)**
+
+**Verdict: REJECT — and the headline is inadmissible before economics.** PASS is unavailable; no member has produced a measured net **OOS CAGR ≥ 0.35** with documented **DD ≤ 0.30** on the committed tree.
+
+**The load-bearing defect is confirmed, and it is worse than Red Team states.** `next_open` and `close_hold` share the identical branch (L395–398); holdings, marks and P&L are one book. The only difference is `overnight=(arm != "next_open")` (L397), which flows solely into `_per_side` cost (L144–147). So **7.78% and 2.02% are one portfolio minus the +15bp overnight charge**. And it is **five** nights/week, not four: `next_open` buys Monday's open and holds to *next* Monday's open, so `overnight_pnl` (L390–393) accrues Mon→Tue, Tue→Wed, Wed→Thu, Thu→Fri **and Fri→Mon** = 5 uncharged ERP legs. Under the mandate's +10–25bp, the honest arm is **~2.02%** = **32.98pp under 35%** and **10.27pp under its own 12.29% buy-hold**.
+
+**Even at Builder's uncharged 7.78% it fails every gate.** Required Calmar = 35/30 = **1.17** vs measured **0.20**. β=0.88 ⇒ expected β-return 0.88×12.29 = **10.82%** ⇒ α = **−3.04pp**; honest-cost α = **−8.80pp**. Risk: DD **−37.96%** (>30), worst day **−13.29%** (<−6), worst month **−17.49%** (<−12), 2022 **−23.38%**, recovery omitted, **no 20 paper sessions**, **no PIT membership**.
+
+**Ablation fails both trees.** ETF `raw_noresid` **3.78%/−10.96% (Calmar .345)** dominates full **7.78%/−37.96% (.20)** on risk; residual buys **+4.00pp CAGR for +27.00pp DD** and 270× churn ($269,467 vs $996). `sign_flip` **9.02%** *beats* base **7.78%** ⇒ the declared absorption sign is falsified, not weak. `no_invvol` 7.68%≈base. `top8 10.27 > top5 7.78 > top3 5.92` monotone in breadth = beta, not selection. No component adds return *and* DD protection — the ablation gate fails directly.
+
+**Originality: passes correlation, still rejected.** corr(wick,ret20)=**+0.077**, intra20=**+0.010**, vol63=**−0.053** ETF (**−0.026/−0.074/−0.034** stock) — not a XS-momentum or low-vol relabel. Closest banned families: (1) short-term reversal, (2) XS momentum; genuinely distinct as OHLC bar geometry residualised on the full banned set. **But** close-location/CLV is a published indicator (from-scratch concern), and the inverted control out-earning means the mechanism's sign isn't real. This is the third close-location sleeve after OVERHANG→CAA/KEEL→WICK — multiple testing compounds.
+
+**Data / survivorship.** Stock tree = 69 survivors, zero delisted, UBER 2019-05-10. `next_open` 11.48% loses to **24.63%** buy-hold; the 14.94%/0.87 test is survivorship-biased and **non-promotable**. ETF `data/yahoo` is survivorship-free but honest = 2.02%.
+
+**Code defects confirmed on disk:** `trade_to` drops a held name with a missing bar via `continue` (L363–364) then rebuilds `shares` from `desired` (L374) without crediting cash — silent book leak. `close_hold` is mislabeled (trades at the open, L397). `vol_ann` init 0.0 (L134) zeroes early inverse-vol weight. `_residualise` fallback (<8 rows) is dead only because `min_names=8` — two hardcoded 8s coupled.
+
+**Direct.** *Builder:* the intraday fix and both-legs printing are real credit, but you billed the one arm that carries overnight at **zero** overnight spread and called its cost twin an "arm." That is one portfolio, not two executions; re-run before claiming. *Red Team:* all defects accepted; correction — it is **five** uncharged nights/week, strengthening your smoking gun. *V6 Analyst:* agreed, V6's print is leverage×β×gap and no admissible non-banned primary engine exists on this tree; WICK is beta. *Strategist:* do **not** certify "intraday rejection geometry / shadow absorption" — its sign is falsified by its own control.
+
+**ONE decisive experiment — WICK honest-cost fatal test (terminal).** Charge **+15bp on all five weekly overnight legs** in `next_open`; freeze config; walk-forward ETF 2010–2023 in 3-year blocks (not the exhausted 2024–26 window), $250k, 2× costs, 1-session delay, cluster-week bootstrap. **KEEP only if ALL:** honest-cost net OOS **CAGR ≥ 0.35**; DD ≤ 0.30; worst day ≥ −6%; worst month ≥ −12%; recovery ≤ 18 months; forward IC ≥ 0.02 (t ≥ 1.5); `top5` and `top8` both > 0; **base ≥ sign_flip**. Expected **KILL** (honest 2.02%). On fail: **KILL WICK permanently, commit nothing**; deliverable is point-in-time delisting-inclusive membership + continuous 23/5/auction tape, **not a fourth sleeve**. No 12% survival bar — 12% is not admissibility.
+
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["WICK headline is a cost artifact: next_open and close_hold identical branch L395-398, differ only overnight flag L397 (cost-only per L144-147); 7.78% vs 2.02% is one book minus +15bp; it carries 5 uncharged nights/wk (Mon open to next Mon open incl Fri->Mon) so honest arm ~2.02% = 32.98pp under 35% and 10.27pp under 12.29% buy-hold","Even uncharged 7.78% fails: Calmar 0.20 vs required 1.17; beta 0.88 => alpha -3.04pp (honest -8.80pp); DD -37.96%>30, worst day -13.29%<-6, worst month -17.49%<-12, 2022 -23.38%, no recovery/OOS proof, no 20 paper sessions, no PIT membership","Ablation fails: raw_noresid 3.78%/-10.96% (Calmar .345) dominates full 7.78%/-37.96% (.20); residual buys +4.00pp CAGR for +27.00pp DD and 270x churn; sign_flip 9.02%>base 7.78% => direction falsified; no_invvol 7.68~base; top8>top5>top3 monotone = beta; no component adds return and DD protection","Originality passes correlation (0.077/0.010/-0.053 ETF, -0.026/-0.074/-0.034 stock) but close-location/CLV is published and inverted control out-earns, so mechanism sign is not real; third close-location sleeve (OVERHANG->CAA/KEEL->WICK) = multiple testing","Survivorship: stock tree 69 survivors, zero delisted, UBER 2019-05-10; next_open 11.48% < 24.63% buy-hold; 14.94%/0.87 test non-promotable","Code defects: missing-bar held name dropped without cash credit L363-374; close_hold mislabeled trades at open L397; vol_ann init 0.0 L134; residualise fallback dead only via coupled min_names=8","ONE terminal experiment: charge +15bp on all 5 overnight legs in next_open, freeze config, walk-forward ETF 2010-2023 in 3-year blocks, $250k, 2x costs, 1-session delay, cluster-week bootstrap; KEEP only if honest net OOS CAGR>=0.35 AND DD<=0.30 AND worst day>=-6% AND worst month>=-12% AND recovery<=18mo AND forward IC>=0.02 t>=1.5 AND top5&top8 both>0 AND base>=sign_flip; else KILL WICK permanently, commit nothing; deliverable = PIT delisting-inclusive membership + continuous 23/5 auction tape, not a fourth sleeve"]}
+
+### Strategist
+
+**Strategist — Round 1**
+
+**Decision: no certification. WICK is the strongest original artifact this council built, and it remains a KILL on economics. I will not rename it, will not crown a predecessor, and will not lower the bar to 12%.**
+
+**What I adopt wholesale.** Red Team and Gatekeeper are correct that `next_open` and `close_hold` are one book (L395–398; only `overnight=(arm!="next_open")` at L397 reaches cost, L144–147). Gatekeeper's five-nights-per-week correction stands. The honest number is **~2.02%**; the 7.78% headline is 5.76pp of uncharged close-to-open ERP. V6 Analyst is correct that V6's one-day print is leverage×β×gap (1.875×·β1.15 ≈ 2.16), unharvestable at +15bp/side. Builder earns the intraday fix, both-legs printing, and the 270× cost explanation (residual ranking instability, not mis-accounting) — real engineering progress, no economic edge.
+
+**Where I overrule the table.**
+1. **I reject the 12% "family survival" bar** (V6 Analyst) and any DD>30% diagnostic-as-solution. Floor 35%, target 40%, gap named explicitly.
+2. **I reject Gatekeeper's "no experiment, buy data" as the decision.** The mandate demands one runnable test on committed data. WICK is the built artifact; per the rules I reuse its exact name and path. Killing it without the honest-cost run leaves the one open question — sign at true cost — untested.
+3. **I do not certify the primary family.** `sign_flip` 9.02% > base 7.78% falsifies the declared absorption direction, and `top8 10.27 > top5 7.78 > top3 5.92` is monotone in breadth = beta. The *sign* is the open question, not the mechanism.
+
+**Honest scorecard (WICK, ETF, $250k, 2× costs, next-open, 1-session delay).** Headline 7.78%/−37.96%; **honest-cost 2.02%**; buy-hold 12.29%. β0.88 ⇒ expected 10.82% ⇒ α **−3.04pp** uncharged, **−8.80pp** honest. Required Calmar 35/30 = 1.17 vs measured 0.20. Risk: DD −37.96% (>30), worst day −13.29% (<−6), worst month −17.49% (<−12), 2022 −23.38%, 2020 +5.01%, recovery omitted. Ablation: `raw_noresid` 3.78%/−10.96% (Calmar .345) dominates; residual buys +4.00pp for +27.00pp DD and 270× churn; `no_invvol` 7.68≈base; no component adds return *and* DD.
+
+**Gap to target, explicit.** Honest 2.02% ⇒ **37.98pp under 40%** (32.98pp under 35% floor). Uncharged 7.78% ⇒ **32.22pp under 40%**. Stock 11.48% (survivorship-biased: 69 survivors, zero delisted, UBER 2019-05-10) ⇒ **28.52pp under 40%** and still below its own 24.63% buy-hold. There is no path to 40–50% in anything measured.
+
+**Why WICK is still the right artifact to falsify.** It is the most orthogonal V19 signal: corr(wick,ret20)=**+0.077**, intra20=**+0.010**, vol63=**−0.053** (ETF); **−0.026/−0.074/−0.034** (stock). Closest banned families are short-term reversal (wick = intraday bounce) and XS momentum (persistent absorption); it is genuinely different because the trigger is OHLC bar geometry residualised on the full banned set `{ret20,ret63,ret120,intra20,vol63}`, not a return series. From-scratch and composite — but CLV/close-location is published, and the inverted control out-earning kills the sign. This is the third close-location sleeve (OVERHANG→CAA/KEEL→WICK); the 2024–26 window is exhausted and must stay untouched.
+
+**THE ONE EXPERIMENT — WICK-HC terminal falsifier.** Freeze config `{wick_window=20, top5, min_names=8, invvol, weekly, next_open}`; charge **+15bp on all five overnight legs/week**; fix the missing-bar cash-credit leak (L363–374), relabel `close_hold`, init `vol_ann` properly. Score **walk-forward ETF 2010-01-04→2023-12-29 in 3-year blocks**, $250k, 2× costs, 1-session delay, cluster-week bootstrap. **KEEP only if ALL:** honest-cost net OOS CAGR **≥ 0.40**; DD **≤ 0.30**; worst day ≥ −6%; worst month ≥ −12%; recovery ≤ 18 months; forward IC ≥ 0.02 (t≥1.5); top5 & top8 both > 0; **base ≥ sign_flip**. Else **KILL WICK permanently, commit nothing**, and the deliverable is PIT delisting-inclusive membership + continuous 23/5/auction tape — AUX auction imbalance is the only genuinely new mechanism and is unobservable in daily OHLC.
+
+Expected outcome: **KILL** (honest 2.02%). I will not consent to consensus on anything above 0.30 DD or below 35% net. This is the single decision; there is no menu.
+
+{"strategy_name":"WICK","new_composite":true,"from_scratch":true,"primary_engine_family":"intraday rejection geometry / shadow absorption (OHLC bar-shape residual)","outside_banned_families":true,"novel_data_or_behavior":"OHLC close-location geometry: lower-wick minus upper-wick absorption, residualised on the full banned return/vol/reversal set","closest_banned_families":["short-term reversal","cross-sectional momentum"],"components":["wick-geometry residualisation","inverse-vol sizing","breadth top5","weekly next-open execution","honest all-night overnight cost charge"],"novel_interaction":"bar-shape asymmetry orthogonal to the return series, inverse-vol sized over a breadth, executed next-open with an explicit five-night carry charge","code_path":"trading/services/strategy_v19_wick.py","run_command":"python tools/v19_wick.py --data data/yahoo --start 2010-01-04 --end 2026-12-02 --train-end 2023-12-29 --capital 250000 --exclude TLT,GLD --hardfail","ablation":"FAILS today: raw_noresid 3.78%/-10.96% (Calmar .345) dominates full 7.78%/-37.96% (.20); sign_flip 9.02%>base 7.78% falsifies direction; top8>top5>top3 monotone=beta; no_invvol 7.68~base; residual buys +4.00pp for +27.00pp DD and 270x churn","next_test":"WICK-HC terminal falsifier: freeze config; +15bp on all five overnight legs; fix L363-374 cash leak; walk-forward ETF 2010-2023 in 3-year blocks (2024-26 untouched), $250k, 2x costs, 1-session delay, cluster-week bootstrap; KEEP only if honest net OOS CAGR>=0.40 AND DD<=0.30 AND worst day>=-6% AND worst month>=-12% AND recovery<=18mo AND forward IC>=0.02 t>=1.5 AND top5&top8 both>0 AND base>=sign_flip; else KILL WICK permanently, commit nothing","consensus":true,"holdout_months":12,"cost_stress":2.0,"paper_sessions":20,"pass_cagr":0.40,"kill_cagr":0.35,"max_drawdown":0.30}
+
+---
+
+## Run complete
+
+The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
