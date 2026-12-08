@@ -1,31 +1,31 @@
 {
-  "run_utc": "2026-12-08 19:00 UTC",
+  "run_utc": "2026-12-08 20:47 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": true,
-  "strategy_name": "WICK",
+  "strategy_name": "SEAM",
   "new_composite": true,
   "components": [
-    "wick-geometry residualisation",
-    "inverse-vol sizing",
-    "breadth top5",
-    "weekly next-open execution",
-    "honest all-night overnight cost charge"
+    "auction/overnight imbalance participation filter",
+    "inverse overnight-gap-vol sizing",
+    "3-sigma realized-gap hard halt",
+    "flatten-at-RTH-open execution"
   ],
-  "novel_interaction": "bar-shape asymmetry orthogonal to the return series, inverse-vol sized over a breadth, executed next-open with an explicit five-night carry charge",
-  "ablation": "FAILS today: raw_noresid 3.78%/-10.96% (Calmar .345) dominates full 7.78%/-37.96% (.20); sign_flip 9.02%>base 7.78% falsifies direction; top8>top5>top3 monotone=beta; no_invvol 7.68~base; residual buys +4.00pp for +27.00pp DD and 270x churn",
-  "next_test": "WICK-HC terminal falsifier: freeze config; +15bp on all five overnight legs; fix L363-374 cash leak; walk-forward ETF 2010-2023 in 3-year blocks (2024-26 untouched), $250k, 2x costs, 1-session delay, cluster-week bootstrap; KEEP only if honest net OOS CAGR>=0.40 AND DD<=0.30 AND worst day>=-6% AND worst month>=-12% AND recovery<=18mo AND forward IC>=0.02 t>=1.5 AND top5&top8 both>0 AND base>=sign_flip; else KILL WICK permanently, commit nothing",
+  "novel_interaction": "earn the auction/overnight spread by taking the other side of impatient MOC/LOO flow and flattening at the open; no directional forecast, edge is execution at the boundary",
+  "ablation": "drop each of imbalance filter, inv-gap-vol sizing, 3-sigma halt, flatten-at-open; each must add net return or DD protection after 2x costs else removed; plus random-auction placebo and same-tape buy&hold controls",
+  "next_test": "DATA-FIRST terminal gate: build free PIT delisting-inclusive membership + continuous 23/5 session-segmented auction/overnight tape for 15 liquid ETFs >=5y; if unbuildable in build window KILL V19 daily-OHLCV track and commit nothing. If built, freeze OALP, 12+ month clean holdout, one-session delay, 2x costs, full +10-25bp per overnight leg, auction-fill haircut, 20 paper sessions; KEEP only if net OOS CAGR>=0.40 AND DD<=0.30 AND worst day>=-6% AND worst month>=-12% AND recovery<=18mo AND forward IC>=0.02 t>=1.5 AND beats random-auction placebo and same-tape B&H by >=5pp; else KILL",
   "pass_cagr": 0.4,
   "kill_cagr": 0.35,
   "max_drawdown": 0.3,
   "gatekeeper_verdict": "REJECT",
   "gatekeeper_reasons": [
-    "WICK headline is a cost artifact: next_open and close_hold identical branch L395-398, differ only overnight flag L397 (cost-only per L144-147); 7.78% vs 2.02% is one book minus +15bp; it carries 5 uncharged nights/wk (Mon open to next Mon open incl Fri->Mon) so honest arm ~2.02% = 32.98pp under 35% and 10.27pp under 12.29% buy-hold",
-    "Even uncharged 7.78% fails: Calmar 0.20 vs required 1.17; beta 0.88 => alpha -3.04pp (honest -8.80pp); DD -37.96%>30, worst day -13.29%<-6, worst month -17.49%<-12, 2022 -23.38%, no recovery/OOS proof, no 20 paper sessions, no PIT membership",
-    "Ablation fails: raw_noresid 3.78%/-10.96% (Calmar .345) dominates full 7.78%/-37.96% (.20); residual buys +4.00pp CAGR for +27.00pp DD and 270x churn; sign_flip 9.02%>base 7.78% => direction falsified; no_invvol 7.68~base; top8>top5>top3 monotone = beta; no component adds return and DD protection",
-    "Originality passes correlation (0.077/0.010/-0.053 ETF, -0.026/-0.074/-0.034 stock) but close-location/CLV is published and inverted control out-earns, so mechanism sign is not real; third close-location sleeve (OVERHANG->CAA/KEEL->WICK) = multiple testing",
-    "Survivorship: stock tree 69 survivors, zero delisted, UBER 2019-05-10; next_open 11.48% < 24.63% buy-hold; 14.94%/0.87 test non-promotable",
-    "Code defects: missing-bar held name dropped without cash credit L363-374; close_hold mislabeled trades at open L397; vol_ann init 0.0 L134; residualise fallback dead only via coupled min_names=8",
-    "ONE terminal experiment: charge +15bp on all 5 overnight legs in next_open, freeze config, walk-forward ETF 2010-2023 in 3-year blocks, $250k, 2x costs, 1-session delay, cluster-week bootstrap; KEEP only if honest net OOS CAGR>=0.35 AND DD<=0.30 AND worst day>=-6% AND worst month>=-12% AND recovery<=18mo AND forward IC>=0.02 t>=1.5 AND top5&top8 both>0 AND base>=sign_flip; else KILL WICK permanently, commit nothing; deliverable = PIT delisting-inclusive membership + continuous 23/5 auction tape, not a fourth sleeve"
+    "Cost artifact verified on disk: L415 next_open pays 0 overnight spread while night_carry_bps defaults 0 (L69); close_hold same branch L409-416 executes at the OPEN and is the most charitable honest arm at -0.94%/-44.29%; strict carry15 -24.63%/-99.18% (2020 -20.95%, 2022 -42.61%); at +10bp/night 8.39% becomes ~-17%, at +15bp ~-33%",
+    "Banned primary engine: raw wick IC5 -0.043 t-4.6, residual IC5 +0.0006 t0.07; sign_flip applied AFTER residualisation L218-224 so 7.57<8.39 is artifact not direction; clean read = short-term reversal (raw) / XS momentum noise (base), both banned",
+    "Hidden beta not alpha: beta 0.86 => expected 10.57%, alpha -2.18pp, 3.90pp behind B&H; top3 5.78<top5 8.39<top8 9.09 monotone=beta; no_invvol 8.60~base; raw_noresid 3.78%/-10.96% Calmar .34 risk-dominates base .26 (residual buys +4.61pp for +21.59pp DD); breaker15/monthly post-hoc",
+    "Gates fail: DD -32.55>30, worst day -10.49<-6, worst month -10.85 base/-13.87 carry15<-12, recovery 6.4y>18mo, Calmar .26 vs 1.17; gap 26.61pp to 35, 31.61pp to 40",
+    "Cost $436,396 on $250k = 1.75x capital ~6.2%/yr at 2x before five nights; weekly re-rank cannot fund an IC t0.07 signal",
+    "No clean OOS: 2024-26 ~35mo exhausted across OVERHANG/CAA/KEEL/WICK/NOCTURNE/PULSE/SEAM and pressure_window/top5 chosen with it in view => 2010-2023 walk-forward is in-sample; 0 paper sessions, no PIT membership",
+    "Survivorship: 69 survivors/zero delisted/UBER 2019-05-10; stock 10.24%/-33.63% < 24.63% B&H, carry15 -22.45%; overnight/intraday arms daily re-trade stale weekly target (L422-464) = churn not decomposition",
+    "No measured net OOS CAGR>=0.35 at DD<=0.30 anywhere; PASS unavailable; one experiment = OALP session-boundary liquidity provision gated on PIT auction/overnight tape (KILL V19 daily-OHLCV if tape unbuildable), KEEP only if net OOS CAGR>=0.35 AND DD<=0.30 AND worst day>=-6% AND worst month>=-12% AND recovery<=18mo AND forward IC>=0.02 t>=1.5 AND beats random-auction placebo and same-tape B&H by >=5pp"
   ],
   "transcript": "docs/strategy_v19_council.md"
 }
