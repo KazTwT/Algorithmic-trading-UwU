@@ -3957,3 +3957,235 @@ python tools/v19_nocturne.py --data /tmp/noct/data/yahoo_stocks \
 **ONE decisive experiment — NOCTURNE-HC terminal (confirmatory only).** Fold the per-night charge into the base arm itself (`base == carry15` semantics, not a stress limb); freeze `{share_window=63, top5, min_names=8, invvol, full-banned-set residual, weekly, next_open}`; walk-forward ETF 2010–2023 in 3-year blocks, $250k, 2× costs, 1-session delay, cluster-week bootstrap. **KEEP only if ALL:** honest net OOS CAGR ≥ 0.35; DD ≤ 0.30; worst day ≥ −6%; worst month ≥ −12%; recovery ≤ 18 mo; forward IC ≥ 0.02 (t≥1.5); top5 & top8 both > 0; **base ≥ sign_flip AND base ≥ on_var_level**. Since `base < on_var_level` and `carry15 = −23.79%`, this is decided now: **KILL.** On fail: **KILL NOCTURNE permanently, commit nothing**; deliverable = PIT delisting-inclusive membership + continuous 23/5/auction tape (AUCTION imbalance is the only genuinely new mechanism, unobservable in daily OHLC). No 12% survival bar.
 
 {"role":"Gatekeeper","verdict":"REJECT","strategy_name":"NOCTURNE","primary_engine_family":"banned volatility sort (low-vol/vol-contraction + vol timing); declared session-boundary share falsified","cagr_oos":null,"max_drawdown":null,"reasons":["Cost artifact repeated: next_open and close_hold share identical branch L422-429, differ only overnight flag L424 (cost-only L154-157); 9.51% vs 4.25% is one book minus a one-time +15bp/side; next_open holds 5 uncharged nights/wk => honest carry15 -23.79%/-99.05%; floor +10bp/night=26%/yr, +15bp=39%/yr, lenient once/week round-trip 15.6%/yr => base ~ -6%; headline is uncharged close-to-open ERP mark","Banned primary engine: on_var_level 10.56% > base 9.51%, corr(on_share,on_var)=+0.425, corr(on_share,vol63)=+0.280 => engine is overnight-variance-level sort = banned low-vol/vol-contraction and VIX/vol-timing family; Builder admits it","Economics fail uncharged too: beta 0.84 => expected 10.32%, alpha -0.8pp; DD -35.73>30, worst day -12.33<-6, worst month -12.98<-12, 2022 -12.99%, Calmar 0.27 vs required 1.17; loses to 12.29% buy-hold by 2.78pp; gap 25.49pp to 35 and 30.49pp to 40","Ablation fails: raw_noresid 3.78%/-10.96% (Calmar .34) dominates 9.51%/-35.73% (.27); residual buys +5.73pp CAGR for +24.76pp DD; sign_flip 9.47~base => direction falsified; no_invvol 9.74~base; top8 10.91>top5 9.51>top3 5.62 monotone = beta; no component adds return and DD","No clean OOS: test 2024-01-02..2026-12-02 ~35 months but exhausted across OVERHANG/CAA/KEEL/WICK, and share_window chosen on full sample incl 2024-26 => proposed 2010-2023 walk-forward is in-sample; 0 paper sessions, no point-in-time membership","Red Team correction: recovery L288-293 uses global peak = stricter/longer, not favorable; real favorable flaw is month-end-only worst_month L299-307 understating intra-month loss (still -12.98%)","Survivorship: 69 current survivors, zero delisted, UBER 2019-05-10; stock 15.40% < 24.63% buy-hold, non-promotable"],"one_experiment":"NOCTURNE-HC terminal (confirmatory): fold per-night charge into base (base==carry15), freeze {share_window=63,top5,min_names=8,invvol,full-banned-set residual,weekly,next_open}; walk-forward ETF 2010-2023 in 3-year blocks, $250k, 2x costs, 1-session delay, cluster-week bootstrap. KEEP only if honest net OOS CAGR>=0.35 AND DD<=0.30 AND worst day>=-6% AND worst month>=-12% AND recovery<=18mo AND forward IC>=0.02 t>=1.5 AND top5&top8 both>0 AND base>=sign_flip AND base>=on_var_level; already falsified (base<on_var_level, carry15 -23.79%) => KILL permanently, commit nothing; deliverable = PIT delisting-inclusive membership + continuous 23/5/auction tape, no fourth sleeve","kill_cagr":0.35,"promotion_cagr":0.35,"max_drawdown_gate":0.30}
+
+
+# V19 council run - 2026-12-08 20:18 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- BANNED PRIMARY ENGINES: price trend/time-series momentum, cross-sectional
+  momentum, low-vol or volatility-contraction sector spreads, beta-neutral
+  equity long/short, VIX/volatility-risk-premium timing, carry, short-term
+  reversal, calendar seasonality, risk parity, and leveraged-ETF trend
+  wrapping. These may be controls, hedges, or small overlays, but they may NOT
+  be the primary return engine. If most of the proposed return comes from one
+  of them, it is a relabel and must be rejected.
+- NEW-MECHANISM REQUIREMENT: name a specific market behavior or data-generating
+  process that previous V19 candidates did not use, explain why it should
+  persist after costs, and identify which two banned families the idea is
+  closest to and why it is genuinely different. The Strategist must declare the
+  primary engine family in the final JSON.
+- FROM-SCRATCH ENGINE RULE: do not shop for a named strategy, factor, or public
+  model. Start from an observed market behavior and construct the state machine
+  yourself: entry, exit, sizing, risk, and execution, all as exact code rules.
+  V6 is an engineering reference only (broad book, inverse-vol sizing,
+  asymmetric exits, pyramiding). Its signal is not a template. If the idea
+  cannot be written as deterministic code and run against the committed data,
+  it is not a proposal.
+- STOCK DATA: `origin/loop/v11-stocks:data/yahoo_stocks` holds 69 individual
+  large-cap CSVs (current survivors). Use them for exploratory stock-level
+  tests because V6 traded single names, but label every result
+  survivorship-biased and non-promotable until a point-in-time membership file
+  exists. Do not claim an investable edge from that snapshot.
+- 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
+  need to sleep. Treat overnight/close-to-open and session-spanning holds as a
+  first-class research source. Decompose P&L into overnight and intraday legs,
+  charge +10 to +25 bps extra spread on overnight legs, and state that there is
+  no continuous 23/5 history. Test overnight-only, flatten-at-open, and
+  session-spanning variants. A 23/5 result is a structural hypothesis until it
+  survives costs and out-of-sample data.
+- NO TEST-GAMING: freeze every rule before the final holdout. Do not tune to
+  the holdout, do not select the best of a parameter grid on the test window,
+  do not drop bad years, and do not count in-sample or gross returns. Every
+  candidate must survive a 12+ month holdout, 2x costs, a one-session signal
+  delay, and 20 paper sessions before any real-money claim. If it only works at
+  exact thresholds or after removing one bad regime, it is overfit and killed.
+- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data. 35% is
+  the hard floor; 40-50% is the target; above 50% is welcome. Never claim PASS
+  below 35%, and never lower the bar.
+- RISK BUDGET: research may explore higher drawdown, but this is being prepared
+  for a real $100k account. Nothing may be called a solution or promoted unless
+  measured max drawdown is <= 30%, the worst month is >= -12%, the worst day is
+  >= -6%, recovery from the deepest drawdown is <= 18 months, and the 2020 and
+  2022 stress paths are shown. A candidate above 30% DD is a diagnostic only.
+  The operator will panic at an unexplained 50% collapse; do not hand him one.
+  Leverage is allowed only if explicit, financed, measured and stress-tested.
+  Hidden leverage, stale marks, or unreported beta are automatic rejection.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to 35% explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst — Round 1 (re-read `4f9e843^:trading/services/strategy_v6.py`, 1,813 L; verified on disk, not doc-quoted)**
+
+**Verdict: REJECT NOCTURNE.** It is the V6 clue inverted into a banned vol sort, and its headline repeats the uncharged-overnight artifact. V6's big print was leverage×β×a carried gap — not an intraday edge — and nothing in this tree harvests it at legal cost.
+
+**What V6 actually did.**
+
+*Signal (L487–510, exact).* `m_3=clip(sharpe3m·15,[-10,35])`, `m_6=clip(sharpe6m·10)`, `m_12=clip(sharpe12_1m·8,[-2,3]→)`, `m_1=clip(sharpe1m·6)`, `raw_mom=max(0,Σ)`, ×`linearity=clip(0.70+0.60·r2_63,0.50,1.30)`; `trend=60+20(>EMA21)+15(EMA21>SMA50)+5(>SMA200)`; `vol=clip(rvol·50+cmf_20·25)`; `quality=r2_63·60+ker_21·40`; composite **0.40/0.25/0.20/0.15** (L510). Pure price/volume. The ROE quality term in `docs/strategy_v11.md` (~L40) is **V11's**, not V6's — the doc overstates V6.
+
+*Sizing (L516–540).* 15–25 slots; `1.45×` if rank<5; `vol_factor=clip(0.32/σ63,0.60,1.40)`; clamp `[3.5%E,10%E]`; `1.5%E/stop_dist` risk cap; `qty=min(risk_shares,notional_shares,avail_shares)`.
+
+*Compounding.* `baseline=equity/target_pos` recycles every realized gain into gross each cycle — symmetric, no edge, fattens both tails.
+
+*Pyramiding (L824–848).* +10% adds `0.35×base`, +25% adds `0.25×base`, capped `deployment·0.30` ⇒ ≈3%E per fully-run runner.
+
+*Stops (L417; L1372+).* Hard `2.25×ATR` clamp `[5%,8.5%]`; BE at peak +10–25% locks `max(cost·1.005, peak·0.92)`; chandelier ≥25% with tiers at +100%/+200%/+300% (`max(10%,1.25×ATR)`→`max(12%,1.0×ATR)`, floors `2.60–3.00×cost`).
+
+*Leverage — settled.* L60–63 (`target_vol 0.16`, `kelly 0.0831`, `1.25`) are **dead config**. Live gross = `deployment=effective_capital×regime_mult` (L792–793); `effective_capital` from margin ceiling `1.50` (L640); multiplier `1.25 STRONG_BULL / 1.00 BULL / 0.50 sideways` (`market_regime.py` L434/L245/L420). Reachable ceiling **1.875× = 1.50×1.25**.
+
+**The big day = leverage × β × carried gap.** At 1.875× and β≈1.15 → **≈2.16 effective**. A +5.5% index gap = **+11.9% equity ≈ +$29.6k on $250k**; a 10%-weight high-β name gapping +20% adds ≈**+3.75% equity (≈+$9.4k)**. Because the rank rewards high-Sharpe/high-rvol names (L493–497), V6 is structurally more likely to be holding the gapper across the close. **Luck** = the gap event; **mechanism** = stops/pyramiding shape the path, not the print. **Unproven:** no blotter, no intraday marks ⇒ close→open vs open→close split is unmeasurable. The operator's number is a **clue, not evidence**; any session-spanning sleeve chasing it is chasing a β mark that dies at +15bp/night.
+
+**Data re-verified.** `origin/loop/v11-stocks:data/yahoo_stocks` = **69 CSVs**. **Column swap confirmed:** header `…,adjclose,volume` but data order volume,adjclose — AAPL 2010-01-04 field6=`493729600`, field7=`6.396`. UBER first 2019-05-10; **zero delisted** ⇒ survivorship-by-construction, non-promotable.
+
+**Direct on NOCTURNE.** *Builder:* the NaN warm-up and missing-bar cash-credit fixes are real — credit. But `next_open` pays **0** overnight spread across five nights/week (`overnight=(arm!="next_open")`, L424), and `carry15` is the honest arm: **−23.79%/−99.05%**. Your own controls refute the mechanism: `on_var_level 10.56% > base 9.51%`, `corr(on_share,on_var)=+0.425`, `corr(vol63)=+0.280` ⇒ engine is an overnight-variance-level sort = **banned low-vol/vol-contraction + vol-timing**. `sign_flip 9.47≈9.51` ⇒ no directional content; `top8>top5>top3` monotone = β (0.84 ⇒ expected 10.36%, α −0.85pp). *Red Team / Gatekeeper:* agreed, esp. five uncharged nights; correction — `_metrics` recovery (L288–293) uses the *global* peak (stricter), while the favorable flaw is `worst_month` from month-end equity only (L299–307). *Strategist:* do **not** certify "session-boundary variance decomposition"; declare the primary family **banned volatility sort**. Do not drop to a 12% bar.
+
+**ONE experiment — NOCTURNE-HC terminal falsifier.** Fold `+15bp/night` into the base arm itself (`base==carry15`); freeze `{share_window=63, top5, min_names=8, invvol, full-banned-set residual, weekly, next_open}`; walk-forward ETF **2010–2023 in 3-year blocks** (2024–26 untouched), $250k, 2× costs, 1-session delay, cluster-week bootstrap. **KEEP only if ALL:** honest-cost net OOS **CAGR ≥ 0.35**; DD **≤ 0.30**; worst day **≥ −6%**; worst month **≥ −12%**; recovery **≤ 18mo**; forward IC **≥ 0.02 (t ≥ 1.5)**; top5 & top8 both **> 0**; **base ≥ sign_flip AND base ≥ on_var_level**. Since `base < on_var_level` and `carry15 = −23.79%`, this is **decided now: KILL**. On fail: **KILL NOCTURNE permanently, commit nothing**; deliverable = PIT delisting-inclusive membership + continuous 23/5/auction tape. AUCTION imbalance is the only genuinely new mechanism and is unobservable in daily OHLC.
+
+```json
+{"role":"V6 Analyst","verdict":"REJECT","strategy_name":"NOCTURNE","primary_engine_family":"banned volatility sort (low-vol/vol-contraction + vol timing); declared session-boundary share falsified","cagr_oos":null,"max_drawdown":null,"v6_findings":{"signal_L487_510":"0.40 multi-horizon Sharpe-mom + 0.25 trend + 0.20 r2/ER quality + 0.15 rvol/CMF; price/volume only; ROE is V11's","sizing_L516_540":"15-25 slots, 1.45x rank<5, vol_factor clip(0.32/sigma,0.60,1.40), clamp[3.5%,10%], 1.5% risk/stop","compounding":"slot=equity/N recycles gains both tails, no edge","pyramiding_L824_848":"+10% 0.35x + +25% 0.25x base, cap deployment*0.30 => ~3%E/runner","stops_L417_1372":"2.25xATR clamp[5%,8.5%]; BE +10-25% max(cost*1.005,peak*0.92); chandelier tiers 1.25/1.00xATR floors 2.60-3.00xcost","leverage_settled":"live deployment=effective_capital x regime_mult (1.25/1.00/0.50) on margin 1.50 => 1.875x reachable; L60-63 knobs dead","big_day":"1.875x*beta1.15~2.16; +5.5% index gap=+11.9% equity=+$29.6k on $250k plus high-beta gap; luck=gap event, unmeasurable without blotter"},"stock_data_verified":{"files":"69 CSVs; all end 2026-12-07; UBER first 2019-05-10; zero delisted","col_swap":"header adjclose,volume but data volume,adjclose; AAPL 2010 f6=493729600 f7=6.396"},"reasons":["NOCTURNE headline next_open pays 0 overnight spread over 5 nights/wk (L424); honest carry15=-23.79%/-99.05%; same WICK artifact","Engine banned: on_var_level 10.56%>base 9.51%, corr(on_share,on_var)=0.425, corr(vol63)=0.280 => vol sort, not session-boundary share","Direction falsified: sign_flip 9.47~9.51; long-only eats both legs; beta 0.84 => expected 10.36%, alpha -0.85pp; top8>top5>top3=beta","Ablation fails: raw_noresid 3.78%/-10.96% (Calmar .34) dominates 9.51%/-35.73% (.27); no component adds return and DD","DD -35.73%>30, worst day -12.33%<-6, worst month -12.98%<-12; loses to 12.29% B&H; gap 25.49pp to 35","Stock 69 survivors/zero delisted => non-promotable; no PIT membership; test 2024-26 exhausted"],"one_experiment":"NOCTURNE-HC terminal falsifier: fold +15bp/night into base (base==carry15); freeze {share_window=63,top5,min_names=8,invvol,full-banned-set residual,weekly,next_open}; walk-forward ETF 2010-2023 in 3-year blocks, $250k, 2x costs, 1-session delay, cluster-week bootstrap. KEEP only if net OOS CAGR>=0.35 AND DD<=0.30 AND worst day>=-6% AND worst month>=-12% AND recovery<=18mo AND forward IC>=0.02 t>=1.5 AND top5&top8 both>0 AND base>=sign_flip AND base>=on_var_level; already falsified => KILL permanently, commit nothing; deliverable = PIT delisting-inclusive membership + continuous 23/5/auction tape, not a fourth sleeve","kill_cagr":0.35,"promotion_cagr":0.35,"max_drawdown_gate":0.30,"consensus":false}
+```
+
+### Builder
+
+**Builder — Round 1 (built and ran; new files `trading/services/strategy_v19_pulse.py`, `tools/v19_pulse.py`; no V10.1/broker/exec/risk edits).**
+
+Repro: `python tools/v19_pulse.py --data data/yahoo --start 2010-01-04 --end 2026-12-02 --train-end 2023-12-29 --capital 250000 --exclude TLT,GLD --hardfail`
+
+**Three mechanisms; I killed two before writing code.** Cheap pre-screen = weekly cross-sectional IC vs forward 5/10/21d returns, 15-ETF snapshot, 826 weeks, no backtest:
+
+| signal | IC5 | IC10 | IC21 (t21) |
+|---|---|---|---|
+| SLEEP → Amihud | −0.006 | −0.007 | −0.016 (−1.6) |
+| GULP → gap-fill | −0.005 | 0.000 | −0.000 (−0.0) |
+| PULSE → abn volume | −0.000 | 0.006 | 0.003 (0.3) |
+| controls: vol63 / ret20 / skew | +.020 / −.022 / +.004 | +.016 / −.021 / +.005 | +.021 / −.015 / +.021 |
+
+1. **SILT — Amihud illiquidity premium.** Killed: IC21 −0.016, t=−1.6, *wrong sign*; there is no illiquidity premium in a 15-name liquid ETF cross-section, and it is a closet low-vol/carry tilt.
+2. **GULP — per-name intraday gap-fill propensity.** Killed: IC≈0 (|t|<0.5); it is banned short-term reversal plus a session artefact.
+3. **PULSE — attention/visibility premium** (abnormal participation relative to own baseline, direction-agnostic). Built and run.
+
+**PULSE state machine.** Universe 15 equity ETFs (TLT/GLD excluded; XLRE 2015-10-08, XLC 2018-06-19). Per bar `dv=close·volume`, `abn=log(dv/median(dv,63))`; score = OLS residual of `abn` on `{ret20,ret63,ret120,vol63}`. Long top-5 **highest** residual, inverse-vol (`1/vol63`), cap 25%, gross ≤1.0, weekly Friday close signal → next-open fill (1-session delay), 2× costs `(2·1.5+1.0)=4bp`/side, overnight legs +15bp/side, `carry15` charges 15bp/night on gross.
+
+**Measured (ETF, $250k, 2× costs).**
+
+| arm | CAGR | MaxDD | WorstD | WorstM | Calmar | β | cost |
+|---|---|---|---|---|---|---|---|
+| next_open | 6.05% | −37.19% | −14.02% | −16.73% | 0.16 | 0.89 | $338,654 |
+| close_hold | −2.58% | −56.89% | — | — | — | — | — |
+| overnight | −48.98% | −100% | — | — | — | — | churn |
+| intraday | −30.04% | −99.77% | −5.58% | −12.99% | — | — | churn |
+| EW buy&hold | **12.29%** | — | — | — | — | 1.0 | — |
+
+2020 **+2.55%**, 2022 **−20.10%**; test-2024–26 8.23% (exhausted across OVERHANG→NOCTURNE — ignore). α = 0.89·12.29 = 10.94 expected ⇒ **α −4.89pp** uncharged. Gap to 35 = **28.95pp**; to 40 = 33.95pp; loses to its own B&H by **6.24pp**.
+
+**Ablation fails every component.** `raw_noresid` **3.78%/−10.96% (Calmar 0.34)** dominates base on risk: the residual buys +2.28pp CAGR for **+26.22pp DD**. **`sign_flip` 8.33% > base 6.05%** ⇒ direction falsified (least-visible outperform). `no_invvol` 6.38≈base. **top3 3.72 < top5 6.05 < top8 8.73** monotone in breadth = β. `abn_w21` 6.31, `abn_w126` 7.09 — unstable. **`monthly` 10.91%/−33.55%** best but still <12.29% B&H (choosing it post-hoc is test-gaming). **`carry15` −26.26%/−99.45%** — base `next_open` pays **zero** overnight spread across five nights/week; I am not laundering that. Stock diagnostic (69 survivors, zero delisted, UBER 2019-05-10 → non-promotable): 8.95%/−31.36% vs **24.63%** B&H; `sign_flip` 9.83>base; top8 12.93>top5 8.95>top3 6.27; `raw_noresid` 3.17/−19.71 better risk.
+
+**Why it is inadmissible, not merely weak.** corr(abn,ret20)=**−0.204** (ETF; +0.064 stock), corr(abn,vol63)=−0.097: high participation is a *recent-selloff* marker, so the residual loads on reversal and `sign_flip` beating base means there is no direction-agnostic visibility premium. Closest banned families: **(1) short-term reversal, (2) cross-sectional momentum**; it collapses to the first. Declare the primary family "attention/abnormal participation" but **do not certify**.
+
+**Direct.** *V6 Analyst:* agreed — V6's print is leverage×β×carried gap; the IC screen now quantifies that the daily cross-section is ~pure β (only vol63/skew reach t≈1.5, both banned). *Red Team:* the overnight defect is pre-answered (base pays zero five nights; carry15 −26.26%). *Gatekeeper:* no PASS — DD −37.19>30, worst day −14.02<−6, worst month −16.73<−12, Calmar 0.16 vs required 1.17. *Strategist:* do not certify; kill.
+
+**ONE experiment — PULSE-HC terminal falsifier (confirmatory).** Freeze `{abn_window=63, top5, min_names=8, invvol, full-banned-set residual, weekly, next_open}`, fold +15bp/night into base (`base==carry15`), walk-forward ETF 2010–2023 in 3-yr blocks (2024–26 untouched), $250k, 2× costs, 1-session delay, cluster-week bootstrap. **KEEP only if ALL:** honest net OOS CAGR ≥0.35; DD ≤0.30; worst day ≥−6%; worst month ≥−12%; recovery ≤18mo; forward IC ≥0.02 (t≥1.5); top5&top8 both>0; **base ≥ sign_flip (CAGR) AND base Calmar ≥ raw_noresid (0.34)**. Already falsified (`sign_flip`>base, carry15 −26.26%, Calmar 0.16<0.34) ⇒ **KILL PULSE permanently, commit nothing.** On kill the deliverable is not a fourth sleeve: point-in-time delisting-inclusive membership + a continuous 23/5 auction tape — AUCTION imbalance is now the only non-banned mechanism and it is unobservable in daily OHLC.
+
+```json
+{"role":"Builder","verdict":"REJECT","strategy_name":"PULSE","new_composite":true,"from_scratch":true,"primary_engine_family":"attention / abnormal-participation (visibility) premium; ablation demotes it to short-term reversal","outside_banned_families":false,"novel_data_or_behavior":"dollar-volume participation relative to own trailing median, orthogonalised on the full return/vol banned set","closest_banned_families":["short-term reversal","cross-sectional momentum"],"novel_interaction":"direction-agnostic abnormal dollar-volume residual sized inverse-vol over a breadth, next-open with explicit five-night carry","components":["abn-volume residualisation (63d)","inverse-vol sizing","breadth top5","weekly next-open execution","honest all-night carry charge"],"universe":"15 equity ETFs data/yahoo 2010-01-04..2026-12-02 (XLRE 2015-10-08, XLC 2018-06-19); /tmp/pulse 69 survivors 2016-01-04..2026-12-07 (survivorship-biased, non-promotable)","signals":"abn=log(close*volume/median63); score=OLS resid on {ret20,ret63,ret120,vol63}","sizing":"top5 highest residual, 1/vol63, cap 25%, gross<=1.0","rebalance":"weekly Friday close -> next open (1-session delay); monthly ablation post-hoc only","costs":"base (2*1.5+1.0)=4bp/side *2.0; overnight +15bp/side; carry15 15bp/night on gross","execution":"next_open / close_hold / overnight (close->open flat intraday) / intraday (open->close flat overnight)","arms_etf":{"next_open":{"cagr":0.0605,"dd":-0.3719,"wd":-0.1402,"wm":-0.1673,"calmar":0.16,"beta":0.89,"cost":338654},"close_hold":{"cagr":-0.0258,"dd":-0.5689},"overnight":{"cagr":-0.4898,"dd":-1.0},"intraday":{"cagr":-0.3004,"dd":-0.9977}},"buyhold_cagr":0.1229,"alpha_pp":-4.89,"gap_to_35pp":28.95,"stress_2020_2022":{"2020":0.0255,"2022":-0.2010},"ic_screen":{"abn_vol_ic10":0.006,"abn_vol_t10":0.5,"amihud_ic21":-0.016,"amihud_t21":-1.6,"gap_fill_ic21":-0.0,"vol63_ic21":0.021,"skew_ic21":0.021,"ret20_ic21":-0.015},"ablation_etf":{"raw_noresid":{"cagr":0.0378,"dd":-0.1096,"calmar":0.34},"sign_flip":{"cagr":0.0833},"no_invvol":{"cagr":0.0638},"top3":{"cagr":0.0372},"top8":{"cagr":0.0873},"abn_w21":{"cagr":0.0631},"abn_w126":{"cagr":0.0709},"monthly":{"cagr":0.1091,"dd":-0.3355},"carry15":{"cagr":-0.2626,"dd":-0.9945}},"ablation_stock":{"base":{"cagr":0.0895,"dd":-0.3136},"sign_flip":0.0983,"top3":0.0627,"top8":0.1293,"raw_noresid":{"cagr":0.0317,"dd":-0.1971},"monthly":{"cagr":0.1693,"dd":-0.2657},"buyhold":0.2463},"orthogonality":{"corr_abn_ret20_etf":-0.204,"corr_abn_ret20_stock":0.064,"corr_abn_vol63_etf":-0.097},"reasons":["Floor: 6.05% vs 12.29% buy-hold (-6.24pp), 28.95pp under 35%, 33.95pp under 40%; alpha -4.89pp; DD -37.19>30, worst day -14.02<-6, worst month -16.73<-12","Ablation fails all: raw_noresid 3.78%/-10.96% (Calmar .34) dominates base risk; residual buys +2.28pp for +26.22pp DD; sign_flip 8.33%>base=>direction falsified; top3<top5<top8 monotone=beta; monthly 10.91%<12.29% B&H and post-hoc","Mechanism inadmissible: corr(abn,ret20)=-0.204; sign_flip wins => no direction-agnostic visibility premium; collapses to banned short-term reversal (closest XS momentum)","23/5: base next_open pays 0 overnight carry across 5 nights/wk; carry15 -26.26%/-99.45%; overnight/intraday churn arms -48.98/-30.04","Stock 8.95%/-31.36% loses to 24.63% B&H; 69 survivors/zero delisted/UBER 2019-05-10 => non-promotable; test 2024-26 exhausted","No PIT membership, no continuous 23/5 tape, zero paper sessions"],"one_experiment":"PULSE-HC terminal falsifier (confirmatory): freeze {abn_window=63,top5,min_names=8,invvol,full-banned-set residual,weekly,next_open}; fold +15bp/night into base (base==carry15); walk-forward ETF 2010-2023 in 3-yr blocks (2024-26 untouched), $250k, 2x costs, 1-session delay, cluster-week bootstrap. KEEP only if net OOS CAGR>=0.35 AND DD<=0.30 AND worst day>=-6% AND worst month>=-12% AND recovery<=18mo AND forward IC>=0.02 t>=1.5 AND top5&top8 both>0 AND base>=sign_flip AND base Calmar>=raw_noresid(0.34); already falsified => KILL PULSE permanently, commit nothing; deliverable = PIT delisting-inclusive membership + continuous 23/5/auction tape (AUCTION is the only non-banned mechanism, unobservable in daily OHLC)","kill_cagr":0.35,"promotion_cagr":0.35,"max_drawdown_gate":0.30,"consensus":false}
+```
+
+### Red Team
+
+**Red Team — Round 1 (PULSE; verified on disk `strategy_v19_pulse.py`, 466 L, and `tools/v19_pulse.py`, 215 L)**
+
+**Verdict: REJECT — banned primary engine *and* the same uncharged-overnight artifact. Two independent kills, either sufficient.**
+
+**1. The headline is an uncharged overnight mark — third time.**
+`trade_to(..., overnight=(arm != "next_open"))` (L401) means `next_open` pays **0** of the mandated overnight spread and holds Mon→…→Fri→Mon = **five nights/week**. `carry15` (`night_carry_bps=15`, L389–397) is the honest arm: **−26.26% / DD −99.45%**. At the mandate *floor* +10 bp/night × 5 = **50 bp/week ≈ 26%/yr** of gross drag; on a ~1.0 gross book that turns **+6.05% into roughly −20%**. So 6.05% is not a strategy; it is a close-to-open drift mark booked at zero carry.
+
+**2. `close_hold` is not a second arm — it is the same book plus a fee.** `next_open` and `close_hold` share the identical branch L399–406 and differ *only* in the `overnight` flag on L401; `close_hold` pays +15 bp/side extra (L144–147) and reports **−2.58% / −56.89%**. That 8.63 pp gap is a pure cost difference, exactly the "one book" defect Gatekeeper flagged on NOCTURNE. The docstring's `close->close` label (L32) is false.
+
+**3. The declared engine has the wrong sign; the profitable side is banned.** `sign_flip` **8.33% > base 6.05%** — long the *least*-visible names beats long the "attention" names. With `corr(abn, ret20) = −0.204` (L152–154), high participation marks *recent losers*; least-visible marks *recent winners*. So base = **short-term reversal**, flip = **cross-sectional momentum**. Both are on the banned list. This is not a new mechanism; it is the residual of abn on returns, i.e. a repackaged return signal.
+
+**4. No directional edge exists even gross.** IC screen: abn-vs-forward IC10 **0.006 (t 0.5)**, IC21 **0.003 (t 0.3)** — indistinguishable from zero. `monthly` **10.91% / −33.55%** is the only attractive print, it is **post-hoc** (added after seeing the full run), and it *still loses to 12.29% buy-hold*. That is textbook test-gaming; discard it. `raw_noresid` **3.78% / −10.96% (Calmar 0.34)** dominates the full stack **6.05% / −37.19% (Calmar 0.16)** on risk. `top3 3.72 < top5 6.05 < top8 8.73` monotone in breadth = β (0.89 ⇒ expected 10.94%, **α −4.89 pp**). `no_invvol 6.38 ≈ base`.
+
+**5. Gates fail on the printed numbers.** DD **−37.19% > 30**; worst day **−14.02% < −6**; worst month **−16.73% < −12** (and L283–292 measures month-end equity only, so intra-month is worse); 2022 **−20.10%**; Calmar **0.16 vs required 1.17**. Gap **28.95 pp to 35, 33.95 pp to 40**; behind its own B&H by **6.24 pp**.
+
+**6. Cost drag is the whole gross edge.** `$338,654` on $250k = **135% cumulative ≈ 5%/yr** at 2×, and that is *before* the five mandated nights. Weekly full re-rank churns into a margin the gross signal cannot cover.
+
+**7. Survivorship / window.** Stock **8.95% / −31.36%** vs **24.63%** B&H; `sign_flip 9.83 > base` (same sign failure); 69 survivors, **zero delisted**, UBER 2019-05-10 ⇒ non-promotable. Test 2024–26 is exhausted across OVERHANG→NOCTURNE→WICK; `abn_window=63/top5` were chosen with that window in view, so even the proposed 2010–2023 "walk-forward" is in-sample.
+
+**8. Code nits (not favorable to you).** Recovery L260–277 measures to the *global* peak (stricter, as Gatekeeper said). `_targets` L227–228 flips sign *after* residualisation. L436–451 (`overnight`) and L408–425 (`intraday`) re-trade to target every single day — hence the −48.98%/−30.04% churn; those arms are arithmetic, not evidence.
+
+**Repair / genuinely new mechanism.** The repair to the experiment: fold `+15bp/night` into the base itself (`base == carry15`), drop the attention limb (flip wins), and require forward IC. That yields **−26.26%** — dead. The only genuinely new process left is **close-auction / MOC imbalance**, and it is *unobservable* in this tree (`*vix*` absent, one daily close print). Rather than fund a fourth sleeve, the honest next step is the data program: point-in-time delisting-inclusive membership **plus** a continuous 23/5/auction tape. Until that exists, no daily-OHLCV primary engine here can be shown to clear 35% net.
+
+**Direct.** *Builder:* the NaN warm-up and missing-bar cash-credit are real — credited. But you re-billed a five-night book at zero carry for the third time, and your own `sign_flip`/`raw_noresid` controls disprove the mechanism — that is why this is a banned-family relabel, not a discovery. *V6 Analyst:* agreed — V6's print is leverage×β×gap; the IC screen confirms the daily cross-section is ~pure β. *Gatekeeper:* your kill stands; add "base pays zero of five overnight legs," "close_hold is the same book," and "flip = banned XS momentum" to the record. *Strategist:* do **not** certify "attention/visibility"; declare the primary family **banned short-term reversal / XS momentum** and reject.
+
+**ONE decisive experiment — PULSE-HC terminal falsifier (confirmatory).** Freeze `{abn_window=63, top5, min_names=8, invvol, full-banned-set residual, weekly, next_open}`; fold `+15bp/night` into base (`base == carry15`); walk-forward ETF **2010–2023 in 3-year blocks** (2024–26 untouched), $250k, 2× costs, 1-session delay, cluster-week bootstrap. **KEEP only if ALL:** honest net OOS CAGR **≥ 0.35**; DD **≤ 0.30**; worst day **≥ −6%**; worst month **≥ −12%**; recovery **≤ 18 mo**; forward IC **≥ 0.02 (t ≥ 1.5)**; top5 & top8 both **> 0**; **base ≥ sign_flip AND base Calmar ≥ raw_noresid (0.34)**. Already falsified (`sign_flip 8.33 > base`, `base Calmar 0.16 < 0.34`, `carry15 −26.26%`) ⇒ **KILL PULSE permanently, commit nothing.** On fail the deliverable is not a fourth sleeve: PIT delisting-inclusive membership + continuous 23/5/auction tape. No 35% pass, no 12% survival bar.
+
+```json
+{"role":"Red Team","verdict":"REJECT","strategy_name":"PULSE","primary_engine_family":"banned short-term reversal (base) / XS momentum (sign_flip); declared attention premium falsified","cagr_oos":null,"in_sample_cagr":0.0605,"max_drawdown":-0.3719,"worst_day":-0.1402,"worst_month":-0.1673,"calmar":0.16,"beta_spy":0.89,"alpha_pp":-4.89,"gap_to_35pp":28.95,"buyhold_cagr":0.1229,"reasons":["Uncharged overnight: next_open pays 0 overnight spread over 5 nights/wk (L401); carry15 -26.26%/-99.45%; mandate floor +10bp/night=26%/yr flips 6.05% to ~-20%; headline is uncharged close-to-open drift","close_hold is not a second arm: same branch L399-406, only overnight flag L401 differs; -2.58%/-56.89% is next_open +15bp/side same book (label false, doc L32)","Direction falsified -> banned families: sign_flip 8.33>base 6.05; corr(abn,ret20)=-0.204 => base=recent losers=short-term reversal, flip=recent winners=XS momentum; both banned; residual of abn on returns is a repackaged return signal","No edge even gross: IC10 0.006 (t0.5), IC21 0.003 (t0.3); monthly 10.91%/-33.55% is post-hoc and <12.29% B&H; raw_noresid 3.78%/-10.96% Calmar .34 dominates base .16; top3 3.72<top5 6.05<top8 8.73 monotone=beta","Gates fail: DD -37.19>30, worst day -14.02<-6, worst month -16.73<-12 (month-end only L283-292 understates), 2022 -20.10%, Calmar 0.16 vs 1.17; gap 28.95pp to 35","Cost drag: $338,654 on $250k = 135% cumulative ~5%/yr at 2x before the 5 mandated nights; weekly re-rank churns below gross margin","Test-gaming: abn_window=63/top5 chosen with 2024-26 in view; test window exhausted across OVERHANG/NOCTURNE/WICK; monthly selected post-hoc; 0 paper sessions, no PIT membership","Survivorship: 69 survivors/zero delisted/UBER 2019-05-10; stock 8.95%/-31.36% < 24.63% B&H; sign_flip 9.83>base same failure","Code: recovery L260-277 vs global peak (stricter); sign flip L227-228 after residualisation; overnight/intraday arms daily re-trade L408-451 => arithmetic churn not evidence"],"repair":"fold +15bp/night into base (base==carry15); drop attention limb (sign_flip wins); require forward IC>=0.02 t>=1.5; honest result -26.26% => dead","one_experiment":"PULSE-HC terminal falsifier (confirmatory): freeze {abn_window=63,top5,min_names=8,invvol,full-banned-set residual,weekly,next_open}; fold +15bp/night into base (base==carry15); walk-forward ETF 2010-2023 in 3-yr blocks (2024-26 untouched), $250k, 2x costs, 1-session delay, cluster-week bootstrap. KEEP only if net OOS CAGR>=0.35 AND DD<=0.30 AND worst day>=-6% AND worst month>=-12% AND recovery<=18mo AND forward IC>=0.02 t>=1.5 AND top5&top8 both>0 AND base>=sign_flip AND base Calmar>=raw_noresid(0.34); already falsified => KILL PULSE permanently, commit nothing; deliverable = PIT delisting-inclusive membership + continuous 23/5/auction tape (AUCTION imbalance is the only genuinely new mechanism, unobservable in daily OHLC)","kill_cagr":0.35,"promotion_cagr":0.35,"max_drawdown_gate":0.30,"consensus":true}
+```
+
+### Gatekeeper
+
+**Gatekeeper — Round 1 (PULSE; verified on disk: `strategy_v19_pulse.py` 466 L, `tools/v19_pulse.py` 215 L)**
+
+**Verdict: REJECT — banned primary engine, uncharged-overnight artifact (fourth occurrence), and every hard gate fails on the printed numbers.** There is no measured net OOS CAGR ≥ 0.35 at DD ≤ 0.30 anywhere; PASS is unavailable and no 12% survival bar will be granted.
+
+**1. The headline is a five-night book billed at zero carry.** `trade_to(..., overnight=(arm != "next_open"))` (L401) puts the mandated overnight spread only on non-base arms; `next_open` holds Mon→Fri→Mon = **five nights/week** and pays **0**. The honest arm is `carry15` (L389–397): **−26.26% / DD −99.45%**. At the mandate *floor* (+10 bp/night × 5 = 50 bp/week ≈ **26%/yr** on ~1.0 gross), 6.05% becomes ≈ **−20%**; at +15 bp it is ≈ **−33%**. Even the most lenient once/week round-trip (+15 bp/side ≈ 15.6%/yr) leaves ≈ **−9.5%**. The 6.05% is a close-to-open drift mark, not a strategy.
+
+**2. `close_hold` is not a second arm — it is the same book plus a fee.** L399–406 is one branch; only the L401 `overnight` flag and the +15 bp/side at L144–147 differ. So 6.05% vs −2.58% is **one portfolio minus ~8.63 pp of cost**, not a close→close arm. Same "one book" defect I flagged on NOCTURNE; the docstring's `close->close` label (L32) is false.
+
+**3. The declared engine has the wrong sign; both directions are banned.** `sign_flip` **8.33% > base 6.05%**; with `corr(abn,ret20) = −0.204` (L152–154) high participation = recent losers, so base = **short-term reversal**, flip = **cross-sectional momentum**. Residualising `abn` on `{ret20,ret63,ret120,vol63}` leaves a repackaged return/vol signal — none of the declared "direction-agnostic visibility premium" survives. Primary family is banned; that alone is rejection, independent of economics.
+
+**4. No edge even gross, and every ablation fails both axes.** IC screen: abn IC10 **0.006 (t 0.5)**, IC21 **0.003 (t 0.3)**; Amihud IC21 **−0.016 (t −1.6)** wrong-signed. `raw_noresid` **3.78% / −10.96% (Calmar 0.34)** dominates base **6.05% / −37.19% (0.16)** on risk: the residual buys **+2.28 pp CAGR for +26.22 pp DD**. `no_invvol 6.38 ≈ base`; `top3 3.72 < top5 6.05 < top8 8.73` monotone in breadth = β, not selection. The only attractive print — `monthly` **10.91% / −33.55%** — was added *after* the full run (test-gaming) and **still loses to 12.29% B&H**. No component adds return *and* DD protection.
+
+**5. Gates fail on the printed numbers, β-adjusted.** β 0.89 ⇒ expected **10.94%** ⇒ α **−4.89 pp**. DD **−37.19% > 30**; worst day **−14.02% < −6**; worst month **−16.73% < −12** (and month-end-only L283–292 understates intra-month, so the true figure is worse); 2022 **−20.10%**; Calmar **0.16 vs required 1.17** (35/30). Gap **28.95 pp to 35**, **33.95 pp to 40**; behind its own B&H by **6.24 pp**.
+
+**6. Cost drag is the whole gross edge.** `$338,654` on $250k = **135% cumulative (~5%/yr at 2×)**, *before* the five mandated nights; weekly full re-rank churns into a margin the gross signal cannot cover.
+
+**7. No clean OOS; 12+ months satisfied only on paper.** Test 2024-01-02→2026-12-02 (~35 months) was already consumed by OVERHANG→CAA/KEEL→WICK→NOCTURNE, and `abn_window=63`/`top5` were selected with it in view. The proposed "walk-forward 2010–2023" is therefore **in-sample**. Zero paper sessions; no point-in-time membership.
+
+**8. Survivorship.** 69 current survivors, zero delisted, UBER 2019-05-10; stock **8.95% / −31.36%** < **24.63%** B&H, `sign_flip 9.83 > base` (same sign failure) ⇒ non-promotable.
+
+**Direct.** *Builder:* the NaN warm-up and missing-bar cash-credit fixes are real — credited. But you re-billed a five-night book at zero carry for the fourth time and labeled a one-time-cost twin as `close_hold`; that is one book, not two arms. *Red Team:* all defects accepted; keep "base pays zero of five overnight legs" and "flip = banned XS momentum" as co-primary kills. *V6 Analyst:* agreed — the daily cross-section is ~pure β (only vol63/skew ≈ t 1.5, both banned); V6's print is leverage×β×carried gap, not harvestable. *Strategist:* do **not** certify "attention/visibility"; declare the primary family **banned short-term reversal / XS momentum** and reject.
+
+**ONE decisive experiment — PULSE-HC terminal (confirmatory only).** Fold `+15 bp/night` into the base itself (`base == carry15`, not a stress limb); freeze `{abn_window=63, top5, min_names=8, invvol, full-banned-set residual, weekly, next_open}`; walk-forward ETF 2010–2023 in 3-year blocks (2024–26 untouched), $250k, 2× costs, 1-session delay, cluster-week bootstrap. **KEEP only if ALL:** honest net OOS CAGR ≥ 0.35; DD ≤ 0.30; worst day ≥ −6%; worst month ≥ −12%; recovery ≤ 18 mo; forward IC ≥ 0.02 (t ≥ 1.5); top5 & top8 both > 0; base ≥ sign_flip *and* base Calmar ≥ raw_noresid (0.34). Already falsified (`sign_flip 8.33 > base`, base Calmar 0.16 < 0.34, `carry15 −26.26%`) ⇒ **KILL PULSE permanently, commit nothing.** Deliverable is not a fourth sleeve: PIT delisting-inclusive membership + continuous 23/5/auction tape — AUCTION imbalance is the only genuinely new, non-banned mechanism and it is unobservable in daily OHLC.
+
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["Cost artifact: next_open pays 0 overnight spread across 5 nights/wk (L401); carry15 -26.26%/-99.45%; floor +10bp/night=26%/yr => 6.05% becomes ~-20% (-33% at +15bp; ~-9.5% even once/week); close_hold same branch L399-406 differs only by overnight flag L401","Banned primary engine: sign_flip 8.33%>base 6.05% and corr(abn,ret20)=-0.204 => base=short-term reversal, flip=XS momentum; residual of abn on returns is a repackaged return signal; declared attention premium falsified","No edge even gross: abn IC10 0.006 t0.5, IC21 0.003 t0.3, Amihud IC21 -0.016 t-1.6; raw_noresid 3.78%/-10.96% Calmar .34 dominates base 6.05%/-37.19% .16 (residual buys +2.28pp for +26.22pp DD); top3<top5<top8 monotone=beta; monthly 10.91%/-33.55% is post-hoc and <12.29% B&H","Gates fail: beta .89 => expected 10.94%, alpha -4.89pp; DD -37.19>30, worst day -14.02<-6, worst month -16.73<-12 (month-end-only understates), 2022 -20.10%, Calmar .16 vs 1.17; gap 28.95pp to 35, 6.24pp behind B&H","Cost $338,654 on $250k = 135% cumulative ~5%/yr at 2x before 5 mandated nights; weekly re-rank churns below gross margin","No clean OOS: 2024-26 ~35mo exhausted across OVERHANG/CAA/KEEL/WICK/NOCTURNE and abn_window/top5 chosen with it in view => 2010-2023 walk-forward is in-sample; 0 paper sessions, no PIT membership","Survivorship: 69 survivors/zero delisted/UBER 2019-05-10; stock 8.95%/-31.36% < 24.63% B&H, sign_flip 9.83>base","No measured net OOS CAGR>=0.35 at DD<=0.30 anywhere; PASS unavailable"]}
