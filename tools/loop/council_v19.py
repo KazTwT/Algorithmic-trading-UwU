@@ -55,6 +55,19 @@ COUNCIL MANDATE
   asymmetric exits, pyramiding). Its signal is not a template. If the idea
   cannot be written as deterministic code and run against the committed data,
   it is not a proposal.
+- 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
+  need to sleep. Treat overnight/close-to-open and session-spanning holds as a
+  first-class research source. Decompose P&L into overnight and intraday legs,
+  charge +10 to +25 bps extra spread on overnight legs, and state that there is
+  no continuous 23/5 history. Test overnight-only, flatten-at-open, and
+  session-spanning variants. A 23/5 result is a structural hypothesis until it
+  survives costs and out-of-sample data.
+- NO TEST-GAMING: freeze every rule before the final holdout. Do not tune to
+  the holdout, do not select the best of a parameter grid on the test window,
+  do not drop bad years, and do not count in-sample or gross returns. Every
+  candidate must survive a 12+ month holdout, 2x costs, a one-session signal
+  delay, and 20 paper sessions before any real-money claim. If it only works at
+  exact thresholds or after removing one bad regime, it is overfit and killed.
 - PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data. 35% is
   the hard floor; 40-50% is the target; above 50% is welcome. Never claim PASS
   below 35%, and never lower the bar.
@@ -117,10 +130,12 @@ ROLES = (
         "equity long/short, VIX/vol timing, carry, reversal, seasonality, risk "
         "parity, or leveraged-ETF trend. Start from a data-generating behavior "
         "previous rounds did not use. Build the exact state machine as code, not "
-        "a concept menu. Put the engine in `trading/services/strategy_v19_<name>.py` "
-        "and a deterministic runner in `tools/v19_<name>.py`, then run it on the "
-        "committed 17-ETF snapshot if the data is sufficient; report the result "
-        "or the exact data blocker. Specify "
+        "a concept menu. Include a 23/5 overnight or session-spanning arm, not "
+        "only a regular-hours arm. Put the engine in "
+        "`trading/services/strategy_v19_<name>.py` and a deterministic runner "
+        "in `tools/v19_<name>.py`, then run it on the committed 17-ETF snapshot "
+        "if the data is sufficient; report the result or the exact data blocker. "
+        "Specify "
         "universe, signals, sizing, rebalance cadence, risk overlay, "
         "gross/financing limits, costs, execution, the exact novel interaction, "
         "the ablation that proves each component adds value, and the one cheap "
@@ -134,16 +149,22 @@ ROLES = (
         "plan",
         "Attack the proposal. Find hidden beta, duplicated factors, survivorship, "
         "lookahead, cost drag, drawdown fragility, and the exact market path that "
-        "breaks it. If the primary return engine is a banned family, even with a "
-        "new name, say so and reject it outright. Offer a concrete repair or a "
-        "genuinely new mechanism, not vague doubt.",
+        "breaks it. Attack the 23/5 premise specifically: overnight liquidity, "
+        "gap risk, auction fills, extra spread, and whether the P&L is just "
+        "unharvestable close-to-open drift. If the primary return engine is a "
+        "banned family, even with a new name, say so and reject it outright. "
+        "Expose any test-gaming: holdout tuning, dropped years, grid selection, "
+        "or an in-sample threshold. Offer a concrete repair or a genuinely new "
+        "mechanism, not vague doubt.",
     ),
     Role(
         "Gatekeeper",
         "plan",
         "Audit against the 35% floor and the evidence rules. Reject any final "
-        "answer whose primary engine is a banned family, even if renamed, or has "
-        "no ablation proving its components add value. End with one JSON line: "
+        "answer whose primary engine is a banned family, even if renamed, has no "
+        "ablation proving its components add value, or was tuned on the holdout. "
+        "Enforce 12+ holdout months, 2x costs, 1-session delay, 20 paper "
+        "sessions and the real-money 30% DD gate. End with one JSON line: "
         '{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,'
         '"reasons":["..."]}. PASS is allowed only for measured net OOS CAGR '
         ">= 0.35 with a documented drawdown.",
@@ -165,6 +186,7 @@ ROLES = (
         '"code_path":"trading/services/strategy_v19_<name>.py",'
         '"run_command":"python tools/v19_<name>.py ...",'
         '"ablation":"...","next_test":"...","consensus":true,'
+        '"holdout_months":12,"cost_stress":2.0,"paper_sessions":20,'
         '"pass_cagr":0.40,"kill_cagr":0.35,"max_drawdown":0.30}.',
     ),
 )
@@ -376,6 +398,12 @@ def enforce_strategist(text: str) -> dict:
         raise SystemExit(
             f"Strategist policy violation: max_drawdown={drawdown:.2f} above 0.30"
         )
+    if float(payload.get("holdout_months", 0)) < 12:
+        raise SystemExit("Strategist policy violation: holdout shorter than 12 months")
+    if float(payload.get("cost_stress", 0)) < 2.0:
+        raise SystemExit("Strategist policy violation: cost stress below 2x")
+    if int(payload.get("paper_sessions", 0)) < 20:
+        raise SystemExit("Strategist policy violation: fewer than 20 paper sessions")
     if payload.get("consensus") is not True:
         raise SystemExit(
             f"Strategist policy violation: '{name}' has no declared council consensus"
