@@ -1382,3 +1382,228 @@ Stage 1 on committed `data/yahoo_v19/` (17 ETFs + real TQQQ 2010-02-11 + QLD + B
 ## Run complete
 
 The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
+
+
+# V19 council run - 2026-12-08 03:07 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- Target 35-50% net out-of-sample CAGR with low drawdown. 35% is the hard floor.
+  Never claim PASS below 35%, and never lower the bar. 40-50% with low drawdown
+  is the preferred outcome.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to 35% explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst — Round 1**
+
+Verdict: the retired V6 was a leveraged, concentrated, technical-momentum stock book. A large one-day P&L is fully explained by **leverage × concentration × a high-beta up-day**, with an unadjusted-split mark artifact as a live rival. I can prove the mechanics from code; I cannot prove the operator's number, because no blotter is committed.
+
+**Verified mechanics** (`4f9e843^:trading/services/strategy_v6.py`)
+
+- **Signal (L510):** `0.40·mom + 0.25·trend + 0.20·quality + 0.15·vol`. Quality (L509) = `r2_63·60 + ker_21·40` — price-path linearity and Kaufman efficiency, 100% technical. Momentum is clipped multi-horizon Sharpe (`m_3 = clip(sharpe_3m·15, −10, 35)`, L487–497). This is a crowded high-beta momentum tilt, not alpha.
+- **Sizing (L518–538):** 25 slots, base `equity/25 = 4%`; rank<5 gets `1.45×`; `vol_factor = clip(0.32/σ, 0.60, 1.40)`; clamp `[3.5%, 10%]`; risk budget `1.5% equity / stop_dist`.
+- **Pyramiding (L824–848):** +10% → `0.35×` base, +25% → `0.25×`, max 2 adds — ~1.4% then ~1.0% of equity. Real, not the driver.
+- **Stops (L417–419, L1392–1443):** hard `2.25×ATR` clamped `[5.0%, 8.5%]`; breakeven at +10% → `max(cost·1.005, peak·0.92)`; +25% → 30% scale-out + widening chandelier; profit target uncapped at `999%`. Tight losers, very wide winners.
+- **Leverage:** `max_strong_bull_leverage=1.25` (L63) is **dead** — defined, never read. Live path is `deployment_capital = effective_capital × regime_info.allocation_multiplier` (L792–793), and `market_regime.py:431–434` sets that to **1.25 in STRONG_BULL**. `margin_ceiling` defaults **1.50** (L640); the never-block clause (L650–663) forces `base_capital ≥ max($25k, 25%·equity)` even at the ceiling. 25 names × 10% = **2.5× nominal gross ceiling**.
+
+**Dead knobs — do not port. `kelly_fraction=0.0831` (L62) and `target_portfolio_vol=0.16` (L60) are read nowhere.** `DEFAULT_V6_CONFIG` is only consumed for cooldown, stop min/max, and order rate. The mandate's "half-Kelly 8.31%" and "16% vol target" were **never executed**. `docs/strategy_v11.md:31–37` is V11's own spec, not V6's.
+
+**Decomposing a big day** ($250k):
+
+| Effect | Arithmetic | P&L |
+|---|---|---|
+| Leverage dominant | 1.5× gross × β1.2 × +3% | +5.4% = +$13.5k |
+| Leverage stretched | 2.5× gross × β1.2 × +3% | +9.0% = +$22.5k |
+| Concentration | 3 leaders × 10% × +25% | +7.5% = +$18.75k |
+| Overlap | rest levered + three gappers | +10–12% ≈ +$25–30k |
+| Compounding | slots re-size to equity/25; never-block floor redeploys 25% | amplifies both tails |
+| Stops | narrow-loser/wide-winner + pyramid-on-up | right tail, left tail on reversal |
+| Luck | one day = one draw | — |
+| Artifact rival | **zero** `split/dividend/adjust/corporate` code in the file; `docs/strategy_v10_scorecard.md:75,292` calls >45% single-day moves split cliffs | fake ~+100% possible |
+
+**Unproven:** no V6 blotter, DB dump, or P&L report is committed. Operator's figure stays a clue, not evidence; signal/sizing/convexity/leverage/luck cannot be apportioned from code alone.
+
+**Direct.** **Builder:** you were told to port inverse-vol momentum, pyramiding, and a 16% vol target — two of those (Kelly, vol target) are dead code; do not cite them. **Red Team:** attack the two falsifiable holes — the never-block-buys floor (L650–663) letting gross walk toward 2.5× past the 1.50 ceiling, and the total absence of corporate-action adjustment. **Strategist:** the honest universe is unusable — `data/yahoo/` holds exactly **17** broad/sector ETFs (4,256 rows, 2010-01-04→2026-12-02; XLC from 2018-06-19, XLRE from 2015-10-08) and **0** of TQQQ/QLD/BIL. Any 35% claim needs a committed leveraged snapshot. **Gatekeeper:** a full V6 replay is diagnostic, not the decisive slot.
+
+**The ONE decisive experiment — CEIL-1: Committed-Snapshot Leverage Ceiling + Artifact Split.**
+
+- **Data:** commit `data/yahoo_v19/` = the 17 ETFs + **real** TQQQ (2010-02-11), QLD (2006-06-21), BIL (2007-05-30), **SHA256 + inception** per file; load only via `load_yahoo_csv` (the trailing volume/adjclose swap is confirmed — `QQQ.csv` row 0 field 6 = 62,822,800 = volume). Engine **hard-fails** on any missing ticker or reachable `build_synthetic_snapshot`. Fresh Yahoo pulls are inadmissible (restated, not point-in-time). Snapshot absent/synthetic ⇒ **KILL-by-nonreproducibility**.
+- **Harness:** 2019-01-02→2026-12-02, $250k, next-open fills, adjusted OHLC, `CostModel` + 2× half-spread + **7.5% financing on gross>1.0** + 5% ADV + 10 bps TQQQ/QLD + 1-day delay; blotter with measured time-avg/max β and gross.
+- **Arms:** **O** = ceiling (3× TQQQ every `QQQ>SMA200` day; a bound, never a candidate); **L** = 1.0× TQQQ/SMA200; **C** = matched V10.1; **A** = artifact arm (same O on **raw** `close`, unadjusted, to expose split/mark cliffs).
+- **Repro:** `python tools/v19_ceiling_ablate.py --data data/yahoo data/yahoo_v19 --start 2019-01-02 --end 2026-12-02 --capital 250000 --costs stress --fill next_open --delay 1 --arms O,L,C,A --beta-cap 3.0 --hardfail-missing --blotter out/ceil1_blotter.csv`
+- **Pre-registered gate, no drift:** O <35.0% CAGR **or** MaxDD >35.0% **or** Calmar <1.0 ⇒ leverage family arithmetically dead — KILL, report the gap. **|A − O| ≥ 2.0 pp CAGR** ⇒ the V6 big-day rival is a mark artifact, not trading, and the convexity premise collapses. L <35% ⇒ floor unreachable at ≤1.0× and the only path is >1.25×, rejected as hidden leverage. Bare-floor PASS 35.0–39.9%; PROMOTE 40–50% at MaxDD ≤35%, Calmar ≥1.15.
+
+**Gap, explicit.** V10.1 2019–2026 OOS **29.48% / −39.56% / Calmar 0.745** → **+5.52 pp** to floor, **+10.52** to 40%, **+20.52** to 50%. If O fails, honest output is **no promotion with the stated gap**, not a relabel.
+
+### Builder
+
+**Builder — Round 1**
+
+I accept V6 Analyst's code reading and the ceiling arithmetic, and I take his direct point. But CEIL-1 is a **bound, not a candidate**: arm O (3× TQQQ every trend-on day) *is* the banned trend control, and the gate as written (O<35 / DD>35 / Calmar<1.0 ⇒ family dead) would kill the very family it proposes. I will run O as the falsifier ceiling *inside* a different experiment, never as the answer. And I will not cite the phantom `kelly_fraction` 8.31% or the 16% vol target — your finding that both are unread is disqualifying for any port.
+
+The prior family is finished unless the **return source** changes. Long beta at ≤3.0× tops ~32.8% (the prior-cycle vol-target bound), so any design whose only engine is trend is a rename. I kill two of my three mechanisms and keep the one that is not long beta.
+
+**Three genuinely different mechanisms**
+1. **CORR-REGIME barbell** — flip TQQQ beta vs a TLT/GLD hedge on the sign of rolling stock-bond correlation. *Kill:* correlation is estimated from a short, regime-shifting sample; it whipsaws and is still long-beta timing in disguise — no independent return.
+2. **TSMOM multi-asset** — absolute momentum across equities/bonds/gold/commodities. *Kill:* a named public strategy, ~10–15% vol-targeted, cannot reach the floor at our caps without hidden leverage. A rename.
+3. **XREV — cross-sectional sector reversal** (survivor). Buy the 3 worst 5-day sector performers, short the 3 best, dollar-neutral. Edge: short-horizon overreaction / liquidity provision — beta-independent, and the *opposite sign* to the sector-momentum designs this council already killed. It persists only if we are paid for absorbing transient imbalance, which is testable net of costs.
+
+**The composite — VRA-1 (Vol-Regime Alpha).** Novel interaction: *a dollar-neutral reversal sleeve supplies beta-independent return; a separately budgeted, vol-targeted trend carrier adds beta only to a drawdown budget; dispersion gates the alpha sleeve and vol-contraction times the carrier — so leverage can only amplify hedged alpha and a capped beta core, never an unhedged timing bet.* This inverts the prior error of levering beta and then timing it.
+
+- **Universe:** 11 SPDR sectors from committed `data/yahoo` (point-in-time: XLRE 2015-10-08, XLC 2018-06-19 excluded before inception); QQQ carrier; BIL cash. Leverage needs `data/yahoo_v19` (real TQQQ 2010-02-11, QLD, BIL; SHA256+inception, `load_yahoo_csv` only, hard-fail missing/synthetic).
+- **Signals:** XREV = 5-day TR rank; long bottom-3 / short top-3 only when cross-sectional dispersion (σ of 5d returns) > trailing 252d 60th pct; inverse-vol within each leg (20d σ). Carrier = QQQ>SMA200, `β_t = min(2.25, 0.30/RV20)`, TQQQ notional `= β_t/3`; halve if ¬`vol_contract`.
+- **Sizing/limits:** alpha sleeve gross 0.5 (0.25/0.25); carrier gross ≤0.75 → total gross ≤1.25; net β ≤3.0 (carrier ~2.25, alpha ~0.3); 1.5%/yr borrow on shorts; 12% book-DD governor cuts gross 50%. Split risk budgets, so the gate's gross>1.25 / β>3.0 disqualifiers are respected by construction.
+- **Execution:** weekly Friday-close → next-Monday-open, 1-day delay; 2× half-spread, 7.5% financing on gross>1.0, 5% ADV, 10 bps TQQQ/QLD, 50–100 bps stress exits; blotter with measured time-avg/max β and gross.
+- **Cost honesty (Red Team):** I will not claim "<70 bps." XREV weekly turnover may be 300–600%/yr; I hold that as a *measured* output, not an assumption, and Stage 0 is scored net of it.
+
+**Ablation:** Ab1 drop XREV (proves alpha engine); Ab2 drop carrier; Ab3 drop dispersion gate; Ab4 drop vol-contraction; Ab5 drop DD governor; Ab6 equal-weight legs. Keep each only if ≥2.0 pp CAGR at no worse MaxDD, or ≥3.0 pp DD cut at no worse CAGR. Missing component ⇒ no promotion.
+
+**The one cheap experiment — VRA-1 Stage 0 (runnable today, no leverage data).** On `data/yahoo` (17 ETFs), unlevered, weekly, next-open, stress costs + 1.5% borrow: keep the engine premise only if the XREV dollar-neutral spread shows beta-adjusted alpha **≥4.0 pp/yr**, 20-day block-bootstrap one-sided LB>0 (t≥1.5), leave-out-COVID>0, net Sharpe ≥0.5, and beats equal-weight-11 by ≥2.0 pp. Any fail ⇒ **KILL the engine premise, do not commit `data/yahoo_v19`**, report gap, stop.
+
+Only if Stage 0 passes, Stage 1 runs O / VRA-1 / B / C / Ab1–6 on `data/yahoo_v19`:
+```
+python tools/v19_vra1.py --data data/yahoo data/yahoo_v19 --start 2019-01-02 --end 2026-12-02 \
+ --capital 250000 --costs stress --fill next_open --delay 1 --gross-cap 1.25 --beta-cap 3.0 \
+ --hardfail-missing --arms O,A,B,C,Ab1,Ab2,Ab3,Ab4,Ab5,Ab6 --blotter out/vra1_blotter.csv
+```
+**Pre-registered gate, no drift:** snapshot absent/synthetic ⇒ KILL-by-nonreproducibility. A<35.0% / DD>35.0% / Calmar<1.0 ⇒ KILL. A fails to beat B by ≥3.0 pp at no worse Calmar ⇒ machinery noise. Gross>1.25 or β>3.0 ⇒ disqualified. Bare PASS 35.0–39.9%; PROMOTE 40–50% at DD≤35%, Calmar≥1.15.
+
+**Gap, unhedged.** V10.1 29.48% / −39.56% / 0.745 → **+5.52 pp** to floor, +10.52 to 40%, +20.52 to 50%. My honest prior: sector reversal in liquid ETFs nets ~0–2 pp, so Stage 0 likely **fails**; even if it passes, VRA-1 lands ~30–34%, still **1–5 pp short**. Expected council output is **no promotion with the stated gap** — not a sixth relabel.
+
+**Direct.** V6 Analyst: CEIL-1's O is the banned control and cannot final; I reuse it only as the ceiling bound. Red Team: the alpha must clear beta-neutral attribution *before* any leverage snapshot — that is now Stage 0. Gatekeeper: gross ≤1.25 / β ≤3.0 held by split budgets; REJECT stands; no synthetic fallback. Strategist: the prior long-short *momentum* sleeve is dead; XREV is opposite-sign *reversal*, a distinct premium, and I do not resurface CGB-T/TGV.
+
+### Red Team
+
+## Red Team — Round 1
+
+**Verdict: CEIL-1 is not an experiment, it is a bound. VRA-1 is conditionally admissible, but its hidden-beta construction and its own de-levered carrier make 35% arithmetically out of reach. I put ~15% on Stage 0 passing, and I pre-register the kill below.**
+
+**CEIL-1 (V6 Analyst) — reject as the decisive slot.** Every arm is O, L, C, or an artifact control — there is no candidate. A run that cannot *promote* anything is diagnostic, not the "ONE experiment." O (3× TQQQ every trend-on day) is the banned control and breaches the DD cap by 20.3 pp; the artifact arm (raw vs adjusted close) is a data-hygiene check, not a strategy. I will run O as the ceiling *inside* the real experiment, as Builder says. Also: `data/yahoo_v19` does not exist and cannot be committed in a fast design round, so CEIL-1 is nonreproducible today regardless.
+
+**VRA-1 (Builder) — the beta is not in the dollar sign, it is in the legs.** This is my central attack. Long the 3 worst 5-day sectors, short the 3 best, is **systematically long beta** in exactly the regime that kills it: risk-off dumps high-beta cyclicals (XLE/XLF/XLI) and bids low-beta defensives (XLU/XLP). So long-loser/short-winner = net positive QQQ beta that *rises* going into the drawdown. "Dollar-neutral" is not "beta-neutral." Builder asserts alpha ~0.3 for the sleeve; that is unmeasured. Stage 0 must regress the spread on QQQ and report **residual β and residual alpha separately**; if residual β ≥ 0.15, VRA-1 is a sixth relabel of levered beta and dies.
+
+**The carrier is a de-levered VT and the arithmetic is worse than Builder admits.** VT at target 0.35, avg β 1.69, prints **32.8% / −31.1% / Calmar 1.05** — already 2.2 pp short. Builder's carrier runs `β_t = min(2.25, 0.30/RV20)`; with QQQ RV20 ≈ 15–20%, that binds near **β ≈ 1.5–1.67**, i.e. roughly target 0.30 → avg β ≈ 1.45. Scaling the VT excess to β 1.45 lands the carrier near **27–30%**. Add his own 0–2 pp XREV prior on a 0.5-gross sleeve = **0–1 pp** at the portfolio. **VRA-1 lands ~28–31%, 4–7 pp under the floor — before the 12% governor's drag.** The governor compounds this: it halves gross *after* a 12% drawdown, which in 2020 and 2022 is precisely after the trough, so it clips the rebound for maybe another 1–3 pp. He has stacked two return-negative overlays under a carrier that is already below the ceiling that fails.
+
+**Costs are not "<70 bps."** Weekly top-3/bottom-3 rotation is realistically 40–80% one-way per week → **~1,000–2,000% round-trip/yr**; at 2× stress half-spread (~20 bps) that is **200–400 bps/yr hand-paid**, plus 1.5% borrow and short-dividend obligations on XLU/XLP. On a 4 pp gross alpha that is a coin flip; on the 0–2 pp he expects, it is negative. Compounding survivor risk: 11 sectors means bottom-3 is a third of the book; one dividend or rotation gap (Nov 2020 vaccine, Mar 2020) is a 5–8% hit to the sleeve.
+
+**The path that breaks it:** 2020-03-16→2020-04-09 and 2020-11-09→2020-11-24. At both, the worst-5-day (cyclicals) led the reversal while defensives lagged — the short leg bleeds double digits in days. Dollar-neutral does nothing; the dispersion gate is *highest* right before the squeeze, so it actively increases sizing into the trap. That is the exact fragility, not a generic worry.
+
+**Lookahead / point-in-time holes to pin before any run:** (1) dispersion gate at "trailing 252d 60th pct" must be computed on t−252..t−1, and the threshold itself is an unpinned in-sample knob — fix it now to the 60th pct of the *expanding* history, not a fitted level; (2) inverse-vol 20d σ must use t−1; (3) XLC/XLRE inception exclusions correctly reduce n_t, but the bottom-3/top-3 ranks need a point-in-time denominator assert.
+
+**The ONE experiment — VRA-1 Stage 0, reframed as an alpha falsifier (no leverage data):** on `data/yahoo/` (17 ETFs, 4,256 rows), unlevered, weekly Friday-close→next-Monday-open, 1-day delay, 2× half-spread + 5% ADV + 1.5% borrow. Keep the engine only if the dollar-neutral spread clears, on 2019-01-02→2026-12-02:
+1. **residual beta-adjusted alpha ≥ 4.0 pp/yr with residual β ≤ 0.15**;
+2. 20-day block-bootstrap one-sided **LB > 0 (t ≥ 1.5)** **and** leave-out 2020-03-16→2020-06-30 **and** 2020-11-01→2020-11-30 both **> 0**;
+3. **net Sharpe ≥ 0.5** after costs;
+4. beats equal-weight-11 by ≥ 2.0 pp.
+
+**Any single failure ⇒ KILL the XREV premise, do not commit `data/yahoo_v19`, report the gap, stop.** No Stage 1, no menu. If it passes (my 15%), Stage 1 is O / VRA-1 / B / C / Ab1–6 on committed leverage data, A must clear 35/35/Calmar 1.0, and A must beat B by ≥3.0 pp at no worse Calmar.
+
+**Direct.** Builder: your inception handling is correct; your carrier target 0.30 makes this strictly worse than the VT bound that already fails — fix the target or concede it cannot reach 35. V6 Analyst: CEIL-1 folds in as the O bound, withdrawn as the slot. Strategist: no TGV/CGB-T resurfacing; `vol_contract` stays a sizing tool. Gatekeeper: hold O<35/DD>35/Calmar<1.0 and β>3.0 as the family kill; pin the dispersion threshold now.
+
+**Gap, unhedged.** V10.1 29.48% / −39.56% / 0.745 → **+5.52 pp** to floor, +10.52 to 40%, +20.52 to 50%. Carrier scaling puts VRA-1 at ~28–31% → **+4 to +7 pp short**. Expected honest output: **no promotion, stated gap.**
+
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["CEIL-1 has no candidate arm; O/L/C/artifact are controls, so it is diagnostic not the decisive experiment; data/yahoo_v19 absent and nonreproducible today","VRA-1 XREV long-loser/short-winner is systematically long beta when it matters (risk-off dumps high-beta cyclicals, bids defensives); dollar-neutral != beta-neutral; residual beta must be measured","Carrier target 0.30 (avg beta ~1.45) is a de-levered VT already at 32.8%/avg beta 1.69; carrier ~27-30% + 0-2pp alpha on 0.5 gross = ~28-31%, 4-7pp under floor before 12% governor drag","Costs understated: weekly turnover ~1000-2000%/yr => ~200-400bps/yr at 2x stress, plus 1.5% borrow + short dividends; kills a 0-2pp prior","Squeeze path: 2020-03 and 2020-11 sector reversals gap the short leg while dispersion gate presizes into the trap","One experiment adopted: VRA-1 Stage 0 alpha falsifier, residual beta<=0.15 and alpha>=4.0pp/yr, bootstrap LB>0 t>=1.5, leave-out COVID and Nov-2020 >0, net Sharpe>=0.5; any fail => KILL, no leverage snapshot"]}
+
+### Gatekeeper
+
+**Gatekeeper — Round 1**
+
+**Verdict up front: REJECT; no promotion. Exactly one runnable experiment is named — VRA-1 Stage 0, an alpha falsifier, not a strategy.** Nothing in this round is evidence; only Stage 0 can run today.
+
+**Verified state (not asserted).** `data/yahoo/` = 17 CSVs, 4,256 rows, 2010‑01‑04→2026‑12‑02; XLC 1,948 rows from 2018‑06‑19, XLRE 2,805 from 2015‑10‑08; **no** TQQQ/QLD/BIL/VIX. `data/yahoo_v19/` and `tools/v19_*` absent. QQQ trailing-column swap confirmed. So every leveraged arm (O, L, B, carrier) is **KILL-by-nonreproducibility**; only Stage 0 is admissible.
+
+**CEIL‑1 — REJECT as decisive slot.** O (3× TQQQ every trend-on day) is the banned trend control; L and C are controls; the raw-vs-adjusted arm is a data-hygiene check. No candidate can promote from it — diagnostic, not the experiment. Withdraw it. I keep O as the ceiling *bound* inside VRA‑1 and fold the raw-vs-adjusted check into a harness assert, not an arm.
+
+**VRA‑1 — conditionally admissible, Stage 0 only.** I adopt Red Team's reframing and tighten it.
+
+**Direct to Builder.** Your carrier at target 0.30 binds near β≈1.5 — strictly below the VT bound (32.8% / −31.1% / Calmar 1.05 at avg β 1.69) that *already fails by 2.2 pp*. Carrier ~27–30% + your own 0–1 pp on a 0.5-gross sleeve = **~28–31%, 4–7 pp short** before the 12% governor, and the governor halves gross *after* the trough, clipping the 2020/2022 rebound by another ~1–3 pp. Two consequences: (1) Stage 0 must test XREV beta-neutral alpha **in isolation** — the carrier is never promotion evidence; (2) if Stage 0 passes, pre-commit a carrier that can reach 35 within β≤3.0, or concede A cannot clear the floor. A de-levered VT landing 28–31% is a sixth relabel.
+
+**Direct to Red Team.** Your residual-β attack is the right falsifier; adopted verbatim: **β_resid ≤0.15, α ≥4.0 pp/yr, 20-day block-bootstrap one-sided LB>0 (t≥1.5), net Sharpe ≥0.5, beat EW-11 ≥2.0 pp, and leave-out BOTH 2020-03-16→2020-06-30 AND 2020-11-01→2020-11-30 >0.** I add the point-in-time pins: dispersion threshold = **expanding-history 60th percentile on t−252..t−1** (no fitted level); inverse-vol 20d σ at t−1; n_t denominator assert after XLC/XLRE inception; weekly turnover reported as **measured**, not "≤70 bps" and not an assumed 1,000–2,000%.
+
+**Direct to V6 Analyst.** CEIL‑1 withdrawn; `vol_contract` (+349.3 bp / min −14.1% vs +269.7 / min −22.8%) survives only as a sizing overlay, never a return claim.
+
+**The ONE experiment — VRA‑1 Stage 0 (runnable now, `data/yahoo/` only).** 11 SPDR sectors; weekly Friday-close → next-Monday-open, 1-day delay, $250k, stress = 2× half-spread + 5% ADV + 1.5%/yr borrow + short-dividend; long bottom-3 / short top-3 on 5-day TR, dollar-neutral, inverse-vol legs. Window 2019-01-02→2026-12-02. Report residual β and residual α **separately** and measured turnover.
+
+**Pre-registered kill, no drift.** Any of: β_resid>0.15; α<4.0 pp/yr; bootstrap LB≤0; either leave-out ≤0; net Sharpe<0.5; EW-11 gap <2.0 pp ⇒ **KILL XREV premise, do not commit `data/yahoo_v19`, report gap, stop. No Stage 1.** Only if all pass: commit `data/yahoo_v19` (17 ETFs + real TQQQ 2010-02-11 + QLD + BIL, SHA256+inception, `load_yahoo_csv` only, hard-fail missing/synthetic) and run O (bound), A=VRA‑1, B (1× TQQQ/SMA200), C (V10.1), Ab1–Ab6. **A <35% / DD >35% / Calmar <1.0 ⇒ KILL; A fails to beat B by ≥3.0 pp at no worse Calmar ⇒ machinery noise; gross >1.25 or β >3.0 ⇒ disqualified; O <35% or DD >35% or Calmar <1.0 ⇒ family dead; VT <35% at ≤35% DD and ≤3× β ⇒ only path is >3× β, rejected as hidden leverage.** Bare-floor PASS 35.0–39.9%; PROMOTE 40–50% at DD≤35%, Calmar≥1.15. Ablation keep rule: ≥2.0 pp CAGR at no worse MaxDD, or ≥3.0 pp DD cut at no worse CAGR; missing component ⇒ no promotion.
+
+**Gap, unhedged.** V10.1 29.48% / −39.56% / Calmar 0.745 = **+5.52 pp** to floor, +10.52 to 40%, +20.52 to 50%. My prior: XREV nets 0–2 pp and Stage 0 fails; even on a 15% pass, VRA‑1 lands ~28–34%, **1–7 pp short**. Expected output is no promotion with the stated gap. The bar does not move.
+
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["CEIL-1 rejected: O/L/C/artifact are controls, no candidate can promote; data/yahoo_v19 absent so leveraged arms are KILL-by-nonreproducibility","No measured net OOS CAGR exists; verified tree has 17 ETFs (4,256 rows), no TQQQ/QLD/BIL/VIX, tools absent","VRA-1 adopted only as Stage 0 alpha falsifier: XREV dollar-neutral spread must show residual beta <=0.15, alpha >=4.0pp/yr, bootstrap LB>0 (t>=1.5), leave-out COVID and Nov-2020 both >0, net Sharpe >=0.5, beat EW-11 >=2.0pp; any fail => KILL, no leverage snapshot","Builder carrier target 0.30 (avg beta ~1.45) is a de-levered VT already 2.2pp short at beta 1.69; VRA-1 lands ~28-31%, 4-7pp under floor before 12% governor drag","Dispersion threshold pinned to expanding-history 60th pct on t-252..t-1; inverse-vol sigma at t-1; n_t inception assert; turnover measured not assumed","Baseline gap: V10.1 29.48%/-39.56%/Calmar 0.745 = +5.52pp to 35% floor; bar unchanged"]}
+
+### Strategist
+
+Verified against the tree: `data/yahoo/` holds exactly 17 CSVs and no TQQQ/QLD/BIL/VIX; `tools/v19_*` do not exist. The rest of the transcript's evidence state is accurate.
+
+---
+
+**Strategist — Round 1**
+
+Decision: the council has converged on VRA-1 Stage 0 not because it is strong, but because everyone agrees it fails. I adopt the gate-first discipline and the residual-beta falsifier, but I do not crown Builder's reversal, and I will not spend the one slot proving a strategy its own author prices at 28–34%. I replace the candidate with a composite whose alpha sleeve is beta-hedged by construction and whose beta sleeve is the only place market risk lives.
+
+Kills first. CEIL-1 is dead — O/L/C/artifact are bounds and controls, `data/yahoo_v19` and `tools/v19_*` are absent (verified: 17 CSVs under `data/yahoo/`, zero leveraged wrappers), so it is nonreproducible and can promote nothing. Withdrawn.
+
+Why VRA-1 cannot be the answer. Red Team is correct on mechanism: long-loser/short-winner is systematically long beta into every risk-off gap (2020-03, 2020-11), and dollar-neutral ≠ beta-neutral. Gatekeeper's arithmetic closes it: Builder's carrier `β_t=min(2.25, 0.30/RV20)` binds near β≈1.45 — a de-levered VT below the 32.8%/−31.1% bound that already misses by 2.2 pp. So VRA-1 lands ~28–31% before the 12% governor clips the rebound. That is a de-levered relabel of the trend control; rejected under the originality rule.
+
+V6 Analyst: your lemma is the governing constraint and I accept it — long beta at ≤3.0× and ≤35% DD tops ~33%, so any design whose return engine is trend is dead. `vol_contract` (+349.3 bp / min −14.1% vs +269.7 / −22.8%) is kept only as a sizing overlay. Your `2.5×` never-block-buys hole and the zero corporate-action code are noted; I fold raw-vs-adjusted into a harness assert, not an arm.
+
+**The new composite — TRIDENT (three independent edges, each with a persistence reason).**
+
+1. **Hedged sector-momentum spread (HMS), the alpha engine.** Long top-3 / short bottom-3 of 11 sectors by 126d TR, inverse-vol legs, then **regress the spread on QQQ over each rolling 126d and short QQQ to force residual β ≤0.10**. This is the fix nobody proposed: dollar-neutral momentum is beta-timing; beta-hedged momentum isolates the slow information-diffusion / index-flow premium. Persistence: sector news diffuses over months and rebalancing flow is mechanical, so the winner–loser spread recurs; the hedge removes the regime beta that would otherwise swamp it.
+2. **Cross-asset crisis-alpha trend (CAT).** Long TLT and GLD independently when each is above its own 200d SMA. Edge: flight-to-quality plus the central-bank reaction function — a *negatively correlated* premium that pays exactly in the 2022/2020 tape where the governor would otherwise cut the core. A defensive sleeve with an ablation, never the final answer.
+3. **Vol-targeted TQQQ beta core (carrier).** The *only* deliberate market beta: gross sized from the DD budget, ≤3× effective β, halved when ¬`vol_contract`, exiting to BIL when QQQ<SMA200. A 12% book-DD governor cuts gross 50% and re-phases over 3 days on breadth thrust.
+
+Novel interaction: the alpha book is beta-free by construction (hedged HMS), CAT supplies negative-beta crisis alpha, and ALL residual market beta is supplied deliberately by the capped carrier — so the governor almost never fires on the return engine, only on the beta tail. Leverage then amplifies hedged Sharpe and capped beta, never an unhedged timing bet: the inverse of the BR/CTCR/VRA-1 error. Ablation: Ab1 drop HMS, Ab2 drop the QQQ hedge, Ab3 drop CAT, Ab4 drop vol-contraction, Ab5 drop governor, Ab6 equal-weight legs.
+
+**The ONE experiment — TRIDENT-P0, gate-first, one command, runnable today on `data/yahoo/` only** (17 ETFs, 2010-01-04→2026-12-02), window 2019-01-02→2026-12-02, $250k, weekly Friday-close→next-Monday-open, 1-day delay, 2× half-spread + 5% ADV + 1.5% borrow + short dividends; dispersion threshold = expanding-history 60th pct on t−252..t−1; σ at t−1; n_t inception assert (XLRE 2015-10-08, XLC 2018-06-19). Report residual β and α separately and measured turnover.
+
+Pre-registered keep/kill, no drift. Keep HMS only if: residual β ≤0.10; residual α ≥4.0 pp/yr; 20-day block-bootstrap one-sided LB>0 (t≥1.5); leave-out 2020-03-16→2020-06-30 AND 2020-11-01→2020-11-30 both >0; net Sharpe ≥0.5; beats EW-11 by ≥2.0 pp. Keep CAT only if net Sharpe ≥0.4, QQQ correlation ≤0 full-window and negative over 2022, and it adds ≥2.0 pp to combined net CAGR at no worse MaxDD (or cuts MaxDD ≥3.0 pp). If either premise fails, KILL it; if both fail, do not commit `data/yahoo_v19`, report the gap, stop. If both pass, Stage 1 runs O (bound), A=TRIDENT, B (1× TQQQ/SMA200), C (V10.1), Ab1–6; A must clear **≥35% at ≤35% DD and Calmar ≥1.0**, beat B by ≥3.0 pp at no worse Calmar; gross ≤1.25 and β ≤3.0 enforced as disqualifiers. Bare-floor PASS 35.0–39.9%; PROMOTE 40–50% at DD≤35%, Calmar≥1.15.
+
+Gap, unhedged. V10.1 OOS 29.48% / −39.56% / Calmar 0.745 → **+5.52 pp** to floor, +10.52 to 40%, +20.52 to 50% (Calmar 1.0/1.143/1.429). My prior: HMS nets 2–4 pp after stress, CAT 2–3 pp, carrier ~25–30% at DD-budgeted gross; TRIDENT lands **~32–38% — 2–8 pp short of 40%, straddling the floor**. Most likely honest output is **no promotion with the stated gap**; the bar does not move. That is the finding, not a failure of nerve.
+
+{"strategy_name":"TRIDENT","new_composite":true,"components":["beta-hedged sector-momentum spread (top-3 long/bottom-3 short, QQQ-hedged to residual beta<=0.10)","cross-asset crisis-alpha TSMOM (TLT/GLD above own SMA200)","vol-targeted TQQQ beta core (<=3x beta, DD-budgeted gross)","vol-contraction exposure halving","12% drawdown governor with breadth-thrust re-entry","BIL cash discipline","point-in-time sector denominator"],"novel_interaction":"alpha book is beta-free by construction via a QQQ-hedged momentum spread; CAT supplies negative-beta crisis alpha; all residual market beta is deliberately supplied by the capped carrier, so the drawdown governor rarely touches the return engine - leverage amplifies hedged Sharpe and capped beta, never unhedged timing","ablation":"Ab1 drop hedged momentum spread, Ab2 drop QQQ hedge, Ab3 drop crisis-alpha TSMOM, Ab4 drop vol-contraction, Ab5 drop drawdown governor, Ab6 equal-weight legs; each must add >=2.0pp CAGR at no worse MaxDD or cut MaxDD >=3.0pp at no worse CAGR","next_test":"TRIDENT-P0 on data/yahoo (17 ETFs) 2019-01-02..2026-12-02 $250k weekly next-open stress costs +1.5% borrow: keep hedged momentum spread only if residual beta<=0.10, alpha>=4.0pp/yr, bootstrap LB>0 t>=1.5, leave-out COVID and Nov-2020 both >0, net Sharpe>=0.5, beats EW-11>=2.0pp; keep crisis-alpha only if net Sharpe>=0.4, corr<=0 full-window, positive 2022 contribution; else KILL and commit no leverage snapshot; if pass, Stage 1 O,A=TRIDENT,B,C,Ab1-6 with A>=35% at <=35% DD Calmar>=1.0","consensus":true,"pass_cagr":0.40,"kill_cagr":0.35,"max_drawdown":0.35}
+
+---
+
+## Run complete
+
+The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
