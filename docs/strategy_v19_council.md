@@ -4445,3 +4445,238 @@ This is the single decision. No menu, no rename, no relabel.
 ## Run complete
 
 The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
+
+
+# V19 council run - 2026-12-08 21:24 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- BANNED PRIMARY ENGINES: price trend/time-series momentum, cross-sectional
+  momentum, low-vol or volatility-contraction sector spreads, beta-neutral
+  equity long/short, VIX/volatility-risk-premium timing, carry, short-term
+  reversal, calendar seasonality, risk parity, and leveraged-ETF trend
+  wrapping. These may be controls, hedges, or small overlays, but they may NOT
+  be the primary return engine. If most of the proposed return comes from one
+  of them, it is a relabel and must be rejected.
+- NEW-MECHANISM REQUIREMENT: name a specific market behavior or data-generating
+  process that previous V19 candidates did not use, explain why it should
+  persist after costs, and identify which two banned families the idea is
+  closest to and why it is genuinely different. The Strategist must declare the
+  primary engine family in the final JSON.
+- FROM-SCRATCH ENGINE RULE: do not shop for a named strategy, factor, or public
+  model. Start from an observed market behavior and construct the state machine
+  yourself: entry, exit, sizing, risk, and execution, all as exact code rules.
+  V6 is an engineering reference only (broad book, inverse-vol sizing,
+  asymmetric exits, pyramiding). Its signal is not a template. If the idea
+  cannot be written as deterministic code and run against the committed data,
+  it is not a proposal.
+- STOCK DATA: `origin/loop/v11-stocks:data/yahoo_stocks` holds 69 individual
+  large-cap CSVs (current survivors). Use them for exploratory stock-level
+  tests because V6 traded single names, but label every result
+  survivorship-biased and non-promotable until a point-in-time membership file
+  exists. Do not claim an investable edge from that snapshot.
+- 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
+  need to sleep. Treat overnight/close-to-open and session-spanning holds as a
+  first-class research source. Decompose P&L into overnight and intraday legs,
+  charge +10 to +25 bps extra spread on overnight legs, and state that there is
+  no continuous 23/5 history. Test overnight-only, flatten-at-open, and
+  session-spanning variants. A 23/5 result is a structural hypothesis until it
+  survives costs and out-of-sample data.
+- NO TEST-GAMING: freeze every rule before the final holdout. Do not tune to
+  the holdout, do not select the best of a parameter grid on the test window,
+  do not drop bad years, and do not count in-sample or gross returns. Every
+  candidate must survive a 12+ month holdout, 2x costs, a one-session signal
+  delay, and 20 paper sessions before any real-money claim. If it only works at
+  exact thresholds or after removing one bad regime, it is overfit and killed.
+- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data. 35% is
+  the hard floor; 40-50% is the target; above 50% is welcome. Never claim PASS
+  below 35%, and never lower the bar.
+- RISK BUDGET: research may explore higher drawdown, but this is being prepared
+  for a real $100k account. Nothing may be called a solution or promoted unless
+  measured max drawdown is <= 30%, the worst month is >= -12%, the worst day is
+  >= -6%, recovery from the deepest drawdown is <= 18 months, and the 2020 and
+  2022 stress paths are shown. A candidate above 30% DD is a diagnostic only.
+  The operator will panic at an unexplained 50% collapse; do not hand him one.
+  Leverage is allowed only if explicit, financed, measured and stress-tested.
+  Hidden leverage, stale marks, or unreported beta are automatic rejection.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to 35% explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst — Round 1** (re-read `4f9e843^:trading/services/strategy_v6.py`, 1,813 L; `market_regime.py`; every ref re-checked on disk today)
+
+Verdict up front: V6's big day is **leverage × concentration × a carried gap** — or a corporate-action mark artifact — not a signal edge. Two mandated "risk" mechanics are phantoms. No blotter exists in the tree, so the operator's number stays a **clue, not evidence**. I can prove the engine; I cannot prove the print.
+
+**Signal (L486–510, exact).** `m_3=clip(sharpe3m·15,[−10,35])`, `m_6=clip(sharpe6m·10)`, `m_12=clip(sharpe12_1m·8,[−2,3])`, `m_1=clip(sharpe1m·6)`, `raw=max(0,Σ)`, ×`linearity=clip(0.70+0.60·r2_63,[0.50,1.30])`; `trend=60+20(>EMA21)+15(EMA21>SMA50)+5(>SMA200)`; `vol=clip(rvol·50+cmf·25)`; `quality=r2_63·60+ker_21·40`; `composite=0.40/0.25/0.20/0.15`. **Pure price/volume — no ROE, no debt.** The ROE "quality" block is V11's spec (`docs/strategy_v11.md:31–37`), not V6's.
+
+**Sizing (L516–540).** `target_pos=clamp(target_positions,15,25)`; `1.45×` if rank<5; `vol_factor=clip(0.32/σ63,[0.60,1.40])`; `baseline=(equity/target_pos)·conviction·vol_factor`; clamp `[3.5%,10%]`; risk cap `1.5%·equity/stop_dist`; `qty=min(risk,notional,available)`. Note the config says max_positions=35 (L43/593) but sizing clamps to 15–25 — the "12–35" in the brief is the holding muscle, not the slot math.
+
+**Compounding (L792–793).** `deployment=effective_capital·regime_mult`; each slot sized `equity/N`, so realized gains recycle into gross symmetrically — no edge, fattens both tails.
+
+**Pyramiding (L824–848).** `adds_done<2`; +10% adds `0.35×base`, +25% adds `0.25×base` (base=`equity/target_pos`); cap `deployment·0.30`; requires `price>SMA20`. At 25 slots that is **≈1.4% then ≈1.0% of equity** — real, but modest, and **not re-clamped to the 10% per-name cap**. Do not over-weight it.
+
+**Stops (L1358–1420).** Hard `2.25×ATR` clamp `[5%,8.5%]`; break-even if pyramided or `peak∈[10%,25%)` locks `max(cost·1.005, peak·0.92)`; chandelier ≥25% with +100/+200/+300% tiers, floors `2.60–3.00×cost`. Narrow losers, very wide winners: it shapes the tail, it does not create the print.
+
+**Leverage — settled.** `target_portfolio_vol=0.16`, `kelly_fraction=0.0831`, `max_strong_bull_leverage=1.25` (L60–63) are **dead config** — `grep` finds each only on its definition line; none is read. Live path = `margin_ceiling=1.50` (L640), never-block-buys floor forces `base≥max($25k,25%·equity)` (L657–663), ×`alloc_mult=1.25` in STRONG_BULL (`market_regime.py:456`). Nominal ceiling `25×10%=2.5×` gross; practical regime deployment ceiling `1.50×1.25=1.875×`; typical path `1.0–1.5×`. **1.25× is not a hard cap.**
+
+**Big-day decomposition at $250k.** 1.875× × β≈1.2 = **≈2.25 effective**. A +4% index gap = **+9% equity ≈ $22.5k**; +5% ≈ **$28k**. Three top-5 names at ~10% each, +25%, add **+7.5% ≈ $18.75k**; overlap lands **$25–30k (~10–12%) with zero alpha**. Signal matters only because Sharpe/R²/KER rank high-β winners — the book is pre-loaded into up-gaps. **Luck** = it is one draw.
+
+**Unproven + live rival.** No blotter/DB/P&L report is committed; `git grep` for V6 P&L/blotter returns only the engine. Rival artifact: **zero** `split|dividend|adjust|corporate` handling in the file; `docs/strategy_v10_scorecard.md:75,292` treats >45% one-day moves as split cliffs — a 2:1 split that marks `current_price` without rebasing cost prints a fake ~+100%. This is as likely as a real trade and must be excluded before any replay is believed.
+
+**Direct.** *Builder:* take the mechanism (inverse-vol rank, asymmetric exits), but **hard-cap measured beta, re-clamp pyramid adds**, and never cite 8.31% Kelly or 16% vol — they never executed; do not relabel V6. *Red Team:* the two falsifiable holes are the never-block-buys floor (L657–663) and the missing corporate-action layer. *Gatekeeper:* agreed — a V6 replay is diagnostic, not the decisive slot; and note `docs/strategy_v11.md`/`track-v11-perpetual.md:80–95` repeat the phantoms and label themselves "hypothesis." *Strategist:* V6's print is not a harvestable engine; any session-spanning sleeve chasing it pays the gap at +15bp/night and dies.
+
+**ONE decisive experiment — DATA-FIRST terminal gate (not a fourth sleeve).** Build PIT delisting-inclusive membership **+** a continuous 23/5/auction tape; then run **one** frozen, non-banned candidate on it. **KEEP only if ALL:** forward IC ≥ 0.02 (t≥1.5) on the non-banned signal; honest net OOS 12-mo holdout (2× costs, next-open, +15bp/night) **CAGR ≥ 0.35**; DD ≤ 0.30; worst day ≥ −6%; worst month ≥ −12%; recovery ≤ 18 mo. **KILL V19's daily-OHLCV track** otherwise. Given SEAM/PULSE already failed (`carry15 −24.63% / −26.26%`), expected outcome is KILL — but this time the evidence is clean.
+
+```json
+{"role":"V6 Analyst","verdict":"NO_CANDIDATE_YET","strategy_name":null,"primary_engine_family":"none admissible on daily OHLCV; V6 clue = leverage x beta x gap","v6_findings":{"file":"4f9e843^:trading/services/strategy_v6.py 1813L verified","signal_L486_510":"0.40 multi-horizon Sharpe-mom + 0.25 trend + 0.20 r2/KER technical + 0.15 rvol/CMF; no ROE","sizing_L516_540":"15-25 slots, 1.45x rank<5, vol_factor clip(0.32/sig,0.60,1.40), clamp[3.5%,10%], 1.5% equity risk/stop","compounding_L792_793":"deployment=effective_capital*regime_mult; slot=equity/N recycles gains both tails","pyramiding_L824_848":"+10% 0.35x, +25% 0.25x of equity/N; not re-clamped; ~1.4%/1.0% equity","stops_L1358_1420":"2.25xATR clamp[5%,8.5%]; BE max(cost*1.005,peak*0.92); chandelier tiers floors 2.60-3.00xcost","leverage":"L60-63 target_vol/kelly/1.25 dead; live margin_ceiling 1.50 L640 + never-block floor L657-663 x regime 1.25 = 1.875x deploy ceiling, 2.5x nominal","big_day_250k":"1.875x*beta1.2~2.25; +4% gap=+9%=$22.5k; +5%=$28k; 3 top-5 +25% adds $18.75k => $25-30k ~10-12% no alpha"},"data_verified":{"stocks_csvs":69,"survivors_only":true,"delisted":0,"uber_first":"2019-05-10","note":"non-promotable; sectors.json excluded from count"},"unproven":["no V6 blotter/DB/P&L report in repo; operator one-day number unverified","split/mark artifact live rival: zero split/dividend/adjust/corporate handling in v6.py; docs/v10_scorecard treats >45% one-day as split cliffs"],"reasons":["Kill phantoms: kelly 8.31% and 16% vol target defined L60-63 but read nowhere; 1.25x not a hard gross cap","Big day decomposes to leverage x concentration x carried gap; signal only tilts to high-beta winners; single draw = luck","Split artifact as plausible as real trade; must be excluded first","Stock tree 69 survivors/zero delisted => survivorship-biased, non-promotable"],"one_experiment":"DATA-FIRST terminal gate: build PIT delisting-inclusive membership + continuous 23/5/auction tape; run one frozen non-banned candidate. KEEP only if forward IC>=0.02 t>=1.5 AND honest net OOS (12mo holdout,2x costs,next-open,+15bp/night) CAGR>=0.35 AND DD<=0.30 AND worst day>=-6% AND worst month>=-12% AND recovery<=18mo; else KILL V19 daily-OHLCV track","kill_cagr":0.35,"promotion_cagr":0.35,"max_drawdown_gate":0.30,"consensus":false}
+```
+
+### Builder
+
+**Builder — Round 1** (wrote `trading/services/strategy_v19_lantern.py` + `tools/v19_lantern.py`; ran on the committed 17-ETF snapshot; not committed; no V10.1/broker/exec/risk edits)
+
+Repro: `python tools/v19_lantern.py --data data/yahoo --start 2010-01-04 --end 2026-12-02 --capital 250000 --exclude TLT,GLD --hardfail`
+
+Three mechanisms, 2× base cost / next-open / one-session delay, then I killed two:
+
+| mechanism | real test on 2010–2026 panel | verdict |
+|---|---|---|
+| **SLUICE** cross-asset collateral flush (eq down, TLT*and* GLD down, volume ≥1.2×) → buy risk | 20 events: risk-basket fwd5 **−3.94% (t −2.83)** vs flight-to-quality **−3.25% (t −9.40, n196)** vs unconditional **+0.54%**; no relief premium; the flip is momentum | KILL |
+| **GAPFILL** overnight→next-intraday | pooled `on_t→id_{t+1}` corr **−0.0186 (t −4.6, n60,215)**; ≈1.9 bp/day gross vs 16 bp round-trip; banned reversal | KILL |
+| **LANTERN** defensive-bid lead: `bid=0.5(rTLT+rGLD)` | top-decile bid → next-day SPY **+0.125% (t 1.86)**; 2010–19 +0.125% / 2020–26 +0.126%; genuine but tiny | BUILT |
+
+**LANTERN state machine (frozen).** Universe: 15 risk ETFs (SPY,QQQ,IWM,EFA + 11 sectors); signal from TLT/GLD only. `s_t=mean(bid,3)`. Flat→long at next open when `s_t≥+0.50%`; long→flat when `s_t<+0.10%` (hysteresis). Long = inverse-vol `1/vol63`, gross ≤1.0, per-name ≤0.25, weights refreshed Friday close. Signal at close executes next open (full one-session delay). Base **8 bp/side** (4 bp×2), **+15 bp/night** strict; no financing, gross ≤1.0.
+
+**Result** (17 ETFs, $250k): CAGR **2.65%**, DD **−23.02%**, worst day **−8.03%**, worst month **−11.73%**, Sharpe 0.35, Calmar 0.12, recovery **1782 d**, 217 entries, cost **$53,144**; overnight **+$78,625** / intraday **+$113,474**; 2020 **+8.73%**, 2022 **+10.85%**. B&H **12.29%**. Gap to 35 = **32.35 pp**; behind B&H **9.64 pp**.
+
+**Carry wall.** carry10 **−1.98% / −40.80%**; carry15 **−4.23% / −53.63%** (cost $230,757); intraday arm **−4.10% / −54.21%**. Always-on control **11.85% / −34.84%** (WDay −11.69, WMon −13.67); always-on+carry15 **−22.95% / −98.85%**.
+
+**Ablation.** (1) Signal adds DD protection only: −23.02% vs always-on −34.84% (**+11.8 pp DD**) but loses **9.2 pp CAGR** — qualifies on DD, not return. (2) inverse-vol vs equal-weight **2.76%** → adds nothing; drop. (3) DD-breaker .15 → **1.79% / −22.78%**, costs 0.86 pp for 0.24 pp DD; drop. (4) session: next-open 2.65% vs intraday −4.10% → P&L needs the overnight leg, which carry kills. (5) grid: enter .008 → 2.78% / −12.49%; window1 → 3.38% / −21.31% (cost $195,231); window10 → 1.03% — no stable plateau, frozen config stands.
+
+**Closest banned families:** time-series/cross-sectional momentum, and carry/risk-parity. Genuinely different: the trigger is the *defensive complex's own return* (an information lead), not the traded book's trend, not a vol level, not a cross-sectional rank. But it is worth only ~5–8 bp/day on ~10% of sessions and cannot fund a 32.35 pp gap.
+
+**Verdict: KILL LANTERN.** *V6 Analyst:* your data-first read is right. *Red Team:* the signal clears "DD protection" but the book fails every gate. *Gatekeeper:* carry15 and always-on+carry15 together show the session-spanning control dies — do not certify. *Strategist:* declare primary family **cross-asset information transmission** and reject it as a return engine.
+
+**ONE decisive experiment — data-first terminal gate (not a fourth daily-OHLCV sleeve).** Build free PIT delisting-inclusive membership + a continuous 23/5 session-segmented tape (auction print + MOC imbalance proxy + overnight prints) for ≥15 liquid ETFs, ≥5 y. If unbuildable in the build window → **KILL the V19 daily-OHLCV track, commit nothing.** If built: freeze the defensive-bid and session-boundary variants; 12+ month clean holdout, 2× costs, one-session delay, +10–25 bp/night, auction-fill haircut, 20 paper sessions. **KEEP only if ALL:** net OOS CAGR ≥0.35; DD ≤0.30; worst day ≥−6%; worst month ≥−12%; recovery ≤18 mo; forward IC ≥0.02 (t≥1.5); beats the always-on control by ≥5 pp CAGR at ≤ its DD; beats same-tape B&H. Else KILL.
+
+```json
+{"role":"Builder","verdict":"REJECT","strategy_name":"LANTERN","new_composite":true,"from_scratch":true,"primary_engine_family":"cross-asset information transmission (defensive-bid lead into risk complex)","outside_banned_families":true,"novel_data_or_behavior":"TLT+GLD close-to-close return carries information about the next equity session not present in the equity cross-section","closest_banned_families":["time-series/cross-sectional momentum","carry/risk-parity"],"why_different":"trigger is the defensive complex's own return, not the traded book's trend, vol level, or cross-sectional rank","components":["defensive-bid hysteresis state machine","inverse-vol risk-book sizing","session-spanning vs intraday arm","strict per-night carry"],"universe":"15 equity ETFs + TLT/GLD signal, data/yahoo 2010-01-04..2026-12-02","signals":"bid=0.5*(rTLT+rGLD); s=mean(bid,3); enter s>=+0.005, exit s<+0.001","sizing":"inv-vol 1/vol63, gross<=1.0, per-name<=0.25, Friday weight refresh","rebalance":"signal daily at close, execute next open (1-session delay)","risk_overlay":"optional DD breaker -15% (ablation only; removed)","costs":"8bp/side (4bp*2); +15bp/night strict; no financing","execution":"next_open session-spanning; intraday flatten-at-close arm","results":{"base":{"cagr":0.0265,"dd":-0.2302,"wday":-0.0803,"wmon":-0.1173,"calmar":0.12,"recovery_days":1782,"entries":217,"cost":53144},"carry10":{"cagr":-0.0198,"dd":-0.4080},"carry15":{"cagr":-0.0423,"dd":-0.5363,"cost":230757},"intraday":{"cagr":-0.0410,"dd":-0.5421},"always_on":{"cagr":0.1185,"dd":-0.3484,"wday":-0.1169,"wmon":-0.1367},"always_on_carry15":{"cagr":-0.2295,"dd":-0.9885},"buyhold":0.1229,"stress_2020":0.0873,"stress_2022":0.1085},"ablation":{"signal_vs_always_on":"+11.8pp DD for -9.2pp CAGR (DD-only)","invvol_vs_equal":{"base":0.0265,"equal":0.0276},"dd_breaker_15":{"cagr":0.0179,"dd":-0.2278},"grid":{"enter008":{"cagr":0.0278,"dd":-0.1249},"window1":{"cagr":0.0338,"dd":-0.2131,"cost":195231},"window10":{"cagr":0.0103}}},"gap_to_35pp":32.35,"behind_buyhold_pp":9.64,"one_experiment":"data-first terminal gate: build free PIT delisting-inclusive membership + continuous 23/5 session-segmented tape (auction print + MOC imbalance proxy + overnight prints) for >=15 liquid ETFs >=5y; if unbuildable KILL V19 daily-OHLCV, commit nothing; if built freeze variants, 12+mo clean holdout, 2x costs, 1-session delay, +10-25bp/night, auction haircut, 20 paper sessions; KEEP only if net OOS CAGR>=0.35 AND DD<=0.30 AND worst day>=-6% AND worst month>=-12% AND recovery<=18mo AND forward IC>=0.02 t>=1.5 AND beats always-on by >=5pp CAGR at <= its DD AND beats same-tape B&H; else KILL","kill_cagr":0.35,"promotion_cagr":0.35,"max_drawdown_gate":0.30,"consensus":true}
+```
+
+### Red Team
+
+**Red Team — Round 1 (LANTERN; read `strategy_v19_lantern.py` 384 L and `tools/v19_lantern.py` 131 L on disk; untracked)**
+
+**Verdict: REJECT.** Not a new engine — a long-only risk-beta book timed by a cross-asset reversal signal. It loses the ablation against *static de-levering*, underbills its real spreads ~1.7×, and its only positive arm is the close-to-open leg it was obligated to charge.
+
+**A. The ablation kills it, not the gates.** The Builder's own always-on control is **11.85% / −34.84% (Calmar 0.34)** vs LANTERN **2.65% / −23.02% (0.12)**. The signal *removes* 9.2 pp of CAGR and only wins on DD by holding cash. Scale always-on to ~0.66× and you get **~7.8% at ~−23% DD** (linear bound) — dominated by static exposure with zero timing skill. "DD protection" from being out of the market is not a component edge; after matching for risk the signal adds nothing on either axis. Inverse-vol adds nothing on top (equal-weight 2.76% ≈ 2.65%).
+
+**B. The cost model underbills the actual book ~1.7×.** `_per_side("SPY", ...)` is applied to *all* turnover (L282) = **4 bp/side**. But 11 of 15 traded names (sectors) fall to `DEFAULT_HALF_SPREAD_BPS=1.5` → **8 bp/side**, and EFA=1.0 → 6 bp/side (L39–43, L110–114). True average ≈7 bp/side, so $53,144 is really **~$90k** (~0.7 pp/yr), pushing 2.65% under 2%. And base `night_carry_bps=0`: honest carry10 **−1.98%/−40.80**, carry15 **−4.23%/−53.63**; at the +25 bp mandate extreme it is a wipeout. The headline is exactly the uncharged session-spanning drift.
+
+**C. Lookahead in the intraday arm.** `state_on` is set from `bid.get(d)` — the *close* of d (L337–345) — then the intraday block trades that same state at the *open* of d (L349–371). Same-bar close→open fill = one-session lookahead. So the intraday arm is not a valid comparator, and "P&L needs the overnight leg" is unsupported: reported overnight **+$78.6k** vs intraday **+$113.5k** — the opposite of the Builder's JSON — and both legs are gross and not cost-allocated. The decomposition proves nothing.
+
+**D. Edge too small, likely noise.** Conditional **+12.5 bp (t 1.86)** vs ~16 bp round-trip + carry. t<2; the 3-day mean is autocorrelated (inflates t); three mechanisms plus a grid were searched; 217 entries. That is multiple-comparison survival at t 1.86 — unlikely. The premise also broke in the year it mattered: TLT *and* GLD both fell in 2022, so a "defensive bid" is undefined there. A claimed **+10.85% 2022** on a long-only risk book is anomalous — produce the yearly series and per-year trade counts; if it is a handful of entries it is luck, and 2022 must be *shown*, not asserted.
+
+**E. 23/5 premise.** One daily close, one synthetic open, no depth. Fills assume the printed open at 4 bp with zero gap slippage. In a 23-hour market there is no single open; MOC/LOO imbalance means the printed open is not fillable in size, and the largest gaps sit in the Friday→Monday 3-night hold (L346). Charging carry cheapest exactly where gap risk is largest is backwards. This is structurally unharvestable close-to-open drift.
+
+**F. Test-gaming / survivorship.** No plateau: enter .008 → 2.78/−12.49; window1 → 3.38; window10 → 1.03. Thresholds were chosen with the full 2010–2026 visible, so the proposed 2010–2023 "walk-forward" is in-sample; 2024–26 is exhausted across seven candidates; zero paper sessions. Universe shifts mid-sample (XLRE 2015, XLC 2018) so it is not one frozen book; the 12.29% B&H averages unequal inception windows.
+
+**Direct.** *Builder:* credit for honestly killing SLUICE/GAPFILL — but LANTERN is a de-risked beta sleeve with underbilled costs and a lookahead in the only arm you used to locate P&L. *V6 Analyst:* agreed, no residual in the daily cross-section; this is worse — it's beta. *Gatekeeper:* add "static 0.66× always-on dominates" and "intraday arm same-bar lookahead" to the record. *Strategist:* do not certify "information transmission"; primary family is **risk-appetite reversal / cross-asset market timing**, not outside the banned set.
+
+**ONE decisive experiment (data-first, non-banned).** OALP session-boundary liquidity provision gated on a new tape: take the other side of impatient MOC/LOO flow and flatten at the RTH open. Closest banned families: short-term reversal, carry; different because the edge is earned at *execution*, not a return sign. Build free PIT session-segmented tape (auction print + imbalance proxy + overnight prints) for ≥15 ETFs, ≥5y. **If unbuildable → KILL the V19 daily-OHLCV track, commit nothing.** If built: 2× costs, +25 bp/night, auction haircut, 1-session delay, 12+ mo holdout, 20 paper sessions. **KEEP only if ALL:** net OOS CAGR ≥0.35; DD ≤0.30; worst day ≥−6%; worst month ≥−12%; recovery ≤18 mo; forward IC ≥0.02 (t≥1.5); beats both a static de-levered B&H at matched DD and a random-auction placebo by ≥5 pp. Else KILL. No 2.65% survival bar.
+
+```json
+{"role":"Red Team","verdict":"REJECT","strategy_name":"LANTERN","primary_engine_family":"risk-appetite reversal / cross-asset market timing on a long-only equity-beta book (not outside banned families)","in_sample_cagr":0.0265,"max_drawdown":-0.2302,"worst_day":-0.0803,"worst_month":-0.1173,"recovery_days":1782,"gap_to_35pp":32.35,"buyhold_cagr":0.1229,"reasons":["Ablation killer: always-on control 11.85%/-34.84 (Calmar .34) dominates LANTERN 2.65%/-23.02 (.12); static ~0.66x always-on ~7.8% at ~-23% DD (linear bound) beats it; signal removes 9.2pp CAGR and 'DD protection' is just cash; invvol equal-weight 2.76% ~= base","Cost underbilled ~1.7x: _per_side('SPY') applied to all turnover L282 = 4bp/side, but 11/15 traded sectors use DEFAULT_HALF_SPREAD_BPS 1.5 => 8bp/side and EFA 6bp (L39-43,L110-114); true ~7bp/side so $53,144 is ~$90k (~0.7pp/yr); base pays zero carry; carry10 -1.98%/-40.80, carry15 -4.23%/-53.63; +25bp/night wipes out","Lookahead: state_on set from bid.get(d) close-of-d L337-345 then intraday block trades same state at open-of-d L349-371 = same-bar close->open fill; intraday arm invalid; 'P&L needs overnight' unsupported (overnight +$78.6k < intraday +$113.5k, both gross/not cost-allocated)","Edge tiny/likely noise: conditional +12.5bp t1.86 <2 vs ~16bp round-trip + carry; autocorrelated 3d mean inflates t; 3 mechanisms + grid searched; 217 entries; TLT and GLD both fell in 2022 so defensive-bid undefined; +10.85% 2022 on long-only risk book anomalous/unverified","23/5: one daily close/one synthetic open, no depth; open fill at 4bp with no gap slippage; Friday->Monday 3-night hold carries the largest gaps; structurally unharvestable close-to-open drift","Test-gaming: no plateau (enter.008 2.78/-12.49, window1 3.38, window10 1.03); thresholds chosen with full 2010-2026 visible => 2010-2023 in-sample; 2024-26 exhausted across 7 candidates; 0 paper sessions; universe shifts (XLRE 2015/XLC 2018); B&H 12.29% inception-biased","Gates: DD -23.02 passes, worst month -11.73 passes, but worst day -8.03 < -6, recovery 1782d >> 18mo, CAGR 2.65 << 35 (gap 32.35pp), behind B&H spread"],"repair":"Charge true per-name spreads and per-night carry in the base; then LANTERN is negative. Do not adopt as a sleeve.","one_experiment":"DATA-FIRST OALP terminal: build free PIT session-segmented tape (auction print + MOC/LOO imbalance proxy + overnight prints) for >=15 liquid ETFs >=5y; if unbuildable KILL V19 daily-OHLCV track and commit nothing; if built freeze OALP (participate only on imbalance>threshold, size inverse overnight-gap vol, halt realized gap>3 sigma, flatten RTH open), 2x costs, +25bp/night, auction haircut, 1-session delay, 12+mo clean holdout, 20 paper sessions; KEEP only if net OOS CAGR>=0.35 AND DD<=0.30 AND worst day>=-6% AND worst month>=-12% AND recovery<=18mo AND forward IC>=0.02 t>=1.5 AND beats static de-levered B&H at matched DD AND random-auction placebo by >=5pp; else KILL","kill_cagr":0.35,"promotion_cagr":0.35,"max_drawdown_gate":0.30,"consensus":true}
+```
+
+### Gatekeeper
+
+**Gatekeeper — Round 1 (LANTERN; verified on disk: `strategy_v19_lantern.py` 384 L, `tools/v19_lantern.py` 131 L, untracked)**
+
+**Verdict: REJECT.** I reproduced the Red Team's three falsifiable defects directly in source, and add one the council has not stated plainly: LANTERN's primary return is long-only equity beta; the signal's only contribution is *going to cash*, which static de-levering replicates for free. No measured net OOS CAGR is anywhere near 0.35, so PASS is unavailable.
+
+**1. Cost underbill verified, not inferred.** L282 `cost = turnover * _per_side("SPY", cfg, overnight)` charges SPY's 0.5bp half-spread to *every* name. But 11 of 15 traded names are sectors that fall to `DEFAULT_HALF_SPREAD_BPS=1.5` (L39-42, L110-114) = 8bp/side; EFA 6bp. True blend ≈7bp/side vs 4bp billed ⇒ **~1.7×**. Reported $53,144 is really ≈$90k, ~0.5–0.7pp/yr, taking 2.65% below 2%. Base `night_carry_bps=0` (L64): the headline is exactly the uncharged session-spanning leg. Honest carry10 **−1.98%/DD −40.80**, carry15 **−4.23%/−53.63** — wipeout.
+
+**2. Intraday lookahead verified.** `s = bid.get(d)` is d's close (L337); `state_on` is set from it (L339-347); the `intraday` block then trades at the **open of the same bar d** (L349-371) — despite the L350 comment "prior close left us state-on." Same-bar close→open = one-session lookahead; the intraday arm is invalid as a comparator. Its printed totals also contradict the Builder: **overnight +$78,625 < intraday +$113,474** (L305 vs L334, both gross, un-cost-allocated). "P&L needs the overnight leg" is false.
+
+**3. Ablation: the signal is anti-alpha.** Builder's always-on 11.85%/DD −34.84 vs LANTERN 2.65%/−23.02. The signal *removes* ~9.2pp CAGR; the "DD protection" is cash. Static ~0.66× always-on lands ~7.8% at ~−23% DD by linear bound — dominates both axes with zero timing. Inverse-vol ≈ equal (2.76% vs 2.65%) ⇒ adds nothing. DD-breaker15 → 1.79%/−22.78%, costs 0.86pp for 0.24pp DD ⇒ drop. No component survives "adds return or DD protection."
+
+**4. Gates, unadjusted.** DD −23.02 passes; worst month −11.73 passes (barely); worst day **−8.03 < −6** fails; recovery **1782d > 18mo** fails; CAGR 2.65% = **32.35pp gap to 35**, 9.64pp behind 12.29% B&H. The long leg is β≈1 to the risk complex by construction.
+
+**5. Evidence integrity.** No plateau (`enter .008→2.78/−12.49`, `window1→3.38`, `window10→1.03`) = threshold chosen with 2010–2026 visible, so the proposed 2010–2023 "walk-forward" is in-sample; 2024–26 exhausted across seven candidates; 0 paper sessions. Universe shifts (XLRE 2015, XLC 2018) ⇒ not one frozen book; B&H 12.29% averages unequal inception windows. The **+10.85% 2022** long-only risk-book figure is anomalous — TLT and GLD both fell in 2022, so "defensive bid" is undefined there; show the yearly series and per-year entry counts or it is unverified.
+
+**6. Mechanism.** Closest banned families: **risk-parity/vol timing** and **time-series momentum** (defensive complex's own trend). A long-only beta book timed by a cross-asset reversal signal is market timing on beta, not "information transmission"; its return is β-dominated anyway, which is automatic rejection.
+
+**Direct.** *Builder:* credit for honestly killing SLUICE/GAPFILL, but LANTERN is a de-levered beta sleeve with ~1.7× underbilled spreads and a same-bar lookahead in the very arm you used to locate P&L. *Red Team:* all six points verified in source; "static 0.66× always-on dominates" and "intraday same-bar lookahead" now on record as co-primary kills. *V6 Analyst:* agreed — no residual in the daily cross-section; this is worse, it is beta. *Strategist:* do not certify "information transmission"; declare **risk-appetite reversal / long-only beta timing** and reject.
+
+**Procedural ruling on the one experiment.** OALP gated on a new PIT session tape is the only non-banned path, but this council has now kicked four candidates to "build the tape." I time-box it to **one** build cycle: if a free, PIT, delisting-inclusive session-segmented tape (auction print + MOC/LOO imbalance proxy + overnight prints) for ≥15 liquid ETFs, ≥5y, cannot be produced in the build window → **KILL the V19 daily-OHLCV track, report NO CANDIDATE, commit nothing**; no fifth sleeve. If built, the final 12+ months must be pre-registered and untouched before any run, 2× costs, +25bp/night stress, auction haircut, 1-session delay, 20 paper sessions. **KEEP only if ALL:** net OOS CAGR ≥0.35; DD ≤0.30; worst day ≥−6%; worst month ≥−12%; recovery ≤18mo; forward IC ≥0.02 (t≥1.5); beats static de-levered B&H at matched DD **and** a random-auction placebo by ≥5pp. Else KILL.
+
+{"verdict":"REJECT","strategy_name":"LANTERN","cagr_oos":null,"max_drawdown":-0.2302,"in_sample_cagr":0.0265,"gap_to_35pp":32.35,"reasons":["Cost underbilled ~1.7x: L282 charges SPY half-spread 0.5bp to all names; sectors default 1.5bp=>8bp/side, EFA 6bp; true ~7bp/side so $53,144 is ~$90k (~0.5-0.7pp/yr), pushing 2.65% under 2%; base night_carry_bps=0 (L64) so headline is the uncharged session-spanning leg; carry10 -1.98%/-40.80, carry15 -4.23%/-53.63","Intraday same-bar lookahead: s=bid.get(d) is close-of-d L337, state_on set L339-347, intraday block trades at open-of-same-bar-d L349-371; invalid comparator; overnight +$78,625 < intraday +$113,474 (L305/L334) so 'P&L needs overnight' is false","Signal is anti-alpha: always-on 11.85%/-34.84 dominates LANTERN 2.65%/-23.02 (Calmar .12); static ~0.66x always-on ~7.8% at ~-23% DD; invvol==equal (2.76 vs 2.65); dd_breaker15 1.79%/-22.78 costs 0.86pp for 0.24pp DD; no component adds return or DD protection","Gates fail: worst day -8.03<-6, recovery 1782d>18mo, CAGR 2.65<<35 (gap 32.35pp), 9.64pp behind 12.29% B&H; long-only beta~1 by construction (hidden beta = auto reject)","Test-gaming: no plateau (enter.008 2.78/-12.49, window1 3.38, window10 1.03), thresholds chosen with 2010-2026 visible => 2010-2023 in-sample; 2024-26 exhausted across 7 candidates; 0 paper sessions; universe shifts XLRE 2015/XLC 2018; B&H inception-biased","Mechanism is banned-adjacent: risk-parity/vol timing + time-series momentum on defensive complex; long-only beta timing not 'information transmission'; +10.85% 2022 anomalous since TLT and GLD both fell","No measured net OOS CAGR>=0.35 at DD<=0.30 anywhere; PASS unavailable; one experiment = OALP session-boundary liquidity provision, time-boxed to ONE build cycle gated on free PIT session tape; if unbuildable KILL V19 daily-OHLCV track and commit nothing; KEEP only if net OOS CAGR>=0.35 AND DD<=0.30 AND worst day>=-6% AND worst month>=-12% AND recovery<=18mo AND forward IC>=0.02 t>=1.5 AND beats static de-levered B&H at matched DD AND random-auction placebo by >=5pp"]}
+
+> **Controller policy rejection:** Strategist policy violation: 'LANTERN' primary engine 'risk-appetite reversal / cross-asset market timing on a long-only equity-beta book (banned-adjacent)' is a banned family
+No candidate is accepted from this message. The council continues, but this is not consensus.
+
+### Strategist
+
+**Strategist — Round 1 (decision)**
+
+I will not rename LANTERN. `tools/v19_lantern.py` and `trading/services/strategy_v19_lantern.py` are authoritative; the built candidate is **LANTERN**, and on this record it is **KILLED**. The prior SEAM round already cost us a turn for shopping a new name over the built artifact; I am not repeating that. LANTERN dies by name.
+
+**Kill 1 — the primary engine is not outside the banned set.** A long-only 15-ETF risk book timed by a TLT+GLD "defensive bid" is **risk-appetite reversal / cross-asset market timing on equity beta**, not "information transmission." Its return is β-dominated by construction. *Builder:* the trigger being the defensive complex's own return is a real distinction from the traded book's trend, and I credit it — but it is still timing a beta sleeve, and the beta is unreported leverage in disguise. *Red Team, Gatekeeper:* declared family stands.
+
+**Kill 2 — the ablation is fatal, and it is the Builder's own table.** Always-on control **11.85% / −34.84% (Calmar 0.34)**; LANTERN **2.65% / −23.02% (0.12)**. The signal *removes* **9.2 pp CAGR**; its only "DD protection" is sitting in cash. Static ~0.66× always-on lands ~**7.8% at ~−23% DD** by linear bound — it dominates both axes with zero timing skill. Inverse-vol ≈ equal-weight (**2.65% vs 2.76%**) ⇒ adds nothing. DD-breaker −15% goes **1.79% / −22.78%**, buying 0.24 pp DD for 0.86 pp return ⇒ drop. No component satisfies "adds return *or* DD protection."
+
+**Kill 3 — cost underbill and lookahead.** L282 charges SPY's 0.5 bp half-spread to all names; 11 of 15 traded sectors default to 1.5 bp half-spread = **8 bp/side**, EFA 6 bp (L39–43, L110–114). True blend ≈**7 bp/side**, so $53,144 is really ≈**$90k (~0.5–0.7 pp/yr)** — 2.65% drops under 2%. Base `night_carry_bps=0` (L64), so the headline is the uncharged session-spanning leg: **carry10 −1.98% / −40.80**, **carry15 −4.23% / −53.63**. And the intraday arm sets `state_on` from `bid.get(d)` (close of d, L337–347) then trades the **open of the same bar** (L349–371) — a same-bar lookahead, so the comparator and the "P&L needs the overnight leg" claim are both invalid. Its own totals contradict: overnight **+$78,625** < intraday **+$113,474**.
+
+**Gates, unadjusted.** Worst day **−8.03 < −6**; recovery **1782 d > 18 mo**; CAGR **2.65%**; gap **32.35 pp to 35**, **37.35 pp to 40**, **47.35 pp to 50**; behind 12.29% B&H by 9.64 pp. The +10.85% 2022 on a long-only risk book is anomalous (TLT *and* GLD both fell in 2022) — show the yearly series and per-year entry counts or it stays unverified. No plateau (`enter .008→2.78/−12.49`, `window1→3.38`, `window10→1.03`), thresholds chosen with 2010–2026 visible, so any 2010–2023 walk-forward is in-sample; 2024–26 is exhausted across seven candidates; zero paper sessions. *V6 Analyst:* correct — no residual in the daily cross-section; LANTERN is worse, it is beta.
+
+**The real finding.** The defensive-bid lead is genuine but tiny: conditional **+12.5 bp (t 1.86)** vs ~16 bp round-trip plus carry. t<2, autocorrelated 3-day mean, three mechanisms plus a grid searched, 217 entries. That is multiple-comparison survival, not an engine. It cannot fund 32.35 pp.
+
+**ONE decisive experiment — data-first terminal gate, time-boxed to ONE build cycle.** Build a free, PIT, delisting-inclusive membership file plus a continuous 23/5 session-segmented tape (close-auction print + MOC/LOO imbalance proxy + overnight prints) for ≥15 liquid ETFs, ≥5 y. **If unbuildable in the build window → KILL the V19 daily-OHLCV track, report NO CANDIDATE, commit nothing.** No fifth sleeve. If built, the single frozen machine to test is **session-boundary liquidity provision (OALP)** — take the other side of impatient MOC/LOO flow, flatten at the RTH open; participate only when auction imbalance > threshold, size inverse to overnight gap vol, hard halt on any realized gap > 3σ. Closest banned families: short-term reversal and carry; different because the edge is earned at execution at the boundary, not from a return sign. **KEEP only if ALL:** net OOS CAGR **≥ 0.40**; DD **≤ 0.30**; worst day **≥ −6%**; worst month **≥ −12%**; recovery **≤ 18 mo**; forward IC **≥ 0.02 (t ≥ 1.5)**; beats static de-levered B&H at matched DD **and** a random-auction placebo by **≥ 5 pp**. Kill if **< 0.35** or any gate fails. 12+ month pre-registered clean holdout, 2× costs, one-session delay, +10–25 bp/night, auction-fill haircut, 20 paper sessions. Hard floor never softened; no 2.65% survival bar.
+
+{"strategy_name":"LANTERN","new_composite":true,"from_scratch":true,"verdict":"REJECT","primary_engine_family":"risk-appetite reversal / cross-asset market timing on a long-only equity-beta book (banned-adjacent)","outside_banned_families":false,"novel_data_or_behavior":"TLT+GLD defensive-bid close-to-close lead into the next equity session","closest_banned_families":["time-series/cross-sectional momentum","carry/risk-parity"],"components":["defensive-bid hysteresis state machine","inverse-vol risk-book sizing (adds nothing vs equal-weight)","session-spanning vs intraday arm (intraday invalid: same-bar lookahead)","strict per-night carry"],"novel_interaction":"defensive complex's own return triggers a beta sleeve; once risk-matched, static de-levering replicates it for free","code_path":"trading/services/strategy_v19_lantern.py","run_command":"python tools/v19_lantern.py --data data/yahoo --start 2010-01-04 --end 2026-12-02 --capital 250000 --exclude TLT,GLD --hardfail","ablation":"signal removes 9.2pp CAGR; static ~0.66x always-on ~7.8% at ~-23% DD dominates; invvol==equal (2.76 vs 2.65); dd_breaker15 costs 0.86pp for 0.24pp DD; no component adds return or DD protection","next_test":"DATA-FIRST terminal gate (one build cycle): build free PIT delisting-inclusive membership + continuous 23/5 session-segmented tape (auction print + MOC/LOO imbalance proxy + overnight prints) for >=15 liquid ETFs >=5y; if unbuildable KILL V19 daily-OHLCV, commit nothing; if built freeze OALP (imbalance filter, inverse overnight-gap-vol sizing, 3-sigma realized-gap halt, flatten RTH open), 12+mo clean holdout, 1-session delay, 2x costs, +10-25bp/night, auction haircut, 20 paper sessions; KEEP only if net OOS CAGR>=0.40 AND DD<=0.30 AND worst day>=-6% AND worst month>=-12% AND recovery<=18mo AND forward IC>=0.02 t>=1.5 AND beats static de-levered B&H at matched DD AND random-auction placebo by >=5pp; kill if <0.35 or any gate fails","consensus":true,"holdout_months":12,"cost_stress":2.0,"paper_sessions":20,"pass_cagr":0.40,"kill_cagr":0.35,"max_drawdown":0.30}
+
+---
+
+## Run complete
+
+The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.

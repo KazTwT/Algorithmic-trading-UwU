@@ -516,10 +516,35 @@ def main() -> int:
             )
             if role.name == "Builder":
                 builder_code = changed_code_artifact() or builder_code
-            if role.name == "Gatekeeper":
-                gatekeeper_payload = enforce_gatekeeper(text)
-            if role.name == "Strategist":
-                strategist_payload = enforce_strategist(text, builder_code)
+            try:
+                if role.name == "Gatekeeper":
+                    gatekeeper_payload = enforce_gatekeeper(text)
+                if role.name == "Strategist":
+                    strategist_payload = enforce_strategist(text, builder_code)
+            except SystemExit as exc:
+                message = str(exc)
+                ruling = (
+                    f"\n> **Controller policy rejection:** {message}\n"
+                    "No candidate is accepted from this message. The council "
+                    "continues, but this is not consensus.\n"
+                )
+                append(args.transcript, ruling)
+                history.append(ruling)
+                print(ruling, flush=True)
+                if role.name == "Gatekeeper":
+                    gatekeeper_payload = {
+                        "verdict": "REJECT",
+                        "cagr_oos": None,
+                        "max_drawdown": None,
+                        "reasons": [message],
+                    }
+                if role.name == "Strategist":
+                    strategist_payload = {
+                        "consensus": False,
+                        "strategy_name": None,
+                        "gatekeeper_verdict": "REJECT",
+                        "reasons": [message],
+                    }
             block = f"\n### {role.name}\n\n{text}\n"
             append(args.transcript, block)
             history.append(block)
@@ -557,6 +582,8 @@ def main() -> int:
         "kill_cagr": strategist_payload.get("kill_cagr"),
         "max_drawdown": strategist_payload.get("max_drawdown"),
         "gatekeeper_verdict": gatekeeper_payload.get("verdict"),
+        "cagr_oos": gatekeeper_payload.get("cagr_oos"),
+        "max_drawdown_measured": gatekeeper_payload.get("max_drawdown"),
         "gatekeeper_reasons": gatekeeper_payload.get("reasons", []),
         "transcript": str(args.transcript),
     }
