@@ -825,3 +825,46 @@ put-spread carry remains **UNREJECTED - still not a candidate** with a negative
 MC 5th-percentile CAGR. No V10.1 setting, execution path, order, test,
 credential or `main` checkout was touched. Deterministic seeds only. No commit
 or push was made by this research run.
+
+---
+
+## 15. Round-7 independent point-in-time check and gate re-run
+
+No construction, weight, stress row or table was changed this turn. Two things
+were independently re-verified from outside the earlier harness.
+
+**1. The 2018-02-02 term-structure inversion is real.** `^VIX` and `^VIX3M`
+were re-fetched from the Yahoo chart API with shell `curl` for 2018-02-01 ->
+2018-02-06 and parsed separately from any prior in-memory snapshot:
+
+| Session | ^VIX | ^VIX3M | Signal at close |
+|---|---:|---:|---|
+| 2018-02-01 | 13.47 | 14.72 | contango (hold) |
+| 2018-02-02 | **17.31** | **17.03** | **inverted (exit next open)** |
+| 2018-02-05 | 37.32 | 28.13 | inverted |
+| 2018-02-06 | 29.98 | 23.75 | inverted |
+
+The 2018-02-02 inversion (VIX 1.6% above VIX3M) is confirmed, so the specified
+rule sold at the 2018-02-05 open and paid the open gap rather than the close.
+The pinned `data/yahoo_vol/SVXY.csv` tape also matches the §2.1 numbers:
+2018-02-02 close 211.20, 2018-02-05 open 200.00 / close 143.64, 2018-02-06
+open 23.40 / close 24.48. The -5.30% open gap, the -31.99% first-day close and
+the -88.41% two-day close are reproduced. The stale-signal failure in §6
+therefore stands.
+
+**2. The guarded gate passes on this branch.** Run from the worktree root
+`/home/runner/work/Algorithmic-trading-UwU/Algorithmic-trading-UwU.loop/v16-vol`
+on branch `loop/v16-vol`:
+
+| Check | Command | Result |
+|---|---|---|
+| Django system check | `python tools/loop/offline_test_guard.py . check` | **PASS** (0 issues, exit 0) |
+| Migration drift | `python tools/loop/offline_test_guard.py . migrations` | **PASS** (no changes, exit 0) |
+| Trading + portfolio suite | `python tools/loop/offline_test_guard.py . test` | **PASS** (1,182 tests, OK, exit 0) |
+
+The strategy verdict is unchanged: **gate closed**; best honest construction
+**24.26% CAGR / 24.95% MaxDD** (15.74 points short of 40%); stress harness
+**23.62% / 24.26%**; forced 2018-02-05/06 stale hold **30.70% MaxDD**, not
+paper-eligible; SPY put-spread carry **UNREJECTED - still not a candidate**.
+No V10.1 setting, execution path, order, test, credential or `main` checkout
+was touched. Deterministic seeds only. No commit or push was made.
