@@ -30,6 +30,7 @@ jobs:
       COUNCIL_MIN_CAGR: "0.35"
       COUNCIL_MAX_RETRIES: "2"
       COUNCIL_TURN_TIMEOUT: "900"
+      COUNCIL_BUILDER_TIMEOUT: "1800"
       COUNCIL_RETRY_WAIT: "15"
       COUNCIL_ASSIGNEE: KazTwT
       TOKENROUTER_API_KEY: ${{ secrets.TOKENROUTER_API_KEY }}
@@ -95,7 +96,7 @@ jobs:
           fi
 
       - name: Notify consensus
-        if: always()
+        if: success()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 tools/loop/notify_council.py || echo "consensus notification failed"
@@ -108,7 +109,7 @@ jobs:
         run: python3 tools/loop/notify_cycle.py || echo "cycle notification failed"
 
       - name: Dispatch the next cycle
-        if: success()
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ secrets.DISPATCH_TOKEN }}
         run: |

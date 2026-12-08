@@ -23,6 +23,7 @@ MODEL = os.environ.get(
 MIN_CAGR = float(os.environ.get("COUNCIL_MIN_CAGR", "0.35"))
 MAX_RETRIES = max(0, int(os.environ.get("COUNCIL_MAX_RETRIES", "2")))
 TURN_TIMEOUT = int(os.environ.get("COUNCIL_TURN_TIMEOUT", "1200"))
+BUILDER_TIMEOUT = int(os.environ.get("COUNCIL_BUILDER_TIMEOUT", "1800"))
 RETRY_WAIT = int(os.environ.get("COUNCIL_RETRY_WAIT", "15"))
 
 MANDATE = f"""
@@ -216,7 +217,7 @@ def run_agent(role: Role, prompt: str, session: str | None) -> tuple[str, str]:
                 text=True,
                 encoding="utf-8",
                 errors="replace",
-                timeout=TURN_TIMEOUT,
+                timeout=BUILDER_TIMEOUT if role.name == "Builder" else TURN_TIMEOUT,
             )
             if result.returncode:
                 raise RuntimeError(
