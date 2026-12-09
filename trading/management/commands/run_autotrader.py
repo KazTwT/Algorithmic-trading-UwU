@@ -244,13 +244,40 @@ class Command(BaseCommand):
         # 1. Acquire OS-Level Exclusive Singleton Lock
         lock = SingleInstanceLock()
         if not lock.acquire():
+            owner = self._lock_owner(lock)
             self.stderr.write(
                 self.style.ERROR(
                     "[AutoTrader Singleton Lock] Another autotrader daemon is already running. "
                     "Exclusive OS file lock held. Exiting duplicate process."
                 )
             )
-            sys.exit(1)
+            self.stderr.write(
+                f"[AutoTrader Lock] path={lock.lockfile_path} owner={owner or '<unknown>'}"
+            )
+            if self._lock_is_stale():
+                # The lock outlived its daemon (a forked worker or a wedged
+                # supervisor kept the file description open).  Nothing is
+                # pulsing, so no order path is active: start on a fresh inode
+                # rather than refusing to trade until the next container.
+                self.stderr.write(
+                    "[AutoTrader Lock] owner has not pulsed recently; reclaiming "
+                    "the stale lock."
+                )
+                try:
+                    os.unlink(lock.lockfile_path)
+                except OSError as unlink_err:
+                    self.stderr.write(f"[AutoTrader Lock] unlink note: {unlink_err}")
+                lock = SingleInstanceLock()
+                if lock.acquire():
+                    self.stderr.write("[AutoTrader Lock] stale lock reclaimed.")
+                else:
+                    self.stderr.write(
+                        "[AutoTrader Lock] reclaim failed; another live process "
+                        "still holds it."
+                    )
+                    sys.exit(1)
+            else:
+                sys.exit(1)
 
         try:
             self._execute_supervised(*args, **options)
@@ -328,6 +355,62 @@ class Command(BaseCommand):
             call_command("migrate", interactive=False, verbosity=1)
         except Exception as exc:
             logger.warning(f"[Boot] Schema check/migration note: {exc}")
+
+    @staticmethod
+    def _lock_owner(lock) -> str:
+        """Describe the process recorded in the lock file (never raises)."""
+        try:
+            with open(lock.lockfile_path, "r", encoding="utf-8", errors="ignore") as fh:
+                text = fh.read(300).replace("\n", " | ").strip()
+        except OSError as exc:
+            return f"<unreadable: {exc}>"
+        pid = None
+        started = None
+        for part in text.split("|"):
+            part = part.strip()
+            if part.startswith("PID:"):
+                try:
+                    pid = int(part.split(":", 1)[1].strip())
+                except ValueError:
+                    pid = None
+            elif part.startswith("Started:"):
+                try:
+                    started = float(part.split(":", 1)[1].strip())
+                except ValueError:
+                    started = None
+        alive = False
+        if pid:
+            try:
+                os.kill(pid, 0)
+                alive = True
+            except (OSError, ProcessLookupError):
+                alive = False
+        age = f"{time.time() - started:.0f}s" if started else "?"
+        return f"pid={pid} alive={alive} started={age} raw={text}"
+
+    @staticmethod
+    def _lock_is_stale(max_age_seconds: float = 600.0) -> bool:
+        """True only when no daemon is pulsing and the owner is gone or old."""
+        try:
+            from trading.services.watchdog import check_system_health
+
+            health = check_system_health()
+            auto = (health or {}).get("autotrader") or {}
+            if auto.get("active"):
+                return False
+            pulse = auto.get("last_pulse_timestamp")
+            if pulse:
+                from django.utils.dateparse import parse_datetime
+
+                parsed = parse_datetime(pulse)
+                if parsed is not None:
+                    age = (timezone.now() - parsed).total_seconds()
+                    if age < max_age_seconds:
+                        return False
+        except Exception:
+            # Health is best-effort; fall through to the conservative answer.
+            return False
+        return True
 
     def _execute_supervised(self, *args, **options):
         # Reclaim lock files left by old checkouts/test namespaces; held locks
