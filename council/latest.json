@@ -1,19 +1,23 @@
 {
-  "run_utc": "2026-12-08 22:09 UTC",
+  "run_utc": "2026-12-08 23:02 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": true,
-  "strategy_name": "PLANK",
+  "strategy_name": "ABSORPTION",
+  "stage": "A",
+  "stage_a_cagr": 0.0874,
+  "stage_a_drawdown": 0.1483,
+  "stage_b_cagr": null,
+  "stage_b_drawdown": null,
   "new_composite": true,
   "components": [
-    "MOC/LOO imbalance>threshold trigger",
-    "inverse overnight-gap-vol sizing",
-    "realized-gap>3sigma halt",
-    "flatten at RTH open",
-    "auction-fill haircut"
+    "absorption-ratio fragility gate",
+    "explicit financing on gross>1",
+    "boundary-turnover carry accounting",
+    "inverse-vol sizing (ablated, dropped)"
   ],
-  "novel_interaction": "compensation for absorbing impatient end-of-session liquidity, earned at the auction boundary and settled at the next RTH open; not a past-return sign or overnight carry bet",
-  "ablation": "PENDING tape build: must show imbalance filter, inverse-gap-vol sizing, and 3sigma halt each add net return or DD protection vs a random-auction placebo and vs always-on; a component failing either test is dropped; total failing any gate -> KILL",
-  "next_test": "ONE build cycle: free PIT delisting-inclusive session tape (auction print+MOC/LOO imbalance proxy+overnight prints) for >=15 liquid ETFs >=5y; if unbuildable -> KILL V19 daily-OHLCV, NO CANDIDATE, commit nothing; if built freeze OALP, 12mo pre-registered holdout, 2x costs, +25bp/night, auction haircut, 1-session delay, 20 paper sessions; PASS only if net OOS CAGR>=0.40, DD<=0.30, WDay>=-6%, WMon>=-12%, recovery<=18mo, fwd IC>=0.02 t>=1.5, Calmar>=1.167, beats static de-levered B&H at matched DD AND random-auction placebo by >=5pp; KILL if <0.35 or any gate fails",
+  "novel_interaction": "eigenvalue concentration as a state variable that leads realized vol and scales gross exposure; distinct from vol-level timing and from an inverse-vol weight vector",
+  "ablation": "invalid pre-fix (lookahead L245-274); clean matched-cap AR adds +0.24pp CAGR/+0.29pp DD (8.74/-14.83 vs 8.50/-15.12); uncapped carry0 AR subtracts 4.08pp (12.61->8.53) for Calmar 0.35->0.38; inv_vol adds nothing (dropped); AR must beat vol and VIX gates by >=0.10 to survive",
+  "next_test": "one-cycle lookahead-fixed falsifier on committed CSVs: signal close[t]->fill O[t+1], carry on boundary turnover only, AR vs 63d realized-vol vs VIX at matched gross_1x, 2x costs, 12mo pre-registered holdout, 20 paper sessions; PASS only if net OOS CAGR>=0.40 (kill<0.35) AND DD<=0.30 AND WDay>=-6% AND WMon>=-12% AND recovery<=18mo AND fwd IC>=0.02 t>=1.5 AND AR Calmar beats both gates by >=0.10 AND beats QQQ-at-matched-DD; else KILL ABSORPTION and V19 daily-OHLCV, NO CANDIDATE, commit nothing",
   "pass_cagr": 0.4,
   "kill_cagr": 0.35,
   "max_drawdown": 0.3,
@@ -21,14 +25,14 @@
   "cagr_oos": null,
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "Banned primary engine: L172-196 fires on r<=-2% and volx>=2, buys open i+1, sells close i+1 = short-term reversal; volume term is a filter not a distinct DGP; 'auction' unobserved in daily OHLC; 100% of return is a one-session reversal bounce = relabel",
-    "Ablation self-defeats: base 0.99/-20.43 vs no_vol_gate 2.15/-27.24 => volume gate removes 1.16pp CAGR for only 6.81pp DD; inv_vol 1.00~=base adds nothing; only surviving mechanism is a risk overlay on reversal",
-    "Drop-best-year verified: all 0.989%; drop2020 0.092%; drop2020+2025 -0.474%; drop2020+2022+2025 -0.881%; net gain is March-2020; ends -12.69% below 2025-11-21 peak ($295,323 vs $338,264)",
-    "Even at 1x cost 1.57/-19.64 => 33.4pp short; 2x cost $53,270; no edge to bill, cost debate moot",
-    "Passes risk gates (DD -20.43, WDay -4.82, WMon -10.52, recovery 27d) but CAGR 0.99 = 34.01pp gap; first candidate to isolate return as the binding wall",
-    "Structural: 35%/30% needs Calmar>=1.167; measured PLANK 0.05, LANTERN 0.12, always-on 0.34; leverage scale-invariant so no council candidate fits the box",
-    "Test-gaming: 2010-2026 visible at threshold choice; loose1% -0.36/strict3% 0.39 sign-flip = null; 2023-26 'OOS' -0.99% inside window; 0 paper sessions; L47-49 omits XLP/XLU/XLV/XLC/XLRE => high-beta 10 = beta-timing",
-    "One experiment: data-first terminal gate; free Yahoo has no PIT auction/MOC tape so presumptively unbuildable; one build cycle then KILL V19 daily-OHLCV and commit nothing; if built KEEP only if net OOS CAGR>=0.35, DD<=0.30, WDay>=-6%, WMon>=-12%, recovery<=18mo, fwd IC>=0.02 t>=1.5, Calmar>=1.167, beats static de-levered B&H at matched DD AND random-auction placebo by >=5pp"
+    "Lookahead: L245-265 sets pending from close[t], L270-274 fills O[t] same iteration; open precedes the deciding close; invalidates all arms and ablations",
+    "Best cell gross carry0 cap1 8.74%/-14.83% Calmar0.59, WDay -6.11% breaches -6% gate; gap to 35 = 26.26pp; real carry15 -25.13/-99.08; QQQ B&H 18.06 dominates",
+    "Ablation confound: AR vs uncapped no_signal; matched-cap adds only 0.24pp CAGR/0.29pp DD, uncapped carry0 subtracts 4.08pp; AR unproven as component",
+    "Return is unreported beta: 89.1% of carry0 P&L overnight ($769,333 vs $93,795); long 9-sector equity premium, not fragility timing",
+    "Carry over-billed on held notional nightly (~30-38%/yr) not boundary legs; moot since carry0 still 8.5%, but reject the law framing",
+    "Reproducibility: --hardfail default reproduces -25.13/-99.08 not the 8.74/8.89/12.68 rows; those need --carry-bps 0 / --max-gross 1.0",
+    "No 12+mo pre-registered holdout, no 20 paper sessions, no OOS; 2020/2022 negative under real carry",
+    "Structural: max Calmar 0.59 vs required 1.167; leverage scale-invariant so 35%/30% unreachable; one experiment is lookahead-fixed AR-vs-vol-vs-VIX horse race with kill if CAGR<0.35, DD>0.30, WDay<-6%, WMon<-12%, recovery>18mo, or AR Calmar does not beat both proxies by >=0.10"
   ],
   "transcript": "docs/strategy_v19_council.md"
 }

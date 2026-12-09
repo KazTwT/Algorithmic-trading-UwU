@@ -47,6 +47,17 @@ def main() -> int:
     if cagr < 0.35:
         print(f"CAGR {cagr:.2%} is below the floor; staying silent")
         return 0
+    if str(latest.get("stage", "")).upper() != "B":
+        print("candidate is still Stage A; staying silent")
+        return 0
+    try:
+        drawdown = abs(float(latest.get("max_drawdown_measured")))
+    except (TypeError, ValueError):
+        print("no measured drawdown; staying silent")
+        return 0
+    if drawdown > 0.30:
+        print(f"drawdown {drawdown:.2%} exceeds 30%; staying silent")
+        return 0
 
     consensus = latest.get("consensus") is True
     strategy = latest.get("strategy_name") or "none declared"
