@@ -80,11 +80,30 @@ COUNCIL MANDATE
   repeatable selection-and-hold rule, not as evidence. Never select stocks
   because you already know they won. Test 1–5 name concentration, holding
   periods, add/trim rules and drawdown controls against diversified controls.
-- ROTATION RULE: read the last six `primary_engine_family` declarations in the
-  transcript. Do not reuse any of them. Name the last three and state exactly
-  how this idea differs. Rotate across stock selection, event/flow, macro
-  lead-lag, 23/5 auction, and wrapper/vol lanes. Repeating a family with a new
-  name is an automatic rejection.
+- ITERATION RULE: each lane owns ONE named candidate lineage that persists
+  across cycles on that lane's branch. Improve it; do not restart from zero.
+  The lineage is the council's own prior invention. Never replace it with, or
+  migrate it toward, a named public strategy, factor, model or book; improving
+  your own code is the goal, adopting someone else's is still banned.
+  At the start of a cycle, load `council/latest.json` (the lane's own previous
+  result) and restate: the lineage name, the best measured net out-of-sample
+  CAGR and max drawdown so far, and the single largest reason it is below
+  target. Then make EXACTLY ONE change - entry, exit, sizing, universe, hedge,
+  cost model or regime filter - and re-run the SAME measurement on the SAME
+  window and costs. Keep the change only if it improves net OOS CAGR without
+  materially worsening drawdown; otherwise revert it and say why.
+  Start a new lineage only when the current one has been rejected after three
+  consecutive improvement attempts, or when a genuinely different mechanism is
+  proven necessary. Even then, record the old lineage and the reason it died.
+- ANTI-OVERFIT RAIL: an improvement that appears only in-sample, only at one
+  exact threshold, or only after dropping a bad regime is a regression, not
+  progress. Every kept change must also be shown on the out-of-sample segment.
+  Do not tune to the holdout. More iterations must raise evidence quality, not
+  reduce it; if a lineage only improves by becoming more fragile, kill it.
+- ROTATION RULE: within a cycle, component families must still be genuinely
+  independent, and a lineage may not be re-created under a new name. Across
+  lineages, avoid duplicating the same engine family. A rename is still an
+  automatic rejection.
 - 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
   need to sleep. Treat overnight/close-to-open and session-spanning holds as a
   first-class research source. Decompose P&L into overnight and intraday legs,
@@ -211,8 +230,12 @@ ROLES = (
     Role(
         "Builder",
         "build",
-        "Generate at least three genuinely different mechanisms, kill the two "
-        "weakest yourself, then propose one original composite. Its primary "
+        "Continue this lane's current candidate lineage rather than starting a "
+        "new one. Read `council/latest.json` first. If no lineage exists, "
+        "generate at least three genuinely different mechanisms, kill the two "
+        "weakest yourself, and build one. If a lineage exists, take its lowest "
+        "measured metric and fix exactly that: one change, one hypothesis, "
+        "re-measured on the same window and costs. Its primary "
         "return engine must NOT be a banned family or a repackaged combination "
         "of trend, cross-sectional momentum, low-vol spreads, beta-neutral "
         "equity long/short, VIX/vol timing, carry, reversal, seasonality, risk "
@@ -280,7 +303,10 @@ ROLES = (
         '"stage":"A","stage_a_cagr":0.45,"stage_a_drawdown":0.55,'
         '"stage_b_cagr":null,"stage_b_drawdown":null,'
         '"holdout_months":12,"cost_stress":2.0,"paper_sessions":20,'
-        '"pass_cagr":0.40,"kill_cagr":0.35,"max_drawdown":0.30}.',
+        '"pass_cagr":0.40,"kill_cagr":0.35,"max_drawdown":0.30,'
+        '"lineage":"SAME_NAME_AS_PRIOR_CYCLE","change_this_cycle":"one sentence",'
+        '"prior_cagr":0.31,"result_cagr":0.36,"prior_drawdown":0.42,'
+        '"result_drawdown":0.40,"improved":true,"action":"keep"}.',
     ),
 )
 
@@ -564,6 +590,22 @@ def main() -> int:
 
     sessions: dict[str, str | None] = {role.name: None for role in ROLES}
     history: list[str] = []
+
+    prior_run_path = Path("council") / "latest.json"
+    if prior_run_path.is_file():
+        try:
+            prior_run = json.loads(prior_run_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            prior_run = None
+        if isinstance(prior_run, dict) and prior_run:
+            history.append(
+                "\nPRIOR CYCLE RESULT FOR THIS LANE (your own prior work - this is "
+                "the baseline to beat, not a suggestion to restart):\n"
+                + json.dumps(prior_run, indent=2)
+                + "\n\nRestate this lineage, its measured CAGR and drawdown, and "
+                "make exactly one measured improvement this cycle.\n"
+            )
+
     if args.transcript.is_file():
         prior = args.transcript.read_text(encoding="utf-8")
         if prior.strip():
@@ -681,6 +723,14 @@ def main() -> int:
         "cagr_oos": gatekeeper_payload.get("cagr_oos"),
         "max_drawdown_measured": gatekeeper_payload.get("max_drawdown"),
         "gatekeeper_reasons": gatekeeper_payload.get("reasons", []),
+        "lineage": strategist_payload.get("lineage"),
+        "change_this_cycle": strategist_payload.get("change_this_cycle"),
+        "prior_cagr": strategist_payload.get("prior_cagr"),
+        "result_cagr": strategist_payload.get("result_cagr"),
+        "prior_drawdown": strategist_payload.get("prior_drawdown"),
+        "result_drawdown": strategist_payload.get("result_drawdown"),
+        "improved": strategist_payload.get("improved"),
+        "action": strategist_payload.get("action"),
         "transcript": str(args.transcript),
     }
     latest_path = Path("council") / "latest.json"
