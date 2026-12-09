@@ -1,7 +1,7 @@
-name: OpenCode smoke
+﻿name: OpenCode smoke
 
 # Dispatch-only on purpose: proves the runner, the CLI version and the
-# SandBase secret work before any scheduled agent job is enabled.
+# TokenRouter secret work before any scheduled agent job is enabled.
 
 on:
   workflow_dispatch:

@@ -1528,18 +1528,23 @@ class AutoTraderService:
 
         if is_broker_mode and is_broker_connected:
             sync_ok = False
+            sync_failure_reason = ""
             try:
                 self.trading_executor.sync_portfolio_positions(self.portfolio)
                 sync_ok = bool(getattr(self.portfolio, "_broker_sync_ok", True))
                 if sync_ok:
                     logger.info("[AutoTrader] Live broker positions successfully synced.")
                 else:
+                    sync_failure_reason = str(
+                        getattr(self.portfolio, "_broker_sync_error", "") or "unknown"
+                    )
                     logger.warning(
                         "[AutoTrader] Broker positions were not confirmed (%s); "
                         "refusing to calculate a target from stale state.",
-                        getattr(self.portfolio, "_broker_sync_error", "unknown"),
+                        sync_failure_reason,
                     )
             except Exception as e:
+                sync_failure_reason = f"{type(e).__name__}: {e}"
                 logger.warning(f"[AutoTrader] Live broker sync failed: {e}")
 
             if not sync_ok:
@@ -1547,6 +1552,8 @@ class AutoTraderService:
                     "Broker position sync failed or was not confirmed; "
                     "skipping the V10.1 cycle rather than trading on stale state."
                 )
+                if sync_failure_reason:
+                    msg = f"{msg} Reason: {sync_failure_reason}"
                 AutomationLog.objects.create(
                     action="CYCLE_RUN",
                     status="ERROR",
