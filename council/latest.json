@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-09 03:22 UTC",
+  "run_utc": "2026-12-09 03:57 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -20,13 +20,14 @@
   "cagr_oos": null,
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "Declared engine unimplemented: run_rift L72 unconditionally raises SystemExit; only run_daily_proxy exists, so the auction state machine cannot run even with valid data",
-    "Proxy mislabeled: signal from day-d open (L117) but entry at day-d close (L133); 'intraday' exits next-day close (L134) = overnight hold, yet charges no +20bp (L137) while flatten_at_open pays it; best arm undertolled and not intraday",
-    "Declared risk/ablation absent: RiftConfig has no stop, proxy has no 2.5xATR stop, no WMon/recovery/2020/2022, no --holdout; auction_only/clv_only/sign_flip/no_stop unrunnable => originality unmet by construction",
-    "Banned reversal relabel #3: I_t=(open-prior_close)/ATR is a gap-return sign; clv<=-0.30 buys weakest closers; outside_banned_families=true is false",
-    "Numbers: best proxy -2.81% CAGR/-39.32% DD/WDay -8.35% (breaches -6%); flatten -5.85%/-64.32%; gap to 35 = 37.8pp; no holdout, no paper sessions",
-    "Decisive experiment substitutes a no-signal beta book (self-predicted 8-12% KILL) for RIFT = menu, not one experiment",
-    "Track on final leg: one experiment = carry-wall IC bound + PIT/session-tape co-gate, KEEP only if required rank IC<=0.10 at f=1.0 AND <=0.15 at f=0.5 AND tape buildable AND one frozen non-banned candidate clears OOS >=0.40/DD<=0.30/WDay>=-6%/WMon>=-12%/recovery<=18mo, 2x costs, +25bp, 1-session delay, 20 paper sessions; predicted IC~1.07 => KILL, commit nothing"
+    "Zero artifact: no strategy_v19_custos.py, no tools/v19_custos.py (17 v19 files confirmed); JSON-only, code_path='to be built'; from-scratch rule failed at root",
+    "Banned reversal relabel #4 + not market-making: MOC is marketable; P&L=-(close_t->open_t+1|imb>=+0.10) = directional overnight short; outside_banned_families=false",
+    "Fill lookahead: decide 15:50 / cross 16:00 / exit next open, three unobservable prices; same L307-308 defect",
+    "Confirmed data bug: SPY.csv col6 'adjclose'=volume (118944600), col7 'volume'=adjclose (84.37); volume-dependent IC (volume surprise 0.0067) void; reconcile +6.19 vs +6.70 drift",
+    "No measured CAGR/DD/WDay/WMon/recovery/2020-2022; IC bound requires sigma 1.15@40%/23bp vs achievable |IC| 0.003-0.030 = 39-66x short (16x even free)",
+    "Test-gaming: imb>=0.10, 0.25xADV, 0.10xequity free params; ablation unrunnable; 4th IC-bound re-derivation != candidate",
+    "Hidden beta: 2020-03/2022 flight-to-safety -> long falling knives, short havens; ~-4% rebalance gap breaches -6% with concentration; gap to 35% = 25.11pp",
+    "One experiment = corrected-loader re-derivation + PIT tape build-or-TERMINATE gate, then one frozen non-banned candidate vs full OOS/cost/paper gate; predicted KILL, commit nothing"
   ],
   "transcript": "docs/strategy_v19_council.md"
 }
