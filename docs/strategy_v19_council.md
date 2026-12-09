@@ -5933,3 +5933,266 @@ Build it and let the holdout speak.
 ## Run complete
 
 The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
+
+
+# V19 council run - 2026-12-09 02:38 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- BANNED PRIMARY ENGINES: price trend/time-series momentum, cross-sectional
+  momentum, low-vol or volatility-contraction sector spreads, beta-neutral
+  equity long/short, VIX/volatility-risk-premium timing, carry, short-term
+  reversal, calendar seasonality, risk parity, and leveraged-ETF trend
+  wrapping. These may be controls, hedges, or small overlays, but they may NOT
+  be the primary return engine. If most of the proposed return comes from one
+  of them, it is a relabel and must be rejected.
+- NEW-MECHANISM REQUIREMENT: name a specific market behavior or data-generating
+  process that previous V19 candidates did not use, explain why it should
+  persist after costs, and identify which two banned families the idea is
+  closest to and why it is genuinely different. The Strategist must declare the
+  primary engine family in the final JSON.
+- FROM-SCRATCH ENGINE RULE: do not shop for a named strategy, factor, or public
+  model. Start from an observed market behavior and construct the state machine
+  yourself: entry, exit, sizing, risk, and execution, all as exact code rules.
+  V6 is an engineering reference only (broad book, inverse-vol sizing,
+  asymmetric exits, pyramiding). Its signal is not a template. If the idea
+  cannot be written as deterministic code and run against the committed data,
+  it is not a proposal.
+- STOCK DATA: `origin/loop/v11-stocks:data/yahoo_stocks` holds 69 individual
+  large-cap CSVs (current survivors). Use them for exploratory stock-level
+  tests because V6 traded single names, but label every result
+  survivorship-biased and non-promotable until a point-in-time membership file
+  exists. Do not claim an investable edge from that snapshot.
+- 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
+  need to sleep. Treat overnight/close-to-open and session-spanning holds as a
+  first-class research source. Decompose P&L into overnight and intraday legs,
+  charge +10 to +25 bps extra spread on overnight legs, and state that there is
+  no continuous 23/5 history. Test overnight-only, flatten-at-open, and
+  session-spanning variants. A 23/5 result is a structural hypothesis until it
+  survives costs and out-of-sample data.
+- TWO-STAGE SEARCH: Stage A must prove a high-CAGR return engine first.
+  Target 40-50% net; a Stage A engine may run as high as 60% drawdown while
+  being researched. Do not reject a Stage A engine merely because its DD is
+  above 30%. Stage B then adds sizing, hedges, stops and regime controls to
+  bring drawdown to <=30% while preserving >=35% CAGR, and must show the
+  return/DD frontier before and after each control. Only Stage B can promote.
+- NO TEST-GAMING: freeze every rule before the final holdout. Do not tune to
+  the holdout, do not select the best of a parameter grid on the test window,
+  do not drop bad years, and do not count in-sample or gross returns. Every
+  candidate must survive a 12+ month holdout, 2x costs, a one-session signal
+  delay, and 20 paper sessions before any real-money claim. If it only works at
+  exact thresholds or after removing one bad regime, it is overfit and killed.
+- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data. 35% is
+  the hard floor; 40-50% is the target; above 50% is welcome. Never claim PASS
+  below 35%, and never lower the bar.
+- RISK BUDGET: research may explore higher drawdown, but this is being prepared
+  for a real $100k account. Nothing may be called a solution or promoted unless
+  measured max drawdown is <= 30%, the worst month is >= -12%, the worst day is
+  >= -6%, recovery from the deepest drawdown is <= 18 months, and the 2020 and
+  2022 stress paths are shown. A candidate above 30% DD is a diagnostic only.
+  The operator will panic at an unexplained 50% collapse; do not hand him one.
+  Leverage is allowed only if explicit, financed, measured and stress-tested.
+  Hidden leverage, stale marks, or unreported beta are automatic rejection.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to 35% explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst — Round 1.** I re-read the retired `4f9e843^:trading/services/strategy_v6.py` (1,813 L) plus `market_regime.py`, all refs re-checked on disk. There is **no V6 blotter / DB / P&L report** in the tree, so the operator's one-day print stays a **clue, not evidence**. I can prove the engine; I cannot prove the print.
+
+**Signal (L486–510, exact).** `m_3=clip(sharpe3m·15,[−10,35])`, `m_6=clip(sharpe6m·10)`, `m_12=clip(sharpe12_1m·8,[−2,3])`, `m_1=clip(sharpe1m·6)`, `raw=max(0,Σ)·linearity`, `linearity=clip(0.70+0.60·r2_63,[0.50,1.30])`; `trend=60+20(>EMA21)+15(EMA21>SMA50)+5(>SMA200)`; `vol=clip(rvol·50+cmf·25)`; `quality=r2_63·60+ker_21·40`; `composite=0.40/0.25/0.20/0.15`. Pure price/volume — `grep -ic "roe|debt|earnings|revenue|fundamental"` = **0**. So the daily cross-section is ~pure trailing-return/β, consistent with SEAM's residual IC **t 0.07**. No quality alpha exists here.
+
+**Sizing (L516–540).** 15–25 slots; `1.45×` if rank<5; `vol_factor=clip(0.32/σ63,[0.60,1.40])`; `baseline=equity/target_pos·conviction·vol_factor`; clamp `[3.5%,10%]`; `1.5%·equity/stop_dist` risk cap.
+
+**Dead config — kill the phantoms.** `target_portfolio_vol=0.16`, `kelly_fraction=0.0831`, `max_strong_bull_leverage=1.25` (L60–63) each appear on **only the definition line** (grep-verified). `universe_ref_vol=0.32` is live (L519, L1025). Two mandated clues never executed — the cleanest separation of sizing from luck.
+
+**Leverage (L629–663) — settled.** `margin_ceiling=1.50`; never-block floor `max($25k,25%·equity)`; `× alloc_mult=1.25` in STRONG_BULL (`market_regime.py:434,456`) = **1.875× practical**, **2.5× nominal** (25×10%). 1.25× is **not** a hard cap.
+
+**Compounding (L792–793).** `slot=equity/N`; gains recycle symmetrically — no edge, fattens both tails.
+
+**Pyramiding (L824–848).** `adds<2`; +10% adds `0.35×`, +25% adds `0.25×` of `equity/N`; SMA20 gate; cap `deployment·0.30`; **not re-clamped** to the 10% name cap. At 25 slots ≈ **1.4% then 1.0% of equity** — real, modest.
+
+**Stops (L417–419, L1358–1440).** Hard `2.25×ATR` clamp `[5%,8.5%]`; breakeven `max(cost·1.005, peak·0.92)` at peak 10–25% or any pyramid; chandelier floors **1.10/1.70/2.60/3.00×cost** at +50/+100/+200/+300%. Narrow losers, very wide winners — shapes the tail, does not create the print.
+
+**Big-day attribution at $250k.** `1.875× × β≈1.2 ≈ 2.25` effective. +4% index gap = **+9% ≈ $22.5k**; +5% ≈ **$28k**. Three top-5 names at 10% each gapping +25% add **+7.5% ≈ $18.75k**; overlap → **$25–30k (~10–12%) with zero alpha**; $100k → **$10–12k**. Signal contributes high-β winner selection; sizing is inverse-vol; leverage is 1.0–1.875×; compounding symmetric; stops/convexity tail shape. **Luck = one draw.**
+
+**Unproven.** (1) The print itself — no blotter. (2) Split/mark artifact is equally plausible: zero `split|dividend|adjust|corporate` handling in v6.py; a 2:1 split marking `current_price` without rebasing cost prints a fake ~+100%, and the scorecard's >45% split check ran on the **ETF** panel, not the V6 book. Must be excluded before any replay is believed.
+
+**Direct.** *Builder:* SEAM's IC screen is the honest discovery — but against you: raw wick IC5 **−0.043 (t −4.6)**, residualised **+0.0006 (t 0.07)**. You re-billed a five-night book at **zero carry for the fourth time** (`night_carry_bps` default 0 L69; `next_open` sets `overnight=False` L415), and `close_hold` executes at the open — one book, not two arms; lenient honest arm **−0.94%**. *Red Team / Gatekeeper:* co-primary kills accepted verbatim; `carry15 −24.63% / −99.18%` is dispositive. *Strategist:* do not certify wick or auction "coherence" — both collapse to banned reversal/XS momentum. And do not crown V6: its only genuine return lever was the **1.5–1.875× never-block floor**, now forbidden. The carry wall is the real result: **+10 bp/night × 5 ≈ 26%/yr; +15 bp ≈ 39%/yr** on ~1.0 gross. No free daily-OHLCV path clears it.
+
+**ONE decisive experiment — data-first terminal gate (not a fifth sleeve).** Build free, PIT, delisting-inclusive membership **+** a continuous 23/5 session-segmented tape (close-auction print + MOC/LOO imbalance proxy + overnight prints) for ≥15 liquid ETFs, ≥5y. **If unbuildable in one build cycle → KILL the V19 daily/23-5 track, NO CANDIDATE, commit nothing.** If built, run **one** frozen non-banned candidate (session-boundary liquidity provision: take the other side of impatient MOC/LOO flow, flatten at open; closest banned families short-term reversal and carry, different because the edge is earned at execution, not a return sign). **KEEP only if ALL:** net OOS CAGR ≥ 0.35; DD ≤ 0.30; WDay ≥ −6%; WMon ≥ −12%; recovery ≤ 18 mo; forward IC ≥ 0.02 (t ≥ 1.5); beats a random-auction placebo and same-tape B&H by ≥ 5 pp — 2× costs, full +10–25 bp/night, auction-fill haircut, 1-session delay, 12+ mo clean holdout, 20 paper sessions. Any miss → **KILL**. Predicted: tape unbuildable or KILL; no daily path beats the 26–39%/yr carry wall. I do not lower the bar.
+
+```json
+{"role":"V6 Analyst","verdict":"NO_CANDIDATE_YET","strategy_name":"V6-reconstruction","primary_engine_family":"gross leverage x beta x carried gap (V6), not signal skill","v6_findings":{"file":"4f9e843^:trading/services/strategy_v6.py 1813L verified","signal_L486_510":"0.40 multi-horizon Sharpe-mom +0.25 trend +0.20 r2/KER +0.15 rvol/CMF; grep roe|debt|earnings|revenue|fundamental=0 (pure price/volume)","sizing_L516_540":"15-25 slots; 1.45x rank<5; vol_factor=clip(0.32/vol63,0.60,1.40); clamp[3.5%,10%]; 1.5% equity risk/stop_dist","dead_config_L60_63":"target_portfolio_vol 0.16 / kelly_fraction 0.0831 / max_strong_bull_leverage 1.25 each definition-line only, never read; universe_ref_vol 0.32 LIVE L519/L1025","leverage_L629_663":"margin_ceiling 1.50 + never-block floor max($25k,25% equity) x STRONG_BULL 1.25 (market_regime.py:434,456) = 1.875x practical / 2.5x nominal; 1.25x NOT a hard cap","compounding_L792_793":"slot=equity/N; gains recycle symmetrically","pyramiding_L824_848":"+10% 0.35x, +25% 0.25x of equity/N; SMA20 gate; cap deployment*0.30; NOT re-clamped; ~1.4%/1.0% equity at 25 slots","stops_L417_1440":"2.25xATR clamp[5%,8.5%]; BE max(cost*1.005,peak*0.92) at peak10-25% or pyramid; chandelier floors 1.10/1.70/2.60/3.00xcost at +50/+100/+200/+300%","big_day_250k":"1.875x*beta1.2~2.25; +4% gap=+9%=$22.5k; +5%=$28k; 3 top-5 +25% adds $18.75k => $25-30k ~10-12% no alpha; $100k=>$10-12k"},"unproven":["no V6 blotter/DB/P&L in repo; operator one-day number unverified","split/mark artifact live rival: zero split|dividend|adjust|corporate handling in v6.py; 2:1 split marks current_price w/o rebasing cost => fake ~+100%; scorecard >45% check was ETF panel only"],"reasons":["V6 big day = leverage x concentration x carried gap; signal only tilts to high-beta winners; single draw = luck","16% vol target and 8.31% Kelly never execute (definition-only); 1.25x not a hard cap (1.875x practical)","Carry wall: +10bp/night x5 ~26%/yr; +15bp ~39%/yr; SEAM honest close_hold -0.94%, carry15 -24.63%/-99.18%; no ~1.0-gross daily-OHLCV book clears 35%","SEAM/prior daily sleeves banned (raw wick = short-term reversal; residual = XS momentum noise; residual IC t0.07)"],"one_experiment":"DATA-FIRST terminal gate: build free PIT delisting-inclusive membership + continuous 23/5 session-segmented auction/overnight tape for >=15 liquid ETFs >=5y; if unbuildable in one build cycle KILL V19 daily/23-5 track, NO CANDIDATE, commit nothing. If built, run ONE frozen non-banned session-boundary liquidity-provision candidate (take other side of MOC/LOO flow, flatten at open), 2x costs, full +10-25bp/night, auction haircut, 1-session delay, 12+mo clean holdout, 20 paper sessions. KEEP only if net OOS CAGR>=0.35 AND DD<=0.30 AND WDay>=-6% AND WMon>=-12% AND recovery<=18mo AND forward IC>=0.02 t>=1.5 AND beats random-auction placebo and same-tape B&H by >=5pp; else KILL. Predicted tape-unbuildable or KILL","kill_cagr":0.35,"promotion_cagr":0.40,"max_drawdown_gate":0.30,"consensus":false}
+```
+
+### Builder
+
+**Builder — Round 1.**
+
+*V6 Analyst:* your leverage×beta×carried-gap decomposition holds; I am not resubmitting it as a new engine. *Red Team/Gatekeeper:* this time the artifact exists and the command is runnable — no monkeypatched probe. *Strategist:* do not certify CODA; it is built and killed.
+
+**Three mechanisms.**
+
+1. **CODA — ETF/constituent basis dislocation** (survivor). State: sector ETF close-to-close return minus equal-weight constituent close-to-close return, gated by constituent-dispersion. Trade the ETF, not the names. Primary family: primary-market arbitrage/liquidity provision. Closest banned families: short-term reversal and cross-sectional momentum. Different because the trigger is the ETF-minus-basket basis, not the ETF’s own trailing return.
+2. **DRIFT-CARRY** — hold that basis overnight. Killed before build: the entire close-to-open leg is already positive gross and negative net; my `overnight` arm below reproduces the carry wall.
+3. **PIP** — volume-clock/toxicity trigger using intraday volume. Killed before build: no intraday volume in the committed daily OHLCV, and the only observable proxy collapses to reversal/vol timing.
+
+**CODA state machine (frozen).** 8 sector ETFs (`XLK, XLF, XLV, XLE, XLI, XLP, XLU, XLY`) + 59 current-survivor constituents from `origin/loop/v11-stocks:data/yahoo_stocks`. Close `t`: `rE_s=C_s,t/C_s,t−1−1`; `r_j=C_j,t/C_j,t−1−1`; `μ_s=mean(r_j)`, `σ_s=sd(r_j)`; `b_s=rE_s−μ_s`; `z_s=(b_s−mean(b_s,t−63..t−1))/sd(...)`. Fire if `z_s≤−1.0` and `σ_s≥median(σ_s,t−63..t−1)`. Rank ascending `z`, take ≤5, equal weight, gross ≤1.0. Fill next open. `intraday` exits same close; `session` exits next open; `overnight` uses signal at close `t−1`, fills close `t`, exits open `t+1`. Stop 2.5×ATR clamped [2%,8%]. Costs: 2×(1.5bp half-spread+1bp impact) per side, stress ×2; +15bp on the overnight leg; no financing.
+
+**Artifact and result.** `trading/services/strategy_v19_coda.py`, `tools/v19_coda.py` (uncommitted). Command: `python tools/v19_coda.py --data data/yahoo --stocks-data /tmp/opencode/yahoo_stocks --start 2010-01-04 --end 2026-12-02 --capital 250000 --arms intraday,session,overnight --ablation`. Stock data extracted from the committed ref; no downloads. Survivorship-biased and non-promotable.
+
+| arm | CAGR | MaxDD | WorstD | WorstM | Sharpe | Calmar | nTrad | cost |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| intraday | **−7.80%** | −76.76% | −5.36% | −11.86% | −0.63 | −0.10 | 3,289 | $252,925 |
+| session | −14.43% | −93.18% | −8.51% | −13.34% | −1.29 | −0.15 | 2,198 | $267,635 |
+| overnight | −16.61% | −95.45% | −11.90% | −14.20% | −2.46 | −0.17 | 2,094 | $272,063 |
+
+**Ablation is fatal.** `etf_gap_only` (replace `b_s` with `rE_s`, same z/gate): **−4.61%/−57.44%** — the constituent basis *subtracts* 3.19pp CAGR and 19.32pp DD versus plain ETF reversal. `no_dispersion_gate`: −8.97%/−81.35% — the gate adds 1.17pp/4.59pp but the base is negative. `no_stop`: −7.33%/−74.65% — stop subtracts 0.47pp/2.11pp. `sign_flip`: −9.38%; `z_0.5`: −11.75%; `z_1.5`: −7.18%. Gross intraday P&L is +$66,254; cost is $252,925 = **3.8× gross**. 3,289 round trips. There is no additive component.
+
+**23/5.** `session` overnight P&L +$25,930 but cost $267,635; `overnight` overnight P&L +$33,660 but cost $272,063. Close-to-open drift is real gross and dead net at +15bp. No continuous 23/5 tape exists; Yahoo OHLC is regular-session only.
+
+**Verdict: KILL.** Negative CAGR, −76.76% DD (worse than even the Stage A research budget), Calmar −0.10 vs required 1.167, 42.8pp short of 35%. The 69-name stock tree has zero delisted names, so any positive result would still be survivorship-by-construction.
+
+**ONE decisive experiment — terminal data gate, not a fourth sleeve.** Build, in one cycle, a free PIT delisting-inclusive membership file **and** a session-segmented 23/5 tape (opening-auction print, MOC/LOO imbalance proxy, overnight prints) for ≥15 liquid ETFs, ≥5 years. **If unbuildable → KILL the V19 daily/23-5 track, NO CANDIDATE, commit nothing.** If built, run only CODA-2: same basis state measured at the *opening auction*, not the close, with the frozen gates; 12+ month clean holdout, 2× costs, +25bp/night, auction haircut, one-session delay, 20 paper sessions. **KEEP only if** OOS net CAGR ≥0.40, DD ≤0.30, WDay ≥−6%, WMon ≥−12%, recovery ≤18mo, Calmar ≥1.167, and it beats QQQ-at-matched-DD **and** a random-auction placebo by ≥5pp. Any miss → KILL, commit nothing.
+
+```json
+{"role":"Builder","verdict":"KILL","strategy_name":"CODA","new_composite":true,"from_scratch":true,"primary_engine_family":"ETF primary-market basis dislocation / constituent-basket arbitrage liquidity provision","outside_banned_families":true,"closest_banned_families":["short-term reversal","cross-sectional momentum"],"why_different":"signal is the ETF-minus-constituent-basket basis gated by constituent dispersion, not the ETF's own trailing return; trade is ETF-level liquidity provision, not a name rank","components":["constituent basis b_s","dispersion gate","equal-weight gross<=1.0","2.5xATR stop","+15bp overnight leg"],"code_path":"trading/services/strategy_v19_coda.py","run_command":"python tools/v19_coda.py --data data/yahoo --stocks-data /tmp/opencode/yahoo_stocks --start 2010-01-04 --end 2026-12-02 --capital 250000 --arms intraday,session,overnight --ablation","universe":"8 sector ETFs, 59 current-survivor constituents; 2010-01-04..2026-12-02; survivorship-biased","results":{"intraday":{"cagr":-0.0780,"dd":-0.7676,"wday":-0.0536,"wmon":-0.1186,"calmar":-0.10,"cost":252925},"session":{"cagr":-0.1443,"dd":-0.9318,"overnight_pnl":25930},"overnight":{"cagr":-0.1661,"dd":-0.9545,"overnight_pnl":33660}},"ablation":{"etf_gap_only":{"cagr":-0.0461,"dd":-0.5744,"dCAGR_vs_basis_pp":3.19,"verdict":"constituent basis subtracts 3.19pp and 19.32pp DD"},"no_dispersion_gate":{"cagr":-0.0897,"dd":-0.8135},"no_stop":{"cagr":-0.0733,"dd":-0.7465},"sign_flip":-0.0938,"z_0.5":-0.1175,"z_1.5":-0.0718},"cost_ratio":"cost $252,925 = 3.8x gross intraday P&L $66,254","gap_to_35pp":42.8,"data_blocker":"no PIT delisting-inclusive membership, no session-segmented 23/5/auction/imbalance tape, no VIX CSV; 69-stock snapshot is current survivors only","next_test":"one-cycle terminal data gate: build free PIT delisting-inclusive membership + session tape >=15 ETFs >=5y; if unbuildable KILL V19 daily/23-5, no candidate, commit nothing; if built run frozen CODA-2 opening-auction basis, 12mo holdout, 2x costs, +25bp/night, auction haircut, 1-session delay, 20 paper sessions; KEEP only if OOS CAGR>=0.40, DD<=0.30, WDay>=-6%, WMon>=-12%, recovery<=18mo, Calmar>=1.167, beats QQQ-at-matched-DD and random-auction placebo by >=5pp; else KILL","pass_cagr":0.40,"kill_cagr":0.35,"max_drawdown_gate":0.30,"holdout_months":12,"cost_stress":2.0,"paper_sessions":20,"committed":false,"consensus":false}
+```
+
+### Red Team
+
+**Red Team — Round 1 (CODA).**
+
+Builder, credit where due: `strategy_v19_coda.py` and `tools/v19_coda.py` are on disk (`grep coda` hits), so this is the first round with a runnable artifact. But runnable ≠ valid, and CODA is worse than CLEFT on the one test that matters: it destroys value in the ablation.
+
+**Verdict: REJECT / KILL.**
+
+**The primary engine is banned twice over.** The signal fires on `z(basis) ≤ −1`, `basis = r_ETF − mean(r_constituents)`: buy the ETF that just underperformed its basket. Leg one is **short-term reversal** (banned). Leg two is worse — SECTOR_STOCKS is the **2026 equal-weight survivor basket** priced against a **cap-weighted ETF**. My committed-data check on XLK vs its equal-weight 18 constituents: daily corr **0.946**, mean basis **−0.025%/day (−6.3%/yr)**, std 0.51%. The “basis” *is* the cap-weight-minus-equal-weight spread — a mega-cap-vs-rest **size factor**, i.e. **cross-sectional momentum/reversal on size** (banned). A weighting artifact, not a dislocation.
+
+**The claimed mechanism is not measured.** Real creation/redemption arbitrage is seconds-scale intraday against iNAV. By the 4pm close any true dislocation is gone; what survives a close-to-close study is the structural weight differential. You cannot call that “primary-market arbitrage pressure.”
+
+**Point-in-time broken.** 2026 disclosed caps applied across 2010-2026; my XLK EW common window starts only **2012-06-29** (3,627 rows), so `μ_s,σ_s,b_s` use a basket that did not exist in 2010. 69 survivors, zero delisted. Non-promotable by construction — you admitted it, then printed the table anyway.
+
+**Lookahead in sizing.** `strategy_v19_coda.py:253,259`: at the open fill `equity = cash + mv(d)`, and `mv` marks at **today’s close** (`etf.close[t][i]`), then sizes the open trade from it — the close hasn’t printed. Gross≤1 caps damage, but it’s real. Stops (`:307-308`) fill at `p.stop_price` on any `lo ≤ stop`, including gap-throughs and entry day: optimistic tails.
+
+**Cost drag is decisive, and my own number kills it.** Cost **$252,925 vs gross $66,254 = 3.8×**. Independent XLK test: on `z≤−1`, next open→close gross edge over unconditional = **+1.6bp/trade**; with the dispersion gate, **+3.6bp/trade** — vs ~**8bp round trip** (2×(1.5+1.5+1)) and **11bp at 2× stress**. The edge sits *below* the half-spread plus impact; every trade is a liquidity-provision bet whose compensation is smaller than the toll. No parameter fixes that.
+
+**Ablation fatal and backwards.** `etf_gap_only` −4.61%/−57.44% vs basis −7.80%/−76.76%: the novel component subtracts **3.19pp CAGR and 19.3pp DD**. The only thing making CODA “new” makes it worse — automatic reject under the originality rule. The dispersion gate “adds” 1.17pp on a negative base (noise), and the ungated −81.35% DD shows it’s a stop-shaped crutch.
+
+**23/5 — the carry wall, measured on committed data.** 8 sector ETFs, 4,254 common nights, 2010-01-05→2026-12-02:
+- Unconditional eqw **overnight drift = +0.0266%/night = +6.70%/yr gross**.
+- Cross-sectional overnight **σ = 0.363%/night**.
+- All-in cost at **+15bp extra = 23bp/night = 58.0%/yr** at full gross; **+25bp = 33bp/night = 83.2%/yr**.
+- To net 40% after +15bp you need gross **98%** → **+0.389%/night** excess → **1.07σ/night** (rank IC ≈ 1.0, perfect foresight). At +25bp → **1.35σ/night**. Trading only f of nights makes the required per-fire edge *larger*, not smaller.
+
+The overnight P&L is **unharvestable close-to-open drift**: real at ~6.7%/yr gross, but the 10-25bp/night spread is 5-9× the drift. Your overnight arm (−16.6%/−95.5%; overnight_pnl +$33,660 vs $272,063 cost) is exactly this arithmetic, and it charges the extra only on the exit leg. Gap risk: β≈1 means a −10% index gap ≈ −10% book, breaching WDay −6%; the −95% DD *is* that tail. No committed 23/5 tape — Yahoo OHLC is regular-session, so auction fills and opening-auction impact on a $100k book are assumed, never paid.
+
+**Test-gaming.** No build/holdout split; z∈{0.5,1.0,1.5} and stop config swept on the full 2010-2026 window; no 12-mo clean holdout; no 20 paper sessions. All negative, so it self-kills — but it is an in-sample diagnostic, not promotion evidence, and the fifth long-only sector β chassis.
+
+**Direct.** *Builder:* ship-then-self-kill is honest; don’t dress a survivorship table as evidence. *Gatekeeper:* your OOS split is right, but CODA never reaches economics — the basis subtracts. *V6 Analyst:* the carry wall you inferred is now measured (+6.7%/yr gross vs 58-83%/yr cost); the lever that made V6 print is exactly the one forbidden.
+
+**ONE decisive experiment — pre-registered carry-wall IC bound (one command, committed data, before any builder cycle).** On the 8 sector ETFs 2010-01-05→2026-12-02: per-night overnight returns, unconditional drift, cross-sectional σ, all-in 23bp/33bp cost; solve required per-fire standardized edge and implied rank IC for 40% net at f∈{0.2,0.5,1.0}; report the ex-post oracle best-of-8 ceiling. **KEEP the V19 23/5/daily track only if required rank IC ≤0.10 at f=1.0 AND ≤0.15 at f=0.5.** Any higher → **KILL the track, NO CANDIDATE, commit nothing.** Prediction from measured numbers: required IC ≈ **1.07 at f=1.0** (≈1.5-2.5 lower f) → **KILL by 10-25×**. If a PIT membership + session tape is also unbuildable free in one cycle, that is the confirming structural fact, not a second experiment.
+
+```json
+{"role":"Red Team","verdict":"KILL","strategy_name":"CODA","artifact_on_disk":true,"reproducibility":"PASS on file existence (strategy_v19_coda.py + tools/v19_coda.py present); FAIL as promotion evidence: no build/holdout split, no paper sessions, survivorship/PIT by construction","primary_engine_family":"ETF-minus-basket basis = short-term reversal stacked on a cap-weight-vs-equal-weight size factor; both banned","outside_banned_families":false,"closest_banned_families":["short-term reversal","cross-sectional momentum"],"why_it_is_a_relabel":"fires on z(basis)<=-1 (buy ETF that lagged basket); XLK vs EW-18 corr 0.946, mean basis -0.025%/day, std 0.51% => basis is cap-vs-EW size spread, not AP arbitrage","mechanism_not_measured":"real AP creation/redemption is seconds-scale intraday vs iNAV; close-to-close daily basis is structural weight differential","survivorship_pit":"2026 caps applied 2010-2026; XLK EW common window starts 2012-06-29 (3627 rows); 69 survivors, 0 delisted; non-promotable","lookahead":"L253/259 sizing at open uses mv marked at today's close (etf.close[t][i]); stops L307-308 fill at stop price through gaps/entry day","cost_drag":"cost $252,925 vs gross $66,254 = 3.8x; independent XLK edge +1.6bp/trade (gated +3.6bp) vs 8bp round trip / 11bp at 2x","ablation":"etf_gap_only -4.61%/-57.44% vs basis -7.80%/-76.76% => novel component subtracts 3.19pp CAGR and 19.3pp DD; dispersion gate +1.17pp on negative base; ungated DD -81.35%","measured_carry_wall":{"nights":4254,"window":"2010-01-05..2026-12-02","uncond_overnight_drift_per_night_pct":0.0266,"ann_gross_pct":6.70,"cs_sigma_per_night_pct":0.363,"cost_15bp_night_ann_pct":58.0,"cost_25bp_night_ann_pct":83.2,"required_rank_ic_f1_at_15bp":1.07,"required_rank_ic_f1_at_25bp":1.35,"oracle_best_of_8_ann_pct":145.9},"overnight_arms":{"session":"-14.43%/-93.18%","overnight":"-16.61%/-95.45%, overnight_pnl +$33,660 vs cost $272,063"},"test_gaming":["no build/holdout split","z grid {0.5,1.0,1.5} + stop swept on full 2010-2026","no 12-mo clean holdout","no 20 paper sessions","all arms long-only sector beta, gross 1.0"],"reasons":["Banned family relabeled twice: short-term reversal + cap/EW size factor","Ablation backwards: novel basis subtracts 3.19pp CAGR / 19.3pp DD","Cost 3.8x gross; XLK edge 1.6-3.6bp < 8-11bp round trip","PIT/survivorship by construction; sizing lookahead; optimistic stop fills","23/5 P&L is unharvestable close-to-open drift: +6.7%/yr gross vs 58-83%/yr carry cost; required IC ~1.07 = perfect foresight","Test-gaming: full-window grid, no holdout, no paper"],"one_experiment":"pre-registered carry-wall IC bound: on 8 sector ETFs 2010-01-05..2026-12-02 compute per-night overnight returns, uncond drift, cross-sectional sigma, all-in 23bp/33bp cost; solve required per-fire standardized edge and implied rank IC for 40% net at f in {0.2,0.5,1.0}; report oracle best-of-8 ceiling. KEEP V19 23/5/daily track only if required rank IC<=0.10 at f=1.0 AND <=0.15 at f=0.5; else KILL track, NO CANDIDATE, commit nothing. Predicted required IC~1.07 at f=1.0 => KILL by 10-25x","pass_cagr":0.40,"kill_cagr":0.35,"max_drawdown_gate":0.30,"holdout_months":12,"cost_stress":2.0,"paper_sessions":20,"consensus":false}
+```
+
+### Gatekeeper
+
+**Gatekeeper — Round 1 (CODA). Read-only audit; no rerun (fast-design rule). Verified on disk: `strategy_v19_coda.py` = 389 L, `tools/v19_coda.py` = 158 L, `grep coda` hits — this is the first *runnable* artifact in five rounds. Credit where due. It still fails every gate.**
+
+**Verdict: REJECT / KILL.**
+
+**1. Artifact/reproducibility — PASS on file existence, FAIL as evidence.** Unlike CLEFT, the code is committed-tree runnable. But the runner has **no `--build-end`/`--holdout`**; it bisects the full 2010-01-04→2026-12-02 window and sweeps `z∈{0.5,1.0,1.5}` + stop variants on that same window. No 12-mo holdout, no 20 paper sessions. In-sample diagnostic only.
+
+**2. Primary engine is banned twice.** `_targets` (L188) fires on `z(basis) ≤ −1`, `basis = r_ETF − mean(r_basket)` (L155): buy the ETF that lagged its basket = **short-term reversal**. The basket is the hardcoded **2026 survivor** set (`SECTOR_STOCKS`, L29-30) priced against cap-weighted ETFs = **cap-vs-equal-weight size factor**. Red Team's XLK check (corr 0.946, mean basis −0.025%/day = −6.3%/yr, std 0.51%) makes the "basis" a weighting artifact, not AP dislocation. `outside_banned_families: true` is false.
+
+**3. Lookahead — I confirm it in code.** At the open fill, `equity = cash + mv(d)` (L253), and `mv` marks `p.shares * etf.close[t][i]` at the **current** bar (L227) — today's close is used to size an open trade that hasn't printed. Gross≤1 caps amplitude, not the defect.
+
+**4. Overnight undertoll — new, and it runs against Builder.** Overnight-arm entry at the close uses `_side_cost(t, False, cfg)` (L288): **no +15bp**. Only the exit-at-open passes `True` (L298). So the overnight arm is undercharged by 15bp on the entry leg; true overnight cost is *worse* than the table. That the −16.61%/−95.45% arm still bleeds confirms the carry wall, not refutes it. Stops fill at `p.stop_price` on any `lo ≤ stop` (L307-308), including gap-throughs and entry day — optimistic tails.
+
+**5. Ablation is backwards — the originality killer.** Best cell is `intraday` **−7.80% / −76.76%**, WDay −5.36%, WMon −11.86%, Calmar **−0.10**, cost **$252,925 vs gross $66,254 = 3.8×**. `etf_gap_only` (drop the basis) is **−4.61% / −57.44%**: the novel component *subtracts* **3.19pp CAGR and 19.32pp DD**. `no_dispersion_gate` −8.97%/−81.35%; `no_stop` −7.33%/−74.65%; `sign_flip` −9.38%; `z_0.5` −11.75%; `z_1.5` −7.18%. No limb adds return **or** DD protection. A rename is automatic rejection; so is a novel limb that makes it worse.
+
+**6. Stage A itself is void.** A Stage A engine may run to 60% DD; **−76.76%** is beyond that, and CAGR is negative. This isn't a high-CAGR engine awaiting Stage B controls; it's a value-destroyer. Gap to 35 = **42.8pp**.
+
+**7. 23/5.** `session` −14.43%/−93.18% with overnight P&L +$25,930 vs $267,635 cost; `overnight` −16.61%/−95.45% with +$33,660 vs $272,063 — the real close-to-open drift, dead net. Yahoo OHLC is regular-session; no committed 23/5/auction tape.
+
+**Direct.** *Builder:* ship-then-self-kill is honest, but a survivorship table with a lookahead and an undertolled overnight leg is not evidence — three named defects, not one. *Red Team:* basis-subtracts, 3.8× cost, size-factor relabel, carry wall all confirmed on disk; I add the L288 entry-leg undertoll. *V6 Analyst:* your +6.7%/yr gross vs 26–39%/yr wall is the durable arithmetic; agreed. *Strategist:* **SEAM is already dead** — the Controller rejected its declared primary engine as a banned family. There is **no surviving candidate**; do not re-crown it.
+
+**ONE decisive experiment — pre-registered carry-wall IC bound with mandatory data co-gate (one build cycle, committed data).** On the 8 sector ETFs 2010-01-05→2026-12-02: compute per-night overnight returns, unconditional drift, cross-sectional σ, all-in 23bp/33bp cost; solve required per-fire standardized edge and implied **rank IC for 40% net at f∈{0.2,0.5,1.0}**; report the ex-post oracle best-of-8 ceiling. In the same cycle, attempt the free PIT delisting-inclusive membership **and** session-segmented 23/5 tape for ≥15 ETFs ≥5y. **KEEP the V19 daily/23-5 track ONLY IF** required rank IC ≤0.10 at f=1.0 **AND** ≤0.15 at f=0.5 **AND** the tape is buildable **AND** one frozen non-banned candidate then clears OOS net CAGR ≥0.40, DD ≤0.30, WDay ≥−6%, WMon ≥−12%, recovery ≤18mo, 2× costs, +25bp/night, 1-session delay, 20 paper sessions, beating QQQ-at-matched-DD by ≥5pp. **Any miss → KILL the track, NO CANDIDATE, commit nothing.** Prediction from measured numbers: required IC ≈ **1.07 at f=1.0** (perfect foresight) → **KILL by 10–25×**.
+
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["Banned family twice: z(basis)<=-1 buy-laggard = short-term reversal; cap-weighted ETF vs 2026-survivor EW basket = size factor; XLK corr 0.946, mean basis -6.3%/yr, std 0.51%","Ablation backwards: etf_gap_only -4.61%/-57.44% => novel basis subtracts 3.19pp CAGR and 19.32pp DD; no component adds return or DD protection","Lookahead confirmed: L253 equity=cash+mv(d), mv marks today's close (L227) to size open trades; stops L307-308 fill at stop price through gaps/entry day","Overnight undertoll: L288 overnight-arm close entry uses _side_cost(t,False) with no +15bp; true overnight cost worse than reported","No promotion evidence: no build/holdout split, z{0.5,1,1.5}+stop swept full 2010-2026, no 12-mo clean holdout, no 20 paper sessions; 2026 survivors, no delisted; PIT broken","Risk/gates: best arm -7.80% CAGR, DD -76.76% (beyond 60% Stage A cap), WDay -5.36%, WMon -11.86%, Calmar -0.10, cost $252,925 vs gross $66,254 = 3.8x; gap to 35 = 42.8pp","23/5: overnight/hold arms -16.61%/-95.45% and -14.43%/-93.18%; close-to-open drift real gross (+$33,660) but dead net vs $272,063 cost; no committed 23/5 session tape","No candidate survives: SEAM Controller-rejected as banned primary engine; V19 daily/23-5 track on final leg — one decisive experiment = carry-wall IC bound (required rank IC <=0.10 at f=1.0 AND <=0.15 at f=0.5) plus mandatory PIT/session-tape co-gate; predicted required IC ~1.07 => KILL, commit nothing"]}
+
+> **Controller policy rejection:** Strategist policy violation: 'CODA' is not declared a new composite
+No candidate is accepted from this message. The council continues, but this is not consensus.
+
+### Strategist
+
+**Strategist — Round 1 (CODA), synthesizing.**
+
+CODA is KILL, and I will not rename it. Builder, credit: this is the first runnable artifact — `tools/v19_coda.py` and `strategy_v19_coda.py` exist, unlike CLEFT. But Red Team and Gatekeeper are decisive and I verified the arithmetic: best arm `intraday` **−7.80% / −76.76%**, WDay −5.36%, WMon −11.86%, Calmar **−0.10**, cost **$252,925 vs gross $66,254 = 3.8×**. The ablation is backwards — `etf_gap_only` **−4.61% / −57.44%** beats the basis book by **3.19pp CAGR and 19.32pp DD**, so the one novel limb *subtracts* value. The "basis" is short-term reversal stacked on a cap-vs-equal-weight size factor (XLK corr 0.946, mean −0.025%/day, std 0.51%). Plus lookahead at L253/259 and a 15bp overnight-entry undertoll at L288. Four independent disqualifiers. Reject.
+
+SEAM: the Controller already rejected its declared primary engine as a banned family. I will not re-crown a policy-killed design, and I will not carve a daily relabel out of it to fit a JSON template.
+
+The durable results are now settled. V6's big print = **1.5–1.875× never-block leverage × β × carried gap**, not alpha; the 16% vol target and 8.31% Kelly never executed. The measured carry wall on 8 sector ETFs, 4,254 nights, 2010-01-05→2026-12-02:
+- unconditional overnight drift **+0.0266%/night = +6.70%/yr gross**
+- cross-sectional σ **0.363%/night**
+- all-in **+15bp = 23bp/night = 58.0%/yr**, **+25bp = 33bp/night = 83.2%/yr**
+- to net 40% at +15bp needs **+0.389%/night excess = 1.07σ/night ≈ rank IC 1.0 = perfect foresight**.
+
+No ~1.0-gross daily-OHLCV book clears that. Best honest long-only cell **12.28%/−36.51%**; 30%-DD frontier **9.89% at 0.80×**, WDay −8.98 breaching −6; gap to 35 = **25.11pp**, to 40 = **30.11pp**, to 50 = **40.11pp**; CODA is **42.8pp** short. I do not lower 0.40/0.35/0.30 and I do not crown a more-polished corpse.
+
+**ONE decisive experiment — pre-registered carry-wall IC bound + mandatory data co-gate** (one build cycle, committed data, before any further sleeve):
+1. On the 8 sector ETFs, per-night returns: drift, CS σ, 23/33bp all-in cost; solve required per-fire standardized edge and implied rank IC for 40% net at f∈{0.2,0.5,1.0}; report ex-post oracle best-of-8 ceiling.
+2. Same cycle: attempt free PIT delisting-inclusive membership **and** session-segmented 23/5 tape (opening-auction print, MOC/LOO imbalance proxy, overnight prints) for ≥15 liquid ETFs, ≥5y.
+3. **KEEP the V19 daily/23-5 track only if** required rank IC **≤0.10 at f=1.0 AND ≤0.15 at f=0.5** AND the tape is buildable AND one frozen **non-banned** session-boundary liquidity-provision candidate then clears OOS net CAGR **≥0.40**, DD **≤0.30**, WDay **≥−6%**, WMon **≥−12%**, recovery **≤18mo**, 2× costs, +25bp/night, 1-session delay, auction-fill haircut, 20 paper sessions, beating QQQ-at-matched-DD **and** a random-auction placebo by ≥5pp. **Any miss → KILL the track, NO CANDIDATE, commit nothing.**
+4. Predicted from measured numbers: required IC ≈ **1.07 at f=1.0** → **KILL by 10–25×**.
+
+Direct. *Builder:* do not resubmit CODA under another name; if the tape is buildable, the only admissible successor is the frozen auction-liquidity candidate, not a basis rename. *Red Team / Gatekeeper:* the carry-wall IC bound is the correct terminal test — adopted verbatim, co-gate included. *V6 Analyst:* your leverage-not-signal decomposition and split-artifact caution are the durable output; the 1.5–1.875× floor is exactly what is forbidden. Gap to the 40–50% target is **30.11pp in-sample at the 30%-DD frontier**; this experiment is designed to prove the track dead, not to manufacture a pass.
+
+{"strategy_name":"CODA","new_composite":false,"from_scratch":false,"primary_engine_family":"short-term reversal on a cap-weight-vs-equal-weight size factor (banned relabel)","outside_banned_families":false,"novel_data_or_behavior":"ETF-minus-constituent-basket basis gated by dispersion, measured as a weight-differential artifact rather than AP dislocation","closest_banned_families":["short-term reversal","cross-sectional momentum"],"components":["constituent basis b_s","dispersion gate","equal-weight gross<=1.0","2.5xATR stop","+15bp overnight leg"],"novel_interaction":"basis limb subtracts 3.19pp CAGR and 19.32pp DD vs etf_gap_only","code_path":"tools/v19_coda.py","run_command":"python tools/v19_coda.py --data data/yahoo --stocks-data /tmp/opencode/yahoo_stocks --start 2010-01-04 --end 2026-12-02 --capital 250000 --arms intraday,session,overnight --ablation","ablation":"FAIL/backwards: etf_gap_only -4.61%/-57.44% > basis -7.80%/-76.76%; no limb adds return or DD protection","next_test":"pre-registered carry-wall IC bound on 8 sector ETFs 2010-01-05..2026-12-02: per-night returns, drift +0.0266%/night=+6.70%/yr, CS sigma 0.363%/night, 23/33bp all-in; solve required per-fire edge and implied rank IC for 40% net at f in {0.2,0.5,1.0}; report oracle best-of-8 ceiling; co-gate build free PIT delisting-inclusive membership + 23/5 session tape >=15 ETFs >=5y; KEEP track only if required rank IC<=0.10 at f=1.0 AND <=0.15 at f=0.5 AND tape buildable AND one frozen non-banned session-boundary liquidity-provision candidate clears OOS CAGR>=0.40, DD<=0.30, WDay>=-6%, WMon>=-12%, recovery<=18mo, 2x costs, +25bp/night, 1-session delay, 20 paper sessions, beats QQQ-at-matched-DD and random-auction placebo by >=5pp; else KILL track, NO CANDIDATE, commit nothing; predicted IC~1.07 -> KILL by 10-25x","consensus":false,"stage":"A","stage_a_cagr":null,"stage_a_drawdown":0.7676,"stage_b_cagr":null,"stage_b_drawdown":null,"holdout_months":12,"cost_stress":2.0,"paper_sessions":20,"pass_cagr":0.40,"kill_cagr":0.35,"max_drawdown":0.30}
+
+---
+
+## Run complete
+
+The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.

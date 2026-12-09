@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-09 01:46 UTC",
+  "run_utc": "2026-12-09 02:38 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -20,14 +20,14 @@
   "cagr_oos": null,
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "No artifact: grep cleft|viscus=0; _simulate L208-210 hardwires _coskew/_gapfill, no injection point; monkeypatched in-memory probe, repro command prints LATTICE not CLEFT -> reproducibility FAIL",
-    "Banned family relabeled: A=beta_down-beta_up long-low = low-vol/beta-neutral-LS; residualisation 9.67->12.05 proves edge is vol/beta exposure; beta +0.99",
-    "Ablation fatal/non-monotone: composite 9.67 < viscus_only 12.57 (-2.90) < no_signal 12.28 (-2.61); cleft_only 9.28 (-3.00); sign_flip 8.38 < base; cost 66380 vs 3633 = 18.3x churn; VISCUS +0.29pp noise but DD -41.36 vs -36.51, WMon -19.03 -> fails DD leg",
-    "Estimator weak: diff of two 63-obs slopes ~2x variance, error-dominated; market=R.mean own-weight contamination in both beta legs; SPY unused",
-    "Test-gaming: run_frontier L396-397 hardcodes use_coskew=False/use_gapfill=False -> 9.89%@0.797x is no_signal not CLEFT; full 2010-2026 bisection, no split/holdout/paper; WDay -8.98 breaches -6",
-    "Risk gates: best 9.67/-39.51, WDay -11.32 (<-6), WMon -18.30 (<-12), DD -39.51 (>-30), Calmar 0.245 vs 1.167; gap to 35 = 25.3pp; frontier 9.89 = 25.1pp short",
-    "23/5: overnight 738202 vs intraday 359806 = 67.2%; overnight-only -21.86/-98.04; hold-carry -22.94/-98.48 unharvestable",
-    "No OOS, no paper sessions; one decisive next experiment = pre-registered OOS falsifier (freeze no_signal inv-vol 1.0x, fit 30%-DD leverage on 2010-2024 only, apply untouched to 2025-01-01..2026-12-02, 2x costs, next-open, hold-carry); KEEP only if OOS CAGR>=0.40 AND DD<=0.30 AND WDay>=-6% AND WMon>=-12% AND recovery<=18mo AND beats QQQ-at-matched-DD by >=5pp; predicted 8-12% -> KILL, NO CANDIDATE, commit nothing"
+    "Banned family twice: z(basis)<=-1 buy-laggard = short-term reversal; cap-weighted ETF vs 2026-survivor EW basket = size factor; XLK corr 0.946, mean basis -6.3%/yr, std 0.51%",
+    "Ablation backwards: etf_gap_only -4.61%/-57.44% => novel basis subtracts 3.19pp CAGR and 19.32pp DD; no component adds return or DD protection",
+    "Lookahead confirmed: L253 equity=cash+mv(d), mv marks today's close (L227) to size open trades; stops L307-308 fill at stop price through gaps/entry day",
+    "Overnight undertoll: L288 overnight-arm close entry uses _side_cost(t,False) with no +15bp; true overnight cost worse than reported",
+    "No promotion evidence: no build/holdout split, z{0.5,1,1.5}+stop swept full 2010-2026, no 12-mo clean holdout, no 20 paper sessions; 2026 survivors, no delisted; PIT broken",
+    "Risk/gates: best arm -7.80% CAGR, DD -76.76% (beyond 60% Stage A cap), WDay -5.36%, WMon -11.86%, Calmar -0.10, cost $252,925 vs gross $66,254 = 3.8x; gap to 35 = 42.8pp",
+    "23/5: overnight/hold arms -16.61%/-95.45% and -14.43%/-93.18%; close-to-open drift real gross (+$33,660) but dead net vs $272,063 cost; no committed 23/5 session tape",
+    "No candidate survives: SEAM Controller-rejected as banned primary engine; V19 daily/23-5 track on final leg \u2014 one decisive experiment = carry-wall IC bound (required rank IC <=0.10 at f=1.0 AND <=0.15 at f=0.5) plus mandatory PIT/session-tape co-gate; predicted required IC ~1.07 => KILL, commit nothing"
   ],
   "transcript": "docs/strategy_v19_council.md"
 }
