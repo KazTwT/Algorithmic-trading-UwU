@@ -85,10 +85,33 @@ def main():
         def run_autotrader_worker():
             import time
             time.sleep(2.5)
-            try:
-                execute_from_command_line(autotrader_argv)
-            except Exception as e:
-                print(f"[AutoTrader Daemon Error] {e}")
+            # A zero-downtime deploy boots this instance while the previous one
+            # still holds the autotrader singleton lock, so the first attempt
+            # always loses the race.  Retry for a bounded window instead of
+            # leaving the service with no daemon at all once the old instance
+            # is torn down.
+            for attempt in range(12):
+                try:
+                    execute_from_command_line(autotrader_argv)
+                    return
+                except SystemExit as exc:
+                    code = getattr(exc, "code", 1)
+                    if code in (0, None):
+                        return
+                    if attempt == 11:
+                        print(
+                            "[AutoTrader Daemon Error] singleton lock was never "
+                            "released by the previous instance."
+                        )
+                        return
+                    print(
+                        "[AutoTrader Daemon] previous instance still holds the "
+                        f"singleton lock; retry {attempt + 1}/11 in 10s."
+                    )
+                    time.sleep(10)
+                except Exception as e:
+                    print(f"[AutoTrader Daemon Error] {e}")
+                    return
 
         t = threading.Thread(target=run_autotrader_worker, daemon=True, name="RenderAutoTraderWorker")
         t.start()
