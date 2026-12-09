@@ -66,11 +66,19 @@ COUNCIL MANDATE
   ETF-only daily families have been exhausted and falsified. Stage A may find a
   high-return stock engine; Stage B must then solve the <=30% drawdown and
   point-in-time validation gates.
-- FREE DATA BUNDLE: `/tmp/v19_stocks` holds the 69 stock CSVs and
-  `/tmp/v19_extra` holds free daily TQQQ, QLD, BIL, ^VIX, ^VIX3M, ^VIX9D,
-  SPY and QQQ. Use these directly. They are free Yahoo data; do not download
-  paid data. The stock list is survivorship-biased and non-promotable until a
-  point-in-time membership file exists.
+- FREE DATA BUNDLE: `/tmp/v19_stocks` holds the 69 stock CSVs,
+  `/tmp/v19_sp500` holds the current S&P 500 Yahoo snapshot, `/tmp/v19_extra`
+  holds free daily TQQQ, QLD, BIL, ^VIX, ^VIX3M, ^VIX9D, SPY and QQQ, and
+  `/tmp/v19_macro` holds free FRED yields, credit spread, VIX and fed funds.
+  Alpaca IEX minute bars are available through `ALPACA_API_KEY`,
+  `ALPACA_SECRET_KEY` and `ALPACA_BASE_URL`. Use these directly. They are all
+  free; do not download paid data. The stock lists are survivorship-biased and
+  non-promotable until a point-in-time membership file exists.
+- ROTATION RULE: read the last six `primary_engine_family` declarations in the
+  transcript. Do not reuse any of them. Name the last three and state exactly
+  how this idea differs. Rotate across stock selection, event/flow, macro
+  lead-lag, 23/5 auction, and wrapper/vol lanes. Repeating a family with a new
+  name is an automatic rejection.
 - 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
   need to sleep. Treat overnight/close-to-open and session-spanning holds as a
   first-class research source. Decompose P&L into overnight and intraday legs,
