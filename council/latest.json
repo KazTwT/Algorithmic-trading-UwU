@@ -1,8 +1,8 @@
 {
-  "run_utc": "2026-12-09 08:46 UTC",
+  "run_utc": "2026-12-09 23:24 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": true,
-  "strategy_name": "SCORE",
+  "strategy_name": "HELIX",
   "stage": "A",
   "stage_a_cagr": null,
   "stage_a_drawdown": null,
@@ -15,9 +15,9 @@
     "accruals filter",
     "net-debt/EBITDA filter"
   ],
-  "novel_interaction": "AND gate: incremental ROIC counts only when shares shrink; single legs are State-1 controls",
-  "ablation": "State2 vs best State1; drop-incROIC; drop-share-shrink; 12m momentum control; 95th-pct survivorship bootstrap; leave-one-year-out; yearly pick-overlap",
-  "next_test": "build as-filed SEC FSDS panel and run 2011-2024 with frozen 2025-26 holdout on a daily curve",
+  "novel_interaction": "AND gate: incremental ROIC counts only when as-filed buybacks shrink shares; single legs are State-1 controls",
+  "ablation": "State2 vs best State1; drop-incROIC; drop-as-filed-buyback; 12m momentum control; 95th-pct survivorship bootstrap; leave-one-year-out; yearly pick-overlap; overnight-only vs session-spanning",
+  "next_test": "fix harness (daily marks, traded-fraction cost) to reproduce 37.47%/42.16% within 0.5pp, then run as-filed FSDS AND book 2011-2024 with total-book overnight kill and frozen 2025-26 holdout",
   "pass_cagr": 0.406923,
   "kill_cagr": 0.35,
   "max_drawdown": 0.3,
@@ -25,15 +25,10 @@
   "cagr_oos": null,
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "No measured HELIX engine: runner still DATA_BLOCKER, no fundamental panel, set OOS CAGR null; gap to real bar 0.406923 is 40.7pp",
-    "SEC 403 is a User-Agent bug, not a boundary/suspension case: compliant UA returns 200 for FSDS bulk and companyfacts; lane must be repaired, not suspended, but must use as-filed FSDS not restated companyfacts",
-    "Runner still encodes rejected lookahead: exact_next_step points to companyfacts + shares column; must switch to FSDS adsh/accepted-datetime/period_end + as-filed PaymentsForRepurchaseOfCommonStock",
-    "Originality unproven: HELIX remains Novy-Marx+Pontiff-Woodgate+Sloan plus an untested AND; AND-premium >=5pp net not measured; dividend substitute was banned-adjacent carry and rightly reverted",
-    "Risk gate unmeasured: controls mark monthly (lines 114-119) despite 'daily' docstring; worst-day/-month and 2020/2022 recovery not producible; 5x18% fixes only independent single gap, two gaps -10.8%, five correlated -27%",
-    "No 12+ month holdout, 2x costs, 1-session delay, 20 paper sessions, measured gross<=0.90 or alpha t>=2 executed; best runnable control 37.47%/42.16% misses 0.406923 by 3.22pp and Path A base after-tax leaves only $18,474.52"
+    "Gatekeeper policy violation: no machine-readable verdict"
   ],
   "lineage": "HELIX",
-  "change_this_cycle": "replace share-count/companyfacts input with as-filed FSDS PaymentsForRepurchaseOfCommonStock and make the AND gate the sole entry, with daily mark-to-market",
+  "change_this_cycle": "replace the reporter share-count leg with as-filed PaymentsForRepurchaseOfCommonStock and make the AND gate the sole entry; no intraday leg-split",
   "prior_cagr": null,
   "result_cagr": null,
   "prior_drawdown": null,
