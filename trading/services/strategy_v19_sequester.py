@@ -61,6 +61,7 @@ class SequesterConfig:
     target_gross: float = 1.0
     financing_bps: float = 750.0
     cost_bps: float = 20.0
+    overnight_surcharge_bps: float = 0.0
     st_rate: float = 0.37
     lt_rate: float = 0.20
     min_bars: int = 252
@@ -213,6 +214,12 @@ class SequesterBook:
         self.carry_lt = min(lt, 0.0)
 
     # ----- trading ---------------------------------------------------
+    def _cost(self) -> float:
+        # The book is session-spanning, so every round trip crosses the close.
+        # Charge the base spread plus the mandated overnight surcharge on both
+        # legs; this is a conservative upper bound, not an intraday-rebate model.
+        return (self.cfg.cost_bps + self.cfg.overnight_surcharge_bps) / 1e4
+
     def sell(
         self,
         ticker: str,
@@ -251,7 +258,7 @@ class SequesterBook:
                 self.year_lt += gain
             else:
                 self.year_st += gain
-            self.cash += take * px * (1.0 - self.cfg.cost_bps / 1e4)
+            self.cash += take * px * (1.0 - self._cost())
             if lot.qty <= 1e-12:
                 lots.remove(lot)
         if not lots:
@@ -261,7 +268,7 @@ class SequesterBook:
     def buy(self, ticker: str, day: date, px: float, dollars: float, reason: str) -> None:
         if dollars <= 0 or px <= 0:
             return
-        fee = 1.0 + self.cfg.cost_bps / 1e4
+        fee = 1.0 + self._cost()
         if dollars * fee > self.cash:
             dollars = max(0.0, self.cash / fee)
         if dollars <= 0:
@@ -301,7 +308,7 @@ class SequesterBook:
             if t not in target and t in px_map:
                 q = sum(l.qty for l in self.lots[t])
                 self.sell(t, day, px_map[t], q, "rebalance_exit")
-        total = self.mark(day) * self.cfg.target_gross
+        total = self.mark(signal_day) * self.cfg.target_gross
         w = weights(self.panel, target, signal_day, self.cfg)
         for t in target:
             if t not in px_map:
@@ -349,7 +356,10 @@ class SequesterBook:
                     t: p for t in self.panel.raw
                     if (p := self.panel.open_on(t, day)) is not None
                 }
-                eligible = rank_targets(self.panel, day, self.cfg)
+                # selector and redeploy peers are chosen on the PRIOR close, then
+                # filled at this session's open: one-session signal delay.
+                sig = prev_day if prev_day is not None else day
+                eligible = rank_targets(self.panel, sig, self.cfg)
                 self.harvest(day, px_map, eligible)
             value = self.mark(day)
             if prev_day is not None:

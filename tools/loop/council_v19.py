@@ -20,7 +20,7 @@ import time
 MODEL = os.environ.get(
     "COUNCIL_MODEL", "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free"
 )
-MIN_CAGR = float(os.environ.get("COUNCIL_MIN_CAGR", "0.35"))
+MIN_CAGR = float(os.environ.get("COUNCIL_MIN_CAGR", "0.40"))
 MAX_RETRIES = max(0, int(os.environ.get("COUNCIL_MAX_RETRIES", "2")))
 TURN_TIMEOUT = int(os.environ.get("COUNCIL_TURN_TIMEOUT", "1200"))
 BUILDER_TIMEOUT = int(os.environ.get("COUNCIL_BUILDER_TIMEOUT", "1800"))
@@ -113,9 +113,11 @@ COUNCIL MANDATE
   survives costs and out-of-sample data.
 - FINAL SCORING TARGET: the real plan starts with $100k in March 2027, compounds
   until September 2030, then withdraws $100k per year from September 2030
-  through June 2034 and aims to leave at least $100k. Stage B must report
-  after-tax terminal wealth for that exact schedule, not just headline CAGR.
-  Taxes are not the research lane; they are the final score.
+  through June 2034 and aims to leave at least $100k. Do NOT hand-compute taxes.
+  Run `python tools/v19_score.py --cagr <measured> --max-dd <measured>
+  --turnover <annual> --json` and report its numbers verbatim: Path A after-tax,
+  Path B after-tax, and required_cagr_for_100k_left. That required CAGR, not
+  35%, is the actual bar. Taxes are the final score.
 - TWO PATHS, NO FORCED RESERVE: model both cases. Path A assumes the portfolio
   pays tuition: $100k withdrawals Sep 2030-Jun 2034 and report ruin/sequence
   risk. Path B assumes tuition is covered by other cash flow: no withdrawals,
@@ -126,7 +128,7 @@ COUNCIL MANDATE
   Target 40-50% net; a Stage A engine may run as high as 60% drawdown while
   being researched. Do not reject a Stage A engine merely because its DD is
   above 30%. Stage B then adds sizing, hedges, stops and regime controls to
-  bring drawdown to <=30% while preserving >=35% CAGR, and must show the
+  bring drawdown to <=30% while preserving a CAGR at or above the required CAGR, and must show the
   return/DD frontier before and after each control. Only Stage B can promote.
 - NO TEST-GAMING: freeze every rule before the final holdout. Do not tune to
   the holdout, do not select the best of a parameter grid on the test window,
@@ -134,9 +136,10 @@ COUNCIL MANDATE
   candidate must survive a 12+ month holdout, 2x costs, a one-session signal
   delay, and 20 paper sessions before any real-money claim. If it only works at
   exact thresholds or after removing one bad regime, it is overfit and killed.
-- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data. 35% is
-  the hard floor; 40-50% is the target; above 50% is welcome. Never claim PASS
-  below 35%, and never lower the bar.
+- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data, judged
+  after tax. The hard floor is the `required_cagr` computed by
+  `tools/v19_score.py` (currently about 0.40-0.45 depending on turnover);
+  anything above it is welcome. Never claim PASS below it, and never lower it.
 - RISK BUDGET: research may explore higher drawdown, but this is being prepared
   for a real $100k account. Nothing may be called a solution or promoted unless
   measured max drawdown is <= 30%, the worst month is >= -12%, the worst day is
@@ -153,7 +156,7 @@ COUNCIL MANDATE
   handling, and reproducibility command. In-sample, gross, biased, stale, or
   unfinished results are not promotion evidence.
 - Keep-only-if-better: compare against the honest baseline on the same dates,
-  capital, costs, and next-open fills. State the gap to 35% explicitly.
+  capital, costs, and next-open fills. State the gap to the required CAGR explicitly.
 - V6 REFERENCE: the operator reports that the retired V6 engine made a very
   large one-day P&L. Use that as the motivating clue, not as proof. Read the
   retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
@@ -271,21 +274,22 @@ ROLES = (
     Role(
         "Gatekeeper",
         "plan",
-        "Audit against the 35% floor and the evidence rules. Reject any final "
-        "answer whose primary engine is a banned family, even if renamed, has no "
-        "ablation proving its components add value, or was tuned on the holdout. "
-        "Enforce 12+ holdout months, 2x costs, 1-session delay, 20 paper "
-        "sessions and the real-money 30% DD gate. End with one JSON line: "
-        '{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,'
-        '"reasons":["..."]}. PASS is allowed only for measured net OOS CAGR '
-        ">= 0.35 with a documented drawdown.",
+        "Audit against the after-tax funding bar and the evidence rules. Reject "
+        "any final answer whose primary engine is a banned family, even if "
+        "renamed, has no ablation proving its components add value, or was tuned "
+        "on the holdout. Enforce 12+ holdout months, 2x costs, 1-session delay, "
+        "a plan for 20+ paper sessions, and the real-money 30% DD gate. End with "
+        'one JSON line: {"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,'
+        '"reasons":["..."]}. PASS is allowed only for measured net OOS CAGR at '
+        "or above the required_cagr reported by tools/v19_score.py (currently "
+        "~0.40-0.45 depending on turnover), with a documented drawdown.",
     ),
     Role(
         "Strategist",
         "plan",
         "Synthesize the debate into one decision: the strongest original design, "
         "the exact next test, the numeric PASS/KILL thresholds, and the gap to "
-        "40-50%. Do not crown the most polished earlier proposal. If it is an "
+        "the after-tax required CAGR. Do not crown the most polished earlier proposal. If it is an "
         "existing strategy, a rename, or whose primary engine is a banned family, "
         "reject it and create the new composite yourself. If the Builder produced "
         "a code artifact this round, the Builder's name and code path are "
@@ -302,11 +306,12 @@ ROLES = (
         '"ablation":"...","next_test":"...","consensus":true,'
         '"stage":"A","stage_a_cagr":0.45,"stage_a_drawdown":0.55,'
         '"stage_b_cagr":null,"stage_b_drawdown":null,'
-        '"holdout_months":12,"cost_stress":2.0,"paper_sessions":20,'
+        '"holdout_months":12,"cost_stress":2.0,"planned_paper_sessions":20,'
         '"pass_cagr":0.40,"kill_cagr":0.35,"max_drawdown":0.30,'
         '"lineage":"SAME_NAME_AS_PRIOR_CYCLE","change_this_cycle":"one sentence",'
         '"prior_cagr":0.31,"result_cagr":0.36,"prior_drawdown":0.42,'
-        '"result_drawdown":0.40,"improved":true,"action":"keep"}.',
+        '"result_drawdown":0.40,"improved":true,"action":"keep",'
+        '"after_tax_path_a":0,"after_tax_path_b":0,"required_cagr":0}.',
     ),
 )
 
@@ -543,7 +548,7 @@ def enforce_strategist(text: str, builder_code: str | None = None) -> dict:
         raise SystemExit(
             f"Strategist policy violation: '{name}' has no runnable backtest command"
         )
-    for field, minimum in (("kill_cagr", 0.35), ("pass_cagr", 0.40)):
+    for field, minimum in (("kill_cagr", 0.35), ("pass_cagr", MIN_CAGR)):
         value = float(payload.get(field, -1))
         if value < minimum:
             raise SystemExit(
@@ -563,13 +568,82 @@ def enforce_strategist(text: str, builder_code: str | None = None) -> dict:
         raise SystemExit("Strategist policy violation: holdout shorter than 12 months")
     if float(payload.get("cost_stress", 0)) < 2.0:
         raise SystemExit("Strategist policy violation: cost stress below 2x")
-    if int(payload.get("paper_sessions", 0)) < 20:
-        raise SystemExit("Strategist policy violation: fewer than 20 paper sessions")
+    if int(payload.get("planned_paper_sessions", 0)) < 20:
+        raise SystemExit(
+            "Strategist policy violation: fewer than 20 planned paper sessions"
+        )
     if payload.get("consensus") is not True:
         raise SystemExit(
             f"Strategist policy violation: '{name}' has no declared council consensus"
         )
     return payload
+
+
+def _metric(payload: dict, *keys: str) -> float | None:
+    for key in keys:
+        value = payload.get(key)
+        if value is None:
+            continue
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
+def update_best(latest: dict, stamp: str) -> None:
+    """Keep a best-so-far record per lane so the next cycle beats the best.
+
+    `latest.json` is the last run and can be worse; `best.json` is the high-water
+    mark. The lineage prompt reads best.json, so a bad cycle does not erase a
+    good one and the council cannot drift downhill.
+    """
+    path = Path("council") / "best.json"
+    best: dict = {}
+    if path.is_file():
+        try:
+            best = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            best = {}
+    cagr = _metric(latest, "cagr_oos", "result_cagr", "stage_a_cagr")
+    dd = _metric(
+        latest, "max_drawdown_measured", "result_drawdown", "stage_a_drawdown"
+    )
+    if dd is not None:
+        dd = abs(dd)
+    record = {
+        "strategy_name": latest.get("strategy_name"),
+        "cagr": cagr,
+        "drawdown": dd,
+        "after_tax_path_a": _metric(latest, "after_tax_path_a"),
+        "after_tax_path_b": _metric(latest, "after_tax_path_b"),
+        "required_cagr": _metric(latest, "required_cagr"),
+        "lineage": latest.get("lineage"),
+        "run_utc": latest.get("run_utc"),
+    }
+    changed = False
+    if cagr is not None and cagr > (best.get("stage_a_cagr") or -99.0):
+        best["stage_a"] = record
+        best["stage_a_cagr"] = cagr
+        changed = True
+    if (
+        cagr is not None
+        and dd is not None
+        and dd <= 0.30
+        and cagr > (best.get("stage_b_cagr") or -99.0)
+    ):
+        best["stage_b"] = record
+        best["stage_b_cagr"] = cagr
+        changed = True
+    if changed:
+        best["updated_utc"] = stamp
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(best, indent=2) + "\n", encoding="utf-8")
+        print(
+            f"BEST_UPDATED stage_a={best.get('stage_a_cagr')} "
+            f"stage_b={best.get('stage_b_cagr')}",
+            flush=True,
+        )
 
 
 def main() -> int:
@@ -604,6 +678,20 @@ def main() -> int:
                 + json.dumps(prior_run, indent=2)
                 + "\n\nRestate this lineage, its measured CAGR and drawdown, and "
                 "make exactly one measured improvement this cycle.\n"
+            )
+
+    best_path = Path("council") / "best.json"
+    if best_path.is_file():
+        try:
+            best_run = json.loads(best_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            best_run = None
+        if isinstance(best_run, dict) and best_run:
+            history.append(
+                "\nBEST RESULT SO FAR ON THIS LANE (high-water mark; do not fall "
+                "below it, and do not discard the code that produced it):\n"
+                + json.dumps(best_run, indent=2)
+                + "\n"
             )
 
     if args.transcript.is_file():
@@ -731,11 +819,15 @@ def main() -> int:
         "result_drawdown": strategist_payload.get("result_drawdown"),
         "improved": strategist_payload.get("improved"),
         "action": strategist_payload.get("action"),
+        "after_tax_path_a": strategist_payload.get("after_tax_path_a"),
+        "after_tax_path_b": strategist_payload.get("after_tax_path_b"),
+        "required_cagr": strategist_payload.get("required_cagr"),
         "transcript": str(args.transcript),
     }
     latest_path = Path("council") / "latest.json"
     latest_path.parent.mkdir(parents=True, exist_ok=True)
     latest_path.write_text(json.dumps(latest, indent=2) + "\n", encoding="utf-8")
+    update_best(latest, stamp)
     print(f"\nwrote {args.transcript}", flush=True)
     print("CONSENSUS_JSON " + json.dumps(latest), flush=True)
     return 0

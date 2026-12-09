@@ -160,6 +160,12 @@ def main(argv=None):
     ap.add_argument("--json-out", default="")
     ap.add_argument("--harvest-cadence", default="monthly",
                     choices=("quarterly", "monthly"))
+    ap.add_argument("--cost-bps", type=float, default=20.0)
+    ap.add_argument("--overnight-bps", type=float, default=0.0)
+    ap.add_argument("--split-year", type=int, default=0,
+                    help="if >0, also print dev/holdout split at Jan 1 of this year")
+    ap.add_argument("--primary", default="locked", choices=("locked", "no_lock"),
+                    help="the lineage's one treatment change this cycle")
     args = ap.parse_args(argv)
 
     start = date.fromisoformat(args.start)
@@ -169,29 +175,43 @@ def main(argv=None):
     signals, harvests = _signal_days(panel, start, end, args.harvest_cadence)
     print(f"universe {len(raw)} names  {start}..{end}  "
           f"cadence {args.harvest_cadence}  signals {len(signals)}  "
-          f"harvests {len(harvests)}")
+          f"harvests {len(harvests)}  cost {args.cost_bps}bps "
+          f"+ ovn {args.overnight_bps}bps")
 
-    base = SequesterConfig()
+    base = SequesterConfig(
+        cost_bps=args.cost_bps,
+        overnight_surcharge_bps=args.overnight_bps,
+    )
     arms = {
-        "A_monthly_full": base,
-        "B_no_harvest": SequesterConfig(use_harvest=False),
-        "C_fifo": SequesterConfig(use_hifo=False),
-        "D_no_lock": SequesterConfig(use_lock=False),
-        "E_equal_weight": SequesterConfig(use_invvol=False),
-        "F_no_invvol_no_harvest": SequesterConfig(use_invvol=False, use_harvest=False),
-        "H_top5": SequesterConfig(top_n=5),
+        "A_locked_full": base,
+        "D_no_lock": SequesterConfig(
+            cost_bps=args.cost_bps,
+            overnight_surcharge_bps=args.overnight_bps,
+            use_lock=False,
+        ),
+        "B_no_harvest": SequesterConfig(
+            cost_bps=args.cost_bps,
+            overnight_surcharge_bps=args.overnight_bps,
+            use_harvest=False,
+        ),
+        "E_equal_weight_nolock": SequesterConfig(
+            cost_bps=args.cost_bps,
+            overnight_surcharge_bps=args.overnight_bps,
+            use_invvol=False,
+            use_lock=False,
+        ),
+        "H_top5_nolock": SequesterConfig(
+            cost_bps=args.cost_bps,
+            overnight_surcharge_bps=args.overnight_bps,
+            top_n=5,
+            use_lock=False,
+        ),
     }
     out = {}
     for label, cfg in arms.items():
         res = _run_arm(panel, cfg, start, end, signals, harvests)
         out[label] = res
         print(_fmt(label, res))
-
-    # Lineage ablation: the prior quarterly cadence on the identical window.
-    q_signals, q_harvests = _signal_days(panel, start, end, "quarterly")
-    q_res = _run_arm(panel, base, start, end, q_signals, q_harvests)
-    out["A0_quarterly_full"] = q_res
-    print(_fmt("A0_quarterly_full", q_res))
 
     bh = _buy_hold(panel, start, end, base)
     print(
@@ -200,10 +220,31 @@ def main(argv=None):
         f"DD {bh['max_drawdown']*100:7.2f}%  "
         f"wday {bh['worst_day']*100:6.2f}%  wmonth {bh['worst_month']*100:7.2f}%"
     )
+    out["buy_hold"] = bh
+
+    if args.split_year:
+        sy = date(args.split_year, 1, 1)
+        print(f"\n--- dev/holdout split at {sy} ---")
+        for seg, (s, e) in (("dev", (start, sy)), ("holdout", (sy, end))):
+            sig, har = _signal_days(panel, s, e, args.harvest_cadence)
+            for label, cfg in (("A_locked", base),
+                               ("D_no_lock", arms["D_no_lock"])):
+                r = _run_arm(panel, cfg, s, e, sig, har)
+                b = _buy_hold(panel, s, e, cfg)
+                print(
+                    f"{seg:7s} {label:11s} postCAGR "
+                    f"{r['after_tax_cagr']*100:7.2f}%  DD "
+                    f"{r['stats']['max_drawdown']*100:7.2f}%  "
+                    f"BH {b['after_tax_cagr']*100:7.2f}%  "
+                    f"edge {(r['after_tax_cagr']-b['after_tax_cagr'])*100:+5.2f}pp"
+                )
 
     if args.json_out:
         slim = {}
         for k, r in out.items():
+            if k == "buy_hold":
+                slim[k] = r
+                continue
             slim[k] = {
                 "pre_cagr": r["stats"]["cagr"],
                 "after_tax_cagr": r["after_tax_cagr"],
@@ -217,7 +258,6 @@ def main(argv=None):
                 "overnight_pnl": r["overnight_pnl"],
                 "intraday_pnl": r["intraday_pnl"],
             }
-        slim["buy_hold"] = bh
         Path(args.json_out).write_text(json.dumps(slim, indent=2), encoding="utf-8")
         print(f"wrote {args.json_out}")
     return 0
