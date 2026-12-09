@@ -31,7 +31,7 @@ jobs:
       cancel-in-progress: false
     env:
       COUNCIL_MODEL: tokenrouter/deepseek/deepseek-v4.1-flash-1017-free
-      COUNCIL_MIN_CAGR: "0.35"
+      COUNCIL_MIN_CAGR: "0.40"
       COUNCIL_MAX_RETRIES: "2"
       COUNCIL_TURN_TIMEOUT: "900"
       COUNCIL_BUILDER_TIMEOUT: "1800"

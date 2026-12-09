@@ -20,7 +20,7 @@ import time
 MODEL = os.environ.get(
     "COUNCIL_MODEL", "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free"
 )
-MIN_CAGR = float(os.environ.get("COUNCIL_MIN_CAGR", "0.35"))
+MIN_CAGR = float(os.environ.get("COUNCIL_MIN_CAGR", "0.40"))
 MAX_RETRIES = max(0, int(os.environ.get("COUNCIL_MAX_RETRIES", "2")))
 TURN_TIMEOUT = int(os.environ.get("COUNCIL_TURN_TIMEOUT", "1200"))
 BUILDER_TIMEOUT = int(os.environ.get("COUNCIL_BUILDER_TIMEOUT", "1800"))
@@ -128,7 +128,7 @@ COUNCIL MANDATE
   Target 40-50% net; a Stage A engine may run as high as 60% drawdown while
   being researched. Do not reject a Stage A engine merely because its DD is
   above 30%. Stage B then adds sizing, hedges, stops and regime controls to
-  bring drawdown to <=30% while preserving >=35% CAGR, and must show the
+  bring drawdown to <=30% while preserving a CAGR at or above the required CAGR, and must show the
   return/DD frontier before and after each control. Only Stage B can promote.
 - NO TEST-GAMING: freeze every rule before the final holdout. Do not tune to
   the holdout, do not select the best of a parameter grid on the test window,
@@ -136,9 +136,10 @@ COUNCIL MANDATE
   candidate must survive a 12+ month holdout, 2x costs, a one-session signal
   delay, and 20 paper sessions before any real-money claim. If it only works at
   exact thresholds or after removing one bad regime, it is overfit and killed.
-- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data. 35% is
-  the hard floor; 40-50% is the target; above 50% is welcome. Never claim PASS
-  below 35%, and never lower the bar.
+- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data, judged
+  after tax. The hard floor is the `required_cagr` computed by
+  `tools/v19_score.py` (currently about 0.40-0.45 depending on turnover);
+  anything above it is welcome. Never claim PASS below it, and never lower it.
 - RISK BUDGET: research may explore higher drawdown, but this is being prepared
   for a real $100k account. Nothing may be called a solution or promoted unless
   measured max drawdown is <= 30%, the worst month is >= -12%, the worst day is
@@ -155,7 +156,7 @@ COUNCIL MANDATE
   handling, and reproducibility command. In-sample, gross, biased, stale, or
   unfinished results are not promotion evidence.
 - Keep-only-if-better: compare against the honest baseline on the same dates,
-  capital, costs, and next-open fills. State the gap to 35% explicitly.
+  capital, costs, and next-open fills. State the gap to the required CAGR explicitly.
 - V6 REFERENCE: the operator reports that the retired V6 engine made a very
   large one-day P&L. Use that as the motivating clue, not as proof. Read the
   retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
@@ -288,7 +289,7 @@ ROLES = (
         "plan",
         "Synthesize the debate into one decision: the strongest original design, "
         "the exact next test, the numeric PASS/KILL thresholds, and the gap to "
-        "40-50%. Do not crown the most polished earlier proposal. If it is an "
+        "the after-tax required CAGR. Do not crown the most polished earlier proposal. If it is an "
         "existing strategy, a rename, or whose primary engine is a banned family, "
         "reject it and create the new composite yourself. If the Builder produced "
         "a code artifact this round, the Builder's name and code path are "
@@ -547,7 +548,7 @@ def enforce_strategist(text: str, builder_code: str | None = None) -> dict:
         raise SystemExit(
             f"Strategist policy violation: '{name}' has no runnable backtest command"
         )
-    for field, minimum in (("kill_cagr", 0.35), ("pass_cagr", 0.40)):
+    for field, minimum in (("kill_cagr", 0.35), ("pass_cagr", MIN_CAGR)):
         value = float(payload.get(field, -1))
         if value < minimum:
             raise SystemExit(
