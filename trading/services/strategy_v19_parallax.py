@@ -33,9 +33,10 @@ Execution is session aware (23/5 mandate).  Arms:
 ``session`` (signal at rebalance close -> next open, held across nights),
 ``intraday`` (open -> same close, flat overnight) and ``overnight``
 (close -> next open, flat intraday).  Every overnight-carried leg pays an
-explicit +15 bps/side extra spread plus a +15 bps/night financing charge on the
-session arm.  Daily OHLC has no continuous 23/5 tape; the overnight arms are
-structural hypotheses, not measured 23h fills.
+explicit +15 bps/side extra spread; the base case charges no per-night
+financing (``night_carry_bps=0``), and the ``carry25`` ablation adds a
++25 bps/night financing charge.  Daily OHLC has no continuous 23/5 tape; the
+overnight arms are structural hypotheses, not measured 23h fills.
 
 Pure module: imports no broker / V10.1 / execution / live-risk code.
 """
@@ -124,6 +125,7 @@ class ParallaxConfig:
     use_hedge: bool = True
     long_only: bool = False
     rebalance_weekday: int = 4     # Friday
+    rebalance_every: int = 2       # 2=biweekly (ISO-week parity); 1=weekly control
 
 
 @dataclass
@@ -469,7 +471,11 @@ def run_parallax(assets: Dict[str, Asset], *, arm: str, start: date, end: date,
         return out
 
     def is_rebalance(d: date) -> bool:
-        return d.weekday() == cfg.rebalance_weekday
+        if d.weekday() != cfg.rebalance_weekday:
+            return False
+        if cfg.rebalance_every > 1:
+            return d.isocalendar()[1] % cfg.rebalance_every == 0
+        return True
 
     for n, d in enumerate(all_dates):
         for t, sh in list(shares.items()):

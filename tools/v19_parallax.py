@@ -74,6 +74,7 @@ def main(argv=None):
     ap.add_argument("--capital", type=float, default=250000.0)
     ap.add_argument("--hardfail", action="store_true")
     ap.add_argument("--arms", default="session,intraday,overnight")
+    ap.add_argument("--rebalance-every", type=int, default=2)
     args = ap.parse_args(argv)
 
     start = date.fromisoformat(args.start)
@@ -98,8 +99,8 @@ def main(argv=None):
     print(f"# window {start}..{end}  cap=${args.capital:,.0f}  train_end={train_end}")
     print(f"# {len(stocks)} stocks + {len(etfs)} ETFs; 69-name list is "
           "survivorship-biased -> NON-PROMOTABLE diagnostic")
-    print("# weekly Fri close signal -> next-open fill (1-session delay); 2x base "
-          "costs; +15bps/side overnight; +15bps/night session carry\n")
+    print("# every-2-week Fri close signal -> next-open fill (1-session delay); 2x base "
+          "costs; +15bps/side overnight; night financing only in carry25 ablation\n")
 
     results = {}
     arms = [a.strip() for a in args.arms.split(",") if a.strip()]
@@ -110,7 +111,8 @@ def main(argv=None):
     print("-" * len(header))
     for arm in arms:
         r = run_parallax(assets, arm=arm, start=start, end=end,
-                         capital=args.capital, cfg=ParallaxConfig())
+                         capital=args.capital,
+                         cfg=ParallaxConfig(rebalance_every=args.rebalance_every))
         results[arm] = {k: v for k, v in r.items() if k != "equity_curve"}
         results[arm]["beta_spy_full"] = beta_to_spy(assets, r, start, end)
         results[arm]["beta_spy_2020"] = beta_to_spy(
@@ -136,10 +138,11 @@ def main(argv=None):
         "thr_hi": {"disp_thr": 2.0, "flow_thr": 1.0},
         "no_breaker": {"use_breaker": False},
         "carry25": {"night_carry_bps": 25.0},
+        "weekly": {"rebalance_every": 1},
     }
     base = results.get("session")
     for name, over in ablations.items():
-        cfg = ParallaxConfig(**over)
+        cfg = ParallaxConfig(**{"rebalance_every": args.rebalance_every, **over})
         r = run_parallax(assets, arm="session", start=start, end=end,
                          capital=args.capital, cfg=cfg)
         dc = (r["cagr"] - base["cagr"]) * 100 if base else 0.0
@@ -152,7 +155,8 @@ def main(argv=None):
     for label, (a, b) in {"train": (start, train_end),
                           "test": (max(start, date(2024, 1, 2)), end)}.items():
         r = run_parallax(assets, arm="session", start=a, end=b,
-                         capital=args.capital, cfg=ParallaxConfig())
+                         capital=args.capital,
+                         cfg=ParallaxConfig(rebalance_every=args.rebalance_every))
         beta = beta_to_spy(assets, r, a, b)
         print(f"session {label:<6} {_fmt(r, args.capital)}  beta_spy={beta:+.3f}")
         results[f"session_{label}"] = {k: v for k, v in r.items()

@@ -1,0 +1,25 @@
+{
+  "stage_a": {
+    "strategy_name": null,
+    "cagr": -0.0124,
+    "drawdown": 0.1845,
+    "after_tax_path_a": null,
+    "after_tax_path_b": null,
+    "required_cagr": null,
+    "lineage": null,
+    "run_utc": "2026-12-09 09:35 UTC"
+  },
+  "stage_a_cagr": -0.0124,
+  "stage_b": {
+    "strategy_name": null,
+    "cagr": -0.0124,
+    "drawdown": 0.1845,
+    "after_tax_path_a": null,
+    "after_tax_path_b": null,
+    "required_cagr": null,
+    "lineage": null,
+    "run_utc": "2026-12-09 09:35 UTC"
+  },
+  "stage_b_cagr": -0.0124,
+  "updated_utc": "2026-12-09 09:35 UTC"
+}
