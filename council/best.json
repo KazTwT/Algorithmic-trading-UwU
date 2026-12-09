@@ -1,0 +1,14 @@
+{
+  "stage_a": {
+    "strategy_name": "SCORE",
+    "cagr": -0.107,
+    "drawdown": 0.8578,
+    "after_tax_path_a": 0.0,
+    "after_tax_path_b": 44010.0,
+    "required_cagr": 0.4906,
+    "lineage": "DIURNAL",
+    "run_utc": "2026-12-09 09:05 UTC"
+  },
+  "stage_a_cagr": -0.107,
+  "updated_utc": "2026-12-09 09:05 UTC"
+}
