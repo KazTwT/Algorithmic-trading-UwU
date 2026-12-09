@@ -109,3 +109,42 @@ class BrokerSyncGateTests(TestCase):
         self.assertFalse(result["success"])
         self.assertIn("Unable to verify signature sent", result["message"])
         plan.assert_not_called()
+
+    def test_broker_error_secrets_are_redacted(self):
+        service = AutoTraderService(portfolio=self.portfolio)
+        self.settings.execution_mode = "broker"
+        self.settings.save(update_fields=["execution_mode"])
+        service.settings.refresh_from_db()
+        executor = MagicMock()
+        executor.sync_portfolio_positions.side_effect = RuntimeError(
+            "GET https://api.snaptrade.com/authorizations?userSecret=topsecret123 failed"
+        )
+        service.trading_executor = executor
+
+        risk = MagicMock()
+        risk.is_kill_switch_active.return_value = (False, "")
+
+        with (
+            patch.object(service, "should_run", return_value=True),
+            patch.object(service, "check_emergency_kill_switch", return_value={"triggered": False}),
+            patch.object(service, "manual_liquidation_cooldown", return_value=(False, "")),
+            patch(
+                "trading.services.order_router._is_broker_connected",
+                return_value=True,
+            ),
+            patch(
+                "trading.services.order_router._get_broker_executor",
+                return_value=executor,
+            ),
+            patch(
+                "trading.services.risk_manager.get_risk_manager",
+                return_value=risk,
+            ),
+            patch("trading.services.engine_v10.V10Engine.plan") as plan,
+        ):
+            result = service.run_cycle(force=True)
+
+        self.assertFalse(result["success"])
+        self.assertNotIn("topsecret123", result["message"])
+        self.assertIn("<redacted>", result["message"])
+        plan.assert_not_called()

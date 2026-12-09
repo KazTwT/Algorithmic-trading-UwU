@@ -1,5 +1,6 @@
 import logging
 import math
+import re
 import time
 import uuid
 from decimal import Decimal
@@ -34,6 +35,13 @@ from trading.services.market_calendar import (
 )
 
 logger = logging.getLogger(__name__)
+
+_SECRET_QUERY_RE = re.compile(r"(userSecret|user_secret|secret)=([^&\s]+)", re.IGNORECASE)
+
+
+def _redact_broker_error(text: str) -> str:
+    """Remove query-string secrets from a broker error before it is persisted."""
+    return _SECRET_QUERY_RE.sub(r"\1=<redacted>", str(text or ""))
 
 # V10.1 starts from a fixed capital base and has no capital phases, so the
 # portfolio guard rails scale off starting capital instead of a phase table.
@@ -1553,7 +1561,7 @@ class AutoTraderService:
                     "skipping the V10.1 cycle rather than trading on stale state."
                 )
                 if sync_failure_reason:
-                    msg = f"{msg} Reason: {sync_failure_reason}"
+                    msg = f"{msg} Reason: {_redact_broker_error(sync_failure_reason)}"
                 AutomationLog.objects.create(
                     action="CYCLE_RUN",
                     status="ERROR",
