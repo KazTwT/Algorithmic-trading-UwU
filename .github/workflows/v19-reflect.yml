@@ -1,0 +1,79 @@
+name: V19 reflection (stop and think)
+
+# The lanes each see only their own last result. This job reads all seven,
+# ranks them by real probability of clearing the after-tax bar, and names one
+# focus. It runs before the next burst of attempts, not alongside them.
+
+on:
+  workflow_dispatch:
+  schedule:
+    # Two hours before each lane burst, so it can steer that burst.
+    - cron: "0 4,10,16,22 * * *"
+
+permissions:
+  contents: write
+
+jobs:
+  reflect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      COUNCIL_MODEL: tokenrouter/deepseek/deepseek-v4.1-flash-1017-free
+      COUNCIL_MAX_RETRIES: "2"
+      REFLECT_TIMEOUT: "2400"
+      TOKENROUTER_API_KEY: ${{ secrets.TOKENROUTER_API_KEY }}
+      NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+      PYTHONUNBUFFERED: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install OpenCode 1.19.6
+        run: npm install -g opencode-ai@1.19.6
+
+      - name: Write provider config
+        run: python3 tools/loop/cloud_setup.py
+
+      - name: Reflect across all lanes
+        run: python3 tools/loop/reflect_v19.py
+
+      - name: Commit reflection to main
+        run: |
+          set -uo pipefail
+          git config user.name "OpenCode Council"
+          git config user.email "council@localhost"
+          git add -A -- . ':(exclude).github'
+          if git diff --cached --quiet; then
+            echo "reflection unchanged"
+            exit 0
+          fi
+          git commit -m "v19: cross-lane reflection $(date -u +%Y-%m-%dT%H:%MZ)"
+          for attempt in 1 2 3 4; do
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            echo "push attempt $attempt failed; rebasing on origin/main"
+            git fetch -q origin main || true
+            git rebase FETCH_HEAD || { git rebase --abort || true; break; }
+            sleep 5
+          done
+          echo "::warning::reflection committed locally but not pushed"
+
+      - name: Upload reflection artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v19-reflection-${{ github.run_id }}
+          path: council/reflection.json
+          if-no-files-found: ignore
+          retention-days: 30

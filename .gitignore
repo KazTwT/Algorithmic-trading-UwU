@@ -61,3 +61,4 @@ saved_portfolio_snapshot.json
 .pytest_cache/
 .coverage
 htmlcov/
+council/reflection_prompt.txt

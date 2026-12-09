@@ -11,7 +11,9 @@ on:
         default: "1"
         required: false
   schedule:
-    - cron: "0 */2 * * *"
+    # Every 6 hours. The reflection job (v19-reflect.yml) runs two hours
+    # before each burst and may freeze a lane, so bursts are not constant.
+    - cron: "0 */6 * * *"
 
 permissions:
   contents: write
@@ -123,6 +125,13 @@ jobs:
             /tmp/v19_macro
             /tmp/v19_sp1500
           key: v19data-${{ steps.datakey.outputs.week }}
+
+      - name: Load shared reflection
+        run: |
+          # Reflection is the council's stop-and-think output. It is optional on
+          # the first runs, so a missing file must not fail the lane.
+          git checkout origin/main -- council/reflection.json 2>/dev/null \
+            || echo "no shared reflection yet"
 
       - name: Prepare free data
         run: |
