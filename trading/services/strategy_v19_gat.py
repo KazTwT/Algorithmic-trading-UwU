@@ -174,6 +174,11 @@ def _passes(f: Feature, params: Params, mode: str) -> bool:
         return volume_ok and gap_ok
     if mode == "absorption_only":
         return volume_ok and absorption_ok
+    # placebo controls: same volume/absorption/close-location, gap sign varied.
+    if mode == "placebo_flat":
+        return volume_ok and absorption_ok and -0.0025 <= f.gap <= 0.0025
+    if mode == "placebo_gap_up":
+        return volume_ok and absorption_ok and f.gap >= params.gap_min
     raise ValueError(f"unknown filter mode {mode!r}")
 
 
@@ -257,9 +262,14 @@ def simulate_spanning(
             if pos is None or bar is None or bar.open <= 0:
                 continue
             px = bar.open * (1.0 - params.cost_bps / 1e4)
-            cash += pos.shares * px
-            pnl = pos.shares * (px - pos.entry_price)
             exit_local = local[ticker][gd]
+            # Per-night overnight spread: charge every close->open leg actually
+            # held, on that night's notional, not once per round trip.
+            overnight_cost = pos.shares * sum(
+                panel[ticker][k].close for k in range(pos.entry_local, exit_local)
+            ) * (params.overnight_bps / 1e4)
+            cash += pos.shares * px - overnight_cost
+            pnl = pos.shares * (px - pos.entry_price) - overnight_cost
             overnight_log = 0.0
             intraday_log = 0.0
             for k in range(pos.entry_local, exit_local):
@@ -297,7 +307,7 @@ def simulate_spanning(
                 notional = min(per_name, max(cash, 0.0))
                 if notional <= 1.0:
                     break
-                entry_px = bar.open * (1.0 + (params.cost_bps + params.overnight_bps) / 1e4)
+                entry_px = bar.open * (1.0 + params.cost_bps / 1e4)
                 shares = notional / entry_px
                 if shares <= 0:
                     continue
@@ -362,7 +372,11 @@ def simulate_spanning(
         if bar is None:
             continue
         px = bar.close * (1.0 - params.cost_bps / 1e4)
-        cash += p.shares * px
+        exit_local = local[t].get(final_day, len(panel[t]) - 1)
+        overnight_cost = p.shares * sum(
+            panel[t][k].close for k in range(p.entry_local, exit_local)
+        ) * (params.overnight_bps / 1e4)
+        cash += p.shares * px - overnight_cost
         trades.append(Trade(
             ticker=t,
             entry_day=dates[p.entry_index],
@@ -370,7 +384,7 @@ def simulate_spanning(
             entry_price=p.entry_price,
             exit_price=px,
             shares=p.shares,
-            pnl=p.shares * (px - p.entry_price),
+            pnl=p.shares * (px - p.entry_price) - overnight_cost,
             held_days=len(dates) - 1 - p.entry_index,
             overnight_log=0.0,
             intraday_log=0.0,
@@ -505,6 +519,71 @@ def _summarize(
         wins = sum(1 for t in trades if t.pnl > 0)
         result["hit_rate"] = wins / len(trades)
     return result
+
+
+def event_study(
+    panel: Dict[str, List[V11Bar]],
+    features: Dict[str, Dict[int, Feature]],
+    params: Params,
+    mode: str,
+    spy_bars: Sequence[V11Bar],
+    horizon: int = 10,
+) -> Dict:
+    """Forward event return regressed on the matching SPY window.
+
+    Entry at the open after the signal; exit at the close *horizon* sessions
+    later.  SPY uses its own open on the entry date and close on the exit date,
+    so ``alpha`` is the beta-adjusted event drift the strategy would earn.
+    """
+    if not spy_bars:
+        return {"n": 0}
+    spy_idx = {b.date: i for i, b in enumerate(spy_bars)}
+    pairs: List[Tuple[float, float]] = []
+    for ticker, feat_map in features.items():
+        bars = panel[ticker]
+        for li, feat in feat_map.items():
+            if not _passes(feat, params, mode):
+                continue
+            xi = li + 1 + horizon
+            if li + 1 >= len(bars) or xi >= len(bars):
+                continue
+            entry, exit_bar = bars[li + 1], bars[xi]
+            if entry.open <= 0:
+                continue
+            si = spy_idx.get(entry.date)
+            if si is None or si + horizon >= len(spy_bars):
+                continue
+            spy_entry, spy_exit = spy_bars[si], spy_bars[si + horizon]
+            if spy_entry.open <= 0:
+                continue
+            pairs.append(
+                (exit_bar.close / entry.open - 1.0, spy_exit.close / spy_entry.open - 1.0)
+            )
+    n = len(pairs)
+    if n < 20:
+        return {"n": n}
+    xs = [p[1] for p in pairs]
+    ys = [p[0] for p in pairs]
+    mx, my = sum(xs) / n, sum(ys) / n
+    varx = sum((x - mx) ** 2 for x in xs)
+    cov = sum((x - mx) * (y - my) for x, y in zip(xs, ys))
+    beta = cov / varx if varx > 0 else 0.0
+    alpha = my - beta * mx
+    resid = [y - (alpha + beta * x) for x, y in zip(xs, ys)]
+    dof = n - 2
+    if dof > 0 and varx > 0:
+        se_alpha = math.sqrt(sum(e * e for e in resid) / dof * (1.0 / n + mx * mx / varx))
+    else:
+        se_alpha = float("inf")
+    t_alpha = alpha / se_alpha if se_alpha > 0 and se_alpha != float("inf") else 0.0
+    return {
+        "n": n,
+        "mean_event": my,
+        "mean_spy": mx,
+        "alpha": alpha,
+        "beta": beta,
+        "t_alpha": t_alpha,
+    }
 
 
 def equal_weight_control(

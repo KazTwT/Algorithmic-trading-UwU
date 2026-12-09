@@ -27,6 +27,7 @@ from trading.services.strategy_v19_gat import (
     Params,
     build_features,
     equal_weight_control,
+    event_study,
     load_panel,
     simulate_single_session,
     simulate_spanning,
@@ -89,8 +90,8 @@ def main() -> int:
         "fill_rule": "signal at close t, fill at open t+1",
         "costs": {
             "one_way_bps": params.cost_bps,
-            "overnight_extra_bps": params.overnight_bps,
-            "round_trip_bps_spanning": 2 * params.cost_bps + params.overnight_bps,
+            "overnight_extra_bps_per_night": params.overnight_bps,
+            "note": "overnight spread charged per close->open night held, not once per round trip",
         },
         "full": {},
         "oos": {},
@@ -103,7 +104,7 @@ def main() -> int:
     full = simulate_spanning(panel, features, params, "full")
     results["full"]["spanning_full"] = full
 
-    for mode in ("gap_only", "absorption_only"):
+    for mode in ("gap_only", "absorption_only", "placebo_flat", "placebo_gap_up"):
         results["ablations"][mode] = simulate_spanning(panel, features, params, mode)
 
     results["arms_23_5"]["overnight_only"] = simulate_single_session(
@@ -114,11 +115,24 @@ def main() -> int:
     )
 
     results["controls"]["equal_weight_buy_and_hold"] = equal_weight_control(panel)
-    for name, path in (("spy", Path("/tmp/v19_extra/SPY.csv")),):
-        if path.is_file():
-            bars = load_yahoo_csv(path)
-            sub = {"SPY": [b for b in bars if full_start <= b.date <= full_end]}
-            results["controls"][f"{name}_buy_and_hold"] = equal_weight_control(sub)
+    spy_path = Path("/tmp/v19_extra/SPY.csv")
+    spy_bars = load_yahoo_csv(spy_path) if spy_path.is_file() else []
+    if spy_bars:
+        spy_full = [b for b in spy_bars if full_start <= b.date <= full_end]
+        results["controls"]["spy_buy_and_hold"] = equal_weight_control({"SPY": spy_full})
+        results["event_study_full"] = {
+            mode: event_study(panel, features, params, mode, spy_bars)
+            for mode in ("full", "absorption_only", "placebo_flat", "placebo_gap_up")
+        }
+
+    # 2x cost stress on the same rules, same window.
+    params_2x = Params(
+        cost_bps=params.cost_bps * 2.0, overnight_bps=params.overnight_bps * 2.0
+    )
+    results["cost_stress_2x"] = {
+        "spanning_full": simulate_spanning(panel, features, params_2x, "full"),
+        "absorption_only": simulate_spanning(panel, features, params_2x, "absorption_only"),
+    }
 
     oos_start = date.fromisoformat(args.oos_start)
     oos_panel = slice_panel(panel, oos_start, full_end)
@@ -127,7 +141,7 @@ def main() -> int:
         results["oos"]["spanning_full"] = simulate_spanning(
             oos_panel, oos_features, params, "full"
         )
-        for mode in ("gap_only", "absorption_only"):
+        for mode in ("gap_only", "absorption_only", "placebo_flat", "placebo_gap_up"):
             results["oos"][mode] = simulate_spanning(oos_panel, oos_features, params, mode)
         results["oos"]["overnight_only"] = simulate_single_session(
             oos_panel, oos_features, params, "full", "overnight"
@@ -135,6 +149,11 @@ def main() -> int:
         results["oos"]["equal_weight_buy_and_hold"] = equal_weight_control(
             oos_panel, oos_start, full_end
         )
+        if spy_bars:
+            results["event_study_oos"] = {
+                mode: event_study(oos_panel, oos_features, params, mode, spy_bars)
+                for mode in ("full", "absorption_only", "placebo_flat", "placebo_gap_up")
+            }
 
     for year in (2020, 2022):
         row = _yearly_returns(panel, features, params, "full", year)
@@ -144,6 +163,35 @@ def main() -> int:
     # explicit gap to the 35% floor, using full-window net OOS as the headline
     cagr = results["oos"].get("spanning_full", results["full"]["spanning_full"])["cagr"]
     results["gap_to_35pct"] = 0.35 - cagr
+    results["gap_to_40pct"] = 0.40 - cagr
+
+    # pre-registered keep/kill gate (lineage survival only, never promotion)
+    oos_span = results["oos"].get("spanning_full", results["full"]["spanning_full"])
+    oos_bh = results["oos"].get("equal_weight_buy_and_hold", {})
+    ev = results.get("event_study_oos", {})
+    true_ev = ev.get("full", {})
+    placebo_alpha = max(
+        ev.get("placebo_flat", {}).get("alpha", -9.9),
+        ev.get("placebo_gap_up", {}).get("alpha", -9.9),
+    )
+    interaction = true_ev.get("alpha", -9.9) - placebo_alpha
+    intercept_ok = interaction >= 0.005 and abs(true_ev.get("t_alpha", 0.0)) >= 2.0
+    net_ok = (
+        oos_span.get("cagr", -9.9) >= oos_bh.get("cagr", 9.9)
+        and abs(oos_span.get("max_drawdown", 9.9)) <= 0.30
+    )
+    results["keep_kill"] = {
+        "true_event_alpha_10d": true_ev.get("alpha"),
+        "true_event_t": true_ev.get("t_alpha"),
+        "placebo_alpha_10d": placebo_alpha,
+        "interaction_alpha_10d": interaction,
+        "gate_interaction": intercept_ok,
+        "gate_net_vs_bh_and_dd": net_ok,
+        "oos_net_cagr": oos_span.get("cagr"),
+        "oos_bh_cagr": oos_bh.get("cagr"),
+        "oos_max_dd": oos_span.get("max_drawdown"),
+        "verdict": "KEEP_LINEAGE" if (intercept_ok and net_ok) else "KILL_LANE",
+    }
 
     out_path = Path(args.out)
     out_path.parent.mkdir(parents=True, exist_ok=True)

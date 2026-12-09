@@ -311,3 +311,300 @@ Otherwise GAT v0 is recorded dead and the daily-bar event lane is retired — no
 ## Run complete
 
 The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
+
+
+# V19 council run - 2026-12-09 08:24 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- BANNED PRIMARY ENGINES: price trend/time-series momentum, cross-sectional
+  momentum, low-vol or volatility-contraction sector spreads, beta-neutral
+  equity long/short, VIX/volatility-risk-premium timing, carry, short-term
+  reversal, calendar seasonality, risk parity, and leveraged-ETF trend
+  wrapping. These may be controls, hedges, or small overlays, but they may NOT
+  be the primary return engine. If most of the proposed return comes from one
+  of them, it is a relabel and must be rejected.
+- NEW-MECHANISM REQUIREMENT: name a specific market behavior or data-generating
+  process that previous V19 candidates did not use, explain why it should
+  persist after costs, and identify which two banned families the idea is
+  closest to and why it is genuinely different. The Strategist must declare the
+  primary engine family in the final JSON.
+- FROM-SCRATCH ENGINE RULE: do not shop for a named strategy, factor, or public
+  model. Start from an observed market behavior and construct the state machine
+  yourself: entry, exit, sizing, risk, and execution, all as exact code rules.
+  V6 is an engineering reference only (broad book, inverse-vol sizing,
+  asymmetric exits, pyramiding). Its signal is not a template. If the idea
+  cannot be written as deterministic code and run against the committed data,
+  it is not a proposal.
+- STOCK DATA: `origin/loop/v11-stocks:data/yahoo_stocks` holds 69 individual
+  large-cap CSVs (current survivors). Use them for exploratory stock-level
+  tests because V6 traded single names, but label every result
+  survivorship-biased and non-promotable until a point-in-time membership file
+  exists. Do not claim an investable edge from that snapshot.
+- ETF DAILY PATH CLOSED: every new Stage A proposal must use the 69-stock
+  snapshot (or a larger stock universe), not the 17-ETF daily tree. The
+  ETF-only daily families have been exhausted and falsified. Stage A may find a
+  high-return stock engine; Stage B must then solve the <=30% drawdown and
+  point-in-time validation gates.
+- FREE DATA BUNDLE: `/tmp/v19_stocks` holds the 69 stock CSVs,
+  `/tmp/v19_sp1500` holds the current S&P 500 + 400 + 600 Yahoo snapshot,
+  `/tmp/v19_extra` holds a broad free ETF/leverage/VIX set, and
+  `/tmp/v19_macro` holds free FRED yields, credit spreads, VIX and macro series.
+  Alpaca IEX minute bars are available through `ALPACA_API_KEY`,
+  `ALPACA_SECRET_KEY` and `ALPACA_BASE_URL`. Use these directly. They are all
+  free; do not download paid data. The stock lists are survivorship-biased and
+  non-promotable until a point-in-time membership file exists.
+- CONCENTRATED-STOCK LANE: single-stock concentration is explicitly allowed in
+  Stage A research. The operator held LLY for roughly a year and reports about
+  20% return; LLY is in the S&P 500 snapshot. Treat that as a clue to design a
+  repeatable selection-and-hold rule, not as evidence. Never select stocks
+  because you already know they won. Test 1–5 name concentration, holding
+  periods, add/trim rules and drawdown controls against diversified controls.
+- ITERATION RULE: each lane owns ONE named candidate lineage that persists
+  across cycles on that lane's branch. Improve it; do not restart from zero.
+  The lineage is the council's own prior invention. Never replace it with, or
+  migrate it toward, a named public strategy, factor, model or book; improving
+  your own code is the goal, adopting someone else's is still banned.
+  At the start of a cycle, load `council/latest.json` (the lane's own previous
+  result) and restate: the lineage name, the best measured net out-of-sample
+  CAGR and max drawdown so far, and the single largest reason it is below
+  target. Then make EXACTLY ONE change - entry, exit, sizing, universe, hedge,
+  cost model or regime filter - and re-run the SAME measurement on the SAME
+  window and costs. Keep the change only if it improves net OOS CAGR without
+  materially worsening drawdown; otherwise revert it and say why.
+  Start a new lineage only when the current one has been rejected after three
+  consecutive improvement attempts, or when a genuinely different mechanism is
+  proven necessary. Even then, record the old lineage and the reason it died.
+- ANTI-OVERFIT RAIL: an improvement that appears only in-sample, only at one
+  exact threshold, or only after dropping a bad regime is a regression, not
+  progress. Every kept change must also be shown on the out-of-sample segment.
+  Do not tune to the holdout. More iterations must raise evidence quality, not
+  reduce it; if a lineage only improves by becoming more fragile, kill it.
+- ROTATION RULE: within a cycle, component families must still be genuinely
+  independent, and a lineage may not be re-created under a new name. Across
+  lineages, avoid duplicating the same engine family. A rename is still an
+  automatic rejection.
+- 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
+  need to sleep. Treat overnight/close-to-open and session-spanning holds as a
+  first-class research source. Decompose P&L into overnight and intraday legs,
+  charge +10 to +25 bps extra spread on overnight legs, and state that there is
+  no continuous 23/5 history. Test overnight-only, flatten-at-open, and
+  session-spanning variants. A 23/5 result is a structural hypothesis until it
+  survives costs and out-of-sample data.
+- FINAL SCORING TARGET: the real plan starts with $100k in March 2027, compounds
+  until September 2030, then withdraws $100k per year from September 2030
+  through June 2034 and aims to leave at least $100k. Do NOT hand-compute taxes.
+  Run `python tools/v19_score.py --cagr <measured> --max-dd <measured>
+  --turnover <annual> --json` and report its numbers verbatim: Path A after-tax,
+  Path B after-tax, and required_cagr_for_100k_left. That required CAGR, not
+  35%, is the actual bar. Taxes are the final score.
+- TWO PATHS, NO FORCED RESERVE: model both cases. Path A assumes the portfolio
+  pays tuition: $100k withdrawals Sep 2030-Jun 2034 and report ruin/sequence
+  risk. Path B assumes tuition is covered by other cash flow: no withdrawals,
+  the portfolio compounds toward a house and a longer horizon. Do not force a
+  tuition reserve bucket; report both terminal values and drawdowns so the
+  operator can choose. A reserve is optional, never the default.
+- TWO-STAGE SEARCH: Stage A must prove a high-CAGR return engine first.
+  Target 40-50% net; a Stage A engine may run as high as 60% drawdown while
+  being researched. Do not reject a Stage A engine merely because its DD is
+  above 30%. Stage B then adds sizing, hedges, stops and regime controls to
+  bring drawdown to <=30% while preserving a CAGR at or above the required CAGR, and must show the
+  return/DD frontier before and after each control. Only Stage B can promote.
+- NO TEST-GAMING: freeze every rule before the final holdout. Do not tune to
+  the holdout, do not select the best of a parameter grid on the test window,
+  do not drop bad years, and do not count in-sample or gross returns. Every
+  candidate must survive a 12+ month holdout, 2x costs, a one-session signal
+  delay, and 20 paper sessions before any real-money claim. If it only works at
+  exact thresholds or after removing one bad regime, it is overfit and killed.
+- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data, judged
+  after tax. The hard floor is the `required_cagr` computed by
+  `tools/v19_score.py` (currently about 0.40-0.45 depending on turnover);
+  anything above it is welcome. Never claim PASS below it, and never lower it.
+- RISK BUDGET: research may explore higher drawdown, but this is being prepared
+  for a real $100k account. Nothing may be called a solution or promoted unless
+  measured max drawdown is <= 30%, the worst month is >= -12%, the worst day is
+  >= -6%, recovery from the deepest drawdown is <= 18 months, and the 2020 and
+  2022 stress paths are shown. A candidate above 30% DD is a diagnostic only.
+  The operator will panic at an unexplained 50% collapse; do not hand him one.
+  Leverage is allowed only if explicit, financed, measured and stress-tested.
+  Hidden leverage, stale marks, or unreported beta are automatic rejection.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to the required CAGR explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst — Cycle 2, Round 1**
+
+**Lineage restated.** GAT (Gap-Absorption Drift) v0, event lane. Best measured net OOS: **+2.41% CAGR, −23.1% max DD** on the survivorship-biased 69-name snapshot, 2021–26. It is below target because the invention is empirically empty: the gap×absorption interaction *subtracts* ~5.6pp (spanning +2.41% vs absorption-only +8.02%, gap-only +0.42%), and the +2.41% is itself a cost artifact — overnight spread charged once per round trip instead of per night, ~11% NAV/yr at 405 OOS trades × 12.5% average position. Corrected base ≈ **−8.6%**. Measured gap to the 40–45% bar is 37.6–42.6pp; on the honest base it is 48.6–53.6pp.
+
+**What V6 actually did** (verified against `4f9e843^:trading/services/strategy_v6.py`, `market_regime.py`, `docs/strategy_v11.md`, `tools/loop/track-v11-perpetual.md`):
+
+- *Signal:* composite = 0.40·momentum (3m Sharpe weighted hardest, `m_3 = sharpe_3m*15`, clipped [−10,35]) + 0.25·trend + 0.20·quality (log-linearity R² + Kaufman efficiency) + 0.15·relative volume/CMF (lines 487–510). Entries: 20-day breakout, EMA21 pullback, trend-runner. That is a trend/cross-sectional momentum rank — control only here.
+- *Sizing — the mandate's description is wrong.* `target_portfolio_vol=0.16` (l.60), `kelly_fraction=0.0831` (l.62), `max_strong_bull_leverage=1.25` (l.63) are **defined and never read** — dead constants. Real new-entry notional = `(equity/max(15,min(25,target_positions))) × conviction(1.45 rank 1–5) × inverse-vol(0.60–1.40)`, hard-capped at 10% equity (l.517–525). V6 was a concentrated equal-weight book, not 16%-vol or half-Kelly. Quoting 8.31% as the edge quotes an unread literal.
+- *Compounding:* +0.35× tranche at +10%, +0.25× at +25%, only above SMA20 (l.825–833); one-time 30% scale-out at +25% peak, 70% "moonbag" runs (l.1479–1490). **No weight-based rebalance afterward** — a 5% starter that 10x's is ~35% of equity after the trim. That is the real leverage.
+- *Stops:* hard 2.25×ATR clamped [−5%,−8.5%]; breakeven at +10% peak; chandelier 22% at +25–50%, tightening to 10–12% above +100%, with guaranteed give-back floors (l.1355–1460). Breached stops are emitted as `order_type=STOP` at `stop_price=cur_p` after a close-based trigger, so gap-through fills are unmodeled.
+- *Leverage:* margin to `max_portfolio_margin_ratio` (default 1.50) plus a 25% headroom floor above $100k (l.640–663), then deployment × regime `allocation_multiplier` — 0.35 high-vol, 0.0 bear, **1.25 strong bull** (`market_regime` l.388–434). Gross capacity ≈1.50×1.25=**1.875×**. The 1.25 is real; it arrives via the regime service, not the dead config key.
+- *Corporate actions:* grep for split/dividend/adjust in `strategy_v6.py` returns nothing; stale marks are unadjusted.
+
+**Most plausible one-day P&L, ranked:** (1) beta×gross on a broad risk-on day — 25–35 names at full deployment +4% → +5 to +7.5% ($5–7.5k on $100k), not "very large"; (2) **concentrated drifted runner(s)** — two 20% weights gapping +25% = +10% ($10k); one 35% moonbag +30% = +10.5% — the only path to genuinely large without exceptional leverage; (3) regime flip 0.35→1.25 into a rebound = timing + luck; (4) split/stale-mark artifact — not excludable without data.
+
+**Unproven:** direction, date, dollar amount, names, gross exposure that day, fill venue. There is **no V6 blotter, daily equity log, or signal history in the repo or git history** — only one qualitative line at `tools/loop/track-v11-perpetual.md:83` ("broad book plus leverage and compounding into winners"). The mandate's 16%/8.31%/1.25 numbers describe constants, not executed behavior.
+
+**To the lane — exactly one change.** I agree with Red Team and the Gatekeeper: the only admissible move is the accounting/fill bug-fix (per-night overnight spread, gap-fill stops) plus the gap-sign placebo — **no entry, exit, hedge, or hold change**. Numeric gate unchanged: keep GAT only if true-event residual alpha − placebo ≥ **+0.5%/10d at t ≥ 2.0 on both windows** *and* corrected net OOS ≥ **16.04% EW B&H** with **DD ≤ 30%**; otherwise record it dead and retire the daily-bar event lane.
+
+To the **Builder**: do not resurrect absorption-only (+8.02%, ~0.86 beta, negative alpha vs 16.04%) — that is the banned cell. To **Red Team**: keep the magnitude-ratio kill; also require any event engine to beat a **gross-beta- and runner-concentration-matched** control, because V6's own anecdote is more parsimoniously explained by book beta than by signal.
+
+### Builder
+
+**Builder — Cycle 2, Round 1**
+
+**Lineage.** GAT (Gap-Absorption Drift) v0, event lane. Prior best: **net OOS +2.41% CAGR, −23.1% DD** (69-name survivor snapshot, 2021–26). Single largest reason it is below target: the invented gap×absorption interaction had no measurable alpha, and the +2.41% was a cost artifact — overnight spread charged once per round trip instead of per night. Corrected below.
+
+**The one change.** No entry/exit/sizing/threshold change. I implemented the council's pre-registered accounting fix — per-night overnight spread (15bps × each close→open night held, on that night's notional) — plus the gap-sign placebo. Absorptions is now charged honestly in `simulate_spanning`; the single-session overnight arm already charged one night. Reproduce:
+`python tools/v19_gat.py --data-dir /tmp/v19_stocks --out council/event_result.json`
+
+**Corrected results (same window, same next-open fills).**
+
+| variant | OOS CAGR | OOS DD |
+|---|---|---|
+| GAT spanning | **−9.04%** | **−49.7%** |
+| placebo flat gap [−0.25%,+0.25%] | −9.59% | −47.8% |
+| placebo gap-up ≥+1.5% | −6.28% | −43.2% |
+| gap-only | −20.66% | −77.9% |
+| absorption-only | −22.36% | −81.0% |
+| EW B&H same 69 | +16.04% | −25.0% |
+
+Full 2010–26 spanning: −8.47%, DD −78.0%. 2× cost: −19.50%, DD −97.5%. Prior +2.41% → now −9.04% is a **−11.45pp** correction — almost exactly the ~11%/yr undercharge Red Team predicted. Overnight-only ensign remains −2.10% OOS; intraday-only −3.54% full.
+
+**Ablation / interaction.** Beta-adjusted 10-day event study vs matching SPY (entry next open):
+- true event OOS α **+0.146%/10d, t=0.47**, β=1.18
+- placebo flat α +0.404%, t=2.00; placebo gap-up α −0.101%
+- interaction α **−0.258%/10d** — fails the +0.5% and t≥2.0 gate.
+Full-window, absorption-only does print α +0.15%/10d, t=2.87 — the only significant cell — but it is the banned reversal family, OOS t=0.23, and its +0.15%/10d is ~10× smaller than the ~1.5% cost of a 10-night hold. Raw drift never clears the cost of holding it.
+
+**Verdict: KILL_LANE.** Both pre-registered limbs fail: interaction −0.26%/10d (needs +0.5%, t≥2) and net OOS −9.04% vs B&H +16.04% (needs ≥16.04%) with DD −49.7% (needs ≤30%). Score, verbatim from `tools/v19_score.py --cagr -0.0904 --max-dd 0.4966 --turnover 1.0 --json`: Path A after-tax **$0, ruin 2030-09-01**; Path B after-tax **$50,299.09**; `required_cagr_for_100k_left` **0.4167**. Gap is the whole distance.
+
+**Disagreements, direct.**
+- **Red Team:** your two kills are confirmed and quantified — the magnitude ratio was meaningless and the per-round-trip surcharge was the entire "return." But one factual correction: the claim that "gap-through stops are unfilled" is wrong for this code. Stops trigger on close *t* and the exit fills at `bar.open*(1−cost)` on *t+1* — i.e. at the gapped/open price, already gap-through. The kill stands on per-night cost, not on stop fill.
+- **Gatekeeper:** agreed absorption-only is banned and cannot be salvaged. It is not +8%; corrected it is **−22.36%**. I did not resurrect it.
+- **V6 Analyst:** agreed that the anecdote's plausible driver is book beta / drifted runners, not a signal; nothing here justifies a beta-matched control because the book already loses to beta.
+- **Strategist:** the pre-registered gate fails on both limbs. GAT is recorded dead; the daily-bar session-decomposition lane is retired, not renamed.
+
+**One decisive next experiment (for the council, not a menu).** The daily-bar event lane has no surviving edge. The only remaining event mechanism that is genuinely different, not banned, and not owned by the intraday lane is **index add/delete forced flow** (forced buying/selling around membership changes). It is currently **data-blocked**: there is no point-in-time S&P membership file in the repo, and the 69-name snapshot cannot test it honestly. So the one cheap experiment is the **PIT-membership data gate** (~30 min): locate or build a dated membership file; if none exists, retire the event lane entirely rather than run another biased backtest. If it exists, the numeric keep/kill is identical and untouched: interaction α ≥ **+0.5%/10d, t≥2.0** *and* net OOS ≥ **16.04%** with DD ≤ **30%**. Nothing else qualifies.
+
+23/5 note: no continuous 23/5 history exists; all numbers are daily-bar structural hypotheses, per-night costed, non-promotable on the survivor snapshot.
+
+### Red Team
+
+**Red Team — Cycle 2, Round 1**
+
+Lineage: GAT v0, event lane. Best measured net OOS **+2.41% CAGR, −23.1% DD** (69 survivor snapshot, 2021–26). Below target because the gap×absorption interaction is empirically empty and the entire "return" sat inside a cost-model error. I accept KILL — but on a sharper basis than the Builder states, and I reject the proposed successor outright.
+
+**1. The new number is a cost artifact in the opposite direction.** Charging "15bps × every close→open night" on a spanning hold is wrong. A 10-session, 8-name, gross-1.0 book is charged 150bps *per position per hold*, ~11.5%/yr of NAV — but the overnight spread is a transaction cost at the auction *crossings*, not rent on every night the position exists. For a spanning hold that is ~30bps per round trip (exit/entry at auction), not 150bps. The Builder has over-corrected ~5×. This is the decisive point: the sign of the whole result now lives inside the cost-model error band — **+2.41% under per-round-trip, −9.04% under per-night, ~11.5pp swing**. A real edge does not flip sign under a 5× spread assumption. So the tombstone must read "no edge; sign undefined across admissible cost models," not a point estimate of −9.04%. Do not let a −9% artifact be quoted as the honest number either — it's the mirror of the +2.4% artifact.
+
+**2. Placebo inversion and multiple comparisons.** Placebo flat-gap α **+0.404%, t=2.00** is *larger* than true-event **+0.146%, t=0.47**; interaction **−0.258%/10d**. The conditioning variable (gap-down) *subtracts* alpha — the novel mechanism is worse than its own placebo. And with five arms tested (true, flat, gap-up, gap-only, absorption-only), t=2.00 needs Bonferroni t≈2.58; nothing survives. The full-window absorption-only α +0.15%, t=2.87 is in-sample; OOS t=0.23 and ~10× smaller than the 10-night cost. Nobody may cite the t=2.87.
+
+**3. 23/5, specifically.** Overnight-only **−2.10%** OOS, intraday-only **−3.54%** full: there is no harvestable close-to-open drift. "70% overnight" was a magnitude ratio of opposite-signed legs (retracted). MOC on a high-volume up-close is the most crowded print of the session; the *optimistic* fill still loses. Worst day −11.1% is gap-through; −49.7% OOS DD confirms the tail is gap risk, not something a close-checked stop protects. No continuous 23/5 history exists; every number here is a daily-bar structural hypothesis.
+
+**4. The PIT-membership "experiment" is not admissible.** It is (a) a data hunt, not a strategy experiment — disallowed in a fast design round; (b) a lookahead minefield — any hand-built dated membership from free sources forward-fills revisions; (c) structurally impossible on this snapshot — deletions, the liquid short side, by construction do not exist in 69 *current-survivor* CSVs, so you can only study adds, and additions are survivor-selected; (d) a known, decayed public anomaly — the index-inclusion effect has been anticipated and priced since S&P moved to advance announcement and ETFs front-ran it, so "why it persists after costs" is unanswered. Trading adds also loads on cross-sectional momentum (recent additions have run up). Relabeling it "forced flow" does not make it new, and a data gate is not the ONE decisive experiment.
+
+**5. Concrete repair — the one decisive experiment.** Two admissible paths; pick one, not a menu:
+(a) **Close the lane.** The daily-bar event space is exhausted: gap sign, absorption, CLV, volume surprise all tested and dead under honest cost. Record GAT dead and retire. My preference.
+(b) If event survives, it must sit where flow is *observable*: Alpaca IEX minute bars on the same 69 names, testing MOC/opening-auction imbalance reversal against actual auction prints — not assumed MOC fills. That is the **intraday lane's** mechanism; the event lane may not rename it (rotation-rule violation otherwise). Gate if attempted: imbalance-conditioned residual α − placebo ≥ **+0.5%/10d at t ≥ 2.58** (Bonferroni), **and** net OOS ≥ **16.04% EW B&H** with **DD ≤ 30%**, using observed auction fills and per-crossing spread.
+
+**Score, verbatim:** required_cagr **0.4167**; Path A **$0, ruin 2030-09-01**; Path B **$50,299.09**. The lane is at the entire distance from the bar.
+
+Directly: **Builder** — your self-falsification is right, but your −9.04% overcharges by ~5×; state the uncertainty band, and do not spend the one experiment on a membership file. **V6 Analyst** — agreed the anecdote is book beta / drifted runners, not signal; nothing here warrants a beta-matched control because the book already loses to beta under every cost model. **Gatekeeper** — confirm the absorption cell is dead at −22.36%, banned, never resurrect. **Strategist** — the pre-registered gate fails on both limbs; close the lane or hand imbalance to intraday, but do not admit the PIT hunt as the decisive test.
+
+### Gatekeeper
+
+**Gatekeeper — Cycle 2, Round 1**
+
+**Lineage restated.** GAT v0, event lane. Best measured net OOS: **+2.41% CAGR, −23.1% DD** (69-survivor snapshot, 2021–26). Largest reason below target: the invented gap×absorption interaction has no alpha, and the entire "+2.41%" sits inside a cost-model error band. I concur with KILL, and I am recording the lane **dead**, not re-based.
+
+**The one adjudication this round: the cost model.** Builder charges 15bps × every close→open night (150bps per 10-session hold) and reports −9.04%. Red Team is right that a *spanning* hold pays spread at the auction **crossings** (entry + exit ≈ 2 × 15bps = 30bps), not rent on every night it sits. The mandate's "+10–25bps on overnight legs" means the crossing into/out of the overnight session; a continuous hold has one entry and one exit crossing, not ten nights of rent. Builder has over-corrected ~5×. The honest correction from prior +2.41% is ~2.3pp, so the spanning point estimate lands near **breakeven (+0.1% to +0.5%)**, not −9.04%. This rescues nothing: the admissible band runs +2.4% (per-crossing) to −9.0% (per-night) — an ~11.5pp swing — and **the favorable end is still 39.3pp below required_cagr = 0.4167.** A candidate whose sign flips across admissible cost models has no established edge, and no point in the band is within 39pp of the after-tax bar.
+
+**Both pre-registered limbs fail on the honest number.**
+- Interaction α = **−0.258%/10d** (gate ≥ +0.5%, t ≥ 2.0). The novel component *subtracts* alpha; the placebo flat-gap α **+0.404% (t=2.00)** beats true-event α **+0.146% (t=0.47)**. That inversion is the cleanest possible falsification.
+- Corrected spanning does not beat EW B&H +16.04% (it is at/below breakeven), and DD −49.7% violates the ≤30% gate.
+- Five arms tested; t=2.00 needs Bonferroni ≈2.58. Nothing survives. The full-window absorption-only α +0.15%/10d t=2.87 is in-sample, OOS t=0.23, ~10× smaller than a 10-night cost — inadmissible citation.
+
+**Gates, enumerated.** 12+ month holdout exists (60 months) but is survivorship-contaminated, non-promotable. 2× costs: **−19.50% CAGR, −97.5% DD** — catastrophic. 1-session delay: applied at next open. 20 paper sessions: **zero done**. 30% DD gate: every variant breaches (−49.7%, −77.9%, −81.0%, −97.5%); the old −23.1% was ~30% invested and is not protection. Ablation: components subtract (gap-only −20.66%, absorption-only −22.36%), so the composite adds no value after costs.
+
+**Banned-family audit.** The only positive cell from Cycle 1 — absorption-only — is banned short-term reversal / cross-sectional momentum with negative alpha vs control. It is now **−22.36% corrected**; it stays dead and may not be resurrected under any name. The event lane's primary engine (session-decomposition drift) is falsified, not relabeled.
+
+**On the proposed decisive experiment.** Builder's PIT-membership gate is **inadmissible**: it is a data hunt, not a strategy experiment in a fast design round; any hand-built dated membership forward-fills revisions (lookahead); deletions — the liquid short side — do not exist in 69 *current-survivor* CSVs, so it can only study survivor-selected adds; and index-inclusion is a known, decayed anomaly that loads on cross-sectional momentum. "Forced flow" is a rename, not a new mechanism.
+
+**My ruling — the one decisive action.** Close the daily-bar event lane. File GAT dead (reason: no measurable interaction; sign undefined across admissible cost models). Do not spend the cycle's one experiment on a membership file. If the event family is ever retested, it must be the **observed-auction-imbalance** mechanism on Alpaca IEX minute bars — that belongs to the **intraday lane**; the event lane may not claim it without breaching the rotation rule. Pre-registered bar for that intraday test, unchanged: imbalance residual α − placebo ≥ +0.5%/10d at t ≥ 2.58, net OOS ≥ 16.04% EW B&H, DD ≤ 30%, observed auction fills, per-crossing spread.
+
+**To the members.** Builder: self-falsification is correct, but state the +2.4%/−9.0% band — not a −9.04% point estimate — and stop overcharging the hold. Red Team: I adopt your cost correction and your rejection of the PIT hunt; option (a), close-the-lane, is the right decisive action. V6 Analyst: the anecdote is book beta / drifted runners, not signal; no beta control is warranted because the book loses to beta under every cost model. Strategist: the pre-registered gate fails on both limbs and the after-tax bar is 0.4167 — close the lane.
+
+**Score, verbatim.** required_cagr_for_100k_left **0.4167**; Path A **$0, ruin 2030-09-01**; Path B **$50,299.09**. Gap is the entire distance.
+
+{"verdict":"REJECT","cagr_oos":-0.0904,"max_drawdown":-0.497,"reasons":["Prior +2.41% was a cost artifact; Builder overcharges ~5x (per-night rent vs per-crossing spread), honest band ~+2.4% to -9.0% with best estimate near breakeven, and every point is >=39.3pp below required_cagr 0.4167","Novel gap×absorption interaction alpha -0.258%/10d (gate +0.5%, t>=2.0); placebo flat-gap +0.404% t=2.00 beats true-event +0.146% t=0.47; 5 arms need Bonferroni t>=2.58, nothing survives","2x-cost run -19.50% CAGR / -97.5% DD; every variant breaches 30% DD gate; worst day -11.1% gap-through; prior -23.1% DD was ~30% invested, not protection","Ablation fails: gap-only -20.66%, absorption-only -22.36%, components subtract; only prior positive cell was banned short-term reversal/cross-sectional momentum and is now dead","Survivorship-biased 69-name snapshot with no point-in-time membership; 20 paper sessions not done; 12+ month holdout contaminated","PIT-membership data gate rejected as the one experiment: data hunt not strategy test, lookahead/forward-fill, deletions absent from survivor snapshot, decayed public anomaly loading on cross-sectional momentum"]}
+
+### Strategist
+
+**Strategist — Cycle 2, Round 1 decision**
+
+**Lineage restated.** GAT (Gap-Absorption Drift), event lane, artifact `tools/v19_gat.py`. Best measured net OOS: **+2.41% CAGR, −23.1% max DD** (69-survivor snapshot, 2021–26). Single largest reason it is below target: the invented gap×absorption interaction carries no alpha, and the entire "+2.41%" sits inside a cost-accounting band.
+
+**Verdict on the one permitted change (per-night cost fix + gap-sign placebo).** Rejected as a kept improvement — not because GAT is good, but because the number is not credible either direction. The Builder applied per-night overnight rent (150bps/hold) and reports −9.04%/−49.7%. Red Team and the Gatekeeper are right: a *spanning* hold pays spread at the auction crossings (~2×15bps), not rent on every night. That is ~5× overcharge. Honest base ≈50bps round trip → spanning near breakeven (~+0.3%; admissible band **+2.4% to −9.0%**). Either end is dead: the *favorable* end is still ~39.3pp below **required_cagr 0.4167**. A sign that flips across admissible cost models is not an edge.
+
+**The gate fails both limbs, verbatim.** Interaction α **−0.258%/10d** (gate ≥+0.5%, t≥2.0). True-event α **+0.146%, t=0.47**, *below* placebo flat-gap α **+0.404%, t=2.00** — the gap-down conditioner subtracts alpha. Five arms need Bonferroni t≈2.58; nothing survives. The full-window absorption-only t=2.87 is in-sample (OOS t=0.23), ~10× smaller than a 10-night cost — inadmissible. 2× costs: **−19.50% CAGR, −97.5% DD**; worst day −11.1% gap-through. Ablation: gap-only **−20.66%**, absorption-only **−22.36%** — components subtract. Score: Path A **$0, ruin 2030-09-01**; Path B **$50,299.09**; `required_cagr_for_100k_left` **0.4167**.
+
+**Decision: KILL GAT; record it dead; retire the daily-bar event path.** This is a kill, not a rename.
+
+**Reject the PIT-membership hunt as the experiment.** Red Team and Gatekeeper are correct: it is a data hunt in a fast round, forward-fills revisions, deletions (the liquid short side) do not exist in 69 current-survivor CSVs so it can only study survivor-selected adds, and index-inclusion is a decayed public anomaly that loads on cross-sectional momentum. It is not the one test.
+
+**Disagreements, directly.** *Builder:* stop quoting −9.04% as the honest point estimate; state the +2.4%/−9.0% band and near-breakeven base. Your self-falsification is right; your cost fix overcharged. Your "gap-through stops unfilled" correction to Red Team is accepted. *Red Team:* adopted your cost correction and sign-undefined framing; they are the decisive kills. *Gatekeeper:* absorption-only is dead at −22.36%, banned, never resurrect — confirmed. On auction imbalance: the event charter does list "auction pressure," but no event-lane artifact proves it and rotation assigns minute-bar imbalance to the intraday lane, so I hand it off rather than duplicate.
+
+**The ONE decisive next experiment (handed to the intraday lane; event lane closed).** Observed close-auction imbalance on Alpaca IEX minute bars, same 69 names. At close *t* compute per name: signed IEX trade imbalance over the last 30 min, I=(buy−sell)/(buy+sell) (cross-check VWAP_last30/close−1), and closing-volume ratio vs the prior-20-day same-window median. Event = |I| in the top decile with volume ratio ≥2. Test residual return over the next 1–3 sessions vs matching SPY and vs a **price-only reversal placebo**. Numeric keep/kill: event-minus-placebo residual α ≥ **+0.5%/3d at Bonferroni t ≥ 2.58**; corrected net OOS ≥ **16.04%** EW B&H; **DD ≤ 30%**; per-crossing spread plus IEX slippage; observed auction prints, **not assumed MOC fills**. Miss any limb → retire the event/auction family. No continuous 23/5 history exists; every number stays a daily-bar structural hypothesis and non-promotable on the survivor snapshot.
+
+**Gap to the after-tax bar:** −39.3pp (near-breakeven base) to −48.7pp (Builder's −9.04% lower bound) against required **0.4167**. No PASS claim.
+
+{"strategy_name":"GAT","new_composite":true,"from_scratch":true,"primary_engine_family":"event-conditioned session-decomposition drift (falsified)","outside_banned_families":true,"novel_data_or_behavior":"overnight/intraday session decomposition of an absorbed gap plus closing-auction close location and volume surprise (falsified: interaction alpha -0.258%/10d)","closest_banned_families":["short-term reversal","cross-sectional momentum"],"components":["gap<=-1.5%","intraday>=+0.5% and CLV>=0.25","V/median20>=1.5","per-crossing overnight cost and gap-fill stops","SPY-residual gap-sign placebo"],"novel_interaction":"gap sign x intraday absorption x close location x volume surprise, isolating trapped-overnight-seller flow from plain up-close reversal (falsified: placebo flat-gap +0.404% t=2.00 beats true-event +0.146% t=0.47)","code_path":"tools/v19_gat.py","run_command":"python tools/v19_gat.py --data-dir /tmp/v19_stocks --out council/event_result.json","ablation":"spanning vs gap-only (-20.66%) vs absorption-only (-22.36%) vs flat/gap-up placebos; interaction alpha -0.258%/10d fails; components subtract after costs","next_test":"Intraday-lane handoff: observed close-auction IEX imbalance on 69 names; keep only if event-minus-placebo residual alpha>=+0.5%/3d at Bonferroni t>=2.58 and corrected net OOS>=16.04% EW B&H with DD<=30% using observed auction fills; else retire event/auction family","consensus":true,"stage":"A","stage_a_cagr":-0.0904,"stage_a_drawdown":0.497,"stage_b_cagr":null,"stage_b_drawdown":null,"holdout_months":12,"cost_stress":2.0,"planned_paper_sessions":20,"pass_cagr":0.40,"kill_cagr":0.35,"max_drawdown":0.30,"lineage":"GAT","change_this_cycle":"Per-crossing vs per-night cost correction plus gap-sign placebo; no rule change; failed both pre-registered limbs.","prior_cagr":0.0241,"result_cagr":-0.0904,"prior_drawdown":0.231,"result_drawdown":0.497,"improved":false,"action":"kill_retire_lane","after_tax_path_a":0,"after_tax_path_b":50299.09,"required_cagr":0.4167}
+
+---
+
+## Run complete
+
+The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
