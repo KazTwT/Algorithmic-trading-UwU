@@ -32,6 +32,13 @@ def gh(*args: str, check: bool = True) -> subprocess.CompletedProcess:
     )
 
 
+def _pct(value) -> str:
+    try:
+        return f"{float(value):.1%}"
+    except (TypeError, ValueError):
+        return "not scored"
+
+
 def body(payload: dict) -> str:
     reasons = payload.get("gatekeeper_reasons") or []
     reason_lines = "\n".join(f"- {item}" for item in reasons) or "- none recorded"
@@ -48,6 +55,9 @@ The council declared a new composite for testing.
 | PASS CAGR | {payload.get('pass_cagr')} |
 | KILL CAGR | {payload.get('kill_cagr')} |
 | Max drawdown | {payload.get('max_drawdown')} |
+| After-tax, school paid (Path A) | {_pct(payload.get('after_tax_path_a'))} |
+| After-tax, school paid elsewhere (Path B) | {_pct(payload.get('after_tax_path_b'))} |
+| Required CAGR for $100k left | {_pct(payload.get('required_cagr'))} |
 | Gatekeeper verdict | **{verdict}** |
 
 ### Novel interaction
@@ -88,8 +98,15 @@ def main() -> int:
     except (TypeError, ValueError):
         print("candidate has no measured CAGR; staying silent")
         return 0
-    if cagr < 0.35:
-        print(f"candidate CAGR {cagr:.2%} is below the floor; staying silent")
+    try:
+        required = float(payload.get("required_cagr"))
+    except (TypeError, ValueError):
+        required = 0.35
+    if cagr < required:
+        print(
+            f"candidate CAGR {cagr:.2%} is below the after-tax required "
+            f"{required:.2%}; staying silent"
+        )
         return 0
     if str(payload.get("stage", "")).upper() != "B":
         print("candidate is still Stage A; staying silent")
