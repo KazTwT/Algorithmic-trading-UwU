@@ -13,7 +13,9 @@ on:
   schedule:
     # Every 6 hours. The reflection job (v19-reflect.yml) runs two hours
     # before each burst and may freeze a lane, so bursts are not constant.
-    - cron: "0 */6 * * *"
+    # Off the top of the hour: GitHub delays or drops scheduled runs that
+    # share the busiest minute with every other cron in the account.
+    - cron: "17 */6 * * *"
 
 permissions:
   contents: write

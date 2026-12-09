@@ -1,4 +1,4 @@
-name: V19 reflection (stop and think)
+﻿name: V19 reflection (stop and think)
 
 # The lanes each see only their own last result. This job reads all seven,
 # ranks them by real probability of clearing the after-tax bar, and names one
@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
   schedule:
     # Two hours before each lane burst, so it can steer that burst.
-    - cron: "0 4,10,16,22 * * *"
+    - cron: "17 4,10,16,22 * * *"
 
 permissions:
   contents: write
