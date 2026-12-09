@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-09 01:05 UTC",
+  "run_utc": "2026-12-09 01:46 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -20,14 +20,14 @@
   "cagr_oos": null,
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "Re-skin: identical core helpers (_pstdev/_cagr/_max_dd/_monthly_worst/_prepare/_residualise) and _simulate skeleton; only _coskew/_gapfill new; my exact normalized overlap 89/347=25.6%, not 60%, but chassis-swap is rename-adjacent under originality rule",
-    "Ablation fatal and non-monotone: coskew_only 8.27, gap_only 10.35, base 8.58, no_signal 12.28; composite worse than either limb and -3.70pp vs beta; sign_flip 8.67 vs base 8.58 (0.09pp) = no directional info; cost $73,424 vs $3,633 = 20x churn to lose 3.7pp; neither component adds return or DD protection -> engine is plain long sector beta, beta +0.97",
-    "Banned family: _gapfill is overnight-gap fade = short-term reversal (banned primary) and is the only positive limb; no_signal inverse-vol baseline = risk-parity/low-vol (banned as primary); declared coskewness premium not admissible",
-    "Test-gaming: run_frontier L384-419 bisects leverage 0.10-4.0 over full 2010-2026 sample, no split/holdout/paper sessions, picks max CAGR s.t. full-sample DD<=30 = fitted boundary; reports 9.89% at 0.80x tests use_coskew=False/use_gapfill=False i.e. no_signal not LATTICE; WDay -8.98 breaches -6",
-    "Risk gates: best 8.58/-33.96, WDay -11.05 (<-6), WMon -12.45 (<-12), DD -33.96 (>-30), Calmar 0.25 vs 1.167; gap to 35 = 26.4pp; frontier ceiling 9.89% = 25.1pp short; leverage Calmar-invariant",
-    "Hidden beta/overnight: beta +0.97; overnight $754,205 vs intraday $213,833 = 77.9%; overnight-only -21.67/-97.98; hold-carry -23.50/-98.65 = unharvestable; market=R.mean own-weight contamination; SPY loaded unused",
-    "No OOS: zero holdout split, zero 2025 window, zero paper sessions; all 2010-2026 in-sample",
-    "One decisive next experiment: pre-registered OOS falsifier, freeze no_signal inv-vol 1.0x, fit 30%-DD leverage on 2010-01-04..2024-12-31 only, apply untouched to 2025-01-01..2026-12-02 (>=12mo), 2x costs, next-open, hold-carry; KEEP only if OOS CAGR>=0.35 AND DD<=0.30 AND WDay>=-6% AND WMon>=-12% AND recovery<=18mo; predicted 8-12% -> KILL V19 daily/23-5, NO CANDIDATE, commit nothing"
+    "No artifact: grep cleft|viscus=0; _simulate L208-210 hardwires _coskew/_gapfill, no injection point; monkeypatched in-memory probe, repro command prints LATTICE not CLEFT -> reproducibility FAIL",
+    "Banned family relabeled: A=beta_down-beta_up long-low = low-vol/beta-neutral-LS; residualisation 9.67->12.05 proves edge is vol/beta exposure; beta +0.99",
+    "Ablation fatal/non-monotone: composite 9.67 < viscus_only 12.57 (-2.90) < no_signal 12.28 (-2.61); cleft_only 9.28 (-3.00); sign_flip 8.38 < base; cost 66380 vs 3633 = 18.3x churn; VISCUS +0.29pp noise but DD -41.36 vs -36.51, WMon -19.03 -> fails DD leg",
+    "Estimator weak: diff of two 63-obs slopes ~2x variance, error-dominated; market=R.mean own-weight contamination in both beta legs; SPY unused",
+    "Test-gaming: run_frontier L396-397 hardcodes use_coskew=False/use_gapfill=False -> 9.89%@0.797x is no_signal not CLEFT; full 2010-2026 bisection, no split/holdout/paper; WDay -8.98 breaches -6",
+    "Risk gates: best 9.67/-39.51, WDay -11.32 (<-6), WMon -18.30 (<-12), DD -39.51 (>-30), Calmar 0.245 vs 1.167; gap to 35 = 25.3pp; frontier 9.89 = 25.1pp short",
+    "23/5: overnight 738202 vs intraday 359806 = 67.2%; overnight-only -21.86/-98.04; hold-carry -22.94/-98.48 unharvestable",
+    "No OOS, no paper sessions; one decisive next experiment = pre-registered OOS falsifier (freeze no_signal inv-vol 1.0x, fit 30%-DD leverage on 2010-2024 only, apply untouched to 2025-01-01..2026-12-02, 2x costs, next-open, hold-carry); KEEP only if OOS CAGR>=0.40 AND DD<=0.30 AND WDay>=-6% AND WMon>=-12% AND recovery<=18mo AND beats QQQ-at-matched-DD by >=5pp; predicted 8-12% -> KILL, NO CANDIDATE, commit nothing"
   ],
   "transcript": "docs/strategy_v19_council.md"
 }
