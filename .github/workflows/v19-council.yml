@@ -77,7 +77,20 @@ jobs:
             tools/loop/council_v19.py \
             tools/loop/notify_council.py \
             tools/loop/notify_cycle.py \
-            tools/loop/cloud_setup.py
+            tools/loop/cloud_setup.py \
+            tools/loop/yahoo_universe.py \
+            tools/loop/universe_v19_extra.json
+
+      - name: Prepare free stock and leverage data
+        run: |
+          set -euo pipefail
+          git fetch -q origin loop/v11-stocks
+          rm -rf /tmp/v19_stocks /tmp/v19_extra
+          mkdir -p /tmp/v19_stocks
+          git archive origin/loop/v11-stocks data/yahoo_stocks \
+            | tar -x -C /tmp/v19_stocks --strip-components=2
+          python3 tools/loop/yahoo_universe.py \
+            tools/loop/universe_v19_extra.json /tmp/v19_extra
 
       - name: Run one fast council round
         run: |
