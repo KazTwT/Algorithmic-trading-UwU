@@ -142,10 +142,11 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          council_rc=0
           timeout --signal=TERM 5400 python3 tools/loop/council_v19.py \
             --lane "${{ matrix.lane }}" \
-            --rounds "${{ inputs.rounds || '1' }}"
+            --rounds "${{ inputs.rounds || '1' }}" || council_rc=$?
           python3 tools/loop/notify_council.py || echo "notification failed"
           # Never stage workflow files: the Actions token cannot push them.
           git add -A -- . ':(exclude).github'
@@ -166,6 +167,7 @@ jobs:
               echo "::warning::lane results committed locally but not pushed"
             fi
           fi
+          exit "$council_rc"
 
       - name: Upload lane artifact
         if: always()
