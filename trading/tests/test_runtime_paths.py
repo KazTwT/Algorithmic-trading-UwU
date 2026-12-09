@@ -78,3 +78,23 @@ class SingleInstanceLockPersistenceTests(SimpleTestCase):
         again = SingleInstanceLock(str(path))
         self.assertTrue(again.acquire())
         again.release()
+
+    def test_missing_lock_directory_is_created(self):
+        """A fresh container has no /tmp/quanttrader-locks yet."""
+        import tempfile
+        from pathlib import Path
+
+        from trading.management.commands.run_autotrader import (
+            SingleInstanceLock,
+        )
+
+        root = Path(
+            self.enterContext(tempfile.TemporaryDirectory(prefix="daemon-lock-"))
+        )
+        nested = root / "does" / "not" / "exist" / "autotrader.lock"
+        lock = SingleInstanceLock(str(nested))
+        self.assertTrue(lock.acquire())
+        try:
+            self.assertTrue(nested.exists())
+        finally:
+            lock.release()

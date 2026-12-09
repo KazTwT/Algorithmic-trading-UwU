@@ -110,6 +110,11 @@ class SingleInstanceLock:
 
     def acquire(self) -> bool:
         try:
+            # The shared lock directory is created lazily by whoever locks
+            # first.  A fresh container may reach the daemon before any other
+            # lock exists, and open() then fails with ENOENT — which used to be
+            # reported as "another daemon is running" forever.
+            os.makedirs(os.path.dirname(self.lockfile_path), exist_ok=True)
             self.fp = open(self.lockfile_path, "a+")
             self.fp.seek(0)
             if os.name == "nt":
