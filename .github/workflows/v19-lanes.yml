@@ -66,6 +66,26 @@ jobs:
       - name: Write provider config
         run: python3 tools/loop/cloud_setup.py
 
+      - name: Ensure lane branch exists
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          BRANCH="loop/v19-${{ matrix.lane }}"
+          REPO="${{ github.repository }}"
+          # A new branch cannot be created by git push from the Actions token
+          # because the tree contains .github/workflows. Create the ref through
+          # the API instead, pointing at the current main commit.
+          if gh api "repos/$REPO/git/ref/heads/$BRANCH" >/dev/null 2>&1; then
+            echo "branch $BRANCH already exists"
+          else
+            SHA="$(git rev-parse HEAD)"
+            gh api -X POST "repos/$REPO/git/refs" \
+              -f ref="refs/heads/$BRANCH" -f sha="$SHA" >/dev/null
+            echo "created $BRANCH at $SHA"
+          fi
+          git fetch -q origin "refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+
       - name: Continue the lane branch
         run: |
           set -euo pipefail
@@ -127,10 +147,24 @@ jobs:
             --lane "${{ matrix.lane }}" \
             --rounds "${{ inputs.rounds || '1' }}"
           python3 tools/loop/notify_council.py || echo "notification failed"
-          git add -A
+          # Never stage workflow files: the Actions token cannot push them.
+          git add -A -- . ':(exclude).github'
           if ! git diff --cached --quiet; then
             git commit -m "v19-${{ matrix.lane }}: cycle $(date -u +%Y-%m-%dT%H:%MZ)"
-            git push origin "HEAD:loop/v19-${{ matrix.lane }}"
+            pushed=0
+            for attempt in 1 2 3 4; do
+              if git push origin "HEAD:loop/v19-${{ matrix.lane }}"; then
+                pushed=1
+                break
+              fi
+              echo "push attempt $attempt failed; rebasing on origin"
+              git fetch -q origin "loop/v19-${{ matrix.lane }}" || true
+              git rebase FETCH_HEAD || { git rebase --abort || true; break; }
+              sleep 5
+            done
+            if [ "$pushed" -ne 1 ]; then
+              echo "::warning::lane results committed locally but not pushed"
+            fi
           fi
 
       - name: Upload lane artifact
