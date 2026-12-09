@@ -67,13 +67,19 @@ COUNCIL MANDATE
   high-return stock engine; Stage B must then solve the <=30% drawdown and
   point-in-time validation gates.
 - FREE DATA BUNDLE: `/tmp/v19_stocks` holds the 69 stock CSVs,
-  `/tmp/v19_sp500` holds the current S&P 500 Yahoo snapshot, `/tmp/v19_extra`
-  holds free daily TQQQ, QLD, BIL, ^VIX, ^VIX3M, ^VIX9D, SPY and QQQ, and
-  `/tmp/v19_macro` holds free FRED yields, credit spread, VIX and fed funds.
+  `/tmp/v19_sp1500` holds the current S&P 500 + 400 + 600 Yahoo snapshot,
+  `/tmp/v19_extra` holds a broad free ETF/leverage/VIX set, and
+  `/tmp/v19_macro` holds free FRED yields, credit spreads, VIX and macro series.
   Alpaca IEX minute bars are available through `ALPACA_API_KEY`,
   `ALPACA_SECRET_KEY` and `ALPACA_BASE_URL`. Use these directly. They are all
   free; do not download paid data. The stock lists are survivorship-biased and
   non-promotable until a point-in-time membership file exists.
+- CONCENTRATED-STOCK LANE: single-stock concentration is explicitly allowed in
+  Stage A research. The operator held LLY for roughly a year and reports about
+  20% return; LLY is in the S&P 500 snapshot. Treat that as a clue to design a
+  repeatable selection-and-hold rule, not as evidence. Never select stocks
+  because you already know they won. Test 1–5 name concentration, holding
+  periods, add/trim rules and drawdown controls against diversified controls.
 - ROTATION RULE: read the last six `primary_engine_family` declarations in the
   transcript. Do not reuse any of them. Name the last three and state exactly
   how this idea differs. Rotate across stock selection, event/flow, macro

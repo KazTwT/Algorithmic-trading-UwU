@@ -9,11 +9,25 @@ import urllib.request
 
 SERIES = (
     "DGS10",
+    "DGS5",
     "DGS2",
+    "DGS30",
     "T10Y2Y",
+    "T10Y3M",
+    "T5YIE",
+    "T10YIE",
     "BAMLH0A0HYM2",
+    "BAMLC0A0CM",
     "VIXCLS",
     "DFF",
+    "NFCI",
+    "ANFCI",
+    "STLFSI4",
+    "UNRATE",
+    "PAYEMS",
+    "INDPRO",
+    "DTWEXBGS",
+    "DCOILWTICO",
 )
 UA = "Mozilla/5.0 (compatible; v19-research/1.0)"
 

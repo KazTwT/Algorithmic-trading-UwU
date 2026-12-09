@@ -10,6 +10,7 @@ import sys
 import urllib.request
 
 URL = "https://en.wikipedia.org/wiki/List_of_S%26P_500_companies"
+ANCHOR = "constituents"
 UA = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
     "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
@@ -17,13 +18,17 @@ UA = (
 
 
 def main() -> int:
-    if len(sys.argv) != 2:
+    if len(sys.argv) not in {2, 3, 4}:
         print(__doc__)
         return 2
-    request = urllib.request.Request(URL, headers={"User-Agent": UA})
+    url = sys.argv[2] if len(sys.argv) >= 3 else URL
+    anchor = sys.argv[3] if len(sys.argv) >= 4 else ANCHOR
+    request = urllib.request.Request(url, headers={"User-Agent": UA})
     with urllib.request.urlopen(request, timeout=60) as response:
         html = response.read().decode("utf-8", "replace")
-    start = html.find('id="constituents"')
+    start = html.find(f'id="{anchor}"')
+    if start < 0:
+        start = html.find('class="wikitable')
     if start < 0:
         raise SystemExit("constituents table not found")
     rows = re.findall(r"<tr[^>]*>(.*?)</tr>", html[start:], re.S)

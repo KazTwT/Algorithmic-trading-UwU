@@ -90,16 +90,27 @@ jobs:
         run: |
           set -euo pipefail
           git fetch -q origin loop/v11-stocks
-          rm -rf /tmp/v19_stocks /tmp/v19_extra
+          rm -rf /tmp/v19_stocks /tmp/v19_extra /tmp/v19_sp1500 /tmp/v19_macro
           mkdir -p /tmp/v19_stocks
           git archive origin/loop/v11-stocks data/yahoo_stocks \
             | tar -x -C /tmp/v19_stocks --strip-components=2
           python3 tools/loop/yahoo_universe.py \
             tools/loop/universe_v19_extra.json /tmp/v19_extra
-          python3 tools/loop/sp500_tickers.py /tmp/v19_sp500_tickers.json
-          python3 tools/loop/yahoo_universe.py \
-            /tmp/v19_sp500_tickers.json /tmp/v19_sp500
           python3 tools/loop/fred_fetch.py /tmp/v19_macro
+          python3 tools/loop/sp500_tickers.py /tmp/v19_sp500_tickers.json
+          python3 tools/loop/sp500_tickers.py \
+            /tmp/v19_sp400_tickers.json \
+            "https://en.wikipedia.org/wiki/List_of_S%26P_400_companies" \
+            constituents || echo "S&P 400 list unavailable"
+          python3 tools/loop/sp500_tickers.py \
+            /tmp/v19_sp600_tickers.json \
+            "https://en.wikipedia.org/wiki/List_of_S%26P_600_companies" \
+            constituents || echo "S&P 600 list unavailable"
+          for spec in /tmp/v19_sp500_tickers.json /tmp/v19_sp400_tickers.json /tmp/v19_sp600_tickers.json; do
+            if [ -f "$spec" ]; then
+              python3 tools/loop/yahoo_universe.py "$spec" /tmp/v19_sp1500
+            fi
+          done
 
       - name: Run one fast council round
         run: |
