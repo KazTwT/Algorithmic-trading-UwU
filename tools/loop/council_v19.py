@@ -61,6 +61,16 @@ COUNCIL MANDATE
   tests because V6 traded single names, but label every result
   survivorship-biased and non-promotable until a point-in-time membership file
   exists. Do not claim an investable edge from that snapshot.
+- ETF DAILY PATH CLOSED: every new Stage A proposal must use the 69-stock
+  snapshot (or a larger stock universe), not the 17-ETF daily tree. The
+  ETF-only daily families have been exhausted and falsified. Stage A may find a
+  high-return stock engine; Stage B must then solve the <=30% drawdown and
+  point-in-time validation gates.
+- FREE DATA BUNDLE: `/tmp/v19_stocks` holds the 69 stock CSVs and
+  `/tmp/v19_extra` holds free daily TQQQ, QLD, BIL, ^VIX, ^VIX3M, ^VIX9D,
+  SPY and QQQ. Use these directly. They are free Yahoo data; do not download
+  paid data. The stock list is survivorship-biased and non-promotable until a
+  point-in-time membership file exists.
 - 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
   need to sleep. Treat overnight/close-to-open and session-spanning holds as a
   first-class research source. Decompose P&L into overnight and intraday legs,
