@@ -1,4 +1,4 @@
-"""The SnapTrade credential probe must separate a bad secret from bad user creds."""
+"""The SnapTrade credential probe must separate a bad key pair from bad user creds."""
 
 import io
 from decimal import Decimal
@@ -28,11 +28,11 @@ def _run(*args):
 class SnapTradeCheckCommandTests(TestCase):
     def _client(self, side_effect):
         client = MagicMock()
-        client.connections.list_brokerage_authorizations.side_effect = side_effect
+        client.reference_data.get_symbols_by_ticker.side_effect = side_effect
         return client
 
     def test_accepted_signature_is_reported_as_ok(self):
-        client = self._client(_api_error("1083"))
+        client = self._client(None)
         with patch("snaptrade_client.SnapTrade", return_value=client):
             output = _run()
         self.assertIn("SIGNATURE OK", output)
@@ -43,21 +43,20 @@ class SnapTradeCheckCommandTests(TestCase):
             with self.assertRaises(CommandError):
                 _run()
 
+    def test_authorizations_1083_is_not_treated_as_a_key_check(self):
+        """1083 never proves the key pair; the probe must not claim it does."""
+        client = self._client(_api_error("1083"))
+        with patch("snaptrade_client.SnapTrade", return_value=client):
+            with self.assertRaises(CommandError):
+                _run()
+
     def test_missing_configuration_fails(self):
         with override_settings(SNAPTRADE_CLIENT_SECRET=""):
             with self.assertRaises(CommandError):
                 _run()
 
-    def test_probe_never_uses_real_user_credentials(self):
-        client = self._client(_api_error("1083"))
-        with patch("snaptrade_client.SnapTrade", return_value=client):
-            _run()
-        kwargs = client.connections.list_brokerage_authorizations.call_args.kwargs
-        self.assertIn("probe", kwargs["user_id"])
-        self.assertIn("probe", kwargs["user_secret"])
-
     def test_secret_is_masked_in_output(self):
-        client = self._client(_api_error("1083"))
+        client = self._client(None)
         with patch("snaptrade_client.SnapTrade", return_value=client):
             output = _run()
         self.assertNotIn("s" * 40, output)
@@ -78,10 +77,7 @@ class SnapTradeCheckPortfolioTests(TestCase):
             snaptrade_user_secret="snap-secret",
         )
         client = MagicMock()
-        client.connections.list_brokerage_authorizations.side_effect = [
-            _api_error("1083"),  # signature probe
-            _api_error("1083"),  # portfolio probe
-        ]
+        client.connections.list_brokerage_authorizations.side_effect = _api_error("1083")
         with patch("snaptrade_client.SnapTrade", return_value=client):
             output = _run("--portfolio-id", str(portfolio.pk))
         self.assertIn("USER CREDENTIALS REJECTED", output)

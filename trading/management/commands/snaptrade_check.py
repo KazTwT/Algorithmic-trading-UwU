@@ -6,12 +6,16 @@ modes the app used to conflate:
 * ``1076`` — "Unable to verify signature sent": the request signature did
   not match the ``clientId``.  The ``SNAPTRADE_CLIENT_SECRET`` value is
   wrong, stale, or was pasted with quotes/extra characters.
-* ``1083`` — "Invalid userID or userSecret provided": the signature was
-  accepted, so the API key pair is valid; only the per-user credentials
-  are being rejected.
+* ``1083`` — "Invalid userID or userSecret provided": the per-user
+  credentials are rejected.  `/authorizations` returns this *before* it
+  validates the request signature, so it proves nothing about the API key
+  pair and must not be used as a key check.
 
-The probe deliberately uses a throwaway user id/secret so the check never
-touches real brokerage data or mutates anything.
+The probe uses a client-level reference-data call (symbol search), which is
+signed but needs no user credentials.  That makes a ``1076`` unambiguous: the
+client id/secret pair itself is wrong.  (The ``/authorizations`` endpoint
+answers ``1083`` before it validates the signature, so it cannot be used for
+this check.)
 """
 
 from __future__ import annotations
@@ -22,15 +26,16 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 
-PROBE_USER_ID = "opencode-credential-probe"
-PROBE_USER_SECRET = "opencode-credential-probe"
-
-
 def _mask(value: str) -> str:
     value = value or ""
     if len(value) <= 8:
         return "*" * len(value)
     return f"{value[:4]}...{value[-4:]}"
+
+
+def _mask_secret(value: str) -> str:
+    """Never reveal any character of a secret."""
+    return f"**** (length {len(value or '')})"
 
 
 def _error_body(exc: Exception):
@@ -76,7 +81,7 @@ class Command(BaseCommand):
             )
 
         self.stdout.write(f"client id     : {_mask(client_id)}")
-        self.stdout.write(f"client secret : {_mask(client_secret)}")
+        self.stdout.write(f"client secret : {_mask_secret(client_secret)}")
 
         from snaptrade_client import SnapTrade, SnapTradeAuth
 
@@ -88,30 +93,24 @@ class Command(BaseCommand):
         )
 
         try:
-            client.connections.list_brokerage_authorizations(
-                user_id=PROBE_USER_ID,
-                user_secret=PROBE_USER_SECRET,
-            )
+            # ``/authorizations`` answers 1083 before it ever validates the
+            # request signature, so it cannot tell a bad secret from a bad
+            # user id.  A client-level reference-data call is signed and needs
+            # no user credentials, which makes 1076 here unambiguous.
+            client.reference_data.get_symbols_by_ticker(query="AAPL")
         except Exception as exc:  # noqa: BLE001 - classification is the point
             body = _error_body(exc)
             code = str(body.get("code") or "")
             detail = str(body.get("detail") or "")[:200]
-            if code == "1083":
-                self.stdout.write(
-                    self.style.SUCCESS(
-                        "SIGNATURE OK: the API key pair is valid "
-                        "(probe user correctly rejected with 1083)."
-                    )
-                )
-            elif code == "1076":
+            if code == "1076":
                 self.stdout.write(
                     self.style.ERROR(
-                        "SIGNATURE REJECTED (1076): the API received a signature "
-                        "that does not match SNAPTRADE_CLIENT_ID. Re-enter "
-                        "SNAPTRADE_CLIENT_SECRET in the environment, taking care "
-                        "not to include quotes or trailing characters. If the key "
-                        "was rotated in the SnapTrade dashboard, update both "
-                        "SNAPTRADE_CLIENT_ID and SNAPTRADE_CLIENT_SECRET together."
+                        "SIGNATURE REJECTED (1076): SnapTrade cannot verify the "
+                        "signature for this client id. SNAPTRADE_CLIENT_SECRET does "
+                        "not match SNAPTRADE_CLIENT_ID, is stale, or carries extra "
+                        "characters (quotes, newline, stray whitespace). Copy the "
+                        "current Client ID and Consumer Key from the SnapTrade "
+                        "dashboard into BOTH environment variables, then redeploy."
                     )
                 )
                 raise CommandError(
@@ -120,14 +119,15 @@ class Command(BaseCommand):
             else:
                 self.stdout.write(
                     self.style.ERROR(
-                        f"UNEXPECTED: HTTP 401 code={code or '?'} detail={detail or '?'}"
+                        f"UNEXPECTED: HTTP code={code or '?'} detail={detail or '?'}"
                     )
                 )
-                raise CommandError("SnapTrade probe failed with an unexpected 401.")
-        else:  # pragma: no cover - the probe user cannot legitimately exist
+                raise CommandError("SnapTrade probe failed unexpectedly.")
+        else:
             self.stdout.write(
-                self.style.WARNING(
-                    "Probe user unexpectedly resolved; re-run with a different probe id."
+                self.style.SUCCESS(
+                    "SIGNATURE OK: SnapTrade accepted a signed request with this "
+                    "client id/secret pair."
                 )
             )
 
