@@ -83,8 +83,20 @@ try:
 except Exception as _patch_err:
     logger.warning("Failed to monkey-patch snaptrade_client.request_after_hook: %s", _patch_err)
 
-_UUID_REGEX = re.compile(
-    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+def _user_orders_call(account_information):
+    """Newest supported user-orders callable.
+
+    ``get_user_account_orders_v2`` existed in the 12.x SDK line and was removed
+    in 13.x, where ``get_user_account_orders`` is the supported name.  Selecting
+    at runtime keeps the pinned 13.0.37 SDK and future bumps working.
+    """
+
+    return getattr(account_information, "get_user_account_orders", None) or getattr(
+        account_information, "get_user_account_orders_v2", None
+    )
+
+
+_UUID_REGEX = re.compile(    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
 )
 _UNIVERSAL_SYMBOL_CACHE: Dict[str, Tuple[str, str]] = {}
 _UNIVERSAL_SYMBOL_BY_TICKER_CACHE: Dict[str, str] = {}
@@ -974,13 +986,12 @@ class TradingExecutor:
             orders_error = None
             try:
                 if hasattr(self.snaptrade, "account_information"):
-                    # V2 orders is the current per-account orders endpoint.
+                    # Per-account orders; the SDK renamed the v2 method to
+                    # ``get_user_account_orders`` in the 13.x line.
                     # ``days`` keeps the sync window bounded and includes open
                     # as well as executed orders.
-                    orders_func = getattr(
-                        self.snaptrade.account_information,
-                        "get_user_account_orders_v2",
-                        None,
+                    orders_func = _user_orders_call(
+                        self.snaptrade.account_information
                     )
                     if orders_func:
                         ord_resp = orders_func(
@@ -2452,7 +2463,12 @@ class TradingExecutor:
                 logger.debug(f"get_user_account_order_detail_v2 error: {e}, falling back to recent orders")
                 # Fallback: check recent orders for matching ID
                 try:
-                    recent_resp = self.snaptrade.account_information.get_user_account_orders_v2(
+                    orders_call = _user_orders_call(self.snaptrade.account_information)
+                    if orders_call is None:
+                        raise AttributeError(
+                            "SnapTrade SDK exposes no user-orders endpoint"
+                        )
+                    recent_resp = orders_call(
                         user_id=trade.portfolio.snaptrade_user_id,
                         user_secret=user_secret,
                         account_id=trade.portfolio.snaptrade_account_id,
@@ -2717,7 +2733,12 @@ class TradingExecutor:
         if port and port.snaptrade_user_id:
             user_secret = user_secret or port.snaptrade_user_secret
             try:
-                resp = self.snaptrade.account_information.get_user_account_orders_v2(
+                orders_call = _user_orders_call(self.snaptrade.account_information)
+                if orders_call is None:
+                    raise AttributeError(
+                        "SnapTrade SDK exposes no user-orders endpoint"
+                    )
+                resp = orders_call(
                     user_id=port.snaptrade_user_id,
                     user_secret=user_secret,
                     account_id=port.snaptrade_account_id,
