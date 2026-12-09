@@ -7,7 +7,7 @@ international equities can raise the defensible CAGR of the existing trend
 book without increasing drawdown.
 
 **Branch:** `loop/v12-nocrypto`. **Data:** `data/yahoo_all`, 29 real US-listed
-ETFs, 2010-01-04 → 2026-12-07. No crypto, no leveraged ETFs, no synthetic
+ETFs, 2010-01-04 → 2026-12-08. No crypto, no leveraged ETFs, no synthetic
 series, no back-filled tickers.
 
 ---
@@ -50,9 +50,9 @@ contract and no synthetic price.
 | Item | Value |
 |---|---|
 | Snapshot | `data/yahoo_all/*.csv` |
-| Sessions | 4,258 |
+| Sessions | 4,259 |
 | First bar | 2010-01-04 |
-| Last bar | 2026-12-07 |
+| Last bar | 2026-12-08 |
 | Cash proxy | BIL total return, every session |
 | Late inceptions | `XLRE` 2015-10-08, `XLC` 2018-06-19, `SGOV` 2020-06-01 |
 | Adjusted prices | `adjclose/close` factor applied to open/high/low/close |
@@ -99,9 +99,10 @@ reported only as a robustness check.
 
 ## 2. Phase 1 — sleeve screen
 
-Each sleeve is simulated once over the full 2010-01-04 → 2026-12-07 path, then
-sliced into IS (2010-01-04 → 2018-12-31) and OOS (2019-01-01 → 2026-12-07).
-Slices share the same continuous path, so there is no boundary restart.
+Each sleeve is simulated once over the full 2010-01-04 → 2026-12-08 path, then
+sliced into IS (2010-01-04 → 2018-12-31) and OOS (2019-01-01 → 2026-12-07; the
+last snapshot session is excluded from the OOS slice). Slices share the same
+continuous path, so there is no boundary restart.
 
 ### 2.1 Phase 1.1 — cross-asset time-series trend
 
@@ -177,20 +178,20 @@ selected: choosing it on OOS 14.55% would be exactly the year-specific /
 window-specific tuning the brief forbids. The primary commodity row stays the
 pre-specified SMA200 rule.
 
-### 2.8 Full-run context (2010-01-04 → 2026-12-07)
+### 2.8 Full-run context (2010-01-04 → 2026-12-08)
 
 | Book | CAGR | Sharpe | MaxDD | Vol | Worst month |
 |---|---:|---:|---:|---:|---:|
-| A cross-asset trend | 4.29% | 0.666 | −8.05% | 4.42% | −2.63% |
-| B commodities trend | 4.50% | 0.320 | −40.35% | 11.70% | −13.32% |
+| A cross-asset trend | 4.28% | 0.665 | −8.05% | 4.42% | −2.63% |
+| B commodities trend | 4.52% | 0.320 | −40.35% | 11.70% | −13.32% |
 | C credit risk parity | 3.10% | 0.324 | −19.93% | 5.76% | −5.78% |
-| D cross-asset dual momentum | 7.51% | 0.481 | −21.68% | 14.39% | −9.34% |
-| E equity trend (existing) | **12.49%** | **0.810** | −22.59% | 14.07% | −9.67% |
-| A+B+D ensemble | 5.02% | 0.564 | −10.40% | 6.68% | −5.81% |
-| E+B cross-asset blend | 7.59% | 0.659 | −16.56% | 9.77% | −9.70% |
+| D cross-asset dual momentum | 7.54% | 0.483 | −21.68% | 14.39% | −9.34% |
+| E equity trend (existing) | **12.50%** | **0.811** | −22.59% | 14.07% | −9.67% |
+| A+B+D ensemble | 5.02% | 0.565 | −10.40% | 6.68% | −5.81% |
+| E+B cross-asset blend | 7.61% | 0.660 | −16.56% | 9.77% | −9.70% |
 
 The full run is the honest long-horizon picture: commodities and credit were a
-drag for most of 2010–2018, so the cross-asset blend's full-run CAGR (7.59%) is
+drag for most of 2010–2018, so the cross-asset blend's full-run CAGR (7.61%) is
 well below its OOS CAGR (13.18%). The equity trend book is the only sleeve that
 compounds at a double-digit rate over the whole 17-year window.
 
@@ -259,7 +260,7 @@ Sharpe (0.897), best Calmar (0.868), lowest drawdown among double-digit-CAGR
 candidates. It gives up 2.9 CAGR points versus E alone to remove 7.4 drawdown
 points.
 
-The blend's full-run CAGR is only 7.59% because the commodity sleeve was a
+The blend's full-run CAGR is only 7.61% because the commodity sleeve was a
 drag in 2010–2018. The IS/OOS split is unusually kind to commodities; that is
 why the walk-forward in §6 matters more than the full-OOS headline.
 
@@ -440,7 +441,7 @@ Calendar-year returns, full run, after costs:
 | 2023 | +0.17% | +5.65% | +26.18% |
 | 2024 | +17.26% | +18.55% | +24.89% |
 | 2025 | +26.77% | +23.51% | +17.72% |
-| 2026 | +13.46% | +5.22% | +6.58% |
+| 2026 | +13.73% | +5.51% | +7.05% |
 
 SPY year returns are buy-and-hold adjusted-close returns from the same snapshot;
 they are context only and are not used by the blend.
