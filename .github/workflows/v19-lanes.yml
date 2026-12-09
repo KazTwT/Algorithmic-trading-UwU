@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [concentrated, event, statarb, macro, intraday, meta]
+        lane: [concentrated, event, statarb, macro, intraday, tax, meta]
     concurrency:
       group: v19-lane-${{ matrix.lane }}
       cancel-in-progress: false
@@ -101,7 +101,7 @@ jobs:
           python3 tools/loop/yahoo_universe.py \
             tools/loop/universe_v19_extra.json /tmp/v19_extra
           python3 tools/loop/fred_fetch.py /tmp/v19_macro
-          if [ "$LANE" = "concentrated" ] || [ "$LANE" = "statarb" ]; then
+          if [ "$LANE" = "concentrated" ] || [ "$LANE" = "statarb" ] || [ "$LANE" = "tax" ]; then
             python3 tools/loop/sp500_tickers.py /tmp/v19_sp500_tickers.json
             python3 tools/loop/sp500_tickers.py \
               /tmp/v19_sp400_tickers.json \

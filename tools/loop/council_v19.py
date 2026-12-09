@@ -97,6 +97,10 @@ COUNCIL MANDATE
   through June 2034 and aims to leave at least $100k. Stage B must report
   after-tax terminal wealth for that exact schedule, not just headline CAGR.
   Taxes are not the research lane; they are the final score.
+- TUITION RESERVE: model a two-bucket plan. Once capital is available, reserve
+  the next 1-2 years of tuition in BIL/SHY/short Treasuries so a 50% growth
+  drawdown cannot wipe the next school payment. Report the safe reserve, the
+  growth sleeve, ruin probability and terminal wealth for both.
 - TWO-STAGE SEARCH: Stage A must prove a high-CAGR return engine first.
   Target 40-50% net; a Stage A engine may run as high as 60% drawdown while
   being researched. Do not reject a Stage A engine merely because its DD is
@@ -179,10 +183,16 @@ LANES = {
         "session-spanning versus flat-at-open, and realistic overnight/auction "
         "costs. No hidden daily-bar assumptions."
     ),
+    "tax": (
+        "Tax-aware compounding: minimize short-term realized gains, prefer "
+        "long-term holds, low turnover and tax-loss harvesting, and compare "
+        "pre-tax vs after-tax terminal wealth for the exact school schedule. "
+        "Do not sacrifice the return/DD gate entirely for tax; report both."
+    ),
     "meta": (
         "Meta-portfolio: read the latest results and code from the other lane "
-        "branches (concentrated, event, statarb, macro, intraday). Combine the "
-        "strongest genuinely independent sleeves with risk parity or vol "
+        "branches (concentrated, event, statarb, macro, intraday, tax). Combine "
+        "the strongest genuinely independent sleeves with risk parity or vol "
         "targeting, explicit leverage and a measured beta/DD budget. Do not "
         "invent another standalone sleeve; the job is portfolio construction."
     ),
