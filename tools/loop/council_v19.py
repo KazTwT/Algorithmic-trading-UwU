@@ -97,10 +97,12 @@ COUNCIL MANDATE
   through June 2034 and aims to leave at least $100k. Stage B must report
   after-tax terminal wealth for that exact schedule, not just headline CAGR.
   Taxes are not the research lane; they are the final score.
-- TUITION RESERVE: model a two-bucket plan. Once capital is available, reserve
-  the next 1-2 years of tuition in BIL/SHY/short Treasuries so a 50% growth
-  drawdown cannot wipe the next school payment. Report the safe reserve, the
-  growth sleeve, ruin probability and terminal wealth for both.
+- TWO PATHS, NO FORCED RESERVE: model both cases. Path A assumes the portfolio
+  pays tuition: $100k withdrawals Sep 2030-Jun 2034 and report ruin/sequence
+  risk. Path B assumes tuition is covered by other cash flow: no withdrawals,
+  the portfolio compounds toward a house and a longer horizon. Do not force a
+  tuition reserve bucket; report both terminal values and drawdowns so the
+  operator can choose. A reserve is optional, never the default.
 - TWO-STAGE SEARCH: Stage A must prove a high-CAGR return engine first.
   Target 40-50% net; a Stage A engine may run as high as 60% drawdown while
   being researched. Do not reject a Stage A engine merely because its DD is
