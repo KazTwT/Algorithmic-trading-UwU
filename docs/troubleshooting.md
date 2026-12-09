@@ -26,17 +26,21 @@ the cross-process audit lock.
 
 ## Daemon will not start: single-instance lock
 
-The command holds an OS-level lock at `RUNTIME_DIR/autotrader.lock` (normally
-`autotrader.lock` in the project root). A second process exits with:
+The command holds an OS-level lock under the system temp directory
+(`$TMPDIR/quanttrader-locks/<hash>.lock`, keyed by the database it trades). A
+second process exits with:
 
 ```text
 [AutoTrader Singleton Lock] Another autotrader daemon is already running.
 ```
 
-Check for another `run_autotrader` process first. Do **not** delete the lock file
-while that process is alive: the OS releases the lock on exit, and removing a
-locked file can let two POSIX processes lock different inodes. Kill the old
-process cleanly, then restart.
+Check for another `run_autotrader` process first. The OS releases the lock when
+the last process holding the file description exits. A forked worker can keep
+that description open after the daemon thread dies, so `run_autotrader` reclaims
+the lock itself when the watchdog heartbeat is stale (nothing is pulsing) and
+logs `stale lock reclaimed`. Do **not** delete the lock file while a pulsing
+daemon is alive: removing a locked file can let two POSIX processes lock
+different inodes.
 
 ## `CYCLE_RUN ERROR` / stale V10 history
 
@@ -121,6 +125,30 @@ Warnings cover missing `SECRET_KEY`, an invalid `PERSISTENT_DATA_DIR`, a
 malformed `DATABASE_URL`, and broker execution without usable credentials.
 On Render, keep the committed `render.yaml` so the lock install,
 `check --deploy`, migrations, daemon and Gunicorn start are not skipped.
+
+## SnapTrade answers 401 with code 1076
+
+`Unable to verify signature sent` means SnapTrade did not accept the signature
+for `SNAPTRADE_CLIENT_ID`. The signing code is not the problem: a rotated,
+mismatched or quote-padded `SNAPTRADE_CLIENT_SECRET` produces this on every
+broker read, position sync and authorization revoke. The deploy log prints the
+verdict at boot; to run it by hand:
+
+```bash
+python manage.py snaptrade_check
+```
+
+The probe is read-only and prints only a masked client id and the secret length:
+
+- `SIGNATURE OK` — the pair is accepted. A 1076 seen earlier was transient or
+  came from a different instance.
+- `SIGNATURE REJECTED (1076)` — copy the **current** Client ID and Consumer Key
+  from the SnapTrade dashboard into both environment variables at once, then
+  redeploy. Rotating a key invalidates the previous secret immediately.
+
+`python manage.py snaptrade_check --portfolio-id <id>` also verifies the stored
+per-user credentials; `1083` there means the user secret is dead and the
+brokerage must be reconnected.
 
 ## Escalation
 

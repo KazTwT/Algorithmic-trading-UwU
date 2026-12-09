@@ -170,6 +170,7 @@ only when missing and never resets an existing password (set
 | `v10_readiness` | Read-only V10 expected-session, per-ticker gap and repair-window diagnostic. |
 | `verify_audit_trail` | Read-only SHA-256 audit-chain verification; caches status for `/healthz/`. |
 | `system_health` | Read-only shell copy of the `/health/` probe payload; exits non-zero when degraded. |
+| `snaptrade_check` | Read-only SnapTrade key check: prints a masked client id and reports whether the API accepted the request signature. |
 | `check_data_integrity` | Read-only ledger/settings/V10-history audit. |
 | `universe_audit` | Read-only stock-universe audit: size, empty/raw-only rows, symbol duplicates, bundled coverage. |
 | `ensure_superuser` | Create the first operator from `DJANGO_SUPERUSER_*` on deploy. |
