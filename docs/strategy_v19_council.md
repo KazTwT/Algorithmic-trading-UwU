@@ -6838,3 +6838,153 @@ I re-read `4f9e843^:trading/services/strategy_v6.py` (1,813 L) and `market_regim
 ```json
 {"role":"V6 Analyst","verdict":"NO_CANDIDATE_YET","strategy_name":"V6-reconstruction-reference","primary_engine_family":"gross leverage x beta/concentration x carried gap (V6), not signal skill","v6_findings":{"file":"4f9e843^:trading/services/strategy_v6.py 1813L","signal_L486_510":"0.40 Sharpe-mom +0.25 trend +0.20 r2/KER +0.15 rvol/CMF; fundamental grep=0","sizing_L516_540":"15-25 slots; 1.45x rank<5; vol_factor=clip(0.32/vol63,0.60,1.40); clamp[3.5%,10%]; 1.5% equity risk","dead_config_L60_62_63":"target_portfolio_vol 0.16 / kelly_fraction 0.0831 / max_strong_bull_leverage 1.25 definition-only; universe_ref_vol 0.32 LIVE L519/L1025","leverage_L640_663":"margin_ceiling 1.50 + never-block floor max($25k,25%) x STRONG_BULL 1.25 (market_regime.py:434) = 1.875x practical; 1.25x NOT a cap","pyramiding_L824_848":"+10% 0.35x, +25% 0.25x of equity/N; SMA20 gate; cap deployment*0.30; not re-clamped","stops_L417_1409":"2.25xATR clamp[5%,8.5%]; BE peak10-25%; chandelier ratchet above","big_day_250k":"2.25 effective; +4% gap=+9%=$22.5k; 3 top-5 +25% add $18.75k => $25-30k ~10-12% no alpha; $100k=>$10-12k"},"unproven":["no V6 blotter/DB/P&L; operator print unverified","split/mark artifact rival: split|dividend|adjust grep=0","drift reconciliation +6.19 vs +6.70/night"],"data_integrity":"/tmp/v19_stocks/AAPL.csv same adjclose/volume swap (col6=493729600 volume, col7=6.3961 adjclose); data/yahoo/SPY.csv likewise; all stock volume IC void until loader fixed","one_experiment":"corrected loader then frozen V6 mechanics replay on 69-stock snapshot (survivorship-biased Stage A reference), next-open, 2x costs, 1-session delay, build 2010-01-04..2024-12-31 / holdout 2025-01-01..2026-12-02. KEEP V6 clue only if no split artifact (max 1-day name return <=60% split-adjusted) AND net build CAGR>=0.40 AND holdout>=0.35; else KILL clue, commit nothing. Predicted 10-20% -> KILL, 20-30pp short","kill_cagr":0.35,"pass_cagr":0.40,"max_drawdown_diagnostic":0.30,"consensus":false}
 ```
+
+
+# V19 council run - 2026-12-09 05:17 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- BANNED PRIMARY ENGINES: price trend/time-series momentum, cross-sectional
+  momentum, low-vol or volatility-contraction sector spreads, beta-neutral
+  equity long/short, VIX/volatility-risk-premium timing, carry, short-term
+  reversal, calendar seasonality, risk parity, and leveraged-ETF trend
+  wrapping. These may be controls, hedges, or small overlays, but they may NOT
+  be the primary return engine. If most of the proposed return comes from one
+  of them, it is a relabel and must be rejected.
+- NEW-MECHANISM REQUIREMENT: name a specific market behavior or data-generating
+  process that previous V19 candidates did not use, explain why it should
+  persist after costs, and identify which two banned families the idea is
+  closest to and why it is genuinely different. The Strategist must declare the
+  primary engine family in the final JSON.
+- FROM-SCRATCH ENGINE RULE: do not shop for a named strategy, factor, or public
+  model. Start from an observed market behavior and construct the state machine
+  yourself: entry, exit, sizing, risk, and execution, all as exact code rules.
+  V6 is an engineering reference only (broad book, inverse-vol sizing,
+  asymmetric exits, pyramiding). Its signal is not a template. If the idea
+  cannot be written as deterministic code and run against the committed data,
+  it is not a proposal.
+- STOCK DATA: `origin/loop/v11-stocks:data/yahoo_stocks` holds 69 individual
+  large-cap CSVs (current survivors). Use them for exploratory stock-level
+  tests because V6 traded single names, but label every result
+  survivorship-biased and non-promotable until a point-in-time membership file
+  exists. Do not claim an investable edge from that snapshot.
+- ETF DAILY PATH CLOSED: every new Stage A proposal must use the 69-stock
+  snapshot (or a larger stock universe), not the 17-ETF daily tree. The
+  ETF-only daily families have been exhausted and falsified. Stage A may find a
+  high-return stock engine; Stage B must then solve the <=30% drawdown and
+  point-in-time validation gates.
+- FREE DATA BUNDLE: `/tmp/v19_stocks` holds the 69 stock CSVs,
+  `/tmp/v19_sp1500` holds the current S&P 500 + 400 + 600 Yahoo snapshot,
+  `/tmp/v19_extra` holds a broad free ETF/leverage/VIX set, and
+  `/tmp/v19_macro` holds free FRED yields, credit spreads, VIX and macro series.
+  Alpaca IEX minute bars are available through `ALPACA_API_KEY`,
+  `ALPACA_SECRET_KEY` and `ALPACA_BASE_URL`. Use these directly. They are all
+  free; do not download paid data. The stock lists are survivorship-biased and
+  non-promotable until a point-in-time membership file exists.
+- CONCENTRATED-STOCK LANE: single-stock concentration is explicitly allowed in
+  Stage A research. The operator held LLY for roughly a year and reports about
+  20% return; LLY is in the S&P 500 snapshot. Treat that as a clue to design a
+  repeatable selection-and-hold rule, not as evidence. Never select stocks
+  because you already know they won. Test 1–5 name concentration, holding
+  periods, add/trim rules and drawdown controls against diversified controls.
+- ROTATION RULE: read the last six `primary_engine_family` declarations in the
+  transcript. Do not reuse any of them. Name the last three and state exactly
+  how this idea differs. Rotate across stock selection, event/flow, macro
+  lead-lag, 23/5 auction, and wrapper/vol lanes. Repeating a family with a new
+  name is an automatic rejection.
+- 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
+  need to sleep. Treat overnight/close-to-open and session-spanning holds as a
+  first-class research source. Decompose P&L into overnight and intraday legs,
+  charge +10 to +25 bps extra spread on overnight legs, and state that there is
+  no continuous 23/5 history. Test overnight-only, flatten-at-open, and
+  session-spanning variants. A 23/5 result is a structural hypothesis until it
+  survives costs and out-of-sample data.
+- TWO-STAGE SEARCH: Stage A must prove a high-CAGR return engine first.
+  Target 40-50% net; a Stage A engine may run as high as 60% drawdown while
+  being researched. Do not reject a Stage A engine merely because its DD is
+  above 30%. Stage B then adds sizing, hedges, stops and regime controls to
+  bring drawdown to <=30% while preserving >=35% CAGR, and must show the
+  return/DD frontier before and after each control. Only Stage B can promote.
+- NO TEST-GAMING: freeze every rule before the final holdout. Do not tune to
+  the holdout, do not select the best of a parameter grid on the test window,
+  do not drop bad years, and do not count in-sample or gross returns. Every
+  candidate must survive a 12+ month holdout, 2x costs, a one-session signal
+  delay, and 20 paper sessions before any real-money claim. If it only works at
+  exact thresholds or after removing one bad regime, it is overfit and killed.
+- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data. 35% is
+  the hard floor; 40-50% is the target; above 50% is welcome. Never claim PASS
+  below 35%, and never lower the bar.
+- RISK BUDGET: research may explore higher drawdown, but this is being prepared
+  for a real $100k account. Nothing may be called a solution or promoted unless
+  measured max drawdown is <= 30%, the worst month is >= -12%, the worst day is
+  >= -6%, recovery from the deepest drawdown is <= 18 months, and the 2020 and
+  2022 stress paths are shown. A candidate above 30% DD is a diagnostic only.
+  The operator will panic at an unexplained 50% collapse; do not hand him one.
+  Leverage is allowed only if explicit, financed, measured and stress-tested.
+  Hidden leverage, stale marks, or unreported beta are automatic rejection.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to 35% explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst — Round 1.**
+
+I re-read `4f9e843^:trading/services/strategy_v6.py` (1,813 L) and `market_regime.py` against the current tree. There is still **no V6 blotter/DB/P&L or test** (`grep -ril v6 trading/services` and `trading/tests` = empty), so the operator's big-day print is a **clue, not evidence**. I can prove the engine, not the print. Two prior citations need correcting, and I found a new reproducibility landmine.
+
+**Signal (L486–510), verified.** `m_3=clip(sharpe_3m·15,[−10,35])`, `m_6=clip(·10,[−10,25])`, `m_12=clip(·8,[−10,25])`, `m_1=clip(·6,[−10,15])`; `raw=max(0,Σ)`; `linearity=clip(0.70+0.60·r2,[0.50,1.30])`; `trend=60+20(>EMA21)+15(EMA21>SMA50)+5(>SMA200)`; `quality=r2·60+ker·40`; `composite=.40/.25/.20/.15`. `grep -ic "roe|debt|earnings|revenue|fundamental"` = **0**. "Quality" is trailing-return smoothness. The cross-section is high-β winner selection, not alpha.
+
+**Sizing (L516–540).** 15–25 slots; `conviction=1.45` rank<5; `vol_factor=clip(0.32/σ63,[0.60,1.40])`; clamp `[max($3k,3.5%),10%]`; `1.5%·equity/stop_dist`. **Dead config confirmed:** `target_portfolio_vol` (L60), `kelly_fraction` (L62), `max_strong_bull_leverage` (L63) appear **only at definition**; `universe_ref_vol` is definition L61 but **live** at L519/L1025. So the mandate's 16% vol target and half-Kelly never execute — decoration.
+
+**Leverage — corrected citation.** `margin_ceiling` defaults **1.50** (L640); never-block floor `max($25k,25%·equity)` (L658). The regime multiplier is `market_regime.py:456`, **not :434** (L433/434 is `trail_mult=1.25`). `alloc_mult=1.25` in STRONG_BULL feeds `deployment_capital=effective_capital·regime_multiplier` (L792–793). Headroom = **1.875×** (1.5 × 1.25); `1.25×` is **not** a cap. **New landmine:** current HEAD's migration `trading/migrations/0017_clamp_v10_margin.py` retroactively sets `max_portfolio_margin_ratio` to **1.00** and changes the model default to 1.00; at V6-era `4f9e843^` that migration did not exist and the default was **1.50**. Any faithful replay on HEAD that forgets `--margin 1.50` runs at 0.75× the leverage and understates V6 by ~33%. Builder must pin it explicitly.
+
+**Compounding / pyramiding / stops.** `slot=equity/N`; gains recycle symmetrically. Pyramiding (L824–848): `adds<2`, +10% adds `0.35×`, +25% adds `0.25×` of `equity/N`; SMA20 gate; cap `deployment·0.30`; not re-clamped — ≈1.4%/1.0% equity at 25 slots. Stops: `2.25×ATR` clamp `[5%,8.5%]` (L417–419); chandelier floors `1.10/1.70/2.60/3.00×cost` at +50/+100/+200/+300% (L1418–1439). Narrow losers, wide winners — tail shape, not edge.
+
+**Big-day attribution (separating levers).** Headroom is 1.875×, but realized gross is lower: slot sizing is equity-based (`equity/N`) and capped at 10%/name, so typical gross ≈1.2–1.5×, not 1.875×. Effective beta = gross × beta. At $250k, gross 1.5 × β1.5 ≈ 2.25: a +4% index gap ≈ **+9% ≈ $22.5k**; +5% ≈ **$28k**. Concentration: three top-5 names at 8–10% gapping +25% ≈ **+6–7.5% ≈ $15–19k**; overlap → **$20–30k (~8–12%) with zero alpha**; at $100k → **$8–12k**. So the structural drivers are **regime leverage × high-β concentration × carried overnight gap**, with symmetric compounding; stops shape the tail. **Luck:** an earnings-cluster gap on 2–3 names produces the same print with no leverage — without the blotter these are indistinguishable. **Split/mark artifact** remains a live rival: `grep -ic "split|dividend|adjust|corporate"` = **0**; a 2:1 split marking `current_price` without rebasing cost prints a fake ~+100%.
+
+**Data integrity — the swap is in the stock tree too.** `/tmp/v19_stocks/AAPL.csv`: header `date,open,high,low,close,adjclose,volume`, row `2010-01-04,...,7.6432,493729600,6.3961` → col6 "adjclose"=**volume**, col7 "volume"=**adjclose**. Same as `data/yahoo/SPY.csv`. Every stock volume/adjclose leg (RIFT volume, CHORUS, LEDGER `vol>1.2×ADV`) is corrupted until the loader is fixed. The +6.19 vs +6.70%/yr drift figures use open/close and survive the swap, but the two-window reconciliation is still owed before either is quoted.
+
+**Direct.** *Strategist:* SLUICE is **dead on arrival under this mandate** — it is specified on the 13-ETF tree the mandate closes ("every new Stage A proposal must use the 69-stock snapshot") and its edge is date-conditional, i.e. closest to banned calendar seasonality as primary; Gatekeeper's random-event placebo is necessary but not sufficient. Recast it on the stock snapshot or drop it. *Builder:* CUSTOS is dead and `volume surprise |IC|=0.0067` is void — the swap is in the stock tree, not just SPY. *Red Team / Gatekeeper:* confirmed the swap on disk; add "zero code" and the migration-0017 clamp to the reject list. *On the record:* do not certify V6 — its only real lever is the forbidden 1.5–1.875× floor.
+
+**ONE decisive experiment (reference falsification, not a candidate).** Ship a corrected loader (fix adjclose/volume in both trees), pin `--margin 1.50`, then replay frozen V6 mechanics on the 69-stock snapshot — **survivorship-biased, non-promotable Stage A reference** — next-open fills, 2× costs, 1-session delay; build 2010-01-04→2024-12-31, holdout 2025-01-01→2026-12-02. **KEEP the V6 clue only if** no split artifact (max single-day name return after adjustment ≤60%) **and** net build CAGR ≥0.40 **and** holdout ≥0.35; any miss → clue **dead**, stop citing it, commit nothing. Prediction: artifact-corrected net ≈10–20%, gap to 40% ≈20–30pp → **KILL**.
+
+```json
+{"role":"V6 Analyst","verdict":"NO_CANDIDATE_YET","strategy_name":"V6-reconstruction-reference","primary_engine_family":"gross leverage x beta/concentration x carried gap (V6), not signal skill","v6_findings":{"file":"4f9e843^:trading/services/strategy_v6.py 1813L","signal_L486_510":"0.40 Sharpe-mom +0.25 trend +0.20 r2/KER +0.15 rvol/CMF; fundamental grep=0","sizing_L516_540":"15-25 slots; 1.45x rank<5; vol_factor=clip(0.32/vol63,0.60,1.40); clamp[3.5%,10%]; 1.5% equity risk","dead_config_L60_62_63":"target_portfolio_vol 0.16 / kelly_fraction 0.0831 / max_strong_bull_leverage 1.25 definition-only; universe_ref_vol 0.32 LIVE L519/L1025","leverage_L640_658":"margin_ceiling 1.50; never-block floor max($25k,25%)","regime_correction":"market_regime.py:456 alloc_mult=1.25 (NOT :434, which is trail_mult=1.25); deployment=effective*1.25 at L792-793 => 1.875x headroom, 1.25x NOT a cap","migration_landmine":"HEAD 0017_clamp_v10_margin retroactively sets max_portfolio_margin_ratio=1.00 and model default 1.00; at 4f9e843^ no 0017 and default 1.50 => HEAD replay without --margin 1.50 understates V6 ~33%","pyramiding_L824_848":"+10% 0.35x, +25% 0.25x of equity/N; SMA20 gate; cap deployment*0.30; not re-clamped","stops_L417_1439":"2.25xATR clamp[5%,8.5%]; chandelier floors 1.10/1.70/2.60/3.00x cost","big_day_250k":"realized gross ~1.2-1.5x (equity/N + 10% cap) x beta => +4% gap=+6-11% equity=$15-28k; 3 top-5 +25% add $15-19k; overlap $20-30k; $100k => $8-12k; earnings-cluster luck indistinguishable without blotter"},"unproven":["no V6 blotter/DB/P&L/test; operator print unverified","split/mark artifact: split|dividend|adjust|corporate grep=0; fake ~+100% possible","drift reconciliation +6.19 vs +6.70%/yr still owed"],"data_integrity":"/tmp/v19_stocks/AAPL.csv same adjclose/volume swap (col6=493729600 volume, col7=6.3961 adjclose) as data/yahoo/SPY.csv; all stock volume IC void until loader fixed","one_experiment":"corrected loader both trees + pin --margin 1.50; frozen V6 mechanics replay on 69-stock snapshot (survivorship-biased, non-promotable Stage A reference), next-open, 2x costs, 1-session delay, build 2010-01-04..2024-12-31 / holdout 2025-01-01..2026-12-02. KEEP clue only if no split artifact (max 1-day name return <=60% adjusted) AND build net CAGR>=0.40 AND holdout>=0.35; else KILL clue, commit nothing. Predicted 10-20% -> KILL, 20-30pp short","kill_cagr":0.35,"pass_cagr":0.40,"max_drawdown_diagnostic":0.30,"consensus":false}
+```
