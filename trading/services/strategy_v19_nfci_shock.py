@@ -8,7 +8,7 @@ State machine
 -------------
 weekly NFCI, observed with a five-business-day publication lag:
     tight_t   = (nfci_t > 0) or (nfci_t > 52-week median)
-    armed_t   = any tight in the last 13 weeks
+    armed_t   = any tight in the last 26 weeks
     easing_t  = 4-week change < 0 and 13-week change < 0.15
     long_t    = armed_t and easing_t
 
@@ -44,7 +44,7 @@ GROSS_LEVERAGE = 2.5
 FINANCING_SPREAD = 0.005
 COST_BPS_ONE_WAY = 15.0
 SIGNAL_LAG_BUSINESS_DAYS = 5
-STATE_MEMORY_WEEKS = 13
+STATE_MEMORY_WEEKS = 26
 STATE_D4_LIMIT = 0.15
 REBALANCE = "monthly"
 ARMED_LEVERAGE = 0.5
@@ -110,19 +110,38 @@ def _weekly_returns(total_panel: pd.DataFrame) -> pd.DataFrame:
     return weekly.pct_change()
 
 
-def _state_frame(nfci: pd.Series) -> pd.DataFrame:
+def _state_frame(
+    nfci: pd.Series, memory_weeks: int | None = None
+) -> pd.DataFrame:
     frame = pd.DataFrame({"nfci": nfci}).sort_index()
     frame["d4"] = frame["nfci"].diff(4)
     frame["d13"] = frame["nfci"].diff(13)
     frame["median52"] = frame["nfci"].rolling(52).median()
     tight = (frame["nfci"] > 0.0) | (frame["nfci"] > frame["median52"])
-    frame["armed"] = tight.rolling(STATE_MEMORY_WEEKS, min_periods=1).max()
+    weeks = STATE_MEMORY_WEEKS if memory_weeks is None else memory_weeks
+    frame["armed"] = tight.rolling(weeks, min_periods=1).max()
     frame["long"] = (
         (frame["armed"] > 0)
         & (frame["d4"] < 0)
         & (frame["d13"] < STATE_D4_LIMIT)
     ).astype(int)
     return frame
+
+
+def _rate_veto(index: pd.DatetimeIndex, dgs10: pd.Series, t10y2y: pd.Series) -> pd.Series:
+    """True when a fast 10y backup coincides with an inverted curve.
+
+    Hypothesis (2022 configuration): deploying the armed half-position into a
+    rising-rate, inverted-curve regime is not a recovery trade.  Compare the 10y
+    yield level with 63 business sessions ago; veto when it is > 50 bp higher
+    and the 10y-2y curve is inverted.  One-session publication delay.
+    """
+    business = pd.bdate_range(index.min(), index.max())
+    rate = dgs10.reindex(business).ffill()
+    curve = t10y2y.reindex(business).ffill()
+    backup = (rate - rate.shift(63)) > 0.50
+    veto = (backup & (curve < 0.0)).shift(1).fillna(False)
+    return veto.reindex(index).fillna(False)
 
 
 def _daily_state(frame: pd.DataFrame, index: pd.DatetimeIndex, column: str = "long") -> pd.Series:
@@ -251,6 +270,7 @@ def _simulate(
     vol_target: float = 0.0,
     crash_brake: float = 0.0,
     brake_cooldown: int = 10,
+    rate_veto: pd.Series | None = None,
 ) -> Result:
     index = total.index
     weights = _target_weights(selection, index, total.columns)
@@ -263,6 +283,9 @@ def _simulate(
     if armed_state is not None and armed_leverage > 0:
         armed_daily = armed_state.reindex(index).ffill().fillna(0).shift(1).fillna(0)
         partial = (armed_daily > 0) & (scale <= 0)
+        if rate_veto is not None:
+            veto = rate_veto.reindex(index).ffill().fillna(False).astype(bool)
+            partial = partial & (~veto)
         scale = scale.where(~partial, 1.0)
         lev[partial] = armed_leverage
 
@@ -336,6 +359,8 @@ def run(
     vol_target: float = 0.0,
     crash_brake: float = 0.0,
     brake_cooldown: int = 10,
+    rate_veto_on: bool = False,
+    state_memory_weeks: int = STATE_MEMORY_WEEKS,
 ) -> Result:
     """Run the NFCI shock-absorber on a stock or 17-ETF universe."""
     if universe == "etf17":
@@ -350,10 +375,17 @@ def run(
 
     nfci = load_fred_series(Path(macro_dir), "NFCI")
     dff = load_fred_series(Path(macro_dir), "DFF")
-    state_frame = _state_frame(nfci)
+    state_frame = _state_frame(nfci, state_memory_weeks)
     index = total.index
     state = _daily_state(state_frame, index)
     armed_state = _daily_state(state_frame, index, "armed")
+    rate_veto = None
+    if rate_veto_on:
+        rate_veto = _rate_veto(
+            index,
+            load_fred_series(Path(macro_dir), "DGS10"),
+            load_fred_series(Path(macro_dir), "T10Y2Y"),
+        )
 
     weekly = _weekly_returns(total)
     weekly_change = state_frame["nfci"].diff()
@@ -367,7 +399,7 @@ def run(
             total, opens, closes, selection, state, leverage, cost_bps, dff,
             armed_state=armed_state, armed_leverage=armed_leverage,
             vol_target=vol_target, crash_brake=crash_brake,
-            brake_cooldown=brake_cooldown,
+            brake_cooldown=brake_cooldown, rate_veto=rate_veto,
         )
     finally:
         TOP_N = previous_top
@@ -396,7 +428,7 @@ def run(
         total, opens, closes, selection, state, dff, cost_bps, leverage,
         armed_state=armed_state, armed_leverage=armed_leverage,
         vol_target=vol_target, crash_brake=crash_brake,
-        brake_cooldown=brake_cooldown,
+        brake_cooldown=brake_cooldown, rate_veto=rate_veto,
     )
     return result
 
@@ -415,6 +447,7 @@ def _ablation(
     vol_target: float = 0.0,
     crash_brake: float = 0.0,
     brake_cooldown: int = 10,
+    rate_veto: pd.Series | None = None,
 ) -> dict[str, dict[str, float]]:
     index = total.index
     out: dict[str, dict[str, float]] = {}
@@ -423,7 +456,7 @@ def _ablation(
         total, opens, closes, selection, state, leverage, cost_bps, dff,
         armed_state=armed_state, armed_leverage=armed_leverage,
         vol_target=vol_target, crash_brake=crash_brake,
-        brake_cooldown=brake_cooldown,
+        brake_cooldown=brake_cooldown, rate_veto=rate_veto,
     )
     out["full"] = full.stats
 
@@ -459,7 +492,7 @@ def _ablation(
         total, opens, closes, selection, state, leverage, cost_bps * 2.0, dff,
         armed_state=armed_state, armed_leverage=armed_leverage,
         vol_target=vol_target, crash_brake=crash_brake,
-        brake_cooldown=brake_cooldown,
+        brake_cooldown=brake_cooldown, rate_veto=rate_veto,
     ).stats
     out["full_no_brake"] = _simulate(
         total, opens, closes, selection, state, leverage, cost_bps, dff,

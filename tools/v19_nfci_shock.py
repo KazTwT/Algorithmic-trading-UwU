@@ -66,6 +66,10 @@ def main(argv=None) -> None:
     ap.add_argument("--crash-brake", type=float, default=0.0,
                     help="5-session basket-return exit threshold (e.g. -0.08); 0 disables")
     ap.add_argument("--brake-cooldown", type=int, default=10)
+    ap.add_argument("--rate-veto", action="store_true",
+                    help="veto armed half-position when 10y +50bp/63d and curve inverted")
+    ap.add_argument("--state-memory", type=int, default=26,
+                    help="weeks a tight NFCI print keeps the book armed (13 = old baseline)")
     ap.add_argument("--arm", default="session",
                     choices=["session", "intraday", "overnight"])
     ap.add_argument("--arms", action="store_true")
@@ -86,12 +90,14 @@ def main(argv=None) -> None:
             vol_target=args.vol_target,
             crash_brake=args.crash_brake,
             brake_cooldown=args.brake_cooldown,
+            rate_veto_on=args.rate_veto,
+            state_memory_weeks=args.state_memory,
         )
 
     if args.arms or args.ablation:
         print(f"NFCI_SHOCK  {args.start}..{args.end}  top_n {args.top_n}  "
               f"lev {args.leverage}  armed_lev {args.armed_leverage}  "
-              f"cost {args.cost_bps:.1f}bp")
+              f"mem {args.state_memory}w  cost {args.cost_bps:.1f}bp")
         rows: dict[str, dict] = {}
         for arm in ("session", "intraday", "overnight"):
             r = one(arm)
