@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-09 09:35 UTC",
+  "run_utc": "2026-12-09 23:24 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -20,11 +20,12 @@
   "cagr_oos": -0.0124,
   "max_drawdown_measured": -0.1845,
   "gatekeeper_reasons": [
-    "primary engine is beta-neutral equity L/S with a short-reversal conditioner \u2014 banned family, flow-origin is a volume proxy not observed order flow",
-    "measured full-window net CAGR -1.24% and holdout -2.06% vs required_cagr 0.4906 (\u224850pp gap); negative return is not Stage A",
-    "cost model omits borrow/locate/per-night financing; overnight P&L is 85% of gross and overnight-only arm is -84.83% DD, so the edge is unharvestable close-to-open drift",
-    "biweekly half-life is an untested turnover artifact; proposed keep threshold +1.0% is 48pp below the bar (test-gaming)",
-    "hedge ablation subtracts -2.45pp CAGR, so components are not shown additive; no 2020/2022 beta or recovery duration for kept config; 69-name survivor bias makes result non-promotable"
+    "measured net OOS -1.24% CAGR / -18.45% maxDD and holdout -2.06% / -9.64% vs required_cagr 0.4906 (~50pp gap); no Stage A engine",
+    "IEX OFI is a 2-3% venue sample not consolidated flow; fails Lee-Ready on minute bars, no >0.9 volume correlation shown, coverage nulls add selection bias",
+    "per-night financing (0.50x20bpsx252~25.2%/yr) + 16bpsx26 rebalances (~4.2%/yr) + borrow vs 0.30%/session gross ceiling is uneconomic; one-session delay deletes the only paid (overnight) leg, intraday-only was -64.13% DD",
+    "three consecutive failed improvement attempts (weekly, biweekly, gate-swap) trigger retirement of PARALLAX as primary engine; OFI is a renamed residual fade",
+    "no ablation proving components additive; no beta_spy for 2020/2022, no worst-month, no recovery duration for kept config; 69-survivor bias and no 12-month frozen panel make result non-promotable",
+    "kill_cagr=0.10 is below the 0.35 floor and struck by Controller; 10% is feasibility only, 39.1pp below bar"
   ],
   "lineage": null,
   "change_this_cycle": null,

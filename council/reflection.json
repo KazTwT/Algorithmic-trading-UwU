@@ -1,0 +1,103 @@
+{
+  "verdict": "No lane has a legitimate pass. The macro +44.93% is an in-sample 3x-levered bet on banned stress-regime equity timing and credit beta; cut to a 30% drawdown it cannot come close to the 49% after-tax bar. The only lead worth the next unit of effort is the as-filed buyback AND-gate, and it must be rebuilt without lookahead and frozen-tested before anyone believes it.",
+  "focus_lane": "concentrated",
+  "focus_mechanism": "As-filed SEC share-repurchase signal (FSDS PaymentsForRepurchaseOfCommonStock) gated by an AND condition, marked daily, using accepted-datetime and period_end with no restated companyfacts and no forward-filled membership.",
+  "decisive_test": "Rebuild HELIX on a point-in-time as-filed SEC FSDS panel 2011-2024 development, then a frozen 2025-01-01 to 2026-12-31 holdout; daily mark-to-market, next-open fills with a 1-session delay, 20bp base cost plus a 2x cost/spread/slippage stress, and survivorship-free point-in-time membership. Keep only if after-tax net OOS CAGR >= 0.406923, max drawdown <= 0.30, worst day >= -6%, worst month >= -12%, gross <= 0.90, and alpha t >= 2 versus both always-long and buyback-only; then run 20 paper sessions.",
+  "falsifier": "Kill HELIX if net after-tax OOS CAGR is below 0.406923, max drawdown exceeds 0.30, worst day is below -6%, or the AND gate adds less than 5pp net over buyback-only or always-long. A 2x-cost failure is final.",
+  "ranked": [
+    {
+      "lane": "concentrated",
+      "mechanism": "As-filed buyback AND-gate with daily mark-to-market",
+      "cagr": 0.3747,
+      "drawdown": -0.4216,
+      "required_cagr": 0.406923,
+      "gap": 0.032223,
+      "why": "Only non-banned, near-bar lead: the best runnable control is just 3.22pp short, but there is no measured engine, the control still breaches 30% drawdown, and no frozen holdout exists."
+    },
+    {
+      "lane": "tax",
+      "mechanism": "Tax-loss harvesting overlay with lock cadence",
+      "cagr": 0.2282,
+      "drawdown": -0.4379,
+      "required_cagr": 0.4167,
+      "gap": 0.1885,
+      "why": "Real tax mechanism with a surviving after-tax Path B, but -43.79% drawdown, a one-regime holdout gain, and survivorship bias leave it 18.85pp short as a standalone."
+    },
+    {
+      "lane": "macro",
+      "mechanism": "Stress-regime equity timing plus levered credit beta",
+      "cagr": 0.4493,
+      "drawdown": -0.6015,
+      "required_cagr": 0.4906,
+      "gap": 0.0413,
+      "why": "Smallest raw gap at 4.13pp, but the number is in-sample and 3x-levered on a banned family; de-levering to 30% drawdown drives it far below the 49% bar, so it is a leverage illusion, not a focus."
+    },
+    {
+      "lane": "meta",
+      "mechanism": "NFCI extreme-tail allocator on a small levered basket",
+      "cagr": 0.1554,
+      "drawdown": -0.1987,
+      "required_cagr": 0.4046409172259521,
+      "gap": 0.2492409172259521,
+      "why": "Lowest drawdown at 19.87%, but it is 24.9pp short, depends on hidden 1.30x gross and a phantom code artifact, and is a banned-adjacent NFCI timer."
+    },
+    {
+      "lane": "statarb",
+      "mechanism": "Beta-neutral equity long/short with short-reversal conditioner",
+      "cagr": -0.0124,
+      "drawdown": -0.1845,
+      "required_cagr": 0.4906,
+      "gap": 0.503,
+      "why": "Negative net at -1.24%, a banned family, and an edge that is mostly unharvestable overnight drift with borrow and financing omitted."
+    },
+    {
+      "lane": "event",
+      "mechanism": "Earnings-gap absorption interaction",
+      "cagr": -0.0904,
+      "drawdown": -0.497,
+      "required_cagr": 0.4167,
+      "gap": 0.5071,
+      "why": "The prior positive was a 5x cost bug, the flat-gap placebo beats the true signal, and every variant breaches the 30% drawdown gate."
+    },
+    {
+      "lane": "intraday",
+      "mechanism": "Dollar-neutral close-to-open drift book",
+      "cagr": -0.107,
+      "drawdown": -0.8578,
+      "required_cagr": 0.4906,
+      "gap": 0.5976,
+      "why": "-10.7% at -85.8% drawdown, proven to be long equity beta, with the holdout already burned; dead on arrival."
+    }
+  ],
+  "frozen": [
+    {
+      "lane": "macro",
+      "reason": "Stop as a primary engine: the 44.93% is an in-sample 3x-levered banned-family stress-timing and credit-beta bet, and a <=30% drawdown de-levering cannot reach 49% after tax. Do not spend the next unit here."
+    },
+    {
+      "lane": "event",
+      "reason": "Stop: the prior gain was a per-night vs per-crossing cost artifact, placebo beats the signal, all variants breach 30% drawdown, and the universe is survivorship-biased."
+    },
+    {
+      "lane": "statarb",
+      "reason": "Stop: banned beta-neutral short-reversal, negative net return, missing borrow/financing, and the hedge ablation subtracts."
+    },
+    {
+      "lane": "intraday",
+      "reason": "Stop: long-beta drift, -85.8% drawdown, negative return, burned holdout, and neutralization proved the edge was beta."
+    },
+    {
+      "lane": "tax",
+      "reason": "Stop as a standalone lane: 22.82% at -43.79% drawdown is 18.85pp short, the gain lives in one regime, and the pool is survivorship-biased. It can only be an overlay on a host that already clears."
+    },
+    {
+      "lane": "meta",
+      "reason": "Stop: phantom uncommitted files, hidden 1.30x gross, banned-adjacent NFCI timing, threshold gaming at 4bp, and no frozen holdout."
+    }
+  ],
+  "operator_note": "The 44.93% you flagged is not $100k of edge; it is a 3x-levered, in-sample bet on market timing and credit risk, and if you cut the leverage enough to survive a 30% drawdown it lands far below the 49% you need to pay tuition. The only lead worth one clean, decisive test is the buyback signal built from as-filed SEC data with no lookahead; even its control misses the bar and breaches drawdown, so treat that run as do-or-die, not as a menu. Everything else should stop.",
+  "generated_utc": "2026-12-09 17:33 UTC",
+  "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
+  "lanes_with_results": 7,
+  "lanes_missing": []
+}
