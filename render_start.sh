@@ -47,6 +47,15 @@ if [ -n "${DJANGO_SUPERUSER_USERNAME:-}" ] && [ -n "${DJANGO_SUPERUSER_PASSWORD:
     python manage.py ensure_superuser
 fi
 
+# A rejected SnapTrade client id/secret (401 code 1076) makes every broker
+# read, sync and revoke fail, so surface the verdict in the deploy log instead
+# of waiting for a 2am autotrader cycle.  The command prints only a masked
+# client id and the secret length; it never prints key material.  It must not
+# block the boot.
+echo "Verifying SnapTrade API credentials (masked)..."
+python manage.py snaptrade_check 2>/dev/null || \
+    echo "[Render Warning] SnapTrade credential check failed; the masked client id and verdict are in the line above."
+
 echo "Checking and restoring connected portfolio state..."
 # V10.1 is the only strategy: seed the four rotation ETFs' history, never the
 # retired 503-ticker S&P 500 momentum scanner universe.
