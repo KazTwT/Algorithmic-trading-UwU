@@ -1,23 +1,24 @@
 {
-  "run_utc": "2026-12-08 23:02 UTC",
+  "run_utc": "2026-12-09 00:14 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": true,
-  "strategy_name": "ABSORPTION",
+  "strategy_name": "SCHISM",
   "stage": "A",
-  "stage_a_cagr": 0.0874,
-  "stage_a_drawdown": 0.1483,
+  "stage_a_cagr": 0.0736,
+  "stage_a_drawdown": 0.5061,
   "stage_b_cagr": null,
   "stage_b_drawdown": null,
   "new_composite": true,
   "components": [
-    "absorption-ratio fragility gate",
-    "explicit financing on gross>1",
-    "boundary-turnover carry accounting",
-    "inverse-vol sizing (ablated, dropped)"
+    "jump-share signal JS=1-BPV/RV",
+    "residualization on {1, ret_t, vol63}",
+    "50/50 inverse-vol sizing",
+    "explicit gross with 7.5% financing",
+    "boundary-turnover carry"
   ],
-  "novel_interaction": "eigenvalue concentration as a state variable that leads realized vol and scales gross exposure; distinct from vol-level timing and from an inverse-vol weight vector",
-  "ablation": "invalid pre-fix (lookahead L245-274); clean matched-cap AR adds +0.24pp CAGR/+0.29pp DD (8.74/-14.83 vs 8.50/-15.12); uncapped carry0 AR subtracts 4.08pp (12.61->8.53) for Calmar 0.35->0.38; inv_vol adds nothing (dropped); AR must beat vol and VIX gates by >=0.10 to survive",
-  "next_test": "one-cycle lookahead-fixed falsifier on committed CSVs: signal close[t]->fill O[t+1], carry on boundary turnover only, AR vs 63d realized-vol vs VIX at matched gross_1x, 2x costs, 12mo pre-registered holdout, 20 paper sessions; PASS only if net OOS CAGR>=0.40 (kill<0.35) AND DD<=0.30 AND WDay>=-6% AND WMon>=-12% AND recovery<=18mo AND fwd IC>=0.02 t>=1.5 AND AR Calmar beats both gates by >=0.10 AND beats QQQ-at-matched-DD; else KILL ABSORPTION and V19 daily-OHLCV, NO CANDIDATE, commit nothing",
+  "novel_interaction": "continuous-vs-jump variance share, residualized on realized vol so it is not a vol-level re-skin; measured value-destroying vs plain beta",
+  "ablation": "FATAL: jump limb subtracts 4.08pp (no_signal 12.28 vs base 8.20, gross 1.0) and 6.15pp (13.51 vs 7.36, gross 1.5); 19x churn ($69,713 vs $3,633); raw_noresid 10.69; sign_flip 8.87; equal_weight 4.28; inv_vol swap 1.47; no component adds return or DD protection; effective engine is plain sector beta",
+  "next_test": "buildable ceiling falsifier on committed ETFs, single command, 2x costs, next-open, explicit financed leverage of no_signal inverse-vol book to 30% DD budget, 12mo pre-registered holdout + 20 paper sessions; PASS only if max net OOS CAGR>=0.40 AND DD<=0.30 AND WDay>=-6% AND WMon>=-12% AND recovery<=18mo AND beats QQQ-at-matched-DD; else KILL V19 daily/23-5, NO CANDIDATE, commit nothing",
   "pass_cagr": 0.4,
   "kill_cagr": 0.35,
   "max_drawdown": 0.3,
@@ -25,14 +26,14 @@
   "cagr_oos": null,
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "Lookahead: L245-265 sets pending from close[t], L270-274 fills O[t] same iteration; open precedes the deciding close; invalidates all arms and ablations",
-    "Best cell gross carry0 cap1 8.74%/-14.83% Calmar0.59, WDay -6.11% breaches -6% gate; gap to 35 = 26.26pp; real carry15 -25.13/-99.08; QQQ B&H 18.06 dominates",
-    "Ablation confound: AR vs uncapped no_signal; matched-cap adds only 0.24pp CAGR/0.29pp DD, uncapped carry0 subtracts 4.08pp; AR unproven as component",
-    "Return is unreported beta: 89.1% of carry0 P&L overnight ($769,333 vs $93,795); long 9-sector equity premium, not fragility timing",
-    "Carry over-billed on held notional nightly (~30-38%/yr) not boundary legs; moot since carry0 still 8.5%, but reject the law framing",
-    "Reproducibility: --hardfail default reproduces -25.13/-99.08 not the 8.74/8.89/12.68 rows; those need --carry-bps 0 / --max-gross 1.0",
-    "No 12+mo pre-registered holdout, no 20 paper sessions, no OOS; 2020/2022 negative under real carry",
-    "Structural: max Calmar 0.59 vs required 1.167; leverage scale-invariant so 35%/30% unreachable; one experiment is lookahead-fixed AR-vs-vol-vs-VIX horse race with kill if CAGR<0.35, DD>0.30, WDay<-6%, WMon<-12%, recovery>18mo, or AR Calmar does not beat both proxies by >=0.10"
+    "FAILS Stage A: best cell no_signal g1.5 13.51% (default 7.36%) is not a high-CAGR return engine; Stage A DD allowance does not excuse sub-40% return",
+    "Ablation fatal (reproduced): base 8.20 vs no_signal 12.28 g1.0 = -4.08pp; g1.5 7.36 vs 13.51 = -6.15pp; raw_noresid 10.69 loses too; signal cost $69,713 vs $3,633 = 19x churn; novel limb adds neither return nor DD protection -> engine is plain long sector beta",
+    "Risk gates: best 8.20/-36.33, WDay -10.36 (<-6), WMon -14.64 (<-12), DD -36.33 (>-30), recovery 172d; gap to 35 = 26.8pp; Calmar 0.23 vs 1.167 -> 30%-DD-constrained CAGR ~7-10%",
+    "Return is unreported beta: beta 0.89/1.34, overnight $639,792 vs intraday $262,740 = 70.9% close-to-open drift; overnight-only -21.92% net = unharvestable",
+    "Carry convention moot: boundary 8.20 vs hold-carry -23.69/-98.70 g1.0, -36.42 g1.5; boundary under-bills a nightly-held book, so 8.20 is best-case and still 26.8pp short",
+    "No OOS: zero holdout, zero paper sessions, zero auction code; all 2010-2026 in-sample",
+    "Tape experiment already unbuildable under free data (no VIX CSV, no auction/imbalance in 17 committed daily CSVs; paid feed forbidden) -> its own KILL gate is satisfied; stop re-proposing",
+    "One decisive next experiment: pre-registered beta-leverage frontier on committed 17 ETFs to 30% DD budget, 2x costs, next-open, 12mo holdout + 20 paper sessions; KEEP only if max net OOS CAGR>=0.35 AND DD<=0.30 AND WDay>=-6% AND WMon>=-12% AND recovery<=18mo; predicted ~8-15% -> KILL V19 daily/23-5, NO CANDIDATE, commit nothing"
   ],
   "transcript": "docs/strategy_v19_council.md"
 }
