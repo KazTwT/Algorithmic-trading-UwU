@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-09 09:05 UTC",
+  "run_utc": "2026-12-09 23:12 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -20,13 +20,13 @@
   "cagr_oos": null,
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "No valid OOS: single in-sample window, survivorship-biased snapshot, final-vintage NFCI, no 12+ month holdout; 2x-cost result is a stress not a holdout",
-    "After-tax bar missed: 0.4493 vs required_cagr 0.4906, Path A $15,619 vs $100k",
-    "3.0x preview breaches risk budget and ruins Path A under sequence stress (-60.15% DD, -34.39% worst month, -23.46% worst day)",
-    "Primary engine is banned-family stress-regime equity timing plus levered credit beta; closest to VIX/vol-risk-premium timing and carry; rename defense rejected",
-    "Ablation inadmissible: duplicated factor, broken inverse-beta control, non-clean leverage frontier, no beta or dollar financing",
-    "Point-in-time violated: unlagged beta regression on revised NFCI",
-    "23/5 claim uncharged and unreconciled; memory 26 is threshold-shopping; no paper sessions"
+    "NFCI_SHOCK correctly retired: beta-parity 38.67%/-45.89%, beta_SPY 1.003, Path A $0.00 ruin 2033-09-01 vs required 0.4906; banned stress-timing/credit-beta family",
+    "No OOS: full-window in-sample only; frozen 12.2-month holdout segment's standalone CAGR/DD/alpha/t never printed, so cagr_oos stays null",
+    "Builder's epilogue rejected: HELIX belongs to the concentrated lane and has no code on loop/v19-macro; HY-OAS +75/+150 veto is an untested banned-family menu item",
+    "0.406923 is NOT a lowered bar (scorer returns 0.4069227600349413 at turnover 0.60), but it rises to 0.4167@1.0x, 0.4524@1.5x, 0.4906@>=2.0x; successor must use realized-turnover value verbatim",
+    "required_cagr is independent of max-dd; the 30% DD gate is separate and does not move",
+    "One decisive experiment: concentrated-lane HELIX as-filed buyback AND-gate, PIT SEC FSDS, frozen 2025-2026 holdout, 20bp+2x costs, 1-session delay, overnight +20bp, alpha t>=2 vs always-long and buyback-only, DD<=30%, worst day>=-6%, worst month>=-12%, recovery<=18mo; any miss kills it",
+    "Zero paper sessions run; no new composite, no promotion"
   ],
   "lineage": null,
   "change_this_cycle": null,
