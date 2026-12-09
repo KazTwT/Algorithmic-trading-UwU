@@ -23,6 +23,7 @@ jobs:
     timeout-minutes: 170
     strategy:
       fail-fast: false
+      max-parallel: 4
       matrix:
         lane: [concentrated, event, statarb, macro, intraday, tax, meta]
     concurrency:
@@ -106,36 +107,56 @@ jobs:
             tools/loop/yahoo_universe.py \
             tools/loop/universe_v19_extra.json \
             tools/loop/sp500_tickers.py \
-            tools/loop/fred_fetch.py
+            tools/loop/fred_fetch.py \
+            tools/v19_score.py
           git fetch -q origin '+refs/heads/loop/*:refs/remotes/origin/loop/*' || true
+
+      - name: Data cache key
+        id: datakey
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore free data cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/v19_extra
+            /tmp/v19_macro
+            /tmp/v19_sp1500
+          key: v19data-${{ steps.datakey.outputs.week }}
 
       - name: Prepare free data
         run: |
           set -euo pipefail
           LANE="${{ matrix.lane }}"
           git fetch -q origin loop/v11-stocks
-          rm -rf /tmp/v19_stocks /tmp/v19_extra /tmp/v19_sp1500 /tmp/v19_macro
+          rm -rf /tmp/v19_stocks
           mkdir -p /tmp/v19_stocks
           git archive origin/loop/v11-stocks data/yahoo_stocks \
             | tar -x -C /tmp/v19_stocks --strip-components=2
-          python3 tools/loop/yahoo_universe.py \
-            tools/loop/universe_v19_extra.json /tmp/v19_extra
-          python3 tools/loop/fred_fetch.py /tmp/v19_macro
+          if [ -z "$(ls -A /tmp/v19_extra 2>/dev/null)" ]; then
+            python3 tools/loop/yahoo_universe.py \
+              tools/loop/universe_v19_extra.json /tmp/v19_extra
+          fi
+          if [ -z "$(ls -A /tmp/v19_macro 2>/dev/null)" ]; then
+            python3 tools/loop/fred_fetch.py /tmp/v19_macro
+          fi
           if [ "$LANE" = "concentrated" ] || [ "$LANE" = "statarb" ] || [ "$LANE" = "tax" ]; then
-            python3 tools/loop/sp500_tickers.py /tmp/v19_sp500_tickers.json
-            python3 tools/loop/sp500_tickers.py \
-              /tmp/v19_sp400_tickers.json \
-              "https://en.wikipedia.org/wiki/List_of_S%26P_400_companies" \
-              constituents || echo "S&P 400 list unavailable"
-            python3 tools/loop/sp500_tickers.py \
-              /tmp/v19_sp600_tickers.json \
-              "https://en.wikipedia.org/wiki/List_of_S%26P_600_companies" \
-              constituents || echo "S&P 600 list unavailable"
-            for spec in /tmp/v19_sp500_tickers.json /tmp/v19_sp400_tickers.json /tmp/v19_sp600_tickers.json; do
-              if [ -f "$spec" ]; then
-                python3 tools/loop/yahoo_universe.py "$spec" /tmp/v19_sp1500
-              fi
-            done
+            if [ -z "$(ls -A /tmp/v19_sp1500 2>/dev/null)" ]; then
+              python3 tools/loop/sp500_tickers.py /tmp/v19_sp500_tickers.json
+              python3 tools/loop/sp500_tickers.py \
+                /tmp/v19_sp400_tickers.json \
+                "https://en.wikipedia.org/wiki/List_of_S%26P_400_companies" \
+                constituents || echo "S&P 400 list unavailable"
+              python3 tools/loop/sp500_tickers.py \
+                /tmp/v19_sp600_tickers.json \
+                "https://en.wikipedia.org/wiki/List_of_S%26P_600_companies" \
+                constituents || echo "S&P 600 list unavailable"
+              for spec in /tmp/v19_sp500_tickers.json /tmp/v19_sp400_tickers.json /tmp/v19_sp600_tickers.json; do
+                if [ -f "$spec" ]; then
+                  python3 tools/loop/yahoo_universe.py "$spec" /tmp/v19_sp1500
+                fi
+              done
+            fi
           fi
 
       - name: Run lane
@@ -177,6 +198,7 @@ jobs:
           path: |
             docs/strategy_v19_council.md
             council/latest.json
+            council/best.json
             council/notified.json
             tools/loop/council_v19.py
           if-no-files-found: ignore
