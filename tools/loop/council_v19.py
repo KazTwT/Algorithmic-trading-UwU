@@ -148,6 +148,34 @@ class Role:
     instruction: str
 
 
+LANES = {
+    "concentrated": (
+        "Concentrated stock compounding: 1-5 names, long holding periods, "
+        "repeatable selection rules, add/trim and crash controls. Use LLY as a "
+        "clue, never as a stock pick based on known future returns."
+    ),
+    "event": (
+        "Event and flow: volume/price shocks, liquidity provision, post-event "
+        "drift, auction pressure, or forced-selling behavior. Do not relabel "
+        "plain reversal or momentum."
+    ),
+    "statarb": (
+        "Statistical arbitrage: beta-neutral or factor-residual stock/sector "
+        "spreads, relative value, dispersion, and hedging. Measure residual beta "
+        "in stress and report both legs."
+    ),
+    "macro": (
+        "Macro and leverage: FRED yields/credit, VIX term structure, regimes, "
+        "ETF wrappers and explicit leverage. Measure beta, financing and "
+        "drawdown, not just headline return."
+    ),
+    "intraday": (
+        "23/5 intraday: Alpaca IEX minute bars, auction/open/close behavior, "
+        "session-spanning versus flat-at-open, and realistic overnight/auction "
+        "costs. No hidden daily-bar assumptions."
+    ),
+}
+
 ROLES = (
     Role(
         "V6 Analyst",
@@ -497,6 +525,7 @@ def enforce_strategist(text: str, builder_code: str | None = None) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--rounds", type=int, default=3)
+    parser.add_argument("--lane", choices=sorted(LANES), default="concentrated")
     parser.add_argument("--transcript", type=Path, default=Path("docs/strategy_v19_council.md"))
     parser.add_argument("--max-transcript-chars", type=int, default=60000)
     args = parser.parse_args()
@@ -539,7 +568,8 @@ def main() -> int:
                 else ""
             )
             prompt = (
-                f"{MANDATE}\n\nYou are {role.name} in a live, multi-round council. "
+                f"{MANDATE}\n\nRESEARCH LANE: {args.lane} — {LANES[args.lane]}\n\n"
+                f"You are {role.name} in a live, multi-round council. "
                 "Read the shared transcript below and reply as yourself. You are "
                 "speaking to the other named members, not to an anonymous user. "
                 f"Address disagreements directly.\n\n{role.instruction}\n\n"

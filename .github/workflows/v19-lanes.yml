@@ -1,0 +1,146 @@
+name: V19 research lanes
+
+# Five parallel research lanes, one independent branch each.
+# Free data only. Research only: no live orders.
+
+on:
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: Debate rounds per lane
+        default: "1"
+        required: false
+  schedule:
+    - cron: "0 */2 * * *"
+
+permissions:
+  contents: write
+  issues: write
+
+jobs:
+  lane:
+    runs-on: ubuntu-latest
+    timeout-minutes: 170
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: [concentrated, event, statarb, macro, intraday]
+    concurrency:
+      group: v19-lane-${{ matrix.lane }}
+      cancel-in-progress: false
+    env:
+      COUNCIL_MODEL: tokenrouter/deepseek/deepseek-v4.1-flash-1017-free
+      COUNCIL_MIN_CAGR: "0.35"
+      COUNCIL_MAX_RETRIES: "2"
+      COUNCIL_TURN_TIMEOUT: "900"
+      COUNCIL_BUILDER_TIMEOUT: "1800"
+      COUNCIL_RETRY_WAIT: "15"
+      COUNCIL_ASSIGNEE: KazTwT
+      TOKENROUTER_API_KEY: ${{ secrets.TOKENROUTER_API_KEY }}
+      NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+      ALPACA_API_KEY: ${{ secrets.ALPACA_API_KEY }}
+      ALPACA_SECRET_KEY: ${{ secrets.ALPACA_SECRET_KEY }}
+      ALPACA_BASE_URL: ${{ secrets.ALPACA_BASE_URL }}
+      PYTHONUNBUFFERED: "1"
+      PYTHONUTF8: "1"
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install research dependencies
+        run: pip install -r requirements.txt
+
+      - name: Install OpenCode 1.19.6
+        run: npm install -g opencode-ai@1.19.6
+
+      - name: Write provider config
+        run: python3 tools/loop/cloud_setup.py
+
+      - name: Continue the lane branch
+        run: |
+          set -euo pipefail
+          git config user.name "OpenCode Council"
+          git config user.email "council@localhost"
+          BRANCH="loop/v19-${{ matrix.lane }}"
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+            git fetch origin "$BRANCH"
+            git checkout -B "$BRANCH" FETCH_HEAD
+          else
+            git checkout -B "$BRANCH"
+          fi
+          git checkout origin/main -- \
+            tools/loop/council_v19.py \
+            tools/loop/notify_council.py \
+            tools/loop/notify_cycle.py \
+            tools/loop/cloud_setup.py \
+            tools/loop/yahoo_universe.py \
+            tools/loop/universe_v19_extra.json \
+            tools/loop/sp500_tickers.py \
+            tools/loop/fred_fetch.py
+
+      - name: Prepare free data
+        run: |
+          set -euo pipefail
+          LANE="${{ matrix.lane }}"
+          git fetch -q origin loop/v11-stocks
+          rm -rf /tmp/v19_stocks /tmp/v19_extra /tmp/v19_sp1500 /tmp/v19_macro
+          mkdir -p /tmp/v19_stocks
+          git archive origin/loop/v11-stocks data/yahoo_stocks \
+            | tar -x -C /tmp/v19_stocks --strip-components=2
+          python3 tools/loop/yahoo_universe.py \
+            tools/loop/universe_v19_extra.json /tmp/v19_extra
+          python3 tools/loop/fred_fetch.py /tmp/v19_macro
+          if [ "$LANE" = "concentrated" ] || [ "$LANE" = "statarb" ]; then
+            python3 tools/loop/sp500_tickers.py /tmp/v19_sp500_tickers.json
+            python3 tools/loop/sp500_tickers.py \
+              /tmp/v19_sp400_tickers.json \
+              "https://en.wikipedia.org/wiki/List_of_S%26P_400_companies" \
+              constituents || echo "S&P 400 list unavailable"
+            python3 tools/loop/sp500_tickers.py \
+              /tmp/v19_sp600_tickers.json \
+              "https://en.wikipedia.org/wiki/List_of_S%26P_600_companies" \
+              constituents || echo "S&P 600 list unavailable"
+            for spec in /tmp/v19_sp500_tickers.json /tmp/v19_sp400_tickers.json /tmp/v19_sp600_tickers.json; do
+              if [ -f "$spec" ]; then
+                python3 tools/loop/yahoo_universe.py "$spec" /tmp/v19_sp1500
+              fi
+            done
+          fi
+
+      - name: Run lane
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          timeout --signal=TERM 5400 python3 tools/loop/council_v19.py \
+            --lane "${{ matrix.lane }}" \
+            --rounds "${{ inputs.rounds || '1' }}"
+          python3 tools/loop/notify_council.py || echo "notification failed"
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "v19-${{ matrix.lane }}: cycle $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push origin "HEAD:loop/v19-${{ matrix.lane }}"
+          fi
+
+      - name: Upload lane artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v19-${{ matrix.lane }}-${{ github.run_id }}
+          path: |
+            docs/strategy_v19_council.md
+            council/latest.json
+            council/notified.json
+            tools/loop/council_v19.py
+          if-no-files-found: ignore
+          retention-days: 30
