@@ -92,6 +92,11 @@ COUNCIL MANDATE
   no continuous 23/5 history. Test overnight-only, flatten-at-open, and
   session-spanning variants. A 23/5 result is a structural hypothesis until it
   survives costs and out-of-sample data.
+- FINAL SCORING TARGET: the real plan starts with $100k in March 2027, compounds
+  until September 2030, then withdraws $100k per year from September 2030
+  through June 2034 and aims to leave at least $100k. Stage B must report
+  after-tax terminal wealth for that exact schedule, not just headline CAGR.
+  Taxes are not the research lane; they are the final score.
 - TWO-STAGE SEARCH: Stage A must prove a high-CAGR return engine first.
   Target 40-50% net; a Stage A engine may run as high as 60% drawdown while
   being researched. Do not reject a Stage A engine merely because its DD is
@@ -173,6 +178,13 @@ LANES = {
         "23/5 intraday: Alpaca IEX minute bars, auction/open/close behavior, "
         "session-spanning versus flat-at-open, and realistic overnight/auction "
         "costs. No hidden daily-bar assumptions."
+    ),
+    "meta": (
+        "Meta-portfolio: read the latest results and code from the other lane "
+        "branches (concentrated, event, statarb, macro, intraday). Combine the "
+        "strongest genuinely independent sleeves with risk parity or vol "
+        "targeting, explicit leverage and a measured beta/DD budget. Do not "
+        "invent another standalone sleeve; the job is portfolio construction."
     ),
 }
 

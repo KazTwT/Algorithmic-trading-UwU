@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        lane: [concentrated, event, statarb, macro, intraday]
+        lane: [concentrated, event, statarb, macro, intraday, meta]
     concurrency:
       group: v19-lane-${{ matrix.lane }}
       cancel-in-progress: false
@@ -87,6 +87,7 @@ jobs:
             tools/loop/universe_v19_extra.json \
             tools/loop/sp500_tickers.py \
             tools/loop/fred_fetch.py
+          git fetch -q origin '+refs/heads/loop/*:refs/remotes/origin/loop/*' || true
 
       - name: Prepare free data
         run: |
