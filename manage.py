@@ -56,6 +56,20 @@ def main():
         except Exception as e:
             print(f"[Render Operator Warning] {e}")
 
+        # Surface a rejected SnapTrade key pair in the deploy log.  Every
+        # broker read, position sync and authorization revoke answers
+        # 401 code 1076 until both values are refreshed, and the autotrader
+        # then refuses to trade.  The command prints only a masked client id.
+        try:
+            execute_from_command_line(["manage.py", "snaptrade_check"])
+        except SystemExit:
+            print(
+                "[Render SnapTrade Warning] credential check failed; see the "
+                "masked client id and verdict above."
+            )
+        except Exception as e:
+            print(f"[Render SnapTrade Warning] {e}")
+
         # Render's build command does not collect static; collect once if the
         # manifest directory is missing, otherwise ManifestStaticFilesStorage
         # turns every dashboard template into a 500.
