@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-09 02:38 UTC",
+  "run_utc": "2026-12-09 03:22 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -20,14 +20,13 @@
   "cagr_oos": null,
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "Banned family twice: z(basis)<=-1 buy-laggard = short-term reversal; cap-weighted ETF vs 2026-survivor EW basket = size factor; XLK corr 0.946, mean basis -6.3%/yr, std 0.51%",
-    "Ablation backwards: etf_gap_only -4.61%/-57.44% => novel basis subtracts 3.19pp CAGR and 19.32pp DD; no component adds return or DD protection",
-    "Lookahead confirmed: L253 equity=cash+mv(d), mv marks today's close (L227) to size open trades; stops L307-308 fill at stop price through gaps/entry day",
-    "Overnight undertoll: L288 overnight-arm close entry uses _side_cost(t,False) with no +15bp; true overnight cost worse than reported",
-    "No promotion evidence: no build/holdout split, z{0.5,1,1.5}+stop swept full 2010-2026, no 12-mo clean holdout, no 20 paper sessions; 2026 survivors, no delisted; PIT broken",
-    "Risk/gates: best arm -7.80% CAGR, DD -76.76% (beyond 60% Stage A cap), WDay -5.36%, WMon -11.86%, Calmar -0.10, cost $252,925 vs gross $66,254 = 3.8x; gap to 35 = 42.8pp",
-    "23/5: overnight/hold arms -16.61%/-95.45% and -14.43%/-93.18%; close-to-open drift real gross (+$33,660) but dead net vs $272,063 cost; no committed 23/5 session tape",
-    "No candidate survives: SEAM Controller-rejected as banned primary engine; V19 daily/23-5 track on final leg \u2014 one decisive experiment = carry-wall IC bound (required rank IC <=0.10 at f=1.0 AND <=0.15 at f=0.5) plus mandatory PIT/session-tape co-gate; predicted required IC ~1.07 => KILL, commit nothing"
+    "Declared engine unimplemented: run_rift L72 unconditionally raises SystemExit; only run_daily_proxy exists, so the auction state machine cannot run even with valid data",
+    "Proxy mislabeled: signal from day-d open (L117) but entry at day-d close (L133); 'intraday' exits next-day close (L134) = overnight hold, yet charges no +20bp (L137) while flatten_at_open pays it; best arm undertolled and not intraday",
+    "Declared risk/ablation absent: RiftConfig has no stop, proxy has no 2.5xATR stop, no WMon/recovery/2020/2022, no --holdout; auction_only/clv_only/sign_flip/no_stop unrunnable => originality unmet by construction",
+    "Banned reversal relabel #3: I_t=(open-prior_close)/ATR is a gap-return sign; clv<=-0.30 buys weakest closers; outside_banned_families=true is false",
+    "Numbers: best proxy -2.81% CAGR/-39.32% DD/WDay -8.35% (breaches -6%); flatten -5.85%/-64.32%; gap to 35 = 37.8pp; no holdout, no paper sessions",
+    "Decisive experiment substitutes a no-signal beta book (self-predicted 8-12% KILL) for RIFT = menu, not one experiment",
+    "Track on final leg: one experiment = carry-wall IC bound + PIT/session-tape co-gate, KEEP only if required rank IC<=0.10 at f=1.0 AND <=0.15 at f=0.5 AND tape buildable AND one frozen non-banned candidate clears OOS >=0.40/DD<=0.30/WDay>=-6%/WMon>=-12%/recovery<=18mo, 2x costs, +25bp, 1-session delay, 20 paper sessions; predicted IC~1.07 => KILL, commit nothing"
   ],
   "transcript": "docs/strategy_v19_council.md"
 }
