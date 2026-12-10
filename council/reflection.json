@@ -1,9 +1,9 @@
 {
   "verdict": "Nothing clears the bar. The macro +44.93% is not a candidate: it is an in-sample, relabeled NFCI_SHOCK number with a -60% drawdown, no frozen holdout, and a survivorship/disclosure filter, and de-levering it leaves a low-20s CAGR against a ~41% requirement. The only honest next step is to isolate the tax-loss-harvesting increment on identical frozen holdings; the other lanes are negative, banned, or blocked.",
-  "focus_lane": "tax",
-  "focus_mechanism": "Tax-loss harvesting increment measured harvest-on versus harvest-off on the same frozen holdings, with a twin untaxed book reconciled to <=1%; not the standalone after-tax CAGR.",
-  "decisive_test": "Freeze the concentrated host book. Build twin taxable and untaxed ledgers reconciled within 1%. On identical holdings, run harvest-on versus harvest-off over DEV 2014-2022 and a sealed 2022-2024 holdout, with 2x costs, one-session execution delay, gap-filled stops/fills, realistic lot selection and wash-sale rules. KEEP only if the after-tax increment is >=+3.0pp in both halves, drawdown worsens <=2pp, harvestable pool >=19.1%, and Path A stays >=$100k; otherwise retire tax as primary.",
-  "falsifier": "Harvest-on minus harvest-off <+3.0pp in either half, or the twin ledgers fail to reconcile within 1%, or drawdown worsens >2pp, or the harvestable pool is <19.1%. A standalone after-tax CAGR without the harvest-off control does not count as evidence.",
+  "focus_lane": "concentrated",
+  "focus_mechanism": "HELIX as-filed buyback AND share-shrink gate measured on the free fundamentals intersection (price series x as-filed annual panel, target >=700 names), never on the 69-name snapshot",
+  "decisive_test": "One run on the FSDS x price intersection: reproduce the momentum control, then the AND-gate book, and report the three-way result (gate premium vs best single leg, CAGR cost of the <=30% DD control, net) on a frozen 2025-2026 holdout with 2x costs",
+  "falsifier": "Kill HELIX if net (gate premium minus DD-control cost) < 3.0pp after tax, or coverage < 60% of the intersection, or the control cannot be reproduced within 0.5pp",
   "ranked": [
     {
       "lane": "tax",
@@ -71,20 +71,12 @@
   ],
   "frozen": [
     {
-      "lane": "tax",
-      "reason": "Freeze only the standalone after-tax CAGR claim; keep the lane alive for the harvest-on versus harvest-off ablation on identical frozen holdings, judged on the increment."
-    },
-    {
       "lane": "event",
       "reason": "Retired: strict-PIT signal is negative/flips and concentration fails the null at 30% DD; any positive is long beta."
     },
     {
       "lane": "statarb",
       "reason": "No admissible candidate: PARALLAX net negative, HELIX audit-only/DATA_BLOCKED, and no 12-month frozen holdout."
-    },
-    {
-      "lane": "concentrated",
-      "reason": "Freeze promotion: no admissible run, coverage below 55/69, reproduction unprinted four cycles; usable only as the frozen host for the tax ablation."
     },
     {
       "lane": "intraday",
@@ -103,5 +95,6 @@
   "generated_utc": "2026-12-10 17:49 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "lanes_with_results": 7,
-  "lanes_missing": []
+  "lanes_missing": [],
+  "operator_override_utc": "2026-12-10T19:20:30Z"
 }

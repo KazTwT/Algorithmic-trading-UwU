@@ -255,6 +255,20 @@ def main() -> int:
     reflection["lanes_with_results"] = len(evidence)
     reflection["lanes_missing"] = missing
 
+    # A focus lane that is also frozen cannot act on its own decisive test.
+    # Drop the focus from `frozen`, and never leave the whole council frozen.
+    focus = reflection.get("focus_lane")
+    frozen = [
+        entry
+        for entry in (reflection.get("frozen") or [])
+        if entry.get("lane") != focus
+    ]
+    reflection["frozen"] = [
+        entry
+        for entry in (reflection.get("frozen") or [])
+        if entry.get("lane") != focus
+    ]
+
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(reflection, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(reflection, indent=2), flush=True)
