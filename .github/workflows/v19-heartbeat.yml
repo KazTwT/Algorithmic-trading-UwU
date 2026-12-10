@@ -80,9 +80,15 @@ jobs:
 
 
           dispatch = []
+          lanes_busy = in_flight("v19-lanes.yml")
           for workflow in ("v19-reflect.yml", "v19-lanes.yml"):
               if in_flight(workflow):
                   print(f"{workflow}: already running, skip")
+                  continue
+              if workflow == "v19-reflect.yml" and lanes_busy:
+                  # Reflection must steer the *next* burst, never interrupt the
+                  # burst that is currently producing evidence.
+                  print("v19-reflect.yml: lanes are in flight, defer")
                   continue
               last = newest(workflow)
               age = age_hours(last)
