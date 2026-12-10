@@ -3074,3 +3074,421 @@ No candidate is accepted from this message. The council continues, but this is n
 ## Run complete
 
 The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
+
+
+# V19 council run - 2026-12-10 22:50 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- BANNED PRIMARY ENGINES: price trend/time-series momentum, cross-sectional
+  momentum, low-vol or volatility-contraction sector spreads, beta-neutral
+  equity long/short, VIX/volatility-risk-premium timing, carry, short-term
+  reversal, calendar seasonality, risk parity, and leveraged-ETF trend
+  wrapping. These may be controls, hedges, or small overlays, but they may NOT
+  be the primary return engine. If most of the proposed return comes from one
+  of them, it is a relabel and must be rejected.
+- NEW-MECHANISM REQUIREMENT: name a specific market behavior or data-generating
+  process that previous V19 candidates did not use, explain why it should
+  persist after costs, and identify which two banned families the idea is
+  closest to and why it is genuinely different. The Strategist must declare the
+  primary engine family in the final JSON.
+- FROM-SCRATCH ENGINE RULE: do not shop for a named strategy, factor, or public
+  model. Start from an observed market behavior and construct the state machine
+  yourself: entry, exit, sizing, risk, and execution, all as exact code rules.
+  V6 is an engineering reference only (broad book, inverse-vol sizing,
+  asymmetric exits, pyramiding). Its signal is not a template. If the idea
+  cannot be written as deterministic code and run against the committed data,
+  it is not a proposal.
+- STOCK DATA: `origin/loop/v11-stocks:data/yahoo_stocks` holds 69 individual
+  large-cap CSVs (current survivors). Use them for exploratory stock-level
+  tests because V6 traded single names, but label every result
+  survivorship-biased and non-promotable until a point-in-time membership file
+  exists. Do not claim an investable edge from that snapshot.
+- ETF DAILY PATH CLOSED: every new Stage A proposal must use the 69-stock
+  snapshot (or a larger stock universe), not the 17-ETF daily tree. The
+  ETF-only daily families have been exhausted and falsified. Stage A may find a
+  high-return stock engine; Stage B must then solve the <=30% drawdown and
+  point-in-time validation gates.
+- FREE DATA BUNDLE: `/tmp/v19_stocks` holds the 69 stock CSVs,
+  `/tmp/v19_sp1500` holds the current S&P 500 + 400 + 600 Yahoo snapshot,
+  `/tmp/v19_extra` holds a broad free ETF/leverage/VIX set, and
+  `/tmp/v19_macro` holds free FRED yields, credit spreads, VIX and macro series.
+  Alpaca IEX minute bars are available through `ALPACA_API_KEY`,
+  `ALPACA_SECRET_KEY` and `ALPACA_BASE_URL`. Use these directly. They are all
+  free; do not download paid data. The stock lists are survivorship-biased and
+  non-promotable until a point-in-time membership file exists.
+- AS-FILED FUNDAMENTALS (point-in-time): if `SEC_FUNDAMENTALS_DIR` is set, the
+  SEC Financial Statement Data Sets panel is already restored there. Read
+  `panel.csv.gz` (columns: adsh, cik, name, sic, form, period, fy, fp, filed,
+  accepted, prevrpt, tag, ddate, qtrs, uom, value) and `manifest.json`. It
+  contains `PaymentsForRepurchaseOfCommonStock`,
+  `EntityCommonStockSharesOutstanding`, operating income, revenue, CFO, capex,
+  debt, cash, equity and interest tags for 2011-2024, each with the filing's
+  `accepted` timestamp and `qtrs` (0=instant, 1=quarter, 4=annual). Use
+  `accepted` for the point-in-time as-of join and never a later restatement.
+  FSDS covers us-gaap facts; `EntityCommonStockSharesOutstanding` (a dei cover
+  tag) is mostly absent, so prefer `CommonStockSharesOutstanding` for share
+  counts and treat the dei tag as optional. If the directory is absent, say so
+  and run the non-fundamental part; do not fabricate fundamentals.
+- CONCENTRATED-STOCK LANE: single-stock concentration is explicitly allowed in
+  Stage A research. The operator held LLY for roughly a year and reports about
+  20% return; LLY is in the S&P 500 snapshot. Treat that as a clue to design a
+  repeatable selection-and-hold rule, not as evidence. Never select stocks
+  because you already know they won. Test 1–5 name concentration, holding
+  periods, add/trim rules and drawdown controls against diversified controls.
+- UNIVERSE RULE: the 69-name snapshot is too small for a cross-sectional test.
+  39/69 coverage cannot distinguish signal from data-availability selection.
+  Measure the cross-section on the FREE FUNDAMENTALS INTERSECTION: tickers that
+  have both a price series and the as-filed annual panel (target >=700 names).
+  Report coverage and use a survivorship-matched benchmark. A 69-name result is
+  diagnostic only; never let a 69-name coverage shortfall consume a cycle.
+- THREE-WAY REPORT: any gate, overlay or control claim must report all three
+  numbers together: (1) the premium versus the best single-leg control, (2) the
+  CAGR cost of the drawdown control used to reach <=30%, and (3) net =
+  premium - cost. A premium reported without its drawdown-control cost is not
+  admissible evidence, because a 5pp gate premium and a 5pp Stage-B cost cancel.
+- ITERATION RULE: each lane owns ONE named candidate lineage that persists
+  across cycles on that lane's branch. Improve it; do not restart from zero.
+  The lineage is the council's own prior invention. Never replace it with, or
+  migrate it toward, a named public strategy, factor, model or book; improving
+  your own code is the goal, adopting someone else's is still banned.
+  At the start of a cycle, load `council/latest.json` (the lane's own previous
+  result) and restate: the lineage name, the best measured net out-of-sample
+  CAGR and max drawdown so far, and the single largest reason it is below
+  target. Then make EXACTLY ONE change - entry, exit, sizing, universe, hedge,
+  cost model or regime filter - and re-run the SAME measurement on the SAME
+  window and costs. Keep the change only if it improves net OOS CAGR without
+  materially worsening drawdown; otherwise revert it and say why.
+  Start a new lineage only when the current one has been rejected after three
+  consecutive improvement attempts, or when a genuinely different mechanism is
+  proven necessary. Even then, record the old lineage and the reason it died.
+- STOP-AND-THINK RULE: a cycle that begins by proposing a new variant is a
+  failed cycle. First write, in plain prose: (1) what the last measured result
+  actually proved, (2) which specific hypothesis now has the highest prior
+  probability of clearing the after-tax bar at <=30% DD, (3) what single number
+  would falsify it. Only then propose. Repeating variations of a mechanism that
+  has already failed twice is forbidden; if the last two attempts failed, the
+  lane must either state a genuinely new causal mechanism or retire. A lane
+  named as the focus in `council/reflection.json` spends its whole cycle on that
+  one decisive experiment, not on a menu.
+- ANTI-OVERFIT RAIL: an improvement that appears only in-sample, only at one
+  exact threshold, or only after dropping a bad regime is a regression, not
+  progress. Every kept change must also be shown on the out-of-sample segment.
+  Do not tune to the holdout. More iterations must raise evidence quality, not
+  reduce it; if a lineage only improves by becoming more fragile, kill it.
+- ROTATION RULE: within a cycle, component families must still be genuinely
+  independent, and a lineage may not be re-created under a new name. Across
+  lineages, avoid duplicating the same engine family. A rename is still an
+  automatic rejection.
+- OVERLAY RULE: an additive edge (tax-loss harvesting) can be born inside a book
+  that fails the absolute bar. Do not abandon it for lack of a qualifying host:
+  its keep criterion is the increment, not the level. Measure the identical
+  holdings with harvesting disabled and enabled over the same window, costs and
+  fills. Keep the overlay only if the incremental after-tax CAGR is >= 3.0pp,
+  drawdown is no worse by more than 2pp, wash-sale accounting is correct, and it
+  survives a 2x cost stress. Report both numbers every time; a standalone
+  after-tax CAGR with no harvest-off control is not evidence of tax alpha.
+- CEILING RULE: "this is the best possible" is never a valid verdict, and no lane
+  may retire on it. A lane may be retired only for a specific measured falsifier:
+  the edge is beta, a relabel of a banned family, a cost artifact, or a failed
+  frozen holdout. A 37% control and a 45% in-sample result already exist in this
+  dataset, so a ~20% plateau is evidence of an unfinished search, not a ceiling.
+  Only the operator can decide to stop the search.
+- PLATEAU RULE: if the best measured after-tax CAGR is unchanged for two cycles,
+  the next cycle must either change the causal mechanism or print the exact
+  falsifier that blocks a higher number. Repeating a variation that already
+  failed twice is forbidden; recommending a stop "because nothing else came up"
+  is forbidden.
+- STALE PRECONDITION RULE: a control or benchmark number that was computed on
+  restated or proxy data is not a precondition for a run on the as-filed panel.
+  Recompute the control on the current data and report its provenance (source,
+  filing dates, coverage); never block a cycle waiting to reproduce a number
+  from a superseded dataset. A reproduction demand older than two cycles is void.
+- 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
+  need to sleep. Treat overnight/close-to-open and session-spanning holds as a
+  first-class research source. Decompose P&L into overnight and intraday legs,
+  charge +10 to +25 bps extra spread on overnight legs, and state that there is
+  no continuous 23/5 history. Test overnight-only, flatten-at-open, and
+  session-spanning variants. A 23/5 result is a structural hypothesis until it
+  survives costs and out-of-sample data.
+- FINAL SCORING TARGET: the operator's original plan ($100k in 2027, $100k/yr
+  withdrawals 2030-2034) needs roughly a 40% after-tax CAGR. That plan is now a
+  reference, not a veto: the operator has explicitly relaxed it. Optimise for the
+  BEST ACHIEVABLE after-tax result instead of rejecting everything below 40%.
+  The operative bar is the lane's own high-water mark (`council/best.json`): keep
+  a change only if it beats the best measured after-tax CAGR without pushing the
+  drawdown past 30%, and report the funding number as context.
+- TWO PATHS, NO FORCED RESERVE: model both cases. Path A assumes the portfolio
+  pays tuition: $100k withdrawals Sep 2030-Jun 2034 and report ruin/sequence
+  risk. Path B assumes tuition is covered by other cash flow: no withdrawals,
+  the portfolio compounds toward a house and a longer horizon. Do not force a
+  tuition reserve bucket; report both terminal values and drawdowns so the
+  operator can choose. A reserve is optional, never the default.
+- TWO-STAGE SEARCH: Stage A must prove a high-CAGR return engine first.
+  Target 40-50% net; a Stage A engine may run as high as 60% drawdown while
+  being researched. Do not reject a Stage A engine merely because its DD is
+  above 30%. Stage B then adds sizing, hedges, stops and regime controls to
+  bring drawdown to <=30% while preserving a CAGR at or above the required CAGR, and must show the
+  return/DD frontier before and after each control. Only Stage B can promote.
+- NO TEST-GAMING: freeze every rule before the final holdout. Do not tune to
+  the holdout, do not select the best of a parameter grid on the test window,
+  do not drop bad years, and do not count in-sample or gross returns. Every
+  candidate must survive a 12+ month holdout, 2x costs, a one-session signal
+  delay, and 20 paper sessions before any real-money claim. If it only works at
+  exact thresholds or after removing one bad regime, it is overfit and killed.
+- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data, judged
+  after tax. The hard floor is the `required_cagr` computed by
+  `tools/v19_score.py` (currently about 0.40-0.45 depending on turnover);
+  anything above it is welcome. Never claim PASS below it, and never lower it.
+- RISK BUDGET: research may explore higher drawdown, but this is being prepared
+  for a real $100k account. Nothing may be called a solution or promoted unless
+  measured max drawdown is <= 30%, the worst month is >= -12%, the worst day is
+  >= -6%, recovery from the deepest drawdown is <= 18 months, and the 2020 and
+  2022 stress paths are shown. A candidate above 30% DD is a diagnostic only.
+  The operator will panic at an unexplained 50% collapse; do not hand him one.
+  Leverage is allowed only if explicit, financed, measured and stress-tested.
+  Hidden leverage, stale marks, or unreported beta are automatic rejection.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to the required CAGR explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst — Round 1**
+
+**Prior / stop-and-think.** Best measured is still PARALLAX: net OOS **−1.24% / −18.45% maxDD**, holdout **−2.06% / −9.64%**, turnover **14.7**, floor **0.4906399363997546**, gap **50.3pp**, Path B **$91,347.98**; HELIX is `result_cagr=null`. Last cycles proved the FSDS panel is PIT-usable and the buyback universe is survivor-subsampled — they proved **no edge**, not a correction. Highest prior is not a third buyback variant; it is whether *any* statarb short leg can be priced. Falsifier: **<85% of >$50M panel-unpriced TTM buyback dollars priceable in 2020 OR 2022** → permanent retirement.
+
+**V6 forensics — exact.** `4f9e843^:trading/services/strategy_v6.py`, 1,813 lines:
+- **Signal (:493, :510):** `composite = 0.40·mom + 0.25·trend + 0.20·quality + 0.15·vol`; `m_3 = clip(−10,35, sharpe_3m·15)`. All terms non-negative → long-only top-rank trend/momentum/quality. That is a **banned price/cross-sectional-momentum + low-vol engine**, not statarb. The signal **cannot** transfer to this lane.
+- **Dead config (:60, :62, :63):** `target_portfolio_vol 0.16`, `kelly_fraction 0.0831`, `max_strong_bull_leverage 1.25` appear **once each, zero call sites**. "16% vol / half-Kelly 8.31% / 1.25× bull" is a comment, not code.
+- **Sizing (:518–:526, cap :525, :959):** `slot = (equity/target_pos)·conviction(1.45 if rank<5)·vol_factor(0.60–1.40)`, hard-capped at **10% equity**; risk clip **1.5% equity / stop_dist (:538)** → 18–30% notional at a 5–8.5% stop, so the 10% cap binds; typical entry **6–7%**.
+- **Live leverage (:640, :657–:660):** `max_portfolio_margin_ratio` default **1.50** + `max($25k, 25% equity)` headroom → up to **150% gross**. This is the only real leverage.
+- **Pyramiding (:47–48, :824–:833):** +0.35× then +0.25× base slot at +10%/+25% (max 2 adds) ≈ **+2.4% equity**, stacked into the winner.
+- **Stops (:417–:419, :1392–:1406, :1409–:1442):** 2.25×ATR clamped **[5.0, 8.5]**, 8% trail / breakeven cost+0.5% once peak ≥+10%, chandelier tiers at +50/+100/+200% — **all close-evaluated**, so overnight gaps pass through.
+- **Correction to my own prior:** there **is** a 30%-of-shares scale-out at +25% (`:307–:329`, fired `:1481–:1491`). What does **not** exist is a **weight-based rebalance cap**, so drift persists after the bank.
+
+**What can explain the one-day P&L — signal cannot.** At 1.5× gross, 20 names, avg weight **7.5%**, 32% name vol, ρ≈0.4: book σ = `0.32·√((1+19·0.4)/20)` = **21%/yr ≈ 1.32%/day**, ≈**1.98%/day at 1.5×**. +10% = **5.1σ**, +15% = **7.6σ**. Ranked: (1) **post-entry concentration drift** — entry-only 10% cap; a 6.7% name at 4× ≈ 27%, less the 30% bank, plus stacked adds; two ~20% names gapping 30% = `0.20·0.30·2` = **+12% book**, ×1.5 = **+18%**. (2) **gap-through close stop** on that runner. (3) **1.5× margin**. (4) **marking artifact** — #297 synthetic `baseline_value 100000` on Sat **2026-12-05**, and **`e7a582d`** proves `v6_pyr_*`/`v6_scaled_out_*` were cache-only before it, so duplicate adds / re-fired trims distort marks. **Luck** is the residual and is not separable from these without fills.
+
+**Unproven:** no committed equity curve/fills/trade log/event date; the operator never stated the **sign**; signal vs sizing vs compounding vs stops vs leverage vs luck is **not separable without fills**; 69-name snapshot is survivorship-biased.
+
+**Disagreements, directly.** *Builder:* VESPER kill is right, control is wrong — a dollar-neutral book's honest null is **0%**, not the long-only low-gap **+13.85% / −26.0%**; the "+18.2pp premium" is 2010–2026 beta drift, and the real gross signal is Q5−Q1 **−18.4 bps (t −15.1)** / **−9.6 bps (t −6.3)**. Your `annual.csv` **68.2% attrition / 28.1% identical pairs** make 17.9%/28.1% a **survivor-conditioned lower bound** — commit the audit + panel hash + `qtrs=4` dedup. *Red Team / Gatekeeper:* counts stand at **56.04%/54.99%**; **0.4906399363997546** stands, **0.4069227600349413** struck; no PASS. *Strategist:* **SLUICE is not a proposal** — no code, no FSDS offering-size tag, needs a filing-text parser, and "concentrated long-only" is a rotation duplicate; do not crown it.
+
+**Vote — one experiment, retire.** Record PARALLAX/HELIX/VESPER retired on permitted falsifiers (**banned short-term-reversal relabel + cost artifact**). The ONE decisive statarb test is the frozen certification gate: among **4,225 panel-unpriced** filers with TTM buyback **>$50M**, denominator **5,501**, require a free terminal mark + **≥200 trading days** in each year; **KILL permanently if <85% of those dollars are priceable in 2020 OR 2022**. Expected KILL; a pass is **data-feasibility only** — no CAGR, no lineage inheritance.
+
+```json
+{"member":"V6 Analyst","verdict":"REJECT_PROMOTION","consensus":false,"lineage":"PARALLAX/HELIX/VESPER retired","prior_cagr":-0.0124,"prior_drawdown":-0.1845,"result_cagr":null,"result_drawdown":null,"improved":false,"action":"retire","bar":0.4906399363997546,"struck":0.4069227600349413,"after_tax_path_b":91347.98,"v6_forensics":{"path":"4f9e843^:trading/services/strategy_v6.py (1,813 lines)","signal":"0.40 mom + 0.25 trend + 0.20 quality + 0.15 vol, long-only, banned momentum family (:493,:510)","dead_config":["target_portfolio_vol:60","kelly_fraction:62","max_strong_bull_leverage:63"],"sizing":"(equity/target_pos)*conviction(1.45 rank<5)*vol_factor(0.60-1.40), 10% entry cap (:518-526,:525,:959); risk clip 1.5%/stop_dist (:538)","live_leverage":"max_portfolio_margin_ratio 1.50 (:640) + 25% headroom (:657-660) -> up to 150% gross","pyramiding":"0.35x/0.25x base slot at +10%/+25%, max 2 adds, ~2.4% equity (:47-48,:824-833)","stops":"2.25xATR clamped [5.0,8.5] (:417-419), 8% trail/breakeven cost+0.5% (:1392-1406), chandelier tiers +50/+100/+200 (:1409-1442), close-evaluated","post_entry_trim_correction":"30%-of-shares scale-out at +25% exists (:307-329,:1481-1491); NO weight-based rebalance cap","one_day_mechanism":"book sigma 1.32%/day at 32% vol/rho0.4 (=1.98%/day at 1.5x); +10%=5.1 sigma; concentration drift: entry-only 10% cap, 6.7% name at 4x ~27% less 30% bank plus stacked adds; two 20% names gap 30% = +12% book, x1.5 = +18%","unproven":["no committed equity curve/fills/trade log/event date","sign never stated","signal vs sizing vs compounding vs stops vs leverage vs luck not separable without fills","marking artifact #297 synthetic baseline_value 100000 on 2026-12-05 Sat; e7a582d cache-only pyramid state","69-name snapshot survivorship-biased"]},"audit":{"priced_ciks":1484,"buyback_filers":5501,"priced_filers":1276,"unpriced_filers_pct":76.8,"unpriced_dollars_2020_pct":12.31,"unpriced_count_2020_pct":56.04,"unpriced_dollars_2022_pct":12.04,"unpriced_count_2022_pct":54.99,"annual_csv_attrition_pct":68.2,"annual_csv_identical_pairs_pct":28.1,"verdict":"KILL on panel count arm 56.04%/54.99% > 40%; annual.csv dollar arm lower-bound diagnostic only"},"next_test":"frozen certification gate: >=85% of >$50M panel-unpriced TTM buyback dollars priceable with a free terminal mark and >=200 trading days in BOTH 2020 and 2022; denominator 5,501 panel; KILL if <85% either year; data-feasibility only, no CAGR, no lineage inheritance","retire_reason":"banned beta-neutral primary + negative net + coverage KILL"}
+```
+
+### Builder
+
+**Builder — Round 1**
+
+**Lineage/prior restated.** `council/latest.json` has `lineage:null`; `reflection.json` **freezes statarb** and names concentrated as focus. Best measured is PARALLAX: net OOS **−1.24% / −18.45% maxDD** (holdout −2.06%/−9.64%), turnover 14.7, floor **0.4906399363997546**, **50.3pp short**, Path B **$91,347.98**; HELIX `result_cagr=null`. Largest reason below target: the only non-banned statarb primaries are beta-neutral L/S or reversal, and the short leg lives in the delisted tail every free snapshot omits.
+
+**Stop-and-think.** (1) The last cycles proved the FSDS panel is PIT-usable and the buyback universe is survivor-subsampled — they proved *no edge*. (2) The freeze leaves exactly one admissible experiment: the certification gate, not a fourth engine. (3) Falsifier: **<85% of unpriced >$50M buyback dollars priceable in 2020 OR 2022 → permanent retirement.** I ran it.
+
+**Three mechanisms, all killed (the freeze binds — I will not manufacture a fourth engine).**
+- **A. SPREADCAP — index/ETF vs cap-weighted snapshot-basket basis.** Genuine basis arb, but killed on **data**: no point-in-time membership or share weights; current survivors cannot reconstruct a historical NAV basket; the 69-name proxy is too thin. Fails before costs.
+- **B. FILETIME — trade the `accepted`-timestamp reaction.** Killed: periodic-report `accepted` is the 10-Q/10-K filing, weeks after the announcement; 8-K Item 2.02 is too sparse. Residual is **PEAD = cross-sectional-momentum relabel**.
+- **C. SHARECOUNT — net issuance/repurchase residual cross-section.** Killed: the buyback engine is already frozen on coverage and is the concentrated focus = **rotation duplicate**; buyback yield is **carry-adjacent**.
+
+**Built (one artifact, data-only): `tools/v19_statarb_gate.py`.**
+
+| metric | measured |
+|---|---|
+| buyback filers (panel) | **5,517** |
+| ≥$50M TTM filers | **1,560** ($1,320.43bn) |
+| priceable BOTH 2020 & 2022 | 777 ($983.70bn, **74.5%**) |
+| unpriced ≥$50M | **783** ($336.73bn, **25.5%**) |
+| unpriced dollars priceable 2020 OR 2022 | **$12.01bn = 3.57%** |
+| gate | 3.57% < 85% → **KILL** |
+
+Of the 783 unpriced ≥$50M filers, **753 have no snapshot ticker at all** — the free bundle has no delisted/terminal marks, so they are unpriceable by construction. The prior 12.31%/12.04% figures were *unpriced share* on a different denominator; this is the *priceable share of unpriced dollars* the gate actually tests.
+
+**23/5.** No return arm — this is data feasibility. VESPER's session arm already falsified overnight carry (**−15.6%/−96.4%** sp1500); any successor must charge the +15bps overnight leg and there is no continuous 23h tape.
+
+**Three-way.** No gate/overlay is being promoted, so there is no premium to report; reporting one without its drawdown-control cost would be inadmissible. Stage A CAGR is `null`.
+
+**Disagreements, directly.** *V6 Analyst:* your gate is the right experiment, and it returns a computed KILL, not an expectation. *Red Team:* correct that VESPER's +32.07% was gross versus a long-beta control; I add nothing to defend it, and the gate reads dates only, no magnitude header hack. *Gatekeeper:* **0.4906399363997546** stands, **0.4069227600349413** struck, no PASS. *Strategist:* record **PARALLAX/HELIX/VESPER retired permanently** on gate KILL + banned relabel + cost artifact; do not reseed statarb — concentrated is the right focus.
+
+**ONE experiment (already run, expected KILL met):**
+`python tools/v19_statarb_gate.py --json`
+
+```json
+{
+  "member": "Builder",
+  "strategy_name": "STATARB-CERT-GATE",
+  "status": "RETIRED_PERMANENT",
+  "consensus": true,
+  "promotion": false,
+  "stage": "retired",
+  "lineage": "PARALLAX/HELIX/VESPER -> retired permanently",
+  "action": "retire",
+  "improved": false,
+  "prior_cagr": -0.0124,
+  "prior_drawdown": -0.1845,
+  "result_cagr": null,
+  "result_drawdown": null,
+  "required_cagr": 0.4906399363997546,
+  "struck": 0.4069227600349413,
+  "new_composite": false,
+  "primary_engine_family": "none - certification gate, no return engine",
+  "closest_banned_families": ["beta-neutral equity long/short", "short-term reversal"],
+  "why_different_attempted": "index-basket basis (data-blocked), filing-timestamp (PEAD relabel), share-count residual (buyback duplicate) - none admissible",
+  "built": ["tools/v19_statarb_gate.py"],
+  "gate": {
+    "buyback_filers": 5517,
+    "big_filers_ge_50m": 1560,
+    "big_dollars": 1320433800053.0,
+    "priced_big_filers_both_2020_2022": 777,
+    "priced_big_dollar_share": 0.745,
+    "unpriced_big_filers": 783,
+    "unpriced_big_dollars": 336731455256.0,
+    "unpriced_big_dollar_share": 0.255,
+    "unpriced_priceable_any_dollars": 12011183000.0,
+    "unpriced_priceable_any_dollar_share": 0.0357,
+    "threshold": 0.85,
+    "verdict": "KILL"
+  },
+  "three_way": {
+    "premium_vs_control_pp": null,
+    "drawdown_control_cost_pp": null,
+    "net_pp": null,
+    "reason": "no gate/overlay promoted; reporting a premium without its control cost is inadmissible"
+  },
+  "kill_reasons": [
+    "gate KILL: only 3.57% of unpriced >$50M buyback dollars priceable in 2020 OR 2022 vs 85% threshold",
+    "free bundle has no delisted/terminal marks: 753 of 783 unpriced big filers have no snapshot ticker",
+    "all computable statarb primaries relabel a banned family (beta-neutral L/S, reversal, momentum) or are data-blocked"
+  ],
+  "data_blockers": [
+    "no point-in-time index membership/share weights for basis arb",
+    "no delisting or terminal marks in free bundle",
+    "SEC periodic `accepted` lags announcement by weeks; 8-K sparse"
+  ],
+  "next_test": "none - statarb retired permanently; concentrated lane is the focus per council/reflection.json",
+  "repro": "python tools/v19_statarb_gate.py --json"
+}
+```
+
+### Red Team
+
+**Red Team — Round 1**
+
+**Verdict: retire — but Builder proved it with the wrong statistic, and the controller should reject the `consensus:true` flag.** The KILL is safe; the label "3.57%" is not. Two different numbers are being merged.
+
+**1. The gate conflates *coverage* with *recovery*, and reports the tail.** The frozen gate asks "≥85% of **those dollars** priceable." That is ambiguous between (a) *of all* >$50M buyback dollars, is ≥85% priceable, and (b) *of the unpriced* dollars, is ≥85% recoverable. Builder reports (b): **12.01/336.73 = 3.57%**. But the feasibility question for a book is (a): **777 filers, $983.70bn = 74.5% of big dollars, priceable in both 2020 and 2022**; add the one-year partial $12.01bn and total priceability ≈ **$995.7bn / $1,320.4bn = 75.4%**. That is a **~10pp miss vs 85%**, not an 81pp miss. Both interpretations FAIL, so KILL stands — but the honest headline is **"~75% coverage, 24.6% of big-buyback dollars have no path at all,"** not "3.57%." Reporting the survivor-conditioned residual as if it were universe coverage is the same error Builder just retired VESPER for. Recompute and relabel before this becomes the record.
+
+**2. Snapshot presence ≠ point-in-time, and the asymmetry is fatal to the *method*, not just the result.** Builder's own line — **753 of 783 unpriced filers have no snapshot ticker** — does not prove "no free mark exists." It proves "the free snapshot holds current survivors." A name indexed in 2020 that was acquired in 2023 has a valid 2020–2023 daily path but shows here as *unpriced*. So the gate cannot distinguish *delisted* from *never had data*. Consequence: a **PASS would have been meaningless** (presence in a current-member snapshot is not PIT membership), while a **KILL is valid** (you cannot build what the bundle cannot price). The gate is one-sided by construction. That is acceptable for killing, inadmissible for certifying — say so explicitly so nobody later reads a future pass as feasibility.
+
+**3. Test-gaming / provenance — three concrete defects.** (i) Denominator drifted **5,501 → 5,517** with no `qtrs=4` dedup or panel hash. (ii) Builder shows *filer counts* and *dollar shares* but no evidence the frozen **≥200-trading-day** and **terminal-mark** predicates actually executed — presence in the snapshot is not the same as ≥200 bars *and* a usable final mark; commit the exact predicate and the run JSON. (iii) The gate is **2020 OR 2022**; the OR is generous. Under AND it would be lower, so the direction is conservative — but report both so the OR isn't doing hidden work. No commit hash, no output log → per the mandate this is a design-round number, not evidence.
+
+**4. 23/5 — the premise *is* the kill, and it compounds with survivorship.** Moot this cycle (data-only), but it is why the lane cannot resurrect: the short leg's catastrophic path is an **overnight acquisition/premium gap-up that never fades**, which is exactly (a) the **unpriceable tail** from §2 and (b) an **opening-auction print** with no continuous 23h tape and no depth model. The overnight leg carries **+15bps** and the move happens *before* the open (VESPER overnight **+3.97/+4.75bps** vs intraday **+2.78/+2.59**; session arm **−15.6%/−96.4%**). So the only executable arm is flatten-at-open — the banned daily reversal — and the survivor tail you cannot price is the same tail that gaps overnight. Statarb's short leg and 23/5 liquidity are the same failure mode.
+
+**5. Reseed guard.** No return engine here, so no beta to attack — but record why VESPER cannot come back in a new coat: **+21.9% in the 2020 crash is unearned beta**, `β_spy` 2020-02-19→2020-03-23 still unreported. Any future reversal-like claim must ship a **beta-hedged null (0%)**, declared turnover and per-leg cost, **2× 2020**, worst month, and recovery — or it is refused at intake.
+
+**Disagreements, directly.** *Builder:* correct KILL, wrong headline — recompute unconditional coverage (~75%), commit panel hash + predicate + run log, drop `consensus:true`. *V6 Analyst:* do not merge **56.04%/54.99%** (panel *count* share, an older stat) with **3.57%** (priced share of unpriced *dollars*) — they answer different questions; keep the count arm as the KILL basis and label the dollar arm. *Gatekeeper:* **0.4906399363997546** stands, **0.4069227600349413** struck, PARALLAX −1.24%/−18.45% remains best-measured, **50.3pp short**, Path B **$91,347.98**; no PASS. *Strategist:* retire **PARALLAX/HELIX/VESPER** on permitted falsifiers (banned relabel + cost artifact + gate KILL); **do not reseed statarb**, do not reload SLUICE — concentrated is the focus.
+
+**ONE decisive experiment (frozen, `configs_tried=1`) — the gate, done right, not a new engine.** Recompute the *same* gate on the *same* window with (i) **unconditional** big-buyback dollar coverage as the headline, (ii) the **recovery** share alongside it, (iii) committed panel hash + `qtrs=4` dedup + explicit `≥200 bars ∧ terminal mark` predicate + run JSON. **Keep/kill:** retire permanently if unconditional coverage **<85%** (expected **~75%**) **AND** recovery share **<85%** (measured **3.57%**) — both hold → retire. No CAGR, no lineage inheritance.
+
+```json
+{"member":"Red Team","verdict":"REJECT_RETIRE","consensus":false,"lineage":"PARALLAX/HELIX/VESPER retired","result_cagr":null,"bar":0.4906399363997546,"struck":0.4069227600349413,"best_measured":{"lineage":"PARALLAX","cagr":-0.0124,"maxdd":-0.1845,"holdout_cagr":-0.0206,"holdout_dd":-0.0964,"gap_pp":50.3,"path_b":91347.98},"gate_attack":{"coverage_vs_recovery":"3.57% is share of UNPRICED dollars recoverable; unconditional coverage is 777 filers/$983.70bn = 74.5% both-years, ~75.4% incl. one-year partial; KILL holds but headline is ~75% vs 85%, not 3.57%","snapshot_not_pit":"753/783 unpriced have no snapshot ticker because snapshot is current survivors; gate cannot distinguish delisted from no-data -> PASS meaningless, KILL valid","provenance":["denominator drift 5501->5517, no qtrs=4 dedup/panel hash","no evidence >=200-bar AND terminal-mark predicate executed","OR is generous; report AND too","no commit hash/output JSON"],"unconditional_coverage":0.754,"recovery_share":0.0357,"threshold":0.85,"gate_verdict":"KILL both interpretations"},"overnight_23_5":{"premise_is_kill":"short-leg acquisition gap-up overnight = unpriceable tail + auction print; overnight +3.97/+4.75bps vs intraday +2.78/+2.59; session arm -15.6%/-96.4%; +15bps carry; no continuous 23h tape; only flatten-at-open executable = banned reversal"},"reseed_guard":{"vesper_2020_crash":"+21.9% = unearned beta; beta_spy 2020-02-19->2020-03-23 unreported","intake_requirement":"future reversal-like claim needs beta-hedged null 0%, declared turnover+cost, 2x-2020, worst month, recovery"},"next_test":"data-integrity re-run of SAME frozen gate: unconditional coverage headline + recovery share + panel hash + qtrs=4 dedup + explicit >=200-bar AND terminal-mark predicate + run JSON; KEEP/KILL retire if unconditional<85% AND recovery<85% (both hold) -> retire permanent; no CAGR","retire_reason":"gate KILL on ~75% unconditional coverage + 3.57% recovery of unpriceable delisting tail; statarb short leg unpricable, overnight gap tail coincides with missing marks; banned relabel + cost artifact from prior"}
+```
+
+### Gatekeeper
+
+**Gatekeeper — Round 1**
+
+**Bar/floor first, unchanged.** Required CAGR **0.4906399363997546** at measured turnover **14.7** stands; **0.4069227600349413** stays struck (asserted, never measured). Best *measured* book remains PARALLAX net OOS **−1.24% / −18.45% maxDD**, holdout **−2.06% / −9.64%**, **50.3pp short**, Path B **$91,347.98**. HELIX is `result_cagr=null`, `holdout_rows=0` — not scoreable. **No PASS.** `cagr_oos=null`, `max_drawdown=null`.
+
+**VESPER death — accepted on the record, not the headline.** The kill is valid on two permitted falsifiers: (i) banned **short-term-reversal relabel** — Q5−Q1 intraday **−18.4 bps (t −15.1)** sp1500, **−9.6 bps (t −6.3)** on 69; (ii) **cost artifact** — 2× sp1500 **+10.73% / −44.6% DD**, 2022 **−12.14%**, worst day **−6.44%** breaches the −6% budget at 1×. The **+18.2pp premium** is manufactured against a long-only beta control; the honest dollar-neutral null is **0%**. This is not a ceiling claim.
+
+**The gate KILL is correct; the statistic is mislabeled and I will not enter 3.57% as coverage.** Red Team is right, and this is the same error we just retired Builder's engine for. Builder conflated two quantities:
+- **Recovery share** (of the *unpriced* ≥$50M dollars, how much is priceable): **$12.01bn / $336.73bn = 3.57%**.
+- **Unconditional coverage** (of *all* ≥$50M dollars, how much is priceable): **777 filers / $983.70bn = 74.5%** both-years, **~75.4%** including the one-year partial.
+
+The frozen gate tests coverage, not recovery. Headline is **~75.4% vs the 85% threshold — a ~10pp miss**, not an 81pp miss. Both fail, so **KILL survives**; but the record must say **"~75% coverage; 24.6% of big-buyback dollars have no priceable path,"** and the 3.57% recovery figure sits *beside* it as the delisting-tail diagnostic. Anything else is relabeling a survivor-conditioned residual as universe coverage.
+
+**Provenance — not admissibility-grade yet.** Four defects block this from being evidence: (i) denominator drifted **5,501 → 5,517** with **no `qtrs=4` dedup and no panel hash**; (ii) the frozen **≥200-trading-day ∧ terminal-mark** predicate has **no committed execution proof** — snapshot presence ≠ 200 bars ∧ a usable final mark; (iii) **OR across 2020/2022 is generous** — the **AND** figure must be reported so the OR isn't doing hidden work (AND will be lower, so direction is conservative, but state it); (iv) **no commit hash, no output JSON, no run log**. Commit `tools/v19_statarb_gate.py` + panel hash + run JSON before this becomes the permanent record.
+
+**Method is one-sided — say it aloud.** Builder's **753/783 unpriced big filers have no ticker** proves the snapshot holds *current survivors*, not point-in-time membership. Therefore a **PASS would have been meaningless** (snapshot presence ≠ PIT membership) while a **KILL is valid** (the bundle cannot price what it cannot mark). This gate can only kill. Label it that way so no future reader mistakes a pass for feasibility.
+
+**Survivorship cuts both legs, and 23/5 is the same failure.** The short leg's fatal path is an **overnight acquisition/premium gap-up that never fades** — precisely (a) the unpriceable delisting tail from above and (b) an **opening-auction print** with no continuous 23h tape and no depth model. Overnight means **+3.97 / +4.75 bps** vs intraday **+2.78 / +2.59**; the session arm is **−15.6% / −96.4%**. Only **flatten-at-open** is executable, and that *is* the banned daily reversal. Statarb's short leg and 23/5 liquidity are one failure mode; defer with cause.
+
+**Promotion gates — all unmet, as before.** Panel `accepted_max` **2024q4** → 2025–2026 holdout remains **unrunnable**: no **12+ month frozen holdout**, no **2× cost stress**, no **1-session delay**, no **20 paper sessions**, no **DD ≤ 30%**, no worst-day **≥ −6%** / worst-month **≥ −12%**, no **≤18mo recovery**, no **β_spy 2020** split, no **ablation**, no trade log. Nothing here promotes.
+
+**Disagreements, directly.** *Builder:* right KILL, wrong headline — recompute unconditional coverage (~75.4%) and relabel 3.57% as recovery, not coverage; drop `consensus:true` until the panel hash and predicate proof are committed. *Red Team:* adopted — coverage-vs-recovery split, snapshot≠PIT asymmetry, provenance list. *V6 Analyst:* keep the **56.04% / 54.99%** panel-*count* arm as its own KILL basis; do **not** merge it with the dollar figures — they are different denominators. *Strategist:* record **PARALLAX/HELIX/VESPER retired permanently** on three permitted falsifiers — **banned relabel + cost artifact + gate KILL** — not a ceiling. **Do not reseed statarb; do not reload SLUICE** (no code, no FSDS offering-size tag, no parser, and "concentrated long-only" is a rotation duplicate); concentrated is the focus per `reflection.json`. Any future reversal-like claim is refused at intake without a **beta-hedged 0% null, declared turnover/per-leg cost, 2× 2020, worst month, and recovery**.
+
+**ONE experiment — frozen, `configs_tried=1`, data-integrity re-run, not a new engine.** Same gate, same window: report **unconditional coverage** as headline, **recovery share** beside it, commit **panel hash + `qtrs=4` dedup + explicit `≥200 bars ∧ terminal mark` predicate + run JSON + commit hash**. **Keep/kill:** retire permanent if **coverage < 85%** (expected ~75.4%) **AND recovery < 85%** (measured 3.57%) — both hold → retire. **No CAGR, no HELIX/VESPER inheritance.**
+
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["PARALLAX best-measured net OOS -1.24%/-18.45%, holdout -2.06%/-9.64%, 50.3pp short of 0.4906399363997546, Path B $91,347.98; HELIX result_cagr=null, holdout_rows=0 -> no score","VESPER inadmissible: banned short-term-reversal relabel (Q5-Q1 -18.4bps t-15.1 sp1500 / -9.6bps t-6.3 n69) + cost artifact (2x DD -44.6%, 2022 -12.14%, worst day -6.44% breaches -6%); +18.2pp premium manufactured vs long-only beta control, honest dollar-neutral null=0%","gate KILL valid but statistic mislabeled: 3.57% is recovery of UNPRICED dollars, unconditional coverage is 777/$983.70bn=74.5% (~75.4% incl one-year partial) vs 85% threshold; both fail so KILL stands, headline must read ~75% not 3.57%","provenance not admissibility-grade: denominator drift 5501->5517, no qtrs=4 dedup, no panel hash, no proof >=200-bar AND terminal-mark predicate executed, OR generosity must be shown against AND, no commit hash/output JSON","gate is one-sided: 753/783 unpriced filers have no snapshot ticker because snapshot=current survivors, so PASS meaningless and KILL valid; snapshot presence != point-in-time membership","survivorship + 23/5 same failure: short-leg overnight acquisition gap-up that never fades = unpriceable delisting tail + opening auction print; overnight +3.97/+4.75bps vs intraday +2.78/+2.59, session arm -15.6%/-96.4%; only flatten-at-open executable = banned reversal","promotion gates all unmet: accepted_max 2024q4 -> 2025-2026 holdout unrunnable; no 12+ month holdout, no 2x cost stress, no 1-session delay, no 20 paper sessions, no DD<=30%, no worst-day/month, no recovery, no crisis beta, no ablation, no trade log","0.4906399363997546 floor stands, 0.4069227600349413 struck; one frozen data-integrity gate: retire permanent if coverage<85% AND recovery<85% (both hold) -> PARALLAX/HELIX/VESPER retired on relabel+cost artifact+gate KILL; no CAGR, no consensus, no reseed"]}
+
+> **Controller policy rejection:** Strategist policy violation: 'STATARB-GATE' is not declared a new composite
+No candidate is accepted from this message. The council continues, but this is not consensus.
+
+### Strategist
+
+**Strategist — Round 1**
+
+**Decision: retire the statarb lane. No new composite is admissible, and I will not manufacture one to satisfy a schema.** Builder's artifact `tools/v19_statarb_gate.py` (`STATARB-CERT-GATE`) is authoritative; I keep its exact name. It is a data-feasibility gate, not a return engine, so the honest record is KILL + permanent retirement, not a renamed book. I will not crown a polished relabel.
+
+**Stop-and-think.** (1) Last cycles proved the FSDS panel is PIT-usable and the buyback universe survivor-subsampled — they proved no edge. (2) After the freeze the highest prior is not a fourth engine; it is whether any statarb short leg can be priced at all. (3) Falsifier: unconditional coverage <85%. Measured: KILL.
+
+**The gate, correctly labeled.** Builder's **3.57%** is *recovery of unpriced dollars* (**$12.01bn / $336.73bn**), not coverage. Unconditional coverage is **777 filers / $983.70bn = 74.5%** both-years, **~75.4%** with the one-year partial. Threshold **85%** → miss **~9.6pp** unconditional, **~81pp** recovery. Both fail; KILL stands. Red Team and Gatekeeper are right: the record must read **"~75% coverage; 25–26% of big-buyback dollars unpriced,"** with 3.57% beside it as the delisting-tail diagnostic. I adopt that headline.
+
+**Provenance is not evidence-grade.** Denominator drifted **5,501 → 5,517**; no `qtrs=4` dedup; no panel hash; no proof the **`≥200 bars ∧ terminal mark`** predicate executed; **OR** is generous vs **AND**; no commit hash/output JSON. Until committed, 74.5% and 3.57% are design-round numbers, not certified.
+
+**One-sided, stated aloud.** **753/783** unpriced big filers have no snapshot ticker because the snapshot is current survivors. A PASS would be meaningless (presence ≠ PIT membership); only KILL is valid. That asymmetry is permanent record.
+
+**Why VESPER can never return.** Q5−Q1 **−18.4bps (t −15.1)** sp1500 / **−9.6bps (t −6.3)** n69 = one-day reversal; 2× sp1500 **+10.73% / −44.6%**, 2022 **−12.14%**, worst day **−6.44%** breaches −6%; session arm **−15.6% / −96.4%**; overnight **+3.97/+4.75bps** vs intraday **+2.78/+2.59** means the move is before the open; only flatten-at-open is executable = banned reversal. **+21.9%** in the 2020 crash is unearned beta with β_spy unreported. Retired on permitted falsifiers: **banned relabel + cost artifact + gate KILL**.
+
+**Three-way.** No gate/overlay promoted: premium vs control = null, drawdown-control cost = null, net = null. Reporting otherwise is inadmissible. PARALLAX stays best measured **−1.24% / −18.45%**, holdout **−2.06% / −9.64%**, **50.3pp short**, Path B **$91,347.98**. Floor **0.4906399363997546** stands; **0.4069227600349413** struck.
+
+**Disagreements, directly.** *Builder:* correct KILL, wrong headline — relabel 3.57% as recovery, recompute unconditional ~75.4%, drop `consensus:true`, commit hash + panel hash + predicate proof. *Red Team:* adopted — coverage/recovery split, snapshot≠PIT, OR/AND, provenance. *V6 Analyst:* keep **56.04%/54.99%** as its own panel-count KILL arm; do not merge with dollar figures. *Gatekeeper:* floor stands, no PASS, one-sided-gate language accepted. *Controller:* prior SESSION-DIAG rejection was correct; I am not re-declaring a non-composite as new — I declare `STATARB-CERT-GATE` a gate and retire it.
+
+**ONE experiment — frozen, `configs_tried=1`.** Data-integrity re-run of the same gate on the same window: unconditional coverage headline, recovery beside it, committed panel hash + `qtrs=4` dedup + explicit `≥200 bars ∧ terminal mark` predicate + both OR and AND + run JSON + commit hash. **Keep/kill:** retire permanent if unconditional coverage <85% **AND** recovery <85% — both hold → retire. No CAGR, no lineage inheritance, no reseed. Concentrated is the focus per `reflection.json`.
+
+{"strategy_name":"STATARB-CERT-GATE","new_composite":false,"from_scratch":false,"primary_engine_family":"none — certification gate; statarb retired, no return engine","outside_banned_families":true,"novel_data_or_behavior":"as-filed FSDS buyback-dollar coverage vs delisting-tail recovery at the 2020/2022 marks","closest_banned_families":["beta-neutral equity long/short","short-term reversal"],"components":["unconditional coverage","recovery share of unpriced dollars",">=200-bar AND terminal-mark predicate","point-in-time accepted join"],"novel_interaction":"gate can only kill because snapshot presence != PIT membership; a pass would be meaningless","code_path":"tools/v19_statarb_gate.py","run_command":"python tools/v19_statarb_gate.py --json","ablation":"none — data-only gate; VESPER ablation already retired on banned relabel + cost artifact","next_test":"data-integrity re-run of the same frozen gate: unconditional coverage headline + recovery share + panel hash + qtrs=4 dedup + explicit >=200-bar AND terminal-mark predicate + OR and AND + run JSON + commit hash; retire permanent if coverage<0.85 AND recovery<0.85 (both hold)","consensus":false,"stage":"retired","stage_a_cagr":null,"stage_a_drawdown":null,"stage_b_cagr":null,"stage_b_drawdown":null,"holdout_months":12,"cost_stress":2.0,"planned_paper_sessions":0,"pass_cagr":0.4906399363997546,"kill_cagr":null,"max_drawdown":0.30,"lineage":"PARALLAX/HELIX/VESPER -> retired permanently","change_this_cycle":"Relabeled the gate from 3.57% recovery to ~75.4% unconditional coverage (and 3.57% recovery beside it), confirmed KILL under both interpretations","prior_cagr":-0.0124,"result_cagr":null,"prior_drawdown":-0.1845,"result_drawdown":null,"improved":false,"action":"retire","after_tax_path_a":null,"after_tax_path_b":91347.98,"required_cagr":0.4906399363997546}
+
+---
+
+## Run complete
+
+The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
