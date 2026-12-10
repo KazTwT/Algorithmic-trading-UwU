@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-10 06:28 UTC",
+  "run_utc": "2026-12-10 09:05 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -20,14 +20,16 @@
   "cagr_oos": null,
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "no admissible candidate: PARALLAX retired (net -1.24%/-18.45%, holdout -2.06%/-9.64%); HELIX is an audit only (result_cagr null, holdout_rows=0, DATA_BLOCKED), and its 0.3747/-0.4216, Path A $18,474.52, Path B $729,058.68 are projections not evidence",
-    "required_cagr=0.4906399363997546 at measured turnover 14.7; 0.4069227600349413 admissible only at verified ~0.6 turnover (unmeasured, ~3x implied); best measured net OOS is 50.3pp short; 0.10 kill struck",
-    "crosswalk fix (1,490/1,498=99.5% via company_tickers.json) is plumbing, not a strategy change; Builder admits improved:false and lane has two prior failed mechanisms; plumbing cannot count as a keep",
-    "survivorship gate as written is uncomputable: 9,720/14,334 panel CIKs (67.8%) unpriced; priced universe 1,484 CIKs=10.4% (survivor decile); '4,990' is the signal intersection not tradeable universe (correct panel\u2229SEC-ticker=4,614); survivor-vs-all spread is circular or undefined",
-    "survivorship bias is up and lives in 2020/2022 tails (no delisting returns); buyback bid is procyclical and suspended Q1-2020, regime shifted by IRA 1% excise Jan-2023 inside holdout",
-    "factor control must be HML+QMJ+CMA matched basket with CMA/BAB and Newey-West/block-bootstrap deflated t; bare t>=2 on overlapping 12-month holds is inflated",
-    "60d realized-beta hedge sized to yesterday and re-struck monthly; charge short-ETF borrow/basis 25bp/300bp; close-based ATR stops gap so worst-day>=-6% unproven; no overnight/intraday split or flatten-at-open control",
-    "no frozen 12+ month holdout exists (holdout_rows=0), 2x costs/1-session delay/20 paper sessions incomplete; only admissible next step is Red Team signal-coverage audit (KILL if >=15% buyback dollars or >=40% filer count in 2020/2022 outside priced set), which likely retires the lane"
+    "no admissible candidate: PARALLAX retired (net -1.24%/-18.45%, holdout -2.06%/-9.64%); HELIX is audit only (result_cagr null, holdout_rows=0, DATA_BLOCKED), and 0.3747/-0.4216, Path A $18,474.52, Path B $729,058.68 are projections",
+    "required_cagr=0.4906399363997546 at measured turnover 14.7; 0.4069227600349413 admissible only at verified <=0.61 turnover (unmeasured, ~3x implied); best measured net OOS 50.3pp short; Path B $91,347.98",
+    "survivorship gate as written uncomputable: 9,720/14,334 CIKs (67.8%) unpriced; priced universe 1,484 CIKs=10.4%; '4,990' is signal intersection not tradeable universe (correct panel\u2229SEC-ticker=4,614); corrected constants recorded",
+    "adopted Red Team tightened audit as one decisive experiment; rejected Builder 2-15% haircut band: binary KILL if >=15% dollars or >=40% filer-years outside priced set in 2020/2022; diagnostic-only at <=5% dollars and <=20% count; middle=KILL for promotion",
+    "green audit is diagnostic, never promotion: binding bias is uncomputable yield-rank coverage (needs PIT mktcap unpriced names lack) and no delisting returns; omitted -100% tail lives in 2020/2022, so survivor snapshot is non-promotable even at 0% omitted dollars",
+    "crosswalk join (1,490/1,498=99.5%, 69/69) is plumbing, improved:false, no CAGR; lane's two prior failures (residual fade, flow gate) stand; plumbing cannot be a keep",
+    "factor control must be HML+QMJ+SMB+UMD+CMA+BAB matched with pre-t VIF matrix, Newey-West/block-bootstrap deflated t, effective N stated; bare t>=2 on overlapping 12-month holds is inflated; t<2 after absorption = value/investment relabel = KILL",
+    "hedge: 60d realized-beta re-struck monthly sized to yesterday, sector ETFs beta_spy~1; demand crisis beta_spy 2020-02-19..2020-03-23 and full-2022, residual-beta series, long/short-leg P&L, borrow 25/300bp; close-based 2.5xATR [8,12] gaps so worst-day>=-6% unproven",
+    "23/5: accepted post-close, next-open captures filing overnight gap; PARALLAX ~85% gross overnight; demand HELIX overnight/intraday split at +15-25bp/side and flatten-at-open control",
+    "no frozen 12+ month holdout (holdout_rows=0); 2x costs, 1-session delay, 20 paper sessions incomplete; PASS impossible this cycle; shelf/takedown supply-overhang fallback recorded as next-cycle seed only, one experiment per cycle"
   ],
   "lineage": null,
   "change_this_cycle": null,
