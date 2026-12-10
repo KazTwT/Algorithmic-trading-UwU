@@ -298,7 +298,10 @@ def build_annual(panel: pd.DataFrame, out: Path) -> pd.DataFrame:
     rows["net_income"] = pick("NetIncomeLoss")
     rows["cfo"] = pick("NetCashProvidedByUsedInOperatingActivities")
     rows["dep_amort"] = pick("DepreciationDepletionAndAmortization")
-    rows["shares"] = pick("CommonStockSharesOutstanding")
+    rows["shares"] = pick("CommonStockSharesOutstanding").fillna(
+        pick("WeightedAverageNumberOfDilutedSharesOutstanding")
+    )
+    rows["buyback"] = pick("PaymentsForRepurchaseOfCommonStock")
     rows["assets"] = pick("Assets")
     rows["equity"] = pick("StockholdersEquity")
     rows["cash"] = pick("CashAndCashEquivalentsAtCarryingValue")
@@ -311,6 +314,7 @@ def build_annual(panel: pd.DataFrame, out: Path) -> pd.DataFrame:
     rows["sic"] = rows["adsh"].map(sic_by_adsh)
 
     rows["filed"] = pd.to_datetime(rows["accepted"], errors="coerce")
+    rows["accepted_ts"] = rows["accepted"].astype(str)
     rows["fiscal_year"] = pd.to_numeric(
         rows["period"].astype(str).str[:4], errors="coerce"
     ).astype("Int64")
@@ -338,9 +342,11 @@ def build_annual(panel: pd.DataFrame, out: Path) -> pd.DataFrame:
             "ticker": rows["ticker"],
             "fiscal_year": rows["fiscal_year"].astype(int),
             "filed": rows["filed"].dt.strftime("%Y-%m-%d"),
+            "accepted": rows["accepted_ts"],
             "nopat": rows["nopat"],
             "invested_capital": rows["invested_capital"],
             "shares": rows["shares"],
+            "buyback": rows["buyback"],
             "cfo": rows["cfo"],
             "net_income": rows["net_income"],
             "total_assets": rows["total_assets"],

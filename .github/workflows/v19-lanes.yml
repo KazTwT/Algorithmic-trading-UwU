@@ -70,7 +70,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: data/sec_fundamentals
-          key: sec-fsds-2011q1-2024q4-v4
+          key: sec-fsds-2011q1-2024q4-v5
           restore-keys: |
             sec-fsds-2011q1-2024q4-
 

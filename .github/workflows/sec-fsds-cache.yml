@@ -38,7 +38,7 @@ jobs:
     env:
       START: ${{ github.event.inputs.start || '2011q1' }}
       END: ${{ github.event.inputs.end || '2024q4' }}
-      CACHE_KEY: sec-fsds-${{ github.event.inputs.start || '2011q1' }}-${{ github.event.inputs.end || '2024q4' }}-v4
+      CACHE_KEY: sec-fsds-${{ github.event.inputs.start || '2011q1' }}-${{ github.event.inputs.end || '2024q4' }}-v5
     steps:
       - uses: actions/checkout@v4
 
