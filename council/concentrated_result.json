@@ -1,0 +1,80 @@
+{
+  "lineage": "Reclaim",
+  "status": "DATA_BLOCKED",
+  "stage": "A",
+  "promotable": false,
+  "survivorship_biased": true,
+  "data_dir": "/tmp/v19_stocks",
+  "required_files": {
+    "fsds": {
+      "path": "/tmp/v19_fsds/fsds_repurchases.csv",
+      "exists": false,
+      "columns": [
+        "ticker",
+        "cik",
+        "accession",
+        "accepted_utc",
+        "period_end",
+        "form",
+        "repurchase_usd",
+        "shares_repurchased",
+        "shares_outstanding"
+      ],
+      "rules": [
+        "accepted_utc is the SEC acceptance timestamp; only rows with accepted_utc <= decision_time may be read",
+        "period_end is the reported fiscal period",
+        "no restated companyfacts; use as-filed FSDS only",
+        "shares_outstanding from the same accession (dei:EntityCommonStockSharesOutstanding)"
+      ]
+    },
+    "membership": {
+      "path": "/tmp/v19_fsds/membership.csv",
+      "exists": false,
+      "columns": [
+        "ticker",
+        "start",
+        "end"
+      ],
+      "rules": [
+        "dated start/end; no forward-filled membership"
+      ]
+    }
+  },
+  "why_blocked": "The tree contains no point-in-time as-filed SEC FSDS panel and no dated membership file. Running on the 69-name current-survivor snapshot would be a forward-filled, survivor-selected proxy and is inadmissible evidence.",
+  "frozen_run": {
+    "dev": [
+      "2011-01-01",
+      "2024-12-31"
+    ],
+    "holdout": [
+      "2025-01-01",
+      "2026-12-31"
+    ],
+    "fill": "signal at close t, fill at next open t+1 (1-session delay)",
+    "cost_bps_one_way": 10.0,
+    "overnight_extra_bps": 15.0,
+    "cost_stress": 2.0,
+    "gross_cap": 0.9
+  },
+  "keep_if_all": {
+    "after_tax_net_oos_cagr": ">= 0.406923 at <= 0.30 max drawdown (C/D >= 1.389)",
+    "worst_day": ">= -0.06",
+    "worst_month": ">= -0.12",
+    "flow_alpha_net": ">= +0.05 t >= 2 vs both always-long and static yield-sort",
+    "ablation": "each component adds return or drawdown protection after costs",
+    "cost_stress": "must survive 2x; a 2x-cost fail is final"
+  },
+  "falsifier": "If the PIT panel is unbuildable from free sources, Reclaim dies with no backtest. If runnable and net after-tax OOS CAGR < 0.406923, or C/D < 1.389, or flow alpha over buyback-only/always-long < 5pp at t < 2, or 2x-cost fails, kill.",
+  "score_reference": {
+    "command": "python tools/v19_score.py --cagr <measured> --max-dd <measured> --turnover <annual> --json",
+    "last_measured": {
+      "cagr": -0.0904,
+      "max_dd": 0.497,
+      "after_tax_path_a": 0.0,
+      "after_tax_path_b": 50299.09,
+      "required_cagr": 0.4167,
+      "note": "GAT, retired; shown only as the honest score baseline"
+    }
+  },
+  "no_23_5_history": "No continuous 23/5 history exists; the session-spanning arm charges the overnight extra spread per close->open held and remains a structural hypothesis."
+}
