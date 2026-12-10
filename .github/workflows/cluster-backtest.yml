@@ -36,6 +36,8 @@ jobs:
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - uses: actions/setup-python@v5
         with:
@@ -73,6 +75,28 @@ jobs:
           key: v19data-${{ steps.datakey.outputs.week }}
           restore-keys: |
             v19data-
+
+      - name: Prepare the price universe
+        run: |
+          set -uo pipefail
+          git fetch -q origin loop/v11-stocks || true
+          rm -rf /tmp/v19_stocks
+          mkdir -p /tmp/v19_stocks
+          git archive origin/loop/v11-stocks data/yahoo_stocks 2>/dev/null \
+            | tar -x -C /tmp/v19_stocks --strip-components=2 || true
+          if [ -z "$(ls -A /tmp/v19_sp1500 2>/dev/null)" ]; then
+            python3 tools/loop/sp500_tickers.py /tmp/sp500.json || true
+            python3 tools/loop/sp500_tickers.py /tmp/sp400.json \
+              "https://en.wikipedia.org/wiki/List_of_S%26P_400_companies" constituents || true
+            python3 tools/loop/sp500_tickers.py /tmp/sp600.json \
+              "https://en.wikipedia.org/wiki/List_of_S%26P_600_companies" constituents || true
+            for spec in /tmp/sp500.json /tmp/sp400.json /tmp/sp600.json; do
+              if [ -f "$spec" ]; then
+                python3 tools/loop/yahoo_universe.py "$spec" /tmp/v19_sp1500 || true
+              fi
+            done
+          fi
+          echo "sp1500 files: $(find /tmp/v19_sp1500 -name '*.csv' 2>/dev/null | wc -l)"
 
       - name: Build insider purchases (incremental)
         env:
