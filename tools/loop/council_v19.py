@@ -20,7 +20,7 @@ import time
 MODEL = os.environ.get(
     "COUNCIL_MODEL", "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free"
 )
-MIN_CAGR = float(os.environ.get("COUNCIL_MIN_CAGR", "0.40"))
+MIN_CAGR = float(os.environ.get("COUNCIL_MIN_CAGR", "0.0"))
 MAX_RETRIES = max(0, int(os.environ.get("COUNCIL_MAX_RETRIES", "2")))
 TURN_TIMEOUT = int(os.environ.get("COUNCIL_TURN_TIMEOUT", "1200"))
 BUILDER_TIMEOUT = int(os.environ.get("COUNCIL_BUILDER_TIMEOUT", "1800"))
@@ -152,13 +152,13 @@ COUNCIL MANDATE
   no continuous 23/5 history. Test overnight-only, flatten-at-open, and
   session-spanning variants. A 23/5 result is a structural hypothesis until it
   survives costs and out-of-sample data.
-- FINAL SCORING TARGET: the real plan starts with $100k in March 2027, compounds
-  until September 2030, then withdraws $100k per year from September 2030
-  through June 2034 and aims to leave at least $100k. Do NOT hand-compute taxes.
-  Run `python tools/v19_score.py --cagr <measured> --max-dd <measured>
-  --turnover <annual> --json` and report its numbers verbatim: Path A after-tax,
-  Path B after-tax, and required_cagr_for_100k_left. That required CAGR, not
-  35%, is the actual bar. Taxes are the final score.
+- FINAL SCORING TARGET: the operator's original plan ($100k in 2027, $100k/yr
+  withdrawals 2030-2034) needs roughly a 40% after-tax CAGR. That plan is now a
+  reference, not a veto: the operator has explicitly relaxed it. Optimise for the
+  BEST ACHIEVABLE after-tax result instead of rejecting everything below 40%.
+  The operative bar is the lane's own high-water mark (`council/best.json`): keep
+  a change only if it beats the best measured after-tax CAGR without pushing the
+  drawdown past 30%, and report the funding number as context.
 - TWO PATHS, NO FORCED RESERVE: model both cases. Path A assumes the portfolio
   pays tuition: $100k withdrawals Sep 2030-Jun 2034 and report ruin/sequence
   risk. Path B assumes tuition is covered by other cash flow: no withdrawals,

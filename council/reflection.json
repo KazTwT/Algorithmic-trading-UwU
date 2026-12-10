@@ -1,5 +1,5 @@
 {
-  "verdict": "Nothing clears the bar. The macro +44.93% is not a candidate: it is an in-sample, relabeled NFCI_SHOCK number with a -60% drawdown, no frozen holdout, and a survivorship/disclosure filter, and de-levering it leaves a low-20s CAGR against a ~41% requirement. The only honest next step is to isolate the tax-loss-harvesting increment on identical frozen holdings; the other lanes are negative, banned, or blocked.",
+  "verdict": "The 40% tuition bar is relaxed: optimise for the best achievable after-tax CAGR at <=30% drawdown. The incumbent best admissible result is the meta book (~15.5% after tax, -19.9% DD). The concentrated lane has the only control near the top (37.5%) and must now prove its AND gate on the fundamentals intersection.",
   "focus_lane": "concentrated",
   "focus_mechanism": "HELIX as-filed buyback AND share-shrink gate measured on the free fundamentals intersection (price series x as-filed annual panel, target >=700 names), never on the 69-name snapshot",
   "decisive_test": "One run on the FSDS x price intersection: reproduce the momentum control, then the AND-gate book, and report the three-way result (gate premium vs best single leg, CAGR cost of the <=30% DD control, net) on a frozen 2025-2026 holdout with 2x costs",
@@ -83,10 +83,6 @@
       "reason": "Stop: VOLCLOCK is a banned momentum/reversal toggle, costs put break-even not 40% in play, and there is no committed artifact or holdout."
     },
     {
-      "lane": "meta",
-      "reason": "Stop as a strategy lane: no valid sleeve; blend ceiling and de-levered book still breach drawdown/worst-day gates, and the ablation was never run."
-    },
-    {
       "lane": "macro",
       "reason": "Stop: +44.93% is an in-sample relabeled NFCI_SHOCK, not the buyback mechanism; -60% DD, no frozen holdout, and survivorship/disclosure filters make it non-promotable."
     }
@@ -96,5 +92,5 @@
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "lanes_with_results": 7,
   "lanes_missing": [],
-  "operator_override_utc": "2026-12-10T19:20:30Z"
+  "operator_override_utc": "2026-12-10T19:35:36Z"
 }

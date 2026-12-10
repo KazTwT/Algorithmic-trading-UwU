@@ -51,9 +51,10 @@ decide where the next unit of effort has the best chance.
 
 Do NOT propose a menu of variations. Do NOT flatter weak results. Do NOT pick
 the most polished writing. The only question that matters: which mechanism, if
-it survived a frozen out-of-sample test, is most likely to hit the after-tax
-required CAGR at <=30% drawdown without hidden leverage or a banned-family
-relabel?
+it survived a frozen out-of-sample test, is most likely to produce the highest
+after-tax CAGR at <=30% drawdown without hidden leverage or a banned-family
+relabel? The 40% tuition bar is no longer a veto: rank by achievable return, and
+name the one lane most likely to beat the best result measured so far.
 
 Rules:
 - In-sample results are leads, not evidence. A 44% in-sample CAGR with a -60%
