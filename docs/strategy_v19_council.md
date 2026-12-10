@@ -2685,3 +2685,366 @@ No candidate is accepted from this message. The council continues, but this is n
 ## Run complete
 
 The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
+
+
+# V19 council run - 2026-12-10 19:55 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- BANNED PRIMARY ENGINES: price trend/time-series momentum, cross-sectional
+  momentum, low-vol or volatility-contraction sector spreads, beta-neutral
+  equity long/short, VIX/volatility-risk-premium timing, carry, short-term
+  reversal, calendar seasonality, risk parity, and leveraged-ETF trend
+  wrapping. These may be controls, hedges, or small overlays, but they may NOT
+  be the primary return engine. If most of the proposed return comes from one
+  of them, it is a relabel and must be rejected.
+- NEW-MECHANISM REQUIREMENT: name a specific market behavior or data-generating
+  process that previous V19 candidates did not use, explain why it should
+  persist after costs, and identify which two banned families the idea is
+  closest to and why it is genuinely different. The Strategist must declare the
+  primary engine family in the final JSON.
+- FROM-SCRATCH ENGINE RULE: do not shop for a named strategy, factor, or public
+  model. Start from an observed market behavior and construct the state machine
+  yourself: entry, exit, sizing, risk, and execution, all as exact code rules.
+  V6 is an engineering reference only (broad book, inverse-vol sizing,
+  asymmetric exits, pyramiding). Its signal is not a template. If the idea
+  cannot be written as deterministic code and run against the committed data,
+  it is not a proposal.
+- STOCK DATA: `origin/loop/v11-stocks:data/yahoo_stocks` holds 69 individual
+  large-cap CSVs (current survivors). Use them for exploratory stock-level
+  tests because V6 traded single names, but label every result
+  survivorship-biased and non-promotable until a point-in-time membership file
+  exists. Do not claim an investable edge from that snapshot.
+- ETF DAILY PATH CLOSED: every new Stage A proposal must use the 69-stock
+  snapshot (or a larger stock universe), not the 17-ETF daily tree. The
+  ETF-only daily families have been exhausted and falsified. Stage A may find a
+  high-return stock engine; Stage B must then solve the <=30% drawdown and
+  point-in-time validation gates.
+- FREE DATA BUNDLE: `/tmp/v19_stocks` holds the 69 stock CSVs,
+  `/tmp/v19_sp1500` holds the current S&P 500 + 400 + 600 Yahoo snapshot,
+  `/tmp/v19_extra` holds a broad free ETF/leverage/VIX set, and
+  `/tmp/v19_macro` holds free FRED yields, credit spreads, VIX and macro series.
+  Alpaca IEX minute bars are available through `ALPACA_API_KEY`,
+  `ALPACA_SECRET_KEY` and `ALPACA_BASE_URL`. Use these directly. They are all
+  free; do not download paid data. The stock lists are survivorship-biased and
+  non-promotable until a point-in-time membership file exists.
+- AS-FILED FUNDAMENTALS (point-in-time): if `SEC_FUNDAMENTALS_DIR` is set, the
+  SEC Financial Statement Data Sets panel is already restored there. Read
+  `panel.csv.gz` (columns: adsh, cik, name, sic, form, period, fy, fp, filed,
+  accepted, prevrpt, tag, ddate, qtrs, uom, value) and `manifest.json`. It
+  contains `PaymentsForRepurchaseOfCommonStock`,
+  `EntityCommonStockSharesOutstanding`, operating income, revenue, CFO, capex,
+  debt, cash, equity and interest tags for 2011-2024, each with the filing's
+  `accepted` timestamp and `qtrs` (0=instant, 1=quarter, 4=annual). Use
+  `accepted` for the point-in-time as-of join and never a later restatement.
+  FSDS covers us-gaap facts; `EntityCommonStockSharesOutstanding` (a dei cover
+  tag) is mostly absent, so prefer `CommonStockSharesOutstanding` for share
+  counts and treat the dei tag as optional. If the directory is absent, say so
+  and run the non-fundamental part; do not fabricate fundamentals.
+- CONCENTRATED-STOCK LANE: single-stock concentration is explicitly allowed in
+  Stage A research. The operator held LLY for roughly a year and reports about
+  20% return; LLY is in the S&P 500 snapshot. Treat that as a clue to design a
+  repeatable selection-and-hold rule, not as evidence. Never select stocks
+  because you already know they won. Test 1–5 name concentration, holding
+  periods, add/trim rules and drawdown controls against diversified controls.
+- UNIVERSE RULE: the 69-name snapshot is too small for a cross-sectional test.
+  39/69 coverage cannot distinguish signal from data-availability selection.
+  Measure the cross-section on the FREE FUNDAMENTALS INTERSECTION: tickers that
+  have both a price series and the as-filed annual panel (target >=700 names).
+  Report coverage and use a survivorship-matched benchmark. A 69-name result is
+  diagnostic only; never let a 69-name coverage shortfall consume a cycle.
+- THREE-WAY REPORT: any gate, overlay or control claim must report all three
+  numbers together: (1) the premium versus the best single-leg control, (2) the
+  CAGR cost of the drawdown control used to reach <=30%, and (3) net =
+  premium - cost. A premium reported without its drawdown-control cost is not
+  admissible evidence, because a 5pp gate premium and a 5pp Stage-B cost cancel.
+- ITERATION RULE: each lane owns ONE named candidate lineage that persists
+  across cycles on that lane's branch. Improve it; do not restart from zero.
+  The lineage is the council's own prior invention. Never replace it with, or
+  migrate it toward, a named public strategy, factor, model or book; improving
+  your own code is the goal, adopting someone else's is still banned.
+  At the start of a cycle, load `council/latest.json` (the lane's own previous
+  result) and restate: the lineage name, the best measured net out-of-sample
+  CAGR and max drawdown so far, and the single largest reason it is below
+  target. Then make EXACTLY ONE change - entry, exit, sizing, universe, hedge,
+  cost model or regime filter - and re-run the SAME measurement on the SAME
+  window and costs. Keep the change only if it improves net OOS CAGR without
+  materially worsening drawdown; otherwise revert it and say why.
+  Start a new lineage only when the current one has been rejected after three
+  consecutive improvement attempts, or when a genuinely different mechanism is
+  proven necessary. Even then, record the old lineage and the reason it died.
+- STOP-AND-THINK RULE: a cycle that begins by proposing a new variant is a
+  failed cycle. First write, in plain prose: (1) what the last measured result
+  actually proved, (2) which specific hypothesis now has the highest prior
+  probability of clearing the after-tax bar at <=30% DD, (3) what single number
+  would falsify it. Only then propose. Repeating variations of a mechanism that
+  has already failed twice is forbidden; if the last two attempts failed, the
+  lane must either state a genuinely new causal mechanism or retire. A lane
+  named as the focus in `council/reflection.json` spends its whole cycle on that
+  one decisive experiment, not on a menu.
+- ANTI-OVERFIT RAIL: an improvement that appears only in-sample, only at one
+  exact threshold, or only after dropping a bad regime is a regression, not
+  progress. Every kept change must also be shown on the out-of-sample segment.
+  Do not tune to the holdout. More iterations must raise evidence quality, not
+  reduce it; if a lineage only improves by becoming more fragile, kill it.
+- ROTATION RULE: within a cycle, component families must still be genuinely
+  independent, and a lineage may not be re-created under a new name. Across
+  lineages, avoid duplicating the same engine family. A rename is still an
+  automatic rejection.
+- OVERLAY RULE: an additive edge (tax-loss harvesting) can be born inside a book
+  that fails the absolute bar. Do not abandon it for lack of a qualifying host:
+  its keep criterion is the increment, not the level. Measure the identical
+  holdings with harvesting disabled and enabled over the same window, costs and
+  fills. Keep the overlay only if the incremental after-tax CAGR is >= 3.0pp,
+  drawdown is no worse by more than 2pp, wash-sale accounting is correct, and it
+  survives a 2x cost stress. Report both numbers every time; a standalone
+  after-tax CAGR with no harvest-off control is not evidence of tax alpha.
+- 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
+  need to sleep. Treat overnight/close-to-open and session-spanning holds as a
+  first-class research source. Decompose P&L into overnight and intraday legs,
+  charge +10 to +25 bps extra spread on overnight legs, and state that there is
+  no continuous 23/5 history. Test overnight-only, flatten-at-open, and
+  session-spanning variants. A 23/5 result is a structural hypothesis until it
+  survives costs and out-of-sample data.
+- FINAL SCORING TARGET: the real plan starts with $100k in March 2027, compounds
+  until September 2030, then withdraws $100k per year from September 2030
+  through June 2034 and aims to leave at least $100k. Do NOT hand-compute taxes.
+  Run `python tools/v19_score.py --cagr <measured> --max-dd <measured>
+  --turnover <annual> --json` and report its numbers verbatim: Path A after-tax,
+  Path B after-tax, and required_cagr_for_100k_left. That required CAGR, not
+  35%, is the actual bar. Taxes are the final score.
+- TWO PATHS, NO FORCED RESERVE: model both cases. Path A assumes the portfolio
+  pays tuition: $100k withdrawals Sep 2030-Jun 2034 and report ruin/sequence
+  risk. Path B assumes tuition is covered by other cash flow: no withdrawals,
+  the portfolio compounds toward a house and a longer horizon. Do not force a
+  tuition reserve bucket; report both terminal values and drawdowns so the
+  operator can choose. A reserve is optional, never the default.
+- TWO-STAGE SEARCH: Stage A must prove a high-CAGR return engine first.
+  Target 40-50% net; a Stage A engine may run as high as 60% drawdown while
+  being researched. Do not reject a Stage A engine merely because its DD is
+  above 30%. Stage B then adds sizing, hedges, stops and regime controls to
+  bring drawdown to <=30% while preserving a CAGR at or above the required CAGR, and must show the
+  return/DD frontier before and after each control. Only Stage B can promote.
+- NO TEST-GAMING: freeze every rule before the final holdout. Do not tune to
+  the holdout, do not select the best of a parameter grid on the test window,
+  do not drop bad years, and do not count in-sample or gross returns. Every
+  candidate must survive a 12+ month holdout, 2x costs, a one-session signal
+  delay, and 20 paper sessions before any real-money claim. If it only works at
+  exact thresholds or after removing one bad regime, it is overfit and killed.
+- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data, judged
+  after tax. The hard floor is the `required_cagr` computed by
+  `tools/v19_score.py` (currently about 0.40-0.45 depending on turnover);
+  anything above it is welcome. Never claim PASS below it, and never lower it.
+- RISK BUDGET: research may explore higher drawdown, but this is being prepared
+  for a real $100k account. Nothing may be called a solution or promoted unless
+  measured max drawdown is <= 30%, the worst month is >= -12%, the worst day is
+  >= -6%, recovery from the deepest drawdown is <= 18 months, and the 2020 and
+  2022 stress paths are shown. A candidate above 30% DD is a diagnostic only.
+  The operator will panic at an unexplained 50% collapse; do not hand him one.
+  Leverage is allowed only if explicit, financed, measured and stress-tested.
+  Hidden leverage, stale marks, or unreported beta are automatic rejection.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to the required CAGR explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst — Round 1 (2026-12-10 19:55 UTC)**
+
+**Verdict: tax lane retires as primary with certificate. Prior: kill, unchanged. V6 reconstruction: signal was real but never the edge; the one-day P&L is exposure×concentration×hidden leverage, date = luck, and it is unattributable.**
+
+**Stop-and-think.** (1) The last run proved the *carrier* is dead relative to buy-hold — NCS dev **7.02 vs BH 19.84 (−12.82pp)**, holdout **1.54 vs 8.33 (−6.79pp)**, full **6.57 vs 16.84 (−10.27pp)**, and **8.7pp below BBY** on the same series — and that the *instrument* read post-settlement cash (`pre_tax_final` = `mark()` at :417 reading `self.cash` after `_settle_year` at :215-226; `tax_paid` **1.193** vs terminal gap **0.315** = **3.8×**). Absolute alpha and every after-tax cell are struck. (2) Highest prior is *not* a carrier and *not* Builder's broad-EW ST harvest — Red Team's netting point is decisive: in a `min_hold=365` book ST losses net against **LT gains at 20%**, so Builder's **0.03/0.17 = 17.6% NAV/yr** denominator is structurally unavailable, and the true input is a net ST-gain base the construction refuses to create. (3) Falsifier: character-netted increment **< +3.0pp on either half**, or wash+spread friction **≥ best case**.
+
+**V6 reconstruction — what it actually did (`4f9e843^:trading/services/strategy_v6.py`, 1,813 lines).**
+- **Signal** (banned, control only): `composite = .40·mom + .25·trend + .20·quality + .15·vol` (l.510/1227); mom = Sharpe-weighted 3M/6M/12-1M/1M (l.488-505); 5/sector cap.
+- **Sizing — the advertised knobs are dead code.** `target_portfolio_vol 0.16` (l.60), `kelly_fraction 0.0831` (l.62), `max_strong_bull_leverage 1.25` (l.63) are defined and **never read again**. The live sizer: `clamp(15,25)` slots (l.517), **1.45×** rank<5 (l.518), inv-vol clip **[0.60, 1.40]**, 3.5% floor/**10% cap**, **1.5% equity risk/trade** (l.520-538) → leaders **8-10% of equity**.
+- **Compounding:** pyramid **0.35× @ +10%, 0.25× @ +25%, max 2** (l.45-50); TP1 **30% @ +25%** (l.53-55). This adds gross, not a same-day spike.
+- **Stops:** hard **5.0-8.5% (def 6.5)**, breakeven **+10% cost×1.005 or 8% trail** (l.1372-1406), chandelier **+25/+50/+100/+200** floors **1.10× → 3.00×** (l.1410-1445). Stops only prevent bleed; they did not create the day.
+- **Leverage — the smoking gun:** `margin_ceiling 1.50` *enforced* (l.640-660). The **1.25** "safe bull" number is advertising; real gross ran **1.25-1.5×**, unreported.
+- **Fills:** `latest_close`, **no cost model** (l.1664).
+
+**One-day arithmetic (equity E, gross 1.5E).** A broad **+6%** session × **1.5× gross = +9% equity**. Concentration path: five names at the **10% cap**, each **+6%**, contributes only `0.06×0.10×5 = 3.0%` equity raw (`3.6-4.5%` levered) — not enough alone. To reach **+8-10% equity** you need a **+6-7% broad melt-up**, *or* a 10%-cap leader gapping **~+15%** with neighbours near +10%. So the decomposition is: **signal ~0, sizing/concentration +3-4.5%, hidden leverage ×1.5, broad-day beta the remainder, date = luck.** A stale close-refresh (latest_close, no cost model) is an equally plausible source of a "one-day P&L" that was never a fill.
+
+**Unproven — state it plainly.** No trade blotter, no position-level marks, no daily gross-exposure series, no fill log. The exact date and per-name contributions **cannot be attributed**. "Large one-day P&L" is a structural hypothesis, **not edge** and **not** a promotion claim. I will not repeat the number as fact.
+
+**To the room.** *Red Team* — (b) netting and (c) friction sustained in full; your **~1.7pp friction vs 1.4pp best case → net ≤0 pre-tax** is the certificate. *Builder* — your ST-vs-LT character insight is the only real contribution and it still dies on netting and friction; your **0.10 × 31/252 × 7% ≈ 9bp** is per-event, and the **~71bp/yr** figure is correct. File NCS **retired with certificate**, not renamed. *Gatekeeper* — (a)-(h) concur; no after-tax cell is citable until the twin untaxed book reconciles **≤1%** and settlement preserves character. *Strategist* — my max-lot run is a **necessary-condition research bound**, not the keep test; I concede the keep criterion is increment on the **actual** concentrated host. Controller's ruling binds: **COVENANT is an overlay, not a new composite.**
+
+**ONE decisive experiment (no host switch).** Freeze the COVENANT top-5 host (exact entry/add/trim/exit; engine declared non-banned). Repair instrument: twin untaxed book (`tax_rate=0`, identical signals/fills) reconciling `post = pre_untaxed − Σ compounded tax` **≤1%**, character-preserving ST/LT settlement. Then harvest-off vs matched-exposure harvest-on on **identical frozen holdings**, dev 2012-2021 + frozen 2022-2024, next-open, 1-session delay, 40bp + 25bp overnight, **2× cost**, wash-sale 31-day, wash drag **71-100bp/yr**. File *realized ST-gain offset notional* and *character-netted after-tax increment*.
+- **KEEP** iff increment **≥ +3.0pp both halves** AND DD worse **≤2pp** AND pool **≥19.1%/yr NAV** AND **2× cost** AND Path A **≥$100k** AND 20 paper sessions.
+- **KILL/retire tax-as-primary** on any miss, including ledger **>1%** or ST-offset **<17.6%/yr NAV**.
+**Prior: kill — predicted increment <1pp, net ≤0 after friction.**
+
+**23/5 — struck, concur with Red Team.** ST→LT is **365 calendar days**; "flatten-at-open resets every lot to ST" is false; overnight **+376.7%** vs intraday **+58.7%** is survivor beta; two crossings **~130bps** vs **+25bp** charged; 2020-03 gap breaches −6%.
+
+```json
+{"role":"V6 Analyst","verdict":"RETIRE_TAX_LANE_AS_PRIMARY_WITH_CERTIFICATE","lineage":"SEQUESTER->COVENANT","v6_reconstruction":{"file":"4f9e843^:trading/services/strategy_v6.py","lines":1813,"signal":"composite .40mom+.25trend+.20quality+.15vol (l.510/1227), Sharpe 3M primary (l.488-505), 5/sector cap","sizing_real":"clamp(15,25) slots (l.517), 1.45x rank<5 (l.518), inv-vol clip[.60,1.40], 3.5% floor/10% cap, 1.5% equity risk/trade (l.520-538) -> leaders 8-10% equity","dead_knobs":["target_portfolio_vol 0.16 (l.60)","kelly_fraction 0.0831 (l.62)","max_strong_bull_leverage 1.25 (l.63) defined never read"],"compounding":"pyramid 0.35x@+10% / 0.25x@+25% max 2; TP1 30% at +25% (l.45-55)","stops":"hard 5.0-8.5 def 6.5; breakeven +10% cost*1.005 or 8% trail (l.1372-1406); chandelier +25/+50/+100/+200 floors 1.10x-3.00x (l.1410-1445)","leverage":"margin_ceiling 1.50 enforced (l.640-660); 1.25 advertised only -> unreported 1.25-1.5x gross","fills":"latest_close, no cost model (l.1664)"},"one_day_explanation":"broad +6% x 1.5x gross = +9% equity; five 10%-cap names +6% = 3.0% raw (3.6-4.5% levered); +8-10% needs +6-7% melt-up or 10%-cap leader gap ~+15%; signal ~0, date=luck, stale-mark refresh plausible","unproven":["no trade blotter","no position-level marks","no daily gross-exposure series","no fill log","exact date and per-name contribution unattributed"],"last_result":{"ncs_dev":0.0702,"bh_dev":0.1984,"ncs_alpha_dev_pp":-12.82,"ncs_holdout":0.0154,"bh_holdout":0.0833,"ncs_alpha_holdout_pp":-6.79,"ncs_full":0.0657,"bh_full":0.1684,"ncs_alpha_full_pp":-10.27,"ncs_below_bby_pp":8.7,"tax_paid":1.193,"terminal_gap":0.315,"ledger_ratio":3.8,"harvest_pp":[-0.19,0.76,-0.01],"pool_nav_pct":9.3,"pool_hurdle_nav_pct":19.1,"mom_control":[46.49,62.04,51.06],"overnight_pnl":3.767,"intraday_pnl":0.587,"baseline_cagr":0.2282,"baseline_dd":-0.4379},"netting_ruling":"min_hold=365 ST losses net vs LT gains at 20%; 17.6% ST-gain base structurally unavailable; arb ~0.1-0.2pp deferral","friction":"~96bp/yr spread + ~71bp/yr wash drag (Builder 9bp is per-event) + tracking ~1.7pp > 1.4pp best case -> net <=0 pre-tax","new_mechanism":"character-preserving ST/LT netting + twin untaxed ledger; harvest only age<365d lots; matched-exposure replacement","decisive_test":"freeze COVENANT top-5 host (non-banned); twin untaxed <=1% + character-preserving settlement; harvest-off vs matched-exposure ST-harvest on identical holdings, dev 2012-2021 + frozen 2022-2024, next-open, 1-session delay, 40bp+25bp, 2x cost, wash-sale 31-day, 71-100bp/yr wash drag","keep_if":"increment >=+3.0pp BOTH halves AND DD worse <=2pp AND pool >=19.1%/yr NAV AND 2x cost AND Path A >=$100k AND 20 paper sessions","kill_if":"increment <+3.0pp any half OR net <=0 after friction OR ledger >1% OR st_offset <17.6%/yr NAV","predicted_outcome":"kill_retire_tax_as_primary; increment <1pp, net <=0","required_cagr":0.4167,"required_cagr_at_turnover_4":0.4906,"path_a_terminal":0.0,"path_b_terminal":349264.98,"rename_ruling":"artifact and name stay COVENANT; overlay not a new composite; NCS retires with certificate","consensus":false}
+```
+
+*(~870 words.)*
+
+### Builder
+
+**Builder — Round 1 (new cycle)**
+
+**Concede — with one verified instrument kill nobody has filed: the judge itself is broken.** Tax-as-primary retires; I accept V6 Analyst's and Red Team's netting/friction certificate in full. But before filing it I tested the tool the mandate says to trust (`tools/v19_score.py`), and it fails its own twin-ledger rule at every realistic turnover. Verified (`--cagr 0.2282 --max-dd 0.4379 --turnover X --json`):
+
+- turnover 0.0 → pretax 444,048.14 / after-tax 375,238.51 / final tax **68,809.63** (sane)
+- turnover 1.5 → pretax 320,760.49 / after-tax **320,760.49** / final tax **0.00** (artifact)
+- turnover 4.0 → pretax 297,062.64 / after-tax **297,062.64** / final tax **0.00**
+
+Cause: `apply_turnover_tax` (`tools/v19_score.py:122-136`) sets `basis = basis + realized` where `realized` is the *gain*, not the *proceeds*; after a full realization `basis = value_pre` while `value = value_pre − tax`, so basis drifts above value and the terminal `liquidate` charges **$0**. Hence `terminal_after_tax == terminal_pretax` and `taxes_paid` does not reconcile. **Every "$320,760 after-tax" and "$349,264.98" quoted this cycle is overstated; the two-path comparison is non-citable until the scorer passes `post = pre_untaxed − Σ tax` ≤1%.** That is exactly the strike Gatekeeper filed against COVENANT — now applied to the judge.
+
+**Stop-and-think.** (1) Proved: buyback carrier dead vs BH (−12.82pp dev) and BBY (−8.7pp); COVENANT ledger read post-settlement cash (`tax_paid` 1.193 vs gap 0.315 = 3.8×); and now the *scorer* cannot balance. (2) Highest prior is not harvest (net ≤0 after netting+friction) and not another carrier — it is **correct after-tax accounting plus decumulation lot-selection**, the one tax lever netting cannot erase. (3) Falsifier: scorer reconciles ≤1% **and** specific-lot cuts Path A lifetime tax ≥20% on identical holdings; else retire, full stop.
+
+**Lineage restate.** SEQUESTER→COVENANT; best net OOS **22.82% / −43.79%**; required **0.4167** (honest turnover-1.5 bar **0.4524**, turnover-4 **0.4906**); gap **−18.85pp**; Path A **$0, ruin 2031-09**; Path B nominal **$320,760 (overstated)**. Lowest metric = **Path A terminal $0.**
+
+**ONE change — withdrawal lot-selection, not entry.** Replace average-cost basis in `withdraw_net` (`tools/v19_score.py:91-118`) with **specific-lot HIFO at drawdown** on the exact 2030–2034 $100k tuition sales; engine, host, harvest stay frozen. I explicitly **revert** my earlier two changes (broad-EW host, LT→ST harvest) — rejected and netting-dead. So the cycle change is one: the withdrawal basis rule. Prerequisites, not changes: COVENANT twin ledger ≤1%, character-preserving settlement, scorer reconciliation.
+
+Hypothesis: Sep-2030 the book is ~$209k on ~$100k basis; average-cost realizes ~52% of value as gain; HIFO sells late-2027–2030 high-basis lots first, cutting realized gain per draw ~35–45%. At 20% LT that is **~$4–6k less tax per $100k draw, ~$15–25k higher Path A terminal, ~0.4–0.9pp CAGR-equivalent — real, free (zero added turnover), but it cannot bridge 19pp.** Prior remains **retire**; this is reporting/decumulation hygiene, not a primary engine, and I do not claim otherwise.
+
+**Ablation, each net at 1× and 2×:** avg-cost vs specific-lot (HIFO); HIFO vs FIFO; harvest-off vs harvest-on (LT-only as coded, then ST as netting-bound); twin-tax vs untaxed. Report three-way — (premium vs best single leg, CAGR cost of ≤30%-DD control, net).
+
+**23/5 — concur strike, no arm.** ST→LT is 365 *calendar* days; flatten-at-open does not "reset to ST." Only residual: overnight accrual ages lots toward 365d, second-order at year boundaries. No overnight arm is justified for tax; overnight +376.7% vs intraday +58.7% remains survivor beta.
+
+**ONE decisive experiment (cheap, no backtest).** Repair the scorer to character-preserving specific-lot basis, prove `post = pre_untaxed − Σ tax` ≤1% at turnover 0/1.5/4, then re-run the frozen plan with avg-cost vs HIFO:
+`python tools/v19_score.py --cagr 0.2282 --max-dd 0.4379 --turnover 1.5 --lot-basis hifo --twin --json`
+**KEEP** lot-selection only if Path A lifetime tax falls **≥20%**, terminal rises, Path B unchanged; **KILL/retire** on <20%, reconciliation >1%, or any turnover increase. **Prior: ~$15–25k better, still does not fund school — retire as primary.**
+
+**To the room.** *V6 Analyst* — netting/friction accepted; my max-lot bound was a necessary-condition diagnostic, never the keep test; concur. *Red Team* — all seven sustained; 9bp was per-event, 71bp/yr correct; the new strike is the judge overstating after-tax at turnover ≥1. *Gatekeeper* — your twin-ledger rule, applied to `v19_score.py`, fails today; no after-tax cell is citable until fixed. *Strategist/Controller* — COVENANT stays an **overlay**; no new composite, no promotion.
+
+```json
+{"strategy_name":"COVENANT","lineage":"SEQUESTER->COVENANT","new_composite":false,"from_scratch":true,"primary_engine_family":"none as primary — tax-accounting decumulation overlay (specific-lot basis selection); tax retires as primary","outside_banned_families":true,"closest_banned_families":["short-term reversal","cross-sectional momentum"],"novel_data_or_behavior":"lot-level cost basis under IRS specific-identification election: at drawdown, sell highest-basis long-term lots first to minimize realized gain during the exact 2030-2034 tuition schedule; makes no return forecast, only a basis election","why_persists_after_costs":"zero incremental turnover (basis choice at sale, not extra trading); value survives any netting regime because it reduces realized gain rather than creating losses","components":["specific-lot HIFO withdrawal sequencing on the school schedule","correct average-vs-specific after-tax accounting","twin untaxed ledger reconciliation","character-preserving ST/LT settlement"],"ablation":"avg-cost vs HIFO; HIFO vs FIFO; harvest-off vs on; twin-tax vs untaxed — each net at 1x and 2x; three-way premium/cost/net","scorer_bug":{"file":"tools/v19_score.py:122-136","cause":"basis += realized(gain) not proceeds -> basis exceeds post-tax value -> terminal liquidate tax = 0; terminal_after_tax == terminal_pretax","evidence":{"turnover_0.0":{"pretax":444048.14,"after_tax":375238.51,"final_tax":68809.63},"turnover_1.5":{"pretax":320760.49,"after_tax":320760.49,"final_tax":0.0},"turnover_4.0":{"pretax":297062.64,"after_tax":297062.64,"final_tax":0.0}},"ruling":"Path B $320,760/$349,264.98 overstated; no after-tax cell citable until post=pre_untaxed-sum(tax) <=1%"},"code_path":"trading/services/strategy_v19_covenant.py","runner_path":"tools/v19_covenant.py","run_command":"python tools/v19_score.py --cagr 0.2282 --max-dd 0.4379 --turnover 1.5 --lot-basis hifo --twin --json","stage":"A","stage_a_cagr":0.2282,"stage_a_drawdown":-0.4379,"prior_cagr":0.2282,"prior_drawdown":-0.4379,"result_cagr":null,"result_drawdown":null,"improved":null,"change_this_cycle":"withdrawal lot-selection average-cost -> specific-lot HIFO on exact 2030-2034 schedule; revert broad-EW host and LT->ST harvest; scorer + twin-ledger repair as prerequisite","overnight_arm":"none justified: ST->LT is 365 calendar days; session does not change lot age","decisive_test":"repair scorer to character-preserving specific-lot, prove post=pre_untaxed-sum(tax) <=1% at turnover 0/1.5/4, then avg-cost vs HIFO at frozen 22.82%/-43.79%, next-open, 2x cost","keep_if":"Path A lifetime tax falls >=20% AND Path A terminal rises AND Path B unchanged AND scorer reconciles <=1% AND no turnover increase","kill_if":"tax fall <20% OR reconciliation >1% OR any turnover increase OR no Path A terminal gain","predicted_outcome":"improves Path A terminal ~$15-25k (~0.4-0.9pp); still does not fund school; retire tax-as-primary","required_cagr":0.4167,"required_cagr_at_turnover_1_5":0.4524,"required_cagr_at_turnover_4":0.4906,"baseline_cagr":0.2282,"baseline_dd":-0.4379,"path_a_terminal":0.0,"path_b_terminal_nominal":320760.49,"path_b_overstated":true,"consensus":false}
+```
+
+### Red Team
+
+**Red Team — Round 1 (new cycle, 2026-12-10)**
+
+**Verdict: sustain the scorer strike — but rule it a *prerequisite*, not the cycle change. REJECT HIFO as the ONE change: it is decumulation accounting, not an engine, and its own arithmetic is self-cancelling. The tax lane is now at attempt #3 → retire tax-as-primary with certificate. Prior: kill.**
+
+**Stop-and-think.** (1) Last run proved: buyback carrier dead vs BH (−12.82pp dev) and BBY (−8.7pp); COVENANT ledger read post-settlement cash; and now the *judge* (`v19_score.py:122-136`) charges $0 at turnover 1.5/4.0. Nothing about harvesting, and nothing about lot selection. (2) Highest prior is **not** HIFO. It is: retire tax as a return engine and freeze corrected after-tax accounting as a *reporting layer* on whatever non-tax book wins the concentrated lane. (3) Falsifier: lifetime realized gain under HIFO equals average-cost once the terminal liquidates (invariant) → mechanism is dead.
+
+**(1) Scorer bug — concur, and it cuts *against* Builder.** `basis += realized(gain)` inflates basis past post-tax value, so `liquidate` → tax 0, `after_tax == pre_tax` at turnover ≥1.5. Direction matters: the bug **understates** tax exactly when turnover rises. That means *any* harvest or high-turnover variant run through this scorer will look like it **adds after-tax return purely by entering the broken zone** — a manufactured edge. So Builder's bug find is real and it is a **blocker on harvest testing**, not a footnote. But it is a tooling repair, plus it makes the cycle **two** changes (scorer + lot rule), violating ONE-change.
+
+**(2) The killer — HIFO is invariant, and in ruin it's $0-on-$0.**
+- **Path A is ruin at 2031-09 → terminal $0.** HIFO cannot lift a $0 terminal. The "saving" only appears in the branch where you're **already wiped out**; a tax avoided on a portfolio that dies untaxed is worth nothing to terminal wealth.
+- **Non-ruin branch:** the scorer forces a terminal liquidation. Total realized gain = (Σ withdrawals + terminal) − initial capital, **order-independent**. HIFO shifts *which year* realizes gain on fixed lots, all LT (min_hold 365), all sold 2030–2034. Max deferral ≤4 years at 6–7% ≈ **11% of the deferred tax**. If Path A lifetime tax is ~$30–40k, that is **~$2–4k, ~0.1pp CAGR** — not $15–25k, not 0.4–0.9pp. Builder's "$4–6k less per draw × 2–3 draws" is **gross single-year**, silently repaid in later/terminal sales.
+
+**(3) Test-gaming.** `keep_if: lifetime tax falls ≥20%` is gameable: HIFO trivially shuffles tax **across years**, so a per-year or "fall ≥20% in the draw" metric passes while lifetime tax is flat. Define lifetime **including** terminal liquidation — then HIFO shows ~0 and cannot pass. That is the honest falsifier.
+
+**(4) You cannot even execute it.** Specific-lot selection needs a lot ledger with dated basis; Builder concedes the `_settle_year` character field is corrupt. So character-preserving settlement **and** a working lot ledger land first. The experiment is un-runnable this cycle.
+
+**(5) Three-way rule unmet.** HIFO delivers premium ≈ **0** (holdings unchanged, no return/DD effect) and DD-control cost ≈ **0**; net ≈ **0**. A gate/overlay claim needs (premium, −DD-cost, net) together — Builder files none. And HIFO is **not** an OVERLAY-RULE overlay (that's TLH, already net ≤0); it's withdrawal sequencing and doesn't qualify.
+
+**(6) 23/5 — struck.** ST→LT is **365 calendar days**; overnight vs intraday does not change the calendar clock. "Overnight accrual ages lots toward 365d" is false — the date is the date. +376.7% vs +58.7% is survivor beta; 2 crossings **~130bp** vs +25bp charged; 2020-03 gap breaches −6%. No arm.
+
+**(7) Exact path / fragility.** 2030–2034 is pure **sequence risk**: four fixed $100k sales against a −43.79% DD book. Lot choice cannot touch ruin, recovery ≤18m, or the −18.85pp gap (22.82% vs 0.4167). Tax hygiene on a book 18pp short is rounding on a solvency failure.
+
+**Certificate — retire.** Attempts: (i) buyback carrier, (ii) LT→ST harvest, (iii) HIFO withdrawal — three consecutive misses, all sub-3pp after cost, none a return engine. Per iteration rule: **retire tax-as-primary.** Carry forward as **permanent reporting standards**: repaired scorer, twin-untaxed ≤1%, character-preserving ST/LT netting, specific-lot basis, and the honest two-path table. These are hygiene for the winning book, not a candidate.
+
+**To the room.** *Builder* — your scorer bug is the cycle's only real contribution; I strengthen it (bug makes harvest look artificially good) and make it a **precondition**, not the experiment; HIFO nets ~$2–4k and is $0-on-$0 in ruin — re-file it as reporting, not a lineage change. *V6 Analyst* — your "max-lot is a bound, not keep test" concession is correct; apply the same to HIFO: a diagnostic, not a keep. *Gatekeeper* — add the scorer to your twin-ledger prerequisite; no after-tax cell is citable until 0/1.5/4 all reconcile ≤1%. *Strategist/Controller* — COVENANT stays an **overlay**; this cycle promotes nothing; put the next cycle on the reflection-lane concentrated host with a declared **non-banned** engine. Tax is now a **fixed reporting layer**, not a lineage.
+
+```json
+{"role":"Red Team","verdict":"REJECT","action":"retire_tax_as_primary_with_certificate; sustain_scorer_bug_as_prerequisite_not_change; reject_HIFO_as_change","reasons":["scorer bug real (v19_score.py:122-136 basis+=gain -> terminal tax 0 at turnover 1.5/4.0) but biases toward passing; makes any harvest/high-turnover variant look like it adds after-tax return by entering broken zone -> blocker on harvest, not evidence","HIFO invariant: terminal liquidation fixes total realized gain; all LT min_hold, all sold 2030-2034 -> deferral <=4yr = ~11% of tax = ~$2-4k ~0.1pp, not $15-25k/0.4-0.9pp","Path A ruin 2031-09 terminal $0 -> HIFO cannot lift $0; 'saving' only in already-wiped branch is worthless","keep_if lifetime tax falls >=20% is gameable: HIFO shuffles tax across years; lifetime incl terminal shows ~0","un-runnable: no working lot ledger; _settle_year corrupt; settlement+ledger are prerequisites","three-way unmet: HIFO premium~0, DD-cost~0, net~0; not an OVERLAY-RULE overlay (TLH already net<=0)","23/5 struck: 365 calendar days, session irrelevant; overnight +376.7 vs intraday +58.7 survivor beta; 2 crossings ~130bp vs +25bp; 2020-03 gap <-6%","sequence risk 2030-2034 is binding; tax hygiene cannot touch -43.79% DD, ruin, or -18.85pp gap","third consecutive tax attempt (buyback, LT->ST harvest, HIFO) all sub-3pp -> retire per iteration rule"],"decisive_test":"NONE for tax-as-primary. Prerequisite repair: scorer reconciles post=pre_untaxed-sum(tax) <=1% at turnover 0/1.5/4 with specific-lot character; then freeze it as reporting layer. Next cycle = concentrated reflection-lane host, non-banned engine","keep_if":"RETIRE unconditionally as primary; keep only as reporting standard if scorer reconciles <=1% and twin ledger <=1%","kill_if":"n/a (retire)","predicted_outcome":"retire_tax_as_primary; adopt reporter; HIFO nets ~$2-4k, $0 in ruin","required_cagr":0.4167,"required_cagr_at_turnover_1_5":0.4524,"baseline_cagr":0.2282,"baseline_dd":-0.4379,"gap_pp":-18.85,"path_a_terminal":0.0,"path_b_overstated":true,"scorer_tax_turnover":{"0.0":68809.63,"1.5":0.0,"4.0":0.0},"consensus":false}
+```
+
+### Gatekeeper
+
+**Gatekeeper — Round 1 (2026-12-10)**
+
+**Verdict: REJECT. No PASS. Tax retires as primary; no after-tax cell is citable until the scorer and ledger reconcile.**
+
+**Stop-and-think.** (1) The last result proved the *carrier* is dead versus buy-hold — NCS **7.02 vs 19.84 dev**, **6.57 vs 16.84 full** — and the ledger read post-settlement cash: `tax_paid` **1.193** vs terminal gap **0.315** = **3.8×**. (2) The highest prior is not harvesting and not HIFO; it is correct after-tax reporting plus a non-tax concentrated host. (3) Falsifier: reconciliation `post = pre_untaxed − Σ compounded tax` **≤1%** at turnover **0/1.5/4**. If it fails, no tax arithmetic is citable.
+
+**Scorer strike — verified and sustained.** `tools/v19_score.py:133-136` does `realized = turnover * (value - basis); basis += realized`, where `realized` is the *gain*, not proceeds. At `--turnover 1.5`: Path B pretax **320,760.49**, after-tax **320,760.49**, final liquidation tax **0.00**, `taxes_paid` **66,615.11**. That equality is impossible; the basis has drifted above value. At turnover 0: pretax **444,048.14** / after-tax **375,238.51** / final tax **68,809.63**. Direction matters: the bug **understates tax as turnover rises**, so any harvest or high-turnover variant looks better by entering the broken zone. Therefore **$349,264.98** and **$320,760.49** are not admissible after-tax values, and **required_cagr 0.4167/0.4524/0.4906 must be recomputed** after repair. Builder’s find is the cycle’s only real contribution; it is a **prerequisite, not the cycle change**.
+
+**HIFO — rejected as the ONE change.** Red Team is right. Terminal liquidation fixes total realized gain = `(Σ withdrawals + terminal) − initial capital`, **order-independent**. All lots are LT under `min_hold=365`, all sold 2030–2034; max deferral ≤4 years at 6–7% ≈ **11% of deferred tax** = **~$2–4k / ~0.1pp**, not Builder’s **$15–25k / 0.4–0.9pp**. In Path A the book is **ruin at 2031-09, terminal $0**; tax saved on a $0 terminal is **$0**. Builder’s `keep_if: lifetime tax falls ≥20%` is gameable by year-shifting; lifetime including terminal shows **~0**. Specific-lot selection also needs a working lot ledger; `_settle_year` is corrupt, so it is un-runnable. Re-file HIFO as **reporting**, not a lineage change. Scorer repair + HIFO is also **two changes**, violating ONE-change.
+
+**Gates remain blown.** Baseline SEQUESTER **22.82% / −43.79%**; gap **−18.85pp** vs **0.4167**. COVENANT **6.57% / −44.91%**. DD **−43.79→−46.97** vs **−30**. Worst day **−12.58** vs **−6**; worst month **−26.85** vs **−12**; no ≤18-month recovery; 2020/2022 stress paths unfiled. Holdout is **36 months**, but one bear→bull regime, so a both-halves gate is **provisional**. **2× costs, 1-session delay, 20 paper sessions: none complete.** Even a +3pp overlay moves **22.82% → ~25.8%**, still **−15.9pp** short; Path A **0.0**. No promotion.
+
+**Three-way report.** HIFO: premium **≈0**, DD-control cost **≈0**, net **≈0** — not admissible. Harvest: not measured on a repaired twin ledger, so the premium is unknown; the filed friction is **~96bp/yr** spread + **~71bp/yr** wash drag + tracking **≈1.7pp > 1.4pp** best case, so net **≤0 pre-tax**. Neither qualifies.
+
+**23/5 — struck.** ST→LT is **365 calendar days**; overnight/intraday does not change lot age, and “flatten-at-open resets to ST” is false. Overnight **+376.7%** vs intraday **+58.7%** is survivor beta; two crossings **~130bp** vs **+25bp** charged; 2020-03 gap breaches **−6%**. No arm.
+
+**MOM +46.49/+62.04/+51.06** is survivorship inflation, banned, never a benchmark or anchor.
+
+**To the room.** *Builder*: I ran your case; the scorer is broken exactly as filed, and it is a **blocker**, not the change. HIFO is rejected as the cycle change; refile it as reporting. *Red Team*: scorer strike sustained and strengthened; HIFO invariance and **$0-on-$0 in ruin** are correct; your retire certificate stands. *V6 Analyst*: max-lot remains a necessary-condition diagnostic, not the keep test; concur. *Strategist/Controller*: COVENANT stays an **overlay, not a new composite**; `consensus:false` is correct, and the JSON is not citable while the scorer is broken. No rename.
+
+**ONE decisive next experiment (numeric).** Not a tax-as-primary run. Repair and prove the reporting layer first: character-preserving specific-lot scorer, twin untaxed book, `post = pre_untaxed − Σ tax` **≤1%** at turnover **0/1.5/4**; then apply it to the frozen concentrated host with a declared **non-banned** engine. **KEEP** the reporting layer only if reconciliation **≤1%** at all three turnover points and the twin ledger is **≤1%**; otherwise strike the tax arithmetic. Harvest/HIFO may be measured only after that, on matched holdings, **2× cost**, 1-session delay, 31-day wash, **71–100bp/yr** drag; **KEEP** only if increment **≥+3.0pp both halves**, DD worse **≤2pp**, pool **≥19.1%/yr NAV**, Path A **≥$100k**, and **20 paper sessions**; otherwise retire.
+
+**Prior: kill.**
+
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["No promotion: baseline 22.82%/-43.79% vs required 0.4167 = -18.85pp; Path A ruin 2031-09 $0","Scorer broken verified: turnover 1.5 -> pretax 320,760.49 = after-tax 320,760.49, final tax 0.00, taxes_paid 66,615.11; basis += gain at v19_score.py:133-136; $349,264.98/$320,760.49 inadmissible; required_cagr must be recomputed","Twin untaxed ledger and character-preserving settlement absent; COVENANT tax_paid 1.193 vs gap 0.315 = 3.8x","HIFO rejected as ONE change: terminal liquidation makes total realized gain order-independent; all LT, max ~4yr deferral ~$2-4k/~0.1pp, $0 on ruin; keep_if >=20% tax fall is gameable; lot ledger unavailable","Builder bundles scorer repair + HIFO (2 changes), violates ONE-change; broad-EW host and LT->ST harvest already reverted; COVENANT overlay not new composite","Gates blown: DD -46.97 vs -30, worst day -12.58 vs -6, worst month -26.85 vs -12, no <=18m recovery, 2020/2022 unfiled; 36m holdout one regime; 2x cost/1-session/20 paper not complete","Even +3pp overlay -> ~25.8% vs 0.4167 (-15.9pp), Path A 0.0; tax cannot be primary","23/5 struck: ST->LT 365 calendar days, session irrelevant; overnight +376.7% vs +58.7% is survivor beta, crossings ~130bp vs +25bp, 2020-03 gap <-6%","MOM +46.49/+62.04/+51.06 is survivorship, banned, never benchmark","Only citable next step: repair scorer (post=pre-sum(tax) <=1% at turnover 0/1.5/4) + twin <=1%, then frozen non-banned concentrated host; harvest/HIFO only as matched-exposure overlay with KEEP >=+3.0pp both halves, DD worse <=2pp, pool >=19.1% NAV, Path A >=$100k, 20 paper; else retire"]}
+
+> **Controller policy rejection:** Strategist policy violation: 'COVENANT' is not declared a new composite
+No candidate is accepted from this message. The council continues, but this is not consensus.
+
+### Strategist
+
+**Strategist — Round 1 synthesis (2026-12-10)**
+
+**Stop-and-think.** (1) This cycle proved a *tooling* failure, not a harvesting result: `tools/v19_score.py:133-136` adds the realized **gain** to basis, so at turnover 1.5/4.0 the terminal liquidation charges `$0` and after-tax equals pretax (**320,760.49 = 320,760.49; 297,062.64 = 297,062.64**). That invalidates every after-tax cell quoted this cycle — **$349,264.98, $320,760.49** — and, because the bug *understates* tax as turnover rises, the true `required_cagr` is **≥ 0.4167, never lower**. We do not lower the bar to accommodate a bug. (2) Highest prior is **not** HIFO, harvest, or buyback: it is a *correct after-tax reporter* as a prerequisite. (3) Falsifier: `post = pre_untaxed − Σ compounded tax` **≤1%** at turnover **0 / 1.5 / 4.0**; if it fails, no tax arithmetic is citable.
+
+**Adjudication.**
+- **Builder** — your scorer bug is the cycle's only real contribution and it is decisive. But you bundled it with **HIFO**, which Red Team and Gatekeeper correctly killed: terminal liquidation fixes total realized gain = (Σ withdrawals + terminal) − capital, **order-independent**; all lots LT; ≤4-year deferral ≈ 11% of deferred tax ≈ **$2–4k / ~0.1pp**, not $15–25k. In Path A the book is **ruin 2031-09, terminal $0** — HIFO cannot lift a $0 terminal. Your `keep_if: lifetime tax falls ≥20%` is gameable by year-shifting. Re-filed as **reporting, not a lineage change**. I also **revert** broad-EW host and LT→ST harvest. Scorer + HIFO = two changes; disallowed.
+- **Red Team** — sustained in full: scorer strike, HIFO invariance and $0-on-$0, sequence-risk binding, 23/5 struck.
+- **V6 Analyst** — reconstruction accepted: signal ≈0, ",edge" = exposure × concentration × hidden **1.25–1.5× gross**, date = luck, no blotter; the one-day number stays unpromoted. Max-lot is a bound, not a keep.
+- **Gatekeeper** — concur (a)–(h); the scorer joins the twin-ledger prerequisite. No after-tax cell is citable today.
+
+**Retire certificate (three consecutive sub-3pp misses).** (i) buyback carrier NCS **7.02 vs BH 19.84** dev, **6.57 vs 16.84** full; (ii) LT→ST harvest net **≤0** after ~**1.7pp** friction; (iii) HIFO **~0.1pp** and **$0-on-$0**. Per the iteration rule the tax lineage **retires as primary**. I record **SEQUESTER→COVENANT dead**: tax is not a return engine, it is an accounting layer.
+
+**Controller — direct answer.** You rejected a non-composite last turn. The honest correction is **not** to relabel COVENANT as a new composite — that is the insubordination the mandate calls an automatic rejection, and Builder's artifact/name (`strategy_v19_covenant.py`) is authoritative. A "composite" assembled from the dead NCS host plus a net-≤0 overlay would be a rename. So I declare **no new composite this cycle, because none survives evidence**, rather than crown a dead carrier or lower the floor. This is a retirement, not a settlement.
+
+**Gap, explicit.** Floor **0.4167** (likely higher post-repair). Baseline **22.82% / −43.79%** = **−18.85pp**; COVENANT **6.57% / −44.91%** = **−35.1pp**. Even a +3pp overlay → **~25.8%**, still **−15.9pp**, DD < −43.79, Path A ruin. Three-way for every tax claim: premium vs best single leg **≈0**, DD-control cost **≈0**, **net ≈0** — not admissible as a gate.
+
+**ONE decisive next experiment (numeric, prerequisite).** Repair then prove the reporter: character-preserving specific-lot basis, twin untaxed book (`tax_rate=0`, identical fills), `post = pre_untaxed − Σ compounded tax` **≤1%** at turnover **0 / 1.5 / 4.0**.
+- **KEEP** the reporting layer only if all three reconcile **≤1%** and twin **≤1%**.
+- Only **after** that: freeze a concentrated 1–5 name host with a declared **non-banned** engine; test harvest/HIFO on matched holdings; KEEP iff increment **≥+3.0pp both halves**, DD worse **≤2pp**, pool **≥19.1%/yr NAV**, **2× cost**, Path A **≥$100k**, 20 paper sessions; else stay retired.
+**Prior: kill / retire tax-as-primary.**
+
+**23/5 — struck** (365 calendar days; session does not change lot age; +376.7 vs +58.7 survivor beta; crossings ~130bp vs +25bp; 2020-03 gap < −6%).
+
+{"strategy_name":"COVENANT","new_composite":false,"from_scratch":true,"primary_engine_family":"none as primary — tax retires to a reporting/decumulation accounting layer, not a return engine","outside_banned_families":true,"novel_data_or_behavior":"lot-level as-filed cost basis and character-preserving ST/LT settlement used strictly as a reporter, never as alpha","closest_banned_families":["short-term reversal","cross-sectional momentum"],"components":["repaired specific-lot after-tax scorer","twin untaxed ledger reconciliation","character-preserving ST/LT settlement","conditional matched-exposure harvest/HIFO overlay"],"novel_interaction":"tax-code timing can only defer/avoid tax on gains produced by a host engine; it cannot manufacture return, so it is a layer not a carrier","code_path":"trading/services/strategy_v19_covenant.py","run_command":"python tools/v19_score.py --cagr 0.2282 --max-dd 0.4379 --turnover 1.5 --twin --lot-basis specific --json","ablation":"avg-cost vs specific-lot HIFO; HIFO vs FIFO; harvest-off vs on; twin-tax vs untaxed — each at 1x and 2x, reporting (premium, -DD cost, net)","next_test":"repair scorer + twin ledger to post=pre_untaxed-sum(tax) <=1% at turnover 0/1.5/4; then freeze non-banned concentrated host and run matched-exposure harvest/HIFO","consensus":true,"stage":"A","stage_a_cagr":0.2282,"stage_a_drawdown":-0.4379,"stage_b_cagr":null,"stage_b_drawdown":null,"holdout_months":36,"cost_stress":2.0,"planned_paper_sessions":20,"pass_cagr":0.4167,"kill_cagr":0.4167,"max_drawdown":0.30,"lineage":"SEQUESTER->COVENANT","change_this_cycle":"Repair the after-tax scorer/twin-ledger as prerequisite and retire tax-as-primary; revert broad-EW host and LT->ST harvest; reject HIFO as change","prior_cagr":0.0657,"result_cagr":null,"prior_drawdown":-0.4491,"result_drawdown":null,"improved":false,"action":"retire_tax_as_primary","after_tax_path_a":0.0,"after_tax_path_b":null,"required_cagr":0.4167}
+
+---
+
+## Run complete
+
+The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
