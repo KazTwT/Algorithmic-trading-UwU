@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-10 21:43 UTC",
+  "run_utc": "2026-12-10 22:37 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -20,15 +20,16 @@
   "cagr_oos": null,
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "Event retired on measured falsifier: unsigned-volume dip-buying = banned short-term reversal; net -2.9986pct, DD -34.69pct, turnover 5.1948, 2x -4.97pct/-50.98pct; required 0.4906399363997546; Path A 0 ruin 2030-09-01, Path B 80187.48",
-    "Gate delta corrected to -93.4bps/10d: gated-204 is a subset of down-239, excluded-35 alpha +0.315pct; strike -9.15 (json) and -13.7 (builder, diluted)",
-    "Overnight_pnl_share -0.832 is a sign artifact (opposite-signed legs), not '83.2pct of loss overnight'; no harvestable close-to-open drift; builder sentence struck",
-    "Cost model: full-spread-per-night (~34pct/yr) double-counts; adopt turnover-aware spread once in/out + 2-5bp/night; mandate surcharge applies to overnight-only legs",
-    "RETENTION reproduction REJECTED as test-gaming: no committed tools/v19_retention.py; 75.185718x/0.374672 derived from condemned annual.csv; implies ~48-54pct CAGR at DD 37.47pct>30pct; wrong bar (0.4069227600349413 not 0.4906399363997546); FY21-22 n=1 holdout peek; beta-only neutralization",
-    "Adopt multi-cohort factor-neutralized L/S retention-minus-faux-shrink as diagnostic: KEEP-to-build iff net after 2x >= +3.0pp/yr and t>=2 over >=8 cohorts with 12+ month frozen holdout; still NO-PASS at magnitude (>=37pp short of 0.4069)",
-    "SPINFLOW (post-spinoff stub forced-selling) genuinely new but DATA_BLOCKED: no committed stub prices or Form10/ex-date mapping; parked until data artifact exists",
-    "Coverage denominators unreconciled: 1021 PIT vs 1756 buyback-shares vs 13336 CIKs",
-    "No promotion without measured net OOS >= required at <=30pct DD, 12+ holdout months, 2x costs, 1-session delay, 20 paper sessions; none present"
+    "Event retired on secure falsifier: banned short-term reversal relabel, net -2.9986pct, DD -34.69pct, turnover 5.1948, 2x -4.97pct/-50.98pct, holdout -1.98pct/-8.22pct n=43 alpha t=0.43, required 0.4906, gap 52.06pp, Path A $0 ruin 2030-09-01, Path B $80,187.48",
+    "Gate delta -93.4bps arithmetic correct but volshock_result.json also records vol_gate_adds_pp_cagr=+0.63 (opposite sign to -9.15bps event-alpha delta); do not rest freeze on one gate metric; strike -9.15 and -13.7 as headline",
+    "Overnight_pnl_share unstable (dev -0.832, holdout +3.297, down_only -0.635/+1.415, 2020 +0.294, 2022 -0.308): both '83pct loss overnight' and 'opposite-signed no-gap' are overreads; robust result is both 23/5 legs negative (OOS overnight_only -2.10pct/-13.77pct, intraday_flatten -3.54pct/-45.17pct)",
+    "Cost: adopt turnover-aware spread once in/out + 2-5bp/night (5.0-12.6pct/yr), not 252x15bp=37.8pct/yr full-spread-per-night; Arm S/Arm F pre-registered; KEEP independent of flattering arm",
+    "RETENTION reproduction rejected as test-gaming: no committed tools/v19_retention.py; 75.185718x/0.374672 traces to condemned annual.csv (28679 rows present); implies ~48-54pct at DD 37.47pct>30pct; n=1 FY21-22; beta-only neutralization; reflection.json STILL orders it - amend before builder",
+    "Adopted multi-cohort factor-neutralized L/S is DATA_BLOCKED: /tmp/v19_sp1500 absent (only 69 stock CSVs + 49 ETFs); requires >=700-name priced intersection; 69 survivors inadmissible",
+    "Only runnable step is retention certification on panel.csv.gz (20972794 rows, 2011q1-2024q4, no split tag) with within-panel split detection; KILL if <300 long or <300 faux-shrink per formation year, unresolved splits >2pct, or coverage <60pct; no return claim, no holdout spent",
+    "Governance: concentrated_result.json stale (probes /tmp/v19_fsds though panel present at data/sec_fundamentals); C/D 0.406923/0.30=1.356 not 1.389; conflicting flow-alpha falsifier vs L/S; best.json stale (GAT -9.04pct vs high-water -2.9986pct); denominators 1021 vs 2025 vs 14334 unreconciled",
+    "BEDROCK 3-5 name book cannot be factor-neutralized; hidden quality/size/low-beta and overnight gap risk (20pct weight x -25pct = -5pct book) = unreported beta, automatic rejection absent factor loadings and survivorship-matched benchmark",
+    "No candidate has three-way premium/DD-control-cost/net, 12+ holdout months, 1-session delay, 2x costs, or 20 paper sessions; no measured net OOS >= 0.4906 at <=30pct DD; nothing promotable"
   ],
   "lineage": null,
   "change_this_cycle": null,
