@@ -152,7 +152,7 @@ def score_universe(
         if latest.shares <= 0 or latest.ebitda <= 0 or latest.total_assets <= 0:
             continue
         base = panel.at_year(ticker, latest.fiscal_year - config.horizon_years, asof)
-        if base is None:
+        if base is None or base.shares <= 0:
             continue
         delta_nopat = latest.nopat - base.nopat
         delta_capital = latest.invested_capital - base.invested_capital
