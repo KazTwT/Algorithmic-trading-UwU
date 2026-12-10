@@ -25,6 +25,7 @@ on:
 
 permissions:
   contents: read
+  actions: write
 
 concurrency:
   group: sec-fsds-cache
@@ -76,3 +77,11 @@ jobs:
           name: sec-fsds-manifest
           path: data/sec_fundamentals/manifest.json
           if-no-files-found: warn
+
+      # The lanes can only run the HELIX buyback test once annual.csv exists.
+      # Chain the burst here so a fresh panel is never left unused.
+      - name: Dispatch the lane burst
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run v19-lanes.yml -f rounds=1
