@@ -281,12 +281,14 @@ def build_annual(panel: pd.DataFrame, out: Path) -> pd.DataFrame:
             return pivot[name]
         return pd.Series(float("nan"), index=pivot.index)
 
-    merged = flow_pivot.join(bal_pivot, how="outer", suffixes=("_f", "_b"))
+    flow_pivot = flow_pivot.add_prefix("f_")
+    bal_pivot = bal_pivot.add_prefix("b_")
+    merged = flow_pivot.join(bal_pivot, how="outer")
     if merged.empty:
         return pd.DataFrame()
 
     def pick(name: str) -> pd.Series:
-        for candidate in (name, f"{name}_f", f"{name}_b"):
+        for candidate in (f"f_{name}", f"b_{name}", name):
             if candidate in merged.columns:
                 return merged[candidate]
         return pd.Series(float("nan"), index=merged.index)
