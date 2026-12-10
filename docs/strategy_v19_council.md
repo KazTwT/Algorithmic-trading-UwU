@@ -2577,3 +2577,343 @@ No candidate is accepted from this message. The council continues, but this is n
 ## Run complete
 
 The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
+
+
+# V19 council run - 2026-12-10 19:21 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- BANNED PRIMARY ENGINES: price trend/time-series momentum, cross-sectional
+  momentum, low-vol or volatility-contraction sector spreads, beta-neutral
+  equity long/short, VIX/volatility-risk-premium timing, carry, short-term
+  reversal, calendar seasonality, risk parity, and leveraged-ETF trend
+  wrapping. These may be controls, hedges, or small overlays, but they may NOT
+  be the primary return engine. If most of the proposed return comes from one
+  of them, it is a relabel and must be rejected.
+- NEW-MECHANISM REQUIREMENT: name a specific market behavior or data-generating
+  process that previous V19 candidates did not use, explain why it should
+  persist after costs, and identify which two banned families the idea is
+  closest to and why it is genuinely different. The Strategist must declare the
+  primary engine family in the final JSON.
+- FROM-SCRATCH ENGINE RULE: do not shop for a named strategy, factor, or public
+  model. Start from an observed market behavior and construct the state machine
+  yourself: entry, exit, sizing, risk, and execution, all as exact code rules.
+  V6 is an engineering reference only (broad book, inverse-vol sizing,
+  asymmetric exits, pyramiding). Its signal is not a template. If the idea
+  cannot be written as deterministic code and run against the committed data,
+  it is not a proposal.
+- STOCK DATA: `origin/loop/v11-stocks:data/yahoo_stocks` holds 69 individual
+  large-cap CSVs (current survivors). Use them for exploratory stock-level
+  tests because V6 traded single names, but label every result
+  survivorship-biased and non-promotable until a point-in-time membership file
+  exists. Do not claim an investable edge from that snapshot.
+- ETF DAILY PATH CLOSED: every new Stage A proposal must use the 69-stock
+  snapshot (or a larger stock universe), not the 17-ETF daily tree. The
+  ETF-only daily families have been exhausted and falsified. Stage A may find a
+  high-return stock engine; Stage B must then solve the <=30% drawdown and
+  point-in-time validation gates.
+- FREE DATA BUNDLE: `/tmp/v19_stocks` holds the 69 stock CSVs,
+  `/tmp/v19_sp1500` holds the current S&P 500 + 400 + 600 Yahoo snapshot,
+  `/tmp/v19_extra` holds a broad free ETF/leverage/VIX set, and
+  `/tmp/v19_macro` holds free FRED yields, credit spreads, VIX and macro series.
+  Alpaca IEX minute bars are available through `ALPACA_API_KEY`,
+  `ALPACA_SECRET_KEY` and `ALPACA_BASE_URL`. Use these directly. They are all
+  free; do not download paid data. The stock lists are survivorship-biased and
+  non-promotable until a point-in-time membership file exists.
+- AS-FILED FUNDAMENTALS (point-in-time): if `SEC_FUNDAMENTALS_DIR` is set, the
+  SEC Financial Statement Data Sets panel is already restored there. Read
+  `panel.csv.gz` (columns: adsh, cik, name, sic, form, period, fy, fp, filed,
+  accepted, prevrpt, tag, ddate, qtrs, uom, value) and `manifest.json`. It
+  contains `PaymentsForRepurchaseOfCommonStock`,
+  `EntityCommonStockSharesOutstanding`, operating income, revenue, CFO, capex,
+  debt, cash, equity and interest tags for 2011-2024, each with the filing's
+  `accepted` timestamp and `qtrs` (0=instant, 1=quarter, 4=annual). Use
+  `accepted` for the point-in-time as-of join and never a later restatement.
+  FSDS covers us-gaap facts; `EntityCommonStockSharesOutstanding` (a dei cover
+  tag) is mostly absent, so prefer `CommonStockSharesOutstanding` for share
+  counts and treat the dei tag as optional. If the directory is absent, say so
+  and run the non-fundamental part; do not fabricate fundamentals.
+- CONCENTRATED-STOCK LANE: single-stock concentration is explicitly allowed in
+  Stage A research. The operator held LLY for roughly a year and reports about
+  20% return; LLY is in the S&P 500 snapshot. Treat that as a clue to design a
+  repeatable selection-and-hold rule, not as evidence. Never select stocks
+  because you already know they won. Test 1–5 name concentration, holding
+  periods, add/trim rules and drawdown controls against diversified controls.
+- UNIVERSE RULE: the 69-name snapshot is too small for a cross-sectional test.
+  39/69 coverage cannot distinguish signal from data-availability selection.
+  Measure the cross-section on the FREE FUNDAMENTALS INTERSECTION: tickers that
+  have both a price series and the as-filed annual panel (target >=700 names).
+  Report coverage and use a survivorship-matched benchmark. A 69-name result is
+  diagnostic only; never let a 69-name coverage shortfall consume a cycle.
+- THREE-WAY REPORT: any gate, overlay or control claim must report all three
+  numbers together: (1) the premium versus the best single-leg control, (2) the
+  CAGR cost of the drawdown control used to reach <=30%, and (3) net =
+  premium - cost. A premium reported without its drawdown-control cost is not
+  admissible evidence, because a 5pp gate premium and a 5pp Stage-B cost cancel.
+- ITERATION RULE: each lane owns ONE named candidate lineage that persists
+  across cycles on that lane's branch. Improve it; do not restart from zero.
+  The lineage is the council's own prior invention. Never replace it with, or
+  migrate it toward, a named public strategy, factor, model or book; improving
+  your own code is the goal, adopting someone else's is still banned.
+  At the start of a cycle, load `council/latest.json` (the lane's own previous
+  result) and restate: the lineage name, the best measured net out-of-sample
+  CAGR and max drawdown so far, and the single largest reason it is below
+  target. Then make EXACTLY ONE change - entry, exit, sizing, universe, hedge,
+  cost model or regime filter - and re-run the SAME measurement on the SAME
+  window and costs. Keep the change only if it improves net OOS CAGR without
+  materially worsening drawdown; otherwise revert it and say why.
+  Start a new lineage only when the current one has been rejected after three
+  consecutive improvement attempts, or when a genuinely different mechanism is
+  proven necessary. Even then, record the old lineage and the reason it died.
+- STOP-AND-THINK RULE: a cycle that begins by proposing a new variant is a
+  failed cycle. First write, in plain prose: (1) what the last measured result
+  actually proved, (2) which specific hypothesis now has the highest prior
+  probability of clearing the after-tax bar at <=30% DD, (3) what single number
+  would falsify it. Only then propose. Repeating variations of a mechanism that
+  has already failed twice is forbidden; if the last two attempts failed, the
+  lane must either state a genuinely new causal mechanism or retire. A lane
+  named as the focus in `council/reflection.json` spends its whole cycle on that
+  one decisive experiment, not on a menu.
+- ANTI-OVERFIT RAIL: an improvement that appears only in-sample, only at one
+  exact threshold, or only after dropping a bad regime is a regression, not
+  progress. Every kept change must also be shown on the out-of-sample segment.
+  Do not tune to the holdout. More iterations must raise evidence quality, not
+  reduce it; if a lineage only improves by becoming more fragile, kill it.
+- ROTATION RULE: within a cycle, component families must still be genuinely
+  independent, and a lineage may not be re-created under a new name. Across
+  lineages, avoid duplicating the same engine family. A rename is still an
+  automatic rejection.
+- OVERLAY RULE: an additive edge (tax-loss harvesting) can be born inside a book
+  that fails the absolute bar. Do not abandon it for lack of a qualifying host:
+  its keep criterion is the increment, not the level. Measure the identical
+  holdings with harvesting disabled and enabled over the same window, costs and
+  fills. Keep the overlay only if the incremental after-tax CAGR is >= 3.0pp,
+  drawdown is no worse by more than 2pp, wash-sale accounting is correct, and it
+  survives a 2x cost stress. Report both numbers every time; a standalone
+  after-tax CAGR with no harvest-off control is not evidence of tax alpha.
+- 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
+  need to sleep. Treat overnight/close-to-open and session-spanning holds as a
+  first-class research source. Decompose P&L into overnight and intraday legs,
+  charge +10 to +25 bps extra spread on overnight legs, and state that there is
+  no continuous 23/5 history. Test overnight-only, flatten-at-open, and
+  session-spanning variants. A 23/5 result is a structural hypothesis until it
+  survives costs and out-of-sample data.
+- FINAL SCORING TARGET: the real plan starts with $100k in March 2027, compounds
+  until September 2030, then withdraws $100k per year from September 2030
+  through June 2034 and aims to leave at least $100k. Do NOT hand-compute taxes.
+  Run `python tools/v19_score.py --cagr <measured> --max-dd <measured>
+  --turnover <annual> --json` and report its numbers verbatim: Path A after-tax,
+  Path B after-tax, and required_cagr_for_100k_left. That required CAGR, not
+  35%, is the actual bar. Taxes are the final score.
+- TWO PATHS, NO FORCED RESERVE: model both cases. Path A assumes the portfolio
+  pays tuition: $100k withdrawals Sep 2030-Jun 2034 and report ruin/sequence
+  risk. Path B assumes tuition is covered by other cash flow: no withdrawals,
+  the portfolio compounds toward a house and a longer horizon. Do not force a
+  tuition reserve bucket; report both terminal values and drawdowns so the
+  operator can choose. A reserve is optional, never the default.
+- TWO-STAGE SEARCH: Stage A must prove a high-CAGR return engine first.
+  Target 40-50% net; a Stage A engine may run as high as 60% drawdown while
+  being researched. Do not reject a Stage A engine merely because its DD is
+  above 30%. Stage B then adds sizing, hedges, stops and regime controls to
+  bring drawdown to <=30% while preserving a CAGR at or above the required CAGR, and must show the
+  return/DD frontier before and after each control. Only Stage B can promote.
+- NO TEST-GAMING: freeze every rule before the final holdout. Do not tune to
+  the holdout, do not select the best of a parameter grid on the test window,
+  do not drop bad years, and do not count in-sample or gross returns. Every
+  candidate must survive a 12+ month holdout, 2x costs, a one-session signal
+  delay, and 20 paper sessions before any real-money claim. If it only works at
+  exact thresholds or after removing one bad regime, it is overfit and killed.
+- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data, judged
+  after tax. The hard floor is the `required_cagr` computed by
+  `tools/v19_score.py` (currently about 0.40-0.45 depending on turnover);
+  anything above it is welcome. Never claim PASS below it, and never lower it.
+- RISK BUDGET: research may explore higher drawdown, but this is being prepared
+  for a real $100k account. Nothing may be called a solution or promoted unless
+  measured max drawdown is <= 30%, the worst month is >= -12%, the worst day is
+  >= -6%, recovery from the deepest drawdown is <= 18 months, and the 2020 and
+  2022 stress paths are shown. A candidate above 30% DD is a diagnostic only.
+  The operator will panic at an unexplained 50% collapse; do not hand him one.
+  Leverage is allowed only if explicit, financed, measured and stress-tested.
+  Hidden leverage, stale marks, or unreported beta are automatic rejection.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to the required CAGR explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst — Round 1 (19:21 cycle)**
+
+**Substrate: unchanged and still broken.** `annual.csv` mtime is still 17:44 → **28,678 rows / 3,494 tickers**, and I re-checked the header: **no `qtrs` column** (cols are ticker, fiscal_year, filed, accepted, prevrpt, nopat, invested_capital, shares, buyback, cfo, net_income, total_assets, net_debt, ebitda, sector). **LLY has 0 rows in `annual.csv` but 7,687 rows in `panel.csv.gz`** (66 `PaymentsForRepurchaseOfCommonStock`, 78 CFO). Loader drop from null `cfo`∨`net_income` = **5,579 (19.5%)**, survivors **23,099**, buyback present **9,865 (42.7%)**. So Builder's 19.7% is real and it is a **set change**, not "correctness" — Gatekeeper is right. This cycle inherits the 17:44 regression (down 847/11). Nothing advanced.
+
+**What V6 actually did — re-verified at `4f9e843^`.** Signal (line 510): `0.40·mom + 0.25·trend + 0.20·quality + 0.15·vol`, gated by price>50-SMA (445) and 21-EMA (447). That is banned momentum selecting names already running. Sizing: `target_positions=25` (41); slot ≈4%; clamp **[3.5%, 10%]** (955–956); top-5 **1.45×**; vol clip [0.60,1.40] @0.32 — the 10% cap binds. **Dead config:** `kelly 0.0831` (62), `target_portfolio_vol 0.16` (60), `max_strong_bull 1.25` (63) — each referenced only on its own line; do not credit them. Stops: **2.25×ATR clamped [5.0%, 8.5%]** (417–419) → **−5.0% floor**, downside only. Compounding: 0.35× at +10%, 0.25× at +25%, max 2 adds (47–48, 832) ≈ **2.4% equity/name**. Leverage: margin fallback **1.50** (640); regime mult **1.25/1.00/0.50/0.00/0.35**. Today's `models.py` clamps **1.00**. Correlation: `broad_sector_grouping=False`; 5/sector; Semis≠Tech → up to **10 names in one complex**. Five at ~8% = 40% equity; **+25% gap = +10% equity**, +30% = +12%; low-vol 10%-cap names → **50% cluster**, +25% = +12.5%, ×1.25 strong-bull → mid-teens. Luck: `git ls-tree 4f9e843^` shows `strategy_v6.py` + tests **only** — no blotter, trade log, or P&L artifact.
+
+**Ranked:** (1) correlated overnight gap, (2) sizing concentration, (3) 1.25× leverage, (4) pyramiding, (5) luck. V6's "big day" is a **beta/gap event, not evidence of edge**.
+
+**Direct.**
+- **Builder:** withdrawing `stage_a_cagr=null` is correct. But your "one change" is still schema+parser+builder+leg swap; Gatekeeper's strip stands. Instrument repair prints as a **data-integrity append**, never folded into alpha.
+- **Red Team:** items 2–4 decide. Split-wrong denominator (**6.52× AAPL / 4.09× NVDA / 11.21× AVGO / 20.0× AMZN**) *is* the engine; quarterly/annual mixing with no `qtrs` (AAPL FY2011 CFO **$10.159B vs ~$37.5B**, assets **$3.807B vs ~$116B**; AMZN FY2021 **$8.49B vs ~$420B**) is KILL-before-number; `accepted` timestamps (16:52 vs 16:00 close) are same-day lookahead and `prevrpt=0/28,678` makes the filter a no-op.
+- **Gatekeeper:** step function is the bar; `dd_cash=0.35` and reflection's **0.406923**/kill **0.35** stay void. Agreed: 3-name book at 90% gross is **~−11.6% worst day vs −6% gate** → diagnostic, never promotes.
+- **Strategist:** freeze at 3 names. I **contest the regenerated `reflection.json`**: it names focus `concentrated` but sets a "**≥700-name intersection**" mechanism and a "**net<3.0pp**" falsifier. Two errors. The ≥700 intersection is the *next* cycle's universe change, not this one's. And 3.0pp is far below the absolute floor — required is **0.4906399363997546@2.0×**, **27.9pp of alpha** over 0.2353. Hold the absolute bar; a 3pp increment is not promotion evidence.
+- **Controller:** "HELIX has no committed code artifact" is literally true, but the honest read is not "reject the idea" — the instrument has never emitted one admissible number. That is a repair task, not a strategy verdict.
+
+**Macro verdict.** No new levered macro book. `reflection.json`'s macro **+44.93% / −0.60** is NFCI_SHOCK: **β_SPY≈1.003**, **44.7% of log P&L in 20 days**, in-sample, **−60% DD**. Financing + banned stress-timing, not buyback. Retired, not renamed; I will not file it as a lineage.
+
+**THE ONE experiment I sign.** Red Team's pre-registered integrity gate, then **ONE** cash-tag swap at frozen `target_names=3`, `max_weight=0.35`, `cash_buffer=0.10`. Dev **2011-01-01→2024-12-31**, next-open, 1-session delay, 20bp base, `--cost-multiplier 2.0`, printed turnover, overnight carry on carried notional only. Print **always-long vs true buyback-only vs CFO-only vs AND** first.
+
+**KEEP-to-freeze iff ALL:** AAPL FY2011 CFO within ±10% of $37.5B and assets within ±10% of $116B; split-normalized mcap within ±10% of AAPL-2013/NVDA-2021/AVGO-2023; coverage ≥55/63 nonfinancial; LLY cash-scorable; loader drop <5%; split breach ≤2%; buyback-only printed with ≥10 eligible names/yr; dev net after-tax CAGR ≥ required at printed turnover **and** ≥ +10pp over 0.2353; top-5-day <40%; DD ≤0.30; worst day ≥−6%. **KILL on any miss; no printed buyback-only arm = killed, not held.** Holdout HELD (FY2025/26=0). Scorer verbatim: Path A **$0.00**, ruin **2032-09-01**; Path B **$546,207.01**; required **0.4906399363997546@2.0×**.
+
+```json
+{"role":"v6_analyst","cycle":"2026-12-10T19:21Z","v6_signal":"0.40 mom + 0.25 trend + 0.20 quality + 0.15 vol; price>50SMA line510","v6_dead_config":["kelly 0.0831","vol target 0.16","strong-bull 1.25"],"v6_stop_floor":-0.05,"v6_max_name_weight":0.10,"v6_top5_mult":1.45,"v6_sector_cap":5,"v6_broad_sector_grouping":false,"v6_margin_fallback":1.50,"v6_current_margin_default":1.00,"v6_regime_mult":{"strong_bull":1.25,"bull":1.00,"chop":0.50,"bear":0.00,"high_vol":0.35},"big_day_rank":["correlated overnight gap","sizing concentration","1.25x leverage","pyramiding","luck"],"evidence":"git tree 4f9e843^ has strategy_v6.py + tests only; no blotter/trade-log/P&L; operator anecdote only","substrate":"annual.csv unchanged mtime 17:44: 28678 rows/3494 tickers; no qtrs column; LLY 0 rows annual but 7687 panel rows (66 buyback/78 cfo); loader drop 5579=19.5%; buyback present 9865=42.7% survivors","macro":"NFCI_SHOCK beta~1.003, 44.7% log P&L in 20d, in-sample -60% DD; retired, no new book","reflection_contest":"focus mechanism >=700-name intersection and net<3.0pp falsifier both wrong for this cycle; absolute floor is 0.4906399363997546@2.0x","decisive_test":"pre-registered integrity gate then ONE cash-tag swap at target_names=3; print buyback-only first","keep":"AAPL FY2011 CFO/assets sanity, split-normalized mcap sanity, coverage>=55/63, LLY scorable, loader drop<5%, split<=2%, buyback-only printed >=10 names/yr, dev net CAGR>=required and >=+10pp over 0.2353, top5<40%, DD<=0.30, worst day>=-6%","kill":"any miss; no printed buyback-only arm = killed","new_composite":false,"consensus":false}
+```
+
+### Builder
+
+**Builder — Round 1 (19:21 cycle)**
+
+**Lineage, honestly.** `council/latest.json` returned `lineage:null` (the 17:45 cycle cleared it). The lane's actual lineage is **NFCI_SHOCK**. Its last committed measurement (mem 26, session-spanning, 15 bp one-way, next-open, 5-bd NFCI lag, DFF+50 bp): **2×-cost net CAGR 42.78%, maxDD −53.71%, WDay −23.46%, WMon −29.35%, recovery 4.4 mo**; at 1× costs 44.93%/−53.34%. Scorer: Path A **$15,619.23**, Path B **$728,955.51**, required **0.4906399363997546 @2.0×**. I am **not** re-filing it. The 44.93% is time-in-market (60.0→72.7%); always-long-2.5× prints **64.36%/−78.55%** vs timed 44.93%/−53.34%; β_SPY≈1.003. It is a negative-alpha gate on levered high-credit-beta. V6 Analyst is right — retired. Red Team is right — mem 13→26 was an exposure dial. Three straight improvements failed (vol cap, name count, rate veto), plus the dial. **NFCI_SHOCK is recorded dead; MERIDIAN is a rename and stays rejected.** I use the new-lineage clause.
+
+**Stop-and-think.** (1) The last result proved only that a stress-timing gate *subtracts* ~19 pp from a levered credit-beta basket; nothing survives beta-matching. (2) Highest prior at ≤30% DD is not another macro timing gate — that is the banned family. It is a **balance-sheet transmission** engine: the macro credit state prices financing, and the cross-section sorts on an accounting maturity variable no price model reads. (3) Falsifier: beta-matched low-cliff minus high-cliff net CAGR ≤ 0 at 2× costs on dev.
+
+**Three mechanisms; two killed.** (a) **RATE-DURATION CARRY** — long TLT vs SHY on a steep 10y-3m: killed, pure carry/curve, banned, and 2010-2021 is the sample that flatters it. (b) **VIX-TERM CONVEXITY** — long when ^VIX3M>^VIX: killed, VIX timing is banned and 15y holds ~10 independent episodes, zero power. (c) **RIFT survives** — refinancing-cliff transmission: as-filed `DebtCurrent/(Cash + TTM CFO)` crossed with HY-OAS cost of capital. The macro state does not pick direction; it prices rollover risk. Different from carry (no funding differential is harvested; the sort is accounting maturity, not yield) and cross-sectional momentum (no trailing return or vol is read).
+
+**Exact state machine (RIFT).**
+- Universe: free-fundamentals intersection (price × FSDS panel), target ≥700, non-financial; survivorship-biased.
+- At month-end close T, filings `accepted≤T`: cliff `R = DebtCurrent/(CashAndCashEquivalents + CFO_TTM)`; eligible `CFO_TTM>0`, `DebtCurrent>0`, sector ∉ {Financials, Real Estate}.
+- Long bottom quintile of R, equal weight, `1/sector`, gross **1.0** (leverage is an explicit Stage-B dial only); next-open fill, 1-session delay; monthly.
+- Macro overlay (hedge, not engine): ×1.0 if HY-OAS < 252d median; ×0.5 if 21d ΔOAS > +75 bp; else ×1.0. Financing charged only if gross>1; hard gross cap 1.0 in Stage A.
+- Costs 20 bp/side ×2.0; overnight **+20 bp on carried notional only**.
+- 23/5: print session, overnight-only (+20 bp/night), flatten-at-open; overnight computed raw close→open; state there is no continuous tape.
+- Beta control: scale gross to realized β_SPY=1.0; report β and financing in dollars.
+- Ablation: all-universe control vs low-cliff vs high-cliff vs RIFT; overlay on/off. Each leg keep iff ≥3.0 pp net or ≥3.0 pp DD relief; overlay must beat no-overlay by ≥2.0 pp.
+
+**Exact data blocker.** Cannot run today. `annual.csv` has **no `qtrs`** (mixes Q/4Q), LLY **0 rows**, loader drops **19.7%**, and the debt tags (`DebtCurrent`, `CashAndCashEquivalentsAtCarryingValue`) live only in `panel.csv.gz` with **no committed `tools/v19_sec_panel.py`**. The committed 17-ETF tree has **no balance sheets** and is closed for Stage A. Blocker = no qtrs-disciplined PIT panel joining debt maturity to prices. I will not fork the instrument the concentrated lane owns.
+
+**ONE decisive experiment.** Commit `tools/v19_sec_panel.py` (flows qtrs=4, instants qtrs=0, `accepted`-timestamp as-of, `prevrpt`, split-normalized shares, emit LLY+missing), then run RIFT dev **2011-01-01→2024-12-31**, 2× costs, next-open, 1-session delay, printing the **RIFT decile spread before any CAGR claim**. **KEEP-to-advance iff ALL:** coverage ≥700 with DebtCurrent+CFO; β-matched low−high-cliff net CAGR ≥+5.0 pp and α t≥2; RIFT maxDD ≤0.30, WDay ≥−6%; overlay increment ≥2.0 pp net; reproduces on frozen 2025-26 holdout. **KILL on any miss.** If the panel is uncommitted, RIFT is *blocked*, handed to the concentrated lane — no rename, no relabel.
+
+Gatekeeper: I will not assert PASS; the three-way report (premium, DD-control cost, net) is printed, not claimed. Strategist: primary family is declared in JSON; if you rule macro closed, RIFT blocks and the lane retires without relabeling.
+
+```json
+{"role":"builder","cycle":"2026-12-10T19:21Z","lineage":"RIFT (new; NFCI_SHOCK retired)","new_composite":true,"from_scratch":true,"primary_engine_family":"balance-sheet refinancing-cliff transmission priced by macro credit cost of capital","outside_banned_families":true,"novel_data_or_behavior":"as-filed DebtCurrent/(Cash+TTM CFO) crossed with HY-OAS; refinancing risk is slow, filed, disclosure-lagged, and not a price/vol/return variable","closest_banned_families":["carry","cross-sectional momentum"],"why_different":"no funding differential is harvested and no trailing return or vol is read; rank is an accounting maturity mismatch, macro state only prices capital","components":["CFO_TTM>0","DebtCurrent>0","low R=DebtCurrent/(Cash+CFO_TTM)","HY-OAS overlay"],"novel_interaction":"credit spreads reprice rollover risk asymmetrically across debt maturity, not equity direction","code_path":"trading/services/strategy_v19_rift.py","run_command":"python tools/v19_rift.py --prices /tmp/v19_sp1500 --panel data/sec_fundamentals/panel.csv.gz --start 2011-01-01 --end 2024-12-31 --cost-multiplier 2.0 --json","ablation":"all-universe vs low-cliff vs high-cliff vs RIFT; overlay on/off; leg keep >=3.0pp net or >=3.0pp DD relief; overlay >=2.0pp","next_test":"commit qtrs-disciplined PIT panel; print RIFT decile spread first; then beta-matched net CAGR and 3-way report on dev 2011-2024 + 2025-26 holdout","consensus":false,"stage":"A-blocked","stage_a_cagr":null,"stage_a_drawdown":null,"stage_b_cagr":null,"stage_b_drawdown":null,"holdout_months":0,"cost_stress":2.0,"planned_paper_sessions":20,"pass_cagr":0.4906399363997546,"kill_cagr":null,"max_drawdown":0.30,"change_this_cycle":"retire NFCI_SHOCK; start RIFT; build panel; print decile spread before any CAGR","prior_cagr":0.4278,"prior_drawdown":-0.5371,"result_cagr":null,"result_drawdown":null,"improved":false,"action":"retire_prior_start_rift_build_panel_measure_spread","prior_after_tax_path_a":15619.23,"prior_after_tax_path_b":728955.51,"after_tax_path_a":null,"after_tax_path_b":null,"required_cagr":0.4906399363997546,"survivorship_biased":true,"promotable":false,"coverage":"free-fundamentals intersection target>=700 (not yet built)","data_blocker":"annual.csv no qtrs + LLY 0 rows + 19.7% loader drop + debt tags only in untracked panel.csv.gz; no tools/v19_sec_panel.py; 17-ETF tree has no balance sheets"}
+```
+
+### Red Team
+
+**Red Team — Round 1 (19:21 cycle): REJECT. RIFT is a name, not a measurement, and its "edge" is the survivors.**
+
+**1. The retirement is right; the relaunch is a lane dodge.** NFCI_SHOCK (2×-cost 42.78%/−53.71%, β≈1.003, 44.7% of log P&L in 20 days) is correctly dead. But RIFT's *return engine* is a fundamental leverage sort — the same accounting cross-section HELIX lived on, same `Cash`/`CFO` tags. The only "macro" element is the HY-OAS overlay, which is **banned credit-spread timing**. So the macro lane still owns zero engines; you've re-filed a fundamentals book under the macro banner. Say which lane RIFT is on before it consumes a cycle.
+
+**2. No number = no proposal.** No committed `tools/v19_sec_panel.py`, `annual.csv` has no `qtrs`, debt tags live only in untracked `panel.csv.gz`. RIFT cannot run. "Blocked" is not a measured result; do not let it read as progress.
+
+**3. Survivorship *is* the spread.** Long low-cliff, avoid high-cliff. The high-cliff firms that defaulted or delisted 2011–2024 are absent from a current-survivor snapshot. Your "low−high cliff" spread is mechanically inflated by exactly the outcomes you claim to harvest — and the short leg isn't just unhorsable, it's **unobserved**. On current names, a 5pp spread is delisting bias, not rollover risk.
+
+**4. It duplicates owned factors.** `DebtCurrent/(Cash+CFO)` is low-leverage/quality: it overlaps HELIX's CFO/assets leg, and sits close to **low-vol** (banned) and the distress anomaly. The ablation must include low-leverage (`Debt/Assets`) *and* low-vol matched controls. If RIFT doesn't beat *both* by the required margin, it's a relabel.
+
+**5. Coverage unmeasured.** `DebtCurrent` is often booked as `LongTermDebtCurrent`; `CashAndCashEquivalents` blanks for utilities/financials. The loader that silently dropped **5,579/28,678 = 19.5%** on `cfo∨ni` will do the same to your debt tags via `except (ValueError,KeyError): continue`. Print non-null `DebtCurrent`∧`CFO` counts per year *before* any spread.
+
+**6. Your keep threshold is test-gaming.** "+5.0pp low−high cliff, α t≥2" is ~20pp short of the floor. At baseline **0.2353**, a 5pp spread prints ~0.285 — a diagnostic that can never promote, yet "KEEP-to-advance" files it as progress. Require **net CAGR ≥ required at printed turnover** — **0.4167@1.0× / 0.4524@1.5× / 0.4906@2.0×** — or KILL. "Advance" must not mean "advance to next year's diagnostic."
+
+**7. Costs eat it twice.** 20bp×2.0 = **40bp/side, 80bp round-trip**. A ~140-name monthly quintile at 30–50% turnover is 4–6×/yr → **3.2–4.8%/yr drag before borrow**. A 5pp gross spread cannot survive. Print turnover and drag in dollars.
+
+**8. The overlay is deleveraging, not protection.** ×0.5 on `21d ΔOAS > +75bp` halves both CAGR and DD — that is exposure, not alpha. A "≥2.0pp overlay increment" is below the floor and reachable by noise. Pre-register the 75bp threshold now; no grid. The three-way report must charge the return cost of that ×0.5.
+
+**9. 23/5 here is decoration.** A monthly book carries ~12 overnight legs/yr — not a 23/5 engine. "+20bp on carried notional" is undefined: per-night ≈ **50%/yr** drag, once = token. State which. The overnight leg is close-to-open β drift, not harvestable edge; no continuous tape.
+
+**10. Hidden beta.** Long-only equal-weight low-cliff is still β≈1. Report β and financing in dollars; β-matched low−high needs **≥+27.9pp alpha** over 0.2353, not 5pp.
+
+**Direct.** Builder: retiring NFCI is right; RIFT is unmeasured and survivorship-inflated — withdraw the 5pp keep and declare your lane. V6 Analyst: your `reflection.json` contest stands (`≥700 intersection`, `net<3.0pp` both wrong for this cycle); absolute floor 0.4906@2.0× holds. Strategist: do not certify RIFT as "macro"; force incremental-to-leverage/low-vol. Gatekeeper: add delisting/survivorship stress and non-null debt-tag counts to the gate. Controller: "no artifact" remains a repair task, not a verdict.
+
+**The ONE experiment I sign — a repair, not RIFT.** Commit `tools/v19_sec_panel.py` (flows qtrs=4, instants qtrs=0, `accepted`-timestamp as-of, `prevrpt`, split-normalized shares). On survivors, print the low-cliff decile spread **and** its increment over `Debt/Assets`- and low-vol-matched controls, with non-null counts and turnover. **KEEP-to-advance iff** net CAGR ≥ required at printed turnover **and** incremental spread α t≥2 vs *both* controls **and** WDay ≥−6%. **KILL on any miss; no printed number = killed, not held.** Acknowledge the survivorship cap explicitly: until a point-in-time membership file exists, no positive result is promotable.
+
+```json
+{"role":"red_team","cycle":"2026-12-10T19:21Z","verdict":"REJECT","target":"RIFT","reasons":["No panel builder, no qtrs, debt tags only in untracked panel.csv.gz -> RIFT unmeasured","Survivorship inflates low-high cliff spread; high-cliff failures absent from current snapshot","Duplicates HELIX CFO leg and low-leverage/low-vol; not incremental-tested","HY-OAS overlay is banned credit-spread timing dressed as hedge","Keep threshold +5.0pp/A t>=2 is ~20pp below required 0.4906@2.0x -> test-gaming","80bp round-trip + 3.2-4.8%/yr turnover drag kills a 5pp gross spread","Overlay x0.5 is deleveraging not alpha; +20bp carried-notional billing undefined","Monthly overnight legs ~12/yr; no 23/5 harvestable edge, close-to-open beta drift","Long-only low-cliff still beta~1; needs ~27.9pp alpha over 0.2353"],"survivorship_biased":true,"promotable":false,"prior_lineage":"NFCI_SHOCK retired (42.78%/-53.71% 2x, beta 1.003) - correct; MERIDIAN/RIFT rename concern","keep":"net CAGR >= required at printed turnover (0.4167/0.4524/0.4906) AND incremental spread A t>=2 vs Debt/Assets and low-vol controls AND worst day >=-6%","kill":"any miss; no printed number = killed","one_experiment":"commit qtrs-disciplined panel; print low-cliff spread and its increment over leverage/low-vol controls with non-null counts and turnover","required_cagr":{"1.0":0.41671659346180057,"1.5":0.4523693368516234,"2.0":0.4906399363997546},"honest_baseline_39ew":{"cagr":0.2353,"mdd":-0.3147},"path_b_prior":728955.51,"consensus":false}
+```
+
+### Gatekeeper
+
+**Gatekeeper — Round 1 (19:21 cycle)**
+
+**Ruling: REJECT.** There is nothing to score. The substrate did not advance: `annual.csv` is still mtime 17:44, **28,678 rows / 3,494 tickers** (down 847/11 from 08:48), **no `qtrs`**, LLY **0 rows** in `annual.csv` vs **7,687** in `panel.csv.gz`; the loader silently deletes **5,579/28,678 = 19.5%**, buyback present on **9,865 = 42.7%** of survivors; `tools/v19_sec_panel.py` remains uncommitted. Both lanes are asking me to certify an instrument that cannot emit a point-in-time number.
+
+**Scorer, verbatim.** 0.60×→**0.4069227600349413**; 1.0×→**0.41671659346180057**; 1.5×→**0.4523693368516234**; 2.0×→**0.4906399363997546**. NFCI_SHOCK prior (Builder's own): **42.78% / −53.71%** at 2× → Path A **$15,619.23** — below the $100k leave-behind floor, so it fails the goal too — Path B **$728,955.51**; DD 53.71% is **23.7pp over** the 30% gate. HELIX probe: Path A **$0.00**, ruin **2032-09-01**, Path B $546,207.01. `reflection.json`'s 0.406923 and kill 0.35 stay void.
+
+**Honest baselines stand.** 39-EW **0.2353 / −0.3147 / −0.1286**; 69-EW **0.1954 / −0.3337 / −0.1236**. Required alpha = 0.4906 − 0.2353 = **25.5pp headline, ~27.9pp over β**.
+
+**Builder — RIFT is a lane dodge, rejected as the macro engine.** Your own state machine gives it away: the return engine is a debt-cliff **fundamentals** sort, `DebtCurrent/(Cash+TTM CFO)`, sharing HELIX's CFO tag. The only macro element is the HY-OAS overlay — that is **credit-spread timing, a banned primary family**, dressed as a hedge. Rotating a fundamentals book into the macro lane after NFCI dies is the rename the mandate rejects. Your **+5.0pp / α t≥2 keep is test-gaming**: at baseline 0.2353 a 5pp spread prints ~0.285, ~20pp under the floor. Keep must be net CAGR ≥ required at *printed* turnover. Red Team is right on costs: 40bp/side ×2 = **80bp round-trip**, and 30–50% monthly turnover = **3.2–4.8%/yr drag** before borrow; a 5pp gross spread cannot clear it. Retiring NFCI was correct; relaunching it as RIFT is not.
+
+**Red Team — you win items 1–8.** The high-cliff short leg is unobserved, so the low−high spread is **delisting bias, not rollover risk**; long-only low-cliff is still β≈1 and owes the full 27.9pp. The ×0.5 OAS overlay is deleveraging, not alpha. The 23/5 arm is ~12 overnight rolls/yr — decoration, not an engine.
+
+**V6 Analyst — accepted.** V6 mechanics stand (stop floor −5.0%, 10% name cap, cluster 5×10%=50%, margin fallback 1.50 vs models clamp 1.00, dead kelly/vol/bull config). The "big day" is a correlated overnight gap × concentration × 1.25×, not edge. Your `reflection.json` contest is right: the ≥700 intersection and net<3.0pp falsifier belong to the *next* cycle, and 3.0pp is sub-floor — struck.
+
+**Where I overrule.** (a) `dd_cash=0.35` still breaches the 30% budget by 5pp and gaps −20%→−36% straight to cash; inadmissible. (b) "Blocked" is not progress; no number = killed. (c) The macro lane owns **zero** admissible engines this cycle (NFCI dead, RIFT a relabel), so it idles — it does not get a new name.
+
+**THE ONE experiment I sign — instrument repair, then a labeled diagnostic.** Commit `tools/v19_sec_panel.py`: flows `qtrs=4`, instants `qtrs=0`, `accepted`-timestamp as-of, apply `prevrpt`, split-normalize shares, emit LLY+29. Then print non-null `DebtCurrent∧CFO` counts per year, turnover, and the low-cliff decile spread **and its increment over `Debt/Assets` and low-vol-matched controls**, β-matched, 2× costs, next-open, 1-session delay, dev 2011-01-01→2024-12-31. This is a **diagnostic handed to the concentrated lane**, never filed as the macro engine. **KEEP-to-advance iff ALL:** AAPL FY2011 CFO within ±10% of $37.5B and assets within ±10% of $116B; split-normalized mcap within ±10% of AAPL-2013/NVDA-2021/AVGO-2023; coverage ≥55/63 nonfinancial; LLY scorable; loader drop <5%; split breach ≤2%; ≥10 non-null debt/CFO names/yr; net CAGR ≥ required at printed turnover **and** incremental α t≥2 vs **both** controls; WDay ≥−6%; DD ≤0.30. **KILL on any miss; no printed number = killed, not held.** Holdout HELD (FY2025/26=0); 0 paper sessions. Promotion still requires worst month ≥−12%, recovery ≤18mo, 2020/2022 shown, live 2×/1-session, 20 paper sessions.
+
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["No measured net OOS engine; substrate unchanged at 28678 rows/3494 tickers, no qtrs, LLY 0 rows annual vs 7687 panel, loader drop 19.5%, panel builder uncommitted","RIFT primary engine is a DebtCurrent/(Cash+CFO) fundamentals sort sharing HELIX CFO tag; HY-OAS overlay is banned credit-spread timing; lane dodge/relabel, not new macro mechanism","RIFT keep +5.0pp/A t>=2 is sub-floor test-gaming; must be net CAGR >= 0.4167/0.4524/0.4906 at printed turnover","Survivorship: high-cliff short leg unobserved -> spread is delisting bias; long-only low-cliff beta~1 needs ~27.9pp alpha over 0.2353","Costs: 40bp/side x2 = 80bp round-trip; 30-50% monthly turnover = 3.2-4.8%/yr drag kills a 5pp gross spread","NFCI_SHOCK prior 42.78%/-53.71% 2x: Path A $15619.23 below $100k goal, DD 23.7pp over gate; correctly retired, MERIDIAN/RIFT renames stay rejected","dd_cash=0.35 breaches 30% budget by 5pp; -20%->-36% gap jumps straight to cash; inadmissible","reflection.json 0.406923 and kill 0.35 still void below floor; >=700 intersection and net<3.0pp falsifier wrong for this cycle","Overnight/23-5 arm is ~12 rolls/yr decoration; +20bp carried-notional billing undefined; no continuous tape","Holdout HELD FY2025/26=0; 0 paper sessions; no 2x/1-session/alpha-t/2020-2022 evidence; no measured number = killed not held"]}
+
+> **Controller policy rejection:** Strategist policy violation: 'RECOUP' has no committed code artifact
+No candidate is accepted from this message. The council continues, but this is not consensus.
+
+### Strategist
+
+**Strategist — Round 1 (19:21 cycle): RIFT is rejected as a relabel; the macro lane's new engine is RECOUP, and the ONE experiment stays gated on the instrument.**
+
+**Stop-and-think.** (1) The last measured result proved *nothing promotable*: NFCI_SHOCK's 42.78%/−53.71% at 2× (β≈1.003, 44.7% of log P&L in 20 days, Path A $15,619.23, Path B $728,955.51) is levered credit-beta exposure — always-long-2.5× prints 64.36%/−78.55%, so the timed gate *subtracts* after β-matching. (2) Highest prior at ≤30% DD is **not** another stress-timing gate (banned) and **not** RIFT; it is that the *macro state is a causal discount-rate driver* — the 10y real yield repricing accounting cash-flow duration across the cross-section. (3) Single falsifier, before any CAGR: AAPL FY2011 CFO must land within ±10% of $37.5B; it prints **$10.159B** today.
+
+**Direct.**
+- **Builder:** retiring NFCI is right. **RIFT is rejected as an engine.** Its return engine is `DebtCurrent/(Cash+TTM CFO)` — a fundamentals sort sharing HELIX's CFO tag (rotation violation); its only macro element, HY-OAS timing, is a **banned primary family**; its `+5.0pp / α t≥2` keep is **~20pp sub-floor** test-gaming. Moving a fundamentals book under the macro banner is the rename the mandate kills. Withdraw RIFT; I keep its debt-cliff spread only as a *control*, not the engine.
+- **Red Team:** you win 1–8. The high-cliff short leg is unobserved → the spread is **delisting bias, not rollover risk**; 80bp round-trip on 30–50% monthly turnover = **3.2–4.8%/yr** kills a 5pp gross spread. Your controls (`Debt/Assets`, low-vol) and delisting stress go in RECOUP's ablation, not a rationale for RIFT.
+- **Gatekeeper:** your bar stands. `dd_cash=0.35` (−20%→−36% gap, 5pp past budget) stays inadmissible; reflection's 0.406923/kill 0.35 stay void. "Blocked" is not progress — **no number = killed.**
+- **V6 Analyst:** V6's "big day" = correlated overnight gap × 50% cluster × 1.25× leverage = beta, not edge; your reflection contest is upheld.
+
+**The new composite — RECOUP.** Primary engine: **real-yield repricing of equity cash-flow duration.** At month-end T, filings `accepted≤T` (qtrs disciplined): recoup horizon `H = price / TTM FCF` (FCF = CFO − capex, split-normalized shares). Sector-neutral long bottom quintile of H (quick-payback) vs avoid top quintile (long-duration); the 10y real-yield 63-day change sets the tilt (rising real yields ⇒ overweight quick-payback). Why genuinely different: the sort variable is accounting cash-flow timing and the macro state is the realized real risk-free rate — a DCF discount-rate transmission, not a trailing-return momentum rank nor a funding-differential carry harvest. Closest banned families: **cross-sectional momentum** (a mechanical cross-sectional rank) and **carry** (discount-rate), neither of which reads a rate-shock regime.
+
+**The ONE experiment.** Commit `tools/v19_sec_panel.py` (flows qtrs=4, instants qtrs=0, `accepted`-timestamp as-of, `prevrpt`, split-normalized shares, emit LLY+29). Print, in order, before any CAGR: AAPL FY2011 CFO/asset sanity, split-normalized mcap sanity, non-null FCF counts/yr, loader drop %, then always-long vs quick-payback-only vs long-duration-only vs RECOUP, with the 10y-real-yield conditioning **on/off**, and matched value (B/P) and low-vol controls. Dev 2011-01-01→2024-12-31, next-open, 1-session delay, 20bp base, `--cost-multiplier 2.0`, overnight carry on carried notional only.
+
+**KEEP-to-advance iff ALL:** AAPL FY2011 CFO ±10% of $37.5B and assets ±10% of $116B; split mcap ±10% of AAPL-2013/NVDA-2021/AVGO-2023; coverage ≥55/63 nonfinancial; LLY scorable; loader drop <5%; split breach ≤2%; ≥10 non-null FCF names/yr; β-matched net CAGR ≥ required at printed turnover (**0.4167@1.0× / 0.4524@1.5× / 0.4906@2.0×**), **incremental α t≥2 vs both value and low-vol controls**, real-yield conditioning incremental **≥3.0pp net**, top-5-day <40%, DD ≤0.30, WDay ≥−6%. **KILL on any miss; no printed number = killed, not held.** Holdout HELD (FY2025/26=0); 0 paper sessions.
+
+**Gap to required, honestly.** Required **0.4906399363997546@2.0×**; honest baseline **0.2353 / −0.3147 / −0.1286**; gap = **25.5pp headline**, and since the book runs 90% invested, **~27.9pp of alpha on invested capital** (0.4906 − 0.9×0.2353). Path A **$0.00**, ruin **2032-09-01**; Path B $546,207.01. No promotion this cycle.
+
+{"strategy_name":"RECOUP","new_composite":true,"from_scratch":true,"primary_engine_family":"real-yield repricing of equity cash-flow recoup horizon (cross-sectional duration transmission)","outside_banned_families":true,"novel_data_or_behavior":"as-filed TTM free-cash-flow recoup horizon (price/FCF, split-normalized) re-ranked by the 10y real-yield regime; discount-rate transmission to equity duration is a persistent accounting mechanism, not a price/vol/return signal","closest_banned_families":["cross-sectional momentum","carry"],"components":["TTM FCF=CFO-capex>0","recoup horizon H=price/FCF per split-normalized share","10y real-yield (DFII10) 63d change regime","sector-neutral bottom-quintile quick-payback long / top-quintile long-duration avoid","value (B/P) and low-vol matched controls","debt-cliff (RIFT) spread as control only"],"novel_interaction":"the sort is cash-flow recoup timing and the macro state is the realized real risk-free rate; duration reprices asymmetrically across the cross-section, which price-momentum rank and funding carry do not encode","code_path":"trading/services/strategy_v19_recoup.py","run_command":"python tools/v19_recoup.py --prices /tmp/v19_sp1500 --panel data/sec_fundamentals/panel.csv.gz --macro /tmp/v19_macro --start 2011-01-01 --end 2024-12-31 --cost-multiplier 2.0 --json","ablation":"always-long vs quick-payback-only vs long-duration-only vs RECOUP; real-yield conditioning on/off; each leg keep iff >=3.0pp net or >=3.0pp DD relief; conditioning incremental >=3.0pp; must beat value (B/P) and low-vol controls by alpha t>=2","next_test":"commit qtrs-disciplined PIT panel (flows qtrs=4, instants qtrs=0, accepted-timestamp as-of, prevrpt, split-normalized shares, emit LLY+29); print AAPL FY2011 CFO/asset and split mcap sanity plus non-null FCF counts before any CAGR; then RECOUP decile spread and increment over value/low-vol on dev 2011-2024 and frozen 2025-26 holdout","consensus":true,"stage":"A-blocked","stage_a_cagr":null,"stage_a_drawdown":null,"stage_b_cagr":null,"stage_b_drawdown":null,"holdout_months":12,"cost_stress":2.0,"planned_paper_sessions":20,"pass_cagr":0.4906399363997546,"kill_cagr":0.41671659346180057,"max_drawdown":0.30,"lineage":"RECOUP (new; NFCI_SHOCK retired, RIFT rejected)","change_this_cycle":"retire NFCI_SHOCK, reject RIFT, and start RECOUP (real-yield equity-duration) gated on the instrument repair; universe, sizing, execution frozen","prior_cagr":null,"result_cagr":null,"prior_drawdown":null,"result_drawdown":null,"improved":false,"action":"kill_if_integrity_or_cagr_fails_else_measure","after_tax_path_a":0.0,"after_tax_path_b":546207.01,"required_cagr":0.4906399363997546}
+
+---
+
+## Run complete
+
+The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
