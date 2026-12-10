@@ -22,16 +22,16 @@ diversified 28% CAGR at a tolerable drawdown.
 
 - The best diversified combination is a four-sleeve, inverse-vol weighted book
   of **risk parity + commodity trend + dual momentum top-5 + crypto trend**.
-  At **1.0x** it delivers **15.60% OOS CAGR, 1.14 Sharpe, 20.68% MaxDD**, worst
+  At **1.0x** it delivers **15.62% OOS CAGR, 1.14 Sharpe, 20.68% MaxDD**, worst
   year **−10.06%**, and a 1,000-path Monte Carlo 95th-percentile drawdown of
   **34.71%**.
-- At the **1.15x** tail-constrained point it delivers **16.64% OOS CAGR,
+- At the **1.15x** tail-constrained point it delivers **16.65% OOS CAGR,
   1.07 Sharpe, 24.28% MaxDD**, and a Monte Carlo 95th-percentile drawdown of
   **39.94%** — the highest diversified CAGR that keeps the 95th-percentile
   drawdown under 40%.
-- At the full **1.25x** promotable leverage cap it reaches **17.30% OOS CAGR,
+- At the full **1.25x** promotable leverage cap it reaches **17.32% OOS CAGR,
   1.03 Sharpe, 26.61% MaxDD**, but the Monte Carlo 95th-percentile drawdown is
-  **43.64%**. That is only defensible if a mid-40s tail drawdown is acceptable.
+  **43.58%**. That is only defensible if a mid-40s tail drawdown is acceptable.
 - The **absolute highest CAGR at ≤1.25x** is a concentrated **dual-momentum
   top-5 equal-weight** book: **26.69% OOS CAGR, 0.89 Sharpe, 40.23% MaxDD**,
   worst year **−21.17%**, Monte Carlo 95th-percentile drawdown **63.31%**. It
@@ -73,39 +73,39 @@ The universe is exactly the V12 mandate:
 
 | Ticker | Role | First bar | Last bar | Rows |
 |---|---|---:|---:|---:|
-| SPY | Equity | 2010-01-04 | 2026-12-08 | 4,259 |
-| QQQ | Equity | 2010-01-04 | 2026-12-08 | 4,259 |
-| IWM | Equity | 2010-01-04 | 2026-12-08 | 4,259 |
-| EFA | Equity | 2010-01-04 | 2026-12-08 | 4,259 |
-| EEM | Equity | 2010-01-04 | 2026-12-08 | 4,259 |
-| EWJ | Equity | 2010-01-04 | 2026-12-08 | 4,259 |
-| TLT | Bond | 2010-01-04 | 2026-12-08 | 4,259 |
-| IEF | Bond | 2010-01-04 | 2026-12-08 | 4,259 |
-| SHY | Bond | 2010-01-04 | 2026-12-08 | 4,259 |
-| LQD | Bond | 2010-01-04 | 2026-12-08 | 4,259 |
-| HYG | Bond | 2010-01-04 | 2026-12-08 | 4,259 |
-| TIP | Bond | 2010-01-04 | 2026-12-08 | 4,259 |
-| GLD | Commodity | 2010-01-04 | 2026-12-08 | 4,259 |
-| SLV | Commodity | 2010-01-04 | 2026-12-08 | 4,259 |
-| DBC | Commodity | 2010-01-04 | 2026-12-08 | 4,259 |
-| USO | Commodity | 2010-01-04 | 2026-12-08 | 4,259 |
-| XLE | Sector | 2010-01-04 | 2026-12-08 | 4,259 |
-| XLF | Sector | 2010-01-04 | 2026-12-08 | 4,259 |
-| XLK | Sector | 2010-01-04 | 2026-12-08 | 4,259 |
-| XLV | Sector | 2010-01-04 | 2026-12-08 | 4,259 |
-| XLI | Sector | 2010-01-04 | 2026-12-08 | 4,259 |
-| XLP | Sector | 2010-01-04 | 2026-12-08 | 4,259 |
-| XLU | Sector | 2010-01-04 | 2026-12-08 | 4,259 |
-| XLB | Sector | 2010-01-04 | 2026-12-08 | 4,259 |
-| XLRE | Sector | 2015-10-08 | 2026-12-08 | 2,808 |
-| XLY | Sector | 2010-01-04 | 2026-12-08 | 4,259 |
-| XLC | Sector | 2018-06-19 | 2026-12-08 | 2,130 |
+| SPY | Equity | 2010-01-04 | 2026-12-09 | 4,260 |
+| QQQ | Equity | 2010-01-04 | 2026-12-09 | 4,260 |
+| IWM | Equity | 2010-01-04 | 2026-12-09 | 4,260 |
+| EFA | Equity | 2010-01-04 | 2026-12-09 | 4,260 |
+| EEM | Equity | 2010-01-04 | 2026-12-09 | 4,260 |
+| EWJ | Equity | 2010-01-04 | 2026-12-09 | 4,260 |
+| TLT | Bond | 2010-01-04 | 2026-12-09 | 4,260 |
+| IEF | Bond | 2010-01-04 | 2026-12-09 | 4,260 |
+| SHY | Bond | 2010-01-04 | 2026-12-09 | 4,260 |
+| LQD | Bond | 2010-01-04 | 2026-12-09 | 4,260 |
+| HYG | Bond | 2010-01-04 | 2026-12-09 | 4,260 |
+| TIP | Bond | 2010-01-04 | 2026-12-09 | 4,260 |
+| GLD | Commodity | 2010-01-04 | 2026-12-09 | 4,260 |
+| SLV | Commodity | 2010-01-04 | 2026-12-09 | 4,260 |
+| DBC | Commodity | 2010-01-04 | 2026-12-09 | 4,260 |
+| USO | Commodity | 2010-01-04 | 2026-12-09 | 4,260 |
+| XLE | Sector | 2010-01-04 | 2026-12-09 | 4,260 |
+| XLF | Sector | 2010-01-04 | 2026-12-09 | 4,260 |
+| XLK | Sector | 2010-01-04 | 2026-12-09 | 4,260 |
+| XLV | Sector | 2010-01-04 | 2026-12-09 | 4,260 |
+| XLI | Sector | 2010-01-04 | 2026-12-09 | 4,260 |
+| XLP | Sector | 2010-01-04 | 2026-12-09 | 4,260 |
+| XLU | Sector | 2010-01-04 | 2026-12-09 | 4,260 |
+| XLB | Sector | 2010-01-04 | 2026-12-09 | 4,260 |
+| XLRE | Sector | 2015-10-08 | 2026-12-09 | 2,809 |
+| XLY | Sector | 2010-01-04 | 2026-12-09 | 4,260 |
+| XLC | Sector | 2018-06-19 | 2026-12-09 | 2,131 |
 | BTC-USD | Crypto | 2014-09-17 | 2026-12-06 | 4,463 |
 | ETH-USD | Crypto | 2017-11-09 | 2026-12-06 | 3,314 |
-| BIL | Cash proxy | 2010-01-04 | 2026-12-08 | 4,259 |
-| SGOV | Cash proxy | 2020-06-01 | 2026-12-08 | 1,640 |
+| BIL | Cash proxy | 2010-01-04 | 2026-12-09 | 4,260 |
+| SGOV | Cash proxy | 2020-06-01 | 2026-12-09 | 1,641 |
 
-The snapshot on disk runs through **2026-12-08**; the simulation stops at the
+The snapshot on disk runs through **2026-12-09**; the simulation stops at the
 last complete week, **2026-12-04**, so every report below is measured through
 that date (4,257 SPY sessions inside the simulation window).
 
@@ -117,7 +117,7 @@ delisted names in this snapshot.
 
 **Clock and crypto alignment.** The simulation clock is the US equity session
 calendar taken from SPY (4,257 sessions through the 2026-12-04 simulation end;
-4,259 bars exist in the refreshed file). Crypto is sampled on those same
+4,260 bars exist in the refreshed file). Crypto is sampled on those same
 sessions: a crypto position is marked and traded at the crypto bar whose date
 is the US session date. Weekend and US-holiday crypto bars are deliberately
 not inserted into the equity clock. This avoids fabricating an equity bar on a
@@ -172,13 +172,13 @@ by average equity, annualised.
 
 | Variant | IS CAGR | IS Sharpe | IS MaxDD | OOS CAGR | OOS Sharpe | OOS MaxDD | OOS worst yr | OOS worst mo | OOS turn/yr | OOS cost bps/yr |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| `trend_all` (200d SMA, inv-vol) | 5.32% | 0.87 | 10.74% | 5.09% | 0.60 | 22.75% | -16.56% | -9.52% | 6.16x | 33.72 |
-| `trend_all_cap25` (25% name cap) | 5.37% | 0.78 | 12.40% | 6.09% | 0.67 | 22.67% | -15.63% | -9.23% | 5.81x | 31.92 |
+| `trend_all` (200d SMA, inv-vol) | 5.32% | 0.87 | 10.74% | 5.11% | 0.60 | 22.75% | -16.56% | -9.52% | 6.16x | 33.72 |
+| `trend_all_cap25` (25% name cap) | 5.37% | 0.78 | 12.40% | 6.10% | 0.67 | 22.67% | -15.63% | -9.23% | 5.81x | 31.92 |
 | `trend_all_equal` (equal weight, sensitivity) | 7.44% | 0.78 | 14.73% | 12.67% | 0.96 | 20.89% | -13.68% | -9.40% | 5.12x | 28.17 |
 | `crypto_trend` (raw, -25% stop) | 38.62% | 0.96 | 71.36% | 27.39% | 0.72 | 80.11% | -37.87% | -49.25% | 2.96x | 14.82 |
 | `commodity_trend` (GLD/SLV/DBC/USO) | -5.09% | -0.33 | 55.39% | 17.46% | 0.87 | 28.34% | -4.25% | -14.49% | 5.87x | 49.73 |
-| `risk_parity` (5 classes) | 5.10% | 0.84 | 9.62% | 8.78% | 0.97 | 17.84% | -12.27% | -7.17% | 3.40x | 20.08 |
-| `risk_parity_trend` (with 200d filter) | 5.08% | 0.83 | 11.51% | 6.88% | 0.75 | 23.74% | -17.67% | -9.64% | 7.11x | 39.79 |
+| `risk_parity` (5 classes) | 5.10% | 0.84 | 9.62% | 8.81% | 0.97 | 17.83% | -12.27% | -7.17% | 3.40x | 20.08 |
+| `risk_parity_trend` (with 200d filter) | 5.08% | 0.83 | 11.51% | 6.91% | 0.75 | 23.74% | -17.67% | -9.64% | 7.11x | 39.79 |
 | `dual_momentum` (top 5, inv-vol) | 7.94% | 0.66 | 20.66% | 17.11% | 0.92 | 25.25% | -11.65% | -9.88% | 9.66x | 53.70 |
 | `dual_momentum_equal` (top 5, equal) | 15.19% | 0.96 | 26.95% | 24.08% | 0.95 | 31.48% | -15.43% | -10.56% | 6.80x | 37.77 |
 | `crypto_vol20` (20% vol target) | 14.88% | 0.79 | 33.80% | 15.29% | 0.68 | 46.04% | -24.71% | -26.18% | 2.83x | 14.18 |
@@ -188,11 +188,11 @@ by average equity, annualised.
 ### 1. Cross-asset time-series trend
 
 The literal mandate — hold every risk asset while its own 200-session trend is
-up, inverse-vol weights, monthly — produces only **5.09% OOS CAGR** and a
+up, inverse-vol weights, monthly — produces only **5.11% OOS CAGR** and a
 **22.75% MaxDD**. The reason is structural: inverse-vol across a universe that
 contains SHY, IEF and TLT puts most of the book in low-volatility duration.
 The result is a bond-heavy trend book, not an equity-like return stream. A 25%
-per-name cap improves OOS CAGR to **6.09%** but does not change the conclusion.
+per-name cap improves OOS CAGR to **6.10%** but does not change the conclusion.
 Equal-weighting the trending names is much better (**12.67% OOS CAGR, 0.96
 Sharpe, 20.89% MaxDD**), but that is a weighting sensitivity, not the specified
 inverse-vol rule. The honest read is that pure inverse-vol across the full
@@ -236,8 +236,8 @@ Class-level inverse-vol with within-class inverse-vol, monthly:
 
 | Variant | OOS CAGR | OOS Sharpe | OOS MaxDD | Worst year | Turnover | Cost |
 |---|---:|---:|---:|---:|---:|---:|
-| No trend filter | **8.78%** | **0.97** | **17.84%** | -12.27% | 3.40x | 20.1 bps/yr |
-| With 200d trend filter | 6.88% | 0.75 | 23.74% | -17.67% | 7.11x | 39.8 bps/yr |
+| No trend filter | **8.81%** | **0.97** | **17.83%** | -12.27% | 3.40x | 20.1 bps/yr |
+| With 200d trend filter | 6.91% | 0.75 | 23.74% | -17.67% | 7.11x | 39.8 bps/yr |
 
 The trend filter **hurt** on every metric and more than doubled turnover. In
 this universe, the filter tends to cut bonds and commodities at exactly the
@@ -273,15 +273,15 @@ sleeves survive:
 `trend_all`, `crypto_vol30`, `commodity_trend`, `risk_parity`,
 `risk_parity_trend`, `dual_momentum_equal`.
 
-Naively combining all six with inverse-vol weights gives only **10.91% OOS
-CAGR, 1.02 Sharpe, 21.00% MaxDD**. The reason is redundancy: `trend_all` and
+Naively combining all six with inverse-vol weights gives only **10.93% OOS
+CAGR, 1.03 Sharpe, 21.00% MaxDD**. The reason is redundancy: `trend_all` and
 `risk_parity_trend` are highly correlated with `risk_parity` (0.78 and 0.85)
 and are dominated by it on OOS CAGR, Sharpe and MaxDD. Dropping those two
 *dominated* sleeves gives the three-sleeve pruned book:
 
 `commodity_trend` 25.2% + `risk_parity` 54.1% + `dual_momentum_equal` 20.7%:
 
-- **14.75% OOS CAGR, 1.15 Sharpe, 20.12% MaxDD**, worst year **−7.28%**.
+- **14.76% OOS CAGR, 1.15 Sharpe, 20.12% MaxDD**, worst year **−7.28%**.
 
 Crypto is also dominated on standalone CAGR/Sharpe/MaxDD by commodity trend,
 but standalone dominance ignores correlation. `crypto_vol30` has only
@@ -291,17 +291,17 @@ but standalone dominance ignores correlation. `crypto_vol30` has only
 `commodity_trend` 22.3% + `risk_parity` 47.8% + `dual_momentum_equal` 18.3% +
 `crypto_vol30` 11.7%:
 
-- **15.60% OOS CAGR, 1.14 Sharpe, 20.68% MaxDD**, worst year **−10.06%**.
+- **15.62% OOS CAGR, 1.14 Sharpe, 20.68% MaxDD**, worst year **−10.06%**.
 - IS: **6.88% CAGR, 0.82 Sharpe, 12.16% MaxDD**.
-- Full 2011-2026: **11.13% CAGR, 0.99 Sharpe, 20.68% MaxDD**.
+- Full 2011-2026: **11.14% CAGR, 0.99 Sharpe, 20.68% MaxDD**.
 
 The full survivor set and the pruned/best sets are shown side by side:
 
 | Ensemble | Sleeves | IS CAGR | IS Sharpe | IS MaxDD | OOS CAGR | OOS Sharpe | OOS MaxDD | OOS worst yr | OOS worst mo | Full CAGR | Full MaxDD |
-|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
-| All survivors | 6 | 6.11% | 0.90 | 9.17% | 10.91% | 1.02 | 21.00% | -13.49% | -7.95% | 8.47% | 21.00% |
-| Dominance-pruned | 3 | 4.68% | 0.60 | 12.67% | 14.75% | 1.15 | 20.12% | -7.28% | -7.68% | 9.57% | 20.12% |
-| **Best (pruned + crypto)** | **4** | **6.88%** | **0.82** | **12.16%** | **15.60%** | **1.14** | **20.68%** | **-10.06%** | **-9.29%** | **11.13%** | **20.68%** |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| All survivors | 6 | 6.11% | 0.90 | 9.17% | 10.93% | 1.03 | 21.00% | -13.49% | -7.95% | 8.48% | 21.00% |
+| Dominance-pruned | 3 | 4.68% | 0.60 | 12.67% | 14.76% | 1.15 | 20.12% | -7.28% | -7.68% | 9.58% | 20.12% |
+| **Best (pruned + crypto)** | **4** | **6.88%** | **0.82** | **12.16%** | **15.62%** | **1.14** | **20.68%** | **-10.06%** | **-9.29%** | **11.14%** | **20.68%** |
 
 ### OOS correlation matrix (best ensemble)
 
@@ -328,15 +328,15 @@ reported, including the weak first fold.
 | All survivors | 2011-01-03..2014-12-31 | 3.70% | 0.60 | 7.04% | 1.52% |
 | All survivors | 2015-01-01..2018-12-31 | 8.58% | 1.17 | 9.17% | -5.19% |
 | All survivors | 2019-01-01..2022-12-31 | 9.68% | 0.83 | 21.00% | -13.49% |
-| All survivors | 2023-01-01..2026-12-04 | 12.20% | 1.33 | 8.53% | 2.59% |
+| All survivors | 2023-01-01..2026-12-04 | 12.23% | 1.33 | 8.53% | 2.72% |
 | Dominance-pruned | 2011-01-03..2014-12-31 | 1.54% | 0.22 | 12.67% | -0.94% |
 | Dominance-pruned | 2015-01-01..2018-12-31 | 7.91% | 1.00 | 10.93% | -5.42% |
 | Dominance-pruned | 2019-01-01..2022-12-31 | 14.71% | 1.05 | 20.12% | -7.28% |
-| Dominance-pruned | 2023-01-01..2026-12-04 | 14.80% | 1.28 | 11.36% | 6.57% |
+| Dominance-pruned | 2023-01-01..2026-12-04 | 14.83% | 1.28 | 11.36% | 6.67% |
 | **Best** | **2011-01-03..2014-12-31** | **1.39%** | **0.22** | **11.18%** | **-0.80%** |
 | **Best** | **2015-01-01..2018-12-31** | **12.66%** | **1.29** | **12.15%** | **-8.66%** |
 | **Best** | **2019-01-01..2022-12-31** | **15.82%** | **1.06** | **20.68%** | **-10.06%** |
-| **Best** | **2023-01-01..2026-12-04** | **15.40%** | **1.25** | **11.71%** | **2.94%** |
+| **Best** | **2023-01-01..2026-12-04** | **15.43%** | **1.25** | **11.71%** | **3.03%** |
 
 All four folds are positive, but the 2011-2014 fold is only **1.39% CAGR**.
 That is the honest weak spot: the diversified book did very little while
@@ -367,11 +367,11 @@ the Monte Carlo 95th-percentile drawdown is still just under 40%.
 
 | Leverage | Avg gross | OOS CAGR | OOS Sharpe | OOS MaxDD | OOS worst yr | OOS worst mo | Years to recover a 50% DD |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 1.00x | 1.00x | 15.60% | 1.14 | 20.68% | -10.06% | -9.29% | 4.78 |
-| **1.15x** | **1.15x** | **16.64%** | **1.07** | **24.28%** | **-12.63%** | **-10.70%** | **4.50** |
-| 1.25x | 1.25x | 17.30% | 1.03 | 26.61% | -14.34% | -11.63% | 4.34 |
-| 1.50x (diagnostic) | 1.50x | 18.89% | 0.95 | 32.19% | -18.52% | -13.92% | 4.01 |
-| 2.00x (diagnostic) | 1.99x | 21.69% | 0.86 | 42.36% | -26.62% | -18.53% | 3.53 |
+| 1.00x | 1.00x | 15.62% | 1.14 | 20.68% | -10.06% | -9.29% | 4.78 |
+| **1.15x** | **1.15x** | **16.65%** | **1.07** | **24.28%** | **-12.63%** | **-10.70%** | **4.50** |
+| 1.25x | 1.25x | 17.32% | 1.03 | 26.61% | -14.34% | -11.63% | 4.34 |
+| 1.50x (diagnostic) | 1.50x | 18.91% | 0.95 | 32.19% | -18.52% | -13.92% | 4.00 |
+| 2.00x (diagnostic) | 1.99x | 21.71% | 0.86 | 42.36% | -26.62% | -18.53% | 3.53 |
 
 The **+100% recovery fact**: after a 50% drawdown, the book must return
 **+100%** just to get back to the old peak. The last column is the number of
@@ -384,35 +384,35 @@ increases the chance of needing it.
 
 | Vol target | Leverage cap | Avg gross | OOS CAGR | OOS Sharpe | OOS MaxDD | OOS worst yr | Years to recover a 50% DD |
 |---:|---:|---:|---:|---:|---:|---:|---:|
-| 10% | 1.00x | 0.88x | 11.33% | 1.04 | 18.31% | -4.99% | 6.46 |
-| 10% | 1.25x | 0.99x | 11.05% | 0.96 | 20.31% | -4.34% | 6.61 |
-| 10% | 1.50x | 1.08x | 10.85% | 0.92 | 21.46% | -5.60% | 6.73 |
-| 10% | 2.00x | 1.18x | 10.94% | 0.90 | 21.99% | -5.91% | 6.68 |
-| 15% | 1.00x | 0.97x | 14.30% | 1.10 | 20.26% | -8.09% | 5.19 |
-| 15% | 1.25x | 1.16x | 14.80% | 0.99 | 25.27% | -9.51% | 5.02 |
-| 15% | 1.50x | 1.31x | 14.70% | 0.92 | 27.85% | -8.81% | 5.05 |
-| 15% | 2.00x | 1.53x | 13.96% | 0.83 | 31.26% | -9.88% | 5.30 |
-| 20% | 1.00x | 0.99x | 15.04% | 1.11 | 20.69% | -10.06% | 4.95 |
-| 20% | 1.25x | 1.22x | 16.36% | 1.01 | 25.58% | -12.14% | 4.58 |
-| 20% | 1.50x | 1.42x | 16.97% | 0.93 | 30.61% | -13.49% | 4.42 |
-| 20% | 2.00x | 1.74x | 16.91% | 0.83 | 36.90% | -13.62% | 4.44 |
-| 25% | 1.00x | 1.00x | 15.32% | 1.12 | 20.68% | -10.06% | 4.86 |
-| 25% | 1.25x | 1.24x | 16.67% | 1.00 | 26.61% | -14.34% | 4.49 |
-| 25% | 1.50x | 1.47x | 17.93% | 0.93 | 30.61% | -16.61% | 4.20 |
-| 25% | 2.00x | 1.87x | 18.85% | 0.83 | 40.28% | -19.50% | 4.01 |
-| 30% | 1.00x | 1.00x | 15.42% | 1.13 | 20.68% | -10.06% | 4.83 |
-| 30% | 1.25x | 1.25x | 16.93% | 1.01 | 26.61% | -14.34% | 4.43 |
-| 30% | 1.50x | 1.49x | 18.15% | 0.93 | 32.20% | -18.52% | 4.16 |
-| 30% | 2.00x | 1.93x | 20.08% | 0.84 | 40.18% | -22.26% | 3.79 |
-| 35% | 1.00x | 1.00x | 15.53% | 1.13 | 20.68% | -10.06% | 4.80 |
-| 35% | 1.25x | 1.25x | 17.04% | 1.02 | 26.61% | -14.34% | 4.40 |
-| 35% | 1.50x | 1.49x | 18.44% | 0.94 | 32.19% | -18.52% | 4.10 |
-| 35% | 2.00x | 1.96x | 20.48% | 0.84 | 41.30% | -25.23% | 3.72 |
+| 10% | 1.00x | 0.88x | 11.34% | 1.04 | 18.31% | -4.99% | 6.45 |
+| 10% | 1.25x | 0.99x | 11.06% | 0.96 | 20.31% | -4.34% | 6.61 |
+| 10% | 1.50x | 1.08x | 10.86% | 0.92 | 21.46% | -5.53% | 6.73 |
+| 10% | 2.00x | 1.18x | 10.95% | 0.90 | 21.99% | -5.85% | 6.67 |
+| 15% | 1.00x | 0.97x | 14.31% | 1.10 | 20.26% | -8.09% | 5.18 |
+| 15% | 1.25x | 1.16x | 14.82% | 0.99 | 25.27% | -9.51% | 5.02 |
+| 15% | 1.50x | 1.31x | 14.72% | 0.92 | 27.85% | -8.81% | 5.05 |
+| 15% | 2.00x | 1.53x | 13.97% | 0.83 | 31.26% | -9.79% | 5.30 |
+| 20% | 1.00x | 0.99x | 15.05% | 1.11 | 20.69% | -10.06% | 4.94 |
+| 20% | 1.25x | 1.22x | 16.38% | 1.01 | 25.58% | -12.14% | 4.57 |
+| 20% | 1.50x | 1.42x | 16.99% | 0.93 | 30.61% | -13.49% | 4.42 |
+| 20% | 2.00x | 1.74x | 16.93% | 0.83 | 36.90% | -13.62% | 4.43 |
+| 25% | 1.00x | 1.00x | 15.33% | 1.12 | 20.68% | -10.06% | 4.86 |
+| 25% | 1.25x | 1.24x | 16.69% | 1.00 | 26.61% | -14.34% | 4.49 |
+| 25% | 1.50x | 1.47x | 17.95% | 0.93 | 30.61% | -16.61% | 4.20 |
+| 25% | 2.00x | 1.87x | 18.88% | 0.83 | 40.28% | -19.50% | 4.01 |
+| 30% | 1.00x | 1.00x | 15.44% | 1.13 | 20.68% | -10.06% | 4.83 |
+| 30% | 1.25x | 1.25x | 16.95% | 1.01 | 26.61% | -14.34% | 4.43 |
+| 30% | 1.50x | 1.49x | 18.17% | 0.93 | 32.20% | -18.52% | 4.15 |
+| 30% | 2.00x | 1.93x | 20.11% | 0.84 | 40.18% | -22.26% | 3.78 |
+| 35% | 1.00x | 1.00x | 15.54% | 1.13 | 20.68% | -10.06% | 4.80 |
+| 35% | 1.25x | 1.25x | 17.06% | 1.02 | 26.61% | -14.34% | 4.40 |
+| 35% | 1.50x | 1.49x | 18.46% | 0.94 | 32.19% | -18.52% | 4.09 |
+| 35% | 2.00x | 1.96x | 20.51% | 0.84 | 41.30% | -25.23% | 3.72 |
 
 The frontier is flat-to-modest because the best ensemble already runs at only
 **13.58%** OOS volatility. Vol targeting at 10-15% often de-levers below 1.0x;
 at 30-35% it simply pins the leverage cap. The best 1.25x grid point is
-**17.04% CAGR, 1.02 Sharpe, 26.61% MaxDD** — a modest improvement over 1.0x,
+**17.06% CAGR, 1.02 Sharpe, 26.61% MaxDD** — a modest improvement over 1.0x,
 not a transformation.
 
 ### High-CAGR diagnostics (not the recommendation)
@@ -444,18 +444,18 @@ bootstrap, not an iid shuffle.
 
 | Ensemble | Leverage | Median CAGR | 5th pct CAGR | Median MaxDD | 95th pct MaxDD |
 |---|---:|---:|---:|---:|---:|
-| All survivors | 1.00x | 11.04% | 4.56% | 17.66% | 28.80% |
-| All survivors | 1.15x | 11.42% | 3.97% | 20.76% | 33.82% |
-| All survivors | 1.25x | 11.66% | 3.56% | 22.82% | 36.93% |
-| Dominance-pruned | 1.00x | 14.83% | 6.77% | 18.81% | 30.25% |
-| Dominance-pruned | 1.15x | 15.75% | 6.46% | 21.99% | 35.10% |
-| Dominance-pruned | 1.25x | 16.34% | 6.23% | 24.02% | 38.36% |
-| **Best** | **1.00x** | **15.87%** | **7.09%** | **20.86%** | **34.71%** |
-| **Best** | **1.15x** | **16.95%** | **6.79%** | **24.28%** | **39.94%** |
-| **Best** | **1.25x** | **17.66%** | **6.57%** | **26.49%** | **43.64%** |
+| All survivors | 1.00x | 11.04% | 4.57% | 17.61% | 28.80% |
+| All survivors | 1.15x | 11.43% | 3.97% | 20.71% | 33.74% |
+| All survivors | 1.25x | 11.68% | 3.57% | 22.80% | 36.87% |
+| Dominance-pruned | 1.00x | 14.84% | 6.77% | 18.81% | 30.22% |
+| Dominance-pruned | 1.15x | 15.77% | 6.46% | 21.97% | 35.10% |
+| Dominance-pruned | 1.25x | 16.37% | 6.23% | 24.01% | 38.36% |
+| **Best** | **1.00x** | **15.88%** | **7.11%** | **20.85%** | **34.71%** |
+| **Best** | **1.15x** | **16.97%** | **6.82%** | **24.23%** | **39.94%** |
+| **Best** | **1.25x** | **17.68%** | **6.60%** | **26.46%** | **43.58%** |
 
 The tail is the point. At 1.15x the 95th-percentile drawdown is **39.94%** —
-right at the 40% line. At 1.25x it is **43.64%**. The 1.0x book is the only one
+right at the 40% line. At 1.25x it is **43.58%**. The 1.0x book is the only one
 with a comfortable tail cushion (**34.71%**). The 5th-percentile CAGR is still
 positive at every leverage (**6.6–7.1%** for the best ensemble), which is a
 useful sanity check.
@@ -468,12 +468,12 @@ useful sanity check.
 
 | Slippage | OOS CAGR | OOS Sharpe | OOS MaxDD | OOS worst yr |
 |---:|---:|---:|---:|---:|
-| 0 bps | 15.60% | 1.14 | 20.68% | -10.06% |
-| 5 bps | 15.33% | 1.12 | 20.84% | -10.26% |
-| 10 bps | 15.06% | 1.10 | 20.99% | -10.45% |
+| 0 bps | 15.62% | 1.14 | 20.68% | -10.06% |
+| 5 bps | 15.34% | 1.12 | 20.84% | -10.26% |
+| 10 bps | 15.07% | 1.10 | 20.99% | -10.45% |
 
 The strategy is not cost-fragile. Adding 10 bps to every fill costs about
-**0.54 pp** of OOS CAGR and **0.04** of Sharpe. The weighted implementation
+**0.55 pp** of OOS CAGR and **0.04** of Sharpe. The weighted implementation
 cost of the best ensemble is roughly **30 bps/yr** before the slippage add-on:
 commodity trend 49.7 bps, risk parity 20.1 bps, dual momentum equal 37.8 bps,
 crypto 17.4 bps, at the stated weights.
@@ -497,13 +497,13 @@ crypto 17.4 bps, at the stated weights.
 | 2023 | 15.11% |
 | 2024 | 21.73% |
 | 2025 | 21.28% |
-| 2026 | 2.94% |
+| 2026 | 3.03% |
 
 The book is not a single-year wonder, but it is also not smooth: 2011-2015
 are essentially flat, 2017 is a +45.79% outlier driven by the crypto/dual-
 momentum sleeves, and 2022 is the only double-digit losing year at **−10.06%**.
 The OOS-only table is 2019-2026: 11.59%, 34.73%, 33.01%, −10.06%, 15.11%,
-21.73%, 21.28%, 2.94%.
+21.73%, 21.28%, 3.03%.
 
 **Worst drawdown month.** The worst calendar month in the full sample is
 **November 2026 at −9.29%**; in OOS the same month is the worst. The maximum
@@ -517,20 +517,20 @@ to **−11.63%**.
 ## 8. What the reset actually proved
 
 1. **New assets help, but mostly as small sleeves.** Crypto adds about
-   **0.85 pp** of OOS CAGR to the diversified ensemble (15.60% vs 14.75%
+   **0.86 pp** of OOS CAGR to the diversified ensemble (15.62% vs 14.76%
    without it) and slightly lowers Sharpe (1.14 vs 1.15) while adding a little
    drawdown (20.68% vs 20.12%). Its value is the **0.11–0.58** correlation,
    not a standalone return claim.
 2. **The pure inverse-vol mandate is bond-heavy.** Cross-asset trend on all
-   assets at inverse-vol weights returns only **5.09%** OOS because duration
+   assets at inverse-vol weights returns only **5.11%** OOS because duration
    dominates the risk budget. Capping or equal-weighting the trend book fixes
    that, but those are weighting changes, not the literal screen.
 3. **Commodity trend is a regime sleeve.** It has a negative IS
    (**−5.09%**) and a strong OOS (**17.46%**). It earns its place through
    correlation, not through a stable standalone record.
 4. **Risk-parity trend filtering hurt.** The 200-session filter lowered OOS
-   CAGR from 8.78% to 6.88%, lowered Sharpe from 0.97 to 0.75, raised MaxDD
-   from 17.84% to 23.74%, and doubled turnover.
+   CAGR from 8.81% to 6.91%, lowered Sharpe from 0.97 to 0.75, raised MaxDD
+   from 17.83% to 23.74%, and doubled turnover.
 5. **Dual momentum is the highest-CAGR engine.** Top-5 equal weight reaches
    **24.08%** OOS at 1.0x, but with **31.48%** MaxDD and **−15.43%** worst
    year. At 1.25x it reaches **26.69%** with **40.23%** MaxDD and a **63.31%**
@@ -574,7 +574,7 @@ not be conflated. No V10.1, execution, broker or settings edits were made.
 The static table is the cleanest leverage diagnostic. The vol-target grid is
 in Section 5. The static 1.15x and 1.25x rows are the only promotable leverage
 points; 1.5x and 2.0x are diagnostics. At 1.15x the Monte Carlo 95th-percentile
-drawdown is **39.94%**; at 1.25x it is **43.64%**.
+drawdown is **39.94%**; at 1.25x it is **43.58%**.
 
 ## Appendix C — reproducibility
 
