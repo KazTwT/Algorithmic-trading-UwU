@@ -83,8 +83,10 @@ COUNCIL MANDATE
   debt, cash, equity and interest tags for 2011-2024, each with the filing's
   `accepted` timestamp and `qtrs` (0=instant, 1=quarter, 4=annual). Use
   `accepted` for the point-in-time as-of join and never a later restatement.
-  If the directory is absent, say so and run the non-fundamental part; do not
-  fabricate fundamentals.
+  FSDS covers us-gaap facts; `EntityCommonStockSharesOutstanding` (a dei cover
+  tag) is mostly absent, so prefer `CommonStockSharesOutstanding` for share
+  counts and treat the dei tag as optional. If the directory is absent, say so
+  and run the non-fundamental part; do not fabricate fundamentals.
 - CONCENTRATED-STOCK LANE: single-stock concentration is explicitly allowed in
   Stage A research. The operator held LLY for roughly a year and reports about
   20% return; LLY is in the S&P 500 snapshot. Treat that as a clue to design a

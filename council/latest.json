@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-10 04:48 UTC",
+  "run_utc": "2026-12-10 06:14 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -20,13 +20,16 @@
   "cagr_oos": null,
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "No measured engine: only control 0.3747/-0.4216 (dividend proxy) exists; cagr_oos never printed standalone",
-    "Holdout void: SEC panel ends 2024q4 (56 quarters, has_2025=False, has_2026=False); 2025-2026 'holdout' has zero live filings, stale FY2023 fallback",
-    "HELIX AND-gate self-contradictory: min_share_shrink=0.0 passes flat buyback; delta_capital<=0 continue drops the buyback names; legs anti-correlated by construction; Strategist new_composite:true unsupported",
-    "Sizing violates risk budget by construction: 3x~30%=90% invested, -20% gap=-6.0% at limit, -25%=-7.5% breach, max_weight 35%=-7.0%, two-name -25%=-15%; control DD -42.16% is 12.16pp over 30%",
-    "No ticker->CIK crosswalk: panel cannot join 69 OHLCV survivors; survivorship-biased and non-promotable; PIT FSDS fixes filing not membership lookahead",
-    "Required CAGR is a measured-turnover step function: 0.60->0.4069227600349413; 1.0->0.41671659346180057; 1.5->0.4523693368516234; 2.0->0.4906399363997546; reflection/decisive_test hardcode 0.406923 (flattering 0.60x) and kill_cagr 0.35 is below the pass floor - rejected",
-    "Zero paper sessions; no 2x-cost/1-session-delay/alpha-t or 2020/2022 stress evidence on a live holdout; no promotion"
+    "No measured net OOS engine: only dividend-proxy control 0.3747/-0.4216; annual.csv and dev run unprinted",
+    "Substrate non-functional: nopat<=0 in 50.6%, invested_capital<0 in 39.0%, LLY has 0 OperatingIncomeLoss and 0 CommonStockSharesOutstanding(qtrs=0) rows",
+    "Coverage 33/69 (52% non-financial), split-signature ~21-23.5%, 405 zero-share rows; annual.csv untracked, no tools/v19_sec_panel.py -> unreproducible",
+    "Holdout void: 2024=630/2025=0/2026=0 rows; 2025-2026 rebalance falls back to FY2023",
+    "HELIX code unrepaired for third cycle: min_share_shrink=0.0 (line 30), delta_capital<=0 continue (158-159); new_composite:true unsupported",
+    "No true buyback-only arm printed; control is dividend proxy, so AND-gate ablation has no denominator",
+    "Required CAGR is measured-turnover step function 0.4069@0.60x ... 0.4906@2.0x; reflection hardcodes 0.406923 and kill 0.35 below pass floor - rejected",
+    "Sizing breaches risk budget by construction (-6.0% to -15% correlated gaps, unhedgeable); 23/5 only ~2.8% cumulative, immaterial",
+    "Statistical power nil at 3 names x 14 rebalances = 42 position-years for 5.0pp gate and alpha t>=2",
+    "Zero paper sessions; no 2x/1-session/alpha-t/2020-2022 evidence on a live holdout; no promotion"
   ],
   "lineage": null,
   "change_this_cycle": null,
