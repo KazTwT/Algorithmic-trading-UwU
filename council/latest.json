@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-10 19:44 UTC",
+  "run_utc": "2026-12-10 22:14 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -20,14 +20,18 @@
   "cagr_oos": null,
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "no valid measured stream; V19-META-CONDUIT retired; required_cagr 0.4046409172259521; Path A $0.00 ruin 2031-09-01, Path B $243,135.38, gap 24.92pp",
-    "Builder tag diagnosis credited (30/69 zero-rows are tag artifact; panel 12,814 CSO / 13,380 either-share / 5,357 either-and-buyback) but WAvgDiluted proxy rejected: period-average diluted vs instant basic fabricates share-shrink; tag chosen over 2011-2024 uses holdout -> lookahead; pick-one-tag truncates history",
-    "new gate consumed>=60/69 and joint>=55/69 and >=8/rebalance chosen after observing 65/61 -> post-hoc; reject; freeze a point-in-time eligibility census (<3 eligible => DATA_BLOCKER not KILL)",
-    "cost ceiling binding: session-spanning 0.90 gross = 34.02/45.36/56.70%/yr at 15/20/25bp = 84.1/112/140% of the bar; required gross-on-deployed ~83% at 15bp; only flatten-at-open survives; round-trip diagnostic only",
-    "risk: 3x30%=0.90 beta1.2-1.5; -20% gap on 30% name=-6.0% book=WDay bound, two=-12%; de-levered WDay -9.38% breaches -6%; no intraday stop, next-open fills; 2020/2022 stress not shown",
-    "universe: /tmp/v19_sp1500 ABSENT -> >=700 FSDS x price intersection DATA_BLOCKED; 69 survivors incl LLY clue non-promotable; third instrument cycle, zero P&L",
-    "power: quarterly lifts holdout to ~8 rebalances, still cannot carry alpha t>=2; declare directional OOS only; annual killed as underpowered",
-    "meta retires as primary; no composite with zero sleeves; decisive slot ceded to concentrated: build >=700 price panel or DATA_BLOCKER; then HELIX CSO-only, held-notional 15/20/25bp per session + round-trip sensitivity, KEEP iff net after-tax OOS CAGR>=0.406923, DD<=30%, WDay>=-6%, WMon>=-12%, rec<=18mo, gross<=0.90, alpha t>=2 vs both controls, gate premium>=3.0pp; else KILL; 2x final"
+    "no admissible stream: V19-META-CONDUIT unmeasured; required_cagr 0.4046409172259521; Path A $0.00 ruin 2031-09-01, Path B $243,135.38, gap 24.92pp",
+    "Builder admission 'net OOS CAGR>0' is DD-blind and post-hoc: admits 10.51%/-46.97% tax stream; DD-capped w=0.639 yields only 6.71-9.83%, gap 30.6-33.8pp; same disease as withdrawn >=30 and 60/69",
+    "Builder circular: admits and measures on same 2011-2024 window; admission must be walk-forward [2011,t), blend measured [t,end)",
+    "Builder ONE-change rule violated: bundled stream contract + admission rule + >=2-leg gate + T-bill fallback + overnight extra = redesign",
+    "cost stack unpinned: 15bp/session inclusive or exclusive of +15bp overnight extra? if exclusive session-spanning=0.90*0.0030*252=68.04%/yr not 34.02%; must freeze one inclusive stack",
+    "linear DD extrapolation rejected: demand measured blend DD, correlated gap tails + financing can exceed 30%; name 8.63% ballast source/window",
+    "'>=2 independent' undefined: require pairwise daily net-return rho<0.5 and SPY beta<=1.2; tax/event/statarb all long-equity 2020/2022-loaded",
+    "tax contradiction: committed best.json 0.1051/-0.4697 vs reflection 22.8% = ~12pp gap on the only admitted leg; uncommitted number",
+    "Strategist V19-CENSUS-ANCHOR rejected for meta: standalone sleeve not construction, no committed artifact (Controller struck it), code path absent",
+    "universe: /tmp/v19_sp1500 EMPTY (0 CSVs) -> >=700 PIT intersection DATA_BLOCKED; 69 survivors incl LLY clue non-promotable",
+    "not promotable absent 12+ holdout months, 2x costs, 1-session delay, 20 paper sessions, DD<=30%, WDay>=-6%, WMon>=-12%, rec<=18mo; 2020/2022 stress not shown",
+    "next: build >=700 price panel and regenerate committed-SHA streams under one pinned cost stack; walk-forward admission with rho/beta matrix and measured DD-capped blend; KEEP composite iff >=2 independent admitted AND net after-tax OOS CAGR>=0.406923, DD<=30%; else KILL; <2 admitted => DATA_BLOCKER/wait not retire; 2x final"
   ],
   "lineage": null,
   "change_this_cycle": null,
