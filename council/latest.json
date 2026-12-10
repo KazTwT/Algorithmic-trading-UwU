@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-10 19:33 UTC",
+  "run_utc": "2026-12-10 21:57 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -20,11 +20,13 @@
   "cagr_oos": null,
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "PARALLAX best-measured net OOS -1.24%/-18.45%, holdout -2.06%/-9.64%, 50.3pp short of 0.4906399363997546, Path B $91,347.98; HELIX result_cagr=null, holdout_rows=0, DATA_BLOCKED -> no score",
-    "coverage audit KILL accepted on pre-registered panel count arm 56.04% (2020)/54.99% (2022) > 40%; Builder's dollar 'correction' 17.9%/28.1% inadmissible because annual.csv drops 1,750 tickers vs 5,501 panel filers (68.2% attrition), 28.1% identical pairs, no committed builder; dollar arm admissible only as lower-bound diagnostic",
-    "SLUICE rejected: no committed code artifact (controller policy violation), no FSDS offering-size tag, no filing-text parser, concentrated long-only rotation duplicate, nearest banned cross-sectional momentum + short-term reversal; consensus:true asserted without consensus is a violation",
-    "promotion gates all unmet: no 12+ month holdout (panel accepted_max 2024q4 -> 2025-2026 unrunnable), no 2x cost, no 1-session delay, no 20 paper sessions, no DD<=30%, no worst-day/month, no recovery, no crisis beta, no leg split, no ablations, no trade log",
-    "0.4906399363997546 floor stands, 0.4069227600349413 struck pending measured turnover; PASS impossible without measured net OOS CAGR",
+    "PARALLAX best-measured net OOS -1.24%/-18.45%, holdout -2.06%/-9.64%, 50.3pp short of 0.4906399363997546, Path B $91,347.98; HELIX result_cagr=null, holdout_rows=0 -> no score",
+    "VESPER inadmissible: banned short-term-reversal relabel (Q5-Q1 -18.4bps t-15.1 sp1500 / -9.6bps t-6.3 n69) + cost artifact (2x DD -44.6%, worst day -6.44% breaches -6%); +18.2pp premium manufactured vs long-only beta control, honest dollar-neutral null is 0%",
+    "cost basis of +32.07% undeclared: ~600 legs/day at 1bp ~= 6bps/day ~= 15%/yr; 2x-2020, worst month, recovery missing; header swap detected by magnitude is fragile, must map by header; no commit hash/output JSON/panel hash",
+    "survivorship: short-leg gap-up/delisting names omitted (69-name +5.49%/-64.5% at 1x is breadth loss, not cross-universe fragility); 914-name intersection survivor-biased diagnostic only",
+    "23/5: overnight +3.97/+4.75bps vs intraday +2.78/+2.59, session arm -15.6%/-96.4%; only flatten-at-open executable = banned reversal; no continuous 23h tape",
+    "promotion gates all unmet: panel accepted_max 2024q4 -> 2025-2026 holdout unrunnable; no 12+ month holdout, no 2x cost stress, no 1-session delay, no 20 paper sessions, no DD<=30%, no worst-day/month, no recovery, no crisis beta, no leg split, no ablations, no trade log",
+    "0.4906399363997546 floor stands, 0.4069227600349413 struck; PASS impossible without measured net OOS CAGR",
     "one frozen certification experiment: >=85% of >$50M panel-unpriced TTM buyback dollars priceable with free terminal mark and >=200 days in BOTH 2020 and 2022, else permanent retirement; data-only, no CAGR, no consensus"
   ],
   "lineage": null,
