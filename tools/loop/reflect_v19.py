@@ -66,6 +66,10 @@ Rules:
   lack of a host. Freeze only its standalone claim; keep the lane alive with the
   harvest-on vs harvest-off ablation on its own book, judged on the increment.
   A standalone after-tax CAGR without that control is not evidence of tax alpha.
+- Judge a gate or overlay on its NET: premium over the best single leg minus the
+  CAGR cost of the drawdown control needed to reach <=30%. A 5pp premium and a
+  5pp de-risking cost cancel; do not name such a lane the focus as if the
+  premium were free.
 - The operator is a real person with a real $100k and a real tuition bill. Write
   for him: plain language, no jargon padding.
 
