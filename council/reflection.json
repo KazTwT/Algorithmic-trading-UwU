@@ -1,100 +1,103 @@
 {
-  "verdict": "Nothing clears the bar. The macro +44.93% is not a candidate: it is an in-sample, relabeled NFCI_SHOCK number with a -60% drawdown, no frozen holdout, and a survivorship/disclosure filter, and de-levering it leaves a low-20s CAGR against a ~41% requirement. The only honest next step is to isolate the tax-loss-harvesting increment on identical frozen holdings; the other lanes are negative, banned, or blocked.",
+  "verdict": "No lane has an admissible after-tax CAGR: the best measured is tax's 22.8% standalone, which is 18.9pp short and is not evidence of tax alpha, while the only true net OOS (statarb) is negative. The flagged ~45% macro result is an in-sample 2x, -60% drawdown, survivorship-biased HELIX CFO relabel; de-levering it to <=30% drawdown leaves roughly 21-24%, about 25pp short. The next unit of effort belongs to concentrated's sustainable-retention/faux-shrink cohort, with tax alive only as a harvest-on/off overlay on that book.",
   "focus_lane": "concentrated",
-  "focus_mechanism": "HELIX as-filed buyback AND share-shrink gate measured on the free fundamentals intersection (price series x as-filed annual panel, target >=700 names), never on the 69-name snapshot",
-  "decisive_test": "One run on the FSDS x price intersection: reproduce the momentum control, then the AND-gate book, and report the three-way result (gate premium vs best single leg, CAGR cost of the <=30% DD control, net) on a frozen 2025-2026 holdout with 2x costs",
-  "falsifier": "Kill HELIX if net (gate premium minus DD-control cost) < 3.0pp after tax, or coverage < 60% of the intersection, or the control cannot be reproduced within 0.5pp",
+  "focus_mechanism": "Reinvestment-cannibalization: sustainable-retention companies that fund buybacks from operating cash flow without starving capex/depreciation, tested beta-matched against faux-shrink and as an incROIC/share-shrink interaction, not the retired retention/F leg.",
+  "decisive_test": "First print the unprinted same-book reproduction split: 75.185718x / 0.374672, accept only within +/-0.5pp. Then, on the committed point-in-time panel.csv.gz keyed on accepted (1,021 names, delistings included), formation FY2021, test FY2022 with 2018Q4 and 2020/2022 gap-stress: beta-matched sustainable-retention (capex>=depreciation and CFO>=buyback+capex) versus faux-shrink, with incROIC/share-shrink component ablations, next-session-open fills, 2x spread+slippage costs, block bootstrap, and a preregistered MDE; freeze 2025-26; run full 2014-2024 only if the cohort passes.",
+  "falsifier": "Kill if the same-book reproduction misses 75.185718x/0.374672 by >+/-0.5pp, or the beta-matched FY2022 sustainable-retention minus faux-shrink alpha is <=0, or the preregistered 95% CI half-width is >=5pp; any one stops the successor.",
   "ranked": [
     {
+      "lane": "concentrated",
+      "mechanism": "sustainable-retention (capex>=depreciation, CFO>=buyback+capex) vs faux-shrink, beta-matched, with incROIC/share-shrink ablations",
+      "cagr": 0.0,
+      "drawdown": 0.0,
+      "required_cagr": 0.4069227600349413,
+      "gap": 0.4069227600349413,
+      "why": "Only lane with consensus and a live non-relabel mechanism, but no admissible measured OOS; ranking is on prior, and the reproduction plus FY2021->22 cohort is decisive."
+    },
+    {
       "lane": "tax",
-      "mechanism": "Tax-loss harvesting increment on a frozen identical-holdings book with twin-ledger control",
+      "mechanism": "tax-loss harvesting overlay (additive), never a standalone primary",
       "cagr": 0.2282,
       "drawdown": -0.4379,
       "required_cagr": 0.4167,
       "gap": 0.1885,
-      "why": "Only additive edge; SEQUESTER baseline is 18.9pp short with DD -43.8%, so the harvest-on/off increment, not standalone CAGR, is the thing to test."
-    },
-    {
-      "lane": "concentrated",
-      "mechanism": "HELIX quality/shareholder-yield host",
-      "cagr": 0.0,
-      "drawdown": 0.0,
-      "required_cagr": 0.4069,
-      "gap": 0.4069,
-      "why": "No admissible run; the 1.5% prior was a join-failure cash curve and the 37.47% reproduction is still unprinted for four cycles."
-    },
-    {
-      "lane": "macro",
-      "mechanism": "De-levered macro buyer/shrink signal",
-      "cagr": 0.4493,
-      "drawdown": -0.6,
-      "required_cagr": 0.4069,
-      "gap": -0.0424,
-      "why": "In-sample only and relabeled NFCI_SHOCK, not buyback; -60% DD, survivorship/disclosure filter, no frozen holdout, and de-levering gives low-20s, still short."
-    },
-    {
-      "lane": "meta",
-      "mechanism": "Risk-budgeted blend of existing sleeves",
-      "cagr": 0.1946,
-      "drawdown": -0.3,
-      "required_cagr": 0.4046,
-      "gap": 0.21,
-      "why": "Blend ceiling at 30% DD is 19.46% (21pp short) and the de-levered worst day of -9.38% still breaches; the ablation was never run."
+      "why": "Best measured after-tax number (22.8%) but standalone is 18.9pp short at -43.8% DD and netting/friction can erase it; overlay only, measured harvest-on vs harvest-off."
     },
     {
       "lane": "statarb",
-      "mechanism": "PARALLAX residual / HELIX pair book",
+      "mechanism": "PARALLAX panel/buyback cross-sectional, measured net OOS",
       "cagr": -0.0124,
       "drawdown": -0.1845,
-      "required_cagr": 0.4906,
-      "gap": 0.503,
-      "why": "PARALLAX retired at net -1.24%/-18.45% (holdout -2.06%/-9.64%); 50.3pp short at measured turnover and no frozen holdout."
+      "required_cagr": 0.4906399363997546,
+      "gap": 0.5030399363997546,
+      "why": "The only genuine net OOS measurement, but -1.24%/-18.45% is 50.3pp short and coverage is killed; the data-only buyback-pricability certification is all that remains."
+    },
+    {
+      "lane": "macro",
+      "mechanism": "DebtCurrent/(Cash+CFO) cliff sort / NFCI_SHOCK, relabeled HELIX CFO",
+      "cagr": 0.4278,
+      "drawdown": -0.5371,
+      "required_cagr": 0.4906399363997546,
+      "gap": 0.0628399363997546,
+      "why": "The flagged ~45% is in-sample 2x at -53.7% DD; de-levering to <=30% drops it to ~21-24% (real gap ~25pp) and the mechanism is a survivorship-biased HELIX CFO relabel."
     },
     {
       "lane": "event",
-      "mechanism": "Strict-PIT event/reclaim selector",
-      "cagr": -0.0465,
-      "drawdown": -0.4463,
-      "required_cagr": 0.4167,
-      "gap": 0.4632,
-      "why": "Strict-PIT IC is negative and flips on price^2; concentration fails the null with median DD -44.6%, and always-long +16.9% is just beta."
+      "mechanism": "VOLSHOCK-ABSORB shareholder-yield event engine",
+      "cagr": -0.029986,
+      "drawdown": -0.3469,
+      "required_cagr": 0.4906399363997546,
+      "gap": 0.5206259363997546,
+      "why": "VOLSHOCK is retired: net -3.0%/-34.7% DD, a banned primary engine, and HELIX data breadth 53-56% is below the 60% floor."
     },
     {
       "lane": "intraday",
-      "mechanism": "VOLCLOCK intraday reversal/momentum toggle",
+      "mechanism": "DIURNAL session-momentum/reversal toggle",
+      "cagr": -0.107,
+      "drawdown": -0.8578,
+      "required_cagr": 0.4906399363997546,
+      "gap": 0.5976399363997545,
+      "why": "Measured gross negative (-10.7%/-85.8%) and the 25-101%/yr cost wall never clears; no delay pass, auction fills, or after-tax result."
+    },
+    {
+      "lane": "meta",
+      "mechanism": "V19-META-CONDUIT / JOINTCLOCK sleeve allocator",
       "cagr": 0.0,
       "drawdown": 0.0,
-      "required_cagr": 0.4046,
-      "gap": 0.4046,
-      "why": "No committed artifact; VOLCLOCK is a banned momentum/reversal toggle and turnover puts break-even, not 40%, in play."
+      "required_cagr": 0.4046409172259521,
+      "gap": 0.4046409172259521,
+      "why": "No valid measured stream; Path A is $0 ruin, commands are phantom, zero joint sleeves exist, and the 24.92pp Path-B gap is a projection, not evidence."
     }
   ],
   "frozen": [
     {
       "lane": "event",
-      "reason": "Retired: strict-PIT signal is negative/flips and concentration fails the null at 30% DD; any positive is long beta."
-    },
-    {
-      "lane": "statarb",
-      "reason": "No admissible candidate: PARALLAX net negative, HELIX audit-only/DATA_BLOCKED, and no 12-month frozen holdout."
+      "reason": "Measured net -3.0%/-34.7% DD; VOLSHOCK is a banned primary engine and HELIX breadth 53-56% is below the 60% floor. Frozen on negative net plus banned relabel."
     },
     {
       "lane": "intraday",
-      "reason": "Stop: VOLCLOCK is a banned momentum/reversal toggle, costs put break-even not 40% in play, and there is no committed artifact or holdout."
+      "reason": "Cost artifact plus measured negative: DIURNAL -10.7% CAGR/-85.8% DD; 25-101%/yr side-cost at 5-20bp and no 1-session-delay pass. Frozen on cost artifact."
     },
     {
-      "lane": "meta",
-      "reason": "Stop as a strategy lane: no valid sleeve; blend ceiling and de-levered book still breach drawdown/worst-day gates, and the ablation was never run."
+      "lane": "statarb",
+      "reason": "Measured net OOS -1.24%/-18.45% (holdout -2.06%), 50.3pp short; coverage KILL stands. Frozen on failed OOS; only the data-only buyback-pricability certification remains."
     },
     {
       "lane": "macro",
-      "reason": "Stop: +44.93% is an in-sample relabeled NFCI_SHOCK, not the buyback mechanism; -60% DD, no frozen holdout, and survivorship/disclosure filters make it non-promotable."
+      "reason": "In-sample 2x +42.78% at -53.71% DD; de-levering to <=30% DD yields ~21-24%, about 25pp short; shares HELIX CFO tag and is delisting-biased. Frozen on relabel, survivorship, and de-lever cost."
+    },
+    {
+      "lane": "meta",
+      "reason": "No valid measured stream; Path A $0.00 ruin by 2031-09, zero joint sleeves, phantom commands, 30/69 crosswalk zero rows, survivors-only. Frozen on no-artifact/ruin."
+    },
+    {
+      "lane": "tax",
+      "reason": "Standalone claim frozen only, not the lane: 22.82%/-43.79% is 18.85pp short and netting/friction can make it <=0; lane stays alive as harvest-on vs harvest-off overlay on the concentrated host."
     }
   ],
-  "operator_note": "The 45% macro number is a mirage: it is an in-sample relabeled macro bet, it fell 60% at the bottom, and the honest out-of-sample version does not exist. Cut down to a 30% drawdown it earns roughly low-20s, still about 20 points short of what you need, and it is not the buyback strategy anyway, so do not risk tuition money on it. The one test worth paying for is whether tax-loss harvesting actually adds after-tax dollars on a frozen book: same holdings, harvest on versus off, two ledgers that must agree. If that increment is under 3 points in either half, stop.",
-  "generated_utc": "2026-12-10 17:49 UTC",
+  "operator_note": "You have $100k and a tuition bill, so do not put it on the 45% macro print: it is levered in-sample, gives back more than half when you cut the drawdown to 30%, and is propped up by a survivor-only universe. The one honest next step is concentrated's sustainable-retention test: first make the reproduction print, then run the 2021->2022 versus faux-shrink cohort. Tax harvesting is real only as a small overlay; keep it alive by measuring harvest-on minus harvest-off on that same book, with no standalone pitch until it beats the increment bar.",
+  "generated_utc": "2026-12-10 19:58 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "lanes_with_results": 7,
-  "lanes_missing": [],
-  "operator_override_utc": "2026-12-10T19:20:30Z"
+  "lanes_missing": []
 }
