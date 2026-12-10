@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-10 18:22 UTC",
+  "run_utc": "2026-12-10 19:44 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -21,14 +21,13 @@
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
     "no valid measured stream; V19-META-CONDUIT retired; required_cagr 0.4046409172259521; Path A $0.00 ruin 2031-09-01, Path B $243,135.38, gap 24.92pp",
-    "frozen command is a phantom on both hosted branches: concentrated argparse 7 flags exit 2; statarb audit-only with /tmp/v19_sp1500 absent -> DATA_BLOCKED",
-    "coverage gate evaluated on wrong column: consumed shares 51/69 panel, 39/69 annual, statarb joint 47/69, all <55/69; Builder's >=30 gate is post-hoc and rejected",
-    "Builder's one change is three: gate 55->30, signal changed to prior-3 median ROIC>=0.10 and share-shrink<=0, plus crosswalk; iteration-rule violation",
-    "crosswalk 30/69 zero rows incl JPM,XOM,GOOGL,MS,LLY,DIS is a sector-tilted residual universe; rebuild is a new experiment; 69 are survivors so survivorship-biased/non-promotable",
-    "cost: session-spanning overnight charge at 0.90 gross = 34.02/45.36/56.70%/yr at 15/20/25bp; no admissible session-spanning arm shown; both models must be printed",
-    "underpowered: ~13 annual rebalances IS; 24mo holdout ~2 rebalances = 6 positions; alpha t>=2 impossible; holdout cannot falsify",
-    "risk: 3x30%=0.90 gross beta 1.2-1.5; -20% gap on 30% name = -6.0% book overnight, two = -12%; de-levered WDay -9.38% breaches -6%; 2020/2022 stress paths not shown",
-    "meta retires as primary; JOINTCLOCK has no artifact and needs >=2 valid sleeves (zero exist); one decisive item is concentrated builder data-integrity prerequisite"
+    "Builder tag diagnosis credited (30/69 zero-rows are tag artifact; panel 12,814 CSO / 13,380 either-share / 5,357 either-and-buyback) but WAvgDiluted proxy rejected: period-average diluted vs instant basic fabricates share-shrink; tag chosen over 2011-2024 uses holdout -> lookahead; pick-one-tag truncates history",
+    "new gate consumed>=60/69 and joint>=55/69 and >=8/rebalance chosen after observing 65/61 -> post-hoc; reject; freeze a point-in-time eligibility census (<3 eligible => DATA_BLOCKER not KILL)",
+    "cost ceiling binding: session-spanning 0.90 gross = 34.02/45.36/56.70%/yr at 15/20/25bp = 84.1/112/140% of the bar; required gross-on-deployed ~83% at 15bp; only flatten-at-open survives; round-trip diagnostic only",
+    "risk: 3x30%=0.90 beta1.2-1.5; -20% gap on 30% name=-6.0% book=WDay bound, two=-12%; de-levered WDay -9.38% breaches -6%; no intraday stop, next-open fills; 2020/2022 stress not shown",
+    "universe: /tmp/v19_sp1500 ABSENT -> >=700 FSDS x price intersection DATA_BLOCKED; 69 survivors incl LLY clue non-promotable; third instrument cycle, zero P&L",
+    "power: quarterly lifts holdout to ~8 rebalances, still cannot carry alpha t>=2; declare directional OOS only; annual killed as underpowered",
+    "meta retires as primary; no composite with zero sleeves; decisive slot ceded to concentrated: build >=700 price panel or DATA_BLOCKER; then HELIX CSO-only, held-notional 15/20/25bp per session + round-trip sensitivity, KEEP iff net after-tax OOS CAGR>=0.406923, DD<=30%, WDay>=-6%, WMon>=-12%, rec<=18mo, gross<=0.90, alpha t>=2 vs both controls, gate premium>=3.0pp; else KILL; 2x final"
   ],
   "lineage": null,
   "change_this_cycle": null,
