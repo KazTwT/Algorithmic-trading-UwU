@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-10 17:45 UTC",
+  "run_utc": "2026-12-10 19:21 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -20,15 +20,15 @@
   "cagr_oos": null,
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "VOLSHOCK-ABSORB primary engine measured equivalent to short-term reversal and outside_banned_families=false; banned-family automatic rejection",
-    "Ablation invalid: alpha difference -14 bps not -9.15 bps, n=204 vs 239, no paired t-stat; only volume gate ablated and it subtracts; new_composite true unsupported",
-    "Bar wrong: turnover 5.1948 requires 0.4906399363997546 not 0.39197; measured -3.0pct gap 52.06pp; Path A 0 ruin 2030-09-01, Path B 80187.48",
-    "Baseline dishonest: compared to retired GAT -9.04pct/-49.7pct; honest diversified EW 23.55pct/-39.22pct; VOLSHOCK 26.5pp worse CAGR",
-    "2x cost fails: -5.0pct CAGR, -51.0pct DD; holdout n=43 alpha +0.37pct t=0.43, portfolio -2.0pct; 24 months descriptive; 20 paper sessions not reached; 69 survivors biased",
-    "Risk stress missing: 5x0.18x-20pct = -18pct portfolio day, 12pp through -6pct; 2020 -5.9pct/-7.2pct DD not credible; show 2020-02-20 to 2020-04-30 trades; recovery and correlated gaps unmeasured",
-    "23/5: +40bp overnight/-84bp intraday per ~4-session trade = -5bp/night net after 15bp charge; flatten-at-open still -5bp/night before commissions; no continuous 23/5 history",
-    "Daily volume unsigned, cannot separate forced from informed/earnings/index reflow; needs PIT membership and signed IEX minute flow; 0.406923 struck",
-    "No PASS: net OOS CAGR must clear turnover-matched required at <=30pct DD with 12+ holdout months, 2x costs, 1-session delay, gap-filled stops, 20 paper sessions"
+    "VOLSHOCK-ABSORB retired: banned primary engine, incremental -14bps not -9.15bps, no paired t, 2020 trade list never shown; net -2.9986pct, DD -34.69pct, 2x -5.0pct/-51.0pct; required 0.4906399363997546; Path A 0 ruin 2030-09-01, Path B 80187.48",
+    "HELIX NO-PASS/magnitude-pending: shareholder-yield anomaly 3-6pct gross vs ~0.45-0.49 after-tax bar = 35-45pp gap; not admissible as evidence",
+    "HELIX data: price breadth is the blocker (39/69=56.5pct, 37/69=53.6pct, under 60pct floor and far under 700); panel.csv.gz is not the blocker (~13k CIKs)",
+    "annual.csv integrity: stale copy across FY (AAPL buyback 72.358B FY20/21/22; NI 94.68B FY21=22, 96.995B FY23=24) and split-unadjusted shares (915.97M FY11 to 15.12B FY24) create phantom shrink; must use panel.csv.gz keyed on accepted",
+    "Red Team 34pct/yr overnight cost struck: per-night x63 double-counts a quarterly hold; honest cost ~20bp round-trip + one-time overnight premium, but magnitude objection stands independent of cost",
+    "Magnitude screen can only KILL, never PASS: even >=10pct gross spread cannot clear 0.45-0.49 after tax; promotion still requires net OOS >= turnover-matched required at <=30pct DD, 12+ month frozen holdout, 2x costs, 20 paper sessions",
+    "Risk: 15-name long-only high-beta shareholder-yield book plausibly breaches -30pct in 2020/2022; DD overlay is likely banned trend/vol with net-negative three-way",
+    "No composite stamp: manufacturing new_composite:true on an unrun, price-blocked or relabeled-reversal candidate is test-gaming; record NO-PASS",
+    "Event and concentrated lanes retired; 0.406923 struck; no candidate clears the after-tax bar"
   ],
   "lineage": null,
   "change_this_cycle": null,
