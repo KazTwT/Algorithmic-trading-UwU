@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-10 19:21 UTC",
+  "run_utc": "2026-12-10 21:43 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -20,16 +20,14 @@
   "cagr_oos": null,
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "No measured net OOS engine; substrate unchanged at 28678 rows/3494 tickers, no qtrs, LLY 0 rows annual vs 7687 panel, loader drop 19.5%, panel builder uncommitted",
-    "RIFT primary engine is a DebtCurrent/(Cash+CFO) fundamentals sort sharing HELIX CFO tag; HY-OAS overlay is banned credit-spread timing; lane dodge/relabel, not new macro mechanism",
-    "RIFT keep +5.0pp/A t>=2 is sub-floor test-gaming; must be net CAGR >= 0.4167/0.4524/0.4906 at printed turnover",
-    "Survivorship: high-cliff short leg unobserved -> spread is delisting bias; long-only low-cliff beta~1 needs ~27.9pp alpha over 0.2353",
-    "Costs: 40bp/side x2 = 80bp round-trip; 30-50% monthly turnover = 3.2-4.8%/yr drag kills a 5pp gross spread",
-    "NFCI_SHOCK prior 42.78%/-53.71% 2x: Path A $15619.23 below $100k goal, DD 23.7pp over gate; correctly retired, MERIDIAN/RIFT renames stay rejected",
-    "dd_cash=0.35 breaches 30% budget by 5pp; -20%->-36% gap jumps straight to cash; inadmissible",
-    "reflection.json 0.406923 and kill 0.35 still void below floor; >=700 intersection and net<3.0pp falsifier wrong for this cycle",
-    "Overnight/23-5 arm is ~12 rolls/yr decoration; +20bp carried-notional billing undefined; no continuous tape",
-    "Holdout HELD FY2025/26=0; 0 paper sessions; no 2x/1-session/alpha-t/2020-2022 evidence; no measured number = killed not held"
+    "No committed measured engine: SEAM/panel builder untracked (??), Controller struck RECOUP on same standard",
+    "SEAM session -2.03%/2x, -27.07% DD, beta 0.010, gross TIP-IEF +0.36%/yr = cost artifact; correctly killed",
+    "Panel builder fails own AAPL gate: picks 18.595B FY2010 comparative vs true FY2011 37.529B; no prevrpt; no split norm; keep=last emits restatement -> lookahead",
+    "KEEP >=700 price+CFO impossible: /tmp/v19_sp1500 absent; only 69-stock snapshot exists -> mount blocker not mechanism falsifier",
+    "Missing mount is not a valid lane-retirement falsifier (only beta/relabel/cost-artifact/failed holdout); lane idles, no fifth name",
+    "RIFT coverage-dead: DebtCurrent CIKs 377/347/290/248 in 2011/16/20/24; RECOUP struck + DFII10 absent",
+    "No holdout (FY2025/26=0), 0 paper sessions, no 2x/1-session/alpha-t/2020-2022 evidence; dd_cash=0.35 breaches 30% budget",
+    "Required 0.4906@2x vs honest 0.2353 baseline = 25.5pp headline / ~27.9pp beta-adjusted gap"
   ],
   "lineage": null,
   "change_this_cycle": null,
