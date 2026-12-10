@@ -1,0 +1,76 @@
+name: SEC FSDS cache
+
+# Builds the point-in-time, as-filed SEC fundamentals panel that the V19 lanes
+# need (the HELIX buyback AND-gate).  companyfacts only carries restated values;
+# FSDS keeps each submission's own numbers and its acceptance time.
+#
+# The panel is written per quarter under data/sec_fundamentals/quarters/ and
+# restored on the next run, so a refresh only downloads new quarters.  The V19
+# lane job restores the same cache, so no lane has to download SEC data.
+
+on:
+  workflow_dispatch:
+    inputs:
+      start:
+        description: First quarter (e.g. 2011q1)
+        default: "2011q1"
+        required: false
+      end:
+        description: Last quarter (e.g. 2024q4)
+        default: "2024q4"
+        required: false
+  schedule:
+    # SEC publishes each quarter's data set a few weeks after quarter end.
+    - cron: "23 3 20 3,6,9,12 *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sec-fsds-cache
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      START: ${{ github.event.inputs.start || '2011q1' }}
+      END: ${{ github.event.inputs.end || '2024q4' }}
+      CACHE_KEY: sec-fsds-${{ github.event.inputs.start || '2011q1' }}-${{ github.event.inputs.end || '2024q4' }}-v1
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install runtime dependencies
+        run: pip install -r requirements.lock
+
+      - name: Restore existing panel
+        uses: actions/cache/restore@v4
+        with:
+          path: data/sec_fundamentals
+          key: ${{ env.CACHE_KEY }}
+
+      - name: Build or refresh the panel
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: |
+          python tools/loop/sec_fsds.py --start "$START" --end "$END" --out data/sec_fundamentals
+
+      - name: Save panel
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: data/sec_fundamentals
+          key: ${{ env.CACHE_KEY }}
+
+      - name: Upload manifest
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sec-fsds-manifest
+          path: data/sec_fundamentals/manifest.json
+          if-no-files-found: warn

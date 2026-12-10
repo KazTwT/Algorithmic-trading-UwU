@@ -65,6 +65,23 @@ jobs:
       - name: Install research dependencies
         run: pip install -r requirements.txt
 
+      - name: Restore SEC fundamentals panel
+        id: secfsds
+        uses: actions/cache/restore@v4
+        with:
+          path: data/sec_fundamentals
+          key: sec-fsds-2011q1-2024q4-v1
+
+      - name: Report panel availability
+        run: |
+          set -euo pipefail
+          if [ -f data/sec_fundamentals/panel.csv.gz ]; then
+            echo "SEC_FUNDAMENTALS_DIR=data/sec_fundamentals" >> "$GITHUB_ENV"
+            echo "panel present: $(du -h data/sec_fundamentals/panel.csv.gz | cut -f1)"
+          else
+            echo "::warning::SEC FSDS panel missing; the HELIX buyback test cannot run. Dispatch the SEC FSDS cache workflow."
+          fi
+
       - name: Install OpenCode 1.19.6
         run: npm install -g opencode-ai@1.19.6
 
