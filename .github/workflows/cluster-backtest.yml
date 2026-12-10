@@ -1,0 +1,100 @@
+name: CLUSTER backtest
+
+# Independent candidate: insider open-market clusters x self-funded buybacks.
+# Free data only, research only. Results are diagnostic because the price
+# universe is the current S&P 1500 snapshot (survivorship bias).
+
+on:
+  workflow_dispatch:
+    inputs:
+      top_n:
+        description: Names held
+        default: "10"
+        required: false
+      hold_months:
+        description: Holding period in months
+        default: "6"
+        required: false
+  schedule:
+    - cron: "31 6 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cluster-backtest
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      TOP_N: ${{ github.event.inputs.top_n || '10' }}
+      HOLD_MONTHS: ${{ github.event.inputs.hold_months || '6' }}
+      PYTHONUNBUFFERED: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install research dependencies
+        run: pip install -r requirements.lock
+
+      - name: Restore SEC fundamentals panel
+        uses: actions/cache/restore@v4
+        with:
+          path: data/sec_fundamentals
+          key: sec-fsds-2011q1-2024q4-v6
+          restore-keys: |
+            sec-fsds-2011q1-2024q4-
+
+      - name: Restore insider purchases
+        uses: actions/cache@v4
+        with:
+          path: data/sec_insiders
+          key: sec-insiders-2011q1-2024q4-v1
+
+      - name: Data cache key
+        id: datakey
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore free data cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/v19_extra
+            /tmp/v19_sp1500
+            /tmp/v19_stocks
+            /tmp/v19_macro
+          key: v19data-${{ steps.datakey.outputs.week }}
+          restore-keys: |
+            v19data-
+
+      - name: Build insider purchases (incremental)
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: python tools/loop/insider_cluster.py --start 2011q1 --end 2024q4 --out data/sec_insiders
+
+      - name: Run CLUSTER backtest
+        run: |
+          mkdir -p artifacts
+          python tools/loop/cluster_backtest.py \
+            --prices /tmp/v19_sp1500 \
+            --fundamentals data/sec_fundamentals/annual.csv \
+            --insiders data/sec_insiders/insider_purchases.csv.gz \
+            --top-n "$TOP_N" --hold-months "$HOLD_MONTHS" \
+            --curve-out artifacts/cluster_equity.csv \
+            --json | tee artifacts/cluster_result.json
+
+      - name: Upload result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cluster-result-${{ github.run_id }}
+          path: artifacts
+          if-no-files-found: warn
+          retention-days: 30
