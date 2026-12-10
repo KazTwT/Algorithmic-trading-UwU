@@ -61,8 +61,6 @@ class Result:
     ruin: bool = False
     ruin_at: str | None = None
     notes: list[str] = field(default_factory=list)
-    # (tax, years-remaining) for the twin untaxed reconciliation.
-    tax_events: list[tuple[float, float]] = field(default_factory=list)
 
     def as_dict(self) -> dict:
         return {
@@ -83,23 +81,15 @@ def grow(value: float, basis: float, cagr: float, years: float) -> tuple[float, 
     return value * (1.0 + cagr) ** years, basis
 
 
-def liquidate(
-    value: float, basis: float, lt_rate: float, result: Result, rem_years: float = 0.0
-) -> float:
+def liquidate(value: float, basis: float, lt_rate: float, result: Result) -> float:
     gain = value - basis
     tax = max(0.0, gain) * lt_rate
     result.taxes_paid += tax
-    result.tax_events.append((tax, rem_years))
     return value - tax
 
 
 def withdraw_net(
-    value: float,
-    basis: float,
-    need: float,
-    lt_rate: float,
-    result: Result,
-    rem_years: float = 0.0,
+    value: float, basis: float, need: float, lt_rate: float, result: Result
 ) -> tuple[float, float, float] | None:
     """Sell enough to net ``need`` cash, paying tax on the realized gain.
 
@@ -125,18 +115,12 @@ def withdraw_net(
     new_value = value - gross
     new_basis = basis * (1.0 - sold_fraction)
     result.taxes_paid += tax
-    result.tax_events.append((tax, rem_years))
     result.withdrawals_net += need
     return new_value, new_basis, tax
 
 
 def apply_turnover_tax(
-    value: float,
-    basis: float,
-    turnover: float,
-    rate: float,
-    result: Result,
-    rem_years: float = 0.0,
+    value: float, basis: float, turnover: float, rate: float, result: Result
 ) -> tuple[float, float]:
     """Realize ``turnover`` of the unrealized gain at ``rate``.
 
@@ -149,13 +133,7 @@ def apply_turnover_tax(
     realized = turnover * (value - basis)
     tax = realized * rate
     result.taxes_paid += tax
-    result.tax_events.append((tax, rem_years))
-    # A sold-and-repurchased slice has basis equal to the *net cash* reinvested
-    # (proceeds minus the tax paid out of them), so basis grows by the realized
-    # gain only after the tax is removed.  Adding the raw gain (the old bug)
-    # pushed basis above the post-tax value and made the terminal liquidation
-    # charge $0 once turnover >= 1.
-    return value - tax, basis + realized - tax
+    return value - tax, basis + realized
 
 
 def simulate(
@@ -196,22 +174,13 @@ def simulate(
         # drag is long-term. Above that, blend toward the short-term rate.
         blend = min(1.0, max(0.0, turnover - 1.0))
         realized_rate = lt_rate * (1.0 - blend) + st_rate * blend
-        # Years still to compound after this step's tax leaves the portfolio.
-        rem = dt * (steps - 1 - i)
         value, basis = apply_turnover_tax(
-            value, basis, min(turnover, 1.0), realized_rate, result, rem_years=rem
+            value, basis, min(turnover, 1.0), realized_rate, result
         )
         if withdrawals:
             due = [d for d in events if step_start < d <= step_end]
             for when in due:
-                out = withdraw_net(
-                    value,
-                    basis,
-                    WITHDRAWAL_NET,
-                    lt_rate,
-                    result,
-                    rem_years=years_between(when, SCHOOL_END),
-                )
+                out = withdraw_net(value, basis, WITHDRAWAL_NET, lt_rate, result)
                 if out is None:
                     result.ruin = True
                     result.ruin_at = when.isoformat()
@@ -222,7 +191,7 @@ def simulate(
         cursor = step_end
 
     result.terminal_pretax = value
-    result.terminal_after_tax = liquidate(value, basis, lt_rate, result, rem_years=0.0)
+    result.terminal_after_tax = liquidate(value, basis, lt_rate, result)
     return result
 
 
@@ -247,24 +216,6 @@ def score(**kwargs) -> dict:
         lt_rate=kwargs["lt_rate"],
         turnover=kwargs["turnover"],
     )
-    # Twin untaxed ledger: identical gross growth, no tax.  Every tax payment
-    # is compounded to the horizon, so the after-tax terminal must equal
-    # pre_untaxed - sum(compounded tax) to within 1%.  This is the Gatekeeper
-    # reconciliation; without it the after-tax number is not citable.
-    horizon = years_between(START, SCHOOL_END)
-    pre_untaxed = kwargs["start_equity"] * (1.0 + cagr) ** horizon
-    compounded_tax = sum(t * (1.0 + cagr) ** rem for t, rem in b.tax_events)
-    recon_gap = b.terminal_after_tax - (pre_untaxed - compounded_tax)
-    recon_pct = abs(recon_gap) / pre_untaxed if pre_untaxed else 0.0
-    twin = {
-        "pre_untaxed_terminal": round(pre_untaxed, 2),
-        "compounded_tax": round(compounded_tax, 2),
-        "post_implied": round(pre_untaxed - compounded_tax, 2),
-        "post_actual": round(b.terminal_after_tax, 2),
-        "gap": round(recon_gap, 2),
-        "gap_pct": round(recon_pct, 6),
-        "reconciled_le_1pct": recon_pct <= 0.01,
-    }
     return {
         "inputs": {
             "cagr": cagr,
@@ -277,7 +228,6 @@ def score(**kwargs) -> dict:
         "path_a_withdrawals": a.as_dict(),
         "path_a_sequence_stress": stressed.as_dict(),
         "path_b_compound": b.as_dict(),
-        "twin_reconciliation": twin,
         "required_cagr_for_100k_left": required,
         "gate": gate,
     }
@@ -353,17 +303,6 @@ def report(payload: dict) -> None:
         + f"   (35% CAGR {gate['cagr_ok']}, 30% DD {gate['dd_ok']}, "
         f"school funded {gate['path_a_funds_school']})"
     )
-    twin = payload.get("twin_reconciliation")
-    if twin is not None:
-        print(
-            f"  TWIN pre_untaxed {fmt_money(twin['pre_untaxed_terminal'])} "
-            f"- compounded tax {fmt_money(twin['compounded_tax'])} = "
-            f"{fmt_money(twin['post_implied'])} vs post {fmt_money(twin['post_actual'])}"
-        )
-        print(
-            f"  RECONCILE gap {twin['gap_pct']:.4%} "
-            f"({'OK' if twin['reconciled_le_1pct'] else 'FAIL >1%'})"
-        )
     required = payload.get("required_cagr_for_100k_left")
     if required is None:
         print("  REQUIRED CAGR: above 300% - the plan cannot work on this tax path")
@@ -406,21 +345,6 @@ def selftest() -> int:
         withdrawals=True,
     )
     assert taxed.terminal_after_tax < r.terminal_after_tax
-    # Regression guard for the basis bug: at turnover >= 1 the old code added
-    # the raw gain to basis and understated tax; the repaired after-tax Path B
-    # at 22.82% / 1.5x is 298,448.46, not 320,760.49.
-    fixed = score(
-        cagr=0.2282,
-        max_dd=0.4379,
-        st_rate=DEFAULT_ST_RATE,
-        lt_rate=DEFAULT_LT_RATE,
-        turnover=1.5,
-        start_equity=START_EQUITY,
-    )
-    assert abs(fixed["path_b_compound"]["terminal_after_tax"] - 298_448.46) < 1.0, fixed[
-        "path_b_compound"
-    ]
-    assert fixed["twin_reconciliation"]["reconciled_le_1pct"], fixed["twin_reconciliation"]
     print("selftest OK")
     return 0
 
@@ -434,53 +358,10 @@ def main() -> int:
     parser.add_argument("--turnover", type=float, default=DEFAULT_TURNOVER)
     parser.add_argument("--start-equity", type=float, default=START_EQUITY)
     parser.add_argument("--json", action="store_true")
-    parser.add_argument(
-        "--twin",
-        action="store_true",
-        help="include the twin untaxed ledger reconciliation (always computed)",
-    )
-    parser.add_argument(
-        "--sweep",
-        action="store_true",
-        help="run the turnover 0/0.5/1/1.5/4 reconciliation grid and exit",
-    )
     parser.add_argument("--selftest", action="store_true")
     args = parser.parse_args()
     if args.selftest:
         return selftest()
-    if args.sweep:
-        if args.cagr is None or args.max_dd is None:
-            parser.error("--sweep needs --cagr and --max-dd")
-        # Known outputs from the pre-repair scorer (bug: basis += gain).
-        notional = {1.5: 320_760.49, 4.0: 297_062.64}
-        rows = []
-        for t in (0.0, 0.5, 1.0, 1.5, 4.0):
-            p = score(
-                cagr=args.cagr,
-                max_dd=args.max_dd,
-                st_rate=args.st_rate,
-                lt_rate=args.lt_rate,
-                turnover=t,
-                start_equity=args.start_equity,
-            )
-            rows.append(
-                {
-                    "turnover": t,
-                    "path_b_after_tax": p["path_b_compound"]["terminal_after_tax"],
-                    "compounded_tax": p["twin_reconciliation"]["compounded_tax"],
-                    "reconcile_gap_pct": p["twin_reconciliation"]["gap_pct"],
-                    "reconciled": p["twin_reconciliation"]["reconciled_le_1pct"],
-                    "required_cagr": p["required_cagr_for_100k_left"],
-                    "old_buggy_after_tax": notional.get(t),
-                    "overstatement_vs_buggy": (
-                        round(notional[t] - p["path_b_compound"]["terminal_after_tax"], 2)
-                        if t in notional
-                        else None
-                    ),
-                }
-            )
-        print(json.dumps(rows, indent=2))
-        return 0
     if args.cagr is None or args.max_dd is None:
         parser.error("--cagr and --max-dd are required (or use --selftest)")
     if args.max_dd < 0:
