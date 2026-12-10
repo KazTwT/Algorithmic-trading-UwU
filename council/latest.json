@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-09 23:24 UTC",
+  "run_utc": "2026-12-10 00:44 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -17,15 +17,15 @@
   "kill_cagr": null,
   "max_drawdown": null,
   "gatekeeper_verdict": "REJECT",
-  "cagr_oos": -0.0124,
-  "max_drawdown_measured": -0.1845,
+  "cagr_oos": null,
+  "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "measured net OOS -1.24% CAGR / -18.45% maxDD and holdout -2.06% / -9.64% vs required_cagr 0.4906 (~50pp gap); no Stage A engine",
-    "IEX OFI is a 2-3% venue sample not consolidated flow; fails Lee-Ready on minute bars, no >0.9 volume correlation shown, coverage nulls add selection bias",
-    "per-night financing (0.50x20bpsx252~25.2%/yr) + 16bpsx26 rebalances (~4.2%/yr) + borrow vs 0.30%/session gross ceiling is uneconomic; one-session delay deletes the only paid (overnight) leg, intraday-only was -64.13% DD",
-    "three consecutive failed improvement attempts (weekly, biweekly, gate-swap) trigger retirement of PARALLAX as primary engine; OFI is a renamed residual fade",
-    "no ablation proving components additive; no beta_spy for 2020/2022, no worst-month, no recovery duration for kept config; 69-survivor bias and no 12-month frozen panel make result non-promotable",
-    "kill_cagr=0.10 is below the 0.35 floor and struck by Controller; 10% is feasibility only, 39.1pp below bar"
+    "no admissible candidate: PARALLAX retired (net -1.24%/-18.45%, holdout -2.06%/-9.64%, hedge subtracts 2.45pp CAGR and ~6pp DD); HELIX has no code or data artifact (/tmp/v19_sec empty, strategy_v19_helix.py and tools/v19_helix.py absent)",
+    "required_cagr 0.4906 at turnover 14.7; 0.4069 admissible only at verified ~0.6 turnover; best measured net OOS is 50.3pp short; kill_cagr 0.10 struck",
+    "HELIX consensus:true invalid: Path A 18,474.52 / Path B 729,058.68 / 0.3747 / -0.4216 are unmeasured in-sample assertions with result_cagr null",
+    "falsely labeled PIT: no PIT membership file (1,499 current sp1500 files, 69 survivors); net-share-count gate embeds look-ahead; FSDS lagged ~40d and collinear with value/quality, controls must be HML/QMJ/SMB/UMD residual with alpha t>=2",
+    "hidden beta unmeasured: no realized beta_spy or factor loadings in 2020/2022; no worst day, worst month, or recovery duration; -42.16% unhedged DD exceeds 30% gate",
+    "23/5 cost model inconsistent (per-night rent ~25-30%/yr vs per-execution spread); six fresh thresholds constitute grid selection; 12+ month frozen holdout, 2x costs, and 20 paper sessions not completed"
   ],
   "lineage": null,
   "change_this_cycle": null,
