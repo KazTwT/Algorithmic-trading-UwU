@@ -1,0 +1,14 @@
+{
+  "stage_a": {
+    "strategy_name": "COVENANT",
+    "cagr": 0.1051,
+    "drawdown": 0.4697,
+    "after_tax_path_a": 0.0,
+    "after_tax_path_b": 183070.3,
+    "required_cagr": 0.4167,
+    "lineage": "SEQUESTER->COVENANT",
+    "run_utc": "2026-12-10 06:58 UTC"
+  },
+  "stage_a_cagr": 0.1051,
+  "updated_utc": "2026-12-10 06:58 UTC"
+}

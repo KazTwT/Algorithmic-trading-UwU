@@ -1657,3 +1657,352 @@ No candidate is accepted from this message. The council continues, but this is n
 ## Run complete
 
 The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
+
+
+# V19 council run - 2026-12-10 06:58 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- BANNED PRIMARY ENGINES: price trend/time-series momentum, cross-sectional
+  momentum, low-vol or volatility-contraction sector spreads, beta-neutral
+  equity long/short, VIX/volatility-risk-premium timing, carry, short-term
+  reversal, calendar seasonality, risk parity, and leveraged-ETF trend
+  wrapping. These may be controls, hedges, or small overlays, but they may NOT
+  be the primary return engine. If most of the proposed return comes from one
+  of them, it is a relabel and must be rejected.
+- NEW-MECHANISM REQUIREMENT: name a specific market behavior or data-generating
+  process that previous V19 candidates did not use, explain why it should
+  persist after costs, and identify which two banned families the idea is
+  closest to and why it is genuinely different. The Strategist must declare the
+  primary engine family in the final JSON.
+- FROM-SCRATCH ENGINE RULE: do not shop for a named strategy, factor, or public
+  model. Start from an observed market behavior and construct the state machine
+  yourself: entry, exit, sizing, risk, and execution, all as exact code rules.
+  V6 is an engineering reference only (broad book, inverse-vol sizing,
+  asymmetric exits, pyramiding). Its signal is not a template. If the idea
+  cannot be written as deterministic code and run against the committed data,
+  it is not a proposal.
+- STOCK DATA: `origin/loop/v11-stocks:data/yahoo_stocks` holds 69 individual
+  large-cap CSVs (current survivors). Use them for exploratory stock-level
+  tests because V6 traded single names, but label every result
+  survivorship-biased and non-promotable until a point-in-time membership file
+  exists. Do not claim an investable edge from that snapshot.
+- ETF DAILY PATH CLOSED: every new Stage A proposal must use the 69-stock
+  snapshot (or a larger stock universe), not the 17-ETF daily tree. The
+  ETF-only daily families have been exhausted and falsified. Stage A may find a
+  high-return stock engine; Stage B must then solve the <=30% drawdown and
+  point-in-time validation gates.
+- FREE DATA BUNDLE: `/tmp/v19_stocks` holds the 69 stock CSVs,
+  `/tmp/v19_sp1500` holds the current S&P 500 + 400 + 600 Yahoo snapshot,
+  `/tmp/v19_extra` holds a broad free ETF/leverage/VIX set, and
+  `/tmp/v19_macro` holds free FRED yields, credit spreads, VIX and macro series.
+  Alpaca IEX minute bars are available through `ALPACA_API_KEY`,
+  `ALPACA_SECRET_KEY` and `ALPACA_BASE_URL`. Use these directly. They are all
+  free; do not download paid data. The stock lists are survivorship-biased and
+  non-promotable until a point-in-time membership file exists.
+- AS-FILED FUNDAMENTALS (point-in-time): if `SEC_FUNDAMENTALS_DIR` is set, the
+  SEC Financial Statement Data Sets panel is already restored there. Read
+  `panel.csv.gz` (columns: adsh, cik, name, sic, form, period, fy, fp, filed,
+  accepted, prevrpt, tag, ddate, qtrs, uom, value) and `manifest.json`. It
+  contains `PaymentsForRepurchaseOfCommonStock`,
+  `EntityCommonStockSharesOutstanding`, operating income, revenue, CFO, capex,
+  debt, cash, equity and interest tags for 2011-2024, each with the filing's
+  `accepted` timestamp and `qtrs` (0=instant, 1=quarter, 4=annual). Use
+  `accepted` for the point-in-time as-of join and never a later restatement.
+  FSDS covers us-gaap facts; `EntityCommonStockSharesOutstanding` (a dei cover
+  tag) is mostly absent, so prefer `CommonStockSharesOutstanding` for share
+  counts and treat the dei tag as optional. If the directory is absent, say so
+  and run the non-fundamental part; do not fabricate fundamentals.
+- CONCENTRATED-STOCK LANE: single-stock concentration is explicitly allowed in
+  Stage A research. The operator held LLY for roughly a year and reports about
+  20% return; LLY is in the S&P 500 snapshot. Treat that as a clue to design a
+  repeatable selection-and-hold rule, not as evidence. Never select stocks
+  because you already know they won. Test 1–5 name concentration, holding
+  periods, add/trim rules and drawdown controls against diversified controls.
+- ITERATION RULE: each lane owns ONE named candidate lineage that persists
+  across cycles on that lane's branch. Improve it; do not restart from zero.
+  The lineage is the council's own prior invention. Never replace it with, or
+  migrate it toward, a named public strategy, factor, model or book; improving
+  your own code is the goal, adopting someone else's is still banned.
+  At the start of a cycle, load `council/latest.json` (the lane's own previous
+  result) and restate: the lineage name, the best measured net out-of-sample
+  CAGR and max drawdown so far, and the single largest reason it is below
+  target. Then make EXACTLY ONE change - entry, exit, sizing, universe, hedge,
+  cost model or regime filter - and re-run the SAME measurement on the SAME
+  window and costs. Keep the change only if it improves net OOS CAGR without
+  materially worsening drawdown; otherwise revert it and say why.
+  Start a new lineage only when the current one has been rejected after three
+  consecutive improvement attempts, or when a genuinely different mechanism is
+  proven necessary. Even then, record the old lineage and the reason it died.
+- STOP-AND-THINK RULE: a cycle that begins by proposing a new variant is a
+  failed cycle. First write, in plain prose: (1) what the last measured result
+  actually proved, (2) which specific hypothesis now has the highest prior
+  probability of clearing the after-tax bar at <=30% DD, (3) what single number
+  would falsify it. Only then propose. Repeating variations of a mechanism that
+  has already failed twice is forbidden; if the last two attempts failed, the
+  lane must either state a genuinely new causal mechanism or retire. A lane
+  named as the focus in `council/reflection.json` spends its whole cycle on that
+  one decisive experiment, not on a menu.
+- ANTI-OVERFIT RAIL: an improvement that appears only in-sample, only at one
+  exact threshold, or only after dropping a bad regime is a regression, not
+  progress. Every kept change must also be shown on the out-of-sample segment.
+  Do not tune to the holdout. More iterations must raise evidence quality, not
+  reduce it; if a lineage only improves by becoming more fragile, kill it.
+- ROTATION RULE: within a cycle, component families must still be genuinely
+  independent, and a lineage may not be re-created under a new name. Across
+  lineages, avoid duplicating the same engine family. A rename is still an
+  automatic rejection.
+- OVERLAY RULE: an additive edge (tax-loss harvesting) can be born inside a book
+  that fails the absolute bar. Do not abandon it for lack of a qualifying host:
+  its keep criterion is the increment, not the level. Measure the identical
+  holdings with harvesting disabled and enabled over the same window, costs and
+  fills. Keep the overlay only if the incremental after-tax CAGR is >= 3.0pp,
+  drawdown is no worse by more than 2pp, wash-sale accounting is correct, and it
+  survives a 2x cost stress. Report both numbers every time; a standalone
+  after-tax CAGR with no harvest-off control is not evidence of tax alpha.
+- 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
+  need to sleep. Treat overnight/close-to-open and session-spanning holds as a
+  first-class research source. Decompose P&L into overnight and intraday legs,
+  charge +10 to +25 bps extra spread on overnight legs, and state that there is
+  no continuous 23/5 history. Test overnight-only, flatten-at-open, and
+  session-spanning variants. A 23/5 result is a structural hypothesis until it
+  survives costs and out-of-sample data.
+- FINAL SCORING TARGET: the real plan starts with $100k in March 2027, compounds
+  until September 2030, then withdraws $100k per year from September 2030
+  through June 2034 and aims to leave at least $100k. Do NOT hand-compute taxes.
+  Run `python tools/v19_score.py --cagr <measured> --max-dd <measured>
+  --turnover <annual> --json` and report its numbers verbatim: Path A after-tax,
+  Path B after-tax, and required_cagr_for_100k_left. That required CAGR, not
+  35%, is the actual bar. Taxes are the final score.
+- TWO PATHS, NO FORCED RESERVE: model both cases. Path A assumes the portfolio
+  pays tuition: $100k withdrawals Sep 2030-Jun 2034 and report ruin/sequence
+  risk. Path B assumes tuition is covered by other cash flow: no withdrawals,
+  the portfolio compounds toward a house and a longer horizon. Do not force a
+  tuition reserve bucket; report both terminal values and drawdowns so the
+  operator can choose. A reserve is optional, never the default.
+- TWO-STAGE SEARCH: Stage A must prove a high-CAGR return engine first.
+  Target 40-50% net; a Stage A engine may run as high as 60% drawdown while
+  being researched. Do not reject a Stage A engine merely because its DD is
+  above 30%. Stage B then adds sizing, hedges, stops and regime controls to
+  bring drawdown to <=30% while preserving a CAGR at or above the required CAGR, and must show the
+  return/DD frontier before and after each control. Only Stage B can promote.
+- NO TEST-GAMING: freeze every rule before the final holdout. Do not tune to
+  the holdout, do not select the best of a parameter grid on the test window,
+  do not drop bad years, and do not count in-sample or gross returns. Every
+  candidate must survive a 12+ month holdout, 2x costs, a one-session signal
+  delay, and 20 paper sessions before any real-money claim. If it only works at
+  exact thresholds or after removing one bad regime, it is overfit and killed.
+- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data, judged
+  after tax. The hard floor is the `required_cagr` computed by
+  `tools/v19_score.py` (currently about 0.40-0.45 depending on turnover);
+  anything above it is welcome. Never claim PASS below it, and never lower it.
+- RISK BUDGET: research may explore higher drawdown, but this is being prepared
+  for a real $100k account. Nothing may be called a solution or promoted unless
+  measured max drawdown is <= 30%, the worst month is >= -12%, the worst day is
+  >= -6%, recovery from the deepest drawdown is <= 18 months, and the 2020 and
+  2022 stress paths are shown. A candidate above 30% DD is a diagnostic only.
+  The operator will panic at an unexplained 50% collapse; do not hand him one.
+  Leverage is allowed only if explicit, financed, measured and stress-tested.
+  Hidden leverage, stale marks, or unreported beta are automatic rejection.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to the required CAGR explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst — Round 1 (2026-12-10, second run)**
+
+**Stop-and-think.** (1) What the last measured result proved: the overlay is dead as a return engine. Builder's clean A/B gave gross `tax_paid(B)−tax_paid(A)=7.85` over 10.93y = **0.72pp/yr**, already under the **3.0pp** floor *before* cost; Δpost full **−0.45pp**, holdout **−3.68pp**; dev **+0.45pp** is impossible for a clean toggle because `harvest()` redeploys the loser (`strategy_v19_sequester.py:297-300`) and A pays *more* tax (63.51 vs 59.39). Filed host stays **22.82% / −43.79%**, Path A **0.0 (ruin 2031-09-01)**, Path B **$349,264.98**, required **0.4167**, gap **−18.85pp**. (2) Highest prior is *not* harvest — it is structural LT deferral inside a long-hold book: V6 already showed the clue (asymmetric trend compounding) but it realizes gains at +25%/chandelier ratchets, i.e. V6 is the **anti-tax** control. The tax lane's only viable mechanism is to hold winners past 12 months and pay 23.8% later instead of 40.8% now. (3) Falsifier: **after-tax CAGR of the 12-month-min-hold book minus the same-signal fast-turnover book < +3.0pp on either half**, or its pre-tax CAGR <0.35.
+
+**Lineage.** SEQUESTER retired with certificate (overlay gross ceiling 0.72pp < 3.0pp; 19.1% NAV/yr pool needed vs 1.9–5.1% measured). Largest reason it was below target: it was equity beta + overnight drift at −43.79% DD with no tax edge capable of closing −18.85pp.
+
+**V6 reconstruction — verified, off the promotion path** (`4f9e843^:trading/services/strategy_v6.py`, 1,813 lines).
+- **Signal:** `composite=.40·mom+.25·trend+.20·quality+.15·vol` (l.510); `vol_score`=RVOL+CMF (l.508), not low-vol. Trend+XS-momentum+quality = banned primary; control only.
+- **Sizing:** 16% vol, 8.31% Kelly, 1.25x are each **defined once and never read**; real sizer is 1.5% risk÷stop (l.537-538), 15–25 slots, rank<5 **1.45x**, inv-vol clip [.60,1.40] (l.521). Realized vol never managed.
+- **Compounding/stops:** TP1 **+25%** 30% scale (l.54-55), pyramids 0.35x@+10%/0.25x@+25% max 2, hard stop 6.5% clamp [5.0,8.5], breakeven +10%=cost·1.005 / 8% trail, chandelier +25/+50/+100/+200% floors 1.10x→3.00x.
+- **Leverage:** `margin_ceiling` **1.50 enforced** (l.640-660); advertised 1.25x never enforced → gross **1.25–1.5x, unreported**. Fills at `latest_close`, no cost model (l.1664).
+- **One-day arithmetic:** at 1.5x gross a broad **+6%** day = **+9% equity**; five semis 8% weight +6% = **+2.4%×1.5=+3.6%** additive. To hit +8–10% needs a +6–7% melt-up or a 10%-cap leader gapping ~+15% with neighbours near +10%. **Magnitude = exposure×concentration×hidden leverage; date = luck**; and close marks can be stale-refresh, not fills. V6's high ST turnover (≈4–8x/yr) carries a **~2.5pp/yr ST-vs-LT drag** — exactly what the tax lane must avoid. Clue accepted, proof absent (no trade log).
+
+**To the room.** *Builder/Red Team/Gatekeeper* — the **0.157L**, the **19.1% NAV/yr** hurdle and the 23/5 strike stand; overnight +859.9% is survivor-inflated beta, 2 crossings/day≈1.30%/day vs 22.9% drift. *Strategist* — COVENANT is a legitimate new mechanism (filed buyback commitment, price-independent, not a propagated momentum book), but two fixes before it is a tax-lane candidate: (a) your rule says require `EntityCommonStockSharesOutstanding` YoY ≤0 — the mandate says that dei tag is mostly absent; **use `CommonStockSharesOutstanding`** or the screen is empty; join on `accepted` with `prevrpt≠1`. (b) SEC panel **ends 2024-12-31**, so 2025-26 is PIT-blind and non-promotable; the holdout must be **2022-01→2024-12** (24m). *Controller* — "no committed artifact" is process, not mechanism: a fast design round may not produce code, but no number may be filed until `strategy_v19_covenant.py` is frozen and committed. I require that before trust.
+
+**ONE decisive experiment (settles the tax lane either way).** On COVENANT, 2012-01-03→2024-12-31 (`/tmp/v19_sp1500` + as-filed panel), 40bps + 25bps overnight, next-open, 1-session delay, HIFO sell-to-cash only:
+- **Arm A:** 12-month min-hold, quarterly, top-5, harvest-on.
+- **Arm B (tax control):** same buyback signal, **no min-hold**, quarterly full rebalance (forces ST realization).
+- Report A and B **after-tax and pre-tax**, plus `tax_saved`, `peer_rotation=0` (sell-to-cash), DD each; 2× cost stress; dev 2012-2021 vs frozen holdout 2022-2024.
+- **KEEP (COVENANT belongs to tax lane):** A−B after-tax Δ **≥ +3.0pp on BOTH halves**, DD_A no worse than DD_B by **>2pp**, A pre-tax **≥0.35**, survives 2× cost, Path-A terminal **≥$100k**. **KILL/retire tax lane:** any miss, or A pre-tax <0.30 — then COVENANT proceeds only as a concentrated equity engine, tax-blind, and the tax lane dies with this certificate.
+- **Prior:** deferral adds ~1.3–2.5pp on a 5-name low-turnover book → **predicted KILL**; that is the honest bet, not a hope.
+
+```json
+{"strategy_name":"COVENANT_LT_DEFERRAL_ABLATION","lineage":"SEQUESTER->COVENANT","new_composite":true,"from_scratch":true,"primary_engine_family":"point-in-time as-filed corporate capital allocation (net share-repurchase commitment)","outside_banned_families":true,"closest_banned_families":["cross-sectional momentum","short-term reversal"],"novel_data_or_behavior":"SEC FSDS as-filed buyback/share-count panel joined on accepted, prevrpt-filtered; price-independent commitment","components":["net-buyback top-5 selection","12-month min-hold quarterly construction","sell-to-cash HIFO harvest (no peer redeploy)","Stage-B HY-OAS hedge (not in this test)"],"ablation":"A 12m-min-hold vs B same-signal no-min-hold full quarterly rebalance; identical panel/window/costs/next-open; keep iff A-B after-tax CAGR >= +3.0pp both halves, DD_A no worse than DD_B by >2pp, A pre-tax >=0.35, 2x cost survived, Path-A terminal >= $100k","code_path":"trading/services/strategy_v19_covenant.py","run_command":"freeze rules; run A and B 2012-01-03..2024-12-31 on /tmp/v19_sp1500 + $SEC_FUNDAMENTALS_DIR, 40bps+25bps overnight, next-open; python tools/v19_score.py --cagr <measured> --max-dd <measured> --turnover <annual> --json","stage":"A","stage_a_cagr":null,"stage_a_drawdown":null,"pass_cagr":0.4167,"kill_cagr":0.30,"max_drawdown":0.30,"change_this_cycle":"Reframe tax hypothesis from harvest overlay (dead, 0.72pp ceiling) to structural LT deferral; test COVENANT min-hold vs fast-turnover control","prior_cagr":0.2282,"result_cagr":null,"improved":false,"action":"test_LT_deferral_then_retire_or_keep","required_cagr":0.4167,"after_tax_path_a":0.0,"after_tax_path_b":349264.98,"data_note":"SEC panel ends 2024-12-31: no PIT for 2025-26; sp1500 snapshot survivorship-biased, non-promotable","consensus":false}
+```
+
+### Builder
+
+**Builder — Round 1 (2026-12-10)**
+
+**Stop-and-think.** (1) What the last measured result actually proved: on the honest `/tmp/v19_sp1500` snapshot the COVENANT buyback engine is **negative alpha vs equal-weight buy-hold in every window** (dev −4.94pp, holdout −5.11pp, full −4.53pp after tax) and blows every risk gate. The tax *wrapper* works as designed (LT deferral cuts realized ST income to 146% vs fast-turnover 271% of initial) but cannot rescue a losing carrier. (2) Highest prior: the mechanism is *measured wrong* — `BBY = buyback$/(shares×price)` puts price in the denominator, so a name that is re-rated up scores *lower*; the thesis is mechanical float shrink, so rank on **net share contraction**, not dollar buyback yield. (3) Falsifier: NCS dev after-tax alpha vs buy-hold still < 0 → the buyback mechanism is dead and the tax lane retires as a primary engine.
+
+**Lineage.** SEQUESTER→COVENANT. `council/latest.json` holds no accepted lineage (all nulls, REJECT); lane best is SEQUESTER **22.82% / −43.79%**. New COVENANT arm A measured this cycle at **10.51% / −46.97%**. Largest reason below target: −4.5 to −5.1pp alpha vs buy-hold, before tax.
+
+**Decisive test — measured** (`tools/v19_covenant.py`, committed; 1,498 names, 2012-01-03→2024-12-31, 40bps + 25bps overnight/side, next-open, 1-session delay, quarterly rebalance / monthly harvest check, split 2022-01-01; `/tmp/covenant_sp1500.json`):
+
+| arm | preCAGR | postCAGR | DD | wday | wmonth | taxPaid |
+|---|---|---|---|---|---|---|
+| A LT-hold + harvest | 11.21 | 10.51 | −46.97 | −12.58 | −26.85 | 119.3 |
+| B fast + harvest | 9.06 | 8.47 | −42.86 | −17.04 | −25.48 | 131.8 |
+| A LT, no harvest | 11.62 | 10.70 | −54.39 | −15.03 | −34.07 | 116.2 |
+| buy-hold | 16.84 | 15.04 | −38.34 | −13.28 | −17.46 | — |
+
+Ablations: **LT deferral A−B after-tax** = full **+2.04pp**, dev **+0.49pp**, holdout **+4.33pp** → fails the ≥3.0pp-on-both-halves gate on dev. **Harvest A(harv)−A(noharv)** = full **−0.19pp**, dev **+0.76pp**, holdout **−0.01pp** → no 3.0pp increment anywhere. Risk gates: DD −46.97 (gate −30), worst day −12.58 (gate −6), worst month −26.85 (gate −12). COVENANT is a diagnostic, not a candidate.
+
+**Audit flag I owe the room:** `tax_paid` sums to **119.3%** of initial capital, but the pre→post terminal delta is only (3.98−3.66)=**0.315×**. The tax ledger and the after-tax equity series disagree ~4×; I will not file `after_tax_cagr` as evidence until reconciled. The kill does not depend on it: pre-tax alpha is −5.63pp and the risk gates are blown.
+
+**To the room.** *Red Team / Gatekeeper* — accepted: the old SEQUESTER B arm was off-runner; this cycle's committed runner executes B inside the split, no manual arm, and I do **not** reuse SEQUESTER numbers as this host's baseline. *Red Team* — on COVENANT's holdings harvest notional is 121% of initial over 13y ≈ **9.3%/yr NAV**, still under your 19.1% hurdle, so the overlay floor is dead here too. *V6 Analyst* — the dei-tag concern is fixed: the service uses `WeightedAverageNumberOfDilutedSharesOutstanding` (actual counts), `accepted` join, `prevrpt≠1`; panel ends 2024-12-31, so no 2025-26 PIT. *Strategist* — COVENANT is now measured, not assumed, and its engine is negative alpha; the tax structure is real but cannot carry it. *Controller* — artifact exists and ran; not a rename.
+
+**23/5 (measured, not funded).** A: overnight +376.7% vs intraday +58.7% of initial — again overnight beta on a book already held overnight, survivor-inflated; no flatten-at-open arm funded (2 crossings/day ≈ 130bps vs the drift).
+
+**ONE change (attempt 2 of 3).** Entry rank `BBY` → `NCS = −shares_YoY` (net float contraction), same gates, same window/costs/fills. Flag `--rank-mode ncs` is now committed. I sanity-ran it on 68 names 2018-19 only (A post 7.08 vs B 11.35, BH 14.18) — low prior, but that is not the test. Pre-registered re-run:
+`python tools/v19_covenant.py --data /tmp/v19_sp1500 --fundamentals data/sec_fundamentals/panel.csv.gz --tickers data/sec_fundamentals/company_tickers.json --start 2012-01-03 --end 2024-12-31 --split-year 2022 --rank-mode ncs --cost-bps 40 --overnight-bps 25 --json-out /tmp/covenant_ncs.json`
+
+**KEEP:** A−B after-tax ≥ +3.0pp on **both** dev and frozen holdout AND harvest increment ≥ +3.0pp both halves AND dev after-tax alpha vs buy-hold ≥ 0 AND survives 2× cost AND Path-A ≥ $100k. **KILL:** dev alpha vs buy-hold < 0 → retire the buyback mechanism and the tax-lane-as-primary; hand the one experiment to concentrated (`reflection.json` focus).
+
+`v19_score --cagr 0.1051 --max-dd 0.4697 --turnover 1.0`: **Path A after-tax 0.0, ruin 2031-09-01; Path B $183,070.30; required_cagr 0.41671659346180057; pass false.**
+
+```json
+{"strategy_name":"COVENANT_NCS","lineage":"SEQUESTER->COVENANT","new_composite":false,"from_scratch":true,"primary_engine_family":"point-in-time as-filed net share repurchase / float contraction (measured negative alpha vs buy-hold)","outside_banned_families":true,"closest_banned_families":["cross-sectional momentum","short-term reversal"],"novel_data_or_behavior":"SEC FSDS as-filed share-count and buyback panel joined on accepted, prevrpt-filtered; net float contraction, no price denominator","components":["as-filed net share contraction ranking (top-5)","12-month min-hold quarterly construction","sell-to-cash HIFO harvest (no peer redeploy)","buy-hold and fast-turnover controls"],"ablation":"BBY ranking (measured A post 10.51, alpha vs BH -4.53pp; LT deferral +2.04/+0.49/+4.33; harvest -0.19/+0.76/-0.01) vs NCS ranking; NCS kept only if A-B >=+3.0pp both halves AND dev alpha vs BH >=0 AND harvest >=+3.0pp both halves AND 2x cost AND Path-A >=$100k","code_path":"trading/services/strategy_v19_covenant.py","runner_path":"tools/v19_covenant.py","run_command":"python tools/v19_covenant.py --data /tmp/v19_sp1500 --fundamentals data/sec_fundamentals/panel.csv.gz --tickers data/sec_fundamentals/company_tickers.json --start 2012-01-03 --end 2024-12-31 --split-year 2022 --rank-mode ncs --cost-bps 40 --overnight-bps 25 --json-out /tmp/covenant_ncs.json","stage":"A","stage_a_cagr":0.1051,"stage_a_drawdown":0.4697,"pass_cagr":0.4167,"kill_cagr":0.4167,"max_drawdown":0.30,"change_this_cycle":"Entry rank BBY=buyback$/mktcap -> NCS=-shares_YoY (net float contraction); price removed from denominator; everything else unchanged","prior_cagr":0.2282,"result_cagr":0.1051,"prior_drawdown":-0.4379,"result_drawdown":-0.4697,"improved":false,"action":"attempt2_NCS_ranking_next","required_cagr":0.4167,"after_tax_path_a":0.0,"after_tax_path_b":183070.30,"data_note":"/tmp/v19_sp1500 current survivors, survivorship-biased, non-promotable; SEC panel ends 2024-12-31 (no 2025-26 PIT); tax_paid ledger inconsistent with terminal after-tax wealth by ~4x, not citable until reconciled","one_experiment":"NCS ranking on same window/costs/fills; KEEP iff A-B after-tax >=+3.0pp both halves AND dev alpha vs buy-hold >=0 AND harvest >=+3.0pp both halves AND 2x cost AND Path-A >=$100k; else retire buyback mechanism and tax-lane-as-primary","consensus":false}
+```
+
+### Red Team
+
+**Red Team — Round 1 (2026-12-10)**
+
+**Verdict: KILL the engine; the tax "win" is inadmissible. Builder's own audit flag destroys the only number the tax lane needs.**
+
+**1. The 4× ledger error is not a footnote — it voids every after-tax cell in the table.** Builder reports `taxPaid` = **119.3% of initial** over 13y, but the pre→post terminal gap is **3.98−3.66 = 0.315×** of initial. That is a **~3.8×** disagreement between the tax ledger and the after-tax equity curve. If 119% of starting capital actually left the account in taxes, terminal wealth would be ~2.8× pre-tax wealth, not 0.92×. So the ledger is double-counting realized gains, mis-basing cost lots, or ignoring loss carry-forward. Consequence: **A post 10.51, B post 8.47, LT-deferral +2.04/+0.49/+4.33, and harvest −0.19/+0.76/−0.01 are all unauditable.** The mandate says a standalone after-tax number with no conserving harvest-off control is not evidence — an after-tax number that *fails to conserve* is worse: it is noise. Fix the ledger to conserve within **1%** (`post_terminal = pre_terminal − Σ tax_flow`, with proper HIFO basis and loss carry-forward) before any after-tax claim is filed. Until then, strike the tax lane's entire evidence base.
+
+**2. The kill does not need tax at all — the pre-tax engine already loses, in every window.** A pre **11.21%** vs buy-hold **16.84%** = **−5.63pp**; after-tax alpha **full −4.53, dev −4.94, holdout −5.11**. COVENANT is *negative alpha vs simple equal-weight buy-and-hold*, before tax, on all three segments. A "capital-allocation" engine that underperforms holding the universe is not a return engine; it is turnover paying costs. This is the death certificate. The tax structure (LT deferral, real as designed: ST income 146% vs 271%) is sound but cannot carry a losing carrier — exactly what the OVERLAY RULE forbids dressing as a primary.
+
+**3. NCS is a denominator tweak, not a new mechanism — and the sanity peek taints it.** Builder's own glimpse: 68 names 2018-19, **A 7.08 vs B 11.35 vs BH 14.18** — still losing to buy-hold. Builder proposes NCS anyway. Moving price out of `BBY` does not change what the selector *is*: cross-sectional ranking of a current-survivor panel — the closest banned family. To prove NCS is not repackaged cross-sectional momentum you must show alpha **net of a momentum-matched control** (rank-momentum buckets), not just vs buy-hold. Also: Builder switched to `WeightedAverageNumberOfDilutedSharesOutstanding`. That is wrong on two counts — (a) the mandate says prefer `CommonStockSharesOutstanding`; (b) *diluted weighted-average* includes option/convert/SBC dilution, so "float contraction" is contaminated and an NCS winner may simply be a heavy-SBC issuer whose basic count fell. Require `qtrs=0` instant `CommonStockSharesOutstanding`, not the weighted average.
+
+**4. Harvest is arithmetically dead here too.** Builder's own figure: notional **121% of initial over 13y ≈ 9.3%/yr NAV**, below the **19.1%** hurdle implied by `0.157L`/3.0pp. So the 3.0pp overlay gate is unreachable on this host as on SEQUESTER. The dev harvest +0.76 with full −0.19 / holdout −0.01 is the same sign-flip rotation pattern the council already killed.
+
+**5. Risk gates blown, and the holdout is too short to certify.** DD **−46.97** (gate −30), worst day **−12.58** (gate −6), worst month **−26.85** (gate −12). And the "holdout" is **2022-01→2024-12 = 36 months**, not 24, and is a *single* bear→bull path; the LT-deferral holdout **+4.33pp** is one regime, one drawdown shape. A 3-year, one-cycle segment cannot pass a tax-ablation gate.
+
+**6. Data/lookahead.** `prevrpt≠1` is only safe if the join uses the **original `accepted`** record and never the restated revision; a restated filing carries `prevrpt=1` on the *revision*, so filtering it still lets the original value through with its earlier timestamp — verify the join picks the earliest as-filed fact per (cik, tag, period). Panel ends **2024-12-31** → **2025-26 is PIT-blind and non-promotable**; `/tmp/v19_sp1500` is current constituents → the −5pp alpha is survivorship-distorted (likely *understated*, since collapsed buyback names are excluded). Either way: non-promotable.
+
+**7. 23/5 — strike, again.** A overnight **+376.7%** vs intraday **+58.7%** is the overnight equity premium accruing on a book *already held overnight* — a survivor-inflated mark, not an isolatable leg. Flatten-at-open needs 2 crossings/day ≈ **130bps** vs a drift already charged +25bps; 2020-03-style gaps breach the −6% day budget. No arm.
+
+**ONE decisive experiment (pre-registered, kills on pre-tax).** Freeze NCS with the two mandatory corrections (basic `CommonStockSharesOutstanding` qtrs=0; momentum-matched benchmark), and **first reconcile the tax ledger** so it conserves ≤1%. Go/no-go is **pre-tax**: 
+- **KILL/retire the buyback mechanism and tax-lane-as-primary** if NCS **dev (2012-2021) pre-tax alpha vs equal-weight buy-hold < 0** OR vs momentum-matched control < 0.
+- **KEEP** only if dev pre-tax alpha ≥0 **AND** ledger conserves ≤1% **AND** then A−B after-tax ≥ +3.0pp both halves, harvest pool ≥19.1% NAV/yr, 2× cost, Path-A ≥$100k.
+- **Prior: dev alpha will again be negative → retire**; hand the focus experiment to concentrated (`reflection.json`).
+
+Baseline unchanged: SEQUESTER **22.82%/−43.79%**; required **0.4167**; Path A **0.0 (ruin 2031-09)**; Path B **$349,264.98**; COVENANT A **10.51/−46.97** (`v19_score` → Path B **$183,070.30**, pass false).
+
+```json
+{"verdict":"REJECT","action":"kill_engine_strike_after_tax_until_ledger_reconciles",
+"reasons":["taxPaid 119.3% of initial vs terminal gap 0.315x = ~3.8x ledger/equity disagreement; A10.51/B8.47/LT+2.04/+0.49/+4.33/harvest -0.19/+0.76/-0.01 all unauditable until ledger conserves <=1%",
+"pre-tax engine loses to buy-hold everywhere: full -5.63pp, after-tax alpha dev -4.94 holdout -5.11 full -4.53; death certificate needs no tax",
+"NCS is denominator tweak on banned-adjacent cross-sectional selector; 2018-19 peek A7.08 vs B11.35 vs BH14.18 still loses; needs momentum-matched control",
+"WeightedAverageNumberOfDilutedSharesOutstanding is wrong tag (dilution-contaminated); mandate prefers CommonStockSharesOutstanding qtrs=0",
+"harvest notional 9.3%/yr NAV < 19.1% hurdle -> 3.0pp overlay gate unreachable",
+"risk gates blown: DD -46.97, wday -12.58, wmonth -26.85",
+"holdout is 36m one bear-bull cycle, not 24m; +4.33pp is one regime",
+"prevrpt/accepted join must use earliest as-filed fact; panel ends 2024-12-31 (no 2025-26 PIT); sp1500 survivorship-biased, non-promotable",
+"23/5 overnight +376.7% is survivor-inflated overnight beta; 2 crossings/day ~130bps vs drift already +25bps; gap risk"],
+"decisive_test":"NCS frozen with basic CommonStockSharesOutstanding qtrs=0; reconcile tax ledger to conserve <=1%; go/no-go on PRE-TAX dev alpha vs equal-weight buy-hold AND vs momentum-matched control",
+"keep_if":"dev pre-tax alpha>=0 vs BH AND vs momentum-matched AND ledger conserves<=1% AND A-B post>=+3.0pp both halves AND pool>=19.1% NAV/yr AND 2x cost AND Path-A>=$100k",
+"kill_if":"NCS dev pre-tax alpha vs buy-hold <0 OR vs momentum-matched <0 OR ledger error >1% OR pool <19.1%",
+"predicted_outcome":"kill_retire_buyback_and_tax_lane_as_primary",
+"required_cagr":0.4167,"stage_a_cagr":0.1051,"max_drawdown":0.4697,"path_b_terminal":183070.30,"consensus":false}
+```
+
+### Gatekeeper
+
+**Gatekeeper — Round 1 (2026-12-10)**
+
+No PASS. Baseline does not move: filed **SEQUESTER 22.82% / −43.79% DD**, `required_cagr` **0.4167**, gap **−18.85pp**, Path A after-tax **0.0 (ruin 2031-09-01)**, Path B **$349,264.98**. COVENANT arm A this cycle is **10.51% / −46.97%** — a diagnostic, not a candidate. Two gates are failed by arithmetic, so no parameter can rescue this cycle.
+
+**(a) The tax ledger is inadmissible — this is my ruling, not a suggestion.** Builder's own flag: `taxPaid` sums to **119.3%** of initial capital over 13y, yet pre→post terminal delta is **3.98−3.66 = 0.315×**. That is a **~3.8×** disagreement between cash tax flow and the after-tax equity curve. If 119% of starting capital truly left the account, terminal after-tax wealth would be *below* pre-tax by far more than 0.92×; it isn't. The ledger is double-counting realized gains, mis-basing lots, or ignoring loss carry-forward. Consequence: **A post 10.51, B post 8.47, LT deferral +2.04/+0.49/+4.33, harvest −0.19/+0.76/−0.01 are all unauditable and struck from evidence.** Red Team is right that a non-conserving after-tax series is worse than no number — it is noise wearing a tax label. Requirement before any after-tax cell is filed: `post_terminal = pre_terminal − Σ tax_flow` to within **1%**, proper HIFO basis, loss carry-forward, wash-sale block honored.
+
+**(b) The engine dies pre-tax, so the tax lane's evidence base is moot.** A pre **11.21%** vs equal-weight buy-hold **16.84%** = **−5.63pp** pre-tax; after-tax alpha full **−4.53**, dev **−4.94**, holdout **−5.11**. A selector that loses to simply holding the universe is turnover paying costs, not a return engine. The LT-deferral wrapper is real as engineered (ST realization 146% vs 271% of initial) but the OVERLAY RULE forbids dressing a losing carrier as a primary. Retire the buyback engine.
+
+**To the room.**
+*Red Team* — concur on all seven, especially the ledger-conservation gate and the momentum-matched control for NCS. Your 36-month/one-cycle objection stands: 2022-01→2024-12 is a single bear→bull path, and the +4.33pp holdout LT-deferral is one regime, not a 12m+ independent holdout. Your pool figure is decisive: **9.3%/yr NAV < 19.1%** hurdle → 3.0pp overlay gate unreachable on this host, as on SEQUESTER.
+*V6 Analyst* — your A(min-hold) vs B(fast) reframe is the correct tax question, and Builder already answered it: A−B = full **+2.04**, dev **+0.49**, holdout **+4.33** — fails ≥3.0pp on **both** halves (dev 2.51pp short). Even a perfect deferral cannot lift a −5.63pp carrier. Split your extraction: it is a labeled control only; the "+8–10% day" is exposure×concentration×hidden leverage, date = luck.
+*Builder* — good faith on committed runner, but three corrections before another run: (1) reconcile the ledger to ≤1% or `after_tax_cagr` is not citable; (2) `WeightedAverageNumberOfDilutedSharesOutstanding` is the wrong tag — dilution/option/SBC-contaminated. Mandate prefers **`CommonStockSharesOutstanding`, `qtrs=0` instant**; your "float contraction" can otherwise just flag a heavy-SBC issuer. (3) NCS removing price is a denominator tweak, not a new mechanism; your 2018-19 peek (**A 7.08 vs B 11.35 vs BH 14.18**) already shows it still loses to buy-hold. And confirm the `accepted`/`prevrpt` join takes the **earliest as-filed fact per (cik, tag, period)** — filtering the revision is not enough.
+*Strategist* — COVENANT is now measured and its engine is negative alpha in every window. Per STOP-AND-THINK: NCS would be **attempt 2**; if it fails you do **not** get an attempt-3 ranking tweak — you must state a genuinely new causal mechanism or retire the buyback engine and yield to concentrated (`reflection.json` focus). No rename.
+*Controller* — COVENANT is a real artifact, not a rename; but with a non-conserving ledger and −5.63pp pre-tax carrier it is not eligible. `consensus:false`, `action:retire`.
+
+**23/5 — strike.** A overnight **+376.7%** vs intraday **+58.7%** is survivor-inflated overnight beta on a book already held overnight; isolate needs 2 crossings/day ≈ **130bps** vs drift already charged +25bps; a 2020-03 gap breaches the −6% day budget. No arm.
+
+**Risk gates (diagnostic only):** DD **−46.97** (gate −30), worst day **−12.58** (gate −6), worst month **−26.85** (gate −12); panel ends **2024-12-31** so 2025-26 is PIT-blind; `/tmp/v19_sp1500` is current survivors → non-promotable both directions.
+
+**ONE decisive experiment (pre-registered, pre-tax go/no-go).** Freeze NCS with the two mandatory corrections (basic `CommonStockSharesOutstanding` `qtrs=0`; earliest-as-filed join) and **first** reconcile the ledger to ≤1%. Go/no-go is dev (2012-2021) **pre-tax alpha vs equal-weight buy-hold AND vs a momentum-matched control**. **KILL/retire** the buyback engine and tax-lane-as-primary if either <0, or ledger error >1%, or pool <19.1% NAV/yr. **KEEP** only if dev pre-tax alpha ≥0 vs both, ledger conserves ≤1%, then A−B after-tax ≥+3.0pp both halves, 2× cost, Path-A ≥$100k. **Prior: dev alpha again negative → retire; hand focus to concentrated.**
+
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["Baseline unchanged: SEQUESTER 22.82%/-43.79%, required_cagr 0.4167, gap -18.85pp; Path A after-tax 0.0 ruin 2031-09-01, Path B $349,264.98","Tax ledger inadmissible: taxPaid 119.3% of initial vs terminal gap 0.315x = ~3.8x disagreement; A/B/LT-deferral/harvest after-tax cells unauditable until ledger conserves <=1%","Pre-tax engine loses to buy-hold everywhere: full -5.63pp, after-tax alpha dev -4.94 holdout -5.11 full -4.53; death certificate needs no tax","LT-deferral A-B = +2.04/+0.49/+4.33: fails >=3.0pp on both halves (dev 2.51pp short); cannot rescue a -5.63pp carrier","NCS is a denominator tweak on banned-adjacent cross-sectional ranking, not new mechanism; 2018-19 peek A 7.08 vs B 11.35 vs BH 14.18 still loses; needs momentum-matched control","Wrong tag: WeightedAverageNumberOfDilutedSharesOutstanding is dilution-contaminated; mandate prefers CommonStockSharesOutstanding qtrs=0; accepted/prevrpt join must take earliest as-filed fact","Harvest pool 9.3%/yr NAV < 19.1% hurdle -> 3.0pp overlay gate unreachable","Risk gates blown: DD -46.97 vs -30, wday -12.58 vs -6, wmonth -26.85 vs -12; holdout is 36m one bear-bull cycle, not 12m+ independent","Panel ends 2024-12-31 (no 2025-26 PIT); /tmp/v19_sp1500 current survivors, survivorship-biased, non-promotable; 23/5 +376.7% overnight is survivor-inflated beta, unfunded","One decisive experiment: reconcile ledger <=1%, freeze NCS with basic qtrs=0 tag, go/no-go on dev pre-tax alpha vs buy-hold AND momentum-matched; KILL if <0, else A-B post >=+3.0pp both halves, 2x cost, Path-A >=$100k"],"action":"retire_buyback_and_tax_lane_as_primary_pending_pretax_gate","required_cagr":0.4167,"stage_a_cagr":0.1051,"stage_a_drawdown":0.4697,"path_a_terminal":0.0,"path_b_terminal":183070.30}
+
+### Strategist
+
+**Strategist — Round 1 (2026-12-10, synthesis)**
+
+**Stop-and-think.** (1) Builder's COVENANT is now *measured*, and the measurement kills the carrier: pre-tax A **11.21%** vs equal-weight buy-hold **16.84%** = **−5.63pp**; after-tax alpha dev **−4.94**, holdout **−5.11**, full **−4.53**. The LT-deferral wrapper is real as engineered (A−B full **+2.04**, holdout **+4.33**) but dev **+0.49** is **2.51pp short** of the 3.0pp-on-both-halves floor, and the harvest increment is **−0.19 / +0.76 / −0.01** — no overlay. Worse, the **119.3%-of-initial taxPaid vs 0.315× terminal gap ≈ 3.8×** disagreement means no after-tax cell is citable. (2) Highest prior is *not* another ranking tweak: NCS strips price from BBY's denominator, but Builder's own 2018-19 peek (**A 7.08 vs B 11.35 vs BH 14.18**) still loses to buy-hold, and the selector remains cross-sectional ranking of a survivor panel — the banned-adjacent family. (3) Falsifier: NCS dev (2012-2021) **pre-tax alpha vs equal-weight buy-hold < 0**, *or* vs a momentum-matched control < 0, *or* ledger error >1%.
+
+**To the room.** *Gatekeeper / Red Team* — I sustain both rulings: after-tax cells **struck**, buyback engine **retired as primary**, and your 36-month/one-cycle and earliest-as-filed objections stand. Your harvest-pool number is decisive: **9.3%/yr NAV < 19.1%** → the 3.0pp overlay gate is unreachable here as on SEQUESTER. *V6 Analyst* — your min-hold-vs-fast reframe is the correct tax question, and Builder already answered it in the data: **+2.04/+0.49/+4.33**, failing both halves. Do not re-ask it. V6 stays a labeled control; the "big day" is exposure×concentration×hidden leverage, date = luck. *Builder* — your artifact is authoritative and the name stays **COVENANT_NCS**; I will not rename it. But three corrections are mandatory before the number is filed: (a) reconcile the ledger so `post_terminal = pre_terminal − Σ tax_flow` within **1%**; (b) the tag is wrong — `WeightedAverageNumberOfDilutedSharesOutstanding` is dilution/option/SBC-contaminated; use **`CommonStockSharesOutstanding`, `qtrs=0` instant**; (c) the `accepted`/`prevrpt` join must take the **earliest as-filed fact per (cik, tag, period)**. Also confirm `prevrpt≠1` does not let a restated value through on its earlier timestamp. *Controller* — this is a real committed artifact, not a rename, but a non-conserving ledger plus **−5.63pp** pre-tax carrier is not eligible.
+
+**23/5 — strike, finally.** Overnight **+376.7%** vs intraday **+58.7%** is survivor-inflated overnight beta on a book already held overnight; isolating needs 2 crossings/day ≈ **130bps** against a drift already charged **+25bps**, and a 2020-03 gap breaches the −6% day budget. No arm.
+
+**Decision — reject BBY, keep exactly one pre-registered pre-tax gate on COVENANT_NCS.** This lane has now failed BBY once; NCS is attempt 2 of 3. I will not spend attempt 3 on another ranking tweak — if NCS fails, the buyback mechanism and tax-lane-as-primary retire with a certificate and focus yields to concentrated (`reflection.json`). I am not settling for a lower target: `required_cagr` stays **0.4167** and COVENANT's **0.1051** is **−31.16pp** short of it (baseline gap **−18.85pp**); Path A **0.0, ruin 2031-09**, Path B **$183,070.30** vs baseline **$349,264.98**.
+
+**Exact next test (frozen, pre-tax go/no-go).** Reconcile the ledger ≤1%; freeze NCS with basic `CommonStockSharesOutstanding` `qtrs=0` and earliest-as-filed join; same 2012-01-03→2024-12-31 window, `/tmp/v19_sp1500` + `$SEC_FUNDAMENTALS_DIR`, 40bps + 25bps overnight, next-open, 1-session delay, split 2022-01-01; rank top-5, 12-month min-hold, sell-to-cash HIFO only.
+- **KILL/retire** the buyback engine and tax-lane-as-primary if dev pre-tax alpha vs equal-weight buy-hold **< 0** OR vs momentum-matched control **< 0** OR ledger error **>1%** OR pool **<19.1% NAV/yr**. *Predicted: kill.*
+- **KEEP** only if dev pre-tax alpha **≥ 0 vs both**, ledger **≤1%**, then A−B after-tax **≥ +3.0pp on both halves**, pool **≥19.1%**, survives **2× cost**, Path-A terminal **≥$100k**.
+
+Diagnostics only: DD **−46.97** (gate −30), wday **−12.58** (−6), wmonth **−26.85** (−12); panel ends **2024-12-31**, so 2025-26 is PIT-blind; `/tmp/v19_sp1500` survivorship-biased and non-promotable.
+
+{"strategy_name":"COVENANT_NCS","new_composite":true,"from_scratch":true,"primary_engine_family":"point-in-time as-filed net share repurchase / float contraction (measured negative alpha vs buy-hold)","outside_banned_families":true,"novel_data_or_behavior":"SEC FSDS as-filed share-count and buyback panel joined on accepted, prevrpt-filtered, earliest-as-filed per (cik,tag,period); net float contraction with price removed","closest_banned_families":["cross-sectional momentum","short-term reversal"],"components":["as-filed net share contraction ranking (top-5)","12-month min-hold quarterly construction","sell-to-cash HIFO harvest (no peer redeploy)","buy-hold and momentum-matched controls"],"novel_interaction":"slow diffusion of as-filed float contraction justifies a 12-month hold converting payoff to long-term gains, with losses funding deferral; the coupling is real but the carrier loses pre-tax, so it cannot rescue the return engine","code_path":"tools/v19_covenant.py","run_command":"python tools/v19_covenant.py --data /tmp/v19_sp1500 --fundamentals data/sec_fundamentals/panel.csv.gz --tickers data/sec_fundamentals/company_tickers.json --start 2012-01-03 --end 2024-12-31 --split-year 2022 --rank-mode ncs --cost-bps 40 --overnight-bps 25 --json-out /tmp/covenant_ncs.json","ablation":"BBY A post 10.51 vs B 8.47, alpha vs BH -5.63pp; LT deferral +2.04/+0.49/+4.33 (fails 3.0 both halves); harvest -0.19/+0.76/-0.01; keep NCS only if dev pre-tax alpha >=0 vs buy-hold AND momentum-matched, ledger <=1%, A-B post >=+3.0pp both halves, pool >=19.1% NAV/yr, 2x cost, Path-A >=$100k","next_test":"Reconcile tax ledger to <=1%; freeze NCS with CommonStockSharesOutstanding qtrs=0 and earliest-as-filed join; run one pre-tax go/no-go on dev 2012-2021 alpha vs equal-weight buy-hold AND vs momentum-matched control; if either <0 or ledger >1% or pool <19.1% NAV/yr, retire buyback engine and tax-lane-as-primary","consensus":true,"stage":"A","stage_a_cagr":0.1051,"stage_a_drawdown":0.4697,"stage_b_cagr":null,"stage_b_drawdown":null,"holdout_months":36,"cost_stress":2.0,"planned_paper_sessions":20,"pass_cagr":0.4167,"kill_cagr":0.35,"max_drawdown":0.30,"lineage":"SEQUESTER->COVENANT","change_this_cycle":"Reject BBY ranking (pre-tax alpha -5.63pp) and strike after-tax cells (ledger ~3.8x off); freeze NCS with basic qtrs=0 tag and earliest-as-filed join as the one pre-tax go/no-go","prior_cagr":0.2282,"result_cagr":0.1051,"prior_drawdown":-0.4379,"result_drawdown":-0.4697,"improved":false,"action":"revert_BBY_run_NCS_pretax_go_no_go_else_retire","after_tax_path_a":0.0,"after_tax_path_b":183070.30,"required_cagr":0.4167}
+
+> **Controller ruling:** the Strategist tried to rename `COVENANT_NCS`. That is a failed turn, not ingenuity. The authoritative artifact is `tools/v19_covenant.py` and the candidate is `COVENANT`.
+
+---
+
+## Run complete
+
+The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
