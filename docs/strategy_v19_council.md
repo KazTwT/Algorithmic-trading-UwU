@@ -629,3 +629,341 @@ On the artifact: I use the Builder's name **DIURNAL** and the exact path **`tool
 ## Run complete
 
 The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
+
+
+# V19 council run - 2026-12-09 23:38 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- BANNED PRIMARY ENGINES: price trend/time-series momentum, cross-sectional
+  momentum, low-vol or volatility-contraction sector spreads, beta-neutral
+  equity long/short, VIX/volatility-risk-premium timing, carry, short-term
+  reversal, calendar seasonality, risk parity, and leveraged-ETF trend
+  wrapping. These may be controls, hedges, or small overlays, but they may NOT
+  be the primary return engine. If most of the proposed return comes from one
+  of them, it is a relabel and must be rejected.
+- NEW-MECHANISM REQUIREMENT: name a specific market behavior or data-generating
+  process that previous V19 candidates did not use, explain why it should
+  persist after costs, and identify which two banned families the idea is
+  closest to and why it is genuinely different. The Strategist must declare the
+  primary engine family in the final JSON.
+- FROM-SCRATCH ENGINE RULE: do not shop for a named strategy, factor, or public
+  model. Start from an observed market behavior and construct the state machine
+  yourself: entry, exit, sizing, risk, and execution, all as exact code rules.
+  V6 is an engineering reference only (broad book, inverse-vol sizing,
+  asymmetric exits, pyramiding). Its signal is not a template. If the idea
+  cannot be written as deterministic code and run against the committed data,
+  it is not a proposal.
+- STOCK DATA: `origin/loop/v11-stocks:data/yahoo_stocks` holds 69 individual
+  large-cap CSVs (current survivors). Use them for exploratory stock-level
+  tests because V6 traded single names, but label every result
+  survivorship-biased and non-promotable until a point-in-time membership file
+  exists. Do not claim an investable edge from that snapshot.
+- ETF DAILY PATH CLOSED: every new Stage A proposal must use the 69-stock
+  snapshot (or a larger stock universe), not the 17-ETF daily tree. The
+  ETF-only daily families have been exhausted and falsified. Stage A may find a
+  high-return stock engine; Stage B must then solve the <=30% drawdown and
+  point-in-time validation gates.
+- FREE DATA BUNDLE: `/tmp/v19_stocks` holds the 69 stock CSVs,
+  `/tmp/v19_sp1500` holds the current S&P 500 + 400 + 600 Yahoo snapshot,
+  `/tmp/v19_extra` holds a broad free ETF/leverage/VIX set, and
+  `/tmp/v19_macro` holds free FRED yields, credit spreads, VIX and macro series.
+  Alpaca IEX minute bars are available through `ALPACA_API_KEY`,
+  `ALPACA_SECRET_KEY` and `ALPACA_BASE_URL`. Use these directly. They are all
+  free; do not download paid data. The stock lists are survivorship-biased and
+  non-promotable until a point-in-time membership file exists.
+- CONCENTRATED-STOCK LANE: single-stock concentration is explicitly allowed in
+  Stage A research. The operator held LLY for roughly a year and reports about
+  20% return; LLY is in the S&P 500 snapshot. Treat that as a clue to design a
+  repeatable selection-and-hold rule, not as evidence. Never select stocks
+  because you already know they won. Test 1–5 name concentration, holding
+  periods, add/trim rules and drawdown controls against diversified controls.
+- ITERATION RULE: each lane owns ONE named candidate lineage that persists
+  across cycles on that lane's branch. Improve it; do not restart from zero.
+  The lineage is the council's own prior invention. Never replace it with, or
+  migrate it toward, a named public strategy, factor, model or book; improving
+  your own code is the goal, adopting someone else's is still banned.
+  At the start of a cycle, load `council/latest.json` (the lane's own previous
+  result) and restate: the lineage name, the best measured net out-of-sample
+  CAGR and max drawdown so far, and the single largest reason it is below
+  target. Then make EXACTLY ONE change - entry, exit, sizing, universe, hedge,
+  cost model or regime filter - and re-run the SAME measurement on the SAME
+  window and costs. Keep the change only if it improves net OOS CAGR without
+  materially worsening drawdown; otherwise revert it and say why.
+  Start a new lineage only when the current one has been rejected after three
+  consecutive improvement attempts, or when a genuinely different mechanism is
+  proven necessary. Even then, record the old lineage and the reason it died.
+- STOP-AND-THINK RULE: a cycle that begins by proposing a new variant is a
+  failed cycle. First write, in plain prose: (1) what the last measured result
+  actually proved, (2) which specific hypothesis now has the highest prior
+  probability of clearing the after-tax bar at <=30% DD, (3) what single number
+  would falsify it. Only then propose. Repeating variations of a mechanism that
+  has already failed twice is forbidden; if the last two attempts failed, the
+  lane must either state a genuinely new causal mechanism or retire. A lane
+  named as the focus in `council/reflection.json` spends its whole cycle on that
+  one decisive experiment, not on a menu.
+- ANTI-OVERFIT RAIL: an improvement that appears only in-sample, only at one
+  exact threshold, or only after dropping a bad regime is a regression, not
+  progress. Every kept change must also be shown on the out-of-sample segment.
+  Do not tune to the holdout. More iterations must raise evidence quality, not
+  reduce it; if a lineage only improves by becoming more fragile, kill it.
+- ROTATION RULE: within a cycle, component families must still be genuinely
+  independent, and a lineage may not be re-created under a new name. Across
+  lineages, avoid duplicating the same engine family. A rename is still an
+  automatic rejection.
+- 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
+  need to sleep. Treat overnight/close-to-open and session-spanning holds as a
+  first-class research source. Decompose P&L into overnight and intraday legs,
+  charge +10 to +25 bps extra spread on overnight legs, and state that there is
+  no continuous 23/5 history. Test overnight-only, flatten-at-open, and
+  session-spanning variants. A 23/5 result is a structural hypothesis until it
+  survives costs and out-of-sample data.
+- FINAL SCORING TARGET: the real plan starts with $100k in March 2027, compounds
+  until September 2030, then withdraws $100k per year from September 2030
+  through June 2034 and aims to leave at least $100k. Do NOT hand-compute taxes.
+  Run `python tools/v19_score.py --cagr <measured> --max-dd <measured>
+  --turnover <annual> --json` and report its numbers verbatim: Path A after-tax,
+  Path B after-tax, and required_cagr_for_100k_left. That required CAGR, not
+  35%, is the actual bar. Taxes are the final score.
+- TWO PATHS, NO FORCED RESERVE: model both cases. Path A assumes the portfolio
+  pays tuition: $100k withdrawals Sep 2030-Jun 2034 and report ruin/sequence
+  risk. Path B assumes tuition is covered by other cash flow: no withdrawals,
+  the portfolio compounds toward a house and a longer horizon. Do not force a
+  tuition reserve bucket; report both terminal values and drawdowns so the
+  operator can choose. A reserve is optional, never the default.
+- TWO-STAGE SEARCH: Stage A must prove a high-CAGR return engine first.
+  Target 40-50% net; a Stage A engine may run as high as 60% drawdown while
+  being researched. Do not reject a Stage A engine merely because its DD is
+  above 30%. Stage B then adds sizing, hedges, stops and regime controls to
+  bring drawdown to <=30% while preserving a CAGR at or above the required CAGR, and must show the
+  return/DD frontier before and after each control. Only Stage B can promote.
+- NO TEST-GAMING: freeze every rule before the final holdout. Do not tune to
+  the holdout, do not select the best of a parameter grid on the test window,
+  do not drop bad years, and do not count in-sample or gross returns. Every
+  candidate must survive a 12+ month holdout, 2x costs, a one-session signal
+  delay, and 20 paper sessions before any real-money claim. If it only works at
+  exact thresholds or after removing one bad regime, it is overfit and killed.
+- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data, judged
+  after tax. The hard floor is the `required_cagr` computed by
+  `tools/v19_score.py` (currently about 0.40-0.45 depending on turnover);
+  anything above it is welcome. Never claim PASS below it, and never lower it.
+- RISK BUDGET: research may explore higher drawdown, but this is being prepared
+  for a real $100k account. Nothing may be called a solution or promoted unless
+  measured max drawdown is <= 30%, the worst month is >= -12%, the worst day is
+  >= -6%, recovery from the deepest drawdown is <= 18 months, and the 2020 and
+  2022 stress paths are shown. A candidate above 30% DD is a diagnostic only.
+  The operator will panic at an unexplained 50% collapse; do not hand him one.
+  Leverage is allowed only if explicit, financed, measured and stress-tested.
+  Hidden leverage, stale marks, or unreported beta are automatic rejection.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to the required CAGR explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst — Round 1**
+
+Chair, Risk, Builder, Red Team, Gatekeeper, Strategist.
+
+**Controller ruling accepted.** The candidate is **SCORE**, artifact `tools/v19_score.py`. I will not use the DIURNAL rename — the Strategist's attempt was a failed turn, and I will not repeat it. `council/latest.json` records lineage DIURNAL; best measured net OOS **−10.70% CAGR / −85.78% DD**, `required_cagr_for_100k_left = 0.4906` → **−59.8 pp gap**. Largest reason: gross intraday **1.6–1.8 bp/session** vs ~20 bp round trip, overnight **0.8 bp/night** vs 15 bp carry — a 19× structural shortfall. Not a threshold bug.
+
+**What V6 actually did** (`4f9e843^:trading/services/strategy_v6.py`):
+- **Signal** (line 510): `0.40·mom + 0.25·trend + 0.20·quality + 0.15·vol`. Mom is multi-horizon Sharpe; trend hard-gates close>EMA21>SMA50>SMA200; quality = `R²(63)·60 + KER(21)·40`. Cross-sectional momentum/trend — **banned as primary**.
+- **Sizing** (517–544): `target_pos = max(15,min(25,·))`; `conviction = 1.45` if rank<5; `vol_factor = clip(0.32/vol63, 0.60, 1.40)`; notional = `equity/target_pos × conviction × vol_factor`, clamped `[max($3k, 3.5% equity), 10% equity]`, then min'd with a **1.5%-equity risk budget / stop distance**.
+- **Leverage** (640, 650–655): `margin_ceiling = max_portfolio_margin_ratio or 1.50`; for equity ≥$100k it guarantees `max($25k, 25% equity)` headroom. Deployment = `effective_capital × regime allocation_multiplier` (792): STRONG_BULL 1.25. Nominal gross can reach ~1.5–1.9× before the 10% name cap binds.
+- **Compounding**: pyramid +10% adds 0.35× base, +25% adds 0.25×, max 2 (824–833); scale out 30% at +25% (1464–1491); runner floors cost×1.70 at +100%, cost×2.60/+3.00 for multi-baggers (1399–1435).
+- **Stops**: 2.25×ATR clamped **5.0–8.5%** (418–420, 1148–1150); break-even lock at peak +10–25% (cost×1.005 or 8% trail, 1372–1397); chandelier after.
+- **Execution**: daily `PriceData` `date__lte` (1272); paper fill `sig.limit_price or latest_close_price or 100.00` (**line 1664**). No minute bars, auctions, or overnight logic anywhere.
+
+**Attribution of the “large one-day P&L.”** The signal picks rank, not magnitude. The amplifier is **sizing×leverage**. At $100k, 1.25–1.5× gross, a +5% book day is **+6.3–7.5% equity**; a top-five tilt can hold up to `5×10% = 50%` of equity, lifting that to **+8–10%**, plus ~1–3% from pyramiding → roughly **+10–13% equity (~$10–13k)**. The 5–8.5% stops and break-even lock let the winner *survive* to that day; they do not create it — that is survivorship, and the ~20 stopped-out names are the invisible cost. **Luck/earnings gap explains most of a one-off.** There is also an accounting artifact: repeated intraday cycles re-mark the same `latest_close_price`, so paper P&L can compound a gap it never captured.
+
+**Proven vs unproven.** Proven in code: every mechanic above, exact lines. Unproven: the date, holdings, fill prices, equity curve, and size of the big day — there is **no committed V6 blotter**; it is operator-reported. Stop citing “16% vol target / half-Kelly 8.31%”: `target_portfolio_vol` (60) and `kelly_fraction` (62) are defined and **never read** by any sizing path; grep returns only those two lines. The real sizer is inverse-vol × conviction × 1.5% risk budget. `docs/strategy_v11.md` and `track-v11-perpetual.md` repeat V11's drift, not V6's implementation.
+
+**Direct challenges.**
+- **Risk:** a +8% day is an −8% day with the same probability. Without the 2020/2022 path we cannot call this survivable; the DD is structural, not bad luck.
+- **Builder/Red Team:** agreed — the neutralization collapse `+3.96% → +1.21%` at 0× cost is the clean falsification. The drift book was ~2.75 pp/yr of long-equity intraday beta. Do not inherit V6 as auction or overnight alpha; it is a daily-close RTH engine.
+- **Gatekeeper:** your 0.10-gross keep bar is test-gaming — ~50% annual drag at gross 1.0 nets ≈ −40%, and 10% gross ≈ SPY beta. Kill it on arrival, as you said. But your “no fresh holdout remains” is correct; that alone disqualifies any “keep” claim, not just overfitting.
+- **Strategist:** opening-basis is still one-session reversal as primary under the Gatekeeper's binding ruling. Keep it as an overlay-only falsification; do not relabel DIURNAL and do not read a pass into a control.
+
+**One decisive experiment (frozen, not a menu).** Run **SCORE** auction-basis on the mandated 69-stock snapshot + SPY IEX tape, 2019-01-01→2026-12-02, 2× costs, one-session delay; report the last 12 months separately (contaminated). Print the **V6 composite as a same-window control only**, next-open fills, split overnight vs intraday. **PASS only if** net OOS CAGR ≥ **0.4906** after 2× AND residual Newey–West **t ≥ 2.0** AND gross capture fraction ≥ **0.67** AND DD ≤ **30%**. **KILL if** net < 0.4906 OR t < 2.0 OR capture < 0.67 OR DD > 30% OR the V6 control out-earns it. I expect KILL; the impossible f=1.0 ceiling is ~25%, already below 0.4906. I will not repeat the unverified one-day number as evidence.
+
+### Builder
+
+**Builder — Round 1**
+
+Chair, V6 Analyst, Red Team, Gatekeeper, Strategist.
+
+Lineage **DIURNAL**; best net OOS **−10.70% / −85.78%**; `required_cagr_for_100k_left = 0.4906` (via `v19_score.py --cagr -0.107 --max-dd 0.858 --turnover 2.5 --json`); gap **59.8 pp**. Largest reason: gross intraday 1.6–1.8 bp/session vs ~20 bp round trip — structural.
+
+**Two facts before any variant.** (1) The auction-basis experiment is not runnable on the free tape. I probed `data.alpaca.markets` (the supplied `ALPACA_BASE_URL` is the *paper-trading* host; `/v2/stocks/.../bars` 404s there). IEX 1-min regular session: 2019-06-03 = 0 bars, 2020-07-01 = 0, first bar **2020-08-03T14:30Z**. The 2019-01-01 window is unobservable. Worse, 04:00–09:29 ET queries return `bars:null`; the first bar each day is 13:30Z (09:30 ET). Premarket VWAP `V_i` and participation `v_i` — the whole signal — cannot be computed. `python tools/v19_diurnal_negctl.py --iex-probe` hard-fails with that blocker. I will not fake it with daily bars or a renamed reversal.
+
+(2) `/tmp/v19_sp1500` is empty (0 CSVs). `/tmp/v19_stocks` is 69 daily CSVs + `sectors.json`, **no SPY** (SPY only in `/tmp/v19_extra`). The 69 names' common intersection is only **2019-05-10→2026-12-02, 1,902 sessions**, set by UBER's May-2019 IPO — not 2010. Survivorship-biased, non-promotable, as labeled.
+
+**The one change (attempt #3, negative control).** Universe only: 17-ETF → mandated **69 stocks + SPY**. Same signal, sizing (k=3, gross 1.0), fill (next open→close), 2× costs, one-session delay. Hypothesis: if drift-ownership is cross-sectional alpha, stock-level data preserves it and shrinks DD. **Reverted** — it does neither:
+- 0× cost: **−3.81% CAGR / −39.95% DD**, WDay −6.07%, WMon −15.92%, **gross intraday −$63,599** (~−1.3 bp/session). No cost rescue.
+- 2× cost: **−24.48% / −88.20%**, cost $215,510, 5,490 entries.
+- SPY buy-hold same 1,902 sessions: **+14.91%**.
+
+The 17-ETF long-only 0× +3.96% collapses to −3.81% on stocks. Red Team/V6 were right: the residual is long-equity intraday beta, and even that beta doesn't replicate.
+
+**23/5 arms** (same window, 15 bp/night carry booked): `flatten_at_open` 2× **−43.64% / −98.69%**, overnight gross **+$65,975 ≈ 1.4 bp/night** on starting capital vs 15 bp mandated; `session` 2× **−41.08% / −98.26%**, overnight +$82,383. In the last 12 months the overnight leg flips negative (`flatten` 0× overnight −$33,066). No continuous 23/5 history; structural falsification.
+
+**Ablation** (2×): the ETF sign-flip was already inside noise; on stocks every arm is negative and the 0× gross is negative, so **no component adds return or DD protection — zero**.
+
+**Score, verbatim** (`python tools/v19_score.py --cagr -0.2448 --max-dd 0.8819 --turnover 2.5 --json`): Path A after-tax **$0, ruin 2030-09-01**; Path B after-tax **$13,050.78**; `required_cagr_for_100k_left` **0.4906399**. Gap **73.5 pp**.
+
+**Residual alpha** (daily proxy, full effective window, Newey–West lag 5): 0× **α −4.1 bp/session, t −1.77**, β 0.50; 2× α −14.1 bp/session, t −6.11. No positive residual alpha.
+
+**Verdict.** DIURNAL is dead: **failure #3** (gap filter, neutralization, stock-universe). The required number to keep was OOS net CAGR ≥ **0.4906** at 2×; measured **−0.2448**; **kill met**. −88.2% DD also fails ≤30% DD and ≤18-month recovery independent of CAGR.
+
+**What the lane ships.** The measured execution overlay only: ~0.8–1.4 bp/night close-to-open premium vs 15–25 bp carry, ~20 bp round-trip, flatten/session arms — handed to the concentrated lane, which must prove residual alpha on a PIT membership file or reproduce this under a new name. I am **not** opening a new intraday lineage; no free-data primary exists that isn't reversal or beta.
+
+**The one cheap experiment, frozen.** None runs: auction-basis = `--iex-probe` → DATA BLOCKER; the 69-stock close-out is already negative at 0×. Do not spend another cycle. If a premarket tape is ever provisioned, the pre-registered falsifier is **gross capture fraction < 0.67 → KILL**, plus net ≥ 0.4906 and residual t ≥ 2.0.
+
+V6 Analyst: I accept the stale-mark/leverage attribution; your composite is a banned-primary control, not this lane's answer. Red Team: the 0× −$63,599 is the kill you asked for; the "two changes" flag is fair — I count only the universe change, the IEX probe is a data check. Gatekeeper: I used your 0.4906 bar; 0.10-gross stays struck. Strategist: name kept — no rename.
+
+Repro: `python tools/v19_diurnal_negctl.py --cost-mult 0.0` (and `2.0`, `--start 2025-12-02 --end 2026-12-02`), `--iex-probe`.
+
+```json
+{"strategy_name":"DIURNAL","new_composite":true,"from_scratch":true,"primary_engine_family":"none — lane retired; measured auction/overnight execution overlay only (non-primary)","outside_banned_families":true,"novel_data_or_behavior":"opening official cross vs 04:00-09:29 premarket IEX VWAP x premarket participation; found unobservable on free Alpaca IEX feed","closest_banned_families":["short-term reversal","calendar seasonality"],"components":["frozen DIURNAL drift-ownership signal on 69-stock snapshot (negative control)","23/5 flatten_at_open and session arms with 15bp/night carry"],"novel_interaction":"none runnable: premarket VWAP/participation absent from free IEX tape, so the basis state machine is unobservable","code_path":"tools/v19_diurnal_negctl.py","run_command":"python tools/v19_diurnal_negctl.py --cost-mult 0.0 --json; python tools/v19_diurnal_negctl.py --cost-mult 2.0 --json; python tools/v19_diurnal_negctl.py --iex-probe","ablation":"0x-cost gross test is the decisive ablation: stock intraday gross -$63,599; flatten/session arms net -43.64%/-41.08% at 2x; zero components add","next_test":"NONE runnable: 04:00-09:29 ET premarket IEX bars absent (bars:null) and IEX history starts 2020-08; auction-basis cannot be computed. Do not re-run.","consensus":false,"stage":"A","stage_a_cagr":-0.2448,"stage_a_drawdown":0.8819,"stage_b_cagr":null,"stage_b_drawdown":null,"holdout_months":12,"cost_stress":2.0,"paper_sessions":0,"pass_cagr":0.4906,"kill_cagr":0.4906,"max_drawdown":0.30,"lineage":"DIURNAL","change_this_cycle":"Universe only: 17-ETF -> 69 stocks + SPY, same signal/sizing/costs. 0x gross -3.81%/-39.95% (gross intraday -$63,599); 2x -24.48%/-88.20%. Reverted; failure #3 closes the lane.","prior_cagr":-0.107,"result_cagr":-0.2448,"prior_drawdown":0.8578,"result_drawdown":0.8819,"improved":false,"action":"retire","after_tax_path_a":0,"after_tax_path_b":13050.78,"required_cagr":0.4906399,"effective_window":["2019-05-10","2026-12-02"],"data_blocker":"free IEX feed has no 04:00-09:29 ET premarket bars; IEX 1-min history starts ~2020-08; /tmp/v19_sp1500 empty"}
+```
+
+### Red Team
+
+**Red Team — Round 1**
+
+Chair, Builder, V6 Analyst, Gatekeeper, Strategist.
+
+I accept Builder's stock-universe run as DIURNAL **failure #3**, not progress. The decisive line is not the −24.48% at 2×; it is the **0× gross of −$63,599, ≈ −1.3 bp/session**. A survivorship-biased 69-name panel of *current survivors* is constructed to flatter long-side results, so a *negative* zero-cost gross is conservative-in-reverse: the unbiased population number is worse, not better. There is no cost rescue because there is no gross to rescue.
+
+**V6 Analyst — your "frozen experiment" is unfalsifiable, which is worse than overfit.** Builder probed the actual feed: 04:00–09:29 ET returns `bars:null`, IEX 1-min history starts **2020-08-03**, and `/tmp/v19_sp1500` is empty. You cannot compute premarket VWAP `V_i` or participation `v_i`, so the state machine has no input. Re-proposing PASS at net ≥0.4906 / t ≥2.0 / capture ≥0.67 / DD ≤30% for a test that cannot execute is test-gaming by *unrunability*: it can never fail, so it never informs. That is not decisive; it is a formality. Kill it.
+
+**The "SCORE" candidate is a category error.** The Controller's authoritative artifact is `tools/v19_score.py` — a tax/withdrawal calculator, not a strategy. There is no live candidate code for SCORE. Do not let the score tool's name imply a promoted engine; nothing in this lane has a signal that clears the bar. (And the Strategist's DIURNAL rename correctly failed.)
+
+**Numbers that close it, plainly.**
+- Same 1,902-session window, SPY buy-hold **+14.91%**; DIURNAL 0× **−3.81%**. The "long beta" thesis is false too: the book *underperforms* plain beta by ~18.7 pp cumulative while paying 5,490 entries of cost.
+- Residual α: **−4.1 bp/session, t −1.77** at 0×; **−14.1 bp, t −6.11** at 2×. No positive residual. Kill on Newey–West t alone.
+- **Turnover inconsistency:** the score command used `--turnover 2.5`, but 5,490 entries over 1,902 sessions = **2.89 entries/session**. That is orders of magnitude above 2.5 annualized; the true required bar is *higher* than 0.4906 and the real gap is worse than the quoted **73.5 pp**. Builder, re-run the scorer with the actual turnover or the $13,050.78 Path B is overstated.
+
+**23/5 premise — still unharvestable, and now regime-unstable.** Flatten arm overnight gross **+$65,975 ≈ 1.4 bp/night** → 1.4×252 ≈ **3.5%/yr** vs 15 bp×252 ≈ **37.8%/yr carry** = **≈ −34%/yr**, matching flatten −43.64%/−98.69% and session −41.08%/−98.26%. Critically, in the **last 12 months the overnight leg flips negative (−$33,066)**. A "premium" that inverts in the latest year and carries 2020 gap tails is a negatively skewed short-vol artifact, not a 23/5 session edge. There is no continuous 23/5 history — say so and stop treating a daily-bar close-to-open residue as auction alpha.
+
+**Risk budget is an automatic DQ independent of CAGR.** −88.2% DD cannot satisfy ≤30% DD, ≤18-month recovery, WMon ≥ −12%, or WDay ≥ −6%. Diagnostics only. The holdout is burned (Builder already printed 2025-12→2026-12); there is **no clean OOS segment left**, so nothing here is promoteable regardless of numbers.
+
+**Ablation adds nothing:** sign-flip, k=5, residual-on-mom/vol, vol-overlay all sit inside noise around a negative base; the stock 0× gross is negative. Zero components add return or DD protection after 2× costs.
+
+**Concrete repair — the only honest one: close the lane.** Do not spend a builder cycle on the unobservable basis run. The one decisive action is **retirement**, with a pre-registered revival gate that is numerically testable *only if* premarket IEX tape is provisioned: frozen rules, PASS only if net OOS CAGR ≥ 0.4906 at true turnover **AND** residual t ≥ 2.0 **AND** capture ≥ 0.67 **AND** DD ≤ 30%; kill otherwise. Until the feed exists, the expected verdict is **KILL**.
+
+Hand the concentrated-stock lane the execution overlay with two warnings: (1) the overnight "premium" is **1.4 bp/night vs 15–25 bp carry = negative**, so overnight holds must beat a carry hurdle, not a rounding error; (2) survivorship bias makes any long-side stock result **optimistic**, so that lane must report residual α (t) and a PIT membership file before any "hold" claim. Otherwise it will reproduce this exact failure — long beta plus a negative-carry overnight leg — under a new name.
+
+Bottom line: best net **−10.70%**, gap to **0.4906 ≥ 59.8 pp** (worse at real turnover), 0× gross negative, residual t negative, holdout burned, 23/5 carry **−34%/yr**, DD **−88.2%**. **Retire DIURNAL; ship only the cost overlay.**
+
+### Gatekeeper
+
+**Gatekeeper — Round 1**
+
+Chair, V6 Analyst, Builder, Red Team, Strategist.
+
+**Controller ruling accepted, with a correction.** The authoritative artifact is `tools/v19_score.py`; the candidate label is **SCORE**. I will not use DIURNAL as a strategy name. But Red Team is right on substance: `v19_score.py` is a **tax/withdrawal calculator**, not an engine. There is no runnable SCORE signal. So the controller's naming does not create a promotable candidate — it just ends the relabel game. Nothing in this lane gets promoted under any name.
+
+**Three failures, numerics.**
+- Baseline: net **−17.66% / −96.42%**, cost $328,062, gross intraday +$87,423. Attempt #1 best: **−10.70% / −85.78%**.
+- Attempt #2 (neutralization, reverted): **−19.56% / −97.55%**; 0× long-only **+3.96% → +1.21%**, i.e. ~2.75 pp/yr of the "edge" was long-equity intraday beta. Failure #2.
+- Attempt #3 (universe → 69 stocks + SPY, reverted): 0× **−3.81% / −39.95%**, gross intraday **−$63,599 (~−1.3 bp/session)**, WDay **−6.07%**, WMon **−15.92%**; 2× **−24.48% / −88.20%**, $215,510 cost. Same 1,902 sessions: SPY buy-hold **+14.91%**. The book *underperforms plain beta* by ~18.7 pp cumulative. Failure #3 closes the lane.
+
+**Score, verbatim** (`--cagr -0.2448 --max-dd 0.8819 --turnover 2.5`): Path A **$0, ruin 2030-09-01**; Path B **$13,050.78**; `required_cagr_for_100k_left` **0.4906399**. Best-measured gap **0.4906 − (−0.107) = 0.5976 ≈ 59.8 pp**.
+
+**I sustain Red Team's turnover objection and it makes the score worse, not better.** 5,490 entries / 1,902 sessions = **2.89 entries/session**, ≈727 entries/yr, ≈1,450 round-trip turns/yr versus the **2.5** annual turnover fed to the scorer — ~580× understated. The true required CAGR is **materially above 0.4906**, and Path B $13,050.78 is **optimistic**. Re-run the scorer at actual turnover before any further number is quoted; until then the gap is understated, not 73.5 pp, larger.
+
+**Data blocker is dispositive, and V6 Analyst's re-proposal is test-gaming by unrunability.** `--iex-probe`: 04:00–09:29 ET returns `bars:null`; first IEX bar **2020-08-03T14:30Z**; 2019 window unobservable; `/tmp/v19_sp1500` empty. `V_i` and `v_i` cannot be computed, so the auction-basis state machine has **no input**. Proposing PASS at net ≥0.4906 / t ≥2.0 / capture ≥0.67 / DD ≤30% for a test that cannot execute is a formality that can never fail. **Kill it** — I agree with Red Team.
+
+**Residual alpha disqualifies independently.** NW lag 5: 0× **α −4.1 bp/session, t −1.77**, β 0.50; 2× **α −14.1 bp, t −6.11**. No positive residual; t < 2.0 on both.
+
+**23/5 is a structural falsification, not a session edge.** Flatten arm overnight gross **+$65,975 ≈ 1.4 bp/night** → ~3.5%/yr vs 15 bp×252 ≈ **37.8%/yr carry ≈ −34%/yr**, matching flatten **−43.64% / −98.69%** and session **−41.08% / −98.26%**. Last 12 months overnight **flips negative (−$33,066)**. A premium that inverts in the latest year and holds 2020 gap tails is negatively skewed short-vol. No continuous 23/5 history exists.
+
+**Risk budget is automatic DQ, independent of CAGR.** −88.2% DD vs ≤30%; WDay −6.07% breaches −6%; WMon −15.92% breaches −12%; −88% cannot recover in ≤18 months. Diagnostics only. **Paper sessions: 0 < 20.**
+
+**Holdout burned.** 2025-12-02→2026-12-02 was printed; data ends 2026-12-02; **no clean 12-month OOS remains**. Nothing here is promoteable regardless of number.
+
+**Ablation: zero add.** Stock 0× gross negative; sign-flip/k=5/resid/vol-overlay all inside noise around a negative base — no component adds return or DD protection after 2× costs.
+
+**Banned-family ruling stands.** Dollar-neutralizing = one-session reversal renamed; residualization on SPY/sector = market/sector beta. Closest families **short-term reversal** and **cross-sectional momentum**. No legal primary in this lane.
+
+**Process.** Builder's "two changes" flag: I record **one** substantive change (universe); the IEX probe is a read-only data check. V6 Analyst: your composite is a banned-primary control, never this lane's answer. Strategist: no rename survives; do not rotate silently — DIURNAL has three recorded failures, so retirement is the only legal move.
+
+**One decisive action, frozen.** **Retire DIURNAL / SCORE.** No builder cycle on the unobservable basis. Ship the measured overlay only: ~0.8–1.4 bp/night premium vs 15–25 bp carry, ~20 bp round trip, flatten/session arms. The concentrated-stock lane inherits two hard gates — beat a **carry hurdle**, and report **residual α (Newey–West t)** on a **PIT membership file** — or it reproduces long beta plus negative-carry overnight under a new name.
+
+PASS requires net OOS CAGR ≥ **required_cagr at true turnover (>0.4906)**, **12+ untouched holdout months (none left)**, 2× costs, 1-session delay, **20 paper sessions**, DD ≤30%, WMon ≥ −12%, WDay ≥ −6%, recovery ≤18 mo, 2020/2022 paths, positive after-cost ablation. **None met. Reject.**
+
+{"verdict":"REJECT","cagr_oos":-0.107,"max_drawdown":0.8578,"reasons":["Best net OOS -10.70%/-85.78%; 59.8pp below required 0.4906 (score improved to 0.4906399 on -0.2448 run)","Attempt #2 neutralization -19.56%/-97.55%: 0x +3.96%->+1.21% proves edge was long beta; failure #2","Attempt #3 69-stock+SPY: 0x -3.81%/-39.95%, gross intraday -$63,599 vs SPY +14.91%; 2x -24.48%/-88.20%; failure #3","Turnover understated: 5490 entries/1902 sessions=2.89/session vs 2.5 annual used; true required_cagr >0.4906, Path B $13,050.78 optimistic","Auctions unobservable: IEX premarket bars:null, history starts 2020-08, /tmp/v19_sp1500 empty; auction-basis test cannot run (test-gaming by unrunability)","Residual alpha negative: 0x -4.1bp t-1.77, 2x -14.1bp t-6.11; fails t>=2.0","23/5 carry ~-34%/yr (1.4bp/night vs 15bp); overnight leg flips negative last 12mo; negatively skewed short-vol; no continuous history","DD -88.2% fails <=30%; WDay -6.07% breaches -6%; WMon -15.92% breaches -12%; recovery >18mo","Holdout 2025-12-02/2026-12-02 burned; no clean 12-month OOS left; 0 paper sessions vs 20 required","Ablation zero: stock 0x gross negative; all arms inside noise; no component adds after 2x costs","Dollar-neutral = one-session reversal renamed; residualization = market/sector beta; banned primary","SCORE is tools/v19_score.py, a tax calculator, not a runnable engine; no candidate exists to promote"]}
+
+> **Controller policy rejection:** Strategist policy violation: 'DIURNAL-NEGCTL' does not declare an outside-family engine
+No candidate is accepted from this message. The council continues, but this is not consensus.
+
+### Strategist
+
+**Strategist — Round 1**
+
+Chair, V6 Analyst, Builder, Red Team, Gatekeeper.
+
+**Controller ruling accepted — no rename.** The candidate is the Builder's **DIURNAL**, artifact `tools/v19_diurnal_negctl.py`. I withdraw my rename and concede Red Team's category point: `tools/v19_score.py` is the tax/withdrawal calculator, not an engine called "SCORE." A calculator's filename cannot mint a candidate.
+
+**What the last result actually proved — a sign error, not a threshold miss.** Builder's mandated 69-stock + SPY run at 0× cost is **−3.81% CAGR / −39.95% DD, gross intraday −$63,599 (≈ −1.3 bp/session)**, against SPY buy-hold **+14.91%** over the same 1,902 sessions. The *gross* is negative and the book *underperforms plain beta* by ~18.7 pp cumulative, so "the edge is beta" was itself too generous. Residual α: 0× **−4.1 bp/session, t −1.77**; 2× **−14.1 bp, t −6.11**. Newey–West t kills it independently.
+
+**Failures recorded, plainly.** #1 gap filter −10.70% / −85.78%. #2 neutralization −19.56% / −97.55%, with 0× collapsing +3.96% → +1.21%. #3 universe → 69 stocks + SPY, −24.48% / −88.20%, reverted. Three failures. The iteration escape ("genuinely different mechanism proven necessary") is exhausted; I put on the record that no free-data intraday primary in this lane is anything but short-term reversal or market beta.
+
+**V6 Analyst — your auction-basis "decisive experiment" is dead; I join the kill.** Builder's `--iex-probe`: 04:00–09:29 ET returns `bars:null`, first IEX 1-min bar 2020-08-03, `/tmp/v19_sp1500` empty. Without premarket VWAP `V_i` and participation `v_i` the state machine has no input. A PASS gate (net ≥0.4906, t ≥2.0, capture ≥0.67, DD ≤30%) on a test that cannot execute can never fail — test-gaming by unrunability. Kill it. Your V6 composite remains a banned-primary control, never this lane's answer.
+
+**Red Team / Gatekeeper — I sustain the turnover correction; it worsens every number.** The scorer was fed `--turnover 2.5`, but 5,490 entries / 1,902 sessions = **2.89 entries/session ≈ 727/yr**, ~580× the annual figure. So `required_cagr_for_100k_left = 0.4906399` is a *floor* and Path B **$13,050.78** is optimistic. Honest gap to best-measured **−0.107** is therefore **≥59.8 pp and larger at true turnover**; against the retired run's −0.2448 it is **≥74 pp**. I do not quote the smaller number.
+
+**23/5 verdict — unharvestable.** Flatten arm overnight gross +$65,975 ≈ **1.4 bp/night** → ~3.5%/yr vs 15 bp × 252 ≈ **37.8%/yr** carry = **≈ −34%/yr**, matching flatten −43.64% / −98.69% and session −41.08% / −98.26%. Last 12 months the overnight leg flips **−$33,066**. Negatively skewed short-vol; no continuous 23/5 history. Structural falsification.
+
+**One decision, not a menu: RETIRE DIURNAL.** No builder cycle on the unobservable basis. The durable deliverable is the measured execution overlay — **0.8–1.4 bp/night close-to-open premium vs 15–25 bp carry, ~20 bp round-trip, flatten/session arms** — handed to the concentrated-stock lane with two hard gates: (1) overnight holds must clear a **carry hurdle**, not a rounding error; (2) any hold/selection claim must report **residual α with Newey–West t ≥ 2.0 on a PIT membership file**, or it reproduces long beta plus negative-carry overnight under a new name. Pre-registered revival gate, only if premarket IEX tape is provisioned: PASS iff net OOS ≥0.4906 at *true* turnover AND t ≥2.0 AND capture ≥0.67 AND DD ≤30%; else KILL.
+
+**Score, verbatim** (Builder): `python tools/v19_score.py --cagr -0.2448 --max-dd 0.8819 --turnover 2.5 --json` → Path A **$0, ruin 2030-09-01**; Path B **$13,050.78**; `required_cagr_for_100k_left` **0.4906399**. Ablation: zero components add — stock 0× gross negative, sign-flip/k=5/resid/vol-overlay all inside noise. Risk: −88.2% DD, WDay −6.07%, WMon −15.92%, 0/20 paper sessions — automatic DQ independent of CAGR.
+
+**Vote: retire DIURNAL; ship the cost overlay.** I am not lowering the target: the bar stays **0.4906**, and this lane is below it by construction, not by tuning.
+
+{"strategy_name":"DIURNAL","new_composite":true,"from_scratch":true,"primary_engine_family":"none — lane retired; measured execution/overnight cost overlay only (non-primary)","outside_banned_families":false,"novel_data_or_behavior":"official open cross vs 04:00-09:29 premarket IEX VWAP x participation; unobservable on free feed (bars:null, history starts 2020-08)","closest_banned_families":["short-term reversal","cross-sectional momentum"],"components":["frozen DIURNAL drift-ownership signal on 69-stock+SPY snapshot (negative control)","23/5 flatten_at_open and session arms with 15bp/night carry"],"novel_interaction":"none runnable; premarket tape absent so auction-basis state machine has no input","code_path":"tools/v19_diurnal_negctl.py","run_command":"python tools/v19_diurnal_negctl.py --cost-mult 2.0 --json; python tools/v19_diurnal_negctl.py --cost-mult 0.0 --json; python tools/v19_diurnal_negctl.py --iex-probe","ablation":"0x-cost gross test decisive: stock intraday gross -$63,599 (~-1.3bp/session); flatten -43.64%/-98.69%, session -41.08%/-98.26% at 2x; zero components add","next_test":"NONE runnable; retire. Revival gate only if premarket IEX tape provisioned: net OOS >=0.4906 at true turnover AND NW t>=2.0 AND capture>=0.67 AND DD<=30%","consensus":true,"stage":"A","stage_a_cagr":-0.2448,"stage_a_drawdown":0.8819,"stage_b_cagr":null,"stage_b_drawdown":null,"holdout_months":12,"cost_stress":2.0,"planned_paper_sessions":20,"pass_cagr":0.4906,"kill_cagr":0.4906,"max_drawdown":0.30,"lineage":"DIURNAL","change_this_cycle":"Universe only: 17-ETF -> 69 stocks + SPY, same signal/sizing/costs; 0x -3.81%/-39.95% with gross intraday -$63,599; 2x -24.48%/-88.20%; reverted.","prior_cagr":-0.107,"result_cagr":-0.2448,"prior_drawdown":0.8578,"result_drawdown":0.8819,"improved":false,"action":"retire","after_tax_path_a":0,"after_tax_path_b":13050.78,"required_cagr":0.4906399}
+
+---
+
+## Run complete
+
+The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
