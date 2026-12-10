@@ -39,9 +39,9 @@ from pathlib import Path
 import pandas as pd
 
 BASE_URL = "https://www.sec.gov/files/dera/data/financial-statement-data-sets"
-USER_AGENT = os.environ.get(
-    "SEC_USER_AGENT", "QuantTrader V19 research ops@quanttrader.local"
-)
+USER_AGENT = (
+    os.environ.get("SEC_USER_AGENT") or ""
+).strip() or "QuantTrader V19 research ops@quanttrader.local"
 
 # Tags the HELIX composite and its controls actually consume.  Keeping the list
 # explicit bounds the panel and makes provenance auditable.
