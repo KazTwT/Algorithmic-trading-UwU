@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-10 00:00 UTC",
+  "run_utc": "2026-12-10 01:17 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -20,14 +20,15 @@
   "cagr_oos": null,
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "SEQUESTER stays retired: last measured 22.82% stressed / -43.79% DD is 18.85pp below required_cagr 0.4167; Path A after-tax 0.0 with ruin 2031-09-01, Path B $349,264.98, gate false",
-    "Builder's M1 overlay is unrunnable: depends on nonexistent HELIX host/weights/PIT file; a keep-gate on a missing file is a menu, not an experiment (stop-and-think violation)",
-    "Tax math ceiling kills it: permanent saving is ST->LT spread 0.17L minus 0.0105L round-trip ~0.16L; on 2-4% NAV pool ~0.04-0.08pp/yr, even Builder's 0.5-1.1pp ceiling cannot close 18.85pp",
-    "No-lock kept change is pre-tax reshuffle: taxPaid 214.8%->232.0% while after-tax rose, pre-tax never printed; +1.02pp lookahead 'fix' is blended cadence+lock+lookahead, violating one-change rule",
-    "Peer proxy holds idiosyncratic path, not beta; 2022-bottom harvest into 2023-24 rebound drag exceeds 0.16L break-even, converting tax trade into banned cross-sectional rotation",
-    "23/5 unharvestable: overnight isolate needs 2 crossings/day ~0.8%/day at 40+25bps vs 0.03%/day drift; +3.05->+0.34pp at stress proves surcharge eats premium; no continuous 23/5 history",
-    "Evidence gates unmet: no 20 paper sessions, no explicit 2020/2022 paths, no recovery-time; worst day -11.82% vs -6%, worst month -14.99% vs -12%, DD -43.79% vs -30%; 69 survivors with no PIT so no ablation promotable",
-    "Only lawful next step is the runnable decomposition on the existing 10-name host (keep if after-tax delta >= +0.5pp both halves AND peer_rotation_PnL <= 0.5x tax_saved AND Path A terminal >= $100k); otherwise retire the lane and yield to concentrated"
+    "SEQUESTER stays retired: 22.82% stressed / -43.79% DD is 18.85pp below required_cagr 0.4167; Path A after-tax 0.0 with ruin 2031-09-01, Path B $349,264.98, gate false",
+    "Overlay ceiling is a proof not a parameter: net saving 0.157L (0.17L ST->LT spread minus 0.0130 round-trip) needs 19.1% NAV/yr harvested at >8% losses to clear 3.0pp; measured pool 1.9-5.1% NAV/yr and 2023-24 melt-up drives it toward zero",
+    "Builder's SEQUESTER_OVERLAY is non-clean and its command cannot evaluate the gate: harvest() redeploys into a different name (strategy_v19_sequester.py:297-300) so A-B = tax_saved + peer_rotation; runner split loop (tools/v19_sequester.py:230-231) never runs B_no_harvest, so no harvest-off OOS number exists",
+    "V6 Analyst's +0.5pp keep gate is below the mandate's 3.0pp OVERLAY floor (reflection.json:102); invalid anchor",
+    "SCHOLAR rejected twice: no committed artifact (controller) and data-impossible \u2014 decisive Sep2030-Jun2034 liquidation is past the 2026-12-07 snapshot end; v19_score extrapolates CAGR, does not supply the lot-sequencing price path",
+    "Even a met 3.0pp overlay lands at 25.8% CAGR at -43.79% DD, 15.9pp short, ruin 2031-09-01; overlay keep criterion can pass while the plan still fails",
+    "23/5 unharvestable: overnight isolate needs 2 crossings/day = 130bps/day stress vs <=0.09%/day drift; no continuous 23/5 history",
+    "Evidence gates unmet: no PIT membership (69 current survivors, BH 22.48% ~8-10pp inflated), no 20 paper sessions, no recovery-time; worst day -11.82% vs -6%, worst month -14.99% vs -12%, DD -43.79% vs -30%",
+    "Authorized next step is a labeled, non-promotable death-certificate run wiring B_no_harvest into the split and computing tax_alpha=decomposed tax_saved vs peer_rotation on both halves; keep only if tax_alpha >= +3.0pp/yr both halves AND peer_rotation <= 0.5x tax_saved AND Path-A >= $100k, else retire the lane and yield focus to concentrated"
   ],
   "lineage": null,
   "change_this_cycle": null,
