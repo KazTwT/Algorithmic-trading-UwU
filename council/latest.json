@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-09 09:41 UTC",
+  "run_utc": "2026-12-10 00:00 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -20,14 +20,14 @@
   "cagr_oos": null,
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "No valid OOS: single blended run (cadence+lock+lookahead changed together); the +1.02pp bug-fix lift is backwards and unattributable, violating one-change rule",
-    "Score fails verbatim: at 22.82%/-43.79%, Path A after-tax 0.0 with ruin 2031-09-01, Path B $349,264.98, required_cagr 0.4167, gate false \u2014 18.85pp below the real bar",
-    "No-lock kept change is pre-tax reshuffle: taxes paid rise 214.8%->232.0% while after-tax rises; pre-tax not printed; removing lock converts book into banned short-term-reversal + cross-sectional rotation",
-    "Holdout edge +3.05pp vs dev +1.30pp means the gain lives in one regime (2022 cut / 2023 rebuy) \u2014 anti-overfit rejection",
-    "At 40+25bps edge over survivorship-inflated BH collapses to +0.34pp (inside noise); overnight leg is cumulative-sum equity premium, not a separable edge",
-    "Real-money gates breached: DD -43.79% vs <=30%, worst day -11.82% vs >=-6%, worst month -14.99% vs >=-12%; no recovery time, no explicit 2020/2022 paths",
-    "Survivorship-biased 69-name pool: no point-in-time membership, so no stock-level ablation is promotable",
-    "20 paper sessions absent; overlay pivot untestable without a >=10-name / >=3-sector-peer host that itself clears required_cagr"
+    "SEQUESTER stays retired: last measured 22.82% stressed / -43.79% DD is 18.85pp below required_cagr 0.4167; Path A after-tax 0.0 with ruin 2031-09-01, Path B $349,264.98, gate false",
+    "Builder's M1 overlay is unrunnable: depends on nonexistent HELIX host/weights/PIT file; a keep-gate on a missing file is a menu, not an experiment (stop-and-think violation)",
+    "Tax math ceiling kills it: permanent saving is ST->LT spread 0.17L minus 0.0105L round-trip ~0.16L; on 2-4% NAV pool ~0.04-0.08pp/yr, even Builder's 0.5-1.1pp ceiling cannot close 18.85pp",
+    "No-lock kept change is pre-tax reshuffle: taxPaid 214.8%->232.0% while after-tax rose, pre-tax never printed; +1.02pp lookahead 'fix' is blended cadence+lock+lookahead, violating one-change rule",
+    "Peer proxy holds idiosyncratic path, not beta; 2022-bottom harvest into 2023-24 rebound drag exceeds 0.16L break-even, converting tax trade into banned cross-sectional rotation",
+    "23/5 unharvestable: overnight isolate needs 2 crossings/day ~0.8%/day at 40+25bps vs 0.03%/day drift; +3.05->+0.34pp at stress proves surcharge eats premium; no continuous 23/5 history",
+    "Evidence gates unmet: no 20 paper sessions, no explicit 2020/2022 paths, no recovery-time; worst day -11.82% vs -6%, worst month -14.99% vs -12%, DD -43.79% vs -30%; 69 survivors with no PIT so no ablation promotable",
+    "Only lawful next step is the runnable decomposition on the existing 10-name host (keep if after-tax delta >= +0.5pp both halves AND peer_rotation_PnL <= 0.5x tax_saved AND Path A terminal >= $100k); otherwise retire the lane and yield to concentrated"
   ],
   "lineage": null,
   "change_this_cycle": null,

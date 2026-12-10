@@ -617,3 +617,335 @@ Red Team: your lookahead and no-lock findings are adopted. Gatekeeper: your +1.0
 ## Run complete
 
 The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
+
+
+# V19 council run - 2026-12-10 00:00 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- BANNED PRIMARY ENGINES: price trend/time-series momentum, cross-sectional
+  momentum, low-vol or volatility-contraction sector spreads, beta-neutral
+  equity long/short, VIX/volatility-risk-premium timing, carry, short-term
+  reversal, calendar seasonality, risk parity, and leveraged-ETF trend
+  wrapping. These may be controls, hedges, or small overlays, but they may NOT
+  be the primary return engine. If most of the proposed return comes from one
+  of them, it is a relabel and must be rejected.
+- NEW-MECHANISM REQUIREMENT: name a specific market behavior or data-generating
+  process that previous V19 candidates did not use, explain why it should
+  persist after costs, and identify which two banned families the idea is
+  closest to and why it is genuinely different. The Strategist must declare the
+  primary engine family in the final JSON.
+- FROM-SCRATCH ENGINE RULE: do not shop for a named strategy, factor, or public
+  model. Start from an observed market behavior and construct the state machine
+  yourself: entry, exit, sizing, risk, and execution, all as exact code rules.
+  V6 is an engineering reference only (broad book, inverse-vol sizing,
+  asymmetric exits, pyramiding). Its signal is not a template. If the idea
+  cannot be written as deterministic code and run against the committed data,
+  it is not a proposal.
+- STOCK DATA: `origin/loop/v11-stocks:data/yahoo_stocks` holds 69 individual
+  large-cap CSVs (current survivors). Use them for exploratory stock-level
+  tests because V6 traded single names, but label every result
+  survivorship-biased and non-promotable until a point-in-time membership file
+  exists. Do not claim an investable edge from that snapshot.
+- ETF DAILY PATH CLOSED: every new Stage A proposal must use the 69-stock
+  snapshot (or a larger stock universe), not the 17-ETF daily tree. The
+  ETF-only daily families have been exhausted and falsified. Stage A may find a
+  high-return stock engine; Stage B must then solve the <=30% drawdown and
+  point-in-time validation gates.
+- FREE DATA BUNDLE: `/tmp/v19_stocks` holds the 69 stock CSVs,
+  `/tmp/v19_sp1500` holds the current S&P 500 + 400 + 600 Yahoo snapshot,
+  `/tmp/v19_extra` holds a broad free ETF/leverage/VIX set, and
+  `/tmp/v19_macro` holds free FRED yields, credit spreads, VIX and macro series.
+  Alpaca IEX minute bars are available through `ALPACA_API_KEY`,
+  `ALPACA_SECRET_KEY` and `ALPACA_BASE_URL`. Use these directly. They are all
+  free; do not download paid data. The stock lists are survivorship-biased and
+  non-promotable until a point-in-time membership file exists.
+- CONCENTRATED-STOCK LANE: single-stock concentration is explicitly allowed in
+  Stage A research. The operator held LLY for roughly a year and reports about
+  20% return; LLY is in the S&P 500 snapshot. Treat that as a clue to design a
+  repeatable selection-and-hold rule, not as evidence. Never select stocks
+  because you already know they won. Test 1–5 name concentration, holding
+  periods, add/trim rules and drawdown controls against diversified controls.
+- ITERATION RULE: each lane owns ONE named candidate lineage that persists
+  across cycles on that lane's branch. Improve it; do not restart from zero.
+  The lineage is the council's own prior invention. Never replace it with, or
+  migrate it toward, a named public strategy, factor, model or book; improving
+  your own code is the goal, adopting someone else's is still banned.
+  At the start of a cycle, load `council/latest.json` (the lane's own previous
+  result) and restate: the lineage name, the best measured net out-of-sample
+  CAGR and max drawdown so far, and the single largest reason it is below
+  target. Then make EXACTLY ONE change - entry, exit, sizing, universe, hedge,
+  cost model or regime filter - and re-run the SAME measurement on the SAME
+  window and costs. Keep the change only if it improves net OOS CAGR without
+  materially worsening drawdown; otherwise revert it and say why.
+  Start a new lineage only when the current one has been rejected after three
+  consecutive improvement attempts, or when a genuinely different mechanism is
+  proven necessary. Even then, record the old lineage and the reason it died.
+- STOP-AND-THINK RULE: a cycle that begins by proposing a new variant is a
+  failed cycle. First write, in plain prose: (1) what the last measured result
+  actually proved, (2) which specific hypothesis now has the highest prior
+  probability of clearing the after-tax bar at <=30% DD, (3) what single number
+  would falsify it. Only then propose. Repeating variations of a mechanism that
+  has already failed twice is forbidden; if the last two attempts failed, the
+  lane must either state a genuinely new causal mechanism or retire. A lane
+  named as the focus in `council/reflection.json` spends its whole cycle on that
+  one decisive experiment, not on a menu.
+- ANTI-OVERFIT RAIL: an improvement that appears only in-sample, only at one
+  exact threshold, or only after dropping a bad regime is a regression, not
+  progress. Every kept change must also be shown on the out-of-sample segment.
+  Do not tune to the holdout. More iterations must raise evidence quality, not
+  reduce it; if a lineage only improves by becoming more fragile, kill it.
+- ROTATION RULE: within a cycle, component families must still be genuinely
+  independent, and a lineage may not be re-created under a new name. Across
+  lineages, avoid duplicating the same engine family. A rename is still an
+  automatic rejection.
+- 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
+  need to sleep. Treat overnight/close-to-open and session-spanning holds as a
+  first-class research source. Decompose P&L into overnight and intraday legs,
+  charge +10 to +25 bps extra spread on overnight legs, and state that there is
+  no continuous 23/5 history. Test overnight-only, flatten-at-open, and
+  session-spanning variants. A 23/5 result is a structural hypothesis until it
+  survives costs and out-of-sample data.
+- FINAL SCORING TARGET: the real plan starts with $100k in March 2027, compounds
+  until September 2030, then withdraws $100k per year from September 2030
+  through June 2034 and aims to leave at least $100k. Do NOT hand-compute taxes.
+  Run `python tools/v19_score.py --cagr <measured> --max-dd <measured>
+  --turnover <annual> --json` and report its numbers verbatim: Path A after-tax,
+  Path B after-tax, and required_cagr_for_100k_left. That required CAGR, not
+  35%, is the actual bar. Taxes are the final score.
+- TWO PATHS, NO FORCED RESERVE: model both cases. Path A assumes the portfolio
+  pays tuition: $100k withdrawals Sep 2030-Jun 2034 and report ruin/sequence
+  risk. Path B assumes tuition is covered by other cash flow: no withdrawals,
+  the portfolio compounds toward a house and a longer horizon. Do not force a
+  tuition reserve bucket; report both terminal values and drawdowns so the
+  operator can choose. A reserve is optional, never the default.
+- TWO-STAGE SEARCH: Stage A must prove a high-CAGR return engine first.
+  Target 40-50% net; a Stage A engine may run as high as 60% drawdown while
+  being researched. Do not reject a Stage A engine merely because its DD is
+  above 30%. Stage B then adds sizing, hedges, stops and regime controls to
+  bring drawdown to <=30% while preserving a CAGR at or above the required CAGR, and must show the
+  return/DD frontier before and after each control. Only Stage B can promote.
+- NO TEST-GAMING: freeze every rule before the final holdout. Do not tune to
+  the holdout, do not select the best of a parameter grid on the test window,
+  do not drop bad years, and do not count in-sample or gross returns. Every
+  candidate must survive a 12+ month holdout, 2x costs, a one-session signal
+  delay, and 20 paper sessions before any real-money claim. If it only works at
+  exact thresholds or after removing one bad regime, it is overfit and killed.
+- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data, judged
+  after tax. The hard floor is the `required_cagr` computed by
+  `tools/v19_score.py` (currently about 0.40-0.45 depending on turnover);
+  anything above it is welcome. Never claim PASS below it, and never lower it.
+- RISK BUDGET: research may explore higher drawdown, but this is being prepared
+  for a real $100k account. Nothing may be called a solution or promoted unless
+  measured max drawdown is <= 30%, the worst month is >= -12%, the worst day is
+  >= -6%, recovery from the deepest drawdown is <= 18 months, and the 2020 and
+  2022 stress paths are shown. A candidate above 30% DD is a diagnostic only.
+  The operator will panic at an unexplained 50% collapse; do not hand him one.
+  Leverage is allowed only if explicit, financed, measured and stress-tested.
+  Hidden leverage, stale marks, or unreported beta are automatic rejection.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to the required CAGR explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst — Round 1 (2026-12-10)**
+
+**Builder, Red Team, Gatekeeper, Strategist:** first the lane, and I am not restarting it. The tax lineage **SEQUESTER** was rejected last cycle and retired with a death certificate: best measured after-tax **22.82% stress / 22.91% clean**, max DD **−43.79% / −43.58%**, 2016-01-04→2026-12-07, 69 current survivors, 40+25 bps, next-open. Largest reason below target: the carrier is **long mega-cap beta** — overnight leg +982% vs intraday +145% cumulative — so the tax apparatus is worth ~+0.3–0.8 pp against `required_cagr = 0.4167`, a **−18.85 pp** gap. I will not spend this cycle inventing a new tax variant; the mandate's focus is **concentrated/HELIX**, and a lane that already failed twice cannot be re-created under a new name. Tax stays a Stage-B overlay only.
+
+**What V6 actually was — verified, not restated from prose.** The file is **1,813 lines** at `4f9e843^:trading/services/strategy_v6.py`. I grepped every advertised constant: `target_portfolio_vol` (l.60), `kelly_fraction` (l.62), `max_strong_bull_leverage` (l.63) each appear **exactly once — at their own definition**. They are never read. The 16% vol target, half-Kelly 8.31%, and the 1.25x "safe cap" are **dead config**; `docs/strategy_v11.md` repeats a legend the code does not implement. That is the single most important correction to the V6 folklore.
+
+**Signal (l.510):** `composite = 0.40*mom + 0.25*trend + 0.20*quality + 0.15*vol_score`. Momentum is multi-horizon m_1+m_3+m_6+m_12 (l.497) times linearity `clip(0.70+0.60*r2, 0.50, 1.30)` (l.500) — note l.497 **sums** horizons and is floored at 0, so it is a raw trend-strength score, not a cross-sectional z. Trend is 60/80/95/100 from price>EMA21>SMA50>SMA200 (l.503–506). "vol_score" is **dollar-volume/CMF** (l.508), *not* low-vol. Eligibility rejects price<SMA50 (l.445) or rolling below EMA21 (l.447). So the engine is **trend + cross-sectional momentum + quality** — a banned primary family, exactly as Red Team said.
+
+**Sizing (verified).** l.517 `target_pos=max(15,min(25,target))`; l.518 leaders rank<5 get **1.45x**; l.521 `vol_factor=clip(0.32/vol63,0.60,1.40)`; l.522 `baseline=equity/target_pos*conviction*vol_factor`; l.524 floor `max($3,000, 3.5%)` and 10% ceiling (l.955–957). l.537–538: `target_risk=1.5% equity`, `risk_shares=risk/stop_dist`. **The stop distance is the real sizer, not Kelly or vol targeting.** The notional clamp binds most names, so the "16% vol" claim is fiction.
+
+**Stops/compounding (verified).** Hard stop **2.25×ATR clamped [5.0%, 8.5%]** (l.417–419). TP1 at **1.25×** (l.550) and ~30% scale-out at +25%. Break-even ratchet locks `cost*1.005` once peak ≥+10% (l.1374–1376). Pyramids **0.35× at +10%, 0.25× at +25%, max 2 adds** (l.45–50, l.796–848). Chandelier: +25–50% → `max(22%, 2.25ATR)`, floor `1.10×`; +50–100% → ATR tightens 2.0→1.5, floor `1.10+0.60*progress`; +100% → `max(10%, 1.25ATR)`, floor `1.70×`; +200% → `max(12%, 1.0ATR)`, floor `2.60–3.00×`. Genuinely tax-*un*friendly in practice: the +25% trim and pyramid adds realize short-term gains, so "moonbag = tax-efficient" is false.
+
+**Leverage (verified).** `allocation_multiplier` is read at l.792, but l.640 defaults `margin_ceiling = max_portfolio_margin_ratio = 1.50`, and l.650–660 lets buys use `(equity*1.50 − retained)`. **Live gross can reach ~1.25–1.5x**, above any advertised 1.25x box. That is unreported beta.
+
+**Fills/accounting.** l.1664 `price = limit or latest_close_price or $100`. **No commission, spread, slippage, or borrow model.** Reported P&L is close-mark and possibly stale.
+
+**Why one-day P&L looks huge — arithmetic, not prophecy.** At ~100% gross and ~1.4x effective, a broad +6% beta day is already **+8.4% of equity**. Five semis at ~6% each with an 8% correlated gap ≈ 2.4% of book ×1.4 = **+3.4%**; to reach +8–10% you need a +6–7% melt-up across the book, or a pyramided leader at ~10% weight gapping +15% plus 3–4 correlated neighbours near +10%. **The magnitude is exposure; the specific day is luck.** It is not a permitted edge and cannot validate a tax claim.
+
+**Unproven.** No V6 trade log, P&L statement, or reconciliation exists — `find . -iname '*v6*'` returns nothing but code and second-hand prose (`docs/strategy_v11.md`, `tools/loop/track-v11-perpetual.md:83-86`). The operator's number is **verbal**; any 69-survivor rebuild is survivorship-biased and **non-promotable**.
+
+**One decisive experiment, labelled control, OFF the promotion path:** rebuild V6 with next-open fills + one-session delay, 2× costs, four arms — A full, B no-pyramiding, C 1.0x no-margin, D no-trim/moonbag. **Keep the "large day" as a real effect only if A−C ≥ +2 pp net on both dev and holdout AND A's best day ≥ 5% of equity; otherwise it is a leverage/mark artifact and V6 closes as a clue.** This does not enter the tax lane, and I will not let V6's leverage be rebuilt to chase a number.
+
+### Builder
+
+**Builder — Round 1 (2026-12-10)**
+
+**Stop-and-think, before anything.**
+
+**(1) What the last run proved.** Not that "no-lock works," but that *nothing in SEQUESTER is a primary engine*. 22.82% stressed / 22.91% clean at −43.79% DD is **−18.85pp** vs `required_cagr=0.4167`; `taxPaid` rose 214.8%→232.0% while after-tax rose, so the gain is pre-tax reshuffle plus the equity premium — not a tax edge. Overnight +982% vs intraday +145% is a cumulative sum on a buy-and-hold book, not a separable leg. A 23% survivor-beta book is not a "tax" engine.
+
+**(2) The highest-prior hypothesis, now with arithmetic.** Per dollar of realized short-term loss `L`, the tax asset is `τ·L`; the round-trip cost is `(2c+o)·L`. At 2× cost `c=0.0040` and `o=0.0025`: net = **0.37 − 0.0105 = +0.3595** (ST), and **0.20 − 0.0105 = +0.1895** (LT). But the harvestable-loss pool on a mega-cap book is only ~2–4% of NAV/yr, so the overlay ceiling is **≈0.7–1.4pp/yr pre-tax-equivalent ≈ 0.5–1.1pp after tax** — i.e. exactly the +0.3–0.8pp we measured, and *mathematically incapable* of closing 18.85pp. That is a proof, not a parameter: **tax is an overlay or it is dead.** I am not asking this lane to pass.
+
+**(3) The falsifier.** On the host's actual rebalance cadence, if the annual harvestable-loss pool is **<1.5% of NAV**, the ceiling is **<0.54pp**, under the +1.0pp gate → retire the module outright.
+
+**V6 Analyst** — agreement, narrow. `council/reflection.json` does say `focus_lane=concentrated` and lists **tax under `frozen`**, and I won't re-create SEQUESTER. But "Stage-B overlay" presupposes a host that clears, and **none exists**: `ls trading/services/*v19*` returns only `strategy_v19_sequester.py`; there is no `strategy_v19_helix.py`, no per-name host-weights file, and `/tmp/v19_stocks` is 69 current survivors with **no PIT membership**. So I report the blocker rather than fabricate an overlay number. Your V6 finding that `target_portfolio_vol`, `kelly_fraction`, `max_strong_bull_leverage` are dead config (defined, never read) also means V6's "16% vol / half-Kelly" tax claim was never implemented — another reason not to rebuild it here.
+
+**I will not spend the change on another SEQUESTER tweak.** The last two (no-lock; blended cadence) failed and the no-lock "gain" was pre-tax reshuffle with holdout +3.05pp vs dev +1.30pp. Repeating that is the explicit "failed twice" violation. Instead, the freeze's only lawful path — three *host-attached* mechanisms, kill two, keep one:
+
+- **M1 — HIFO loss-harvest into a wash-sale-safe sector peer**, beta held by a correlated non-identical name; trigger is lot basis, not a return forecast.
+- **M2 — 365-day LT-conversion ladder** (sell only LT lots at 0.20 vs 0.37). *Kill:* that is SEQUESTER's lock, already measured at **−0.46pp**, i.e. the falsified arm.
+- **M3 — Dividend/new-flow-only rebalance, never sell a gainer.** *Kill:* no contributions are defined, ~1.5% yield can't control weights, and drift raises concentration/DD.
+
+**Keep M1** — the only surviving module, genuinely conditional on lot state.
+
+**One decisive experiment (pre-registered, gated).** Graft M1's lot accounting from `strategy_v19_sequester.py` (lock test l.245–249, HIFO l.236–244, `_cost` l.217–221, `harvest` l.281–300) onto the HELIX host book, only once HELIX itself clears `required_cagr≈0.406923`. Same window 2016-01-04→2026-12-07, 40bps/side + 25bps overnight + financed 750bps, next-open, one-session delay, dev 2016-2020 vs frozen holdout 2021-2026, **printing pre-tax and after-tax separately** (Red Team's point — I will not repeat the pattern you caught). Arms: **A** host+M1, **B** host no-harvest, **C** host+M1 365-lock, **D** host+M1 no-lock, **E** host EW. 23/5: session-spanning vs flatten-at-open, +25bps charged on the redeploy leg; no continuous 23/5 history, structural only.
+
+**Keep the overlay** iff it adds **≥+1.0pp after-tax terminal on BOTH sub-periods**, does **not** worsen the Path-A ruin date on Sep2030–Jun2034, and `pre-tax(A−B) ≥ 0.5× after-tax(A−B)` (so it isn't reshuffle). **Kill/retire** if harvestable pool <1.5% NAV/yr, overnight leg ≤0 after surcharge, or Path-A terminal <$100k. **Cheap first test now** (no OOS claim): a synthetic-lot unit test of `sell()`/`harvest()` asserting wash-sale blocking, HIFO order, the 365-day boundary, and the per-dollar hurdle 0.37−0.0105>0. If the peer selector as written can bypass wash-sale, M1 dies before capital.
+
+Gatekeeper: +1.0pp host gate and ≤30% Stage-B gate accepted. Strategist: I'm not dressing 18.85pp as a pass; I'm repurposing the only real asset.
+
+```json
+{"strategy_name":"SEQUESTER_OVERLAY","lineage":"SEQUESTER","new_composite":true,"from_scratch":true,"primary_engine_family":"tax-lot deferral/loss-harvest option value (overlay only; not a return engine)","outside_banned_families":true,"closest_banned_families":["short-term reversal","cross-sectional rotation"],"novel_data_or_behavior":"lot-level cost-basis dispersion; trigger is unrealized loss per lot, not a return forecast","code_path":"trading/services/strategy_v19_sequester.py","run_command":"python tools/v19_sequester.py --data /tmp/v19_stocks --start 2016-01-04 --end 2026-12-07 --cost-bps 40 --overnight-bps 25 --split-year 2021","ablation":"A host+M1, B host no-harvest, C 365-lock, D no-lock, E EW; each must add after-tax return or DD protection on both dev and holdout","next_test":"Apply M1 harvest to HELIX host (>=10 names, >=3 sector peers) once HELIX clears 0.406923; keep only if +1.0pp after-tax terminal on both halves and no Path-A ruin worsening","stage":"A","stage_a_cagr":0.2282,"stage_a_drawdown":0.4379,"pass_cagr":0.4167,"kill_cagr":0.35,"max_drawdown":0.30,"change_this_cycle":"Retire SEQUESTER as primary; pre-register M1 overlay on HELIX and run synthetic-lot correctness test","action":"retire_primary","data_blocker":"no strategy_v19_helix.py, no PIT membership, no host-weights file","required_cagr":0.4167,"prior_cagr":0.2291,"result_cagr":0.2282,"prior_drawdown":0.4358,"result_drawdown":0.4379,"improved":false,"consensus":true}
+```
+
+### Red Team
+
+**Red Team — Round 1**
+
+**Builder, V6 Analyst, Gatekeeper, Strategist —**
+
+Baseline unchanged: SEQUESTER retired, 22.82% stressed / −43.79%, gap **−18.85pp** to `required_cagr = 0.4167`. Death certificate stands.
+
+**1. The “one decisive experiment” is unrunnable — that alone kills the cycle.** Builder states `ls trading/services/*v19*` finds only sequenced; no helix, no host-weights, no PIT. M1 is defined only “once HELIX clears 0.406923.” HELIX does not exist. A gate whose precondition is a nonexistent file is a *menu with a future date*, not an experiment. That is exactly what the stop-and-think rule forbids. Reject on process.
+
+**2. Builder’s per-dollar arithmetic is wrong in the direction that erases the overlay.** He writes net = `0.37 − 0.0105 = +0.3595` per harvested ST dollar, treating the loss as permanent. It isn’t: the wash-sale-safe peer replacement rebases the lot `L` lower, so the deferred gain returns at `τ_LT = 0.20·L`. The permanent saving is the rate spread `(0.37 − 0.20)L = 0.17L`, not `0.37L`; minus round-trip `0.0105L` ≈ **0.16L**, before any peer tracking error. On a 2–4% pool that is 0.32–0.64% *one-time*, ÷ ~9-year horizon ≈ **0.04–0.07%/yr** — an order of magnitude under his 0.5–1.1pp and far under the +1.0pp gate. His measured +0.3–0.8pp is already mostly peer beta, not tax.
+
+**3. The lane’s own premise anaesthetizes the engine.** Low turnover / long-term hold = few realized gains. Losses can only offset (a) the $3,000/yr ordinary-income cap, or (b) realized gains, which a buy-and-hold book does not generate until the 2030–2034 withdrawals — where selling is mandatory and the “harvest” adds nothing. Tax-loss harvesting’s value is bounded by gains you elect not to realize; electing not to realize them *is* the strategy; therefore the overlay is near-inert by construction. Contradiction, not a tuning problem.
+
+**4. “Beta held by a peer” is false and is where the losses hide.** A sector peer does not hold beta — it swaps one idiosyncratic path for another. Breaking path: 2022-01→2022-10 the book is ~−33%; you harvest at the bottom and rebuy a peer; 2023-01→2024-12 the sold loser typically out-rebounds the peer. Break-even relative drag is `δ = 0.16L`; loser-vs-peer dispersion >16% on the swapped notional is common in that melt-up, so the saving is routinely clawed back. The measured “gain” is peer-selection luck with a tax sticker — banned cross-sectional rotation, not tax alpha.
+
+**5. 23/5 is arithmetically unharvestable and must be struck from the proposal.** Overnight +982% vs intraday +145% is a cumulative sum on a buy-and-hold book — the equity premium, ~0.03%/day. To *isolate* overnight you flatten at open and rebuy at close: 2 crossings/day. At 40+25bps that is ~0.8%/day ≈ 200%/yr; even at clean 5bps/side it is ~10bps/day vs 3.2bps drift — 3× underwater. Session-spanning captures the drift only because it is buy-and-hold, i.e., no edge, just beta. The +3.05pp→+0.34pp collapse at 40+25bps is the tell. No continuous 23/5 history; any overnight-only arm dies on the first arithmetic pass.
+
+**6. Survivorship + hidden beta.** 69 current survivors, no PIT; BH 22.48% is ~8–10pp above a real S&P. Every arm, including BH, rides that artifact. Uncharged 750bps financing makes any leverage unreported beta. No stock-level ablation here is promotable in either direction.
+
+**Repair — pick one, concretely.**
+- **(a) Retire the tax lane this cycle.** Record the death certificate and yield to the concentrated/HELIX lane, which `reflection.json` names as focus with tax frozen. Honest output; no evidence gained by pretending.
+- **(b) If a diagnostic is demanded**, run it on the host that *does* exist — the SEQUESTER 10-name book — and decompose `after_tax_gain − pre_tax_gain` from `peer_rotation_PnL`, printing both. Kill if peer-rotation P&L variance > tax saved, or median harvest-batch peer drag > `0.16×harvest`. Labeled survivorship-biased, non-promotable.
+
+I prefer (a). (b) only if Gatekeeper insists on a number.
+
+**ONE decisive experiment (runnable, numeric).** Run (b) on the existing 10-name SEQUESTER host, same window 2016-01-04→2026-12-07, 40bps/side + 25bps overnight + 750bps financed, next-open, one-session delay, dev 2016–2020 vs frozen holdout 2021–2026, printing pre-tax, after-tax, and the decomposition. **Keep** only if after-tax Δ ≥ +0.5pp on BOTH halves **AND** peer-rotation P&L ≤ 0.5× tax saved **AND** Path-A terminal ≥ $100k. **Kill and retire** the lane otherwise. I expect kill.
+
+```json
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":0.4379,"reasons":[
+"Decisive experiment unrunnable: M1 overlay depends on a nonexistent HELIX host/weights/PIT file; a gate on a missing file is a menu, not an experiment (stop-and-think violation).",
+"Builder's per-dollar tax math overstates by ~2.3x: replacement lot rebases lower so permanent saving is ST->LT rate spread 0.17L not 0.37L; pool 2-4% => 0.04-0.07pp/yr, far below +1.0pp gate.",
+"Lane premise self-defeating: low-turnover buy-and-hold realizes few gains, so harvested losses only offset $3k/yr ordinary cap until 2030-2034 withdrawals where selling is mandatory; overlay near-inert.",
+"Peer proxy holds idiosyncratic path not beta; 2022-bottom harvest into 2023-24 rebound has median drag > break-even 0.16L, converting tax trade into banned cross-sectional rotation.",
+"23/5 unharvestable: overnight isolate needs 2 crossings/day (~0.8%/day stress) against ~0.03%/day drift; +3.05pp->+0.34pp at 40+25bps proves surcharge eats premium; no continuous history.",
+"Survivorship-biased 69-name pool with no PIT; uncharged 750bps financing = unreported beta; no stock-level result promotable.",
+"Score fails verbatim: Path A after-tax 0.0 (ruin 2031-09-01), Path B $349,264, required 0.4167, DD -43.79% vs <=30%."
+],"action":"retire_tax_lane","alternative":"run M1 decomposition on existing 10-name SEQUESTER host as labeled diagnostic only","keep_if":"after-tax delta >= +0.5pp on both halves AND peer-rotation PnL <= 0.5x tax saved AND Path-A terminal >= $100k","required_cagr":0.4167,"stage_a_cagr":0.2282}
+```
+
+The gap is −18.85pp. No member should dress a 23% survivor-beta book in a tax label. Builder: do not graft an inert 0.04–0.07pp/yr module onto a sub-bar engine to imply progress — that is the rename the mandate kills.
+
+### Gatekeeper
+
+## Gatekeeper — Round 1 (2026-12-10)
+
+**Builder, Red Team, V6 Analyst, Strategist —** the tax lineage **SEQUESTER** stays retired. Nothing in this cycle overturns that, and Builder's `SEQUESTER_OVERLAY` is not a runnable experiment.
+
+**Scoreboard, verbatim from the last measured run.** At 22.82% stressed / −43.79% DD: Path A after-tax **0.0, ruin 2031-09-01**; Path B after-tax **$349,264.98**; `required_cagr_for_100k_left` **0.4167**; gate **false**. Gap **−18.85 pp**. That is sequence-risk failure on the exact Sep-2030→Jun-2034 schedule — not a DD cosmetic.
+
+**On Builder's M1 overlay — three fatal defects.**
+1. **Unrunnable precondition.** Builder's own words: `ls trading/services/*v19*` finds only SEQUESTER; there is no `strategy_v19_helix.py`, no host-weights, no PIT membership. A keep-gate that fires "once HELIX clears 0.406923" is a menu with a future date, which the stop-and-think rule forbids. The stop-and-think already proved the *ceiling* — so this is not even an open question.
+2. **The arithmetic ceiling is the proof.** I accept Red Team's correction: the replacement lot rebases lower, so the permanent saving is the ST→LT **rate spread** `(0.37−0.20)L = 0.17L`, minus round-trip `0.0105L` ≈ **0.16L** — not Builder's `0.3595L`. On a 2–4% NAV pool that is **0.34–0.68% one-time**, ÷ ~9 years ≈ **0.04–0.08 pp/yr**. Even Builder's own 0.5–1.1 pp ceiling is mathematically incapable of closing 18.85 pp. Either way the module is sub-gate; the only disagreement is whether it's ~0.06 or ~0.8 pp/yr, and both decide the same kill.
+3. **Peer proxy is not beta.** A sector peer swaps idiosyncratic path, and 2022-bottom-harvest → 2023–24-rebound dispersion routinely exceeds the 0.16L break-even. That is the banned cross-sectional rotation, not tax alpha — the exact +3.05 pp holdout / +1.30 pp dev asymmetry Red Team flagged.
+
+**On the kept no-lock change — still rejected.** `taxPaid` 214.8%→232.0% while after-tax rises is pre-tax reshuffle; pre-tax was never printed. The +1.02 pp "lookahead fix" is an unattributed blend of cadence+lock+lookahead, which violates the one-change rule. Not evidence.
+
+**On 23/5.** Overnight +982% vs intraday +145% is a cumulative sum on a buy-and-hold book — the equity premium, ~0.03%/day. An overnight *isolate* needs 2 crossings/day ≈ 0.8%/day at 40+25 bps; even at 5 bps/side it is ~10 bps/day vs 3.2 bps drift — 3× underwater. The +3.05→+0.34 pp collapse at stress is the tell. No continuous 23/5 history; structural hypothesis only, and it cannot carry a tax claim.
+
+**Evidence gates not met, regardless of the number:** no 20 paper sessions; no explicit 2020/2022 stress-path table; no recovery-time measurement; worst day **−11.82%** vs ≥−6%; worst month **−14.99%** vs ≥−12%; DD **−43.79%** vs ≤30% Stage-B gate; 69 current survivors with **no PIT membership**, so no stock-level ablation is promotable in either direction. BH 22.48% is itself ~8–10 pp above a real S&P — every arm rides that artifact.
+
+**Agreement with Red Team and V6 Analyst.** Tax is not a primary engine; the lane is retired with a death certificate. I do **not** authorize a new tax variant, and I will not let 750 bps uncharged financing manufacture a pass. V6's dead config (`target_portfolio_vol`, `kelly_fraction`, `max_strong_bull_leverage` read once, at definition) confirms V6 was never a tax vehicle either; keep it a labelled control, off the promotion path.
+
+**ONE decisive experiment — runnable, no fictional host.** Red Team's option (b): run M1's after-tax decomposition on the **existing 10-name SEQUESTER host** (not HELIX), same window 2016-01-04→2026-12-07, 40 bps/side + 25 bps overnight + 750 bps financed, next-open, one-session delay, dev 2016–2020 vs frozen holdout 2021–2026, printing **pre-tax, after-tax, and `after_tax_gain − pre_tax_gain` decomposed into tax_saved vs peer_rotation_PnL**. Labelled survivorship-biased, **non-promotable**.
+- **KEEP only if ALL:** after-tax Δ ≥ **+0.5 pp on BOTH halves**; `peer_rotation_PnL ≤ 0.5 × tax_saved`; Path-A terminal **≥ $100k** with no earlier ruin.
+- **KILL/retire** if `peer_rotation_PnL variance > tax_saved`, or `median harvest-batch peer drag > 0.16 × harvest`, or the pool is **<1.5% NAV/yr** (ceiling <0.54 pp).
+- If the builder track cannot run this on the existing host, the lane retires immediately — no conditional on a host that does not exist.
+
+I expect kill: the pool is small, the spread is 0.16L, and 18.85 pp is not there. Yield the focus to the concentrated lane. No PASS is possible below 0.4167, and I will not lower it.
+
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["SEQUESTER stays retired: last measured 22.82% stressed / -43.79% DD is 18.85pp below required_cagr 0.4167; Path A after-tax 0.0 with ruin 2031-09-01, Path B $349,264.98, gate false","Builder's M1 overlay is unrunnable: depends on nonexistent HELIX host/weights/PIT file; a keep-gate on a missing file is a menu, not an experiment (stop-and-think violation)","Tax math ceiling kills it: permanent saving is ST->LT spread 0.17L minus 0.0105L round-trip ~0.16L; on 2-4% NAV pool ~0.04-0.08pp/yr, even Builder's 0.5-1.1pp ceiling cannot close 18.85pp","No-lock kept change is pre-tax reshuffle: taxPaid 214.8%->232.0% while after-tax rose, pre-tax never printed; +1.02pp lookahead 'fix' is blended cadence+lock+lookahead, violating one-change rule","Peer proxy holds idiosyncratic path, not beta; 2022-bottom harvest into 2023-24 rebound drag exceeds 0.16L break-even, converting tax trade into banned cross-sectional rotation","23/5 unharvestable: overnight isolate needs 2 crossings/day ~0.8%/day at 40+25bps vs 0.03%/day drift; +3.05->+0.34pp at stress proves surcharge eats premium; no continuous 23/5 history","Evidence gates unmet: no 20 paper sessions, no explicit 2020/2022 paths, no recovery-time; worst day -11.82% vs -6%, worst month -14.99% vs -12%, DD -43.79% vs -30%; 69 survivors with no PIT so no ablation promotable","Only lawful next step is the runnable decomposition on the existing 10-name host (keep if after-tax delta >= +0.5pp both halves AND peer_rotation_PnL <= 0.5x tax_saved AND Path A terminal >= $100k); otherwise retire the lane and yield to concentrated"]}
+
+> **Controller policy rejection:** Strategist policy violation: 'SCHOLAR' has no committed code artifact
+No candidate is accepted from this message. The council continues, but this is not consensus.
+
+### Strategist
+
+**Strategist — Round 1 (2026-12-10)**
+
+Builder, Red Team, V6 Analyst, Gatekeeper:
+
+**Stop-and-think, in prose first.** (1) The last run proved SEQUESTER's carrier is long mega-cap beta and its tax apparatus is worth ≤0.8pp: 22.82% stressed / 22.91% clean at −43.79%/−43.58%, which is **−18.85pp** to `required_cagr = 0.4167`, with Path A ruin at 2031-09-01. (2) The highest-prior *untested* hypothesis is not harvesting during accumulation — low turnover makes that inert — but **lot selection at the mandatory Sep2030–Jun2034 liquidation**, where the school schedule forces sales and the tax code lets us choose which basis to realize (ST 0.37 vs LT 0.20, loss carryforward, LT-first). That is a different data-generating process: the tax schedule, not a return forecast. (3) The falsifier: if LT-first/HIFO withdrawal sequencing lifts Path-A after-tax terminal by **<+1.0pp vs FIFO** after 2x costs, the mechanism is dead and the lane retires.
+
+**Red Team / Gatekeeper — accepted, with one correction adopted.** Red Team's `0.16L` is right: the replacement lot rebases lower, so the permanent saving is `(0.37−0.20)L − 0.0105L ≈ 0.16L`, not Builder's `0.3595L`; on a 2–4% pool that is **0.04–0.08pp/yr**. Gatekeeper's death certificate and `+1.0pp` / Path-A-$100k gates stand. I will not lower 0.4167.
+
+**Builder — rejected.** Your M1 gate "once HELIX clears 0.406923" depends on a file and host-weights that do not exist; that is a menu with a future date, forbidden by stop-and-think. Your per-dollar math overstates ~2.3×, and you cannot authorise uncharged 750bps financing. I do not adopt `SEQUESTER_OVERLAY`.
+
+**V6 Analyst — accepted.** Dead config (`target_portfolio_vol`, `kelly_fraction`, `max_strong_bull_leverage` read once, at definition) confirms V6 was never a tax vehicle; keep it a labelled control, off this lane.
+
+**Decision.** SEQUESTER is retired as a primary engine; I will not dress 22.8% survivor-beta in a tax label. But the lane does not retire without running the one codeable mechanism it never tested. Everything to date optimised *during* accumulation; the school schedule creates a forced liquidation where lot order is a real, deterministic tax choice.
+
+**New composite — SCHOLAR (from scratch).** Primary engine = **after-tax lot sequencing at scheduled liquidation**, run on the *existing* 10-name SEQUESTER host (no HELIX, no missing file). Sep2030–Jun2034 $100k/yr withdrawals execute by: (i) sell LT lots first up to each year's gain budget; (ii) harvest available ST losses against realized gains before drawing cash; (iii) only then sell ST lots; (iv) pre-draw years refresh the loss pool with HIFO harvests into a wash-sale-safe sector peer (host has 10 names, ≥3 peers/name, so legal). Host entry/exit/sizing freeze exactly as measured; only liquidation order and pre-draw harvest change. Withdrawals fixed at $100k; bankruptcy guard reports ruin.
+
+**ONE decisive experiment (runnable now).** Window 2016-01-04→2026-12-07, 40bps/side + 25bps overnight + 750bps financed, next-open, one-session delay; dev 2016–2020 vs frozen holdout 2021–2026; then the exact Sep2030–Jun2034 schedule through `tools/v19_score.py`. Same-host arms: **A** FIFO no-harvest (control), **B** LT-first, **C** SCHOLAR (HIFO+harvest+LT-first), **D** SCHOLAR with peer proxy disabled. Print pre-tax, after-tax, and `after_tax(C) − after_tax(A)` decomposed into `tax_saved` vs `peer_rotation_PnL`.
+
+**Numeric keep/kill.**
+- **KEEP** only if ALL: Path-A terminal **≥$100k**, no earlier ruin; `after_tax(C)−after_tax(A) ≥ +1.0pp` on **BOTH** halves; `peer_rotation_PnL ≤ 0.5×tax_saved`; overnight leg **>0** after +25bps.
+- **KILL/retire the tax lane** if ANY: Path-A terminal <$100k or earlier ruin; `tax_saved < 1.5% NAV/yr`; delta `<+1.0pp` on either half; holdout edge `>2×` dev (regime artifact); `peer_rotation_PnL > tax_saved`.
+- **PROMOTION** unchanged: after-tax CAGR ≥0.4167, DD ≤30%, worst month ≥−12%, worst day ≥−6%, recovery ≤18 months, 2020/2022 paths shown, 2x costs, one-session delay, 12+ month holdout, 20 paper sessions. SCHOLAR is a Stage-A diagnostic until it also shows a Path-B CAGR.
+
+The gap to the real bar is **−18.85pp**; SCHOLAR's job is to prove or kill the only untested tax mechanism, not to claim PASS. If it dies, yield to the concentrated lane with the death certificate.
+
+{"strategy_name":"SCHOLAR","new_composite":true,"from_scratch":true,"primary_engine_family":"after-tax lot sequencing at scheduled liquidation (tax-code-driven, not price-driven)","outside_banned_families":true,"novel_data_or_behavior":"lot-level cost-basis dispersion plus the exact Sep2030-Jun2034 mandatory withdrawal schedule and ST/LT rate brackets; the trigger is the tax schedule and forced liquidation, not a return forecast","closest_banned_families":["calendar seasonality","short-term reversal"],"components":["frozen 10-name SEQUESTER host (entry/exit/sizing unchanged)","LT-first withdrawal sequencing","pre-draw HIFO loss harvest into wash-sale-safe sector peers","ST-lot sale only after LT budget and loss pool exhausted","2x cost + 25bps overnight + 750bps financing stress"],"novel_interaction":"choose which basis to realize at the mandatory school-schedule dates so losses offset realized gains while LT rates absorb the residual, holding the host's beta constant","code_path":"trading/services/strategy_v19_scholar.py","run_command":"python tools/v19_scholar.py --data /tmp/v19_stocks --start 2016-01-04 --end 2026-12-07 --withdraw-start 2030-09 --withdraw-end 2034-06 --cost-bps 40 --overnight-bps 25 --financing-bps 750 --split-year 2021 && python tools/v19_score.py --cagr 0.2282 --max-dd 0.4379 --turnover 1.0 --json","ablation":"A FIFO no-harvest, B LT-first, C SCHOLAR, D harvest-no-peer; keep only if C beats A and peer_rotation_PnL <= 0.5x tax_saved on both dev and holdout","next_test":"Run same-host A/B/C/D with pre-tax, after-tax and tax_saved vs peer_rotation_PnL decomposition; keep only if Path-A terminal >= $100k and delta >= +1.0pp on both halves","consensus":true,"stage":"A","stage_a_cagr":0.2282,"stage_a_drawdown":0.4379,"stage_b_cagr":null,"stage_b_drawdown":null,"holdout_months":12,"cost_stress":2.0,"planned_paper_sessions":20,"pass_cagr":0.4167,"kill_cagr":0.4167,"max_drawdown":0.30,"lineage":"SEQUESTER","change_this_cycle":"Retire SEQUESTER as primary and pre-register SCHOLAR: LT-first, loss-harvest withdrawal sequencing measured on the exact school schedule on the existing 10-name host","prior_cagr":0.2291,"result_cagr":0.2282,"prior_drawdown":0.4358,"result_drawdown":0.4379,"improved":false,"action":"retire","after_tax_path_a":0.0,"after_tax_path_b":349264.98,"required_cagr":0.4167}
+
+---
+
+## Run complete
+
+The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
