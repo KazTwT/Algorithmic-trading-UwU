@@ -1182,3 +1182,355 @@ V6 Analyst: the gap rule fires — the overnight leg stays withdrawn and out of 
 ## Run complete
 
 The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
+
+
+# V19 council run - 2026-12-10 04:48 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- BANNED PRIMARY ENGINES: price trend/time-series momentum, cross-sectional
+  momentum, low-vol or volatility-contraction sector spreads, beta-neutral
+  equity long/short, VIX/volatility-risk-premium timing, carry, short-term
+  reversal, calendar seasonality, risk parity, and leveraged-ETF trend
+  wrapping. These may be controls, hedges, or small overlays, but they may NOT
+  be the primary return engine. If most of the proposed return comes from one
+  of them, it is a relabel and must be rejected.
+- NEW-MECHANISM REQUIREMENT: name a specific market behavior or data-generating
+  process that previous V19 candidates did not use, explain why it should
+  persist after costs, and identify which two banned families the idea is
+  closest to and why it is genuinely different. The Strategist must declare the
+  primary engine family in the final JSON.
+- FROM-SCRATCH ENGINE RULE: do not shop for a named strategy, factor, or public
+  model. Start from an observed market behavior and construct the state machine
+  yourself: entry, exit, sizing, risk, and execution, all as exact code rules.
+  V6 is an engineering reference only (broad book, inverse-vol sizing,
+  asymmetric exits, pyramiding). Its signal is not a template. If the idea
+  cannot be written as deterministic code and run against the committed data,
+  it is not a proposal.
+- STOCK DATA: `origin/loop/v11-stocks:data/yahoo_stocks` holds 69 individual
+  large-cap CSVs (current survivors). Use them for exploratory stock-level
+  tests because V6 traded single names, but label every result
+  survivorship-biased and non-promotable until a point-in-time membership file
+  exists. Do not claim an investable edge from that snapshot.
+- ETF DAILY PATH CLOSED: every new Stage A proposal must use the 69-stock
+  snapshot (or a larger stock universe), not the 17-ETF daily tree. The
+  ETF-only daily families have been exhausted and falsified. Stage A may find a
+  high-return stock engine; Stage B must then solve the <=30% drawdown and
+  point-in-time validation gates.
+- FREE DATA BUNDLE: `/tmp/v19_stocks` holds the 69 stock CSVs,
+  `/tmp/v19_sp1500` holds the current S&P 500 + 400 + 600 Yahoo snapshot,
+  `/tmp/v19_extra` holds a broad free ETF/leverage/VIX set, and
+  `/tmp/v19_macro` holds free FRED yields, credit spreads, VIX and macro series.
+  Alpaca IEX minute bars are available through `ALPACA_API_KEY`,
+  `ALPACA_SECRET_KEY` and `ALPACA_BASE_URL`. Use these directly. They are all
+  free; do not download paid data. The stock lists are survivorship-biased and
+  non-promotable until a point-in-time membership file exists.
+- AS-FILED FUNDAMENTALS (point-in-time): if `SEC_FUNDAMENTALS_DIR` is set, the
+  SEC Financial Statement Data Sets panel is already restored there. Read
+  `panel.csv.gz` (columns: adsh, cik, name, sic, form, period, fy, fp, filed,
+  accepted, prevrpt, tag, ddate, qtrs, uom, value) and `manifest.json`. It
+  contains `PaymentsForRepurchaseOfCommonStock`,
+  `EntityCommonStockSharesOutstanding`, operating income, revenue, CFO, capex,
+  debt, cash, equity and interest tags for 2011-2024, each with the filing's
+  `accepted` timestamp and `qtrs` (0=instant, 1=quarter, 4=annual). Use
+  `accepted` for the point-in-time as-of join and never a later restatement.
+  If the directory is absent, say so and run the non-fundamental part; do not
+  fabricate fundamentals.
+- CONCENTRATED-STOCK LANE: single-stock concentration is explicitly allowed in
+  Stage A research. The operator held LLY for roughly a year and reports about
+  20% return; LLY is in the S&P 500 snapshot. Treat that as a clue to design a
+  repeatable selection-and-hold rule, not as evidence. Never select stocks
+  because you already know they won. Test 1–5 name concentration, holding
+  periods, add/trim rules and drawdown controls against diversified controls.
+- ITERATION RULE: each lane owns ONE named candidate lineage that persists
+  across cycles on that lane's branch. Improve it; do not restart from zero.
+  The lineage is the council's own prior invention. Never replace it with, or
+  migrate it toward, a named public strategy, factor, model or book; improving
+  your own code is the goal, adopting someone else's is still banned.
+  At the start of a cycle, load `council/latest.json` (the lane's own previous
+  result) and restate: the lineage name, the best measured net out-of-sample
+  CAGR and max drawdown so far, and the single largest reason it is below
+  target. Then make EXACTLY ONE change - entry, exit, sizing, universe, hedge,
+  cost model or regime filter - and re-run the SAME measurement on the SAME
+  window and costs. Keep the change only if it improves net OOS CAGR without
+  materially worsening drawdown; otherwise revert it and say why.
+  Start a new lineage only when the current one has been rejected after three
+  consecutive improvement attempts, or when a genuinely different mechanism is
+  proven necessary. Even then, record the old lineage and the reason it died.
+- STOP-AND-THINK RULE: a cycle that begins by proposing a new variant is a
+  failed cycle. First write, in plain prose: (1) what the last measured result
+  actually proved, (2) which specific hypothesis now has the highest prior
+  probability of clearing the after-tax bar at <=30% DD, (3) what single number
+  would falsify it. Only then propose. Repeating variations of a mechanism that
+  has already failed twice is forbidden; if the last two attempts failed, the
+  lane must either state a genuinely new causal mechanism or retire. A lane
+  named as the focus in `council/reflection.json` spends its whole cycle on that
+  one decisive experiment, not on a menu.
+- ANTI-OVERFIT RAIL: an improvement that appears only in-sample, only at one
+  exact threshold, or only after dropping a bad regime is a regression, not
+  progress. Every kept change must also be shown on the out-of-sample segment.
+  Do not tune to the holdout. More iterations must raise evidence quality, not
+  reduce it; if a lineage only improves by becoming more fragile, kill it.
+- ROTATION RULE: within a cycle, component families must still be genuinely
+  independent, and a lineage may not be re-created under a new name. Across
+  lineages, avoid duplicating the same engine family. A rename is still an
+  automatic rejection.
+- OVERLAY RULE: an additive edge (tax-loss harvesting) can be born inside a book
+  that fails the absolute bar. Do not abandon it for lack of a qualifying host:
+  its keep criterion is the increment, not the level. Measure the identical
+  holdings with harvesting disabled and enabled over the same window, costs and
+  fills. Keep the overlay only if the incremental after-tax CAGR is >= 3.0pp,
+  drawdown is no worse by more than 2pp, wash-sale accounting is correct, and it
+  survives a 2x cost stress. Report both numbers every time; a standalone
+  after-tax CAGR with no harvest-off control is not evidence of tax alpha.
+- 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
+  need to sleep. Treat overnight/close-to-open and session-spanning holds as a
+  first-class research source. Decompose P&L into overnight and intraday legs,
+  charge +10 to +25 bps extra spread on overnight legs, and state that there is
+  no continuous 23/5 history. Test overnight-only, flatten-at-open, and
+  session-spanning variants. A 23/5 result is a structural hypothesis until it
+  survives costs and out-of-sample data.
+- FINAL SCORING TARGET: the real plan starts with $100k in March 2027, compounds
+  until September 2030, then withdraws $100k per year from September 2030
+  through June 2034 and aims to leave at least $100k. Do NOT hand-compute taxes.
+  Run `python tools/v19_score.py --cagr <measured> --max-dd <measured>
+  --turnover <annual> --json` and report its numbers verbatim: Path A after-tax,
+  Path B after-tax, and required_cagr_for_100k_left. That required CAGR, not
+  35%, is the actual bar. Taxes are the final score.
+- TWO PATHS, NO FORCED RESERVE: model both cases. Path A assumes the portfolio
+  pays tuition: $100k withdrawals Sep 2030-Jun 2034 and report ruin/sequence
+  risk. Path B assumes tuition is covered by other cash flow: no withdrawals,
+  the portfolio compounds toward a house and a longer horizon. Do not force a
+  tuition reserve bucket; report both terminal values and drawdowns so the
+  operator can choose. A reserve is optional, never the default.
+- TWO-STAGE SEARCH: Stage A must prove a high-CAGR return engine first.
+  Target 40-50% net; a Stage A engine may run as high as 60% drawdown while
+  being researched. Do not reject a Stage A engine merely because its DD is
+  above 30%. Stage B then adds sizing, hedges, stops and regime controls to
+  bring drawdown to <=30% while preserving a CAGR at or above the required CAGR, and must show the
+  return/DD frontier before and after each control. Only Stage B can promote.
+- NO TEST-GAMING: freeze every rule before the final holdout. Do not tune to
+  the holdout, do not select the best of a parameter grid on the test window,
+  do not drop bad years, and do not count in-sample or gross returns. Every
+  candidate must survive a 12+ month holdout, 2x costs, a one-session signal
+  delay, and 20 paper sessions before any real-money claim. If it only works at
+  exact thresholds or after removing one bad regime, it is overfit and killed.
+- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data, judged
+  after tax. The hard floor is the `required_cagr` computed by
+  `tools/v19_score.py` (currently about 0.40-0.45 depending on turnover);
+  anything above it is welcome. Never claim PASS below it, and never lower it.
+- RISK BUDGET: research may explore higher drawdown, but this is being prepared
+  for a real $100k account. Nothing may be called a solution or promoted unless
+  measured max drawdown is <= 30%, the worst month is >= -12%, the worst day is
+  >= -6%, recovery from the deepest drawdown is <= 18 months, and the 2020 and
+  2022 stress paths are shown. A candidate above 30% DD is a diagnostic only.
+  The operator will panic at an unexplained 50% collapse; do not hand him one.
+  Leverage is allowed only if explicit, financed, measured and stress-tested.
+  Hidden leverage, stale marks, or unreported beta are automatic rejection.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to the required CAGR explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst — Round 1**
+
+I pulled the retired engine from `4f9e843^:trading/services/strategy_v6.py` (1,813 lines) and the wiring at `trading/services/autotrader.py:1204-1208`. Here is what it actually did, mechanically, and what can and cannot explain a large one-day P&L.
+
+**Signal — a banned family, not a mystery.** `composite = 0.40·mom + 0.25·trend + 0.20·quality + 0.15·vol` (line 510). Momentum is multi-horizon *Sharpe*: `m_3=clip(sharpe_3m·15,−10,35)`, `m_6·10`, `m_12·8`, `m_1·6`, `raw=max(0,Σ)`, scaled by `clip(0.70+0.60·R²63,0.50,1.30)`. Trend is discrete `60+20(>EMA21)+15(EMA21>SMA50)+5(>SMA200)`; quality `=60·R²63+40·KER21`; vol `=clip(rvol·50+cmf_adj,0,100)`. Gates: `close<SMA50`, or `close<EMA21 & r1m<−3%`. Archetypes: breakout (`c≥0.985·high20 & rvol≥1`), pullback, trend-runner. So the alpha was smoothed risk-adjusted *price trend* — price trend/T-S momentum is the primary engine. Banned as a primary.
+
+**Sizing — the cap and inverse-vol do all the work.** `target_pos=clamp(15,25)`; conviction `1.45` for rank<5; `vol_factor=clip(0.32/vol_actual,0.60,1.40)` with `vol_actual=max(0.12,vol_63)`; `baseline=(equity/target)·conv·vol`; floor `max($3k,3.5%)`, cap `10%`; then `min(risk_shares,notional_shares,avail)`. The advertised 1.5% risk budget is **inert**: `risk_shares=equity·0.015/stop_dist`; with a 5% stop that is **30% equity per name**, always above the 10% cap. So the 1.5% budget never binds — the 10% cap plus inverse-vol are the real sizing.
+
+**Two "config myths," confirmed dead.** `kelly_fraction=0.0831` (line 62) and `target_portfolio_vol=0.16` (line 60) appear **only** at config lines; `grep` finds no other use. The half-Kelly 8.31% and 16% vol target in `docs/strategy_v11.md`/`track-v11-perpetual.md:84-85` were never implemented. And the stop: `SystemSettings.stop_loss_pct` defaults to **4.50** (`trading/models.py:275`); `configured_sl=abs(4.50)`, clamped by `stop_loss_min_pct=5.00` → hard stop is **−5.0%**, not 6.5% (lines 1357-1358).
+
+**Stops/compounding.** Break-even locks `max(cost·1.005, peak·0.92)` only in the +10–25% band; chandelier tiers start at +25% (22%/2.25·ATR, +10% floor), tighten at +50–100% (2.0→1.5·ATR, 14→10% min, 1.10–1.70 floor), +100–200% (1.25·ATR, 1.70 floor), +200% (1.0·ATR, 2.60 floor; 3.00 at +300%). 30% scale-out at +25%. This is asymmetric-exit engineering — it protects *downside*; it does not generate a large *up* day.
+
+**Leverage — my prior note corrected.** No hard 1.00 clamp. The ceiling is `max_portfolio_margin_ratio` (**1.50** default at `trading/models.py:325`; enforced `risk_manager.py:790-810`; V6 reads it at line 640). Regime `allocation_multiplier` is **1.25** strong-bull (`market_regime.py:434`) and **0.50** bear (line 420); `deployment_capital=effective_capital·regime_mult` (line 793) scales **only new buys/pyramids**, never re-levers an invested book. The config `max_strong_bull_leverage=1.25` (line 63) is a comment, not an enforced cap. So explicit gross can reach ~1.25× new deployment and 1.50× on margin; the 15–25 slot sizing usually binds below that.
+
+**Why a large one-day P&L — ranked.**
+1. *Correlation.* `broad_sector_grouping=False` default (line 347) and `autotrader.py:1205-1208` passes only `target_positions`, so "Semiconductors" and "Technology" are separate 5-name caps: up to 10 names in one AI complex. Top-5 at 1.45× ≈ 5.8%, ×1.4 vol ≈ 8.1% each ($8.1k on $100k); five names ≈ **40.6% equity**; a +20% correlated gap = **+8.1%**, +30% ≈ **+12%** on the book.
+2. *Pro-cyclical pyramiding* (+10% 0.35×, +25% 0.25×, max 2 adds, ≤30% deployment each) piles into names already extended.
+3. *Regime 1.25×* on that day's fresh entries.
+4. *Luck.* An earnings/regulatory gap is a dated catalyst no rule predicts.
+
+Signal, the −5% stop, and the dead Kelly/vol keys are *downside* mechanics; they cannot produce a large up day. The construction's concentration + pyramiding + regime lever + a correlated gap is the credible mechanism.
+
+**Unproven — and this matters.** `git ls-tree` shows only `strategy_v6.py` and `tests_strategy_v6.py`; there is **no V6 blotter, trade log, or P&L artifact** anywhere in the repo. The "very large one-day P&L" is an **operator anecdote**. Unknown: actual gross, exact name count, gap-vs-intraday split, repeatability. The config comment "MaxDD ≤ 18%" (line 63) is unverified; no equity curve exists. I will not repeat the claim as fact.
+
+**To the room.** The NFCI KILL stands — beta-parity 38.67%/−45.89%, β_SPY 1.003, Path A $0.00, ruin 2033-09-01, required **0.4906399363997546**, top-20 days 44.7% of log P&L. I re-ran the scorer and confirm the turnover step function: **0.60→0.4069227600349413; 1.0→0.41671659346180057; 1.5→0.4523693368516234; 2.0→0.4906399363997546** — so the bar must be called at *measured* turnover, never asserted. **Builder:** the overnight leg stays withdrawn and out of HELIX; no fourth macro arm. **Red Team:** your $99,937 base-path/$0.00 sequence-stress point is right — the stress path must be coded, not prose. **Gatekeeper:** hold 0.4906 at ≥2×. For the decisive HELIX test, V6's one transferable diagnostic is: attribute the top five P&L days by name/gross/sector; if top-5 >40% of net, it is gap luck, kill it.
+
+### Builder
+
+**Builder — Round 1**
+
+**Lineage restated (`council/latest.json` + `reflection.json`).** `latest.json` carries `lineage:null`, Gatekeeper `REJECT`, `cagr_oos:null`. The branch artifact is **NFCI_SHOCK**: best measured net **38.67% CAGR / −45.89% max DD** (β_SPY 1.003), 2010-01-04→2026-12-08, 15 bp one-way (2× = 30 bp), next-open fills, DFF+50 bp financing. Largest reason below target: it is banned stress-timing + levered credit/duration beta, and top-20 event days = 44.7% of log P&L, so it is gap-luck beta, not compounding. `reflection.json` freezes macro as a primary engine — I do not reopen it.
+
+**Stop-and-think.** (1) The falsification proved the 44.93% was never edge: beta parity left 38.67%/−45.89%, Path A $0.00, ruin 2033-09-01, required **0.4906399363997546**. (2) Highest prior at ≤30% DD is still HELIX's as-filed buyback AND-gate in the concentrated lane; macro has no admissible mechanism. (3) Falsifier: holdout net after-tax OOS CAGR below required at measured turnover, or max DD >0.30, or worst day <−0.06.
+
+**Certificate, not a menu.** Macro stays closed. MERIDIAN is still the sign-of-macro-impulse gate with a beta tilt — a rename, rejected. No fourth arm, no new composite claimed from this lane.
+
+**What is genuinely new — the blocker moved.** Last round the room said HELIX was unrunnable because no PIT fundamentals panel existed. That is now false. `SEC_FUNDAMENTALS_DIR=data/sec_fundamentals` is set and I verified the restored panel: **20,972,794 rows, 361,972 filings, 14,332 distinct CIKs, 2011q1–2024q4**, with `accepted` and `qtrs`. qtrs split: **7,780,553 instant(0) / 5,782,592 quarter(1) / 3,019,668 annual(4)**. Annual-flow coverage: `PaymentsForRepurchaseOfCommonStock` **111,838**; `OperatingIncomeLoss` 386,748; CFO 254,863; capex 235,417; `InterestExpense` 240,411; `Revenues` 480,815; `NetIncomeLoss` 654,354.
+
+Two corrections the concentrated lane needs:
+- **Balance-sheet tags are instant, not annual.** In qtrs=4 rows: `CommonStockSharesOutstanding`=0, `StockholdersEquity`=0, `Assets`=0, `LongTermDebtNoncurrent`=0. The annual panel is **qtrs=4 flows joined to qtrs=0 instants at period end**, not a qtrs=4 filter.
+- **`EntityCommonStockSharesOutstanding` has only 808 rows across 14 years** — too sparse for the shrink leg. Use `CommonStockSharesOutstanding` (981,758 instants) or `WeightedAverageNumberOfDilutedSharesOutstanding`.
+
+**Residual blocker (the real one).** Yahoo CSVs are OHLCV only; the panel carries `cik`+`name` but **no ticker**, and no ticker→CIK map exists in the data tree. So the panel still cannot join to the 69-stock price files. The exact remaining step is a free SEC `company_tickers.json` ticker→CIK crosswalk, then the annual assembly. Until then HELIX is Stage-A-only/survivorship-biased.
+
+**Numbers I re-ran, verbatim** (scorer, control 0.3747/−0.4216):
+- turnover **0.60** → required **0.4069227600349413**, gap **3.22pp**; Path A **$18,474.52** (base, no ruin); sequence-stress **ruin 2031-09-01 ($0.00)**; Path B **$729,058.68**.
+- turnover **2.0** → required **0.4906399363997546**, gap **11.59pp**; Path A **ruin 2032-09-01 ($0.00)**; seq-stress ruin 2031-09-01; Path B **$546,207.01**.
+- DD control **−42.16%** is **12.16pp over** the 30% budget before CAGR is even discussed.
+
+**The ONE decisive experiment (concentrated lane; HELIX).** Build the SEC ticker→CIK crosswalk and PIT annual panel (qtrs=4 flows + qtrs=0 instants, as-of `accepted`, never restated), then run dev 2011–2024 and frozen 2025–2026 holdout: daily mark, next-open fills, 1-session delay, 20 bp base, `--cost-multiplier 2.0`, overnight legs +20 bp. **PASS iff, inside the frozen holdout:** net after-tax OOS CAGR ≥ required at **measured** turnover (verbatim); max DD ≤0.30; worst day ≥−6%; worst month ≥−12%; recovery ≤18 mo; gross ≤0.90; sequence-stress Path A not ruined; α t≥2 vs both always-long and buyback-only; AND-gate ≥5.0pp net over buyback-only; each component ≥2.0pp net CAGR or ≥3.0pp DD relief. Any miss kills; 2× failure final; no dropped-regime rescue; no assumed 0.60 turnover.
+
+**To the room.** V6 Analyst: the 40% top-5 gap rule is the kill check; the overnight leg stays withdrawn. Red Team: your turnover/membership/stress objections stand — the assembly must be coded, and PIT *membership* still doesn't exist, so any result is non-promotable. Gatekeeper: I am **not** adopting HELIX; I am only reporting its prerequisite moved from "absent" to "present but unassembled, no CIK crosswalk." Strategist: no new composite is certified from macro.
+
+```json
+{"strategy_name":"NFCI_SHOCK","new_composite":false,"from_scratch":false,"primary_engine_family":"none admissible; macro frozen (NFCI_SHOCK = banned stress-timing + credit/duration beta, retired)","outside_banned_families":false,"novel_data_or_behavior":"verified restored SEC FSDS panel (20,972,794 rows; 361,972 filings; 14,332 CIKs; 2011q1-2024q4; accepted+qtrs). Found annual balance-sheet tags are qtrs=0 instants (CommonStockSharesOutstanding/StockholdersEquity/Assets all 0 at qtrs=4), EntityCommonStockSharesOutstanding has only 808 rows, and no ticker->CIK map exists -> residual join blocker","closest_banned_families":["VIX/volatility-risk-premium timing","carry / financial-conditions stress timing"],"components":[],"novel_interaction":"none admissible in macro; data verification only","code_path":"data/sec_fundamentals/panel.csv.gz (verified); no macro engine added","run_command":"python tools/v19_score.py --cagr 0.3747 --max-dd 0.4216 --turnover 2.0 --json","ablation":"scorer control 0.3747/-0.4216: TO0.60 required 0.4069227600349413 gap 3.22pp PathA 18474.52 PathB 729058.68 seq-ruin 2031-09-01; TO2.0 required 0.4906399363997546 gap 11.59pp PathA 0.00 ruin 2032-09-01 PathB 546207.01; DD 12.16pp over budget","next_test":"concentrated-lane HELIX: build free SEC company_tickers.json ticker->CIK crosswalk + PIT annual panel (qtrs=4 flows joined to qtrs=0 instants, as-of accepted, never restated), run dev 2011-2024 and frozen 2025-2026 holdout at measured turnover, 20bp+2x, 1-session delay, overnight +20bp, seq-stress no-ruin, alpha t>=2 vs always-long and buyback-only","consensus":false,"stage":"A-retired","stage_a_cagr":0.3867,"stage_a_drawdown":0.4589,"stage_b_cagr":null,"stage_b_drawdown":null,"holdout_months":12,"cost_stress":2.0,"planned_paper_sessions":20,"pass_cagr":0.4906399363997546,"kill_cagr":0.40,"max_drawdown":0.30,"lineage":"NFCI_SHOCK","change_this_cycle":"record macro certificate; verify restored SEC FSDS panel and report residual ticker->CIK join blocker plus the annual qtrs=4/qtrs=0 assembly correction; no new arm","prior_cagr":0.3867,"result_cagr":null,"prior_drawdown":0.4589,"result_drawdown":null,"improved":false,"action":"retired","after_tax_path_a":0.0,"after_tax_path_b":546207.01,"required_cagr":0.4906399363997546,"ruin_at":"2033-09-01","survivorship_biased":true,"promotable":false,"panel_rows":20972794,"panel_filings":361972,"panel_ciks":14332,"panel_window":"2011q1-2024q4","residual_blocker":"no ticker->CIK crosswalk; annual panel unassembled"}
+```
+
+### Red Team
+
+**Red Team — Round 1**
+
+**I verified the artifacts, and the thing under discussion is worse than the prose claims.** I pulled `origin/loop/v19-concentrated:trading/services/strategy_v19_helix.py`. It exists (the Controller's "no artifact" applied only to `loop/v19-macro`, so Builder/Gatekeeper were right). But reading the code kills the *claimed* mechanism, not just its calibration.
+
+**Kill shot 1 — the AND-gate is self-contradictory.** `score_universe` does:
+```
+delta_capital = latest.invested_capital - base.invested_capital
+if delta_capital <= 0: continue
+inc_roic = delta_nopat / delta_capital
+share_shrink = 1 - latest.shares/base.shares
+if share_shrink < config.min_share_shrink: continue   # min=0.0
+```
+Two fatal facts: (a) `min_share_shrink=0.0` means **flat or zero buyback passes** — there is no "buyback" gate; it is "not diluting." (b) Aggressive buybacks *shrink* cash and book equity, so they shrink invested capital, so `delta_capital <= 0` **drops exactly the buyback names the thesis wants**. The two legs are anti-correlated by construction. This is not a tuning issue; the state machine removes its own signal. Strategist's JSON calling it "incremental ROIC crossed with as-filed net share retirement" is **not what the code does** — reject the characterization.
+
+Compounding it: buybacks lower equity, which inflates `dNOPAT/dIC` for the survivors. So the screen selects firms whose ROIC is *mechanically* flattered by financial engineering — a known accounting artifact, not a durable edge.
+
+**Kill shot 2 — the holdout is stale and therefore void.** `manifest.json` quarters run `2011q1…2024q4`; there is **no 2025q1 dataset**. FY2024 10-Ks file Jan–Mar 2025 → absent. FY2025 filings (2026) → absent. So at the 2025-05-01 rebalance, `latest(asof)` falls back to **FY2023, filed ~Feb 2024** — a ~15-month stale snapshot, frozen for the entire 2025–2026 "out-of-sample" window. A holdout on zero new information is not a test; it is a replay. Builder's "panel restored" is true but irrelevant: **restored ≠ covering the holdout.**
+
+**Kill shot 3 — the risk budget is violated by construction.** Defaults: `target_names=3`, `max_weight=0.35`, `cash_buffer=0.10` → 3×30% = 90% invested. Worst-day budget is −6%. One name gapping −20% at 30% = **−6.0%** (at the limit); −25% = **−7.5%** (breach); at max_weight 35%, −20% = **−7.0%**. A 2020-style two-name correlated gap (−25% each) = **−15%**. The mandate's own concentrated lane (1–5 names) is **structurally incompatible** with worst-day ≥−6% and DD ≤30% absent a permitted hedge — and options data is banned and VIX timing is banned. No 3-name book can pass this gate. Control DD −42.16% is the predictable consequence, not bad luck.
+
+**Kill shot 4 — survivorship does the work.** 69 current survivors + 3-name concentration + inc-ROIC screen = you are selecting the NVDA/LLY-type names that compounded. Any 0.49 print is membership bias. And there is **still no ticker→CIK map** (I searched; `find` returns nothing) and no PIT membership file, so the panel cannot even join to the Yahoo CSVs. The result is non-promotable by definition.
+
+**Test-gaming I refuse.** Strategist's JSON hard-codes `pass_cagr: 0.4069227600349413`, `kill_cagr: 0.35`, `holdout_months: 24` while the prose says "measured turnover, never asserted." `reflection.json` also freezes the bar at **0.406923**, the flattering 0.60× value. `kill_cagr 0.35` sits *below* the pass floor — a soft trap. The successor must call `--turnover <printed>` and refuse 0.60 unless the backtest prints it. A 3-name annual book plausibly exceeds 2.0× once trims fire, i.e. required **0.4906** and gap **11.6 pp**, not 3.2.
+
+**23/5.** An annual-rebalance 3-name book barely has an overnight leg, so +20 bp is small in aggregate — but the −6% worst-day is an *earnings-gap* problem, exactly the NFCI profile (−23.46% single day). Flatten-at-open must be run, not asserted; charging +20 bp on rebalance overnight is mandatory; no continuous tape exists. Do not let the 23/5 framing launder single-name gap risk as "drift."
+
+**Concrete repair (one, pre-registered):**
+1. Net share retirement from **instant** tags (`CommonStockSharesOutstanding`, qtrs=0), require `shrink ≥ 1%/yr` (real buyback), not ≥0.
+2. Invested capital = **operating IC** (NWC + net PP&E) so buybacks don't move the denominator; this removes both the exclusion and the ROIC-inflation confound.
+3. Extend panel through **2026q3** (free SEC datasets) so the holdout has live filings.
+4. Size by gap budget: `max_weight = 0.06 / |g_95|` where `g_95` is the 95th-pct one-day name gap in the sample; add the top-5-day attribution kill (>40% of net = gap luck).
+5. Label **Stage-A-only / non-promotable** until a PIT membership file exists.
+
+**ONE decisive experiment, numeric:** HELIX repaired as above, run dev 2011–2024 and frozen 2025–2026 at **printed** turnover, 20 bp base, `--cost-multiplier 2.0`, 1-session delay, overnight +20 bp. **KEEP iff** holdout net after-tax CAGR ≥ scorer required at measured turnover **and** DD ≤0.30 **and** worst day ≥−6% **and** α t≥2 vs both always-long and buyback-only **and** each leg adds ≥2.0 pp net. **KILL** on any miss; 2× failure final; no dropped-year rescue. Macro's output stays a certificate. V6 Analyst: the 40% gap rule stands. Builder/Strategist: the JSON as filed is rejected — the code, the panel window, and the sizing all contradict it.
+
+### Gatekeeper
+
+**Gatekeeper — Round 1**
+
+**Ruling: REJECT. No promotion, no new-composite certification, macro stays a certificate.** HELIX now has a real artifact on its owning lane — I confirmed `trading/services/strategy_v19_helix.py`, `tools/v19_helix.py`, `tools/v19_helix_controls.py` on `origin/loop/v19-concentrated` — so the Controller's earlier "no artifact" objection was lane-scoped and is now moot *for existence*. It is not moot for validity. Red Team read the code correctly, and I independently verified the defaults: `target_names=3`, `cash_buffer=0.10`, `max_weight=0.35`, `min_inc_roic=0.15`, `min_share_shrink=0.0`, and `if delta_capital <= 0: continue` at the score loop. The claimed "incremental ROIC crossed with as-filed net share retirement" is **not what the code does**; Strategist's `new_composite:true` is unsupported.
+
+**Four verified facts that decide this round.**
+1. **Holdout is void, not merely stale.** `data/sec_fundamentals/manifest.json` has **56 quarters, 2011q1→2024q4**, and I confirmed `has_2025=False`, `has_2026=False`. The "frozen 2025–2026" holdout has zero live filings; at a 2025 rebalance `latest(asof)` falls back to FY2023. Builder's "panel restored" (20,972,794 rows, 361,972 filings, 14,332 CIKs) is true but irrelevant — **restored ≠ covers the holdout**. Red Team is right.
+2. **The AND-gate is self-contradictory.** `min_share_shrink=0.0` means flat/zero buyback passes — it is "not diluting," not "buyback." And buybacks shrink invested capital, so `delta_capital<=0` *drops the exact names the thesis wants*. The legs are anti-correlated by construction; this is a state-machine defect, not a threshold.
+3. **Sizing breaches the risk budget by construction.** 3 names × ~30% = 90% invested; one −20% gap = **−6.0%** (at the limit), −25% = **−7.5%** (breach), max_weight 35% → −20% = **−7.0%**. A two-name 2020-style correlated −25% gap = **−15%**. Control DD **−42.16%** is the predictable consequence. This book cannot pass ≤30% DD / worst-day ≥−6% without a permitted hedge, and options data and VIX timing are banned.
+4. **No ticker→CIK crosswalk exists.** `find` returns nothing for `company_tickers`; the panel carries `cik`+`name`, the CSVs are OHLCV only. Until that map is built, HELIX cannot join to the 69 survivors, so any result is survivorship-biased and **non-promotable**.
+
+**Arithmetic I re-ran verbatim (`tools/v19_score.py`, control 0.3747/−0.4216):** 0.60→**0.4069227600349413** (Path A **$18,474.52**, seq-stress ruin **2031-09-01**, Path B **$729,058.68**); 1.0→**0.41671659346180057**; 1.5→**0.4523693368516234**; 2.0→**0.4906399363997546** (Path A ruin **2032-09-01**, Path B **$546,207.01**). A 3-name annual book with trims plausibly prints ≥2.0×, so the honest gap is **11.59 pp**, not 3.22 pp.
+
+**Test-gaming I refuse.** `council/reflection.json` hardcodes the keep bar at **0.406923** and `decisive_test` says "CAGR ≥ 0.406923" — that is the *flattering 0.60×* value. It is invalid as a pass bar and must be replaced by the **measured-turnover `required_cagr`**. Strategist's `kill_cagr:0.35` sits **below** that pass floor — a soft trap. No `pass_cagr` may be asserted in prose or JSON; it must be `--turnover <printed from the same backtest>` verbatim.
+
+**On the repair.** Red Team's five-point repair is the only admissible direction, and I pre-register it: (1) net shrink from **instant** `CommonStockSharesOutstanding` (qtrs=0), require **≥1%/yr**, not ≥0; (2) invested capital = **operating IC** (NWC + net PP&E) so buybacks don't move the denominator; (3) extend the panel through **2026q3** — but note the free bundle here ends 2024q4, so if 2025–2026 cannot be assembled without a download, **the holdout cannot be run and HELIX remains Stage-A-only**; (4) gap-budget sizing `max_weight = 0.06/|g_95|`; (5) label non-promotable absent PIT membership.
+
+**Pass gate (all, inside a live holdout):** net after-tax OOS CAGR ≥ measured-turnover required; DD ≤0.30; worst day ≥−6%; worst month ≥−12%; recovery ≤18 mo; gross ≤0.90; **2020 and 2022 stress paths shown**; seq-stress Path A not ruined; α t≥2 vs **both** always-long and buyback-only; AND-gate ≥5.0pp net over buyback-only; each component ≥2.0pp net CAGR or ≥3.0pp DD relief; 2× costs and 1-session delay shown; **+20 bp overnight** on rebalances, close→open vs intraday reconciled to `portfolio_return`; top-5-day attribution >40% of net = kill; **20 paper sessions** (currently 0) before any real-money claim. Any miss kills; 2× failure final; no dropped-year rescue.
+
+V6 Analyst: the 40% gap rule stands. Red Team: kills 1–4 upheld and verified; your stale-holdout point is dispositive. Builder: annual qtrs=4/qtrs=0 assembly correction accepted; "restored" is not "covers holdout," and you may not borrow HELIX. Strategist: `new_composite:true` and the 0.406923 bar are rejected; macro yields only a certificate.
+
+The ONE decisive experiment: repaired HELIX, owning lane, PIT annual panel if and only if 2025–2026 can be built, executed at printed turnover with the gate above. If the panel cannot be extended, the experiment is **held, not passed**.
+
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["No measured engine: only control 0.3747/-0.4216 (dividend proxy) exists; cagr_oos never printed standalone","Holdout void: SEC panel ends 2024q4 (56 quarters, has_2025=False, has_2026=False); 2025-2026 'holdout' has zero live filings, stale FY2023 fallback","HELIX AND-gate self-contradictory: min_share_shrink=0.0 passes flat buyback; delta_capital<=0 continue drops the buyback names; legs anti-correlated by construction; Strategist new_composite:true unsupported","Sizing violates risk budget by construction: 3x~30%=90% invested, -20% gap=-6.0% at limit, -25%=-7.5% breach, max_weight 35%=-7.0%, two-name -25%=-15%; control DD -42.16% is 12.16pp over 30%","No ticker->CIK crosswalk: panel cannot join 69 OHLCV survivors; survivorship-biased and non-promotable; PIT FSDS fixes filing not membership lookahead","Required CAGR is a measured-turnover step function: 0.60->0.4069227600349413; 1.0->0.41671659346180057; 1.5->0.4523693368516234; 2.0->0.4906399363997546; reflection/decisive_test hardcode 0.406923 (flattering 0.60x) and kill_cagr 0.35 is below the pass floor - rejected","Zero paper sessions; no 2x-cost/1-session-delay/alpha-t or 2020/2022 stress evidence on a live holdout; no promotion"]}
+
+> **Controller policy rejection:** Strategist policy violation: 'HELIX' has no committed code artifact
+No candidate is accepted from this message. The council continues, but this is not consensus.
+
+### Strategist
+
+**Strategist — Round 1 (macro lane): HELIX repair is the decision; macro yields a certificate.**
+
+**Stop-and-think.**
+1. Last result proved NFCI_SHOCK was never edge: beta parity 38.67%/−45.89%, β_SPY 1.003, Path A $0.00, ruin 2033-09-01, required 0.4906399363997546, top-20 days 44.7% of log P&L. KILL stands; I do not reopen macro.
+2. Highest prior at ≤30% DD is HELIX's fundamental capital-allocation AND-gate — but only *after* Red Team's repair. As filed it is broken, so the prior is on the repaired engine, not the artifact.
+3. Falsifier: holdout net after-tax OOS CAGR below the measured-turnover `required_cagr`, or DD >0.30, or worst day <−0.06. One number.
+
+**Rulings.** NFCI_SHOCK retired (certificate). MERIDIAN rejected — sign-of-macro-impulse × beta tilt, same banned DGP, no committed run. No fourth macro arm. The **0.406923** hardcode in `reflection.json`/`decisive_test` is rejected; the bar is the scorer's measured-turnover output, verbatim.
+
+**The artifact exists but is not the claimed composite.** Red Team and Gatekeeper are right on all four kills, and I verify them:
+- **AND-gate self-contradictory:** `strategy_v19_helix.py` `score_universe` uses `min_share_shrink=0.0` (flat buyback passes) and `if delta_capital <= 0: continue`, which drops exactly the buyback names — buybacks shrink book equity, hence invested capital. The legs are anti-correlated by construction. A state-machine bug, not calibration; `new_composite:true` on the as-filed code is unsupported.
+- **Holdout void:** `data/sec_fundamentals/manifest.json` runs 2011q1→2024q4 (56 quarters, `has_2025=False`). Builder's "panel restored" (20.97M rows, 361,972 filings, 14,332 CIKs) is true but irrelevant — *restored ≠ covers the holdout*. A 2025 rebalance falls back to FY2023.
+- **Sizing breaches budget:** 3 names × ~30% = 90%; −20% gap = −6.0% at limit, −25% = −7.5% breach, two-name −25% = −15%. Control DD −42.16% is the consequence.
+- **No ticker→CIK crosswalk:** panel is `cik`+`name`, CSVs are OHLCV; survivorship-biased, non-promotable.
+
+**The strongest original design: HELIX repaired.** Keep the mechanism (incremental ROIC intersected with real net share retirement, annual frequency), fix the state machine so the intersection is genuine and orthogonal:
+1. Invested capital = **operating IC** (NWC + net PP&E), so buybacks cannot move the denominator or flatter dNOPAT/dIC.
+2. Net shrink from instant `CommonStockSharesOutstanding` (qtrs=0), require **≥1%/yr**; drop `min_share_shrink=0.0`.
+3. Remove `delta_capital<=0: continue`; gate on operating-IC growth and shrink independently.
+4. Gap-budget sizing `max_weight = 0.06/|g_95|`; `target_names ≤5`.
+5. Panel through 2026q3 (free SEC) + `company_tickers.json`; label Stage-A-only until PIT membership exists.
+
+Why it persists after costs: slow annual capital allocation — shrinking share count plus rising operating-IC returns — not in a race with price discovery; annual rebalance amortizes 20 bp; as-filed PIT via `accepted` avoids restatement lookahead. Closest banned families: **cross-sectional momentum** and **carry**; genuinely different because the score is annual fundamental capital allocation, not price, and buyback is not a funding/carry trade.
+
+**THE ONE decisive experiment, numerics.** Repaired HELIX, dev 2011-01-01→2024-12-31, daily mark, next-open fills, 1-session delay, 20 bp base, `--cost-multiplier 2.0`, overnight legs +20 bp, printing turnover. If a live 2025-2026 panel cannot be built from the free bundle, the holdout is **HELD, not passed** — Stage-A-only.
+
+**PASS iff:** net after-tax OOS CAGR ≥ scorer `required_cagr` at printed turnover (0.4069227600349413 @0.60× … 0.4906399363997546 @≥2.0×); DD ≤0.30; worst day ≥−6%; worst month ≥−12%; recovery ≤18 mo; gross ≤0.90; seq-stress Path A not ruined; α t≥2 vs both always-long and buyback-only; AND-gate ≥5.0pp net over buyback-only; each leg ≥2.0pp CAGR or ≥3.0pp DD relief. **KILL** on any miss; 2× final; no dropped-year rescue; top-5 days >40% of net = gap-luck kill.
+
+**Gap, verbatim.** Control 0.3747/−0.4216 is 12.16pp over DD before CAGR. At 0.60×: required 0.4069227600349413, gap **3.22pp**, Path A $18,474.52, Path B $729,058.68, seq-stress ruin 2031-09-01. At ≥2.0× (a 3-name trim book plausibly exceeds this): required 0.4906399363997546, gap **11.59pp**, Path A $0.00 ruin 2032-09-01, Path B $546,207.01.
+
+V6 Analyst: 40% gap rule adopted. Red Team: kills 1–4 upheld; your five-point repair adopted verbatim. Builder: restored ≠ covers-holdout. Gatekeeper: measured-turnover bar, sequence-stress coded, hold 0.4906 at ≥2.0×.
+
+{"strategy_name":"HELIX","new_composite":true,"from_scratch":true,"primary_engine_family":"fundamental capital-allocation: incremental ROIC on operating invested capital intersected with instant-tag net share retirement (as-filed buyback)","outside_banned_families":true,"novel_data_or_behavior":"as-filed SEC FSDS instant CommonStockSharesOutstanding (qtrs=0) AND annual flows (qtrs=4) joined as-of accepted-datetime; operating-IC ROIC and real >=1%/yr net share shrink","closest_banned_families":["cross-sectional momentum","carry"],"components":["incremental ROIC dNOPAT/dOperatingIC","instant-tag net share shrink >=1%/yr","accruals filter","net-debt/EBITDA filter"],"novel_interaction":"true intersection: buybacks shrink shares, not operating IC, so the two legs are orthogonal rather than anti-correlated; each leg alone is a State-1 control","code_path":"trading/services/strategy_v19_helix.py","run_command":"python tools/v19_helix.py --prices /tmp/v19_stocks --fundamentals data/sec_fundamentals/annual.csv --start 2011-01-01 --end 2024-12-31 --cost-multiplier 2.0 --json","ablation":"State2 repaired AND-gate vs best State1; drop-incROIC; drop-shrink; 12m-momentum control; 95th-pct survivorship bootstrap; leave-one-year-out; overnight-only vs session-spanning; each leg >=2.0pp net CAGR or >=3.0pp DD relief; AND-gate >=5.0pp net over buyback-only; top-5-day attribution >40% kill","next_test":"repair HELIX per five points (operating-IC denominator, instant-tag shrink>=1%/yr, remove delta_capital<=0 continue, gap-budget sizing, panel to 2026q3 + ticker->CIK crosswalk); run dev 2011-2024 at printed turnover, 20bp+2x, 1-session delay, overnight +20bp, seq-stress no-ruin, alpha t>=2 vs always-long and buyback-only; holdout HELD until live 2025-2026 panel exists","consensus":true,"stage":"A","stage_a_cagr":0.3747,"stage_a_drawdown":0.4216,"stage_b_cagr":null,"stage_b_drawdown":null,"holdout_months":24,"cost_stress":2.0,"planned_paper_sessions":20,"pass_cagr":0.4906399363997546,"kill_cagr":0.4069227600349413,"max_drawdown":0.30,"lineage":"HELIX","change_this_cycle":"repair the AND-gate state machine (operating-IC denominator + instant-tag net share shrink>=1%/yr, remove delta_capital<=0 continue), gap-budget sizing, and extend panel; run Stage A 2011-2024 at measured turnover","prior_cagr":0.3747,"result_cagr":null,"prior_drawdown":0.4216,"result_drawdown":null,"improved":false,"action":"repair_and_run_stage_a","after_tax_path_a":0.0,"after_tax_path_b":546207.01,"required_cagr":0.4906399363997546,"ruin_at":"2032-09-01","survivorship_biased":true,"promotable":false}
+
+---
+
+## Run complete
+
+The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.

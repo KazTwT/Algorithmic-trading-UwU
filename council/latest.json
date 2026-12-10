@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-10 00:31 UTC",
+  "run_utc": "2026-12-10 04:48 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -20,14 +20,13 @@
   "cagr_oos": null,
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "NFCI_SHOCK validly retired: beta-parity 38.67%/-45.89%, beta_SPY 1.003, Path A $0.00 ruin 2033-09-01 vs required 0.4906399363997546; banned stress-timing/credit-beta primary engine; top-20 days 44.7% of log P&L",
-    "cagr_oos null: frozen 12-month holdout standalone CAGR/DD/alpha/t never printed; full-window fit is in-sample only",
-    "Controller policy rejection upheld: no accepted candidate, no new composite; MERIDIAN is a rename, HY-OAS +75/+150 veto is an untested banned-family overlay, both rejected",
-    "HELIX is concentrated-lane; zero HELIX files on loop/v19-macro; Builder may not adopt it",
-    "Turnover bar is a step function (0.60->0.4069227600349413, 1.0->0.4167, 1.5->0.4524, >=2.0->0.4906399363997546); successor must print measured turnover and call scorer verbatim, not assert 0.4069",
-    "HELIX control 0.3747/-42.16% is >=3.22pp (11.59pp at >=2.0x) short and 12.16pp over the 30% DD budget; base Path A $99,937.53 with sequence ruin 2032-09-01 at $0.00 means stress path must be coded, not asserted",
-    "No PIT membership file -> survivorship-biased, non-promotable; PIT FSDS fixes filing lookahead only",
-    "Zero paper sessions; no 2x-cost/1-session-delay/alpha-t evidence on a holdout; no promotion"
+    "No measured engine: only control 0.3747/-0.4216 (dividend proxy) exists; cagr_oos never printed standalone",
+    "Holdout void: SEC panel ends 2024q4 (56 quarters, has_2025=False, has_2026=False); 2025-2026 'holdout' has zero live filings, stale FY2023 fallback",
+    "HELIX AND-gate self-contradictory: min_share_shrink=0.0 passes flat buyback; delta_capital<=0 continue drops the buyback names; legs anti-correlated by construction; Strategist new_composite:true unsupported",
+    "Sizing violates risk budget by construction: 3x~30%=90% invested, -20% gap=-6.0% at limit, -25%=-7.5% breach, max_weight 35%=-7.0%, two-name -25%=-15%; control DD -42.16% is 12.16pp over 30%",
+    "No ticker->CIK crosswalk: panel cannot join 69 OHLCV survivors; survivorship-biased and non-promotable; PIT FSDS fixes filing not membership lookahead",
+    "Required CAGR is a measured-turnover step function: 0.60->0.4069227600349413; 1.0->0.41671659346180057; 1.5->0.4523693368516234; 2.0->0.4906399363997546; reflection/decisive_test hardcode 0.406923 (flattering 0.60x) and kill_cagr 0.35 is below the pass floor - rejected",
+    "Zero paper sessions; no 2x-cost/1-session-delay/alpha-t or 2020/2022 stress evidence on a live holdout; no promotion"
   ],
   "lineage": null,
   "change_this_cycle": null,
