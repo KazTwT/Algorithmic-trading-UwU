@@ -281,7 +281,7 @@ def score_after_tax(metrics: dict) -> dict:
             "--cagr",
             str(metrics["cagr"]),
             "--max-dd",
-            str(metrics["max_drawdown"]),
+            str(abs(metrics["max_drawdown"])),
             "--turnover",
             str(max(metrics["turnover_annual"], 0.01)),
             "--json",
