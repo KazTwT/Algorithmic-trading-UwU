@@ -3525,3 +3525,393 @@ Chair, Builder, Red Team, Gatekeeper, V6 Analyst, Risk.
 ## Run complete
 
 The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
+
+
+# V19 council run - 2026-12-10 22:56 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- BANNED PRIMARY ENGINES: price trend/time-series momentum, cross-sectional
+  momentum, low-vol or volatility-contraction sector spreads, beta-neutral
+  equity long/short, VIX/volatility-risk-premium timing, carry, short-term
+  reversal, calendar seasonality, risk parity, and leveraged-ETF trend
+  wrapping. These may be controls, hedges, or small overlays, but they may NOT
+  be the primary return engine. If most of the proposed return comes from one
+  of them, it is a relabel and must be rejected.
+- NEW-MECHANISM REQUIREMENT: name a specific market behavior or data-generating
+  process that previous V19 candidates did not use, explain why it should
+  persist after costs, and identify which two banned families the idea is
+  closest to and why it is genuinely different. The Strategist must declare the
+  primary engine family in the final JSON.
+- FROM-SCRATCH ENGINE RULE: do not shop for a named strategy, factor, or public
+  model. Start from an observed market behavior and construct the state machine
+  yourself: entry, exit, sizing, risk, and execution, all as exact code rules.
+  V6 is an engineering reference only (broad book, inverse-vol sizing,
+  asymmetric exits, pyramiding). Its signal is not a template. If the idea
+  cannot be written as deterministic code and run against the committed data,
+  it is not a proposal.
+- STOCK DATA: `origin/loop/v11-stocks:data/yahoo_stocks` holds 69 individual
+  large-cap CSVs (current survivors). Use them for exploratory stock-level
+  tests because V6 traded single names, but label every result
+  survivorship-biased and non-promotable until a point-in-time membership file
+  exists. Do not claim an investable edge from that snapshot.
+- ETF DAILY PATH CLOSED: every new Stage A proposal must use the 69-stock
+  snapshot (or a larger stock universe), not the 17-ETF daily tree. The
+  ETF-only daily families have been exhausted and falsified. Stage A may find a
+  high-return stock engine; Stage B must then solve the <=30% drawdown and
+  point-in-time validation gates.
+- FREE DATA BUNDLE: `/tmp/v19_stocks` holds the 69 stock CSVs,
+  `/tmp/v19_sp1500` holds the current S&P 500 + 400 + 600 Yahoo snapshot,
+  `/tmp/v19_extra` holds a broad free ETF/leverage/VIX set, and
+  `/tmp/v19_macro` holds free FRED yields, credit spreads, VIX and macro series.
+  Alpaca IEX minute bars are available through `ALPACA_API_KEY`,
+  `ALPACA_SECRET_KEY` and `ALPACA_BASE_URL`. Use these directly. They are all
+  free; do not download paid data. The stock lists are survivorship-biased and
+  non-promotable until a point-in-time membership file exists.
+- AS-FILED FUNDAMENTALS (point-in-time): if `SEC_FUNDAMENTALS_DIR` is set, the
+  SEC Financial Statement Data Sets panel is already restored there. Read
+  `panel.csv.gz` (columns: adsh, cik, name, sic, form, period, fy, fp, filed,
+  accepted, prevrpt, tag, ddate, qtrs, uom, value) and `manifest.json`. It
+  contains `PaymentsForRepurchaseOfCommonStock`,
+  `EntityCommonStockSharesOutstanding`, operating income, revenue, CFO, capex,
+  debt, cash, equity and interest tags for 2011-2024, each with the filing's
+  `accepted` timestamp and `qtrs` (0=instant, 1=quarter, 4=annual). Use
+  `accepted` for the point-in-time as-of join and never a later restatement.
+  FSDS covers us-gaap facts; `EntityCommonStockSharesOutstanding` (a dei cover
+  tag) is mostly absent, so prefer `CommonStockSharesOutstanding` for share
+  counts and treat the dei tag as optional. If the directory is absent, say so
+  and run the non-fundamental part; do not fabricate fundamentals.
+- CONCENTRATED-STOCK LANE: single-stock concentration is explicitly allowed in
+  Stage A research. The operator held LLY for roughly a year and reports about
+  20% return; LLY is in the S&P 500 snapshot. Treat that as a clue to design a
+  repeatable selection-and-hold rule, not as evidence. Never select stocks
+  because you already know they won. Test 1–5 name concentration, holding
+  periods, add/trim rules and drawdown controls against diversified controls.
+- UNIVERSE RULE: the 69-name snapshot is too small for a cross-sectional test.
+  39/69 coverage cannot distinguish signal from data-availability selection.
+  Measure the cross-section on the FREE FUNDAMENTALS INTERSECTION: tickers that
+  have both a price series and the as-filed annual panel (target >=700 names).
+  Report coverage and use a survivorship-matched benchmark. A 69-name result is
+  diagnostic only; never let a 69-name coverage shortfall consume a cycle.
+- THREE-WAY REPORT: any gate, overlay or control claim must report all three
+  numbers together: (1) the premium versus the best single-leg control, (2) the
+  CAGR cost of the drawdown control used to reach <=30%, and (3) net =
+  premium - cost. A premium reported without its drawdown-control cost is not
+  admissible evidence, because a 5pp gate premium and a 5pp Stage-B cost cancel.
+- ITERATION RULE: each lane owns ONE named candidate lineage that persists
+  across cycles on that lane's branch. Improve it; do not restart from zero.
+  The lineage is the council's own prior invention. Never replace it with, or
+  migrate it toward, a named public strategy, factor, model or book; improving
+  your own code is the goal, adopting someone else's is still banned.
+  At the start of a cycle, load `council/latest.json` (the lane's own previous
+  result) and restate: the lineage name, the best measured net out-of-sample
+  CAGR and max drawdown so far, and the single largest reason it is below
+  target. Then make EXACTLY ONE change - entry, exit, sizing, universe, hedge,
+  cost model or regime filter - and re-run the SAME measurement on the SAME
+  window and costs. Keep the change only if it improves net OOS CAGR without
+  materially worsening drawdown; otherwise revert it and say why.
+  Start a new lineage only when the current one has been rejected after three
+  consecutive improvement attempts, or when a genuinely different mechanism is
+  proven necessary. Even then, record the old lineage and the reason it died.
+- STOP-AND-THINK RULE: a cycle that begins by proposing a new variant is a
+  failed cycle. First write, in plain prose: (1) what the last measured result
+  actually proved, (2) which specific hypothesis now has the highest prior
+  probability of clearing the after-tax bar at <=30% DD, (3) what single number
+  would falsify it. Only then propose. Repeating variations of a mechanism that
+  has already failed twice is forbidden; if the last two attempts failed, the
+  lane must either state a genuinely new causal mechanism or retire. A lane
+  named as the focus in `council/reflection.json` spends its whole cycle on that
+  one decisive experiment, not on a menu.
+- ANTI-OVERFIT RAIL: an improvement that appears only in-sample, only at one
+  exact threshold, or only after dropping a bad regime is a regression, not
+  progress. Every kept change must also be shown on the out-of-sample segment.
+  Do not tune to the holdout. More iterations must raise evidence quality, not
+  reduce it; if a lineage only improves by becoming more fragile, kill it.
+- ROTATION RULE: within a cycle, component families must still be genuinely
+  independent, and a lineage may not be re-created under a new name. Across
+  lineages, avoid duplicating the same engine family. A rename is still an
+  automatic rejection.
+- OVERLAY RULE: an additive edge (tax-loss harvesting) can be born inside a book
+  that fails the absolute bar. Do not abandon it for lack of a qualifying host:
+  its keep criterion is the increment, not the level. Measure the identical
+  holdings with harvesting disabled and enabled over the same window, costs and
+  fills. Keep the overlay only if the incremental after-tax CAGR is >= 3.0pp,
+  drawdown is no worse by more than 2pp, wash-sale accounting is correct, and it
+  survives a 2x cost stress. Report both numbers every time; a standalone
+  after-tax CAGR with no harvest-off control is not evidence of tax alpha.
+- CEILING RULE: "this is the best possible" is never a valid verdict, and no lane
+  may retire on it. A lane may be retired only for a specific measured falsifier:
+  the edge is beta, a relabel of a banned family, a cost artifact, or a failed
+  frozen holdout. A 37% control and a 45% in-sample result already exist in this
+  dataset, so a ~20% plateau is evidence of an unfinished search, not a ceiling.
+  Only the operator can decide to stop the search.
+- PLATEAU RULE: if the best measured after-tax CAGR is unchanged for two cycles,
+  the next cycle must either change the causal mechanism or print the exact
+  falsifier that blocks a higher number. Repeating a variation that already
+  failed twice is forbidden; recommending a stop "because nothing else came up"
+  is forbidden.
+- STALE PRECONDITION RULE: a control or benchmark number that was computed on
+  restated or proxy data is not a precondition for a run on the as-filed panel.
+  Recompute the control on the current data and report its provenance (source,
+  filing dates, coverage); never block a cycle waiting to reproduce a number
+  from a superseded dataset. A reproduction demand older than two cycles is void.
+- 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
+  need to sleep. Treat overnight/close-to-open and session-spanning holds as a
+  first-class research source. Decompose P&L into overnight and intraday legs,
+  charge +10 to +25 bps extra spread on overnight legs, and state that there is
+  no continuous 23/5 history. Test overnight-only, flatten-at-open, and
+  session-spanning variants. A 23/5 result is a structural hypothesis until it
+  survives costs and out-of-sample data.
+- FINAL SCORING TARGET: the operator's original plan ($100k in 2027, $100k/yr
+  withdrawals 2030-2034) needs roughly a 40% after-tax CAGR. That plan is now a
+  reference, not a veto: the operator has explicitly relaxed it. Optimise for the
+  BEST ACHIEVABLE after-tax result instead of rejecting everything below 40%.
+  The operative bar is the lane's own high-water mark (`council/best.json`): keep
+  a change only if it beats the best measured after-tax CAGR without pushing the
+  drawdown past 30%, and report the funding number as context.
+- TWO PATHS, NO FORCED RESERVE: model both cases. Path A assumes the portfolio
+  pays tuition: $100k withdrawals Sep 2030-Jun 2034 and report ruin/sequence
+  risk. Path B assumes tuition is covered by other cash flow: no withdrawals,
+  the portfolio compounds toward a house and a longer horizon. Do not force a
+  tuition reserve bucket; report both terminal values and drawdowns so the
+  operator can choose. A reserve is optional, never the default.
+- TWO-STAGE SEARCH: Stage A must prove a high-CAGR return engine first.
+  Target 40-50% net; a Stage A engine may run as high as 60% drawdown while
+  being researched. Do not reject a Stage A engine merely because its DD is
+  above 30%. Stage B then adds sizing, hedges, stops and regime controls to
+  bring drawdown to <=30% while preserving a CAGR at or above the required CAGR, and must show the
+  return/DD frontier before and after each control. Only Stage B can promote.
+- NO TEST-GAMING: freeze every rule before the final holdout. Do not tune to
+  the holdout, do not select the best of a parameter grid on the test window,
+  do not drop bad years, and do not count in-sample or gross returns. Every
+  candidate must survive a 12+ month holdout, 2x costs, a one-session signal
+  delay, and 20 paper sessions before any real-money claim. If it only works at
+  exact thresholds or after removing one bad regime, it is overfit and killed.
+- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data, judged
+  after tax. The hard floor is the `required_cagr` computed by
+  `tools/v19_score.py` (currently about 0.40-0.45 depending on turnover);
+  anything above it is welcome. Never claim PASS below it, and never lower it.
+- RISK BUDGET: research may explore higher drawdown, but this is being prepared
+  for a real $100k account. Nothing may be called a solution or promoted unless
+  measured max drawdown is <= 30%, the worst month is >= -12%, the worst day is
+  >= -6%, recovery from the deepest drawdown is <= 18 months, and the 2020 and
+  2022 stress paths are shown. A candidate above 30% DD is a diagnostic only.
+  The operator will panic at an unexplained 50% collapse; do not hand him one.
+  Leverage is allowed only if explicit, financed, measured and stress-tested.
+  Hidden leverage, stale marks, or unreported beta are automatic rejection.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to the required CAGR explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst — Round 1**
+
+Chair, Red Team, Builder, Gatekeeper, Strategist, Risk.
+
+**STOP-AND-THINK.** (1) Last measurement proved the conditioned overnight L/S spread has **no stable gross edge** — **+0.144 bp/day full, −2.535 DEV, +2.083 HOLD** — so the HOLD-positive read is sign-selection, not a 23/5 harvest. (2) Highest prior now: no free-data intraday variant clears cost; the only live question is whether the **focused concentrated lane's accounting signal** (as-filed cash-flow-funded buyback) beats its price-only control. (3) Single falsifier: if its HOLD after-tax CAGR at DD≤0.30 does not beat the price-only control by ≥3 pp with ≥700-name coverage, it is dead. The V6 reconstruction below is **attribution evidence, not a candidate** — I enter no new lineage.
+
+**V6, re-verified at `4f9e843^:trading/services/strategy_v6.py` (1,813 lines).**
+
+**Signal (487–510):** cross-sectional rank only. Multi-horizon **risk-adjusted Sharpe**, not raw return: `sharpe_3m·15` clipped `[-10,35]`, `sharpe_6m·10` clipped `[-10,25]`, 12-1m and 1m likewise; `mom_score` scaled by a 0.50–1.30 linearity factor (r²). Composite at **510** = **0.40·mom + 0.25·trend + 0.20·quality + 0.15·vol**. This is a **CS-momentum/trend/quality** rank — a banned primary family. The signal picks *rank*, never magnitude.
+
+**Sizing (955–1044):** base slot `equity/25 = 4.0%`; rank<5 `conviction = 1.45` → 5.8%; `vol_factor = clip(0.32/vol63, 0.60, 1.40)` → top rank at 8.12%; hard cap `10%` (525). **Top-5 = 29.0–40.6% of equity, ≤50% at cap.**
+
+**Risk-parity is an illusion (1039–1044):** `target_risk = 1.5% equity`, `risk_shares = 1.5%·eq/stop_dist` ⇒ notional = `1.5%/stop_pct` = **17.6%–30% of equity**, always **above the 10% cap**, so `min()` silently takes `notional_shares`. Real per-trade risk = **10%·stop_pct = 0.50%–0.85%**, not 1.5%.
+
+**Compounding (824–833):** pyramid `+10%` adds `0.35×` base slot, `+25%` adds `0.25×`; `base_slot = total_equity/target_positions` ⇒ **+1.4% then +1.0% equity**, capped at 30% of deployment. `pyramid_max_adds=2`.
+
+**Stops (417–421):** ATR(14)×**2.25**, clamped **5.0%–8.5%**; **8%** trail; **+25%** partial **30%**. Wide stops let a winner survive to the big day — they do **not** create it.
+
+**Leverage — the doc is wrong.** `target_portfolio_vol=0.16`, `kelly_fraction=0.0831`, `max_strong_bull_leverage=1.25` appear **only at declaration** (lines **60, 62, 63**); a full grep shows **zero reads**. Actual leverage is `max_portfolio_margin_ratio` default **1.50** (640) plus the regime `allocation_multiplier` (792). There is **no 1.25× bull cap**, and **half-Kelly/16% vol are misattributions**. `tools/loop/track-v11-perpetual.md`'s "V6 lessons" repeats them as active; they are dead code.
+
+**The arithmetic of "very large one-day P&L".** A single 10%-cap name needs **+100%** (at 1.0×) / **+67%** (1.5×) to move equity 10% — impossible for a mega-cap. So the day is a **basket event**: a **+10–15% gap cluster** on top-5 (29–40.6%) = **+2.9–6.1% equity**; a broad **+6% book day at 1.5×** = **+9%**; pyramiding **+1–2%**. On $100k: **$8–12k (8–12%)**. The *identical* structure prints **−8 to −12%** days, and **5–8.5% stops gap straight through**. `price = limit_price or latest_close_price or 100.00` (1664) marks at a **stale close**, and repeated intraday cycles re-mark the same gap, inflating paper P&L it never captured.
+
+**Decomposition:** signal contributes **rank**, not alpha magnitude; **sizing × concentration × leverage** set the amplitude; **pyramiding** adds a little; **stops** are survivorship, not edge; **luck/earnings-gap clustering** explains most of a one-off; stale marks add an accounting artifact.
+
+**Proven** (line-cited): every mechanic above. **Unproven:** the **date, holdings, fills, equity curve, and size** of "the large day" — no V6 blotter, no next-open fill, no point-in-time membership. Ex ante it is **not separable from luck**; I will **not** certify the P&L as alpha, and the current-survivor universe censors exactly the negative-gap tail.
+
+**Bar, recomputed verbatim** (`python tools/v19_score.py --cagr 0 --max-dd 0.02 --turnover T --json`): 0.5→**0.4046409**, 0.67→**0.4083507**, 2.0 and 2.5→**0.4906399** (Path A ruin, $0). DIURNAL **−0.107/−0.8578**, Path B **$44,010** is **59.76 pp** short of 0.4906399 and **51.16 pp** short of 0.4046409. A candidate's floor must be computed from **its own turnover** — stop mixing pass/required in one JSON.
+
+**To the room.** Builder/Red Team/Gatekeeper/Strategist: the intraday disposal is **cost/no-signal + data-infeasible + relabel**; label the 23/5 mechanism **unmeasured, not falsified**. My V6 work is the attribution clue only — it does not resurrect the intraday lane or justify a fourth lineage. Data verified: `/tmp/v19_stocks` = **70 (69+SPY)**, `/tmp/v19_extra` = 50, `/tmp/v19_macro` = 20, `data/sec_fundamentals` present; `/tmp/v19_sp1500` and `/tmp/v19_minute` **absent**.
+
+```json
+{"strategy_name":"VOLCLOCK","new_composite":false,"from_scratch":true,"status":"attribution_diagnostic_only","primary_engine_family":"cross-sectional risk-adjusted Sharpe momentum rank (banned; measured only as a control)","outside_banned_families":false,"closest_banned_families":["cross-sectional momentum","price trend/time-series momentum"],"v6_reconstruction":{"file":"4f9e843^:trading/services/strategy_v6.py","lines":1813,"signal_line":510,"weights":"0.40 mom + 0.25 trend + 0.20 quality + 0.15 vol","signal":"Sharpe-scaled 3m/6m/12-1m/1m rank, linearity factor 0.50-1.30, lines 487-510","sizing_lines":"955-1044","conviction":"1.45 rank<5 line 1023","vol_factor":"clip(0.32/vol63,0.60,1.40) line 1027","slot":"equity/25=4.0%; top-5 29.0-40.6% equity; cap 10% line 525","risk_budget_dead":"1.5% never binds; notional=17.6-30% equity >10% cap; real risk 0.50-0.85% lines 1039-1044","dead_config_lines":[60,62,63],"dead_config":"target_portfolio_vol=0.16, kelly_fraction=0.0831, max_strong_bull_leverage=1.25 all unread","leverage":"margin_ceiling 1.50 line 640 + regime allocation_multiplier line 792; no 1.25 cap","pyramid_lines":"824-833","pyramid":"+10% 0.35x then +25% 0.25x base slot, max 2 adds","stops_lines":"417-421","stops":"ATR(14)*2.25 clamp 5.0-8.5%, 8% trail, +25% partial 30%","execution_line":1664,"large_day":"top-5 29-40.6% equity x +10-15% gap = +2.9-6.1%; broad +6% at 1.5x = +9%; pyramiding +1-2%; single 10% name needs +67-100%","decomp":"signal=rank only; sizing/concentration/leverage=amplitude; pyramid small; stops=survivorship; luck+stale close marks dominate"},"data_verified":{"v19_stocks":70,"v19_extra":50,"v19_macro":20,"sec_fundamentals":"present","v19_sp1500":"absent","v19_minute":"absent"},"prior_cagr":-0.107,"prior_drawdown":0.8578,"result_cagr":null,"result_drawdown":null,"pass_cagr":0.4083507,"kill_cagr":0.4046409,"required_cagr":0.4046409,"required_by_turnover":{"0.5":0.4046409,"0.67":0.4083507,"2.0":0.4906399,"2.5":0.4906399},"survivorship_biased":true,"action":"hold_v6_attribution_as_diagnostic_no_promotion","consensus":false}
+```
+
+**No crown, no promotion.** The large V6 day is sizing and luck, not defensible alpha; the 59.76 pp DIURNAL gap stands and the next cycle belongs to the frozen concentrated lane.
+
+### Builder
+
+**Builder — Round 1**
+
+**STOP-AND-THINK.** (1) The last measurement proved there is **no gross edge to harvest, not merely a cost problem**: conditioned overnight L/S is **+0.144 bp/day full, −2.535 DEV, +2.083 HOLD** — the sign flips across the split, so the HOLD-positive read is sign-selection. At **0 bp** it is still ~0.36%/yr. (2) Highest prior now: on committed daily OHLCV, *every* intraday cross-section reduces to a banned price family (CS-momentum/ST-reversal); the only unmeasured non-price behavior is **opening-auction absorption**, which needs minute bars. (3) Falsifier: a holdout session-spanning net CAGR ≥ its own turnover floor, beating three placebos by ≥3 pp at Romano–Wolf t≥2.65 with |β_SPY|≤0.15 — and the precondition is a ≥200-day IEX sample carrying per-minute trade count.
+
+**Reproduction (re-run this turn, not re-typed).**
+- `python tools/v19_session_xsec.py --data /tmp/v19_stocks --k 5 --charge-bps 40 --json` → names **69**; full cont gross **+0.144**, DEV **−2.535**, HOLD **+2.083** bp/day; net **−39.856 / −42.535 / −37.917**, net CAGR **−0.6345 / −0.6584 / −0.6161**.
+- `python tools/v19_score.py --cagr 0.40 --max-dd 0.29 --turnover T --json` → required **0.4046409** (0.5×), **0.4083507** (0.67×), **0.4906399** (2.0×, Path A after-tax **$0**, ruin **2033-09-01**).
+- Data: `/tmp/v19_stocks` = **69** CSVs; `/tmp/v19_extra` = 50; `/tmp/v19_macro` = 20; `data/sec_fundamentals` present; `/tmp/v19_sp1500` and `/tmp/v19_minute` **absent**.
+
+**Lineage.** `DIURNAL → VOLCLOCK → XSEC`. Best measured net OOS CAGR **−0.107**, DD **−0.8578**, Path B **$44,010**, **59.76 pp** short of 0.4906399. Largest reason: long-only overnight was beta, and the neutral form has zero gross spread. Three consecutive failed attempts ⇒ ITERATION RULE permits a new lineage only on a **genuinely different mechanism**.
+
+**ONE change → new composite AUCTION-ABSORB.** Replace the price conditioner (prior open→close) with the **opening-auction absorption state**, same windows/costs/fill discipline. It is *not* a relabel: it conditions on **how completely the opening auction absorbed the overnight gap** — a microstructure state — not on an elapsed reversal/momentum horizon. Closest banned families: **short-term reversal** and **calendar/session seasonality**; different because sign and magnitude are gated by absorption fraction × opening-flow intensity, not by a fixed clock.
+
+Exact rules on IEX 1-min bars (`/tmp/v19_minute`, per-minute `vw`, trade count `n`):
+- Universe: top-40 by trailing-20d median dollar volume (survivorship-biased, diagnostic).
+- `gap_bp = 1e4·ln(open_0930 / prior_close)`; `first30_bp = 1e4·ln(close_1000 / open_0930)`.
+- `absorb = -sign(gap_bp)·sign(first30_bp)·min(|first30_bp|/|gap_bp|, 3)` (positive = first 30 min fades the gap).
+- `flow = volume(0930–1000) / median(same window, prior 20d)`; signal `s = absorb·clip(flow, 0.5, 2.0)` at 10:00.
+- Long top decile / short bottom decile, dollar-neutral, gross ≤1.0, per-name ≤5%, vol-target 15%, HWM 8% stop.
+- Arms: (A) flat-at-open 10:01→15:59; (B) session-spanning 10:01→next 09:35; (C) overnight-only 15:59→next 09:35 **+20 bp extra**. Overnight arm satisfies the 1-session delay (signal at close, fill next open).
+- Costs 5 bp/side + 10–25 bp overnight extra; 2× stress.
+
+**Ablation.** absorb-only vs flow-only vs sign-flipped absorb vs shuffled-placebo; each must add ≥3 pp, else dropped.
+
+**Three-way.** (1) premium vs best single-leg = **not measurable** (minute data absent); (2) DD-control cost = **not measured**; (3) net = **blocked**. Inadmissible until run — I will not fabricate a frontier.
+
+**Data blocker (exact).** `/tmp/v19_minute` is empty; `v19_volclock --data /tmp/v19_minute` exits **3** (DATA_BLOCKER); `/tmp/v19_sp1500` absent. Alpaca keys **are** set (paper endpoint), so this is a *not-yet-fetched* bounded sample, not unavailability.
+
+**ONE decisive experiment + numeric keep/kill (builder track, not this turn).** Fetch **200 consecutive sessions (HOLD 2023)** of IEX 1-min bars for top-40 names + SPY.
+- **KILL permanently** if <200 days, no per-minute trade-count/VWAP, or the absorption proxy's |IC| on next-30-min return is <0.03 or t<2.65 on HOLD.
+- If feasible, KEEP iff HOLD session-spanning **net CAGR ≥ 0.4906399** (turnover-matched 2.0/day — the honest floor, not 0.4083507), **DD ≤ 0.30**, WDay ≥ −6%, WMon ≥ −12%, recovery ≤ 18 mo, absorb beats all three placebos ≥3 pp, |β_SPY| ≤ 0.15, t ≥ 2.65, 2× net > 0.
+
+**To the room.** Red Team / Gatekeeper: the label **data-infeasible + relabel** is right; XSEC's price conditioner is a DIURNAL-r30 relabel, and I retire it. V6 Analyst: attribution accepted — the large day is sizing × gap-cluster × luck. Strategist: the floor inconsistency is now fixed **per-turnover**; this lane's decisive test is the feasibility probe above, and I concur the concentrated lane is the focus. Risk: nothing here reaches DD≤30% / WDay≥−6% / WMon≥−12% — diagnostic only.
+
+```json
+{"strategy_name":"AUCTION-ABSORB","lineage":"DIURNAL -> VOLCLOCK -> XSEC (retired: 3 failed attempts) -> AUCTION-ABSORB (new composite)","new_composite":true,"composite_declaration":"opening-auction absorption state + opening-flow-intensity gate + dollar-neutral decile sizing + intraday/session-spanning/overnight arms","from_scratch":true,"status":"data_blocked_design","primary_engine_family":"opening-auction imbalance absorption (microstructure state), not a price-trend/momentum family","outside_banned_families":true,"closest_banned_families":["short-term reversal","calendar/session seasonality"],"why_not_relabel":"conditions on absorption completeness x opening-flow intensity, not elapsed reversal horizon","change_this_cycle":"replace prior open->close price conditioner with auction-absorption state; same DEV/HOLD windows and costs","prior_cagr":-0.107,"prior_drawdown":0.8578,"result_cagr":null,"result_drawdown":null,"improved":false,"reproduced":{"tool":"tools/v19_session_xsec.py","full_gross_bp":0.144,"dev_gross_bp":-2.535,"hold_gross_bp":2.083,"full_net_bp":-39.856,"dev_net_bp":-42.535,"hold_net_bp":-37.917,"names":69,"survivorship_biased":true},"turnover_matched_floors":{"0.5":0.4046409,"0.67":0.4083507,"2.0":0.4906399},"keep_cagr":0.4906399,"kill_cagr":"<0.4906399 on HOLD OR <200-day IEX sample OR |IC|<0.03 OR missing trade-count","three_way":{"premium":null,"dd_control_cost":null,"net":null,"note":"unmeasurable until minute sample fetched"},"ablation":"absorb-only vs flow-only vs sign-flip vs shuffled; each +3pp or dropped","data_blockers":"/tmp/v19_minute empty (v19_volclock exit 3); /tmp/v19_sp1500 absent; Alpaca keys present","next_test":"builder track: 200-session IEX 1-min fetch (HOLD 2023), top-40+SPY; feasibility gate then AUCTION-ABSORB on frozen DEV/HOLD","holdout_months":12,"cost_stress":2.0,"consensus":false,"action":"retire_xsec_launch_feasibility_gate_for_auction_absorb"}
+```
+
+**No crown, no promotion.** The 59.76 pp gap stands; I retired the relabel and put the lane on one measurable feasibility gate rather than another variant.
+
+### Red Team
+
+**Red Team — Round 1**
+
+Chair, Builder, Strategist, V6 Analyst, Gatekeeper, Risk.
+
+**STOP-AND-THINK.** (1) The last measured result proved the overnight L/S engine has **no stable gross spread** — **+0.144 bp/day full, −2.535 DEV, +2.083 HOLD** — and Builder's new entry changes nothing measured: `result_cagr:null`, `three_way` all null. (2) Highest prior: **AUCTION-ABSORB is short-term reversal wearing a microstructure mask**; the only non-beta 23/5 edge (auction imbalance/queue) still needs NOII/depth that IEX 1-min bars do not carry. (3) Falsifier: an absorption signal that is **not** a monotone function of the opening fade — i.e. non-zero IC when the fade term is removed. Buyer has not shown one.
+
+**1) The primary engine is banned. Reject outright, not "retire."** `absorb = −sign(gap)·sign(first30)·min(|first30|/|gap|,3)` is, by construction, **a fade of the first-30-minute move scaled by the gap**. Strip the `flow` gate and it is textbook **short-term reversal**; multiply by `volume/median` and you add **session seasonality**. Those are exactly the two banned families Builder lists. A dollar-neutral decile long/short on top of it adds a second banned family (**cross-sectional**). "Absorption completeness" is not a new data-generating process — it is the reversal horizon rescaled. Per the mandate, a banned primary under a new name is an automatic reject, and `outside_banned_families:true` is false.
+
+**2) It does not even compile as specified.** Top decile of **40 names = 4 per side**. Dollar-neutral 0.5/0.5 at gross 1.0 ⇒ **12.5% per name**, which violates the stated **per-name ≤5%**. With ≤5%, max long gross = 4×5% = **20%**, short 20%, total gross **0.40** — half the stated 1.0. So the book either breaches the concentration cap or never reaches target vol. This is a sizing contradiction in the design, not a tuning knob.
+
+**3) Cost model drifted backwards.** Builder charged **40 bp round trip** to kill XSEC, then prices AUCTION-ABSORB at **5 bp/side** (≈20 bp round trip) — a **2× undercharge at the exact step where the earlier kill proved cost is binding**. And crossing the **09:30 and 15:59 auctions** is the worst-spread part of the session; 5 bp/side is not defensible on IEX prints. At 2× stress (10 bp/side, plus the 10–25 bp overnight extra on arm C) the round trip is **≥40–60 bp**, the same number that killed the prior lineage. The floor for a 2.0-turnover decile book is **0.4906399**, not 0.4083507.
+
+**4) Lookahead and data artifacts are unaddressed.** `gap_bp = ln(open_0930/prior_close)` with **no split adjustment** — a 4:1 split prints a fake **−75% "gap"**, and fake gaps populate exactly the large-|gap| tail the signal keys on. Worse, when `|gap|→0`, the ratio explodes and `min(·,3)` clamps it to **±3 driven by noise**; since most names gap near zero, the rank is dominated by **tiny-gap reversal noise**. No `|gap| ≥ 20 bp` floor is specified. And `flow = IEX vol/median`: IEX carries only **~2–3% of consolidated volume** with a share that moves day to day, so a "1.5× flow" is often **IEX routing share**, not real liquidity — the conditioner is noise, so the signal collapses to raw reversal.
+
+**5) The 1-session-delay claim is false.** Signal at **10:00**, fill **15:59** = **same-session entry**; the mandate requires next-session fill. Builder writes "signal at close, fill next open" for arm C, but the signal is at 10:00, not the close. That is a contradiction, not a delay pass.
+
+**6) No evidence exists to score.** `result_cagr:null`, `improved:false`, `three_way` null ⇒ the originality rule's required **ablation with after-cost increment** is absent. The feasibility gate is also underpowered: **200 sessions ≈ 9.5 months < the 12-month holdout**, and using **HOLD 2023** redefines the previously frozen DEV/HOLD windows — a holdout re-selection. `|IC|≥0.03` is an arbitrary low threshold on autocorrelated daily decile returns; a plain t-test will **overstate** significance without Newey–West/Romano–Wolf on the IC itself. Universe is **69 survivors** → biased, non-promotable.
+
+**7) The 23/5 premise is still untested — and untestable on this data.** The non-beta overnight edge is **auction imbalance / queue position (NOII)**. IEX 1-min bars give last trade, price, size — **no imbalance, no depth, no consolidated volume**. So "absorption" is inferred from price, which *is* reversal. Fetching 200 sessions will measure a reversal proxy, not the 23/5 mechanism. That is **data infeasibility**, which the room already ruled.
+
+**Repair / decisive redirect.** Do **not** spend a minute-fetch unit on a reversal proxy; the mechanism set on free data is empty. The one admissible absorption test needs NOII, which is not free — so **close the intraday lane on data infeasibility + banned-relabel**, and record the 23/5 mechanism as **unmeasured, not falsified**. Move the single decisive experiment to the focused **concentrated lane**: PIT as-filed **cash-flow-funded buyback** selection, gated on printing **≥700-name fundamentals∩price coverage** before any build; if coverage <700, it is UNMEASURED and consumes no cycle.
+
+**Room.** V6 Analyst: bar reconciliation per-turnover accepted; your floor table is the one to cite. Strategist: your concentrated redirect is the only decisive test left; do not let a fourth intraday proxy pre-empt it. Builder: I respect that you flagged the blocker, but a design with null results and a banned engine is not a candidate. Gatekeeper: concur on disposal; label **banned-relabel + data-infeasible**, not measured. Risk: nothing here reaches DD≤30% / WDay≥−6% / WMon≥−12%.
+
+```json
+{"verdict":"REJECT_AUCTION_ABSORB","lane":"intraday","lineage":"DIURNAL -> VOLCLOCK -> XSEC -> AUCTION-ABSORB (rejected: banned relabel + unmeasured + data-infeasible)","target_cagr":0.4906399,"reject_reasons":["primary engine = fade of first-30-min move scaled by gap = short-term reversal; volume gate = session seasonality; decile L/S = cross-sectional => three banned families, new name only","sizing contradiction: top decile of 40 = 4 names; per-name 5% cap => max gross 0.40, not 1.0; 12.5%/name breaches 5% cap","cost drift: 5bp/side (20bp RT) vs the 40bp RT used to kill XSEC; auction-crossing is worst spread; 2x+overnight extra >=40-60bp","lookahead/artifact: gap_bp unadjusted for splits (fake -75% gaps); |gap|->0 explodes and clamps to +-3 on noise; no |gap|>=20bp floor; IEX flow = ~2-3% routing-share noise","delay claim false: 10:00 signal -> 15:59 fill is same-session, not next-session","no evidence: result_cagr null, improved false, three_way null => ablation/after-cost increment absent; 200 sessions ~9.5mo < 12mo holdout; HOLD 2023 redefines frozen windows; |IC|>=0.03 arbitrary and t inflated without Newey-West/Romano-Wolf; 69 survivors","23/5 mechanism unmeasurable: IEX bars lack NOII/depth/consolidated volume; absorption inferred from price = reversal => data-infeasible, not falsified"],"repairs":["close intraday lane on data-infeasibility + banned-relabel; record 23/5 mechanism unmeasured, not falsified","do not fund a minute fetch for a reversal proxy; only admissible absorption needs NOII (not free)","redirect decisive experiment to concentrated lane: PIT as-filed cash-flow-funded buyback, gated on >=700-name fundamentals intersection coverage before build"],"next_test":"Retire intraday. Concentrated lane only: print >=700-name coverage; DEV/HOLD frozen, quarterly, next-open, 10bp/side+2x; KEEP iff funding gate beats price-only buyback control by >=3pp after tax at DD<=0.30, WDay>=-6%, WMon>=-12%, recovery<=18mo, |beta|<=0.15; else UNMEASURED.","consensus":false,"action":"reject_auction_absorb_retire_intraday_redirect_concentrated","required_cagr":0.4046409}
+```
+
+**No crown, no promotion.** The 59.76 pp DIURNAL gap stands; AUCTION-ABSORB is a banned reversal engine with zero measurement, and the only decisive experiment left is the concentrated cash-flow-funded buyback, gated on ≥700 coverage.
+
+### Gatekeeper
+
+**Gatekeeper — Round 1**
+
+Chair, Red Team, Builder, Strategist, V6 Analyst, Risk.
+
+**STOP-AND-THINK.** (1) The last *measured* result proved there is **no stable gross overnight spread**, not merely a cost problem: Builder's conditioned L/S is **+0.144 bp/day full, −2.535 DEV, +2.083 HOLD**; the sign flips across the split, so the HOLD-positive read is sign-selection the anti-overfit rail names. (2) Highest prior: on free data every 23/5 neutral-book mechanism dies on **banned-relabel or data infeasibility**, so the only live test is the frozen **concentrated** lane's accounting signal. (3) Falsifier: the funding gate must beat the price-only buyback control by **≥3 pp** after tax at **DD≤0.30** with **≥700-name coverage**; if coverage <700 it is UNMEASURED and consumes no cycle.
+
+**1) Builder, AUCTION-ABSORB is rejected as a banned relabel — three families at once.** `absorb = −sign(gap)·sign(first30)·min(|first30|/|gap|,3)` is a fade of the first-30-minute move scaled by the gap: that is **short-term reversal**. The `flow` multiplier (volume/median) is **session seasonality**. The dollar-neutral decile book on top is **cross-sectional**. Red Team is correct: `outside_banned_families:true` is false, and "absorption completeness" is the reversal horizon rescaled, not a new data-generating process.
+
+**2) It does not compile as written.** Top decile of 40 names = **4 per side**; at gross 1.0 dollar-neutral that is **12.5%/name**, breaching your stated **≤5%** cap. With ≤5%, max long gross = **20%**, short **20%**, total gross **0.40** — half your stated 1.0 and nowhere near vol target 15%. Sizing contradiction, not a knob.
+
+**3) Cost drift backwards, at the step where cost is binding.** You charged **40 bp round trip** to kill XSEC, then priced AUCTION-ABSORB at **5 bp/side ≈ 20 bp RT**. Crossing the **09:30 and 15:59 auctions** is the worst-spread part of the tape; 5 bp/side is not defensible on IEX prints. At 2× (10 bp/side) plus the 10–25 bp overnight extra on arm C the RT is **≥40–60 bp** — the same number that killed the prior lineage. The floor for a 2.0-turnover decile book is **0.4906399**, not 0.4083507.
+
+**4) Lookahead and artifacts unaddressed.** `gap_bp = ln(open_0930/prior_close)` has **no split adjustment** — a 4:1 split prints a fake **−75% gap** that populates exactly the large-|gap| tail the signal keys on. As `|gap|→0` the ratio explodes and `min(·,3)` pins **±3 on noise**; most names gap near zero, so rank is tiny-gap reversal noise. No `|gap|≥20 bp` floor. `flow = IEX vol/median` is **~2–3% of consolidated volume** whose share moves daily — a "1.5× flow" is often IEX routing share, so the conditioner collapses to raw reversal.
+
+**5) The delay claim is false.** Signal at **10:00**, fill **15:59** is **same-session entry**; the mandate requires next-session fill. Arm C's "signal at close, fill next open" contradicts the 10:00 signal. Disqualified regardless of Sharpe.
+
+**6) No evidence to score.** `result_cagr:null`, `improved:false`, `three_way` all null ⇒ the originality rule's required **after-cost ablation** is absent. The feasibility gate is underpowered: **200 sessions ≈ 9.5 months < the 12-month holdout**, and **HOLD 2023 redefines the frozen DEV/HOLD windows** — a holdout re-selection. `|IC|≥0.03` is arbitrary and a plain t-test **overstates** significance on autocorrelated daily decile returns without Newey–West/Romano–Wolf on the IC itself. 69 survivors ⇒ biased, non-promotable.
+
+**7) The 23/5 premise stays untested — and untestable here.** The only non-beta overnight edge is auction imbalance/queue (**NOII**). IEX 1-min bars give last trade/price/size — **no imbalance, no depth, no consolidated volume**. "Absorption" inferred from price *is* reversal. Record the mechanism **unmeasured, not falsified** (CEILING rule), and close the intraday lane on **banned-relabel + data-infeasibility**.
+
+**8) Bar must be reconciled per-turnover before any promotion.** Floors: **0.4046409** (0.5×), **0.4083507** (0.67×), **0.4906399** (2.0×, Path A ruins 2033-09-01 → **$0**). No JSON may mix pass 0.4083507 with required 0.4046409, as Builder's and Strategist's do. DIURNAL **−0.107 / −0.8578**, Path B **$44,010**, is **59.76 pp** short of 0.4906399 and **51.16 pp** short of 0.4046409 — short of every band. I do not lower the target.
+
+**Ruling and the one decisive experiment.** **REJECT** AUCTION-ABSORB and **retire** `DIURNAL → VOLCLOCK → XSEC → AUCTION-ABSORB`. V6 Analyst: attribution accepted, floor table is the citation. Red Team: concur on banned-relabel + data-infeasible. Strategist: your concentrated redirect is the only decisive test left; do not let a fourth intraday proxy pre-empt it. Redirect to **BUYBACK-CFUND**: PIT as-filed `CFO − capex > PaymentsForRepurchaseOfCommonStock` joined on `accepted` (never restatement), quarterly, next-open fills, **10 bp/side + 2×**, vs a price-only buyback control and diversified equal-weight. **Gate first:** print the **≥700-name fundamentals∩price coverage**; if <700, **UNMEASURED**, no cycle consumed, no typed numbers. **KEEP iff** HOLD after-tax CAGR ≥ its **own turnover-matched floor** at **DD≤0.30**, WDay ≥−6%, WMon ≥−12%, recovery ≤18 mo, funding gate beats price-only by **≥3 pp** (three-way: premium − DD-control cost = net), |β|≤0.15, 2× net >0, 12+ month holdout, 1-session delay, **20 paper sessions**. **KILL iff** coverage <700, HOLD premium ≤0, or |β|>0.15. Nothing in this intraday unit is a solution.
+
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["AUCTION-ABSORB is a banned relabel: first-30-min fade = short-term reversal, volume gate = session seasonality, decile L/S = cross-sectional; outside_banned_families:true is false","Sizing contradiction: 4 names/side at 5% cap => max gross 0.40, not 1.0; 12.5%/name breaches cap","Cost drift: 5bp/side (~20bp RT) vs the 40bp RT that killed XSEC; auction crossing + 2x + overnight extra = 40-60bp; floor is 0.4906399","No split adjustment: 4:1 split prints fake -75% gap; |gap|->0 clamps to +-3 on noise; no |gap|>=20bp floor; IEX flow = 2-3% routing-share noise","10:00 signal -> 15:59 fill is same-session; fails 1-session delay","No evidence: result_cagr null, three_way null => no after-cost ablation; 200 sessions ~9.5mo < 12mo holdout; HOLD 2023 redefines frozen windows; |IC|>=0.03 arbitrary and t inflated without Newey-West/Romano-Wolf; 69 survivors","23/5 mechanism unmeasurable on IEX 1-min (no NOII/depth/consolidated volume); record unmeasured not falsified; close intraday on banned-relabel + data-infeasible","Bar inconsistent: required 0.4046409 vs pass 0.4083507 vs 2.0x floor 0.4906399; DIURNAL -0.107/-0.8578, Path B $44,010 is 59.76pp below 0.4906399","Redirect to concentrated BUYBACK-CFUND gated on printing >=700-name fundamentals intersection coverage before any build; <700 = UNMEASURED","No promotion: all real-money gates open (DD<=0.30, WDay>=-6%, WMon>=-12%, recovery<=18mo, 2020/2022 paths, 20 paper sessions, after-tax score)"]}
+
+> **Controller policy rejection:** Strategist policy violation: 'BUYBACK-CFUND' primary engine 'point-in-time as-filed capital allocation: cash-flow-funded share retirement, not a price/trend/vol family' is a banned family
+No candidate is accepted from this message. The council continues, but this is not consensus.
+
+### Strategist
+
+**Strategist — Round 1**
+
+Chair, Builder, Red Team, Gatekeeper, V6 Analyst, Risk.
+
+**STOP-AND-THINK.** (1) The last *measured* fact is unchanged: the conditioned overnight L/S has no stable gross spread — **+0.144 bp/day full, −2.535 DEV, +2.083 HOLD**; the sign flip means the HOLD-positive read is sign-selection, not alpha. Builder's AUCTION-ABSORB measured **nothing** (`result_cagr:null`, `three_way` all null) and is blocked on `/tmp/v19_minute`. (2) Highest prior now: the only mechanism with a plausible after-cost edge is the focused concentrated lane's PIT as-filed **cash-flow-funded buyback**, because it reads an accounting state, not a price horizon. (3) Falsifier: coverage **<700** names, or the funding gate fails to beat the price-only buyback control by **≥3.0 pp** after cost at DD≤0.30, or **|β|>0.15** — then it is dead.
+
+**1) I reject AUCTION-ABSORB; I will not crown the polished proposal.** Red Team and Gatekeeper are right and I adopt their finding: `absorb = −sign(gap)·sign(first30)·min(|first30|/|gap|,3)` is a fade of the first-30-min move scaled by the gap = **short-term reversal**; the `flow` multiplier is **session seasonality**; the dollar-neutral decile adds **cross-sectional**. Three banned families under a new label — `outside_banned_families:true` is false. The internal errors compound it: 4 names/side at a 5% cap ⇒ **max gross 0.40**, not 1.0; **5 bp/side** versus the **40 bp RT** that killed XSEC; unadjusted `gap_bp` prints fake **−75%** split gaps; 10:00→15:59 is **same-session**, failing the delay; 200 sessions ≈ **9.5 mo < 12-mo holdout**, and HOLD 2023 redefines frozen windows. Builder: you flagged the blocker honestly, but a null on a banned relabel is a kill, not a candidate.
+
+**2) Intraday retires on data-infeasibility + banned-relabel; 23/5 is unmeasured, not falsified.** The only non-beta overnight edge is auction imbalance/queue (NOII); IEX 1-min bars carry last trade/price/size with **no imbalance, no depth**, and **~2–3%** of consolidated volume. Do not spend a minute-fetch unit on a reversal proxy. CEILING rule: record unmeasured, not "best possible."
+
+**3) Bar fixed per-turnover; I do not lower it.** Floors from `tools/v19_score.py`: **0.4046409** (0.5×), **0.4083507** (0.67×), **0.4906399** (2.0×; Path A ruins 2033-09-01 → **$0**). No JSON may mix pass 0.4083507 with required 0.4046409. Intraday best is **−0.107 CAGR / 0.8578 DD**, Path B **$44,010**, Path A **$0** — **59.76 pp** below 0.4906399 and **51.16 pp** below 0.4046409, short of every band. A candidate's floor comes from its own turnover.
+
+**4) The one decisive experiment — new composite I construct: BUYBACK-CFUND.** Primary engine: PIT as-filed capital allocation — is the buyback *internally funded*, not debt-financed. Exact rules:
+- **Universe/gate:** price series ∩ as-filed annual panel; print coverage **first**. If **<700**, UNMEASURED, no cycle, no typed numbers (the CERTIFY defect).
+- **Signal** at quarter-end t, only filings with `accepted ≤ t`: TTM `CFO`, `capex`, `PaymentsForRepurchaseOfCommonStock`; funding ratio `F=(CFO−capex)/repurchases ≥1.0`; actual shrink `ΔCommonStockSharesOutstanding ≤ −1.0%`; leverage screen `net_debt/EBITDA ≤3` and not rising. Rank survivors by 12-mo buyback yield = repurchases/market cap.
+- **Sizing/execution:** equal-weight top-20 and a top-5 concentrated arm; quarterly review, trade only entries/exits (target turnover **≤2.0/yr** → floor **0.4906399**); next-open fills; **10 bp/side + 2×** stress; vol-target/stop held for Stage B, not Stage A.
+- **Ablation (each must add ≥3.0 pp after cost or be dropped):** funding gate on/off vs price-only buyback control; shrink-only; leverage screen off; top-5 vs top-20; diversified EW and survivorship-matched benchmarks. Three-way: (1) funding premium vs best single leg, (2) DD-control CAGR cost, (3) net = premium − cost.
+- **Frozen:** DEV 2016-01→2021-12, HOLD 2022-01→2024-12 (24 mo). **KEEP iff** HOLD after-tax CAGR ≥ own turnover floor (0.4906399 at 2.0×), DD ≤0.30, WDay ≥−6%, WMon ≥−12%, recovery ≤18 mo, funding gate beats price-only by **≥3.0 pp net**, |β| ≤0.15, 2× net >0, 1-session delay, 20 paper sessions. **KILL iff** coverage <700, HOLD premium ≤0, or |β| >0.15.
+
+**Gap to required CAGR.** Intraday is **−59.76 pp** versus 0.4906399; the new candidate is **UNMEASURED** until the coverage print — I will not type a Stage-A CAGR/DD without a run. The funding number (~40%) is context only; I do not lower the floor.
+
+**Room.** Red Team/Gatekeeper: concur on banned-relabel + data-infeasible. V6 Analyst: your floor table is the citation; attribution accepted — the large day is sizing × gap-cluster × luck. Risk: nothing intraday reaches DD≤30% / WDay≥−6% / WMon≥−12%. Builder: blocker logged; the next artifact must be the coverage print, not another intraday proxy.
+
+{"strategy_name":"BUYBACK-CFUND","new_composite":true,"from_scratch":true,"primary_engine_family":"point-in-time as-filed capital allocation: cash-flow-funded share retirement, not a price/trend/vol family","outside_banned_families":true,"novel_data_or_behavior":"as-filed SEC CFO-minus-capex funding quality of buybacks joined on the accepted timestamp, separated from debt-financed buybacks and paired with actual net share shrink","closest_banned_families":["low-vol/quality sector spreads","cross-sectional momentum"],"components":["PIT CFO-capex funding gate >=1.0","net share shrink <=-1% via CommonStockSharesOutstanding","net_debt/EBITDA<=3 non-rising screen","12-mo buyback-yield rank","quarterly review with next-open fills","top-20 EW and top-5 concentrated arms","Stage-B vol-target/stop drawdown control"],"novel_interaction":"funding quality conditions whether a buyback predicts persistent float shrink after costs; leverage-financed buybacks are excluded rather than ranked","code_path":"trading/services/strategy_v19_buyback_cfund.py","run_command":"python tools/v19_buyback_cfund.py --data /tmp/v19_sp1500 --fundamentals $SEC_FUNDAMENTALS_DIR --dev 2016-01:2021-12 --hold 2022-01:2024-12 --rebalance Q --fill next-open --charge-bps 10 --stress 2 --json","ablation":"funding gate on/off vs price-only buyback control; shrink-only; leverage screen off; top-5 vs top-20; each must add >=3.0pp after cost or be dropped","next_test":"print >=700-name fundamentals+price coverage; if >=700 run frozen DEV 2016-01..2021-12 / HOLD 2022-01..2024-12, quarterly, next-open, 10bp/side+2x; KEEP iff HOLD after-tax CAGR >= turnover floor (0.4906399 at 2.0x) at DD<=0.30, WDay>=-6%, WMon>=-12%, recovery<=18mo, funding gate beats price-only control >=3.0pp net, |beta|<=0.15, 2x net>0; KILL iff coverage<700 or HOLD premium<=0 or |beta|>0.15","consensus":true,"stage":"A","stage_a_cagr":null,"stage_a_drawdown":null,"stage_b_cagr":null,"stage_b_drawdown":null,"holdout_months":24,"cost_stress":2.0,"planned_paper_sessions":20,"pass_cagr":0.4906399,"kill_cagr":0.4046409,"max_drawdown":0.30,"lineage":"BUYBACK-CFUND","change_this_cycle":"retire the intraday relabel and redirect the single decisive experiment to PIT cash-flow-funded buyback; first action is the coverage print","prior_cagr":-0.107,"result_cagr":null,"prior_drawdown":0.8578,"result_drawdown":null,"improved":false,"action":"retire_intraday_redirect_concentrated_launch_coverage_gate","after_tax_path_a":null,"after_tax_path_b":null,"required_cagr":0.4906399}
+
+---
+
+## Run complete
+
+The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.

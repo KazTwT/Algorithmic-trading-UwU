@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-10 22:01 UTC",
+  "run_utc": "2026-12-10 22:56 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -20,16 +20,16 @@
   "cagr_oos": null,
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "Builder XSEC conditioned L/S gross +0.144 full / -2.535 DEV / +2.083 HOLD bp/day sign-flips; holdout-positive is sign-selection; 390x full / 27x HOLD short of 56.2 bp/day needed for 0.4083507",
-    "Even at 0bp cost full-window gross +0.36%/yr = no spread; net at true 40bp is -100.4% full / -95.6% HOLD per yr; 2x (80bp=201.6%/yr) worse; kill is measured cost/no-signal",
-    "Still wrong object: daily Yahoo O/C, no auction/overnight tape, no split-adjust, no ex-post beta printed; rank=prior open->close is CS-momentum/ST-reversal on DIURNAL r30 = relabel; 23/5 mechanism unmeasured not falsified",
-    "True overnight round trip 40bp/name/day (~100.8%/yr), 60bp if per-leg extra (~151.2%/yr); 40bp is an overcharge for <2.0/day turnover but kill survives at 0bp so not load-bearing",
-    "Bar inconsistent across JSON: required 0.4046409 vs kill 0.4083507 vs pass/floor 0.4906399; floor must be computed from own turnover; DIURNAL -0.107/-0.8578, Path B $44,010 is 59.76pp short of 0.4906399 and 51.16pp short of 0.4046409",
-    "Same-session entry (09:59->15:59) fails 1-session delay; dollar-neutral != factor-neutral, 8% tech-vs-bank gap = -8% AUM breaches -6% WDay; no stop fills in gaps; no 2020/2022 paths => DD claim invented",
-    "Survivorship on 69 survivors censors negative overnight-gap tail, biasing +2.083 HOLD upward; non-promotable",
-    "CERTIFY consensus:true void: stage_a_cagr/DD typed not measured, no committed artifact, >=700-name fundamentals coverage unprinted; focus lane is concentrated",
-    "Evidence gates all open: no committed minute artifact, no 12+ month holdout run on corrected object, no 2x, no delay pass, no 20 paper sessions, no DD<=0.30/WMon>=-12%/WDay>=-6%/recovery<=18mo, no after-tax score",
-    "reflection.json froze intraday and set focus=concentrated; consensus:true is retirement not promotion; no fourth lineage"
+    "AUCTION-ABSORB is a banned relabel: first-30-min fade = short-term reversal, volume gate = session seasonality, decile L/S = cross-sectional; outside_banned_families:true is false",
+    "Sizing contradiction: 4 names/side at 5% cap => max gross 0.40, not 1.0; 12.5%/name breaches cap",
+    "Cost drift: 5bp/side (~20bp RT) vs the 40bp RT that killed XSEC; auction crossing + 2x + overnight extra = 40-60bp; floor is 0.4906399",
+    "No split adjustment: 4:1 split prints fake -75% gap; |gap|->0 clamps to +-3 on noise; no |gap|>=20bp floor; IEX flow = 2-3% routing-share noise",
+    "10:00 signal -> 15:59 fill is same-session; fails 1-session delay",
+    "No evidence: result_cagr null, three_way null => no after-cost ablation; 200 sessions ~9.5mo < 12mo holdout; HOLD 2023 redefines frozen windows; |IC|>=0.03 arbitrary and t inflated without Newey-West/Romano-Wolf; 69 survivors",
+    "23/5 mechanism unmeasurable on IEX 1-min (no NOII/depth/consolidated volume); record unmeasured not falsified; close intraday on banned-relabel + data-infeasible",
+    "Bar inconsistent: required 0.4046409 vs pass 0.4083507 vs 2.0x floor 0.4906399; DIURNAL -0.107/-0.8578, Path B $44,010 is 59.76pp below 0.4906399",
+    "Redirect to concentrated BUYBACK-CFUND gated on printing >=700-name fundamentals intersection coverage before any build; <700 = UNMEASURED",
+    "No promotion: all real-money gates open (DD<=0.30, WDay>=-6%, WMon>=-12%, recovery<=18mo, 2020/2022 paths, 20 paper sessions, after-tax score)"
   ],
   "lineage": null,
   "change_this_cycle": null,
