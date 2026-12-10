@@ -62,6 +62,10 @@ Rules:
   regime is dead. Say so plainly.
 - Prefer one decisive experiment over seven mediocre ones.
 - If the honest answer is that a lane should stop, say stop and give the reason.
+- An additive edge (tax-loss harvesting is the only one) is never frozen for
+  lack of a host. Freeze only its standalone claim; keep the lane alive with the
+  harvest-on vs harvest-off ablation on its own book, judged on the increment.
+  A standalone after-tax CAGR without that control is not evidence of tax alpha.
 - The operator is a real person with a real $100k and a real tuition bill. Write
   for him: plain language, no jargon padding.
 
