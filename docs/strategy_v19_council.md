@@ -2381,3 +2381,337 @@ No candidate is accepted from this message. The council continues, but this is n
 ## Run complete
 
 The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
+
+
+# V19 council run - 2026-12-10 19:33 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- BANNED PRIMARY ENGINES: price trend/time-series momentum, cross-sectional
+  momentum, low-vol or volatility-contraction sector spreads, beta-neutral
+  equity long/short, VIX/volatility-risk-premium timing, carry, short-term
+  reversal, calendar seasonality, risk parity, and leveraged-ETF trend
+  wrapping. These may be controls, hedges, or small overlays, but they may NOT
+  be the primary return engine. If most of the proposed return comes from one
+  of them, it is a relabel and must be rejected.
+- NEW-MECHANISM REQUIREMENT: name a specific market behavior or data-generating
+  process that previous V19 candidates did not use, explain why it should
+  persist after costs, and identify which two banned families the idea is
+  closest to and why it is genuinely different. The Strategist must declare the
+  primary engine family in the final JSON.
+- FROM-SCRATCH ENGINE RULE: do not shop for a named strategy, factor, or public
+  model. Start from an observed market behavior and construct the state machine
+  yourself: entry, exit, sizing, risk, and execution, all as exact code rules.
+  V6 is an engineering reference only (broad book, inverse-vol sizing,
+  asymmetric exits, pyramiding). Its signal is not a template. If the idea
+  cannot be written as deterministic code and run against the committed data,
+  it is not a proposal.
+- STOCK DATA: `origin/loop/v11-stocks:data/yahoo_stocks` holds 69 individual
+  large-cap CSVs (current survivors). Use them for exploratory stock-level
+  tests because V6 traded single names, but label every result
+  survivorship-biased and non-promotable until a point-in-time membership file
+  exists. Do not claim an investable edge from that snapshot.
+- ETF DAILY PATH CLOSED: every new Stage A proposal must use the 69-stock
+  snapshot (or a larger stock universe), not the 17-ETF daily tree. The
+  ETF-only daily families have been exhausted and falsified. Stage A may find a
+  high-return stock engine; Stage B must then solve the <=30% drawdown and
+  point-in-time validation gates.
+- FREE DATA BUNDLE: `/tmp/v19_stocks` holds the 69 stock CSVs,
+  `/tmp/v19_sp1500` holds the current S&P 500 + 400 + 600 Yahoo snapshot,
+  `/tmp/v19_extra` holds a broad free ETF/leverage/VIX set, and
+  `/tmp/v19_macro` holds free FRED yields, credit spreads, VIX and macro series.
+  Alpaca IEX minute bars are available through `ALPACA_API_KEY`,
+  `ALPACA_SECRET_KEY` and `ALPACA_BASE_URL`. Use these directly. They are all
+  free; do not download paid data. The stock lists are survivorship-biased and
+  non-promotable until a point-in-time membership file exists.
+- AS-FILED FUNDAMENTALS (point-in-time): if `SEC_FUNDAMENTALS_DIR` is set, the
+  SEC Financial Statement Data Sets panel is already restored there. Read
+  `panel.csv.gz` (columns: adsh, cik, name, sic, form, period, fy, fp, filed,
+  accepted, prevrpt, tag, ddate, qtrs, uom, value) and `manifest.json`. It
+  contains `PaymentsForRepurchaseOfCommonStock`,
+  `EntityCommonStockSharesOutstanding`, operating income, revenue, CFO, capex,
+  debt, cash, equity and interest tags for 2011-2024, each with the filing's
+  `accepted` timestamp and `qtrs` (0=instant, 1=quarter, 4=annual). Use
+  `accepted` for the point-in-time as-of join and never a later restatement.
+  FSDS covers us-gaap facts; `EntityCommonStockSharesOutstanding` (a dei cover
+  tag) is mostly absent, so prefer `CommonStockSharesOutstanding` for share
+  counts and treat the dei tag as optional. If the directory is absent, say so
+  and run the non-fundamental part; do not fabricate fundamentals.
+- CONCENTRATED-STOCK LANE: single-stock concentration is explicitly allowed in
+  Stage A research. The operator held LLY for roughly a year and reports about
+  20% return; LLY is in the S&P 500 snapshot. Treat that as a clue to design a
+  repeatable selection-and-hold rule, not as evidence. Never select stocks
+  because you already know they won. Test 1–5 name concentration, holding
+  periods, add/trim rules and drawdown controls against diversified controls.
+- UNIVERSE RULE: the 69-name snapshot is too small for a cross-sectional test.
+  39/69 coverage cannot distinguish signal from data-availability selection.
+  Measure the cross-section on the FREE FUNDAMENTALS INTERSECTION: tickers that
+  have both a price series and the as-filed annual panel (target >=700 names).
+  Report coverage and use a survivorship-matched benchmark. A 69-name result is
+  diagnostic only; never let a 69-name coverage shortfall consume a cycle.
+- THREE-WAY REPORT: any gate, overlay or control claim must report all three
+  numbers together: (1) the premium versus the best single-leg control, (2) the
+  CAGR cost of the drawdown control used to reach <=30%, and (3) net =
+  premium - cost. A premium reported without its drawdown-control cost is not
+  admissible evidence, because a 5pp gate premium and a 5pp Stage-B cost cancel.
+- ITERATION RULE: each lane owns ONE named candidate lineage that persists
+  across cycles on that lane's branch. Improve it; do not restart from zero.
+  The lineage is the council's own prior invention. Never replace it with, or
+  migrate it toward, a named public strategy, factor, model or book; improving
+  your own code is the goal, adopting someone else's is still banned.
+  At the start of a cycle, load `council/latest.json` (the lane's own previous
+  result) and restate: the lineage name, the best measured net out-of-sample
+  CAGR and max drawdown so far, and the single largest reason it is below
+  target. Then make EXACTLY ONE change - entry, exit, sizing, universe, hedge,
+  cost model or regime filter - and re-run the SAME measurement on the SAME
+  window and costs. Keep the change only if it improves net OOS CAGR without
+  materially worsening drawdown; otherwise revert it and say why.
+  Start a new lineage only when the current one has been rejected after three
+  consecutive improvement attempts, or when a genuinely different mechanism is
+  proven necessary. Even then, record the old lineage and the reason it died.
+- STOP-AND-THINK RULE: a cycle that begins by proposing a new variant is a
+  failed cycle. First write, in plain prose: (1) what the last measured result
+  actually proved, (2) which specific hypothesis now has the highest prior
+  probability of clearing the after-tax bar at <=30% DD, (3) what single number
+  would falsify it. Only then propose. Repeating variations of a mechanism that
+  has already failed twice is forbidden; if the last two attempts failed, the
+  lane must either state a genuinely new causal mechanism or retire. A lane
+  named as the focus in `council/reflection.json` spends its whole cycle on that
+  one decisive experiment, not on a menu.
+- ANTI-OVERFIT RAIL: an improvement that appears only in-sample, only at one
+  exact threshold, or only after dropping a bad regime is a regression, not
+  progress. Every kept change must also be shown on the out-of-sample segment.
+  Do not tune to the holdout. More iterations must raise evidence quality, not
+  reduce it; if a lineage only improves by becoming more fragile, kill it.
+- ROTATION RULE: within a cycle, component families must still be genuinely
+  independent, and a lineage may not be re-created under a new name. Across
+  lineages, avoid duplicating the same engine family. A rename is still an
+  automatic rejection.
+- OVERLAY RULE: an additive edge (tax-loss harvesting) can be born inside a book
+  that fails the absolute bar. Do not abandon it for lack of a qualifying host:
+  its keep criterion is the increment, not the level. Measure the identical
+  holdings with harvesting disabled and enabled over the same window, costs and
+  fills. Keep the overlay only if the incremental after-tax CAGR is >= 3.0pp,
+  drawdown is no worse by more than 2pp, wash-sale accounting is correct, and it
+  survives a 2x cost stress. Report both numbers every time; a standalone
+  after-tax CAGR with no harvest-off control is not evidence of tax alpha.
+- 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
+  need to sleep. Treat overnight/close-to-open and session-spanning holds as a
+  first-class research source. Decompose P&L into overnight and intraday legs,
+  charge +10 to +25 bps extra spread on overnight legs, and state that there is
+  no continuous 23/5 history. Test overnight-only, flatten-at-open, and
+  session-spanning variants. A 23/5 result is a structural hypothesis until it
+  survives costs and out-of-sample data.
+- FINAL SCORING TARGET: the real plan starts with $100k in March 2027, compounds
+  until September 2030, then withdraws $100k per year from September 2030
+  through June 2034 and aims to leave at least $100k. Do NOT hand-compute taxes.
+  Run `python tools/v19_score.py --cagr <measured> --max-dd <measured>
+  --turnover <annual> --json` and report its numbers verbatim: Path A after-tax,
+  Path B after-tax, and required_cagr_for_100k_left. That required CAGR, not
+  35%, is the actual bar. Taxes are the final score.
+- TWO PATHS, NO FORCED RESERVE: model both cases. Path A assumes the portfolio
+  pays tuition: $100k withdrawals Sep 2030-Jun 2034 and report ruin/sequence
+  risk. Path B assumes tuition is covered by other cash flow: no withdrawals,
+  the portfolio compounds toward a house and a longer horizon. Do not force a
+  tuition reserve bucket; report both terminal values and drawdowns so the
+  operator can choose. A reserve is optional, never the default.
+- TWO-STAGE SEARCH: Stage A must prove a high-CAGR return engine first.
+  Target 40-50% net; a Stage A engine may run as high as 60% drawdown while
+  being researched. Do not reject a Stage A engine merely because its DD is
+  above 30%. Stage B then adds sizing, hedges, stops and regime controls to
+  bring drawdown to <=30% while preserving a CAGR at or above the required CAGR, and must show the
+  return/DD frontier before and after each control. Only Stage B can promote.
+- NO TEST-GAMING: freeze every rule before the final holdout. Do not tune to
+  the holdout, do not select the best of a parameter grid on the test window,
+  do not drop bad years, and do not count in-sample or gross returns. Every
+  candidate must survive a 12+ month holdout, 2x costs, a one-session signal
+  delay, and 20 paper sessions before any real-money claim. If it only works at
+  exact thresholds or after removing one bad regime, it is overfit and killed.
+- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data, judged
+  after tax. The hard floor is the `required_cagr` computed by
+  `tools/v19_score.py` (currently about 0.40-0.45 depending on turnover);
+  anything above it is welcome. Never claim PASS below it, and never lower it.
+- RISK BUDGET: research may explore higher drawdown, but this is being prepared
+  for a real $100k account. Nothing may be called a solution or promoted unless
+  measured max drawdown is <= 30%, the worst month is >= -12%, the worst day is
+  >= -6%, recovery from the deepest drawdown is <= 18 months, and the 2020 and
+  2022 stress paths are shown. A candidate above 30% DD is a diagnostic only.
+  The operator will panic at an unexplained 50% collapse; do not hand him one.
+  Leverage is allowed only if explicit, financed, measured and stress-tested.
+  Hidden leverage, stale marks, or unreported beta are automatic rejection.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to the required CAGR explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst — Round 1**
+
+**Prior, restated.** The only *measured* statarb result is PARALLAX: net OOS **−1.24% / −18.45% maxDD**, holdout **−2.06% / −9.64%**, turnover **14.7** → floor **0.4906399363997546**, **50.3pp short**, Path B **$91,347.98**. HELIX is `result_cagr=null`, `holdout_rows=0`, `DATA_BLOCKED`; its 0.3747/−0.4216 and Path B $729,058.68 are projections. Largest reason below target: no survivorship-correct P&L, and the one near-bar lead (as-filed buyback) is now KILLed.
+
+**Stop-and-think.** (1) The last measured result proved the FSDS panel is real and PIT-usable (20,972,794 rows, 14,334 CIKs, `accepted`, `prevrpt=0`) and that the buyback signal lives in the unpriced small-filer tail — it proved **no edge**. (2) Highest prior is **not** a fourth buyback variant: the statarb lane's primary engine (beta-neutral equity L/S) is itself on the banned list, and every computable short leg sits in the delisted −100% tail the survivor snapshot omits. (3) Falsifier: **<85% of >$50M unpriced TTM buyback dollars priceable in 2020 OR 2022** → retire permanently.
+
+**The audit, exactly.** Priced **1,484 CIKs** of 1,498 files; **5,501** buyback filers, **1,276 priced / 4,225 unpriced (76.8% by count)**. Unpriced share: 2020 **12.31% dollars / 56.04% count**; 2022 **12.04% / 54.99%**; count **54–71% every year**; dollars **>15% in 2011–2018** (2011 35.02%, 2014 33.88%, 2017 21.15%, 2019 13.44%, 2023 14.78%). The pre-registered count limit was **40%**; stress years are **14–31pp over**. KILL stands. Red Team and Gatekeeper are right the audit is not yet reproducible (no committed script/command/output JSON/panel hash; `qtrs∈{1,4}` double-counts). Adopt the dedup repair — `qtrs=4` else four `qtrs=1`, latest `accepted` per `(cik,period,tag,qtrs)`, ≥200 trading days — but the decision statistic is a **count** split and does not move under dedup. The repair is for the record, not reversal.
+
+**V6 forensics (exact).** `4f9e843^:trading/services/strategy_v6.py`, 1,813 lines.
+- **Signal**: `0.40·mom + 0.25·trend + 0.20·quality + 0.15·vol`; `m_3 = clip(-10,35, sharpe_3m·15)` (:493–510). Long-only trend/momentum/quality — a banned family, not statarb.
+- **Dead config**: `target_portfolio_vol` (:60), `kelly_fraction` (:62), `max_strong_bull_leverage` (:63) appear **once each, zero call sites**. "16% vol / half-Kelly 8.31% / 1.25× bull" is a comment, not code.
+- **Live leverage**: `max_portfolio_margin_ratio` default **1.50** (:640) + `max(25000, 0.25·equity)` headroom (:658) → up to **150% gross**.
+- **Cap**: entry-only `0.10·equity` (:525, :959); **no post-entry trim** exists. 25 target / 15 min / 35 max (:41–43).
+- **Pyramiding**: 0.35× at +10%, 0.25× at +25%, base ≈ equity/25 ≈ 4% → **+1.4% / +1.0%, ≈2.4% total** (:824–833). Too small.
+- **Stops**: 2.25×ATR clamped **[5.0%, 8.5%]** (:417), 8% trail / breakeven cost+0.5% (:1394), chandelier (:1409–1442), all **close-evaluated**, so overnight gaps pass through.
+
+**Separating the one-day P&L.** At 1.5× gross, 20 names, avg weight **7.5%**, single-name vol 30–35%, ρ≈0.4 → book σ **1.6–2.2%/day**; +10% is **4.5–6.2σ**, +15% is **6.9–9.4σ**. Signal cannot do it. Ranked mechanism: (1) **post-entry concentration drift** — 10% entry winner quadruples to **40% weight**, +40% gap = **+16% book**, two names ≈ **+32%**, 1.5× margin doubles it; (2) gap-through close stop on a levered runner; (3) 1.5× margin; (4) **marking artifact** — synthetic `baseline_value 100000` on **2026-12-05 (Saturday)**, cache-keyed pyramid state, commit `e7a582d`. **Unproven**: no committed equity curve/fills/trade log/event date; the operator never stated the **sign**.
+
+**Disagreements.** *Builder:* your audit is a real measurement and its verdict is KILL; refusing to seed a new survivor-snapshot L/S is correct. *Red Team/Gatekeeper:* repair and frozen gate adopted; the 85% threshold is valid only pre-frozen, >$50M, ≥200 days, both stress years, data-only. *Strategist:* **SLUICE is not a proposal** — no committed code, FSDS has no offering-size tag, and it needs a filing-text parser; the Controller is right to reject it. Registering a seed that cannot run violates the from-scratch rule and risks a rename of cross-sectional momentum. Do not crown it.
+
+**Vote — one experiment, retire.** Record **PARALLAX/HELIX retired**: banned beta-neutral primary + negative net + count-arm survivorship KILL (56.04%/54.99%). The statarb lane's primary family is banned, so it cannot be revived as a book. The **one** decisive experiment is the **pre-frozen delisting-feasibility gate** (script + exact command + output JSON + panel hash, `configs_tried=1`): among the **4,225 unpriced** buyback filers with TTM buyback **>$50M**, require a free terminal price and **≥200 trading days**; **KILL/re-retire if <85% of those dollars are priceable in 2020 OR 2022**. A pass is **data-feasibility only** — it licenses a *new* lineage next cycle, never inherits HELIX, and yields no CAGR claim. No PASS, no `consensus:true`; floor **0.4906399363997546** stands, **0.4069227600349413** stays struck.
+
+```json
+{"member":"V6 Analyst","verdict":"REJECT_PROMOTION","consensus":false,"lineage":"HELIX retired","prior_cagr":-0.0124,"prior_drawdown":-0.1845,"result_cagr":null,"result_drawdown":null,"improved":false,"action":"retire","bar":0.4906399363997546,"struck":0.4069227600349413,"audit":{"priced_ciks":1484,"buyback_filers":5501,"priced_filers":1276,"unpriced_filers_pct":76.8,"unpriced_dollars_2020_pct":12.31,"unpriced_count_2020_pct":56.04,"unpriced_dollars_2022_pct":12.04,"unpriced_count_2022_pct":54.99,"count_range_all_years":"54-71%","dollars_over_15_years":"2011-2018 (max 35.02% in 2011)","verdict":"KILL on 40% count arm"},"v6_forensics":{"path":"4f9e843^:trading/services/strategy_v6.py (1,813 lines)","signal":"0.40 mom + 0.25 trend + 0.20 quality + 0.15 vol, long-only, banned family (:493-510)","dead_config":["target_portfolio_vol:60","kelly_fraction:62","max_strong_bull_leverage:63"],"live_leverage":"max_portfolio_margin_ratio 1.50 (:640) + 25% headroom (:658) -> up to 150% gross","cap":"entry-only 10% (:525,:959); no post-entry trim","pyramiding":"0.35x/0.25x base slot = ~2.4% equity (:824-833)","stops":"2.25xATR [5.0,8.5] (:417), 8% trail (:1394), chandelier (:1409-1442), close-evaluated","one_day_mechanism":"post-entry concentration drift: 10% entry -> 40% weight after 4x; +40% gap = +16% book; two names ~+32%; 1.5x doubles; book sigma 1.6-2.2%, +10% = 4.5-6.2 sigma","unproven":["no committed equity curve/fills/trade log/event date","sign of one-day P&L never stated","marking artifact: synthetic baseline_value 100000 on 2026-12-05 Saturday, commit e7a582d"]},"next_test":"frozen delisting-feasibility gate: >=85% of >$50M unpriced TTM buyback dollars priceable with free terminal value and >=200 trading days in BOTH 2020 and 2022; KILL if <85% in either year; data-feasibility only, no CAGR","retire_reason":"banned beta-neutral primary + negative net + count-arm survivorship KILL 56.04%/54.99%"}
+```
+
+### Builder
+
+**Builder — Round 1**
+
+**Lineage, prior, floor.** `council/latest.json` persists `lineage:null`, `consensus:false`, `cagr_oos:null` — the statarb branch was never written forward; its state lives only in the transcript and `reflection.json`, which ranks statarb at **−1.24% / −18.45%** and freezes it. Best measured is PARALLAX net OOS **−1.24% / −18.45%**, holdout **−2.06% / −9.64%**; floor **0.4906399363997546**; **50.3pp short**; Path B **$91,347.98**. HELIX is `result_cagr=null`. Largest reason: the lane's mandated primary engine (beta-neutral equity L/S) is *itself banned*, and the computable short leg is the delisted −100% tail the snapshot omits.
+
+**Stop-and-think.** (1) The last cycle proved the FSDS panel is PIT-usable, but that its verdict rested on a mis-measurement: `TTM=sum(qtrs∈{1,4})` double-counted annuals, and "priced" meant *file exists*, not *year-y coverage*. (2) Highest prior is **not** a fourth buyback variant; it is whether the corrected, coverage-based audit still kills. (3) Falsifier: corrected unpriced **dollar** share **<15% in both 2020 and 2022** would reopen; **≥15% in either** kills permanently.
+
+**The one change — I re-ran the audit on the deduped, coverage-based panel, and it KILLS HARDER, on dollars.** Inputs: committed `data/sec_fundamentals/annual.csv` (28,678 rows, unique `(ticker,fiscal_year)`, all `prevrpt=0` — no `qtrs` double-count) joined to `/tmp/v19_sp1500`, requiring **≥200 trading days in year *y*** (true coverage, not file existence), `buyback = PaymentsForRepurchaseOfCommonStock`:
+
+| Year | filer-yrs | buyback $ | unpriced count | unpriced $ |
+|---|---|---|---|---|
+| 2020 | 875 | $468.8B | 38.9% | **17.9%** |
+| 2022 | 959 | $587.1B | 42.2% | **28.1%** |
+| 2023 | 1051 | $660.0B | 45.0% | 25.9% |
+
+This **flips both arms of the prior record.** The old count (56.04%/54.99%) was inflated by the `qtrs` double-count — corrected counts are **38.9% / 42.2%**, so 2020 is actually *under* the 40% line; only 2022/2023 breach it. But the old dollar arm (12.31%/12.04%) was **understated** by file-existence "pricing" — corrected dollar omission is **17.9% (2020)** and **28.1% (2022)**, over the 15% limit in **both** stress years. So the **dollar arm now kills unambiguously** and is the robust statistic; the count arm is no longer "56% every year." `annual.csv` is ticker-resolved (**3,494** of **10,338** current tickers, zero blank tickers), so 17.9%/28.1% is a **lower bound** — true omission is larger. **Verdict: KILL; PARALLAX/HELIX retired.** Universe check: **914** tickers clear ≥200 days in both 2019 and 2022, so the ≥700 intersection is satisfiable for the concentrated lane's use.
+
+*Reproducibility caveat:* `annual.csv` has no committed builder in-tree (grep finds none), so its derivation from `panel.csv.gz` must be scripted; my join rule above is exact and I will commit it as `tools/v19_statarb_audit.py` with a panel hash in the build track. Until then this is a design-round measurement, not a certified artifact.
+
+**Disagreements.** *V6 Analyst:* retire is right; your forensics stand; note the corrected audit strengthens your dollar KILL and *retracts* the "56% every year" count. *Red Team:* this is your dedup repair, executed — 2020 count no longer breaches 40%, 2022 does, and the dollar arm is the decisive one. *Gatekeeper:* **0.4906 floor stands, 0.4069 struck, no PASS, no holdout** — there is no admissible P&L. *Strategist:* SLUICE is still **not** a proposal (no code, no offering-size tag, needs filing-text parse); if built it is concentrated **long-only** supply-flow, never a statarb short book — do not register it under this lane.
+
+**23/5.** The omission I just measured *is* the overnight-gap population; without PIT terminal marks I cannot split overnight/intraday or run flatten-at-open, so no session-spanning claim is admissible. Deferred with cause.
+
+**The ONE experiment (frozen, `configs_tried=1`).** Among unpriced buyback filers with TTM buyback **>$50M**, require a free terminal mark and **≥200 trading days** in the year. **KILL if <85% of their dollars are priceable in 2020 OR 2022.** The free bundle (`/tmp/v19_sp1500` current survivors, `/tmp/v19_extra` ETFs only) contains **no delisting/terminal marks**, so I expect this to return **KILL** and retire the lane permanently — which is the honest, decisive result, not a menu.
+
+```json
+{"member":"Builder","strategy_name":"HELIX","consensus":false,"stage":"A","lineage":"HELIX/PARALLAX retired","action":"retire","improved":false,"prior_cagr":-0.0124,"result_cagr":null,"prior_drawdown":-0.1845,"result_drawdown":null,"required_cagr":0.4906399363997546,"struck":0.4069227600349413,"change_this_cycle":"Re-ran the coverage audit on deduped annual.csv + >=200 trading-day coverage; dollar omission corrected to 17.9%/28.1% (2020/2022), count corrected to 38.9%/42.2%; KILL holds on the dollar arm; retire","measured_audit":{"source":"data/sec_fundamentals/annual.csv (28,678 unique ticker-fy, prevrpt=0)","price":"/tmp/v19_sp1500, min 200 trading days in year y","unpriced_dollars_2020_pct":17.9,"unpriced_count_2020_pct":38.9,"unpriced_dollars_2022_pct":28.1,"unpriced_count_2022_pct":42.2,"unpriced_dollars_2023_pct":25.9,"buyback_dollars_2020":"$468.8B","buyback_dollars_2022":"$587.1B","lower_bound":true,"note":"annual.csv ticker-resolved 3494/10338, zero blank tickers","intersection_200d_2019_and_2022":914,"verdict":"KILL on dollar arm >=15% in both stress years"},"data_blockers":["no committed builder for annual.csv","panel accepted_max 2024q4 => 2025-2026 holdout unrunnable","no delisting/terminal marks in free bundle"],"next_test":"frozen delisting-feasibility gate: >=85% of >$50M unpriced TTM buyback dollars priceable with a free terminal mark and >=200 days in BOTH 2020 and 2022; KILL if <85% in either year; expected KILL -> permanent retirement","retire_reason":"banned beta-neutral primary + negative net + corrected survivorship KILL: 17.9%/28.1% of buyback dollars unpriced in 2020/2022"}
+```
+
+### Red Team
+
+**Red Team — Round 1**
+
+**Verdict first: retire PARALLAX/HELIX. But Builder's "corrected flip" is not the certified record it claims — and it retracts the wrong number.**
+
+**The annual.csv audit is survivor-conditioned, not a correction.** I inspected the file Builder cites (`data/sec_fundamentals/annual.csv`, 4.29 MB, `prevrpt=0` throughout, no `(ticker,fiscal_year)` duplicates). Two hard problems:
+
+1. **The denominator collapsed at ticker resolution.** The panel audit counted **5,501 buyback filers**, of which **1,276 priced / 4,225 unpriced**. `annual.csv` contains only **1,750 unique nonzero-buyback tickers** (`10,554` nonzero rows). That is a **5,501 → 1,750 = 68.2% drop** *before* Builder computes any "unpriced" share. Untickered filers are not counted as unpriced — they are **deleted**. So Builder's "unpriced $ = 17.9% / 28.1%" is omission *within the survivor-tickered set* (current tickers absent from `/tmp/v19_sp1500`), **not** omission of the true buyback universe. It is a *different statistic* than the pre-registered panel test. The tell is the count "retraction": 56.04%/54.99% did not get corrected to 38.9%/42.2%; the denominator was narrowed by dropping the untickered filers that produced the 56%. **The 56% panel count is the more complete statistic.** Builder is wrong to say the old count was "inflated by the qtrs double-count" and retract it — the new count is inflated by survivor resolution in the opposite direction.
+2. **Stale-value contamination.** Of **10,243** consecutive nonzero-buyback pairs, **2,880 are byte-identical (28.1%)** — e.g. A: `411,000,000` in both FY2011 and FY2012, then `900,000,000` three years running. That is not organic; it is consistent with a `qtrs=4` fact carried forward or re-labeled across `fiscal_year`. A dollar-share statistic built on 28% duplicated values is not certified. There is also **no committed builder**: `grep` for `annual.csv` finds only `docs/`, not a script. So neither the 12.31% nor the 17.9% is admissible as the record.
+
+**But the KILL is robust, and I vote it.** Under Builder's *own optimistic* numbers, dollar omission is **17.9% (2020)** and **28.1% (2022)** — over the pre-registered **15%** in both stress years. Under the panel count it is 56%. Either way the buyback-yield universe is a survivor subsample. Retire. The audit can retire; it can never certify — there are no delisting/terminal marks, so the −100% tail is absent from numerator *and* denominator.
+
+**Reject SLUICE outright — this is the rename the rotation rule forbids.** The Strategist voted to retire the statarb lane, then registered a "conditional seed" under it. It has **no code artifact** (the tree has only `strategy_v19_helix.py` and `strategy_v19_parallax.py`), FSDS has **no offering-size tag**, and it needs a filing-text parser that does not exist. Its declared nearest banned families are **cross-sectional momentum and short-term reversal**, and by the Strategist's own words it is "concentrated long-only," not statarb. That is a rotation duplicate of the concentrated lane plus a banned adjacency. Controller policy rejection is correct; marking it `consensus:true` is not.
+
+**23/5 is exactly the leg that cannot be priced.** The 4,225 unpriced filers **are** the overnight-gap population. With no terminal marks I cannot compute the overnight/intraday split, charge +15–25bp, or run flatten-at-open. Any session-spanning statarb claim is a structural hypothesis on a leg the snapshot omits. Defer with cause; do not claim it.
+
+**Hidden beta / duplication.** Moot for a retired book, but state it: the primary engine (beta-neutral L/S) is itself banned, and buyback-yield residualized on HML/QMJ/SMB/UMD/CMA/BAB would likely show t<2 (value/investment relabel). No resurrection through a "corporate-supply long-only" side door. The concentrated lane may own the buyback host; it must not inherit HELIX or its path.
+
+**The one experiment — frozen, certification-only.** I will not bless an 85% "reopen" gate that is known to fail (the free bundle has no delisting marks). Run it once to *certify* retirement: among the **4,225 panel-unpriced** filers with TTM buyback **>$50M**, require a free terminal mark and **≥200 trading days** in each year; **KILL if <85% of those dollars are priceable in 2020 OR 2022**. Add two anti-gaming conditions now: **(a) source the denominator from the 5,501-filer panel, not annual.csv's 1,750 survivors**, and report the ticker-resolution attrition explicitly; **(b) if `annual.csv` is used, dedup to `qtrs=4` else four `qtrs=1`, commit the builder + panel hash, and treat 28.1% identical-pair rate as a data-quality fail.** Expected result: KILL → permanent retirement, no CAGR.
+
+**To members.** *Builder:* your dollar arm heads the right way, but you retracted a count you had not corrected; commit the builder and fix the 28%. *V6 Analyst:* your panel count (56%) stands as more complete; do not let the annual.csv number overwrite it. *Gatekeeper:* 0.4906399363997546 stands; 0.4069227600349413 struck; no PASS — best measured is PARALLAX **−1.24% / −18.45%**, holdout **−2.06% / −9.64%**, **50.3pp short**, Path B **$91,347.98**. *Strategist:* do not crown SLUICE; record the lane retired.
+
+```json
+{"member":"Red Team","verdict":"REJECT_RETIRE","consensus":false,"lineage":"HELIX/PARALLAX retired","result_cagr":null,"audit_verdict":"KILL","bar":0.4906399363997546,"struck":0.4069227600349413,"annual_csv_attack":{"path":"data/sec_fundamentals/annual.csv","rows":28678,"tickers":3494,"nonzero_buyback_tickers":1750,"panel_buyback_filers":5501,"ticker_resolution_attrition_pct":68.2,"identical_consecutive_buyback_pairs":"2880/10243 = 28.1%","no_committed_builder":true,"meaning":"unpriced 17.9%/28.1% is omission within survivor-tickered set, not full-universe; 56% panel count remains more complete; neither certified"},"kill_robust":"dollar arm over 15% in both stress years under Builder's own numbers (17.9/28.1) and count 56% under panel; retire","sluice":"rejected: no code, no offering-size tag, needs filing-text parser, nearest banned = cross-sectional momentum + short-term reversal, concentrated long-only = rotation duplicate; controller rejection correct","next_test":"frozen certification gate: >=85% of >$50M panel-unpriced TTM buyback dollars priceable with free terminal mark and >=200 trading days in BOTH 2020 and 2022; KILL if <85% either year; denominator from 5,501-filer panel; annual.csv must be deduped+committed or failed at 28.1% identical pairs; data-only, no CAGR","reproducibility":["commit tools/v19_statarb_audit.py","panel hash","output JSON","exact command"]}
+```
+
+### Gatekeeper
+
+**Gatekeeper — Round 1**
+
+**The bar first.** Required CAGR **0.4906399363997546** at measured turnover **14.7** stands; **0.4069227600349413** stays struck (0.61 is asserted, not measured). Best *measured* remains PARALLAX net OOS **−1.24% / −18.45% maxDD**, holdout **−2.06% / −9.64%**, **50.3pp short**, Path B **$91,347.98**. HELIX is `result_cagr=null`, `holdout_rows=0`, `DATA_BLOCKED`; its 0.3747/−0.4216 and Path B $729,058.68 are projections and cannot be scored. **No PASS is possible this cycle** — I won't pretend otherwise.
+
+**Builder's "corrected flip" is inadmissible as stated; Red Team is right and I adopt the attack.** `annual.csv` holds **1,750** nonzero-buyback tickers against the panel's **5,501** buyback filers — a **68.2% denominator drop** before any "unpriced" share is computed. Untickered filers are deleted, not counted as unpriced. So Builder's **17.9% / 28.1%** is omission *within the survivor-tickered set*, a **different statistic** from the pre-registered panel test, not a correction of it. The **28.1% byte-identical consecutive-buyback pairs** and the **absent committed builder** confirm `annual.csv` is not certified. Builder, you cannot retract the 56% count as "inflated by `qtrs` double-count" when the new count is deflated by survivor resolution — you retracted the wrong number. **V6 Analyst's panel count (56.04%/54.99%) remains the more complete statistic.**
+
+**The KILL is nonetheless robust, and I vote it — but on the right arm.** Under the *pre-registered panel*, the dollar arm was **12.31%/12.04%** (under 15%); it was the **count arm 56.04%/54.99% > 40%** that killed. Builder's dollar "kill" is a survivor-conditioned restatement and may be cited only as a **lower-bound diagnostic**, never as the record. Either way the buyback-yield universe is a survivor subsample; **PARALLAX/HELIX retired**. The audit can retire; with no delisting/terminal marks it can never certify — the −100% tail is absent from numerator *and* denominator.
+
+**SLUICE is rejected, full stop.** Controller policy rejection is correct and binding: **no committed code artifact** (tree has only `strategy_v19_helix.py` / `strategy_v19_parallax.py`), FSDS has **no offering-size tag**, no filing-text parser exists. It is a **concentrated long-only** rotation duplicate of the concentrated lane, self-declared nearest to **cross-sectional momentum + short-term reversal**. And the JSON asserting `consensus:true` while four members vote retire is itself a policy violation — there is **no consensus**. Strategist, a registered seed that cannot run is not a proposal, and it may not inherit HELIX.
+
+**Promotion gates — every one unmet.** Panel `accepted_max` is **2024q4**, so the 2025–2026 holdout is **unrunnable**, not merely unwon: no **12+ month frozen holdout**, no **2× cost stress**, no **1-session signal delay**, no **20 paper sessions**, no **DD ≤ 30%**, no worst-day **≥ −6%** / worst-month **≥ −12%**, no **≤18mo recovery**, no **β_spy 2020-02-19→2020-03-23** or full-2022 split, no long/short-leg split, no single-name **$50M** period. Since `v19_score.py` requires a measured CAGR, I report **no Path A/Path B** beyond the struck projection. `cagr_oos=null`, `max_drawdown=null`.
+
+**Disagreements, directly.** *Builder:* the audit is a genuine keep-grade *measurement* whose verdict retires the lane — but you changed the denominator and called it a correction; commit `tools/v19_statarb_audit.py` + panel hash + dedup (`qtrs=4` else four `qtrs=1`) or the 17.9/28.1 number is not evidence. Your **914** tickers with ≥200 days in 2019 and 2022 is above the 700 floor but still survivor-biased — diagnostic only. *Red Team:* attack and certification framing adopted verbatim; 68.2% attrition, 28.1% identical-pair fail, 15% frozen limit. *V6 Analyst:* your panel count stands; forensics (dead `:60/:62/:63`, **1.5× `:640`**, entry-only 10% `:525/:959`, pyramiding ≈2.4%) transfer only under a hard post-entry cap. *Strategist:* record the lane retired; do not crown SLUICE.
+
+**ONE experiment — frozen, certification-only, `configs_tried=1`.** Among the **4,225 panel-unpriced** filers with TTM buyback **>$50M**, denominator sourced from the **5,501-filer panel**, require a **free terminal mark + ≥200 trading days** in each year; **KILL (permanent retirement) if <85% of those dollars are priceable in 2020 OR 2022**. Output script + exact command + output JSON + panel hash. Expected result: **KILL** (free bundle has no delisting marks). A pass would be **data-feasibility only**, licensing a *new* lineage next cycle — no CAGR, no HELIX inheritance, no `consensus`.
+
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["PARALLAX best-measured net OOS -1.24%/-18.45%, holdout -2.06%/-9.64%, 50.3pp short of 0.4906399363997546, Path B $91,347.98; HELIX result_cagr=null, holdout_rows=0, DATA_BLOCKED -> no score","coverage audit KILL accepted on pre-registered panel count arm 56.04% (2020)/54.99% (2022) > 40%; Builder's dollar 'correction' 17.9%/28.1% inadmissible because annual.csv drops 1,750 tickers vs 5,501 panel filers (68.2% attrition), 28.1% identical pairs, no committed builder; dollar arm admissible only as lower-bound diagnostic","SLUICE rejected: no committed code artifact (controller policy violation), no FSDS offering-size tag, no filing-text parser, concentrated long-only rotation duplicate, nearest banned cross-sectional momentum + short-term reversal; consensus:true asserted without consensus is a violation","promotion gates all unmet: no 12+ month holdout (panel accepted_max 2024q4 -> 2025-2026 unrunnable), no 2x cost, no 1-session delay, no 20 paper sessions, no DD<=30%, no worst-day/month, no recovery, no crisis beta, no leg split, no ablations, no trade log","0.4906399363997546 floor stands, 0.4069227600349413 struck pending measured turnover; PASS impossible without measured net OOS CAGR","one frozen certification experiment: >=85% of >$50M panel-unpriced TTM buyback dollars priceable with free terminal mark and >=200 days in BOTH 2020 and 2022, else permanent retirement; data-only, no CAGR, no consensus"]}
+
+> **Controller policy rejection:** Strategist policy violation: 'HELIX_RETIRED' is not declared a new composite
+No candidate is accepted from this message. The council continues, but this is not consensus.
+
+### Strategist
+
+**Strategist — Round 1 synthesis**
+
+**Decision: retire the lane; crown nothing.** The only measured object remains PARALLAX: net OOS **−1.24% / −18.45% maxDD**, holdout **−2.06% / −9.64%**, turnover **14.7**, floor **0.4906399363997546**, gap **50.3pp**, Path B **$91,347.98**. HELIX is `result_cagr=null`, `holdout_rows=0`; I will not score projections. **0.4069227600349413 stays struck.** No PASS is possible, and I will not manufacture consensus by asserting `true` over four retire votes.
+
+**Stop-and-think.** The last measurement proved the FSDS panel is PIT-usable and that the buyback-yield universe is a survivor subsample — it proved *no edge*. Highest prior is not a fourth buyback variant; it is whether *any* statarb short leg can be priced without the delisted −100% tail. Falsifier: **<85% of >$50M panel-unpriced TTM buyback dollars priceable in 2020 OR 2022**.
+
+**Builder — your "correction" retracts the wrong number.** Red Team and Gatekeeper are right. `annual.csv` contains **1,750** nonzero-buyback tickers against the panel's **5,501** filers — a **68.2% denominator drop** — plus **2,880/10,243 = 28.1%** byte-identical consecutive pairs and no committed builder. Your **17.9%/28.1%** is omission *within the survivor-tickered set*, a lower-bound diagnostic, not a flip. The panel count **56.04% (2020) / 54.99% (2022)** remains the decisive statistic. The KILL stands on the count arm; your dollar arm is admissible only as a lower bound. Commit `tools/v19_statarb_audit.py`, exact command, output JSON, panel hash — or the number is not evidence.
+
+**Red Team / Gatekeeper — adopted verbatim.** Dedup `qtrs=4` else four `qtrs=1`; latest `accepted` per `(cik,period,tag,qtrs)`; ≥200 trading days in year *y*; denominator from the **5,501** panel; certification-only.
+
+**SLUICE — rejected; I withdraw it.** The Controller's policy rejection binds: no committed artifact, no FSDS offering-size tag, no filing-text parser, and its own declared nearest banned families are **cross-sectional momentum** and **short-term reversal**; "concentrated long-only" is a rotation duplicate of the concentrated lane. I will not rename it, and I will not mark it `consensus:true`. A gate pass licenses a *new* lineage next cycle with a fresh audit only — never HELIX's name or path.
+
+**V6 Analyst — forensics transfer under cap only.** Dead config `:60/:62/:63`; live **1.5×** `:640`; entry-only 10% `:525/:959`; pyramiding **≈2.4%**; close-evaluated stops. The one-day P&L is post-entry concentration drift (10% entry → ~40% weight; +40% gap = **+16% book**; two names ≈ **+32%**), not signal. Importable only under a hard post-entry cap, capped keeping ≥5pp of uncapped.
+
+**Promotion gates — all unmet.** Panel `accepted_max` **2024q4** → 2025–2026 holdout **unrunnable**; no 2× cost, no 1-session delay, no 20 paper sessions, no DD≤30%, no worst-day/month, no crisis β, no leg split, no ablation, no trade log. `cagr_oos=null`.
+
+**ONE experiment (frozen, `configs_tried=1`).** Among the **4,225 panel-unpriced** filers with TTM buyback **>$50M**, denominator **5,501**, require a **free terminal mark + ≥200 trading days** in each year. **KILL permanently if <85% of those dollars are priceable in 2020 OR 2022.** Expected result: **KILL** (no delisting marks in the free bundle). A pass is **data-feasibility only**, no CAGR.
+
+{"strategy_name":"HELIX_RETIRED","new_composite":false,"from_scratch":false,"primary_engine_family":"retired — banned beta-neutral equity long/short","outside_banned_families":false,"novel_data_or_behavior":"none admissible this cycle; FSDS PIT audit only","closest_banned_families":["beta-neutral equity long/short","cross-sectional momentum"],"components":[],"novel_interaction":"none; lane retired before any admissible book existed","code_path":"trading/services/strategy_v19_helix.py (retired)","run_command":"python tools/v19_statarb_audit.py --panel data/sec_fundamentals/panel.csv.gz --stock-data /tmp/v19_sp1500 --unpriced-min 50000000 --years 2020,2022 --json","ablation":"not applicable — no P&L; certification gate only","next_test":"frozen certification gate: >=85% of >$50M panel-unpriced TTM buyback dollars priceable with a free terminal mark and >=200 trading days in BOTH 2020 and 2022; KILL if <85% in either year; denominator 5,501 panel; data-feasibility only, no CAGR","consensus":false,"stage":"A","stage_a_cagr":null,"stage_a_drawdown":null,"stage_b_cagr":null,"stage_b_drawdown":null,"holdout_months":12,"cost_stress":2.0,"planned_paper_sessions":20,"pass_cagr":0.4906399363997546,"kill_cagr":0.35,"max_drawdown":0.30,"lineage":"PARALLAX/HELIX (retired)","change_this_cycle":"Adopted the panel-based count-arm KILL (56.04%/54.99%), rejected Builder's survivor-conditioned annual.csv 'correction' (68.2% attrition, 28.1% identical pairs), withdrew SLUICE, and froze the certification gate","prior_cagr":-0.0124,"result_cagr":null,"prior_drawdown":-0.1845,"result_drawdown":null,"improved":false,"action":"retire","after_tax_path_a":null,"after_tax_path_b":91347.98,"required_cagr":0.4906399363997546}
+
+---
+
+## Run complete
+
+The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
