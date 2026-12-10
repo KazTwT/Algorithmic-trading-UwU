@@ -69,6 +69,7 @@ def main(argv=None) -> int:
     ap.add_argument("--start", default="2010-01-04")
     ap.add_argument("--end", default="2026-12-08")
     ap.add_argument("--sleeve", default="nfci")
+    ap.add_argument("--leverage", type=float, default=1.0)
     ap.add_argument("--required-cagr", type=float, default=0.40)
     ap.add_argument("--json", action="store_true")
     args = ap.parse_args(argv)
@@ -87,7 +88,8 @@ def main(argv=None) -> int:
 
     sleeve = sleeve_run(
         stocks_dir=args.stocks, macro_dir=args.macro,
-        start=args.start, end=args.end, armed_leverage=0.5,
+        start=args.start, end=args.end,
+        leverage=args.leverage, armed_leverage=0.5,
     )
     sleeve_returns = sleeve.daily_return.dropna()
     index = sleeve_returns.index
