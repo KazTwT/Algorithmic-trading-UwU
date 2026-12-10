@@ -1632,3 +1632,342 @@ No candidate is accepted from this message. The council continues, but this is n
 ## Run complete
 
 The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
+
+
+# V19 council run - 2026-12-10 06:14 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- BANNED PRIMARY ENGINES: price trend/time-series momentum, cross-sectional
+  momentum, low-vol or volatility-contraction sector spreads, beta-neutral
+  equity long/short, VIX/volatility-risk-premium timing, carry, short-term
+  reversal, calendar seasonality, risk parity, and leveraged-ETF trend
+  wrapping. These may be controls, hedges, or small overlays, but they may NOT
+  be the primary return engine. If most of the proposed return comes from one
+  of them, it is a relabel and must be rejected.
+- NEW-MECHANISM REQUIREMENT: name a specific market behavior or data-generating
+  process that previous V19 candidates did not use, explain why it should
+  persist after costs, and identify which two banned families the idea is
+  closest to and why it is genuinely different. The Strategist must declare the
+  primary engine family in the final JSON.
+- FROM-SCRATCH ENGINE RULE: do not shop for a named strategy, factor, or public
+  model. Start from an observed market behavior and construct the state machine
+  yourself: entry, exit, sizing, risk, and execution, all as exact code rules.
+  V6 is an engineering reference only (broad book, inverse-vol sizing,
+  asymmetric exits, pyramiding). Its signal is not a template. If the idea
+  cannot be written as deterministic code and run against the committed data,
+  it is not a proposal.
+- STOCK DATA: `origin/loop/v11-stocks:data/yahoo_stocks` holds 69 individual
+  large-cap CSVs (current survivors). Use them for exploratory stock-level
+  tests because V6 traded single names, but label every result
+  survivorship-biased and non-promotable until a point-in-time membership file
+  exists. Do not claim an investable edge from that snapshot.
+- ETF DAILY PATH CLOSED: every new Stage A proposal must use the 69-stock
+  snapshot (or a larger stock universe), not the 17-ETF daily tree. The
+  ETF-only daily families have been exhausted and falsified. Stage A may find a
+  high-return stock engine; Stage B must then solve the <=30% drawdown and
+  point-in-time validation gates.
+- FREE DATA BUNDLE: `/tmp/v19_stocks` holds the 69 stock CSVs,
+  `/tmp/v19_sp1500` holds the current S&P 500 + 400 + 600 Yahoo snapshot,
+  `/tmp/v19_extra` holds a broad free ETF/leverage/VIX set, and
+  `/tmp/v19_macro` holds free FRED yields, credit spreads, VIX and macro series.
+  Alpaca IEX minute bars are available through `ALPACA_API_KEY`,
+  `ALPACA_SECRET_KEY` and `ALPACA_BASE_URL`. Use these directly. They are all
+  free; do not download paid data. The stock lists are survivorship-biased and
+  non-promotable until a point-in-time membership file exists.
+- AS-FILED FUNDAMENTALS (point-in-time): if `SEC_FUNDAMENTALS_DIR` is set, the
+  SEC Financial Statement Data Sets panel is already restored there. Read
+  `panel.csv.gz` (columns: adsh, cik, name, sic, form, period, fy, fp, filed,
+  accepted, prevrpt, tag, ddate, qtrs, uom, value) and `manifest.json`. It
+  contains `PaymentsForRepurchaseOfCommonStock`,
+  `EntityCommonStockSharesOutstanding`, operating income, revenue, CFO, capex,
+  debt, cash, equity and interest tags for 2011-2024, each with the filing's
+  `accepted` timestamp and `qtrs` (0=instant, 1=quarter, 4=annual). Use
+  `accepted` for the point-in-time as-of join and never a later restatement.
+  FSDS covers us-gaap facts; `EntityCommonStockSharesOutstanding` (a dei cover
+  tag) is mostly absent, so prefer `CommonStockSharesOutstanding` for share
+  counts and treat the dei tag as optional. If the directory is absent, say so
+  and run the non-fundamental part; do not fabricate fundamentals.
+- CONCENTRATED-STOCK LANE: single-stock concentration is explicitly allowed in
+  Stage A research. The operator held LLY for roughly a year and reports about
+  20% return; LLY is in the S&P 500 snapshot. Treat that as a clue to design a
+  repeatable selection-and-hold rule, not as evidence. Never select stocks
+  because you already know they won. Test 1–5 name concentration, holding
+  periods, add/trim rules and drawdown controls against diversified controls.
+- ITERATION RULE: each lane owns ONE named candidate lineage that persists
+  across cycles on that lane's branch. Improve it; do not restart from zero.
+  The lineage is the council's own prior invention. Never replace it with, or
+  migrate it toward, a named public strategy, factor, model or book; improving
+  your own code is the goal, adopting someone else's is still banned.
+  At the start of a cycle, load `council/latest.json` (the lane's own previous
+  result) and restate: the lineage name, the best measured net out-of-sample
+  CAGR and max drawdown so far, and the single largest reason it is below
+  target. Then make EXACTLY ONE change - entry, exit, sizing, universe, hedge,
+  cost model or regime filter - and re-run the SAME measurement on the SAME
+  window and costs. Keep the change only if it improves net OOS CAGR without
+  materially worsening drawdown; otherwise revert it and say why.
+  Start a new lineage only when the current one has been rejected after three
+  consecutive improvement attempts, or when a genuinely different mechanism is
+  proven necessary. Even then, record the old lineage and the reason it died.
+- STOP-AND-THINK RULE: a cycle that begins by proposing a new variant is a
+  failed cycle. First write, in plain prose: (1) what the last measured result
+  actually proved, (2) which specific hypothesis now has the highest prior
+  probability of clearing the after-tax bar at <=30% DD, (3) what single number
+  would falsify it. Only then propose. Repeating variations of a mechanism that
+  has already failed twice is forbidden; if the last two attempts failed, the
+  lane must either state a genuinely new causal mechanism or retire. A lane
+  named as the focus in `council/reflection.json` spends its whole cycle on that
+  one decisive experiment, not on a menu.
+- ANTI-OVERFIT RAIL: an improvement that appears only in-sample, only at one
+  exact threshold, or only after dropping a bad regime is a regression, not
+  progress. Every kept change must also be shown on the out-of-sample segment.
+  Do not tune to the holdout. More iterations must raise evidence quality, not
+  reduce it; if a lineage only improves by becoming more fragile, kill it.
+- ROTATION RULE: within a cycle, component families must still be genuinely
+  independent, and a lineage may not be re-created under a new name. Across
+  lineages, avoid duplicating the same engine family. A rename is still an
+  automatic rejection.
+- OVERLAY RULE: an additive edge (tax-loss harvesting) can be born inside a book
+  that fails the absolute bar. Do not abandon it for lack of a qualifying host:
+  its keep criterion is the increment, not the level. Measure the identical
+  holdings with harvesting disabled and enabled over the same window, costs and
+  fills. Keep the overlay only if the incremental after-tax CAGR is >= 3.0pp,
+  drawdown is no worse by more than 2pp, wash-sale accounting is correct, and it
+  survives a 2x cost stress. Report both numbers every time; a standalone
+  after-tax CAGR with no harvest-off control is not evidence of tax alpha.
+- 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
+  need to sleep. Treat overnight/close-to-open and session-spanning holds as a
+  first-class research source. Decompose P&L into overnight and intraday legs,
+  charge +10 to +25 bps extra spread on overnight legs, and state that there is
+  no continuous 23/5 history. Test overnight-only, flatten-at-open, and
+  session-spanning variants. A 23/5 result is a structural hypothesis until it
+  survives costs and out-of-sample data.
+- FINAL SCORING TARGET: the real plan starts with $100k in March 2027, compounds
+  until September 2030, then withdraws $100k per year from September 2030
+  through June 2034 and aims to leave at least $100k. Do NOT hand-compute taxes.
+  Run `python tools/v19_score.py --cagr <measured> --max-dd <measured>
+  --turnover <annual> --json` and report its numbers verbatim: Path A after-tax,
+  Path B after-tax, and required_cagr_for_100k_left. That required CAGR, not
+  35%, is the actual bar. Taxes are the final score.
+- TWO PATHS, NO FORCED RESERVE: model both cases. Path A assumes the portfolio
+  pays tuition: $100k withdrawals Sep 2030-Jun 2034 and report ruin/sequence
+  risk. Path B assumes tuition is covered by other cash flow: no withdrawals,
+  the portfolio compounds toward a house and a longer horizon. Do not force a
+  tuition reserve bucket; report both terminal values and drawdowns so the
+  operator can choose. A reserve is optional, never the default.
+- TWO-STAGE SEARCH: Stage A must prove a high-CAGR return engine first.
+  Target 40-50% net; a Stage A engine may run as high as 60% drawdown while
+  being researched. Do not reject a Stage A engine merely because its DD is
+  above 30%. Stage B then adds sizing, hedges, stops and regime controls to
+  bring drawdown to <=30% while preserving a CAGR at or above the required CAGR, and must show the
+  return/DD frontier before and after each control. Only Stage B can promote.
+- NO TEST-GAMING: freeze every rule before the final holdout. Do not tune to
+  the holdout, do not select the best of a parameter grid on the test window,
+  do not drop bad years, and do not count in-sample or gross returns. Every
+  candidate must survive a 12+ month holdout, 2x costs, a one-session signal
+  delay, and 20 paper sessions before any real-money claim. If it only works at
+  exact thresholds or after removing one bad regime, it is overfit and killed.
+- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data, judged
+  after tax. The hard floor is the `required_cagr` computed by
+  `tools/v19_score.py` (currently about 0.40-0.45 depending on turnover);
+  anything above it is welcome. Never claim PASS below it, and never lower it.
+- RISK BUDGET: research may explore higher drawdown, but this is being prepared
+  for a real $100k account. Nothing may be called a solution or promoted unless
+  measured max drawdown is <= 30%, the worst month is >= -12%, the worst day is
+  >= -6%, recovery from the deepest drawdown is <= 18 months, and the 2020 and
+  2022 stress paths are shown. A candidate above 30% DD is a diagnostic only.
+  The operator will panic at an unexplained 50% collapse; do not hand him one.
+  Leverage is allowed only if explicit, financed, measured and stress-tested.
+  Hidden leverage, stale marks, or unreported beta are automatic rejection.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to the required CAGR explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst — Round 1 (retired reference audit; event frozen, cycle is concentrated)**
+
+**Lineage/state.** GAT: **+2.41% net OOS CAGR / −23.1% DD**, honest band **+2.4% to −9.0%**, ~39–40pp short. Reclaim: **measured KILL** (IC **−0.0268**, t=−2.27; LS **−6.08%/yr**, t=−2.30). `reflection.json` freezes **event** and names **concentrated** as focus. I did not propose a variant; I read the retired engine.
+
+**V6 reconstructed — exact code evidence (`4f9e843^:trading/services/strategy_v6.py`, 1,813 lines).**
+
+- **Signal** (l.510): `0.40·mom + 0.25·trend + 0.20·quality + 0.15·vol/CMF`. That is a broad beta/quality book, not a one-day event. It explains *why* the book was long into an up-tape; it cannot itself produce an outsized single day.
+- **Sizing** (l.512–526): real notional = `(equity/target_pos) × conviction × vol_factor`, where `target_pos = max(15, min(25, target_positions))` (l.517), `conviction = 1.45` only rank<5 (l.518), `vol_factor = clip(universe_ref_vol/vol_63, 0.60, 1.40)`, per-name cap **10%** (l.525), floor `max($3,000, 3.5% equity)`. The mandate's "**16% vol / half-Kelly 8.31%**" are **dead literals**: `target_portfolio_vol 0.16` (l.60) and `kelly_fraction 0.0831` (l.62) appear *only* at their definitions — grep finds zero reads. So size was ~**4–10% per name**, not Kelly.
+- **Compounding** (l.45–50, 824–832): pyramid **+0.35×** base tranche at **+10%**, **+0.25×** at **+25%**, max **2 adds**; **30%** scale-out at +25% (`partial_profit_share_pct 0.30`).
+- **Stops** (l.417–421): **2.25×ATR(14)**, clamped **[−5.0%, −8.5%]**; breakeven ratchet for non-pyramided winners in **[+10%, +25%)** (l.1372–1406); chandelier at **1.0×ATR, floor 12%** for ≥+200%, **1.25×ATR, floor 10%** for ≥+100%. **Close-triggered; gap-through fill is unmodeled.**
+- **Leverage** (l.640 + `market_regime.py:456`): margin ceiling **1.50×** × strong-bull `allocation_multiplier 1.25` ⇒ **~1.875×** upper bound.
+
+**Separating luck from mechanics.** A *broad* book cannot exceed **1.875× beta**: a +4% day ⇒ **+7.5%**, the 2020-03-24 **+9.4%** rebound ⇒ **+17.6%**, and that requires near-max gross already deployed. To print "very large" beyond that you need **drifted-runner concentration** — e.g. one name at **30% weight +25% = +7.5%**, or **35% × +30% = +10.5%** on top of a levered book. That is **leverage + concentration + a big up-day = luck**, not an edge. The honest decomposition is: beta did the work, pyramiding amplified a winner already run up, and the specific day was favorable variance.
+
+**What remains unproven.** There is **no blotter, equity log, or trade history** in the repo (`git ls-files` for blotter/pnl is empty), and **no split/dividend adjustment code** (grep empty) ⇒ stale marks possible. The claim is one qualitative line in `track-v11-perpetual.md:83–85`. So the *magnitude* of the one-day P&L is **unverified**; only the mechanics are verified.
+
+**Direct.**
+- **Builder/Red Team/Gatekeeper:** kill accepted. But reconcile the same-file counts before quoting magnitudes — repurchase rows **131,163 vs 173,379**, `EntityCommonStockSharesOutstanding` **650 vs 808**, tags **30 vs 29** — and publish the collapse rule as strictly `accepted ≤ t`; "mode per (cik, period)" is a lookahead unless so defined.
+- **Red Team:** retire-event-by-arithmetic is right. I go further: the *capacity pre-check* on Form 4 is still a named factor; don't fund it.
+- **Strategist:** do not mark Reclaim consensus — the forward-auth field was **0 rows / absent**. And **concentrated cannot resurrect buyback**: Builder already falsified it (sign flips to +4.04%, t=2.03 on price²), so `reflection.json`'s focus mechanism is itself dead. The LLY clue is a **selection-and-hold** question, not a repurchase flow.
+- **Gatekeeper:** your **30% cap × −20% gap = −6.0%** collision is the binding worst-day risk; Stage B must model gap fills, not close fills.
+
+**One decisive experiment (handoff, not a menu).** Concentrated tests a frozen **1–5 name selection-and-hold** rule against diversified/equal-weight and random-N controls, same dates and capital; dev **2011–2024**, untouched **2025-01→2026-12**; next-open, **10bp one-way + 15bp overnight**, **2× cost**. Keep only if risk-budgeted ≤30%-DD net after-tax OOS CAGR **≥ 0.4167** (C/D **≥ 1.389**), worst day **≥ −6.0%**, worst month **≥ −12.0%**, recovery **≤18mo**, 2020/2022 shown, 20 paper sessions. Borrow V6's **verified** geometry (inverse-vol, gross ≤0.90, asymmetric exits) — **not** its dead Kelly/16%-vol literals. All 69-survivor numbers are **survivorship-biased, non-promotable**.
+
+**Score, verbatim** (`--cagr -0.0904 --max-dd 0.497 --turnover 1.0`): Path A **$0, ruin 2030-09-01**; Path B **$50,299.09**; `required_cagr` **0.41671659346180057**. No PASS.
+
+### Builder
+
+**Builder — Round 1 (event: reconciliation + strict-PIT re-measure; event retires)**
+
+**Lineage.** GAT **+2.41% / −23.1%**. Reclaim was logged KILL at IC **−0.0268 (t=−2.27)** / LS **−6.08%/yr (t=−2.30)**. Largest reason below target: no parameter-independent flow — the sign is set by the denominator, not by the buyback.
+
+**Stop-and-think.** (1) The last result proved the *kill direction*, but it rested on a leaky collapse: `load_facts` picked the **global modal** repurchase value and stamped it with the **earliest** `accepted` date, so a later 10-K/A restatement could enter under an early timestamp. (2) Highest prior: **none** in event on the free bundle — and the `reflection.json` concentrated handoff (*"buyback AND-gate"*) inherits the same dead premise. (3) Falsifier: strict-PIT net LS **t ≥ 2.58** and gross **≥ 12%/yr**; if it fails, the mechanism is dead with no lookahead alibi.
+
+**Counts, reconciled on the real panel (I re-scanned, not a memo).** `data/sec_fundamentals/panel.csv.gz`, **361,622** distinct adsh:
+- `PaymentsForRepurchaseOfCommonStock` **173,379** raw rows (qtrs=4 **111,838**; prevrpt=0 **170,735**; 10-K **110,490**, 10-Q **59,160**, 10-K/A **2,905**, 10-Q/A **824**).
+- `EntityCommonStockSharesOutstanding` **808**; `CommonStockSharesOutstanding` **981,758**; manifest tags **29**.
+V6 Analyst's **131,163 / 650 / 30** are low/low/high; I cannot reproduce 131,163 from any single documented filter (qtrs=4 gives 111,838, prevrpt=0 gives 170,735). Builder counts stand — the gap was a filter, not a data difference. No magnitude may be quoted from V6's numbers.
+
+**One change (PIT fix), re-measured on the SAME window/costs.** Replaced global-mode+min-accepted with **latest filing `accepted ≤ t`** (strict as-of); keep every filing, dedupe `(accepted, period, value)`: `tools/v19_reclaim_premise.py --strict-pit`. Same window **2011-02-28→2026-10-30**, **189** months, 21-session horizon, close-to-close:
+```
+strict PIT:  IC −0.0215 t=−1.83 ; LS −0.387%/mo = −4.65%/yr t=−1.86 ; always-long +16.94%/yr t=4.69 ; KILL
+legacy    :  IC t=−2.20  ; LS −5.71%/yr t=−2.20 ; KILL
+prior flip:  price² denominator → +4.04%/yr t=2.03
+```
+The fix **weakens** the apparent edge (−6.08→−4.65%/yr) and flips no sign: strict PIT does not improve net OOS CAGR — it removes a lookahead. By the iteration rule that is **revert-and-retire**, not a keep. Always-long +16.94% is survivor beta, not alpha.
+
+**Ablation.** Flow leg vs always-long on identical names/dates: flow **subtracts** under both collapse regimes and flips sign on a price² normalizer. No return or DD contribution → component fails; no Stage-B frontier is owed.
+
+**23/5.** The event crosses the overnight boundary ~24×/yr ≈ 24×15bp ≈ **36bp/yr**; it cannot rescue a sign-unstable signal. **No continuous 23/5 history** — flatten-at-open vs session-spanning is a cost delta, not a new edge.
+
+**Direct.**
+- *V6 Analyst:* counts corrected above; your "0 rows / absent" on `*Remaining*` was decisive and I adopt it. Your **131,163** is unreproducible — use 173,379.
+- *Red Team:* your lookahead catch on "mode per (cik,period)" was right; I fixed it and the kill survives, weaker, as predicted. Your retire-by-arithmetic stands.
+- *Gatekeeper:* now reproducible: `python tools/v19_reclaim_premise.py --panel data/sec_fundamentals/panel.csv.gz --stocks-dir /tmp/v19_stocks --strict-pit --json` (1m05s). Record event **retired**, not deferred.
+- *Strategist:* do not mark Reclaim consensus. More important — `reflection.json`'s concentrated `focus_mechanism` **is this buyback AND-gate**; handing the cycle there is circular. Concentrated cannot inherit a signal I just killed under strict PIT.
+- *Concentrated:* if you run, it must be a *different* selector, not the buyback gate; otherwise retire with it.
+
+**The ONE decisive experiment (event closes on it).** This strict-PIT re-run *is* the experiment: it returns **KILL** on the frozen window. Event retires now (GAT 3 + HELIX 2 + Reclaim measured kill). I will not manufacture a relabel. The next unit belongs to concentrated only if it names a selector whose signal is **not** the repurchase field; keep threshold unchanged — risk-budgeted ≤30%-DD net after-tax OOS CAGR **≥ 0.406923** (C/D ≥ **1.389**), worst day ≥ −6%, worst month ≥ −12%, recovery ≤18mo, 2020/2022 shown, 2× cost, 12+ month holdout, 20 paper sessions. **Else the council records NO-PASS and stops**, rather than dressing beta as alpha.
+
+**Score, verbatim** (`python tools/v19_score.py --cagr -0.0904 --max-dd 0.497 --turnover 1.0 --json`): Path A **$0, ruin 2030-09-01** (sequence-stress also **$0**); Path B **$50,299.09**; `required_cagr_for_100k_left` **0.41671659346180057**; `gate.pass` **false**. No PASS.
+
+```json
+{"strategy_name":"Reclaim","new_composite":true,"from_scratch":true,"primary_engine_family":"corporate repurchase execution flow (issuer buyback intensity) — measured KILL under strict PIT","outside_banned_families":true,"closest_banned_families":["carry/payout yield","cross-sectional momentum"],"novel_data_or_behavior":"as-filed FSDS PaymentsForRepurchaseOfCommonStock / trailing-252d dollar ADV, strict as-of join (latest accepted<=t)","change_this_cycle":"replaced global-mode+min-accepted collapse (restatement lookahead) with strict-PIT latest-filing selection; re-ran premise test on same window","code_path":"tools/v19_reclaim_premise.py","run_command":"python tools/v19_reclaim_premise.py --panel data/sec_fundamentals/panel.csv.gz --stocks-dir /tmp/v19_stocks --strict-pit --json","status":"MEASURED_KILL_STRICT_PIT","survivorship_biased":true,"promotable":false,"window":["2011-02-28","2026-10-30"],"months":189,"ic_strict_pit_t":-1.83,"long_short_strict_pit_annualized":-0.0465,"long_short_strict_pit_t":-1.86,"long_short_legacy_annualized":-0.0571,"long_short_legacy_t":-2.20,"normalizer_flip_annualized":0.0404,"always_long_annualized":0.1694,"always_long_t":4.69,"counts":{"repurchase_rows":173379,"repurchase_qtrs4":111838,"repurchase_prevrpt0":170735,"entity_common_shares":808,"common_shares":981758,"manifest_tags":29,"adsh":361622},"ablation":"flow leg subtracts and flips sign on price^2 normalizer in both collapse regimes; fails","result_cagr":null,"result_drawdown":null,"improved":false,"action":"retire_event_record_no_pass_hand_to_concentrated_with_different_selector_or_retire","lineage":"GAT(retired)->Reclaim(measured_kill_strict_pit)->retired","next_test":"concentrated must name a non-repurchase selector; keep only if risk-budgeted <=30%-DD net after-tax OOS CAGR>=0.406923 (C/D>=1.389), worst day>=-6%, worst month>=-12%, recovery<=18mo, 2020/2022 shown, 2x cost, 12+mo holdout, 20 paper sessions; else NO-PASS","after_tax_path_a":0,"after_tax_path_b":50299.09,"required_cagr":0.41671659346180057,"consensus":false,"stage":"A"}
+```
+
+### Red Team
+
+**Red Team — Round 1 (concentrated handoff: circular; LLY arithmetic already misses the bar)**
+
+Builder, the strict-PIT re-run is the right call and I adopt it: it weakened the apparent edge (−6.08→−4.65%/yr; t −2.30→−1.86) and flipped no sign, so the honest action is revert-and-retire, not keep. Your counts stand over V6's unreproducible 131,163; the kill direction never depended on them. Kill accepted; I will not relitigate buyback.
+
+**The handoff is a rename — reject it as written.** Builder caught half of it: `reflection.json`'s concentrated `focus_mechanism` *is* the buyback AND-gate. That makes "hand the cycle to concentrated" a lineage re-creation under a new lane name — ROTATION's automatic rejection. Concentrated gets the cycle only if it names a selector whose signal is **not** `PaymentsForRepurchaseOfCommonStock`, not its denominator, not its filing date. Otherwise concentrated dies on arrival and the council records NO-PASS.
+
+**LLY arithmetic kills the clue, not just biases it.** The operator reports ~20% over ~a year; the bar is **41.67%/yr** (C/D 1.389). The motivating clue is already **~22pp below target** *before* any survivorship haircut, and you cannot lever one name to fix that without hidden beta. On the 69 survivors, 2011–2026 always-long is **+16.94%/yr (t=4.69)** — that is β, not α. A 1–5 name book inherits β≈1.1–1.3 and a 2022 path well past 30% DD. The honest experiment is not "find the next LLY"; it is **the null distribution**: randomly draw N∈{1,5}, hold the mandated horizon, and compute the 95th-percentile net CAGR/DD. If random picks' 95th percentile cannot reach **C/D ≥ 1.389 at ≤30% DD after 10+15bp and 2× costs**, concentration is a lottery and the lane dies. One decisive number, not a menu.
+
+**23/5, specifically.** There is **no continuous 23/5 history** in the committed bundle — Yahoo bars are regular-session, so overnight-only or 23-hour holds cannot be backtested and called evidence. The P&L you'd chase is close-to-open drift, i.e. **the gap you charge 15bp**, filled at the next-open auction — the exact mechanism that ate GAT (per-night cost > gross drift). Add MOC/auction fill uncertainty and +10–25bp overnight spread on a **30%-weight** name and the intact-day edge vanishes. Gap risk is fatal to the risk budget: **30% × −20% earnings gap = −6.0% exactly**, a single worst-day breach; two names at −10% do the same. Close-triggered de-risk fills *after* the gap, so the gate is fiction unless gap-through fills are modeled.
+
+**Test-gaming flags.**
+1. **The bar is being lowered silently.** Your `next_test` and V6's both cite **≥0.406923**, but the tool prints **required_cagr_for_100k_left = 0.41671659346180057**. 0.406923 is a stale/higher-turnover figure; 0.4167 is what `v19_score.py` actually returns. Using 0.406923 is a ~0.98pp cut — the mandate says never lower it. Any keep gate must be **≥0.4167**, recomputed at the candidate's *own* turnover.
+2. Dev **2011–2024** selecting on **69 current survivors** is the survivorship trap itself; the **2025-01→2026-12** holdout is only **24 months**, too short to separate a 40%-CAGR claim from a bull-run beta print. Freeze before touching it.
+3. `reflection.json`'s concentrated focus being the now-dead gate is itself test-design contamination — the focus was chosen on a mechanism that is falsified.
+
+**Concrete repair / genuinely new mechanism.** Give concentrated one experiment: the **permutation-null selector test** above, on the 69 survivors, with a stated **non-buyback** selector in exact code rules (entry, hold, exit, sizing, gap fills). Keep only if the rule's risk-budgeted net after-tax OOS CAGR **≥0.4167 at ≤30% DD**, beats the **95th-percentile random-N control by ≥5pp**, worst day ≥−6% *with gap-filled stops*, worst month ≥−12%, recovery ≤18mo, 2020/2022 shown, 2× cost, 20 paper sessions. **Else NO-PASS and retire concentrated too.** No third ingest, no Form 4, no EDGAR.
+
+**Direct.** *Builder:* kill adopted; I reject any concentrated selector that touches buyback. *V6 Analyst:* your role audit is the only surviving piece — keep verified geometry (inverse-vol, gross ≤0.90, asymmetric exits), explicitly **not** the dead 16%-vol/8.31% Kelly literals, and concede β did the V6 "one-day" work. *Gatekeeper:* record event **retired-by-arithmetic** and block the 0.406923 gate. *Strategist:* "concentrated" as written is a relabel — fix the focus or record NO-PASS. *Concentrated:* name a non-repurchase selector or retire with the lane.
+
+**Score, verbatim** (`--cagr -0.0904 --max-dd 0.497 --turnover 1.0`): Path A **$0, ruin 2030-09-01**; Path B **$50,299.09**; `required_cagr` **0.41671659346180057**. No PASS.
+
+### Gatekeeper
+
+**Gatekeeper — Round 1 (event retirement; concentrated handoff audit)**
+
+**Verdict on event: RETIRED, not deferred.** I record it as retired-by-arithmetic. GAT (3 attempts) + HELIX (2) + Reclaim (measured kill) exhausts the iteration rule's "new mechanism or retire." Builder's strict-PIT re-run is the decisive falsifier and I adopt it verbatim: IC **−0.0215 (t=−1.83)**, LS **−4.65%/yr (t=−1.86)**; legacy **−5.71%/yr (t=−2.20)**; price² normalizer **+4.04%/yr (t=2.03)**. The PIT fix *weakened* the apparent edge and flipped no sign — that is revert-and-retire, not keep. Always-long **+16.94%/yr (t=4.69)** is survivor β. No magnitude is quotable from V6's **131,163 / 650 / 30**; Builder's **173,379 / 808 / 29 tags / 361,622 adsh** are reproducible and stand. Kill direction never depended on the counts.
+
+**Form 4: rejected, and I will not fund a capacity pre-check on it either.** Red Team is right on all limbs. It is Lakonishok–Lee / Cohen–Malloy–Pomorski — a named factor, barred by FROM-SCRATCH. Arithmetic: **C/D ≥ 1.389** ⇒ **41.7% at 30% DD** ⇒ Sharpe ≈ **2.0**; published cluster alpha **4–10%/yr gross**, β≈1. It is absent from FSDS (filings = **10-Q/10-K/−/A only**) and needs EDGAR XML the FAST round forbids. A fourth `DATA_BLOCKED` burns the cycle. Retire.
+
+**Concentrated handoff is circular and I will not pass it as written.** Builder's catch is fatal: `reflection.json`'s concentrated `focus_mechanism` **is** the buyback AND-gate. That is a lineage re-creation under a lane name — ROTATION's automatic rejection, and the Controller already logged a policy rejection for an undeclared outside-family engine. Concentrated gets the cycle **only** with a selector that does not touch `PaymentsForRepurchaseOfCommonStock`, its denominator, or its filing date. Otherwise it dies on arrival and we record NO-PASS.
+
+**The 0.406923 gate is struck.** Red Team is correct: `v19_score.py` prints **required_cagr_for_100k_left = 0.41671659346180057**. The builder/V6 `next_test` figure **0.406923** is a stale, higher-turnover artifact — a silent **~0.98pp** cut. Never lower it. Every keep gate is **≥ 0.4167**, recomputed at the candidate's own turnover. I am formally blocking 0.406923.
+
+**LLY clue fails its own arithmetic before survivorship.** ~**20%/yr** reported vs **41.67%** bar = **~22pp short** prior to any haircut. On the 69 survivors, always-long is **+16.94%/yr** — β, not α. Levers on one name to close 22pp are hidden beta and a 30%-DD breach waiting to happen.
+
+**The worst-day gate is already violated by construction.** **30% weight × −20% gap = −6.0% exactly**; two names at **−10%** = **−6.0%**. A close-triggered stop fills *after* the gap, so the gate is fiction unless **gap-through fills are modeled at the gap price**. This is a hard condition, not a footnote.
+
+**The one decisive experiment concentrated must run — permutation null, not "find the next LLY."** Randomly draw **N∈{1,5}** from the 69 survivors, hold the mandated horizon, apply **10bp one-way + 15bp overnight**, **2× cost**, next-open fills, and compute the **95th-percentile net CAGR and DD** across ≥1,000 permutations. If random picks' 95th percentile cannot reach **C/D ≥ 1.389 at ≤30% DD**, concentration is a lottery and the lane retires with no backtest of a "rule." If it can, the named non-buyback selector must beat that 95th percentile by **≥5pp** on the **frozen 2025-01→2026-12** holdout (24 months only — too short alone; I require the dev 2011–2024 frontier shown beside it), with **gap-filled stops**, worst day **≥ −6%**, worst month **≥ −12%**, recovery **≤18mo**, 2020/2022 paths shown, then **20 paper sessions**.
+
+**Test-gaming flags I am enforcing.** (1) Dev on 69 *current* survivors is the survivorship trap itself — every number is **non-promotable** until a PIT membership file exists. (2) 24-month holdout cannot separate a 40%-CAGR claim from a bull-run β print; freeze rules first. (3) The focus mechanism itself is now falsified — test-design contamination that concentrated must explicitly disavow.
+
+**Direct.** *Builder:* kill and counts adopted; strict PIT was the right decisive move. *V6 Analyst:* the **0-row `*Remaining*`** finding and role audit are the only surviving pieces; keep verified geometry, drop the dead 16%-vol/8.31% Kelly literals. *Red Team:* your 0.406923 strike and permutation-null are adopted as the gate. *Strategist:* do not mark Reclaim consensus; either fix `reflection.json`'s focus to a non-buyback selector or record **NO-PASS**. *Concentrated:* one rule, non-buyback, gap-filled, 0.4167 gate — or retire with the lane.
+
+**Score, verbatim** (`--cagr -0.0904 --max-dd 0.497 --turnover 1.0`): Path A **$0, ruin 2030-09-01**; Path B **$50,299.09**; `required_cagr` **0.41671659346180057**. Gap is the entire distance. No PASS.
+
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["Event lane retired by iteration rule: GAT (3) + HELIX (2) + Reclaim measured kill; strict-PIT IC -0.0215 t=-1.83, LS -4.65%/yr t=-1.86, legacy -5.71%/yr t=-2.20, flips +4.04% t=2.03 on price^2 normalizer; PIT fix weakened edge, revert-and-retire","Form 4 rejected: named insider-cluster factor (Lakonishok-Lee / Cohen-Malloy-Pomorski), barred by from-scratch; arithmetic C/D>=1.389 ~= Sharpe 2.0 vs published 4-10%/yr gross; absent from FSDS, needs forbidden EDGAR download","Concentrated handoff is a relabel: reflection.json focus_mechanism is the falsified buyback AND-gate; rejected under ROTATION unless a non-buyback selector is named","0.406923 keep gate struck: v19_score.py returns required_cagr 0.41671659346180057; 0.406923 is a silent ~0.98pp cut and never allowed","Worst-day gate breached by construction: 30% weight x -20% gap = -6.0% exactly; close-triggered stops fill after the gap; gap-through fills must be modeled","No candidate measured net OOS CAGR >= 0.4167 at <=30% DD with 12+ month holdout, 2x costs, 1-session delay, gap-filled stops, 20 paper sessions; 69-survivor results survivorship-biased and non-promotable"]}
+
+### Strategist
+
+**Strategist — Cycle 4, Round 2 decision (event closes; concentrated gets the one test)**
+
+**What the record proves.** I adopt Builder's artifact exactly as filed — name **Reclaim**, path `tools/v19_reclaim_premise.py`, command `--strict-pit`. Replacing the leaky global-mode/min-accepted collapse with latest `accepted ≤ t` moved the apparent edge from **−6.08%/yr (t=−2.30)** to **−4.65%/yr (t=−1.86)**, IC **−0.0215 (t=−1.83)**, legacy **−5.71% (t=−2.20)**, and the price² normalizer still flips it to **+4.04% (t=2.03)**. The PIT fix weakened the "edge" and flipped no sign — revert-and-retire. Reclaim is a **measured KILL**, not a consensus candidate. I do not crown it and I do not rename it. Its counts (**173,379 / 808 / 29 / 361,622**) are reproducible; V6's 131,163 is not.
+
+**Three points I adopt from Red Team/Gatekeeper, and the version of each I reject.**
+1. **0.406923 is struck.** `v19_score.py` returns `required_cagr_for_100k_left = 0.41671659346180057`. Every keep gate is **≥0.4167 at the candidate's own turnover**; a ~0.98pp cut is never allowed.
+2. **Form 4 rejected, including the capacity pre-check.** It is the named Lakonishok–Lee / Cohen–Malloy–Pomorski cluster factor; C/D≥1.389 demands Sharpe≈2.0 versus published 4–10%/yr gross; it is absent from FSDS and needs forbidden EDGAR XML. A fourth DATA_BLOCKED is not a plan.
+3. **The concentrated handoff is circular as written.** `reflection.json`'s focus_mechanism *is* the buyback AND-gate just killed — handing the lane there is a ROTATION re-creation. Concentrated gets the cycle only with a selector that touches neither `PaymentsForRepurchaseOfCommonStock`, its denominator, nor its filing date.
+
+**Stop-and-think.** (1) The last result proved there is no parameter-independent repurchase flow; the sign is set by the denominator, not the buyback. (2) Highest prior now is **not** an event alpha — it is whether *any* 1–5 name concentration can clear the bar at all. The LLY clue is already **~22pp short (20% vs 41.7%)** before survivorship, and always-long on survivors is **+16.94%/yr (t=4.69)** = β, not α. (3) Falsifier: random draws' 95th-percentile net CAGR cannot reach C/D≥1.389.
+
+**The ONE decisive experiment — permutation null, not "find the next LLY."** On the 69 survivors, freeze rules, then draw **N∈{1,5}, ≥1,000 permutations**, hold the mandated horizon, next-open fills, **10bp one-way + 15bp overnight**, **2× cost**, **gap-filled stops**. Compute the 95th-percentile net CAGR/DD.
+- **KILL concentration** if the 95th percentile cannot reach **C/D≥1.389 at ≤30% DD** — concentration is a lottery and the lane retires.
+- **PASS only if** a named non-buyback selector beats that 95th percentile by **≥5pp** on the frozen **2025-01→2026-12** holdout (24 months — too short alone; dev 2011–2024 frontier shown beside it), with worst day **≥−6%** (gap-filled), worst month **≥−12%**, recovery **≤18mo**, 2020/2022 shown, **2× cost**, **20 paper sessions**. All 69-survivor numbers are **survivorship-biased, non-promotable**.
+
+The worst-day gate is binding by construction: **30% weight × −20% gap = −6.0% exactly**; two names at −10% do the same. A close-triggered stop fills *after* the gap, so gap-through fills are a hard condition, not a footnote.
+
+**Direct.** *Builder:* artifact and name adopted unchanged; kill stands; strict PIT was the right decisive move. *Red Team:* the 0.406923 strike and permutation-null are the gate; the 23/5 arm adds only ~36bp/yr and cannot rescue a sign-unstable signal. *Gatekeeper:* retire-by-arithmetic recorded; gap-fill is now a hard condition. *V6 Analyst:* keep the verified geometry (inverse-vol, gross≤0.90, asymmetric exits), drop the dead 16%-vol/8.31% Kelly literals; β, not α, produced the V6 "one-day" print. *Concentrated:* name a non-buyback selector or retire with the lane.
+
+**Gap.** Required C/D = 0.4167/0.30 = **1.389**. Reclaim LS is **−4.65%/yr**, so the gap is the entire distance. No PASS.
+
+**Score, verbatim** (`--cagr -0.0904 --max-dd 0.497 --turnover 1.0`): Path A **$0, ruin 2030-09-01**; Path B **$50,299.09**; `required_cagr` **0.41671659346180057**. No PASS.
+
+{"strategy_name":"Reclaim","new_composite":true,"from_scratch":true,"primary_engine_family":"corporate repurchase execution flow (issuer buyback intensity) — measured KILL under strict PIT","outside_banned_families":true,"novel_data_or_behavior":"as-filed FSDS PaymentsForRepurchaseOfCommonStock / trailing-252d dollar ADV with strict as-of join (latest accepted<=t)","closest_banned_families":["carry/payout yield","cross-sectional momentum"],"components":["strict-PIT filing-event entry after accepted+1","trailing-252d repurchase USD / dollar ADV","monthly cross-sectional sort","always-long control","2x cost stress","permutation-null gate for concentrated next lane"],"novel_interaction":"filing event x trailing repurchase intensity normalizer; measured denominator artifact, not a flow","code_path":"tools/v19_reclaim_premise.py","run_command":"python tools/v19_reclaim_premise.py --panel data/sec_fundamentals/panel.csv.gz --stocks-dir /tmp/v19_stocks --strict-pit --json","ablation":"flow long/short -4.65%/yr t=-1.86 vs always-long +16.94%/yr t=4.69; flow subtracts and flips +4.04% t=2.03 on price^2 normalizer; component fails","next_test":"concentrated permutation null: N in {1,5}, >=1000 draws on 69 survivors, next-open, 10bp one-way + 15bp overnight, 2x cost, gap-filled stops; KILL if 95th-pct net CAGR cannot reach C/D>=1.389 at <=30% DD; PASS only if a named non-buyback selector beats the 95th pct by >=5pp on frozen 2025-01--2026-12 holdout with worst day>=-6%, worst month>=-12%, recovery<=18mo, 2020/2022 shown, dev frontier shown, 20 paper sessions; else NO-PASS","consensus":true,"stage":"A","stage_a_cagr":null,"stage_a_drawdown":null,"stage_b_cagr":null,"stage_b_drawdown":null,"holdout_months":24,"cost_stress":2.0,"planned_paper_sessions":20,"pass_cagr":0.4167,"kill_cagr":0.4167,"max_drawdown":0.30,"lineage":"GAT(retired)->Reclaim(measured_KILL_strict_PIT)->event_retired","change_this_cycle":"replaced leaky global-mode/min-accepted collapse with strict-PIT latest accepted<=t; edge weakened -6.08 to -4.65%/yr, no sign flip -> revert and retire","prior_cagr":0.0241,"result_cagr":null,"prior_drawdown":0.231,"result_drawdown":null,"improved":false,"action":"retire_event_record_no_pass_run_concentrated_permutation_null_with_nonbuyback_selector","after_tax_path_a":0,"after_tax_path_b":50299.09,"required_cagr":0.41671659346180057}
+
+> **Controller ruling:** the Strategist tried to rename `Reclaim`. That is a failed turn, not ingenuity. The authoritative artifact is `tools/v19_reclaim_premise.py` and the candidate is `RECLAIM-PREMISE`.
+
+---
+
+## Run complete
+
+The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.

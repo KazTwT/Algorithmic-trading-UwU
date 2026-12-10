@@ -68,10 +68,19 @@ TICKER_CIK = {
 }
 
 
-def load_facts(panel: Path, wanted: set[str]):
-    """Annual (qtrs=4) repurchase facts, mode-collapsed per (cik, period)."""
-    raw: dict[tuple[str, str], Counter] = defaultdict(Counter)
-    accepted: dict[tuple[str, str], str] = {}
+def load_facts(panel: Path, wanted: set[str], strict_pit: bool = False):
+    """Annual (qtrs=4) repurchase facts.
+
+    Legacy mode (strict_pit=False): mode-collapse per (cik, period) and stamp the
+    *earliest* accepted date. That is NOT lookahead-free: the modal value can be
+    a later 10-K/A restatement carrying an early accepted date.
+
+    strict_pit=True: keep every filing, dedupe on (accepted, period, value) and
+    sort by accepted. The query loop then picks the most recent filing with
+    accepted <= t, i.e. exactly what was public that day (no restatement leak).
+    """
+    rows: dict[str, list[tuple[str, str, float]]] = defaultdict(list)
+    seen: dict[str, set] = defaultdict(set)
     op = gzip.open if panel.suffix == ".gz" else open
     with op(panel, "rt", newline="") as fh:
         for row in csv.DictReader(fh):
@@ -87,11 +96,26 @@ def load_facts(panel: Path, wanted: set[str]):
             if val <= 0:
                 continue
             acc = row["accepted"][:10]
-            key = (cik, row["period"])
+            key = (acc, row["period"], round(val, 0))
+            if key in seen[cik]:
+                continue
+            seen[cik].add(key)
+            rows[cik].append((acc, row["period"], val))
+    if strict_pit:
+        facts = rows
+        for cik in facts:
+            facts[cik].sort()
+        return facts
+
+    raw: dict[tuple[str, str], Counter] = defaultdict(Counter)
+    accepted: dict[tuple[str, str], str] = {}
+    for cik, lst in rows.items():
+        for acc, period, val in lst:
+            key = (cik, period)
             raw[key][round(val, 0)] += 1
             if key not in accepted or acc < accepted[key]:
                 accepted[key] = acc
-    facts: dict[str, list[tuple[str, str, float]]] = defaultdict(list)
+    facts = defaultdict(list)
     for (cik, period), counts in raw.items():
         val, _ = counts.most_common(1)[0]
         facts[cik].append((accepted[(cik, period)], period, val))
@@ -158,13 +182,15 @@ def main(argv=None):
     ap.add_argument("--stocks-dir", default="/tmp/v19_stocks")
     ap.add_argument("--horizon", type=int, default=21)
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--strict-pit", action="store_true",
+                    help="select the latest filing with accepted<=t (no global-mode collapse)")
     args = ap.parse_args(argv)
 
     panel = Path(args.panel)
     if not panel.exists():
         print(json.dumps({"status": "DATA_BLOCKED", "panel": str(panel)}))
         return 1
-    facts = load_facts(panel, set(TICKER_CIK.values()))
+    facts = load_facts(panel, set(TICKER_CIK.values()), args.strict_pit)
     prices = load_prices(Path(args.stocks_dir))
     if not prices:
         print(json.dumps({"status": "DATA_BLOCKED",
