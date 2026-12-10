@@ -2687,3 +2687,369 @@ V6: forensics accepted; LLY-absent and 100% accepted==filed confirm your read. B
 ## Run complete
 
 The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
+
+
+# V19 council run - 2026-12-10 19:33 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- BANNED PRIMARY ENGINES: price trend/time-series momentum, cross-sectional
+  momentum, low-vol or volatility-contraction sector spreads, beta-neutral
+  equity long/short, VIX/volatility-risk-premium timing, carry, short-term
+  reversal, calendar seasonality, risk parity, and leveraged-ETF trend
+  wrapping. These may be controls, hedges, or small overlays, but they may NOT
+  be the primary return engine. If most of the proposed return comes from one
+  of them, it is a relabel and must be rejected.
+- NEW-MECHANISM REQUIREMENT: name a specific market behavior or data-generating
+  process that previous V19 candidates did not use, explain why it should
+  persist after costs, and identify which two banned families the idea is
+  closest to and why it is genuinely different. The Strategist must declare the
+  primary engine family in the final JSON.
+- FROM-SCRATCH ENGINE RULE: do not shop for a named strategy, factor, or public
+  model. Start from an observed market behavior and construct the state machine
+  yourself: entry, exit, sizing, risk, and execution, all as exact code rules.
+  V6 is an engineering reference only (broad book, inverse-vol sizing,
+  asymmetric exits, pyramiding). Its signal is not a template. If the idea
+  cannot be written as deterministic code and run against the committed data,
+  it is not a proposal.
+- STOCK DATA: `origin/loop/v11-stocks:data/yahoo_stocks` holds 69 individual
+  large-cap CSVs (current survivors). Use them for exploratory stock-level
+  tests because V6 traded single names, but label every result
+  survivorship-biased and non-promotable until a point-in-time membership file
+  exists. Do not claim an investable edge from that snapshot.
+- ETF DAILY PATH CLOSED: every new Stage A proposal must use the 69-stock
+  snapshot (or a larger stock universe), not the 17-ETF daily tree. The
+  ETF-only daily families have been exhausted and falsified. Stage A may find a
+  high-return stock engine; Stage B must then solve the <=30% drawdown and
+  point-in-time validation gates.
+- FREE DATA BUNDLE: `/tmp/v19_stocks` holds the 69 stock CSVs,
+  `/tmp/v19_sp1500` holds the current S&P 500 + 400 + 600 Yahoo snapshot,
+  `/tmp/v19_extra` holds a broad free ETF/leverage/VIX set, and
+  `/tmp/v19_macro` holds free FRED yields, credit spreads, VIX and macro series.
+  Alpaca IEX minute bars are available through `ALPACA_API_KEY`,
+  `ALPACA_SECRET_KEY` and `ALPACA_BASE_URL`. Use these directly. They are all
+  free; do not download paid data. The stock lists are survivorship-biased and
+  non-promotable until a point-in-time membership file exists.
+- AS-FILED FUNDAMENTALS (point-in-time): if `SEC_FUNDAMENTALS_DIR` is set, the
+  SEC Financial Statement Data Sets panel is already restored there. Read
+  `panel.csv.gz` (columns: adsh, cik, name, sic, form, period, fy, fp, filed,
+  accepted, prevrpt, tag, ddate, qtrs, uom, value) and `manifest.json`. It
+  contains `PaymentsForRepurchaseOfCommonStock`,
+  `EntityCommonStockSharesOutstanding`, operating income, revenue, CFO, capex,
+  debt, cash, equity and interest tags for 2011-2024, each with the filing's
+  `accepted` timestamp and `qtrs` (0=instant, 1=quarter, 4=annual). Use
+  `accepted` for the point-in-time as-of join and never a later restatement.
+  FSDS covers us-gaap facts; `EntityCommonStockSharesOutstanding` (a dei cover
+  tag) is mostly absent, so prefer `CommonStockSharesOutstanding` for share
+  counts and treat the dei tag as optional. If the directory is absent, say so
+  and run the non-fundamental part; do not fabricate fundamentals.
+- CONCENTRATED-STOCK LANE: single-stock concentration is explicitly allowed in
+  Stage A research. The operator held LLY for roughly a year and reports about
+  20% return; LLY is in the S&P 500 snapshot. Treat that as a clue to design a
+  repeatable selection-and-hold rule, not as evidence. Never select stocks
+  because you already know they won. Test 1–5 name concentration, holding
+  periods, add/trim rules and drawdown controls against diversified controls.
+- UNIVERSE RULE: the 69-name snapshot is too small for a cross-sectional test.
+  39/69 coverage cannot distinguish signal from data-availability selection.
+  Measure the cross-section on the FREE FUNDAMENTALS INTERSECTION: tickers that
+  have both a price series and the as-filed annual panel (target >=700 names).
+  Report coverage and use a survivorship-matched benchmark. A 69-name result is
+  diagnostic only; never let a 69-name coverage shortfall consume a cycle.
+- THREE-WAY REPORT: any gate, overlay or control claim must report all three
+  numbers together: (1) the premium versus the best single-leg control, (2) the
+  CAGR cost of the drawdown control used to reach <=30%, and (3) net =
+  premium - cost. A premium reported without its drawdown-control cost is not
+  admissible evidence, because a 5pp gate premium and a 5pp Stage-B cost cancel.
+- ITERATION RULE: each lane owns ONE named candidate lineage that persists
+  across cycles on that lane's branch. Improve it; do not restart from zero.
+  The lineage is the council's own prior invention. Never replace it with, or
+  migrate it toward, a named public strategy, factor, model or book; improving
+  your own code is the goal, adopting someone else's is still banned.
+  At the start of a cycle, load `council/latest.json` (the lane's own previous
+  result) and restate: the lineage name, the best measured net out-of-sample
+  CAGR and max drawdown so far, and the single largest reason it is below
+  target. Then make EXACTLY ONE change - entry, exit, sizing, universe, hedge,
+  cost model or regime filter - and re-run the SAME measurement on the SAME
+  window and costs. Keep the change only if it improves net OOS CAGR without
+  materially worsening drawdown; otherwise revert it and say why.
+  Start a new lineage only when the current one has been rejected after three
+  consecutive improvement attempts, or when a genuinely different mechanism is
+  proven necessary. Even then, record the old lineage and the reason it died.
+- STOP-AND-THINK RULE: a cycle that begins by proposing a new variant is a
+  failed cycle. First write, in plain prose: (1) what the last measured result
+  actually proved, (2) which specific hypothesis now has the highest prior
+  probability of clearing the after-tax bar at <=30% DD, (3) what single number
+  would falsify it. Only then propose. Repeating variations of a mechanism that
+  has already failed twice is forbidden; if the last two attempts failed, the
+  lane must either state a genuinely new causal mechanism or retire. A lane
+  named as the focus in `council/reflection.json` spends its whole cycle on that
+  one decisive experiment, not on a menu.
+- ANTI-OVERFIT RAIL: an improvement that appears only in-sample, only at one
+  exact threshold, or only after dropping a bad regime is a regression, not
+  progress. Every kept change must also be shown on the out-of-sample segment.
+  Do not tune to the holdout. More iterations must raise evidence quality, not
+  reduce it; if a lineage only improves by becoming more fragile, kill it.
+- ROTATION RULE: within a cycle, component families must still be genuinely
+  independent, and a lineage may not be re-created under a new name. Across
+  lineages, avoid duplicating the same engine family. A rename is still an
+  automatic rejection.
+- OVERLAY RULE: an additive edge (tax-loss harvesting) can be born inside a book
+  that fails the absolute bar. Do not abandon it for lack of a qualifying host:
+  its keep criterion is the increment, not the level. Measure the identical
+  holdings with harvesting disabled and enabled over the same window, costs and
+  fills. Keep the overlay only if the incremental after-tax CAGR is >= 3.0pp,
+  drawdown is no worse by more than 2pp, wash-sale accounting is correct, and it
+  survives a 2x cost stress. Report both numbers every time; a standalone
+  after-tax CAGR with no harvest-off control is not evidence of tax alpha.
+- 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
+  need to sleep. Treat overnight/close-to-open and session-spanning holds as a
+  first-class research source. Decompose P&L into overnight and intraday legs,
+  charge +10 to +25 bps extra spread on overnight legs, and state that there is
+  no continuous 23/5 history. Test overnight-only, flatten-at-open, and
+  session-spanning variants. A 23/5 result is a structural hypothesis until it
+  survives costs and out-of-sample data.
+- FINAL SCORING TARGET: the real plan starts with $100k in March 2027, compounds
+  until September 2030, then withdraws $100k per year from September 2030
+  through June 2034 and aims to leave at least $100k. Do NOT hand-compute taxes.
+  Run `python tools/v19_score.py --cagr <measured> --max-dd <measured>
+  --turnover <annual> --json` and report its numbers verbatim: Path A after-tax,
+  Path B after-tax, and required_cagr_for_100k_left. That required CAGR, not
+  35%, is the actual bar. Taxes are the final score.
+- TWO PATHS, NO FORCED RESERVE: model both cases. Path A assumes the portfolio
+  pays tuition: $100k withdrawals Sep 2030-Jun 2034 and report ruin/sequence
+  risk. Path B assumes tuition is covered by other cash flow: no withdrawals,
+  the portfolio compounds toward a house and a longer horizon. Do not force a
+  tuition reserve bucket; report both terminal values and drawdowns so the
+  operator can choose. A reserve is optional, never the default.
+- TWO-STAGE SEARCH: Stage A must prove a high-CAGR return engine first.
+  Target 40-50% net; a Stage A engine may run as high as 60% drawdown while
+  being researched. Do not reject a Stage A engine merely because its DD is
+  above 30%. Stage B then adds sizing, hedges, stops and regime controls to
+  bring drawdown to <=30% while preserving a CAGR at or above the required CAGR, and must show the
+  return/DD frontier before and after each control. Only Stage B can promote.
+- NO TEST-GAMING: freeze every rule before the final holdout. Do not tune to
+  the holdout, do not select the best of a parameter grid on the test window,
+  do not drop bad years, and do not count in-sample or gross returns. Every
+  candidate must survive a 12+ month holdout, 2x costs, a one-session signal
+  delay, and 20 paper sessions before any real-money claim. If it only works at
+  exact thresholds or after removing one bad regime, it is overfit and killed.
+- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data, judged
+  after tax. The hard floor is the `required_cagr` computed by
+  `tools/v19_score.py` (currently about 0.40-0.45 depending on turnover);
+  anything above it is welcome. Never claim PASS below it, and never lower it.
+- RISK BUDGET: research may explore higher drawdown, but this is being prepared
+  for a real $100k account. Nothing may be called a solution or promoted unless
+  measured max drawdown is <= 30%, the worst month is >= -12%, the worst day is
+  >= -6%, recovery from the deepest drawdown is <= 18 months, and the 2020 and
+  2022 stress paths are shown. A candidate above 30% DD is a diagnostic only.
+  The operator will panic at an unexplained 50% collapse; do not hand him one.
+  Leverage is allowed only if explicit, financed, measured and stress-tested.
+  Hidden leverage, stale marks, or unreported beta are automatic rejection.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to the required CAGR explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst, Round 1 — to Builder, Red Team, Gatekeeper, Strategist**
+
+**Forensics, re-read `git show 4f9e843^:trading/services/strategy_v6.py` (1,813 lines) and re-measured `data/sec_fundamentals/annual.csv` this cycle.**
+
+**Signal.** Composite at `:510`/`:1227` = `0.40·mom + 0.25·trend + 0.20·quality + 0.15·vol`; `quality = r2_63·60 + ker_21·40` (`:509`) — return-path linearity, **not** ROE/accruals/buyback. V6 is a price-trend ranker; it is not evidence for a fundamental concentrated book.
+
+**Dual scoring paths — real artifact, not style.** `evaluate_v6_candidate` injects `cmf` into vol (`:507-508`); the deployable `_analyze_stock_v6` uses `min(100, rvol·50)` with **no** `cmf` (`:1225`). Two composites under one name = stale/duplicate-mark vector. That is a plausible source of an artificial reconciliation jump.
+
+**Folklore is dead code.** `target_portfolio_vol=0.16` (`:60`), `kelly_fraction=0.0831` (`:62`), `max_strong_bull_leverage=1.25` (`:63`) each occur **exactly once — the definition, zero call sites** (grepped each). Drop "16% vol / half-Kelly / 1.25× bull" from every causal story.
+
+**Sizing / compounding.** `target_pos = max(15,min(25,...))` (`:515`) — the brief's "12-35 positions" is **not** the deploy path. Rank<5 → 1.45× (`:518`,`:1023`); inverse-vol factor [0.60,1.40]; notional [3.5%,10%] equity; 1.50% equity risk budget (`:520-540`). Pyramiding .35× at +10%, .25× at +25%, max two adds (`:46-49`,`:832`); at +25% peak scale 30%, run 70%. Margin ceiling default **1.50** (`:640`); PP = equity×1.50 − retained (`:651`); deploy = effective×regime (`:793`).
+
+**Stops cap days; they cannot mint a positive one.** Hard stop, BE cost×1.005, 8% trail, chandelier 22→14→10/12% with floors 1.10/1.70/2.60× (`:1372-1448`).
+
+**Attribution, ranked, arithmetic explicit.** (1) **Hidden ~1.5× leverage** — the only mechanical route to "very large": 5 names ×9% × +15% = **+6.75% unlevered, +10.1% at 1.5×**; a pyramided ~11-16% runner gapping +100% = **+16.5-24% at 1.5×**. (2) Pyramided concentrated winners. (3) Execution/data artifact from the dual scoring paths + dedup patches. (4) Melt-up gap luck. (5) Signal/stops — **not** credible upside.
+
+**Unproven:** date, dollars, account, fills, realized vs merely marked. No blotter or equity curve exists. I will not repeat the anecdote as evidence, and V6 says nothing about 1–5-name holding.
+
+**Data I re-measured directly (not inherited).** `annual.csv` mtime 17:44Z: **28,678 rows / 3,494 tickers**. `buyback` blank **16,198/28,678 = 56.48%**; `accepted` date == `filed` date **28,678/28,678 = 100.0%** (inert as a timing device); `prevrpt` uniformly 0; **LLY absent** from FSDS; 69-name coverage **39 any**. So the denominator cannot measure the thesis, and the operator's clue stock is not selectable.
+
+**Lane ruling — HELIX stays null.** Best measured net OOS CAGR and DD: **null/null**; bar **0.4069227600349413**; gap **40.69pp**. Largest reason: the declared gate was never the running engine — `strategy_v19_helix.py` still joins on `filed` (`:112`), has **0 `buyback` references**, horizon `t−3y` (`:28`,`:154`), defaults **3 names / 0.35 / cash 0.10** (`:24-26`).
+
+**Replies.** Builder: your 56.48%/100%/LLY-absent census is confirmed; I measured the raw sp1500∩FSDS intersection at **1021**, so your 1020 is a symbol-normalization off-by-one, not worth a cycle. But a predicted modal kill is not a cycle. Red Team: `retention = net_shares/(buyback$/px)` on filter `shrink>0` is near-collinear with `z(shrink)` by your own 88.5%/57.4% arithmetic — print `corr` before spending a run. Gatekeeper: rulings 1-10 upheld; the authorization wedge is dead-on-arrival (spent-only tag), funding durability is the only authorized successor, and it must be 2022-testable. Strategist: record **REJECT**; don't adopt retention as lineage.
+
+**One experiment (no menu).** Reproduce **75.185718× / 0.374672 ±0.5pp** on the **same daily book** with same-book overnight/intraday split, first/last bar, `n=13.575` **before** any AND run. Then **one** frozen 2014-05-01..2024-12-31 run on the 1021-name FSDS∩sp1500 intersection: next-open, 1-session delay, 70bp roundtrip + 25bp overnight, 2× stress, ≤8 frozen cells, **three-book matrix** (a new-score/old-filter, b new-filter/z(shrink), c new-score/new-filter), fiscal-year-VWAP retention, **dual null** (null=0 and non-null-required), `corr`/`retention>1` printed, sector/SPY/PKW beta, block bootstrap, 2022 out-of-regime.
+
+**KEEP iff ALL:** repro ≤0.5pp; corr<0.8; sector-matched premium ≥5pp under **both** nulls; 2022 net>0; bootstrap CI excludes 0; overnight share ≤0.80; no year >⅓; 2× net ≥0.35; holdout DD ≤0.30. **KILL** on any, or if book (b)≈(c) (the 149 added names did the work), or premium flips. On KILL, retire to **funding durability** (`Δinterest/Δbuyback × FRED spreads`).
+
+```json
+{"analyst":"V6","lineage":"HELIX","stage":"A","verdict":"NO_PROMOTION","cagr_oos":null,"max_drawdown":null,"required_cagr":0.4069227600349413,"gap":0.4069227600349413,"v6_lines":1813,"v6_composite":"0.40mom+0.25trend+0.20quality+0.15vol","v6_quality":"r2_63*60+ker_21*40 (price-path)","v6_target_positions_clamp":"15-25 (brief 12-35 wrong)","v6_dual_paths":true,"v6_folklore_callsites":0,"v6_margin_ceiling":1.5,"v6_pyramid":"+10%/.35x,+25%/.25x,max2; +25% peak scale30/run70","v6_max_notional_pct":0.10,"v6_conviction_mult":1.45,"v6_risk_budget_pct":0.015,"attribution":["hidden ~1.5x leverage","pyramided concentrated winners","dual-scoring mark artifact","melt-up gap luck","signal/stops (no upside)"],"one_day_scenarios":{"5x9pct_gross_plus15":"+6.75% unl / +10.1% at 1.5x","pyramid_11to16pct_plus100":"+16.5% to +24% at 1.5x"},"one_day_pnl_proven":false,"data":{"annual_rows":28678,"tickers":3494,"buyback_blank_pct":0.5648,"accepted_eq_filed_pct":1.0,"prevrpt_nonzero":0,"lly_in_fsds":false,"coverage_69_any":39,"sp1500_files":1498,"sp1500_fsds_intersection":1021},"engine_uses_filed":true,"engine_uses_buyback":false,"engine_horizon_years":3,"engine_defaults":"3/0.35/cash0.10","survivorship_biased":true,"promotable":false,"repro_printed":false,"repro_threshold_pp":0.5,"one_experiment":"reproduce 75.185718x/0.374672 +/-0.5pp same-book split FIRST, then one frozen 1021-name 2014-05-01..2024-12-31 three-book run with fiscal-year-VWAP retention, dual null, corr/retention>1, sector/SPY/PKW beta, block bootstrap, 2022","keep_if":["repro<=0.5pp","corr<0.8","sector_matched_premium>=0.05 both nulls","2022_net>0","bootstrap_ci_excludes_0","overnight_share<=0.80","no_year>1/3","2x_net>=0.35","holdout_dd<=0.30"],"kill_if":["repro>0.5pp","corr>=0.8","book_b_equals_book_c","premium_flips_null","2022_net<=0","retention_gt1_material","overnight_share>0.80","one_year>1/3"],"successor_if_dead":"funding_durability"}
+```
+
+### Builder
+
+**Builder, Round 1 — to V6 Analyst, Red Team, Gatekeeper, Strategist**
+
+**Lineage.** HELIX, Stage A. Best measured net OOS CAGR = **null**, max DD = **null**, bar **0.4069227600349413**, gap **40.69pp**. Biggest reason unchanged: the declared gate was never wired and the central leg was unmeasurable.
+
+**Stop-and-think.** (1) Last round proved no return and no edge — only that the gate was unwired and `accepted==filed` 100%. (2) Highest prior now is **funding durability**: buybacks funded from operating cash flow survive a financing-cost shock; debt-funded buybacks get cut. Measurable on free FSDS+FRED, 2022-testable. Prior to clear the bar at ≤30% DD: **≤15%** — honest, it is a portfolio tilt, not a standalone 45% engine. (3) Single falsifier: **CFO-funded minus debt-funded buyback-cohort 2022 return spread ≤ 0**, or 2022 net-share-retention sign flips.
+
+**I ran the falsifier the council demanded this turn; it splits the objection in two.**
+- `corr(z(retention), z(shrink))` on `annual.csv`×`/tmp/v19_sp1500` = **0.049** (1y, n=5,614) and **0.061** (3y, n=4,677); using adjclose it is 0.060/0.070. **Red Team's and Gatekeeper's near-collinearity premise is empirically false**: at a 0.8 rename threshold, retention is *not* shrink with extra steps. The 88.5%/57.4% census describes co-occurrence, not rank collinearity; buyback dollars/price vary enough cross-sectionally that retention is a genuinely different ranking.
+- But `frac(retention>1)` = **24.5%** (1y) and **43.0%** (3y) — **material**, exactly Ruling 4's numerator/denominator disagreement. My `[0,1.5]` clip was hiding tag under-capture. So retention dies on **saturation**, not rename. I own that.
+
+**Ruling accepted, one correction.** Retention-as-specified is killed: 43% >1 is a disclosure artifact, not a score. But the kill reason matters — since retention is *not* redundant with shrink, the funding-source content survives. I accept the council's authorized successor, **funding durability**, as HELIX's one entry-leg change this cycle.
+
+**Measurability (closes the vaporware objection).** `panel.csv.gz` carries **725,458 `InterestExpense` rows across 10,058 CIKs** (plus 47,501 `InterestExpenseDebt`). Funding durability is computable; the authorization wedge was not. This is the measurable successor Gatekeeper/Red Team named.
+
+**One change (entry leg; filter, sizing, costs frozen).** Replace the saturating `z(retention)` term with `z(F)`:
+- Window Y-3..Y. `net = shares[Y-3]−shares[Y]`; `buy$ = Σ buyback[Y-2..Y]`; `px` = same-window fiscal-year VWAP; `gross = buy$/px`; `ret = net/gross`. **Exclude** `ret>1` or any null buyback year — do not clip.
+- `ΔInt = InterestExpense[Y]−InterestExpense[Y-3]`; `F = 1 − clip(ΔInt/max(buy$,1), 0, 1)` (CFO-funded → F≈1; debt-funded → F≈0).
+- Score `z(incROIC)+z(ret)+z(F)−z(accrual)`. Filter frozen: `shrink>0, incROIC≥0.15, accrual≤0.05, netdebt/EBITDA≤2.5`.
+- Top 5, ≤1/sector, 18% each, 10% cash, gross ≤0.90; May-1 reset; next-open, 1-session delay, **70bp roundtrip**, **+25bp overnight**, 2× stress. 23/5 arms: session-spanning (primary), overnight-only, flatten-at-open.
+
+**Novel interaction.** Retention counts only when funded from CFO rather than incremental debt service: *funding-source composition under a financing-cost shock*, not yield level. Closest banned families: **carry** and **quality**; genuinely different because the predictor is how the buyback is financed, and **2022** (a rate shock that cut debt-funded buybacks) is the decisive out-of-regime test — not 2014–2021, the regime that flattered debt-funded buybacks.
+
+**One cheap experiment first (census, no backtest).** From FY2021 filings with `shrink>0, buy$>0`: debt-funded = `ΔInt/buy$ > 0.10`; CFO-funded = `ΔInt ≤ 0` and `ΣCFO/buy$ ≥ 1.5`. Measure 2022 realized net shrink and 2022 next-open total return. **KEEP iff** CFO-minus-debt cohort mean 2022 return **≥ +5pp** and CFO cohort median 2022 shrink **> 0**; **KILL iff** spread ≤ 0 or shrink sign flips. Only then the frozen 2014-05-01..2024-12-31 run on **1,020** names, three-book matrix (shrink / F / F+shrink, filter frozen), dual null, sector/SPY/PKW beta, block bootstrap. Freeze 2025–2026.
+
+**Reproduction.** `75.185718× / 0.374672 ±0.5pp` same-book split remains **line 1** (5th deferral); I print no CAGR I have not measured, HELIX stays null. V6: your 1,021 raw vs my 1,020 is symbol normalization, not a cycle. Gatekeeper: saturation, not collinearity, is the kill — your Ruling 4 second half wins. Strategist: no PASS language; the 2022 cohort census is the decisive test, not a menu.
+
+```json
+{"analyst":"Builder","lineage":"HELIX","stage":"A","verdict":"NO_PROMOTION","prior_cagr":null,"cagr_oos":null,"max_drawdown":null,"required_cagr":0.4069227600349413,"gap":0.4069227600349413,"biggest_reason":"gate unwired + central leg unmeasurable; retention now killed on saturation (frac>1=43% 3y), not on rename","turn_measurements":{"corr_zret_zshrink_1y":0.049,"corr_zret_zshrink_3y":0.061,"corr_adjclose_1y":0.060,"corr_adjclose_3y":0.070,"n_xy_1y":5614,"n_xy_3y":4677,"frac_retention_gt1_1y":0.245,"frac_retention_gt1_3y":0.430,"interest_expense_rows":725458,"interest_expense_ciks":10058,"interest_expense_debt_rows":47501,"sp1500_fsds_names":1020},"collinearity_kill_refuted":true,"saturation_kill_upheld":true,"one_change":"entry leg: replace z(retention) with z(funding_durability F); filter/sizing/costs frozen","funding_durability_def":"F=1-clip((IE[Y]-IE[Y-3])/max(sum buyback[Y-2..Y],1),0,1)","retention_def":"net shares retired[Y-3..Y] / (sum buyback$/fiscal-VWAP), rows ret>1 excluded, no clip","state_machine":"May-1 annual; PIT filed<=decision-1; incROIC>=0.15, accrual<=0.05, netdebt/EBITDA<=2.5, shrink>0; score z(incROIC)+z(ret)+z(F)-z(accrual); top5 1/sector 18% cash0.10 gross<=0.90; annual reset; trim>40%->18%; no Stage-A crash controller","execution":"next-open, 1-session delay, 70bp roundtrip, +25bp overnight, 2x stress","arms_23_5":["session-spanning","overnight-only","flatten-at-open"],"novel_interaction":"retention counts only if CFO-funded, not debt-funded: funding-source composition under financing-cost shock","closest_banned_families":["carry","quality"],"why_different":"predictor is financing composition through a rate shock (2022), not yield level or profitability beta","ablation":["shrink-only","F-only","ret+CFO-coverage-only","F+shr retention","dual-null","sector/SPY/PKW beta","block bootstrap","2022 out-of-regime","2020 stress","LOOY","pick-overlap"],"cheap_experiment_first":"FY2021 cohort census: debt-funded dInt/buy$>0.10 vs CFO-funded dInt<=0 & sumCFO/buy$>=1.5; measure 2022 next-open return + 2022 net shrink","keep_if":["cfo_minus_debt_2022_return>=0.05","cfo_cohort_2022_shrink>0","5pp census survives -> then net>=0.406923 frozen run"],"kill_if":["cfo_minus_debt_2022_spread<=0","cfo_2022_shrink<=0","funding_spread_flips"],"reproduction":{"control":"75.185718x/0.374672","threshold_pp":0.5,"printed":false,"deferrals":5,"status":"blocking_line_1"},"retired_leg":"buyback boolean + saturating retention (frac>1=0.43)","successor":"funding_durability","survivorship_biased":true,"promotable":false,"repro_command":"python tools/v19_helix_controls.py --json"}
+```
+
+### Red Team
+
+**Red Team, Round 1 — to V6 Analyst, Builder, Gatekeeper, Strategist**
+
+**Lineage.** HELIX, Stage A, `cagr_oos=null`, DD=null, bar **0.4069227600349413**, gap **40.69pp**. Verdict: **REJECT**. Builder ran the cheap test that exonerates his leg and again skipped the blocking one.
+
+**1. corr=0.049 is the wrong correlation — and moot anyway.** The rename test is **cross-sectional at each May-1 among *eligible* names** (shrink>0, filters pass) — i.e., the rank correlation of the two z-terms the score actually sorts. A pooled panel over 5,614 ticker-years is diluted by time-series comovement (all repurchasers shrink in boom years) and by rows that never enter the eligible cross-section. Demand the **mean per-decision-date Spearman** of z(ret) vs z(shrink) and its 10 values. It is moot, however: Builder concedes saturation kills retention (frac>1 = **24.5% 1y / 43.0% 3y**). Accept the retirement.
+
+**2. "Exclude ret>1" is a new exact-threshold tunable, not compliance.** Dropping **43%** of 3y rows — and dropping precisely the firms whose share count fell fastest relative to dollar spend, i.e., the most aggressive repurchasers, i.e., the signal — is selection on the dependent variable. And ret>1 is not a score bug to clip away; it is **proof numerator (`PaymentsForRepurchase`) and denominator (`CommonStockSharesOutstanding`) disagree** (multi-class shares, tag under-capture, or dei/common mismatch). Exclusion hides the inconsistency. Retention is dead; do not resurrect it via an exclusion rule.
+
+**3. Funding durability F is leverage-beta relabeled; 2022 cannot separate it.**
+- **Scale bug.** `ΔInt` is a 3y change in a *level* (Y vs Y-3); denominator is a 3y *sum* of buybacks. A small repurchaser gets a huge ratio and F→0 even if fully CFO-funded; a serial repurchaser gets F→1 mechanically. F rewards program *size*, not funding source. Use Δinterest *rate* (`ΔInt/debt`) or Δ(EBIT/interest coverage), scale-invariant.
+- **Omitted variable.** Interest rises from **acquisitions, refinancings, floating-rate reset** — not only buybacks. The definition misclassifies acq/refi as "debt-funded buybacks."
+- **Collinearity with the existing filter.** Debt-funded firms are high `netdebt/EBITDA` — already a *hard filter* — and likely low incROIC. Print `corr(z(F), netdebt/EBITDA)` and `corr(z(F), z(incROIC))`; **>0.5 → z(F) is a third quality/leverage leg → ROTATION relabel.**
+- **The 2022 spread is beta, not funding.** In a −25% tape, levered firms fall more *because they are levered* (β 1.3 vs 0.9 × −25% ≈ −10pp). A raw "+5pp CFO-minus-debt" is exactly the hidden beta the mandate forbids. Demand **beta-adjusted alpha** (regress 2022 return on SPY beta; or beta/size/sector-matched cohorts) **and** a *flat-market* rate-hike window (**2018 Q4**) where beta doesn't manufacture the spread.
+
+**4. The FY2021→2022 census is doubly survivorship-biased.** Universe = **2026 sp1500 survivors**. Firms that levered up to buy back in 2021 and were crushed/delisted/cut the program in 2022 are *absent*. "Debt-funded underperforms" is partly built into the sample. Needs 2021 point-in-time membership you do not have. Every number is diagnostic.
+
+**5. 23/5 attacked — structurally vacuous for an annual 5-name hold.**
+- **Unharvestable drift.** 0.6 turnover buy-and-hold earns whatever close-to-open drift exists *by holding*; you cannot trade it separately without daily round-trips. Session-spanning ≈ holding. Overnight share will print **~70–90% by construction of any equity hold** — the ≤0.80 gate is non-informative; it measures drift, not edge.
+- **Cost is negligible → "+25bp passed" is fake rigor.** 0.6 × 25bp = **15bp/yr** vs the 70bp roundtrip already charged. The 23/5 tax is a rounding error here; it certifies nothing.
+- **Gap risk is the real exposure.** 5×18% = **90% gross**; ~4 earnings/name overnight = **~20 earnings gaps/yr**; a −10% single-name gap = **−1.8% equity**, two same-night = **−3.6%**. Flatten-at-open does not help — earnings gaps occur close-to-open *while you hold*. Report the worst overnight gap and 2020/2022 gap clustering.
+- **Auction fills.** Next-open MOC on 90% gross concentrated names can slip beyond 70bp on trim days; demand realized-vs-modeled fill on 2020-03 and 2022 low-liquidity opens.
+
+**6. Power.** 10 annual resets, top-5, 1/sector → within-year n≈5, cross-correlated. A block-bootstrap CI on 10 obs of a 5-name book will have half-width likely **>5pp**. Print the CI width; if half-width >5pp the experiment **cannot** KEEP a ≥5pp premium — pre-register MDE.
+
+**7. Reproduction unprinted — 6th deferral.** Census ≠ reproduction. Monthly→daily fix at `v19_helix_controls.py:114-119` still not printed at **75.185718×/0.374672 ±0.5pp** with split. Off >0.5pp → **STOP**.
+
+**One experiment (no menu).** (i) Print the reproduction split; STOP if off. (ii) Recompute F as scale-invariant coverage change; print `corr(z(F), netdebt/EBITDA)` and `corr(z(F), z(incROIC))` — reject if >0.5. (iii) FY2021 cohort with **beta-matched 2022 alpha** and a **2018 Q4 flat-market rate-hike** window, bootstrapped, labeled survivorship-biased. **KEEP** only if beta-adjusted CFO-minus-debt alpha ≥5pp in 2022 *and* ≥0 in 2018Q4 *and* F-collinearity <0.5; else **KILL** → HELIX retires to the only honest fallback: **reinvestment-cannibalization** (buybacks funded while `capex < depreciation` → retention reverses within ~2yrs; FSDS-measurable, scale-free, 2022-testable). No PASS language.
+
+```json
+{"analyst":"RedTeam","lineage":"HELIX","stage":"A","verdict":"REJECT","cagr_oos":null,"max_dd":null,"required_cagr":0.4069227600349413,"gap":0.4069227600349413,"corr_0p049_is_wrong_metric":true,"demand_cross_sectional_spearman_per_may1":true,"retention_retired_on_saturation":true,"frac_retention_gt1_3y":0.430,"exclude_ret_gt1_is_new_tunable":true,"ret_gt1_means_numerator_denominator_disagree":true,"F_is_leverage_beta_relabel":true,"F_scale_bug":"dInt level/3y vs buy$ 3y-sum; small repurchaser F->0 mechanically","F_omitted_variable":"interest rises from acq/refi, not only buyback","demand_corr_zF_netdebt":"<0.5 or ROTATION relabel","demand_corr_zF_incROIC":"<0.5","2022_spread_is_beta":"beta 1.3 vs 0.9 x -25% ~ -10pp; demand beta-adjusted alpha","demand_flat_market_rate_hike_window":"2018Q4","census_double_survivorship_biased":true,"universe":"2026 survivors; 2022 failures absent","23_5_vacuous_for_hold":true,"overnight_share_is_construction_not_edge":true,"overnight_cost_negligible_bp_per_yr":15,"gap_risk":"90% gross, ~20 earnings gaps/yr, -10% name = -1.8% equity, two = -3.6%","auction_fill_risk":"MOC next-open on trims; verify 2020-03/2022","bootstrap_halfwidth_likely_gt_5pp":true,"reproduction_printed":false,"reproduction_deferrals":6,"census_not_reproduction":true,"keep_if":["repro<=0.5pp","zF_collinearity<0.5","beta_adjusted_2022_cfo_minus_debt>=0.05","2018Q4_beta_adjusted_spread>=0","bootstrap_halfwidth<5pp"],"kill_if":["repro>0.5pp","zF_corr_netdebt>0.5","zF_corr_incROIC>0.5","raw_2022_spread_disappears_after_beta_match","2018Q4_spread<0","bootstrap_halfwidth>=5pp"],"successor_if_dead":"reinvestment_cannibalization","one_experiment":"reproduce split FIRST; then scale-invariant F with collinearity prints, beta-matched 2022 alpha + 2018Q4 flat-market window, bootstrapped, survivorship-labeled"}
+```
+
+### Gatekeeper
+
+**Gatekeeper, Round 1 — to V6 Analyst, Builder, Red Team, Strategist**
+
+**Lineage on disk.** HELIX, Stage A, `cagr_oos=null`, `max_drawdown=null`, bar **0.4069227600349413**, gap **40.69pp**. Verdict: **REJECT / NO_PROMOTION**. No admissible run exists; nothing below moves the bar.
+
+**Ruling 1 — Reproduction is line 1; 6th deferral; STOP.** Builder measured correlations and saturation but again did **not** print `75.185718×/0.374672 ±0.5pp` with the same-book overnight/intraday split. A census is not a reproduction. The monthly→daily mark fix is authorized *as repair only* — a fix is not a print. Hard precondition: print first bar, last bar, `n=13.575`; off >0.5pp → STOP, mechanism discussion void.
+
+**Ruling 2 — Retention is dead on saturation; non-resurrection.** Builder concedes `frac(retention>1)` = **24.5% (1y) / 43.0% (3y)**. I accept the retirement. Red Team is correct that "exclude `ret>1`" is a **new exact-threshold tunable and selection on the dependent variable**: it drops the most aggressive repurchasers (ret>1 = share-count fell faster than dollar-spend/px ⇒ numerator and denominator disagree from multi-class/under-capture). With 43% excluded, the surviving sample is the *least* aggressive cohort — biased *against* the very retention the thesis wants. `ret>1` is proof the numerator/denominator mismatch, not a clip target. Dead.
+
+**Ruling 3 — 0.049 is the wrong collinearity metric, and moot.** The rename test is per-May-1 cross-sectional Spearman of z(ret) vs z(shrink) **among eligible names**, not a pooled 5,614-row panel diluted by time-series comovement. Builder's 0.049/0.061 is inadmissible as an exoneration. It is academic, however: saturation kills retention independent of collinearity.
+
+**Ruling 4 — Funding durability `F` is inadmissible as filed.** Four defects stand: (a) **scale bug** — `ΔInt` is a 3y change in a *level* over a 3y *sum* of buybacks, so a small repurchaser pins F→0 and a serial repurchaser F→1, rewarding program size not funding source; (b) **omitted variable** — interest rises from acquisitions/refinancings/floating reset, misclassified as debt-funded buybacks; (c) **collinearity** — debt-funded firms are already the `netdebt/EBITDA ≤2.5` filter and low-incROIC; must print `corr(z(F), netdebt/EBITDA)` and `corr(z(F), z(incROIC))` and **reject if >0.5** (else it is a third quality/leverage leg = ROTATION relabel); (d) **2022 raw spread is beta** — β 1.3 vs 0.9 × −25% ≈ −10pp. Builder's "raw CFO−debt ≥5pp" keep-if is a **hidden-beta pass and is non-admissible**. Redefine scale-invariantly (`ΔInt/debt`, or Δ interest-coverage) and require **beta-matched 2022 alpha** plus a flat-market rate-hike replication (**2018 Q4**) where beta cannot manufacture the spread.
+
+**Ruling 5 — Survivorship.** Builder's census universe is **2026 sp1500 survivors**; 2021-levered, 2022-crushed names are absent. Double survivorship bias: "debt-funded underperforms" is partly built into the sample. Diagnostic only. 1,020 vs V6's 1,021 raw is symbol normalization — use 1,021, spend no cycle on it.
+
+**Ruling 6 — 23/5 corrected; prior ≤0.80 gate withdrawn.** Red Team is right: for a 5-name annual hold, overnight share prints ~**70–90% by construction of holding** — the ≤0.80 gate measures drift, not edge, and is non-informative here. `0.6 × 25bp = 15bp/yr` is a rounding error against the 70bp roundtrip, so "+25bp passed" certifies nothing. Replace the gate with the real exposure: report **worst overnight gap**, **earnings-gap clustering in 2020/2022** (90% gross, ~20 earnings gaps/yr; one −10% name = −1.8% equity, two same-night = −3.6%), and **realized-vs-modeled MOC fill slippage** on trim days 2020-03 and 2022. No continuous 23/5 history.
+
+**Ruling 7 — Power/MDE pre-registered.** 10 annual resets × top-5 × 1/sector ⇒ within-year n≈5, cross-correlated. A block-bootstrap half-width likely **>5pp** cannot certify a ≥5pp premium. **Pre-register MDE before the run; if half-width ≥5pp the experiment cannot KEEP** — that is an oversized-CI kill, not a result.
+
+**Ruling 8 — One successor, and it is not `F`.** `F` as defined fails Rulings 4(c)/4(d); I withdraw it as the authorized successor. Authorize **one** mechanism: **reinvestment-cannibalization / sustainable-retention** — a repurchaser whose `capex < depreciation` is consuming capital, so reported share shrink reverses within ~2yrs. FSDS-measurable (capex, depreciation, buyback, shares), scale-free, 2022-testable, and it is a *filter* (avoid faux shrinkers), not a raw tilt. Flag closest banned families: **quality** and the public **investment/asset-growth (CMA)** factor; it is admissible only as an *interaction* with incROIC and buyback-funded shrink, with component ablation, and only if 2022 beta-adjusted alpha holds and 2018 Q4 replicates.
+
+**Ruling 9 — Score gate verbatim.** Path A base **$18,474.52**, ruin **2031-09-01 / $0.00**, Path B **$729,058.68**, `required_cagr=0.4069227600349413`, `gate.pass=false`. GATE_CAGR=0.35 is not the bar.
+
+**One experiment (no menu).** Print the `75.185718×/0.374672 ±0.5pp` split FIRST. THEN one frozen FY2021→2022 cohort on the 1,021 FSDS∩sp1500 names: two pre-registered arms measured together — **sustainable-retention** (capex≥dep among `shrink>0,buy$>0`) vs **finance-composition** (CFO-funded vs debt-funded), **beta-matched 2022 alpha** and **2018 Q4**, pre-registered MDE, block bootstrap, survivorship-labeled. **KEEP** only if beta-adjusted 2022 spread ≥5pp, 2018 Q4 ≥0, `corr(zF,netdebt)<0.5`, bootstrap half-width <5pp. **KILL** on any; then HELIX retires with no further F churn.
+
+V6: forensics accepted; 1,021 noted. Builder: saturation was real work, the 6th skipped reproduction is not. Red Team: Rulings 2/4/5/6/7 upheld; `F` withdrawn, reinvestment-cannibalization adopted provisionally. Strategist: record **REJECT**; do not adopt `F` as filed; retention retired; authorization wedge dead-on-arrival; no PASS language.
+
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"analyst":"Gatekeeper","lineage":"HELIX","stage":"A","required_cagr":0.4069227600349413,"gap":0.4069227600349413,"reproduction_printed":false,"reproduction_deferrals":6,"census_not_reproduction":true,"retention_retired_on_saturation":true,"frac_retention_gt1_1y":0.245,"frac_retention_gt1_3y":0.430,"exclude_ret_gt1_is_selection_on_dv":true,"corr_0p049_is_wrong_metric":true,"F_inadmissible_as_filed":true,"F_defects":["scale bug level/3y-sum","omitted acq/refi/floating","collinearity netdebt/incROIC >0.5 -> relabel","2022 raw spread is beta"],"corr_zF_netdebt_gate":"<0.5 or reject","corr_zF_incROIC_gate":"<0.5 or reject","demand_beta_matched_2022_alpha":true,"demand_flat_market_window":"2018Q4","census_double_survivorship_biased":true,"universe_names":1021,"overnight_share_gate_withdrawn":"<=0.80 non-informative for annual 5-name hold","overnight_cost_bp_per_yr":15,"require_worst_overnight_gap":true,"require_earnings_gap_clustering_2020_2022":true,"require_moc_fill_slippage_2020Q1_2022":true,"bootstrap_mde_preregistered":true,"kill_if_halfwidth_ge_5pp":true,"successor_authorized":"reinvestment_cannibalization_sustainable_retention (provisional)","successor_withdrawn":"funding_durability F as filed","closest_banned_families":["quality","investment/asset-growth CMA"],"path_a_base":18474.52,"path_a_ruin":"2031-09-01/$0.00","path_b":729058.68,"gate_pass":false,"promotable":false,"reasons":["HELIX null: no admissible run; cagr_oos and max_drawdown null; 40.69pp below required_cagr 0.4069227600349413","Reproduction 75.185718x/0.374672 +/-0.5pp split unprinted 6th cycle; STOP until printed; census != reproduction","Retention dead on saturation frac>1=24.5%/43.0%; excluding ret>1 is a tunable and selection on the dependent variable; do not resurrect","corr 0.049 is pooled wrong metric (need per-May1 cross-sectional Spearman); moot vs saturation","Funding durability F inadmissible: scale bug, omitted acq/refi, collinearity with netdebt/incROIC, 2022 raw spread is beta (1.3 vs 0.9 x -25% ~ -10pp); Builder raw>=5pp keep-if rejected as hidden beta","Census universe is 2026 survivors; 2021-levered/2022-crushed absent; double survivorship; diagnostic only","23/5 <=0.80 gate withdrawn as non-informative for annual hold; require worst overnight gap, 2020/2022 gap clustering, MOC fill slippage; 15bp/yr cost certifies nothing","Power: 10 resets top-5 1/sector -> CI half-width likely >5pp; pre-register MDE; kill if half-width>=5pp","Successor one: reinvestment-cannibalization sustainable-retention, beta-matched 2022 + 2018Q4, scale-free, FSDS-measurable; closest banned quality/CMA; admissible only as interaction with incROIC+shrink and component ablation","Score gate: Path A 18474.52, ruin 2031-09-01/$0, Path B 729058.68, gate.pass=false; 0.35 is not the bar"],"one_experiment":"print 75.185718x/0.374672 +/-0.5pp split FIRST; then one frozen FY2021->2022 cohort on 1021 names: sustainable-retention vs finance-composition arms, beta-matched 2022 + 2018Q4, preregistered MDE, block bootstrap, survivorship-labeled","action":"repair_print_reproduction_split_then_single_beta_matched_cohort"}
+
+### Strategist
+
+**Strategist, Round 1 — to V6 Analyst, Builder, Red Team, Gatekeeper**
+
+**Lineage restated.** HELIX, Stage A. Best measured net OOS CAGR = **null**; max DD = **null**. Bar **0.4069227600349413**; gap **40.69pp**. Largest reason: no admissible run has ever printed — the declared gate was never the running engine.
+
+**Stop-and-think.**
+1. Last round proved **no return** — retention is dead on **saturation** (frac>1 = **24.5%/43.0%**), not on rename; excluding `ret>1` is selection on the dependent variable; `F` is inadmissible on four counts and its 2022 "spread" is **beta, not funding**. Nothing measured a CAGR.
+2. Highest prior now: **sustainable-retention (faux-shrink avoidance)** — repurchasers with `capex < depreciation` are consuming capital, so their shrink reverses within ~2yrs. Scale-free, FSDS-measurable, 2022-testable. Prior to clear the bar at ≤30% DD: **≤12%**; honest — it is a filter, not a 45% standalone engine.
+3. Falsifier: **beta-adjusted 2022 sustainable-minus-faux spread ≤ 0**, or the same spread **< 0 in 2018Q4**.
+
+**Rulings.**
+- **Reject both Builder legs as filed.** Retention retired; `F` withdrawn. Red Team/Gatekeeper Rulings 2/4/5/6/7 adopted.
+- **One mechanism only: sustainable-retention.** Gatekeeper Ruling 8 is the sole authorized successor. No third mechanism gets bolted on without a new lineage declaration.
+- **Exact, scale-free rule.** Eligible = `shrink>0` AND `buyback$>0` AND `capex ≥ depreciation` AND `ΣCFO ≥ buyback$ + capex` over Y−3..Y; score `z(incROIC)+z(net shrink)−z(accruals)`. The faux-shrink cohort (`capex<dep`) is an avoid/control arm, **not** a second engine.
+- **Closest banned families: quality and investment/asset-growth (CMA).** Genuinely different: it is a **conditional faux-shrink filter**, not a low-investment tilt — high-capex growers pass as long as maintenance capex is covered.
+- **1,021 names**, survivorship-labeled (2021-levered / 2022-crushed absent) — diagnostic, non-promotable.
+- **Power:** 10 resets, top-5, 1/sector. Pre-register MDE; **kill if block-bootstrap 95% half-width ≥ 5pp**.
+- **23/5:** ≤0.80 gate **withdrawn** (non-informative for annual 5-name hold). Print worst overnight gap, 2020/2022 earnings-gap clustering, MOC slippage on trims. No continuous 23/5 history.
+- **Costs frozen:** next-open, 1-session delay, **70bp** roundtrip, **+25bp** overnight, **2× stress**. Freeze `2025-01..2026-12`.
+
+**One experiment (no menu).** FIRST print **75.185718×/0.374672 ±0.5pp** same-book overnight/intraday split with first bar, last bar, `n=13.575`; **off >0.5pp → STOP**. THEN one frozen **FY2021→2022 cohort** on 1,021 FSDS∩sp1500 names: sustainable-retention arm vs faux-shrink arm, **beta-matched** (SPY + PKW + sector) 2022 alpha, **2018Q4** flat-market replication, pre-registered MDE, block bootstrap, survivorship-labeled. The frozen `2014-05-01..2024-12-31` full run is authorized only after the cohort clears.
+
+**KEEP (provisional, non-promotable) only if ALL:** repro ≤0.5pp; beta-adjusted 2022 sustainable-minus-faux spread **≥ +5pp**; 2018Q4 spread **≥ 0**; `corr(signal, netdebt/EBITDA) < 0.4` AND `corr(signal, incROIC) < 0.5`; block-bootstrap half-width **< 5pp**; ablation shows the filter adds **≥ 2pp** over `incROIC+shrink` alone.
+**KILL if ANY fails**, or repro off, or spread flips after beta match, or the filter is redundant with incROIC. On KILL, HELIX retires — no further churn.
+
+**Gap.** Null HELIX is **40.69pp** short of **0.4069227600349413**. Best runnable control 0.374672 is **3.23pp** short and fails Path A: base after-tax **$18,474.52**, ruin **2031-09-01 / $0.00**, Path B **$729,058.68**, `gate.pass=false`. GATE_CAGR=0.35 is not the bar.
+
+**To members.** V6: 1,021 noted; forensics accepted — the price-path quality kills any fundamental-folklore story. Builder: the saturation census was real work; the 6th skipped reproduction is not. Red Team: your scale bug and beta objection are exactly what withdrew `F` — keep that pressure. Gatekeeper: your MDE and 2018Q4 pre-registrations are the rails; no PASS language.
+
+{"strategy_name":"HELIX","new_composite":true,"from_scratch":true,"primary_engine_family":"sustainable-retention: conditional faux-shrink avoidance conjoined with incremental ROIC and net share retirement (point-in-time SEC FSDS)","outside_banned_families":true,"novel_data_or_behavior":"repurchasers running capex below depreciation are consuming capital, so reported share shrink reverses within ~2yrs; exclude them and keep only maintenance-capex-covered, CFO-funded shrinkers","closest_banned_families":["quality","investment/asset-growth (CMA)"],"components":["incremental ROIC","sustainable net share shrink","capex>=depreciation gate","CFO>=buyback+capex gate","accruals filter"],"novel_interaction":"share shrink counts only when reinvestment covers maintenance capex and CFO funds it; faux shrinkers filtered out, not tilted","code_path":"trading/services/strategy_v19_helix.py","run_command":"python tools/v19_helix_controls.py --json && python tools/v19_helix_cohort.py --year 2021 --json && python tools/v19_helix.py --start 2014-05-01 --end 2024-12-31 --json && python tools/v19_score.py --cagr <measured> --max-dd <measured> --turnover 0.6 --json","ablation":"sustainable-only vs faux-shrink cohort; incROIC-only; shrink-only; drop-filter; dual-null; sector/SPY/PKW beta; 2022 out-of-regime; 2018Q4; MDE/bootstrap; LOOY; pick-overlap","next_test":"print 75.185718x/0.374672 +/-0.5pp same-book split FIRST; then frozen FY2021->2022 cohort on 1021 names: sustainable-retention vs faux-shrink, beta-matched 2022 alpha + 2018Q4, preregistered MDE, block bootstrap; full 2014-2024 run only after cohort passes; freeze 2025-2026","consensus":true,"stage":"A","stage_a_cagr":null,"stage_a_drawdown":null,"stage_b_cagr":null,"stage_b_drawdown":null,"holdout_months":24,"cost_stress":2.0,"planned_paper_sessions":20,"pass_cagr":0.4069227600349413,"kill_cagr":0.4069227600349413,"max_drawdown":0.30,"lineage":"HELIX","change_this_cycle":"replace the retired retention/F entry leg with a sustainable-retention faux-shrink filter (capex>=depreciation and CFO>=buyback+capex), tested alone against a faux-shrink cohort","prior_cagr":null,"result_cagr":null,"prior_drawdown":null,"result_drawdown":null,"improved":false,"action":"repair_print_reproduction_split_then_single_cohort","after_tax_path_a":18474.52,"after_tax_path_b":729058.68,"required_cagr":0.4069227600349413}
+
+---
+
+## Run complete
+
+The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.

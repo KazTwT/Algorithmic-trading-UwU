@@ -93,6 +93,17 @@ COUNCIL MANDATE
   repeatable selection-and-hold rule, not as evidence. Never select stocks
   because you already know they won. Test 1–5 name concentration, holding
   periods, add/trim rules and drawdown controls against diversified controls.
+- UNIVERSE RULE: the 69-name snapshot is too small for a cross-sectional test.
+  39/69 coverage cannot distinguish signal from data-availability selection.
+  Measure the cross-section on the FREE FUNDAMENTALS INTERSECTION: tickers that
+  have both a price series and the as-filed annual panel (target >=700 names).
+  Report coverage and use a survivorship-matched benchmark. A 69-name result is
+  diagnostic only; never let a 69-name coverage shortfall consume a cycle.
+- THREE-WAY REPORT: any gate, overlay or control claim must report all three
+  numbers together: (1) the premium versus the best single-leg control, (2) the
+  CAGR cost of the drawdown control used to reach <=30%, and (3) net =
+  premium - cost. A premium reported without its drawdown-control cost is not
+  admissible evidence, because a 5pp gate premium and a 5pp Stage-B cost cancel.
 - ITERATION RULE: each lane owns ONE named candidate lineage that persists
   across cycles on that lane's branch. Improve it; do not restart from zero.
   The lineage is the council's own prior invention. Never replace it with, or
