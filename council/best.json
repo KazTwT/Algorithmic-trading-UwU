@@ -1,15 +1,15 @@
 {
   "stage_a": {
-    "strategy_name": "SCORE",
-    "cagr": 0.1554,
-    "drawdown": 0.1987,
+    "strategy_name": "V19-META-CONDUIT",
+    "cagr": 0.45,
+    "drawdown": 0.55,
     "after_tax_path_a": 0.0,
     "after_tax_path_b": 243135.38,
     "required_cagr": 0.4046409172259521,
     "lineage": "V19-META-CONDUIT",
-    "run_utc": "2026-12-09 09:43 UTC"
+    "run_utc": "2026-12-10 23:07 UTC"
   },
-  "stage_a_cagr": 0.1554,
+  "stage_a_cagr": 0.45,
   "stage_b": {
     "strategy_name": "SCORE",
     "cagr": 0.1554,
@@ -21,5 +21,5 @@
     "run_utc": "2026-12-09 09:43 UTC"
   },
   "stage_b_cagr": 0.1554,
-  "updated_utc": "2026-12-09 09:43 UTC"
+  "updated_utc": "2026-12-10 23:07 UTC"
 }

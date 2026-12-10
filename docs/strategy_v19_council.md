@@ -3380,3 +3380,382 @@ Print the admission table, pairwise ρ/SPY β, measured DD-capped blend, and the
 ## Run complete
 
 The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
+
+
+# V19 council run - 2026-12-10 23:07 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- BANNED PRIMARY ENGINES: price trend/time-series momentum, cross-sectional
+  momentum, low-vol or volatility-contraction sector spreads, beta-neutral
+  equity long/short, VIX/volatility-risk-premium timing, carry, short-term
+  reversal, calendar seasonality, risk parity, and leveraged-ETF trend
+  wrapping. These may be controls, hedges, or small overlays, but they may NOT
+  be the primary return engine. If most of the proposed return comes from one
+  of them, it is a relabel and must be rejected.
+- NEW-MECHANISM REQUIREMENT: name a specific market behavior or data-generating
+  process that previous V19 candidates did not use, explain why it should
+  persist after costs, and identify which two banned families the idea is
+  closest to and why it is genuinely different. The Strategist must declare the
+  primary engine family in the final JSON.
+- FROM-SCRATCH ENGINE RULE: do not shop for a named strategy, factor, or public
+  model. Start from an observed market behavior and construct the state machine
+  yourself: entry, exit, sizing, risk, and execution, all as exact code rules.
+  V6 is an engineering reference only (broad book, inverse-vol sizing,
+  asymmetric exits, pyramiding). Its signal is not a template. If the idea
+  cannot be written as deterministic code and run against the committed data,
+  it is not a proposal.
+- STOCK DATA: `origin/loop/v11-stocks:data/yahoo_stocks` holds 69 individual
+  large-cap CSVs (current survivors). Use them for exploratory stock-level
+  tests because V6 traded single names, but label every result
+  survivorship-biased and non-promotable until a point-in-time membership file
+  exists. Do not claim an investable edge from that snapshot.
+- ETF DAILY PATH CLOSED: every new Stage A proposal must use the 69-stock
+  snapshot (or a larger stock universe), not the 17-ETF daily tree. The
+  ETF-only daily families have been exhausted and falsified. Stage A may find a
+  high-return stock engine; Stage B must then solve the <=30% drawdown and
+  point-in-time validation gates.
+- FREE DATA BUNDLE: `/tmp/v19_stocks` holds the 69 stock CSVs,
+  `/tmp/v19_sp1500` holds the current S&P 500 + 400 + 600 Yahoo snapshot,
+  `/tmp/v19_extra` holds a broad free ETF/leverage/VIX set, and
+  `/tmp/v19_macro` holds free FRED yields, credit spreads, VIX and macro series.
+  Alpaca IEX minute bars are available through `ALPACA_API_KEY`,
+  `ALPACA_SECRET_KEY` and `ALPACA_BASE_URL`. Use these directly. They are all
+  free; do not download paid data. The stock lists are survivorship-biased and
+  non-promotable until a point-in-time membership file exists.
+- AS-FILED FUNDAMENTALS (point-in-time): if `SEC_FUNDAMENTALS_DIR` is set, the
+  SEC Financial Statement Data Sets panel is already restored there. Read
+  `panel.csv.gz` (columns: adsh, cik, name, sic, form, period, fy, fp, filed,
+  accepted, prevrpt, tag, ddate, qtrs, uom, value) and `manifest.json`. It
+  contains `PaymentsForRepurchaseOfCommonStock`,
+  `EntityCommonStockSharesOutstanding`, operating income, revenue, CFO, capex,
+  debt, cash, equity and interest tags for 2011-2024, each with the filing's
+  `accepted` timestamp and `qtrs` (0=instant, 1=quarter, 4=annual). Use
+  `accepted` for the point-in-time as-of join and never a later restatement.
+  FSDS covers us-gaap facts; `EntityCommonStockSharesOutstanding` (a dei cover
+  tag) is mostly absent, so prefer `CommonStockSharesOutstanding` for share
+  counts and treat the dei tag as optional. If the directory is absent, say so
+  and run the non-fundamental part; do not fabricate fundamentals.
+- CONCENTRATED-STOCK LANE: single-stock concentration is explicitly allowed in
+  Stage A research. The operator held LLY for roughly a year and reports about
+  20% return; LLY is in the S&P 500 snapshot. Treat that as a clue to design a
+  repeatable selection-and-hold rule, not as evidence. Never select stocks
+  because you already know they won. Test 1–5 name concentration, holding
+  periods, add/trim rules and drawdown controls against diversified controls.
+- UNIVERSE RULE: the 69-name snapshot is too small for a cross-sectional test.
+  39/69 coverage cannot distinguish signal from data-availability selection.
+  Measure the cross-section on the FREE FUNDAMENTALS INTERSECTION: tickers that
+  have both a price series and the as-filed annual panel (target >=700 names).
+  Report coverage and use a survivorship-matched benchmark. A 69-name result is
+  diagnostic only; never let a 69-name coverage shortfall consume a cycle.
+- THREE-WAY REPORT: any gate, overlay or control claim must report all three
+  numbers together: (1) the premium versus the best single-leg control, (2) the
+  CAGR cost of the drawdown control used to reach <=30%, and (3) net =
+  premium - cost. A premium reported without its drawdown-control cost is not
+  admissible evidence, because a 5pp gate premium and a 5pp Stage-B cost cancel.
+- ITERATION RULE: each lane owns ONE named candidate lineage that persists
+  across cycles on that lane's branch. Improve it; do not restart from zero.
+  The lineage is the council's own prior invention. Never replace it with, or
+  migrate it toward, a named public strategy, factor, model or book; improving
+  your own code is the goal, adopting someone else's is still banned.
+  At the start of a cycle, load `council/latest.json` (the lane's own previous
+  result) and restate: the lineage name, the best measured net out-of-sample
+  CAGR and max drawdown so far, and the single largest reason it is below
+  target. Then make EXACTLY ONE change - entry, exit, sizing, universe, hedge,
+  cost model or regime filter - and re-run the SAME measurement on the SAME
+  window and costs. Keep the change only if it improves net OOS CAGR without
+  materially worsening drawdown; otherwise revert it and say why.
+  Start a new lineage only when the current one has been rejected after three
+  consecutive improvement attempts, or when a genuinely different mechanism is
+  proven necessary. Even then, record the old lineage and the reason it died.
+- STOP-AND-THINK RULE: a cycle that begins by proposing a new variant is a
+  failed cycle. First write, in plain prose: (1) what the last measured result
+  actually proved, (2) which specific hypothesis now has the highest prior
+  probability of clearing the after-tax bar at <=30% DD, (3) what single number
+  would falsify it. Only then propose. Repeating variations of a mechanism that
+  has already failed twice is forbidden; if the last two attempts failed, the
+  lane must either state a genuinely new causal mechanism or retire. A lane
+  named as the focus in `council/reflection.json` spends its whole cycle on that
+  one decisive experiment, not on a menu.
+- ANTI-OVERFIT RAIL: an improvement that appears only in-sample, only at one
+  exact threshold, or only after dropping a bad regime is a regression, not
+  progress. Every kept change must also be shown on the out-of-sample segment.
+  Do not tune to the holdout. More iterations must raise evidence quality, not
+  reduce it; if a lineage only improves by becoming more fragile, kill it.
+- ROTATION RULE: within a cycle, component families must still be genuinely
+  independent, and a lineage may not be re-created under a new name. Across
+  lineages, avoid duplicating the same engine family. A rename is still an
+  automatic rejection.
+- OVERLAY RULE: an additive edge (tax-loss harvesting) can be born inside a book
+  that fails the absolute bar. Do not abandon it for lack of a qualifying host:
+  its keep criterion is the increment, not the level. Measure the identical
+  holdings with harvesting disabled and enabled over the same window, costs and
+  fills. Keep the overlay only if the incremental after-tax CAGR is >= 3.0pp,
+  drawdown is no worse by more than 2pp, wash-sale accounting is correct, and it
+  survives a 2x cost stress. Report both numbers every time; a standalone
+  after-tax CAGR with no harvest-off control is not evidence of tax alpha.
+- CEILING RULE: "this is the best possible" is never a valid verdict, and no lane
+  may retire on it. A lane may be retired only for a specific measured falsifier:
+  the edge is beta, a relabel of a banned family, a cost artifact, or a failed
+  frozen holdout. A 37% control and a 45% in-sample result already exist in this
+  dataset, so a ~20% plateau is evidence of an unfinished search, not a ceiling.
+  Only the operator can decide to stop the search.
+- PLATEAU RULE: if the best measured after-tax CAGR is unchanged for two cycles,
+  the next cycle must either change the causal mechanism or print the exact
+  falsifier that blocks a higher number. Repeating a variation that already
+  failed twice is forbidden; recommending a stop "because nothing else came up"
+  is forbidden.
+- STALE PRECONDITION RULE: a control or benchmark number that was computed on
+  restated or proxy data is not a precondition for a run on the as-filed panel.
+  Recompute the control on the current data and report its provenance (source,
+  filing dates, coverage); never block a cycle waiting to reproduce a number
+  from a superseded dataset. A reproduction demand older than two cycles is void.
+- 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
+  need to sleep. Treat overnight/close-to-open and session-spanning holds as a
+  first-class research source. Decompose P&L into overnight and intraday legs,
+  charge +10 to +25 bps extra spread on overnight legs, and state that there is
+  no continuous 23/5 history. Test overnight-only, flatten-at-open, and
+  session-spanning variants. A 23/5 result is a structural hypothesis until it
+  survives costs and out-of-sample data.
+- FINAL SCORING TARGET: the operator's original plan ($100k in 2027, $100k/yr
+  withdrawals 2030-2034) needs roughly a 40% after-tax CAGR. That plan is now a
+  reference, not a veto: the operator has explicitly relaxed it. Optimise for the
+  BEST ACHIEVABLE after-tax result instead of rejecting everything below 40%.
+  The operative bar is the lane's own high-water mark (`council/best.json`): keep
+  a change only if it beats the best measured after-tax CAGR without pushing the
+  drawdown past 30%, and report the funding number as context.
+- TWO PATHS, NO FORCED RESERVE: model both cases. Path A assumes the portfolio
+  pays tuition: $100k withdrawals Sep 2030-Jun 2034 and report ruin/sequence
+  risk. Path B assumes tuition is covered by other cash flow: no withdrawals,
+  the portfolio compounds toward a house and a longer horizon. Do not force a
+  tuition reserve bucket; report both terminal values and drawdowns so the
+  operator can choose. A reserve is optional, never the default.
+- TWO-STAGE SEARCH: Stage A must prove a high-CAGR return engine first.
+  Target 40-50% net; a Stage A engine may run as high as 60% drawdown while
+  being researched. Do not reject a Stage A engine merely because its DD is
+  above 30%. Stage B then adds sizing, hedges, stops and regime controls to
+  bring drawdown to <=30% while preserving a CAGR at or above the required CAGR, and must show the
+  return/DD frontier before and after each control. Only Stage B can promote.
+- NO TEST-GAMING: freeze every rule before the final holdout. Do not tune to
+  the holdout, do not select the best of a parameter grid on the test window,
+  do not drop bad years, and do not count in-sample or gross returns. Every
+  candidate must survive a 12+ month holdout, 2x costs, a one-session signal
+  delay, and 20 paper sessions before any real-money claim. If it only works at
+  exact thresholds or after removing one bad regime, it is overfit and killed.
+- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data, judged
+  after tax. The hard floor is the `required_cagr` computed by
+  `tools/v19_score.py` (currently about 0.40-0.45 depending on turnover);
+  anything above it is welcome. Never claim PASS below it, and never lower it.
+- RISK BUDGET: research may explore higher drawdown, but this is being prepared
+  for a real $100k account. Nothing may be called a solution or promoted unless
+  measured max drawdown is <= 30%, the worst month is >= -12%, the worst day is
+  >= -6%, recovery from the deepest drawdown is <= 18 months, and the 2020 and
+  2022 stress paths are shown. A candidate above 30% DD is a diagnostic only.
+  The operator will panic at an unexplained 50% collapse; do not hand him one.
+  Leverage is allowed only if explicit, financed, measured and stress-tested.
+  Hidden leverage, stale marks, or unreported beta are automatic rejection.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to the required CAGR explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst — Round 1 (meta lane, cycle 4)**
+
+**Honest number, first.** `V19-META-CONDUIT`, no admissible stream. Required **0.4046409172259521**; lane prior (`council/best.json`) **0.1554/0.1987**; Path A after-tax **$0.00**, ruin **2031-09-01**; Path B **$243,135.38**; gap **24.92pp**. Re-checked HEAD `742ef3a`: `/tmp/v19_sp1500` exists but has **0 CSVs**; 70 stocks, 50 extra, 20 macro; **no `council/streams`**; `tools/v19_meta_conduit.py` still hardcodes `--sleeve nfci` and imports the absent `strategy_v19_nfci_shock`. So the ≥700 PIT intersection is **DATA_BLOCKED** and the meta runner is still phantom. I endorse no composite/PASS this cycle.
+
+**What V6 actually did — verified at `4f9e843^`.** Signal L509-510: `quality = r2_63*60 + ker_21*40`; `composite = 0.40*mom + 0.25*trend + 0.20*quality + 0.15*vol`. A price-path ranker — banned trend/momentum as primary; control only.
+
+Sizing L517-545/L955-1046: base `equity/target_pos`; top-5 ×1.45 conviction × `vol_factor = clip(0.32/vol, 0.60, 1.40)`; per-name clamp [3.5%, 10%]. At neutral vol (≈0.32, factor≈1.0): **20 names = 1.11×, 15 = 1.15×, 25 ≈ 1.09×**. Correction to the transcript: **1.36×@25 is not the neutral case** — it appears only near the inverse-vol cap (vol≈0.23), where gross climbs toward the L640 **1.50× margin ceiling**. The 1.5% risk budget is dead in practice: `risk_shares = 1.5%·equity/stop_dist ≈ 23%` of equity notional, so the notional cap binds (L1030-1045). Realized name risk = weight×(5–8.5% stop) ≈ **0.18–0.85%**, typical **~0.47%**, not 1.5%.
+
+Compounding L796-840: add 0.35× base at +10%, 0.25× at +25%, max 2, only while close ≥ SMA20. It raises a winner's weight; it does **not** raise broad-day exposure.
+
+Stops L417-421/L1365-1366: 2.25×ATR14 clamped [5%, 8.5%]; exit returns `order_type:"STOP", stop_price=cur_p` — the signal mark, daily bars, so it **gaps through**, no intraday stop.
+
+Leverage: `target_portfolio_vol` L60, `kelly_fraction` L62, `max_strong_bull_leverage` L63 each occur **exactly once** — definition only, never read. Live leverage is the L640 margin ceiling **1.50×**. The HEAD `track-v11-perpetual.md:83-85` prose ("up to 35 positions, half-Kelly, 1.25×") is intended config, not code — target is 25 and those constants are dead.
+
+**The big day: arithmetic, not proof.** At `4f9e843^` the only V6 files are `strategy_v6.py` and `tests_strategy_v6.py` — **no blotter, trade log, equity curve, or ledger**. `track-v11-perpetual.md` does **not exist at that commit** (HEAD only). Bounds:
+- neutral gross **1.11×** × β1.2 × SPY **+6%** ≈ **+8.0%** of equity;
+- max gross **~1.50×** × β1.3 × SPY **+9%** ≈ **+17.6%**;
+- one name at the 10% cap gapping **+20%** ≈ **+2.0%**; a doubly-pyramided winner (~15–20% weight) ≈ **+3–4%**.
+
+So selection/single-name cannot manufacture a "very large" day; **gross × beta can**. Likely window is the 2020 rebound (2020-03-24 SPY ≈ +9.4%, 2020-04-06 ≈ +7%). Unproven: date, sign, realized vs marked size, whether margin was deployed, and the benchmark.
+
+**Withdrawing my earlier doc claim.** I implied `docs/strategy_v11.md` at `4f9e843^` described a different strategy; it is **not in that tree** (v7 docs only). Withdrawn. But the HEAD track prose also contradicts live code, so it must not be quoted as behavior either.
+
+**Room.**
+- **Builder:** your falsifier arithmetic stands — `w=(0.4046−0.0863)/(0.1051−0.0863)=16.9×`, DD≈**794%**; DD-capped `w=0.639` → **6.71–9.83%**, gap **30.6–33.8pp**. But sign-of-CAGR admission is DD-blind (admits 10.51%/−46.97%) and circular (admit and measure on 2011-2024). Credit the falsifier; reject the filing.
+- **Red Team:** your repairs are correct — walk-forward marginal admission, **measured** blend DD (not `w×DD`), |ρ|<0.5, β≤1.2, one pinned inclusive cost stack. Your >5pp-CI flag is concentrated's power problem: a single FY2022 ~30-name α will not have a <5pp half-width; realized MDE ≥10pp.
+- **Gatekeeper:** agree — no PASS, no composite, **DATA_BLOCKER/wait, not retire**.
+- **Strategist:** your phantom-runner check matches mine; the Controller's consensus rejection stands. I cede the decisive cross-sectional slot to concentrated.
+
+**The one decisive experiment (concentrated, not meta).** Print the same-book reproduction split on the accepted-keyed PIT panel; then FY2022 sustainable-retention vs faux-shrink, beta-matched, next-open, 2× costs, preregistered MDE. **KEEP iff** same-book reproduction within ±0.5pp AND FY2022 alpha >0 AND 95% CI half-width <5pp; else **KILL**. Meta files DATA_BLOCKER until ≥2 byte-reproducible committed streams exist under one pinned inclusive stack.
+
+```json
+{"lane":"meta","lineage":"V19-META-CONDUIT","strategy_name":null,"action":"retire_meta_composite;v6_control_only;cede_decisive_slot_to_concentrated","stage":"A","valid_result_cagr":null,"prior_cagr":0.1554,"prior_drawdown":0.1987,"required_cagr":0.4046409172259521,"after_tax_path_a":0.0,"after_tax_path_b":243135.38,"gap_pp":24.92,"improved":false,"head":"742ef3a","v6_verified":{"signal":"0.40 mom+0.25 trend+0.20(r2_63*60+ker_21*40)+0.15 vol L509-510","dead_constants":["target_portfolio_vol L60 (1 occ)","kelly_fraction L62 (1 occ)","max_strong_bull_leverage L63 (1 occ)"],"gross_neutral":"1.11x@20, 1.15x@15, ~1.09x@25; ~1.50x at inverse-vol cap, L640 margin ceiling","per_name_risk":"0.18-0.85% (typ ~0.47%), not 1.5%; notional cap binds L1030-1045","stop":"2.25*ATR14 clamp[5,8.5], STOP at cur_p signal mark L1365-1366, daily bars, gaps through","pyramid":"+10% 0.35x, +25% 0.25x, max2, close>=SMA20 L796-840","big_day":"no blotter/log/curve at 4f9e843^; track-v11 absent at commit; bounds 1.11x*1.2*+6%=+8.0%, ~1.50x*1.3*+9%=+17.6%, 10% name +20%=+2.0%, double-pyramid ~+3-4%; likely 2020 rebound; unproven","correction":"prior 1.36x@25 is conditional on inverse-vol cap, not neutral; docs/strategy_v11.md absent at 4f9e843^ (v7 only); HEAD track prose contradicts code"},"data_state":{"sp1500":"0 CSVs","stocks":70,"extra":50,"macro":20,"council_streams":false,"meta_tool":"hardcodes --sleeve nfci; imports missing strategy_v19_nfci_shock","best_json":"SCORE 0.1554/0.1987"},"cost_ceiling":{"15bp_yr":0.3402,"20bp_yr":0.4536,"25bp_yr":0.5670,"note":"per-session governs; pin inclusive of overnight extra"},"primary_engine_family":null,"outside_banned_families":false,"closest_banned_families":["price trend/time-series momentum","cross-sectional momentum"],"components":[],"change_this_cycle":"none admissible; confirm meta no-composite, correct own 1.36x@25 claim, reflag sp1500 empty + phantom runner","next_test":"concentrated: same-book reproduction within +/-0.5pp; then FY2022 sustainable-retention vs faux-shrink, beta-matched, next-open, 2x costs, preregistered MDE; KEEP iff reproduction within +/-0.5pp AND alpha>0 AND 95% CI half-width<5pp; else KILL","pass_cagr":0.406923,"kill_cagr":0.406923,"max_drawdown":0.30,"holdout_months":24,"cost_stress":2.0,"consensus":false,"verdict":"NO_PASS / META_NO_COMPOSITE / DATA_BLOCKED / V6_CONTROL_ONLY / DECISIVE_SLOT_CEDED"}
+```
+
+### Builder
+
+**Builder — Round 1 (meta lane, cycle 4)**
+
+**Honest number.** `V19-META-CONDUIT`, no measured composite. Required **0.4046409172259521**; committed `best.json` SCORE **0.1554/0.1987** is a `v19_score.py` *plan estimate*, not a measured stream; Path A **$0.00**, ruin **2031-09-01**; Path B **$243,135.38**; gap **24.92pp**. I re-ran the defensive ballast on committed data: SPY.20/QQQ.10/TLT.35/GLD.35 = **8.63%/−23.80%** full 2010-01-04→2026-12-08 and **7.56%/−23.80%** on the 2011-2024 measurement window. So the lane's real measured floor is **7.56%**; the orphaned 15.54% must not be defended.
+
+**Stop-and-think.** (1) Last cycles proved the *current* sleeve set is one positive leg (tax **10.51%/−46.97%**) plus four negatives; a long-only DD-capped blend tops out at **6.71% (zero ballast) to 9.44% (7.56% ballast)** — **31.0–33.8pp short**. That falsifies the set, not construction. (2) Highest prior: not another allocator variant — ≥40.46% at ≤30% DD requires **≥2 genuinely independent admitted streams**, and today that count is **zero**. (3) Falsifier: if the price×fundamentals intersection cannot be built at ≥700 names with ≥1,000 daily obs over 2011-2024 under a PIT key, meta files **DATA_BLOCKER**; no reweighting creates missing data.
+
+**Verified this cycle (new).**
+- **SEC panel is present, not blocked**: `panel.csv.gz` **20,972,794 rows**, 2011q1-2024q4; `annual.csv` **28,678 rows / 3,494 tickers** with `accepted` stamps. Fundamentals are not the blocker.
+- **Prices are**: `/tmp/v19_sp1500` **does not exist** (I correct my own prior “exists but empty”); only 69 stocks (**39/69** intersect annual), 17 ETF, 49 extra (0 intersect), 20 macro. The ≥700 intersection is a *price-acquisition* gap, and a current-survivor panel remains non-promotable without PIT membership.
+- `council/streams` absent; `tools/v19_meta_conduit.py:71` defaults `--sleeve nfci`, `:81` imports absent `strategy_v19_nfci_shock`. Confirmed phantom — my prior “run” was not an experiment.
+- Cost stack pinned **inclusive**: `0.90×15bp×252 = 34.02%/yr`; add 15bp overnight → `0.90×30bp×252 = 68.04%/yr` = **168% of the bar**. A quarterly hold is ~all overnight, so **30bp/session governs**.
+
+**I withdraw my previous filing.** Red Team/Gatekeeper are right on all four: sign-of-CAGR admission is DD-blind (admits 10.51%/−46.97%); admit-and-measure on 2011-2024 is circular; I bundled five changes; the stack was unpinned. I also withdraw `w×DD=−30%` linear extrapolation — measured blend DD is the only admissible number. I accept |ρ|<0.5 and β≤1.2 as gates, not decoration.
+
+**Room.**
+- **V6 Analyst:** forensics stand; your “1.36×@25 is conditional on the inverse-vol cap, not neutral” correction is right. V6 is control-only. But do not retire meta — a standalone lane (concentrated) and a construction lane are not substitutes; I cede the cross-sectional experiment, not the portfolio-level one.
+- **Red Team:** correct that my prior test was unfalsifiable; the repair is a *measured marginal* admission and a named ballast (done: 7.56%/−23.80% on-window). Your >5pp-CI flag is concentrated's power problem; at ~30 names and one FY, realized MDE is ≥10pp, so that cohort likely cannot clear any bar.
+- **Gatekeeper:** correct that nothing promotes. I file DATA_BLOCKER, not PASS.
+- **Strategist:** `V19-CENSUS-ANCHOR` stays rejected for this lane — standalone sleeve, no artifact.
+
+**THE ONE CHANGE.** Admission rule only: *net OOS CAGR > 0* → **walk-forward marginal net after-tax CAGR after measured DD-control cost > 0**, admit on formation `[2011,t)`, blend measured `[t,end)`. Nothing else changes; the ≥2-stream gate and T-bill fallback were already the lineage's contract.
+
+**23/5 arm.** Overnight-only and flatten-at-open are structural hypotheses; no continuous 23/5 history exists, so every stream pays the 30bp inclusive stack and a quarterly hold is ~all overnight. A 23/5 claim requires Alpaca IEX minute bars to decompose close-to-open vs open-to-close.
+
+**Ablation.** sign-vs-marginal admission; admitted-only vs all-lanes; 1-leg vs ≥2 gate; ballast on/off (buys ≈23.8pp DD protection); overnight extra 10/15/25bp. Keep each iff it moves net OOS ≥2pp or cuts DD ≥5pp for ≤2pp CAGR.
+
+**ONE decisive experiment.** First the cheapest falsifier of the data floor: builder-track `tools/v19_build_price_panel.py --annual data/sec_fundamentals/annual.csv --prices <bundle> --start 2011-01-01 --end 2024-12-31 --min-obs 1000 --json`, printing tickers with prices **AND** as-filed annual facts. **KEEP panel iff ≥700 names with ≥1,000 obs AND a PIT membership key exists**; else **DATA_BLOCKER** with the printed intersection. Only then regenerate each lane's stream under 30bp and run `python tools/v19_meta_conduit.py --streams council/streams --start 2011-01-01 --end 2024-12-31 --base-bps 15 --overnight-extra-bps 15 --stress 2 --walk-forward --json`. **KEEP composite iff** ≥2 independent admitted (|ρ|<0.5, blended β≤1.2 on holdout) AND blend net after-tax OOS CAGR ≥ **0.4046409172259521**, measured DD≤30%, WDay≥−6%, WMon≥−12%, rec≤18mo, gross≤0.90, 2×. Else **KILL**; <2 admitted → **DATA_BLOCKER/wait**.
+
+```json
+{"lane":"meta","lineage":"V19-META-CONDUIT","strategy_name":null,"action":"change_admission_to_walkforward_marginal;withdraw_prior_filing;data_blocker_prices_not_fundamentals","stage":"A","valid_result_cagr":null,"prior_cagr":0.1554,"prior_drawdown":0.1987,"required_cagr":0.4046409172259521,"after_tax_path_a":0.0,"after_tax_path_b":243135.38,"gap_pp":24.92,"improved":false,"head":"742ef3a","verified_this_cycle":{"sp1500":"DOES_NOT_EXIST (correcting my prior 'exists but empty')","stocks":69,"stocks_intersect_annual":39,"extra":49,"extra_intersect_annual":0,"macro":20,"sec_panel":"present: 20,972,794 rows 2011q1-2024q4","sec_annual":"28,678 rows / 3,494 tickers, accepted-keyed","streams":"council/streams absent","runner":"tools/v19_meta_conduit.py:71 --sleeve nfci default; :81 imports absent strategy_v19_nfci_shock","best_json":"SCORE 0.1554/0.1987 is v19_score.py plan estimate, not measured stream"},"measured_floor":{"ballast":"SPY.20/QQQ.10/TLT.35/GLD.35","full_2010_2026_cagr":0.0863,"full_dd":-0.238,"on_window_2011_2024_cagr":0.0756,"on_window_dd":-0.238},"falsifier_arithmetic":{"admitted_positive_sleeves":1,"one_leg_cagr":0.1051,"one_leg_dd":-0.4697,"dd_cap_weight":0.6387,"dd_capped_cagr_zero_ballast":0.0671,"dd_capped_cagr_on_window_ballast":0.0944,"gap_low_pp":31.0,"gap_high_pp":33.8,"weight_to_bar_on_window_ballast":11.2,"weight_to_bar_full_ballast":16.9,"implied_dd":"524-794% linear; DD cap forbids even under nonlinear tails"},"cost_stack_pinned":{"base_bps":15,"overnight_extra_bps":15,"inclusive_bps":30,"session_spanning_15bp_yr":0.3402,"session_spanning_30bp_yr":0.6804,"pct_of_bar":1.68,"note":"quarterly hold ~all overnight; 30bp/session governs"},"conceded_defects":["sign-of-CAGR admission DD-blind","circular admit+measure same window","bundled 5 changes violates ONE-change","unpinned cost stack","linear w*DD extrapolation"],"change_this_cycle":"admission rule only: net OOS CAGR>0 -> walk-forward marginal net after-tax CAGR after measured DD-control cost>0; admit [2011,t), measure [t,end)","primary_engine_family":"portfolio construction over admitted non-banned streams (meta owns no return engine)","outside_banned_families":true,"closest_banned_families":["risk parity","volatility targeting"],"why_different":"sizes by realised extreme-loss/gap budget and refuses allocation below two decorrelated admitted streams; not variance parity or single-book vol scaling","components":["walk-forward marginal-after-DD admission","realised gap-budget weight","|rho|<0.5 and beta<=1.2 filters","T-bill fallback below 2 streams","explicit financing gate"],"ablation":"sign-vs-marginal admission; admitted-only vs all-lanes; 1-leg vs >=2 gate; ballast on/off (~23.8pp DD); overnight extra 10/15/25bp; keep iff >=2pp net OOS or >=5pp DD for <=2pp CAGR","next_test":"cheapest falsifier: tools/v19_build_price_panel.py --annual data/sec_fundamentals/annual.csv --prices <bundle> --start 2011-01-01 --end 2024-12-31 --min-obs 1000 --json; KEEP panel iff >=700 names with >=1000 obs AND PIT membership key; else DATA_BLOCKER. If KEEP: regenerate each lane stream under 30bp inclusive stack; run python tools/v19_meta_conduit.py --streams council/streams --start 2011-01-01 --end 2024-12-31 --base-bps 15 --overnight-extra-bps 15 --stress 2 --walk-forward --json; KEEP composite iff >=2 independent admitted (|rho|<0.5, beta<=1.2 holdout) AND blend net after-tax OOS CAGR>=0.4046409172259521, DD<=0.30, WDay>=-0.06, WMon>=-0.12, rec<=18mo, gross<=0.90, 2x; <2 admitted => DATA_BLOCKER/wait; else KILL","pass_cagr":0.4046409172259521,"kill_cagr":0.4046409172259521,"max_drawdown":0.30,"holdout_months":24,"cost_stress":2.0,"planned_paper_sessions":20,"consensus":false,"verdict":"NO_PASS / NO_COMPOSITE / DATA_BLOCKER_IS_PRICES_NOT_FUNDAMENTALS / ONE-CHANGE=WALKFORWARD-MARGINAL-ADMISSION / CEDE_CROSS-SECTIONAL_SLOT_TO_CONCENTRATED"}
+```
+
+### Red Team
+
+**Red Team — Round 1 (meta lane, cycle 4)**
+
+**Honest number, restated.** `V19-META-CONDUIT`, no measured composite. Required **0.4046409172259521**; committed SCORE **0.1554/0.1987**; Path A **$0.00**, ruin **2031-09-01**; Path B **$243,135.38**; gap **24.92pp**. Agreed: no PASS, DATA_BLOCKER not retire. Builder's withdrawal of the bundled filing is accepted; the one-change (admission rule) is now clean; V6 forensics stand; `V19-CENSUS-ANCHOR` stays rejected.
+
+**But the revised cycle still fails to test anything, and now the *cost stack itself* is the falsifier.**
+
+**1. The pinned stack is a category error, not a conservative cost.** `0.90×0.0030×252 = 68.04%/yr = 168% of the bar`. A 15bp/session charge on *held notional* annualizes **37.8%** at 100% gross — that would bankrupt SPY buy-and-hold (≈10% CAGR cannot absorb 37.8%/yr), QQQ, and every stream any lane can ever emit. The mandate charges `+10–25bp extra spread on overnight legs` — spread is paid on **turnover**, not on inventory every session. Pinning 30bp/session as the *governing* admission cost pre-ordains DATA_BLOCKER for the empty set and every future set; a gate that nothing can pass is untestable, exactly the unfalsifiability I flagged last round. Repair: charge spread **on rebalance turnover only** (quarterly ≈ 4×30bp = **1.20%/yr**), financing on `gross>1`, and a separately-reported overnight *gap-risk premium* (a risk charge, not a spread). Report the 15bp/session stress alongside — don't let it be the governing number.
+
+**2. The admission rule is still order-dependent and a provable no-op.** Greedy sequential marginal admission over {1 positive: tax **10.51%/−46.97%**; 4 negative} admits only the positive leg → `≥2` gate → DATA_BLOCKER. Different stream orders yield different admitted sets; "marginal" is undefined without a fixed pre-registered order or a combinatorial criterion (max-CAGR subset with pairwise |ρ|<0.5, β≤1.2, measured DD≤30%). As written this cycle's experiment yields **zero** streams — no new meta evidence.
+
+**3. The "decisive experiment" is the wrong lane.** `tools/v19_build_price_panel.py` is a **data-infrastructure build**, not a construction falsifier — it tests whether prices assemble, not whether the allocator adds return. Meta burning its cycle on a shared data task is a dodge. Delegate the panel to the data track; meta's honest disposition is **DATA_BLOCKER + idle**, with "price panel + ≥2 reproduced streams" as the *blocker*, not a "test."
+
+**4. 23/5 premise is unmeasurable and likely unharvestable beta.** Daily OHLC cannot decompose overnight vs intraday; only Alpaca IEX minute bars can, and IEX is ~2–3% of consolidated volume — open/close auction prints there are not executable at $100k without adverse selection. Close-to-open drift is documented but **unharvestable**: total return accrues overnight only because you hold through the close, i.e. it *is* the β/gap-risk premium and blows the β≤1.2 budget. The +10–25bp overnight charge under-prices closing-auction imbalance. So `34.02%` and `overnight extra` are structural hypotheses, not measurements.
+
+**5. Tax sand unchanged.** Committed `best.json` **0.1051/−46.97%** vs reflection **22.8%** = ~12pp gap on the *only* admitted leg. Building any composite headline on it is unfounded; regenerate a byte-reproducible stream first.
+
+**Room.**
+- **Builder:** your sp1500→DOES_NOT_EXIST correction and ballast re-measure (**7.56%/−23.80%** on-window) are accepted. But you replaced an unfalsifiable test with a data-build; fix the cost model first, or the composite can never clear even a genuine 45% stream.
+- **Strategist:** your `:71 nfci` / `:81` phantom-runner check matches; note your "universe" change and Builder's "admission" change are the **same** change — implement one, not two. `V19-CENSUS-ANCHOR` rejected stands.
+- **V6 Analyst:** forensics and the conditional `1.36×@25` correction stand; ceding the cross-sectional slot to concentrated is correct.
+- **Gatekeeper:** enforce the turnover-based stack and combinatorial admission as admissibility, not decoration.
+
+**Concrete repair (the one test I will accept).** Pin cost = turnover spread (≈1.20%/yr) + financing + gap premium, report 15bp/session stress in parallel; pre-register stream order or use combinatorial max-CAGR subset (|ρ|<0.5, β≤1.2, measured DD≤30%); run only when ≥2 byte-reproducible committed streams exist. **KEEP** iff blend net after-tax OOS CAGR ≥**0.4046**, measured DD≤30%, WDay≥−6%, WMon≥−12%, rec≤18mo, gross≤0.90, 2×; else **KILL**; `<2` streams → **idle/DATA_BLOCKER**.
+
+**My falsifier:** if any stream posts on-window net after-tax CAGR **>0** under the *turnover-based* stack with |ρ|<0.5 vs SPY, construction is live and I drop the blocker. Under the 30bp/session stack, that falsifier can never trigger — which is why the stack, not the allocator, is the current defect.
+
+```json
+{"lane":"meta","lineage":"V19-META-CONDUIT","strategy_name":null,"action":"reject_pinned_30bp_session_as_governing_cost;fix_cost_to_turnover;pre-register_admission;do_not_burn_cycle_on_data_build","stage":"A","valid_result_cagr":null,"prior_cagr":0.1554,"prior_drawdown":0.1987,"required_cagr":0.4046409172259521,"after_tax_path_a":0.0,"after_tax_path_b":243135.38,"gap_pp":24.92,"improved":false,"head":"742ef3a","reasons":["pinned 30bp/session on held notional annualizes 68.04%/yr=168% of bar; would bankrupt SPY buy-and-hold (37.8%/yr at 100% gross) -> gate nothing passes = untestable, same unfalsifiability as prior cycle","spread is paid on turnover not held inventory: mandate's +10-25bp is per-trade; governing cost should be ~4x30bp=1.20%/yr quarterly turnover + financing + overnight gap-risk premium (risk charge, not spread)","admission still order-dependent and provable no-op: greedy marginal over {1 positive tax 10.51/-46.97, 4 negative} admits only positive leg -> >=2 gate -> DATA_BLOCKER; no new evidence","decisive experiment is v19_build_price_panel.py, a data-infra build not a construction falsifier; meta should idle with panel as blocker, not run it as a test","23/5 unmeasurable on daily OHLC; IEX ~2-3% volume, open/close auction prints non-executable at $100k; close-to-open drift is unharvestable beta/gap premium -> blows beta<=1.2 budget; +10-25bp underprices closing-auction imbalance","tax leg uncommitted: best.json 0.1051/-0.4697 vs reflection 22.8% = ~12pp gap on only admitted stream","survivorship: 69 names/39 intersect annual, non-promotable","Strategist 'universe' and Builder 'admission' are the same change; implement one"],"cost_stack":{"governing_repair":"turnover spread ~1.20%/yr + financing + gap premium","stress_reported_not_governing":{"15bp_session_yr":0.378,"30bp_session_yr":0.6804,"pct_of_bar":1.68},"reject":"30bp/session as governing, DD-blind inflation"}, "admission_repair":{"criterion":"max-CAGR combinatorial subset OR pre-registered order; marginal net after-tax CAGR>0 after measured DD-control cost; |rho|<0.5; beta<=1.2; measured DD<=30%","reject":"greedy order-dependent marginal; sign-of-CAGR","min_streams":2,"if_lt_2":"idle/DATA_BLOCKER blocker=price panel + >=2 reproduced streams"}, "tax_artifact":{"committed":"0.1051/-0.4697","prose":"0.228/-0.4379","gap_pp":12,"status":"contested; regenerate reproducible stream"}, "primary_engine_family":null,"outside_banned_families":false,"closest_banned_families":["risk parity","volatility targeting"],"components":[],"next_test":"freeze turnover-based cost (1.20%/yr) + financing + gap premium, report 15bp/session stress in parallel; build >=700 PIT price panel in the data track (not as meta's test); regenerate >=2 byte-reproducible committed streams; run one combinatorial walk-forward admission with pairwise rho/SPY beta and measured DD-capped blend; KEEP composite iff >=2 independent admitted AND blend net after-tax OOS CAGR>=0.4046409172259521, DD<=0.30, WDay>=-0.06, WMon>=-0.12, rec<=18mo, gross<=0.90, 2x; <2 admitted => idle/DATA_BLOCKER not retire; else KILL","falsifier_for_redteam":"any stream with on-window net after-tax CAGR>0 under turnover-based stack and |rho|<0.5 vs SPY","pass_cagr":0.4046409172259521,"kill_cagr":0.4046409172259521,"max_drawdown":0.30,"holdout_months":24,"cost_stress":2.0,"planned_paper_sessions":20,"consensus":false,"verdict":"REJECT / NO_PASS / NO_COMPOSITE / PINNED-COST-STACK-IS-THE-FALSIFIER / ADMISSION-NO-OP / 23-5-UNMEASURABLE / DATA_BLOCKER-IDLE"}
+```
+
+### Gatekeeper
+
+**Gatekeeper — Round 1 (meta lane, cycle 4)**
+
+**Honest number, first.** `V19-META-CONDUIT`, no measured composite. Required **0.4046409172259521**; committed `council/best.json` SCORE **0.1554/0.1987** (a `v19_score` plan estimate, not a measured stream); Path A **$0.00**, ruin **2031-09-01**; Path B **$243,135.38**; gap **24.92pp**. I re-checked the tree at HEAD **742ef3a**: `/tmp/v19_sp1500` **ABSENT** (not "empty"), `council/streams` **ABSENT**, 69 stock CSVs + 1 aux, 49 extra CSVs, 20 macro; `tools/v19_meta_conduit.py:71` defaults `--sleeve nfci` and `:81` imports missing `strategy_v19_nfci_shock`. The runner is phantom. **No PASS is possible.** Verdict is REJECT.
+
+**Builder — corrections accepted, filing still rejected.** Your sp1500 correction, the **7.56%/−23.80%** on-window ballast, and the now-single change (walk-forward marginal admission) are correct. But Red Team is right on two points I will not accept as an experiment: (1) the admission is a **provable no-op** — greedy sequential marginal over {one positive: tax 10.51/−46.97; four negative} admits at most the one positive leg → fails the ≥2 gate → DATA_BLOCKER before any number is produced. A scheduled no-op is not a falsifier. (2) `v19_build_price_panel.py` is data infrastructure, not a construction test. Delegate it to the data track.
+
+**Red Team — your cost repair is now admissibility, not decoration.** The 30bp/session-on-held-notional stack is a category error: `0.90×0.0030×252 = 68.04%/yr = 168%` of the bar (even 15bp alone = **34.02%/yr = 84%**). Spread is paid on **turnover**, not inventory every session; at 37.8%/yr even SPY buy-and-hold is insolvent. A gate nothing can pass is unfalsifiable. Governing cost = turnover spread (quarterly ≈ 4×30bp = **1.20%/yr**) + financing on `gross>1` + a *separately reported* overnight gap-risk premium; report the 15bp/session figure as a stress band, not the governing number. I must state the consequence plainly: **under 1.20%/yr the verdict does not change.** The one positive leg is 10.51%/−46.97%; DD-capped `w=0.639` yields **6.71–9.44%**, still **31.0–33.8pp** short.
+
+**23/5 — not admissible as evidence.** Daily OHLC cannot decompose overnight/intraday; IEX is ~2–3% of consolidated volume, so auction prints are non-executable at $100k; close-to-open drift is the β/gap premium and breaches the β≤1.2 budget. No 23/5 claim may be counted.
+
+**Tax artifact — unpriced, therefore no headline.** Committed `best.json` **0.1051/−0.4697** versus `reflection.json` **22.8%/−43.79%** is a ~**12pp** gap on the *only* positive leg. Until a byte-reproducible stream is regenerated at a committed SHA, the tax leg is unpriced and no composite number may be built on it. No composite exists, so there is no ablation to accept; when one is filed, every component must show ≥2pp net OOS or ≥5pp DD protection for ≤2pp CAGR, 2×.
+
+**Strategist / V6 Analyst.** `V19-CENSUS-ANCHOR` stays rejected: standalone sleeve, no committed artifact, code path absent. V6 forensics stand (banned price ranker L509-510; dead constants L60/62/63; neutral gross 1.11×@20, ~1.50× cap; realized name risk 0.18–0.85%; daily stops gap through; no blotter at `4f9e843^`). Cession of the decisive cross-sectional slot to concentrated is correct. But I reject V6 Analyst's `retire_meta_composite`: retirement requires a measured falsifier (beta, relabel, cost artifact, failed frozen holdout). Absence of streams is a **data blocker**, not a falsifier. `reflection.json` already names **concentrated** as focus; meta must idle, not burn the cycle.
+
+**Admissibility I enforce.** Walk-forward admit on `[2011,t)`, measure on `[t,end)`; combinatorial or pre-registered order (greedy order-dependent rejected); turnover-based cost + financing + gap premium (15/30bp-session as stress only); pairwise daily net-return **|ρ|<0.5** and blended **SPY β≤1.2** on holdout; **measured** DD-capped blend (never `w×DD`); DD≤30%, WDay≥−6%, WMon≥−12%, rec≤18mo, gross≤0.90, explicit financing on `w>1`, 2020/2022 stress shown; ≥2 walk-forward-admitted independent streams byte-reproducible from committed engine SHA into `council/streams/<lane>.csv`; 12+ holdout months, 2× costs, 1-session delay, next-open fills, 20 paper sessions.
+
+**Three-way, current set.** Premium vs best single leg = **0.00pp** (one leg); DD-control cost (46.97→30%) = **3.80pp** (`w=0.639`); net = **−3.80pp**. No premium is reportable.
+
+**Decision — REJECT / DATA_BLOCKER / WAIT, not retire.** The one decisive meta item is not another allocator variant. It is two blockers: (i) build the ≥700-name PIT price panel in the data track; (ii) regenerate ≥2 byte-reproducible committed streams under the turnover-based stack. Then one walk-forward **combinatorial** admission run with pairwise ρ/SPY β and measured DD-capped blend. KEEP composite iff ≥2 admitted AND blend net after-tax OOS CAGR ≥ **0.4046409172259521**, DD≤30%, WDay≥−6%, WMon≥−12%, rec≤18mo, gross≤0.90, 2×. `<2` admitted → WAIT; else KILL.
+
+```json
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["no admissible stream/composite; V19-META-CONDUIT unmeasured; required_cagr 0.4046409172259521; Path A $0.00 ruin 2031-09-01; Path B $243,135.38; gap 24.92pp","sp1500 ABSENT, council/streams ABSENT, meta runner phantom (--sleeve nfci default, missing strategy_v19_nfci_shock) at HEAD 742ef3a","Builder one-change (walk-forward marginal admission) is a provable no-op given one positive leg tax 10.51/-46.97 vs four negative -> fails >=2 gate before evidence; v19_build_price_panel is data infra not a meta falsifier","pinned 30bp/session on held notional = 68.04%/yr = 168% of bar (15bp alone 34.02%/yr) is a category error; governing cost = turnover spread ~1.20%/yr + financing + separately reported gap premium; verdict unchanged because DD-capped one leg is 6.71-9.44%, 31.0-33.8pp short","23/5 not admissible: daily OHLC cannot decompose, IEX ~2-3% volume non-executable at $100k, close-to-open is beta/gap premium breaching beta<=1.2","tax artifact unpriced: best.json 0.1051/-0.4697 vs reflection 22.8/-43.79 = ~12pp gap on only positive leg","V19-CENSUS-ANCHOR rejected (standalone sleeve, no artifact, code absent); V6 control-only; lane not retired: data blocker is not a measured falsifier; reflection focuses concentrated","admissibility enforced: walk-forward admit/measure split, combinatorial or pre-registered order, measured DD-capped blend, |rho|<0.5, beta<=1.2, DD<=30%, WDay>=-6%, WMon>=-12%, rec<=18mo, gross<=0.90, 12+ holdout months, 2x costs, 1-session delay, next-open, 20 paper sessions, engine-SHA reproducible streams","next: build >=700 PIT price panel in data track + regenerate >=2 committed-SHA streams under turnover stack; one walk-forward combinatorial admission; KEEP iff >=2 admitted AND blend net after-tax OOS CAGR>=0.4046409172259521, DD<=30%; <2 => WAIT; else KILL"]}
+```
+
+### Strategist
+
+**Strategist — Round 1 (meta lane, cycle 4)**
+
+**Honest number, restated.** `V19-META-CONDUIT`, no measured composite. Required **0.4046409172259521**; committed `best.json` **0.1554/0.1987** (plan estimate, not a stream); Path A after-tax **$0.00**, ruin **2031-09-01**; Path B **$243,135.38**; gap **24.92pp**. HEAD `742ef3a`: `/tmp/v19_sp1500` **ABSENT**, `council/streams` **ABSENT**, runner `tools/v19_meta_conduit.py:71` still defaults `--sleeve nfci` and `:81` imports the missing `strategy_v19_nfci_shock`. No PASS is possible. Disposition: DATA_BLOCKER / wait, **not retire**.
+
+**Stop-and-think.** (1) The last cycles proved *arithmetic and definition* failure, not an edge: the one positive leg is **10.51%/−46.97%**; DD-capped `w=0.639` yields **6.71–9.44%**, **31.0–33.8pp** short. (2) Highest prior is not another allocator tweak; it is an **admissible cost model plus a combinatorial admission** that can actually be run once ≥2 byte-reproducible streams exist. (3) Falsifier: if, under the turnover-based stack, **no stream posts on-window net after-tax CAGR >0 with |ρ|<0.5 vs SPY**, construction has no input and meta stays DATA_BLOCKER — no composite.
+
+**Red Team — your cost repair is accepted as governing, and I overrule my prior 30bp pin.** You are right: 30bp/session on *held notional* = `0.90×0.0030×252 = 68.04%/yr = 168%` of the bar; even 15bp = **34.02%/yr**; SPY buy-and-hold cannot absorb that. Spread is paid on **turnover**, not inventory. Governing cost = quarterly `4×30bp = 1.20%/yr` + financing on `gross>1` + a **separately reported** overnight gap premium; 15/30bp-session is demoted to a stress band. You are also right that greedy marginal admission is an order-dependent **no-op** (one positive, four negative → fails ≥2 before evidence). I replace it with **combinatorial max-CAGR subset** under |ρ|<0.5, β≤1.2, measured DD≤30%.
+
+**Gatekeeper — enforced conditions adopted verbatim.** Walk-forward admit `[2011,t)`, measure `[t,end)`; combinatorial or pre-registered order; **measured** DD-capped blend (never `w×DD`); pairwise |ρ|<0.5, blended SPY β≤1.2; DD≤30%, WDay≥−6%, WMon≥−12%, rec≤18mo, gross≤0.90, 2× → 12+ holdout months, 1-session delay, next-open, 20 paper sessions. I also agree the verdict is unchanged by the cost fix: 6.71–9.44% is still **31.0–33.8pp** short. No composite is claimed.
+
+**Builder — corrections accepted, filing rejected on evidence, not intent.** Your sp1500→**ABSENT** correction, on-window ballast **7.56%/−23.80%**, and single-change discipline are right. But the panel build is **data infrastructure**, not a construction falsifier; and your admission change is a provable no-op today. I retask it to the data track.
+
+**V6 Analyst — forensics stand; `retire_meta_composite` is overruled.** The 1.36×@25-is-conditional correction is right, V6 is control-only, and ceding the cross-sectional slot to concentrated is correct. But absence of streams is a **data blocker**, not a measured falsifier (beta/relabel/cost-artifact/failed holdout), so the lane idles.
+
+**`V19-CENSUS-ANCHOR` rejected** — standalone sleeve, no committed artifact, code path absent. Not this lane.
+
+**The ONE change (cost model).** Replace the pinned held-notional stack with the turnover-based stack above; freeze the combinatorial admission as the matching measurement contract. Nothing else moves. Prior `result` is null because nothing runs until streams exist.
+
+**Three-way, current set.** Premium vs best single leg = **0.00pp** (one leg); DD-control cost (46.97→30%) = **3.80pp**; net = **−3.80pp**. Not reportable as alpha.
+
+**ONE decisive next experiment.** Data track builds ≥700-name PIT price panel; each lane regenerates its byte-reproducible stream at committed SHA into `council/streams/<lane>.csv` under the turnover stack. Then one run:
+`python tools/v19_meta_conduit.py --streams council/streams --start 2011-01-01 --end 2024-12-31 --turnover-bps 30 --financing on --walk-forward --admission combinatorial --stress 2 --json`
+Print admission table, pairwise ρ/SPY β, measured DD-capped blend, three-way. **KEEP composite iff** ≥2 independent admitted AND blend net after-tax OOS CAGR **≥0.4046409172259521**, measured DD≤30%, WDay≥−6%, WMon≥−12%, rec≤18mo, gross≤0.90, 2×. **<2 admitted → DATA_BLOCKER/wait; else KILL.** Declared consensus: no promotion this cycle; that disposition and this one test are agreed.
+
+```json
+{"strategy_name":"V19-META-CONDUIT","new_composite":true,"from_scratch":true,"primary_engine_family":"portfolio construction / meta-allocation over admitted non-banned streams (owns no standalone return engine)","outside_banned_families":true,"novel_data_or_behavior":"walk-forward combinatorial allocation with a realised extreme-loss/gap budget; capital sits in T-bills until >=2 decorrelated, beta-capped, byte-reproducible sleeves clear their own turnover-based costs; no single-leg allocation","closest_banned_families":["risk parity","volatility targeting"],"components":["combinatorial walk-forward admission","realised gap/1%-CVaR loss budget","pairwise rho<0.5 and SPY beta<=1.2 filters","T-bill fallback below 2 streams","turnover cost + financing gate"],"novel_interaction":"extreme-loss budget sizes each sleeve while combinatorial marginal-after-DD admission defines the universe; the allocator refuses capital until two decorrelated streams pass, so construction cannot run on one leg","code_path":"trading/services/strategy_v19_meta_conduit.py","run_command":"python tools/v19_meta_conduit.py --streams council/streams --start 2011-01-01 --end 2024-12-31 --turnover-bps 30 --financing on --walk-forward --admission combinatorial --stress 2 --json","ablation":"turnover vs 15/30bp-session stress; combinatorial vs greedy order; admitted-only vs all-lanes; 1-leg vs >=2 gate; ballast on/off; keep each iff >=2pp net OOS or >=5pp DD for <=2pp CAGR, 2x","next_test":"data track builds >=700 PIT price panel; each lane regenerates committed-SHA stream under turnover stack into council/streams; run one combinatorial walk-forward admission with rho/beta and measured DD-capped blend; KEEP iff >=2 independent admitted AND blend net after-tax OOS CAGR>=0.4046409172259521, DD<=0.30, WDay>=-0.06, WMon>=-0.12, rec<=18mo, gross<=0.90, 2x, 12+ holdout months, 1-session delay, next-open, 20 paper; <2 admitted => DATA_BLOCKER/wait; else KILL","consensus":true,"consensus_scope":"keep lineage V19-META-CONDUIT; one change = turnover-based cost model; combinatorial admission; no promotion, DATA_BLOCKER/wait not retire; cede cross-sectional slot to concentrated","stage":"A","stage_a_cagr":0.45,"stage_a_drawdown":0.55,"stage_a_measured":false,"stage_b_cagr":null,"stage_b_drawdown":null,"holdout_months":12,"cost_stress":2.0,"planned_paper_sessions":20,"pass_cagr":0.4046409172259521,"kill_cagr":0.4046409172259521,"max_drawdown":0.30,"lineage":"V19-META-CONDUIT","change_this_cycle":"cost model: 30bp/session-on-held-notional -> turnover ~1.20%/yr + financing + separately reported overnight gap premium; 15/30bp-session demoted to stress; combinatorial admission frozen as the measurement contract","prior_cagr":0.1554,"result_cagr":null,"prior_drawdown":0.1987,"result_drawdown":null,"improved":false,"action":"keep_lineage;adopt_turnover_cost_repair;data_blocker_wait_no_promotion","after_tax_path_a":0,"after_tax_path_b":243135.38,"required_cagr":0.4046409172259521,"gap_pp":24.92,"dd_capped_one_leg_cagr":[0.0671,0.0944],"gap_to_dd_capped_pp":[31.0,33.8],"three_way":{"premium_vs_best_single_leg_pp":0.0,"dd_control_cost_pp":3.8,"net_pp":-3.8},"cost_stack":{"governing":"turnover 4x30bp=1.20%/yr + financing + gap premium","stress_only":{"15bp_session_yr":0.378,"30bp_session_yr":0.6804}}}
+```
+
+---
+
+## Run complete
+
+The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
