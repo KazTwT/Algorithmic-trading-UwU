@@ -70,7 +70,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: data/sec_fundamentals
-          key: sec-fsds-2011q1-2024q4-v2
+          key: sec-fsds-2011q1-2024q4-v3
+          restore-keys: |
+            sec-fsds-2011q1-2024q4-
 
       - name: Report panel availability
         run: |

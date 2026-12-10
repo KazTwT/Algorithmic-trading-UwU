@@ -39,6 +39,7 @@ from pathlib import Path
 import pandas as pd
 
 BASE_URL = "https://www.sec.gov/files/dera/data/financial-statement-data-sets"
+TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 USER_AGENT = (
     os.environ.get("SEC_USER_AGENT") or ""
 ).strip() or "QuantTrader V19 research ops@quanttrader.local"
@@ -202,6 +203,160 @@ def process_quarter(zip_path: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     return merged[keep], subs
 
 
+def _sic_sector(sic: str) -> str:
+    """Coarse sector label from the SIC code; stable enough for a control."""
+    try:
+        code = int(str(sic).strip()[:4])
+    except (TypeError, ValueError):
+        return "UNKNOWN"
+    ranges = (
+        (100, 999, "AGRICULTURE"),
+        (1000, 1499, "MINING"),
+        (1500, 1799, "CONSTRUCTION"),
+        (2000, 3999, "MANUFACTURING"),
+        (4000, 4999, "TRANSPORT"),
+        (5000, 5999, "TRADE"),
+        (6000, 6999, "FINANCE"),
+        (7000, 8999, "SERVICES"),
+        (9000, 9999, "PUBLIC"),
+    )
+    for low, high, name in ranges:
+        if low <= code <= high:
+            return name
+    return "UNKNOWN"
+
+
+def _load_ticker_map(out: Path) -> dict[int, str]:
+    """CIK -> ticker from the SEC's own mapping file (free, no key)."""
+    path = out / "company_tickers.json"
+    if not path.is_file():
+        request = urllib.request.Request(
+            TICKERS_URL, headers={"User-Agent": USER_AGENT}
+        )
+        with urllib.request.urlopen(request, timeout=120) as response:
+            path.write_bytes(response.read())
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    mapping: dict[int, str] = {}
+    for value in raw.values():
+        try:
+            mapping[int(value["cik_str"])] = str(value["ticker"]).upper()
+        except (KeyError, TypeError, ValueError):
+            continue
+    return mapping
+
+
+def build_annual(panel: pd.DataFrame, out: Path) -> pd.DataFrame:
+    """Collapse the as-filed panel into the annual schema HELIX expects.
+
+    One row per (ticker, fiscal year), taken from the *earliest accepted*
+    original 10-K for that period.  Amended filings and later restatements are
+    deliberately ignored: the signal must be computable on the filing date.
+    """
+    annual_path = out / "annual.csv"
+    if panel.empty:
+        return pd.DataFrame()
+
+    form = panel["form"].fillna("").str.upper()
+    frame = panel[form.eq("10-K")].copy()
+    if frame.empty:
+        return pd.DataFrame()
+
+    flows = frame[frame["qtrs"].astype(str).eq("4")]
+    balances = frame[frame["qtrs"].astype(str).eq("0")]
+    flow_pivot = flows.pivot_table(
+        index=["adsh", "cik", "period", "accepted"],
+        columns="tag",
+        values="value",
+        aggfunc="first",
+    )
+    bal_pivot = balances.pivot_table(
+        index=["adsh", "cik", "period", "accepted"],
+        columns="tag",
+        values="value",
+        aggfunc="first",
+    )
+
+    def col(pivot: pd.DataFrame, name: str) -> pd.Series:
+        if name in pivot.columns:
+            return pivot[name]
+        return pd.Series(float("nan"), index=pivot.index)
+
+    merged = flow_pivot.join(bal_pivot, how="outer", suffixes=("_f", "_b"))
+    if merged.empty:
+        return pd.DataFrame()
+
+    def pick(name: str) -> pd.Series:
+        for candidate in (name, f"{name}_f", f"{name}_b"):
+            if candidate in merged.columns:
+                return merged[candidate]
+        return pd.Series(float("nan"), index=merged.index)
+
+    rows = pd.DataFrame(index=merged.index)
+    rows["operating_income"] = pick("OperatingIncomeLoss")
+    rows["net_income"] = pick("NetIncomeLoss")
+    rows["cfo"] = pick("NetCashProvidedByUsedInOperatingActivities")
+    rows["dep_amort"] = pick("DepreciationDepletionAndAmortization")
+    rows["shares"] = pick("CommonStockSharesOutstanding")
+    rows["assets"] = pick("Assets")
+    rows["equity"] = pick("StockholdersEquity")
+    rows["cash"] = pick("CashAndCashEquivalentsAtCarryingValue")
+    rows["debt_lt"] = pick("LongTermDebtNoncurrent").fillna(pick("LongTermDebt"))
+    rows["debt_cur"] = pick("DebtCurrent").fillna(pick("LongTermDebtCurrent"))
+    rows = rows.reset_index()
+
+    # sic lives on the filing, not the numeric facts; attach it by adsh.
+    sic_by_adsh = frame.drop_duplicates(subset=["adsh"]).set_index("adsh")["sic"]
+    rows["sic"] = rows["adsh"].map(sic_by_adsh)
+
+    rows["filed"] = pd.to_datetime(rows["accepted"], errors="coerce")
+    rows["fiscal_year"] = pd.to_numeric(
+        rows["period"].astype(str).str[:4], errors="coerce"
+    ).astype("Int64")
+    rows = rows.dropna(subset=["filed", "fiscal_year"])
+
+    debt = rows["debt_lt"].fillna(0.0) + rows["debt_cur"].fillna(0.0)
+    rows["nopat"] = rows["operating_income"] * 0.79
+    rows["invested_capital"] = (
+        rows["equity"].fillna(0.0) + debt - rows["cash"].fillna(0.0)
+    )
+    rows["net_debt"] = debt - rows["cash"].fillna(0.0)
+    rows["ebitda"] = rows["operating_income"] + rows["dep_amort"].fillna(0.0)
+    rows["total_assets"] = rows["assets"]
+
+    # Earliest original 10-K per (cik, fiscal year): point-in-time as-of view.
+    rows = rows.sort_values(["cik", "fiscal_year", "filed"])
+    rows = rows.drop_duplicates(subset=["cik", "fiscal_year"], keep="first")
+
+    tickers = _load_ticker_map(out)
+    rows["ticker"] = rows["cik"].astype(int).map(tickers)
+    rows = rows.dropna(subset=["ticker"])
+
+    annual = pd.DataFrame(
+        {
+            "ticker": rows["ticker"],
+            "fiscal_year": rows["fiscal_year"].astype(int),
+            "filed": rows["filed"].dt.strftime("%Y-%m-%d"),
+            "nopat": rows["nopat"],
+            "invested_capital": rows["invested_capital"],
+            "shares": rows["shares"],
+            "cfo": rows["cfo"],
+            "net_income": rows["net_income"],
+            "total_assets": rows["total_assets"],
+            "net_debt": rows["net_debt"],
+            "ebitda": rows["ebitda"],
+            "sector": rows["sic"].map(_sic_sector),
+        }
+    ).sort_values(["ticker", "fiscal_year"])
+    annual = annual.dropna(subset=["nopat", "invested_capital", "shares"])
+    annual.to_csv(annual_path, index=False)
+    print(
+        f"[sec_fsds] wrote {annual_path} ({len(annual):,} annual rows, "
+        f"{annual['ticker'].nunique():,} tickers)",
+        flush=True,
+    )
+    return annual
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--start", default="2011q1")
@@ -211,6 +366,11 @@ def main(argv: list[str] | None = None) -> int:
         "--keep-zips",
         action="store_true",
         help="Keep downloaded zips (default: delete to bound disk).",
+    )
+    parser.add_argument(
+        "--no-annual",
+        action="store_true",
+        help="Skip the annual.csv view (default: build it).",
     )
     args = parser.parse_args(argv)
 
@@ -297,6 +457,13 @@ def main(argv: list[str] | None = None) -> int:
     manifest["end"] = args.end
     manifest["generated_utc"] = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
+
+    if not args.no_annual:
+        annual = build_annual(panel_all, out)
+        manifest["annual_rows"] = int(len(annual))
+        manifest_path.write_text(
+            json.dumps(manifest, indent=2), encoding="utf-8"
+        )
 
     print(
         f"[sec_fsds] wrote {panel_csv} ({panel_all.shape[0]:,} rows) and "

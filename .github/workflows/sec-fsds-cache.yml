@@ -37,7 +37,7 @@ jobs:
     env:
       START: ${{ github.event.inputs.start || '2011q1' }}
       END: ${{ github.event.inputs.end || '2024q4' }}
-      CACHE_KEY: sec-fsds-${{ github.event.inputs.start || '2011q1' }}-${{ github.event.inputs.end || '2024q4' }}-v2
+      CACHE_KEY: sec-fsds-${{ github.event.inputs.start || '2011q1' }}-${{ github.event.inputs.end || '2024q4' }}-v3
     steps:
       - uses: actions/checkout@v4
 
@@ -53,6 +53,8 @@ jobs:
         with:
           path: data/sec_fundamentals
           key: ${{ env.CACHE_KEY }}
+          restore-keys: |
+            sec-fsds-2011q1-2024q4-
 
       - name: Build or refresh the panel
         env:
