@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-10 09:44 UTC",
+  "run_utc": "2026-12-10 18:22 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -20,15 +20,15 @@
   "cagr_oos": null,
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "phantom decisive command confirmed: concentrated tools/v19_helix.py:179-185 rejects --pit/--holdout/--cost-bps/--overnight-bps/--stress (argparse exit 2); statarb tools/v19_helix.py:35-40 is audit_panel only and /tmp/v19_sp1500 is absent (0 files) -> DATA_BLOCKED",
-    "coverage denominator corrected: panel buyback 64/69, shares 51/69, both 47/69; annual\u222969 any 39, buyback 37, shares 39; concentrated consumes only shares (51/69 panel, 39/69 annual) and statarb joint 47/69, all <55/69 -> pre-gate KILL stands; 28/69 is post-filter eligible universe",
-    "HELIX is two incompatible engines: concentrated 3 names/0.35 cap/no buyback vs statarb 20 names/0.80-0.90 gross/buyback quintile; ceding across branches is rotation violation",
-    "cost model charges overnight_extra_bps only on rebalance difference, not held gross -> 34.0/45.4/56.7% notional/yr undercharge at gross 0.90x252 and 15/20/25bp; inflates every CAGR",
-    "score verbatim: Path A $0.00 ruin 2031-09-01 (pretax 63,105.52; stressed 32,711.49), Path B $243,135.38 (pretax 246,983.76), required_cagr 0.4046409172, pass=false, gap 24.92pp",
-    "blend ceiling: reach w=0.993, DD<=30 forces w<=0.338 -> 19.46% (21.0pp short); risk-budgeted 0.2666 (13.8pp short); ballast co-crashes 2022; SEQUESTER declared long beta with no harvest-off twin",
-    "de-levered WDay -9.38% breaches -6%; 3 names at 35% -> -20% earnings gap = -7% book overnight, no intraday stop; 23/5 structural only",
-    "ablation disjunctive and inherits HELIX bar; never run; governor must be AND-conjunctive on identical holdings",
-    "lineage retires: no valid sleeve; one decisive item is builder-track runner with parsed flags, SHA, consumed-column coverage assert, held-notional overnight cost; KEEP iff net after-tax OOS CAGR>=0.406923, DD<=30%, WDay>=-6%, WMon>=-12%, rec<=18mo, gross<=0.90, alpha t>=2, AND-premium>=5pp; else KILL"
+    "no valid measured stream; V19-META-CONDUIT retired; required_cagr 0.4046409172259521; Path A $0.00 ruin 2031-09-01, Path B $243,135.38, gap 24.92pp",
+    "frozen command is a phantom on both hosted branches: concentrated argparse 7 flags exit 2; statarb audit-only with /tmp/v19_sp1500 absent -> DATA_BLOCKED",
+    "coverage gate evaluated on wrong column: consumed shares 51/69 panel, 39/69 annual, statarb joint 47/69, all <55/69; Builder's >=30 gate is post-hoc and rejected",
+    "Builder's one change is three: gate 55->30, signal changed to prior-3 median ROIC>=0.10 and share-shrink<=0, plus crosswalk; iteration-rule violation",
+    "crosswalk 30/69 zero rows incl JPM,XOM,GOOGL,MS,LLY,DIS is a sector-tilted residual universe; rebuild is a new experiment; 69 are survivors so survivorship-biased/non-promotable",
+    "cost: session-spanning overnight charge at 0.90 gross = 34.02/45.36/56.70%/yr at 15/20/25bp; no admissible session-spanning arm shown; both models must be printed",
+    "underpowered: ~13 annual rebalances IS; 24mo holdout ~2 rebalances = 6 positions; alpha t>=2 impossible; holdout cannot falsify",
+    "risk: 3x30%=0.90 gross beta 1.2-1.5; -20% gap on 30% name = -6.0% book overnight, two = -12%; de-levered WDay -9.38% breaches -6%; 2020/2022 stress paths not shown",
+    "meta retires as primary; JOINTCLOCK has no artifact and needs >=2 valid sleeves (zero exist); one decisive item is concentrated builder data-integrity prerequisite"
   ],
   "lineage": null,
   "change_this_cycle": null,
