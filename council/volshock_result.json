@@ -1,0 +1,255 @@
+{
+  "strategy_name": "VOLSHOCK-ABSORB",
+  "lineage": "GAT(retired)->Reclaim(KILL)->VOLSHOCK-ABSORB(new event mechanism)",
+  "survivorship_biased": true,
+  "promotable": false,
+  "data_dir": "/tmp/v19_stocks",
+  "universe_size": 69,
+  "fill_rule": "signal at close t, entry/exit at next open t+1 (1-session delay); gap-through stop fills at next open",
+  "costs": {
+    "one_way_bps": 10.0,
+    "overnight_extra_bps_per_night": 15.0
+  },
+  "params": {
+    "vol_mult": 3.0,
+    "atr_mult": 3.0,
+    "hold_days": 10,
+    "stop_atr": 2.25,
+    "vol_decay": 1.5,
+    "max_pos": 5,
+    "gross": 0.9
+  },
+  "dev_event_study": {
+    "volshock": {
+      "mode": "volshock",
+      "n": 204,
+      "mean_return": -0.0030362435607161607,
+      "t_return": -0.7269731725577485,
+      "mean_alpha": -0.006191772396826672,
+      "t_alpha": -1.752415421881702,
+      "hit_rate": 0.4362745098039216
+    },
+    "down_only": {
+      "mode": "down_only",
+      "n": 239,
+      "mean_return": -0.0021216928522864767,
+      "t_return": -0.5505550676384907,
+      "mean_alpha": -0.00482356937849208,
+      "t_alpha": -1.4553852013718207,
+      "hit_rate": 0.46443514644351463
+    }
+  },
+  "holdout_event_study": {
+    "volshock": {
+      "mode": "volshock",
+      "n": 43,
+      "mean_return": 0.006132514318871469,
+      "t_return": 0.7517791392560305,
+      "mean_alpha": 0.0036864840917955675,
+      "t_alpha": 0.43386644594746593,
+      "hit_rate": 0.5348837209302325
+    },
+    "down_only": {
+      "mode": "down_only",
+      "n": 54,
+      "mean_return": 0.004477624187087011,
+      "t_return": 0.6239343856221375,
+      "mean_alpha": 0.0059522573885476835,
+      "t_alpha": 0.7864333178640368,
+      "hit_rate": 0.5
+    }
+  },
+  "dev_portfolio": {
+    "volshock": {
+      "mode": "volshock",
+      "trades": 202,
+      "days": 3522,
+      "cagr": -0.029986289656478093,
+      "max_drawdown": -0.346898444114756,
+      "worst_month": -0.05879241096829235,
+      "worst_day": -0.03739700014085756,
+      "final_equity": 65310.155588524394,
+      "avg_hold_sessions": 3.9257425742574257,
+      "overnight_pnl_share": -0.832097779325727
+    },
+    "down_only": {
+      "mode": "down_only",
+      "trades": 232,
+      "days": 3522,
+      "cagr": -0.036255639015568275,
+      "max_drawdown": -0.40354775941729204,
+      "worst_month": -0.07674404903795018,
+      "worst_day": -0.05070033411134989,
+      "final_equity": 59645.2240582708,
+      "avg_hold_sessions": 3.7672413793103448,
+      "overnight_pnl_share": -0.6354036890258631
+    }
+  },
+  "holdout_portfolio": {
+    "volshock": {
+      "mode": "volshock",
+      "trades": 43,
+      "days": 486,
+      "cagr": -0.019844008034814564,
+      "max_drawdown": -0.08218071425818296,
+      "worst_month": -0.02008696340868421,
+      "worst_day": -0.02475645331024645,
+      "final_equity": 96199.82751666998,
+      "avg_hold_sessions": 3.5813953488372094,
+      "overnight_pnl_share": 3.2966797040201263
+    },
+    "down_only": {
+      "mode": "down_only",
+      "trades": 48,
+      "days": 486,
+      "cagr": -0.016520707626438424,
+      "max_drawdown": -0.09724702631487403,
+      "worst_month": -0.02008696340868421,
+      "worst_day": -0.04580231691251346,
+      "final_equity": 96831.29275309958,
+      "avg_hold_sessions": 3.5833333333333335,
+      "overnight_pnl_share": 1.4151238041098002
+    }
+  },
+  "cost_stress_2x_dev": {
+    "volshock": {
+      "mode": "volshock",
+      "trades": 202,
+      "days": 3522,
+      "cagr": -0.049679005543719956,
+      "max_drawdown": -0.5098421047970831,
+      "worst_month": -0.06397315796132697,
+      "worst_day": -0.038117000140857615,
+      "final_equity": 49015.789520291684,
+      "avg_hold_sessions": 3.9257425742574257,
+      "overnight_pnl_share": -0.832097779325727
+    },
+    "down_only": {
+      "mode": "down_only",
+      "trades": 232,
+      "days": 3522,
+      "cagr": -0.05802998481263755,
+      "max_drawdown": -0.5667916628601135,
+      "worst_month": -0.07956297806428336,
+      "worst_day": -0.05187033411135,
+      "final_equity": 43320.83371398865,
+      "avg_hold_sessions": 3.7672413793103448,
+      "overnight_pnl_share": -0.6354036890258631
+    }
+  },
+  "stress_2020": {
+    "volshock": {
+      "mode": "volshock",
+      "trades": 5,
+      "days": 253,
+      "cagr": -0.058960401195913725,
+      "max_drawdown": -0.07227986320427493,
+      "worst_month": -0.05052087000242089,
+      "worst_day": -0.03739700014085756,
+      "final_equity": 94123.53311064432,
+      "avg_hold_sessions": 2.6,
+      "overnight_pnl_share": 0.29351536229587016
+    },
+    "down_only": {
+      "mode": "down_only",
+      "trades": 6,
+      "days": 253,
+      "cagr": -0.08503849658382068,
+      "max_drawdown": -0.09790209172247533,
+      "worst_month": -0.07674404903795007,
+      "worst_day": -0.05070033411134989,
+      "final_equity": 91523.98333410184,
+      "avg_hold_sessions": 2.5,
+      "overnight_pnl_share": 0.4112312799501242
+    }
+  },
+  "stress_2022": {
+    "volshock": {
+      "mode": "volshock",
+      "trades": 11,
+      "days": 251,
+      "cagr": -0.06804542130344182,
+      "max_drawdown": -0.10602281951568715,
+      "worst_month": -0.058792410968292574,
+      "worst_day": -0.018284462528341372,
+      "final_equity": 93271.90887396834,
+      "avg_hold_sessions": 5.636363636363637,
+      "overnight_pnl_share": -0.3075593809656775
+    },
+    "down_only": {
+      "mode": "down_only",
+      "trades": 14,
+      "days": 251,
+      "cagr": -0.08854529037724646,
+      "max_drawdown": -0.12546100596846022,
+      "worst_month": -0.058792410968292574,
+      "worst_day": -0.018284462528341372,
+      "final_equity": 91243.85178808609,
+      "avg_hold_sessions": 4.928571428571429,
+      "overnight_pnl_share": -0.215331697290649
+    }
+  },
+  "ablation": {
+    "vol_gate_adds_bps_10d": -9.15,
+    "vol_gate_adds_pp_cagr": 0.63,
+    "verdict": "GATE_FAILS_IS_REVERSAL"
+  },
+  "keep_kill": {
+    "gate_adds_bps": -9.15,
+    "dev_net_cagr": -0.03,
+    "dev_max_dd": -0.3469,
+    "vol_shock_alpha_t": -1.752,
+    "verdict": "KILL"
+  },
+  "turnover_est": 5.195,
+  "score": {
+    "inputs": {
+      "cagr": -0.029986,
+      "max_dd": 0.346898,
+      "st_rate": 0.37,
+      "lt_rate": 0.2,
+      "turnover": 5.1948,
+      "start_equity": 100000.0
+    },
+    "path_a_withdrawals": {
+      "path": "A",
+      "terminal_pretax": 89547.46,
+      "terminal_after_tax": 0.0,
+      "taxes_paid": 0.0,
+      "withdrawals_net": 0.0,
+      "ruin": true,
+      "ruin_at": "2030-09-01",
+      "notes": []
+    },
+    "path_a_sequence_stress": {
+      "path": "A",
+      "terminal_pretax": 58483.63,
+      "terminal_after_tax": 0.0,
+      "taxes_paid": 0.0,
+      "withdrawals_net": 0.0,
+      "ruin": true,
+      "ruin_at": "2030-09-01",
+      "notes": [
+        "applied 35% drawdown stress at 2030-10-15"
+      ]
+    },
+    "path_b_compound": {
+      "path": "B",
+      "terminal_pretax": 80187.48,
+      "terminal_after_tax": 80187.48,
+      "taxes_paid": 0.0,
+      "withdrawals_net": 0.0,
+      "ruin": false,
+      "ruin_at": null,
+      "notes": []
+    },
+    "required_cagr_for_100k_left": 0.4906399363997546,
+    "gate": {
+      "cagr_ok": false,
+      "dd_ok": false,
+      "path_a_funds_school": false,
+      "path_b_after_tax_ok": false,
+      "pass": false
+    }
+  }
+}

@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-10 08:49 UTC",
+  "run_utc": "2026-12-10 17:45 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -20,16 +20,15 @@
   "cagr_oos": null,
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "Event retired by iteration rule: GAT(3)+HELIX(2)+Reclaim measured kill; strict-PIT IC -0.0215 t=-1.83, LS -4.65%/yr t=-1.86 vs legacy -5.71% t=-2.20, flips +4.04% t=2.03 on price^2; always-long +16.94% t=4.69 is beta",
-    "Concentration permutation null KILL survives: best dev p95 36.71% < 0.39197 (turnover 0.1) and < 0.41672 (turnover 1.0), C/D 1.224 < 1.389, median DD -44.63%/-38.30% breaches 30% in a majority; winners-only panel is upward-biased so kill is conservative",
-    "Null artifact defective as filed: line 156 p_pass_joint uses dds <= -0.30 selecting drawdowns deeper than 30% (inadmissible tail), admissible is dds >= -0.30; line 51 hardcodes 0.4167 and is not turnover-routed through v19_score.py; table is unquotable until fixed",
-    "Primary engine unavailable: on price-only daily bars any selector is momentum/trend/quality (V6 l.510) = banned family, random draws are null-killed; concentrated retired on engine-family grounds, not just percentile",
-    "Risk gates unmeasured and unpassable: no worst day/month/recovery/2020/2022, no gap fills; 30%x-20% gap = -6.0% and 20%x-30% = -6.0% exactly, close stops fill after the gap",
-    "Bar: 0.406923 in reflection.json and concentrated_result.json is the struck ~0.98pp cut; only v19_score.py required_cagr counts, 0.39197 (turnover 0.1) / 0.41671659346180057 (turnover 1.0)",
-    "Circular handoff: reflection.json focus_mechanism is the falsified buyback AND-gate; concentrated_result.json lineage Reclaim and DATA_BLOCKED on nonexistent /tmp/v19_fsds/*; rename under lane name is automatic rejection; correct record to NO-PASS",
-    "Test-gaming struck: 'beat p95 by 5pp' = 41.71% vs 41.67% = 0.04pp exact-threshold clearance on survivor-biased dev; holdout p95 47.7%/63.9% sealed as one-regime survivor trap",
-    "No candidate measures net OOS CAGR >= required_cagr at <=30% DD with 12+ month holdout, 2x costs, 1-session delay, gap-filled stops, 20 paper sessions; 69-survivor results survivorship-biased and non-promotable",
-    "V6 magnitude unverified: dead 16%/8.31% literals never read, 131,163 unreproducible (use 173,379/808/29/361,622), no blotter; reference only, not a pass"
+    "VOLSHOCK-ABSORB primary engine measured equivalent to short-term reversal and outside_banned_families=false; banned-family automatic rejection",
+    "Ablation invalid: alpha difference -14 bps not -9.15 bps, n=204 vs 239, no paired t-stat; only volume gate ablated and it subtracts; new_composite true unsupported",
+    "Bar wrong: turnover 5.1948 requires 0.4906399363997546 not 0.39197; measured -3.0pct gap 52.06pp; Path A 0 ruin 2030-09-01, Path B 80187.48",
+    "Baseline dishonest: compared to retired GAT -9.04pct/-49.7pct; honest diversified EW 23.55pct/-39.22pct; VOLSHOCK 26.5pp worse CAGR",
+    "2x cost fails: -5.0pct CAGR, -51.0pct DD; holdout n=43 alpha +0.37pct t=0.43, portfolio -2.0pct; 24 months descriptive; 20 paper sessions not reached; 69 survivors biased",
+    "Risk stress missing: 5x0.18x-20pct = -18pct portfolio day, 12pp through -6pct; 2020 -5.9pct/-7.2pct DD not credible; show 2020-02-20 to 2020-04-30 trades; recovery and correlated gaps unmeasured",
+    "23/5: +40bp overnight/-84bp intraday per ~4-session trade = -5bp/night net after 15bp charge; flatten-at-open still -5bp/night before commissions; no continuous 23/5 history",
+    "Daily volume unsigned, cannot separate forced from informed/earnings/index reflow; needs PIT membership and signed IEX minute flow; 0.406923 struck",
+    "No PASS: net OOS CAGR must clear turnover-matched required at <=30pct DD with 12+ holdout months, 2x costs, 1-session delay, gap-filled stops, 20 paper sessions"
   ],
   "lineage": null,
   "change_this_cycle": null,
