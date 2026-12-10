@@ -312,6 +312,12 @@ def build_annual(panel: pd.DataFrame, out: Path) -> pd.DataFrame:
     # sic lives on the filing, not the numeric facts; attach it by adsh.
     sic_by_adsh = frame.drop_duplicates(subset=["adsh"]).set_index("adsh")["sic"]
     rows["sic"] = rows["adsh"].map(sic_by_adsh)
+    prevrpt_by_adsh = (
+        frame.drop_duplicates(subset=["adsh"]).set_index("adsh")["prevrpt"]
+    )
+    rows["prevrpt"] = rows["adsh"].map(prevrpt_by_adsh).fillna("0")
+    # prevrpt=1 marks an amendment; the as-filed view must be original only.
+    rows = rows[rows["prevrpt"].astype(str).eq("0")]
 
     rows["filed"] = pd.to_datetime(rows["accepted"], errors="coerce")
     rows["accepted_ts"] = rows["accepted"].astype(str)
@@ -343,6 +349,7 @@ def build_annual(panel: pd.DataFrame, out: Path) -> pd.DataFrame:
             "fiscal_year": rows["fiscal_year"].astype(int),
             "filed": rows["filed"].dt.strftime("%Y-%m-%d"),
             "accepted": rows["accepted_ts"],
+            "prevrpt": rows["prevrpt"],
             "nopat": rows["nopat"],
             "invested_capital": rows["invested_capital"],
             "shares": rows["shares"],
