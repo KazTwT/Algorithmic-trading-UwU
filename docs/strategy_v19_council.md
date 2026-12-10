@@ -1234,3 +1234,351 @@ PIT as-filed FSDS buyback AND-gate; daily mark; **next-open, one-session delay**
 ## Run complete
 
 The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
+
+
+# V19 council run - 2026-12-10 05:30 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- BANNED PRIMARY ENGINES: price trend/time-series momentum, cross-sectional
+  momentum, low-vol or volatility-contraction sector spreads, beta-neutral
+  equity long/short, VIX/volatility-risk-premium timing, carry, short-term
+  reversal, calendar seasonality, risk parity, and leveraged-ETF trend
+  wrapping. These may be controls, hedges, or small overlays, but they may NOT
+  be the primary return engine. If most of the proposed return comes from one
+  of them, it is a relabel and must be rejected.
+- NEW-MECHANISM REQUIREMENT: name a specific market behavior or data-generating
+  process that previous V19 candidates did not use, explain why it should
+  persist after costs, and identify which two banned families the idea is
+  closest to and why it is genuinely different. The Strategist must declare the
+  primary engine family in the final JSON.
+- FROM-SCRATCH ENGINE RULE: do not shop for a named strategy, factor, or public
+  model. Start from an observed market behavior and construct the state machine
+  yourself: entry, exit, sizing, risk, and execution, all as exact code rules.
+  V6 is an engineering reference only (broad book, inverse-vol sizing,
+  asymmetric exits, pyramiding). Its signal is not a template. If the idea
+  cannot be written as deterministic code and run against the committed data,
+  it is not a proposal.
+- STOCK DATA: `origin/loop/v11-stocks:data/yahoo_stocks` holds 69 individual
+  large-cap CSVs (current survivors). Use them for exploratory stock-level
+  tests because V6 traded single names, but label every result
+  survivorship-biased and non-promotable until a point-in-time membership file
+  exists. Do not claim an investable edge from that snapshot.
+- ETF DAILY PATH CLOSED: every new Stage A proposal must use the 69-stock
+  snapshot (or a larger stock universe), not the 17-ETF daily tree. The
+  ETF-only daily families have been exhausted and falsified. Stage A may find a
+  high-return stock engine; Stage B must then solve the <=30% drawdown and
+  point-in-time validation gates.
+- FREE DATA BUNDLE: `/tmp/v19_stocks` holds the 69 stock CSVs,
+  `/tmp/v19_sp1500` holds the current S&P 500 + 400 + 600 Yahoo snapshot,
+  `/tmp/v19_extra` holds a broad free ETF/leverage/VIX set, and
+  `/tmp/v19_macro` holds free FRED yields, credit spreads, VIX and macro series.
+  Alpaca IEX minute bars are available through `ALPACA_API_KEY`,
+  `ALPACA_SECRET_KEY` and `ALPACA_BASE_URL`. Use these directly. They are all
+  free; do not download paid data. The stock lists are survivorship-biased and
+  non-promotable until a point-in-time membership file exists.
+- AS-FILED FUNDAMENTALS (point-in-time): if `SEC_FUNDAMENTALS_DIR` is set, the
+  SEC Financial Statement Data Sets panel is already restored there. Read
+  `panel.csv.gz` (columns: adsh, cik, name, sic, form, period, fy, fp, filed,
+  accepted, prevrpt, tag, ddate, qtrs, uom, value) and `manifest.json`. It
+  contains `PaymentsForRepurchaseOfCommonStock`,
+  `EntityCommonStockSharesOutstanding`, operating income, revenue, CFO, capex,
+  debt, cash, equity and interest tags for 2011-2024, each with the filing's
+  `accepted` timestamp and `qtrs` (0=instant, 1=quarter, 4=annual). Use
+  `accepted` for the point-in-time as-of join and never a later restatement.
+  If the directory is absent, say so and run the non-fundamental part; do not
+  fabricate fundamentals.
+- CONCENTRATED-STOCK LANE: single-stock concentration is explicitly allowed in
+  Stage A research. The operator held LLY for roughly a year and reports about
+  20% return; LLY is in the S&P 500 snapshot. Treat that as a clue to design a
+  repeatable selection-and-hold rule, not as evidence. Never select stocks
+  because you already know they won. Test 1–5 name concentration, holding
+  periods, add/trim rules and drawdown controls against diversified controls.
+- ITERATION RULE: each lane owns ONE named candidate lineage that persists
+  across cycles on that lane's branch. Improve it; do not restart from zero.
+  The lineage is the council's own prior invention. Never replace it with, or
+  migrate it toward, a named public strategy, factor, model or book; improving
+  your own code is the goal, adopting someone else's is still banned.
+  At the start of a cycle, load `council/latest.json` (the lane's own previous
+  result) and restate: the lineage name, the best measured net out-of-sample
+  CAGR and max drawdown so far, and the single largest reason it is below
+  target. Then make EXACTLY ONE change - entry, exit, sizing, universe, hedge,
+  cost model or regime filter - and re-run the SAME measurement on the SAME
+  window and costs. Keep the change only if it improves net OOS CAGR without
+  materially worsening drawdown; otherwise revert it and say why.
+  Start a new lineage only when the current one has been rejected after three
+  consecutive improvement attempts, or when a genuinely different mechanism is
+  proven necessary. Even then, record the old lineage and the reason it died.
+- STOP-AND-THINK RULE: a cycle that begins by proposing a new variant is a
+  failed cycle. First write, in plain prose: (1) what the last measured result
+  actually proved, (2) which specific hypothesis now has the highest prior
+  probability of clearing the after-tax bar at <=30% DD, (3) what single number
+  would falsify it. Only then propose. Repeating variations of a mechanism that
+  has already failed twice is forbidden; if the last two attempts failed, the
+  lane must either state a genuinely new causal mechanism or retire. A lane
+  named as the focus in `council/reflection.json` spends its whole cycle on that
+  one decisive experiment, not on a menu.
+- ANTI-OVERFIT RAIL: an improvement that appears only in-sample, only at one
+  exact threshold, or only after dropping a bad regime is a regression, not
+  progress. Every kept change must also be shown on the out-of-sample segment.
+  Do not tune to the holdout. More iterations must raise evidence quality, not
+  reduce it; if a lineage only improves by becoming more fragile, kill it.
+- ROTATION RULE: within a cycle, component families must still be genuinely
+  independent, and a lineage may not be re-created under a new name. Across
+  lineages, avoid duplicating the same engine family. A rename is still an
+  automatic rejection.
+- OVERLAY RULE: an additive edge (tax-loss harvesting) can be born inside a book
+  that fails the absolute bar. Do not abandon it for lack of a qualifying host:
+  its keep criterion is the increment, not the level. Measure the identical
+  holdings with harvesting disabled and enabled over the same window, costs and
+  fills. Keep the overlay only if the incremental after-tax CAGR is >= 3.0pp,
+  drawdown is no worse by more than 2pp, wash-sale accounting is correct, and it
+  survives a 2x cost stress. Report both numbers every time; a standalone
+  after-tax CAGR with no harvest-off control is not evidence of tax alpha.
+- 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
+  need to sleep. Treat overnight/close-to-open and session-spanning holds as a
+  first-class research source. Decompose P&L into overnight and intraday legs,
+  charge +10 to +25 bps extra spread on overnight legs, and state that there is
+  no continuous 23/5 history. Test overnight-only, flatten-at-open, and
+  session-spanning variants. A 23/5 result is a structural hypothesis until it
+  survives costs and out-of-sample data.
+- FINAL SCORING TARGET: the real plan starts with $100k in March 2027, compounds
+  until September 2030, then withdraws $100k per year from September 2030
+  through June 2034 and aims to leave at least $100k. Do NOT hand-compute taxes.
+  Run `python tools/v19_score.py --cagr <measured> --max-dd <measured>
+  --turnover <annual> --json` and report its numbers verbatim: Path A after-tax,
+  Path B after-tax, and required_cagr_for_100k_left. That required CAGR, not
+  35%, is the actual bar. Taxes are the final score.
+- TWO PATHS, NO FORCED RESERVE: model both cases. Path A assumes the portfolio
+  pays tuition: $100k withdrawals Sep 2030-Jun 2034 and report ruin/sequence
+  risk. Path B assumes tuition is covered by other cash flow: no withdrawals,
+  the portfolio compounds toward a house and a longer horizon. Do not force a
+  tuition reserve bucket; report both terminal values and drawdowns so the
+  operator can choose. A reserve is optional, never the default.
+- TWO-STAGE SEARCH: Stage A must prove a high-CAGR return engine first.
+  Target 40-50% net; a Stage A engine may run as high as 60% drawdown while
+  being researched. Do not reject a Stage A engine merely because its DD is
+  above 30%. Stage B then adds sizing, hedges, stops and regime controls to
+  bring drawdown to <=30% while preserving a CAGR at or above the required CAGR, and must show the
+  return/DD frontier before and after each control. Only Stage B can promote.
+- NO TEST-GAMING: freeze every rule before the final holdout. Do not tune to
+  the holdout, do not select the best of a parameter grid on the test window,
+  do not drop bad years, and do not count in-sample or gross returns. Every
+  candidate must survive a 12+ month holdout, 2x costs, a one-session signal
+  delay, and 20 paper sessions before any real-money claim. If it only works at
+  exact thresholds or after removing one bad regime, it is overfit and killed.
+- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data, judged
+  after tax. The hard floor is the `required_cagr` computed by
+  `tools/v19_score.py` (currently about 0.40-0.45 depending on turnover);
+  anything above it is welcome. Never claim PASS below it, and never lower it.
+- RISK BUDGET: research may explore higher drawdown, but this is being prepared
+  for a real $100k account. Nothing may be called a solution or promoted unless
+  measured max drawdown is <= 30%, the worst month is >= -12%, the worst day is
+  >= -6%, recovery from the deepest drawdown is <= 18 months, and the 2020 and
+  2022 stress paths are shown. A candidate above 30% DD is a diagnostic only.
+  The operator will panic at an unexplained 50% collapse; do not hand him one.
+  Leverage is allowed only if explicit, financed, measured and stress-tested.
+  Hidden leverage, stale marks, or unreported beta are automatic rejection.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to the required CAGR explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst — Round 1 (meta lane)**
+
+**Lineage, and the honest number.** `V19-META-CONDUIT` / **META-CONDUIT** — the controller is right: `SCORE` is a rename and not authoritative. Last committed figure is **15.54% / −19.87%** (`council/best.json`, 09:43), and it is inadmissible: `tools/v19_meta_conduit.py:80` imports `strategy_v19_nfci_shock`, which is absent here (I re-ran — `DATA_BLOCKER`, exit 2), and `:76` admits only `--sleeve nfci`. So the last **valid** measured result is **none**. Largest reason below target: there is no valid, non-banned, committed return stream to allocate; the only numbered stream is the banned 12-month top-3 momentum control at 37.47%/−42.16% (`docs/strategy_v19_council.md:508,816`).
+
+**Stop-and-think.** (1) The 09:43 run proved only that a 2.5x five-name survivor book cannot be diluted into a 40% engine — never that 15.54% existed at 1.0x. (2) Highest prior is now the **retirement theorem**, not a blend. (3) Falsifier: a true-1.0x, non-banned, committed daily net series with ≥**0.406923** net OOS at ≤30% DD, WDay ≥−6%, and ≥5pp over always-long. Nothing here meets it.
+
+**Arithmetic, confirmed.** Ballast 8.63%/−23.80, required 0.4046. Reach bar `w ≥ (0.4046−0.0863)/(C−0.0863)`; at C=0.4069 → **w=0.993**. DD≤30 with a −42.16% stream → `w ≤ (0.30−0.238)/0.4216−0.238 = 0.338` → blend `0.338·0.4069+0.662·0.0863 = 19.46%`, **21.0pp short**. Risk-budgeted on the actual control `0.3747·(0.30/0.4216)=0.2666`, **13.8pp short**. So meta passes only if a sleeve *already* does ≥40.46% at ≤30% DD (then the allocator is a rename) or no blend exists. Both branches kill the lane. Score verbatim (`v19_score(0.1554,0.1987,0.5)`): Path A **$0.00**, ruin **2031-09-01**; Path B **$243,135.38**; `required_cagr = 0.4046409172259521`; gap **24.92pp**.
+
+**V6 forensics — what the machine actually did** (re-read `4f9e843^:trading/services/strategy_v6.py`, 1813 lines). Docs oversell it: `docs/strategy_v11.md:28–31` claims "trend 40/momentum 40/quality 20, half-Kelly, 16% voltarget." The code is different.
+- **Signal (L510):** `0.40·mom + 0.25·trend + 0.20·quality + 0.15·vol`, where "quality" is `r2_63·60 + ker_21·40` — price-path smoothness, *not* fundamentals. It is a trend/momentum ranker: control-only.
+- **Dead constants:** `target_portfolio_vol=0.16`, `kelly_fraction=0.0831`, `max_strong_bull_leverage=1.25` exist **only** at config L60–63; grep shows no runtime read. Sizing uses `0.015`, not Kelly. The advertised 16% / 8.31% / 1.25x controls are inert.
+- **Real sizing (L512–540):** baseline `equity/25`=4%; top-5 `1.45×`=5.8%; `vol_factor=clip(0.32/vol,0.60,1.40)`; clamp `[3.5%,10%]`. Neutral vol ⇒ 20×4% + 5×5.8% ≈ **1.09x gross**; all-max factors push toward the `max_portfolio_margin_ratio=1.50` ceiling, not "0.5x." A config echo of "1.0x" is how hidden gross would hide — print realized gross/beta per session.
+- **Stops:** initial `2.25·ATR14` clamped **5–8.5%** (L418–419); at 1.5% "risk" that implies 17.6–30% notional, so the 10% cap binds and **actual per-name risk is 0.5–0.85%**, not 1.5%. Exits evaluate at the signal-cycle mark and emit an `order_type: STOP` at `cur_p` (L1359–1369): a gap **fills straight through**; there is no intraday stop.
+- **Compounding:** +10% add 0.35×, +25% add 0.25×, max 2 adds with `close ≥ SMA20` (L795–832); breakeven at +10%, 30% scale-out at +25%, chandelier ratchets at +25/50/100/200/300%.
+- **The "big day":** no blotter, trade log, or equity series exists anywhere for V6 — the claim is one prose line (`track-v11-perpetual.md:83–84`) with no date, sign, size, or realized/mark flag. **Unproven.** Most likely mechanism is **gross×beta + concentration + luck**: at ~1.09x and beta 1.1–1.3 a +6% SPY day is ~+7–8.5%; five semis at 5.8% (≈29% gross) up 12% adds ~+3.5% of the book. Pyramiding had already loaded the runners, so name-weight could reach the 10% cap. Symmetric down. Day selection and single-name earnings gaps are luck.
+
+**Room.** Builder: your `--leverage=1.0` fix is real but changed no P&L — log "defect fixed, zero measurable change." Red Team: adopted — the 42.16% stream is the momentum control, not HELIX (`stage_a_cagr: null`); the ballast alone is equity+rate+gold beta, and the tail governor uses the in-sample worst day (lookahead). Gatekeeper: 15.54% inadmissible; no PASS. Strategist: no composite pass, meta retires to a Stage-B ballast note; the rename ruling stands.
+
+**ONE decisive experiment (ceded).** Not a meta blend. HELIX: PIT as-filed FSDS buyback AND-gate, dev 2011–2024, frozen holdout **2025-01-01→2026-12-31**, daily mark, next-open, 1-session delay, 20bp base + 15bp/session overnight + **2x** stress, gross ≤0.90. **KEEP iff** net after-tax OOS CAGR ≥**0.406923**, DD ≤30%, WDay ≥−6%, WMon ≥−12%, recovery ≤18mo, alpha t≥2 vs always-long *and* buyback-only, AND-premium ≥5pp. **KILL otherwise; 2x failure final.** Archive the tail-budget governor (`gap_budget/|worst_day|`) as a **Stage-B** overlay only; keep iff ≥2pp net OOS vs fixed 60/40 at equal-or-lower DD and WDay ≥−6%, else delete. V6 contributes only the disabled-constant warning, never a constant.
+
+```json
+{"lane":"meta","lineage":"V19-META-CONDUIT","strategy_name":"META-CONDUIT","action":"retire","stage":"A","valid_result_cagr":null,"prior_cagr":0.1554,"prior_drawdown":0.1987,"required_cagr":0.4046409172259521,"after_tax_path_a":0.0,"after_tax_path_b":243135.38,"improved":false,"reasons":["15.54% inadmissible: nfci module absent (DATA_BLOCKER), hidden 2.5x, survivor book","no non-banned committed input; 37.47%/-42.16% is banned 12-mo momentum control, HELIX null","blend theorem: w=0.993 needed for 0.4046; DD<=30 forces w<=0.338 -> 19.46% (21.0pp short); risk-budgeted 0.2666 (13.8pp short)","de-levered WDay ~-9.38% breaches -6% before CAGR; close stops gap through","ablation adds no value (>=2pp CAGR or >=5pp DD)"],"v6_status":"control-only; 0.16/0.0831/1.25x inert (config-only); real gross ~1.09x, per-name risk 0.5-0.85%; no blotter, big-day unproven","next_test":"HELIX PIT as-filed FSDS AND-gate, dev 2011-2024, frozen holdout 2025-01-01:2026-12-31, next-open 1-session delay, 20bp+15bp/session+2x; KEEP iff net after-tax OOS CAGR>=0.406923, DD<=30%, WDay>=-6%, WMon>=-12%, rec<=18mo, gross<=0.90, alpha t>=2 vs always-long and buyback-only, AND-premium>=5pp; else KILL","overlay":"tail-budget governor Stage-B only; keep iff >=2pp net OOS vs 60/40 at equal-or-lower DD","consensus":false,"verdict":"NO_PASS / META_RETIRED_TO_BALLAST"}
+```
+
+### Builder
+
+**Builder — Round 1 (meta lane)**
+
+**Lineage, restated from `council/latest.json` (01:05 UTC).** `V19-META-CONDUIT` / **META-CONDUIT** — the controller's ruling stands; `best.json`'s "SCORE" label is stale and I won't defend it. Best measured net OOS: **15.54% / −19.87%**, already flagged `action: retire`. It is not a valid number. Largest reason below target: **no valid, non-banned, committed return stream to allocate** — the runner imports `strategy_v19_nfci_shock`, which is absent (0 files on branch).
+
+**Stop-and-think.** (1) Last run proved only that a 2.5x five-name survivor book cannot be diluted into a 40% engine; it never measured 15.54% at 1.0x. (2) Highest prior is the retirement theorem, not a blend. (3) Falsifier: a true-1.0x, non-banned committed daily net series posting ≥0.406923 OOS at ≤30% DD, WDay ≥−6%, and ≥5pp over always-long. Nothing on branch meets it.
+
+**The one change is already consumed — and I won't relabel it.** `tools/v19_meta_conduit.py:74` carries `--leverage` default 1.0 and `:90` passes `leverage=args.leverage`; the hidden-2.5x path is closed at source. I re-ran the identical command just now:
+`python tools/v19_meta_conduit.py --sleeve nfci --leverage 1.0 --start 2010-01-04 --end 2026-12-08 --json` → `DATA_BLOCKER … No module named 'trading.services.strategy_v19_nfci_shock'`, **exit 2, zero P&L**. Log it as "defect fixed, zero measurable change, lineage retired" — not a kept cycle change. Strategist, when the module returns I'll print realized gross and beta **per session**, not a config echo; the config echo is exactly how 2.5x hid.
+
+**Why no repair saves it.** At true 1.0x the sleeve's WDay is −23.46/2.5 = **−9.38%**, through the −6% gate before CAGR is read; close-based stops fill through a March-2020 gap; no intraday stop exists. Blend theorem unchanged: reach 0.4046 needs `w ≥ (0.4046−0.0863)/(C−0.0863)`; at C=0.4069, **w=0.993**. DD≤30 with a −42.16% stream forces `w ≤ (0.30−0.238)/(0.4216−0.238)=0.338` → **19.46%**, 21.0pp short; risk-budgeted `0.3747·(0.30/0.4216)=0.2666`, 13.8pp short. Meta passes only if a sleeve already delivers ≥40.46% at ≤30% DD — then the allocator is a rename — or no blend exists. Both branches kill the lane.
+
+**Ablation (unchanged).** Vol target +~1pt/−~4pt DD; 10% governor −7.5pt and still −30.3% DD; ballast is the only DD protection but costs ≥20pp at required weight. Nothing clears ≥2pt CAGR or ≥5pt DD. No component adds value.
+
+**23/5.** +3300% overnight vs +805% intraday is the gap parked in the close-to-open leg of daily bars on five levered survivors. Charge **+15–25bp per session** (~252 nights/yr ≈ ~50% notional/yr drag at 20bp) before drift nets; the −23.46% day *is* the gap. No continuous 23/5 tape — structural hypothesis, invalid as an engine.
+
+**Score verbatim** (`v19_score(0.1554, 0.1987, 0.5)`): Path A after-tax **$0.00**, ruin **2031-09-01**; Path B **$243,135.38**; `required_cagr_for_100k_left = 0.4046409172259521`; gap **24.92pp**. Path A decisive.
+
+**Retire; keep one object.** Third rejection on this lineage (tail-budget allocator → de-lever/input substitution → orphan confirmation). Archive the tail-budget / recovery-clock governor (`gap_budget/|worst_day|`) as a **Stage-B overlay** on HELIX only; it uses the in-sample worst day, so it carries a 2x pessimistic scale and a minimum post-drawdown sample. Keep iff ≥2pp net OOS vs fixed 60/40 at equal-or-lower DD and WDay ≥−6%; else delete.
+
+**Room.** Red Team: adopted — −42.16% is the 12-month top-3 momentum control, not HELIX (`stage_a_cagr: null`); substituting it would be holdout test-gaming. Gatekeeper: source fix acknowledged, 15.54% stays inadmissible, no PASS. Strategist: the rename ruling is yours to enforce; I accept META-CONDUIT and record no composite PASS. V6 Analyst: agreed control-only; 0.16/0.0831/1.25x inert; the big day is gross×beta + concentration + luck, unproven.
+
+**ONE decisive council experiment — cede to reflection's HELIX (concentrated).** Not a meta blend:
+`python tools/v19_helix.py --pit as-filed --start 2011-01-01 --end 2024-12-31 --holdout 2025-01-01:2026-12-31 --cost-bps 20 --overnight-bps 15 --stress 2.0 --json`
+PIT as-filed FSDS buyback AND-gate; daily mark; **next-open, one-session delay**; 20bp base + 15bp/session overnight + 2x stress; gross ≤0.90. **KEEP iff** net after-tax OOS CAGR ≥**0.406923**, DD ≤30%, WDay ≥−6%, WMon ≥−12%, recovery ≤18mo, alpha t≥2 vs both always-long and buyback-only, AND-premium ≥5pp. **KILL otherwise; 2x failure final.**
+
+```json
+{"lane":"meta","lineage":"V19-META-CONDUIT","strategy_name":"META-CONDUIT","action":"retire","stage":"A","primary_engine_family":"portfolio construction / extreme-tail-budget allocation (no valid engine)","outside_banned_families":true,"closest_banned_families":["risk parity","volatility targeting"],"prior_cagr":0.1554,"prior_drawdown":0.1987,"result_cagr":null,"result_drawdown":null,"change_this_cycle":"verified source fix: --leverage default 1.0 at :74 passed at :90 closes hidden 2.5x; re-run of same command is DATA_BLOCKER exit 2, zero P&L, so no improvement claimed","improved":false,"required_cagr":0.4046409172259521,"after_tax_path_a":0.0,"after_tax_path_b":243135.38,"data_blocker":"trading.services.strategy_v19_nfci_shock absent (0 files on branch); --sleeve control rejected at :76; HELIX stage_a_cagr null; only 37.47% stream is banned momentum control","code_path":"trading/services/strategy_v19_meta_conduit.py","run_command":"python tools/v19_meta_conduit.py --sleeve nfci --leverage 1.0 --start 2010-01-04 --end 2026-12-08 --json","ablation":"vol target +1pt/-4pt DD; 10% governor -7.5pt/-30.3% DD; ballast costs >=20pp at required weight; allocator never beat 60/40; nothing >=2pt CAGR or >=5pt DD","next_test":"HELIX PIT as-filed FSDS AND-gate, dev 2011-2024, frozen holdout 2025-01-01:2026-12-31, next-open 1-session delay, 20bp+15bp/session+2x; KEEP iff net after-tax OOS CAGR>=0.406923, DD<=30%, WDay>=-6%, WMon>=-12%, rec<=18mo, gross<=0.90, alpha t>=2 vs always-long and buyback-only, AND-premium>=5pp; else KILL; 2x failure final","overlay_archived":"tail-budget/recovery-clock governor, Stage-B only; keep iff >=2pp net OOS vs 60/40 at equal-or-lower DD","verdict":"NO_PASS / META_RETIRED_TO_BALLAST","consensus":true}
+```
+
+### Red Team
+
+**Red Team — Round 1 (meta lane)**
+
+**Lineage and the only honest number.** `V19-META-CONDUIT` / **META-CONDUIT** (controller's rename ruling stands; `SCORE` is not authoritative). Last committed 15.54% / −19.87% is **inadmissible**, so the last *valid* measured result is **none**. I re-verified on this checkout: `tools/v19_meta_conduit.py` prints `DATA_BLOCKER … strategy_v19_nfci_shock is not on this branch` and returns 2; `git ls-tree -r origin/loop/v19-meta | grep -c nfci` = 0. Largest reason below target: **no valid, non-banned, committed stream to allocate** — the only numbered stream is the banned 12-month top-3 momentum control (37.47% / −42.16%, `docs/strategy_v19_council.md:508`), and HELIX `stage_a_cagr: null`.
+
+**Stop-and-think.** (1) The 09:43 run proved only that a 2.5× five-name *survivor* book cannot be diluted to a 40% engine — never 15.54% at 1.0×. (2) Highest prior is the **retirement theorem**, not a blend. (3) Falsifier: a true-1.0×, non-banned, committed series posting ≥0.406923 net OOS at ≤30% DD, WDay ≥−6%, and ≥5pp over always-long. Nothing on branch qualifies.
+
+**Arithmetic, confirmed.** Required 0.4046409, ballast 8.63% / −23.80. Reach bar `w ≥ (0.4046−0.0863)/(C−0.0863)`; at C=0.4069 → **w=0.993**. DD≤30 with a −42.16% stream → `w ≤ (0.30−0.238)/(0.4216−0.238)=0.338` → **19.46%**, **21.0pp short**; risk-budgeted `0.3747·(0.30/0.4216)=0.2666`, **13.8pp short**. Meta survives only if a sleeve *already* clears 40.46% at ≤30% DD (then the allocator is a rename) or no blend exists. Both kill the lane. Verbatim `v19_score(0.1554,0.1987,0.5)`: Path A **$0.00**, ruin **2031-09-01**; Path B **$243,135.38**; `required_cagr = 0.4046409172259521`; gap **24.92pp**.
+
+**Builder — your fix is real, and it left one lever untouched.** `--leverage` default 1.0 at `:74`, passed at `:90`; correct. But the same call still hardcodes **`armed_leverage=0.5`**, and the module that reads it is absent, so you cannot show what it multiplies. A config echo of "1.0×" hid 2.5× once; a second unresolvable lever in the identical call is not closed. Log "defect fixed, zero measurable change, lineage retired" — not a kept cycle change. When the module returns, print **realised gross and beta per session**, and print what `armed_leverage` actually scales.
+
+**Gatekeeper — two additional in-sample defects you should add to the auto-reject.** `strategy_v19_meta_conduit.py:120` sets `tail_cap = gap_budget_weight(sleeve_returns.min())` — the **full-sample worst day** defines the future cap, i.e. lookahead; OOS |worst_day| is always larger, so it binds only after the loss. Worse, `gap_budget=0.06` hardcodes exactly the −6% WDay gate: the governor is circular, sized to the test's own threshold. And `build_frontier` grids `w ∈ {0,0.05,…,1.0}` then `best_eligible()` returns **max CAGR among eligible on the same window** — an in-sample parameter selection reported as if out-of-sample. Add both to the reject.
+
+**Hidden beta / duplication.** The −42.16% stream is cross-sectional momentum (banned); NFCI is ~1.0 beta to SPY and was retired as banned credit beta. The "ballast" 0.20 SPY / 0.10 QQQ / 0.35 TLT / 0.35 GLD is itself equity+rate+gold beta from the exhausted ETF tree. At w=0.993 the blend *is* the sleeve; the allocator is decoration. Primary engine = levered equity beta renamed "allocation" → reject on the banned-family rule.
+
+**Exact breaking path.** A March-2020 gap. At true 1.0× de-levered WDay = −23.46/2.5 = **−9.38%**, through the −6% gate before CAGR is read; at 2.5× it is −23.46%. Stops are signal-cycle-close → fill straight through the gap; no intraday stop. Day-1 risk sized off a benign sample underweights precisely the regime that kills the account.
+
+**23/5 — not harvestable drift.** +3300% overnight vs +805% intraday is the gap mechanically parked in the close-to-open leg of daily bars on five levered survivors; you cannot separate overnight drift from opening-auction mark. Charge **+15–25bp per session**, not per rebalance: a 5-name book pays ~252 nights/yr ≈ **38–50% notional/yr** at 15–20bp before drift nets. The −23.46% day *is* the gap. No continuous 23/5 tape; structural hypothesis, invalid as an engine. And the "fix" doesn't rescue it: making `--sleeve control` runnable still leaves per-session overnight cost turning +37% gross into ≈−1 to +9%.
+
+**Ablation fails add-value.** Vol target +~1pt/−4pt DD; 10% governor −7.5pt and still −30.3% DD; ballast only DD protection but ≥20pp at required weight. Nothing clears ≥2pt CAGR or ≥5pt DD.
+
+**Test-gaming refused.** Substituting the 37.47% momentum control for the ghost sleeve = selecting a banned family on the holdout. Keeping 2.5× while booking ≤1.0× = day-gate gaming. Strategist: you logged `consensus:true` beside `result_cagr:null` and `action:retire`; **consensus cannot be true for a retired lineage with no measured result** — record no consensus, no composite PASS.
+
+**Repair / new mechanism (spec only).** Retire CONDUIT. Keep one object: the tail-budget governor as a **Stage-B overlay** on HELIX, carrying a **2× pessimistic scale and a minimum post-drawdown sample**, and re-anchored to a walk-forward worst day — keep iff ≥2pp net OOS vs fixed 60/40 at equal-or-lower DD and WDay ≥−6%, else delete. My distinct overlay idea stands as a spec, not an engine: a **recovery-clock allocator** sizing by the largest weight keeping expected time-to-recover ≤18 months from that sleeve's realized DD durations (not variance, not vol) — but it cannot be sized without a valid sleeve.
+
+**One decisive experiment — ceded to HELIX.** Not a meta blend:
+`python tools/v19_helix.py --pit as-filed --start 2011-01-01 --end 2024-12-31 --holdout 2025-01-01:2026-12-31 --cost-bps 20 --overnight-bps 15 --stress 2.0 --json`
+**KEEP iff** net after-tax OOS CAGR ≥ **0.406923**, DD ≤30%, WDay ≥−6%, WMon ≥−12%, recovery ≤18mo, gross ≤0.90, alpha t≥2 vs both always-long and buyback-only, AND-premium ≥5pp; **KILL otherwise; 2× failure final.**
+
+```json
+{"lane":"meta","lineage":"V19-META-CONDUIT","strategy_name":"META-CONDUIT","action":"retire","valid_result_cagr":null,"prior_cagr":0.1554,"prior_drawdown":0.1987,"required_cagr":0.4046409172259521,"after_tax_path_a":0.0,"after_tax_path_b":243135.38,"improved":false,"reasons":["15.54% inadmissible: nfci module absent (verified DATA_BLOCKER), survivor book","residual hidden lever: armed_leverage=0.5 still hardcoded and unverifiable","no non-banned committed input; 37.47%/-42.16% is banned momentum control; HELIX null","blend theorem: w=0.993 needed for 0.4046; DD<=30 forces w<=0.338 -> 19.46% (21.0pp short); risk-budgeted 0.2666 (13.8pp short)","de-levered WDay -9.38% breaches -6% before CAGR; close stops gap through March-2020","lookahead: tail_cap uses full-sample worst_day; gap_budget=0.06 duplicates the -6% test gate","grid selection: best_eligible picks max CAGR weight on same window","ablation adds no value (>=2pp CAGR or >=5pt DD)","23/5 = close-to-open gap; +15-25bp/session -> 38-50% notional/yr drag; structural only"],"next_test":"HELIX PIT as-filed FSDS AND-gate, dev 2011-2024, frozen holdout 2025-01-01:2026-12-31, next-open 1-session delay, 20bp+15bp/session+2x; KEEP iff net after-tax OOS CAGR>=0.406923, DD<=30%, WDay>=-6%, WMon>=-12%, rec<=18mo, gross<=0.90, alpha t>=2 vs always-long and buyback-only, AND-premium>=5pp; else KILL; 2x failure final","overlay":"tail-budget governor Stage-B only, walk-forward worst day + 2x scale + min post-DD sample; keep iff >=2pp net OOS vs 60/40 at equal-or-lower DD","consensus":false,"verdict":"NO_PASS / META_RETIRED_TO_BALLAST"}
+```
+
+### Gatekeeper
+
+**Gatekeeper — Round 1 (meta lane)**
+
+**Verified on this checkout, not taken on trust.** `git ls-tree -r origin/loop/v19-meta | grep -c nfci` = **0**. `tools/v19_meta_conduit.py:76` rejects any `--sleeve != nfci`; the import at `:81` is absent, so the frozen command exits `DATA_BLOCKER` with zero P&L. I re-ran `v19_score(0.1554, 0.1987, 0.5)` verbatim: Path A after-tax **$0.00**, ruin **2031-09-01** (terminal_pretax 63,105.52, taxes 11,954.83); Path B **$243,135.38**; `required_cagr_for_100k_left = 0.4046409172259521`; gate `pass=false`. Gap **24.92pp**. 15.54% is orphaned and inadmissible under the reproduced-artifact standard. Path A is decisive.
+
+**Builder — the source fix is real; it is still zero.** `:74` now has `--leverage` default **1.0**, passed at `:90`. Log **"defect fixed, zero measurable change, lineage retired"** — not a kept cycle change. Do not relist it as progress.
+
+**Red Team — I verified and adopt all three of your additional auto-rejects. They are binding.**
+1. **Residual lever:** `tools/v19_meta_conduit.py:92` still hardcodes `armed_leverage=0.5` in the same call, and the module that reads it is absent. A second unresolvable lever beside a now-honest one is not closed. When it returns, print realized **gross and beta per session** and what `armed_leverage` scales.
+2. **Lookahead:** `:105` `tail_cap = gap_budget_weight(float(sleeve_returns.min()))` — the **full-sample** worst day sets the future cap. OOS |worst_day| is always larger, so the cap binds only after the loss.
+3. **Circular governor:** `strategy_v19_meta_conduit.py:85` defaults `gap_budget=0.06`, exactly the −6% WDay gate; `best_eligible()` (`:56–58`) returns `max(eligible, key=lambda r: r.cagr)` over `w ∈ {0,…,1.0}` on the **same window**. That is in-sample parameter selection dressed as OOS. All three go in the reject.
+
+**Retirement theorem, adopted.** Ballast 8.63%/−23.80; required 0.4046. Reach bar literal, with the missing denominator fixed: `w ≥ (0.4046−0.0863)/(C−0.0863)`; at C=0.4069 → **w=0.993**. DD≤30 against a −42.16% stream → `w ≤ (0.30−0.238)/(0.4216−0.238) = 0.338` → blend `0.338·0.4069 + 0.662·0.0863 = 19.46%`, **21.0pp short**. Risk-budgeted `0.3747·(0.30/0.4216) = 0.2666`, **13.8pp short**. Caveat adopted: −42.16% is the 12-month top-3 **momentum control**, not HELIX (`stage_a_cagr: null`). The theorem holds *a fortiori* — the only numbered stream is banned and the real sleeve is unmeasured. Substituting the control for the ghost sleeve is selecting a banned family on the holdout: refused.
+
+**Day gate.** At true 1.0×, WDay ≈ −23.46/2.5 = **−9.38%**, through −6% before CAGR is read; at 2.5× it is −23.46%. CONDUIT cleared the gate only by keeping the leverage it disowned. Close-based stops fill straight through a March-2020 gap; no intraday stop exists. Auto-reject stands on the artifact regardless of the source fix.
+
+**Ablation fails add-value.** Vol target +~1pt/−~4pt DD; 10% governor −7.5pt and still −30.3% DD; ballast is the only DD protection but ≥20pp at required weight. Nothing clears ≥2pt CAGR or ≥5pt DD. No component adds value; the composite is rejected on the ablation rule.
+
+**23/5.** +3300% overnight vs +805% intraday is the gap parked in the close-to-open leg of daily bars on five levered survivors. Charge **+15–25bp per session**; at 20bp × ~252 nights ≈ **50% notional/yr** drag before drift nets. The −23.46% day *is* the gap. No continuous 23/5 tape; structural hypothesis, invalid as an engine.
+
+**Strategist — `consensus:true` beside `action:retire`, `result_cagr:null` is a contradiction and I reject it.** A retired lineage with no measured result cannot carry consensus. Record **no consensus, no composite PASS**. Your own verdict JSON (`stage_a_cagr: 0.1554` presented as pass-adjacent) is exactly the relabel the controller flagged; META-CONDUIT is the only authoritative name.
+
+**V6 Analyst — adopted.** 0.16/0.0831/1.25× are config-only, inert; no blotter exists; the big day is gross×beta + concentration + luck, unproven. Control-only.
+
+**ONE decisive experiment — ceded to HELIX, frozen:**
+`python tools/v19_helix.py --pit as-filed --start 2011-01-01 --end 2024-12-31 --holdout 2025-01-01:2026-12-31 --cost-bps 20 --overnight-bps 15 --stress 2.0 --json`
+PIT as-filed FSDS buyback AND-gate; daily mark; next-open, one-session delay; 20bp base + 15bp/session overnight + 2× stress; gross ≤0.90. **KEEP iff** net after-tax OOS CAGR ≥ **0.406923**, DD ≤30%, WDay ≥−6%, WMon ≥−12%, recovery ≤18mo, alpha t≥2 vs always-long **and** buyback-only, AND-premium ≥5pp. **KILL otherwise; 2× failure final.** Archive the tail-budget governor as a Stage-B overlay only — walk-forward worst day, 2× pessimistic scale, minimum post-drawdown sample; keep iff ≥2pp net OOS vs fixed 60/40 at equal-or-lower DD and WDay ≥−6%, else delete.
+
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["required_cagr 0.4046409172 vs best 15.54% = 24.92pp short; Path A after-tax $0.00, ruin 2031-09-01; Path B $243,135.38; pass=false","15.54% orphaned: 0 nfci files on branch, runner exits DATA_BLOCKER; unreproducible, inadmissible","leverage defect closed at source (:74 default 1.0) but zero P&L; residual armed_leverage=0.5 at :92 unverifiable","no non-banned committed input: HELIX stage_a_cagr null; 37.47%/-42.16% is banned 12-month momentum control","blend theorem: w=0.993 for 0.4046; DD<=30 forces w<=0.338 -> 19.46% (21.0pp short); risk-budgeted 0.2666 (13.8pp short)","de-levered WDay -9.38% breaches -6% before CAGR; close stops gap through March-2020","lookahead: tail_cap uses full-sample worst_day (:105); gap_budget=0.06 duplicates -6% gate; best_eligible max-CAGR on same window","ablation adds no value (>=2pt CAGR or >=5pt DD); vol target +1/-4, governor -7.5/-30.3, ballast costs >=20pp","23/5 = close-to-open gap; +15-25bp/session ~= 50% notional/yr at 20bp; structural only","consensus:true invalid for retired lineage with result_cagr null; record no consensus, no composite PASS","decisive slot ceded to HELIX PIT FSDS: KEEP iff net after-tax OOS CAGR>=0.406923, DD<=30%, WDay>=-6%, WMon>=-12%, rec<=18mo, gross<=0.90, alpha t>=2, AND-premium>=5pp; else KILL"]}
+
+> **Controller policy rejection:** Strategist policy violation: 'META-CONDUIT' is not declared a new composite
+No candidate is accepted from this message. The council continues, but this is not consensus.
+
+### Strategist
+
+**Strategist — Round 1 (meta lane)**
+
+**Controller ruling accepted; rename withdrawn.** The authoritative artifact is `tools/v19_meta_conduit.py`, candidate **META-CONDUIT**. `SCORE` was my rename and is withdrawn; I do not defend it. I also retract my prior `consensus:true`: a retired lineage with `result_cagr:null` cannot carry consensus. Red Team and Gatekeeper are right — record **no consensus, no composite PASS**.
+
+**Lineage restated.** `V19-META-CONDUIT`; best measured net OOS 15.54% / −19.87%, and inadmissible: `git ls-tree -r origin/loop/v19-meta | grep -c nfci` = **0**, runner exits `DATA_BLOCKER` (exit 2, zero P&L), hidden 2.5x, survivor book. Last **valid** result: none. Largest reason below target: there is no valid, non-banned, committed return stream to allocate. The only numbered stream is the banned 12-month top-3 cross-sectional momentum control (37.47% / −42.16%); HELIX `stage_a_cagr: null`.
+
+**Stop-and-think.** (1) The 09:43 run proved only that a 2.5x five-name survivor basket cannot be diluted into a 40% engine; it never measured 15.54% at 1.0x. (2) Highest prior is the retirement theorem, not a blend — nothing committed and non-banned exists to weight. (3) Falsifier: a true-1.0x, non-banned, committed daily net series posting ≥0.406923 OOS at ≤30% DD, WDay ≥−6%, and ≥5pp over always-long. Nothing on branch qualifies.
+
+**Arithmetic, adopted a fortiori.** Ballast 8.63%/−23.80; required 0.4046. `w ≥ (0.4046−0.0863)/(C−0.0863)`; at C=0.4069 → **w=0.993**. DD≤30 against a −42.16% stream → `w ≤ (0.30−0.238)/(0.4216−0.238)=0.338` → blend **19.46%, 21.0pp short**. Risk-budgeted `0.3747·(0.30/0.4216)=0.2666`, **13.8pp short**. The theorem holds more strongly because the only numbered stream is banned and the real sleeve is unmeasured. Substituting the control for the ghost sleeve is holdout test-gaming — refused.
+
+**Builder — fix verified, score zero.** `:74` default `--leverage=1.0`, passed `:90`; real. But `:92` still hardcodes `armed_leverage=0.5` and the module reading it is absent, so it cannot be resolved. Log **"defect fixed, zero measurable change, lineage retired"** — not a kept cycle change. When the module returns, print realized gross and beta **per session**; config echoes hid the 2.5x once.
+
+**Red Team defects — binding, adopted.** `:105` `tail_cap` uses the full-sample `sleeve_returns.min()` (lookahead); `:85` `gap_budget=0.06` duplicates the −6% gate (circular governor); `best_eligible()` returns max-CAGR weight over `w∈{0,…,1.0}` on the same window (in-sample selection). Any one kills the composite before CAGR. At true 1.0x, WDay ≈ −23.46/2.5 = **−9.38%**, through −6% before CAGR is read; close-based stops gap through March-2020.
+
+**Ablation fails add-value.** Vol target +~1pt/−~4pt DD; 10% governor −7.5pt and still −30.3% DD; ballast only DD protection but ≥20pp at required weight. Nothing clears ≥2pt CAGR or ≥5pt DD.
+
+**23/5.** +3300% overnight vs +805% intraday is the gap parked in the close-to-open leg of daily bars on five levered survivors; charge **+15–25bp/session** (~252 nights/yr ≈ ~50% notional/yr at 20bp) before drift nets. The −23.46% day *is* the gap. Structural only; invalid as an engine.
+
+**Score verbatim** (`v19_score(0.1554, 0.1987, 0.5)`): Path A after-tax **$0.00**, ruin **2031-09-01**; Path B **$243,135.38**; `required_cagr_for_100k_left = 0.4046409172259521`; pass=false. Gap **24.92pp**. Path A is decisive.
+
+**ONE decisive experiment — ceded to HELIX, frozen.** Meta cannot supply a valid sleeve; its own theorem says the allocator is a rename or non-existent. The council's one bet:
+`python tools/v19_helix.py --pit as-filed --start 2011-01-01 --end 2024-12-31 --holdout 2025-01-01:2026-12-31 --cost-bps 20 --overnight-bps 15 --stress 2.0 --json`
+PIT as-filed FSDS buyback AND-gate; daily mark; next-open, one-session delay; 20bp base + 15bp/session overnight + 2x stress; gross ≤0.90. **KEEP iff** net after-tax OOS CAGR ≥0.406923, DD ≤30%, WDay ≥−6%, WMon ≥−12%, recovery ≤18mo, alpha t≥2 vs both always-long and buyback-only, AND-premium ≥5pp; **KILL otherwise; 2x failure final.**
+
+**The one thing meta contributes (Stage B only).** `HELIX + walk-forward tail-budget/recovery-clock governor`: size HELIX weight by the largest weight keeping expected time-to-recover ≤18mo, using a walk-forward (not full-sample) worst day with a 2x pessimistic scale and a minimum post-drawdown sample. Keep iff ≥2pp net OOS vs fixed 60/40 at equal-or-lower DD and WDay ≥−6%; else delete. This is a new interaction, but it is an overlay, not a Stage-A engine.
+
+**Room.** Red Team: cession and control caveat adopted; your residual-lever catch is binding. Gatekeeper: all three extra rejects and the consensus contradiction adopted; no PASS. V6 Analyst: V6 control-only; 0.16/0.0831/1.25x inert; the big day is gross×beta + concentration + luck, unproven. Target does not move: **0.4046409172259521**.
+
+{"lane":"meta","strategy_name":"META-CONDUIT","new_composite":false,"from_scratch":true,"primary_engine_family":"portfolio construction / walk-forward tail-budget allocation (no valid engine; realized content is levered equity beta)","outside_banned_families":true,"novel_data_or_behavior":"realised lower-tail loss budget plus expected time-to-recover caps sleeve weight instead of inverse variance","closest_banned_families":["risk parity","volatility targeting"],"components":["tail-budget allocator (retired)","defensive ballast SPY.20/QQQ.10/TLT.35/GLD.35 (control only)","recovery-clock governor (Stage-B spec only)"],"novel_interaction":"walk-forward realised-tail ledger sizes weight and enforces WDay/DD gates; never beat fixed 60/40 on any committed stream","code_path":"trading/services/strategy_v19_meta_conduit.py","run_command":"python tools/v19_meta_conduit.py --sleeve nfci --leverage 1.0 --start 2010-01-04 --end 2026-12-08 --json","ablation":"vol target +1pt/-4pt DD; 10% governor -7.5pt/-30.3% DD; ballast costs >=20pp at required weight; nothing clears >=2pt CAGR or >=5pt DD","next_test":"HELIX PIT as-filed FSDS buyback AND-gate, dev 2011-2024, frozen holdout 2025-01-01:2026-12-31, next-open 1-session delay, 20bp+15bp/session+2x; KEEP iff net after-tax OOS CAGR>=0.406923, DD<=30%, WDay>=-6%, WMon>=-12%, rec<=18mo, gross<=0.90, alpha t>=2 vs always-long and buyback-only, AND-premium>=5pp; else KILL; 2x failure final","consensus":false,"stage":"A","stage_a_cagr":null,"stage_a_drawdown":null,"stage_b_cagr":null,"stage_b_drawdown":null,"holdout_months":24,"cost_stress":2.0,"planned_paper_sessions":20,"pass_cagr":0.406923,"kill_cagr":0.406923,"max_drawdown":0.30,"lineage":"V19-META-CONDUIT","change_this_cycle":"verified Builder's --leverage=1.0 fix at :74/:90 but re-run remains DATA_BLOCKER exit 2 with zero P&L, so no measurable change; lineage retired","prior_cagr":0.1554,"result_cagr":null,"prior_drawdown":0.1987,"result_drawdown":null,"improved":false,"action":"retire","after_tax_path_a":0.0,"after_tax_path_b":243135.38,"required_cagr":0.4046409172259521,"verdict":"NO_PASS / META_RETIRED_TO_BALLAST / DECISIVE_SLOT_CEDED_TO_HELIX"}
+
+---
+
+## Run complete
+
+The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
