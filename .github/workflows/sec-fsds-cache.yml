@@ -1,4 +1,4 @@
-name: SEC FSDS cache
+﻿name: SEC FSDS cache
 
 # Builds the point-in-time, as-filed SEC fundamentals panel that the V19 lanes
 # need (the HELIX buyback AND-gate).  companyfacts only carries restated values;
@@ -37,7 +37,7 @@ jobs:
     env:
       START: ${{ github.event.inputs.start || '2011q1' }}
       END: ${{ github.event.inputs.end || '2024q4' }}
-      CACHE_KEY: sec-fsds-${{ github.event.inputs.start || '2011q1' }}-${{ github.event.inputs.end || '2024q4' }}-v1
+      CACHE_KEY: sec-fsds-${{ github.event.inputs.start || '2011q1' }}-${{ github.event.inputs.end || '2024q4' }}-v2
     steps:
       - uses: actions/checkout@v4
 
@@ -61,7 +61,7 @@ jobs:
           python tools/loop/sec_fsds.py --start "$START" --end "$END" --out data/sec_fundamentals
 
       - name: Save panel
-        if: always()
+        if: always() && hashFiles('data/sec_fundamentals/manifest.json') != ''
         uses: actions/cache/save@v4
         with:
           path: data/sec_fundamentals
