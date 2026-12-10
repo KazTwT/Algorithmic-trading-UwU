@@ -139,6 +139,16 @@ V11_TREND_FILTER_CONFIG: Dict[str, Any] = dict(
     trend_filter="golden_cross",
 )
 
+# A fourth research profile shifts ten points of the momentum blend from the
+# 126-day window to the 63-day window.  It inherits the golden-cross trend gate,
+# the 7-name book, the 1.00x cash-only cap and every safety threshold from
+# ``V11_TREND_FILTER_CONFIG`` unchanged; only the momentum window weighting
+# moves.  The runner selects it with ``--profile momentum_tilt``.
+V11_MOMENTUM_TILT_CONFIG: Dict[str, Any] = dict(
+    V11_TREND_FILTER_CONFIG,
+    momentum_weights=(0.0, 0.40, 0.30, 0.30),
+)
+
 class RiskLimitError(ValueError):
     """Raised when a requested target would breach the V11 risk envelope."""
 
@@ -948,6 +958,7 @@ __all__ = [
     "DEFAULT_V11_CONFIG",
     "V11_MOMENTUM_CONFIG",
     "V11_MOMENTUM_BLEND_CONFIG",
+    "V11_MOMENTUM_TILT_CONFIG",
     "V11_TREND_FILTER_CONFIG",
     "DEFENSIVE",
     "EXTREME",
