@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-10 09:05 UTC",
+  "run_utc": "2026-12-10 17:57 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -20,16 +20,12 @@
   "cagr_oos": null,
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "no admissible candidate: PARALLAX retired (net -1.24%/-18.45%, holdout -2.06%/-9.64%); HELIX is audit only (result_cagr null, holdout_rows=0, DATA_BLOCKED), and 0.3747/-0.4216, Path A $18,474.52, Path B $729,058.68 are projections",
-    "required_cagr=0.4906399363997546 at measured turnover 14.7; 0.4069227600349413 admissible only at verified <=0.61 turnover (unmeasured, ~3x implied); best measured net OOS 50.3pp short; Path B $91,347.98",
-    "survivorship gate as written uncomputable: 9,720/14,334 CIKs (67.8%) unpriced; priced universe 1,484 CIKs=10.4%; '4,990' is signal intersection not tradeable universe (correct panel\u2229SEC-ticker=4,614); corrected constants recorded",
-    "adopted Red Team tightened audit as one decisive experiment; rejected Builder 2-15% haircut band: binary KILL if >=15% dollars or >=40% filer-years outside priced set in 2020/2022; diagnostic-only at <=5% dollars and <=20% count; middle=KILL for promotion",
-    "green audit is diagnostic, never promotion: binding bias is uncomputable yield-rank coverage (needs PIT mktcap unpriced names lack) and no delisting returns; omitted -100% tail lives in 2020/2022, so survivor snapshot is non-promotable even at 0% omitted dollars",
-    "crosswalk join (1,490/1,498=99.5%, 69/69) is plumbing, improved:false, no CAGR; lane's two prior failures (residual fade, flow gate) stand; plumbing cannot be a keep",
-    "factor control must be HML+QMJ+SMB+UMD+CMA+BAB matched with pre-t VIF matrix, Newey-West/block-bootstrap deflated t, effective N stated; bare t>=2 on overlapping 12-month holds is inflated; t<2 after absorption = value/investment relabel = KILL",
-    "hedge: 60d realized-beta re-struck monthly sized to yesterday, sector ETFs beta_spy~1; demand crisis beta_spy 2020-02-19..2020-03-23 and full-2022, residual-beta series, long/short-leg P&L, borrow 25/300bp; close-based 2.5xATR [8,12] gaps so worst-day>=-6% unproven",
-    "23/5: accepted post-close, next-open captures filing overnight gap; PARALLAX ~85% gross overnight; demand HELIX overnight/intraday split at +15-25bp/side and flatten-at-open control",
-    "no frozen 12+ month holdout (holdout_rows=0); 2x costs, 1-session delay, 20 paper sessions incomplete; PASS impossible this cycle; shelf/takedown supply-overhang fallback recorded as next-cycle seed only, one experiment per cycle"
+    "PARALLAX/HELIX retired: PARALLAX net OOS -1.24%/-18.45%, holdout -2.06%/-9.64%, 50.3pp short of 0.4906399363997546, Path B $91,347.98; HELIX result_cagr=null, holdout_rows=0, DATA_BLOCKED, projections only",
+    "coverage audit KILL accepted: unpriced filer-year share 56.04% (2020) and 54.99% (2022), 54-71% every year, far over pre-registered 40% count limit; dollar arm 12.31%/12.04% but >15% in 2011-2018; no 2-15% band",
+    "audit not yet reproducible (no committed script/command/output JSON/panel hash; qtrs 1 vs 4 double-count); repair adopted but count-arm KILL robust to it",
+    "Builder 85% reopening rule rejected as post-hoc; if run it is frozen, >$50M, >=200 trading days, both stress years, data-feasibility gate only, no CAGR",
+    "even a green audit cannot certify: yield-rank coverage needs PIT mktcap absent for 4,225 unpriced filers; no delisting returns; omitted -100% tail in 2020/2022; survivor snapshot non-promotable -> no holdout restore",
+    "0.4906399363997546 required at measured turnover 14.7; 0.4069227600349413 struck pending measured turnover; no PASS possible: no 12+ month holdout, no 2x cost run, no 1-session delay, no 20 paper sessions, no DD<=30%, no crisis beta, no overnight/intraday split, no ablations, no trade log"
   ],
   "lineage": null,
   "change_this_cycle": null,
