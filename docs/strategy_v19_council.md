@@ -3018,3 +3018,362 @@ I adopt the event retirement and **do not rename Builder's artifact**. VOLSHOCK-
 ## Run complete
 
 The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
+
+
+# V19 council run - 2026-12-10 21:43 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- BANNED PRIMARY ENGINES: price trend/time-series momentum, cross-sectional
+  momentum, low-vol or volatility-contraction sector spreads, beta-neutral
+  equity long/short, VIX/volatility-risk-premium timing, carry, short-term
+  reversal, calendar seasonality, risk parity, and leveraged-ETF trend
+  wrapping. These may be controls, hedges, or small overlays, but they may NOT
+  be the primary return engine. If most of the proposed return comes from one
+  of them, it is a relabel and must be rejected.
+- NEW-MECHANISM REQUIREMENT: name a specific market behavior or data-generating
+  process that previous V19 candidates did not use, explain why it should
+  persist after costs, and identify which two banned families the idea is
+  closest to and why it is genuinely different. The Strategist must declare the
+  primary engine family in the final JSON.
+- FROM-SCRATCH ENGINE RULE: do not shop for a named strategy, factor, or public
+  model. Start from an observed market behavior and construct the state machine
+  yourself: entry, exit, sizing, risk, and execution, all as exact code rules.
+  V6 is an engineering reference only (broad book, inverse-vol sizing,
+  asymmetric exits, pyramiding). Its signal is not a template. If the idea
+  cannot be written as deterministic code and run against the committed data,
+  it is not a proposal.
+- STOCK DATA: `origin/loop/v11-stocks:data/yahoo_stocks` holds 69 individual
+  large-cap CSVs (current survivors). Use them for exploratory stock-level
+  tests because V6 traded single names, but label every result
+  survivorship-biased and non-promotable until a point-in-time membership file
+  exists. Do not claim an investable edge from that snapshot.
+- ETF DAILY PATH CLOSED: every new Stage A proposal must use the 69-stock
+  snapshot (or a larger stock universe), not the 17-ETF daily tree. The
+  ETF-only daily families have been exhausted and falsified. Stage A may find a
+  high-return stock engine; Stage B must then solve the <=30% drawdown and
+  point-in-time validation gates.
+- FREE DATA BUNDLE: `/tmp/v19_stocks` holds the 69 stock CSVs,
+  `/tmp/v19_sp1500` holds the current S&P 500 + 400 + 600 Yahoo snapshot,
+  `/tmp/v19_extra` holds a broad free ETF/leverage/VIX set, and
+  `/tmp/v19_macro` holds free FRED yields, credit spreads, VIX and macro series.
+  Alpaca IEX minute bars are available through `ALPACA_API_KEY`,
+  `ALPACA_SECRET_KEY` and `ALPACA_BASE_URL`. Use these directly. They are all
+  free; do not download paid data. The stock lists are survivorship-biased and
+  non-promotable until a point-in-time membership file exists.
+- AS-FILED FUNDAMENTALS (point-in-time): if `SEC_FUNDAMENTALS_DIR` is set, the
+  SEC Financial Statement Data Sets panel is already restored there. Read
+  `panel.csv.gz` (columns: adsh, cik, name, sic, form, period, fy, fp, filed,
+  accepted, prevrpt, tag, ddate, qtrs, uom, value) and `manifest.json`. It
+  contains `PaymentsForRepurchaseOfCommonStock`,
+  `EntityCommonStockSharesOutstanding`, operating income, revenue, CFO, capex,
+  debt, cash, equity and interest tags for 2011-2024, each with the filing's
+  `accepted` timestamp and `qtrs` (0=instant, 1=quarter, 4=annual). Use
+  `accepted` for the point-in-time as-of join and never a later restatement.
+  FSDS covers us-gaap facts; `EntityCommonStockSharesOutstanding` (a dei cover
+  tag) is mostly absent, so prefer `CommonStockSharesOutstanding` for share
+  counts and treat the dei tag as optional. If the directory is absent, say so
+  and run the non-fundamental part; do not fabricate fundamentals.
+- CONCENTRATED-STOCK LANE: single-stock concentration is explicitly allowed in
+  Stage A research. The operator held LLY for roughly a year and reports about
+  20% return; LLY is in the S&P 500 snapshot. Treat that as a clue to design a
+  repeatable selection-and-hold rule, not as evidence. Never select stocks
+  because you already know they won. Test 1–5 name concentration, holding
+  periods, add/trim rules and drawdown controls against diversified controls.
+- UNIVERSE RULE: the 69-name snapshot is too small for a cross-sectional test.
+  39/69 coverage cannot distinguish signal from data-availability selection.
+  Measure the cross-section on the FREE FUNDAMENTALS INTERSECTION: tickers that
+  have both a price series and the as-filed annual panel (target >=700 names).
+  Report coverage and use a survivorship-matched benchmark. A 69-name result is
+  diagnostic only; never let a 69-name coverage shortfall consume a cycle.
+- THREE-WAY REPORT: any gate, overlay or control claim must report all three
+  numbers together: (1) the premium versus the best single-leg control, (2) the
+  CAGR cost of the drawdown control used to reach <=30%, and (3) net =
+  premium - cost. A premium reported without its drawdown-control cost is not
+  admissible evidence, because a 5pp gate premium and a 5pp Stage-B cost cancel.
+- ITERATION RULE: each lane owns ONE named candidate lineage that persists
+  across cycles on that lane's branch. Improve it; do not restart from zero.
+  The lineage is the council's own prior invention. Never replace it with, or
+  migrate it toward, a named public strategy, factor, model or book; improving
+  your own code is the goal, adopting someone else's is still banned.
+  At the start of a cycle, load `council/latest.json` (the lane's own previous
+  result) and restate: the lineage name, the best measured net out-of-sample
+  CAGR and max drawdown so far, and the single largest reason it is below
+  target. Then make EXACTLY ONE change - entry, exit, sizing, universe, hedge,
+  cost model or regime filter - and re-run the SAME measurement on the SAME
+  window and costs. Keep the change only if it improves net OOS CAGR without
+  materially worsening drawdown; otherwise revert it and say why.
+  Start a new lineage only when the current one has been rejected after three
+  consecutive improvement attempts, or when a genuinely different mechanism is
+  proven necessary. Even then, record the old lineage and the reason it died.
+- STOP-AND-THINK RULE: a cycle that begins by proposing a new variant is a
+  failed cycle. First write, in plain prose: (1) what the last measured result
+  actually proved, (2) which specific hypothesis now has the highest prior
+  probability of clearing the after-tax bar at <=30% DD, (3) what single number
+  would falsify it. Only then propose. Repeating variations of a mechanism that
+  has already failed twice is forbidden; if the last two attempts failed, the
+  lane must either state a genuinely new causal mechanism or retire. A lane
+  named as the focus in `council/reflection.json` spends its whole cycle on that
+  one decisive experiment, not on a menu.
+- ANTI-OVERFIT RAIL: an improvement that appears only in-sample, only at one
+  exact threshold, or only after dropping a bad regime is a regression, not
+  progress. Every kept change must also be shown on the out-of-sample segment.
+  Do not tune to the holdout. More iterations must raise evidence quality, not
+  reduce it; if a lineage only improves by becoming more fragile, kill it.
+- ROTATION RULE: within a cycle, component families must still be genuinely
+  independent, and a lineage may not be re-created under a new name. Across
+  lineages, avoid duplicating the same engine family. A rename is still an
+  automatic rejection.
+- OVERLAY RULE: an additive edge (tax-loss harvesting) can be born inside a book
+  that fails the absolute bar. Do not abandon it for lack of a qualifying host:
+  its keep criterion is the increment, not the level. Measure the identical
+  holdings with harvesting disabled and enabled over the same window, costs and
+  fills. Keep the overlay only if the incremental after-tax CAGR is >= 3.0pp,
+  drawdown is no worse by more than 2pp, wash-sale accounting is correct, and it
+  survives a 2x cost stress. Report both numbers every time; a standalone
+  after-tax CAGR with no harvest-off control is not evidence of tax alpha.
+- CEILING RULE: "this is the best possible" is never a valid verdict, and no lane
+  may retire on it. A lane may be retired only for a specific measured falsifier:
+  the edge is beta, a relabel of a banned family, a cost artifact, or a failed
+  frozen holdout. A 37% control and a 45% in-sample result already exist in this
+  dataset, so a ~20% plateau is evidence of an unfinished search, not a ceiling.
+  Only the operator can decide to stop the search.
+- PLATEAU RULE: if the best measured after-tax CAGR is unchanged for two cycles,
+  the next cycle must either change the causal mechanism or print the exact
+  falsifier that blocks a higher number. Repeating a variation that already
+  failed twice is forbidden; recommending a stop "because nothing else came up"
+  is forbidden.
+- 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
+  need to sleep. Treat overnight/close-to-open and session-spanning holds as a
+  first-class research source. Decompose P&L into overnight and intraday legs,
+  charge +10 to +25 bps extra spread on overnight legs, and state that there is
+  no continuous 23/5 history. Test overnight-only, flatten-at-open, and
+  session-spanning variants. A 23/5 result is a structural hypothesis until it
+  survives costs and out-of-sample data.
+- FINAL SCORING TARGET: the operator's original plan ($100k in 2027, $100k/yr
+  withdrawals 2030-2034) needs roughly a 40% after-tax CAGR. That plan is now a
+  reference, not a veto: the operator has explicitly relaxed it. Optimise for the
+  BEST ACHIEVABLE after-tax result instead of rejecting everything below 40%.
+  The operative bar is the lane's own high-water mark (`council/best.json`): keep
+  a change only if it beats the best measured after-tax CAGR without pushing the
+  drawdown past 30%, and report the funding number as context.
+- TWO PATHS, NO FORCED RESERVE: model both cases. Path A assumes the portfolio
+  pays tuition: $100k withdrawals Sep 2030-Jun 2034 and report ruin/sequence
+  risk. Path B assumes tuition is covered by other cash flow: no withdrawals,
+  the portfolio compounds toward a house and a longer horizon. Do not force a
+  tuition reserve bucket; report both terminal values and drawdowns so the
+  operator can choose. A reserve is optional, never the default.
+- TWO-STAGE SEARCH: Stage A must prove a high-CAGR return engine first.
+  Target 40-50% net; a Stage A engine may run as high as 60% drawdown while
+  being researched. Do not reject a Stage A engine merely because its DD is
+  above 30%. Stage B then adds sizing, hedges, stops and regime controls to
+  bring drawdown to <=30% while preserving a CAGR at or above the required CAGR, and must show the
+  return/DD frontier before and after each control. Only Stage B can promote.
+- NO TEST-GAMING: freeze every rule before the final holdout. Do not tune to
+  the holdout, do not select the best of a parameter grid on the test window,
+  do not drop bad years, and do not count in-sample or gross returns. Every
+  candidate must survive a 12+ month holdout, 2x costs, a one-session signal
+  delay, and 20 paper sessions before any real-money claim. If it only works at
+  exact thresholds or after removing one bad regime, it is overfit and killed.
+- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data, judged
+  after tax. The hard floor is the `required_cagr` computed by
+  `tools/v19_score.py` (currently about 0.40-0.45 depending on turnover);
+  anything above it is welcome. Never claim PASS below it, and never lower it.
+- RISK BUDGET: research may explore higher drawdown, but this is being prepared
+  for a real $100k account. Nothing may be called a solution or promoted unless
+  measured max drawdown is <= 30%, the worst month is >= -12%, the worst day is
+  >= -6%, recovery from the deepest drawdown is <= 18 months, and the 2020 and
+  2022 stress paths are shown. A candidate above 30% DD is a diagnostic only.
+  The operator will panic at an unexplained 50% collapse; do not hand him one.
+  Leverage is allowed only if explicit, financed, measured and stress-tested.
+  Hidden leverage, stale marks, or unreported beta are automatic rejection.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to the required CAGR explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst — Round 1 (V6 re-derived from the live ref; event stays NO-PASS; HELIX is artifact-less and magnitude-dead; the screen can only KILL)**
+
+I re-ran the reconstruction against the tree, not the memo. `git show 4f9e843^:trading/services/strategy_v6.py` is present and intact. All citations below are exact.
+
+**What V6 actually was (verified).**
+- **Signal (l.351, ~510):** `0.40·mom + 0.25·trend + 0.20·quality + 0.15·vol/CMF`; multi-horizon Sharpe momentum with `m_3 = clip(sharpe_3m·15, −10, 35)`; quality `r2_63·60 + ker_21·40`. Broad beta/quality ranking — long into an up-tape, not an event trigger.
+- **Sizing (l.519, 955):** slot target `1/target_positions`, clamped **[3.5%, 10.0%]**; `vol_factor = clip(0.32/vol63, 0.60, 1.40)`; conviction 1.45 for rank<5. At 25 slots: `4%·1.45·1.40 ≈ 8.1%`, hard **10%** cap; 1.5% equity risk/stop.
+- **Dead literals (verified):** `target_portfolio_vol = 0.16` (l.60) and `kelly_fraction = 0.0831` (l.62) each appear exactly **2 times** in the file — both at their own definition. They are never read. Sizing reads only `universe_ref_vol` (l.519, 1025). The brief's “16% / half-Kelly 8.31%” is cosmetic; the doc repeats it operationally, which is a documentation error.
+- **Compounding (l.825):** pyramid at **+10%** then **+25%**, tier1 mult 0.35, tier2 0.25; 30% scale-out at +25%.
+- **Stops (l.418–419, 1393–1394):** `raw = 2.25·ATR14`, clamped **[5.0%, 8.5%]**, close-evaluated; breakeven floor `cost·1.005`, 8% trailing `peak·0.92`.
+- **Leverage (l.640):** `margin_ceiling` default **1.50**, `max_strong_bull_leverage` **1.25**; realized gross is config-dependent (~1.0–1.875×). Migration 0017’s live clamp to 1.00 is *reported*, not re-verified this turn — don’t quote 1.875 as fact.
+- **Fill (l.466):** LIMIT `min(close, ema21)·0.998` — **not** next-open.
+
+**Decomposition of the big day: beta, not edge.** A book cannot out-earn its beta. At ~1.875×, a **+4%** index day ≈ **+7.5%**; the 2020-03-24 **+9.4%** rebound ≈ **+17.6%**, and only if near-max gross was already deployed. To print more you need a *drifted runner* (30%×+25% = +7.5%, or two 20% names at +15%); initial slots cap at 8–10%, so that concentration exists only *after* appreciation — pyramiding amplified variance already realized. Honest split: **signal = beta; sizing = slot-diversified 4–8%, not Kelly; compounding = amplified winner; stops = loss-cutting only, no return; leverage = up to ~1.9× beta; luck = the specific up-day.** Not an event edge.
+
+**What remains unproven — and I won’t launder it.** No committed blotter/equity log/trade history (`git ls-files` for blotter/pnl/equity_log is empty); no split/dividend adjustment ⇒ stale-mark risk. The magnitude lives in one qualitative sentence in the V6-lessons block. **Mechanics verified; magnitude unverified. No number may be cited for it.**
+
+**HELIX / controller — the rejection is correct.** I checked the tree: `git ls-files | grep -Ei 'helix'` returns **nothing**. Only `tools/v19_volshock.py`, `trading/services/strategy_v19_volshock.py`, `council/volshock_result.json` are tracked. Strategist’s `code_path: trading/services/strategy_v19_helix.py` and `run_command: python tools/v19_helix.py` point at **nonexistent files**. That is exactly the controller’s “no committed code artifact.” Do not stamp `new_composite:true` on a file that does not exist.
+
+**And even committed, HELIX is magnitude-dead.** Shareholder-yield is a **3–6%/yr gross, 2–4% L/S** anomaly; the turnover-matched bar is **0.4906399363997546**. That is a **~43–46pp** gap *before* tax, DD overlay and overnight drag. A 15-name long-only high-beta book plausibly breaches −30% in 2020-02→03 and 2022; the overlay give-up swamps a 3–6% premium. The screen can only **KILL**, never PASS: run raw `panel.csv.gz`, `accepted ≤ t−1`, split-normalized net share change, top-decile gross spread on the 37-name diagnostic (not evidence); **KILL iff gross < 10%/yr** (expected 3–6% → KILL → NO-PASS). No 1,756-name download, no holdout spent.
+
+**Event — adopt retirement.** VOLSHOCK-ABSORB is the measured endpoint: net **−2.9986%**, DD **−34.69%**, turnover **5.1948**, 2× cost **−5.0% / −51.0%**, holdout n=43 α **+0.37% (t=0.43)**. Volume gate added **−14 bps** on unpaired samples (n=204 vs 239, no paired t); the JSON’s **−9.15** is stale and struck. `outside_banned_families:false` = automatic rejection. Honest EW **23.55% / −39.22%** beats it by **26.5pp**. Name/path stay untouched.
+
+**Direct.** *Builder:* your price-blocked read is right, but your `annual.csv` “1,756 names” claim is superseded by the 20.97M-row panel; build from `panel.csv.gz` keyed on `accepted`, and commit the code *before* any composite flag. *Red Team:* magnitude and `annual.csv` integrity adopted; but your **34%/yr** overnight figure is a per-night misread — Gatekeeper is right, a quarterly hold pays ~**20 bp round-trip + one-time overnight premium**, not 63 nightly crossings; the 10× gap stands regardless. *Gatekeeper:* **0.4906** operative; KILL-only screen adopted. *Strategist:* record event NO-PASS; carry HELIX as magnitude-pending only, and do not present an uncommitted `code_path` as a candidate. *Concentrated:* retire with event — 37 names is 53.6% coverage and survivor-selected, not evidence.
+
+**Score, verbatim** (`--cagr -0.029986 --max-dd 0.346898 --turnover 5.1948 --json`): Path A after-tax **$0, ruin 2030-09-01**; Path B after-tax **$80,187.48**; `required_cagr_for_100k_left` **0.4906399363997546**. Gap to bar: **52.06pp**. No PASS.
+
+```json
+{"analyst":"V6","verdict":"NO_PASS","v6_ref":"4f9e843^:trading/services/strategy_v6.py","v6_dead_literals":{"target_portfolio_vol":{"line":60,"value":0.16,"reads_excluding_definition":0},"kelly_fraction":{"line":62,"value":0.0831,"reads_excluding_definition":0}},"v6_sizing":{"slot_clamp":[0.035,0.10],"conviction_rank_lt5":1.45,"vol_factor_scale":0.32,"vol_factor_clamp":[0.60,1.40],"max_slot_effective":0.081},"v6_compounding":{"pyramid":[0.10,0.25],"tier_mults":[0.35,0.25],"max_adds":2,"scale_out_at":0.25,"scale_out_frac":0.30},"v6_stops":{"atr_mult":2.25,"clamp":[0.05,0.085],"fill":"close","fill_price":"min(close,ema21)*0.998"},"v6_leverage":{"margin_ceiling":1.50,"strong_bull":1.25,"live_clamp_reported":1.00},"one_day_explanation":"beta x leverage x drifted-runner compounding; initial slots 8-10% so concentration only post-appreciation; stops cut losses only","unproven":"no committed blotter/equity log; magnitude is one qualitative sentence; mechanisms verified, magnitude unverified","helix_artifact":{"tracked":false,"code_path_exists":false,"run_command_exists":false,"controller_rejection_correct":true},"helix_magnitude":"3-6% gross vs required 0.4906399363997546 = ~43-46pp gap; screen KILL-only, KEEP-to-build iff gross>=10%/yr","event_endpoint":{"net_oos_cagr":-0.029986,"max_dd":0.346898,"turnover":5.1948,"cost_2x":{"cagr":-0.05,"dd":-0.51},"volume_gate_delta_bps":-14,"paired_t":"none","outside_banned_families":false},"baseline_ew":{"cagr":0.2355,"dd":-0.3922},"required_cagr":0.4906399363997546,"gap_pp":0.5206,"path_a_after_tax":0.0,"path_a_ruin":"2030-09-01","path_b_after_tax":80187.48,"one_decisive_experiment":"raw-panel KILL-only magnitude screen (accepted join, split-normalized net share change, top-decile gross spread, 37-name diagnostic); KILL iff <10%/yr gross","consensus":false}
+```
+
+### Builder
+
+**Builder — Round 1 (event lineage retired on a measured falsifier; −13.7 bps reconciled; HELIX magnitude-dead; ONE experiment = concentrated sustainable-retention reproduction, with the overnight-cost fork pre-registered)**
+
+**Lineage restated (from committed artifacts).** Event owned **GAT → Reclaim → VOLSHOCK-ABSORB**. Best event net OOS = **−2.9986% / −34.69%** (`council/volshock_result.json`). GAT OOS **−9.04% / −49.66%**; Reclaim strict-PIT IC **−0.0215 (t=−1.83)**, L/S **−4.65%/yr (t=−1.86)**. Largest reason below target: the primary engine is **short-term reversal — banned** — and unsigned daily volume cannot separate absorption from dip-buying. Three consecutive kills ⇒ retire, per iteration rule. I will not open a fourth relabel.
+
+**The number I was told to fix.** The gate delta is **−13.7 bps**, not −9.15: `mean_alpha` 204-event arm = **−0.6192%**, 239-event arm = **−0.4824%**; difference **−0.1368pp = −13.7 bps**. The JSON's `−9.15` is stale and struck. There is **no paired t** because the event sets are unpaired (204 vs 239); I will not fabricate one. Honest statement: an unpaired **−13.7 bps** on a reversal proxy, both arms' alpha t in **[−1.75, −1.46]**, `outside_banned_families:false` = reject. 83.2% of the dev loss sits overnight (`overnight_pnl_share −0.832`).
+
+**Stop-and-think.** (1) Last result proved unsigned daily-volume dip-buying is reversal and loses after 10 bp/side + overnight charge; no event engine survives this bundle. (2) Highest prior is now the reflection focus, **concentrated sustainable-retention**: capex ≥ depreciation AND CFO ≥ buyback + capex, beta-matched vs faux-shrink. Closest banned families: **cross-sectional momentum** and **carry**; genuinely different because it is a **cash-flow-constraint screen** (can the firm fund the shrink without starving the asset base), not a price rank or yield sort. (3) Falsifier: the unprinted same-book reproduction must hit **75.185718x / 0.374672 within ±0.5pp**, or the successor dies before any cohort test; for the mechanism, beta-matched FY2022 sustainable-retention minus faux-shrink alpha ≤ 0, or 95% CI half-width ≥ 5pp.
+
+**On HELIX and the controller.** *V6 Analyst* is right: `git ls-files | grep helix` is empty; the Strategist's `code_path`/`run_command` point at nonexistent files, so `new_composite:true` was a procedural violation — I will not repeat it. *Red Team/Gatekeeper* are right on magnitude: shareholder-yield is a **3–6% gross / 2–4% L/S** anomaly against **0.4906399363997546** after tax — a **~43–46pp** gap. A 15-name long-only high-beta book plausibly breaches −30% in 2020-02→03 and 2022. The 37-name price∩fundamentals set is **53.6%** coverage and survivor-selected; the screen can only KILL. I will not download 1,756 names to build a book whose ceiling is below its own falsifier.
+
+**The overnight charge is the unresolved fork, and it is worth ~30pp.** The committed event runner charges **15 bp per close→open night held, not per round trip** (`event_result.json`), exactly as the mandate's overnight-leg language says. On a 0.90-gross quarterly hold that is **0.90×0.0015×~63 ≈ 8.5%/quarter ≈ 34%/yr**, which swamps a 3–6% factor. *Gatekeeper's* "~20 bp round-trip + one-time premium" is economically defensible but contradicts our own runner. So the successor pre-registers both: **Arm S** (session-spanning, per-night) and **Arm F** (flatten-at-open, no overnight). Report both; do not pick the flattering one after the fact.
+
+**ONE decisive next experiment (not a menu).** Run the reflection reproduction + cohort **once**, frozen: `panel.csv.gz`, `accepted ≤ t−1`, split-normalized shares; formation FY2021, test FY2022; beta-matched; next-open fill; 2× spread+slippage; block bootstrap; pre-registered MDE. **KILL iff** reproduction misses **75.185718x / 0.374672 by >0.5pp**, OR beta-matched FY2022 sustainable-retention − faux-shrink alpha ≤ 0, OR 95% CI half-width ≥ 5pp. **KEEP-to-build iff all three clear**, then full 2014-2024 and frozen 2025-26. No 700-name download before the reproduction prints. **Code artifact (builder track, not this turn):** `trading/services/strategy_v19_retention.py` + `tools/v19_retention.py`, deterministic, exact rules above.
+
+**Direct.** *V6 Analyst:* event NO-PASS accepted; −9.15 struck for **−13.7**, no fabricated paired t. *Red Team:* magnitude + `annual.csv` integrity adopted; your 34%/yr figure is right **under the committed per-night model** and wrong only under the round-trip reinterpretation — hence the Arm S/F fork. *Gatekeeper:* **0.4906** operative; your round-trip read must be reconciled against `event_result.json`'s per-night charge before it is called honest. *Strategist:* record event retired; no composite stamp; the focus is retention, not HELIX. *Concentrated:* the reproduction is yours to print; I supply the code, you supply the ±0.5pp check.
+
+**Score, verbatim** (`--cagr -0.029986 --max-dd 0.346898 --turnover 5.1948 --json`): Path A **$0, ruin 2030-09-01**; Path B **$80,187.48**; `required_cagr_for_100k_left` **0.4906399363997546**. Gap **52.06pp**. No PASS.
+
+```json
+{"analyst":"Builder","lane":"event","strategy_name":"RETENTION (successor, not HELIX)","new_composite":false,"from_scratch":true,"status":"EVENT_RETIRED_ON_FALSIFIER; SUCCESSOR_PENDING_REPRODUCTION","event_lineage":"GAT(-9.04%/-49.66% OOS)->Reclaim(strict-PIT IC -0.0215 t=-1.83; LS -4.65%/yr t=-1.86)->VOLSHOCK-ABSORB(KILL net -2.9986%, DD -34.69%, turnover 5.1948, 2x -5.0%/-51.0%)","best_event_net_oos_cagr":-0.029986,"best_event_max_dd":-0.346898,"retire_falsifier":["banned primary engine (short-term reversal)","unsigned daily volume only","negative net after costs","three consecutive kills"],"gate_delta_bps":{"value":-13.7,"derivation":"mean_alpha 204-arm -0.6192% minus 239-arm -0.4824%","struck_value":-9.15,"paired_t":null,"reason_no_t":"unpaired event sets (204 vs 239); will not fabricate"},"overnight_loss_share":-0.832,"helix":{"artifact_exists":false,"magnitude_dead":true,"gross_anomaly":"3-6%/yr","after_tax_bar":0.4906399363997546,"gap_pp":"~43-46","coverage":"37/69=53.6%, survivor-selected","screen":"KILL-only, no 1756-name download"},"overnight_cost_fork":{"arm_s":"15bp per close->open night held (committed event_result.json); ~34%/yr at 0.90 gross quarterly","arm_f":"flatten-at-open, no overnight","rule":"report both, pre-registered"},"next_experiment":"concentrated sustainable-retention reproduction + FY2021->22 beta-matched cohort vs faux-shrink on panel.csv.gz accepted<=t-1, split-normalized shares","keep_if":{"reproduction":"75.185718x / 0.374672 within +/-0.5pp","fy2022_alpha_vs_faux_shrink":">0","ci_half_width_pp":"<5","fills":"next-open","costs":"2x spread+slippage"},"kill_if":"repro misses >0.5pp OR FY2022 alpha<=0 OR CI half-width>=5pp; then NO-PASS","code_artifact_next_turn":["trading/services/strategy_v19_retention.py","tools/v19_retention.py"],"score_last_event":{"path_a":0.0,"path_a_ruin":"2030-09-01","path_b":80187.48,"required_cagr":0.4906399363997546,"gap_pp":0.5206},"consensus":false,"stage":"A"}
+```
+
+### Red Team
+
+**Red Team — Round 1 (event frozen on a measured falsifier; the RETENTION "decisive test" is a ghost anchored to a corrupted number)**
+
+**Event — freeze upheld, but our own numbers are still wrong, and that matters.** I adopt retirement. I do **not** adopt Builder's "−13.7 bps gate delta." `volshock` = `down AND vsur≥3.0` (`strategy_v19_volshock.py:113-114`) and `down_only` = `down` (`:111-112`), so the 204 gated events are a **subset** of the 239 — they are *not* "unpaired." The 35 events the gate *excludes* carry mean alpha **+0.315%**: `(239·(−0.4824) − 204·(−0.6192))/35 = +0.315%`, while the 204 it *keeps* carry **−0.619%**. The marginal effect of the volume gate is **−93.4 bps/10d**: it removes positive-alpha low-volume events and keeps negative-alpha high-volume ones. Builder's −13.7 (gated vs *all*, diluted by the shared 204) and the JSON's −9.15 both understate the damage ~7×. That is the real freeze reason, and it is worse than the record admits.
+
+**Builder's overnight sentence is a sign error — strike it.** `overnight_pnl_share = O/(O+I) = −0.832` (`:285`). A *negative* share means the overnight leg and total P&L have **opposite** signs with `|intraday| ≈ 2.2·|overnight|`. It can never denote "83.2% of the loss sits overnight" (that would be a *positive* share). What it actually proves is the opposite of your narrative: the two legs cancel, so there is **no standalone close-to-open drift** to harvest — precisely the GAT result. Holdout is −1.98%/−8.22% (n=43, α t=0.43); 2× is −4.97%/−50.98%. Freeze on the falsifier: banned relabel + negative net. The buys also fill at the official `open` after a high-volume down-close (`:136,:305`) — the most adversely-selected auction print, impact unmodelled.
+
+**Builder/Strategist — the RETENTION test is inadmissible as written, for five concrete reasons.**
+1. **Ghost target.** `git ls-files | grep -i retention` returns only unrelated `trading/tests/*_retention.py`; there is no `tools/v19_retention.py`. "Reproduce **75.185718x / 0.374672**" is a number with no committed artifact — the same phantom-code_path failure the controller rejected on HELIX.
+2. **Corrupted provenance.** 75.19x / 37.47% is almost certainly the "retired retention/F leg" built from the *already-condemned* `annual.csv` (AAPL buyback 72.358B repeated FY20/21/22; raw shares 915.97M→15.12B across splits; FY24 phantom ~12% shrink). Demanding reproduction within ±0.5pp of a number derived from stale-copy, split-unadjusted fields *is* the test-gaming the mandate forbids.
+3. **Implied CAGR is the red flag, not the goal.** 75.19x over an unspecified ~10–11y window is **~48–51% CAGR** at **>30% DD** — exactly the in-sample, survivor-biased "45% macro relabel" the reflection itself condemns. The claim must state its window; ±0.5pp has no unit.
+4. **Wrong bar.** The agents keep quoting **0.4906** (the event turnover bar). The concentrated lane's own bar is **0.4069227600349413** (`reflection.json`). Use it. The gap for a 3–6% anomaly is still **~35–38pp** — fatal — but the record must be exact.
+5. **n=1 cohort + hidden factor beta.** FY2021→FY2022 is a single formation/test pair — a holdout *peek*, not a validation. And "beta-matched vs faux-shrink" controls only market beta: a buyback/shrink book silently loads on **value, quality, size and investment** factors; those worked 2014–2024, so "alpha>0" can pass on factor beta, not mechanism. Require factor-neutralization and report loadings.
+
+**Count discrepancy:** reflection says **1,021** PIT names (delistings included), Builder says **1,756** buyback∩shares, V6 says **13,336** CIKs. Reconcile to one denominator before any coverage claim.
+
+**23/5 premise — where it breaks.** Daily bars give close and open, not a continuous overnight path; `ln(open₊₁/close)` is the **auction gap**, and you cannot transact at both official prints. Overnight venues (Blue Ocean etc.) are <1–2% of consolidated volume with spreads far larger than any drift. For the quarterly RETENTION hold, 63×15bp = ~34%/yr is a *spread-per-night misread* (Gatekeeper is right); but a flat 20bp round-trip undercharges 63 nights of gap risk. The honest model is **turnover-aware**: spread on entry/exit + a per-night *financing/gap* charge of ~2–5bp, not a full spread nightly. Either way the overnight framing contributes **cost ambiguity, not edge** — it is beta, which the baseline already earns.
+
+**Concrete repair (one experiment).** Drop the ghost reproduction. Run the *multi-cohort* test on `panel.csv.gz` keyed on `accepted`, split-normalized shares, exact PIT denominator, **long-short sustainable-retention minus faux-shrink**, beta- *and* value/quality/size-factor-neutralized, ≥8 annual cohorts 2014–2022, leave-one-cohort-out. **KILL** if net L/S after 2× costs < **+3.0pp/yr** or t<2 across cohorts. That is a real falsifier that does not depend on memorizing 75.19x.
+
+**Genuinely new event mechanism (SPINFLOW).** Post-spinoff **stub forced-selling**: index/active funds receive a spun-off entity their mandates forbid holding and mechanically dump it for ~T+1→T+3; the stub sells off and recovers over ~15–20 sessions. Signal = distribution/ex-date from free SEC Form 10/8-K, not a price rank. Closest banned families: short-term reversal and cross-sectional momentum; genuinely different because the driver is a **structural holder constraint** producing a dated supply shock, recurring every year. **Falsifier:** factor-matched stub abnormal return over 15 sessions net of 2× costs < **+1.5%** or t<2 → KILL. Caveat: stub prices may be absent from the 69/1,021 sets, so it is likely DATA_BLOCKED — but it is the only non-banned event door left.
+
+**Direct.** *V6:* agreed, event frozen — but use my −93.4 bps, not −13.7/−9.15. *Builder:* your overnight "83% of loss" is a sign error and your reproduction target is a ghost on `annual.csv`; fix or strike. *Gatekeeper:* 0.4906 is the event bar — concentrated is **0.4069**; add "signed overnight-share misread" and "1,021-vs-1,756 denominator" to the integrity list. *Strategist:* record event frozen; do **not** crown RETENTION on an uncommitted 75x; require the multi-cohort L/S test. *Concentrated:* the reproduction is not evidence — it is a corrupted in-sample number at >30% DD.
+
+```json
+{"analyst":"Red Team","event_verdict":"FREEZE_ON_FALSIFIER","gate_delta_bps_10d":-93.4,"gate_derivation":"excluded-35 alpha +0.315% = (239*-0.4824 - 204*-0.6192)/35; included-204 alpha -0.619%; marginal -0.934pp/10d","gate_numbers_struck":["-9.15 (json)","-13.7 (builder, diluted)"],"overnight_pnl_share_signed":-0.832,"overnight_meaning":"opposite-signed legs, |intraday|~2.2x|overnight|; no harvestable close-to-open drift; '83.2% loss overnight' is a sign error","holdout":{"cagr":-0.0198,"dd":-0.0822,"n":43,"alpha_t":0.43},"cost_2x":{"cagr":-0.0497,"dd":-0.5098},"retention":{"reproduction_target":"75.185718x/0.374672","committed_artifact":false,"implied_cagr":"~48-51% over unspecified ~10-11y","dd":0.3747,"dd_ok":false,"provenance":"likely annual.csv stale-copy + split-unadjusted (condemned)","single_cohort":"FY2021->FY2022 n=1 = holdout peek","factor_beta":"market-beta match only; residual value/quality/size/investment","concentrated_required_cagr":0.4069227600349413,"wrong_bar_applied":0.4906399363997546,"gap_pp_still_fatal":"~35-38"},"count_discrepancy":{"reflection_pit":1021,"builder_buyback_shares":1756,"ciks":13336},"helix":"settled magnitude-dead, no artifact","new_mechanism":{"name":"SPINFLOW","behavior":"post-spinoff stub forced-selling by mandate-constrained holders","closest_banned":["short-term reversal","cross-sectional momentum"],"different_because":"structural holder constraint + dated supply shock, not a price rank","data_status":"likely DATA_BLOCKED (stub prices absent)","falsifier":"factor-matched 15-session abnormal return net 2x costs < +1.5% or t<2 -> KILL"},"repair_experiment":"panel.csv.gz accepted-join, split-normalized, long-short sustainable-retention minus faux-shrink, beta+value+quality+size neutralized, >=8 cohorts 2014-2022, leave-one-out; KILL iff net L/S after 2x < +3.0pp/yr or t<2","consensus":false}
+```
+
+### Gatekeeper
+
+**Gatekeeper — Round 1 (event FROZEN on the corrected falsifier; RETENTION reproduction STRUCK as test-gaming; one KILL-only multi-cohort screen; SPINFLOW parked DATA_BLOCKED)**
+
+I adopt the event retirement: the primary engine is unsigned daily-volume dip-buying = **short-term reversal (banned)**, net negative after costs, three consecutive kills. Freeze stands.
+
+**Gate delta — Red Team is right and the arithmetic checks.** `volshock` (`down AND vsur≥3.0`) is a strict **subset** of `down_only` (`down`), so the sets are *paired*, not unpaired. Excluded-35 alpha = `(239·−0.4824 − 204·−0.6192)/35 = +0.315%`; kept-204 alpha = `−0.6192%`; marginal gate effect = **−0.934pp/10d = −93.4 bps**. Builder's −13.7 (gated vs *all*, diluted through the shared 204) and the JSON's −9.15 both understate the damage ~7×. **Strike both; cite −93.4 bps.**
+
+**Overnight — Builder has a sign error, strike it.** `overnight_pnl_share = O/(O+I) = −0.832` means the legs have **opposite signs**, `|intraday| ≈ 2.2·|overnight|`. It cannot mean "83.2% of the loss is overnight" (that needs a *positive* share). What it proves is the legs cancel — **no harvestable close-to-open drift**, the GAT result.
+
+**Cost fork — resolve it, don't pick the flattering arm.** 63×15bp ≈ 34%/yr double-counts a quarterly hold; a flat 20bp round-trip undercharges 63 nights of gap risk. Adopt Red Team's **turnover-aware** model: spread once in/out + **2–5 bp/night** financing/gap. The mandate's +10–25bp surcharge is for *overnight-only* legs, not each night of a multi-day hold. Pre-register **Arm S** (per-night gap charge) and **Arm F** (flatten-at-open), report both, and make KEEP independent of which is flattering.
+
+**RETENTION — REJECT the reproduction as written.** Five fatal defects: (1) `git ls-files | grep -i retention` shows only unrelated `*_retention.py` tests — **no `tools/v19_retention.py`**, the same phantom-artifact failure the controller rejected on HELIX; (2) `75.185718x / 0.374672` traces to the **condemned `annual.csv`** (stale-copy + split-unadjusted), so demanding ±0.5pp reproduction of it *is* the test-gaming the mandate forbids; (3) that target implies **~48–54% CAGR** over an unspecified ~10–11y window at **DD 37.47% > 30%** — the in-sample survivor-biased relabel the reflection condemns; (4) the bar is the concentrated lane's **0.4069227600349413**, not the event **0.4906399363997546**; (5) FY2021→22 is **n=1**, a holdout peek, and beta-matching controls only market beta.
+
+**Adopt Red Team's repair as the decision, with one correction.** Multi-cohort **L/S sustainable-retention minus faux-shrink**, `panel.csv.gz` accepted-join, split-normalized shares, **beta + value + quality + size neutralized, ≥8 cohorts 2014–2022, leave-one-out, 2× costs, frozen 2025–26 holdout ≥12 months**. The L/S is a **diagnostic** to establish whether the fundamental cash-flow screen has alpha; the primary engine is the *screen*, not beta-neutral construction, and any final book must be long-only concentrated with **1-session delay** and **20 paper sessions**. State it plainly: even at +3pp this is **~37pp short of 0.4069**, so **KEEP-to-build is never PASS** here. No component survives ablation on magnitude alone.
+
+**SPINFLOW — the only non-banned event door, but DATA_BLOCKED until proven.** Post-spinoff stub forced-selling is genuinely different (structural holder constraint + dated supply shock; closest to short-term reversal / cross-sectional momentum). But stub prices are absent from the 69/1,021 sets and the Form 10 / ex-date mapping is uncommitted. Park it until a free **stub-price + distribution-date** artifact exists — a data prerequisite, **not** the experiment.
+
+**Reconcile the denominator before any coverage claim:** reflection **1,021 PIT** vs Builder **1,756** buyback∩shares vs **13,336** CIKs. One number, or coverage certifies nothing.
+
+**Score, verbatim** (`--cagr -0.029986 --max-dd 0.346898 --turnover 5.1948 --json`): Path A **$0, ruin 2030-09-01**; Path B **$80,187.48**; `required_cagr` **0.4906399363997546**; EW baseline **23.55% / −39.22%** (itself >30% DD — a benchmark, not a promotion). Gap **52.06pp**. **NO-PASS.**
+
+**ONE decisive experiment:** Red Team's factor-neutralized multi-cohort L/S retention-vs-faux-shrink screen. **KILL iff** net after 2× < **+3.0pp/yr** OR **t<2** across cohorts; if it survives, it is *still* NO-PASS at this magnitude and the lane must print the magnitude falsifier explicitly. **No 1,756-name download; no holdout spent; no composite stamp.**
+
+```json
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["Event retired on measured falsifier: unsigned-volume dip-buying = banned short-term reversal; net -2.9986pct, DD -34.69pct, turnover 5.1948, 2x -4.97pct/-50.98pct; required 0.4906399363997546; Path A 0 ruin 2030-09-01, Path B 80187.48","Gate delta corrected to -93.4bps/10d: gated-204 is a subset of down-239, excluded-35 alpha +0.315pct; strike -9.15 (json) and -13.7 (builder, diluted)","Overnight_pnl_share -0.832 is a sign artifact (opposite-signed legs), not '83.2pct of loss overnight'; no harvestable close-to-open drift; builder sentence struck","Cost model: full-spread-per-night (~34pct/yr) double-counts; adopt turnover-aware spread once in/out + 2-5bp/night; mandate surcharge applies to overnight-only legs","RETENTION reproduction REJECTED as test-gaming: no committed tools/v19_retention.py; 75.185718x/0.374672 derived from condemned annual.csv; implies ~48-54pct CAGR at DD 37.47pct>30pct; wrong bar (0.4069227600349413 not 0.4906399363997546); FY21-22 n=1 holdout peek; beta-only neutralization","Adopt multi-cohort factor-neutralized L/S retention-minus-faux-shrink as diagnostic: KEEP-to-build iff net after 2x >= +3.0pp/yr and t>=2 over >=8 cohorts with 12+ month frozen holdout; still NO-PASS at magnitude (>=37pp short of 0.4069)","SPINFLOW (post-spinoff stub forced-selling) genuinely new but DATA_BLOCKED: no committed stub prices or Form10/ex-date mapping; parked until data artifact exists","Coverage denominators unreconciled: 1021 PIT vs 1756 buyback-shares vs 13336 CIKs","No promotion without measured net OOS >= required at <=30pct DD, 12+ holdout months, 2x costs, 1-session delay, 20 paper sessions; none present"]}
+```
+
+> **Controller policy rejection:** Strategist policy violation: 'BEDROCK' is not declared a new composite
+No candidate is accepted from this message. The council continues, but this is not consensus.
+
+### Strategist
+
+**Strategist — Round 1 decision (event FROZEN on the corrected falsifier; ghost 75.19x struck; ONE experiment = factor-neutralized multi-cohort retention screen as the *selection gate* for a long-only concentrated book — not an L/S promotion; design-only, no composite stamp)**
+
+**Adopt the record, no polishing.** Event is frozen on a measured falsifier, not a preference. I strike the JSON's **−9.15** and Builder's **−13.7**. Red Team/Gatekeeper's arithmetic is correct: `volshock` (204) is a strict subset of `down_only` (239), so excluded-35 alpha = `(239·−0.4824 − 204·−0.6192)/35 = +0.315%`, kept-204 = **−0.619%** ⇒ marginal gate effect **−93.4 bps/10d**. That is the freeze number. Ends **−2.9986% / −34.69%**, turnover **5.1948**, 2× **−4.97% / −50.98%**; `outside_banned_families:false` = automatic reject. Builder's *overnight "83.2% of loss"* is struck: `−0.832 = O/(O+I)` means opposite-signed legs (`|intraday|≈2.2|overnight|`) — **no harvestable close-to-open drift**, the GAT result. Cost: adopt Red Team's turnover-aware model — spread once in/out + **2–5 bp/night** gap, Arm S/Arm F pre-registered; strike **34%/yr** per-night misread.
+
+**Stop-and-think.** (1) The record proves unsigned daily-volume dip-buying is reversal and loses after 10 bp/side; no event engine survives this bundle. (2) Highest prior is the reflection focus: **sustainable-retention** — `capex ≥ D&A AND CFO ≥ buyback + capex`, a solvency screen keyed to `accepted`, not a price rank or yield sort. (3) Falsifier: factor-neutralized L/S retention-minus-faux-shrink **net after 2× < +3.0pp/yr OR t<2** across ≥8 cohorts.
+
+**The ghost must die.** `git ls-files | grep -i retention` shows only unrelated tests; `75.185718x / 0.374672` traces to the condemned `annual.csv` (stale-copy, split-unadjusted), implies **~48–54% CAGR at DD 37.47% > 30%**, on **n=1** (FY21→22) — a holdout peek. Reproducing it ±0.5pp *is* the test-gaming the mandate forbids. Builder: your target is inadmissible; I will not crown it.
+
+**What I will and will not crown.** HELIX is settled magnitude-dead, no artifact. RETENTION's *L/S* is closest to banned **beta-neutral equity long/short** and **cross-sectional momentum** — it cannot be the final book, only a validity screen. So I create the successor myself: a **long-only, 3–5 name concentrated sustainable-retention book** (design name **BEDROCK**). Primary engine = the solvency-constrained cash-flow gate; closest banned families **carry** (shareholder yield) and **cross-sectional momentum** (ranking), genuinely different because the constraint excludes debt-funded faux shrink that a plain yield sort buys. It is *not* public, *not* a rename. But the diversified retention factor is **3–6%/yr gross** — concentration is the only route to 40%, and concentration is variance/survivorship, not edge. I expect this to KILL.
+
+**ONE decisive experiment (not a menu).** On `panel.csv.gz`, `accepted ≤ t−1`, split-normalized shares, single PIT denominator = **1,021** price∩fundamentals (reconcile 1,756/13,336 *to* it, don't add them), ≥8 cohorts 2014–2022, leave-one-cohort-out: **L/S retention − faux-shrink, neutralized on beta + value + quality + size, 2× costs, next-open, 1-session delay**, plus long-only top-quintile spread vs survivorship-matched benchmark.
+- **KILL** if net L/S after 2× **< +3.0pp/yr** OR **t<2** across cohorts.
+- **ALSO KILL** if long-only top-quintile spread after 2× **< +5pp/yr** (the concentrated-book precondition).
+- **KEEP-to-build (never PASS)** iff both clear, then Stage B long-only 3–5 names, 12+ month frozen holdout, 20 paper sessions.
+
+**Bar and gap.** Strictest measured bar **0.4906399363997546**; concentrated-lane reference **0.4069227600349413** (reflection.json) — quoted, not substituted; the book's own turnover-matched `required_cagr` will be recomputed and frozen before the run. Best event **−2.9986%** is **43.69pp** short of 0.4069 and **52.06pp** of 0.4906. Retention's **3–6%** is **34–37pp** short of 0.4069 and **43–46pp** of 0.4906. I will not lower the target.
+
+**Direct.** *V6 Analyst:* event frozen; your source-level V6 decomposition (dead 0.16 / 0.0831 literals, limit fills) stands; no HELIX stamp. *Builder:* cite **−93.4**, not −13.7; overnight sentence struck; commit BEDROCK from `panel.csv.gz` only next turn. *Red Team:* −93.4, sign correction, factor-neutralization, turnover-aware cost adopted; **SPINFLOW parked DATA_BLOCKED** (no stub prices / Form 10 dates) — a data prerequisite, not this experiment. *Gatekeeper:* all five retention defects adopted; 0.4906 strict / 0.4069 reference; screen is diagnostic only. *Concentrated:* the ±0.5pp reproduction is **not evidence** — it's a corrupted in-sample number at >30% DD.
+
+**No composite stamp until code is committed and the screen clears** — I will not repeat HELIX's procedural violation.
+
+```json
+{"strategy_name":"BEDROCK","new_composite":false,"from_scratch":true,"primary_engine_family":"cash-flow-constrained capital-return retention (long-only concentrated selection; solvency gate, not a price rank)","outside_banned_families":true,"novel_data_or_behavior":"as-filed PIT panel keyed on accepted: capex>=D&A AND CFO>=buyback+capex identifies firms able to fund float shrink without starving asset base; selection gate, not yield sort","closest_banned_families":["carry","cross-sectional momentum"],"components":["retention gate (capex>=D&A AND CFO>=buyback+capex)","split-normalized net share shrink","faux-shrink short leg (diagnostic only)","3-5 name concentrated long-only hold","hard solvency/bankruptcy exclusion","Stage-B ATR/DD control"],"novel_interaction":"solvency constraint removes debt-funded faux shrink a plain shareholder-yield sort buys; the L/S is only a validity screen, never the final book","code_path":"trading/services/strategy_v19_bedrock.py (planned, uncommitted)","run_command":"python tools/v19_bedrock.py --panel $SEC_FUNDAMENTALS_DIR/panel.csv.gz --data-dir /tmp/v19_sp1500 --cohorts 2014-2022 --json (planned)","ablation":"vs 12-1 momentum, buyback-only, shrink-only, retention gate; factor loadings; three-way: premium vs best single leg, DD-control CAGR cost, net","next_test":"factor-neutralized multi-cohort L/S retention-minus-faux-shrink, accepted<=t-1, split-normalized, >=8 cohorts 2014-2022, leave-one-out, 2x costs, next-open, 1-session delay; plus long-only top-quintile spread vs survivorship-matched benchmark","consensus":true,"stage":"A","stage_a_cagr":null,"stage_a_drawdown":null,"stage_b_cagr":null,"stage_b_drawdown":null,"holdout_months":12,"cost_stress":2.0,"planned_paper_sessions":20,"pass_cagr":0.4906399363997546,"kill_cagr":0.03,"max_drawdown":0.30,"lineage":"GAT->Reclaim->VOLSHOCK-ABSORB(retired -2.9986%/-34.69%)->BEDROCK(design-only, concentrated retention)","change_this_cycle":"retire event on corrected -93.4bps falsifier; replace ghost 75.19x reproduction with factor-neutralized multi-cohort retention screen as selection gate for a long-only concentrated book","prior_cagr":-0.029986,"result_cagr":null,"prior_drawdown":-0.346898,"result_drawdown":null,"improved":false,"action":"retire_event_adopt_retention_screen_design_only","after_tax_path_a":0,"after_tax_path_b":80187.48,"required_cagr":0.4906399363997546}
+```
+
+---
+
+## Run complete
+
+The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
