@@ -95,6 +95,15 @@ COUNCIL MANDATE
   Start a new lineage only when the current one has been rejected after three
   consecutive improvement attempts, or when a genuinely different mechanism is
   proven necessary. Even then, record the old lineage and the reason it died.
+- STOP-AND-THINK RULE: a cycle that begins by proposing a new variant is a
+  failed cycle. First write, in plain prose: (1) what the last measured result
+  actually proved, (2) which specific hypothesis now has the highest prior
+  probability of clearing the after-tax bar at <=30% DD, (3) what single number
+  would falsify it. Only then propose. Repeating variations of a mechanism that
+  has already failed twice is forbidden; if the last two attempts failed, the
+  lane must either state a genuinely new causal mechanism or retire. A lane
+  named as the focus in `council/reflection.json` spends its whole cycle on that
+  one decisive experiment, not on a menu.
 - ANTI-OVERFIT RAIL: an improvement that appears only in-sample, only at one
   exact threshold, or only after dropping a bad regime is a regression, not
   progress. Every kept change must also be shown on the out-of-sample segment.
@@ -691,6 +700,25 @@ def main() -> int:
                 "\nBEST RESULT SO FAR ON THIS LANE (high-water mark; do not fall "
                 "below it, and do not discard the code that produced it):\n"
                 + json.dumps(best_run, indent=2)
+                + "\n"
+            )
+
+    reflection_path = Path("council") / "reflection.json"
+    if reflection_path.is_file():
+        try:
+            reflection = json.loads(reflection_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            reflection = None
+        if isinstance(reflection, dict) and reflection:
+            history.append(
+                "\nCROSS-LANE REFLECTION (all seven lanes, ranked by the "
+                "reflection council; this is shared analysis, not your lane's "
+                "own result). Read it before proposing anything. If it says this "
+                "lane is frozen, do not invent a new attempt - restate what the "
+                "lane learned and name the one test that would settle it. If this "
+                "lane is the focus, commit everything to the named decisive "
+                "experiment instead of trying variations:\n"
+                + json.dumps(reflection, indent=2)
                 + "\n"
             )
 
