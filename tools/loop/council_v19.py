@@ -113,6 +113,14 @@ COUNCIL MANDATE
   independent, and a lineage may not be re-created under a new name. Across
   lineages, avoid duplicating the same engine family. A rename is still an
   automatic rejection.
+- OVERLAY RULE: an additive edge (tax-loss harvesting) can be born inside a book
+  that fails the absolute bar. Do not abandon it for lack of a qualifying host:
+  its keep criterion is the increment, not the level. Measure the identical
+  holdings with harvesting disabled and enabled over the same window, costs and
+  fills. Keep the overlay only if the incremental after-tax CAGR is >= 3.0pp,
+  drawdown is no worse by more than 2pp, wash-sale accounting is correct, and it
+  survives a 2x cost stress. Report both numbers every time; a standalone
+  after-tax CAGR with no harvest-off control is not evidence of tax alpha.
 - 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
   need to sleep. Treat overnight/close-to-open and session-spanning holds as a
   first-class research source. Decompose P&L into overnight and intraday legs,
@@ -715,7 +723,10 @@ def main() -> int:
                 "reflection council; this is shared analysis, not your lane's "
                 "own result). Read it before proposing anything. If it says this "
                 "lane is frozen, do not invent a new attempt - restate what the "
-                "lane learned and name the one test that would settle it. If this "
+                "lane learned and name the one test that would settle it. An "
+                "additive-tax lane is the exception: it may still run the "
+                "harvest-on vs harvest-off ablation named by the reflection. If "
+                "this "
                 "lane is the focus, commit everything to the named decisive "
                 "experiment instead of trying variations:\n"
                 + json.dumps(reflection, indent=2)

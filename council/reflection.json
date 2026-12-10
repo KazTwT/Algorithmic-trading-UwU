@@ -87,10 +87,6 @@
       "reason": "Stop: long-beta drift, -85.8% drawdown, negative return, burned holdout, and neutralization proved the edge was beta."
     },
     {
-      "lane": "tax",
-      "reason": "Stop as a standalone lane: 22.82% at -43.79% drawdown is 18.85pp short, the gain lives in one regime, and the pool is survivorship-biased. It can only be an overlay on a host that already clears."
-    },
-    {
       "lane": "meta",
       "reason": "Stop: phantom uncommitted files, hidden 1.30x gross, banned-adjacent NFCI timing, threshold gaming at 4bp, and no frozen holdout."
     }
@@ -99,5 +95,12 @@
   "generated_utc": "2026-12-09 17:33 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "lanes_with_results": 7,
-  "lanes_missing": []
+  "lanes_missing": [],
+  "overlay_lane": {
+    "lane": "tax",
+    "next_test": "Harvest-on vs harvest-off on the identical tax-lane book: same holdings, same dates, same fills, same costs. Report both after-tax CAGRs and the increment.",
+    "keep_if": "incremental after-tax CAGR >= 0.03, drawdown no worse by more than 2pp, wash-sale correct, survives 2x cost stress, gross <= 1.0",
+    "reason": "Operator override: an additive edge is judged on the increment, not the standalone level. Frozen only as a standalone claim."
+  },
+  "operator_override_utc": "2026-12-10T00:28:33Z"
 }
