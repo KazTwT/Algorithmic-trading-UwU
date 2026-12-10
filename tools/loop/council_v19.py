@@ -145,6 +145,17 @@ COUNCIL MANDATE
   drawdown is no worse by more than 2pp, wash-sale accounting is correct, and it
   survives a 2x cost stress. Report both numbers every time; a standalone
   after-tax CAGR with no harvest-off control is not evidence of tax alpha.
+- CEILING RULE: "this is the best possible" is never a valid verdict, and no lane
+  may retire on it. A lane may be retired only for a specific measured falsifier:
+  the edge is beta, a relabel of a banned family, a cost artifact, or a failed
+  frozen holdout. A 37% control and a 45% in-sample result already exist in this
+  dataset, so a ~20% plateau is evidence of an unfinished search, not a ceiling.
+  Only the operator can decide to stop the search.
+- PLATEAU RULE: if the best measured after-tax CAGR is unchanged for two cycles,
+  the next cycle must either change the causal mechanism or print the exact
+  falsifier that blocks a higher number. Repeating a variation that already
+  failed twice is forbidden; recommending a stop "because nothing else came up"
+  is forbidden.
 - 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
   need to sleep. Treat overnight/close-to-open and session-spanning holds as a
   first-class research source. Decompose P&L into overnight and intraday legs,

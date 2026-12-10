@@ -67,6 +67,10 @@ Rules:
   lack of a host. Freeze only its standalone claim; keep the lane alive with the
   harvest-on vs harvest-off ablation on its own book, judged on the increment.
   A standalone after-tax CAGR without that control is not evidence of tax alpha.
+- Never conclude "best possible", "good enough" or "stop the search". A lane may
+  be frozen only with a specific measured falsifier (beta, relabel, cost
+  artifact, failed frozen holdout). If the best after-tax CAGR has not moved for
+  two cycles, the next cycle must change the causal mechanism, not settle.
 - Judge a gate or overlay on its NET: premium over the best single leg minus the
   CAGR cost of the drawdown control needed to reach <=30%. A 5pp premium and a
   5pp de-risking cost cancel; do not name such a lane the focus as if the
