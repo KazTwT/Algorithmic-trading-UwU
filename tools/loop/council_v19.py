@@ -74,6 +74,17 @@ COUNCIL MANDATE
   `ALPACA_SECRET_KEY` and `ALPACA_BASE_URL`. Use these directly. They are all
   free; do not download paid data. The stock lists are survivorship-biased and
   non-promotable until a point-in-time membership file exists.
+- AS-FILED FUNDAMENTALS (point-in-time): if `SEC_FUNDAMENTALS_DIR` is set, the
+  SEC Financial Statement Data Sets panel is already restored there. Read
+  `panel.csv.gz` (columns: adsh, cik, name, sic, form, period, fy, fp, filed,
+  accepted, prevrpt, tag, ddate, qtrs, uom, value) and `manifest.json`. It
+  contains `PaymentsForRepurchaseOfCommonStock`,
+  `EntityCommonStockSharesOutstanding`, operating income, revenue, CFO, capex,
+  debt, cash, equity and interest tags for 2011-2024, each with the filing's
+  `accepted` timestamp and `qtrs` (0=instant, 1=quarter, 4=annual). Use
+  `accepted` for the point-in-time as-of join and never a later restatement.
+  If the directory is absent, say so and run the non-fundamental part; do not
+  fabricate fundamentals.
 - CONCENTRATED-STOCK LANE: single-stock concentration is explicitly allowed in
   Stage A research. The operator held LLY for roughly a year and reports about
   20% return; LLY is in the S&P 500 snapshot. Treat that as a clue to design a
