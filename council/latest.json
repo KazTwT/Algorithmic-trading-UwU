@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-10 05:04 UTC",
+  "run_utc": "2026-12-10 06:28 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -20,12 +20,14 @@
   "cagr_oos": null,
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "no admissible candidate: PARALLAX retired (net -1.24%/-18.45%, holdout -2.06%/-9.64%, hedge subtracts 2.45pp CAGR and ~6pp DD on beta-0.013 book); HELIX is still an audit only (holdout_rows=0, DATA_BLOCKED, result_cagr null), not an engine run",
-    "required_cagr 0.4906399363997546 at turnover 14.7; 0.4069227600349413 admissible only at verified ~0.6 turnover; best measured net OOS 50.3pp short; 0.10 kill struck; ~3x implied turnover means 0.4069 must not be quoted before measurement",
-    "holdout re-freeze to 2023-2024 rejected as test-gaming: inside 2011-2024 development block, excludes 2020/2022 stress paths, low-dispersion melt-up; restore 2025q1-2026q3 or retire",
-    "survivorship bias is favorable and load-bearing: buybacks cluster at cyclical tops/levered issuers that delist; survivor map coverage measures survivors not PIT; all HELIX results non-promotable until PIT membership exists",
-    "contractual-bid premise is procyclical and fails in stress (Q1-2020 authorization collapse/suspensions); naked beta + hedge gap + borrow spike in 2020/2022; factor control must be HML+QMJ+CMA matched basket with CMA/BAB added, not always-long alpha",
-    "23/5 structural only; short-ETF hedge must carry borrow/basis 25bp/300bp; close-based stops carry gaps so worst-day>=-6% unproven; 12+ month frozen holdout, 2x costs, 1-session delay, and 20 paper sessions not completed"
+    "no admissible candidate: PARALLAX retired (net -1.24%/-18.45%, holdout -2.06%/-9.64%); HELIX is an audit only (result_cagr null, holdout_rows=0, DATA_BLOCKED), and its 0.3747/-0.4216, Path A $18,474.52, Path B $729,058.68 are projections not evidence",
+    "required_cagr=0.4906399363997546 at measured turnover 14.7; 0.4069227600349413 admissible only at verified ~0.6 turnover (unmeasured, ~3x implied); best measured net OOS is 50.3pp short; 0.10 kill struck",
+    "crosswalk fix (1,490/1,498=99.5% via company_tickers.json) is plumbing, not a strategy change; Builder admits improved:false and lane has two prior failed mechanisms; plumbing cannot count as a keep",
+    "survivorship gate as written is uncomputable: 9,720/14,334 panel CIKs (67.8%) unpriced; priced universe 1,484 CIKs=10.4% (survivor decile); '4,990' is the signal intersection not tradeable universe (correct panel\u2229SEC-ticker=4,614); survivor-vs-all spread is circular or undefined",
+    "survivorship bias is up and lives in 2020/2022 tails (no delisting returns); buyback bid is procyclical and suspended Q1-2020, regime shifted by IRA 1% excise Jan-2023 inside holdout",
+    "factor control must be HML+QMJ+CMA matched basket with CMA/BAB and Newey-West/block-bootstrap deflated t; bare t>=2 on overlapping 12-month holds is inflated",
+    "60d realized-beta hedge sized to yesterday and re-struck monthly; charge short-ETF borrow/basis 25bp/300bp; close-based ATR stops gap so worst-day>=-6% unproven; no overnight/intraday split or flatten-at-open control",
+    "no frozen 12+ month holdout exists (holdout_rows=0), 2x costs/1-session delay/20 paper sessions incomplete; only admissible next step is Red Team signal-coverage audit (KILL if >=15% buyback dollars or >=40% filer count in 2020/2022 outside priced set), which likely retires the lane"
   ],
   "lineage": null,
   "change_this_cycle": null,
