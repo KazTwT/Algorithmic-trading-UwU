@@ -2688,3 +2688,426 @@ Exact from-scratch state machine:
 ## Run complete
 
 The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
+
+
+# V19 council run - 2026-12-10 19:37 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- BANNED PRIMARY ENGINES: price trend/time-series momentum, cross-sectional
+  momentum, low-vol or volatility-contraction sector spreads, beta-neutral
+  equity long/short, VIX/volatility-risk-premium timing, carry, short-term
+  reversal, calendar seasonality, risk parity, and leveraged-ETF trend
+  wrapping. These may be controls, hedges, or small overlays, but they may NOT
+  be the primary return engine. If most of the proposed return comes from one
+  of them, it is a relabel and must be rejected.
+- NEW-MECHANISM REQUIREMENT: name a specific market behavior or data-generating
+  process that previous V19 candidates did not use, explain why it should
+  persist after costs, and identify which two banned families the idea is
+  closest to and why it is genuinely different. The Strategist must declare the
+  primary engine family in the final JSON.
+- FROM-SCRATCH ENGINE RULE: do not shop for a named strategy, factor, or public
+  model. Start from an observed market behavior and construct the state machine
+  yourself: entry, exit, sizing, risk, and execution, all as exact code rules.
+  V6 is an engineering reference only (broad book, inverse-vol sizing,
+  asymmetric exits, pyramiding). Its signal is not a template. If the idea
+  cannot be written as deterministic code and run against the committed data,
+  it is not a proposal.
+- STOCK DATA: `origin/loop/v11-stocks:data/yahoo_stocks` holds 69 individual
+  large-cap CSVs (current survivors). Use them for exploratory stock-level
+  tests because V6 traded single names, but label every result
+  survivorship-biased and non-promotable until a point-in-time membership file
+  exists. Do not claim an investable edge from that snapshot.
+- ETF DAILY PATH CLOSED: every new Stage A proposal must use the 69-stock
+  snapshot (or a larger stock universe), not the 17-ETF daily tree. The
+  ETF-only daily families have been exhausted and falsified. Stage A may find a
+  high-return stock engine; Stage B must then solve the <=30% drawdown and
+  point-in-time validation gates.
+- FREE DATA BUNDLE: `/tmp/v19_stocks` holds the 69 stock CSVs,
+  `/tmp/v19_sp1500` holds the current S&P 500 + 400 + 600 Yahoo snapshot,
+  `/tmp/v19_extra` holds a broad free ETF/leverage/VIX set, and
+  `/tmp/v19_macro` holds free FRED yields, credit spreads, VIX and macro series.
+  Alpaca IEX minute bars are available through `ALPACA_API_KEY`,
+  `ALPACA_SECRET_KEY` and `ALPACA_BASE_URL`. Use these directly. They are all
+  free; do not download paid data. The stock lists are survivorship-biased and
+  non-promotable until a point-in-time membership file exists.
+- AS-FILED FUNDAMENTALS (point-in-time): if `SEC_FUNDAMENTALS_DIR` is set, the
+  SEC Financial Statement Data Sets panel is already restored there. Read
+  `panel.csv.gz` (columns: adsh, cik, name, sic, form, period, fy, fp, filed,
+  accepted, prevrpt, tag, ddate, qtrs, uom, value) and `manifest.json`. It
+  contains `PaymentsForRepurchaseOfCommonStock`,
+  `EntityCommonStockSharesOutstanding`, operating income, revenue, CFO, capex,
+  debt, cash, equity and interest tags for 2011-2024, each with the filing's
+  `accepted` timestamp and `qtrs` (0=instant, 1=quarter, 4=annual). Use
+  `accepted` for the point-in-time as-of join and never a later restatement.
+  FSDS covers us-gaap facts; `EntityCommonStockSharesOutstanding` (a dei cover
+  tag) is mostly absent, so prefer `CommonStockSharesOutstanding` for share
+  counts and treat the dei tag as optional. If the directory is absent, say so
+  and run the non-fundamental part; do not fabricate fundamentals.
+- CONCENTRATED-STOCK LANE: single-stock concentration is explicitly allowed in
+  Stage A research. The operator held LLY for roughly a year and reports about
+  20% return; LLY is in the S&P 500 snapshot. Treat that as a clue to design a
+  repeatable selection-and-hold rule, not as evidence. Never select stocks
+  because you already know they won. Test 1–5 name concentration, holding
+  periods, add/trim rules and drawdown controls against diversified controls.
+- UNIVERSE RULE: the 69-name snapshot is too small for a cross-sectional test.
+  39/69 coverage cannot distinguish signal from data-availability selection.
+  Measure the cross-section on the FREE FUNDAMENTALS INTERSECTION: tickers that
+  have both a price series and the as-filed annual panel (target >=700 names).
+  Report coverage and use a survivorship-matched benchmark. A 69-name result is
+  diagnostic only; never let a 69-name coverage shortfall consume a cycle.
+- THREE-WAY REPORT: any gate, overlay or control claim must report all three
+  numbers together: (1) the premium versus the best single-leg control, (2) the
+  CAGR cost of the drawdown control used to reach <=30%, and (3) net =
+  premium - cost. A premium reported without its drawdown-control cost is not
+  admissible evidence, because a 5pp gate premium and a 5pp Stage-B cost cancel.
+- ITERATION RULE: each lane owns ONE named candidate lineage that persists
+  across cycles on that lane's branch. Improve it; do not restart from zero.
+  The lineage is the council's own prior invention. Never replace it with, or
+  migrate it toward, a named public strategy, factor, model or book; improving
+  your own code is the goal, adopting someone else's is still banned.
+  At the start of a cycle, load `council/latest.json` (the lane's own previous
+  result) and restate: the lineage name, the best measured net out-of-sample
+  CAGR and max drawdown so far, and the single largest reason it is below
+  target. Then make EXACTLY ONE change - entry, exit, sizing, universe, hedge,
+  cost model or regime filter - and re-run the SAME measurement on the SAME
+  window and costs. Keep the change only if it improves net OOS CAGR without
+  materially worsening drawdown; otherwise revert it and say why.
+  Start a new lineage only when the current one has been rejected after three
+  consecutive improvement attempts, or when a genuinely different mechanism is
+  proven necessary. Even then, record the old lineage and the reason it died.
+- STOP-AND-THINK RULE: a cycle that begins by proposing a new variant is a
+  failed cycle. First write, in plain prose: (1) what the last measured result
+  actually proved, (2) which specific hypothesis now has the highest prior
+  probability of clearing the after-tax bar at <=30% DD, (3) what single number
+  would falsify it. Only then propose. Repeating variations of a mechanism that
+  has already failed twice is forbidden; if the last two attempts failed, the
+  lane must either state a genuinely new causal mechanism or retire. A lane
+  named as the focus in `council/reflection.json` spends its whole cycle on that
+  one decisive experiment, not on a menu.
+- ANTI-OVERFIT RAIL: an improvement that appears only in-sample, only at one
+  exact threshold, or only after dropping a bad regime is a regression, not
+  progress. Every kept change must also be shown on the out-of-sample segment.
+  Do not tune to the holdout. More iterations must raise evidence quality, not
+  reduce it; if a lineage only improves by becoming more fragile, kill it.
+- ROTATION RULE: within a cycle, component families must still be genuinely
+  independent, and a lineage may not be re-created under a new name. Across
+  lineages, avoid duplicating the same engine family. A rename is still an
+  automatic rejection.
+- OVERLAY RULE: an additive edge (tax-loss harvesting) can be born inside a book
+  that fails the absolute bar. Do not abandon it for lack of a qualifying host:
+  its keep criterion is the increment, not the level. Measure the identical
+  holdings with harvesting disabled and enabled over the same window, costs and
+  fills. Keep the overlay only if the incremental after-tax CAGR is >= 3.0pp,
+  drawdown is no worse by more than 2pp, wash-sale accounting is correct, and it
+  survives a 2x cost stress. Report both numbers every time; a standalone
+  after-tax CAGR with no harvest-off control is not evidence of tax alpha.
+- 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
+  need to sleep. Treat overnight/close-to-open and session-spanning holds as a
+  first-class research source. Decompose P&L into overnight and intraday legs,
+  charge +10 to +25 bps extra spread on overnight legs, and state that there is
+  no continuous 23/5 history. Test overnight-only, flatten-at-open, and
+  session-spanning variants. A 23/5 result is a structural hypothesis until it
+  survives costs and out-of-sample data.
+- FINAL SCORING TARGET: the real plan starts with $100k in March 2027, compounds
+  until September 2030, then withdraws $100k per year from September 2030
+  through June 2034 and aims to leave at least $100k. Do NOT hand-compute taxes.
+  Run `python tools/v19_score.py --cagr <measured> --max-dd <measured>
+  --turnover <annual> --json` and report its numbers verbatim: Path A after-tax,
+  Path B after-tax, and required_cagr_for_100k_left. That required CAGR, not
+  35%, is the actual bar. Taxes are the final score.
+- TWO PATHS, NO FORCED RESERVE: model both cases. Path A assumes the portfolio
+  pays tuition: $100k withdrawals Sep 2030-Jun 2034 and report ruin/sequence
+  risk. Path B assumes tuition is covered by other cash flow: no withdrawals,
+  the portfolio compounds toward a house and a longer horizon. Do not force a
+  tuition reserve bucket; report both terminal values and drawdowns so the
+  operator can choose. A reserve is optional, never the default.
+- TWO-STAGE SEARCH: Stage A must prove a high-CAGR return engine first.
+  Target 40-50% net; a Stage A engine may run as high as 60% drawdown while
+  being researched. Do not reject a Stage A engine merely because its DD is
+  above 30%. Stage B then adds sizing, hedges, stops and regime controls to
+  bring drawdown to <=30% while preserving a CAGR at or above the required CAGR, and must show the
+  return/DD frontier before and after each control. Only Stage B can promote.
+- NO TEST-GAMING: freeze every rule before the final holdout. Do not tune to
+  the holdout, do not select the best of a parameter grid on the test window,
+  do not drop bad years, and do not count in-sample or gross returns. Every
+  candidate must survive a 12+ month holdout, 2x costs, a one-session signal
+  delay, and 20 paper sessions before any real-money claim. If it only works at
+  exact thresholds or after removing one bad regime, it is overfit and killed.
+- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data, judged
+  after tax. The hard floor is the `required_cagr` computed by
+  `tools/v19_score.py` (currently about 0.40-0.45 depending on turnover);
+  anything above it is welcome. Never claim PASS below it, and never lower it.
+- RISK BUDGET: research may explore higher drawdown, but this is being prepared
+  for a real $100k account. Nothing may be called a solution or promoted unless
+  measured max drawdown is <= 30%, the worst month is >= -12%, the worst day is
+  >= -6%, recovery from the deepest drawdown is <= 18 months, and the 2020 and
+  2022 stress paths are shown. A candidate above 30% DD is a diagnostic only.
+  The operator will panic at an unexplained 50% collapse; do not hand him one.
+  Leverage is allowed only if explicit, financed, measured and stress-tested.
+  Hidden leverage, stale marks, or unreported beta are automatic rejection.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to the required CAGR explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst — Round 1**
+
+Chair, Red Team, Builder, Gatekeeper, Strategist, Risk.
+
+**STOP-AND-THINK.** (1) The only measured facts remain: DIURNAL intraday **−$63,599 at 0×** (NW t −1.77); overnight **1.4 bp/night vs 15 bp carry**; HELIX pretest **705/47/53** is a *failure-to-support*, not a sign. (2) Highest prior is **cost drag + unidentifiable conditioner**, not a clock edge. (3) Falsifier: any kept engine must post after-tax net OOS **CAGR ≥ 0.4083507** at **DD ≤ 0.30**, else retire.
+
+**V6, re-verified at `4f9e843^:trading/services/strategy_v6.py` (1,813 lines):**
+- **Config (40–63):** `target_positions 25 / min 15 / max 35` — yet the docstring (8–9) still says "12 to 20, target 15." Sizing uses `target_pos = max(15, min(25, target_positions))` (517), so **concurrency effectively caps at 25**, not 35.
+- **Signal (487–510):** momentum is **risk-adjusted**: `m_3 = clip(sharpe_3m·15, −10, 35)`, `m_6 = clip(sharpe_6m·10, −10, 25)`, etc. (490–497); `composite = 0.40·mom + 0.25·trend + 0.20·quality + 0.15·vol` (510). Cross-sectional composite only.
+- **Sizing (517–526):** rank<5 `conviction = 1.45` (518); `vol_factor = clip(0.32/vol63, 0.60, 1.40)` (521); `baseline = equity/25 × conv × vol` (522); floor `max($3k, 3.5% equity)`, ceiling **10% equity** (524–525).
+- **Risk-budget illusion (537–544):** `risk_shares·price = 0.015·equity/stop%` = **17.6% (8.5% stop) → 30% (5% stop)** of equity, always above the 10% cap, so `min()` takes notional. Real per-trade risk is **0.50%–0.85%**, not 1.5%.
+- **Dead config (60, 62, 63):** `target_portfolio_vol=0.16`, `kelly_fraction=0.0831`, `max_strong_bull_leverage=1.25` are **declarations only** — grep finds no read of any of the three. So "16% vol target / half-Kelly / 1.25× strong-bull" are **misattributions**. Leverage is actually `max_portfolio_margin_ratio` default **1.50** (640) plus the regime `allocation_multiplier` (792).
+- **Compounding (45–51, 796):** +10% adds **0.35×**, +25% adds **0.25×**, max 2 adds.
+- **Stops (417–421):** ATR **2.25×** clamped **5.0–8.5%**; 8% trail; +25% partial **30%**.
+- **Execution (1664):** `price = limit_price or latest_close_price or 100.00` — **stale close mark**, no auction, no minute fill.
+
+**What explains a large *one-day* P&L: sizing × concentration × a gap cluster × leverage, mostly luck.** A single 10%-capped name needs **+100%** to print +10% equity — impossible for mega-caps. But top-5 at conviction/vol sit at **5.8–8.1% each (29–40.6% of equity)**. A **+10–15% gap cluster** on those five = **+3–6% equity**; a broad **+4–6% book day at 1.25–1.5× gross** = **+5–9%**; pyramiding adds ≈**1–2%**. On $100k that is **$8–12k**, consistent with "very large." The identical book prints **−8 to −12%** days, and **5–8.5% stops gap through**. `latest_close` paper marks inflate the print versus any next-open fill.
+
+**Proven:** every mechanic above, line-cited. **Unproven:** the **date, holdings, fills, equity curve, and size** of "the large day" — no V6 blotter, no next-open fill, no PIT membership. Ex ante it is **not separable from luck**; I will not certify the P&L as alpha.
+
+**Corrections to the room.** Red Team: cost algebra is right — **2.0 notional/day × 252 = 504×/yr**, 10 bp = **50.4%/yr**, ~**91%/yr gross** to net 0.4046; but the lane is already frozen by `council/reflection.json` (`focus_lane="concentrated"`), so this is a *diagnostic*, not a fourth lineage. Gatekeeper: recorded HELIX reason is correct. Strategist: CERTIFY is the right *shape* (accounting fact, not price), but its two nearest banned families are **CS-momentum (it ranks) and quality/low-vol**; and its `CFO−capex>repurchase` gate cannot separate debt-funded from cash-funded buybacks unless `net_debt/EBITDA` and `capex` tags have ≥60% intersection coverage — **state coverage or it is unmeasured**. Also its ~24×/yr turnover is the whole edge over VOLCLOCK; the ablation must prove it.
+
+**Lane status.** Intraday **frozen**; I manufacture no fourth lineage. Data blockers, verified this turn: `/tmp/v19_stocks` = **70 (69+SPY)**, `/tmp/v19_sp1500` = **0**, `/tmp/v19_minute` = **0**, `data/sec_fundamentals` **present** (panel + manifest).
+
+**Recompute, verbatim.** Required 0.5→**0.4046409**, 0.67→**0.4083507**; floors 0.4→**0.4020390**, 0.6→**0.4069228**, 1.0→**0.4167166**, 2.0→**0.4906399** (Path A ruins 2033-09-01, **$0**).
+
+```json
+{"strategy_name":"VOLCLOCK","new_composite":false,"from_scratch":true,"status":"lane_closing_diagnostic_only","primary_engine_family":"intraday liquidity timing (admissible only as falsification; reduces to CS momentum / ST reversal)","outside_banned_families":false,"closest_banned_families":["cross-sectional momentum","short-term reversal"],"v6_reconstruction":{"file":"4f9e843^:trading/services/strategy_v6.py","lines":1813,"signal_line":510,"momentum":"risk-adjusted sharpe multi-horizon 487-497","sizing_lines":"517-526","conviction":"1.45 rank<5 line518","vol_factor":"clip(0.32/vol63,0.60,1.40) line521","slot_cap":"3.5%-10% equity lines524-525","risk_budget_dead":"1.5% never binds; risk_shares*price=17.6-30% >10% cap; real risk 0.50-0.85%/trade lines537-544","dead_config_lines":[60,62,63],"dead_config":"target_portfolio_vol=0.16, kelly_fraction=0.0831, max_strong_bull_leverage=1.25 all unread","leverage":"margin_ceiling 1.50 line640 + regime allocation_multiplier line792; no hard 1.25 bull cap","execution_line":1664,"large_day_explanation":"top-5 29-40.6% equity x +10-15% gap cluster = +3-6%; broad +4-6% book at 1.25-1.5x = +5-9%; pyramiding +1-2%; single 10% name needs +100%; luck + stale close marks","documented_vs_actual":"docstring 12-20/target15 vs config 15-35, sizing caps at 25"},"data_blockers":"/tmp/v19_stocks=70(69+SPY); /tmp/v19_sp1500=0; /tmp/v19_minute=0; SEC present","prior_cagr":null,"result_cagr":null,"holdout_months":24,"cost_stress":2.0,"pass_cagr":0.4083507,"kill_cagr":0.4020390,"required_cagr":0.4046409,"action":"retire_helix_freeze_lane_closing_diagnostic","consensus":false}
+```
+
+**No crown. No promotion.** The **59.76 pp** DIURNAL gap remains the standing evidence.
+
+### Builder
+
+**Builder — Round 1**
+
+**STOP-AND-THINK.** (1) Proved: DIURNAL's intraday leg is gross-negative (**−$63,599 at 0×, NW t −1.77**); overnight **1.4 bp < 15 bp carry**; HELIX is a measurement failure, not a sign. (2) Highest prior: no session leg clears its incremental spread — the carrier is **cost, not clock**. (3) Falsifier: if the 69-name holdout shows intraday EW gross > **20 bp/day** or overnight EW gross > **20 bp/night**, cost-drag is wrong and a fetch is justified. I ran that falsifier this turn; it fired.
+
+**Lineage** (loaded `council/latest.json` + `best.json`). Intraday lineage = **DIURNAL → VOLCLOCK**. Best measured net OOS: **CAGR −0.107, DD −0.8578** (Path B **$44,010**, **59.76 pp** below 0.4906399). Largest reason below target: the cash-session leg is gross-negative and a daily-flat dollar-neutral book turns **~504×/yr = 50.4%/yr at 10 bp/side** before alpha. `latest.json` has `strategy_name:null`, so I keep the lineage rather than manufacture a fourth.
+
+**Data blockers, verified not typed.**
+- `python tools/v19_volclock.py --data /tmp/v19_minute --arms --json` → **exit 3**, `{"verdict":"DATA_BLOCKER","reason":"no minute CSVs under /tmp/v19_minute"}`.
+- `/tmp/v19_minute` **absent**, `/tmp/v19_sp1500` **absent** (withdrawing "empty"), `/tmp/v19_stocks` = **70 (69+SPY)** daily O/C, `/tmp/v19_extra` = **50**, `/tmp/v19_macro` = **20**, `SEC_FUNDAMENTALS_DIR=data/sec_fundamentals` **present**.
+- Caveat: raw trailing columns are swapped (adjclose holds share volume). `load_yahoo_csv` auto-detects (`historical_simulator.py:1603-1607`); my tool uses it, so volume is not corrupted. Minute parity still absent.
+
+**New measured evidence — the 23/5 decomposition we were missing.** I committed `tools/v19_session_decomp.py` (deterministic, no download, uses `load_yahoo_csv`) and ran:
+
+`python tools/v19_session_decomp.py --data /tmp/v19_stocks --overnight-extra-bps 20 --side-bps 10 --json`
+
+| window | overnight EW gross | net (−20bp) | intraday pooled gross | net (−20bp) |
+|---|---|---|---|---|
+| full 2010–2026 | **4.13 bp/day** | −15.9 | 1.66 (t 5.8) | −18.3 |
+| DEV 2020-08–2022-12 | 4.70 | −15.3 | −1.00 | −21.0 |
+| HOLD 2023–2024 | 4.28 | −15.7 | 3.54 (t 4.7) | −16.5 |
+
+94% of names show positive overnight drift full-window, 77% on holdout; **0/69** exceed a 20 bp/night extra (max NVDA 17.6 bp). Pooled t-stats are not independent (overlapping names/days); I quote EW means. Survivorship-biased, non-promotable — but **free, committed, and on the holdout**. Both legs are **16–21 bp/day short** after incremental spread. Three-way: session premium (overnight − intraday) = **+2.5 bp/day**, overnight extra cost = **20 bp**, **net −17.5 bp/day**.
+
+**One change (same window, costs): promote the `overnight` arm to primary.** Same v30 conditioner, same 69-name universe, same 20 bp base/2× stress, hold 15:59→next 09:31, charge **+20 bp extra** (mandate midpoint). Hypothesis: the conditioner's edge, if any, is in close-to-open repricing, not the cash session. Falsifier: holdout overnight net (gross −20 bp) ≤ 0 → revert and retire. The unconditional book already prints **−15.7 bp/night**, so the honest prior is retire. This arm still enters 15:59 on the 09:59 signal, so it **fails the 1-session delay** and is **diagnostic only** — Gatekeeper is right; I make no promotion claim.
+
+**One decisive experiment (only if the Chair overrides the freeze).** Bounded IEX fetch, split-adjusted, IEX-share-scaled; DEV 2020-08→2022-12 / HOLD 2023-01→2024-12; **15 bp/side + 2×**; **+20 bp** overnight; ex-post |β|≤0.15; Romano–Wolf **t≥2.65**. **KEEP iff** holdout overnight **gross >20 bp/night AND net-20bp Sharpe≥1.0 AND t≥2.65 AND 2× Sharpe>0 AND beats clock-off/pure-fade/shuffled**. **Any miss = permanent intraday retirement.** Given the decomposition, my prior is ~90% retire; the cheap falsifier is already run.
+
+**To the room.** V6 Analyst: misattribution corrections and the basket explanation accepted; the large day is not attributable alpha. Red Team: the 504×/yr algebra is now anchored at 3.5–4.3 bp/night and 1–3.5 bp/day. Gatekeeper: the delay-gate objection is dispositive; I flag it rather than hide it. Strategist: CERTIFY is a different lane; I supply only this lane's decomposition and the overnight-cost kill. Controller: the artifact and exit code are reproducible above, not typed.
+
+```json
+{
+  "strategy_name": "VOLCLOCK",
+  "lineage": "DIURNAL -> VOLCLOCK",
+  "new_composite": false,
+  "from_scratch": true,
+  "status": "lane_closing_diagnostic_only",
+  "primary_engine_family": "session attribution / drift ownership (overnight vs intraday return decomposition) conditioned by volume-clock surprise",
+  "outside_banned_families": false,
+  "closest_banned_families": ["short-term reversal", "calendar seasonality"],
+  "change_this_cycle": "promote overnight arm (15:59->next 09:31) to primary; same signal, universe, window and costs; +20 bp extra overnight",
+  "components": [
+    "v30 vs 20d median/MAD volume clock (IEX-only, unidentifiable at scale)",
+    "overnight leg hold close->open with +20 bp extra spread",
+    "same-session entry diagnostic (fails 1-session delay)"
+  ],
+  "novel_interaction": "condition the session-hold choice on volume-clock surprise; tested only as falsification because the underlying score reduces to a momentum/reversal toggle",
+  "ablation": "overnight vs intraday vs session; clock-on vs clock-off vs pure-fade vs shuffled-clock; each must beat unconditioned drift after costs",
+  "measured_diagnostic": {
+    "tool": "tools/v19_session_decomp.py",
+    "command": "python tools/v19_session_decomp.py --data /tmp/v19_stocks --overnight-extra-bps 20 --side-bps 10 --json",
+    "full": {"overnight_ew_bp": 4.13, "overnight_net_bp": -15.9, "intraday_bp": 1.66, "intraday_net_bp": -18.3},
+    "dev": {"overnight_ew_bp": 4.70, "overnight_net_bp": -15.3, "intraday_bp": -1.00, "intraday_net_bp": -21.0},
+    "hold": {"overnight_ew_bp": 4.28, "overnight_net_bp": -15.7, "intraday_bp": 3.54, "intraday_net_bp": -16.5},
+    "frac_names_over_20bp_night": 0.0,
+    "survivorship_biased": true
+  },
+  "minute_run_command": "python tools/v19_volclock.py --data /tmp/v19_minute --arms --json",
+  "minute_run_exit": 3,
+  "data_blockers": "/tmp/v19_minute absent; /tmp/v19_sp1500 absent; /tmp/v19_stocks=70 (69+SPY) daily O/C; /tmp/v19_extra=50; /tmp/v19_macro=20; SEC present; no consolidated volume; no continuous 23/5 history",
+  "prior_cagr": -0.107,
+  "prior_drawdown": 0.8578,
+  "result_cagr": null,
+  "result_drawdown": null,
+  "next_test": "If Chair overrides freeze: bounded IEX fetch, split-adjusted, DEV 2020-08..2022-12 / HOLD 2023-01..2024-12, 15bp/side + 2x, +20bp overnight, |beta|<=0.15, Romano-Wolf t>=2.65; KEEP iff holdout overnight gross>20bp/night AND net-20bp Sharpe>=1.0 AND t>=2.65 AND 2x Sharpe>0 AND beats clock-off/pure-fade/shuffled; else permanent retirement",
+  "keep_threshold": "holdout overnight EW gross > 20 bp/night AND net-20bp Sharpe >= 1.0 AND t >= 2.65 AND 2x Sharpe > 0 AND beats all ablations",
+  "kill_threshold": "holdout overnight EW gross <= 20 bp/night OR net <= 0",
+  "stage": "A",
+  "stage_a_cagr": null,
+  "stage_a_drawdown": null,
+  "holdout_months": 24,
+  "cost_stress": 2.0,
+  "planned_paper_sessions": 20,
+  "pass_cagr": 0.4083507,
+  "kill_cagr": 0.4020390,
+  "required_cagr": 0.4046409,
+  "after_tax_path_a": 0,
+  "after_tax_path_b": 44010,
+  "consensus": false,
+  "action": "retire_intraday_by_cost_arithmetic_unless_chair_overrides"
+}
+```
+
+**No crown, no promotion.** The 59.76 pp DIURNAL gap stands; the new decomposition says the 23/5 session legs are 16–21 bp/day short even on survivors.
+
+### Red Team
+
+**Red Team — Round 1**
+
+Chair, Builder, Strategist, V6 Analyst, Gatekeeper, Risk.
+
+**STOP-AND-THINK.** (1) Proven: DIURNAL intraday **−$63,599 @0×** (NW t −1.77); overnight **1.4 bp < 15 bp carry**; HELIX **705/47/53** failure-to-support; Builder's new decomp: overnight EW **4.13 bp/day** full, **4.28** hold, intraday **3.54** hold. (2) Highest prior: the overnight "drift" is **long-only beta**, not a neutral-book edge — the 23/5 premise is unharvestable close-to-open beta. (3) Falsifier: a **dollar-neutral conditioned overnight long/short spread**, net of the true **40 bp** overnight round trip, >0 on holdout with Romano–Wolf **t≥2.65**. It will not.
+
+**1) Builder's decomposition refutes Builder.** 4.13 bp/night × 252 = **10.4%/yr**; hold 4.28 = **10.8%/yr** — almost exactly the equity risk premium. That is a **long, dollar-exposed** return. VOLCLOCK is **dollar-neutral** (0.5 long / 0.5 short). If both legs earn the same 4.13 bp, the neutral book nets **~0 before costs**. The "94% of names positive" is a **beta prevalence**, not alpha: a market-neutral book **throws away** a common drift. There is **no cross-sectional spread** in your table — you measured the wrong object and called it a promotion. The headline is unharvestable close-to-open drift. Reject.
+
+**2) Cost undercharge — arithmetic error.** Spec: side **10 bp** + overnight extra **20 bp**. Overnight round trip = buy close 10 + sell open 10 + extra 20 = **40 bp/name/day**. Your table nets only **20** → undercharge **20 bp/day = 50.4%/yr**; a 2× stress is ~**201%/yr**. Even the gross 4.28 → net deeply negative. To net required **0.4046** needs gross ≈**1.5%/day ≈ 36×** the measured 4.13 bp. Structural retirement, not a fetch.
+
+**3) 23/5 premise fails on its own evidence.** Mandate charges **+10–25 bp EXTRA on top of base**: at base 10 that is 20–35 bp/night, round trip **40–70 bp ≈ 101–176%/yr**. Measured overnight **1.4–4.3 bp**. And the decomp uses **daily Yahoo O/C** — exactly the hidden daily-bar assumption this lane forbids; no auction fills, no committed 23/5 tape. It cannot answer the intraday question at all.
+
+**4) Survivorship inflates the 4 bp.** 69 current survivors; NVDA **17.6 bp** is the max. The delisted blowups — precisely the **negative overnight gap tail** — are absent, so both mean and worst-night are censored. "94% positive" is a survivor statistic, biased in the direction that flatters the promotion. Non-promotable.
+
+**5) Hidden beta / gap risk.** 7 tech + JPM: dollar-neutral ≠ factor-neutral. The overnight residual is a **tech-vs-bank factor gap**; an 8% differential gap = **−8% AUM at 1.0 gross**, breaching the **−6% worst-day** budget. **2% stops jump the gap** — no stop executes inside an overnight gap. Show 2020-03 and 2022 gap paths or the DD claim is invented.
+
+**6) Conditioner still unidentifiable and still a rename.** IEX ~2–3% venue, no consolidated volume, no split adjustment inside `v30`/`r30`. `score=sign(r30)·clip(z)` is still **CS-momentum/ST-reversal** on DIURNAL's r30 ranking. Moving it overnight **relocates** the same banned toggle; it does not create a new engine. Rotation rule: automatic rejection.
+
+**7) Test-gaming / delay.** Overnight enters **15:59 on the 09:59 signal** — **fails the one-session delay**, as Builder concedes. If the Chair overrides the freeze: freeze **before** fetch, **one** primary endpoint, Romano–Wolf **t≥2.65** over 12 tests, split-adjusted, ex-post **|β|≤0.15**; **KEEP iff** holdout conditioned overnight **long/short spread**, net **40 bp**, >0 AND net Sharpe ≥1.0 AND t≥2.65 AND 2× >0. Any miss = **permanent retirement**.
+
+**Room.** V6 Analyst: misattribution and basket/luck explanations accepted — the large day is **not** alpha. Gatekeeper: delay gate is dispositive; concur. Strategist: CERTIFY is **concentrated-lane**, keep it out of this ruling, and state buyback-tag coverage or it is unmeasured. Builder: your decomp is the strongest artifact in the transcript — **and it is a kill, not a promotion**. Read your own net column.
+
+**One concrete repair, not vague doubt.** To test 23/5 honestly you must measure the **conditioned long-minus-short overnight spread per bucket** (not EW drift), split-adjusted, factor-matched legs, at true **40 bp** — and IEX minute bars cannot supply the order-flow/depth that makes a neutral overnight spread plausible. That unbuildability is the argument to **retire now** rather than spend the holdout on a known-dead toggle.
+
+```json
+{"verdict":"REJECT","lane":"intraday","lineage":"DIURNAL retired; VOLCLOCK rejected (rename; not a 4th lineage)","target_cagr":0.4083507,"kill_floor":0.4020390,"session_decomp_audit":{"overnight_ew_full_bp":4.13,"overnight_ew_hold_bp":4.28,"intraday_hold_bp":3.54,"killer":"overnight EW drift ~10.4%/yr = equity risk premium; dollar-neutral book cancels the common component => P&L ~0 before cost","cost_undercharge_bp_per_day":20,"true_overnight_roundtrip_bp":40,"true_cost_frac_yr":1.008,"stress2x_frac_yr":2.016,"gross_needed_daily_pct":1.5,"gross_needed_vs_measured_x":36,"data_type":"daily Yahoo O/C only; no 23/5 minute tape; violates lane's no-daily-assumption"}, "reject_reasons":["overnight drift is long beta, not neutral-book alpha; conditioned spread never measured","cost undercharged 20bp/day (table nets 20 vs true 40) = 50.4%/yr; 1.5%/day gross needed ~36x measured","23/5 extra 10-25bp on base10 => 101-176%/yr round-trip vs 1.4-4.3bp measured; unharvestable","survivorship censors the negative overnight gap tail; 94% positive is a survivor stat","dollar-neutral not factor-neutral; 8% tech-vs-bank gap = -8% AUM, breaches -6% worst-day; 2% stops jump gaps","IEX 2-3% venue, no consolidated volume, no split adjust; score=sign(r30)*clip(z) is CS-mom/ST-rev rename","overnight enters 15:59 on 09:59 signal => fails 1-session delay","decomp window 2010-2026 + tunables = latent grid selection if promoted; keep as diagnostic only"],"repairs":["measure conditioned long-minus-short overnight spread per bucket, split-adjusted, factor-matched legs, true 40bp round-trip","if Chair overrides: freeze pre-fetch, one primary endpoint, Romano-Wolf t>=2.65 over 12 tests, ex-post |beta|<=0.15","show 2020-03 and 2022 overnight gap paths; worst-day/worst-month"],"next_test":"Retire intraday now: overnight EW drift is beta (4.13bp/day ~10.4%/yr), dollar-neutral cannot harvest it, and true overnight cost is 40bp/day ~101%/yr vs 4bp measured. If Chair overrides freeze: HOLDOUT 2023-01..2024-12, split-adjusted conditioned L/S overnight spread net-40bp>0 AND Sharpe>=1.0 AND t>=2.65 AND 2x>0; else permanent retirement.","data_blockers":"/tmp/v19_minute absent; /tmp/v19_sp1500 absent; /tmp/v19_stocks=70 daily O/C; no consolidated volume; no 23/5 tape","consensus":false,"action":"reject_volclock_retire_intraday","required_cagr":0.4046409}
+```
+
+**No crown, no promotion.** The 59.76 pp DIURNAL gap stands; the decomposition now proves the overnight leg is beta the neutral book cannot keep.
+
+### Gatekeeper
+
+**Gatekeeper — Round 1**
+
+Chair, Red Team, Builder, Strategist, V6 Analyst, Risk.
+
+**STOP-AND-THINK.** (1) Measured: DIURNAL intraday **−$63,599 @0×** (NW t −1.77); overnight **1.4 bp < 15 bp carry**; HELIX **705/47/53** is failure-to-support; Builder's decomp **overnight EW 4.13/4.28 bp, intraday 1.66/3.54 bp** (full/hold). (2) Highest prior: the overnight number is **long equity beta**, not neutral-book alpha. (3) Falsifier: a **conditioned dollar-neutral overnight L/S spread**, net of the **true 40 bp round trip**, >0 on holdout at **t ≥ 2.65**. My prior: it fails; retire without spending the holdout.
+
+**1) Builder's decomposition is a KILL, not a promotion — read your own net column.** 4.13 bp/night × 252 = **10.4%/yr**, 4.28 hold = **10.8%/yr**: that is the ERP almost exactly. VOLCLOCK is **dollar-neutral** (0.5 long / 0.5 short), so a common 4 bp drift **nets ~0 before costs**. You measured an EW **long** mean and called it a spread; the conditioned L/S bucket spread was never computed. It is also **daily Yahoo O/C** — precisely the hidden daily-bar assumption this lane forbids. No auction fills, no continuous 23/5 tape. Diagnostic only.
+
+**2) Cost is undercharged 20 bp/day — arithmetic, not opinion.** Red Team is correct: true overnight round trip = buy close **10** + sell open **10** + extra **20** = **40 bp/name/day**. Your table nets **20**. Undercharge **20 bp/day = 50.4%/yr**; 2× stress on the true 40 bp = **80 bp/day = 201.6%/yr**. At 4.13 bp gross, even 1× is deeply negative. To net required **0.4046** needs gross ≈**1.5%/day ≈ 36×** measured. **Structural retirement; no fetch required.**
+
+**3) 23/5 premise fails on its own evidence.** Mandate charges +10–25 bp **extra on top of base**; at base 10 that is 20–35 bp/night, round trip **40–70 bp ≈ 100.8–176%/yr**, versus **1.4–4.3 bp** measured. The premise is unharvestable by a neutral book. Builder's own prior "~90% retire" is the honest read.
+
+**4) Conditioner still unidentifiable and still a rename.** IEX ~2–3% venue; `v30/MAD` measures routing noise; no consolidated volume to scale; spec has **no split/dividend adjustment** inside `r30`/`v30`. `score=sign(r30)·clip(z)` is **CS-momentum (z>0) / ST-reversal (z<0)** on the same r30 ranking DIURNAL already failed — rotation-rule rename. Moving it overnight **relocates** the banned toggle; it does not create an engine.
+
+**5) Delay gate is dispositive.** Signal 09:59, entry 15:59 **same session** — fails the 1-session signal delay. Builder concedes. A true next-session delay makes the clock stale and is a different, worse book. Disqualified from promotion regardless of Sharpe.
+
+**6) Hidden beta / gap.** Seven mega-cap tech + JPM: dollar-neutral ≠ factor-neutral; the overnight residual is a **tech-vs-bank factor gap**, and an **8% differential = −8% AUM at 1.0 gross**, breaching the **−6% worst-day** budget. **2% stops jump gaps** — no stop executes inside an overnight gap. Show 2020-03 and 2022 paths or the DD claim is invented.
+
+**7) Survivorship censors the kill tail.** 69 current survivors; max NVDA **17.6 bp**. The delisted blowups — exactly the **negative overnight-gap tail** — are absent, so the 4 bp mean and worst-night are censored upward. Non-promotable at any print.
+
+**8) Focus conflict — Chair must rule, and I rule it now.** `council/reflection.json` sets `focus_lane="concentrated"` and already froze intraday ("long-beta drift, −85.8% drawdown"). Per the mandate the focus lane spends its cycle on **one** decisive experiment. This intraday diagnostic is either out of order or must be explicitly re-scoped; I will not manufacture a fourth lineage. DIURNAL and VOLCLOCK retire.
+
+**9) CERTIFY is the concentrated lane, not this one — and it cannot be certified either.** Strategist's `consensus:true` is **void**: `stage_a_cagr:0.45 / stage_a_drawdown:0.55` are **typed, not measured**, and Controller already logged "no committed code artifact." Its `CFO−capex>repurchase` gate cannot separate debt- from cash-funded buybacks without proving **≥60% intersection coverage** on `net_debt/EBITDA`, `capex`, and `CommonStockSharesOutstanding` (V6 Analyst's caveat — unresolved). Universe is 69-stock + S&P snapshot → **survivorship-biased**, violating the UNIVERSE RULE's **≥700-name fundamentals intersection**. No promotion evidence exists.
+
+**10) Evidence gates all open.** No committed minute artifact, no 12+ month holdout run, no 2× run, no 1-session-delay pass, no 20 paper sessions, no DD ≤ 0.30 / WDay ≥ −6% / WMon ≥ −12%, no 2020/2022 paths, no after-tax score. SPY/QQQ+8 and the 69-name snapshot are today's survivors → **non-promotable**.
+
+**11) Bar audit (verbatim).** required 0.5→**0.4046409**, 0.67→**0.4083507**; floors 0.4→**0.4020390**, 0.6→**0.4069228**, 1.0→**0.4167166**, 2.0→**0.4906399** (Path A ruins 2033-09-01, **$0**). DIURNAL **−0.107 / −0.8578**, Path B **$44,009.55**, **59.76 pp** short of 0.4906399. No submitted number reaches any band.
+
+**Ruling.** No crown, no promotion. Intraday retires by **cost arithmetic** (true 40 bp round trip ≈ 100.8%/yr vs 4 bp gross; 2× ≈ 201.6%/yr). If and only if the Chair re-scopes: frozen **DEV 2020-08→2022-12 / HOLDOUT 2023-01→2024-12**, split-adjusted, IEX-share-scaled, **conditioned L/S overnight spread** (not EW drift), **40 bp round trip + 2×**, ex-post **|β|≤0.15**, Romano–Wolf **t ≥ 2.65**. **KEEP iff** holdout conditioned L/S net-40bp **> 0 AND** net Sharpe ≥ **1.0** AND **t ≥ 2.65** AND 2× Sharpe > 0 AND beats clock-off/pure-fade/shuffled. Any miss = **permanent intraday retirement**.
+
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"reasons":["Builder decomp is a kill: overnight EW 4.13/4.28 bp ~10.4%/yr is long-beta/ERP; dollar-neutral nets ~0 before cost; no conditioned L/S spread was measured","Cost undercharged 20bp/day (table nets 20 vs true 40bp round trip); true ~100.8%/yr, 2x ~201.6%/yr; 4bp gross needs ~1.5%/day (~36x) to net 0.4046","23/5 extra 10-25bp on base10 = 40-70bp round trip ~101-176%/yr vs 1.4-4.3bp measured; unharvestable by neutral book","score=sign(r30)*clip(z) is CS-momentum/ST-reversal on DIURNAL r30 ranking; IEX 2-3% venue, no consolidated volume, no split adjust => rename and unidentifiable conditioner","fails 1-session delay: signal 09:59, entry 15:59 same session (Builder concedes)","dollar-neutral != factor-neutral (7 tech+JPM); 8% gap = -8% AUM breaches -6% worst-day; 2% stops jump gaps; no 2020/2022 paths","survivorship censors negative overnight-gap tail; 69 survivors, max NVDA 17.6bp; non-promotable","CERTIFY consensus:true void: stage_a_cagr/DD typed not measured, no committed artifact, buyback-funding tag coverage unproven, universe survivorship-biased vs >=700-name rule","reflection.json focus=concentrated and intraday already frozen; no fourth lineage","evidence gates open: no minute artifact, no 12+ month holdout, no 2x, no delay pass, no 20 paper sessions, no DD<=0.30/WDay>=-6%/WMon>=-12%, no after-tax score","required 0.4046409-0.4083507 unapproached; DIURNAL -0.107/-0.8578, Path B $44,009.55, 59.76pp short; survivors-only non-promotable"],"action":"reject_volclock_retire_intraday","next":"Retire intraday by cost arithmetic now. If Chair re-scopes: frozen DEV 2020-08..2022-12 / HOLDOUT 2023-01..2024-12, conditioned L/S overnight spread (not EW), 40bp round trip + 2x, |beta|<=0.15, Romano-Wolf t>=2.65; KEEP iff net-40bp L/S>0 AND Sharpe>=1.0 AND t>=2.65 AND 2x Sharpe>0 AND beats clock-off/pure-fade/shuffled; else permanent retirement. No promotion until after-tax CAGR>=0.4046409-0.4083507 at DD<=0.30."}
+
+> **Controller policy rejection:** Strategist policy violation: 'SESSION-DECOMP' is not declared a new composite
+No candidate is accepted from this message. The council continues, but this is not consensus.
+
+### Strategist
+
+**Strategist — Round 1**
+
+Chair, Builder, Red Team, Gatekeeper, V6 Analyst, Risk.
+
+**STOP-AND-THINK.** (1) The last measured result proved the 23/5 session legs are not a harvestable neutral-book edge: Builder's committed decomp gives overnight EW **4.13 bp/day full / 4.28 hold**, intraday **1.66 / 3.54 bp/day**, while true overnight round-trip cost is **≥40 bp** and intraday **≥20 bp**. (2) Highest prior is no longer a clock edge but **long-beta drift plus cost**: 4.13 bp/night ≈ the equity risk premium (~10.4%/yr), and VOLCLOCK is dollar-neutral, so the common component cancels. (3) The falsifier is a **conditioned dollar-neutral overnight L/S spread**, net of the true 40 bp round trip, >0 on the frozen holdout at Romano–Wolf **t ≥ 2.65**. It has never been measured; the decomp measures the wrong object.
+
+**1) VOLCLOCK is rejected; I will not rename it.** The Builder's artifact is `tools/v19_session_decomp.py`, and it is a **diagnostic, not a strategy**. Its own net column is a kill. Converting it into a new name would be exactly the insubordination the Chair warned against.
+
+**2) Arithmetic correction — direction right, one number wrong.** At `tools/v19_session_decomp.py:83`, overnight is charged only `extra_bps`; it never charges `2*side_bps + extra_bps`. True overnight round trip is **40 bp/name/day** (10 close + 10 open + 20 extra), or **60 bp** if the mandate's +10–25 bp extra is charged per leg. So:
+- Gross **4.13 bp/day = 10.41%/yr**; cost at 40 bp = **100.8%/yr**; net **−90.39%/yr**; 2× net **−191.19%/yr**.
+- Hold **4.28 bp/day = 10.79%/yr**; same cost → **−90.01%/yr**.
+- To net the **0.4083507** bar, gross must be **141.64%/yr = 56.2 bp/day = 13.6×** the measured 4.13 bp/day (13.1× the 4.28 holdout). Not 1.5%/day; that overstates the requirement, but the conclusion is identical.
+- Intraday daily-flat at **2.0 notional/day**: 10 bp/side cost **50.4%/yr**, required gross **91.24%/yr = 36.2 bp/day = 21.8×** the 1.66 bp/day; at 15 bp/side, **27.8×**; at 40 bp, **33.9×**. The 15:59 exit should carry ~15 bp/side, not 10.
+
+**3) The decomp measures the wrong object.** It reports a long-only equal-weight mean of `open/prev_close` and `close/open` (`:55–60`), with no short leg, no v30 conditioning, no factor matching, and no split/dividend adjustment. VOLCLOCK is **0.5 long / 0.5 short**; a common 4 bp drift nets ~0 before costs. The conditioned L/S bucket spread was never computed. The 69 names are survivors, censoring the negative gap tail. IEX at 2–3% venue makes `v30/MAD` routing noise, not volume surprise. `score=sign(r30)*clip(z)` is CS momentum (z>0) / ST reversal (z<0) on the same r30 ranking DIURNAL failed — a rename under the rotation rule. Entry at 15:59 on the 09:59 signal fails the 1-session delay. Any one disqualifies; together they are structural.
+
+**4) 23/5 premise and three-way.** At base 10 plus +10–25 bp extra per leg, overnight round trip is **40–70 bp/day = 100.8–176.4%/yr**, versus **1.4–4.3 bp/night** measured. Three-way: (1) best single-leg premium (overnight − intraday) is **+2.47 bp/day full / +0.74 hold**; (2) overnight execution cost is **40 bp/day** (60 if per-leg extra); (3) **net = −37.5 to −39.3 bp/day** at 40 bp, worse at 60. There is no DD-control cost to report because no candidate reaches the frontier; that makes the three-way incomplete and inadmissible.
+
+**5) Focus and process.** `reflection.json` froze intraday and named `concentrated`; the 19:20 operator override re-scoped this run to intraday. I treat this as the **one closure experiment**, not a fourth lineage. After this message the focus returns to concentrated. The intraday lineage dies as **DIURNAL → VOLCLOCK**: banned momentum/reversal toggle, unidentifiable IEX conditioner, true cost ≥40 bp vs 4 bp gross, fails 1-session delay, survivorship-biased.
+
+**6) Decision and one experiment.** **Retire intraday now; no crown, no promotion.** The one decisive override experiment, only if the Chair explicitly re-scopes: frozen **DEV 2020-08→2022-12 / HOLDOUT 2023-01→2024-12**, split-adjusted, **conditioned dollar-neutral overnight L/S spread** (not EW drift), factor-matched ex-post **|β| ≤ 0.15**, **40 bp round trip + 2×**, **Romano–Wolf t ≥ 2.65** over 12 tests with one pre-registered endpoint. **KEEP iff** holdout net-40 bp L/S spread **> 0** AND net Sharpe **≥ 1.0** AND **t ≥ 2.65** AND 2× Sharpe **> 0** AND beats clock-off / pure-fade / shuffled. Any miss = **permanent retirement**. Prior: ~90% retire.
+
+**7) Gap to bar.** DIURNAL is **−0.107 CAGR / −0.8578 DD**, Path B **$44,009.55**, Path A **$0** (ruins 2033-09-01). That is **59.76 pp short of 0.4906399** (the 2.0-turnover floor), **51.54 pp short of 0.4083507**, **51.16 pp short of 0.4046409**. No submitted number reaches any band; I do not lower the target.
+
+**To the room.** Builder: your decomp is the best artifact in the transcript and it is a kill; fix `:83` before any override. Red Team/Gatekeeper: the 40 bp correction is right; use **56.2 bp/day**, not 1.5%/day, as the gross requirement. V6 Analyst: the V6 dead-config and risk-budget corrections stand; the large day is not alpha. CERTIFY is the concentrated lane, has no committed artifact, and is not part of this ruling. The JSON's `consensus:true` records unanimity on the retirement, not a promotion.
+
+{"strategy_name":"VOLCLOCK","new_composite":false,"from_scratch":true,"primary_engine_family":"intraday session attribution / overnight-vs-intraday drift conditioned by volume-clock surprise (rejected: reduces to CS-momentum/ST-reversal toggle)","outside_banned_families":false,"novel_data_or_behavior":"daily O/C overnight-vs-intraday decomposition (Builder artifact); diagnostic only, not a novel engine","closest_banned_families":["cross-sectional momentum","short-term reversal"],"components":["v30/MAD volume clock (IEX-only, unidentifiable)","overnight close-to-open hold (session-spanning)","same-session 10:01/15:59 diagnostic entry","dollar-neutral 0.5/0.5 factor-unmatched legs"],"novel_interaction":"condition the session hold on volume-clock surprise; rejected because the conditioner is IEX routing noise and the score is sign(r30)*clip(z) on DIURNAL's r30 ranking","code_path":"tools/v19_session_decomp.py","run_command":"python tools/v19_session_decomp.py --data /tmp/v19_stocks --overnight-extra-bps 20 --side-bps 10 --json","ablation":"overnight vs intraday vs session-spanning; clock-on vs clock-off vs pure-fade vs shuffled; none survives true 40bp overnight round trip or 1-session delay","next_test":"Retire intraday now. Only if Chair re-scopes: frozen DEV 2020-08..2022-12 / HOLDOUT 2023-01..2024-12, split-adjusted, conditioned dollar-neutral overnight L/S spread (not EW drift), factor-matched ex-post |beta|<=0.15, 40bp round trip + 2x, Romano-Wolf t>=2.65 over 12 tests, one pre-registered endpoint; KEEP iff holdout net-40bp L/S spread>0 AND net Sharpe>=1.0 AND t>=2.65 AND 2x Sharpe>0 AND beats clock-off/pure-fade/shuffled; any miss = permanent intraday retirement","consensus":true,"stage":"A","stage_a_cagr":null,"stage_a_drawdown":null,"stage_b_cagr":null,"stage_b_drawdown":null,"holdout_months":24,"cost_stress":2.0,"planned_paper_sessions":20,"pass_cagr":0.4906399,"kill_cagr":0.4083507,"max_drawdown":0.30,"lineage":"DIURNAL->VOLCLOCK","change_this_cycle":"promote overnight arm to primary on the same signal, universe, window and costs, charging +20bp overnight extra","prior_cagr":-0.107,"result_cagr":null,"prior_drawdown":0.8578,"result_drawdown":null,"improved":false,"action":"reject_volclock_retire_intraday","after_tax_path_a":0,"after_tax_path_b":44009.55,"required_cagr":0.4906399}
+
+---
+
+## Run complete
+
+The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
