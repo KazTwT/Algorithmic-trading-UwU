@@ -56,14 +56,24 @@ def load_prices(directory: Path) -> dict[str, pd.Series]:
             continue
         cols = list(frame.columns)
         date_col = cols[0]
-        # Yahoo exports sometimes mislabel the header; trust the date column and
-        # the adjusted close, which is last when present.
-        close_col = cols[6] if len(cols) >= 7 else cols[4]
+        # Yahoo exports disagree on column order: some write
+        # date,open,high,low,close,volume,adjclose and some the header order.
+        # Volume is orders of magnitude larger than price, so compare medians
+        # and use the price-like column as the adjusted close.
+        primary = pd.to_numeric(frame[cols[4]], errors="coerce")
+        secondary = (
+            pd.to_numeric(frame[cols[6]], errors="coerce")
+            if len(cols) >= 7
+            else primary
+        )
+        if secondary.median() > primary.median() * 10:
+            closes = primary
+        else:
+            closes = secondary
         try:
             dates = pd.to_datetime(frame[date_col], errors="coerce")
         except (ValueError, TypeError):
             continue
-        closes = pd.to_numeric(frame[close_col], errors="coerce")
         series = pd.Series(closes.values, index=dates).dropna()
         if series.empty:
             continue
