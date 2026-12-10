@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-10 21:43 UTC",
+  "run_utc": "2026-12-10 22:37 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -20,14 +20,14 @@
   "cagr_oos": null,
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "No committed measured engine: SEAM/panel builder untracked (??), Controller struck RECOUP on same standard",
-    "SEAM session -2.03%/2x, -27.07% DD, beta 0.010, gross TIP-IEF +0.36%/yr = cost artifact; correctly killed",
-    "Panel builder fails own AAPL gate: picks 18.595B FY2010 comparative vs true FY2011 37.529B; no prevrpt; no split norm; keep=last emits restatement -> lookahead",
-    "KEEP >=700 price+CFO impossible: /tmp/v19_sp1500 absent; only 69-stock snapshot exists -> mount blocker not mechanism falsifier",
-    "Missing mount is not a valid lane-retirement falsifier (only beta/relabel/cost-artifact/failed holdout); lane idles, no fifth name",
-    "RIFT coverage-dead: DebtCurrent CIKs 377/347/290/248 in 2011/16/20/24; RECOUP struck + DFII10 absent",
-    "No holdout (FY2025/26=0), 0 paper sessions, no 2x/1-session/alpha-t/2020-2022 evidence; dd_cash=0.35 breaches 30% budget",
-    "Required 0.4906@2x vs honest 0.2353 baseline = 25.5pp headline / ~27.9pp beta-adjusted gap"
+    "No committed measured engine: b476ae8 tracked but passing $37.529B is uncommitted M tools/v19_sec_panel.py",
+    "Committed b476ae8:82 still keep=last on accepted -> emits FY2009 $10.159B and 2013 restatement as FY2011 = lookahead, non-deterministic ties; prevrpt/split grep=0",
+    "Assets KEEP gate unachievable: schema has no segments/coreg; >=8 same-key rows $3.807B-$116.371B; signing it is test-gaming",
+    "KEEP >=700 impossible: sp1500 absent=0, sp500=0, stocks=70 -> mount blocker, not mechanism falsifier",
+    "Missing mount is not a valid lane-retirement falsifier; macro idles, no fifth engine; reflection focus=concentrated",
+    "SEAM -2.03%/-27.07% @2x, beta 0.010, gross TIP-IEF +0.36%/yr over 14y = cost artifact; three-way premium -2.39pp, control cost 0pp, net -2.39pp",
+    "RIFT coverage-dead DebtCurrent 246-426/yr; RECOUP DFII10 absent; dd_cash=0.35 breaches 30% budget; 23/5 no continuous tape",
+    "Required 0.4906@2x vs honest 0.2353 = 25.5pp headline / ~27.9pp beta-adjusted; holdout FY2025/26 HELD=0; 0 paper sessions"
   ],
   "lineage": null,
   "change_this_cycle": null,

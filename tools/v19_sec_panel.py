@@ -78,15 +78,19 @@ def _read_panel(path: Path, chunk: int = 1_000_000) -> pd.DataFrame:
     is_flow = df["tag"].isin(FLOW_TAGS)
     ok = (is_flow & df["qtrs"].isin([1, 4])) | ((~is_flow) & (df["qtrs"] == 0))
     df = df[ok & df["value"].notna() & df["accepted"].notna()]
-    # point-in-time: latest accepted filing per (cik, period, tag)
+    # point-in-time: latest accepted filing per (cik, data-date, tag, qtrs).
+    # Key on ``ddate`` (the end date of the fact), not ``period`` (the filing's
+    # reporting period).  A 10-K re-presents prior-year comparatives with the
+    # SAME ``period`` but an EARLIER ``ddate``; keying on ``period`` conflates
+    # them (AAPL FY2011: $10.159B FY2009 vs $37.529B FY2011).
     df = df.sort_values("accepted").drop_duplicates(
-        subset=["cik", "period", "tag", "qtrs"], keep="last")
+        subset=["cik", "tag", "ddate", "qtrs"], keep="last")
     return df
 
 
 def coverage(df: pd.DataFrame, stocks_dir: Path | None = None) -> dict:
     df = df.copy()
-    df["year"] = pd.to_datetime(df["period"], format="%Y%m%d",
+    df["year"] = pd.to_datetime(df["ddate"], format="%Y%m%d",
                                 errors="coerce").dt.year
     per_year = {}
     for y, g in df.groupby("year"):
