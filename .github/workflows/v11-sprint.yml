@@ -1,4 +1,4 @@
-name: V11 family sprint
+﻿name: V11 family sprint
 
 # Systematic multi-family research on unbiased ETF data. Research only.
 
@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: v11-sprint
@@ -83,3 +84,13 @@ jobs:
             tools/loop/v11-sprint-state.json
           if-no-files-found: ignore
           retention-days: 14
+
+      # GitHub's scheduler has never fired the V19 cron in this repository, so
+      # the V19 loop is nudged from this workflow, whose 3-hour schedule does
+      # fire. The heartbeat decides whether a reflection or a lane burst is due.
+      - name: Nudge the V19 loop
+        if: always() && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run v19-heartbeat.yml
