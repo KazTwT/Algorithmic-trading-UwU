@@ -1,0 +1,105 @@
+name: V19 heartbeat
+
+# GitHub's own cron for the V19 workflows has been unreliable: the lane burst
+# is supposed to run every 6 hours, but every lane run so far has been a manual
+# dispatch.  This watchdog does not depend on the per-workflow schedule: every
+# hour it checks the real run history and dispatches the next stage only when
+# the previous one is genuinely stale.
+#
+# Order of stages:
+#   reflection (must be < 6h old) -> lanes (must be < 6h old)
+# A reflection is dispatched first when it is stale, because it steers the
+# burst that follows.
+
+on:
+  schedule:
+    - cron: "43 * * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: v19-heartbeat
+  cancel-in-progress: false
+
+jobs:
+  nudge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      REPO: ${{ github.repository }}
+    steps:
+      - name: Dispatch a stale stage
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import datetime as dt
+          import json
+          import os
+          import subprocess
+
+          repo = os.environ["REPO"]
+          now = dt.datetime.now(dt.timezone.utc)
+
+
+          def gh(*args):
+              return subprocess.run(
+                  ["gh", *args], capture_output=True, text=True, check=True
+              ).stdout
+
+
+          def runs(workflow):
+              out = gh(
+                  "api",
+                  f"repos/{repo}/actions/workflows/{workflow}/runs?per_page=20",
+              )
+              return json.loads(out)["workflow_runs"]
+
+
+          def newest(workflow, statuses=("completed",)):
+              for run in runs(workflow):
+                  if run.get("status") in statuses:
+                      return run
+              return None
+
+
+          def age_hours(run):
+              if not run:
+                  return 1e9
+              created = dt.datetime.fromisoformat(
+                  run["created_at"].replace("Z", "+00:00")
+              )
+              return (now - created).total_seconds() / 3600.0
+
+
+          def in_flight(workflow):
+              return any(r.get("status") in ("queued", "in_progress") for r in runs(workflow))
+
+
+          dispatch = []
+          for workflow in ("v19-reflect.yml", "v19-lanes.yml"):
+              if in_flight(workflow):
+                  print(f"{workflow}: already running, skip")
+                  continue
+              last = newest(workflow)
+              age = age_hours(last)
+              print(f"{workflow}: last completed {age:.1f}h ago")
+              if age >= 6:
+                  dispatch.append(workflow)
+
+          # Reflection first so it can steer the burst it precedes.
+          dispatch.sort(key=lambda w: 0 if "reflect" in w else 1)
+          for workflow in dispatch:
+              print(f"dispatching {workflow}")
+              subprocess.run(
+                  ["gh", "workflow", "run", workflow], check=True
+              )
+          PY
+
+      - name: Summarise the next stage
+        run: |
+          echo "Heartbeat finished. Lane burst: 06:17/12:17/18:17/00:17 UTC,"
+          echo "reflection two hours earlier. The heartbeat only fills gaps."
