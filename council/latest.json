@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-10 00:44 UTC",
+  "run_utc": "2026-12-10 05:04 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -20,12 +20,12 @@
   "cagr_oos": null,
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "no admissible candidate: PARALLAX retired (net -1.24%/-18.45%, holdout -2.06%/-9.64%, hedge subtracts 2.45pp CAGR and ~6pp DD); HELIX has no code or data artifact (/tmp/v19_sec empty, strategy_v19_helix.py and tools/v19_helix.py absent)",
-    "required_cagr 0.4906 at turnover 14.7; 0.4069 admissible only at verified ~0.6 turnover; best measured net OOS is 50.3pp short; kill_cagr 0.10 struck",
-    "HELIX consensus:true invalid: Path A 18,474.52 / Path B 729,058.68 / 0.3747 / -0.4216 are unmeasured in-sample assertions with result_cagr null",
-    "falsely labeled PIT: no PIT membership file (1,499 current sp1500 files, 69 survivors); net-share-count gate embeds look-ahead; FSDS lagged ~40d and collinear with value/quality, controls must be HML/QMJ/SMB/UMD residual with alpha t>=2",
-    "hidden beta unmeasured: no realized beta_spy or factor loadings in 2020/2022; no worst day, worst month, or recovery duration; -42.16% unhedged DD exceeds 30% gate",
-    "23/5 cost model inconsistent (per-night rent ~25-30%/yr vs per-execution spread); six fresh thresholds constitute grid selection; 12+ month frozen holdout, 2x costs, and 20 paper sessions not completed"
+    "no admissible candidate: PARALLAX retired (net -1.24%/-18.45%, holdout -2.06%/-9.64%, hedge subtracts 2.45pp CAGR and ~6pp DD on beta-0.013 book); HELIX is still an audit only (holdout_rows=0, DATA_BLOCKED, result_cagr null), not an engine run",
+    "required_cagr 0.4906399363997546 at turnover 14.7; 0.4069227600349413 admissible only at verified ~0.6 turnover; best measured net OOS 50.3pp short; 0.10 kill struck; ~3x implied turnover means 0.4069 must not be quoted before measurement",
+    "holdout re-freeze to 2023-2024 rejected as test-gaming: inside 2011-2024 development block, excludes 2020/2022 stress paths, low-dispersion melt-up; restore 2025q1-2026q3 or retire",
+    "survivorship bias is favorable and load-bearing: buybacks cluster at cyclical tops/levered issuers that delist; survivor map coverage measures survivors not PIT; all HELIX results non-promotable until PIT membership exists",
+    "contractual-bid premise is procyclical and fails in stress (Q1-2020 authorization collapse/suspensions); naked beta + hedge gap + borrow spike in 2020/2022; factor control must be HML+QMJ+CMA matched basket with CMA/BAB added, not always-long alpha",
+    "23/5 structural only; short-ETF hedge must carry borrow/basis 25bp/300bp; close-based stops carry gaps so worst-day>=-6% unproven; 12+ month frozen holdout, 2x costs, 1-session delay, and 20 paper sessions not completed"
   ],
   "lineage": null,
   "change_this_cycle": null,
