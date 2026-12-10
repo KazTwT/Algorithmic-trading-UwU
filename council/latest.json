@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-10 09:41 UTC",
+  "run_utc": "2026-12-10 18:25 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -21,14 +21,16 @@
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
     "Baseline frozen: SEQUESTER 22.82%/-43.79%, required_cagr 0.4167, gap -18.85pp; Path A 0.0 ruin 2031-09, Path B $349,264.98",
-    "Ledger repaired in cause not in code: pre_tax_final built from post-settlement cash; twin untaxed book required to reconcile <=1% before any after-tax cell is citable",
-    "Builder v19_score at turnover 4.0 (required 0.4906, Path B $139,655.24) inadmissible; real min-hold turnover ~1-2x, honest gap -31 to -35pp",
-    "NCS retires on relative evidence (8.7pp below BBY, 2018-19 peek A7.08/B11.35/BH14.18), distinct from MOM (7.02 vs 46.49); no attempt 3",
-    "MOM control +46.49/+62.04/+51.06 on survivor panel implausible; needs next-open/1-session/2x/twin-tax; banned family, never a candidate",
-    "Overlay-on-host rejected as filed: no frozen holdings, increment -0.19/+0.76/-0.01 nowhere positive, pool 9.3% < 19.1% hurdle; 1-5 name book has fewer lots, correlated drawdowns",
-    "Risk gates blown: DD -46.97, wday -12.58, wmonth -26.85; no recovery stat; 2020/2022 paths unfiled",
-    "Holdout 36m single bear-bull regime; 20 paper sessions not started; 23/5 overnight +376.7% survivor beta, 2 crossings ~130bps vs +25bps, gap risk",
-    "ONE experiment: freeze concentrated host, twin-ledger <=1%, harvest-on vs -off on identical frozen holdings dev+2022-24, KEEP iff >=+3.0pp both halves, DD worse <=2pp, pool >=19.1%, 2x, Path A>=$100k; else retire tax-as-primary"
+    "Ledger strike stands: pre_tax_final built post-settlement, tax_paid 1.193 vs gap 0.315 = 3.8x; twin untaxed <=1% and character-preserving ST/LT settlement required before any cell",
+    "Builder's dev-only bound inadmissible: reads corrupted _settle_year character field and bundles 3 changes (LT->ST, top5->broad-EW, settlement), unattributable",
+    "Netting fatal: in min_hold=365 book ST losses offset LT gains at 20% -> arb ~0; bound 0.5-1.4pp collapses to deferral ~0.1-0.2pp; friction ~71bp/yr wash (his 9bp is per-event) + ~96bp spread + tracking ~1.7pp > best case, net <=0 pre-tax",
+    "Host: broad EW is a different market-beta carrier, undeployable and non-promotable on survivor snapshot; overlay keep-criterion is increment on actual concentrated host, which does not yet exist -> blocker",
+    "Turnover backfire: harvest adds 0.5-1x, required_cagr ~2.5pp/unit (0.4906 at 4x); +1pp gross with +1x turnover is score-negative",
+    "Even +3pp KEEP -> ~25.8% << 0.4167, DD <-43%, Path A 0.0; overlay only, never primary; no after-tax cell citable",
+    "MOM +46.49/+62.04/+51.06 survivorship red flag, banned, never benchmark; NCS retires on relative evidence (8.7pp below BBY)",
+    "23/5 strike: ST->LT 365 calendar days, flatten-at-open 'resets to ST' false; overnight +376.7% survivor beta, 2 crossings ~130bps vs +25bp, gap risk",
+    "Risk gates blown: DD -46.97 vs -30, wday -12.58, wmonth -26.85, no recovery stat, 2020/2022 unfiled; holdout 36m one regime provisional; 20 paper sessions not started",
+    "ONE experiment: freeze non-banned concentrated host + repair ledger (twin <=1%, character-preserving), THEN matched-exposure harvest-on vs -off on identical holdings dev+2022-24, next-open/1-session/2x/wash-correct; KEEP iff >=+3.0pp both halves, DD worse <=2pp, pool >=19.1% NAV, Path A >=$100k, 20 paper; else retire tax-as-primary"
   ],
   "lineage": null,
   "change_this_cycle": null,
