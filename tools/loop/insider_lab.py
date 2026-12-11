@@ -46,6 +46,7 @@ BASELINE = {
     "roic_min": None,
     "stop_loss": None,
     "cash": 0.0,
+    "max_per_sector": None,
 }
 
 VARIANTS = [
@@ -60,6 +61,15 @@ VARIANTS = [
     {**BASELINE, "name": "INSIDER-8", "min_mcap": 1e9},
     {**BASELINE, "name": "INSIDER-9", "roic_min": 0.10},
     {**BASELINE, "name": "INSIDER-10", "stop_loss": 0.25, "cash": 0.10},
+    {**BASELINE, "name": "INSIDER-11", "top_n": 5, "hold_months": 6},
+    {**BASELINE, "name": "INSIDER-12", "top_n": 5, "stop_loss": 0.25, "cash": 0.10},
+    {**BASELINE, "name": "INSIDER-13", "top_n": 3},
+    {**BASELINE, "name": "INSIDER-14", "top_n": 5, "max_per_sector": 2},
+    {**BASELINE, "name": "INSIDER-15", "top_n": 5, "roic_min": 0.05},
+    {**BASELINE, "name": "INSIDER-16", "window_days": 90, "top_n": 5},
+    {**BASELINE, "name": "INSIDER-17", "hold_months": 6, "stop_loss": 0.25},
+    {**BASELINE, "name": "INSIDER-18", "top_n": 5, "hold_months": 12},
+    {**BASELINE, "name": "INSIDER-19", "top_n": 8, "max_per_sector": 2, "hold_months": 6},
 ]
 
 
@@ -144,12 +154,26 @@ def candidates_for(
                 "ticker": ticker,
                 "score": float(cluster["insider_value"]) / market_cap,
                 "price": price,
+                "sector": row.get("sector") or "UNKNOWN",
             }
         )
     if not rows:
         return []
     frame = pd.DataFrame(rows).sort_values("score", ascending=False)
-    return frame.head(int(variant["top_n"]))["ticker"].tolist()
+    limit = int(variant["top_n"])
+    cap = variant.get("max_per_sector")
+    if not cap:
+        return frame.head(limit)["ticker"].tolist()
+    chosen, counts = [], {}
+    for _, row in frame.iterrows():
+        sector = row["sector"]
+        if counts.get(sector, 0) >= int(cap):
+            continue
+        chosen.append(row["ticker"])
+        counts[sector] = counts.get(sector, 0) + 1
+        if len(chosen) >= limit:
+            break
+    return chosen
 
 
 def run_variant(
@@ -305,6 +329,7 @@ def main(argv: list[str] | None = None) -> int:
             "holdout": hold,
         }
         row["after_tax_dev"] = after_tax(dev)
+        row["after_tax_holdout"] = after_tax(hold)
         rows.append(row)
         print(
             f"{variant['name']:10s} dev {dev['cagr']*100:6.2f}% / {dev['max_drawdown']*100:6.2f}%  "
