@@ -134,6 +134,7 @@ def signals(
     min_mcap: float = 300e6,
     max_mcap: float = 3e9,
     min_dollar: float = 3e6,
+    max_price_ratio: float = 0.70,
 ) -> pd.DataFrame:
     start = month_end - pd.Timedelta(days=window_days)
     recent = insiders[
@@ -177,7 +178,7 @@ def signals(
         price = float(bar["close"])
         high = float(bar["high12"]) if not math.isnan(bar["high12"]) else price
         dollar = float(bar["dollar3"]) if not math.isnan(bar["dollar3"]) else 0.0
-        if price < 2.0 or dollar < min_dollar or price > 0.70 * high:
+        if price < 2.0 or dollar < min_dollar or price > max_price_ratio * high:
             continue
         if ticker not in latest.index or ticker not in short_now.index:
             continue
@@ -240,6 +241,7 @@ def backtest(
     cost: float,
     stop_loss: float,
     regime: bool,
+    signal_kwargs: dict | None = None,
 ):
     months = month_ends(start, end)
     equity = [1.0]
@@ -249,7 +251,9 @@ def backtest(
 
     for index in range(1, len(months)):
         previous, current = months[index - 1], months[index]
-        candidates = signals(current, insiders, fundamentals, prices, short)
+        candidates = signals(
+            current, insiders, fundamentals, prices, short, **(signal_kwargs or {})
+        )
         ranked = (
             candidates.sort_values("score", ascending=False).head(top_n)
             if not candidates.empty
@@ -368,6 +372,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cost", type=float, default=0.005)
     parser.add_argument("--stop-loss", type=float, default=0.35)
     parser.add_argument("--regime", action="store_true")
+    parser.add_argument("--min-buyers", type=int, default=2)
+    parser.add_argument("--min-si", type=float, default=0.15)
+    parser.add_argument("--min-dtc", type=float, default=5.0)
+    parser.add_argument("--min-mcap", type=float, default=300e6)
+    parser.add_argument("--max-mcap", type=float, default=3e9)
+    parser.add_argument("--window-days", type=int, default=60)
+    parser.add_argument("--max-price-ratio", type=float, default=0.70)
     parser.add_argument("--curve-out", default=None)
     args = parser.parse_args(argv)
 
@@ -421,6 +432,15 @@ def main(argv: list[str] | None = None) -> int:
         cost=args.cost,
         stop_loss=args.stop_loss,
         regime=args.regime,
+        signal_kwargs={
+            "window_days": args.window_days,
+            "min_buyers": args.min_buyers,
+            "min_si_ratio": args.min_si,
+            "min_dtc": args.min_dtc,
+            "min_mcap": args.min_mcap,
+            "max_mcap": args.max_mcap,
+            "max_price_ratio": args.max_price_ratio,
+        },
     )
     payload = {
         "status": "RAN",
