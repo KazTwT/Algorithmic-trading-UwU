@@ -107,6 +107,15 @@ jobs:
             --insiders data/sec_insiders/insider_purchases.csv.gz \
             --out results/insider_lab.json
 
+      - name: Iterate the champion
+        run: |
+          python tools/loop/insider_iterate.py \
+            --prices /tmp/v19_sp1500 \
+            --fundamentals data/sec_fundamentals/annual.csv \
+            --insiders data/sec_insiders/insider_purchases.csv.gz \
+            --champion results/insider_champion.json \
+            --out results/insider_iteration.json
+
       - name: Run the insider event study
         run: |
           python tools/loop/insider_event_study.py \
