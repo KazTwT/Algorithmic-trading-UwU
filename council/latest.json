@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-10 22:50 UTC",
+  "run_utc": "2026-12-11 02:54 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -21,13 +21,13 @@
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
     "PARALLAX best-measured net OOS -1.24%/-18.45%, holdout -2.06%/-9.64%, 50.3pp short of 0.4906399363997546, Path B $91,347.98; HELIX result_cagr=null, holdout_rows=0 -> no score",
-    "VESPER inadmissible: banned short-term-reversal relabel (Q5-Q1 -18.4bps t-15.1 sp1500 / -9.6bps t-6.3 n69) + cost artifact (2x DD -44.6%, 2022 -12.14%, worst day -6.44% breaches -6%); +18.2pp premium manufactured vs long-only beta control, honest dollar-neutral null=0%",
-    "gate KILL valid but statistic mislabeled: 3.57% is recovery of UNPRICED dollars, unconditional coverage is 777/$983.70bn=74.5% (~75.4% incl one-year partial) vs 85% threshold; both fail so KILL stands, headline must read ~75% not 3.57%",
-    "provenance not admissibility-grade: denominator drift 5501->5517, no qtrs=4 dedup, no panel hash, no proof >=200-bar AND terminal-mark predicate executed, OR generosity must be shown against AND, no commit hash/output JSON",
-    "gate is one-sided: 753/783 unpriced filers have no snapshot ticker because snapshot=current survivors, so PASS meaningless and KILL valid; snapshot presence != point-in-time membership",
-    "survivorship + 23/5 same failure: short-leg overnight acquisition gap-up that never fades = unpriceable delisting tail + opening auction print; overnight +3.97/+4.75bps vs intraday +2.78/+2.59, session arm -15.6%/-96.4%; only flatten-at-open executable = banned reversal",
-    "promotion gates all unmet: accepted_max 2024q4 -> 2025-2026 holdout unrunnable; no 12+ month holdout, no 2x cost stress, no 1-session delay, no 20 paper sessions, no DD<=30%, no worst-day/month, no recovery, no crisis beta, no ablation, no trade log",
-    "0.4906399363997546 floor stands, 0.4069227600349413 struck; one frozen data-integrity gate: retire permanent if coverage<85% AND recovery<85% (both hold) -> PARALLAX/HELIX/VESPER retired on relabel+cost artifact+gate KILL; no CAGR, no consensus, no reseed"
+    "VESPER retired on permitted falsifiers: banned short-term-reversal relabel (Q5-Q1 -18.4bps t-15.1 / -9.6bps t-6.3) + cost artifact (2x sp1500 +10.73%/-44.6%, 2022 -12.14%, worst day -6.44%); +18.2pp premium vs long-only beta control, honest dollar-neutral null 0%; 2020 +21.9% unearned beta with beta_spy unreported",
+    "gate KILL under every weighting: dollar coverage 74.5% both-year / 75.4% OR, count 777/1560=49.8%, recovery 3.57%; all <85%; headline must carry count beside dollar, not 3.57%-as-coverage",
+    "certificate withheld pending provenance: denominator drift 5501->5517, no qtrs=4 dedup, no panel hash, no proof >=200-bar AND terminal-mark predicate on 30 ticker-bearing unpriced names, OR vs AND not both, no commit hash/run JSON",
+    "gate is one-sided: 753/783=96.17% unpriced big filers have no snapshot ticker because snapshot=current survivors; PASS meaningless, KILL valid",
+    "23/5 same failure mode: short-leg overnight acquisition gap-up = unpriceable tail + auction print; overnight +3.97/+4.75bps vs intraday +2.78/+2.59; turnover 14.7 x 15bps = ~2.2pp/yr before borrow 10-50%/yr; only flatten-at-open = banned reversal",
+    "promotion gates all unmet: accepted_max 2024q4 -> 2025-2026 holdout unrunnable; no 12+ month holdout, no 2x cost stress on a candidate, no 1-session delay, no 20 paper sessions, no DD<=30%, no worst-day/month, no recovery, no crisis beta, no ablation, no trade log",
+    "three-way null/null/null; 0.4906399363997546 floor stands, 0.4069227600349413 struck; one frozen provenance-committed gate: retire permanent iff dollar<0.85 AND count<0.85 AND recovery<0.85 (expected 0.745/0.498/0.0357) -> PARALLAX/HELIX/VESPER retired on relabel+cost artifact+gate KILL; no CAGR, no consensus, no reseed"
   ],
   "lineage": null,
   "change_this_cycle": null,
