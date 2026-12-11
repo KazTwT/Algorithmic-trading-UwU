@@ -176,7 +176,7 @@ def main(argv: list[str] | None = None) -> int:
             scores = evaluate(candidate, prices, fundamentals, insiders, args.cost)
             # Neighbour stability uses the other values of the same field.
             neighbour_scores = [
-                other["mean_fold_cagr"]
+                other["scores"]["mean_fold_cagr"]
                 for other in trials
                 if other["field"] == field
             ]
