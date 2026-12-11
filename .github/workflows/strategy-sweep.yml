@@ -1,0 +1,111 @@
+name: Strategy sweep
+
+# Deterministic, no-LLM, no-live-data loop. Re-measures a fixed roster of
+# mechanisms on cached free data every few hours and appends to a leaderboard.
+# This is the "keep working" loop: it cannot stall on a schedule, a model, or a
+# network fetch.
+
+on:
+  workflow_dispatch:
+    inputs:
+      mechanisms:
+        description: Comma-separated mechanism roster
+        default: "MOM12,BUYBACK,QUALITY,INSIDER,IB,IQR,IBQ"
+        required: false
+  schedule:
+    - cron: "23 */3 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: strategy-sweep
+  cancel-in-progress: false
+
+jobs:
+  sweep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      PYTHONUNBUFFERED: "1"
+      PYTHONUTF8: "1"
+      MECHANISMS: ${{ github.event.inputs.mechanisms || 'MOM12,BUYBACK,QUALITY,INSIDER,IB,IQR,IBQ' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install research dependencies
+        run: pip install -r requirements.lock
+
+      - name: Restore SEC fundamentals panel
+        uses: actions/cache/restore@v4
+        with:
+          path: data/sec_fundamentals
+          key: sec-fsds-2011q1-2024q4-v6
+          restore-keys: |
+            sec-fsds-2011q1-2024q4-
+
+      - name: Restore insider purchases
+        uses: actions/cache@v4
+        with:
+          path: data/sec_insiders
+          key: sec-insiders-2011q1-2024q4-v1
+
+      # A stable price cache so the sweep never needs a live Yahoo download.
+      # The first run seeds it from the weekly v19data cache.
+      - name: Restore stable price cache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/v19_sp1500
+          key: v19prices-stable-v1
+
+      - name: Restore weekly price cache as fallback
+        uses: actions/cache@v4
+        with:
+          path: /tmp/v19_sp1500
+          key: v19data-fallback-${{ github.run_id }}
+          restore-keys: |
+            v19data-
+
+      - name: Verify prices are present
+        run: |
+          count=$(find /tmp/v19_sp1500 -name '*.csv' 2>/dev/null | wc -l)
+          echo "price files: $count"
+          if [ "$count" -lt 100 ]; then
+            echo "::error::price cache is empty; run the CROWDED or CLUSTER workflow once to seed it"
+            exit 1
+          fi
+
+      - name: Run the sweep
+        run: |
+          mkdir -p results
+          python tools/loop/strategy_sweep.py \
+            --prices /tmp/v19_sp1500 \
+            --fundamentals data/sec_fundamentals/annual.csv \
+            --insiders data/sec_insiders/insider_purchases.csv.gz \
+            --mechanisms "$MECHANISMS" \
+            --out results/sweep.json
+
+      - name: Commit the leaderboard
+        continue-on-error: true
+        run: |
+          git config user.name "Strategy Sweep"
+          git config user.email "sweep@localhost"
+          git add results
+          git commit -m "sweep: $(date -u +%Y-%m-%dT%H:%MZ)" || echo "no changes"
+          git pull --rebase origin main || true
+          git push origin HEAD:main || echo "push skipped"
+
+      - name: Upload result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sweep-result-${{ github.run_id }}
+          path: results
+          if-no-files-found: warn
+          retention-days: 30
