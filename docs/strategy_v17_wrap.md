@@ -26,10 +26,12 @@ data** wherever a short history is doing the work.
 ## 1. Data and method
 
 **Universe:** `data/yahoo_wrap`, real Yahoo daily bars. Every result in this
-document is frozen at the **2026-12-04** close. The committed snapshot now also
-carries two later sessions (2026-12-07 and 2026-12-08); those two sessions are
-excluded here so all tables share one cutoff and the data date matches the
-analysis date. The wrapper set is exactly the one in the brief:
+document is frozen at the **2026-12-04** close. Later sessions in the committed
+snapshot (2026-12-07 → 2026-12-10) are excluded here so all tables share one
+cutoff and the data date matches the analysis date. Yahoo also revises adjusted
+history on re-download; a few figures move by 0.1–0.3 pp between snapshots
+(most visibly JEPI's total return), which does not change any ranking or
+conclusion. The wrapper set is exactly the one in the brief:
 
 | Class | Tickers |
 |---|---|
