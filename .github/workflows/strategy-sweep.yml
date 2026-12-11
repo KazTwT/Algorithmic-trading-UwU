@@ -78,7 +78,8 @@ jobs:
       - name: Build the price universe if the cache is empty
         run: |
           set -uo pipefail
-          count=$(find /tmp/v19_sp1500 -name '*.csv' 2>/dev/null | wc -l)
+          mkdir -p /tmp/v19_sp1500
+          count=$(find /tmp/v19_sp1500 -name '*.csv' 2>/dev/null | wc -l || true)
           if [ "$count" -ge 100 ]; then
             echo "price cache hit: $count files"
             exit 0
@@ -100,7 +101,7 @@ jobs:
 
       - name: Verify prices are present
         run: |
-          count=$(find /tmp/v19_sp1500 -name '*.csv' 2>/dev/null | wc -l)
+          count=$(find /tmp/v19_sp1500 -name '*.csv' 2>/dev/null | wc -l || true)
           echo "price files: $count"
           if [ "$count" -lt 100 ]; then
             echo "::error::price cache is empty; run the CROWDED or CLUSTER workflow once to seed it"
@@ -109,6 +110,7 @@ jobs:
 
       - name: Save stable price cache
         if: success()
+        continue-on-error: true
         uses: actions/cache/save@v4
         with:
           path: /tmp/v19_sp1500
