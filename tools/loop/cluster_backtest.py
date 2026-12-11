@@ -289,7 +289,7 @@ def score_after_tax(metrics: dict) -> dict:
         capture_output=True,
         text=True,
     )
-    if result.returncode != 0:
+    if result.returncode not in (0, 1):
         return {"error": result.stderr.strip()[:200]}
     try:
         return json.loads(result.stdout)
