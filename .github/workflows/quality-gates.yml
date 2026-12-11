@@ -5,6 +5,10 @@ on:
     branches: ["**"]
   pull_request:
 
+permissions:
+  contents: read
+  actions: write
+
 jobs:
   gates:
     runs-on: ubuntu-latest
@@ -27,3 +31,29 @@ jobs:
         run: python -m ruff check trading portfolio momentum_trader
       - name: Types
         run: python -m mypy trading/services/process_lock.py trading/services/market_calendar.py
+
+      # GitHub never fires the schedules of the newly added research workflows,
+      # so the research loops are nudged from this workflow, which does run on
+      # every push. A 2.5h cooldown prevents a push->lab->push feedback loop.
+      - name: Nudge research loops when stale
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          nudge() {
+            wf="$1"
+            last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$wf/runs?per_page=1" --jq '.workflow_runs[0].created_at // empty')
+            if [ -z "$last" ]; then
+              gh workflow run "$wf"
+              return
+            fi
+            age=$(( $(date +%s) - $(date -d "$last" +%s) ))
+            echo "$wf last run ${age}s ago"
+            if [ "$age" -gt 9000 ]; then
+              gh workflow run "$wf"
+            fi
+          }
+          nudge insider-lab.yml
+          nudge strategy-sweep.yml
