@@ -55,6 +55,7 @@ NEIGHBOURS = {
     "roic_min": [None, 0.05, 0.10],
     "max_per_sector": [None, 2, 3],
     "stop_loss": [None, 0.25, 0.35],
+    "max_positions": [3, 5, 8],
 }
 
 
