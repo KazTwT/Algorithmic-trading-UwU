@@ -196,7 +196,9 @@ def run_variant(
     start: pd.Timestamp,
     end: pd.Timestamp,
     cost: float,
-) -> dict:
+    *,
+    return_curve: bool = False,
+):
     months = month_ends(start, end)
     equity = [1.0]
     positions: dict[str, dict] = {}
@@ -291,7 +293,7 @@ def run_variant(
     cagr = curve.iloc[-1] ** (1.0 / years) - 1.0 if years > 0 else 0.0
     dd = float((curve / curve.cummax() - 1.0).min())
     monthly_returns = curve.pct_change().dropna()
-    return {
+    metrics = {
         "cagr": float(cagr),
         "max_drawdown": dd,
         "worst_month": float(monthly_returns.min()) if not monthly_returns.empty else 0.0,
@@ -299,6 +301,9 @@ def run_variant(
         "avg_names": float(sum(names) / max(len(names), 1)),
         "years": float(years),
     }
+    if return_curve:
+        return metrics, curve
+    return metrics
 
 
 def after_tax(metrics: dict) -> dict:
