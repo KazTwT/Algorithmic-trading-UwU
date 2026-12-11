@@ -124,6 +124,7 @@ jobs:
             --fundamentals data/sec_fundamentals/annual.csv \
             --insiders data/sec_insiders/insider_purchases.csv.gz \
             --mechanisms "$MECHANISMS" \
+            --top-n 10 --hold-months 3 \
             --out results/sweep.json
 
       - name: Commit the leaderboard
