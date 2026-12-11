@@ -149,6 +149,18 @@ V11_MOMENTUM_TILT_CONFIG: Dict[str, Any] = dict(
     momentum_weights=(0.0, 0.40, 0.30, 0.30),
 )
 
+# A fifth research profile lengthens the momentum blend: it moves ten points
+# from the 63-day window to the 252-day window and restores a 20% quality
+# weight.  The slower, less noisy ranking is intended to reduce turnover in the
+# 7-name book without touching the golden-cross gate, the 1.00x cash-only cap
+# or any safety threshold.  The runner selects it with
+# ``--profile momentum_long``.
+V11_MOMENTUM_LONG_CONFIG: Dict[str, Any] = dict(
+    V11_MOMENTUM_TILT_CONFIG,
+    momentum_weights=(0.0, 0.30, 0.30, 0.40),
+    factor_weights={"trend": 0.0, "momentum": 0.80, "quality": 0.20},
+)
+
 class RiskLimitError(ValueError):
     """Raised when a requested target would breach the V11 risk envelope."""
 
@@ -958,6 +970,7 @@ __all__ = [
     "DEFAULT_V11_CONFIG",
     "V11_MOMENTUM_CONFIG",
     "V11_MOMENTUM_BLEND_CONFIG",
+    "V11_MOMENTUM_LONG_CONFIG",
     "V11_MOMENTUM_TILT_CONFIG",
     "V11_TREND_FILTER_CONFIG",
     "DEFENSIVE",

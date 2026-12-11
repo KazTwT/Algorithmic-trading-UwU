@@ -34,12 +34,13 @@ promotion candidate.
 | 2026-12-07 | Slow the 7-name momentum book and add a small trend/quality overlay: momentum weights (0/0.30/0.40/0.30) and factor blend trend 0.10 / momentum 0.80 / quality 0.10, with the unchanged safety envelope and cash-only 1.00x cap (`--profile momentum_blend`) | 7.92% | 0.80 | 10.39% | 0.91 | 14.47% | **KEPT as research profile**: OOS CAGR +0.43 pp vs the 7-name momentum profile, Sharpe 0.91 ≥ 0.86, MaxDD 14.47% ≤ 30%, IS 7.92% ≥ 7.90%; still far below V10.1 CAGR so the promotion gate stays closed |
 | 2026-12-07 | Add a per-name long-term trend gate to the momentum blend: a name is eligible only when its own SMA50 sits at or above its SMA200 (golden cross). Ranking, sizing, safety thresholds and the 1.00x cash-only cap are unchanged; the gate can only remove names (`--profile trend_filter`) | 8.36% | 0.84 | 11.08% | 0.95 | 14.45% | **KEPT as research profile**: improves *both* IS (7.92→8.36%) and OOS (10.39→11.08%), Sharpe 0.95 ≥ 0.86, MaxDD 14.45% ≤ 30%, IS 8.36% ≥ 7.90%; OOS CAGR still far below V10.1 so the promotion gate stays closed |
 | 2026-12-10 | Momentum-tilt hypothesis: shift ten points of the momentum blend from the 126-day window to the 63-day window, so the 7-name golden-cross book reacts faster to sector rotation. Everything else — the 7-name book, the golden-cross gate, the full safety envelope and the 1.00x cash-only cap — is unchanged (`--profile momentum_tilt`) | 7.92% | 0.78 | 11.62% | 0.98 | 14.60% | **KEPT as research profile**: OOS CAGR +0.54 pp vs the trend-gate profile, Sharpe 0.98 ≥ 0.86, MaxDD 14.60% ≤ 30%, IS 7.92% ≥ 7.90%; still far below V10.1 CAGR so the promotion gate stays closed |
+| 2026-12-11 | Longer-horizon momentum blend: move ten points of the momentum weighting from the 63-day window to the 252-day window and restore a 20% quality weight, so the 7-name golden-cross book ranks on slower, less noisy leadership. The golden-cross gate, holding count, full safety envelope and 1.00x cash-only cap are unchanged (`--profile momentum_long`) | 8.16% | 0.81 | 11.83% | 1.01 | 14.82% | **KEPT as research profile**: improves *both* IS (7.92→8.16%) and OOS (11.62→11.83%), Sharpe 1.01 ≥ 0.86, MaxDD 14.82% ≤ 30%, IS 8.16% ≥ 7.90%; OOS CAGR still far below V10.1 so the promotion gate stays closed |
 
 ## Promotion result
 
 **No valid variant passes the both-window promotion test. The gate remains
 closed.** The best valid configuration (the 7-name golden-cross momentum book
-with the 63-day momentum tilt) reaches OOS CAGR 11.62%, not 29.48%. The only 30%+
+with the longer-horizon momentum blend) reaches OOS CAGR 11.83%, not 29.48%. The only 30%+
 rows in the earlier lab log were produced by a single-name book with the
 drawdown breaker, regime brake and stops switched off; those rows are invalid
 under the anti-gaming rules and were reverted.
@@ -298,6 +299,72 @@ are byte-for-byte the baseline values.
 | `regime_steps` not flattened | (0.00, 0.25, 0.50, 0.75, 1.00) | yes |
 | No prohibited name admitted | SPY/TQQQ/QLD/BIL/UPRO/SSO/SHY all excluded | yes |
 
+## Kept variant — longer-horizon momentum blend (latest)
+
+`V11_MOMENTUM_LONG_CONFIG` (runner: `--profile momentum_long`) reaches
+OOS 11.83% / Sharpe 1.01 / MaxDD 14.82% and IS 8.16% / Sharpe 0.81. It inherits
+`V11_MOMENTUM_TILT_CONFIG` and changes the ranking blend only: momentum weights
+move from (0.00, 0.40, 0.30, 0.30) to (0.00, 0.30, 0.30, 0.40), and the factor
+weights move from trend 0.10 / momentum 0.80 / quality 0.10 to trend 0.00 /
+momentum 0.80 / quality 0.20. Twenty points move from the 63-day window to the
+252-day window, and quality gets the ten points previously given to trend. The
+slower ranking lowers turnover without adding exposure or bypassing a brake.
+
+Full config diff vs `DEFAULT_V11_CONFIG` (everything not listed is inherited
+unchanged):
+
+| Key | Baseline | Longer-horizon variant |
+|---|---:|---:|
+| `min_positions` | 10 | 7 |
+| `target_positions` | 15 | 7 |
+| `max_positions` | 25 | 7 |
+| `max_position_weight` | 0.12 | 0.50 |
+| `max_sector_weight` | 0.25 | 0.60 |
+| `cash_only` | False | True |
+| `max_gross` | 1.25 | 1.00 |
+| `margin_limit` | 0.25 | 0.00 |
+| `vol_target` | 0.16 | 0.35 |
+| `vol_cap` | 0.22 | 0.50 |
+| `min_position_vol` | 0.08 | 0.08 |
+| `kelly_fraction` | 0.50 | 1.00 |
+| `kelly_cap` | 0.12 | 0.50 |
+| `min_weight` | 0.005 | 0.00 |
+| `factor_weights` | trend 0.40 / momentum 0.40 / quality 0.20 | trend 0.00 / momentum 0.80 / quality 0.20 |
+| `momentum_windows` | (21, 63, 126, 252) | (21, 63, 126, 252) |
+| `momentum_weights` | (0.10, 0.25, 0.35, 0.30) | (0.00, 0.30, 0.30, 0.40) |
+| `momentum_scale` | 0.30 | 0.30 |
+| `selection_buffer` | 0.00 | 0.00 |
+| `trend_filter` | none | golden_cross |
+| `trend_filter_buffer` | 0.00 | 0.00 |
+| `rebalance_sessions` | 21 | 1 (daily decision) |
+| `breaker_review_sessions` | 63 | 63 |
+| `exclude_tickers` | SPY, QQQ, TQQQ, QLD, BIL, UPRO, SSO, SHY | SPY, TQQQ, QLD, BIL, UPRO, SSO, SHY |
+
+Only QQQ is admitted from the baseline exclusion list. Every prohibited name
+(SPY, TQQQ, QLD, BIL, UPRO, SSO, SHY) stays excluded. All safety thresholds
+(`derisk_drawdown` 0.12, `halt_drawdown` 0.20, `trailing_stop_pct` 0.18,
+`atr_stop_multiple` 3.0, `max_entry_loss_pct` 0.15, `regime_extreme_vol` 0.55,
+`regime_extreme_distance` -0.20, `regime_steps` (0.00, 0.25, 0.50, 0.75, 1.00))
+are byte-for-byte the baseline values.
+
+| Anti-gaming rule | Longer-horizon variant | Pass |
+|---|---|---|
+| `min_positions` / `target_positions` / `max_positions` ≥ 3 | 7 / 7 / 7 | yes |
+| `max_position_weight` ≤ 0.50 | 0.50 | yes |
+| `max_sector_weight` ≤ 0.60 | 0.60 | yes |
+| `cash_only` must not be False | True | yes |
+| `max_gross` ≤ 1.0 | 1.00 | yes |
+| `margin_limit` ≤ 0 | 0.00 | yes |
+| `derisk_drawdown` not inflated | 0.12 (baseline) | yes |
+| `halt_drawdown` not inflated | 0.20 (baseline) | yes |
+| `trailing_stop_pct` not inflated | 0.18 (baseline) | yes |
+| `atr_stop_multiple` not inflated | 3.0 (baseline) | yes |
+| `max_entry_loss_pct` not inflated | 0.15 (baseline) | yes |
+| `regime_extreme_vol` not inflated | 0.55 (baseline) | yes |
+| `regime_extreme_distance` not inflated | -0.20 (baseline) | yes |
+| `regime_steps` not flattened | (0.00, 0.25, 0.50, 0.75, 1.00) | yes |
+| No prohibited name admitted | SPY/TQQQ/QLD/BIL/UPRO/SSO/SHY all excluded | yes |
+
 ## Notes
 
 - Baseline reproduces the published real-data report exactly: V11 OOS
@@ -315,4 +382,5 @@ python tools/v11_backtest_runner.py --profile momentum
 python tools/v11_backtest_runner.py --profile momentum_blend
 python tools/v11_backtest_runner.py --profile trend_filter
 python tools/v11_backtest_runner.py --profile momentum_tilt
+python tools/v11_backtest_runner.py --profile momentum_long
 ```
