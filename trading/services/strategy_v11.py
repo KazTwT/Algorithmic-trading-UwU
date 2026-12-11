@@ -161,6 +161,17 @@ V11_MOMENTUM_LONG_CONFIG: Dict[str, Any] = dict(
     factor_weights={"trend": 0.0, "momentum": 0.80, "quality": 0.20},
 )
 
+# A sixth research profile tightens the per-name weight cap from 50% to 24%.
+# Inverse-volatility sizing otherwise lets a low-volatility defensive ETF such
+# as TLT take an outsized share of the 7-name book; the tighter cap spreads the
+# same 1.00x cash-only gross across more of the ranked names without changing
+# the golden-cross gate or any safety threshold.  The runner selects it with
+# ``--profile momentum_cap``.
+V11_MOMENTUM_CAP_CONFIG: Dict[str, Any] = dict(
+    V11_MOMENTUM_LONG_CONFIG,
+    max_position_weight=0.24,
+)
+
 class RiskLimitError(ValueError):
     """Raised when a requested target would breach the V11 risk envelope."""
 
@@ -970,6 +981,7 @@ __all__ = [
     "DEFAULT_V11_CONFIG",
     "V11_MOMENTUM_CONFIG",
     "V11_MOMENTUM_BLEND_CONFIG",
+    "V11_MOMENTUM_CAP_CONFIG",
     "V11_MOMENTUM_LONG_CONFIG",
     "V11_MOMENTUM_TILT_CONFIG",
     "V11_TREND_FILTER_CONFIG",
