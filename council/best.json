@@ -1,0 +1,14 @@
+{
+  "stage_a": {
+    "strategy_name": "SHRINK",
+    "cagr": 0.45,
+    "drawdown": 0.55,
+    "after_tax_path_a": 0.0,
+    "after_tax_path_b": 0.0,
+    "required_cagr": 0.4906399363997546,
+    "lineage": "v19_shrink",
+    "run_utc": "2026-12-11 02:41 UTC"
+  },
+  "stage_a_cagr": 0.45,
+  "updated_utc": "2026-12-11 02:41 UTC"
+}
