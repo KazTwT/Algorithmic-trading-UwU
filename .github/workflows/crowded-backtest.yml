@@ -1,0 +1,134 @@
+name: CROWDED backtest
+
+# Long-only squeeze candidate: insider clusters into heavily shorted, washed-out
+# small caps. Free data only, research only, survivorship-biased prices.
+
+on:
+  workflow_dispatch:
+    inputs:
+      top_n:
+        description: Names held
+        default: "10"
+        required: false
+      hold_months:
+        description: Holding period in months
+        default: "3"
+        required: false
+      regime:
+        description: Half the book in cash when SPY is below its 10-month mean
+        default: "false"
+        required: false
+  schedule:
+    - cron: "41 7 * * 2"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: crowded-backtest
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      PYTHONUNBUFFERED: "1"
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install research dependencies
+        run: pip install -r requirements.lock
+
+      - name: Restore SEC fundamentals panel
+        uses: actions/cache/restore@v4
+        with:
+          path: data/sec_fundamentals
+          key: sec-fsds-2011q1-2024q4-v6
+          restore-keys: |
+            sec-fsds-2011q1-2024q4-
+
+      - name: Restore insider purchases
+        uses: actions/cache@v4
+        with:
+          path: data/sec_insiders
+          key: sec-insiders-2011q1-2024q4-v1
+
+      - name: Restore short interest
+        uses: actions/cache@v4
+        with:
+          path: data/sec_short_interest
+          key: sec-finra-short-2020q2-2024q4-v1
+
+      - name: Data cache key
+        id: datakey
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      - name: Restore free data cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            /tmp/v19_sp1500
+            /tmp/v19_stocks
+          key: v19data-${{ steps.datakey.outputs.week }}
+          restore-keys: |
+            v19data-
+
+      - name: Prepare the price universe
+        run: |
+          set -uo pipefail
+          git fetch -q origin loop/v11-stocks || true
+          rm -rf /tmp/v19_stocks
+          mkdir -p /tmp/v19_stocks
+          git archive origin/loop/v11-stocks data/yahoo_stocks 2>/dev/null \
+            | tar -x -C /tmp/v19_stocks --strip-components=2 || true
+          if [ -z "$(ls -A /tmp/v19_sp1500 2>/dev/null)" ]; then
+            python3 tools/loop/sp500_tickers.py /tmp/sp500.json || true
+            python3 tools/loop/sp500_tickers.py /tmp/sp400.json \
+              "https://en.wikipedia.org/wiki/List_of_S%26P_400_companies" constituents || true
+            python3 tools/loop/sp500_tickers.py /tmp/sp600.json \
+              "https://en.wikipedia.org/wiki/List_of_S%26P_600_companies" constituents || true
+            for spec in /tmp/sp500.json /tmp/sp400.json /tmp/sp600.json; do
+              if [ -f "$spec" ]; then
+                python3 tools/loop/yahoo_universe.py "$spec" /tmp/v19_sp1500 || true
+              fi
+            done
+          fi
+          echo "sp1500 files: $(find /tmp/v19_sp1500 -name '*.csv' 2>/dev/null | wc -l)"
+
+      - name: Build short interest (incremental)
+        run: python tools/loop/finra_short.py --start 2020-04-01 --end 2024-12-31 --out data/sec_short_interest
+
+      - name: Run CROWDED backtest
+        env:
+          TOP_N: ${{ github.event.inputs.top_n || '10' }}
+          HOLD_MONTHS: ${{ github.event.inputs.hold_months || '3' }}
+          REGIME: ${{ github.event.inputs.regime || 'false' }}
+        run: |
+          mkdir -p artifacts
+          REGIME_FLAG=""
+          if [ "$REGIME" = "true" ]; then REGIME_FLAG="--regime"; fi
+          python tools/loop/crowded_backtest.py \
+            --prices /tmp/v19_sp1500 \
+            --fundamentals data/sec_fundamentals/annual.csv \
+            --insiders data/sec_insiders/insider_purchases.csv.gz \
+            --short data/sec_short_interest/short_interest.csv.gz \
+            --top-n "$TOP_N" --hold-months "$HOLD_MONTHS" $REGIME_FLAG \
+            --curve-out artifacts/crowded_equity.csv \
+            | tee artifacts/crowded_result.json
+
+      - name: Upload result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crowded-result-${{ github.run_id }}
+          path: artifacts
+          if-no-files-found: warn
+          retention-days: 30
