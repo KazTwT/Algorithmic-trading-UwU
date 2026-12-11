@@ -93,7 +93,7 @@ def score_panel(
     for ticker, series in prices.items():
         if month_end not in series.index:
             continue
-        price = float(series.loc[month_end, "close"])
+        price = float(series.loc[month_end])
         if price < 1.0:
             continue
         universe.append(ticker)
@@ -106,7 +106,7 @@ def score_panel(
         if ticker not in fund.index:
             continue
         row = fund.loc[ticker]
-        price = float(prices[ticker].loc[month_end, "close"])
+        price = float(prices[ticker].loc[month_end])
         shares = row.get("shares")
         if shares is None or not math.isfinite(float(shares)) or shares <= 0:
             continue
@@ -151,7 +151,7 @@ def score_panel(
         series = prices[ticker]
         if len(series) < 13:
             continue
-        past = series.loc[:month_end, "close"]
+        past = series.loc[:month_end]
         if len(past) < 13:
             continue
         momentum[ticker] = float(past.iloc[-1] / past.iloc[-13] - 1.0)
@@ -242,8 +242,8 @@ def backtest(
             if series is None:
                 continue
             try:
-                a = float(series.asof(previous)["close"])
-                b = float(series.asof(current)["close"])
+                a = float(series.asof(previous))
+                b = float(series.asof(current))
             except (KeyError, TypeError):
                 continue
             if a > 0 and b > 0:
