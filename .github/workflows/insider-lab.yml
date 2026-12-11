@@ -124,6 +124,14 @@ jobs:
             --insiders data/sec_insiders/insider_purchases.csv.gz \
             --out results/insider_event_study.json
 
+      - name: Run insider subgroup attribution
+        run: |
+          python tools/loop/insider_subgroups.py \
+            --prices /tmp/v19_sp1500 \
+            --fundamentals data/sec_fundamentals/annual.csv \
+            --insiders data/sec_insiders/insider_purchases.csv.gz \
+            --out results/insider_subgroups.json
+
       - name: Commit the leaderboard
         continue-on-error: true
         run: |
