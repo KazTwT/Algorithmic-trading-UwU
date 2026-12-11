@@ -1,0 +1,21 @@
+{
+  "buyers": 2,
+  "window_days": 60,
+  "top_n": 3,
+  "hold_months": 3,
+  "min_mcap": 0.0,
+  "roic_min": null,
+  "stop_loss": null,
+  "cash": 0.0,
+  "max_per_sector": null,
+  "generation": 1,
+  "name": "INSIDER-1",
+  "history": [
+    {
+      "field": "top_n",
+      "value": 3,
+      "mean_fold_cagr": 0.2308366623869659,
+      "holdout_cagr": 0.16464879693426715
+    }
+  ]
+}
