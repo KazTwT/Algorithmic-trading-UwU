@@ -150,11 +150,11 @@ def main(argv: list[str] | None = None) -> int:
     result = {"windows": {}}
 
     for name, (start, end) in windows.items():
-        metrics = run_variant(
+        metrics, curve = run_variant(
             variant, prices, fundamentals, insiders,
             pd.Timestamp(start), pd.Timestamp(end), 0.003,
+            return_curve=True,
         )
-        curve = metrics["curve"]
         result["windows"][name] = {
             "base": {
                 "cagr": metrics["cagr"],
@@ -162,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
             },
             "grid": [
                 simulate_leverage(
-                    metrics["months"], curve, exposure,
+                    None, curve, exposure,
                     args.fin_rate, args.maintenance, args.cash_yield,
                 )
                 for exposure in grid
