@@ -47,6 +47,7 @@ BASELINE = {
     "stop_loss": None,
     "cash": 0.0,
     "max_per_sector": None,
+    "max_positions": None,
 }
 
 VARIANTS = [
@@ -97,7 +98,9 @@ def candidates_for(
     fundamentals: pd.DataFrame,
     prices: dict,
     variant: dict,
-) -> list[str]:
+    *,
+    with_scores: bool = False,
+):
     start = as_of - pd.Timedelta(days=int(variant["window_days"]))
     recent = insiders[
         (insiders["filing_date"] > start) & (insiders["filing_date"] <= as_of)
@@ -163,7 +166,10 @@ def candidates_for(
     limit = int(variant["top_n"])
     cap = variant.get("max_per_sector")
     if not cap:
-        return frame.head(limit)["ticker"].tolist()
+        picked = frame.head(limit)
+        if with_scores:
+            return list(zip(picked["ticker"], picked["score"]))
+        return picked["ticker"].tolist()
     chosen, counts = [], {}
     for _, row in frame.iterrows():
         sector = row["sector"]
@@ -173,6 +179,9 @@ def candidates_for(
         counts[sector] = counts.get(sector, 0) + 1
         if len(chosen) >= limit:
             break
+    if with_scores:
+        scores = dict(zip(frame["ticker"], frame["score"]))
+        return [(t, scores.get(t, 0.0)) for t in chosen]
     return chosen
 
 
@@ -193,8 +202,17 @@ def run_variant(
 
     for index in range(1, len(months)):
         previous, current = months[index - 1], months[index]
-        picks = candidates_for(current, insiders, fundamentals, prices, variant)
-        target = set(picks)
+        slot_cap = variant.get("max_positions")
+        if slot_cap:
+            scored = candidates_for(
+                current, insiders, fundamentals, prices, variant, with_scores=True
+            )
+            target = {ticker for ticker, _ in scored}
+            score_map = {ticker: score for ticker, score in scored}
+        else:
+            picks = candidates_for(current, insiders, fundamentals, prices, variant)
+            target = set(picks)
+            score_map = {}
 
         next_positions: dict[str, dict] = {}
         for ticker, state in positions.items():
@@ -207,14 +225,35 @@ def run_variant(
             ):
                 continue
             if ticker in target:
-                next_positions[ticker] = {"entry": price_now or state["entry"], "held": 0}
+                next_positions[ticker] = {
+                    "entry": price_now or state["entry"],
+                    "held": 0,
+                    "score": state.get("score", score_map.get(ticker, 0.0)),
+                }
             elif state["held"] + 1 < int(variant["hold_months"]):
-                next_positions[ticker] = {"entry": state["entry"], "held": state["held"] + 1}
+                next_positions[ticker] = {
+                    "entry": state["entry"],
+                    "held": state["held"] + 1,
+                    "score": state.get("score", 0.0),
+                }
         for ticker in target:
             series = prices.get(ticker)
             entry = float(series.loc[current]) if series is not None and current in series.index else None
             if entry:
-                next_positions.setdefault(ticker, {"entry": entry, "held": 0})
+                existing = next_positions.get(ticker)
+                if existing is None:
+                    next_positions[ticker] = {
+                        "entry": entry,
+                        "held": 0,
+                        "score": score_map.get(ticker, 0.0),
+                    }
+        if slot_cap and len(next_positions) > int(slot_cap):
+            ranked_slots = sorted(
+                next_positions.items(),
+                key=lambda item: item[1].get("score", 0.0),
+                reverse=True,
+            )[: int(slot_cap)]
+            next_positions = dict(ranked_slots)
 
         held = sorted(next_positions)
         if not held:
