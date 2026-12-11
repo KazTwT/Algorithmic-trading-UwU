@@ -1,0 +1,120 @@
+{
+  "windows": {
+    "dev": {
+      "base": {
+        "cagr": 0.29166062179380736,
+        "max_drawdown": -0.2576624532455615
+      },
+      "grid": [
+        {
+          "exposure": 1.0,
+          "cagr": 0.28922033793481017,
+          "max_drawdown": -0.2576624532455615,
+          "min_equity_ratio": 1.0,
+          "margin_call": false,
+          "terminal": 14.71055247498545
+        },
+        {
+          "exposure": 1.25,
+          "cagr": 0.33785988260205935,
+          "max_drawdown": -0.3313154591949766,
+          "min_equity_ratio": 0.7660372446266396,
+          "margin_call": false,
+          "terminal": 21.769369230363367
+        },
+        {
+          "exposure": 1.5,
+          "cagr": 0.38224618574588054,
+          "max_drawdown": -0.40270222076921924,
+          "min_equity_ratio": 0.6097577338582338,
+          "margin_call": false,
+          "terminal": 30.751205961505267
+        },
+        {
+          "exposure": 1.75,
+          "cagr": 0.4219213935473338,
+          "max_drawdown": -0.47018247310876027,
+          "min_equity_ratio": 0.4979800729691966,
+          "margin_call": false,
+          "terminal": 41.4890328506487
+        },
+        {
+          "exposure": 2.0,
+          "cagr": 0.4564304986250747,
+          "max_drawdown": -0.533528331600891,
+          "min_equity_ratio": 0.4140649592420576,
+          "margin_call": false,
+          "terminal": 53.47490362198956
+        }
+      ]
+    },
+    "holdout": {
+      "base": {
+        "cagr": 0.17311275756994848,
+        "max_drawdown": -0.2616572625154735
+      },
+      "grid": [
+        {
+          "exposure": 1.0,
+          "cagr": 0.1678683210760039,
+          "max_drawdown": -0.2616572625154735,
+          "min_equity_ratio": 1.0,
+          "margin_call": false,
+          "terminal": 1.592874774109532
+        },
+        {
+          "exposure": 1.25,
+          "cagr": 0.1804160032771307,
+          "max_drawdown": -0.32531941528790786,
+          "min_equity_ratio": 0.7553372645830632,
+          "margin_call": false,
+          "terminal": 1.644770341589116
+        },
+        {
+          "exposure": 1.5,
+          "cagr": 0.18665641767430197,
+          "max_drawdown": -0.38666160458530374,
+          "min_equity_ratio": 0.5918959481262179,
+          "margin_call": false,
+          "terminal": 1.6709943327937
+        },
+        {
+          "exposure": 1.75,
+          "cagr": 0.18638587325375044,
+          "max_drawdown": -0.4456280374914289,
+          "min_equity_ratio": 0.47498870582451935,
+          "margin_call": false,
+          "terminal": 1.669851689162834
+        },
+        {
+          "exposure": 2.0,
+          "cagr": 0.17943572213468117,
+          "max_drawdown": -0.5021629210900509,
+          "min_equity_ratio": 0.3872187258871322,
+          "margin_call": false,
+          "terminal": 1.640676025490982
+        }
+      ]
+    }
+  },
+  "generated_utc": "2026-12-11T20:35:11Z",
+  "params": {
+    "fin_rate": 0.06,
+    "maintenance": 0.25,
+    "cash_yield": 0.03,
+    "champion": "INSIDER-3"
+  },
+  "variant": {
+    "buyers": 2,
+    "window_days": 60,
+    "top_n": 4,
+    "hold_months": 3,
+    "min_mcap": 0.0,
+    "max_mcap": null,
+    "roic_min": null,
+    "stop_loss": null,
+    "cash": 0.0,
+    "max_per_sector": null,
+    "max_positions": 3
+  }
+}
