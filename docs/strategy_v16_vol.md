@@ -987,3 +987,43 @@ blend at **30.70% MaxDD**, so it is **not paper-eligible**; and the SPY
 put-spread carry remains **UNREJECTED - still not a candidate**. No V10.1
 setting, execution path, order, test, credential or `main` checkout was touched.
 Deterministic seeds only. No commit or push was made.
+
+---
+
+## 19. Round-11 artifact audit and gate re-run
+
+No construction, weight, stress row, table or test was changed this turn. The
+deliverable was audited against the mission's required elements and the guarded
+gate was re-run from the worktree root on branch `loop/v16-vol` (2026-12-11).
+
+**Deliverable audit.** The artifact contains all required pieces:
+
+| Requirement | Location | Present |
+|---|---|---|
+| Builder proposal using only the allowed free data | §1, §5.1, §5.2 | yes |
+| Short-vol carry, vol-target and hedged sleeve | §1.2–§1.3, §3.2 | yes |
+| Council leverage-drag and VIX-spike mechanisms | §5.1, §5.2 | yes |
+| Red-team 2018-02-05/06 tape and forced stale hold | §2.1, §6, §15, §17, §18 | yes |
+| Execution-staleness stress (delay, 3-sigma gap, stale 2018) | §6 | yes |
+| SPY put-spread falsification test with one-sided penalties | §7, §11 | yes |
+| `UNREJECTED`/`FALSIFIED` label on the options test | §7, §11 | **UNREJECTED - still not a candidate** |
+| CAGR / Sharpe / MaxDD / worst day / MC 5th / P(DD) per construction | §3.2, §5, §6, §7, §8, §11 | yes |
+| 2018-02-05 stress on every short-vol row | §3.2, §6, §11 | yes |
+| Gate verdict at 40% CAGR / 25% MaxDD | §3.3, §9 | **closed** |
+
+**Guarded gate, run from the worktree root.**
+
+| Check | Command | Result |
+|---|---|---|
+| Django system check | `python tools/loop/offline_test_guard.py . check` | **PASS** (0 issues, exit 0) |
+| Migration drift | `python tools/loop/offline_test_guard.py . migrations` | **PASS** (no changes, exit 0) |
+| Trading + portfolio suite | `python tools/loop/offline_test_guard.py . test` | **PASS** (1,182 tests, OK, exit 0) |
+
+The verdict is unchanged: **the 40% CAGR / 25% MaxDD gate is closed**; the best
+honest construction remains the 29/52/19 V10.1 + trend + SV-high+hedge blend at
+**24.26% CAGR / 24.95% MaxDD** (23.62% / 24.26% in the stress harness, 15.74
+points short of 40%); the forced 2018-02-05/06 stale-signal event puts the blend
+at **30.70% MaxDD**, so it is **not paper-eligible**; and the SPY put-spread
+carry remains **UNREJECTED - still not a candidate**. No V10.1 setting, execution
+path, order, test, credential or `main` checkout was touched. Deterministic
+seeds only. No commit or push was made.
