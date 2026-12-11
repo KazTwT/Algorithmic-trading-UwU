@@ -56,6 +56,7 @@ NEIGHBOURS = {
     "max_per_sector": [None, 2, 3],
     "stop_loss": [None, 0.25, 0.35],
     "max_positions": [3, 5, 8],
+    "max_mcap": [None, 1e9, 2e9, 5e9],
 }
 
 
