@@ -43,10 +43,11 @@ promotion candidate.
 **No valid variant passes the both-window promotion test. The gate remains
 closed.** The best valid configuration (the 7-name golden-cross momentum book
 with the longer-horizon momentum blend and the 24% per-name cap) reaches OOS
-CAGR 12.03%, not 29.48%. The only 30%+
-rows in the earlier lab log were produced by a single-name book with the
-drawdown breaker, regime brake and stops switched off; those rows are invalid
-under the anti-gaming rules and were reverted.
+CAGR 12.03%, not 29.48%. The only 30%+ rows in the earlier lab log were
+produced by a single-name book with the drawdown breaker, regime brake and
+stops switched off; those rows are invalid under the anti-gaming rules and were
+reverted. The turn budget for this block is exhausted without a gate-passing
+variant; the branch is left at the best valid research profile.
 
 The honest conclusion is that V11's downside envelope is expensive: with
 `min_positions >= 3`, no leverage, a 1.00x gross cap and all safety thresholds
