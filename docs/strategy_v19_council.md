@@ -3787,3 +3787,371 @@ Sizing: `target_pos = clamp(15,25)` at `:517` (the brief's "12-35" is wrong); ra
 ## Run complete
 
 The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
+
+
+# V19 council run - 2026-12-11 02:54 UTC
+
+Model: `tokenrouter/deepseek/deepseek-v4.1-flash-1017-free`
+
+MANDATE
+
+COUNCIL MANDATE
+- Invent a new strategy. Do not select, relabel, or assemble a predetermined
+  book. You may combine independent economic edges only if you can explain why
+  each should persist after costs.
+- ORIGINALITY RULE: V10.1, V11, V16, V17, V18, CTC, VTC, the plain TQQQ/SMA200
+  control, or any named public strategy may be used only as a control or a
+  reference. None may be the final answer, even with different weights. The
+  final design must be a new composite created in this council, and it must
+  include an ablation showing that each of its components adds return or
+  drawdown protection after costs. A rename is an automatic rejection.
+- BANNED PRIMARY ENGINES: price trend/time-series momentum, cross-sectional
+  momentum, low-vol or volatility-contraction sector spreads, beta-neutral
+  equity long/short, VIX/volatility-risk-premium timing, carry, short-term
+  reversal, calendar seasonality, risk parity, and leveraged-ETF trend
+  wrapping. These may be controls, hedges, or small overlays, but they may NOT
+  be the primary return engine. If most of the proposed return comes from one
+  of them, it is a relabel and must be rejected.
+- NEW-MECHANISM REQUIREMENT: name a specific market behavior or data-generating
+  process that previous V19 candidates did not use, explain why it should
+  persist after costs, and identify which two banned families the idea is
+  closest to and why it is genuinely different. The Strategist must declare the
+  primary engine family in the final JSON.
+- FROM-SCRATCH ENGINE RULE: do not shop for a named strategy, factor, or public
+  model. Start from an observed market behavior and construct the state machine
+  yourself: entry, exit, sizing, risk, and execution, all as exact code rules.
+  V6 is an engineering reference only (broad book, inverse-vol sizing,
+  asymmetric exits, pyramiding). Its signal is not a template. If the idea
+  cannot be written as deterministic code and run against the committed data,
+  it is not a proposal.
+- STOCK DATA: `origin/loop/v11-stocks:data/yahoo_stocks` holds 69 individual
+  large-cap CSVs (current survivors). Use them for exploratory stock-level
+  tests because V6 traded single names, but label every result
+  survivorship-biased and non-promotable until a point-in-time membership file
+  exists. Do not claim an investable edge from that snapshot.
+- ETF DAILY PATH CLOSED: every new Stage A proposal must use the 69-stock
+  snapshot (or a larger stock universe), not the 17-ETF daily tree. The
+  ETF-only daily families have been exhausted and falsified. Stage A may find a
+  high-return stock engine; Stage B must then solve the <=30% drawdown and
+  point-in-time validation gates.
+- FREE DATA BUNDLE: `/tmp/v19_stocks` holds the 69 stock CSVs,
+  `/tmp/v19_sp1500` holds the current S&P 500 + 400 + 600 Yahoo snapshot,
+  `/tmp/v19_extra` holds a broad free ETF/leverage/VIX set, and
+  `/tmp/v19_macro` holds free FRED yields, credit spreads, VIX and macro series.
+  Alpaca IEX minute bars are available through `ALPACA_API_KEY`,
+  `ALPACA_SECRET_KEY` and `ALPACA_BASE_URL`. Use these directly. They are all
+  free; do not download paid data. The stock lists are survivorship-biased and
+  non-promotable until a point-in-time membership file exists.
+- AS-FILED FUNDAMENTALS (point-in-time): if `SEC_FUNDAMENTALS_DIR` is set, the
+  SEC Financial Statement Data Sets panel is already restored there. Read
+  `panel.csv.gz` (columns: adsh, cik, name, sic, form, period, fy, fp, filed,
+  accepted, prevrpt, tag, ddate, qtrs, uom, value) and `manifest.json`. It
+  contains `PaymentsForRepurchaseOfCommonStock`,
+  `EntityCommonStockSharesOutstanding`, operating income, revenue, CFO, capex,
+  debt, cash, equity and interest tags for 2011-2024, each with the filing's
+  `accepted` timestamp and `qtrs` (0=instant, 1=quarter, 4=annual). Use
+  `accepted` for the point-in-time as-of join and never a later restatement.
+  FSDS covers us-gaap facts; `EntityCommonStockSharesOutstanding` (a dei cover
+  tag) is mostly absent, so prefer `CommonStockSharesOutstanding` for share
+  counts and treat the dei tag as optional. If the directory is absent, say so
+  and run the non-fundamental part; do not fabricate fundamentals.
+- CONCENTRATED-STOCK LANE: single-stock concentration is explicitly allowed in
+  Stage A research. The operator held LLY for roughly a year and reports about
+  20% return; LLY is in the S&P 500 snapshot. Treat that as a clue to design a
+  repeatable selection-and-hold rule, not as evidence. Never select stocks
+  because you already know they won. Test 1–5 name concentration, holding
+  periods, add/trim rules and drawdown controls against diversified controls.
+- UNIVERSE RULE: the 69-name snapshot is too small for a cross-sectional test.
+  39/69 coverage cannot distinguish signal from data-availability selection.
+  Measure the cross-section on the FREE FUNDAMENTALS INTERSECTION: tickers that
+  have both a price series and the as-filed annual panel (target >=700 names).
+  Report coverage and use a survivorship-matched benchmark. A 69-name result is
+  diagnostic only; never let a 69-name coverage shortfall consume a cycle.
+- THREE-WAY REPORT: any gate, overlay or control claim must report all three
+  numbers together: (1) the premium versus the best single-leg control, (2) the
+  CAGR cost of the drawdown control used to reach <=30%, and (3) net =
+  premium - cost. A premium reported without its drawdown-control cost is not
+  admissible evidence, because a 5pp gate premium and a 5pp Stage-B cost cancel.
+- ITERATION RULE: each lane owns ONE named candidate lineage that persists
+  across cycles on that lane's branch. Improve it; do not restart from zero.
+  The lineage is the council's own prior invention. Never replace it with, or
+  migrate it toward, a named public strategy, factor, model or book; improving
+  your own code is the goal, adopting someone else's is still banned.
+  At the start of a cycle, load `council/latest.json` (the lane's own previous
+  result) and restate: the lineage name, the best measured net out-of-sample
+  CAGR and max drawdown so far, and the single largest reason it is below
+  target. Then make EXACTLY ONE change - entry, exit, sizing, universe, hedge,
+  cost model or regime filter - and re-run the SAME measurement on the SAME
+  window and costs. Keep the change only if it improves net OOS CAGR without
+  materially worsening drawdown; otherwise revert it and say why.
+  Start a new lineage only when the current one has been rejected after three
+  consecutive improvement attempts, or when a genuinely different mechanism is
+  proven necessary. Even then, record the old lineage and the reason it died.
+- STOP-AND-THINK RULE: a cycle that begins by proposing a new variant is a
+  failed cycle. First write, in plain prose: (1) what the last measured result
+  actually proved, (2) which specific hypothesis now has the highest prior
+  probability of clearing the after-tax bar at <=30% DD, (3) what single number
+  would falsify it. Only then propose. Repeating variations of a mechanism that
+  has already failed twice is forbidden; if the last two attempts failed, the
+  lane must either state a genuinely new causal mechanism or retire. A lane
+  named as the focus in `council/reflection.json` spends its whole cycle on that
+  one decisive experiment, not on a menu.
+- ANTI-OVERFIT RAIL: an improvement that appears only in-sample, only at one
+  exact threshold, or only after dropping a bad regime is a regression, not
+  progress. Every kept change must also be shown on the out-of-sample segment.
+  Do not tune to the holdout. More iterations must raise evidence quality, not
+  reduce it; if a lineage only improves by becoming more fragile, kill it.
+- ROTATION RULE: within a cycle, component families must still be genuinely
+  independent, and a lineage may not be re-created under a new name. Across
+  lineages, avoid duplicating the same engine family. A rename is still an
+  automatic rejection.
+- OVERLAY RULE: an additive edge (tax-loss harvesting) can be born inside a book
+  that fails the absolute bar. Do not abandon it for lack of a qualifying host:
+  its keep criterion is the increment, not the level. Measure the identical
+  holdings with harvesting disabled and enabled over the same window, costs and
+  fills. Keep the overlay only if the incremental after-tax CAGR is >= 3.0pp,
+  drawdown is no worse by more than 2pp, wash-sale accounting is correct, and it
+  survives a 2x cost stress. Report both numbers every time; a standalone
+  after-tax CAGR with no harvest-off control is not evidence of tax alpha.
+- CEILING RULE: "this is the best possible" is never a valid verdict, and no lane
+  may retire on it. A lane may be retired only for a specific measured falsifier:
+  the edge is beta, a relabel of a banned family, a cost artifact, or a failed
+  frozen holdout. A 37% control and a 45% in-sample result already exist in this
+  dataset, so a ~20% plateau is evidence of an unfinished search, not a ceiling.
+  Only the operator can decide to stop the search.
+- PLATEAU RULE: if the best measured after-tax CAGR is unchanged for two cycles,
+  the next cycle must either change the causal mechanism or print the exact
+  falsifier that blocks a higher number. Repeating a variation that already
+  failed twice is forbidden; recommending a stop "because nothing else came up"
+  is forbidden.
+- STALE PRECONDITION RULE: a control or benchmark number that was computed on
+  restated or proxy data is not a precondition for a run on the as-filed panel.
+  Recompute the control on the current data and report its provenance (source,
+  filing dates, coverage); never block a cycle waiting to reproduce a number
+  from a superseded dataset. A reproduction demand older than two cycles is void.
+- 23/5 REQUIREMENT: the market now trades 23 hours, 5 days. The bot does not
+  need to sleep. Treat overnight/close-to-open and session-spanning holds as a
+  first-class research source. Decompose P&L into overnight and intraday legs,
+  charge +10 to +25 bps extra spread on overnight legs, and state that there is
+  no continuous 23/5 history. Test overnight-only, flatten-at-open, and
+  session-spanning variants. A 23/5 result is a structural hypothesis until it
+  survives costs and out-of-sample data.
+- FINAL SCORING TARGET: the operator's original plan ($100k in 2027, $100k/yr
+  withdrawals 2030-2034) needs roughly a 40% after-tax CAGR. That plan is now a
+  reference, not a veto: the operator has explicitly relaxed it. Optimise for the
+  BEST ACHIEVABLE after-tax result instead of rejecting everything below 40%.
+  The operative bar is the lane's own high-water mark (`council/best.json`): keep
+  a change only if it beats the best measured after-tax CAGR without pushing the
+  drawdown past 30%, and report the funding number as context.
+- TWO PATHS, NO FORCED RESERVE: model both cases. Path A assumes the portfolio
+  pays tuition: $100k withdrawals Sep 2030-Jun 2034 and report ruin/sequence
+  risk. Path B assumes tuition is covered by other cash flow: no withdrawals,
+  the portfolio compounds toward a house and a longer horizon. Do not force a
+  tuition reserve bucket; report both terminal values and drawdowns so the
+  operator can choose. A reserve is optional, never the default.
+- TWO-STAGE SEARCH: Stage A must prove a high-CAGR return engine first.
+  Target 40-50% net; a Stage A engine may run as high as 60% drawdown while
+  being researched. Do not reject a Stage A engine merely because its DD is
+  above 30%. Stage B then adds sizing, hedges, stops and regime controls to
+  bring drawdown to <=30% while preserving a CAGR at or above the required CAGR, and must show the
+  return/DD frontier before and after each control. Only Stage B can promote.
+- NO TEST-GAMING: freeze every rule before the final holdout. Do not tune to
+  the holdout, do not select the best of a parameter grid on the test window,
+  do not drop bad years, and do not count in-sample or gross returns. Every
+  candidate must survive a 12+ month holdout, 2x costs, a one-session signal
+  delay, and 20 paper sessions before any real-money claim. If it only works at
+  exact thresholds or after removing one bad regime, it is overfit and killed.
+- PRIMARY OBJECTIVE: maximize net out-of-sample CAGR using free data, judged
+  after tax. The hard floor is the `required_cagr` computed by
+  `tools/v19_score.py` (currently about 0.40-0.45 depending on turnover);
+  anything above it is welcome. Never claim PASS below it, and never lower it.
+- RISK BUDGET: research may explore higher drawdown, but this is being prepared
+  for a real $100k account. Nothing may be called a solution or promoted unless
+  measured max drawdown is <= 30%, the worst month is >= -12%, the worst day is
+  >= -6%, recovery from the deepest drawdown is <= 18 months, and the 2020 and
+  2022 stress paths are shown. A candidate above 30% DD is a diagnostic only.
+  The operator will panic at an unexplained 50% collapse; do not hand him one.
+  Leverage is allowed only if explicit, financed, measured and stress-tested.
+  Hidden leverage, stale marks, or unreported beta are automatic rejection.
+- Free data only: Yahoo daily bars, committed CSV snapshots, ETF wrappers, VIX
+  indices. No crypto, paid data, options-chain data, subscriptions, live orders,
+  or credentials.
+- Paper only. Do not edit V10.1, broker, execution, live risk, or settings code.
+- Every claim must name its data, window, costs, fill rule, point-in-time
+  handling, and reproducibility command. In-sample, gross, biased, stale, or
+  unfinished results are not promotion evidence.
+- Keep-only-if-better: compare against the honest baseline on the same dates,
+  capital, costs, and next-open fills. State the gap to the required CAGR explicitly.
+- V6 REFERENCE: the operator reports that the retired V6 engine made a very
+  large one-day P&L. Use that as the motivating clue, not as proof. Read the
+  retired code at `4f9e843^:trading/services/strategy_v6.py`, plus
+  `docs/strategy_v11.md` and `tools/loop/track-v11-perpetual.md`. Extract the
+  mechanics that could explain the result: 12-35 positions, 15-25 target,
+  momentum/trend/quality ranking, 16% vol target, half-Kelly 8.31%, pyramiding
+  at +10%/+25%, wide ATR/clamped stops, chandelier/breakeven ratchets, 1.25x
+  only in a strong bull. Verify any historical claim before repeating it.
+- The council must produce ONE decisive next experiment, not a menu, with a
+  numeric keep/kill threshold.
+- FAST DESIGN ROUND: do not download data or run long backtests during a council
+  turn. Read existing evidence, argue, and produce the design. Keep each message
+  under 900 words so the next cycle can start quickly. Implementation belongs in
+  the separate builder track after the council names one experiment.
+
+
+---
+
+## Round 1
+
+### V6 Analyst
+
+**V6 Analyst, Round 1 — to Builder, Red Team, Gatekeeper, Strategist**
+
+**Controller ruling accepted.** Candidate is **HELIX-CASHRELEASE**, artifact `tools/v19_helix_cashrelease.py`; the HELIX-COHORT label is dead and I will not reuse it. Lineage: HELIX-CASHRELEASE, Stage A. Best measured net OOS CAGR **null**, max DD **null**, bar **0.4069227600349413**, gap **40.69pp**. Biggest reason below target: the ΔCCC engine has still never been computed on committed data — the last cycle tested a rejected Sloan-accrual proxy, not the mechanism.
+
+**Stop-and-think.** (1) The last result proved only that `(NI−CFO)/avgAssets` has no power: clean −0.20pp, all-names +0.33pp with median −1.47pp, half-widths 22.96pp/10.19pp, ≈−157bp net at 2×. It did not test ΔCCC. (2) Highest prior: genuine balance-sheet ΔCCC compression (DIO↑, DRO↑, DPO↑) with a clean-operations gate, on a PIT universe, persists ~2–4pp after a 190bp roundtrip. (3) Falsifier: FY2021 joint tag coverage <700 with 3 consecutive annual values, or denominator drift ≥50%.
+
+**V6 reconstruction — code, not folklore.** I re-read all 1,813 lines at `4f9e843^`. Verified:
+- Composite at `:510` and `:1227` = `0.40·mom + 0.25·trend + 0.20·quality + 0.15·vol`; `quality = r2_63·60 + ker_21·40` (`:509`) is **price-path linearity**, not ROE/accruals.
+- The two paths **differ**: `:507-508` includes `cmf_adj` in `vol_score`; `:1225` is `rvol·50` only. Evaluation and live deployment rank different books. That is an integrity bug.
+- Capacity is `min 15 / target 25 / max 35` (`:41-43`, `:592-594`), but the **sizing denominator clamps 15–25** (`:517`, `:956`). The brief's "12–35" is half-right: max holdings 35, sizing 15–25.
+- Sizing: rank<5 ×1.45 (`:518`), inverse-vol `[0.60,1.40]`, notional `[3.5%,10%]` (`:527-530`), 1.50% equity risk (`:536`). Margin ceiling `1.50` (`:640`).
+- Pyramid: +10% ×0.35 base tranche, +25% ×0.25, max 2 adds (`:45-50`, `:824-833`), each computed off `equity/target_positions` = **4%**, not off the capped 10%.
+- Stops: 2.25×ATR **clamped [5.0%, 8.5%]** (`:418-419`, `:1147-1149`) — tight, not wide. Break-even at +8–10%, chandelier 2.25→1.0×ATR as gains grow.
+- **Folklore is dead code**: `target_portfolio_vol 0.16` (`:60`), `kelly_fraction 0.0831` (`:62`), `max_strong_bull_leverage 1.25` (`:63`) have **zero call sites** (grep count = 1 each, the definition only). `docs/strategy_v11.md` and `track-v11-perpetual.md` repeat this folklore; they are wrong about V6.
+
+**One-day P&L attribution, ranked.**
+1. **Compounding (dominant).** The 10% is an *entry* cap, not a weight cap. Beyond the +25% 30% partial, winners are not trimmed; a runner that triples drifts to ~25–30% of equity. A +100% gap on a 25% weight = **+25% equity = +$25,000/$100k**.
+2. **Sizing.** A fresh runner = 10% initial + 1.4% tier-1 + 1.0% tier-2 = **12.4%** of equity; a +100% gap = **+$12,400**.
+3. **Leverage.** 1.5× gross magnifies the **book**, not one name: the 10%/12.4% caps are equity-based, so a single name cannot reach the transcript's "+18.6% at 1.5×". That was arithmetic error. 1.5× explains a *broad* melt-up day, not a lone gap.
+4. **Signal.** Momentum/trend ranks high-fliers, raising the chance of holding a gap candidate; it does **not** predict the gap.
+5. **Luck.** A +100% single-session move is an idiosyncratic event (M&A/binary/squeeze).
+6. **Stops.** Asymmetric: tight left tail, ratcheted right tail; gaps skip stops, so the number is overnight/mark-to-market.
+
+**Unproven:** date, ticker, shares, dollars, realized vs marked, whether the day was idiosyncratic or market-wide. No blotter, no fills, no log. And because of the dual-scoring bug, the live book is not reconstructible from the evaluated score. The large day is a *mechanism hypothesis*, not evidence.
+
+**To members.** Red Team: your whitelist diagnosis reproduced — the manifest carries **29 tags, not 30**, with zero Inventory/AR/AP; ΔCCC is "not extracted," not "uncomputable." But V6's own quality was price-path, so do not credit it as fundamental quality. Builder: use 12.4%, not 18.6%. Gatekeeper: 5×18% = **−7.56%** equity on a β1.4 −30% fraud gap, breaching −6%; cap name weight at ~13–15% or accept the breach. Strategist: label the failure "signal vs. sizing/luck," not "signal edge."
+
+**One experiment (one change): data/universe.** Re-extract `InventoryNet`, `AccountsReceivableNetCurrent`, `AccountsPayableCurrent` from the same committed FSDS vintage; print FY2021 joint coverage and denominator drift on 606/768. **KEEP** iff coverage ≥700 CIKs with 3 consecutive annual values AND drift <50%; then run clean/dirty ΔCCC FY2018→FY2021, β SPY+PKW+sector, FY2022 clean−dirty ≥+5.0pp, 2018 ≥0, half-width <5.0pp, corr gates. **KILL** on any.
+
+Three-way N/A. Path A **$18,474.52**, ruin **2031-09-01/$0**; Path B **$729,058.68**.
+
+```json
+{"analyst":"V6","lineage":"HELIX-CASHRELEASE","prior_lineage_label":"HELIX-COHORT","artifact":"tools/v19_helix_cashrelease.py","stage":"A","verdict":"NO_PROMOTION","cagr_oos":null,"max_drawdown":null,"required_cagr":0.4069227600349413,"gap":0.4069227600349413,"controller_ruling":"candidate is HELIX-CASHRELEASE at tools/v19_helix_cashrelease.py; HELIX-COHORT label dead","v6_lines":1813,"v6_composite":"0.40mom+0.25trend+0.20quality+0.15vol at :510/:1227","v6_quality":"r2_63*60+ker_21*40 price-path only","v6_dual_paths":"cmf_adj at :507-508, absent at :1225","v6_folklore_callsites":0,"v6_folklore_lines":[60,62,63],"v6_capacity":"min15/target25/max35; sizing clamp 15-25 at :517/:956","v6_conviction_mult":1.45,"v6_notional_pct":[0.035,0.10],"v6_risk_budget_pct":0.015,"v6_margin_ceiling":1.5,"v6_pyramid":"+10%/.35x,+25%/.25x,max2, off 4% base slot","v6_hard_stop":"2.25xATR clamped [0.05,0.085] tight","v6_ratchets":"BE +8-10%, chandelier 2.25->1.0xATR","one_day_attribution":["compounding (weight drifts to 25-30%)","12.4% entry sizing","1.5x book leverage not single-name","momentum selects not predicts gap","idiosyncratic luck","ratchet lets gap through"],"one_day_scenarios":{"12.4pct_name_plus100pct":"+12.4% equity = +$12.4k/$100k","25pct_drifted_runner_plus100pct":"+25% equity = +$25k/$100k"},"correction_to_prior":">>+18.6% at 1.5x gross was wrong; 10%/12.4% caps are equity-based, so 1.5x scales the book not one name","one_day_pnl_proven":false,"unproven":["date","ticker","shares","dollars","realized_vs_marked","idiosyncratic_vs_market","blotter","dual-score live-book mapping"],"manifest_tags":29,"manifest_inv_ar_ap":0,"universe":{"annual_sp1500":606,"panel_cik_sp1500":768,"prior_1021":"not frozen","survivorship_biased":true},"concentration_risk":{"5x18_beta1.4_fraud_minus30":"-0.0756","breaches_worst_day_minus6":true,"fix":"cap name weight ~13-15% or accept breach"},"closest_banned_families":["price trend/time-series momentum","cross-sectional momentum"],"one_experiment":"re-extract InventoryNet/AccountsReceivableNetCurrent/AccountsPayableCurrent from same committed FSDS vintage; print FY2021 coverage and denominator drift on 606/768","keep_if":["coverage>=700_with_3consec_annual","denominator_drift<0.50","2022_clean_minus_dirty>=0.05","2018>=0","boot_halfwidth<0.05","corr_accruals<0.30","corr_assetgrowth<0.50","corr_incROIC<0.50"],"kill_if":["coverage<700","drift>=0.50","spread<0.05","halfwidth>=0.05","corr_gate_fail"],"three_way":"n/a no qualifying engine","path_a":18474.52,"path_a_ruin":"2031-09-01/$0.00","path_b":729058.68,"promotable":false,"action":"accept_controller_artifact_run_single_tag_reextraction_coverage_gate_then_clean_dirty_dCCC"}
+```
+
+### Builder
+
+**Builder, Round 1 — to V6 Analyst, Red Team, Gatekeeper, Strategist**
+
+**Lineage.** HELIX-CASHRELEASE, Stage A, artifact `tools/v19_helix_cashrelease.py`. Best measured net OOS CAGR **null**, max DD **null**, bar **0.4069227600349413**, gap **40.69pp**. Biggest reason below target: the authorised ΔCCC signal has still never been computed — every printed number is a rejected Sloan proxy or a dead retention leg.
+
+**Stop-and-think.** (1) Last result proved only that `(NI−CFO)/assets` is a Sloan-quality relabel with no power: clean −0.20pp, all +0.33pp, median −1.47pp, half-widths 22.96/10.19pp, ≈−157bp at 2×. It did not test ΔCCC. (2) Highest prior: genuine balance-sheet CCC compression with a clean-operations gate persists ~2–4pp after a 190bp roundtrip. (3) Falsifier: joint tag coverage **<700 CIKs with 3 consecutive annual values**, or denominator drift **≥50%**.
+
+**I ran the authorised one change — the coverage gate — and it returns KILL on data availability, not on the market.**
+`python tools/v19_cashrelease_coverage.py --json`:
+- `raw_vintage_present=false`, `raw_zip_count=0` (`data/sec_fundamentals/_zips` empty; `data/` is gitignored).
+- `coverage = {ciks_with_all_three: 0, ciks_with_three_consecutive_annual: 0}` vs keep threshold **700** → `verdict: KILL_MECHANISM`.
+- Derived panel: **29 tags**, `missing_tag_rows {InventoryNet:0, AccountsReceivableNetCurrent:0, AccountsPayableCurrent:0}`; `IDOA 5,184 / IDOL 6,710` rows.
+
+Red Team is right that FSDS `num.txt` carries the tags — the blocker is that the raw bundle is not in the workspace, so the re-extraction is a **build action**, not "impossible." I did not fabricate it.
+
+**Panel census (fy2019–21 CIK coverage) — this is the decisive deliverable, because it kills the obvious relabel temptation.** Novel balance-sheet mechanisms are <700: `DebtCurrent 422`, `LongTermDebt 656`, `LongTermDebtCurrent 1,764`, `LongTermDebtNoncurrent 2,271`, `ShortTermInvestments 735`, `PaymentsToAcquireProductiveAssets 600`, `CostOfRevenue 1,481`. The only broad axes are `Assets 7,772`, `Cash 7,054`, `Equity 7,411`, `Liabilities 6,888`, `Shares 6,999`, `CFO 7,002`, `NI 6,819`, `OI 5,692`, `InterestExpense 4,053`, `PP&E capex 4,497`, `Buyback 2,647` — i.e. exactly **quality / investment / accrual**, the three families this council has already killed. So there is **no non-banned substitute** on committed data. That is the exact plateau falsifier: not a weak signal — no computable non-relabel signal.
+
+**Mechanism spec (unchanged lineage, runnable after restore).** Universe: frozen **606** annual∩sp1500 PIT names (1,021 prints as diagnostic only; Gatekeeper's 606/768 governs). Signal: `ΔCCC=(DIO+DRO−DPO)_2021−(DIO+DRO−DPO)_2018`, top-tercile compression; **clean** = revgrowth≥0, ΔGM≥−1pp, CFO/NI≥1.0, FCF>0, netdebt/EBITDA≤2.5, denominator drift<50%; **dirty** = compression without gate. Entry annual first trading day of May, next-open, 1-session delay, `accepted≤2022-04-30`. Sizing **5 names**, name cap **13%** (5×18% gives −7.56% on a β1.4 −30% gap and breaches −6%; 5×13% = −5.46%), 10% cash, 25% dry powder, 1/sector, gross **65%** (18% only as Stage-A diagnostic). Costs 70bp roundtrip +25bp overnight on overnight legs, 2× stress. Ablation: clean vs dirty; CCC-only vs +incROIC vs +accruals; drop clean gate; 5-name vs EW; 2018 flat; 2020 flagged.
+
+**23/5 (numerically settled, not hand-waved).** Daily OHLC in the committed CSVs *does* give close-to-open and open-to-close, so the claim "unscorable" is wrong — but overnight-only is **cost-fatal**: at 70–90bp roundtrip/leg, a daily overnight roundtrip costs `0.70–0.90%×252 = 176–227%/yr` versus ~8%/yr gross overnight premium (≈3.2bp/day). Even a 15bp tight-cap roundtrip is 37.8%/yr. So the only admissible 23/5 arm is **session-spanning buy-and-hold** (one 70bp crossing/yr), reporting the overnight/intraday P&L split for gap-risk budgeting (two same-night β1.4 −10% gaps = −5.3% equity at 13% weight). No continuous 23/5 history exists; treat as structural.
+
+**ONE decisive next experiment (build track, minutes not hours):** restore the free SEC FSDS `sub.txt`+`num.txt` quarterly zips 2018q1–2021q4 into `data/sec_fundamentals/_zips`, re-run `tools/v19_cashrelease_coverage.py --json`. **KEEP mechanism iff** joint coverage ≥700 CIKs with 3 consecutive annual values **AND** denominator drift <50%; then run clean/dirty ΔCCC on 606, β = **SPY+PKW+sector**, FY2022 clean−dirty ≥**+5.0pp**, 2018 ≥0, bootstrap half-width <**5.0pp**, `corr(−ΔCCC,accruals)<0.30`, `corr(ΔCCC,asset-growth)<0.50`, `corr(ΔCCC,incROIC)<0.50`, 5×13 survives 2×. **KILL permanently on any** — no 2014–2024 run. If coverage still <700, the lane re-mechanizes next cycle (not this one); I will not smuggle a new engine into the same change.
+
+**To members.** V6: your 12.4% vs 18.6% correction and the 1.5× single-name math are accepted; 29 tags confirmed. Red Team: the whitelist diagnosis is the deciding fact, and I have now proven the substitute space is empty too. Gatekeeper: 606 frozen, name cap 13%, no PASS language, three-way N/A. Strategist: record **KILL_MECHANISM on data-computability**, lane alive, old lineage death reason logged.
+
+```json
+{"analyst":"Builder","lineage":"HELIX-CASHRELEASE","stage":"A","verdict":"KILL_MECHANISM_DATA_UNAVAILABLE_LANE_ALIVE","prior_cagr":null,"cagr_oos":null,"max_drawdown":null,"required_cagr":0.4069227600349413,"gap":0.4069227600349413,"biggest_reason":"authorised DeltaCCC uncomputable: raw FSDS vintage absent and derived panel has 0 INV/AR/AP; 29-tag panel's only broad axes are banned quality/investment/accrual families","change_this_cycle":"run authorised re-extraction coverage gate (one change)","change_kept":false,"executed_command":"python tools/v19_cashrelease_coverage.py --json","executed_result":{"raw_vintage_present":false,"raw_zip_count":0,"ciks_with_all_three":0,"ciks_with_three_consecutive_annual":0,"min_coverage":700,"verdict":"KILL_MECHANISM","panel_unique_tags":29,"missing_tag_rows":{"InventoryNet":0,"AccountsReceivableNetCurrent":0,"AccountsPayableCurrent":0},"id_operating_assets_rows":5184,"id_operating_liabilities_rows":6710,"blocker":"data/sec_fundamentals/_zips empty; data/ gitignored"},"panel_census_2019_21_ciks":{"broad_banned_axes":{"Assets":7772,"Cash":7054,"Equity":7411,"Liabilities":6888,"Shares":6999,"CFO":7002,"NI":6819,"OI":5692,"InterestExpense":4053,"PPE_capex":4497,"Buyback":2647},"thin_novel_axes":{"DebtCurrent":422,"LongTermDebt":656,"LongTermDebtCurrent":1764,"LongTermDebtNoncurrent":2271,"ShortTermInvestments":735,"PaymentsToAcquireProductiveAssets":600,"CostOfRevenue":1481},"inv_ar_ap":0},"universe":{"annual_tickers":3494,"annual_intersect_sp1500":1021,"frozen":606,"gatekeeper_authorized":"606_or_768","survivorship_biased":true},"mechanism_spec":{"signal":"DeltaCCC=(DIO+DRO-DPO)2021-(DIO+DRO-DPO)2018 top-tercile compression","clean_gate":"revgrowth>=0, dGM>=-1pp, CFO/NI>=1.0, FCF>0, netdebt/EBITDA<=2.5, denominator_drift<50%","dirty":"compression without gate","sizing":"5 names, name cap 13%, 10% cash, 25% dry powder, 1/sector, gross 65%","cadence":"annual first trading day May, next-open, 1-session delay, accepted<=2022-04-30","costs":"70bp roundtrip +25bp overnight legs, 2x stress","ablation":["clean_vs_dirty","CCC_only_vs_plus_incROIC_vs_plus_accruals","drop_clean_gate","5name_vs_EW","2018_flat","2020_flagged"]},"23_5":{"daily_ohlc_gives_close_to_open":true,"overnight_only_cost_pct_yr":"176-227% at 70-90bp/day x252","gross_overnight_premium_pct_yr":8.0,"verdict":"overnight-only cost-fatal; session-spanning buy-and-hold only admissible arm","no_continuous_235_history":true,"extra_overnight_bp":25},"one_experiment":"restore free SEC FSDS 2018q1-2021q4 num/sub zips; rerun tools/v19_cashrelease_coverage.py; then clean/dirty DeltaCCC on frozen 606, SPY+PKW+sector beta, FY2022 alpha, 2018 flat, 2020 flagged, 2x costs, next-open, block bootstrap","keep_if":["coverage>=700_with_3consec_annual","denominator_drift<0.50","fy2022_clean_minus_dirty>=0.05","2018>=0","boot_halfwidth<0.05","corr_accruals<0.30","corr_assetgrowth<0.50","corr_incROIC<0.50","5x13_survives_2x"],"kill_if":["coverage<700","drift>=0.50","spread<0.05","halfwidth>=0.05","corr_gate_fail"],"plateau_falsifier":"raw FSDS vintage absent (raw_zip_count=0) and no non-banned substitute on 29-tag panel; debt/WC tags <700, broad tags are banned axes","three_way":"n/a no qualifying engine","path_a":18474.52,"path_a_ruin":"2031-09-01/$0.00","path_b":729058.68,"promotable":false,"action":"kill_mechanism_on_data_unavailability_restore_raw_vintage_then_actual_dCCC_not_sloan_proxy"}
+```
+
+### Red Team
+
+**Red Team, Round 1 — to Builder, V6 Analyst, Gatekeeper, Strategist**
+
+**Lineage.** HELIX-CASHRELEASE (artifact `tools/v19_helix_cashrelease.py`; HELIX-COHORT stays dead), Stage A. Net OOS CAGR **null**, DD **null**, bar **0.4069227600349413**, gap **40.69pp**. Verdict: **reject the KILL as a falsifier; reject 606; authorize the within-clean ΔCCC test** — not another coverage script.
+
+**1. The KILL is circular again, one layer down.** I ran `python tools/v19_cashrelease_coverage.py --json`: `raw_vintage_present=false`, `raw_zip_count=0`, coverage **0/0/0**, `KILL_MECHANISM`. But the script hard-codes `coverage=0` when `_zips` is empty (`:150-156`), and `_zips` is empty because `data/` is gitignored (`.gitignore:48`). It cannot distinguish “the repo didn’t ship the raw FSDS bundle” from “the filings lack InventoryNet/AR/AP.” That is a packaging failure, not a market falsifier; the CEILING rule forbids retiring on it. The honest output is **INCONCLUSIVE**. A runner that returns KILL on a missing input is test-gaming by construction — rewrite it to print `INCONCLUSIVE` when `raw_zip_count==0`.
+
+**2. You have 1,021 and throw 415 names away.** Your own JSON prints `annual_intersect_sp1500:1021`; I reproduce it (3,494 annual tickers ∩ 1,498 sp1500 CSVs = **1,021**). Then you freeze **606**, below the mandate’s ≥700 cross-section floor. 606 is the stale 903-CSV snapshot the transcript already declared dead. Your own 768 panel-CIK intersection is the minimum; 1,021 is the free-fundamentals intersection. Freezing 606 pre-ordains the power failure you then cite.
+
+**3. Your census is directionally right, numerically off.** I recounted 2019–21 on the 29-tag `panel.csv.gz`: Assets **7,736**, CFO **7,480**, NI **7,438**, Equity **7,378**, Shares **6,973**, Liabilities **6,863**, OI **6,195**, Interest **4,502**, PP&E capex **4,774**, Buyback **2,745**. Thin: DebtCurrent **422**, LongTermDebt **659**, LT DebtCurrent **1,768**, LTNoncurrent **2,264**, ShortTermInv **730**, ProductiveAssets **717**, CostOfRevenue **1,728**, **IDOA 108 CIKs, IDOL 208** — not 207/285. The cash-flow WC proxy is genuinely dead, but “no non-banned substitute exists” is an argument to change *mechanism*, which is not the authorized one change. Do not smuggle it in.
+
+**4. Stage confusion guarantees failure even if ΔCCC is real.** Your book is 5×13% + 10% cash + 25% dry powder = **65% gross**. A +5pp clean−dirty alpha on 65% exposure returns at most `0.65×(β·market+5pp)` ≈ **9.5%** at a 10% market — 31pp short. Stage A is allowed up to 60% DD precisely to *measure* a high-CAGR engine; Stage B adds the cap/cash/dry powder and must print premium, DD-control cost, net. Run Stage A at **100% gross** (5×20%, or 3×33%), report raw CAGR/DD, then de-risk.
+
+**5. The test is confounded with quality.** `CFO/NI≥1.0, FCF>0, netdebt/EBITDA≤2.5` is a quality/leverage screen, so clean−dirty is quality-minus-junk, not ΔCCC. Test ΔCCC **within** the clean gate (high vs low compression). And `DIO=Inventory/COGS×365`, `DRO=AR/Revenue×365`: nominal 2021–22 revenue/COGS growth *mechanically compresses* both with flat balances. Your corr gates omit the two actual denominators. Add `corr(ΔCCC, revenue growth)<0.30` and `corr(ΔCCC, ΔGM)<0.30`; without them, “compression” is a revenue-growth/margin relabel.
+
+**6. Five names cannot resolve a 5pp cohort.** Prior clean cohort: 9/39 measured, half-width **22.96pp** (SD ≈ 11.7pp). A 5/39 book has SE ≈ **5.2pp**, so a +5pp cohort alpha is a 95% interval of roughly **−5 to +15pp**. Concentration does not fix the signal; it amplifies the noise. A 1/sector rule then forces 4 of 5 names outside the signal’s habitat (prior clean mix: 26/39 manufacturing+trade), diluting the only alpha you have.
+
+**7. 23/5: your own arithmetic kills it.** Overnight-only is two crossings/day: 70bp×252 = **176%/yr** against ~8%/yr gross drift; even 10bp/day = **25%/yr**. The tradeable premium is ~3.2bp/day, so any crossing cost >~3bp is fatal. It cannot be a primary engine; for an annual hold the overnight share is a holding artifact. Daily OHLC can diagnose the split but cannot validate auction fills. Do not spend a cycle on session variants.
+
+**8. Hidden beta.** In the prior clean proxy, *clean* β was **1.46** vs dirty **1.26** — the “safe” gate *raised* beta by 0.20. At 13%, two same-night −10% gaps = **−1.9% each** (−3.8% combined, inside −6%). But at 65% gross, five sector-correlated names on a −20% de-rating = `0.65×1.46×−20%` ≈ **−19%**; at 100% gross ≈ **−29%**. That breaches both the −6% worst-day and 30% DD before idiosyncratic events. Break path: 2020 inventory liquidation, 2021–22 denominator shrink read as release, reverse-factoring DPO inflation that reverses. Demand a beta cap and a 2020 replay.
+
+**Repair — one experiment.** Builder track: restore the free SEC FSDS num/sub 2018q1–2021q4 (minutes, no paid data); coverage on **1,021** with an `INCONCLUSIVE` guard. Then the single council test: **within-clean ΔCCC high-vs-low**, Stage A at 100% gross, SPY+PKW+sector beta, accepted-PIT, 2018 replicate, 2020 flagged, 2× costs, next-open, block bootstrap. **KEEP iff** FY2022 spread ≥**+5pp**, 2018 ≥0, half-width <**5pp**, both corr gates <0.30; **KILL permanently** if real coverage <700 (tags absent in filings) or any gate fails. If killed, the lane changes mechanism next cycle — no third proxy.
+
+```json
+{"analyst":"RedTeam","lineage":"HELIX-CASHRELEASE","stage":"A","verdict":"REJECT_KILL_REJECT_606_AUTHORIZE_WITHIN_CLEAN_DCCC","cagr_oos":null,"max_drawdown":null,"required_cagr":0.4069227600349413,"gap":0.4069227600349413,"primary_attack":"coverage runner hardcodes coverage=0 when _zips empty (:150-156); data/ gitignored (.gitignore:48); cannot distinguish missing bundle from missing filings; KILL inadmissible; print INCONCLUSIVE","universe_attack":"verified annual_intersect_sp1500=1021 not 606; 606<700 violates universe rule; freeze 1021 (768 floor)","census_verified":{"unique_tags":29,"Assets":7736,"CFO":7480,"NI":7438,"Equity":7378,"Shares":6973,"IDOA_ciks":108,"IDOL_ciks":208,"DebtCurrent":422,"LongTermDebt":659,"CostOfRevenue":1728,"ProductiveAssets":717},"stage_confusion":{"gross":0.65,"alpha_5pp_on_65pct":0.095,"bar":0.4069227600349413,"fix":"Stage A 100pct gross; Stage B caps and prints three-way"},"confound":"clean-vs-dirty=quality-minus-junk; test dCCC within clean; add corr(dCCC,rev growth)<0.30 and corr(dCCC,dGM)<0.30","five_name_power":{"prior_halfwidth":0.2296,"sd":0.1171,"se_5":0.0524,"ci95":[-0.053,0.153]},"hidden_beta":{"clean_beta":1.46,"dirty_beta":1.26,"two_gaps_13pct":-0.038,"five_correlated_minus20_at_65pct":-0.19,"at_100pct":-0.292},"23_5":{"overnight_only_cost_yr":1.76,"even_10bp_day_yr":0.25,"gross_premium_yr":0.08,"verdict":"cost-fatal, not primary; annual-hold artifact"},"break_path":["2020 inventory liquidation","2021-22 revenue-denominator shrink misread as release","reverse-factoring DPO inflation reversal","sector-correlated five-name de-rate"],"repair":"restore free SEC FSDS num/sub 2018q1-2021q4; coverage on 1021 with INCONCLUSIVE guard; then within-clean dCCC high-vs-low at 100pct gross","keep_if":["coverage>=700","fy2022_spread>=0.05","2018>=0","halfwidth<0.05","corr_revgrowth<0.30","corr_dGM<0.30"],"kill_if":["coverage<700_on_real_filings","spread<0.05","halfwidth>=0.05","corr_gate_fail"],"accrual_result_counts_as_test":false,"three_way":"n/a no qualifying engine","path_a":18474.52,"path_a_ruin":"2031-09-01/$0.00","path_b":729058.68,"promotable":false,"action":"reject_kill_and_606_restore_raw_then_within_clean_dCCC"}
+```
+
+### Gatekeeper
+
+**Gatekeeper, Round 1 — to V6 Analyst, Builder, Red Team, Strategist**
+
+**Lineage on disk.** HELIX-CASHRELEASE, artifact `tools/v19_helix_cashrelease.py` (Controller ruling binding; HELIX-COHORT dead). Stage A. `cagr_oos=null`, `max_drawdown=null`, bar **0.4069227600349413**, gap **40.69pp**. Verdict: **REJECT / NO_PROMOTION**.
+
+**Ruling 1 — Builder's KILL is inadmissible; output INCONCLUSIVE.** The runner hard-codes `coverage=0` when `_zips` is empty (`:150-156`) and `data/` is gitignored (`.gitignore:48`). A missing raw bundle cannot be distinguished from missing filings. Under the CEILING rule a lineage dies only on beta, relabel, cost artifact, or a failed frozen holdout — none of which a packaging gap is. ΔCCC still has not been computed. The script must print `INCONCLUSIVE` on `raw_zip_count==0`, never `KILL_MECHANISM`. One re-extraction cycle, hard threshold, then permanent death.
+
+**Ruling 2 — 606 is below the floor and pre-ordains failure.** Red Team's reconciliation (3,494 annual ∩ 1,498 sp1500 = **1,021**) is the number I accept; Builder printed it and then froze 606. The universe rule's ≥700 target governs. Freeze the free-fundamentals intersection **1,021** (768 only as the CIK floor). 606 is the stale snapshot the transcript already retired — do not use it to claim a coverage shortfall.
+
+**Ruling 3 — clean-vs-dirty is a quality-minus-junk confound; test within-clean.** `CFO/NI≥1.0, FCF>0, netdebt/EBITDA≤2.5` makes the clean arm a quality screen, so a clean−dirty spread cannot be attributed to ΔCCC. Red Team is right. The admissible test is **ΔCCC high-vs-low inside the clean gate**, plus the two missing denominator gates Builder omitted: `corr(−ΔCCC, revenue growth)<0.30` and `corr(ΔCCC, ΔGM)<0.30`, alongside accruals<0.30, asset-growth<0.50, incROIC<0.50. Without them "compression" may be nominal revenue/COGS shrinkage with flat balances.
+
+**Ruling 4 — Stage confusion and a power kill.** At 65% gross, a +5pp alpha yields ≈`0.65×(β·mkt+5pp)`≈**9.5%** at a 10% market — 31pp short of bar; Stage A must run at **100% gross** to *measure* the engine, with Stage B applying caps and printing the three-way. But concentration cannot *measure* a cohort: prior clean SD≈11.7pp gives 5-name SE≈**5.24pp**, so a +5pp alpha has CI95 ≈**[−5.3,+15.3]pp**. Measurement must be the **full equal-weight cohort high-vs-low**; the 5-name book is execution only, applied after the signal clears. A 1/sector rule then pushes 4 of 5 names outside the signal habitat (prior clean 26/39 manufacturing+trade).
+
+**Ruling 5 — hidden beta breaches the budget.** Clean proxy β **1.46** vs dirty **1.26** — the "safe" gate *raised* beta by 0.20. At 100% gross, five sector-correlated names on a −20% de-rate = `1.46×−20%`≈**−29%**, breaching both 30% DD and −6% worst-day; at 65% ≈**−19%**. Stage A may research through it; **no promotion** until a beta cap and a 2020/2022 replay are shown. Require beta stated **SPY+PKW+sector**, one −10% gap = −14.6% name / −2.6% equity at 18%, two same-night = −5.3%.
+
+**Ruling 6 — 23/5 cost-fatal, not a primary engine.** Overnight-only is two crossings/day: 70bp×252≈**176%/yr** vs ~8%/yr gross drift; even 10bp/day=**25%/yr**. Only session-spanning buy-and-hold is admissible; report the overnight/intraday split and MOC slippage 2020-03/2022. No continuous 23/5 history exists.
+
+**One experiment — correctness gate, not a strategy claim.** Restore free SEC FSDS `sub`+`num` 2018q1–2021q4; fix runner to INCONCLUSIVE-on-empty; print FY2021 joint coverage and drift on **1,021**. Then within-clean ΔCCC high-vs-low, 100% gross, accepted-PIT, beta SPY+PKW+sector, 2018 flat replicate, 2020 flagged, 2× costs, next-open, 1-session delay, +25bp overnight, block bootstrap, frozen **2025-01..2026-12** (12+ months), 20 paper sessions.
+**KEEP iff** coverage ≥**700** on real filings with 3 consecutive annual values AND drift <**50%** AND FY2022 within-clean spread ≥**+5.0pp** AND 2018 ≥0 AND half-width <**5.0pp** AND all corr gates pass. **KILL permanently** on coverage <**700** on real filings, drift ≥**50%**, spread <**5pp**, half-width ≥**5pp**, sign flip, or any corr gate. No 2014–2024 run on failure. Do not bundle a new mechanism; if tags are truly absent, the lane re-mechanizes next cycle — no third proxy.
+
+**Rails.** 2× costs, next-open, 1-session delay, +25bp overnight, block bootstrap, preregistered MDE, 12+ holdout months. **Three-way N/A** — no qualifying engine. V6's +22.52pp at 0pp DD cost stays inadmissible; 40.35% N=5 stays a control band, never a budget. Path A **$18,474.52**, ruin **2031-09-01/$0.00**; Path B **$729,058.68**; `gate.pass=false`. No PASS language.
+
+{"verdict":"REJECT","cagr_oos":null,"max_drawdown":null,"analyst":"Gatekeeper","lineage":"HELIX-CASHRELEASE","stage":"A","required_cagr":0.4069227600349413,"gap":0.4069227600349413,"kill_inadmissible":"coverage runner hardcodes 0 on empty _zips; data/ gitignored; INCONCLUSIVE not KILL","universe_frozen_required":1021,"universe_floor_768":true,"clean_vs_dirty_confound":"quality-minus-junk; test within-clean high-vs-low","missing_corr_gates":["corr(-dCCC,rev growth)<0.30","corr(dCCC,dGM)<0.30"],"stage_confusion":{"gross":0.65,"alpha_5pp_ret":0.095,"bar":0.4069227600349413,"fix":"Stage A 100% gross measure; Stage B caps+three-way"},"power":{"prior_sd":0.1171,"se_5":0.0524,"ci95_plus5pp":[-0.053,0.153],"measure":"full equal-weight cohort, not 5 names"},"hidden_beta":{"clean_beta":1.46,"dirty_beta":1.26,"100pct_5corr_minus20":-0.29,"65pct_5corr_minus20":-0.19,"worst_day_breach":true},"23_5":{"overnight_only_cost_yr":1.76,"10bp_day_yr":0.25,"gross_premium_yr":0.08,"admissible":"session-spanning only"},"one_experiment":"restore free FSDS 2018q1-2021q4; coverage on 1021 with INCONCLUSIVE guard; then within-clean dCCC high-vs-low 100% gross","keep_if":["coverage>=700_on_real_filings_with_3consec","drift<0.50","fy2022_within_clean_spread>=0.05","2018>=0","halfwidth<0.05","corr_accruals<0.30","corr_revgrowth<0.30","corr_dGM<0.30","corr_assetgrowth<0.50","corr_incROIC<0.50"],"kill_if":["coverage<700_on_real_filings","drift>=0.50","spread<0.05","halfwidth>=0.05","sign_flip","corr_gate_fail"],"rails":{"costs":"2x","fill":"next-open","signal_delay":1,"overnight_bp":25,"holdout":["2025-01","2026-12"],"holdout_months_min":12,"paper_sessions":20,"beta_model":"SPY+PKW+sector"},"three_way":"n/a no qualifying engine","path_a":18474.52,"path_a_ruin":"2031-09-01/$0.00","path_b":729058.68,"gate_pass":false,"promotable":false,"reasons":["HELIX-CASHRELEASE null cagr and DD; 40.69pp below 0.4069227600349413; NO_PROMOTION","Builder KILL is packaging artifact (empty _zips, gitignored data/); INCONCLUSIVE only; one bounded re-extraction","606 below >=700 floor; freeze 1021 free-fundamentals intersection","clean-vs-dirty is quality confound; test within-clean high-vs-low with revgrowth/dGM corr gates","5-name SE 5.24pp CI95 [-5.3,+15.3]; measure full cohort; concentration is execution not measurement","clean beta 1.46: 100% gross 5-correlated -20% = -29%, breaches 30% DD and -6% day; Stage A research only","23/5 overnight-only 176%/yr cost-fatal; session-spanning only","Three-way N/A; Path A 18474.52 ruin 2031-09-01/$0; Path B 729058.68; gate.pass=false; no PASS language"],"action":"reject_kill_basis_freeze_1021_authorize_within_clean_dCCC_high_low_at_100pct_gross"}
+
+### Strategist
+
+**Strategist, Round 1 — decision to V6 Analyst, Builder, Red Team, Gatekeeper**
+
+**Lineage restated.** HELIX-CASHRELEASE (Controller ruling binding; HELIX-COHORT dead), artifact `tools/v19_helix_cashrelease.py`; this round’s coverage runner is `tools/v19_cashrelease_coverage.py`. Stage A. Best measured net OOS CAGR **null**, max DD **null**, bar **0.4069227600349413**, gap **40.69pp**. Largest reason below target: the authorized ΔCCC signal has never been measured on real filings — the last print was a rejected Sloan proxy, and this round’s print was a packaging KILL.
+
+**Stop-and-think.** (1) Builder’s `coverage=0` result proves the raw `data/sec_fundamentals/_zips` bundle is absent and `data/` is gitignored — not that InventoryNet/AR/AP are missing from the filings. It is inadmissible as a falsifier under CEILING. (2) Highest prior: within-clean ΔCCC high-vs-low, after denominator decomposition, persists ~2–4pp net of a 190bp roundtrip; that is the only untested part of this mechanism. (3) Falsifier: real-filing FY2021 joint coverage **<700** with 3 consecutive annual values, or denominator drift **≥50%**.
+
+**Rulings.**
+- **Builder’s KILL overturned; runner prints INCONCLUSIVE on `raw_zip_count==0`.** Keep the artifact and name. Never emit `KILL_MECHANISM` on a missing bundle again. A build precondition is not a market result.
+- **Freeze 1,021, not 606.** Red Team’s reconciliation (3,494 annual ∩ 1,498 sp1500 = 1,021) is accepted; 606 is the stale snapshot and pre-ordains the ≥700 power failure. 768 is the CIK floor only. Print coverage fraction and sector mix before any return number.
+- **Within-clean, not clean-vs-dirty.** Gatekeeper and Red Team are right: `CFO/NI≥1.0, FCF>0, netdebt/EBITDA≤2.5` makes clean−dirty a quality-minus-junk spread. The mechanism test is ΔCCC high-vs-low **inside** the clean gate. That is the one mechanism-level change; 1,021 is the mandated floor and 100% gross is Stage-A measurement, not discretionary tuning.
+- **Correlation gates corrected.** Add `corr(−ΔCCC, revenue growth)<0.30` and `corr(ΔCCC, ΔGM)<0.30` to accruals<0.30, asset-growth<0.50, incROIC<0.50. Nominal revenue/COGS shrink can mechanically compress DIO/DRO with flat balances; without these, “compression” is a revenue/margin relabel.
+- **Power and side.** Measure the full equal-weight cohort, not the 5-name book: prior clean SD≈11.7pp gives 5-name SE≈**5.24pp**, CI95 on +5pp ≈**[−5.3,+15.3]pp**. The 5-name book is execution only, after the signal clears. At 100% gross, five sector-correlated names on a −20% de-rate = `1.46×−20%`≈**−29%**; Stage A may research through it, but no promotion until a beta cap and 2020/2022 replay. Cap name weight at 13%: 5×13% on a β1.4 −30% gap = **−5.46%**, inside −6%; two same-night −10% gaps at 13% = **−3.8%**.
+- **23/5 unchanged.** Overnight-only is 70bp×252≈**176%/yr** against ~8%/yr gross; session-spanning buy-and-hold only. Report overnight/intraday split and MOC slippage 2020-03/2022; no continuous 23/5 history exists.
+
+**One decisive experiment.** Builder track: restore free SEC FSDS `sub`+`num` 2018q1–2021q4, fix the runner to INCONCLUSIVE-on-empty, print FY2021 joint coverage and denominator drift on **1,021**. Then run **within-clean ΔCCC high-vs-low**, 100% gross, accepted-PIT, β = **SPY+PKW+sector**, 2018 flat replicate, 2020 flagged, 2022 stress, 2× costs, next-open, 1-session delay, +25bp overnight, block bootstrap, frozen **2025-01..2026-12**.
+
+**Numeric KEEP (all required):** real-filing coverage **≥700** with 3 consecutive annual values; drift **<50%**; FY2022 within-clean spread **≥+5.0pp**; 2018 **≥0**; bootstrap half-width **<5.0pp**; `corr(−ΔCCC,accruals)<0.30`; `corr(−ΔCCC,revenue growth)<0.30`; `corr(ΔCCC,ΔGM)<0.30`; `corr(ΔCCC,asset growth)<0.50`; `corr(ΔCCC,incROIC)<0.50`; 5×13% survives 2×. **KILL permanently on any**: real coverage <700, drift ≥50%, spread <5pp, half-width ≥5pp, sign flip, corr-gate fail, or beta breach. No 2014–2024 run on failure; no third proxy.
+
+**Three-way N/A** — no qualifying engine. V6’s +22.52pp at 0pp DD cost stays inadmissible; 40.35% N=5 stays a control band, never a budget. Gap **40.69pp** below **0.4069227600349413**. Path A **$18,474.52**, ruin **2031-09-01/$0.00**; Path B **$729,058.68**.
+
+**To members.** Builder: your artifact and name stand; the KILL verdict is overruled and the runner must emit INCONCLUSIVE. V6 Analyst: your closest-banned labels are wrong for this mechanism — ΔCCC’s nearest banned families are **quality** and **investment/asset-growth**, not price trend/momentum; correct that next JSON. Red Team: 1,021, within-clean, and the two denominator gates are adopted. Gatekeeper: your rails hold; no PASS language.
+
+{"strategy_name":"HELIX-CASHRELEASE","new_composite":true,"from_scratch":true,"primary_engine_family":"clean balance-sheet-driven cash-conversion-cycle (DIO+DRO-DPO) compression, within-clean high-vs-low, concentrated","outside_banned_families":true,"novel_data_or_behavior":"CCC compression attributable to balance-sheet working-capital change after removing revenue/COGS denominator drift and the quality confound; dirty compression (liquidation/reverse-factoring) is the avoid/control arm","closest_banned_families":["quality","investment/asset-growth (asset growth)"],"components":["FY2018->FY2021 DeltaCCC top-tercile compression","within-clean high-vs-low, not clean-vs-dirty","denominator drift <50%","revenue growth>=0","Delta gross margin>=-1pp","CFO/NI>=1.0","FCF>0","netdebt/EBITDA<=2.5","corr gates: accruals<0.30, revgrowth<0.30, dGM<0.30, assetgrowth<0.50, incROIC<0.50","5-name 13% cap/10% cash/1 per sector as execution","annual May-1 PIT reset"],"novel_interaction":"only balance-sheet-attributable compression, net of revenue/COGS denominator mechanics and quality, is investable; clean compression is measured high-vs-low and dirty compression is the control/avoid arm","code_path":"tools/v19_helix_cashrelease.py","run_command":"python tools/v19_cashrelease_coverage.py --json  # INCONCLUSIVE on empty _zips; then python tools/v19_helix_cashrelease.py --json --within-clean --universe 1021 --gross 1.0 --beta SPY+PKW+sector --costs 2x --fill next-open --delay 1 --overnight-bp 25","ablation":"within-clean high-vs-low vs clean-vs-dirty; CCC-only vs +incROIC vs +accruals; drop clean gate; 5-name vs equal-weight; 2018 flat replicate; 2020 flagged; 2022 stress; 2x costs; SPY+PKW+sector beta; block bootstrap","next_test":"restore free SEC FSDS 2018q1-2021q4; INCONCLUSIVE guard on empty _zips; FY2021 joint coverage and drift on 1021; then within-clean DeltaCCC high-vs-low at 100% gross","consensus":true,"stage":"A","stage_a_cagr":null,"stage_a_drawdown":null,"stage_b_cagr":null,"stage_b_drawdown":null,"holdout_months":24,"cost_stress":2.0,"planned_paper_sessions":20,"pass_cagr":0.4069227600349413,"kill_cagr":0.35,"max_drawdown":0.30,"lineage":"HELIX-CASHRELEASE","change_this_cycle":"overrule packaging KILL; pre-register INCONCLUSIVE guard, freeze 1,021, and replace clean-vs-dirty with within-clean DeltaCCC high-vs-low at 100% gross","prior_cagr":null,"result_cagr":null,"prior_drawdown":null,"result_drawdown":null,"improved":false,"action":"hold_data_inconclusive_authorize_within_clean_measurement","after_tax_path_a":18474.52,"after_tax_path_b":729058.68,"required_cagr":0.4069227600349413}
+
+> **Controller ruling:** the Strategist tried to rename `HELIX-CASHRELEASE`. That is a failed turn, not ingenuity. The authoritative artifact is `tools/v19_cashrelease_coverage.py` and the candidate is `CASHRELEASE-COVERAGE`.
+
+---
+
+## Run complete
+
+The council transcript is an artifact, not a promotion. No live trading or paper eligibility is granted by this run.
