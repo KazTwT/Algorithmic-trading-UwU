@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-12-11T17:59:16Z",
+  "generated_utc": "2026-12-11T18:10:24Z",
   "champion_before": {
     "buyers": 2,
     "window_days": 60,
@@ -586,6 +586,87 @@
         "holdout_ok": false,
         "dd_ok": false,
         "stable": false
+      }
+    },
+    {
+      "field": "max_mcap",
+      "value": 1000000000.0,
+      "scores": {
+        "fold_cagr": [
+          0.0662248737811757,
+          0.1726615827445861,
+          0.3800996135027608,
+          0.3265887069057254,
+          0.3532158143156032
+        ],
+        "mean_fold_cagr": 0.25975811824997025,
+        "holdout_cagr": -0.04493799308463031,
+        "holdout_dd": -0.26226966710928834,
+        "holdout_names": 2.7142857142857144,
+        "dev_dd": -0.4768491157685423
+      },
+      "verdict": {
+        "kept": false,
+        "folds_won": 2,
+        "improved": false,
+        "consistent": false,
+        "holdout_ok": false,
+        "dd_ok": false,
+        "stable": true
+      }
+    },
+    {
+      "field": "max_mcap",
+      "value": 2000000000.0,
+      "scores": {
+        "fold_cagr": [
+          0.11022469161790593,
+          0.11346767021069604,
+          0.17531252108563677,
+          0.40550703569343427,
+          0.5548531441051663
+        ],
+        "mean_fold_cagr": 0.27187301254256785,
+        "holdout_cagr": 0.0006321038562469017,
+        "holdout_dd": -0.2439139990019611,
+        "holdout_names": 2.942857142857143,
+        "dev_dd": -0.3244003620694309
+      },
+      "verdict": {
+        "kept": false,
+        "folds_won": 3,
+        "improved": false,
+        "consistent": true,
+        "holdout_ok": false,
+        "dd_ok": false,
+        "stable": true
+      }
+    },
+    {
+      "field": "max_mcap",
+      "value": 5000000000.0,
+      "scores": {
+        "fold_cagr": [
+          0.19668739774967636,
+          0.13151318027204573,
+          0.18987200044455732,
+          0.4723255291490922,
+          0.6736727968130123
+        ],
+        "mean_fold_cagr": 0.33281418088567677,
+        "holdout_cagr": 0.1630261680722802,
+        "holdout_dd": -0.23844226868259355,
+        "holdout_names": 2.9714285714285715,
+        "dev_dd": -0.29331766436719087
+      },
+      "verdict": {
+        "kept": false,
+        "folds_won": 4,
+        "improved": true,
+        "consistent": true,
+        "holdout_ok": false,
+        "dd_ok": true,
+        "stable": true
       }
     }
   ],
