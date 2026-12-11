@@ -121,6 +121,8 @@ jobs:
             --insiders data/sec_insiders/insider_purchases.csv.gz \
             --short data/sec_short_interest/short_interest.csv.gz \
             --top-n "$TOP_N" --hold-months "$HOLD_MONTHS" $REGIME_FLAG \
+            --min-buyers 1 --min-si 0.10 --min-dtc 3 \
+            --window-days 90 --max-price-ratio 0.80 --max-mcap 5e9 \
             --curve-out artifacts/crowded_equity.csv \
             | tee artifacts/crowded_result.json
 
