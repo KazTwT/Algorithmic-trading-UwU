@@ -43,6 +43,7 @@ BASELINE = {
     "top_n": 10,
     "hold_months": 3,
     "min_mcap": 0.0,
+    "max_mcap": None,
     "roic_min": None,
     "stop_loss": None,
     "cash": 0.0,
@@ -147,6 +148,8 @@ def candidates_for(
             continue
         market_cap = float(shares) * price
         if market_cap < variant["min_mcap"]:
+            continue
+        if variant.get("max_mcap") and market_cap > variant["max_mcap"]:
             continue
         roic = float(nopat) / float(ic) if ic and ic > 0 and nopat is not None else None
         if variant["roic_min"] is not None:
