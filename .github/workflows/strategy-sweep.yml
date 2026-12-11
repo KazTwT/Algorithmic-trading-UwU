@@ -57,18 +57,21 @@ jobs:
           key: sec-insiders-2011q1-2024q4-v1
 
       # A stable price cache so the sweep never needs a live Yahoo download.
-      # The first run seeds it from the weekly v19data cache.
+      # restore-only actions are used because a cache@v4 miss reserves the path
+      # and silently blocks a second restore of the same directory.
       - name: Restore stable price cache
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: /tmp/v19_sp1500
           key: v19prices-stable-v1
+          restore-keys: |
+            v19prices-
 
       - name: Restore weekly price cache as fallback
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: /tmp/v19_sp1500
-          key: v19data-fallback-${{ github.run_id }}
+          key: v19data-${{ github.run_id }}
           restore-keys: |
             v19data-
 
@@ -80,6 +83,13 @@ jobs:
             echo "::error::price cache is empty; run the CROWDED or CLUSTER workflow once to seed it"
             exit 1
           fi
+
+      - name: Save stable price cache
+        if: success()
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/v19_sp1500
+          key: v19prices-stable-v1
 
       - name: Run the sweep
         run: |
