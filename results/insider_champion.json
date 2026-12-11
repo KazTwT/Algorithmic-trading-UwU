@@ -8,14 +8,21 @@
   "stop_loss": null,
   "cash": 0.0,
   "max_per_sector": null,
-  "generation": 1,
-  "name": "INSIDER-1",
+  "generation": 2,
   "history": [
     {
       "field": "top_n",
       "value": 3,
       "mean_fold_cagr": 0.2308366623869659,
       "holdout_cagr": 0.16464879693426715
+    },
+    {
+      "field": "max_positions",
+      "value": 3,
+      "mean_fold_cagr": 0.2755255672416076,
+      "holdout_cagr": 0.17311275756994848
     }
-  ]
+  ],
+  "max_positions": 3,
+  "name": "INSIDER-2"
 }

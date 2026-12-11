@@ -1,30 +1,38 @@
 {
-  "generated_utc": "2026-12-11T12:01:43Z",
+  "generated_utc": "2026-12-11T12:30:21Z",
   "champion_before": {
     "buyers": 2,
     "window_days": 60,
-    "top_n": 10,
+    "top_n": 3,
     "hold_months": 3,
     "min_mcap": 0.0,
     "roic_min": null,
     "stop_loss": null,
     "cash": 0.0,
     "max_per_sector": null,
-    "generation": 0
+    "generation": 1,
+    "history": [
+      {
+        "field": "top_n",
+        "value": 3,
+        "mean_fold_cagr": 0.2308366623869659,
+        "holdout_cagr": 0.16464879693426715
+      }
+    ]
   },
   "champion_scores": {
     "fold_cagr": [
-      0.22013783452875035,
-      0.10759444202673651,
-      0.10274316381612802,
-      0.19046470149530204,
-      0.30033136260911597
+      0.22905127657068047,
+      0.07297832651306813,
+      0.13171130876729764,
+      0.28485305717518483,
+      0.4355893429085984
     ],
-    "mean_fold_cagr": 0.18425430089520659,
-    "holdout_cagr": 0.01020328909949142,
-    "holdout_dd": -0.17686305329448282,
-    "holdout_names": 17.514285714285716,
-    "dev_dd": -0.4557361033400231
+    "mean_fold_cagr": 0.2308366623869659,
+    "holdout_cagr": 0.16464879693426715,
+    "holdout_dd": -0.1719068351700257,
+    "holdout_names": 6.0285714285714285,
+    "dev_dd": -0.3282154742245521
   },
   "folds": [
     [
@@ -59,24 +67,24 @@
       "value": 1,
       "scores": {
         "fold_cagr": [
-          0.18123191692714213,
-          0.11328330236617257,
-          0.0833202822367003,
-          0.08914841334864332,
-          0.16281881896402117
+          0.2433100748218997,
+          0.10889821202452676,
+          0.06573610131075558,
+          0.2032562554496471,
+          0.25305533799926105
         ],
-        "mean_fold_cagr": 0.1259605467685359,
-        "holdout_cagr": 0.04187929819734104,
-        "holdout_dd": -0.22513614413473704,
-        "holdout_names": 18.428571428571427,
-        "dev_dd": -0.43828291936877506
+        "mean_fold_cagr": 0.17485119632121804,
+        "holdout_cagr": 0.15162059768833425,
+        "holdout_dd": -0.16548848656030257,
+        "holdout_names": 5.8,
+        "dev_dd": -0.3665782382567856
       },
       "verdict": {
         "kept": false,
-        "folds_won": 1,
+        "folds_won": 2,
         "improved": false,
         "consistent": false,
-        "holdout_ok": true,
+        "holdout_ok": false,
         "dd_ok": true,
         "stable": true
       }
@@ -86,52 +94,25 @@
       "value": 3,
       "scores": {
         "fold_cagr": [
-          0.14382616038012697,
-          0.17081286026046083,
-          0.26653355733321593,
-          0.2611040011885075,
-          0.3950793001088344
+          0.18143914584815213,
+          0.1697600243934616,
+          0.2657995189846343,
+          0.24262149286269796,
+          0.35970920457342537
         ],
-        "mean_fold_cagr": 0.24747117585422912,
-        "holdout_cagr": -0.05462301431279204,
-        "holdout_dd": -0.2654765941920493,
-        "holdout_names": 10.771428571428572,
-        "dev_dd": -0.5156612458821077
+        "mean_fold_cagr": 0.24386587733247428,
+        "holdout_cagr": -0.006334997397101527,
+        "holdout_dd": -0.20147987943535572,
+        "holdout_names": 5.685714285714286,
+        "dev_dd": -0.4776976467541192
       },
       "verdict": {
         "kept": false,
-        "folds_won": 4,
+        "folds_won": 2,
         "improved": true,
-        "consistent": true,
+        "consistent": false,
         "holdout_ok": false,
         "dd_ok": false,
-        "stable": true
-      }
-    },
-    {
-      "field": "top_n",
-      "value": 3,
-      "scores": {
-        "fold_cagr": [
-          0.22905127657068047,
-          0.07297832651306813,
-          0.13171130876729764,
-          0.28485305717518483,
-          0.4355893429085984
-        ],
-        "mean_fold_cagr": 0.2308366623869659,
-        "holdout_cagr": 0.16464879693426715,
-        "holdout_dd": -0.1719068351700257,
-        "holdout_names": 6.0285714285714285,
-        "dev_dd": -0.3282154742245521
-      },
-      "verdict": {
-        "kept": true,
-        "folds_won": 4,
-        "improved": true,
-        "consistent": true,
-        "holdout_ok": true,
-        "dd_ok": true,
         "stable": true
       }
     },
@@ -154,12 +135,12 @@
       },
       "verdict": {
         "kept": false,
-        "folds_won": 4,
-        "improved": true,
-        "consistent": true,
-        "holdout_ok": true,
-        "dd_ok": true,
-        "stable": false
+        "folds_won": 2,
+        "improved": false,
+        "consistent": false,
+        "holdout_ok": false,
+        "dd_ok": false,
+        "stable": true
       }
     },
     {
@@ -181,12 +162,12 @@
       },
       "verdict": {
         "kept": false,
-        "folds_won": 4,
-        "improved": true,
-        "consistent": true,
-        "holdout_ok": true,
-        "dd_ok": true,
-        "stable": false
+        "folds_won": 2,
+        "improved": false,
+        "consistent": false,
+        "holdout_ok": false,
+        "dd_ok": false,
+        "stable": true
       }
     },
     {
@@ -211,8 +192,35 @@
         "folds_won": 1,
         "improved": false,
         "consistent": false,
-        "holdout_ok": true,
-        "dd_ok": true,
+        "holdout_ok": false,
+        "dd_ok": false,
+        "stable": false
+      }
+    },
+    {
+      "field": "top_n",
+      "value": 10,
+      "scores": {
+        "fold_cagr": [
+          0.22013783452875035,
+          0.10759444202673651,
+          0.10274316381612802,
+          0.19046470149530204,
+          0.30033136260911597
+        ],
+        "mean_fold_cagr": 0.18425430089520659,
+        "holdout_cagr": 0.01020328909949142,
+        "holdout_dd": -0.17686305329448282,
+        "holdout_names": 17.514285714285716,
+        "dev_dd": -0.4557361033400231
+      },
+      "verdict": {
+        "kept": false,
+        "folds_won": 1,
+        "improved": false,
+        "consistent": false,
+        "holdout_ok": false,
+        "dd_ok": false,
         "stable": false
       }
     },
@@ -221,25 +229,25 @@
       "value": 1,
       "scores": {
         "fold_cagr": [
-          0.16898446670846745,
-          -0.09403756016697529,
-          0.05523213038802033,
-          0.23261883712864417,
-          0.22314563512478203
+          0.16919737135962354,
+          -0.07972152973667956,
+          0.09573578100730651,
+          0.47869643045915455,
+          0.46729137385801134
         ],
-        "mean_fold_cagr": 0.11718870183658774,
-        "holdout_cagr": -0.049681795975261456,
-        "holdout_dd": -0.2201724017542671,
-        "holdout_names": 9.314285714285715,
-        "dev_dd": -0.4642898347344073
+        "mean_fold_cagr": 0.22623988538948328,
+        "holdout_cagr": 0.10109912859034531,
+        "holdout_dd": -0.33309604633978007,
+        "holdout_names": 3.0,
+        "dev_dd": -0.49848207409109613
       },
       "verdict": {
         "kept": false,
-        "folds_won": 1,
+        "folds_won": 2,
         "improved": false,
         "consistent": false,
         "holdout_ok": false,
-        "dd_ok": true,
+        "dd_ok": false,
         "stable": true
       }
     },
@@ -248,26 +256,26 @@
       "value": 6,
       "scores": {
         "fold_cagr": [
-          0.21385429957160063,
-          0.13566587741209024,
-          0.10382426064950856,
-          0.20691102994756427,
-          0.3787516448547392
+          0.2179775912736981,
+          0.0940955806723629,
+          0.09729384409068209,
+          0.2656048221227114,
+          0.37897359101698136
         ],
-        "mean_fold_cagr": 0.2078014224871006,
-        "holdout_cagr": 0.020106671204292326,
-        "holdout_dd": -0.17829244907947817,
-        "holdout_names": 27.457142857142856,
-        "dev_dd": -0.3798070316308392
+        "mean_fold_cagr": 0.21078908583528716,
+        "holdout_cagr": 0.14134743379770098,
+        "holdout_dd": -0.16314624913685316,
+        "holdout_names": 9.514285714285714,
+        "dev_dd": -0.40345245473358116
       },
       "verdict": {
-        "kept": true,
-        "folds_won": 4,
-        "improved": true,
-        "consistent": true,
-        "holdout_ok": true,
-        "dd_ok": true,
-        "stable": true
+        "kept": false,
+        "folds_won": 1,
+        "improved": false,
+        "consistent": false,
+        "holdout_ok": false,
+        "dd_ok": false,
+        "stable": false
       }
     },
     {
@@ -275,25 +283,25 @@
       "value": 12,
       "scores": {
         "fold_cagr": [
-          0.22542885861273043,
-          0.11838734559369701,
-          0.10738681714263665,
-          0.18754251820124979,
-          0.3237956045558803
+          0.21744805033061443,
+          0.09726305197061857,
+          0.10516360288778293,
+          0.22922725081259965,
+          0.3052269301583208
         ],
-        "mean_fold_cagr": 0.19250822882123883,
-        "holdout_cagr": 0.029530375763012318,
-        "holdout_dd": -0.17075479303211172,
-        "holdout_names": 42.65714285714286,
-        "dev_dd": -0.3869392193117288
+        "mean_fold_cagr": 0.19086577723198728,
+        "holdout_cagr": 0.1269442886256058,
+        "holdout_dd": -0.16314624913685316,
+        "holdout_names": 14.8,
+        "dev_dd": -0.39836447769003736
       },
       "verdict": {
         "kept": false,
-        "folds_won": 4,
-        "improved": true,
-        "consistent": true,
-        "holdout_ok": true,
-        "dd_ok": true,
+        "folds_won": 1,
+        "improved": false,
+        "consistent": false,
+        "holdout_ok": false,
+        "dd_ok": false,
         "stable": false
       }
     },
@@ -302,21 +310,21 @@
       "value": 30,
       "scores": {
         "fold_cagr": [
-          0.2074886841451633,
-          0.04115247079874007,
-          0.030407226707103385,
-          0.13956964100907676,
-          0.2846594064717496
+          0.28856550221914334,
+          0.07819632074855809,
+          0.047614293622451065,
+          0.14899989005297165,
+          0.33337743524506114
         ],
-        "mean_fold_cagr": 0.1406554858263666,
-        "holdout_cagr": -0.04246551525433828,
-        "holdout_dd": -0.20805160630464536,
-        "holdout_names": 15.4,
-        "dev_dd": -0.46307713630859526
+        "mean_fold_cagr": 0.17935068837763707,
+        "holdout_cagr": 0.1452810373864888,
+        "holdout_dd": -0.12410001257456049,
+        "holdout_names": 7.542857142857143,
+        "dev_dd": -0.34138767186641084
       },
       "verdict": {
         "kept": false,
-        "folds_won": 0,
+        "folds_won": 2,
         "improved": false,
         "consistent": false,
         "holdout_ok": false,
@@ -329,24 +337,24 @@
       "value": 90,
       "scores": {
         "fold_cagr": [
-          0.20597135961863033,
-          0.13207021149182907,
-          0.09300069666010113,
-          0.22078649632779146,
-          0.33097109861482643
+          0.18820189356755623,
+          0.13653760153758765,
+          0.12200940410265315,
+          0.41785887745778827,
+          0.6407726700658753
         ],
-        "mean_fold_cagr": 0.19655997254263569,
-        "holdout_cagr": 0.04583663984766373,
-        "holdout_dd": -0.15905609247505825,
-        "holdout_names": 16.085714285714285,
-        "dev_dd": -0.4386560010989614
+        "mean_fold_cagr": 0.30107608934629215,
+        "holdout_cagr": 0.14938921238753577,
+        "holdout_dd": -0.16919945974873896,
+        "holdout_names": 5.228571428571429,
+        "dev_dd": -0.35181918166058157
       },
       "verdict": {
-        "kept": true,
+        "kept": false,
         "folds_won": 3,
         "improved": true,
         "consistent": true,
-        "holdout_ok": true,
+        "holdout_ok": false,
         "dd_ok": true,
         "stable": true
       }
@@ -356,17 +364,17 @@
       "value": 0.05,
       "scores": {
         "fold_cagr": [
-          0.3060931309799313,
-          0.21402725818050494,
-          0.11227717206596166,
-          0.15560978681144255,
-          0.29455139677562014
+          0.3748254279517489,
+          0.28464282663220186,
+          0.13549296567814095,
+          0.2498506199184911,
+          0.42986858292760544
         ],
-        "mean_fold_cagr": 0.21651174896269212,
-        "holdout_cagr": -0.05554921676720981,
-        "holdout_dd": -0.24641738928557677,
-        "holdout_names": 12.342857142857143,
-        "dev_dd": -0.4697241833616521
+        "mean_fold_cagr": 0.2949360846216377,
+        "holdout_cagr": -0.04936696866514512,
+        "holdout_dd": -0.17278036536110752,
+        "holdout_names": 5.8,
+        "dev_dd": -0.3820793698864646
       },
       "verdict": {
         "kept": false,
@@ -374,7 +382,7 @@
         "improved": true,
         "consistent": true,
         "holdout_ok": false,
-        "dd_ok": true,
+        "dd_ok": false,
         "stable": true
       }
     },
@@ -383,25 +391,25 @@
       "value": 0.1,
       "scores": {
         "fold_cagr": [
-          0.28735040399585343,
-          0.1995812708845477,
-          0.05853231093441247,
-          0.13009410842204816,
-          0.3019531525703416
+          0.35831603374360066,
+          0.21687433297827585,
+          0.04706430127661987,
+          0.16846650528816687,
+          0.4141732180138782
         ],
-        "mean_fold_cagr": 0.19550224936144067,
-        "holdout_cagr": -0.09687728554717001,
-        "holdout_dd": -0.31060320050489665,
-        "holdout_names": 9.742857142857142,
-        "dev_dd": -0.4276831130698854
+        "mean_fold_cagr": 0.24097887826010828,
+        "holdout_cagr": -0.13230010194875663,
+        "holdout_dd": -0.345205682863554,
+        "holdout_names": 5.685714285714286,
+        "dev_dd": -0.41056938580775626
       },
       "verdict": {
         "kept": false,
-        "folds_won": 3,
+        "folds_won": 2,
         "improved": true,
-        "consistent": true,
+        "consistent": false,
         "holdout_ok": false,
-        "dd_ok": true,
+        "dd_ok": false,
         "stable": false
       }
     },
@@ -410,23 +418,23 @@
       "value": 2,
       "scores": {
         "fold_cagr": [
-          0.20003189972204294,
-          0.07493561592256426,
-          0.113011888643344,
-          0.18892799909535496,
-          0.2942293550503221
+          0.2237724007610451,
+          0.0746664309585996,
+          0.13678874912604777,
+          0.32879593617498837,
+          0.481387433938377
         ],
-        "mean_fold_cagr": 0.17422735168672565,
-        "holdout_cagr": -0.018386198217391403,
-        "holdout_dd": -0.1644818671929711,
-        "holdout_names": 15.2,
-        "dev_dd": -0.4627203823923153
+        "mean_fold_cagr": 0.24908219019181158,
+        "holdout_cagr": 0.14516816228851037,
+        "holdout_dd": -0.1719068351700257,
+        "holdout_names": 6.057142857142857,
+        "dev_dd": -0.3282154742245521
       },
       "verdict": {
         "kept": false,
-        "folds_won": 1,
-        "improved": false,
-        "consistent": false,
+        "folds_won": 4,
+        "improved": true,
+        "consistent": true,
         "holdout_ok": false,
         "dd_ok": true,
         "stable": true
@@ -437,26 +445,26 @@
       "value": 3,
       "scores": {
         "fold_cagr": [
-          0.2243664128483771,
-          0.09462536427590873,
-          0.1117533502571384,
-          0.19622062206921065,
-          0.3161918726045856
+          0.22905127657068047,
+          0.07297832651306813,
+          0.13171130876729764,
+          0.28485305717518483,
+          0.4355893429085984
         ],
-        "mean_fold_cagr": 0.18863152441104408,
-        "holdout_cagr": 0.013885949254412333,
-        "holdout_dd": -0.17692074499537846,
-        "holdout_names": 17.057142857142857,
-        "dev_dd": -0.4514694109695253
+        "mean_fold_cagr": 0.2308366623869659,
+        "holdout_cagr": 0.16464879693426715,
+        "holdout_dd": -0.1719068351700257,
+        "holdout_names": 6.0285714285714285,
+        "dev_dd": -0.3282154742245521
       },
       "verdict": {
         "kept": false,
-        "folds_won": 4,
+        "folds_won": 0,
         "improved": false,
-        "consistent": true,
+        "consistent": false,
         "holdout_ok": true,
         "dd_ok": true,
-        "stable": true
+        "stable": false
       }
     },
     {
@@ -464,17 +472,17 @@
       "value": 0.25,
       "scores": {
         "fold_cagr": [
-          0.24367570084463863,
-          0.12020440128128995,
-          0.11656699480540422,
-          0.2282411116773322,
-          0.34505110238233816
+          0.26008912158029407,
+          0.08569555612477808,
+          0.1525315254891868,
+          0.3492253937465486,
+          0.49591558585521667
         ],
-        "mean_fold_cagr": 0.21074786219820063,
-        "holdout_cagr": 0.022621876069041313,
-        "holdout_dd": -0.16920280179536207,
-        "holdout_names": 17.4,
-        "dev_dd": -0.3805767345759812
+        "mean_fold_cagr": 0.26869143655920485,
+        "holdout_cagr": 0.16464879693426715,
+        "holdout_dd": -0.1719068351700257,
+        "holdout_names": 6.0285714285714285,
+        "dev_dd": -0.22059107320591942
       },
       "verdict": {
         "kept": true,
@@ -491,23 +499,104 @@
       "value": 0.35,
       "scores": {
         "fold_cagr": [
-          0.22013783452875035,
-          0.11331967906243179,
-          0.1084433242383731,
-          0.20535396168490316,
-          0.322215242924359
+          0.22905127657068047,
+          0.07297832651306813,
+          0.13171130876729764,
+          0.32485194756896507,
+          0.49591558585521667
         ],
-        "mean_fold_cagr": 0.19389400848776348,
-        "holdout_cagr": 0.01341767001684313,
-        "holdout_dd": -0.16920280179536185,
-        "holdout_names": 17.485714285714284,
-        "dev_dd": -0.39815244856725884
+        "mean_fold_cagr": 0.2509016890550456,
+        "holdout_cagr": 0.16464879693426715,
+        "holdout_dd": -0.1719068351700257,
+        "holdout_names": 6.0285714285714285,
+        "dev_dd": -0.2279900090815018
       },
       "verdict": {
         "kept": false,
+        "folds_won": 2,
+        "improved": true,
+        "consistent": false,
+        "holdout_ok": true,
+        "dd_ok": true,
+        "stable": false
+      }
+    },
+    {
+      "field": "max_positions",
+      "value": 3,
+      "scores": {
+        "fold_cagr": [
+          0.24041179868166718,
+          0.08891855822512751,
+          0.09145699748163816,
+          0.3735565920586672,
+          0.583283889760938
+        ],
+        "mean_fold_cagr": 0.2755255672416076,
+        "holdout_cagr": 0.17311275756994848,
+        "holdout_dd": -0.2616572625154735,
+        "holdout_names": 3.0,
+        "dev_dd": -0.2576624532455617
+      },
+      "verdict": {
+        "kept": true,
         "folds_won": 4,
         "improved": true,
         "consistent": true,
+        "holdout_ok": true,
+        "dd_ok": true,
+        "stable": true
+      }
+    },
+    {
+      "field": "max_positions",
+      "value": 5,
+      "scores": {
+        "fold_cagr": [
+          0.19746298580046995,
+          0.05388122399079909,
+          0.15104928779029625,
+          0.30869903658286013,
+          0.452624979642694
+        ],
+        "mean_fold_cagr": 0.2327435027614239,
+        "holdout_cagr": 0.21869114210660068,
+        "holdout_dd": -0.20652236805869684,
+        "holdout_names": 4.771428571428571,
+        "dev_dd": -0.33960807975004903
+      },
+      "verdict": {
+        "kept": false,
+        "folds_won": 3,
+        "improved": false,
+        "consistent": true,
+        "holdout_ok": true,
+        "dd_ok": true,
+        "stable": false
+      }
+    },
+    {
+      "field": "max_positions",
+      "value": 8,
+      "scores": {
+        "fold_cagr": [
+          0.22905127657068047,
+          0.07297832651306813,
+          0.13005823420242812,
+          0.28485305717518483,
+          0.4355893429085984
+        ],
+        "mean_fold_cagr": 0.230506047473992,
+        "holdout_cagr": 0.16464879693426715,
+        "holdout_dd": -0.1719068351700257,
+        "holdout_names": 6.0285714285714285,
+        "dev_dd": -0.3282154742245522
+      },
+      "verdict": {
+        "kept": false,
+        "folds_won": 0,
+        "improved": false,
+        "consistent": false,
         "holdout_ok": true,
         "dd_ok": true,
         "stable": false
@@ -515,10 +604,10 @@
     }
   ],
   "promoted": {
-    "promoted": "top_n",
+    "promoted": "max_positions",
     "value": 3,
-    "mean_fold_cagr": 0.2308366623869659,
-    "holdout_cagr": 0.16464879693426715
+    "mean_fold_cagr": 0.2755255672416076,
+    "holdout_cagr": 0.17311275756994848
   },
   "champion": {
     "buyers": 2,
@@ -530,15 +619,22 @@
     "stop_loss": null,
     "cash": 0.0,
     "max_per_sector": null,
-    "generation": 1,
-    "name": "INSIDER-1",
+    "generation": 2,
     "history": [
       {
         "field": "top_n",
         "value": 3,
         "mean_fold_cagr": 0.2308366623869659,
         "holdout_cagr": 0.16464879693426715
+      },
+      {
+        "field": "max_positions",
+        "value": 3,
+        "mean_fold_cagr": 0.2755255672416076,
+        "holdout_cagr": 0.17311275756994848
       }
-    ]
+    ],
+    "max_positions": 3,
+    "name": "INSIDER-2"
   }
 }

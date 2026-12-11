@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-12-11T11:59:28Z",
+  "generated_utc": "2026-12-11T12:26:15Z",
   "baseline": "INSIDER-0",
   "windows": {
     "dev": [
@@ -28,7 +28,8 @@
         "roic_min": null,
         "stop_loss": null,
         "cash": 0.0,
-        "max_per_sector": null
+        "max_per_sector": null,
+        "max_positions": null
       },
       "dev": {
         "cagr": 0.20270303161070347,
@@ -160,7 +161,8 @@
         "roic_min": null,
         "stop_loss": null,
         "cash": 0.0,
-        "max_per_sector": null
+        "max_per_sector": null,
+        "max_positions": null
       },
       "dev": {
         "cagr": 0.2601502191097247,
@@ -293,7 +295,8 @@
         "roic_min": null,
         "stop_loss": null,
         "cash": 0.0,
-        "max_per_sector": null
+        "max_per_sector": null,
+        "max_positions": null
       },
       "dev": {
         "cagr": 0.1632338841917207,
@@ -426,7 +429,8 @@
         "roic_min": null,
         "stop_loss": null,
         "cash": 0.0,
-        "max_per_sector": null
+        "max_per_sector": null,
+        "max_positions": null
       },
       "dev": {
         "cagr": 0.2087377391110261,
@@ -559,7 +563,8 @@
         "roic_min": null,
         "stop_loss": null,
         "cash": 0.0,
-        "max_per_sector": null
+        "max_per_sector": null,
+        "max_positions": null
       },
       "dev": {
         "cagr": 0.21771245590498567,
@@ -692,7 +697,8 @@
         "roic_min": null,
         "stop_loss": null,
         "cash": 0.0,
-        "max_per_sector": null
+        "max_per_sector": null,
+        "max_positions": null
       },
       "dev": {
         "cagr": 0.2016325389560123,
@@ -825,7 +831,8 @@
         "roic_min": null,
         "stop_loss": null,
         "cash": 0.0,
-        "max_per_sector": null
+        "max_per_sector": null,
+        "max_positions": null
       },
       "dev": {
         "cagr": 0.13253995822280307,
@@ -958,7 +965,8 @@
         "roic_min": null,
         "stop_loss": null,
         "cash": 0.0,
-        "max_per_sector": null
+        "max_per_sector": null,
+        "max_positions": null
       },
       "dev": {
         "cagr": 0.22432206137581723,
@@ -1091,7 +1099,8 @@
         "roic_min": null,
         "stop_loss": null,
         "cash": 0.0,
-        "max_per_sector": null
+        "max_per_sector": null,
+        "max_positions": null
       },
       "dev": {
         "cagr": 0.16692201492101089,
@@ -1224,7 +1233,8 @@
         "roic_min": 0.1,
         "stop_loss": null,
         "cash": 0.0,
-        "max_per_sector": null
+        "max_per_sector": null,
+        "max_positions": null
       },
       "dev": {
         "cagr": 0.20542977585681,
@@ -1357,7 +1367,8 @@
         "roic_min": null,
         "stop_loss": 0.25,
         "cash": 0.1,
-        "max_per_sector": null
+        "max_per_sector": null,
+        "max_positions": null
       },
       "dev": {
         "cagr": 0.2032274950752746,
@@ -1490,7 +1501,8 @@
         "roic_min": null,
         "stop_loss": null,
         "cash": 0.0,
-        "max_per_sector": null
+        "max_per_sector": null,
+        "max_positions": null
       },
       "dev": {
         "cagr": 0.23424310812328297,
@@ -1623,7 +1635,8 @@
         "roic_min": null,
         "stop_loss": 0.25,
         "cash": 0.1,
-        "max_per_sector": null
+        "max_per_sector": null,
+        "max_positions": null
       },
       "dev": {
         "cagr": 0.22245769321879583,
@@ -1756,7 +1769,8 @@
         "roic_min": null,
         "stop_loss": null,
         "cash": 0.0,
-        "max_per_sector": null
+        "max_per_sector": null,
+        "max_positions": null
       },
       "dev": {
         "cagr": 0.24253120966166608,
@@ -1889,7 +1903,8 @@
         "roic_min": null,
         "stop_loss": null,
         "cash": 0.0,
-        "max_per_sector": 2
+        "max_per_sector": 2,
+        "max_positions": null
       },
       "dev": {
         "cagr": 0.19916146443970262,
@@ -2022,7 +2037,8 @@
         "roic_min": 0.05,
         "stop_loss": null,
         "cash": 0.0,
-        "max_per_sector": null
+        "max_per_sector": null,
+        "max_positions": null
       },
       "dev": {
         "cagr": 0.23040143844726835,
@@ -2155,7 +2171,8 @@
         "roic_min": null,
         "stop_loss": null,
         "cash": 0.0,
-        "max_per_sector": null
+        "max_per_sector": null,
+        "max_positions": null
       },
       "dev": {
         "cagr": 0.23219753347547378,
@@ -2288,7 +2305,8 @@
         "roic_min": null,
         "stop_loss": 0.25,
         "cash": 0.0,
-        "max_per_sector": null
+        "max_per_sector": null,
+        "max_positions": null
       },
       "dev": {
         "cagr": 0.24319867472002898,
@@ -2421,7 +2439,8 @@
         "roic_min": null,
         "stop_loss": null,
         "cash": 0.0,
-        "max_per_sector": null
+        "max_per_sector": null,
+        "max_positions": null
       },
       "dev": {
         "cagr": 0.22892757120352103,
@@ -2554,7 +2573,8 @@
         "roic_min": null,
         "stop_loss": null,
         "cash": 0.0,
-        "max_per_sector": 2
+        "max_per_sector": 2,
+        "max_positions": null
       },
       "dev": {
         "cagr": 0.21835902699945597,
