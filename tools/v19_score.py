@@ -201,20 +201,24 @@ def score(**kwargs) -> dict:
     stressed = simulate(withdrawals=True, stress_dd=kwargs["max_dd"], **kwargs)
     cagr = kwargs["cagr"]
     dd = kwargs["max_dd"]
-    gate = {
-        "cagr_ok": cagr >= GATE_CAGR,
-        "dd_ok": dd <= GATE_DD,
-        "path_a_funds_school": not a.ruin,
-        "path_b_after_tax_ok": b.terminal_after_tax >= 100_000,
-    }
-    gate["pass"] = all(
-        gate[k] for k in ("cagr_ok", "dd_ok", "path_a_funds_school")
-    )
     required = solve_required_cagr(
         max_dd=dd,
         st_rate=kwargs["st_rate"],
         lt_rate=kwargs["lt_rate"],
         turnover=kwargs["turnover"],
+    )
+    gate = {
+        # The honest bar is the CAGR that funds the withdrawals and still leaves
+        # $100k, not a fixed 35% floor.  A book can have a high CAGR and still
+        # leave nothing after paying for school.
+        "cagr_ok": cagr >= required,
+        "dd_ok": dd <= GATE_DD,
+        "path_a_funds_school": (not a.ruin) and a.terminal_after_tax >= 100_000,
+        "path_b_after_tax_ok": b.terminal_after_tax >= 100_000,
+        "cagr_vs_35_floor": cagr >= GATE_CAGR,
+    }
+    gate["pass"] = all(
+        gate[k] for k in ("cagr_ok", "dd_ok", "path_a_funds_school")
     )
     return {
         "inputs": {
