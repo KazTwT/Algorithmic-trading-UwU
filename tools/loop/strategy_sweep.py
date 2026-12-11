@@ -292,7 +292,9 @@ def after_tax(metrics: dict) -> dict:
         capture_output=True,
         text=True,
     )
-    if result.returncode != 0:
+    # v19_score exits 1 when the gate fails, but the JSON is still valid and is
+    # exactly what we need to report. Only a genuinely broken run is an error.
+    if result.returncode not in (0, 1):
         return {"error": (result.stderr or result.stdout).strip()[:200]}
     try:
         return json.loads(result.stdout)
