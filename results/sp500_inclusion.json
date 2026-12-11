@@ -1,0 +1,43 @@
+{
+  "generated_utc": "2026-12-11T19:41:36Z",
+  "params": {
+    "start_year": 2016,
+    "end_year": 2024,
+    "pre_days": 5,
+    "post_days": 20
+  },
+  "universe": {
+    "membership_source": "https://raw.githubusercontent.com/fja05680/sp500/master/sp500_ticker_start_end.csv",
+    "survivorship_biased": false
+  },
+  "additions": 0,
+  "pre": {
+    "n": 0,
+    "mean": null,
+    "median": null,
+    "t": null,
+    "positive": null
+  },
+  "pre_excess": {
+    "n": 0,
+    "mean": null,
+    "median": null,
+    "t": null,
+    "positive": null
+  },
+  "post": {
+    "n": 0,
+    "mean": null,
+    "median": null,
+    "t": null,
+    "positive": null
+  },
+  "post_excess": {
+    "n": 0,
+    "mean": null,
+    "median": null,
+    "t": null,
+    "positive": null
+  },
+  "rows": []
+}
