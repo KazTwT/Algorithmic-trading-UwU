@@ -96,3 +96,4 @@ jobs:
         run: |
           gh workflow run v19-heartbeat.yml || true
           gh workflow run strategy-sweep.yml || true
+          gh workflow run insider-lab.yml || true
