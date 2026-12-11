@@ -73,41 +73,41 @@ The universe is exactly the V12 mandate:
 
 | Ticker | Role | First bar | Last bar | Rows |
 |---|---|---:|---:|---:|
-| SPY | Equity | 2010-01-04 | 2026-12-09 | 4,260 |
-| QQQ | Equity | 2010-01-04 | 2026-12-09 | 4,260 |
-| IWM | Equity | 2010-01-04 | 2026-12-09 | 4,260 |
-| EFA | Equity | 2010-01-04 | 2026-12-09 | 4,260 |
-| EEM | Equity | 2010-01-04 | 2026-12-09 | 4,260 |
-| EWJ | Equity | 2010-01-04 | 2026-12-09 | 4,260 |
-| TLT | Bond | 2010-01-04 | 2026-12-09 | 4,260 |
-| IEF | Bond | 2010-01-04 | 2026-12-09 | 4,260 |
-| SHY | Bond | 2010-01-04 | 2026-12-09 | 4,260 |
-| LQD | Bond | 2010-01-04 | 2026-12-09 | 4,260 |
-| HYG | Bond | 2010-01-04 | 2026-12-09 | 4,260 |
-| TIP | Bond | 2010-01-04 | 2026-12-09 | 4,260 |
-| GLD | Commodity | 2010-01-04 | 2026-12-09 | 4,260 |
-| SLV | Commodity | 2010-01-04 | 2026-12-09 | 4,260 |
-| DBC | Commodity | 2010-01-04 | 2026-12-09 | 4,260 |
-| USO | Commodity | 2010-01-04 | 2026-12-09 | 4,260 |
-| XLE | Sector | 2010-01-04 | 2026-12-09 | 4,260 |
-| XLF | Sector | 2010-01-04 | 2026-12-09 | 4,260 |
-| XLK | Sector | 2010-01-04 | 2026-12-09 | 4,260 |
-| XLV | Sector | 2010-01-04 | 2026-12-09 | 4,260 |
-| XLI | Sector | 2010-01-04 | 2026-12-09 | 4,260 |
-| XLP | Sector | 2010-01-04 | 2026-12-09 | 4,260 |
-| XLU | Sector | 2010-01-04 | 2026-12-09 | 4,260 |
-| XLB | Sector | 2010-01-04 | 2026-12-09 | 4,260 |
-| XLRE | Sector | 2015-10-08 | 2026-12-09 | 2,809 |
-| XLY | Sector | 2010-01-04 | 2026-12-09 | 4,260 |
-| XLC | Sector | 2018-06-19 | 2026-12-09 | 2,131 |
+| SPY | Equity | 2010-01-04 | 2026-12-10 | 4,261 |
+| QQQ | Equity | 2010-01-04 | 2026-12-10 | 4,261 |
+| IWM | Equity | 2010-01-04 | 2026-12-10 | 4,261 |
+| EFA | Equity | 2010-01-04 | 2026-12-10 | 4,261 |
+| EEM | Equity | 2010-01-04 | 2026-12-10 | 4,261 |
+| EWJ | Equity | 2010-01-04 | 2026-12-10 | 4,261 |
+| TLT | Bond | 2010-01-04 | 2026-12-10 | 4,261 |
+| IEF | Bond | 2010-01-04 | 2026-12-10 | 4,261 |
+| SHY | Bond | 2010-01-04 | 2026-12-10 | 4,261 |
+| LQD | Bond | 2010-01-04 | 2026-12-10 | 4,261 |
+| HYG | Bond | 2010-01-04 | 2026-12-10 | 4,261 |
+| TIP | Bond | 2010-01-04 | 2026-12-10 | 4,261 |
+| GLD | Commodity | 2010-01-04 | 2026-12-10 | 4,261 |
+| SLV | Commodity | 2010-01-04 | 2026-12-10 | 4,261 |
+| DBC | Commodity | 2010-01-04 | 2026-12-10 | 4,261 |
+| USO | Commodity | 2010-01-04 | 2026-12-10 | 4,261 |
+| XLE | Sector | 2010-01-04 | 2026-12-10 | 4,261 |
+| XLF | Sector | 2010-01-04 | 2026-12-10 | 4,261 |
+| XLK | Sector | 2010-01-04 | 2026-12-10 | 4,261 |
+| XLV | Sector | 2010-01-04 | 2026-12-10 | 4,261 |
+| XLI | Sector | 2010-01-04 | 2026-12-10 | 4,261 |
+| XLP | Sector | 2010-01-04 | 2026-12-10 | 4,261 |
+| XLU | Sector | 2010-01-04 | 2026-12-10 | 4,261 |
+| XLB | Sector | 2010-01-04 | 2026-12-10 | 4,261 |
+| XLRE | Sector | 2015-10-08 | 2026-12-10 | 2,810 |
+| XLY | Sector | 2010-01-04 | 2026-12-10 | 4,261 |
+| XLC | Sector | 2018-06-19 | 2026-12-10 | 2,132 |
 | BTC-USD | Crypto | 2014-09-17 | 2026-12-06 | 4,463 |
 | ETH-USD | Crypto | 2017-11-09 | 2026-12-06 | 3,314 |
-| BIL | Cash proxy | 2010-01-04 | 2026-12-09 | 4,260 |
-| SGOV | Cash proxy | 2020-06-01 | 2026-12-09 | 1,641 |
+| BIL | Cash proxy | 2010-01-04 | 2026-12-10 | 4,261 |
+| SGOV | Cash proxy | 2020-06-01 | 2026-12-10 | 1,642 |
 
-The snapshot on disk runs through **2026-12-09**; the simulation stops at the
+The snapshot on disk runs through **2026-12-10**; the simulation stops at the
 last complete week, **2026-12-04**, so every report below is measured through
-that date (4,257 SPY sessions inside the simulation window).
+that date (4,005 backtest sessions from 2011-01-03, after the 2010 warm-up).
 
 All prices are split/dividend adjusted; the loader applies the
 adjusted-close factor to open, high and low. A name is present only from its
@@ -116,8 +116,9 @@ inception or carries a series past its final observation. There are no
 delisted names in this snapshot.
 
 **Clock and crypto alignment.** The simulation clock is the US equity session
-calendar taken from SPY (4,257 sessions through the 2026-12-04 simulation end;
-4,260 bars exist in the refreshed file). Crypto is sampled on those same
+calendar taken from SPY (4,005 sessions from the 2011-01-03 backtest start
+through the 2026-12-04 simulation end; the refreshed file holds 4,261 SPY bars
+through 2026-12-10). Crypto is sampled on those same
 sessions: a crypto position is marked and traded at the crypto bar whose date
 is the US session date. Weekend and US-holiday crypto bars are deliberately
 not inserted into the equity clock. This avoids fabricating an equity bar on a
@@ -177,7 +178,7 @@ by average equity, annualised.
 | `trend_all_equal` (equal weight, sensitivity) | 7.44% | 0.78 | 14.73% | 12.67% | 0.96 | 20.89% | -13.68% | -9.40% | 5.12x | 28.17 |
 | `crypto_trend` (raw, -25% stop) | 38.62% | 0.96 | 71.36% | 27.39% | 0.72 | 80.11% | -37.87% | -49.25% | 2.96x | 14.82 |
 | `commodity_trend` (GLD/SLV/DBC/USO) | -5.09% | -0.33 | 55.39% | 17.46% | 0.87 | 28.34% | -4.25% | -14.49% | 5.87x | 49.73 |
-| `risk_parity` (5 classes) | 5.10% | 0.84 | 9.62% | 8.81% | 0.97 | 17.83% | -12.27% | -7.17% | 3.40x | 20.08 |
+| `risk_parity` (5 classes) | 5.10% | 0.84 | 9.62% | 8.81% | 0.97 | 17.84% | -12.27% | -7.17% | 3.40x | 20.08 |
 | `risk_parity_trend` (with 200d filter) | 5.08% | 0.83 | 11.51% | 6.91% | 0.75 | 23.74% | -17.67% | -9.64% | 7.11x | 39.79 |
 | `dual_momentum` (top 5, inv-vol) | 7.94% | 0.66 | 20.66% | 17.11% | 0.92 | 25.25% | -11.65% | -9.88% | 9.66x | 53.70 |
 | `dual_momentum_equal` (top 5, equal) | 15.19% | 0.96 | 26.95% | 24.08% | 0.95 | 31.48% | -15.43% | -10.56% | 6.80x | 37.77 |
@@ -236,7 +237,7 @@ Class-level inverse-vol with within-class inverse-vol, monthly:
 
 | Variant | OOS CAGR | OOS Sharpe | OOS MaxDD | Worst year | Turnover | Cost |
 |---|---:|---:|---:|---:|---:|---:|
-| No trend filter | **8.81%** | **0.97** | **17.83%** | -12.27% | 3.40x | 20.1 bps/yr |
+| No trend filter | **8.81%** | **0.97** | **17.84%** | -12.27% | 3.40x | 20.1 bps/yr |
 | With 200d trend filter | 6.91% | 0.75 | 23.74% | -17.67% | 7.11x | 39.8 bps/yr |
 
 The trend filter **hurt** on every metric and more than doubled turnover. In
@@ -530,7 +531,7 @@ to **−11.63%**.
    correlation, not through a stable standalone record.
 4. **Risk-parity trend filtering hurt.** The 200-session filter lowered OOS
    CAGR from 8.81% to 6.91%, lowered Sharpe from 0.97 to 0.75, raised MaxDD
-   from 17.83% to 23.74%, and doubled turnover.
+   from 17.84% to 23.74%, and doubled turnover.
 5. **Dual momentum is the highest-CAGR engine.** Top-5 equal weight reaches
    **24.08%** OOS at 1.0x, but with **31.48%** MaxDD and **−15.43%** worst
    year. At 1.25x it reaches **26.69%** with **40.23%** MaxDD and a **63.31%**
