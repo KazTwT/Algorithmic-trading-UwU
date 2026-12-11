@@ -93,4 +93,6 @@ jobs:
         continue-on-error: true
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh workflow run v19-heartbeat.yml
+        run: |
+          gh workflow run v19-heartbeat.yml || true
+          gh workflow run strategy-sweep.yml || true
