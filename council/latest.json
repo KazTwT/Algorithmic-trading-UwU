@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-10 22:56 UTC",
+  "run_utc": "2026-12-11 03:06 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -20,16 +20,15 @@
   "cagr_oos": null,
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "AUCTION-ABSORB is a banned relabel: first-30-min fade = short-term reversal, volume gate = session seasonality, decile L/S = cross-sectional; outside_banned_families:true is false",
-    "Sizing contradiction: 4 names/side at 5% cap => max gross 0.40, not 1.0; 12.5%/name breaches cap",
-    "Cost drift: 5bp/side (~20bp RT) vs the 40bp RT that killed XSEC; auction crossing + 2x + overnight extra = 40-60bp; floor is 0.4906399",
-    "No split adjustment: 4:1 split prints fake -75% gap; |gap|->0 clamps to +-3 on noise; no |gap|>=20bp floor; IEX flow = 2-3% routing-share noise",
-    "10:00 signal -> 15:59 fill is same-session; fails 1-session delay",
-    "No evidence: result_cagr null, three_way null => no after-cost ablation; 200 sessions ~9.5mo < 12mo holdout; HOLD 2023 redefines frozen windows; |IC|>=0.03 arbitrary and t inflated without Newey-West/Romano-Wolf; 69 survivors",
-    "23/5 mechanism unmeasurable on IEX 1-min (no NOII/depth/consolidated volume); record unmeasured not falsified; close intraday on banned-relabel + data-infeasible",
-    "Bar inconsistent: required 0.4046409 vs pass 0.4083507 vs 2.0x floor 0.4906399; DIURNAL -0.107/-0.8578, Path B $44,010 is 59.76pp below 0.4906399",
-    "Redirect to concentrated BUYBACK-CFUND gated on printing >=700-name fundamentals intersection coverage before any build; <700 = UNMEASURED",
-    "No promotion: all real-money gates open (DD<=0.30, WDay>=-6%, WMon>=-12%, recovery<=18mo, 2020/2022 paths, 20 paper sessions, after-tax score)"
+    "AUCTION-ABSORB is a banned relabel: first-30-min fade=short-term reversal, volume gate=session seasonality, decile L/S=cross-sectional; outside_banned_families:true is false",
+    "BUYBACK-CFUND already Controller-rejected as banned capital-allocation family; resubmitting as sustainable-retention/capex-sufficiency is the same fundamental primary (beta-neutral L/S or quality tilt) => ROTATION violation without written Controller pre-clearance",
+    "Coverage gate unprintable on committed data: /tmp/v19_sp1500 MISSING, /tmp/v19_minute MISSING; price side = 69 stock CSV + 17 ETF = max 86, not >=700; panel present (150,457,028 B, 30 tags/56 quarters) but has no price series => UNMEASURED, no cycle consumed",
+    "Red Team's 'unproven fourth floor' is wrong: 0.4069227600349413 is exactly the 0.60-turnover floor from tools/v19_score.py; but JSONs must state turnover and never mix pass 0.4083507 with required 0.4046409",
+    "Best measured -0.107 CAGR / 0.8578 DD, Path A $0, Path B $44,010 = 59.76pp below 2.0x floor 0.4906399 and 51.16pp below 0.4046409; short of every band",
+    "No evidence: three_way/ablation null; no 12+ month holdout, no 2x cost pass, no 1-session delay, no 20 paper sessions; DD 0.8578 >> 0.30; WDay/WMon/recovery unmeasured; 2020/2022 not shown",
+    "23/5 mechanism unmeasurable on free IEX 1-min (no NOII/depth/consolidated volume); record unmeasured not falsified; retire intraday on banned-relabel + data-infeasible",
+    "Only policy-clean measurable experiment is OVERLAY-RULE tax-loss harvesting increment on a fixed host: KEEP iff harvest-on minus harvest-off after-tax CAGR >=3.0pp, DD within +2pp, wash-sale correct, 2x net>0; KILL if <3.0pp; 69-survivor/ETF host is diagnostic only, non-promotable without point-in-time membership",
+    "Sizing/cost defects stand: 4 names/side x 5% = 0.40 gross not 1.0 (12.5%/name breaches cap); 5bp/side vs 40bp RT that killed XSEC; 2x + overnight extra = 40-60bp"
   ],
   "lineage": null,
   "change_this_cycle": null,
