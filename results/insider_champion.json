@@ -1,14 +1,14 @@
 {
   "buyers": 2,
   "window_days": 60,
-  "top_n": 3,
+  "top_n": 4,
   "hold_months": 3,
   "min_mcap": 0.0,
   "roic_min": null,
   "stop_loss": null,
   "cash": 0.0,
   "max_per_sector": null,
-  "generation": 2,
+  "generation": 3,
   "history": [
     {
       "field": "top_n",
@@ -21,8 +21,14 @@
       "value": 3,
       "mean_fold_cagr": 0.2755255672416076,
       "holdout_cagr": 0.17311275756994848
+    },
+    {
+      "field": "top_n",
+      "value": 4,
+      "mean_fold_cagr": 0.28829824765002454,
+      "holdout_cagr": 0.17311275756994848
     }
   ],
   "max_positions": 3,
-  "name": "INSIDER-2"
+  "name": "INSIDER-3"
 }
