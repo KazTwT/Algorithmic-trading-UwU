@@ -1,10 +1,10 @@
 {
-  "generated_utc": "2026-12-11T09:39:21Z",
+  "generated_utc": "2026-12-11T10:14:04Z",
   "params": {
     "start": "2011-06-30",
     "end": "2024-12-31",
     "top_n": 10,
-    "hold_months": 6,
+    "hold_months": 3,
     "cost": 0.003
   },
   "universe": {
@@ -15,26 +15,26 @@
   "results": [
     {
       "mechanism": "MOM12",
-      "cagr": 0.44870794390193014,
-      "max_drawdown": -0.26826910493189327,
-      "worst_month": -0.20358050805111627,
-      "turnover_annual": 2.316343846954084,
-      "avg_names": 24.746913580246915,
+      "cagr": 0.7049648448495545,
+      "max_drawdown": -0.23436527493078518,
+      "worst_month": -0.18817060261051666,
+      "turnover_annual": 3.400742842900299,
+      "avg_names": 16.709876543209877,
       "years": 13.505817932922655,
       "after_tax": {
         "inputs": {
-          "cagr": 0.44870794390193014,
-          "max_dd": 0.26826910493189327,
+          "cagr": 0.7049648448495545,
+          "max_dd": 0.23436527493078518,
           "st_rate": 0.37,
           "lt_rate": 0.2,
-          "turnover": 2.316343846954084,
+          "turnover": 3.400742842900299,
           "start_equity": 100000.0
         },
         "path_a_withdrawals": {
           "path": "A",
-          "terminal_pretax": 14511.96,
-          "terminal_after_tax": 14511.96,
-          "taxes_paid": 130044.94,
+          "terminal_pretax": 821143.51,
+          "terminal_after_tax": 821143.51,
+          "taxes_paid": 472284.44,
           "withdrawals_net": 400000.0,
           "ruin": false,
           "ruin_at": null,
@@ -42,21 +42,21 @@
         },
         "path_a_sequence_stress": {
           "path": "A",
-          "terminal_pretax": 72480.57,
-          "terminal_after_tax": 0.0,
-          "taxes_paid": 72264.47,
-          "withdrawals_net": 200000.0,
-          "ruin": true,
-          "ruin_at": "2032-09-01",
+          "terminal_pretax": 502048.73,
+          "terminal_after_tax": 502048.73,
+          "taxes_paid": 336743.68,
+          "withdrawals_net": 400000.0,
+          "ruin": false,
+          "ruin_at": null,
           "notes": [
-            "applied 27% drawdown stress at 2030-10-15"
+            "applied 23% drawdown stress at 2030-10-15"
           ]
         },
         "path_b_compound": {
           "path": "B",
-          "terminal_pretax": 727325.29,
-          "terminal_after_tax": 727325.29,
-          "taxes_paid": 256142.04,
+          "terminal_pretax": 1791696.1,
+          "terminal_after_tax": 1791696.1,
+          "taxes_paid": 710269.69,
           "withdrawals_net": 0.0,
           "ruin": false,
           "ruin_at": null,
@@ -68,80 +68,81 @@
           "dd_ok": true,
           "path_a_funds_school": true,
           "path_b_after_tax_ok": true,
+          "cagr_vs_35_floor": true,
           "pass": true
         }
       }
     },
     {
       "mechanism": "BUYBACK",
-      "cagr": 0.17560570450316737,
-      "max_drawdown": -0.298917387076591,
-      "worst_month": -0.20750436000132932,
-      "turnover_annual": 1.1750663479358978,
-      "avg_names": 14.030864197530864,
+      "cagr": 0.19246367860045677,
+      "max_drawdown": -0.3091783055459738,
+      "worst_month": -0.2191031830208584,
+      "turnover_annual": 1.4206432088365908,
+      "avg_names": 11.783950617283951,
       "years": 13.505817932922655,
       "after_tax": {
-        "error": "{\n  \"inputs\": {\n    \"cagr\": 0.17560570450316737,\n    \"max_dd\": 0.298917387076591,\n    \"st_rate\": 0.37,\n    \"lt_rate\": 0.2,\n    \"turnover\": 1.1750663479358978,\n    \"start_equity\": 100000.0\n  },\n  \"path"
+        "error": "{\n  \"inputs\": {\n    \"cagr\": 0.19246367860045677,\n    \"max_dd\": 0.3091783055459738,\n    \"st_rate\": 0.37,\n    \"lt_rate\": 0.2,\n    \"turnover\": 1.4206432088365908,\n    \"start_equity\": 100000.0\n  },\n  \"pat"
       }
     },
     {
       "mechanism": "QUALITY",
-      "cagr": 0.1868070199174341,
-      "max_drawdown": -0.2835918028981409,
-      "worst_month": -0.1644730219837136,
-      "turnover_annual": 1.3907956792648217,
-      "avg_names": 14.919753086419753,
+      "cagr": 0.20564870445041228,
+      "max_drawdown": -0.2899873449152609,
+      "worst_month": -0.18537534983404624,
+      "turnover_annual": 1.6369914750623231,
+      "avg_names": 12.061728395061728,
       "years": 13.505817932922655,
       "after_tax": {
-        "error": "{\n  \"inputs\": {\n    \"cagr\": 0.1868070199174341,\n    \"max_dd\": 0.2835918028981409,\n    \"st_rate\": 0.37,\n    \"lt_rate\": 0.2,\n    \"turnover\": 1.3907956792648217,\n    \"start_equity\": 100000.0\n  },\n  \"path"
+        "error": "{\n  \"inputs\": {\n    \"cagr\": 0.20564870445041228,\n    \"max_dd\": 0.2899873449152609,\n    \"st_rate\": 0.37,\n    \"lt_rate\": 0.2,\n    \"turnover\": 1.6369914750623231,\n    \"start_equity\": 100000.0\n  },\n  \"pat"
       }
     },
     {
       "mechanism": "INSIDER",
-      "cagr": 0.2532674993265023,
-      "max_drawdown": -0.39158059810445867,
-      "worst_month": -0.2720958217846633,
-      "turnover_annual": 2.732009197128969,
-      "avg_names": 28.666666666666668,
+      "cagr": 0.2390697679971754,
+      "max_drawdown": -0.47061483252560665,
+      "worst_month": -0.33942973157462375,
+      "turnover_annual": 4.4390671448255405,
+      "avg_names": 17.419753086419753,
       "years": 13.505817932922655,
       "after_tax": {
-        "error": "{\n  \"inputs\": {\n    \"cagr\": 0.2532674993265023,\n    \"max_dd\": 0.39158059810445867,\n    \"st_rate\": 0.37,\n    \"lt_rate\": 0.2,\n    \"turnover\": 2.732009197128969,\n    \"start_equity\": 100000.0\n  },\n  \"path"
+        "error": "{\n  \"inputs\": {\n    \"cagr\": 0.2390697679971754,\n    \"max_dd\": 0.47061483252560665,\n    \"st_rate\": 0.37,\n    \"lt_rate\": 0.2,\n    \"turnover\": 4.4390671448255405,\n    \"start_equity\": 100000.0\n  },\n  \"pat"
       }
     },
     {
       "mechanism": "IB",
-      "cagr": 0.1795509546355485,
-      "max_drawdown": -0.40960904274332477,
-      "worst_month": -0.296920105657172,
-      "turnover_annual": 2.7287330011282758,
-      "avg_names": 14.598765432098766,
+      "cagr": 0.11083341664872881,
+      "max_drawdown": -0.4833225421906814,
+      "worst_month": -0.35615137823788845,
+      "turnover_annual": 4.418424951761018,
+      "avg_names": 8.895061728395062,
       "years": 13.505817932922655,
       "after_tax": {
-        "error": "{\n  \"inputs\": {\n    \"cagr\": 0.1795509546355485,\n    \"max_dd\": 0.40960904274332477,\n    \"st_rate\": 0.37,\n    \"lt_rate\": 0.2,\n    \"turnover\": 2.7287330011282758,\n    \"start_equity\": 100000.0\n  },\n  \"pat"
+        "error": "{\n  \"inputs\": {\n    \"cagr\": 0.11083341664872881,\n    \"max_dd\": 0.4833225421906814,\n    \"st_rate\": 0.37,\n    \"lt_rate\": 0.2,\n    \"turnover\": 4.418424951761018,\n    \"start_equity\": 100000.0\n  },\n  \"path"
       }
     },
     {
       "mechanism": "IQR",
-      "cagr": 0.19382704766808456,
-      "max_drawdown": -0.35195946333270456,
-      "worst_month": -0.2536389149715882,
-      "turnover_annual": 2.713006130375886,
-      "avg_names": 24.135802469135804,
+      "cagr": 0.18120510820866165,
+      "max_drawdown": -0.4097964689091681,
+      "worst_month": -0.292547934612741,
+      "turnover_annual": 4.464721536701962,
+      "avg_names": 14.654320987654321,
       "years": 13.505817932922655,
       "after_tax": {
-        "error": "{\n  \"inputs\": {\n    \"cagr\": 0.19382704766808456,\n    \"max_dd\": 0.35195946333270456,\n    \"st_rate\": 0.37,\n    \"lt_rate\": 0.2,\n    \"turnover\": 2.713006130375886,\n    \"start_equity\": 100000.0\n  },\n  \"pat"
+        "error": "{\n  \"inputs\": {\n    \"cagr\": 0.18120510820866165,\n    \"max_dd\": 0.4097964689091681,\n    \"st_rate\": 0.37,\n    \"lt_rate\": 0.2,\n    \"turnover\": 4.464721536701962,\n    \"start_equity\": 100000.0\n  },\n  \"path"
       }
     },
     {
       "mechanism": "IBQ",
-      "cagr": 0.178746718081378,
-      "max_drawdown": -0.41639159248114843,
-      "worst_month": -0.3036271811038179,
-      "turnover_annual": 2.7318971366706037,
-      "avg_names": 11.067901234567902,
+      "cagr": 0.14027785314865748,
+      "max_drawdown": -0.48092965076783745,
+      "worst_month": -0.3456161629050972,
+      "turnover_annual": 4.3707284685311985,
+      "avg_names": 6.777777777777778,
       "years": 13.505817932922655,
       "after_tax": {
-        "error": "{\n  \"inputs\": {\n    \"cagr\": 0.178746718081378,\n    \"max_dd\": 0.41639159248114843,\n    \"st_rate\": 0.37,\n    \"lt_rate\": 0.2,\n    \"turnover\": 2.7318971366706037,\n    \"start_equity\": 100000.0\n  },\n  \"path"
+        "error": "{\n  \"inputs\": {\n    \"cagr\": 0.14027785314865748,\n    \"max_dd\": 0.48092965076783745,\n    \"st_rate\": 0.37,\n    \"lt_rate\": 0.2,\n    \"turnover\": 4.3707284685311985,\n    \"start_equity\": 100000.0\n  },\n  \"pa"
       }
     }
   ]
