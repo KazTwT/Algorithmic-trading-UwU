@@ -1,5 +1,5 @@
 {
-  "run_utc": "2026-12-10 22:37 UTC",
+  "run_utc": "2026-12-11 02:41 UTC",
   "model": "tokenrouter/deepseek/deepseek-v4.1-flash-1017-free",
   "consensus": false,
   "strategy_name": null,
@@ -20,16 +20,16 @@
   "cagr_oos": null,
   "max_drawdown_measured": null,
   "gatekeeper_reasons": [
-    "Event retired on secure falsifier: banned short-term reversal relabel, net -2.9986pct, DD -34.69pct, turnover 5.1948, 2x -4.97pct/-50.98pct, holdout -1.98pct/-8.22pct n=43 alpha t=0.43, required 0.4906, gap 52.06pp, Path A $0 ruin 2030-09-01, Path B $80,187.48",
-    "Gate delta -93.4bps arithmetic correct but volshock_result.json also records vol_gate_adds_pp_cagr=+0.63 (opposite sign to -9.15bps event-alpha delta); do not rest freeze on one gate metric; strike -9.15 and -13.7 as headline",
-    "Overnight_pnl_share unstable (dev -0.832, holdout +3.297, down_only -0.635/+1.415, 2020 +0.294, 2022 -0.308): both '83pct loss overnight' and 'opposite-signed no-gap' are overreads; robust result is both 23/5 legs negative (OOS overnight_only -2.10pct/-13.77pct, intraday_flatten -3.54pct/-45.17pct)",
-    "Cost: adopt turnover-aware spread once in/out + 2-5bp/night (5.0-12.6pct/yr), not 252x15bp=37.8pct/yr full-spread-per-night; Arm S/Arm F pre-registered; KEEP independent of flattering arm",
-    "RETENTION reproduction rejected as test-gaming: no committed tools/v19_retention.py; 75.185718x/0.374672 traces to condemned annual.csv (28679 rows present); implies ~48-54pct at DD 37.47pct>30pct; n=1 FY21-22; beta-only neutralization; reflection.json STILL orders it - amend before builder",
-    "Adopted multi-cohort factor-neutralized L/S is DATA_BLOCKED: /tmp/v19_sp1500 absent (only 69 stock CSVs + 49 ETFs); requires >=700-name priced intersection; 69 survivors inadmissible",
-    "Only runnable step is retention certification on panel.csv.gz (20972794 rows, 2011q1-2024q4, no split tag) with within-panel split detection; KILL if <300 long or <300 faux-shrink per formation year, unresolved splits >2pct, or coverage <60pct; no return claim, no holdout spent",
-    "Governance: concentrated_result.json stale (probes /tmp/v19_fsds though panel present at data/sec_fundamentals); C/D 0.406923/0.30=1.356 not 1.389; conflicting flow-alpha falsifier vs L/S; best.json stale (GAT -9.04pct vs high-water -2.9986pct); denominators 1021 vs 2025 vs 14334 unreconciled",
-    "BEDROCK 3-5 name book cannot be factor-neutralized; hidden quality/size/low-beta and overnight gap risk (20pct weight x -25pct = -5pct book) = unreported beta, automatic rejection absent factor loadings and survivorship-matched benchmark",
-    "No candidate has three-way premium/DD-control-cost/net, 12+ holdout months, 1-session delay, 2x costs, or 20 paper sessions; no measured net OOS >= 0.4906 at <=30pct DD; nothing promotable"
+    "Event frozen on secure falsifier: net -2.9986pct, DD -34.69pct, turnover 5.1948, 2x -4.97pct/-50.98pct, holdout -1.98pct/-8.22pct n=43 alpha t=0.43; banned short-term reversal relabel; required 0.4906; gap 52.06pp; Path A $0 ruin 2030-09-01, Path B $80,187.48",
+    "Gate delta sign conflict: volshock_result.json vol_gate_adds_pp_cagr=+0.63 vs -9.15bps; strike -9.15 and -13.7; cite -93.4 only as event-study marginal",
+    "Overnight_pnl_share unstable (dev -0.832, holdout +3.297, down_only +1.415, 2020 +0.294, 2022 -0.308); both 23/5 legs negative; 2-5bp/night is unmeasured; no harvestable close-to-open drift",
+    "Builder certification not PIT-admissible: deduped by latest ddate per (cik,fy) not accepted<=formation cutoff; split criterion 2 is detector false-positive (2.42pct obs, 26.1pct CIKs); require equity/APIC conditioning and rerun",
+    "Builder universe-restoration audit vacuous: >=300 long unsatisfiable given all-four fundamental set 2462 CIKs at 149-273 long; prices cannot add fundamental-tagged CIKs; no ticker->CIK map shown (36/69 unpadded is not a join); denominators 1021/2025/2462/14334 separate",
+    "One decisive experiment: PIT-correct retention recertification; KILL if any formation year 2014-2022 <300 long or <300 faux-shrink after split-exclusion, unresolved splits >2pct, or coverage <60pct",
+    "SPINFLOW parked: only non-relabel mechanism (Form 10 supply shock; closest banned short-term reversal + cross-sectional momentum) but data absent (no stub prices/ex-dates; sp1500 missing) and pivot would be fourth lineage shift; falsifier net >=+1.5pct and t>=2 over 15 sessions",
+    "Hidden beta: 3-5 name book cannot be factor-neutralized; 20pct weight x -25pct overnight gap = -5pct book in one print; automatic rejection absent loadings, worst-day >=-6pct, recovery <=18mo",
+    "Governance: reflection.json still orders ghost 75.185718x/0.374672 +/-0.5pp; best.json stale GAT -0.0904 vs -0.029986; concentrated_result.json stale /tmp/v19_fsds path and C/D 1.356 not 1.389; conflicting flow-alpha falsifier; quarantine annual.csv 28678 rows",
+    "No three-way report, no 12+ holdout months, no 1-session delay, no 2x costs, no 20 paper sessions; no measured net OOS >=0.4906 at <=30pct DD; nothing promotable"
   ],
   "lineage": null,
   "change_this_cycle": null,
