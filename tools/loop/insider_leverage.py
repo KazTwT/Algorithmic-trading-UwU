@@ -150,11 +150,12 @@ def main(argv: list[str] | None = None) -> int:
     result = {"windows": {}}
 
     for name, (start, end) in windows.items():
-        metrics, curve = run_variant(
+        metrics, curve_series = run_variant(
             variant, prices, fundamentals, insiders,
             pd.Timestamp(start), pd.Timestamp(end), 0.003,
             return_curve=True,
         )
+        curve = list(curve_series)
         result["windows"][name] = {
             "base": {
                 "cagr": metrics["cagr"],
