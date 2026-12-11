@@ -7,7 +7,7 @@ international equities can raise the defensible CAGR of the existing trend
 book without increasing drawdown.
 
 **Branch:** `loop/v12-nocrypto`. **Data:** `data/yahoo_all`, 29 real US-listed
-ETFs, 2010-01-04 → 2026-12-09. No crypto, no leveraged ETFs, no synthetic
+ETFs, 2010-01-04 → 2026-12-10. No crypto, no leveraged ETFs, no synthetic
 series, no back-filled tickers.
 
 ---
@@ -50,9 +50,9 @@ contract and no synthetic price.
 | Item | Value |
 |---|---|
 | Snapshot | `data/yahoo_all/*.csv` |
-| Sessions | 4,260 |
+| Sessions | 4,261 |
 | First bar | 2010-01-04 |
-| Last bar | 2026-12-09 |
+| Last bar | 2026-12-10 |
 | Cash proxy | BIL total return, every session |
 | Late inceptions | `XLRE` 2015-10-08, `XLC` 2018-06-19, `SGOV` 2020-06-01 |
 | Adjusted prices | `adjclose/close` factor applied to open/high/low/close |
@@ -99,9 +99,9 @@ reported only as a robustness check.
 
 ## 2. Phase 1 — sleeve screen
 
-Each sleeve is simulated once over the full 2010-01-04 → 2026-12-09 path, then
+Each sleeve is simulated once over the full 2010-01-04 → 2026-12-10 path, then
 sliced into IS (2010-01-04 → 2018-12-31) and OOS (2019-01-01 → 2026-12-07; the
-final two snapshot sessions are excluded from the OOS slice). Slices share the
+final three snapshot sessions are excluded from the OOS slice). Slices share the
 same continuous path, so there is no boundary restart.
 
 ### 2.1 Phase 1.1 — cross-asset time-series trend
@@ -178,7 +178,7 @@ selected: choosing it on OOS 14.57% would be exactly the year-specific /
 window-specific tuning the brief forbids. The primary commodity row stays the
 pre-specified SMA200 rule.
 
-### 2.8 Full-run context (2010-01-04 → 2026-12-09)
+### 2.8 Full-run context (2010-01-04 → 2026-12-10)
 
 | Book | CAGR | Sharpe | MaxDD | Vol | Worst month |
 |---|---:|---:|---:|---:|---:|
