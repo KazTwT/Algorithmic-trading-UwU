@@ -1,0 +1,198 @@
+{
+  "status": "RAN",
+  "generated_utc": "2026-12-12T06:52:45Z",
+  "params": {
+    "start": "2011-06-30",
+    "end": "2023-12-31",
+    "buyers": 2,
+    "window_days": 60,
+    "horizon_months": 12,
+    "min_value": 10000.0,
+    "max_value": 1000000000.0,
+    "footnote_patterns": [
+      "private placement",
+      "subscription agreement",
+      "rights offering",
+      "outside the range",
+      "not in the open market",
+      "affiliate purchase",
+      "issuer repurchase"
+    ]
+  },
+  "event_counts": {
+    "pre_filter_events": 6626,
+    "raw_p_baseline_events": 6626,
+    "post_filter_events": 4571,
+    "net_events_removed_from_raw_p": 2055,
+    "pre_filter_cohorts": 151,
+    "post_filter_cohorts": 151
+  },
+  "metrics": {
+    "pre_filter_premium_pct": -65.66552676632969,
+    "pre_filter_t_stat": -2.0342402714124184,
+    "raw_p_baseline_premium_pct": -65.66552676632969,
+    "raw_p_baseline_t_stat": -2.0342402714124184,
+    "post_filter_premium_pct": -65.81803074080335,
+    "post_filter_t_stat": -2.039146143489352,
+    "post_filter_hit_rate": 0.4171953620651936,
+    "after_footnotes_only_premium_pct": -65.66395695975584,
+    "after_footnotes_only_t_stat": -2.0342020264844525,
+    "cluster_premium_survives_t_ge_3": false,
+    "survives_after_private_placements_only_t_ge_3": false
+  },
+  "panel_audit": {
+    "raw_rows": 5085462,
+    "after_trans_code_p": 707355,
+    "dropped_trans_code_not_p": 4378107,
+    "after_acquired_disp_a": 704920,
+    "dropped_not_acquired_a": 2435,
+    "after_direct_ownership_d": 338406,
+    "dropped_not_direct_d": 366514,
+    "after_single_owner_accession": 264056,
+    "dropped_joint_or_multi_owner": 74350,
+    "after_footnote_exclusion": 263247,
+    "dropped_footnote_total": 809,
+    "dropped_footnote_by_keyword_sequential": {
+      "private placement": 530,
+      "subscription agreement": 104,
+      "rights offering": 204,
+      "outside the range": 0,
+      "not in the open market": 0,
+      "affiliate purchase": 0,
+      "issuer repurchase": 0
+    },
+    "after_positive_and_valid_date": 255101,
+    "dropped_non_positive_or_invalid": 8146,
+    "after_value_10k_to_1b": 126591,
+    "dropped_value_out_of_bounds": 128510,
+    "marginal_on_valid_p_baseline": {
+      "baseline_rows": 403109,
+      "not_acquired_a": 1245,
+      "not_direct_d": 229331,
+      "multi_owner_accession": 215849,
+      "footnote_excluded_total": 2139,
+      "footnote_excluded_by_keyword": {
+        "private placement": 1187,
+        "subscription agreement": 631,
+        "rights offering": 401,
+        "outside the range": 0,
+        "not in the open market": 0,
+        "affiliate purchase": 0,
+        "issuer repurchase": 3
+      }
+    }
+  },
+  "events_removed_by_exclusion": {
+    "not_acquired_disp_A": {
+      "rows_removed": 1245,
+      "events_after": 6614,
+      "events_removed": 12,
+      "mean_excess_pct": -65.6999613335349,
+      "t_stat": -2.035188257562864
+    },
+    "not_direct_ownership_D": {
+      "rows_removed": 229331,
+      "events_after": 4779,
+      "events_removed": 1847,
+      "mean_excess_pct": -65.81758507623616,
+      "t_stat": -2.037127426061416
+    },
+    "joint_or_multi_owner_accession": {
+      "rows_removed": 215849,
+      "events_after": 5820,
+      "events_removed": 806,
+      "mean_excess_pct": -66.69191865709966,
+      "t_stat": -2.064134967928011
+    },
+    "footnotes_all": {
+      "rows_removed": 2139,
+      "events_after": 6612,
+      "events_removed": 14,
+      "mean_excess_pct": -65.66395695975584,
+      "t_stat": -2.0342020264844525
+    },
+    "footnote:private placement": {
+      "rows_removed": 1187,
+      "events_after": 6618,
+      "events_removed": 8,
+      "mean_excess_pct": -65.64541630744982,
+      "t_stat": -2.0336096630623737
+    },
+    "footnote:subscription agreement": {
+      "rows_removed": 631,
+      "events_after": 6624,
+      "events_removed": 2,
+      "mean_excess_pct": -65.66106820123628,
+      "t_stat": -2.0340984029622553
+    },
+    "footnote:rights offering": {
+      "rows_removed": 401,
+      "events_after": 6622,
+      "events_removed": 4,
+      "mean_excess_pct": -65.68852598372911,
+      "t_stat": -2.034974520247404
+    },
+    "footnote:outside the range": {
+      "rows_removed": 0,
+      "events_after": 6626,
+      "events_removed": 0,
+      "mean_excess_pct": -65.66552676632969,
+      "t_stat": -2.0342402714124184
+    },
+    "footnote:not in the open market": {
+      "rows_removed": 0,
+      "events_after": 6626,
+      "events_removed": 0,
+      "mean_excess_pct": -65.66552676632969,
+      "t_stat": -2.0342402714124184
+    },
+    "footnote:affiliate purchase": {
+      "rows_removed": 0,
+      "events_after": 6626,
+      "events_removed": 0,
+      "mean_excess_pct": -65.66552676632969,
+      "t_stat": -2.0342402714124184
+    },
+    "footnote:issuer repurchase": {
+      "rows_removed": 3,
+      "events_after": 6626,
+      "events_removed": 0,
+      "mean_excess_pct": -65.66552676632969,
+      "t_stat": -2.0342402714124184
+    }
+  },
+  "exclusion_waterfall": [
+    {
+      "step": "acquired_disp_A",
+      "rows_after": 401864,
+      "events_after": 6614,
+      "events_removed_step": 12,
+      "mean_excess_pct": -65.6999613335349,
+      "t_stat": -2.035188257562864
+    },
+    {
+      "step": "direct_ownership_D",
+      "rows_after": 172990,
+      "events_after": 4773,
+      "events_removed_step": 1841,
+      "mean_excess_pct": -65.84610884761928,
+      "t_stat": -2.0380338362288697
+    },
+    {
+      "step": "single_owner_accession",
+      "rows_after": 127178,
+      "events_after": 4573,
+      "events_removed_step": 200,
+      "mean_excess_pct": -65.8209677790449,
+      "t_stat": -2.0392394607262814
+    },
+    {
+      "step": "footnotes_excluded",
+      "rows_after": 126591,
+      "events_after": 4571,
+      "events_removed_step": 2,
+      "mean_excess_pct": -65.81803074080335,
+      "t_stat": -2.039146143489352
+    }
+  ]
+}

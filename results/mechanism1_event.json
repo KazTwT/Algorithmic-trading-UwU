@@ -1,0 +1,63 @@
+{
+  "status": "RAN",
+  "generated_utc": "2026-12-12T06:53:39Z",
+  "params": {
+    "first_role": "Director and NOT Officer",
+    "first_min_value": 25000.0,
+    "second_role": "Officer (different owner_cik)",
+    "second_min_value": 50000.0,
+    "session_window": [
+      2,
+      40
+    ],
+    "vwap_ratio_max": 0.95,
+    "min_direct_ownership_increase": 0.1,
+    "max_filing_lag_sessions": 3,
+    "require_signal_close_below_first_vwap": true,
+    "entry": "next_session_open",
+    "hold": "12_months_or_delisting"
+  },
+  "event_counts": {
+    "total_qualifying_signals": 110,
+    "completed_events": 110,
+    "censored_incomplete_events": 0,
+    "delisted_mid_hold": 0,
+    "monthly_cohorts": 42
+  },
+  "qualifying_events_by_year": {
+    "2011": 6,
+    "2012": 6,
+    "2013": 3,
+    "2014": 1,
+    "2015": 5,
+    "2016": 4,
+    "2017": 2,
+    "2018": 9,
+    "2019": 10,
+    "2020": 35,
+    "2021": 4,
+    "2022": 11,
+    "2023": 13,
+    "2024": 1
+  },
+  "survivorship_audit": {
+    "structural_pairs_missing_price_ticker": 982,
+    "structural_plus_raw_vwap_missing_price_ticker": 463,
+    "missing_signal_or_entry_bars": 4,
+    "missing_trans_date_price_for_split_adj": 0,
+    "total_lost_missing_price_data": 467
+  },
+  "metrics": {
+    "mean_12m_return": 1.1700115481953681,
+    "median_12m_return": 0.4398389502892116,
+    "mean_12m_excess": 0.5776798485266089,
+    "mean_12m_excess_pct": 57.767984852660895,
+    "median_12m_excess": -0.031276710294342314,
+    "median_12m_excess_pct": -3.1276710294342314,
+    "cohort_mean_excess": -0.08818975478694238,
+    "cohort_mean_excess_pct": -8.818975478694238,
+    "t_stat_monthly_cohorts": -0.39250797074516486,
+    "hit_rate_vs_universe": 0.4727272727272727,
+    "hit_rate_positive_return": 0.8272727272727273
+  }
+}
