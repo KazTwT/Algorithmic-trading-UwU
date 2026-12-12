@@ -1,5 +1,7 @@
 {
-  "generated_utc": "2026-12-12T14:27:18Z",
+  "generated_utc": "2026-12-12T19:50:24Z",
+  "insiders_source": "data/sec_insiders/insider_purchases_clean.csv.gz",
+  "insiders_rows": 125497,
   "champion_before": {
     "buyers": 2,
     "window_days": 60,
@@ -35,17 +37,123 @@
   },
   "champion_scores": {
     "fold_cagr": [
-      0.27370839223050125,
-      0.11257828895469357,
-      0.09242972204489242,
-      0.37949094525909755,
-      0.583283889760938
+      -0.02242239437299587,
+      0.010251090103450045,
+      0.0021757294502213753,
+      0.04787985783386839,
+      0.2325756184239598
     ],
-    "mean_fold_cagr": 0.28829824765002454,
-    "holdout_cagr": 0.17311275756994848,
-    "holdout_dd": -0.2616572625154735,
+    "mean_fold_cagr": 0.05409198028770075,
+    "dev_cagr": 0.07255659000995474,
+    "dev_dd": -0.5719269428094239,
+    "dev_names": 2.9285714285714284,
+    "dev_turnover": 5.3894285900443055,
+    "holdout_cagr": -0.20166851027567068,
+    "holdout_dd": -0.4863011169920092,
     "holdout_names": 3.0,
-    "dev_dd": -0.2576624532455615
+    "holdout_turnover": 5.693098591549297,
+    "after_tax_dev": {
+      "inputs": {
+        "cagr": 0.07255659000995474,
+        "max_dd": 0.5719269428094239,
+        "st_rate": 0.37,
+        "lt_rate": 0.2,
+        "turnover": 5.3894285900443055,
+        "start_equity": 100000.0
+      },
+      "path_a_withdrawals": {
+        "path": "A",
+        "terminal_pretax": 20879.52,
+        "terminal_after_tax": 0.0,
+        "taxes_paid": 8480.93,
+        "withdrawals_net": 100000.0,
+        "ruin": true,
+        "ruin_at": "2031-09-01",
+        "notes": []
+      },
+      "path_a_sequence_stress": {
+        "path": "A",
+        "terminal_pretax": 52203.52,
+        "terminal_after_tax": 0.0,
+        "taxes_paid": 6103.66,
+        "withdrawals_net": 0.0,
+        "ruin": true,
+        "ruin_at": "2030-09-01",
+        "notes": [
+          "applied 57% drawdown stress at 2030-10-15"
+        ]
+      },
+      "path_b_compound": {
+        "path": "B",
+        "terminal_pretax": 144458.34,
+        "terminal_after_tax": 144458.34,
+        "taxes_paid": 17363.91,
+        "withdrawals_net": 0.0,
+        "ruin": false,
+        "ruin_at": null,
+        "notes": []
+      },
+      "required_cagr_for_100k_left": 0.4906399363997546,
+      "gate": {
+        "cagr_ok": false,
+        "dd_ok": false,
+        "path_a_funds_school": false,
+        "path_b_after_tax_ok": true,
+        "cagr_vs_35_floor": false,
+        "pass": false
+      }
+    },
+    "after_tax_holdout": {
+      "inputs": {
+        "cagr": -0.20166851027567068,
+        "max_dd": 0.4863011169920092,
+        "st_rate": 0.37,
+        "lt_rate": 0.2,
+        "turnover": 5.693098591549297,
+        "start_equity": 100000.0
+      },
+      "path_a_withdrawals": {
+        "path": "A",
+        "terminal_pretax": 44186.42,
+        "terminal_after_tax": 0.0,
+        "taxes_paid": 0.0,
+        "withdrawals_net": 0.0,
+        "ruin": true,
+        "ruin_at": "2030-09-01",
+        "notes": []
+      },
+      "path_a_sequence_stress": {
+        "path": "A",
+        "terminal_pretax": 22698.51,
+        "terminal_after_tax": 0.0,
+        "taxes_paid": 0.0,
+        "withdrawals_net": 0.0,
+        "ruin": true,
+        "ruin_at": "2030-09-01",
+        "notes": [
+          "applied 49% drawdown stress at 2030-10-15"
+        ]
+      },
+      "path_b_compound": {
+        "path": "B",
+        "terminal_pretax": 19524.39,
+        "terminal_after_tax": 19524.39,
+        "taxes_paid": 0.0,
+        "withdrawals_net": 0.0,
+        "ruin": false,
+        "ruin_at": null,
+        "notes": []
+      },
+      "required_cagr_for_100k_left": 0.4906399363997546,
+      "gate": {
+        "cagr_ok": false,
+        "dd_ok": false,
+        "path_a_funds_school": false,
+        "path_b_after_tax_ok": false,
+        "cagr_vs_35_floor": false,
+        "pass": false
+      }
+    }
   },
   "folds": [
     [
@@ -80,25 +188,131 @@
       "value": 1,
       "scores": {
         "fold_cagr": [
-          0.2912954097236935,
-          0.16386064105997877,
-          -0.004242148900082343,
-          0.003782615125036193,
-          0.11402779407876351
+          0.11792057713837711,
+          0.34464836773401974,
+          0.23204493297695605,
+          0.12075191018118625,
+          0.24126366069711236
         ],
-        "mean_fold_cagr": 0.11374486221747793,
-        "holdout_cagr": 0.09422990967420786,
-        "holdout_dd": -0.23292350691494224,
+        "mean_fold_cagr": 0.2113258897455303,
+        "dev_cagr": 0.20385011006201692,
+        "dev_dd": -0.40399240087818666,
+        "dev_names": 3.0,
+        "dev_turnover": 5.08322908522283,
+        "holdout_cagr": 0.07191843192577241,
+        "holdout_dd": -0.27740857339865355,
         "holdout_names": 3.0,
-        "dev_dd": -0.4121840503910116
+        "holdout_turnover": 5.247253521126761,
+        "after_tax_dev": {
+          "inputs": {
+            "cagr": 0.20385011006201692,
+            "max_dd": 0.40399240087818666,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.08322908522283,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 70711.55,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 28995.62,
+            "withdrawals_net": 100000.0,
+            "ruin": true,
+            "ruin_at": "2031-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 1354.21,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 18560.76,
+            "withdrawals_net": 100000.0,
+            "ruin": true,
+            "ruin_at": "2031-09-01",
+            "notes": [
+              "applied 40% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 266831.4,
+            "terminal_after_tax": 266831.4,
+            "taxes_paid": 66181.12,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": true,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        },
+        "after_tax_holdout": {
+          "inputs": {
+            "cagr": 0.07191843192577241,
+            "max_dd": 0.27740857339865355,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.247253521126761,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 20676.5,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 8398.12,
+            "withdrawals_net": 100000.0,
+            "ruin": true,
+            "ruin_at": "2031-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 87971.03,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 6047.59,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 28% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 144005.57,
+            "terminal_after_tax": 144005.57,
+            "taxes_paid": 17185.8,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": true,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": true,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        }
       },
       "verdict": {
-        "kept": false,
-        "folds_won": 2,
-        "improved": false,
-        "consistent": false,
-        "holdout_ok": false,
-        "dd_ok": false,
+        "kept": true,
+        "folds_won": 5,
+        "improved": true,
+        "consistent": true,
+        "holdout_ok": true,
+        "dd_ok": true,
         "stable": true
       }
     },
@@ -107,26 +321,132 @@
       "value": 3,
       "scores": {
         "fold_cagr": [
-          0.25194000218551804,
-          0.23812008287541464,
-          0.2859633930474672,
-          0.2223887604785546,
-          0.43484365775733336
+          -0.0648620480041352,
+          0.14391880258642753,
+          0.255296374710392,
+          0.1011022473623937,
+          0.24302165266672215
         ],
-        "mean_fold_cagr": 0.2866511792688576,
-        "holdout_cagr": 0.1333468111313021,
-        "holdout_dd": -0.21233390861118584,
-        "holdout_names": 3.0,
-        "dev_dd": -0.439085922134844
+        "mean_fold_cagr": 0.13569540586436005,
+        "dev_cagr": 0.13866602849227827,
+        "dev_dd": -0.7135085948886555,
+        "dev_names": 2.357142857142857,
+        "dev_turnover": 5.073709929632525,
+        "holdout_cagr": -0.2122809919725801,
+        "holdout_dd": -0.5242352806288835,
+        "holdout_names": 2.7714285714285714,
+        "holdout_turnover": 5.0071830985915495,
+        "after_tax_dev": {
+          "inputs": {
+            "cagr": 0.13866602849227827,
+            "max_dd": 0.7135085948886555,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.073709929632525,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 43902.08,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 17914.06,
+            "withdrawals_net": 100000.0,
+            "ruin": true,
+            "ruin_at": "2031-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 41438.34,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 12144.46,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 71% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 198281.95,
+            "terminal_after_tax": 198281.95,
+            "taxes_paid": 38685.95,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": true,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        },
+        "after_tax_holdout": {
+          "inputs": {
+            "cagr": -0.2122809919725801,
+            "max_dd": 0.5242352806288835,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.0071830985915495,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 42093.31,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 20026.51,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 52% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 17718.47,
+            "terminal_after_tax": 17718.47,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": false,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        }
       },
       "verdict": {
         "kept": false,
-        "folds_won": 2,
-        "improved": false,
-        "consistent": false,
+        "folds_won": 4,
+        "improved": true,
+        "consistent": true,
         "holdout_ok": false,
         "dd_ok": false,
-        "stable": true
+        "stable": false
       }
     },
     {
@@ -134,17 +454,123 @@
       "value": 3,
       "scores": {
         "fold_cagr": [
-          0.24041179868166718,
-          0.08891855822512751,
-          0.09145699748163816,
-          0.3735565920586672,
-          0.583283889760938
+          -0.02242239437299587,
+          0.010251090103450045,
+          0.0021757294502213753,
+          0.03808201109317788,
+          0.21712587367704073
         ],
-        "mean_fold_cagr": 0.2755255672416076,
-        "holdout_cagr": 0.17311275756994848,
-        "holdout_dd": -0.2616572625154735,
+        "mean_fold_cagr": 0.04904246199017883,
+        "dev_cagr": 0.06880805222822461,
+        "dev_dd": -0.5873851502493916,
+        "dev_names": 2.9285714285714284,
+        "dev_turnover": 5.408466901224916,
+        "holdout_cagr": -0.20166851027567068,
+        "holdout_dd": -0.4863011169920092,
         "holdout_names": 3.0,
-        "dev_dd": -0.2576624532455617
+        "holdout_turnover": 5.693098591549297,
+        "after_tax_dev": {
+          "inputs": {
+            "cagr": 0.06880805222822461,
+            "max_dd": 0.5873851502493916,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.408466901224916,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 19692.09,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 7996.67,
+            "withdrawals_net": 100000.0,
+            "ruin": true,
+            "ruin_at": "2031-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 49819.99,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 5774.96,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 59% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 141815.67,
+            "terminal_after_tax": 141815.67,
+            "taxes_paid": 16324.64,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": true,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        },
+        "after_tax_holdout": {
+          "inputs": {
+            "cagr": -0.20166851027567068,
+            "max_dd": 0.4863011169920092,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.693098591549297,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 44186.42,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 22698.51,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 49% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 19524.39,
+            "terminal_after_tax": 19524.39,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": false,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        }
       },
       "verdict": {
         "kept": false,
@@ -161,24 +587,130 @@
       "value": 5,
       "scores": {
         "fold_cagr": [
-          0.27370839223050125,
-          0.11257828895469357,
-          0.09242972204489242,
-          0.37949094525909755,
-          0.583283889760938
+          -0.02242239437299587,
+          0.010251090103450045,
+          0.0021757294502213753,
+          0.04787985783386839,
+          0.2325756184239598
         ],
-        "mean_fold_cagr": 0.28829824765002454,
-        "holdout_cagr": 0.15957815955228605,
-        "holdout_dd": -0.2616572625154735,
+        "mean_fold_cagr": 0.05409198028770075,
+        "dev_cagr": 0.07255659000995474,
+        "dev_dd": -0.5719269428094239,
+        "dev_names": 2.9285714285714284,
+        "dev_turnover": 5.3894285900443055,
+        "holdout_cagr": -0.20166851027567068,
+        "holdout_dd": -0.4863011169920092,
         "holdout_names": 3.0,
-        "dev_dd": -0.2576624532455615
+        "holdout_turnover": 5.693098591549297,
+        "after_tax_dev": {
+          "inputs": {
+            "cagr": 0.07255659000995474,
+            "max_dd": 0.5719269428094239,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.3894285900443055,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 20879.52,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 8480.93,
+            "withdrawals_net": 100000.0,
+            "ruin": true,
+            "ruin_at": "2031-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 52203.52,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 6103.66,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 57% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 144458.34,
+            "terminal_after_tax": 144458.34,
+            "taxes_paid": 17363.91,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": true,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        },
+        "after_tax_holdout": {
+          "inputs": {
+            "cagr": -0.20166851027567068,
+            "max_dd": 0.4863011169920092,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.693098591549297,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 44186.42,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 22698.51,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 49% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 19524.39,
+            "terminal_after_tax": 19524.39,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": false,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        }
       },
       "verdict": {
         "kept": false,
         "folds_won": 0,
         "improved": false,
         "consistent": false,
-        "holdout_ok": false,
+        "holdout_ok": true,
         "dd_ok": true,
         "stable": true
       }
@@ -188,24 +720,130 @@
       "value": 8,
       "scores": {
         "fold_cagr": [
-          0.27370839223050125,
-          0.11257828895469357,
-          0.09242972204489242,
-          0.37949094525909755,
-          0.583283889760938
+          -0.02242239437299587,
+          0.010251090103450045,
+          0.0021757294502213753,
+          0.04787985783386839,
+          0.2325756184239598
         ],
-        "mean_fold_cagr": 0.28829824765002454,
-        "holdout_cagr": 0.15957815955228605,
-        "holdout_dd": -0.2616572625154735,
+        "mean_fold_cagr": 0.05409198028770075,
+        "dev_cagr": 0.07255659000995474,
+        "dev_dd": -0.5719269428094239,
+        "dev_names": 2.9285714285714284,
+        "dev_turnover": 5.3894285900443055,
+        "holdout_cagr": -0.20166851027567068,
+        "holdout_dd": -0.4863011169920092,
         "holdout_names": 3.0,
-        "dev_dd": -0.2576624532455615
+        "holdout_turnover": 5.693098591549297,
+        "after_tax_dev": {
+          "inputs": {
+            "cagr": 0.07255659000995474,
+            "max_dd": 0.5719269428094239,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.3894285900443055,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 20879.52,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 8480.93,
+            "withdrawals_net": 100000.0,
+            "ruin": true,
+            "ruin_at": "2031-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 52203.52,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 6103.66,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 57% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 144458.34,
+            "terminal_after_tax": 144458.34,
+            "taxes_paid": 17363.91,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": true,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        },
+        "after_tax_holdout": {
+          "inputs": {
+            "cagr": -0.20166851027567068,
+            "max_dd": 0.4863011169920092,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.693098591549297,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 44186.42,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 22698.51,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 49% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 19524.39,
+            "terminal_after_tax": 19524.39,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": false,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        }
       },
       "verdict": {
         "kept": false,
         "folds_won": 0,
         "improved": false,
         "consistent": false,
-        "holdout_ok": false,
+        "holdout_ok": true,
         "dd_ok": true,
         "stable": true
       }
@@ -215,25 +853,131 @@
       "value": 10,
       "scores": {
         "fold_cagr": [
-          0.27370839223050125,
-          0.11257828895469357,
-          0.09242972204489242,
-          0.42973910616327093,
-          0.6612000857631402
+          -0.02242239437299587,
+          0.010251090103450045,
+          0.0021757294502213753,
+          0.04787985783386839,
+          0.2325756184239598
         ],
-        "mean_fold_cagr": 0.31393111903129967,
-        "holdout_cagr": 0.15957815955228605,
-        "holdout_dd": -0.2616572625154735,
+        "mean_fold_cagr": 0.05409198028770075,
+        "dev_cagr": 0.07255659000995474,
+        "dev_dd": -0.5719269428094239,
+        "dev_names": 2.9285714285714284,
+        "dev_turnover": 5.3894285900443055,
+        "holdout_cagr": -0.20166851027567068,
+        "holdout_dd": -0.4863011169920092,
         "holdout_names": 3.0,
-        "dev_dd": -0.3752172469056101
+        "holdout_turnover": 5.693098591549297,
+        "after_tax_dev": {
+          "inputs": {
+            "cagr": 0.07255659000995474,
+            "max_dd": 0.5719269428094239,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.3894285900443055,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 20879.52,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 8480.93,
+            "withdrawals_net": 100000.0,
+            "ruin": true,
+            "ruin_at": "2031-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 52203.52,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 6103.66,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 57% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 144458.34,
+            "terminal_after_tax": 144458.34,
+            "taxes_paid": 17363.91,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": true,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        },
+        "after_tax_holdout": {
+          "inputs": {
+            "cagr": -0.20166851027567068,
+            "max_dd": 0.4863011169920092,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.693098591549297,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 44186.42,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 22698.51,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 49% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 19524.39,
+            "terminal_after_tax": 19524.39,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": false,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        }
       },
       "verdict": {
         "kept": false,
-        "folds_won": 2,
-        "improved": true,
+        "folds_won": 0,
+        "improved": false,
         "consistent": false,
-        "holdout_ok": false,
-        "dd_ok": false,
+        "holdout_ok": true,
+        "dd_ok": true,
         "stable": true
       }
     },
@@ -242,21 +986,127 @@
       "value": 1,
       "scores": {
         "fold_cagr": [
-          0.14043417057527985,
-          -0.09023715689768863,
-          0.09573578100730651,
-          0.46012469142204115,
-          0.4689908951324666
+          0.14718122510792986,
+          -0.08553042149599299,
+          -0.22235446493221167,
+          -0.056259640901158314,
+          0.21406175341185407
         ],
-        "mean_fold_cagr": 0.21500967624788112,
-        "holdout_cagr": 0.11708309276496953,
-        "holdout_dd": -0.30447374576918973,
-        "holdout_names": 3.0,
-        "dev_dd": -0.520547262432463
+        "mean_fold_cagr": -0.0005803097619158093,
+        "dev_cagr": 0.017207603421746986,
+        "dev_dd": -0.816140917600013,
+        "dev_names": 2.6587301587301586,
+        "dev_turnover": 8.39272217878551,
+        "holdout_cagr": -0.28465413175097387,
+        "holdout_dd": -0.6472990189526662,
+        "holdout_names": 2.942857142857143,
+        "holdout_turnover": 8.745422535211269,
+        "after_tax_dev": {
+          "inputs": {
+            "cagr": 0.017207603421746986,
+            "max_dd": 0.816140917600013,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 8.39272217878551,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 4560.42,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 1846.11,
+            "withdrawals_net": 100000.0,
+            "ruin": true,
+            "ruin_at": "2031-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 19293.75,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 1398.56,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 82% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 109339.66,
+            "terminal_after_tax": 109339.66,
+            "taxes_paid": 3624.53,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": true,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        },
+        "after_tax_holdout": {
+          "inputs": {
+            "cagr": -0.28465413175097387,
+            "max_dd": 0.6472990189526662,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 8.745422535211269,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 29677.96,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 10467.45,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 65% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 8807.81,
+            "terminal_after_tax": 8807.81,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": false,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        }
       },
       "verdict": {
         "kept": false,
-        "folds_won": 2,
+        "folds_won": 1,
         "improved": false,
         "consistent": false,
         "holdout_ok": false,
@@ -269,25 +1119,131 @@
       "value": 6,
       "scores": {
         "fold_cagr": [
-          0.306334630765273,
-          0.09675010048484944,
-          0.049021750728712066,
-          0.35009795135266875,
-          0.5532699107429608
+          0.0792924631133447,
+          0.10155885127550834,
+          0.09114581284967738,
+          0.3156792790922327,
+          0.26479687930140816
         ],
-        "mean_fold_cagr": 0.2710948688148928,
-        "holdout_cagr": 0.21803382209699462,
-        "holdout_dd": -0.2509645383153456,
+        "mean_fold_cagr": 0.17049465712643425,
+        "dev_cagr": 0.19199037794261686,
+        "dev_dd": -0.5062999982340397,
+        "dev_names": 2.9761904761904763,
+        "dev_turnover": 3.664874902267396,
+        "holdout_cagr": -0.04705620579442471,
+        "holdout_dd": -0.33228062305943107,
         "holdout_names": 3.0,
-        "dev_dd": -0.45471106149638496
+        "holdout_turnover": 4.286971830985916,
+        "after_tax_dev": {
+          "inputs": {
+            "cagr": 0.19199037794261686,
+            "max_dd": 0.5062999982340397,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 3.664874902267396,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 65513.2,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 26839.38,
+            "withdrawals_net": 100000.0,
+            "ruin": true,
+            "ruin_at": "2031-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 81429.4,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 17358.84,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 51% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 253067.27,
+            "terminal_after_tax": 253067.27,
+            "taxes_paid": 60634.94,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": true,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        },
+        "after_tax_holdout": {
+          "inputs": {
+            "cagr": -0.04705620579442471,
+            "max_dd": 0.33228062305943107,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 4.286971830985916,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 83963.79,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 56064.25,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 33% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 70499.18,
+            "terminal_after_tax": 70499.18,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": false,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        }
       },
       "verdict": {
-        "kept": false,
-        "folds_won": 1,
-        "improved": false,
-        "consistent": false,
+        "kept": true,
+        "folds_won": 5,
+        "improved": true,
+        "consistent": true,
         "holdout_ok": true,
-        "dd_ok": false,
+        "dd_ok": true,
         "stable": true
       }
     },
@@ -296,25 +1252,131 @@
       "value": 12,
       "scores": {
         "fold_cagr": [
-          0.28600203773633903,
-          0.12080454470041246,
-          0.018621994806214293,
-          0.29096254011059863,
-          0.7106458591928919
+          0.0742338355147123,
+          0.1231790449757093,
+          0.1101974152985774,
+          0.30421342927112005,
+          0.6025362877772196
         ],
-        "mean_fold_cagr": 0.28540739530929127,
-        "holdout_cagr": 0.283128263525134,
-        "holdout_dd": -0.2509645383153456,
+        "mean_fold_cagr": 0.24287200256746772,
+        "dev_cagr": 0.2631130410519531,
+        "dev_dd": -0.5283021028760531,
+        "dev_names": 2.9761904761904763,
+        "dev_turnover": 2.265559030492572,
+        "holdout_cagr": -0.07649665877826684,
+        "holdout_dd": -0.3292576498604316,
         "holdout_names": 3.0,
-        "dev_dd": -0.5003663963348475
+        "holdout_turnover": 2.777957746478873,
+        "after_tax_dev": {
+          "inputs": {
+            "cagr": 0.2631130410519531,
+            "max_dd": 0.5283021028760531,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 2.265559030492572,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 98946.32,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 40764.66,
+            "withdrawals_net": 100000.0,
+            "ruin": true,
+            "ruin_at": "2031-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 91958.87,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 24800.55,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 53% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 345374.91,
+            "terminal_after_tax": 345374.91,
+            "taxes_paid": 98030.74,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": true,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        },
+        "after_tax_holdout": {
+          "inputs": {
+            "cagr": -0.07649665877826684,
+            "max_dd": 0.3292576498604316,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 2.777957746478873,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 74932.48,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 50260.39,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 33% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 56148.76,
+            "terminal_after_tax": 56148.76,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": false,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        }
       },
       "verdict": {
-        "kept": false,
-        "folds_won": 3,
-        "improved": false,
+        "kept": true,
+        "folds_won": 5,
+        "improved": true,
         "consistent": true,
         "holdout_ok": true,
-        "dd_ok": false,
+        "dd_ok": true,
         "stable": true
       }
     },
@@ -323,24 +1385,130 @@
       "value": 30,
       "scores": {
         "fold_cagr": [
-          0.19962943394618704,
-          0.02151867200017543,
-          -0.015360317084142427,
-          0.2544318140222359,
-          0.7071010653543672
+          0.09006927295272371,
+          0.03031152331441711,
+          -0.09374492506218768,
+          0.12881144904304542,
+          0.3224870217244029
         ],
-        "mean_fold_cagr": 0.2334641336477646,
-        "holdout_cagr": 0.19282527533435734,
-        "holdout_dd": -0.2700281342756998,
+        "mean_fold_cagr": 0.0955868683944803,
+        "dev_cagr": 0.09312521538045426,
+        "dev_dd": -0.6828241574390777,
+        "dev_names": 2.7777777777777777,
+        "dev_turnover": 5.855867213969247,
+        "holdout_cagr": -0.33396129982096356,
+        "holdout_dd": -0.7078539654894341,
         "holdout_names": 3.0,
-        "dev_dd": -0.3421089277454671
+        "holdout_turnover": 5.7616901408450705,
+        "after_tax_dev": {
+          "inputs": {
+            "cagr": 0.09312521538045426,
+            "max_dd": 0.6828241574390777,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.855867213969247,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 27615.57,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 11232.38,
+            "withdrawals_net": 100000.0,
+            "ruin": true,
+            "ruin_at": "2031-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 40828.79,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 7933.51,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 68% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 159701.93,
+            "terminal_after_tax": 159701.93,
+            "taxes_paid": 23373.81,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": true,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        },
+        "after_tax_holdout": {
+          "inputs": {
+            "cagr": -0.33396129982096356,
+            "max_dd": 0.7078539654894341,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.7616901408450705,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 22906.52,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 6692.05,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 71% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 5247.08,
+            "terminal_after_tax": 5247.08,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": false,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        }
       },
       "verdict": {
         "kept": false,
-        "folds_won": 1,
-        "improved": false,
-        "consistent": false,
-        "holdout_ok": true,
+        "folds_won": 4,
+        "improved": true,
+        "consistent": true,
+        "holdout_ok": false,
         "dd_ok": false,
         "stable": true
       }
@@ -350,17 +1518,123 @@
       "value": 90,
       "scores": {
         "fold_cagr": [
-          0.288349133252201,
-          0.16899265653498063,
-          0.03854944050731701,
-          0.4947037615256502,
-          0.6135725774490781
+          -0.030046527948448976,
+          0.05874499989076121,
+          0.004727064720977392,
+          0.08552581584595309,
+          0.2332138552208749
         ],
-        "mean_fold_cagr": 0.3208335138538454,
-        "holdout_cagr": 0.2134220079415956,
-        "holdout_dd": -0.1573084795363059,
+        "mean_fold_cagr": 0.07043304154602352,
+        "dev_cagr": 0.0735546992859677,
+        "dev_dd": -0.6015131861351701,
+        "dev_names": 2.992063492063492,
+        "dev_turnover": 5.40529384936148,
+        "holdout_cagr": -0.10038850819023681,
+        "holdout_dd": -0.36165775947730505,
         "holdout_names": 3.0,
-        "dev_dd": -0.3711779485406822
+        "holdout_turnover": 4.801408450704225,
+        "after_tax_dev": {
+          "inputs": {
+            "cagr": 0.0735546992859677,
+            "max_dd": 0.6015131861351701,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.40529384936148,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 21197.76,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 8610.76,
+            "withdrawals_net": 100000.0,
+            "ruin": true,
+            "ruin_at": "2031-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 48724.2,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 6191.43,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 60% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 145168.88,
+            "terminal_after_tax": 145168.88,
+            "taxes_paid": 17643.48,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": true,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        },
+        "after_tax_holdout": {
+          "inputs": {
+            "cagr": -0.10038850819023681,
+            "max_dd": 0.36165775947730505,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 4.801408450704225,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 68138.16,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 43495.46,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 36% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 46428.09,
+            "terminal_after_tax": 46428.09,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": false,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        }
       },
       "verdict": {
         "kept": false,
@@ -368,8 +1642,8 @@
         "improved": true,
         "consistent": true,
         "holdout_ok": true,
-        "dd_ok": false,
-        "stable": true
+        "dd_ok": true,
+        "stable": false
       }
     },
     {
@@ -377,25 +1651,131 @@
       "value": 0.05,
       "scores": {
         "fold_cagr": [
-          0.25339465747260803,
-          0.12931929829688316,
-          0.06458655746212871,
-          0.2861549604470721,
-          0.639030647063412
+          0.20282547029030762,
+          0.3049692049625021,
+          0.21588270265800547,
+          0.19577567915653615,
+          0.25125735006737493
         ],
-        "mean_fold_cagr": 0.2744972241484208,
-        "holdout_cagr": -0.023598489475619933,
-        "holdout_dd": -0.23096913035795197,
-        "holdout_names": 2.9714285714285715,
-        "dev_dd": -0.380292540625217
+        "mean_fold_cagr": 0.23414208142694526,
+        "dev_cagr": 0.24289572199483622,
+        "dev_dd": -0.4663697389714908,
+        "dev_names": 2.8015873015873014,
+        "dev_turnover": 5.192699374511337,
+        "holdout_cagr": -0.2713097360438632,
+        "holdout_dd": -0.615899375267452,
+        "holdout_names": 3.0,
+        "holdout_turnover": 5.555915492957746,
+        "after_tax_dev": {
+          "inputs": {
+            "cagr": 0.24289572199483622,
+            "max_dd": 0.4663697389714908,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.192699374511337,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 88881.59,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 36558.69,
+            "withdrawals_net": 100000.0,
+            "ruin": true,
+            "ruin_at": "2031-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 99290.91,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 22627.8,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 47% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 316657.61,
+            "terminal_after_tax": 316657.61,
+            "taxes_paid": 86349.06,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": true,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        },
+        "after_tax_holdout": {
+          "inputs": {
+            "cagr": -0.2713097360438632,
+            "max_dd": 0.615899375267452,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.555915492957746,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 31735.24,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 12189.53,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 62% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 10071.26,
+            "terminal_after_tax": 10071.26,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": false,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        }
       },
       "verdict": {
         "kept": false,
-        "folds_won": 2,
-        "improved": false,
-        "consistent": false,
+        "folds_won": 5,
+        "improved": true,
+        "consistent": true,
         "holdout_ok": false,
-        "dd_ok": false,
+        "dd_ok": true,
         "stable": true
       }
     },
@@ -404,25 +1784,131 @@
       "value": 0.1,
       "scores": {
         "fold_cagr": [
-          0.27118779118177483,
-          0.16401390862600795,
-          0.01447465313583507,
-          0.17028172635985195,
-          0.521790560555935
+          0.19208683833842222,
+          0.21380488961223643,
+          0.08353607550187392,
+          0.22646659101649247,
+          0.34243205335739413
         ],
-        "mean_fold_cagr": 0.22834972797188097,
-        "holdout_cagr": -0.06519297785765643,
-        "holdout_dd": -0.2596319500042482,
-        "holdout_names": 2.942857142857143,
-        "dev_dd": -0.3445171744334634
+        "mean_fold_cagr": 0.21166528956528383,
+        "dev_cagr": 0.21135111821995523,
+        "dev_dd": -0.3536950965032295,
+        "dev_names": 2.6587301587301586,
+        "dev_turnover": 5.126065285379203,
+        "holdout_cagr": -0.2986343324228574,
+        "holdout_dd": -0.6564048473422799,
+        "holdout_names": 2.9714285714285715,
+        "holdout_turnover": 5.613075117370892,
+        "after_tax_dev": {
+          "inputs": {
+            "cagr": 0.21135111821995523,
+            "max_dd": 0.3536950965032295,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.126065285379203,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 74075.44,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 30392.76,
+            "withdrawals_net": 100000.0,
+            "ruin": true,
+            "ruin_at": "2031-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 13873.55,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 19328.95,
+            "withdrawals_net": 100000.0,
+            "ruin": true,
+            "ruin_at": "2031-09-01",
+            "notes": [
+              "applied 35% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 275856.1,
+            "terminal_after_tax": 275856.1,
+            "taxes_paid": 69823.77,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": true,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        },
+        "after_tax_holdout": {
+          "inputs": {
+            "cagr": -0.2986343324228574,
+            "max_dd": 0.6564048473422799,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.613075117370892,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 27628.11,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 9492.88,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 66% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 7633.12,
+            "terminal_after_tax": 7633.12,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": false,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        }
       },
       "verdict": {
         "kept": false,
-        "folds_won": 1,
-        "improved": false,
-        "consistent": false,
+        "folds_won": 5,
+        "improved": true,
+        "consistent": true,
         "holdout_ok": false,
-        "dd_ok": false,
+        "dd_ok": true,
         "stable": false
       }
     },
@@ -431,21 +1917,127 @@
       "value": 2,
       "scores": {
         "fold_cagr": [
-          0.26080576262181654,
-          0.11147138153705005,
-          0.09242972204489242,
-          0.37949094525909755,
-          0.583283889760938
+          -0.021126836020589734,
+          0.010251090103450045,
+          0.0021757294502213753,
+          0.04787985783386839,
+          0.2325756184239598
         ],
-        "mean_fold_cagr": 0.2854963402447589,
-        "holdout_cagr": 0.17311275756994848,
-        "holdout_dd": -0.2616572625154735,
+        "mean_fold_cagr": 0.054351091958181975,
+        "dev_cagr": 0.07303056174225131,
+        "dev_dd": -0.5719269428094238,
+        "dev_names": 2.9285714285714284,
+        "dev_turnover": 5.3894285900443055,
+        "holdout_cagr": -0.20166851027567068,
+        "holdout_dd": -0.4863011169920092,
         "holdout_names": 3.0,
-        "dev_dd": -0.2576624532455616
+        "holdout_turnover": 5.693098591549297,
+        "after_tax_dev": {
+          "inputs": {
+            "cagr": 0.07303056174225131,
+            "max_dd": 0.5719269428094238,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.3894285900443055,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 21030.53,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 8542.54,
+            "withdrawals_net": 100000.0,
+            "ruin": true,
+            "ruin_at": "2031-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 52269.16,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 6145.32,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 57% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 144795.39,
+            "terminal_after_tax": 144795.39,
+            "taxes_paid": 17496.52,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": true,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        },
+        "after_tax_holdout": {
+          "inputs": {
+            "cagr": -0.20166851027567068,
+            "max_dd": 0.4863011169920092,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.693098591549297,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 44186.42,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 22698.51,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 49% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 19524.39,
+            "terminal_after_tax": 19524.39,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": false,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        }
       },
       "verdict": {
         "kept": false,
-        "folds_won": 0,
+        "folds_won": 1,
         "improved": false,
         "consistent": false,
         "holdout_ok": true,
@@ -458,21 +2050,127 @@
       "value": 3,
       "scores": {
         "fold_cagr": [
-          0.2893948741288488,
-          0.11257828895469357,
-          0.09242972204489242,
-          0.37949094525909755,
-          0.583283889760938
+          -0.02242239437299587,
+          0.010251090103450045,
+          0.0021757294502213753,
+          0.04787985783386839,
+          0.2325756184239598
         ],
-        "mean_fold_cagr": 0.29143554402969407,
-        "holdout_cagr": 0.17311275756994848,
-        "holdout_dd": -0.2616572625154735,
+        "mean_fold_cagr": 0.05409198028770075,
+        "dev_cagr": 0.07255659000995474,
+        "dev_dd": -0.5719269428094239,
+        "dev_names": 2.9285714285714284,
+        "dev_turnover": 5.3894285900443055,
+        "holdout_cagr": -0.20166851027567068,
+        "holdout_dd": -0.4863011169920092,
         "holdout_names": 3.0,
-        "dev_dd": -0.2576624532455617
+        "holdout_turnover": 5.693098591549297,
+        "after_tax_dev": {
+          "inputs": {
+            "cagr": 0.07255659000995474,
+            "max_dd": 0.5719269428094239,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.3894285900443055,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 20879.52,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 8480.93,
+            "withdrawals_net": 100000.0,
+            "ruin": true,
+            "ruin_at": "2031-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 52203.52,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 6103.66,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 57% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 144458.34,
+            "terminal_after_tax": 144458.34,
+            "taxes_paid": 17363.91,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": true,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        },
+        "after_tax_holdout": {
+          "inputs": {
+            "cagr": -0.20166851027567068,
+            "max_dd": 0.4863011169920092,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.693098591549297,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 44186.42,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 22698.51,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 49% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 19524.39,
+            "terminal_after_tax": 19524.39,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": false,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        }
       },
       "verdict": {
         "kept": false,
-        "folds_won": 1,
+        "folds_won": 0,
         "improved": false,
         "consistent": false,
         "holdout_ok": true,
@@ -485,17 +2183,123 @@
       "value": 0.25,
       "scores": {
         "fold_cagr": [
-          0.27370839223050125,
-          0.10831158645149852,
-          0.08824028865769873,
-          0.4010922791300944,
-          0.6166623864614573
+          0.05647536966162958,
+          0.06895262924601098,
+          0.0021757294502213753,
+          0.005076159313043949,
+          0.16544953817085384
         ],
-        "mean_fold_cagr": 0.29760298658625006,
-        "holdout_cagr": 0.17311275756994848,
-        "holdout_dd": -0.2616572625154735,
+        "mean_fold_cagr": 0.05962588516835195,
+        "dev_cagr": 0.08511392502571935,
+        "dev_dd": -0.6364157338561989,
+        "dev_names": 2.9285714285714284,
+        "dev_turnover": 5.400534271566328,
+        "holdout_cagr": -0.17440991336424172,
+        "holdout_dd": -0.4334677028755013,
         "holdout_names": 3.0,
-        "dev_dd": -0.26741061985605574
+        "holdout_turnover": 5.795985915492958,
+        "after_tax_dev": {
+          "inputs": {
+            "cagr": 0.08511392502571935,
+            "max_dd": 0.6364157338561989,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.400534271566328,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 24947.25,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 10141.59,
+            "withdrawals_net": 100000.0,
+            "ruin": true,
+            "ruin_at": "2031-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 45832.31,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 7215.51,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 64% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 153612.57,
+            "terminal_after_tax": 153612.57,
+            "taxes_paid": 20970.03,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": true,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        },
+        "after_tax_holdout": {
+          "inputs": {
+            "cagr": -0.17440991336424172,
+            "max_dd": 0.4334677028755013,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.795985915492958,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 49907.34,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 28274.12,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 43% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 24907.42,
+            "terminal_after_tax": 24907.42,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": false,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        }
       },
       "verdict": {
         "kept": false,
@@ -503,7 +2307,7 @@
         "improved": true,
         "consistent": false,
         "holdout_ok": true,
-        "dd_ok": true,
+        "dd_ok": false,
         "stable": true
       }
     },
@@ -512,22 +2316,128 @@
       "value": 0.35,
       "scores": {
         "fold_cagr": [
-          0.27370839223050125,
-          0.11257828895469357,
-          0.09242972204489242,
-          0.4010922791300944,
-          0.6166623864614573
+          -0.02242239437299587,
+          0.010251090103450045,
+          0.0021757294502213753,
+          0.04787985783386839,
+          0.2325756184239598
         ],
-        "mean_fold_cagr": 0.2992942137643278,
-        "holdout_cagr": 0.17311275756994848,
-        "holdout_dd": -0.2616572625154735,
+        "mean_fold_cagr": 0.05409198028770075,
+        "dev_cagr": 0.07255659000995474,
+        "dev_dd": -0.5719269428094239,
+        "dev_names": 2.9285714285714284,
+        "dev_turnover": 5.3894285900443055,
+        "holdout_cagr": -0.20166851027567068,
+        "holdout_dd": -0.4863011169920092,
         "holdout_names": 3.0,
-        "dev_dd": -0.2576624532455615
+        "holdout_turnover": 5.693098591549297,
+        "after_tax_dev": {
+          "inputs": {
+            "cagr": 0.07255659000995474,
+            "max_dd": 0.5719269428094239,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.3894285900443055,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 20879.52,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 8480.93,
+            "withdrawals_net": 100000.0,
+            "ruin": true,
+            "ruin_at": "2031-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 52203.52,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 6103.66,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 57% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 144458.34,
+            "terminal_after_tax": 144458.34,
+            "taxes_paid": 17363.91,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": true,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        },
+        "after_tax_holdout": {
+          "inputs": {
+            "cagr": -0.20166851027567068,
+            "max_dd": 0.4863011169920092,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.693098591549297,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 44186.42,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 22698.51,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 49% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 19524.39,
+            "terminal_after_tax": 19524.39,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": false,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        }
       },
       "verdict": {
         "kept": false,
-        "folds_won": 2,
-        "improved": true,
+        "folds_won": 0,
+        "improved": false,
         "consistent": false,
         "holdout_ok": true,
         "dd_ok": true,
@@ -539,25 +2449,131 @@
       "value": 5,
       "scores": {
         "fold_cagr": [
-          0.24827087516759705,
-          0.08119594611435987,
-          0.12140207709571271,
-          0.2921353340950392,
-          0.41841206509184903
+          0.0939748621672325,
+          0.02676257171284191,
+          -0.01824045523484208,
+          0.17382964460724892,
+          0.3463065031464363
         ],
-        "mean_fold_cagr": 0.23228325951291157,
-        "holdout_cagr": 0.10695706650013803,
-        "holdout_dd": -0.2231387306598508,
+        "mean_fold_cagr": 0.1245266252797835,
+        "dev_cagr": 0.12220460557105217,
+        "dev_dd": -0.5157574154065684,
+        "dev_names": 4.7063492063492065,
+        "dev_turnover": 5.396303535748414,
+        "holdout_cagr": -0.18175843666252212,
+        "holdout_dd": -0.4428411709237777,
         "holdout_names": 4.942857142857143,
-        "dev_dd": -0.442519902268644
+        "holdout_turnover": 5.649820590207915,
+        "after_tax_dev": {
+          "inputs": {
+            "cagr": 0.12220460557105217,
+            "max_dd": 0.5157574154065684,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.396303535748414,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 37791.75,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 15402.53,
+            "withdrawals_net": 100000.0,
+            "ruin": true,
+            "ruin_at": "2031-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 67184.17,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 10596.82,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 52% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 183527.05,
+            "terminal_after_tax": 183527.05,
+            "taxes_paid": 32813.95,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": true,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        },
+        "after_tax_holdout": {
+          "inputs": {
+            "cagr": -0.18175843666252212,
+            "max_dd": 0.4428411709237777,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.649820590207915,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 48315.2,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 26919.24,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 44% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 23343.58,
+            "terminal_after_tax": 23343.58,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": false,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        }
       },
       "verdict": {
-        "kept": false,
-        "folds_won": 1,
-        "improved": false,
-        "consistent": false,
-        "holdout_ok": false,
-        "dd_ok": false,
+        "kept": true,
+        "folds_won": 4,
+        "improved": true,
+        "consistent": true,
+        "holdout_ok": true,
+        "dd_ok": true,
         "stable": true
       }
     },
@@ -566,25 +2582,131 @@
       "value": 8,
       "scores": {
         "fold_cagr": [
-          0.2616717630383516,
-          0.12398822931137499,
-          0.08329427433252334,
-          0.2068887085039024,
-          0.36010460785156395
+          0.10816731606781671,
+          0.0551931312352143,
+          -0.0194741100401965,
+          0.07840095628832078,
+          0.27305989348732473
         ],
-        "mean_fold_cagr": 0.20718951660754326,
-        "holdout_cagr": 0.14754272801917656,
-        "holdout_dd": -0.16244785287119667,
-        "holdout_names": 7.428571428571429,
-        "dev_dd": -0.4164269449482527
+        "mean_fold_cagr": 0.099069437407696,
+        "dev_cagr": 0.11474170479892454,
+        "dev_dd": -0.5294372610902471,
+        "dev_names": 6.579365079365079,
+        "dev_turnover": 4.9897957571921605,
+        "holdout_cagr": -0.15070955538906783,
+        "holdout_dd": -0.3897100330616845,
+        "holdout_names": 7.2,
+        "holdout_turnover": 5.26931317704205,
+        "after_tax_dev": {
+          "inputs": {
+            "cagr": 0.11474170479892454,
+            "max_dd": 0.5294372610902471,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 4.9897957571921605,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 35105.72,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 14300.26,
+            "withdrawals_net": 100000.0,
+            "ruin": true,
+            "ruin_at": "2031-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 64053.6,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 9904.74,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 53% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 177146.72,
+            "terminal_after_tax": 177146.72,
+            "taxes_paid": 30280.66,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": true,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        },
+        "after_tax_holdout": {
+          "inputs": {
+            "cagr": -0.15070955538906783,
+            "max_dd": 0.3897100330616845,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.26931317704205,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 55301.62,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 33750.02,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 39% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 30582.69,
+            "terminal_after_tax": 30582.69,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": false,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        }
       },
       "verdict": {
         "kept": false,
-        "folds_won": 1,
-        "improved": false,
-        "consistent": false,
-        "holdout_ok": false,
-        "dd_ok": false,
+        "folds_won": 4,
+        "improved": true,
+        "consistent": true,
+        "holdout_ok": true,
+        "dd_ok": true,
         "stable": false
       }
     },
@@ -593,22 +2715,128 @@
       "value": 1000000000.0,
       "scores": {
         "fold_cagr": [
-          0.0662248737811757,
-          0.1726615827445861,
-          0.3800996135027608,
-          0.3265887069057254,
-          0.3532158143156032
+          -0.029849270867011057,
+          0.1298291836416512,
+          0.07624422929719477,
+          0.023244601725866065,
+          0.19561425494382512
         ],
-        "mean_fold_cagr": 0.25975811824997025,
-        "holdout_cagr": -0.04493799308463031,
-        "holdout_dd": -0.26226966710928834,
-        "holdout_names": 2.7142857142857144,
-        "dev_dd": -0.4768491157685423
+        "mean_fold_cagr": 0.07901659974830522,
+        "dev_cagr": 0.08245734385978176,
+        "dev_dd": -0.6727236256650253,
+        "dev_names": 2.007936507936508,
+        "dev_turnover": 4.2074667709147775,
+        "holdout_cagr": -0.23511508486736088,
+        "holdout_dd": -0.5422923134144384,
+        "holdout_names": 1.9428571428571428,
+        "holdout_turnover": 4.246960093896713,
+        "after_tax_dev": {
+          "inputs": {
+            "cagr": 0.08245734385978176,
+            "max_dd": 0.6727236256650253,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 4.2074667709147775,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 24075.07,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 9785.29,
+            "withdrawals_net": 100000.0,
+            "ruin": true,
+            "ruin_at": "2031-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 40968.55,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 6978.91,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 67% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 151636.62,
+            "terminal_after_tax": 151636.62,
+            "taxes_paid": 20190.88,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": true,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        },
+        "after_tax_holdout": {
+          "inputs": {
+            "cagr": -0.23511508486736088,
+            "max_dd": 0.5422923134144384,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 4.246960093896713,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 37834.37,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 17317.08,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 54% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 14314.39,
+            "terminal_after_tax": 14314.39,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": false,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        }
       },
       "verdict": {
         "kept": false,
         "folds_won": 2,
-        "improved": false,
+        "improved": true,
         "consistent": false,
         "holdout_ok": false,
         "dd_ok": false,
@@ -620,26 +2848,132 @@
       "value": 2000000000.0,
       "scores": {
         "fold_cagr": [
-          0.11022469161790593,
-          0.11346767021069604,
-          0.17531252108563677,
-          0.40550703569343427,
-          0.5548531441051663
+          -0.05083932384191103,
+          0.005054629176970193,
+          -0.09787648969314855,
+          0.021178879141731777,
+          0.21481332710607348
         ],
-        "mean_fold_cagr": 0.27187301254256785,
-        "holdout_cagr": 0.0006321038562469017,
-        "holdout_dd": -0.2439139990019611,
-        "holdout_names": 2.942857142857143,
-        "dev_dd": -0.3244003620694309
+        "mean_fold_cagr": 0.018466204377943173,
+        "dev_cagr": 0.02989939316605983,
+        "dev_dd": -0.6357561937585354,
+        "dev_names": 2.6904761904761907,
+        "dev_turnover": 5.289477456346104,
+        "holdout_cagr": -0.26382836416418354,
+        "holdout_dd": -0.5918929127079948,
+        "holdout_names": 2.4857142857142858,
+        "holdout_turnover": 4.732816901408451,
+        "after_tax_dev": {
+          "inputs": {
+            "cagr": 0.02989939316605983,
+            "max_dd": 0.6357561937585354,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.289477456346104,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 8076.7,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 3271.94,
+            "withdrawals_net": 100000.0,
+            "ruin": true,
+            "ruin_at": "2031-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 39587.74,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 2449.5,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 64% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 116684.72,
+            "terminal_after_tax": 116684.72,
+            "taxes_paid": 6484.39,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": true,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        },
+        "after_tax_holdout": {
+          "inputs": {
+            "cagr": -0.26382836416418354,
+            "max_dd": 0.5918929127079948,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 4.732816901408451,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 32932.78,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 13440.1,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 59% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 10845.68,
+            "terminal_after_tax": 10845.68,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": false,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        }
       },
       "verdict": {
         "kept": false,
-        "folds_won": 3,
+        "folds_won": 0,
         "improved": false,
-        "consistent": true,
+        "consistent": false,
         "holdout_ok": false,
         "dd_ok": false,
-        "stable": true
+        "stable": false
       }
     },
     {
@@ -647,41 +2981,152 @@
       "value": 5000000000.0,
       "scores": {
         "fold_cagr": [
-          0.19668739774967636,
-          0.13151318027204573,
-          0.18987200044455732,
-          0.4723255291490922,
-          0.6736727968130123
+          -0.023581784087904234,
+          -0.009546747848790837,
+          -0.004798950142425262,
+          -0.018698638191240402,
+          0.06900456118323928
         ],
-        "mean_fold_cagr": 0.33281418088567677,
-        "holdout_cagr": 0.1630261680722802,
-        "holdout_dd": -0.23844226868259355,
-        "holdout_names": 2.9714285714285715,
-        "dev_dd": -0.29331766436719087
+        "mean_fold_cagr": 0.0024756881825757082,
+        "dev_cagr": 0.03633592068669156,
+        "dev_dd": -0.6847189288895884,
+        "dev_names": 2.888888888888889,
+        "dev_turnover": 5.335486708365911,
+        "holdout_cagr": -0.12058745270855364,
+        "holdout_dd": -0.39523173175355575,
+        "holdout_names": 2.8857142857142857,
+        "holdout_turnover": 5.470176056338028,
+        "after_tax_dev": {
+          "inputs": {
+            "cagr": 0.03633592068669156,
+            "max_dd": 0.6847189288895884,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.335486708365911,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 9910.38,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 4016.31,
+            "withdrawals_net": 100000.0,
+            "ruin": true,
+            "ruin_at": "2031-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 34876.26,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 2988.8,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 68% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 120564.08,
+            "terminal_after_tax": 120564.08,
+            "taxes_paid": 7997.98,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": true,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        },
+        "after_tax_holdout": {
+          "inputs": {
+            "cagr": -0.12058745270855364,
+            "max_dd": 0.39523173175355575,
+            "st_rate": 0.37,
+            "lt_rate": 0.2,
+            "turnover": 5.470176056338028,
+            "start_equity": 100000.0
+          },
+          "path_a_withdrawals": {
+            "path": "A",
+            "terminal_pretax": 62751.88,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": []
+          },
+          "path_a_sequence_stress": {
+            "path": "A",
+            "terminal_pretax": 37950.35,
+            "terminal_after_tax": 0.0,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": true,
+            "ruin_at": "2030-09-01",
+            "notes": [
+              "applied 40% drawdown stress at 2030-10-15"
+            ]
+          },
+          "path_b_compound": {
+            "path": "B",
+            "terminal_pretax": 39377.99,
+            "terminal_after_tax": 39377.99,
+            "taxes_paid": 0.0,
+            "withdrawals_net": 0.0,
+            "ruin": false,
+            "ruin_at": null,
+            "notes": []
+          },
+          "required_cagr_for_100k_left": 0.4906399363997546,
+          "gate": {
+            "cagr_ok": false,
+            "dd_ok": false,
+            "path_a_funds_school": false,
+            "path_b_after_tax_ok": false,
+            "cagr_vs_35_floor": false,
+            "pass": false
+          }
+        }
       },
       "verdict": {
         "kept": false,
-        "folds_won": 4,
-        "improved": true,
-        "consistent": true,
-        "holdout_ok": false,
-        "dd_ok": true,
-        "stable": true
+        "folds_won": 0,
+        "improved": false,
+        "consistent": false,
+        "holdout_ok": true,
+        "dd_ok": false,
+        "stable": false
       }
     }
   ],
-  "promoted": {},
+  "promoted": {
+    "promoted": "hold_months",
+    "value": 12,
+    "mean_fold_cagr": 0.24287200256746772,
+    "holdout_cagr": -0.07649665877826684
+  },
   "champion": {
     "buyers": 2,
     "window_days": 60,
     "top_n": 4,
-    "hold_months": 3,
+    "hold_months": 12,
     "min_mcap": 0.0,
     "roic_min": null,
     "stop_loss": null,
     "cash": 0.0,
     "max_per_sector": null,
-    "generation": 3,
+    "generation": 4,
     "history": [
       {
         "field": "top_n",
@@ -700,8 +3145,15 @@
         "value": 4,
         "mean_fold_cagr": 0.28829824765002454,
         "holdout_cagr": 0.17311275756994848
+      },
+      {
+        "field": "hold_months",
+        "value": 12,
+        "mean_fold_cagr": 0.24287200256746772,
+        "holdout_cagr": -0.07649665877826684
       }
     ],
-    "max_positions": 3
+    "max_positions": 3,
+    "name": "INSIDER-4"
   }
 }
