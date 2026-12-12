@@ -30,7 +30,10 @@ from cluster_backtest import (  # noqa: E402
 
 PRICE_CANDIDATES = ("/tmp/v19_sp1500", "data/yahoo_stocks", "/tmp/v19_stocks")
 FUNDAMENTAL_CANDIDATES = ("data/sec_fundamentals/annual.csv",)
-INSIDER_CANDIDATES = ("data/sec_insiders/insider_purchases.csv.gz",)
+INSIDER_CANDIDATES = (
+    "data/sec_insiders/insider_purchases_clean.csv.gz",
+    "data/sec_insiders/insider_purchases.csv.gz",
+)
 
 
 def _pick(candidates, explicit=None):

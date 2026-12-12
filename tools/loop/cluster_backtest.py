@@ -27,9 +27,14 @@ from pathlib import Path
 
 import pandas as pd
 
+from insider_mechanism1 import _select_adjclose_and_volume
+
 PRICE_CANDIDATES = ("/tmp/v19_sp1500", "data/yahoo_stocks", "/tmp/v19_stocks")
 FUNDAMENTAL_CANDIDATES = ("data/sec_fundamentals/annual.csv",)
-INSIDER_CANDIDATES = ("data/sec_insiders/insider_purchases.csv.gz",)
+INSIDER_CANDIDATES = (
+    "data/sec_insiders/insider_purchases_clean.csv.gz",
+    "data/sec_insiders/insider_purchases.csv.gz",
+)
 
 
 def _pick(candidates, explicit=None):
@@ -56,20 +61,13 @@ def load_prices(directory: Path) -> dict[str, pd.Series]:
             continue
         cols = list(frame.columns)
         date_col = cols[0]
-        # Yahoo exports disagree on column order: some write
-        # date,open,high,low,close,volume,adjclose and some the header order.
-        # Volume is orders of magnitude larger than price, so compare medians
-        # and use the price-like column as the adjusted close.
         primary = pd.to_numeric(frame[cols[4]], errors="coerce")
-        secondary = (
-            pd.to_numeric(frame[cols[6]], errors="coerce")
-            if len(cols) >= 7
-            else primary
-        )
-        if secondary.median() > primary.median() * 10:
-            closes = primary
+        if len(cols) >= 7:
+            c5 = pd.to_numeric(frame[cols[5]], errors="coerce")
+            c6 = pd.to_numeric(frame[cols[6]], errors="coerce")
+            closes, _ = _select_adjclose_and_volume(primary, c5, c6, cols)
         else:
-            closes = secondary
+            closes = primary
         try:
             dates = pd.to_datetime(frame[date_col], errors="coerce")
         except (ValueError, TypeError):

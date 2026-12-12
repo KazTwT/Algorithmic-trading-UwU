@@ -49,6 +49,12 @@ jobs:
           path: data/sec_insiders
           key: sec-insiders-2011q1-2024q4-v1
 
+      - name: Restore SEC Form 3/4/5 zips
+        uses: actions/cache/restore@v4
+        with:
+          path: data/sec_insiders/_zips
+          key: sec-form345-2011q1-2024q4-v1
+
       - name: Restore stable price cache
         uses: actions/cache/restore@v4
         with:
@@ -98,13 +104,25 @@ jobs:
           path: /tmp/v19_sp1500
           key: v19prices-stable-v1
 
+      - name: Build PIPE/private-placement filtered purchase panel
+        run: |
+          mkdir -p results
+          python tools/loop/insider_mechanism1.py \
+            --task audit \
+            --prices /tmp/v19_sp1500 \
+            --insiders data/sec_insiders/insider_purchases.csv.gz \
+            --zips data/sec_insiders/_zips \
+            --quarters data/sec_insiders/quarters \
+            --audit-out /tmp/insider_audit_lab.json \
+            --clean-panel-out data/sec_insiders/insider_purchases_clean.csv.gz
+
       - name: Run the INSIDER lab
         run: |
           mkdir -p results
           python tools/loop/insider_lab.py \
             --prices /tmp/v19_sp1500 \
             --fundamentals data/sec_fundamentals/annual.csv \
-            --insiders data/sec_insiders/insider_purchases.csv.gz \
+            --insiders data/sec_insiders/insider_purchases_clean.csv.gz \
             --out results/insider_lab.json
 
       - name: Iterate the champion
@@ -112,7 +130,7 @@ jobs:
           python tools/loop/insider_iterate.py \
             --prices /tmp/v19_sp1500 \
             --fundamentals data/sec_fundamentals/annual.csv \
-            --insiders data/sec_insiders/insider_purchases.csv.gz \
+            --insiders data/sec_insiders/insider_purchases_clean.csv.gz \
             --champion results/insider_champion.json \
             --out results/insider_iteration.json
 
@@ -121,7 +139,7 @@ jobs:
           python tools/loop/insider_leverage.py \
             --prices /tmp/v19_sp1500 \
             --fundamentals data/sec_fundamentals/annual.csv \
-            --insiders data/sec_insiders/insider_purchases.csv.gz \
+            --insiders data/sec_insiders/insider_purchases_clean.csv.gz \
             --champion results/insider_champion.json \
             --out results/insider_leverage.json
 
@@ -130,7 +148,7 @@ jobs:
           python tools/loop/insider_event_study.py \
             --prices /tmp/v19_sp1500 \
             --fundamentals data/sec_fundamentals/annual.csv \
-            --insiders data/sec_insiders/insider_purchases.csv.gz \
+            --insiders data/sec_insiders/insider_purchases_clean.csv.gz \
             --out results/insider_event_study.json
 
       - name: Run insider subgroup attribution
@@ -138,7 +156,7 @@ jobs:
           python tools/loop/insider_subgroups.py \
             --prices /tmp/v19_sp1500 \
             --fundamentals data/sec_fundamentals/annual.csv \
-            --insiders data/sec_insiders/insider_purchases.csv.gz \
+            --insiders data/sec_insiders/insider_purchases_clean.csv.gz \
             --out results/insider_subgroups.json
 
       - name: Commit the leaderboard

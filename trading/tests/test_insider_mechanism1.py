@@ -912,6 +912,132 @@ class InsiderMechanism1Tests(unittest.TestCase):
             self.assertEqual(json.loads(event_out.read_text(encoding="utf-8"))["status"], "DATA_BLOCKER")
             self.assertEqual(json.loads(port_out.read_text(encoding="utf-8"))["status"], "DATA_BLOCKER")
 
+    def test_swapped_high_price_low_volume_csv_does_not_corrupt_audit(self) -> None:
+        """High-price low-volume swapped Yahoo CSVs must select adjclose, not volume."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            price_dir = root / "prices"
+            price_dir.mkdir()
+            zips_dir = root / "_zips"
+            zips_dir.mkdir()
+            dates = pd.bdate_range("2019-01-02", "2022-06-30")
+
+            # NVR-like stock: close=7000, volume jumps 100x (500 -> 50000), header says adjclose,volume
+            # while column values are [volume, adjclose].
+            nvr_close = np.full(len(dates), 7000.0, dtype=np.float64)
+            nvr_vol = np.linspace(500.0, 50_000.0, len(dates), dtype=np.float64)
+            pd.DataFrame(
+                {
+                    "date": dates.strftime("%Y-%m-%d"),
+                    "open": nvr_close,
+                    "high": nvr_close * 1.01,
+                    "low": nvr_close * 0.99,
+                    "close": nvr_close,
+                    "adjclose": nvr_vol,
+                    "volume": nvr_close * 0.98,
+                }
+            ).to_csv(price_dir / "NVR.csv", index=False)
+
+            # Cluster stock rises +30% per year while universe stays flat
+            clu_px = np.linspace(100.0, 200.0, len(dates), dtype=np.float64)
+            _write_price_csv(price_dir, "CLU", dates, clu_px, swap_yahoo_cols=True)
+
+            _make_sec_zip(
+                zips_dir / "2020q1.zip",
+                submissions=[
+                    {
+                        "ACCESSION_NUMBER": "C-1",
+                        "FILING_DATE": "15-JAN-2020",
+                        "ISSUERCIK": "1",
+                        "ISSUERTRADINGSYMBOL": "CLU",
+                    },
+                    {
+                        "ACCESSION_NUMBER": "C-2",
+                        "FILING_DATE": "20-JAN-2020",
+                        "ISSUERCIK": "1",
+                        "ISSUERTRADINGSYMBOL": "CLU",
+                    },
+                ],
+                nonderiv_trans=[
+                    {
+                        "ACCESSION_NUMBER": "C-1",
+                        "NONDERIV_TRANS_SK": "1",
+                        "SECURITY_TITLE": "Common Stock",
+                        "TRANS_DATE": "14-JAN-2020",
+                        "TRANS_FORM_TYPE": "4",
+                        "TRANS_CODE": "P",
+                        "TRANS_SHARES": "500",
+                        "TRANS_PRICEPERSHARE": "110.0",
+                        "TRANS_PRICEPERSHARE_FN": "",
+                        "TRANS_ACQUIRED_DISP_CD": "A",
+                        "SHRS_OWND_FOLWNG_TRANS": "500",
+                        "DIRECT_INDIRECT_OWNERSHIP": "D",
+                    },
+                    {
+                        "ACCESSION_NUMBER": "C-2",
+                        "NONDERIV_TRANS_SK": "1",
+                        "SECURITY_TITLE": "Common Stock",
+                        "TRANS_DATE": "19-JAN-2020",
+                        "TRANS_FORM_TYPE": "4",
+                        "TRANS_CODE": "P",
+                        "TRANS_SHARES": "500",
+                        "TRANS_PRICEPERSHARE": "110.0",
+                        "TRANS_PRICEPERSHARE_FN": "",
+                        "TRANS_ACQUIRED_DISP_CD": "A",
+                        "SHRS_OWND_FOLWNG_TRANS": "500",
+                        "DIRECT_INDIRECT_OWNERSHIP": "D",
+                    },
+                ],
+                owners=[
+                    {
+                        "ACCESSION_NUMBER": "C-1",
+                        "RPTOWNERCIK": "101",
+                        "RPTOWNERNAME": "A",
+                        "RPTOWNER_RELATIONSHIP": "Director",
+                        "RPTOWNER_TITLE": "",
+                    },
+                    {
+                        "ACCESSION_NUMBER": "C-2",
+                        "RPTOWNERCIK": "102",
+                        "RPTOWNERNAME": "B",
+                        "RPTOWNER_RELATIONSHIP": "Officer",
+                        "RPTOWNER_TITLE": "CEO",
+                    },
+                ],
+                footnotes=[],
+            )
+
+            prices = m1.load_daily_prices(price_dir)
+            self.assertAlmostEqual(float(prices["NVR"]["adjclose"].iloc[-1]), 7000.0 * 0.98, places=2)
+            raw_df, _ = m1.load_extended_insiders(zips_dir, None)
+            assert raw_df is not None
+            audit, _ = m1.run_audit(
+                raw_df,
+                None,
+                prices,
+                start="2020-01-31",
+                end="2021-05-31",
+                min_market_tickers=2,
+                min_event_tickers=1,
+            )
+            self.assertGreater(audit["metrics"]["post_filter_premium_pct"], 0.0)
+            self.assertEqual(audit["premium_post"], audit["metrics"]["post_filter_premium_pct"])
+
+            clean_out = root / "insider_purchases_clean.csv.gz"
+            rc = m1.main(
+                [
+                    "--prices", str(price_dir),
+                    "--zips", str(zips_dir),
+                    "--quarters", str(root / "empty_q"),
+                    "--task", "audit",
+                    "--audit-out", str(root / "audit.json"),
+                    "--clean-panel-out", str(clean_out),
+                ]
+            )
+            self.assertEqual(rc, 0)
+            clean_loaded = m1.load_legacy_insiders(clean_out)
+            self.assertEqual(len(clean_loaded), 2)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -72,6 +72,12 @@ jobs:
             fi
           done
 
+      - name: Restore insider purchases (pre-filter Input A)
+        uses: actions/cache/restore@v4
+        with:
+          path: data/sec_insiders
+          key: sec-insiders-2011q1-2024q4-v1
+
       - name: Restore SEC Form 3/4/5 zips
         uses: actions/cache@v4
         with:
@@ -101,12 +107,14 @@ jobs:
           python tools/loop/insider_mechanism1.py \
             --prices /tmp/v19_sp1500 \
             --fundamentals data/sec_fundamentals/annual.csv \
+            --insiders data/sec_insiders/insider_purchases.csv.gz \
             --zips data/sec_insiders/_zips \
             --quarters data/sec_insiders/quarters \
             --champion results/insider_champion.json \
             --audit-out results/insider_audit.json \
             --event-out results/mechanism1_event.json \
-            --portfolio-out results/mechanism1_portfolio.json
+            --portfolio-out results/mechanism1_portfolio.json \
+            --clean-panel-out data/sec_insiders/insider_purchases_clean.csv.gz
 
       - name: Commit the results
         continue-on-error: true

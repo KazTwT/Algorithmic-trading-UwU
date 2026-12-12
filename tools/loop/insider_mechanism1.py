@@ -564,6 +564,42 @@ def load_fundamentals(path: Path) -> pd.DataFrame:
     return frame.dropna(subset=["filed", "ticker"])
 
 
+def _select_adjclose_and_volume(
+    closes: pd.Series,
+    c5: pd.Series,
+    c6: pd.Series,
+    cols: list[str],
+) -> tuple[pd.Series, pd.Series]:
+    """Select (adjclose, volume) cleanly even when Yahoo swaps col 5/6 headers or volume < 10*close."""
+    both = closes.notna() & (closes > 0) & c5.notna() & (c5 > 0) & c6.notna() & (c6 > 0)
+    tail = both[both].index[-60:]
+    if len(tail) > 0:
+        cl_t = closes.loc[tail]
+        err5 = float((c5.loc[tail] / cl_t - 1.0).abs().median())
+        err6 = float((c6.loc[tail] / cl_t - 1.0).abs().median())
+        if err5 <= 0.25 and err6 > max(err5 * 2.0 + 0.05, 0.25):
+            return c5, c6
+        if err6 <= 0.25 and err5 > max(err6 * 2.0 + 0.05, 0.25):
+            return c6, c5
+        if min(err5, err6) <= 0.25 and abs(err5 - err6) > 0.02:
+            return (c5, c6) if err5 < err6 else (c6, c5)
+
+    m5 = float(c5.median()) if c5.notna().any() else 0.0
+    m6 = float(c6.median()) if c6.notna().any() else 0.0
+    mc = float(closes.median()) if closes.notna().any() else 1.0
+    if m5 > max(m6 * 10.0, mc * 10.0):
+        return c6, c5
+    if m6 > max(m5 * 10.0, mc * 10.0):
+        return c5, c6
+
+    col_lower = {c.lower(): idx for idx, c in enumerate(cols)}
+    if col_lower.get("adjclose") == 5 and m5 <= mc * 2.0:
+        return c5, c6
+    if col_lower.get("adjclose") == 6 and m6 <= mc * 2.0:
+        return c6, c5
+    return closes, c5
+
+
 def load_daily_prices(directory: Path) -> dict[str, pd.DataFrame]:
     """Load daily OHLCV CSVs (handling Yahoo adjclose/volume column order swap)."""
     prices: dict[str, pd.DataFrame] = {}
@@ -586,19 +622,7 @@ def load_daily_prices(directory: Path) -> dict[str, pd.DataFrame]:
         if frame.shape[1] >= 7:
             c5 = pd.to_numeric(frame[cols[5]], errors="coerce")
             c6 = pd.to_numeric(frame[cols[6]], errors="coerce")
-            m5 = float(c5.median()) if c5.notna().any() else 0.0
-            m6 = float(c6.median()) if c6.notna().any() else 0.0
-            mc = float(closes.median()) if closes.notna().any() else 1.0
-            # Yahoo exports occasionally swap volume and adjclose headers.
-            if m5 > max(m6 * 10.0, mc * 10.0):
-                volumes, adjcloses = c5, c6
-            elif m6 > max(m5 * 10.0, mc * 10.0):
-                volumes, adjcloses = c6, c5
-            elif "volume" in col_lower and "adjclose" in col_lower:
-                volumes = pd.to_numeric(frame[col_lower["volume"]], errors="coerce")
-                adjcloses = pd.to_numeric(frame[col_lower["adjclose"]], errors="coerce")
-            else:
-                volumes, adjcloses = c5, c6
+            adjcloses, volumes = _select_adjclose_and_volume(closes, c5, c6, cols)
         else:
             volumes = pd.to_numeric(frame[col_lower.get("volume", cols[5])], errors="coerce")
             adjcloses = closes
@@ -639,11 +663,15 @@ def build_trading_calendar(prices: dict[str, pd.DataFrame]) -> pd.DatetimeIndex:
     return pd.DatetimeIndex(valid_days)
 
 
-def _monthly_close_series(prices: dict[str, pd.DataFrame]) -> dict[str, pd.Series]:
+def _monthly_close_series(
+    prices: dict[str, pd.DataFrame],
+    *,
+    min_monthly_bars: int = 2,
+) -> dict[str, pd.Series]:
     out: dict[str, pd.Series] = {}
     for ticker, df in prices.items():
         monthly = df["adjclose"].resample("ME").last().dropna()
-        if len(monthly) >= 2:
+        if len(monthly) >= min_monthly_bars:
             out[ticker] = monthly
     return out
 
@@ -883,10 +911,11 @@ def run_audit(
     end: str = "2023-12-31",
     min_market_tickers: int = 50,
     min_event_tickers: int = 3,
+    min_monthly_bars: int = 24,
 ) -> tuple[dict[str, Any], pd.DataFrame]:
     """Execute Task 1 audit and return (payload, clean_panel)."""
     clean_panel, panel_audit = filter_purchase_panel(raw_extended)
-    monthly_prices = _monthly_close_series(prices)
+    monthly_prices = _monthly_close_series(prices, min_monthly_bars=min_monthly_bars)
 
     # Pre-filter baseline: Input A if supplied, else raw TRANS_CODE == P with value bounds
     base_raw = raw_extended.copy()
@@ -982,10 +1011,41 @@ def run_audit(
     fn_only_mean = events_removed["footnotes_all"]["mean_excess_pct"]
     post_t = post_stats["t"]
     post_mean = post_stats["mean"]
+    survives_t3 = bool(
+        post_t is not None and post_t >= 3.0 and post_mean is not None and post_mean > 0
+    )
+
+    matched_pre = run_cluster_event_study(
+        pre_input,
+        monthly_prices,
+        start=start,
+        end="2022-12-31",
+        buyers=2,
+        window_days=60,
+        horizon_months=12,
+        min_market_tickers=min_market_tickers,
+        min_event_tickers=min_event_tickers,
+    )
+    matched_post = run_cluster_event_study(
+        clean_panel,
+        monthly_prices,
+        start=start,
+        end="2022-12-31",
+        buyers=2,
+        window_days=60,
+        horizon_months=12,
+        min_market_tickers=min_market_tickers,
+        min_event_tickers=min_event_tickers,
+    )
 
     payload = {
         "status": "RAN",
         "generated_utc": _utc_now(),
+        "premium_pre": pre_stats["mean_excess_pct"],
+        "premium_post": post_stats["mean_excess_pct"],
+        "pre_t": pre_stats["t"],
+        "post_t": post_t,
+        "cluster_premium_survives_t_ge_3": survives_t3,
         "params": {
             "start": start,
             "end": end,
@@ -1014,12 +1074,14 @@ def run_audit(
             "post_filter_hit_rate": post_stats["hit_rate"],
             "after_footnotes_only_premium_pct": fn_only_mean,
             "after_footnotes_only_t_stat": fn_only_t,
-            "cluster_premium_survives_t_ge_3": bool(
-                post_t is not None and post_t >= 3.0 and post_mean is not None and post_mean > 0
-            ),
+            "cluster_premium_survives_t_ge_3": survives_t3,
             "survives_after_private_placements_only_t_ge_3": bool(
                 fn_only_t is not None and fn_only_t >= 3.0 and fn_only_mean is not None and fn_only_mean > 0
             ),
+        },
+        "matched_2011_2022_window": {
+            "pre_filter": matched_pre,
+            "post_filter": matched_post,
         },
         "panel_audit": panel_audit,
         "events_removed_by_exclusion": events_removed,
@@ -2213,6 +2275,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--audit-out", type=Path, default=DEFAULT_AUDIT_OUT)
     parser.add_argument("--event-out", type=Path, default=DEFAULT_EVENT_OUT)
     parser.add_argument("--portfolio-out", type=Path, default=DEFAULT_PORTFOLIO_OUT)
+    parser.add_argument("--clean-panel-out", type=Path, default=None)
     parser.add_argument(
         "--task", choices=("all", "audit", "event", "portfolio"), default="all"
     )
@@ -2251,6 +2314,14 @@ def main(argv: list[str] | None = None) -> int:
     audit_payload, clean_panel = run_audit(extended_df, legacy_df, prices)
     if run_t1:
         _write_json(args.audit_out, audit_payload)
+    if args.clean_panel_out is not None:
+        out_df = clean_panel.copy()
+        out_df["filing_date"] = pd.to_datetime(out_df["filing_date"]).dt.strftime("%Y-%m-%d")
+        out_df["trans_date"] = pd.to_datetime(out_df["trans_date"]).dt.strftime("%Y-%m-%d")
+        out_df = out_df.sort_values(["filing_date", "ticker", "ACCESSION_NUMBER"]).reset_index(drop=True)
+        args.clean_panel_out.parent.mkdir(parents=True, exist_ok=True)
+        comp = "gzip" if args.clean_panel_out.suffix == ".gz" else None
+        out_df.to_csv(args.clean_panel_out, index=False, compression=comp)
 
     signals: list[Mechanism1Signal] = []
     if run_t2:

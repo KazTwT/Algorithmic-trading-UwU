@@ -29,6 +29,9 @@ from pathlib import Path
 
 import pandas as pd
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from insider_mechanism1 import filter_purchase_panel, ingest_sec_zip  # noqa: E402
+
 BASE_URL = "https://www.sec.gov/files/structureddata/data/insider-transactions-data-sets"
 USER_AGENT = (
     os.environ.get("SEC_USER_AGENT") or ""
@@ -82,71 +85,19 @@ def _tsv(archive: zipfile.ZipFile, name: str, usecols: list[str]) -> pd.DataFram
         )
 
 
-def process_quarter(zip_path: Path) -> pd.DataFrame:
-    with zipfile.ZipFile(zip_path) as archive:
-        subs = _tsv(
-            archive,
-            "SUBMISSION.tsv",
-            ["ACCESSION_NUMBER", "FILING_DATE", "ISSUERCIK", "ISSUERTRADINGSYMBOL"],
-        )
-        trans = _tsv(
-            archive,
-            "NONDERIV_TRANS.tsv",
-            [
-                "ACCESSION_NUMBER",
-                "TRANS_DATE",
-                "TRANS_CODE",
-                "TRANS_SHARES",
-                "TRANS_PRICEPERSHARE",
-                "TRANS_ACQUIRED_DISP_CD",
-            ],
-        )
-        owners = _tsv(
-            archive,
-            "REPORTINGOWNER.tsv",
-            ["ACCESSION_NUMBER", "RPTOWNERCIK", "RPTOWNER_RELATIONSHIP", "RPTOWNER_TITLE"],
-        )
-
-    trans = trans[trans["TRANS_CODE"].str.upper().eq(PURCHASE_CODE)]
-    if trans.empty:
-        return pd.DataFrame()
-    merged = (
-        trans.merge(subs, on="ACCESSION_NUMBER", how="inner")
-        .merge(owners, on="ACCESSION_NUMBER", how="inner")
-    )
-    merged["shares"] = pd.to_numeric(merged["TRANS_SHARES"], errors="coerce")
-    merged["price"] = pd.to_numeric(merged["TRANS_PRICEPERSHARE"], errors="coerce")
-    merged = merged.dropna(subset=["shares", "price"])
-    merged["value"] = merged["shares"] * merged["price"]
-    # Drop obvious reporting errors: sub-penny prints, billion-share blocks and
-    # values that cannot belong to a real open-market purchase.
-    merged = merged[
-        merged["price"].between(0.01, 100_000)
-        & merged["shares"].between(1, 1e9)
-        & merged["value"].between(10_000, 1e9)
-    ]
-    merged = merged[merged["value"] > 0]
-    merged["filing_date"] = pd.to_datetime(
-        merged["FILING_DATE"].str.title(), errors="coerce", format="%d-%b-%Y"
-    )
-    merged["trans_date"] = pd.to_datetime(
-        merged["TRANS_DATE"].str.title(), errors="coerce", format="%d-%b-%Y"
-    )
-    merged = merged.dropna(subset=["filing_date"])
-    return pd.DataFrame(
-        {
-            "issuer_cik": merged["ISSUERCIK"].astype(str).str.lstrip("0"),
-            "ticker": merged["ISSUERTRADINGSYMBOL"].str.upper(),
-            "filing_date": merged["filing_date"].dt.strftime("%Y-%m-%d"),
-            "trans_date": merged["trans_date"].dt.strftime("%Y-%m-%d"),
-            "owner_cik": merged["RPTOWNERCIK"].astype(str).str.lstrip("0"),
-            "relationship": merged["RPTOWNER_RELATIONSHIP"],
-            "title": merged["RPTOWNER_TITLE"],
-            "shares": merged["shares"],
-            "price": merged["price"],
-            "value": merged["value"],
-        }
-    )
+def process_quarter(zip_path: Path, *, filter_pipe: bool = True) -> pd.DataFrame:
+    raw = ingest_sec_zip(zip_path)
+    if raw.empty:
+        return raw
+    if filter_pipe:
+        clean, _ = filter_purchase_panel(raw)
+        if clean.empty:
+            return clean
+        out = clean.copy()
+        out["filing_date"] = pd.to_datetime(out["filing_date"]).dt.strftime("%Y-%m-%d")
+        out["trans_date"] = pd.to_datetime(out["trans_date"]).dt.strftime("%Y-%m-%d")
+        return out
+    return raw
 
 
 def clusters(purchases: pd.DataFrame) -> pd.DataFrame:
@@ -173,35 +124,56 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--start", default="2011q1")
     parser.add_argument("--end", default="2024q4")
     parser.add_argument("--out", default="data/sec_insiders")
+    parser.add_argument("--zips", default=None)
+    parser.add_argument("--out-file", default="insider_purchases.csv.gz")
+    parser.add_argument("--rebuild", action="store_true")
+    parser.add_argument("--offline", action="store_true")
+    parser.add_argument("--keep-zips", action="store_true")
+    parser.add_argument("--no-pipe-filter", action="store_true")
     args = parser.parse_args(argv)
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     quarter_dir = out / "quarters"
     quarter_dir.mkdir(parents=True, exist_ok=True)
+    zips_dir = Path(args.zips) if args.zips else (out / "_zips")
     manifest_path = out / "manifest.json"
 
     frames: list[pd.DataFrame] = []
     manifest = {
         "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "source": BASE_URL,
+        "pipe_filtered": not args.no_pipe_filter,
         "quarters": [],
         "rows": 0,
     }
     for year, quarter in quarter_range(args.start, args.end):
         label = f"{year}q{quarter}"
         cached = quarter_dir / f"{label}.csv.gz"
+        zip_path = zips_dir / f"{label}.zip"
+        if not zip_path.is_file():
+            alt_zip = zips_dir / f"{label}_form345.zip"
+            if alt_zip.is_file():
+                zip_path = alt_zip
         print(f"[insider] {label}", flush=True)
-        if cached.is_file():
+        if cached.is_file() and not args.rebuild:
             frame = pd.read_csv(cached)
+        elif zip_path.is_file():
+            frame = process_quarter(zip_path, filter_pipe=not args.no_pipe_filter)
+            if not args.keep_zips and not args.offline:
+                zip_path.unlink(missing_ok=True)
+            frame.to_csv(cached, index=False, compression="gzip")
+        elif args.offline:
+            print(f"  {label}: missing offline zip, skipped", flush=True)
+            continue
         else:
             url = f"{BASE_URL}/{label}_form345.zip"
-            zip_path = out / "_zips" / f"{label}.zip"
             if not download(url, zip_path):
                 print(f"  {label}: not published, skipped", flush=True)
                 continue
-            frame = process_quarter(zip_path)
-            zip_path.unlink(missing_ok=True)
+            frame = process_quarter(zip_path, filter_pipe=not args.no_pipe_filter)
+            if not args.keep_zips:
+                zip_path.unlink(missing_ok=True)
             frame.to_csv(cached, index=False, compression="gzip")
         print(f"  {label}: {len(frame):,} purchases", flush=True)
         manifest["quarters"].append(label)
@@ -212,7 +184,7 @@ def main(argv: list[str] | None = None) -> int:
         print("[insider] no data collected", file=sys.stderr)
         return 1
     purchases = pd.concat(frames, ignore_index=True)
-    purchases.to_csv(out / "insider_purchases.csv.gz", index=False, compression="gzip")
+    purchases.to_csv(out / args.out_file, index=False, compression="gzip")
     clustered = clusters(purchases)
     clustered.to_csv(out / "insider_clusters.csv.gz", index=False, compression="gzip")
     manifest["rows"] = int(len(purchases))

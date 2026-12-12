@@ -24,14 +24,18 @@ import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from cluster_backtest import load_fundamentals, load_insiders, load_prices  # noqa: E402
-from insider_lab import run_variant  # noqa: E402
+from insider_lab import after_tax, run_variant  # noqa: E402
 
 PRICE_CANDIDATES = ("/tmp/v19_sp1500", "data/yahoo_stocks", "/tmp/v19_stocks")
 FUNDAMENTAL_CANDIDATES = ("data/sec_fundamentals/annual.csv",)
-INSIDER_CANDIDATES = ("data/sec_insiders/insider_purchases.csv.gz",)
+INSIDER_CANDIDATES = (
+    "data/sec_insiders/insider_purchases_clean.csv.gz",
+    "data/sec_insiders/insider_purchases.csv.gz",
+)
 
 DEV = ("2011-06-30", "2021-12-31")
 HOLDOUT = ("2022-01-01", "2024-12-31")
+FULL = ("2011-06-30", "2024-12-31")
 
 
 def _pick(candidates, explicit=None):
@@ -45,13 +49,15 @@ def _pick(candidates, explicit=None):
     return None
 
 
-def simulate_leverage(months, curve, exposure, fin_rate, maintenance, cash_yield):
-    """Return CAGR, max DD, min equity ratio and whether a margin call happened."""
+def simulate_leverage(months, curve, exposure, fin_rate, maintenance, cash_yield, turnover_annual=1.0):
+    """Return CAGR, max DD, min equity ratio, dates and whether a margin call happened."""
     equity = 1.0
     peak = 1.0
     dd = 0.0
     min_ratio = 1.0
+    min_ratio_idx = 0
     called = False
+    call_idx = None
     monthly_fin = fin_rate / 12.0
     monthly_cash = cash_yield / 12.0
 
@@ -68,30 +74,56 @@ def simulate_leverage(months, curve, exposure, fin_rate, maintenance, cash_yield
 
         if assets > 0:
             ratio = equity / assets
-            min_ratio = min(min_ratio, ratio)
+            if ratio < min_ratio:
+                min_ratio = ratio
+                min_ratio_idx = i
             if ratio < maintenance:
                 called = True
+                call_idx = i
                 equity = 0.0
                 break
         if equity <= 0:
             called = True
+            call_idx = i
             equity = 0.0
             break
         peak = max(peak, equity)
         dd = min(dd, equity / peak - 1.0)
 
-    years = len(curve) / 12.0
+    if months is not None and len(months) >= 2:
+        years = max((months[-1] - months[0]).days / 365.25, 1.0 / 12.0)
+    else:
+        years = max((len(curve) - 1) / 12.0, 1.0 / 12.0)
     if equity <= 0:
         cagr = -1.0
     else:
         cagr = equity ** (1.0 / years) - 1.0
+
+    def _fmt_dt(idx):
+        if months is None or idx is None or idx >= len(months):
+            return None
+        ts = months[idx]
+        return ts.strftime("%Y-%m-%d") if hasattr(ts, "strftime") else str(ts)
+
+    score_payload = {}
+    if not called:
+        score_payload = after_tax(
+            {
+                "cagr": float(cagr),
+                "max_drawdown": float(dd),
+                "turnover_annual": float(turnover_annual),
+            }
+        )
     return {
         "exposure": exposure,
         "cagr": float(cagr),
         "max_drawdown": float(dd),
         "min_equity_ratio": float(min_ratio),
+        "min_equity_date": _fmt_dt(min_ratio_idx),
         "margin_call": called,
+        "margin_call_date": _fmt_dt(call_idx),
         "terminal": float(equity),
+        "after_tax": score_payload,
     }
 
 
@@ -145,9 +177,10 @@ def main(argv: list[str] | None = None) -> int:
         )
     }
 
-    windows = {"dev": DEV, "holdout": HOLDOUT}
-    grid = [1.0, 1.25, 1.5, 1.75, 2.0]
-    result = {"windows": {}}
+    windows = {"dev": DEV, "holdout": HOLDOUT, "full": FULL}
+    grid = [1.0, 1.25, 1.3, 1.35, 1.4, 1.5, 1.75, 2.0]
+    windows_out: dict[str, dict] = {}
+    result: dict[str, object] = {"windows": windows_out}
 
     for name, (start, end) in windows.items():
         metrics, curve_series = run_variant(
@@ -155,31 +188,38 @@ def main(argv: list[str] | None = None) -> int:
             pd.Timestamp(start), pd.Timestamp(end), 0.003,
             return_curve=True,
         )
+        months = list(curve_series.index)
         curve = list(curve_series)
-        result["windows"][name] = {
+        windows_out[name] = {
             "base": {
                 "cagr": metrics["cagr"],
                 "max_drawdown": metrics["max_drawdown"],
+                "turnover_annual": metrics["turnover_annual"],
+                "avg_names": metrics["avg_names"],
+                "after_tax": after_tax(metrics),
             },
             "grid": [
                 simulate_leverage(
-                    None, curve, exposure,
+                    months, curve, exposure,
                     args.fin_rate, args.maintenance, args.cash_yield,
+                    turnover_annual=metrics["turnover_annual"],
                 )
                 for exposure in grid
             ],
         }
         print(f"[lev] {name}: base {metrics['cagr']:.2%} / {metrics['max_drawdown']:.2%}")
-        for row in result["windows"][name]["grid"]:
+        for row in windows_out[name]["grid"]:
             print(
                 f"  {row['exposure']:.2f}x  cagr {row['cagr']*100:6.2f}%  "
-                f"dd {row['max_drawdown']*100:6.1f}%  min equity {row['min_equity_ratio']*100:5.1f}%  "
-                f"call {row['margin_call']}"
+                f"dd {row['max_drawdown']*100:6.1f}%  min equity {row['min_equity_ratio']*100:5.1f}% "
+                f"({row['min_equity_date']})  call {row['margin_call']}"
             )
 
     result.update(
         {
             "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "insiders_source": str(insider_path),
+            "insiders_rows": int(len(insiders)),
             "params": {
                 "fin_rate": args.fin_rate,
                 "maintenance": args.maintenance,

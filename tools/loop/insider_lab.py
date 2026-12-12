@@ -34,7 +34,10 @@ from cluster_backtest import (  # noqa: E402
 
 PRICE_CANDIDATES = ("/tmp/v19_sp1500", "data/yahoo_stocks", "/tmp/v19_stocks")
 FUNDAMENTAL_CANDIDATES = ("data/sec_fundamentals/annual.csv",)
-INSIDER_CANDIDATES = ("data/sec_insiders/insider_purchases.csv.gz",)
+INSIDER_CANDIDATES = (
+    "data/sec_insiders/insider_purchases_clean.csv.gz",
+    "data/sec_insiders/insider_purchases.csv.gz",
+)
 
 BASELINE = {
     "name": "INSIDER-0",
@@ -399,6 +402,8 @@ def main(argv: list[str] | None = None) -> int:
 
     payload = {
         "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "insiders_source": str(insider_path),
+        "insiders_rows": int(len(insiders)),
         "baseline": base["variant"],
         "windows": {
             "dev": [str(dev_start.date()), str(dev_end.date())],

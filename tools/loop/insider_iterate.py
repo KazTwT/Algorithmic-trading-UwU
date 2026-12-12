@@ -30,11 +30,14 @@ from cluster_backtest import (  # noqa: E402
     load_insiders,
     load_prices,
 )
-from insider_lab import BASELINE, candidates_for, run_variant  # noqa: E402
+from insider_lab import BASELINE, after_tax, candidates_for, run_variant  # noqa: E402
 
 PRICE_CANDIDATES = ("/tmp/v19_sp1500", "data/yahoo_stocks", "/tmp/v19_stocks")
 FUNDAMENTAL_CANDIDATES = ("data/sec_fundamentals/annual.csv",)
-INSIDER_CANDIDATES = ("data/sec_insiders/insider_purchases.csv.gz",)
+INSIDER_CANDIDATES = (
+    "data/sec_insiders/insider_purchases_clean.csv.gz",
+    "data/sec_insiders/insider_purchases.csv.gz",
+)
 
 FOLDS = [
     ("2011-06-30", "2014-12-31"),
@@ -83,20 +86,24 @@ def evaluate(variant, prices, fundamentals, insiders, cost):
         variant, prices, fundamentals, insiders,
         pd.Timestamp(HOLDOUT[0]), pd.Timestamp(HOLDOUT[1]), cost,
     )
+    dev = run_variant(
+        variant, prices, fundamentals, insiders,
+        pd.Timestamp("2011-06-30"), pd.Timestamp("2021-12-31"), cost,
+    )
     mean_fold = sum(fold_scores) / len(fold_scores)
     return {
         "fold_cagr": fold_scores,
         "mean_fold_cagr": mean_fold,
+        "dev_cagr": dev["cagr"],
+        "dev_dd": min(dev["max_drawdown"], 0.0),
+        "dev_names": dev["avg_names"],
+        "dev_turnover": dev["turnover_annual"],
         "holdout_cagr": hold["cagr"],
         "holdout_dd": hold["max_drawdown"],
         "holdout_names": hold["avg_names"],
-        "dev_dd": min(
-            run_variant(
-                variant, prices, fundamentals, insiders,
-                pd.Timestamp("2011-06-30"), pd.Timestamp("2021-12-31"), cost,
-            )["max_drawdown"],
-            0.0,
-        ),
+        "holdout_turnover": hold["turnover_annual"],
+        "after_tax_dev": after_tax(dev),
+        "after_tax_holdout": after_tax(hold),
     }
 
 
@@ -223,6 +230,8 @@ def main(argv: list[str] | None = None) -> int:
 
     payload = {
         "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "insiders_source": str(insider_path),
+        "insiders_rows": int(len(insiders)),
         "champion_before": champion,
         "champion_scores": champion_scores,
         "folds": FOLDS,
