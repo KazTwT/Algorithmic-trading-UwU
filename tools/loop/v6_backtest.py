@@ -428,8 +428,15 @@ def load_bars(directory: Path):
         except (KeyError, IndexError):
             continue
         frame = pd.DataFrame(
-            {"open": open_, "high": high, "low": low, "close": close, "volume": volume, "adj": adj},
-            index=dates,
+            {
+                "open": open_.to_numpy(),
+                "high": high.to_numpy(),
+                "low": low.to_numpy(),
+                "close": close.to_numpy(),
+                "volume": volume.to_numpy(),
+                "adj": adj.to_numpy(),
+            },
+            index=pd.DatetimeIndex(dates.to_numpy()),
         ).dropna(subset=["close", "high", "low"])
         frame = frame[~frame.index.isna()].sort_index()
         if len(frame) < 260:
