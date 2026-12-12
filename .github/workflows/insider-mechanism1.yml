@@ -1,0 +1,128 @@
+name: INSIDER mechanism 1
+
+# Referee run: audit the cluster premium for private-placement contamination,
+# then test Mechanism 1 (executive buys after a director is underwater) on the
+# five development folds and the locked holdout.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "29 5 * * 4"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: insider-mechanism1
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    env:
+      PYTHONUNBUFFERED: "1"
+      PYTHONUTF8: "1"
+      SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT || 'QuantTrader V19 research ops@quanttrader.local' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install research dependencies
+        run: pip install -r requirements.lock
+
+      - name: Restore SEC fundamentals panel
+        uses: actions/cache/restore@v4
+        with:
+          path: data/sec_fundamentals
+          key: sec-fsds-2011q1-2024q4-v6
+          restore-keys: |
+            sec-fsds-2011q1-2024q4-
+
+      - name: Restore price cache
+        uses: actions/cache@v4
+        with:
+          path: /tmp/v19_sp1500
+          key: v19prices-stable-v1
+          restore-keys: |
+            v19prices-
+
+      - name: Build the price universe if the cache is empty
+        run: |
+          set -uo pipefail
+          mkdir -p /tmp/v19_sp1500
+          count=$(find /tmp/v19_sp1500 -name '*.csv' 2>/dev/null | wc -l || true)
+          if [ "$count" -ge 100 ]; then
+            echo "price cache hit: $count files"
+            exit 0
+          fi
+          python3 tools/loop/sp500_tickers.py /tmp/sp500.json || true
+          python3 tools/loop/sp500_tickers.py /tmp/sp400.json \
+            "https://en.wikipedia.org/wiki/List_of_S%26P_400_companies" constituents || true
+          python3 tools/loop/sp500_tickers.py /tmp/sp600.json \
+            "https://en.wikipedia.org/wiki/List_of_S%26P_600_companies" constituents || true
+          for spec in /tmp/sp500.json /tmp/sp400.json /tmp/sp600.json; do
+            if [ -f "$spec" ]; then
+              python3 tools/loop/yahoo_universe.py "$spec" /tmp/v19_sp1500 || true
+            fi
+          done
+
+      - name: Restore SEC Form 3/4/5 zips
+        uses: actions/cache@v4
+        with:
+          path: data/sec_insiders/_zips
+          key: sec-form345-2011q1-2024q4-v1
+
+      - name: Download Form 3/4/5 zips (incremental)
+        run: |
+          set -uo pipefail
+          mkdir -p data/sec_insiders/_zips
+          for y in $(seq 2011 2024); do
+            for q in 1 2 3 4; do
+              f="data/sec_insiders/_zips/${y}q${q}.zip"
+              if [ -s "$f" ]; then continue; fi
+              curl -fsSL --retry 2 -A "$SEC_USER_AGENT" \
+                -o "$f" \
+                "https://www.sec.gov/files/structureddata/data/insider-transactions-data-sets/${y}q${q}_form345.zip" \
+                || rm -f "$f"
+              sleep 0.15
+            done
+          done
+          echo "zips: $(find data/sec_insiders/_zips -name '*.zip' | wc -l)"
+
+      - name: Run the audit and Mechanism 1
+        run: |
+          mkdir -p results
+          python tools/loop/insider_mechanism1.py \
+            --prices /tmp/v19_sp1500 \
+            --fundamentals data/sec_fundamentals/annual.csv \
+            --zips data/sec_insiders/_zips \
+            --quarters data/sec_insiders/quarters \
+            --champion results/insider_champion.json \
+            --audit-out results/insider_audit.json \
+            --event-out results/mechanism1_event.json \
+            --portfolio-out results/mechanism1_portfolio.json
+
+      - name: Commit the results
+        continue-on-error: true
+        run: |
+          git config user.name "Insider Mechanism 1"
+          git config user.email "m1@localhost"
+          git add results
+          git commit -m "mechanism1: $(date -u +%Y-%m-%dT%H:%MZ)" || echo "no changes"
+          git pull --rebase origin main || true
+          git push origin HEAD:main || echo "push skipped"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mechanism1-${{ github.run_id }}
+          path: results
+          if-no-files-found: warn
+          retention-days: 30
