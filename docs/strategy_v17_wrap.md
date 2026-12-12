@@ -235,6 +235,11 @@ Calendar years:
 
 \* 2020 is partial from 2020-12-02.
 
+**CAGR note.** This table preserves the original 5.7-year arithmetic. The real
+calendar span is 6.0 years and the correct unlevered CAGR is **8.16 %**, not
+8.60 %; §12.1 documents the correction. Later tables keep the original 8.60 %
+label for continuity, but 8.16 % is the figure to quote.
+
 This is the **only wrapper sleeve with genuinely useful diversification**: it
 is flat-to-negative to SPY and essentially uncorrelated to the trend book. The
 cost is a low CAGR and a 22 % drawdown. It is a diversifier, not a return
@@ -816,3 +821,36 @@ promotion is claimed.
    history (DBMF 2019+, KMLM 2020+, CAOS 2023+, BUFR 2020+, JEPI 2020+, income
    blend 2020+, MF blend 2020+). Nothing here is eligible for promotion; the
    correct label is **UNREJECTED — needs audited data**.
+
+---
+
+## 14. Verification of the committed result
+
+This section records the guarded-gate and spot-check run for the committed
+artifact. It changes no test, no weight and no signal.
+
+**Gate (offline process guard, this worktree):**
+
+| Check | Command | Result |
+|---|---|---|
+| Django system check | `offline_test_guard.py . check` | PASSED — no issues |
+| Migration drift | `offline_test_guard.py . migrations` | PASSED — no changes detected |
+| Trading + portfolio suite | `offline_test_guard.py . test` | PASSED — 1,182 tests, 0 failures/errors |
+
+The gate ran against the same worktree and branch as this document, with the
+network/child-process guard active. V10.1 was not edited: the repository files
+under `trading/services/` and `portfolio/` are unchanged by this track.
+
+**Spot-check.** The buy-and-hold table and the income/MF sleeves were re-derived
+from the committed `data/yahoo_wrap` snapshot at the 2026-12-04 cutoff. They
+reproduce Table 2.1 and the sleeve rows within 0.1–0.3 pp (Yahoo revises
+adjusted history between snapshots; the largest movement is JEPI's total
+return, as already noted in §1). The council mix reproduces at +8.1 % CAGR /
+−13.6 % MaxDD on the latest snapshot versus +7.97 % / −13.48 % in §12.2. At
+equal CAGR the de-levered income comparison still improves drawdown by only
+**2.58 pp** (2.53 pp in §12.4), so the pre-registered 5 pp kill criterion still
+triggers and the verdict is unchanged: **drop the mix, run income alone**.
+
+**No promotion.** Every result remains real-price, real-NAV measurement with
+the stated short histories, and every attractive row remains
+**UNREJECTED — needs audited data**.
