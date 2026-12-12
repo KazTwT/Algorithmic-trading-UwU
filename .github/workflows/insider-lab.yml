@@ -125,6 +125,18 @@ jobs:
             --insiders data/sec_insiders/insider_purchases_clean.csv.gz \
             --out results/insider_lab.json
 
+      - name: Run diversified 30-50 position & referee attribution audit
+        run: |
+          python tools/loop/insider_diversified.py \
+            --prices /tmp/v19_sp1500 \
+            --fundamentals data/sec_fundamentals/annual.csv \
+            --insiders data/sec_insiders/insider_purchases_clean.csv.gz \
+            --raw-insiders data/sec_insiders/insider_purchases.csv.gz \
+            --zips data/sec_insiders/_zips \
+            --quarters data/sec_insiders/quarters \
+            --champion results/insider_champion.json \
+            --out results/insider_diversified.json
+
       - name: Iterate the champion
         run: |
           python tools/loop/insider_iterate.py \

@@ -75,6 +75,9 @@ VARIANTS = [
     {**BASELINE, "name": "INSIDER-17", "hold_months": 6, "stop_loss": 0.25},
     {**BASELINE, "name": "INSIDER-18", "top_n": 5, "hold_months": 12},
     {**BASELINE, "name": "INSIDER-19", "top_n": 8, "max_per_sector": 2, "hold_months": 6},
+    {**BASELINE, "name": "INSIDER-DIV30", "top_n": 30, "max_positions": 30, "hold_months": 12},
+    {**BASELINE, "name": "INSIDER-DIV40", "top_n": 40, "max_positions": 40, "hold_months": 12},
+    {**BASELINE, "name": "INSIDER-DIV50", "top_n": 50, "max_positions": 50, "hold_months": 12},
 ]
 
 
@@ -168,7 +171,7 @@ def candidates_for(
         )
     if not rows:
         return []
-    frame = pd.DataFrame(rows).sort_values("score", ascending=False)
+    frame = pd.DataFrame(rows).sort_values(["score", "ticker"], ascending=[False, True])
     limit = int(variant["top_n"])
     cap = variant.get("max_per_sector")
     if not cap:
@@ -203,29 +206,39 @@ def run_variant(
     return_curve: bool = False,
 ):
     months = month_ends(start, end)
+    if len(months) < 2:
+        metrics = {
+            "cagr": 0.0,
+            "max_drawdown": 0.0,
+            "worst_month": 0.0,
+            "turnover_annual": 0.0,
+            "avg_names": 0.0,
+            "years": 0.0,
+        }
+        return (metrics, pd.Series([1.0], index=months[:1])) if return_curve else metrics
+
     equity = [1.0]
-    positions: dict[str, dict] = {}
-    turnovers, names = [], []
     invest = 1.0 - float(variant["cash"])
 
-    for index in range(1, len(months)):
-        previous, current = months[index - 1], months[index]
+    def _rebalance(as_of: pd.Timestamp, current_positions: dict[str, dict]):
         slot_cap = variant.get("max_positions")
         if slot_cap:
             scored = candidates_for(
-                current, insiders, fundamentals, prices, variant, with_scores=True
+                as_of, insiders, fundamentals, prices, variant, with_scores=True
             )
             target = {ticker for ticker, _ in scored}
             score_map = {ticker: score for ticker, score in scored}
         else:
-            picks = candidates_for(current, insiders, fundamentals, prices, variant)
+            picks = candidates_for(as_of, insiders, fundamentals, prices, variant)
             target = set(picks)
             score_map = {}
 
         next_positions: dict[str, dict] = {}
-        for ticker, state in positions.items():
+        for ticker, state in current_positions.items():
             series = prices.get(ticker)
-            price_now = float(series.loc[current]) if series is not None and current in series.index else None
+            price_now = (
+                float(series.loc[as_of]) if series is not None and as_of in series.index else None
+            )
             if (
                 variant["stop_loss"] is not None
                 and price_now is not None
@@ -236,7 +249,7 @@ def run_variant(
                 next_positions[ticker] = {
                     "entry": price_now or state["entry"],
                     "held": 0,
-                    "score": state.get("score", score_map.get(ticker, 0.0)),
+                    "score": score_map.get(ticker, state.get("score", 0.0)),
                 }
             elif state["held"] + 1 < int(variant["hold_months"]):
                 next_positions[ticker] = {
@@ -246,50 +259,60 @@ def run_variant(
                 }
         for ticker in target:
             series = prices.get(ticker)
-            entry = float(series.loc[current]) if series is not None and current in series.index else None
-            if entry:
-                existing = next_positions.get(ticker)
-                if existing is None:
-                    next_positions[ticker] = {
-                        "entry": entry,
-                        "held": 0,
-                        "score": score_map.get(ticker, 0.0),
-                    }
+            entry = (
+                float(series.loc[as_of]) if series is not None and as_of in series.index else None
+            )
+            if entry and ticker not in next_positions:
+                next_positions[ticker] = {
+                    "entry": entry,
+                    "held": 0,
+                    "score": score_map.get(ticker, 0.0),
+                }
         if slot_cap and len(next_positions) > int(slot_cap):
             ranked_slots = sorted(
                 next_positions.items(),
-                key=lambda item: item[1].get("score", 0.0),
+                key=lambda item: (item[1].get("score", 0.0), item[0]),
                 reverse=True,
             )[: int(slot_cap)]
             next_positions = dict(ranked_slots)
 
-        held = sorted(next_positions)
+        old_keys, new_keys = set(current_positions), set(next_positions)
+        to = len(new_keys ^ old_keys) / max(len(new_keys | old_keys), 1) if (new_keys or old_keys) else 0.0
+        return next_positions, to
+
+    # Causal formation at months[0]: positions earn forward [previous, current] returns.
+    positions, entry_turnover = _rebalance(months[0], {})
+    pending_cost = cost * entry_turnover
+    turnovers = [entry_turnover]
+    names: list[int] = []
+
+    for index in range(1, len(months)):
+        previous, current = months[index - 1], months[index]
+        held = sorted(positions)
         if not held:
-            equity.append(equity[-1])
-            positions = next_positions
-            turnovers.append(0.0)
+            equity.append(equity[-1] * (1.0 - pending_cost))
             names.append(0)
-            continue
-        weight = invest / len(held)
-        monthly = 0.0
-        for ticker in held:
-            series = prices.get(ticker)
-            if series is None:
-                continue
-            try:
-                a = float(series.asof(previous))
-                b = float(series.asof(current))
-            except (KeyError, TypeError):
-                continue
-            if a > 0 and b > 0:
-                monthly += weight * (b / a - 1.0)
-        turnover = len(set(next_positions) ^ set(positions)) / max(
-            len(set(next_positions) | set(positions)), 1
-        )
-        equity.append(equity[-1] * (1.0 + monthly) * (1.0 - cost * turnover))
-        positions = next_positions
-        turnovers.append(turnover)
-        names.append(len(held))
+        else:
+            weight = invest / len(held)
+            monthly = 0.0
+            for ticker in held:
+                series = prices.get(ticker)
+                if series is None:
+                    continue
+                try:
+                    a = float(series.asof(previous))
+                    b = float(series.asof(current))
+                except (KeyError, TypeError):
+                    continue
+                if a > 0 and b > 0:
+                    monthly += weight * (b / a - 1.0)
+            equity.append(equity[-1] * (1.0 + monthly) * (1.0 - pending_cost))
+            names.append(len(held))
+
+        if index < len(months) - 1:
+            positions, next_turnover = _rebalance(current, positions)
+            pending_cost = cost * next_turnover
+            turnovers.append(next_turnover)
 
     curve = pd.Series(equity, index=months)
     years = (months[-1] - months[0]).days / 365.25

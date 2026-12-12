@@ -17,6 +17,7 @@ if str(TOOLS_LOOP) not in sys.path:
 
 import cluster_backtest as cb  # noqa: E402
 import insider_cluster as ic  # noqa: E402
+import insider_lab as ilab  # noqa: E402
 import insider_leverage as il  # noqa: E402
 from trading.tests.test_insider_mechanism1 import _make_sec_zip  # noqa: E402
 
@@ -201,6 +202,46 @@ class InsiderPipelineTests(unittest.TestCase):
         self.assertTrue(res_call["margin_call"])
         self.assertEqual(res_call["margin_call_date"], "2020-02-29")
         self.assertEqual(res_call["cagr"], -1.0)
+
+    def test_insider_lab_run_variant_is_causal(self) -> None:
+        """insider_lab.run_variant must not trade on current-bar filings or stop-losses."""
+        months = list(pd.date_range("2020-01-31", periods=6, freq="ME"))
+        # AAA flat then drops 50% in final month; BBB flat then triples in final month.
+        prices = {
+            "AAA": pd.Series([100.0, 100.0, 100.0, 100.0, 100.0, 50.0], index=months),
+            "BBB": pd.Series([100.0, 100.0, 100.0, 100.0, 100.0, 300.0], index=months),
+        }
+        fund = pd.DataFrame(
+            [
+                {
+                    "ticker": t,
+                    "fiscal_year": 2019,
+                    "filed": pd.Timestamp("2020-01-15"),
+                    "shares": 1_000_000.0,
+                    "cfo": 100.0,
+                    "net_debt": 50.0,
+                    "ebitda": 150.0,
+                    "nopat": 80.0,
+                    "invested_capital": 400.0,
+                    "sector": "Tech",
+                }
+                for t in ("AAA", "BBB")
+            ]
+        )
+        ins = pd.DataFrame(
+            [
+                {"ticker": "AAA", "filing_date": months[0] - pd.Timedelta(days=5), "owner_cik": "1", "value": 50_000.0},
+                {"ticker": "AAA", "filing_date": months[0] - pd.Timedelta(days=3), "owner_cik": "2", "value": 50_000.0},
+                {"ticker": "BBB", "filing_date": months[-1] - pd.Timedelta(days=2), "owner_cik": "3", "value": 50_000.0},
+                {"ticker": "BBB", "filing_date": months[-1] - pd.Timedelta(days=1), "owner_cik": "4", "value": 50_000.0},
+            ]
+        )
+        spec = {**ilab.BASELINE, "hold_months": 12, "stop_loss": 0.25}
+        metrics, curve = ilab.run_variant(
+            spec, prices, fund, ins, months[0], months[-1], cost=0.0, return_curve=True
+        )
+        self.assertAlmostEqual(float(curve.iloc[-1]), 0.5, places=4)
+        self.assertLess(metrics["cagr"], 0.0)
 
 
 if __name__ == "__main__":
