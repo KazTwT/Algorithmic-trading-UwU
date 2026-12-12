@@ -1,6 +1,11 @@
 {
   "status": "RAN",
-  "generated_utc": "2026-12-12T06:52:45Z",
+  "generated_utc": "2026-12-12T19:45:57Z",
+  "premium_pre": 5.6372690548645386,
+  "premium_post": 5.4591336237077535,
+  "pre_t": 5.046119896535891,
+  "post_t": 4.03609394755314,
+  "cluster_premium_survives_t_ge_3": true,
   "params": {
     "start": "2011-06-30",
     "end": "2023-12-31",
@@ -28,17 +33,35 @@
     "post_filter_cohorts": 151
   },
   "metrics": {
-    "pre_filter_premium_pct": -65.66552676632969,
-    "pre_filter_t_stat": -2.0342402714124184,
-    "raw_p_baseline_premium_pct": -65.66552676632969,
-    "raw_p_baseline_t_stat": -2.0342402714124184,
-    "post_filter_premium_pct": -65.81803074080335,
-    "post_filter_t_stat": -2.039146143489352,
-    "post_filter_hit_rate": 0.4171953620651936,
-    "after_footnotes_only_premium_pct": -65.66395695975584,
-    "after_footnotes_only_t_stat": -2.0342020264844525,
-    "cluster_premium_survives_t_ge_3": false,
-    "survives_after_private_placements_only_t_ge_3": false
+    "pre_filter_premium_pct": 5.6372690548645386,
+    "pre_filter_t_stat": 5.046119896535891,
+    "raw_p_baseline_premium_pct": 5.6372690548645386,
+    "raw_p_baseline_t_stat": 5.046119896535891,
+    "post_filter_premium_pct": 5.4591336237077535,
+    "post_filter_t_stat": 4.03609394755314,
+    "post_filter_hit_rate": 0.46598118573616276,
+    "after_footnotes_only_premium_pct": 5.638838861438375,
+    "after_footnotes_only_t_stat": 5.0550704982586145,
+    "cluster_premium_survives_t_ge_3": true,
+    "survives_after_private_placements_only_t_ge_3": true
+  },
+  "matched_2011_2022_window": {
+    "pre_filter": {
+      "n": 139,
+      "mean": 0.05853735086715992,
+      "mean_excess_pct": 5.853735086715992,
+      "t": 4.886239367977034,
+      "events": 6024,
+      "hit_rate": 0.4636454183266932
+    },
+    "post_filter": {
+      "n": 139,
+      "mean": 0.056843552594284516,
+      "mean_excess_pct": 5.684355259428451,
+      "t": 3.909519177634248,
+      "events": 4150,
+      "hit_rate": 0.4653012048192771
+    }
   },
   "panel_audit": {
     "raw_rows": 5085462,
@@ -87,78 +110,78 @@
       "rows_removed": 1245,
       "events_after": 6614,
       "events_removed": 12,
-      "mean_excess_pct": -65.6999613335349,
-      "t_stat": -2.035188257562864
+      "mean_excess_pct": 5.602834487659303,
+      "t_stat": 5.00823292009212
     },
     "not_direct_ownership_D": {
       "rows_removed": 229331,
       "events_after": 4779,
       "events_removed": 1847,
-      "mean_excess_pct": -65.81758507623616,
-      "t_stat": -2.037127426061416
+      "mean_excess_pct": 5.460857650049933,
+      "t_stat": 4.112732163035763
     },
     "joint_or_multi_owner_accession": {
       "rows_removed": 215849,
       "events_after": 5820,
       "events_removed": 806,
-      "mean_excess_pct": -66.69191865709966,
-      "t_stat": -2.064134967928011
+      "mean_excess_pct": 4.606399182938826,
+      "t_stat": 3.8036616419050158
     },
     "footnotes_all": {
       "rows_removed": 2139,
       "events_after": 6612,
       "events_removed": 14,
-      "mean_excess_pct": -65.66395695975584,
-      "t_stat": -2.0342020264844525
+      "mean_excess_pct": 5.638838861438375,
+      "t_stat": 5.0550704982586145
     },
     "footnote:private placement": {
       "rows_removed": 1187,
       "events_after": 6618,
       "events_removed": 8,
-      "mean_excess_pct": -65.64541630744982,
-      "t_stat": -2.0336096630623737
+      "mean_excess_pct": 5.6573795137444,
+      "t_stat": 5.070123245263915
     },
     "footnote:subscription agreement": {
       "rows_removed": 631,
       "events_after": 6624,
       "events_removed": 2,
-      "mean_excess_pct": -65.66106820123628,
-      "t_stat": -2.0340984029622553
+      "mean_excess_pct": 5.641727619957945,
+      "t_stat": 5.05092541359849
     },
     "footnote:rights offering": {
       "rows_removed": 401,
       "events_after": 6622,
       "events_removed": 4,
-      "mean_excess_pct": -65.68852598372911,
-      "t_stat": -2.034974520247404
+      "mean_excess_pct": 5.614269837465107,
+      "t_stat": 5.026285341436325
     },
     "footnote:outside the range": {
       "rows_removed": 0,
       "events_after": 6626,
       "events_removed": 0,
-      "mean_excess_pct": -65.66552676632969,
-      "t_stat": -2.0342402714124184
+      "mean_excess_pct": 5.6372690548645386,
+      "t_stat": 5.046119896535891
     },
     "footnote:not in the open market": {
       "rows_removed": 0,
       "events_after": 6626,
       "events_removed": 0,
-      "mean_excess_pct": -65.66552676632969,
-      "t_stat": -2.0342402714124184
+      "mean_excess_pct": 5.6372690548645386,
+      "t_stat": 5.046119896535891
     },
     "footnote:affiliate purchase": {
       "rows_removed": 0,
       "events_after": 6626,
       "events_removed": 0,
-      "mean_excess_pct": -65.66552676632969,
-      "t_stat": -2.0342402714124184
+      "mean_excess_pct": 5.6372690548645386,
+      "t_stat": 5.046119896535891
     },
     "footnote:issuer repurchase": {
       "rows_removed": 3,
       "events_after": 6626,
       "events_removed": 0,
-      "mean_excess_pct": -65.66552676632969,
-      "t_stat": -2.0342402714124184
+      "mean_excess_pct": 5.6372690548645386,
+      "t_stat": 5.046119896535891
     }
   },
   "exclusion_waterfall": [
@@ -167,32 +190,32 @@
       "rows_after": 401864,
       "events_after": 6614,
       "events_removed_step": 12,
-      "mean_excess_pct": -65.6999613335349,
-      "t_stat": -2.035188257562864
+      "mean_excess_pct": 5.602834487659303,
+      "t_stat": 5.00823292009212
     },
     {
       "step": "direct_ownership_D",
       "rows_after": 172990,
       "events_after": 4773,
       "events_removed_step": 1841,
-      "mean_excess_pct": -65.84610884761928,
-      "t_stat": -2.0380338362288697
+      "mean_excess_pct": 5.432333878666825,
+      "t_stat": 4.089445316325503
     },
     {
       "step": "single_owner_accession",
       "rows_after": 127178,
       "events_after": 4573,
       "events_removed_step": 200,
-      "mean_excess_pct": -65.8209677790449,
-      "t_stat": -2.0392394607262814
+      "mean_excess_pct": 5.4561965854662136,
+      "t_stat": 4.033518537963195
     },
     {
       "step": "footnotes_excluded",
       "rows_after": 126591,
       "events_after": 4571,
       "events_removed_step": 2,
-      "mean_excess_pct": -65.81803074080335,
-      "t_stat": -2.039146143489352
+      "mean_excess_pct": 5.4591336237077535,
+      "t_stat": 4.03609394755314
     }
   ]
 }

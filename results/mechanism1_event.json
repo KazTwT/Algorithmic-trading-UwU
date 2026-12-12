@@ -1,6 +1,6 @@
 {
   "status": "RAN",
-  "generated_utc": "2026-12-12T06:53:39Z",
+  "generated_utc": "2026-12-12T19:46:53Z",
   "params": {
     "first_role": "Director and NOT Officer",
     "first_min_value": 25000.0,
@@ -50,14 +50,14 @@
   "metrics": {
     "mean_12m_return": 1.1700115481953681,
     "median_12m_return": 0.4398389502892116,
-    "mean_12m_excess": 0.5776798485266089,
-    "mean_12m_excess_pct": 57.767984852660895,
-    "median_12m_excess": -0.031276710294342314,
-    "median_12m_excess_pct": -3.1276710294342314,
-    "cohort_mean_excess": -0.08818975478694238,
-    "cohort_mean_excess_pct": -8.818975478694238,
-    "t_stat_monthly_cohorts": -0.39250797074516486,
-    "hit_rate_vs_universe": 0.4727272727272727,
+    "mean_12m_excess": 0.666894168406723,
+    "mean_12m_excess_pct": 66.6894168406723,
+    "median_12m_excess": 0.0002913628559222392,
+    "median_12m_excess_pct": 0.02913628559222392,
+    "cohort_mean_excess": 0.12454482772519834,
+    "cohort_mean_excess_pct": 12.454482772519833,
+    "t_stat_monthly_cohorts": 1.1155955908474817,
+    "hit_rate_vs_universe": 0.509090909090909,
     "hit_rate_positive_return": 0.8272727272727273
   }
 }
