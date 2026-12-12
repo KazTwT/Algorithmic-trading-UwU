@@ -1,0 +1,1640 @@
+{
+  "status": "RAN",
+  "generated_utc": "2026-12-12T20:53:52Z",
+  "insiders_source": "data/sec_insiders/insider_purchases_clean.csv.gz",
+  "insiders_rows": 126591,
+  "raw_insiders_source": "data/sec_insiders/insider_purchases.csv.gz",
+  "survivorship_audit": {
+    "price_universe_source": "/tmp/v19_sp1500",
+    "total_csv_files": 1498,
+    "loaded_tickers_ge_24m": 1473,
+    "tickers_ending_before_2022_01": 0,
+    "tickers_ending_before_2024_06": 0,
+    "tickers_ending_before_2024_11": 0,
+    "tickers_starting_after_2012_01": 385,
+    "min_last_month_bar": "2026-12-31",
+    "max_last_month_bar": "2026-12-31",
+    "includes_delisted_and_failed_names": false,
+    "survivorship_biased": true,
+    "investable_validation_verdict": "DIAGNOSTIC_ONLY_SURVIVOR_BIASED: Current S&P 1500 snapshot lacks historical delisted/failed names and cannot establish investable holdout performance.",
+    "clean_sec_cluster_coverage_dev_2011_2021": {
+      "total_cluster_ticker_months": 23181,
+      "priced_cluster_ticker_months": 3779,
+      "missing_no_price_file": 19287,
+      "missing_no_bar_at_month": 115,
+      "missing_share": 0.8369785600276088,
+      "distinct_missing_tickers": 3856,
+      "top_missing_tickers": [
+        {
+          "ticker": "NONE",
+          "cluster_months": 127
+        },
+        {
+          "ticker": "",
+          "cluster_months": 123
+        },
+        {
+          "ticker": "MAIN",
+          "cluster_months": 62
+        },
+        {
+          "ticker": "NMFC",
+          "cluster_months": 55
+        },
+        {
+          "ticker": "OLBK",
+          "cluster_months": 50
+        },
+        {
+          "ticker": "CODI",
+          "cluster_months": 47
+        },
+        {
+          "ticker": "UIHC",
+          "cluster_months": 44
+        },
+        {
+          "ticker": "MNR",
+          "cluster_months": 43
+        },
+        {
+          "ticker": "NRIM",
+          "cluster_months": 41
+        },
+        {
+          "ticker": "IRET",
+          "cluster_months": 40
+        },
+        {
+          "ticker": "PSEC",
+          "cluster_months": 39
+        },
+        {
+          "ticker": "FSP",
+          "cluster_months": 38
+        },
+        {
+          "ticker": "IVR",
+          "cluster_months": 38
+        },
+        {
+          "ticker": "GABC",
+          "cluster_months": 37
+        },
+        {
+          "ticker": "HRZN",
+          "cluster_months": 37
+        },
+        {
+          "ticker": "BOCH",
+          "cluster_months": 36
+        },
+        {
+          "ticker": "CVO",
+          "cluster_months": 36
+        },
+        {
+          "ticker": "CPRX",
+          "cluster_months": 35
+        },
+        {
+          "ticker": "TCRD",
+          "cluster_months": 35
+        },
+        {
+          "ticker": "SONA",
+          "cluster_months": 34
+        }
+      ]
+    },
+    "clean_sec_cluster_coverage_holdout_2022_2024": {
+      "total_cluster_ticker_months": 5713,
+      "priced_cluster_ticker_months": 1072,
+      "missing_no_price_file": 4637,
+      "missing_no_bar_at_month": 4,
+      "missing_share": 0.8123577805006127,
+      "distinct_missing_tickers": 1347,
+      "top_missing_tickers": [
+        {
+          "ticker": "",
+          "cluster_months": 36
+        },
+        {
+          "ticker": "NONE",
+          "cluster_months": 36
+        },
+        {
+          "ticker": "NEWT",
+          "cluster_months": 19
+        },
+        {
+          "ticker": "GRNT",
+          "cluster_months": 17
+        },
+        {
+          "ticker": "FRST",
+          "cluster_months": 16
+        },
+        {
+          "ticker": "HQI",
+          "cluster_months": 16
+        },
+        {
+          "ticker": "COMM",
+          "cluster_months": 15
+        },
+        {
+          "ticker": "MDRR",
+          "cluster_months": 15
+        },
+        {
+          "ticker": "RILY",
+          "cluster_months": 15
+        },
+        {
+          "ticker": "MKL",
+          "cluster_months": 14
+        },
+        {
+          "ticker": "CODI",
+          "cluster_months": 13
+        },
+        {
+          "ticker": "ET",
+          "cluster_months": 13
+        },
+        {
+          "ticker": "FRD",
+          "cluster_months": 13
+        },
+        {
+          "ticker": "MPB",
+          "cluster_months": 13
+        },
+        {
+          "ticker": "ULBI",
+          "cluster_months": 13
+        },
+        {
+          "ticker": "BOTJ",
+          "cluster_months": 12
+        },
+        {
+          "ticker": "BY",
+          "cluster_months": 12
+        },
+        {
+          "ticker": "CULP",
+          "cluster_months": 12
+        },
+        {
+          "ticker": "CVLY",
+          "cluster_months": 12
+        },
+        {
+          "ticker": "FNWD",
+          "cluster_months": 12
+        }
+      ]
+    }
+  },
+  "benchmark_reconciliation": {
+    "reconciled_139_cohorts_2011_2022": {
+      "raw_plus_naive_col6_bug": {
+        "n": 139,
+        "mean": -6.8907736917979765,
+        "mean_excess_pct": -689.0773691797976,
+        "t": -2.36958292243912,
+        "events": 6024,
+        "hit_rate": 0.1600265604249668
+      },
+      "raw_plus_legacy_10x": {
+        "n": 139,
+        "mean": 0.05853735086715992,
+        "mean_excess_pct": 5.853735086715992,
+        "t": 4.886239367977034,
+        "events": 6024,
+        "hit_rate": 0.4636454183266932
+      },
+      "raw_plus_tail_verified": {
+        "n": 139,
+        "mean": 0.05853735086715992,
+        "mean_excess_pct": 5.853735086715992,
+        "t": 4.886239367977034,
+        "events": 6024,
+        "hit_rate": 0.4636454183266932
+      },
+      "clean_plus_tail_verified": {
+        "n": 139,
+        "mean": 0.056843552594284516,
+        "mean_excess_pct": 5.684355259428451,
+        "t": 3.909519177634248,
+        "events": 4150,
+        "hit_rate": 0.4653012048192771
+      }
+    },
+    "yahoo_csv_swap_audit": {
+      "swapped_against_naive_col6_count": 1487,
+      "swapped_against_naive_col6_sample": [
+        "A",
+        "AA",
+        "AAL",
+        "AAMI",
+        "AAON",
+        "AAP",
+        "AAPL",
+        "AAT",
+        "ABBV",
+        "ABCB",
+        "ABG",
+        "ABM",
+        "ABNB",
+        "ABR",
+        "ABT",
+        "ACAD",
+        "ACGL",
+        "ACHC",
+        "ACI",
+        "ACIW"
+      ],
+      "legacy_10x_mismatch_count": 0,
+      "legacy_10x_mismatch_tickers": []
+    },
+    "top_12m_outliers_naive_col6_bug": [
+      {
+        "ticker": "AMCR",
+        "start_month": "2019-01-31",
+        "end_month": "2020-01-31",
+        "start_px": 20.0,
+        "end_px": 9995720.0,
+        "return_12m_pct": 49978500.0
+      },
+      {
+        "ticker": "AMCR",
+        "start_month": "2018-10-31",
+        "end_month": "2019-10-31",
+        "start_px": 60.0,
+        "end_px": 6254040.0,
+        "return_12m_pct": 10423300.0
+      },
+      {
+        "ticker": "AMCR",
+        "start_month": "2019-04-30",
+        "end_month": "2020-04-30",
+        "start_px": 20.0,
+        "end_px": 1922580.0,
+        "return_12m_pct": 9612800.0
+      },
+      {
+        "ticker": "AMCR",
+        "start_month": "2019-02-28",
+        "end_month": "2020-02-29",
+        "start_px": 40.0,
+        "end_px": 3293440.0,
+        "return_12m_pct": 8233500.0
+      },
+      {
+        "ticker": "AMCR",
+        "start_month": "2019-03-31",
+        "end_month": "2020-03-31",
+        "start_px": 20.0,
+        "end_px": 1643400.0,
+        "return_12m_pct": 8216900.0
+      },
+      {
+        "ticker": "PHIN",
+        "start_month": "2023-06-30",
+        "end_month": "2024-06-30",
+        "start_px": 100.0,
+        "end_px": 7294200.0,
+        "return_12m_pct": 7294100.0
+      },
+      {
+        "ticker": "AMCR",
+        "start_month": "2018-07-31",
+        "end_month": "2019-07-31",
+        "start_px": 20.0,
+        "end_px": 1337180.0,
+        "return_12m_pct": 6685800.0
+      },
+      {
+        "ticker": "SW",
+        "start_month": "2023-07-31",
+        "end_month": "2024-07-31",
+        "start_px": 200.0,
+        "end_px": 11198900.0,
+        "return_12m_pct": 5599350.0
+      },
+      {
+        "ticker": "AMCR",
+        "start_month": "2019-05-31",
+        "end_month": "2020-05-31",
+        "start_px": 100.0,
+        "end_px": 5478720.0,
+        "return_12m_pct": 5478620.0
+      },
+      {
+        "ticker": "AMCR",
+        "start_month": "2018-12-31",
+        "end_month": "2019-12-31",
+        "start_px": 20.0,
+        "end_px": 723880.0,
+        "return_12m_pct": 3619300.0
+      },
+      {
+        "ticker": "SW",
+        "start_month": "2023-10-31",
+        "end_month": "2024-10-31",
+        "start_px": 200.0,
+        "end_px": 6137100.0,
+        "return_12m_pct": 3068450.0
+      },
+      {
+        "ticker": "AMCR",
+        "start_month": "2018-09-30",
+        "end_month": "2019-09-30",
+        "start_px": 40.0,
+        "end_px": 1203320.0,
+        "return_12m_pct": 3008200.0
+      }
+    ],
+    "top_12m_outliers_tail_verified": [
+      {
+        "ticker": "CHRD",
+        "start_month": "2020-10-31",
+        "end_month": "2021-10-31",
+        "start_px": 0.0662343278527259,
+        "end_px": 76.78565979003906,
+        "return_12m_pct": 115830.30725815528
+      },
+      {
+        "ticker": "CHRD",
+        "start_month": "2020-09-30",
+        "end_month": "2021-09-30",
+        "start_px": 0.1685964912176132,
+        "end_px": 63.3004264831543,
+        "return_12m_pct": 37445.51831179588
+      },
+      {
+        "ticker": "CHRD",
+        "start_month": "2020-05-31",
+        "end_month": "2021-05-31",
+        "start_px": 0.2769800722599029,
+        "end_px": 53.97151947021485,
+        "return_12m_pct": 19385.70488477992
+      },
+      {
+        "ticker": "CHRD",
+        "start_month": "2020-03-31",
+        "end_month": "2021-03-31",
+        "start_px": 0.2107456177473068,
+        "end_px": 35.989776611328125,
+        "return_12m_pct": 16977.354678132117
+      },
+      {
+        "ticker": "CHRD",
+        "start_month": "2020-08-31",
+        "end_month": "2021-08-31",
+        "start_px": 0.3371929824352264,
+        "end_px": 55.131595611572266,
+        "return_12m_pct": 16250.16103046061
+      },
+      {
+        "ticker": "CHRD",
+        "start_month": "2020-07-31",
+        "end_month": "2021-07-31",
+        "start_px": 0.3853633999824524,
+        "end_px": 58.14833068847656,
+        "return_12m_pct": 14989.21986133721
+      },
+      {
+        "ticker": "CHRD",
+        "start_month": "2020-06-30",
+        "end_month": "2021-06-30",
+        "start_px": 0.4515976905822754,
+        "end_px": 61.24406814575195,
+        "return_12m_pct": 13461.643343832393
+      },
+      {
+        "ticker": "CHRD",
+        "start_month": "2020-04-30",
+        "end_month": "2021-04-30",
+        "start_px": 0.4214912354946136,
+        "end_px": 47.036991119384766,
+        "return_12m_pct": 11059.66054767131
+      },
+      {
+        "ticker": "MARA",
+        "start_month": "2020-03-31",
+        "end_month": "2021-03-31",
+        "start_px": 0.449999988079071,
+        "end_px": 48.02000045776367,
+        "return_12m_pct": 10571.111495524288
+      },
+      {
+        "ticker": "GME",
+        "start_month": "2020-01-31",
+        "end_month": "2021-01-31",
+        "start_px": 0.959999978542328,
+        "end_px": 81.25,
+        "return_12m_pct": 8363.541855841568
+      },
+      {
+        "ticker": "MARA",
+        "start_month": "2020-04-30",
+        "end_month": "2021-04-30",
+        "start_px": 0.449999988079071,
+        "end_px": 36.77999877929688,
+        "return_12m_pct": 8073.3332785853645
+      },
+      {
+        "ticker": "GME",
+        "start_month": "2020-05-31",
+        "end_month": "2021-05-31",
+        "start_px": 1.0149999856948853,
+        "end_px": 55.5,
+        "return_12m_pct": 5367.980372630627
+      }
+    ]
+  },
+  "ablation_matrix": [
+    {
+      "stage": "0_repro_ee10d25",
+      "description": "legacy_input_a + legacy_10x prices + same-bar bug",
+      "insiders_rows": 402933,
+      "causal": false,
+      "specs": {
+        "INSIDER-3-CHAMP": {
+          "dev_cagr": 0.2533444179425599,
+          "dev_dd": -0.2576624532455616,
+          "mean_fold_cagr": 0.2600245307752548,
+          "holdout_cagr": 0.11700103295591657,
+          "holdout_dd": -0.2616572625154735,
+          "holdout_avg_names": 3.0,
+          "after_tax_holdout": {
+            "path_a_ruin": true,
+            "path_a_terminal_after_tax": 0.0,
+            "path_b_terminal_after_tax": 179058.43,
+            "path_b_implied_20y_after_tax_cagr": 0.029555442201701698,
+            "gate_pass": false
+          }
+        },
+        "INSIDER-3-LAB": {
+          "dev_cagr": 0.2087377391110261,
+          "dev_dd": -0.4386560010989614,
+          "mean_fold_cagr": 0.19655997254263569,
+          "holdout_cagr": 0.04583663984766373,
+          "holdout_dd": -0.15905609247505825,
+          "holdout_avg_names": 16.085714285714285,
+          "after_tax_holdout": {
+            "path_a_ruin": true,
+            "path_a_terminal_after_tax": 0.0,
+            "path_b_terminal_after_tax": 126486.41,
+            "path_b_implied_20y_after_tax_cagr": 0.011817515829387615,
+            "gate_pass": false
+          }
+        },
+        "DIV-40-BROAD": {
+          "dev_cagr": 0.24800052656448957,
+          "dev_dd": -0.32952830320209936,
+          "mean_fold_cagr": 0.23147383917775471,
+          "holdout_cagr": 0.0694600420495024,
+          "holdout_dd": -0.20282170127832744,
+          "holdout_avg_names": 39.82857142857143,
+          "after_tax_holdout": {
+            "path_a_ruin": true,
+            "path_a_terminal_after_tax": 0.0,
+            "path_b_terminal_after_tax": 142272.39,
+            "path_b_implied_20y_after_tax_cagr": 0.017784965684754406,
+            "gate_pass": false
+          }
+        }
+      }
+    },
+    {
+      "stage": "1_swap_fix_only",
+      "description": "legacy_input_a + tail_verified prices + same-bar bug",
+      "insiders_rows": 402933,
+      "causal": false,
+      "specs": {
+        "INSIDER-3-CHAMP": {
+          "dev_cagr": 0.2533444179425599,
+          "dev_dd": -0.2576624532455616,
+          "mean_fold_cagr": 0.2600245307752548,
+          "holdout_cagr": 0.11700103295591657,
+          "holdout_dd": -0.2616572625154735,
+          "holdout_avg_names": 3.0,
+          "after_tax_holdout": {
+            "path_a_ruin": true,
+            "path_a_terminal_after_tax": 0.0,
+            "path_b_terminal_after_tax": 179058.43,
+            "path_b_implied_20y_after_tax_cagr": 0.029555442201701698,
+            "gate_pass": false
+          }
+        },
+        "INSIDER-3-LAB": {
+          "dev_cagr": 0.2087377391110261,
+          "dev_dd": -0.4386560010989614,
+          "mean_fold_cagr": 0.19655997254263569,
+          "holdout_cagr": 0.04583663984766373,
+          "holdout_dd": -0.15905609247505825,
+          "holdout_avg_names": 16.085714285714285,
+          "after_tax_holdout": {
+            "path_a_ruin": true,
+            "path_a_terminal_after_tax": 0.0,
+            "path_b_terminal_after_tax": 126486.41,
+            "path_b_implied_20y_after_tax_cagr": 0.011817515829387615,
+            "gate_pass": false
+          }
+        },
+        "DIV-40-BROAD": {
+          "dev_cagr": 0.24800052656448957,
+          "dev_dd": -0.32952830320209936,
+          "mean_fold_cagr": 0.23147383917775471,
+          "holdout_cagr": 0.0694600420495024,
+          "holdout_dd": -0.20282170127832744,
+          "holdout_avg_names": 39.82857142857143,
+          "after_tax_holdout": {
+            "path_a_ruin": true,
+            "path_a_terminal_after_tax": 0.0,
+            "path_b_terminal_after_tax": 142272.39,
+            "path_b_implied_20y_after_tax_cagr": 0.017784965684754406,
+            "gate_pass": false
+          }
+        }
+      }
+    },
+    {
+      "stage": "2_raw_p_zip_reingest",
+      "description": "raw SEC TRANS_CODE==P ($10k-$1B) + tail_verified + same-bar",
+      "insiders_rows": 403109,
+      "causal": false,
+      "specs": {
+        "INSIDER-3-CHAMP": {
+          "dev_cagr": 0.2533444179425599,
+          "dev_dd": -0.2576624532455616,
+          "mean_fold_cagr": 0.2600245307752548,
+          "holdout_cagr": 0.11700103295591657,
+          "holdout_dd": -0.2616572625154735,
+          "holdout_avg_names": 3.0,
+          "after_tax_holdout": {
+            "path_a_ruin": true,
+            "path_a_terminal_after_tax": 0.0,
+            "path_b_terminal_after_tax": 179058.43,
+            "path_b_implied_20y_after_tax_cagr": 0.029555442201701698,
+            "gate_pass": false
+          }
+        },
+        "INSIDER-3-LAB": {
+          "dev_cagr": 0.2087377391110261,
+          "dev_dd": -0.4386560010989614,
+          "mean_fold_cagr": 0.19655997254263569,
+          "holdout_cagr": 0.045362908215842435,
+          "holdout_dd": -0.15905609247505825,
+          "holdout_avg_names": 16.02857142857143,
+          "after_tax_holdout": {
+            "path_a_ruin": true,
+            "path_a_terminal_after_tax": 0.0,
+            "path_b_terminal_after_tax": 126185.47,
+            "path_b_implied_20y_after_tax_cagr": 0.011697012362729575,
+            "gate_pass": false
+          }
+        },
+        "DIV-40-BROAD": {
+          "dev_cagr": 0.24800052656448957,
+          "dev_dd": -0.32952830320209936,
+          "mean_fold_cagr": 0.23147383917775471,
+          "holdout_cagr": 0.06731472004658401,
+          "holdout_dd": -0.20282170127832744,
+          "holdout_avg_names": 39.82857142857143,
+          "after_tax_holdout": {
+            "path_a_ruin": true,
+            "path_a_terminal_after_tax": 0.0,
+            "path_b_terminal_after_tax": 140774.19,
+            "path_b_implied_20y_after_tax_cagr": 0.0172463772374174,
+            "gate_pass": false
+          }
+        }
+      }
+    },
+    {
+      "stage": "3_pipe_footnotes_only",
+      "description": "raw_p minus ONLY 7 PIPE footnotes + tail_verified + same-bar",
+      "insiders_rows": 400970,
+      "causal": false,
+      "specs": {
+        "INSIDER-3-CHAMP": {
+          "dev_cagr": 0.2533444179425599,
+          "dev_dd": -0.2576624532455616,
+          "mean_fold_cagr": 0.2600245307752548,
+          "holdout_cagr": 0.1717447085542252,
+          "holdout_dd": -0.2616572625154735,
+          "holdout_avg_names": 3.0,
+          "after_tax_holdout": {
+            "path_a_ruin": true,
+            "path_a_terminal_after_tax": 0.0,
+            "path_b_terminal_after_tax": 230943.38,
+            "path_b_implied_20y_after_tax_cagr": 0.04273818072338309,
+            "gate_pass": false
+          }
+        },
+        "INSIDER-3-LAB": {
+          "dev_cagr": 0.2087377391110261,
+          "dev_dd": -0.4386560010989614,
+          "mean_fold_cagr": 0.19655997254263569,
+          "holdout_cagr": 0.0554165642841693,
+          "holdout_dd": -0.15905609247505825,
+          "holdout_avg_names": 15.971428571428572,
+          "after_tax_holdout": {
+            "path_a_ruin": true,
+            "path_a_terminal_after_tax": 0.0,
+            "path_b_terminal_after_tax": 132701.85,
+            "path_b_implied_20y_after_tax_cagr": 0.014247273414929484,
+            "gate_pass": false
+          }
+        },
+        "DIV-40-BROAD": {
+          "dev_cagr": 0.24863298910619958,
+          "dev_dd": -0.32952830320209936,
+          "mean_fold_cagr": 0.22833809564876556,
+          "holdout_cagr": 0.06659763770530991,
+          "holdout_dd": -0.20282170127832744,
+          "holdout_avg_names": 39.82857142857143,
+          "after_tax_holdout": {
+            "path_a_ruin": true,
+            "path_a_terminal_after_tax": 0.0,
+            "path_b_terminal_after_tax": 140276.35,
+            "path_b_implied_20y_after_tax_cagr": 0.017066202662521013,
+            "gate_pass": false
+          }
+        }
+      }
+    },
+    {
+      "stage": "4_direct_ownership_only",
+      "description": "raw_p minus ONLY non-Direct (I) + tail_verified + same-bar",
+      "insiders_rows": 173778,
+      "causal": false,
+      "specs": {
+        "INSIDER-3-CHAMP": {
+          "dev_cagr": 0.15047921572973366,
+          "dev_dd": -0.40482672460804214,
+          "mean_fold_cagr": 0.1466945437539367,
+          "holdout_cagr": -0.0717258726183786,
+          "holdout_dd": -0.4243851245020772,
+          "holdout_avg_names": 3.0,
+          "after_tax_holdout": {
+            "path_a_ruin": true,
+            "path_a_terminal_after_tax": 0.0,
+            "path_b_terminal_after_tax": 58286.75,
+            "path_b_implied_20y_after_tax_cagr": -0.02662880051042449,
+            "gate_pass": false
+          }
+        },
+        "INSIDER-3-LAB": {
+          "dev_cagr": 0.185658562713781,
+          "dev_dd": -0.40930749249991205,
+          "mean_fold_cagr": 0.17539166516243995,
+          "holdout_cagr": 0.010796125896542774,
+          "holdout_dd": -0.20591852108592823,
+          "holdout_avg_names": 16.542857142857144,
+          "after_tax_holdout": {
+            "path_a_ruin": true,
+            "path_a_terminal_after_tax": 0.0,
+            "path_b_terminal_after_tax": 105778.32,
+            "path_b_implied_20y_after_tax_cagr": 0.002812718165069894,
+            "gate_pass": false
+          }
+        },
+        "DIV-40-BROAD": {
+          "dev_cagr": 0.23538838293068798,
+          "dev_dd": -0.3945119010039535,
+          "mean_fold_cagr": 0.21680902355133164,
+          "holdout_cagr": 0.03193395007811728,
+          "holdout_dd": -0.22510083647240997,
+          "holdout_avg_names": 39.542857142857144,
+          "after_tax_holdout": {
+            "path_a_ruin": true,
+            "path_a_terminal_after_tax": 0.0,
+            "path_b_terminal_after_tax": 117899.55,
+            "path_b_implied_20y_after_tax_cagr": 0.008267125741903802,
+            "gate_pass": false
+          }
+        }
+      }
+    },
+    {
+      "stage": "5_single_owner_only",
+      "description": "raw_p minus ONLY joint/multi-owner + tail_verified + same-bar",
+      "insiders_rows": 187260,
+      "causal": false,
+      "specs": {
+        "INSIDER-3-CHAMP": {
+          "dev_cagr": 0.06041239208601601,
+          "dev_dd": -0.49030806984067254,
+          "mean_fold_cagr": 0.0726203479736693,
+          "holdout_cagr": 0.1087795890410368,
+          "holdout_dd": -0.32203572957214843,
+          "holdout_avg_names": 3.0,
+          "after_tax_holdout": {
+            "path_a_ruin": true,
+            "path_a_terminal_after_tax": 0.0,
+            "path_b_terminal_after_tax": 172183.61,
+            "path_b_implied_20y_after_tax_cagr": 0.02754201911984011,
+            "gate_pass": false
+          }
+        },
+        "INSIDER-3-LAB": {
+          "dev_cagr": 0.1607608083110883,
+          "dev_dd": -0.44120210224647194,
+          "mean_fold_cagr": 0.14990866802298553,
+          "holdout_cagr": -0.04804243523104035,
+          "holdout_dd": -0.23860180026382394,
+          "holdout_avg_names": 17.057142857142857,
+          "after_tax_holdout": {
+            "path_a_ruin": true,
+            "path_a_terminal_after_tax": 0.0,
+            "path_b_terminal_after_tax": 69971.73,
+            "path_b_implied_20y_after_tax_cagr": -0.017695506783887538,
+            "gate_pass": false
+          }
+        },
+        "DIV-40-BROAD": {
+          "dev_cagr": 0.21575628950674464,
+          "dev_dd": -0.394381355853999,
+          "mean_fold_cagr": 0.18368323111824963,
+          "holdout_cagr": 0.0409802877323564,
+          "holdout_dd": -0.2282677771667555,
+          "holdout_avg_names": 39.65714285714286,
+          "after_tax_holdout": {
+            "path_a_ruin": true,
+            "path_a_terminal_after_tax": 0.0,
+            "path_b_terminal_after_tax": 123429.59,
+            "path_b_implied_20y_after_tax_cagr": 0.010580617308795892,
+            "gate_pass": false
+          }
+        }
+      }
+    },
+    {
+      "stage": "6_acquired_disp_only",
+      "description": "raw_p minus ONLY non-Acquired (D) + tail_verified + same-bar",
+      "insiders_rows": 401864,
+      "causal": false,
+      "specs": {
+        "INSIDER-3-CHAMP": {
+          "dev_cagr": 0.25970434123924635,
+          "dev_dd": -0.2576624532455617,
+          "mean_fold_cagr": 0.2667654900210356,
+          "holdout_cagr": 0.11700103295591657,
+          "holdout_dd": -0.2616572625154735,
+          "holdout_avg_names": 3.0,
+          "after_tax_holdout": {
+            "path_a_ruin": true,
+            "path_a_terminal_after_tax": 0.0,
+            "path_b_terminal_after_tax": 179058.43,
+            "path_b_implied_20y_after_tax_cagr": 0.029555442201701698,
+            "gate_pass": false
+          }
+        },
+        "INSIDER-3-LAB": {
+          "dev_cagr": 0.21124876351957367,
+          "dev_dd": -0.43865600109896163,
+          "mean_fold_cagr": 0.1987075609509194,
+          "holdout_cagr": 0.045362908215842435,
+          "holdout_dd": -0.15905609247505825,
+          "holdout_avg_names": 16.02857142857143,
+          "after_tax_holdout": {
+            "path_a_ruin": true,
+            "path_a_terminal_after_tax": 0.0,
+            "path_b_terminal_after_tax": 126185.47,
+            "path_b_implied_20y_after_tax_cagr": 0.011697012362729575,
+            "gate_pass": false
+          }
+        },
+        "DIV-40-BROAD": {
+          "dev_cagr": 0.24522562352332522,
+          "dev_dd": -0.32952830320209914,
+          "mean_fold_cagr": 0.2290573893936033,
+          "holdout_cagr": 0.06797717705015294,
+          "holdout_dd": -0.20282170127832766,
+          "holdout_avg_names": 39.8,
+          "after_tax_holdout": {
+            "path_a_ruin": true,
+            "path_a_terminal_after_tax": 0.0,
+            "path_b_terminal_after_tax": 141235.41,
+            "path_b_implied_20y_after_tax_cagr": 0.017412759219009644,
+            "gate_pass": false
+          }
+        }
+      }
+    },
+    {
+      "stage": "7_clean_panel_samebar",
+      "description": "all filters combined + tail_verified + same-bar",
+      "insiders_rows": 126591,
+      "causal": false,
+      "specs": {
+        "INSIDER-3-CHAMP": {
+          "dev_cagr": 0.06124438516316655,
+          "dev_dd": -0.6364157338561988,
+          "mean_fold_cagr": 0.03365128475527022,
+          "holdout_cagr": -0.14831016483827641,
+          "holdout_dd": -0.4088254410606912,
+          "holdout_avg_names": 3.0,
+          "after_tax_holdout": {
+            "path_a_ruin": true,
+            "path_a_terminal_after_tax": 0.0,
+            "path_b_terminal_after_tax": 31214.88,
+            "path_b_implied_20y_after_tax_cagr": -0.056551749476352664,
+            "gate_pass": false
+          }
+        },
+        "INSIDER-3-LAB": {
+          "dev_cagr": 0.17007679066397263,
+          "dev_dd": -0.3913534197925963,
+          "mean_fold_cagr": 0.16769603023982746,
+          "holdout_cagr": -0.04384612691851386,
+          "holdout_dd": -0.23623126386929416,
+          "holdout_avg_names": 16.257142857142856,
+          "after_tax_holdout": {
+            "path_a_ruin": true,
+            "path_a_terminal_after_tax": 0.0,
+            "path_b_terminal_after_tax": 72239.79,
+            "path_b_implied_20y_after_tax_cagr": -0.016127495766468214,
+            "gate_pass": false
+          }
+        },
+        "DIV-40-BROAD": {
+          "dev_cagr": 0.20831178845910325,
+          "dev_dd": -0.44956623451793665,
+          "mean_fold_cagr": 0.1822273932466758,
+          "holdout_cagr": -0.0024626785706348686,
+          "holdout_dd": -0.2491791150225594,
+          "holdout_avg_names": 39.48571428571429,
+          "after_tax_holdout": {
+            "path_a_ruin": true,
+            "path_a_terminal_after_tax": 0.0,
+            "path_b_terminal_after_tax": 98227.62,
+            "path_b_implied_20y_after_tax_cagr": -0.0008937377505688904,
+            "gate_pass": false
+          }
+        }
+      }
+    },
+    {
+      "stage": "8_clean_panel_causal",
+      "description": "all filters + tail_verified + causal timing",
+      "insiders_rows": 126591,
+      "causal": true,
+      "specs": {
+        "INSIDER-3-CHAMP": {
+          "dev_cagr": 0.16509787006215682,
+          "dev_dd": -0.47981422848713084,
+          "mean_fold_cagr": 0.16602314313045669,
+          "holdout_cagr": 0.05063776883213378,
+          "holdout_dd": -0.21073890088939407,
+          "holdout_avg_names": 3.0,
+          "after_tax_holdout": {
+            "path_a_ruin": true,
+            "path_a_terminal_after_tax": 0.0,
+            "path_b_terminal_after_tax": 129570.29,
+            "path_b_implied_20y_after_tax_cagr": 0.01303691553181796,
+            "gate_pass": false
+          }
+        },
+        "INSIDER-3-LAB": {
+          "dev_cagr": 0.24957226085562856,
+          "dev_dd": -0.3418490449501973,
+          "mean_fold_cagr": 0.2481372626019193,
+          "holdout_cagr": 0.06598288184567891,
+          "holdout_dd": -0.19916530402749055,
+          "holdout_avg_names": 16.314285714285713,
+          "after_tax_holdout": {
+            "path_a_ruin": true,
+            "path_a_terminal_after_tax": 0.0,
+            "path_b_terminal_after_tax": 139850.73,
+            "path_b_implied_20y_after_tax_cagr": 0.016911683090148344,
+            "gate_pass": false
+          }
+        },
+        "DIV-40-BROAD": {
+          "dev_cagr": 0.23554884642427099,
+          "dev_dd": -0.34592133570971073,
+          "mean_fold_cagr": 0.22047916182188657,
+          "holdout_cagr": 0.12147598355380995,
+          "holdout_dd": -0.1375739373250251,
+          "holdout_avg_names": 39.6,
+          "after_tax_holdout": {
+            "path_a_ruin": true,
+            "path_a_terminal_after_tax": 0.0,
+            "path_b_terminal_after_tax": 182895.78,
+            "path_b_implied_20y_after_tax_cagr": 0.030647571439188503,
+            "gate_pass": false
+          }
+        }
+      }
+    }
+  ],
+  "benchmark_equal_weight": {
+    "dev": {
+      "cagr": 0.1844732103080411,
+      "max_drawdown": -0.2971901287626898,
+      "avg_names": 1249.015873015873,
+      "terminal": 5.920964899931819
+    },
+    "holdout": {
+      "cagr": 0.11615856894210519,
+      "max_drawdown": -0.1760654078315702,
+      "avg_names": 1450.942857142857,
+      "terminal": 1.3777159993804304
+    }
+  },
+  "event_study_by_regime": {
+    "matched_139_cohorts_2011_2022": {
+      "cohorts": 139,
+      "total_cluster_month_signals": 25394,
+      "priced_events": 4150,
+      "missing_price_or_bar_events": 21244,
+      "missing_share": 0.8365755690320548,
+      "mean_event_12m_pct": 33.48579293037448,
+      "mean_universe_12m_pct": 26.83154127858179,
+      "cohort_mean_excess_pct": 5.684355259428451,
+      "t_stat": 3.909519177634248
+    },
+    "dev_formed_2011_2020": {
+      "cohorts": 115,
+      "total_cluster_month_signals": 21377,
+      "priced_events": 3522,
+      "missing_price_or_bar_events": 17855,
+      "missing_share": 0.835243485989615,
+      "mean_event_12m_pct": 36.829786491016385,
+      "mean_universe_12m_pct": 30.84819456156973,
+      "cohort_mean_excess_pct": 4.340518390690501,
+      "t_stat": 2.864033351296292
+    },
+    "dev_formed_2011_2021": {
+      "cohorts": 127,
+      "total_cluster_month_signals": 23181,
+      "priced_events": 3779,
+      "missing_price_or_bar_events": 19402,
+      "missing_share": 0.8369785600276088,
+      "mean_event_12m_pct": 35.38530701640516,
+      "mean_universe_12m_pct": 28.55730011740188,
+      "cohort_mean_excess_pct": 5.654802945415509,
+      "t_stat": 3.7374939081468654
+    },
+    "holdout_formed_2022_2023": {
+      "cohorts": 24,
+      "total_cluster_month_signals": 4220,
+      "priced_events": 792,
+      "missing_price_or_bar_events": 3428,
+      "missing_share": 0.8123222748815165,
+      "mean_event_12m_pct": 21.885334102205174,
+      "mean_universe_12m_pct": 18.1955240220566,
+      "cohort_mean_excess_pct": 4.423716796337543,
+      "t_stat": 1.5039335564375431
+    },
+    "full_formed_2011_2023": {
+      "cohorts": 151,
+      "total_cluster_month_signals": 27401,
+      "priced_events": 4571,
+      "missing_price_or_bar_events": 22830,
+      "missing_share": 0.8331812707565417,
+      "mean_event_12m_pct": 33.04621741937029,
+      "mean_universe_12m_pct": 26.761954095193722,
+      "cohort_mean_excess_pct": 5.4591336237077535,
+      "t_stat": 4.03609394755314
+    }
+  },
+  "variants": [
+    {
+      "variant": "INSIDER-4-SAME-BAR-BUG",
+      "causal": false,
+      "max_positions": 3,
+      "hold_months": 12,
+      "use_fundamentals": true,
+      "rank_by": "value_over_mcap",
+      "dev": {
+        "cagr": 0.11289218541305823,
+        "gross_cagr": 0.12202681118714809,
+        "cost_drag_cagr": 0.009134625774089855,
+        "max_drawdown": -0.5993629337642883,
+        "worst_month": -0.29333800040376445,
+        "turnover_annual": 2.7224784988272086,
+        "avg_names": 2.9761904761904763,
+        "min_names": 0,
+        "max_names": 3,
+        "years": 10.505133470225873,
+        "terminal": 3.0760680624537033
+      },
+      "holdout": {
+        "cagr": 0.0373200642636089,
+        "gross_cagr": 0.04654786023200552,
+        "cost_drag_cagr": 0.009227795968396624,
+        "max_drawdown": -0.3292576498604316,
+        "worst_month": -0.18424479106146552,
+        "turnover_annual": 2.94943661971831,
+        "avg_names": 3.0,
+        "min_names": 3,
+        "max_names": 3,
+        "years": 2.915811088295688,
+        "terminal": 1.1127526964343535
+      },
+      "after_tax_dev": {
+        "path_a_ruin": true,
+        "path_a_terminal_after_tax": 0.0,
+        "path_b_terminal_after_tax": 175594.48,
+        "path_b_implied_20y_after_tax_cagr": 0.028550318403756547,
+        "gate_pass": false
+      },
+      "after_tax_holdout": {
+        "path_a_ruin": true,
+        "path_a_terminal_after_tax": 0.0,
+        "path_b_terminal_after_tax": 121166.6,
+        "path_b_implied_20y_after_tax_cagr": 0.009646039618133928,
+        "gate_pass": false
+      },
+      "dev_excess_vs_ew_cagr": -0.07158102489498286,
+      "holdout_excess_vs_ew_cagr": -0.07883850467849629
+    },
+    {
+      "variant": "INSIDER-4-CAUSAL",
+      "causal": true,
+      "max_positions": 3,
+      "hold_months": 12,
+      "use_fundamentals": true,
+      "rank_by": "value_over_mcap",
+      "dev": {
+        "cagr": 0.21661254434409694,
+        "gross_cagr": 0.22652852619034736,
+        "cost_drag_cagr": 0.009915981846250421,
+        "max_drawdown": -0.5745636454527547,
+        "worst_month": -0.37385071948093973,
+        "turnover_annual": 2.7034401876465988,
+        "avg_names": 3.0,
+        "min_names": 3,
+        "max_names": 3,
+        "years": 10.505133470225873,
+        "terminal": 7.843974495070708
+      },
+      "holdout": {
+        "cagr": 0.146250701240501,
+        "gross_cagr": 0.15608992929050047,
+        "cost_drag_cagr": 0.009839228049999482,
+        "max_drawdown": -0.23366692103792908,
+        "worst_month": -0.17001747299375536,
+        "turnover_annual": 2.8465492957746483,
+        "avg_names": 3.0,
+        "min_names": 3,
+        "max_names": 3,
+        "years": 2.915811088295688,
+        "terminal": 1.4888404408735836
+      },
+      "after_tax_dev": {
+        "path_a_ruin": true,
+        "path_a_terminal_after_tax": 0.0,
+        "path_b_terminal_after_tax": 282337.57,
+        "path_b_implied_20y_after_tax_cagr": 0.05326689364652237,
+        "gate_pass": false
+      },
+      "after_tax_holdout": {
+        "path_a_ruin": true,
+        "path_a_terminal_after_tax": 0.0,
+        "path_b_terminal_after_tax": 205406.59,
+        "path_b_implied_20y_after_tax_cagr": 0.03664657855596465,
+        "gate_pass": false
+      },
+      "dev_excess_vs_ew_cagr": 0.032139334036055844,
+      "holdout_excess_vs_ew_cagr": 0.0300921322983958
+    },
+    {
+      "variant": "DIV-30-FUND",
+      "causal": true,
+      "max_positions": 30,
+      "hold_months": 12,
+      "use_fundamentals": true,
+      "rank_by": "value_over_mcap",
+      "dev": {
+        "cagr": 0.2052893417458579,
+        "gross_cagr": 0.21149320242807113,
+        "cost_drag_cagr": 0.006203860682213236,
+        "max_drawdown": -0.428774685531065,
+        "worst_month": -0.29114700820741957,
+        "turnover_annual": 1.7105956989722793,
+        "avg_names": 25.08730158730159,
+        "min_names": 4,
+        "max_names": 30,
+        "years": 10.505133470225873,
+        "terminal": 7.110090022822072
+      },
+      "holdout": {
+        "cagr": 0.07851264376943035,
+        "gross_cagr": 0.08619718747214589,
+        "cost_drag_cagr": 0.0076845437027155405,
+        "max_drawdown": -0.17992987492011459,
+        "worst_month": -0.1109675901743904,
+        "turnover_annual": 2.3654007655096083,
+        "avg_names": 26.65714285714286,
+        "min_names": 5,
+        "max_names": 30,
+        "years": 2.915811088295688,
+        "terminal": 1.2465571705693255
+      },
+      "after_tax_dev": {
+        "path_a_ruin": true,
+        "path_a_terminal_after_tax": 0.0,
+        "path_b_terminal_after_tax": 279351.93,
+        "path_b_implied_20y_after_tax_cagr": 0.052707176979674086,
+        "gate_pass": false
+      },
+      "after_tax_holdout": {
+        "path_a_ruin": true,
+        "path_a_terminal_after_tax": 0.0,
+        "path_b_terminal_after_tax": 148741.76,
+        "path_b_implied_20y_after_tax_cagr": 0.02005043596402034,
+        "gate_pass": false
+      },
+      "fold_cagrs": [
+        0.16066539735783225,
+        0.15501543595075806,
+        0.143601285837464,
+        0.25531147888239203,
+        0.3650650730808933
+      ],
+      "mean_fold_cagr": 0.21593173422186793,
+      "dev_excess_vs_ew_cagr": 0.0208161314378168,
+      "holdout_excess_vs_ew_cagr": -0.03764592517267484
+    },
+    {
+      "variant": "DIV-40-FUND",
+      "causal": true,
+      "max_positions": 40,
+      "hold_months": 12,
+      "use_fundamentals": true,
+      "rank_by": "value_over_mcap",
+      "dev": {
+        "cagr": 0.20099826071736238,
+        "gross_cagr": 0.2069068903081599,
+        "cost_drag_cagr": 0.005908629590797521,
+        "max_drawdown": -0.4072121120777209,
+        "worst_month": -0.26331856378390406,
+        "turnover_annual": 1.635242894219161,
+        "avg_names": 27.96031746031746,
+        "min_names": 4,
+        "max_names": 40,
+        "years": 10.505133470225873,
+        "terminal": 6.8486236660679785
+      },
+      "holdout": {
+        "cagr": 0.06180186145230615,
+        "gross_cagr": 0.06872060666767776,
+        "cost_drag_cagr": 0.006918745215371613,
+        "max_drawdown": -0.1823050213485562,
+        "worst_month": -0.11354247016134333,
+        "turnover_annual": 2.163864265497101,
+        "avg_names": 33.22857142857143,
+        "min_names": 5,
+        "max_names": 40,
+        "years": 2.915811088295688,
+        "terminal": 1.1910716144155853
+      },
+      "after_tax_dev": {
+        "path_a_ruin": true,
+        "path_a_terminal_after_tax": 0.0,
+        "path_b_terminal_after_tax": 276742.87,
+        "path_b_implied_20y_after_tax_cagr": 0.05221338489264138,
+        "gate_pass": false
+      },
+      "after_tax_holdout": {
+        "path_a_ruin": true,
+        "path_a_terminal_after_tax": 0.0,
+        "path_b_terminal_after_tax": 136984.5,
+        "path_b_implied_20y_after_tax_cagr": 0.01585932481050434,
+        "gate_pass": false
+      },
+      "fold_cagrs": [
+        0.16463340412766758,
+        0.1551393682825113,
+        0.1390692580366002,
+        0.24261073493649632,
+        0.34960677426064124
+      ],
+      "mean_fold_cagr": 0.21021190792878333,
+      "dev_excess_vs_ew_cagr": 0.016525050409321285,
+      "holdout_excess_vs_ew_cagr": -0.05435670748979904
+    },
+    {
+      "variant": "DIV-50-FUND",
+      "causal": true,
+      "max_positions": 50,
+      "hold_months": 12,
+      "use_fundamentals": true,
+      "rank_by": "value_over_mcap",
+      "dev": {
+        "cagr": 0.1959129707176066,
+        "gross_cagr": 0.20155365259718927,
+        "cost_drag_cagr": 0.005640681879582665,
+        "max_drawdown": -0.3782778129564004,
+        "worst_month": -0.2471735342522663,
+        "turnover_annual": 1.5678960310804486,
+        "avg_names": 29.96825396825397,
+        "min_names": 4,
+        "max_names": 50,
+        "years": 10.505133470225873,
+        "terminal": 6.550047036434198
+      },
+      "holdout": {
+        "cagr": 0.07279176276062205,
+        "gross_cagr": 0.07901688117748717,
+        "cost_drag_cagr": 0.0062251184168651275,
+        "max_drawdown": -0.1823050213485562,
+        "worst_month": -0.11354247016134333,
+        "turnover_annual": 1.927653828787983,
+        "avg_names": 36.68571428571428,
+        "min_names": 5,
+        "max_names": 50,
+        "years": 2.915811088295688,
+        "terminal": 1.2273748776766769
+      },
+      "after_tax_dev": {
+        "path_a_ruin": true,
+        "path_a_terminal_after_tax": 0.0,
+        "path_b_terminal_after_tax": 272739.65,
+        "path_b_implied_20y_after_tax_cagr": 0.051447067137606606,
+        "gate_pass": false
+      },
+      "after_tax_holdout": {
+        "path_a_ruin": true,
+        "path_a_terminal_after_tax": 0.0,
+        "path_b_terminal_after_tax": 145148.28,
+        "path_b_implied_20y_after_tax_cagr": 0.018803890404163193,
+        "gate_pass": false
+      },
+      "fold_cagrs": [
+        0.16463340412766758,
+        0.1551393682825113,
+        0.1390692580366002,
+        0.23767431845914122,
+        0.3229497438496931
+      ],
+      "mean_fold_cagr": 0.2038932185511227,
+      "dev_excess_vs_ew_cagr": 0.011439760409565514,
+      "holdout_excess_vs_ew_cagr": -0.04336680618148314
+    },
+    {
+      "variant": "DIV-30-BROAD",
+      "causal": true,
+      "max_positions": 30,
+      "hold_months": 12,
+      "use_fundamentals": false,
+      "rank_by": "buyers_then_value",
+      "dev": {
+        "cagr": 0.22643888529005385,
+        "gross_cagr": 0.23717653914397285,
+        "cost_drag_cagr": 0.010737653853919005,
+        "max_drawdown": -0.3417763644017129,
+        "worst_month": -0.23986081766144962,
+        "turnover_annual": 2.9042421193425203,
+        "avg_names": 29.96031746031746,
+        "min_names": 25,
+        "max_names": 30,
+        "years": 10.505133470225873,
+        "terminal": 8.53566052820456
+      },
+      "holdout": {
+        "cagr": 0.12092436802515638,
+        "gross_cagr": 0.13165157264352634,
+        "cost_drag_cagr": 0.010727204618369957,
+        "max_drawdown": -0.15114408832701265,
+        "worst_month": -0.11144292586920512,
+        "turnover_annual": 3.1729057696501157,
+        "avg_names": 29.885714285714286,
+        "min_names": 26,
+        "max_names": 30,
+        "years": 2.915811088295688,
+        "terminal": 1.3949388050649698
+      },
+      "after_tax_dev": {
+        "path_a_ruin": true,
+        "path_a_terminal_after_tax": 0.0,
+        "path_b_terminal_after_tax": 294784.11,
+        "path_b_implied_20y_after_tax_cagr": 0.055541234218993596,
+        "gate_pass": false
+      },
+      "after_tax_holdout": {
+        "path_a_ruin": true,
+        "path_a_terminal_after_tax": 0.0,
+        "path_b_terminal_after_tax": 182419.08,
+        "path_b_implied_20y_after_tax_cagr": 0.03051309075532549,
+        "gate_pass": false
+      },
+      "fold_cagrs": [
+        0.1729620905783682,
+        0.1692400295427161,
+        0.14104450476465447,
+        0.23060543019911584,
+        0.38624785212420587
+      ],
+      "mean_fold_cagr": 0.2200199814418121,
+      "dev_excess_vs_ew_cagr": 0.04196567498201276,
+      "holdout_excess_vs_ew_cagr": 0.004765799083051192
+    },
+    {
+      "variant": "DIV-40-BROAD",
+      "causal": true,
+      "max_positions": 40,
+      "hold_months": 12,
+      "use_fundamentals": false,
+      "rank_by": "buyers_then_value",
+      "dev": {
+        "cagr": 0.23554884642427099,
+        "gross_cagr": 0.24602204753381773,
+        "cost_drag_cagr": 0.010473201109546748,
+        "max_drawdown": -0.34592133570971073,
+        "worst_month": -0.24828597870505764,
+        "turnover_annual": 2.8122533777736907,
+        "avg_names": 39.77777777777778,
+        "min_names": 25,
+        "max_names": 40,
+        "years": 10.505133470225873,
+        "terminal": 9.225729471492455
+      },
+      "holdout": {
+        "cagr": 0.12147598355380995,
+        "gross_cagr": 0.13163503256250553,
+        "cost_drag_cagr": 0.010159049008695575,
+        "max_drawdown": -0.1375739373250251,
+        "worst_month": -0.1103360753988668,
+        "turnover_annual": 3.0042443839071042,
+        "avg_names": 39.6,
+        "min_names": 26,
+        "max_names": 40,
+        "years": 2.915811088295688,
+        "terminal": 1.3969413368489025
+      },
+      "after_tax_dev": {
+        "path_a_ruin": true,
+        "path_a_terminal_after_tax": 0.0,
+        "path_b_terminal_after_tax": 306730.43,
+        "path_b_implied_20y_after_tax_cagr": 0.057639940773922316,
+        "gate_pass": false
+      },
+      "after_tax_holdout": {
+        "path_a_ruin": true,
+        "path_a_terminal_after_tax": 0.0,
+        "path_b_terminal_after_tax": 182895.78,
+        "path_b_implied_20y_after_tax_cagr": 0.030647571439188503,
+        "gate_pass": false
+      },
+      "fold_cagrs": [
+        0.18827353745261144,
+        0.18605623395176996,
+        0.17035799071316338,
+        0.2110643926543676,
+        0.3466436543375204
+      ],
+      "mean_fold_cagr": 0.22047916182188657,
+      "dev_excess_vs_ew_cagr": 0.051075636116229894,
+      "holdout_excess_vs_ew_cagr": 0.005317414611704763
+    },
+    {
+      "variant": "DIV-50-BROAD",
+      "causal": true,
+      "max_positions": 50,
+      "hold_months": 12,
+      "use_fundamentals": false,
+      "rank_by": "buyers_then_value",
+      "dev": {
+        "cagr": 0.22732321164891212,
+        "gross_cagr": 0.23698301585408887,
+        "cost_drag_cagr": 0.009659804205176759,
+        "max_drawdown": -0.34222530597109024,
+        "worst_month": -0.24717743739154474,
+        "turnover_annual": 2.61206804924654,
+        "avg_names": 49.54761904761905,
+        "min_names": 25,
+        "max_names": 50,
+        "years": 10.505133470225873,
+        "terminal": 8.600538030320335
+      },
+      "holdout": {
+        "cagr": 0.1459031124288639,
+        "gross_cagr": 0.15592939818554696,
+        "cost_drag_cagr": 0.010026285756683073,
+        "max_drawdown": -0.13855606623161199,
+        "worst_month": -0.10603795187164577,
+        "turnover_annual": 2.9023015200808167,
+        "avg_names": 49.08571428571429,
+        "min_names": 26,
+        "max_names": 50,
+        "years": 2.915811088295688,
+        "terminal": 1.487524405520491
+      },
+      "after_tax_dev": {
+        "path_a_ruin": true,
+        "path_a_terminal_after_tax": 0.0,
+        "path_b_terminal_after_tax": 295926.41,
+        "path_b_implied_20y_after_tax_cagr": 0.055745371914803776,
+        "gate_pass": false
+      },
+      "after_tax_holdout": {
+        "path_a_ruin": true,
+        "path_a_terminal_after_tax": 0.0,
+        "path_b_terminal_after_tax": 205075.47,
+        "path_b_implied_20y_after_tax_cagr": 0.036562959640826787,
+        "gate_pass": false
+      },
+      "fold_cagrs": [
+        0.19584988261573155,
+        0.1891978247839199,
+        0.16040451484719065,
+        0.2083604433352897,
+        0.3388247038534731
+      ],
+      "mean_fold_cagr": 0.21852747388712096,
+      "dev_excess_vs_ew_cagr": 0.042850001340871025,
+      "holdout_excess_vs_ew_cagr": 0.0297445434867587
+    },
+    {
+      "variant": "DIV-40-BROAD-VALMCAP",
+      "causal": true,
+      "max_positions": 40,
+      "hold_months": 12,
+      "use_fundamentals": false,
+      "rank_by": "value_over_mcap",
+      "dev": {
+        "cagr": 0.25346802613475017,
+        "gross_cagr": 0.2611697306664331,
+        "cost_drag_cagr": 0.007701704531682951,
+        "max_drawdown": -0.404858571862719,
+        "worst_month": -0.3218252631351999,
+        "turnover_annual": 2.0409454808776855,
+        "avg_names": 37.76984126984127,
+        "min_names": 5,
+        "max_names": 40,
+        "years": 10.505133470225873,
+        "terminal": 10.732302243255903
+      },
+      "holdout": {
+        "cagr": 0.19024755069616717,
+        "gross_cagr": 0.19960140672868487,
+        "cost_drag_cagr": 0.009353856032517704,
+        "max_drawdown": -0.14511014230989483,
+        "worst_month": -0.1120675734914961,
+        "turnover_annual": 2.6079996678536164,
+        "avg_names": 38.17142857142857,
+        "min_names": 14,
+        "max_names": 40,
+        "years": 2.915811088295688,
+        "terminal": 1.6616672779088868
+      },
+      "after_tax_dev": {
+        "path_a_ruin": true,
+        "path_a_terminal_after_tax": 0.0,
+        "path_b_terminal_after_tax": 331414.27,
+        "path_b_implied_20y_after_tax_cagr": 0.061740931292165735,
+        "gate_pass": false
+      },
+      "after_tax_holdout": {
+        "path_a_ruin": true,
+        "path_a_terminal_after_tax": 0.0,
+        "path_b_terminal_after_tax": 251095.6,
+        "path_b_implied_20y_after_tax_cagr": 0.047109151217405776,
+        "gate_pass": false
+      },
+      "fold_cagrs": [
+        0.20645525919984364,
+        0.16722338360206757,
+        0.17914356559492917,
+        0.27366653310213485,
+        0.34279299115162054
+      ],
+      "mean_fold_cagr": 0.23385634653011916,
+      "dev_excess_vs_ew_cagr": 0.06899481582670908,
+      "holdout_excess_vs_ew_cagr": 0.07408898175406198
+    },
+    {
+      "variant": "DIV-40-BROAD-6M",
+      "causal": true,
+      "max_positions": 40,
+      "hold_months": 6,
+      "use_fundamentals": false,
+      "rank_by": "buyers_then_value",
+      "dev": {
+        "cagr": 0.19819785601593898,
+        "gross_cagr": 0.21141999863152106,
+        "cost_drag_cagr": 0.013222142615582078,
+        "max_drawdown": -0.3825984625805967,
+        "worst_month": -0.27421967905005473,
+        "turnover_annual": 3.6561464040311322,
+        "avg_names": 39.67460317460318,
+        "min_names": 25,
+        "max_names": 40,
+        "years": 10.505133470225873,
+        "terminal": 6.682712453630447
+      },
+      "holdout": {
+        "cagr": 0.13706760652529004,
+        "gross_cagr": 0.15061759327378899,
+        "cost_drag_cagr": 0.013549986748498943,
+        "max_drawdown": -0.1432468788033603,
+        "worst_month": -0.10399462830687145,
+        "turnover_annual": 3.9462816146127846,
+        "avg_names": 39.57142857142857,
+        "min_names": 26,
+        "max_names": 40,
+        "years": 2.915811088295688,
+        "terminal": 1.4543276964632863
+      },
+      "after_tax_dev": {
+        "path_a_ruin": true,
+        "path_a_terminal_after_tax": 0.0,
+        "path_b_terminal_after_tax": 260195.42,
+        "path_b_implied_20y_after_tax_cagr": 0.048974624462326144,
+        "gate_pass": false
+      },
+      "after_tax_holdout": {
+        "path_a_ruin": true,
+        "path_a_terminal_after_tax": 0.0,
+        "path_b_terminal_after_tax": 196807.15,
+        "path_b_implied_20y_after_tax_cagr": 0.0344322303249367,
+        "gate_pass": false
+      },
+      "fold_cagrs": [
+        0.1977245838536441,
+        0.20835411579164198,
+        0.1456109414447273,
+        0.1367534411259872,
+        0.24749378260480737
+      ],
+      "mean_fold_cagr": 0.1871873729641616,
+      "dev_excess_vs_ew_cagr": 0.013724645707897887,
+      "holdout_excess_vs_ew_cagr": 0.020909037583184853
+    },
+    {
+      "variant": "UNCAPPED-BROAD-12M",
+      "causal": true,
+      "max_positions": null,
+      "hold_months": 12,
+      "use_fundamentals": false,
+      "rank_by": "buyers_then_value",
+      "dev": {
+        "cagr": 0.21369355731860318,
+        "gross_cagr": 0.21899740381213073,
+        "cost_drag_cagr": 0.005303846493527553,
+        "max_drawdown": -0.35905342754004255,
+        "worst_month": -0.2613470566963323,
+        "turnover_annual": 1.4529816089977736,
+        "avg_names": 151.11904761904762,
+        "min_names": 25,
+        "max_names": 275,
+        "years": 10.505133470225873,
+        "terminal": 7.648508616309118
+      },
+      "holdout": {
+        "cagr": 0.12708955604421512,
+        "gross_cagr": 0.13292991599658488,
+        "cost_drag_cagr": 0.005840359952369756,
+        "max_drawdown": -0.15132950570021497,
+        "worst_month": -0.10888785903370246,
+        "turnover_annual": 1.7219252618582546,
+        "avg_names": 135.37142857142857,
+        "min_names": 26,
+        "max_names": 176,
+        "years": 2.915811088295688,
+        "terminal": 1.4174278224214492
+      },
+      "after_tax_dev": {
+        "path_a_ruin": true,
+        "path_a_terminal_after_tax": 0.0,
+        "path_b_terminal_after_tax": 301788.34,
+        "path_b_implied_20y_after_tax_cagr": 0.05678130749865895,
+        "gate_pass": false
+      },
+      "after_tax_holdout": {
+        "path_a_ruin": true,
+        "path_a_terminal_after_tax": 0.0,
+        "path_b_terminal_after_tax": 192408.46,
+        "path_b_implied_20y_after_tax_cagr": 0.033263785402281476,
+        "gate_pass": false
+      },
+      "fold_cagrs": [
+        0.21946011819082445,
+        0.2003699297156647,
+        0.1590241055403807,
+        0.18742750217331716,
+        0.2606809246034121
+      ],
+      "mean_fold_cagr": 0.2053925160447198,
+      "dev_excess_vs_ew_cagr": 0.029220347010562087,
+      "holdout_excess_vs_ew_cagr": 0.010930987102109935
+    }
+  ],
+  "edge_capacity_check": {
+    "measured_12m_cluster_excess": 0.054591336237077535,
+    "implied_1x_pretax_cagr_over_10pct_equity_base": 0.15159133623707755,
+    "can_5_7pct_excess_reach_30_40_cagr_at_1x": false,
+    "reason": "An unlevered +5.7%/yr excess adds to an ~8-12%/yr equity base, producing ~14-18%/yr pre-tax before costs/taxes; diversification harvests the mean and reduces variance, it cannot multiply CAGR to 30-40%."
+  }
+}
