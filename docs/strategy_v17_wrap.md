@@ -27,7 +27,7 @@ data** wherever a short history is doing the work.
 
 **Universe:** `data/yahoo_wrap`, real Yahoo daily bars. Every result in this
 document is frozen at the **2026-12-04** close. Later sessions in the committed
-snapshot (2026-12-07 → 2026-12-10) are excluded here so all tables share one
+snapshot (2026-12-07 → 2026-12-11) are excluded here so all tables share one
 cutoff and the data date matches the analysis date. Yahoo also revises adjusted
 history on re-download; a few figures move by 0.1–0.3 pp between snapshots
 (most visibly JEPI's total return), which does not change any ranking or
@@ -842,7 +842,8 @@ network/child-process guard active. V10.1 was not edited: the repository files
 under `trading/services/` and `portfolio/` are unchanged by this track.
 
 **Spot-check.** The buy-and-hold table and the income/MF sleeves were re-derived
-from the committed `data/yahoo_wrap` snapshot at the 2026-12-04 cutoff. They
+from the committed `data/yahoo_wrap` snapshot (2026-12-11 data end) at the
+2026-12-04 cutoff. They
 reproduce Table 2.1 and the sleeve rows within 0.1–0.3 pp (Yahoo revises
 adjusted history between snapshots; the largest movement is JEPI's total
 return, as already noted in §1). The council mix reproduces at +8.1 % CAGR /
