@@ -172,6 +172,19 @@ V11_MOMENTUM_CAP_CONFIG: Dict[str, Any] = dict(
     max_position_weight=0.24,
 )
 
+# The volatility floor says how volatile a name is assumed to be for inverse
+# volatility sizing.  Raising it from 0.08 to 0.16 compresses the weight gap
+# between the calmest and the most volatile eligible ETFs, so the 7-name book
+# stops over-weighting defensive low-volatility names and gives the higher-beta
+# sector leaders closer to an equal share.  The holding count, golden-cross
+# gate, 1.00x cash-only cap and every safety threshold are unchanged.  The
+# runner selects it with ``--profile vol_floor``.
+V11_VOL_FLOOR_CONFIG: Dict[str, Any] = dict(
+    V11_MOMENTUM_CAP_CONFIG,
+    min_position_vol=0.16,
+)
+
+
 class RiskLimitError(ValueError):
     """Raised when a requested target would breach the V11 risk envelope."""
 
@@ -985,6 +998,7 @@ __all__ = [
     "V11_MOMENTUM_LONG_CONFIG",
     "V11_MOMENTUM_TILT_CONFIG",
     "V11_TREND_FILTER_CONFIG",
+    "V11_VOL_FLOOR_CONFIG",
     "DEFENSIVE",
     "EXTREME",
     "HALTED",
