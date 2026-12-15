@@ -7,7 +7,7 @@ international equities can raise the defensible CAGR of the existing trend
 book without increasing drawdown.
 
 **Branch:** `loop/v12-nocrypto`. **Data:** `data/yahoo_all`, 29 real US-listed
-ETFs, 2010-01-04 → 2026-12-11. No crypto, no leveraged ETFs, no synthetic
+ETFs, 2010-01-04 → 2026-12-14. No crypto, no leveraged ETFs, no synthetic
 series, no back-filled tickers.
 
 ---
@@ -50,9 +50,9 @@ contract and no synthetic price.
 | Item | Value |
 |---|---|
 | Snapshot | `data/yahoo_all/*.csv` |
-| Sessions | 4,262 |
+| Sessions | 4,263 |
 | First bar | 2010-01-04 |
-| Last bar | 2026-12-11 |
+| Last bar | 2026-12-14 |
 | Cash proxy | BIL total return, every session |
 | Late inceptions | `XLRE` 2015-10-08, `XLC` 2018-06-19, `SGOV` 2020-06-01 |
 | Adjusted prices | `adjclose/close` factor applied to open/high/low/close |
@@ -99,7 +99,7 @@ reported only as a robustness check.
 
 ## 2. Phase 1 — sleeve screen
 
-Each sleeve is simulated once over the full 2010-01-04 → 2026-12-11 path, then
+Each sleeve is simulated once over the full 2010-01-04 → 2026-12-14 path, then
 sliced into IS (2010-01-04 → 2018-12-31) and OOS (2019-01-01 → 2026-12-07; the
 final four snapshot sessions are excluded from the OOS slice). Slices share the
 same continuous path, so there is no boundary restart.
@@ -178,20 +178,20 @@ selected: choosing it on OOS 14.57% would be exactly the year-specific /
 window-specific tuning the brief forbids. The primary commodity row stays the
 pre-specified SMA200 rule.
 
-### 2.8 Full-run context (2010-01-04 → 2026-12-11)
+### 2.8 Full-run context (2010-01-04 → 2026-12-14)
 
 | Book | CAGR | Sharpe | MaxDD | Vol | Worst month |
 |---|---:|---:|---:|---:|---:|
 | A cross-asset trend | 4.27% | 0.657 | −8.05% | 4.42% | −2.63% |
 | B commodities trend | 4.46% | 0.314 | −40.35% | 11.70% | −13.32% |
 | C credit risk parity | 3.16% | 0.331 | −19.93% | 5.76% | −5.78% |
-| D cross-asset dual momentum | 7.29% | 0.465 | −22.39% | 14.40% | −9.34% |
-| E equity trend (existing) | **12.29%** | **0.796** | −22.59% | 14.08% | −9.67% |
-| A+B+D ensemble | 4.95% | 0.551 | −10.40% | 6.68% | −5.81% |
-| E+B cross-asset blend | 7.49% | 0.647 | −16.56% | 9.77% | −9.70% |
+| D cross-asset dual momentum | 7.24% | 0.462 | −22.97% | 14.40% | −9.34% |
+| E equity trend (existing) | **12.21%** | **0.791** | −22.59% | 14.08% | −9.67% |
+| A+B+D ensemble | 4.94% | 0.550 | −10.40% | 6.68% | −5.81% |
+| E+B cross-asset blend | 7.46% | 0.645 | −16.56% | 9.77% | −9.70% |
 
 The full run is the honest long-horizon picture: commodities and credit were a
-drag for most of 2010–2018, so the cross-asset blend's full-run CAGR (7.49%) is
+drag for most of 2010–2018, so the cross-asset blend's full-run CAGR (7.46%) is
 well below its OOS CAGR (13.19%). The equity trend book is the only sleeve that
 compounds at a double-digit rate over the whole 17-year window.
 
@@ -260,7 +260,7 @@ Sharpe (0.895), best Calmar (0.869), lowest drawdown among double-digit-CAGR
 candidates. It gives up 2.9 CAGR points versus E alone to remove 7.4 drawdown
 points.
 
-The blend's full-run CAGR is only 7.49% because the commodity sleeve was a
+The blend's full-run CAGR is only 7.46% because the commodity sleeve was a
 drag in 2010–2018. The IS/OOS split is unusually kind to commodities; that is
 why the walk-forward in §6 matters more than the full-OOS headline.
 
@@ -426,13 +426,13 @@ Calendar-year returns, full run, after costs:
 | Year | E+B blend | E equity trend | SPY buy-and-hold |
 |---|---:|---:|---:|
 | 2010 | +8.75% | +8.81% | +13.14% |
-| 2011 | −1.51% | −2.11% | +1.89% |
+| 2011 | −1.51% | −2.11% | +1.90% |
 | 2012 | −2.68% | +8.54% | +15.99% |
 | 2013 | +6.98% | +31.55% | +32.31% |
 | 2014 | −1.69% | +13.10% | +13.46% |
 | 2015 | −0.19% | +3.42% | +1.23% |
 | 2016 | +7.33% | +10.38% | +12.00% |
-| 2017 | +7.34% | +16.29% | +21.71% |
+| 2017 | +7.34% | +16.29% | +21.70% |
 | 2018 | +2.57% | −1.55% | −4.57% |
 | 2019 | +13.07% | +21.98% | +31.22% |
 | 2020 | +14.91% | +23.87% | +18.33% |
@@ -441,7 +441,7 @@ Calendar-year returns, full run, after costs:
 | 2023 | +0.17% | +5.65% | +26.18% |
 | 2024 | +17.26% | +18.55% | +24.89% |
 | 2025 | +26.77% | +23.51% | +17.72% |
-| 2026 | +11.74% | +2.25% | +4.24% |
+| 2026 | +11.32% | +1.21% | +3.07% |
 
 SPY year returns are buy-and-hold adjusted-close returns from the same snapshot;
 they are context only and are not used by the blend.
