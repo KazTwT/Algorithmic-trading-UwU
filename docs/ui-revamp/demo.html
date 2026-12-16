@@ -147,20 +147,20 @@ figcaption b{font-weight:700;color:var(--ink);font-size:13px}
         <div class="frame"><iframe src="desk-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
         <div class="cap"><b>Desk</b><span>Positions, regime, risk</span><em>Open →</em></div>
       </a>
-      <a class="card" href="universe-v12.html">
-        <div class="frame"><iframe src="universe-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
-        <div class="cap"><b>Universe</b><span>Eligible names, exclusions</span><em>Open →</em></div>
+      <a class="card" href="portfolios-v12.html">
+        <div class="frame"><iframe src="portfolios-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
+        <div class="cap"><b>Portfolios</b><span>All books, allocation</span><em>Open →</em></div>
       </a>
       <a class="card" href="signals-v12.html">
         <div class="frame"><iframe src="signals-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
         <div class="cap"><b>Signals</b><span>Rank, score, turnover</span><em>Open →</em></div>
       </a>
-      <a class="card" href="how-v12.html">
-        <div class="frame"><iframe src="how-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
-        <div class="cap"><b>How it works</b><span>Every step, with live values</span><em>Open →</em></div>
+      <a class="card" href="regime-v12.html">
+        <div class="frame"><iframe src="regime-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
+        <div class="cap"><b>Regime</b><span>Vote, exposure, history</span><em>Open →</em></div>
       </a>
-      <a class="card" href="simulator-v12.html?dev=1">
-        <div class="frame"><iframe src="simulator-v12.html?dev=1" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
+      <a class="card" href="simulator-v12.html">
+        <div class="frame"><iframe src="simulator-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
         <div class="cap"><b>Simulator</b><span>What-if, costs, drawdown</span><em>Open →</em></div>
       </a>
       <a class="card" href="settings-v12.html">
@@ -171,15 +171,11 @@ figcaption b{font-weight:700;color:var(--ink);font-size:13px}
   </section>
 
   <section>
-    <h2>Accounts &amp; states <span>a second account is a second account, not a second page</span></h2>
-    <div class="grid">
-      <a class="card" href="accounts-v12.html">
-        <div class="frame"><iframe src="accounts-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
-        <div class="cap"><b>Accounts</b><span>Every book, side by side</span><em>Open →</em></div>
-      </a>
-      <a class="card" href="account-v12.html">
-        <div class="frame"><iframe src="account-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
-        <div class="cap"><b>Account</b><span>One book, its own settings</span><em>Open →</em></div>
+    <h2>Detail &amp; states <span>one book, and every panel's empty / error / loading / stale</span></h2>
+    <div class="grid two">
+      <a class="card" href="portfolio-v12.html">
+        <div class="frame"><iframe src="portfolio-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
+        <div class="cap"><b>Core</b><span>Single portfolio drill-down</span><em>Open →</em></div>
       </a>
       <a class="card" href="states-v12.html">
         <div class="frame"><iframe src="states-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
@@ -189,7 +185,7 @@ figcaption b{font-weight:700;color:var(--ink);font-size:13px}
   </section>
 
   <section>
-    <h2>Light theme <span>a real light theme — white ground, white cards, dark text</span></h2>
+    <h2>Light theme <span>not a white page — the rail and the two state panels stay dark</span></h2>
     <div class="ba">
       <figure>
         <div class="frame"><iframe src="desk-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
@@ -197,7 +193,7 @@ figcaption b{font-weight:700;color:var(--ink);font-size:13px}
       </figure>
       <figure>
         <div class="frame"><iframe src="desk-v12.html?theme=light" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
-        <figcaption><b>Desk</b> light <span class="tagv new">light</span></figcaption>
+        <figcaption><b>Desk</b> light <span class="tagv new">hybrid</span></figcaption>
       </figure>
     </div>
   </section>
@@ -219,18 +215,18 @@ figcaption b{font-weight:700;color:var(--ink);font-size:13px}
   <section>
     <h2>What changed</h2>
     <ul class="chg">
-      <li><b>Pages</b><span>Nine screens: desk, signals, universe, how it works, simulator, accounts, account, settings, states. Portfolios, portfolio and regime are gone — a second account is a second account, not a second page.</span></li>
-      <li><b>Nav</b><span>One 240px rail with labels always visible. Settings and Sign out are pinned to the bottom, with the account switcher under them.</span></li>
-      <li><b>Theme</b><span>Dark and light, switched from the topbar or Settings. Light is a real light theme: page ground <code>#F5F6F8</code>, white cards, dark text. No dark islands left.</span></li>
-      <li><b>Type</b><span>Satoshi only, 12px floor, tabular numerals, tighter display tracking.</span></li>
-      <li><b>Accounts</b><span>The switcher lives in the rail. Each account carries its own capital, strategy and P&amp;L; the desk shows the selected one.</span></li>
-      <li><b>Universe</b><span>Every exclusion shows its reason on hover — no more unexplained gaps in the eligible list.</span></li>
-      <li><b>Simulator</b><span>Dev-mode only. Hidden from the rail unless <code>?dev=1</code> or the Settings toggle is on.</span></li>
-      <li><b>How it works</b><span>Eight steps from signal to fill, each showing the value it is using right now, plus the friction ladder.</span></li>
-      <li><b>Settings</b><span>Plain language, no jargon. Session timeout now offers <em>Never</em>.</span></li>
-      <li><b>Copy</b><span>Twelve contradictions fixed against the backtest: 16:05 not 16:00, −25.85% not −25.90%, 452 rebalances not 323, avg gross 1.485x.</span></li>
-      <li><b>A11y</b><span>Keyboard-navigable chart with arrow / Home / End and a live announcement, focus trap on the halt modal, roving tabindex tabs, WCAG AA on every page.</span></li>
-      <li><b>States</b><span>Empty, error, loading and stale for every panel — a blank P&amp;L is no longer ambiguous.</span></li>
+      <li><b>Pages</b><span>Nine screens on one shell: desk, portfolios, core, signals, universe, regime, simulator, settings, states. Every page shares the rail, the topbar and the token set.</span></li>
+      <li><b>Theme</b><span>Dark and light, switched from the topbar or Settings. Light is a hybrid: warm paper cards, but the rail and the two state panels (position, regime) stay dark — current state reads as an instrument, history reads as paper.</span></li>
+      <li><b>Tokens</b><span>One type ladder, 4px spacing rhythm, two shadows, one easing curve. No ad-hoc values left.</span></li>
+      <li><b>Type</b><span>Tabular numerals everywhere, tighter display tracking, sentence-case table headers.</span></li>
+      <li><b>Surfaces</b><span>Cards on <code>--surface</code> with a single hairline; borders and shadows no longer double up.</span></li>
+      <li><b>Tables</b><span>Right-aligned numerics, fixed row rhythm, header casing normalised across every page.</span></li>
+      <li><b>Forms</b><span>Inputs, selects and buttons share one height, radius and focus treatment.</span></li>
+      <li><b>Nav</b><span>72px rail of circular icons, vertically centred, expands to 220px on hover or keyboard focus. Bottom bar under 520px.</span></li>
+      <li><b>Motion</b><span>Transitions on <code>--ease</code> only, fully disabled under <code>prefers-reduced-motion</code>.</span></li>
+      <li><b>A11y</b><span>Focus-visible rings, forced-colors fallbacks, <code>#B3261E</code> for negative text, sign + arrow carry P&amp;L meaning.</span></li>
+      <li><b>States</b><span>Empty, error, loading and stale-data states for every panel — a blank P&amp;L is no longer ambiguous.</span></li>
+      <li><b>Copy</b><span>Plain language and consistent units across all nine pages.</span></li>
     </ul>
   </section>
 

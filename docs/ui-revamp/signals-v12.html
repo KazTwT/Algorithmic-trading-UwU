@@ -1,239 +1,318 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Signals · Instrument</title>
-<script>(function(){try{var q=new URLSearchParams(location.search).get('theme');if(q==='light'||q==='dark'){document.documentElement.setAttribute('data-theme',q);return;}var t=localStorage.getItem('instrument-theme');if(t==='light'||t==='dark')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instrument — Signals</title>
 <link rel="stylesheet" href="v12.css">
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
-<nav class="rail" aria-label="Main">
+
+<aside class="rail ink">
   <div class="rail-inner">
     <div class="logo-row">
-      <span class="logo" aria-hidden="true">I</span>
-      <span class="brand"><b>Instrument</b><span>v12</span></span>
+      <div class="logo" aria-hidden="true">I</div>
+      <span class="wordmark">Instrument</span>
     </div>
-    <div class="nav"><a class="nav-item" href="desk-v12.html"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/></svg></span><span class="txt">Desk</span></a><a class="nav-item on" href="signals-v12.html" aria-current="page"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 17l5-6 4 3 5-8 4 4"/></svg></span><span class="txt">Signals</span></a><a class="nav-item" href="universe-v12.html"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18"/></svg></span><span class="txt">Universe</span></a><a class="nav-item" href="how-v12.html"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7"/><path d="M12 17h.01"/></svg></span><span class="txt">How it works</span></a><a class="nav-item dev-only" href="simulator-v12.html"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 3v4"/><path d="M15 3v4"/><path d="M6 7h12l-1 6a5 5 0 0 1-10 0z"/><path d="M12 18v3"/></svg></span><span class="txt">Simulator</span></a></div>
-    <div class="rail-spacer"></div>
-    <div class="rail-sep"></div>
-    <div class="nav"><a class="nav-item" href="settings-v12.html"><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></span><span class="txt">Settings</span></a><button class="nav-item" type="button" data-signout><span class="ico"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg></span><span class="txt">Sign out</span></button></div>
-    <div class="rail-sep"></div>
-    <details class="acct" data-menu>
-      <summary aria-label="Switch account. Current: Momentum">
-        <span class="av">MO</span>
-        <span class="who"><b>Momentum</b><span>$61,204.88</span></span>
-        <svg class="cv" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+
+    <nav class="nav" aria-label="Primary">
+      <a class="nav-item" href="desk-v12.html" aria-label="Desk">
+        <span class="ico"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg></span>
+        <span class="txt">Desk</span>
+      </a>
+      <a class="nav-item" href="portfolios-v12.html" aria-label="Portfolios">
+        <span class="ico"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><path d="M3 8.5A2.5 2.5 0 0 1 5.5 6h3.2l1.8 2.2h8A2.5 2.5 0 0 1 21 10.7v6.8A2.5 2.5 0 0 1 18.5 20h-13A2.5 2.5 0 0 1 3 17.5Z"/><path d="M3 11h18"/></svg></span>
+        <span class="txt">Portfolios</span>
+      </a>
+      <a class="nav-item on" href="signals-v12.html" aria-label="Signals" aria-current="page">
+        <span class="ico"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><path d="M3 15l5-5 4 4 9-9"/><path d="M16 5h5v5"/></svg></span>
+        <span class="txt">Signals</span>
+      </a>
+      <a class="nav-item" href="universe-v12.html" aria-label="Universe">
+        <span class="ico"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18Z"/></svg></span>
+        <span class="txt">Universe</span>
+      </a>
+      <a class="nav-item" href="regime-v12.html" aria-label="Regime">
+        <span class="ico"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><path d="M3 18a9 9 0 1 1 18 0"/><path d="m12 14 4.5-4.5"/><circle cx="12" cy="14" r="1.6"/></svg></span>
+        <span class="txt">Regime</span>
+      </a>
+      <a class="nav-item" href="simulator-v12.html" aria-label="Simulator">
+        <span class="ico"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><path d="M4 19V9"/><path d="M9 19V5"/><path d="M14 19v-6"/><path d="M19 19V8"/><path d="M2 19h20"/></svg></span>
+        <span class="txt">Simulator</span>
+      </a>
+      <a class="nav-item" href="settings-v12.html" aria-label="Settings">
+        <span class="ico"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1Z"/></svg></span>
+        <span class="txt">Settings</span>
+      </a>
+    </nav>
+
+    <div class="rail-foot">
+      <a class="nav-item" href="#" aria-label="Sign out">
+        <span class="ico"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg></span>
+        <span class="txt">Sign out</span>
+      </a>
+    </div>
+  </div>
+</aside>
+
+<div class="shell">
+
+  <header class="topbar">
+    <div class="brand">
+      <h1>Signals</h1>
+      <span class="chip">60-day t-stat · 4 names</span>
+    </div>
+    <div class="spacer"></div>
+
+    <details class="pf-switch">
+      <summary aria-label="Switch portfolio, current: Core">
+        <span class="pf-av">C</span>
+        <span class="pf-nm">Core</span>
+        <svg class="pf-cv" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
       </summary>
-      <div class="acct-menu">
-        <div class="am-h">Accounts</div>
-        <a href="account-v12.html?id=core"><span class="av">CO</span><span class="am-n"><b>Core</b><span>Leveraged ETF rotation</span></span><span class="am-v">$248,311</span></a><a href="account-v12.html?id=momentum"><span class="av">MO</span><span class="am-n"><b>Momentum</b><span>Cross-sectional momentum</span></span><span class="am-v">$61,205</span></a><a href="account-v12.html?id=hedge"><span class="av">HE</span><span class="am-n"><b>Hedge</b><span>Defensive overlay</span></span><span class="am-v">$18,940</span></a>
-        <div class="am-sep"></div>
-        <a href="accounts-v12.html">
-          <span class="av multi" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14"/><path d="M5 12h14"/></svg></span>
-          <span class="am-n"><b>All accounts</b><span>Compare and manage</span></span>
+      <div class="pf-menu">
+      <a class="mi on" href="portfolio-v12.html">
+        <span class="pf-av">C</span>
+        <span class="mi-main"><span class="mi-n">Core</span><span class="mi-s">V10.1 · Calm</span></span>
+        <span class="mi-v">$104,382</span>
+      </a>
+      <a class="mi" href="portfolio-v12.html">
+        <span class="pf-av">M</span>
+        <span class="mi-main"><span class="mi-n">Momentum</span><span class="mi-s">V8 · 4 names</span></span>
+        <span class="mi-v">$61,205</span>
+      </a>
+      <a class="mi" href="portfolio-v12.html">
+        <span class="pf-av">H</span>
+        <span class="mi-main"><span class="mi-n">Hedge</span><span class="mi-s">V10.1 · Risk off</span></span>
+        <span class="mi-v">$48,900</span>
+      </a>
+        <div class="sep"></div>
+        <a class="mi" href="portfolios-v12.html">
+          <span class="mi-main"><span class="mi-n">All portfolios</span>
+          <span class="mi-s">3 instances · $214,487 total</span></span>
         </a>
-        <div class="am-sep"></div>
-        <div class="am-foot"><span>Total equity</span><b>$328,455.55</b></div>
       </div>
     </details>
-  </div>
-</nav>
-<div class="shell">
-<header class="topbar">
-  <h1>Signals</h1>
-  
-  <div class="sp"></div>
-  <div class="clock"><b>Tuesday 16 December 2026</b><span>Data to 16:05 ET</span></div>
-  <div class="acts">
-    
-    <button class="icon-btn" type="button" data-theme-toggle aria-pressed="false"
-            aria-label="Switch to light theme"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
-  </div>
-</header>
-<main id="main" class="grid">
-<section class="panel span12">
-  <div class="card-body">
-    <div class="card-head">
-      <div>
-        <h2 class="card-title">Ranking for 2026-12-16</h2>
-        <p class="card-sub">One signal: the <b>60-day t-statistic</b> of daily returns.
-          The top four are held. Everything below is a watch candidate.</p>
+    <div class="clock">
+      <span class="dot"></span>
+      <span>Open <b>11:47 ET</b></span>
+      <span class="sep"></span>
+      <span class="muted">Decision <b>16:00 ET</b> · 4h 13m</span>
+    </div>
+
+    <div class="status"><span class="pulse"></span>Model running</div>
+
+    <button class="btn btn-ghost theme-btn" id="theme" type="button" aria-label="Switch to light mode">
+      <svg class="i-sun" aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M4.2 4.2l1.6 1.6M18.2 18.2l1.6 1.6M2.5 12h2.2M19.3 12h2.2M4.2 19.8l1.6-1.6M18.2 5.8l1.6-1.6"/></svg>
+      <svg class="i-moon" aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24" style="display:none"><path d="M20.5 14.3A8.5 8.5 0 0 1 9.7 3.5a8.5 8.5 0 1 0 10.8 10.8Z"/></svg>
+      <span class="theme-lbl">Light</span>
+    </button>
+    <button class="btn btn-danger" id="halt" type="button">
+      <svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2.5"/></svg>
+      Halt
+    </button>
+  </header>
+
+  <main class="grid">
+    <section class="panel span8">
+      <div class="card-body">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Today's ranking</div>
+            <div class="card-sub">60-day t-stat · evaluated 11 Dec 2026, 16:05 ET</div>
+          </div>
+          <span class="chip">TOP_N = 4</span>
+        </div>
+        <div class="tbl-wrap" style="margin-top:14px">
+          <table class="tbl">
+            <thead><tr>
+              <th>#</th><th>Symbol</th><th>Sleeve</th><th class="num">t-stat</th>
+              <th class="num">60d return</th><th class="num">Vol</th><th>Cut</th>
+            </tr></thead>
+            <tbody>
+              <tr>
+                <td class="num" style="text-align:left;color:var(--t3)">1</td>
+                <td><div class="tk-cell"><span class="issuer">TQ</span><div><div class="tk-n">TQQQ</div><div class="tk-d">3× QQQ · ProShares</div></div></div></td>
+                <td><span class="badge">Nasdaq</span></td>
+                <td class="num strong">2.84</td>
+                <td class="num up">+18.42%</td>
+                <td class="num">0.184</td>
+                <td><span class="badge badge-pos badge-dot">Selected</span></td>
+              </tr>              <tr>
+                <td class="num" style="text-align:left;color:var(--t3)">2</td>
+                <td><div class="tk-cell"><span class="issuer">QL</span><div><div class="tk-n">QLD</div><div class="tk-d">2× QQQ · ProShares</div></div></div></td>
+                <td><span class="badge">Nasdaq</span></td>
+                <td class="num strong">2.61</td>
+                <td class="num up">+12.08%</td>
+                <td class="num">0.171</td>
+                <td><span class="badge badge-pos badge-dot">Selected</span></td>
+              </tr>              <tr>
+                <td class="num" style="text-align:left;color:var(--t3)">3</td>
+                <td><div class="tk-cell"><span class="issuer">SP</span><div><div class="tk-n">SPXL</div><div class="tk-d">3× S&P 500 · Direxion</div></div></div></td>
+                <td><span class="badge">Broad</span></td>
+                <td class="num strong">2.19</td>
+                <td class="num up">+9.74%</td>
+                <td class="num">0.163</td>
+                <td><span class="badge badge-pos badge-dot">Selected</span></td>
+              </tr>              <tr>
+                <td class="num" style="text-align:left;color:var(--t3)">4</td>
+                <td><div class="tk-cell"><span class="issuer">TE</span><div><div class="tk-n">TECL</div><div class="tk-d">3× tech · Direxion</div></div></div></td>
+                <td><span class="badge">Sector</span></td>
+                <td class="num strong">1.88</td>
+                <td class="num up">+11.30%</td>
+                <td class="num">0.241</td>
+                <td><span class="badge badge-pos badge-dot">Selected</span></td>
+              </tr>              <tr>
+                <td class="num" style="text-align:left;color:var(--t3)">5</td>
+                <td><div class="tk-cell"><span class="issuer">SO</span><div><div class="tk-n">SOXL</div><div class="tk-d">3× semis · Direxion</div></div></div></td>
+                <td><span class="badge">Sector</span></td>
+                <td class="num ">1.42</td>
+                <td class="num up">+14.66%</td>
+                <td class="num">0.312</td>
+                <td><span class="badge">—</span></td>
+              </tr>              <tr>
+                <td class="num" style="text-align:left;color:var(--t3)">6</td>
+                <td><div class="tk-cell"><span class="issuer">UP</span><div><div class="tk-n">UPRO</div><div class="tk-d">3× S&P 500 · ProShares</div></div></div></td>
+                <td><span class="badge">Broad</span></td>
+                <td class="num ">1.31</td>
+                <td class="num up">+8.02%</td>
+                <td class="num">0.158</td>
+                <td><span class="badge">—</span></td>
+              </tr>              <tr>
+                <td class="num" style="text-align:left;color:var(--t3)">7</td>
+                <td><div class="tk-cell"><span class="issuer">TN</span><div><div class="tk-n">TNA</div><div class="tk-d">3× small cap · Direxion</div></div></div></td>
+                <td><span class="badge">Small</span></td>
+                <td class="num ">0.94</td>
+                <td class="num up">+4.11%</td>
+                <td class="num">0.226</td>
+                <td><span class="badge">—</span></td>
+              </tr>              <tr>
+                <td class="num" style="text-align:left;color:var(--t3)">8</td>
+                <td><div class="tk-cell"><span class="issuer">FA</span><div><div class="tk-n">FAS</div><div class="tk-d">3× financials · Direxion</div></div></div></td>
+                <td><span class="badge">Sector</span></td>
+                <td class="num ">0.71</td>
+                <td class="num up">+2.88%</td>
+                <td class="num">0.274</td>
+                <td><span class="badge">—</span></td>
+              </tr>              <tr>
+                <td class="num" style="text-align:left;color:var(--t3)">9</td>
+                <td><div class="tk-cell"><span class="issuer">ER</span><div><div class="tk-n">ERY</div><div class="tk-d">−3× energy · Direxion</div></div></div></td>
+                <td><span class="badge">Inverse</span></td>
+                <td class="num ">−0.42</td>
+                <td class="num down">−6.20%</td>
+                <td class="num">0.298</td>
+                <td><span class="badge">—</span></td>
+              </tr>              <tr>
+                <td class="num" style="text-align:left;color:var(--t3)">10</td>
+                <td><div class="tk-cell"><span class="issuer">TM</span><div><div class="tk-n">TMF</div><div class="tk-d">3× 20y treasury · Direxion</div></div></div></td>
+                <td><span class="badge">Rates</span></td>
+                <td class="num ">−0.88</td>
+                <td class="num down">−3.44%</td>
+                <td class="num">0.142</td>
+                <td><span class="badge">—</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
-      <span class="chip">512 ranked</span>
-    </div>
-    <div class="tbl-wrap" tabindex="0" role="region" aria-label="Signal ranking, scrollable">
-      <table class="tbl">
-        <caption class="sr-only">Signal ranking for 2026-12-16, top 11 of 512</caption>
-        <thead><tr>
-          <th scope="col" class="num">#</th>
-          <th scope="col">Symbol</th>
-          <th scope="col" class="num">Score</th>
-          <th scope="col" class="num">12m return</th>
-          <th scope="col" class="num">Volatility</th>
-          <th scope="col">Action</th>
-        </tr></thead>
-        <tbody><tr>
-  <td class="num" style="color:var(--t3)">1</td>
-  <td><div class="tk-cell"><span class="av">ST</span>
-    <span class="tk-d"><b>STX</b><span>Seagate Technology</span></span></div></td>
-  <td class="num">3.84</td>
-  <td class="num">+41.2%</td>
-  <td class="num">38.1%</td>
-  <td><span class="badge badge-dot badge-pos">Held</span></td>
-</tr><tr>
-  <td class="num" style="color:var(--t3)">2</td>
-  <td><div class="tk-cell"><span class="av">WD</span>
-    <span class="tk-d"><b>WDC</b><span>Western Digital</span></span></div></td>
-  <td class="num">3.61</td>
-  <td class="num">+36.8%</td>
-  <td class="num">35.4%</td>
-  <td><span class="badge badge-dot badge-pos">Held</span></td>
-</tr><tr>
-  <td class="num" style="color:var(--t3)">3</td>
-  <td><div class="tk-cell"><span class="av">GE</span>
-    <span class="tk-d"><b>GE</b><span>GE Aerospace</span></span></div></td>
-  <td class="num">3.42</td>
-  <td class="num">+29.4%</td>
-  <td class="num">26.9%</td>
-  <td><span class="badge badge-dot badge-pos">Held</span></td>
-</tr><tr>
-  <td class="num" style="color:var(--t3)">4</td>
-  <td><div class="tk-cell"><span class="av">AP</span>
-    <span class="tk-d"><b>APH</b><span>Amphenol</span></span></div></td>
-  <td class="num">3.19</td>
-  <td class="num">+27.1%</td>
-  <td class="num">25.2%</td>
-  <td><span class="badge badge-dot badge-pos">Held</span></td>
-</tr><tr>
-  <td class="num" style="color:var(--t3)">5</td>
-  <td><div class="tk-cell"><span class="av">UB</span>
-    <span class="tk-d"><b>UBER</b><span>Uber Technologies</span></span></div></td>
-  <td class="num">2.94</td>
-  <td class="num">+24.6%</td>
-  <td class="num">28.8%</td>
-  <td><span class="badge badge-dot">Watch</span></td>
-</tr><tr>
-  <td class="num" style="color:var(--t3)">6</td>
-  <td><div class="tk-cell"><span class="av">NV</span>
-    <span class="tk-d"><b>NVDA</b><span>NVIDIA</span></span></div></td>
-  <td class="num">2.81</td>
-  <td class="num">+31.2%</td>
-  <td class="num">41.7%</td>
-  <td><span class="badge badge-dot">Watch</span></td>
-</tr><tr>
-  <td class="num" style="color:var(--t3)">7</td>
-  <td><div class="tk-cell"><span class="av">UA</span>
-    <span class="tk-d"><b>UAL</b><span>United Airlines</span></span></div></td>
-  <td class="num">2.63</td>
-  <td class="num">+22.8%</td>
-  <td class="num">31.4%</td>
-  <td><span class="badge badge-dot">Watch</span></td>
-</tr><tr>
-  <td class="num" style="color:var(--t3)">8</td>
-  <td><div class="tk-cell"><span class="av">CM</span>
-    <span class="tk-d"><b>CMG</b><span>Chipotle Mexican Grill</span></span></div></td>
-  <td class="num">2.44</td>
-  <td class="num">+18.9%</td>
-  <td class="num">24.1%</td>
-  <td><span class="badge badge-dot">Watch</span></td>
-</tr><tr>
-  <td class="num" style="color:var(--t3)">9</td>
-  <td><div class="tk-cell"><span class="av">AA</span>
-    <span class="tk-d"><b>AAPL</b><span>Apple</span></span></div></td>
-  <td class="num">2.31</td>
-  <td class="num">+16.4%</td>
-  <td class="num">22.6%</td>
-  <td><span class="badge badge-dot">Watch</span></td>
-</tr><tr>
-  <td class="num" style="color:var(--t3)">10</td>
-  <td><div class="tk-cell"><span class="av">FI</span>
-    <span class="tk-d"><b>FICO</b><span>Fair Isaac</span></span></div></td>
-  <td class="num">2.08</td>
-  <td class="num">+14.2%</td>
-  <td class="num">29.3%</td>
-  <td><span class="badge badge-dot">Watch</span></td>
-</tr><tr>
-  <td class="num" style="color:var(--t3)">11</td>
-  <td><div class="tk-cell"><span class="av">BA</span>
-    <span class="tk-d"><b>BA</b><span>Boeing</span></span></div></td>
-  <td class="num">1.74</td>
-  <td class="num">+8.6%</td>
-  <td class="num">34.8%</td>
-  <td><span class="badge badge-dot">Watch</span></td>
-</tr></tbody>
-      </table>
-    </div>
-  </div>
-</section>
+    </section>
 
-<section class="panel span6">
-  <div class="card-body">
-    <h2 class="card-title">Why this signal</h2>
-    <p class="card-sub">The t-statistic is the only risk-adjusted measure in the set.
-      Raw momentum ranks the highest-beta winners, realised volatility rises, and the
-      volatility target then cuts gross exposure to nothing.</p>
-    <div class="metrics metrics-2" style="margin-top:18px">
-      <div class="m"><span class="mk">Blend with raw momentum</span>
-        <span class="mv down">13.87%</span></div>
-      <div class="m"><span class="mk">t-stat alone</span>
-        <span class="mv up">53.80%</span></div>
-      <div class="m"><span class="mk">Window</span><span class="mv">60 days</span></div>
-      <div class="m"><span class="mk">Neighbouring windows</span>
-        <span class="mv down">40 / 90 / 120</span></div>
-    </div>
-    <p class="card-sub" style="margin-top:16px">The 60-day window is a spike, not a
-      plateau: 40 days gives 0.89 Sharpe, 90 gives 0.76, 120 gives 0.60. That is the
-      book's biggest fragility and it is stated here rather than hidden.</p>
-  </div>
-</section>
+    <section class="panel span4">
+      <div class="card-body">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Target book</div>
+            <div class="card-sub">What the next open will buy</div>
+          </div>
+        </div>
+        <div class="metrics" style="margin-top:14px">
+          <div class="m"><span class="mk">TQQQ</span><span class="mv">25.0%</span></div>
+          <div class="m"><span class="mk">QLD</span><span class="mv">25.0%</span></div>
+          <div class="m"><span class="mk">SPXL</span><span class="mv">25.0%</span></div>
+          <div class="m"><span class="mk">TECL</span><span class="mv">25.0%</span></div>
+          <div class="m"><span class="mk">Cash</span><span class="mv">0.0%</span></div>
+        </div>
+        <div class="bar" style="margin-top:16px">
+          <i class="b-pos" style="width:25%"></i><i class="b-pos" style="width:25%"></i>
+          <i class="b-pos" style="width:25%"></i><i class="b-pos" style="width:25%"></i>
+        </div>
+        <p class="card-sub" style="margin-top:14px">Equal weight across the four highest
+          t-stats. The regime vote scales gross exposure on top of this — currently
+          <b>1.48×</b> against a 3.50× ceiling.</p>
+      </div>
+    </section>
 
-<section class="panel span6">
-  <div class="card-body">
-    <h2 class="card-title">What the ranking is not</h2>
-    <p class="card-sub">It is not a forecast. It is a ranking of recent risk-adjusted
-      returns, re-computed every session and acted on every seven.</p>
-    <div class="row" style="margin-top:16px">
-      <div class="row-b"><div class="row-t">No earnings, news or sentiment</div>
-        <div class="row-s">Price and volume only. Nothing in the signal reads a
-          headline.</div></div>
+    <section class="panel span12">
+      <div class="card-body">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Signal history</div>
+            <div class="card-sub">Last 8 evaluations · did the picks beat the book?</div>
+          </div>
+          <span class="chip">hit rate 62.5%</span>
+        </div>
+        <div class="tbl-wrap" style="margin-top:14px">
+          <table class="tbl">
+            <thead><tr>
+              <th>Date</th><th>Picks</th><th class="num">Avg t-stat</th>
+              <th class="num">Next-day</th><th class="num">Book</th><th>Result</th>
+            </tr></thead>
+            <tbody>
+              <tr><td>11 Dec</td><td class="strong">TQQQ · QLD · SPXL · TECL</td><td class="num">2.38</td>
+                <td class="num up">+1.42%</td><td class="num">+0.88%</td><td><span class="badge badge-pos badge-dot">Beat</span></td></tr>
+              <tr><td>10 Dec</td><td class="strong">TQQQ · QLD · SPXL · TECL</td><td class="num">2.31</td>
+                <td class="num up">+0.74%</td><td class="num">+0.31%</td><td><span class="badge badge-pos badge-dot">Beat</span></td></tr>
+              <tr><td>9 Dec</td><td class="strong">TQQQ · QLD · SPXL · SOXL</td><td class="num">2.44</td>
+                <td class="num down">−0.62%</td><td class="num">−0.41%</td><td><span class="badge badge-neg badge-dot">Miss</span></td></tr>
+              <tr><td>8 Dec</td><td class="strong">TQQQ · QLD · TECL · SOXL</td><td class="num">2.51</td>
+                <td class="num up">+2.08%</td><td class="num">+1.12%</td><td><span class="badge badge-pos badge-dot">Beat</span></td></tr>
+              <tr><td>5 Dec</td><td class="strong">TQQQ · QLD · TECL · SOXL</td><td class="num">2.29</td>
+                <td class="num up">+0.44%</td><td class="num">+0.19%</td><td><span class="badge badge-pos badge-dot">Beat</span></td></tr>
+              <tr><td>4 Dec</td><td class="strong">QLD · SPXL · TECL · SOXL</td><td class="num">2.02</td>
+                <td class="num down">−1.14%</td><td class="num">−0.72%</td><td><span class="badge badge-neg badge-dot">Miss</span></td></tr>
+              <tr><td>3 Dec</td><td class="strong">QLD · SPXL · TECL · SOXL</td><td class="num">1.96</td>
+                <td class="num up">+0.91%</td><td class="num">+0.55%</td><td><span class="badge badge-pos badge-dot">Beat</span></td></tr>
+              <tr><td>2 Dec</td><td class="strong">QLD · SPXL · TECL · UPRO</td><td class="num">1.84</td>
+                <td class="num up">+1.33%</td><td class="num">+0.79%</td><td><span class="badge badge-pos badge-dot">Beat</span></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <footer class="statusbar">
+    <div class="sb">
+      <div>Ranking <b>10</b> ETFs · <b>4</b> selected · evaluated <b>11 Dec 16:05 ET</b></div>
+      <div>Next evaluation <b>16:05 ET</b></div>
     </div>
-    <div class="row">
-      <div class="row-b"><div class="row-t">No sector neutrality</div>
-        <div class="row-s">If four semiconductor names rank highest, the book holds
-          four semiconductor names. The per-name caps limit single positions, not
-          sectors.</div></div>
-    </div>
-    <div class="row">
-      <div class="row-b"><div class="row-t">No discretion</div>
-        <div class="row-s">Every discretionary overlay tested lost to the mechanical
-          rule. The ranking is followed as written.</div></div>
-    </div>
-  </div>
-</section>
-</main>
-<footer class="statusbar">
-  <span>Autotrader <b>healthy</b></span>
-  <span>Last cycle <b>0.4s ago</b></span>
-  <span>Next rebalance <b>2026-12-18</b></span>
-  <span class="sb-sp"></span>
-  <span>Paper trading · no live orders</span>
-</footer>
+  </footer>
 </div>
-<div class="modal" id="halt-modal" role="dialog" aria-modal="true"
-     aria-labelledby="halt-title" aria-describedby="halt-desc" aria-hidden="true">
+
+<div class="modal" id="halt-modal" role="dialog" aria-modal="true" aria-labelledby="halt-t" hidden>
   <div class="sheet">
-    <h2 id="halt-title">Halt all trading?</h2>
-    <p class="m-sub" id="halt-desc">Every open position in every account is flattened at
-      the next market open. The autotrader stops until you restart it. This cannot be
-      undone from this screen.</p>
-    <div class="m-acts">
-      <button class="btn btn-ghost" type="button" data-halt-cancel>Cancel</button>
-      <button class="btn btn-danger" type="button" data-halt-confirm>Halt trading</button>
+    <h2 id="halt-t">Halt all trading?</h2>
+    <p class="m-sub">Every portfolio stops evaluating at the close. Open positions are
+      left untouched — nothing is sold. You can resume from Settings.</p>
+    <div class="m-foot">
+      <button class="btn btn-ghost" data-close>Cancel</button>
+      <button class="btn btn-danger">Halt 3 portfolios</button>
     </div>
   </div>
 </div>
+
 <script src="v12.js"></script>
+<script>
+/* kill switch — confirm, never one click */
+(() => {
+  const m = document.getElementById('halt-modal');
+  const open = () => { m.hidden = false; m.querySelector('[data-close]').focus(); };
+  const shut = () => { m.hidden = true; document.getElementById('halt').focus(); };
+  document.getElementById('halt').addEventListener('click', open);
+  m.addEventListener('click', e => { if (e.target === m || e.target.closest('[data-close]')) shut(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !m.hidden) shut(); });
+})();
+</script>
 </body>
 </html>
