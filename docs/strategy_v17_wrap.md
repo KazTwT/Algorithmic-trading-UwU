@@ -27,7 +27,7 @@ data** wherever a short history is doing the work.
 
 **Universe:** `data/yahoo_wrap`, real Yahoo daily bars. Every result in this
 document is frozen at the **2026-12-04** close. Later sessions in the committed
-snapshot (2026-12-07 → 2026-12-11) are excluded here so all tables share one
+snapshot (2026-12-07 → 2026-12-16) are excluded here so all tables share one
 cutoff and the data date matches the analysis date. Yahoo also revises adjusted
 history on re-download; a few figures move by 0.1–0.3 pp between snapshots
 (most visibly JEPI's total return), which does not change any ranking or
@@ -713,11 +713,11 @@ any earlier conclusion.
 | Income alone, 1.25x | **+8.38 %** | 0.635 | **−22.06 %** | 2022 −14.24 % | −0.37 % | +8.24 % | 0.9 % |
 | Managed futures alone, 1.25x | +8.02 % | 0.589 | −30.58 % | 2023 −10.78 % | −3.03 % | +7.50 % | 4.1 % |
 | **Income + MF mix** | **+7.97 %** | **0.796** | **−13.48 %** | **2023 +0.18 %** | **+1.34 %** | +7.75 % | **0.0 %** |
-| Income alone, 1.0x (reference) | +8.44 % | 0.766 | −16.95 % | 2022 −9.93 % | — | — | — |
+| Income alone, 1.0x (reference) | +8.49 % | 0.768 | −16.95 % | 2022 −9.93 % | — | — | — |
 
 The mix is the calmest series: −13.5 % MaxDD, a positive worst year, a 1.34 %
 MC 5th percentile and essentially no chance of a 40 % drawdown. But it also
-earns **less than income alone** (7.97 % vs 8.38 % at 1.25x, or 8.44 % at 1.0x).
+earns **less than income alone** (7.97 % vs 8.38 % at 1.25x, or 8.49 % at 1.0x).
 The diversification is real; the return is not.
 
 Calendar years:
@@ -759,6 +759,17 @@ triggers: drop the mix and run income alone.** The mix does not earn its return
 cost; it turns a 22 % income drawdown into a 13.5 % drawdown, but only by
 giving up more return than the de-levered income comparison gives up.
 
+**Which income baseline?** The pre-registered sleeve A is 1.25x income, but at
+7.5 % financing that sleeve is dominated by 1.0x income: +8.38 % vs +8.49 %
+CAGR, with −22.06 % vs −16.95 % MaxDD. The table therefore uses the *best*
+equal-CAGR income alternative, 0.94x income de-levered to the mix's 7.97 %.
+For completeness, if the literal 1.25x sleeve is the baseline, scaling that
+levered series to the mix's CAGR (~0.946x) gives ≈−21.0 % MaxDD and a ≈7.5 pp
+improvement, which would pass. That comparison is not used because it requires
+running a dominated sleeve; against the income book an operator should
+actually run, the mix improves only ~2.5 pp and fails. The baseline choice is
+explicit so the council can see which reading drives the verdict.
+
 **Financing sensitivity (important).** If the 7.5 % margin on the borrowed
 part is ignored, the mix earns 10.01 % / −12.14 % and income levered to the
 same 10.01 % has a −20.13 % drawdown — a **7.98 pp** improvement, which would
@@ -786,14 +797,17 @@ misses the return of the simpler income sleeve it was meant to improve.
 
 ### 12.6 Verdict
 
-**KILL the mix; run income alone.** The council-approved mix is a genuine
-drawdown smoother — −13.5 % vs −22.1 % for 1.25x income, with a positive worst
-year and a 1.3 % MC 5th percentile — but it fails the pre-registered
-equal-CAGR test (2.53 pp < 5 pp) and it earns less than income alone. It cannot
-buy the missing 23 points, and it does not improve the book enough to justify
-the added sleeve. KMLM (2020+), DBMF (2019+), JEPI (2020+) and the whole
-2020-12+ window remain short-history **UNREJECTED — needs audited data**; no
-promotion is claimed.
+**KILL the mix; run income alone at ~1.0x.** The council-approved mix is a
+genuine drawdown smoother — −13.5 % vs −22.1 % for 1.25x income, with a
+positive worst year and a 1.3 % MC 5th percentile — but measured against the
+best equal-CAGR income book (0.94x income) it fails the pre-registered test
+(2.53 pp < 5 pp), and it earns less than income alone. The literal 1.25x
+baseline would pass on drawdown (~7.5 pp), but that sleeve is dominated by
+1.0x income under 7.5 % financing, so it is not the book to run. The mix
+cannot buy the missing 23 points, and it does not improve the book enough to
+justify the added sleeve. KMLM (2020+), DBMF (2019+), JEPI (2020+) and the
+whole 2020-12+ window remain short-history **UNREJECTED — needs audited
+data**; no promotion is claimed.
 
 ---
 
@@ -841,16 +855,19 @@ The gate ran against the same worktree and branch as this document, with the
 network/child-process guard active. V10.1 was not edited: the repository files
 under `trading/services/` and `portfolio/` are unchanged by this track.
 
-**Spot-check.** The buy-and-hold table and the income/MF sleeves were re-derived
-from the committed `data/yahoo_wrap` snapshot (2026-12-11 data end) at the
-2026-12-04 cutoff. They
+**Spot-check (re-run against the 2026-12-16 snapshot).** The buy-and-hold table
+and the income/MF sleeves were re-derived from the committed
+`data/yahoo_wrap` snapshot (2026-12-16 data end) at the 2026-12-04 cutoff. They
 reproduce Table 2.1 and the sleeve rows within 0.1–0.3 pp (Yahoo revises
 adjusted history between snapshots; the largest movement is JEPI's total
-return, as already noted in §1). The council mix reproduces at +8.1 % CAGR /
-−13.6 % MaxDD on the latest snapshot versus +7.97 % / −13.48 % in §12.2. At
-equal CAGR the de-levered income comparison still improves drawdown by only
-**2.58 pp** (2.53 pp in §12.4), so the pre-registered 5 pp kill criterion still
-triggers and the verdict is unchanged: **drop the mix, run income alone**.
+return, as already noted in §1). The council mix reproduces at +7.79 % CAGR /
+−13.48 % MaxDD on the later snapshot versus +7.97 % / −13.48 % in §12.2. At
+equal CAGR the de-levered 1.0x income comparison (0.966x income) still improves
+drawdown by only **2.92 pp** (2.53 pp in §12.4), so the pre-registered 5 pp
+kill criterion still triggers. The literal 1.25x baseline would show a ~8.3 pp
+gap (pass), but §12.4 explains why that sleeve is dominated by 1.0x income
+under 7.5 % financing. Verdict unchanged: **drop the mix, run ~1.0x income
+alone**.
 
 **No promotion.** Every result remains real-price, real-NAV measurement with
 the stated short histories, and every attractive row remains
