@@ -370,7 +370,7 @@ HEAD_SCRIPT = (
 
 def page(slug: str, title: str, active: str, body: str, scope: str = "",
          actions: str = "") -> str:
-    return f'''<!doctype html>
+    return f'''<!DOCTYPE html>
 <html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">

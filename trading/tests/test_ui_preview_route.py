@@ -55,11 +55,12 @@ class UiPreviewRouteTests(SimpleTestCase):
         self.assertEqual(response.status_code, 200)
         for page in (
             b"desk-v12.html",
-            b"portfolios-v12.html",
-            b"portfolio-v12.html",
             b"signals-v12.html",
-            b"regime-v12.html",
+            b"universe-v12.html",
+            b"how-v12.html",
             b"simulator-v12.html",
+            b"accounts-v12.html",
+            b"account-v12.html",
             b"settings-v12.html",
             b"states-v12.html",
             b"desk-v10.html",
