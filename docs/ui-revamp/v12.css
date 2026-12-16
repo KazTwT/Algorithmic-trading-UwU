@@ -17,8 +17,8 @@
 
   /* text — three steps, nothing lighter than --t3 carries text */
   --t1:#F4F4F6;
-  --t2:#9C9CA8;
-  --t3:#85858F;
+  --t2:#A9A9B6;
+  --t3:#95959F;
 
   /* signal */
   --pos:#2FD98A;
@@ -49,8 +49,8 @@
   --ink-line:#232329;
   --ink-line-2:#2F2F37;
   --ink-t1:#F4F4F6;
-  --ink-t2:#9C9CA8;
-  --ink-t3:#85858F;
+  --ink-t2:#A9A9B6;
+  --ink-t3:#95959F;
   --ink-pos:#2FD98A;
   --ink-pos-bg:rgba(47,217,138,.11);
   --ink-pos-line:rgba(47,217,138,.22);
@@ -68,8 +68,8 @@
   --ink-shadow:0 8px 24px rgba(0,0,0,.6);
 
   /* type scale — real jumps, not 0.5px */
-  --fs-11:11px; --fs-12:12px; --fs-13:13px; --fs-14:14px;
-  --fs-16:16px; --fs-20:20px; --fs-28:28px; --fs-44:44px; --fs-56:56px;
+  --fs-11:12px; --fs-12:13px; --fs-13:14px; --fs-14:15px;
+  --fs-16:17px; --fs-20:21px; --fs-28:30px; --fs-44:46px; --fs-56:58px;
 
   --rail:56px;
   --rail-open:220px;
@@ -91,8 +91,8 @@ html[data-theme="light"]{
   --line-2:#D2D7E0;
 
   --t1:#121214;
-  --t2:#4A4D55;
-  --t3:#6B6F78;              /* spec #8E929B is 3.0:1 on white — this is 5.0:1 */
+  --t2:#3E4149;
+  --t3:#5A5E66;              /* spec #8E929B is 3.0:1 on white — this is 5.0:1 */
 
   --pos:#0A7048;
   --pos-bg:rgba(10,112,72,.09);
@@ -120,13 +120,14 @@ html[data-theme="light"]{
   --lt-line:#EFEFF2;
   --lt-line-2:#E5E7EB;
   --lt-ink:#121214;
-  --lt-muted:#6B6F78;
+  --lt-muted:#5A5E66;
   --lt-muted-2:#8E929B;
   --lt-blue:#5B91FF;
   --lt-green:#0A7048;
   --lt-red:#C81E1E;
   --lt-red-soft:#FEF2F2;
   --lt-red-line:#FBD5D5;
+  --lt-warn-soft:#FFF8EC;
 
   --rail:72px;               /* icon rail — labels only appear on hover */
 }
@@ -156,7 +157,7 @@ html[data-theme="light"] body{color-scheme:light;font-family:Outfit,-apple-syste
 html,body{height:100%}
 body{
   background:var(--bg);color:var(--t1);
-  font:400 14px/1.5 Satoshi,-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+  font:400 15px/1.5 Satoshi,-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
   -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
   font-variant-numeric:tabular-nums;
 }
@@ -206,7 +207,7 @@ svg{display:block}
 /* labels: fade in after the panel has started opening, fade out first on close.
    Scoped to .rail — .txt is also used by the position card's weight caption,
    which must stay visible. */
-.rail .txt{font-size:13px;font-weight:500;white-space:nowrap;
+.rail .txt{font-size:14px;font-weight:500;white-space:nowrap;
   opacity:0;transform:translateX(-6px);
   transition:opacity 100ms ease,transform 100ms ease}
 .rail:hover .txt,.rail:focus-within .txt{opacity:1;transform:none;
@@ -674,7 +675,7 @@ html[data-theme="light"] .stat{
   border-radius:20px;padding:20px;gap:8px;
 }
 html[data-theme="light"] .stat .k{
-  font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--lt-muted);
+  font-size:13px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--lt-muted);
 }
 html[data-theme="light"] .stat .v{font-size:30px}
 html[data-theme="light"] .stat .v.neg{color:var(--lt-red)}
@@ -776,6 +777,12 @@ html[data-theme="light"] .act{
   border:1.5px solid var(--lt-line-2);border-radius:20px;
 }
 
+/* --- dev banner: a warm sheet, not a tinted panel --- */
+html[data-theme="light"] .dev-banner{
+  background:var(--lt-warn-soft);border-color:var(--warn-zone);
+}
+html[data-theme="light"] .dev-ico{background:#FFFFFF}
+
 /* --- footer: quiet line inside the sheet --- */
 html[data-theme="light"] .statusbar{
   position:static;height:auto;background:transparent;
@@ -786,6 +793,110 @@ html[data-theme="light"] .sb{height:auto;padding:16px 28px}
 @media (max-width:520px){
   html[data-theme="light"] .shell{margin:0 8px 8px;padding-bottom:100px}
 }
+
+/* ============ rail: account switcher ============
+   An account is a whole separate book, so it belongs with the other global
+   controls in the rail foot — not in the topbar, where it read as a page filter. */
+.nav-item.acct{
+  height:48px;width:204px;padding:0;border:0;background:none;font:inherit;
+  text-align:left;cursor:pointer;
+}
+.nav-item.acct .acct-av{
+  background:var(--t1);color:var(--inv);
+  font-size:15px;font-weight:900;letter-spacing:-.03em;
+}
+.nav-item.acct:hover .acct-av{background:var(--t1);color:var(--inv);filter:brightness(1.12)}
+.acct-txt{display:flex;flex-direction:column;gap:1px;min-width:0;line-height:1.2}
+.acct-txt b{font-size:14px;font-weight:600;color:var(--t1);white-space:nowrap}
+.acct-txt small{font-size:12px;font-weight:500;color:var(--t3);white-space:nowrap}
+.acct-cv{
+  width:14px;height:14px;flex:0 0 14px;margin-left:auto;margin-right:12px;
+  stroke:var(--t3);stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round;
+  opacity:0;transition:opacity 100ms ease;
+}
+.rail:hover .acct-cv,.rail:focus-within .acct-cv{opacity:1;transition:opacity 120ms ease 80ms}
+
+/* ============ account switcher (modal) ============ */
+.acct-list{display:flex;flex-direction:column;gap:4px;margin-top:18px}
+.acct-row{
+  display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;
+  border:1px solid transparent;color:var(--t2);
+  transition:background var(--ease),border-color var(--ease),color var(--ease);
+}
+.acct-row:hover{background:var(--panel-2);color:var(--t1)}
+.acct-row.on{background:var(--panel-2);border-color:var(--line-2);color:var(--t1)}
+.acct-row .pf-av{width:32px;height:32px;flex:0 0 32px;border-radius:9px;font-size:var(--fs-12)}
+.acct-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.acct-n{font-size:var(--fs-14);font-weight:600;color:inherit;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.acct-s{font-size:var(--fs-12);color:var(--t3)}
+.acct-v{font-size:var(--fs-14);font-weight:700;color:var(--t1);
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.acct-ck{width:16px;height:16px;flex:0 0 16px;display:grid;place-items:center;color:var(--pos)}
+.acct-ck svg{width:16px;height:16px;stroke:currentColor;stroke-width:2.4;fill:none;
+  stroke-linecap:round;stroke-linejoin:round}
+
+/* ============ dev tag + dev-only visibility ============ */
+.dev-tag{
+  display:inline-flex;align-items:center;height:17px;padding:0 6px;margin-left:6px;
+  border-radius:4px;background:var(--warn-bg);border:1px solid var(--warn-zone);
+  color:var(--warn);font-size:11px;font-weight:800;font-style:normal;
+  letter-spacing:.06em;text-transform:uppercase;vertical-align:1px;
+}
+html:not([data-dev="on"]) [data-dev-only]{display:none}
+
+/* ============ why: hover/focus reason on a table cell ============ */
+.why{
+  position:relative;display:inline-flex;align-items:center;min-height:24px;cursor:help;
+}
+.why::after{
+  content:attr(data-tip);position:absolute;right:0;bottom:calc(100% + 8px);z-index:30;
+  width:250px;padding:9px 11px;border-radius:9px;
+  background:var(--panel-3);border:1px solid var(--line-2);box-shadow:var(--shadow);
+  font-size:var(--fs-12);font-weight:500;line-height:1.45;color:var(--t2);
+  text-align:left;white-space:normal;pointer-events:none;
+  opacity:0;visibility:hidden;transform:translateY(3px);
+  transition:opacity 120ms ease,transform 120ms ease,visibility 120ms;
+}
+.why:hover::after,.why:focus-visible::after{opacity:1;visibility:visible;transform:none}
+
+/* ============ how it works: lede + numbered steps ============ */
+.lede{font-size:var(--fs-14);line-height:1.6;color:var(--t2);margin-top:10px}
+.lede b{color:var(--t1);font-weight:700}
+.steps{display:flex;flex-direction:column;margin-top:18px}
+.step{
+  display:grid;grid-template-columns:26px 1fr auto;gap:0 14px;align-items:start;
+  padding:16px 0;border-top:1px solid var(--line);
+}
+.step:first-child{border-top:0;padding-top:0}
+.step:last-child{padding-bottom:0}
+.step-n{
+  width:26px;height:26px;border-radius:50%;display:grid;place-items:center;
+  background:var(--panel-3);border:1px solid var(--line-2);color:var(--t2);
+  font-size:var(--fs-12);font-weight:800;font-variant-numeric:tabular-nums;
+}
+.step-t{font-size:var(--fs-11);font-weight:800;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--t3)}
+.step-q{font-size:var(--fs-15);font-weight:600;color:var(--t1);line-height:1.35;
+  margin-top:3px;letter-spacing:-.01em}
+.step-p{font-size:var(--fs-13);color:var(--t2);line-height:1.6;margin-top:6px}
+.step-p b{color:var(--t1);font-weight:700}
+.step-v{
+  font-size:var(--fs-12);font-weight:700;color:var(--t1);white-space:nowrap;
+  background:var(--panel-2);border:1px solid var(--line);border-radius:7px;
+  padding:3px 9px;margin-top:1px;
+}
+
+/* ============ dev banner ============ */
+.dev-banner{background:var(--warn-bg);border-color:var(--warn-zone)}
+.dev-row{display:flex;align-items:center;gap:14px}
+.dev-row > div{flex:1;min-width:0}
+.dev-ico{
+  width:38px;height:38px;flex:0 0 38px;border-radius:50%;display:grid;place-items:center;
+  background:var(--warn-bg);border:1px solid var(--warn-zone);color:var(--warn);
+}
+.dev-ico svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.8;fill:none;
+  stroke-linecap:round;stroke-linejoin:round}
 
 /* ============ responsive ============ */
 @media (max-width:1180px){

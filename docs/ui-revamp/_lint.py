@@ -14,8 +14,8 @@ BASE = "http://127.0.0.1:8791/"
 WIDTHS = [1440, 1180, 1024, 768, 420]
 PAGES = sys.argv[1:] or [
     "demo.html",
-    "desk-v12.html", "portfolios-v12.html", "portfolio-v12.html",
-    "signals-v12.html", "universe-v12.html", "regime-v12.html",
+    "desk-v12.html", "accounts-v12.html", "account-v12.html",
+    "signals-v12.html", "universe-v12.html", "how-v12.html",
     "simulator-v12.html", "settings-v12.html", "states-v12.html",
 ]
 

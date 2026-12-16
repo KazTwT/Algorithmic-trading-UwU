@@ -47,6 +47,17 @@
   window.__setTheme = apply;
 })();
 
+/* ---------- 1b. developer tools --------------------------------------------
+   The Simulator is a dev tool, so it is opt-in. The markup ships with
+   data-dev="on" (the showcase default); a stored "off" hides every
+   [data-dev-only] node via CSS. The Settings switch writes the same key. */
+(function () {
+  var root = document.documentElement;
+  var off = false;
+  try { off = localStorage.getItem('instrument-dev') === '0'; } catch (e) {}
+  if (off) root.setAttribute('data-dev', 'off');
+})();
+
 /* ---------- 2. EquityChart -------------------------------------------------
    Draws in real pixels and redraws on resize, so the line never blurs.
    opts = {chart, svg, tip, values:[Number], base:Number, dates:[Date],

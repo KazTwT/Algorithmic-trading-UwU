@@ -16,8 +16,8 @@ HERE = pathlib.Path(__file__).parent
 OUT = HERE / "v11"
 OUT.mkdir(exist_ok=True)
 
-PAGES = ["desk-v12", "portfolios-v12", "portfolio-v12", "signals-v12",
-         "universe-v12", "regime-v12", "simulator-v12", "settings-v12"]
+PAGES = ["desk-v12", "accounts-v12", "account-v12", "signals-v12",
+         "universe-v12", "how-v12", "simulator-v12", "settings-v12"]
 THEMES = ["", "light"]
 SIZES = ((1440, 900, ""), (768, 1000, "-768"), (420, 900, "-420"))
 

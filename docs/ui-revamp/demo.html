@@ -132,7 +132,7 @@ figcaption b{font-weight:700;color:var(--ink);font-size:13px}
     </div>
   </div>
   <div class="hd-r">
-    <span class="pill"><i></i>9 screens</span>
+    <span class="pill"><i></i>9 pages</span>
     <span class="pill"><i></i>dark + light</span>
     <span class="pill"><i></i>0 lint errors</span>
   </div>
@@ -145,37 +145,41 @@ figcaption b{font-weight:700;color:var(--ink);font-size:13px}
     <div class="grid">
       <a class="card" href="desk-v12.html">
         <div class="frame"><iframe src="desk-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
-        <div class="cap"><b>Desk</b><span>Positions, regime, risk</span><em>Open →</em></div>
+        <div class="cap"><b>Desk</b><span>Position, regime, risk</span><em>Open →</em></div>
       </a>
-      <a class="card" href="portfolios-v12.html">
-        <div class="frame"><iframe src="portfolios-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
-        <div class="cap"><b>Portfolios</b><span>All books, allocation</span><em>Open →</em></div>
+      <a class="card" href="accounts-v12.html">
+        <div class="frame"><iframe src="accounts-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
+        <div class="cap"><b>Accounts</b><span>Every book, side by side</span><em>Open →</em></div>
       </a>
       <a class="card" href="signals-v12.html">
         <div class="frame"><iframe src="signals-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
         <div class="cap"><b>Signals</b><span>Rank, score, turnover</span><em>Open →</em></div>
       </a>
-      <a class="card" href="regime-v12.html">
-        <div class="frame"><iframe src="regime-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
-        <div class="cap"><b>Regime</b><span>Vote, exposure, history</span><em>Open →</em></div>
+      <a class="card" href="universe-v12.html">
+        <div class="frame"><iframe src="universe-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
+        <div class="cap"><b>Universe</b><span>Eligible — and why not</span><em>Open →</em></div>
       </a>
-      <a class="card" href="simulator-v12.html">
-        <div class="frame"><iframe src="simulator-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
-        <div class="cap"><b>Simulator</b><span>What-if, costs, drawdown</span><em>Open →</em></div>
+      <a class="card" href="how-v12.html">
+        <div class="frame"><iframe src="how-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
+        <div class="cap"><b>How it works</b><span>The four steps, in order</span><em>Open →</em></div>
       </a>
       <a class="card" href="settings-v12.html">
         <div class="frame"><iframe src="settings-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
-        <div class="cap"><b>Settings</b><span>Theme, risk, connections</span><em>Open →</em></div>
+        <div class="cap"><b>Settings</b><span>Plain language, never times out</span><em>Open →</em></div>
       </a>
     </div>
   </section>
 
   <section>
-    <h2>Detail &amp; states <span>one book, and every panel's empty / error / loading / stale</span></h2>
-    <div class="grid two">
-      <a class="card" href="portfolio-v12.html">
-        <div class="frame"><iframe src="portfolio-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
-        <div class="cap"><b>Core</b><span>Single portfolio drill-down</span><em>Open →</em></div>
+    <h2>Detail, dev &amp; states <span>one book, the dev-only tool, and every panel's empty / error / loading / stale</span></h2>
+    <div class="grid">
+      <a class="card" href="account-v12.html">
+        <div class="frame"><iframe src="account-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
+        <div class="cap"><b>Core</b><span>Single account drill-down</span><em>Open →</em></div>
+      </a>
+      <a class="card" href="simulator-v12.html">
+        <div class="frame"><iframe src="simulator-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
+        <div class="cap"><b>Simulator</b><span>Dev tool — replay history</span><em>Open →</em></div>
       </a>
       <a class="card" href="states-v12.html">
         <div class="frame"><iframe src="states-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
@@ -215,18 +219,18 @@ figcaption b{font-weight:700;color:var(--ink);font-size:13px}
   <section>
     <h2>What changed</h2>
     <ul class="chg">
-      <li><b>Pages</b><span>Nine screens on one shell: desk, portfolios, core, signals, universe, regime, simulator, settings, states. Every page shares the rail, the topbar and the token set.</span></li>
-      <li><b>Theme</b><span>Dark and light, switched from the topbar or Settings. Light is a hybrid: warm paper cards, but the rail and the two state panels (position, regime) stay dark — current state reads as an instrument, history reads as paper.</span></li>
-      <li><b>Tokens</b><span>One type ladder, 4px spacing rhythm, two shadows, one easing curve. No ad-hoc values left.</span></li>
-      <li><b>Type</b><span>Tabular numerals everywhere, tighter display tracking, sentence-case table headers.</span></li>
-      <li><b>Surfaces</b><span>Cards on <code>--surface</code> with a single hairline; borders and shadows no longer double up.</span></li>
-      <li><b>Tables</b><span>Right-aligned numerics, fixed row rhythm, header casing normalised across every page.</span></li>
-      <li><b>Forms</b><span>Inputs, selects and buttons share one height, radius and focus treatment.</span></li>
+      <li><b>Accounts</b><span>An account is a whole separate book, not a page inside one. It now lives in the rail foot with Settings and Sign out, and opens a switcher — the topbar copy is gone.</span></li>
+      <li><b>Regime</b><span>No longer its own page. The vote, the gauge and the state machine are panels on the Desk, where you actually look at them.</span></li>
+      <li><b>How it works</b><span>New page. The four steps — decide, size, order, fill — each with the live value it produced today, plus the honest friction ladder.</span></li>
+      <li><b>Simulator</b><span>Dev-only. Hidden from the rail unless Developer tools is on in Settings, and the page says plainly that it never touches an account.</span></li>
+      <li><b>Universe</b><span>Every excluded name carries the reason on hover or keyboard focus — no more guessing why a ticker is missing.</span></li>
+      <li><b>Settings</b><span>Rewritten in plain language, with a <code>Never</code> session timeout and a Developer section that owns the Simulator switch.</span></li>
+      <li><b>Type</b><span>Whole ladder up one step: body 15px, labels 12px, tables 13px. Tabular numerals everywhere, tighter display tracking.</span></li>
       <li><b>Nav</b><span>72px rail of circular icons, vertically centred, expands to 220px on hover or keyboard focus. Bottom bar under 520px.</span></li>
+      <li><b>Theme</b><span>Dark and light. Light is a hybrid: warm paper cards, but the rail and the two state panels (position, regime) stay dark — current state reads as an instrument, history reads as paper.</span></li>
+      <li><b>Tokens</b><span>One type ladder, 4px spacing rhythm, two shadows, one easing curve. No ad-hoc values left.</span></li>
       <li><b>Motion</b><span>Transitions on <code>--ease</code> only, fully disabled under <code>prefers-reduced-motion</code>.</span></li>
-      <li><b>A11y</b><span>Focus-visible rings, forced-colors fallbacks, <code>#B3261E</code> for negative text, sign + arrow carry P&amp;L meaning.</span></li>
-      <li><b>States</b><span>Empty, error, loading and stale-data states for every panel — a blank P&amp;L is no longer ambiguous.</span></li>
-      <li><b>Copy</b><span>Plain language and consistent units across all nine pages.</span></li>
+      <li><b>A11y</b><span>Focus-visible rings, forced-colors fallbacks, <code>#B3261E</code> for negative text, sign + arrow carry P&amp;L meaning, every target ≥ 24px.</span></li>
     </ul>
   </section>
 
