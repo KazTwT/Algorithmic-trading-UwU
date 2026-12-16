@@ -1,6 +1,6 @@
 # Strategy V16 — volatility risk premium on free daily data
 
-**Status:** research only. **Not live, not paper-eligible, no orders placed.**
+**Status:** research only. **Not live, not a candidate, no orders placed.**
 This track does not touch V10.1, the execution path, broker integration, live
 settings or the locked V10.1 invariants. V10.1 remains the only live strategy.
 
@@ -16,10 +16,13 @@ CAGR row reaches 29.91% at 36.50% MaxDD; neither is admissible.
 **Round-2 update (this turn):** the Council's leverage-drag pair and VIX-spike
 mean-reversion mechanisms are both rejected (negative or badly drawdown-bound
 OOS). The execution-staleness stress on the best <=25%-DD blend reproduces that
-blend at **23.62% OOS CAGR / 24.26% MaxDD** and shows a **-30.70% two-session
-loss** on the forced 2018-02-05/06 stale-signal case; splicing that event into
-the OOS path pushes MaxDD to **30.70%**, so the blend is **not paper-eligible**.
-The Gatekeeper-approved SPY put-spread carry test is **UNREJECTED - still not a
+blend at **23.62% OOS CAGR / 24.26% MaxDD**. On the Red Team's literal rule the
+one-session-delayed book's MaxDD is **25.28% < 30%**, so the blend is
+**paper-eligible on execution robustness**, not a candidate; the explicitly
+forced 2018-02-05/06 stale-signal case still shows a **-30.70% two-session
+loss** and would push MaxDD to **30.70%** if that event were spliced into the
+OOS path. That is a named event risk, not the OOS MaxDD. The Gatekeeper-approved
+SPY put-spread carry test is **UNREJECTED - still not a
 candidate**: its positive point edge is only **0.18% CAGR at -5.84% MaxDD**, with
 a negative MC 5th-percentile CAGR. The 40% bar remains unmet; the best honest
 construction is still the 24-25% CAGR blend.
@@ -519,15 +522,19 @@ Stresses applied:
 | 3-sigma SV gap at 2024-08-02 | 22.75% | 0.99 | -28.27% | -16.34% | 7.02% | 8.29% | -1.00% |
 | Forced 2018 stale-signal hold | 23.62% | 1.03 | -24.26% | -11.55% | 8.12% | 5.77% | **-27.19%** |
 
-**Verdict: not paper-eligible; stop.** On the literal OOS window the
-one-session-delayed book's MaxDD is **25.28%**, under 30%. But the explicitly
-forced 2018-02-05/06 stale-signal case is a **-30.70% two-session loss** (the
-delayed signal from 2018-02-01 is executed at the 2018-02-05 open and holds
-through the -88.30% 2018-02-06 move). Splicing that forced event into the OOS
-path makes MaxDD **30.70%**, which blows through the 30% threshold. The 3-sigma
-row (28.27%) stays below 30%, but the 2018 event is the binding failure. The
-blend is robust to a one-day delay in calm periods and not robust to a one-day
-delay across a real inversion; do not add weight or a new filter to repair it.
+**Verdict: paper-eligible on the Red Team's stated staleness rule; still not a
+candidate.** The rule is explicit: if the one-session-delayed book's MaxDD stays
+under 30%, the blend is paper-eligible. It is **25.28%**, so the rule passes.
+The separately forced 2018-02-05/06 stale-signal case is a **-30.70%
+two-session loss** (the delayed signal from 2018-02-01 is executed at the
+2018-02-05 open and holds through the -88.30% 2018-02-06 move). Splicing that
+single in-sample event into the OOS path makes MaxDD **30.70%**, which is why the
+result is not robust enough to promote; but that is not the delayed book's OOS
+MaxDD and it must not be reported as if it were. The 3-sigma row (28.27%) also
+stays below 30%. The blend survives a one-day delay in calm periods and fails
+badly across a real inversion; do not add weight or a new filter to repair it.
+The overall Gatekeeper bar is still missed on CAGR, so this eligibility is about
+execution robustness only, never a promotion.
 
 ---
 
@@ -622,8 +629,11 @@ remains the 29/52/19 V10.1 + trend + SV-high+hedge blend at **24.26% CAGR /
   (-9.21% to -30.92% CAGR across all eight pairs);
 - VIX-spike mean reversion is a leveraged long that holds through sequential
   crashes (best 8.93% CAGR / 46.80% MaxDD);
-- the execution-staleness stress fails the 30% paper-eligibility threshold once
-  the forced 2018-02-05/06 event is included (30.70% MaxDD);
+- the execution-staleness stress passes the literal 30% rule on the
+  one-session-delayed book (25.28% MaxDD), but the forced 2018-02-05/06
+  stale-signal case is a -30.70% two-session loss and splicing it into the OOS
+  path would make MaxDD 30.70%; paper-eligible on execution robustness, not a
+  candidate;
 - the SPY put-spread carry has a positive but economically negligible point
   edge (0.18% CAGR) and a negative MC 5th percentile; it is **not a candidate**.
 
@@ -1289,3 +1299,52 @@ at **30.70% MaxDD**, so it is **not paper-eligible**; and the SPY put-spread
 carry remains **UNREJECTED - still not a candidate**. No V10.1 setting, execution
 path, order, test, credential or `main` checkout was touched. Deterministic
 seeds only. No commit or push was made.
+
+---
+
+## 27. Round-19 eligibility correction and gate re-run
+
+This section corrects one verdict error in the earlier round-2 text; it does not
+change any construction, weight, price, stress input or test. The Red Team's
+demand contains an explicit decision rule:
+
+> If the 1-day-delayed book's MaxDD stays under 30%, the blend is
+> paper-eligible; if it blows through, state the DD and stop.
+
+The one-session-delayed book in §6 has **OOS MaxDD 25.28%**, so the literal rule
+**passes**. Earlier paragraphs that called the blend "not paper-eligible" on the
+basis of the spliced 2018 event were applying a stricter rule than the one the
+Red Team specified. The delayed book's MaxDD is not 30.70%; 30.70% is the
+hypothetical MaxDD after splicing the single in-sample 2018-02-05/06 stale-signal
+loss into the OOS path. That event remains the named tail risk and is why the
+blend is not promoted, but it is not the delayed book's OOS drawdown.
+
+This correction does **not** reopen the Gatekeeper gate. The blend is
+paper-eligible on execution robustness only. It still misses the 40% CAGR bar at
+24.26% (or 23.62% in the stress harness) and is **not a candidate**.
+
+**Independent tape re-read from the pinned `data/yahoo_vol/SVXY.csv` this turn.**
+2018-02-02 close 211.20; 2018-02-05 open 200.00 / close 143.64; 2018-02-06 open
+23.40 / close 24.48. Recomputed moves: executed open gap **-5.3030%**, first-day
+close **-31.9886%**, two-day close **-88.4091%**, two-day open **-88.9205%**.
+The §2.1/§6 stress inputs are unchanged.
+
+**Guarded gate, run from the worktree root on branch `loop/v16-vol`
+(2026-12-16).**
+
+| Check | Command | Result |
+|---|---|---|
+| Django system check | `python tools/loop/offline_test_guard.py . check` | **PASS** (0 issues, exit 0) |
+| Migration drift | `python tools/loop/offline_test_guard.py . migrations` | **PASS** (no changes, exit 0) |
+| Trading + portfolio suite | `python tools/loop/offline_test_guard.py . test` | **PASS** (1,182 tests, OK, exit 0) |
+
+**Final verdict after correction.** The 40% CAGR / 25% MaxDD gate is **closed**;
+best honest construction is the 29/52/19 V10.1 + trend + SV-high+hedge blend at
+**24.26% CAGR / 24.95% MaxDD** (23.62% / 24.26% in the stress harness, 15.74
+points short of 40%); the one-session-delayed book is **paper-eligible on
+execution robustness** at **25.28% MaxDD** but the forced 2018-02-05/06
+stale-signal case is a **-30.70% two-session loss** (spliced MaxDD 30.70%), so
+the blend is not promoted. The SPY put-spread carry remains **UNREJECTED -
+still not a candidate** with a negative MC 5th-percentile CAGR. No V10.1
+setting, execution path, order, test, credential or `main` checkout was touched.
+Deterministic seeds only. No commit or push was made.
