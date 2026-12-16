@@ -7,7 +7,7 @@ international equities can raise the defensible CAGR of the existing trend
 book without increasing drawdown.
 
 **Branch:** `loop/v12-nocrypto`. **Data:** `data/yahoo_all`, 29 real US-listed
-ETFs, 2010-01-04 → 2026-12-14. No crypto, no leveraged ETFs, no synthetic
+ETFs, 2010-01-04 → 2026-12-16. No crypto, no leveraged ETFs, no synthetic
 series, no back-filled tickers.
 
 ---
@@ -50,9 +50,9 @@ contract and no synthetic price.
 | Item | Value |
 |---|---|
 | Snapshot | `data/yahoo_all/*.csv` |
-| Sessions | 4,263 |
+| Sessions | 4,265 |
 | First bar | 2010-01-04 |
-| Last bar | 2026-12-14 |
+| Last bar | 2026-12-16 |
 | Cash proxy | BIL total return, every session |
 | Late inceptions | `XLRE` 2015-10-08, `XLC` 2018-06-19, `SGOV` 2020-06-01 |
 | Adjusted prices | `adjclose/close` factor applied to open/high/low/close |
@@ -99,7 +99,7 @@ reported only as a robustness check.
 
 ## 2. Phase 1 — sleeve screen
 
-Each sleeve is simulated once over the full 2010-01-04 → 2026-12-14 path, then
+Each sleeve is simulated once over the full 2010-01-04 → 2026-12-16 path, then
 sliced into IS (2010-01-04 → 2018-12-31) and OOS (2019-01-01 → 2026-12-07; the
 final four snapshot sessions are excluded from the OOS slice). Slices share the
 same continuous path, so there is no boundary restart.
@@ -178,7 +178,7 @@ selected: choosing it on OOS 14.57% would be exactly the year-specific /
 window-specific tuning the brief forbids. The primary commodity row stays the
 pre-specified SMA200 rule.
 
-### 2.8 Full-run context (2010-01-04 → 2026-12-14)
+### 2.8 Full-run context (2010-01-04 → 2026-12-16)
 
 | Book | CAGR | Sharpe | MaxDD | Vol | Worst month |
 |---|---:|---:|---:|---:|---:|
@@ -441,7 +441,7 @@ Calendar-year returns, full run, after costs:
 | 2023 | +0.17% | +5.65% | +26.18% |
 | 2024 | +17.26% | +18.55% | +24.89% |
 | 2025 | +26.77% | +23.51% | +17.72% |
-| 2026 | +11.32% | +1.21% | +3.07% |
+| 2026 | +11.39% | +0.85% | +2.88% |
 
 SPY year returns are buy-and-hold adjusted-close returns from the same snapshot;
 they are context only and are not used by the blend.
