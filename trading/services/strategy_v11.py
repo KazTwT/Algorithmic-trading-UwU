@@ -184,6 +184,17 @@ V11_VOL_FLOOR_CONFIG: Dict[str, Any] = dict(
     min_position_vol=0.16,
 )
 
+# A seventh research profile tightens the simulator's reconcile band from 20%
+# to 15% of equity.  The book is still decided every session from the same
+# ranking, sizing and safety envelope; only the drift tolerance at which the
+# host actually trades the target back to size changes, so the momentum book is
+# tracked more closely instead of being allowed to drift a fifth of equity away
+# from its target.  The runner selects it with ``--profile rebalance_band``.
+V11_REBALANCE_BAND_CONFIG: Dict[str, Any] = dict(
+    V11_VOL_FLOOR_CONFIG,
+    rebalance_band=0.15,
+)
+
 
 class RiskLimitError(ValueError):
     """Raised when a requested target would breach the V11 risk envelope."""
@@ -998,6 +1009,7 @@ __all__ = [
     "V11_MOMENTUM_LONG_CONFIG",
     "V11_MOMENTUM_TILT_CONFIG",
     "V11_TREND_FILTER_CONFIG",
+    "V11_REBALANCE_BAND_CONFIG",
     "V11_VOL_FLOOR_CONFIG",
     "DEFENSIVE",
     "EXTREME",

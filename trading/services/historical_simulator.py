@@ -511,6 +511,9 @@ class V11Simulator:
         self.feed = feed
         self.config = config or V11SimConfig()
         self.cfg = resolve_config(self.config.strategy_config)
+        self.rebalance_band = float(
+            self.cfg.get("rebalance_band", self.config.rebalance_band)
+        )
         self.costs = self.config.costs
         self._decision_fn = decision_fn or (
             lambda frame, state, held: generate_v11_decision(
@@ -736,7 +739,7 @@ class V11Simulator:
         if equity_ref <= 0:
             return
         targets = {target.ticker: target for target in decision.targets}
-        band = float(self.config.rebalance_band)
+        band = self.rebalance_band
         min_notional = float(self.config.min_trade_pct) * equity_ref
         max_gross = min(
             effective_max_gross(self.cfg),
