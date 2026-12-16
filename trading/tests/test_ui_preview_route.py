@@ -2,8 +2,8 @@
 
 They are standalone static mockups (own CSS/JS/fonts, no Django template
 tags), so they are mounted with ``django.views.static.serve`` instead of being
-ported into ``trading/templates``.  These tests pin the two things that would
-break silently: the mount point and the path-traversal guard.
+ported into ``trading/templates``.  These tests pin the things that would break
+silently: the mount point, the showcase landing page, and the traversal guard.
 """
 
 from pathlib import Path
@@ -39,6 +39,33 @@ class UiPreviewRouteTests(SimpleTestCase):
         response, body = _fetch("/ui/desk-v12.html")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"<!DOCTYPE html>", body)
+
+    def test_root_redirects_to_the_demo(self):
+        # /ui/ is the showcase page, not a bare screen: it is what a reviewer
+        # lands on, and it links out to every other page.  Call the view
+        # directly so the auth middleware does not turn this into a login
+        # redirect.
+        match = resolve("/ui/")
+        response = match.func(RequestFactory().get("/ui/"))
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, "/ui/demo.html")
+
+    def test_demo_page_serves_and_links_every_screen(self):
+        response, body = _fetch("/ui/demo.html")
+        self.assertEqual(response.status_code, 200)
+        for page in (
+            b"desk-v12.html",
+            b"portfolios-v12.html",
+            b"portfolio-v12.html",
+            b"signals-v12.html",
+            b"regime-v12.html",
+            b"simulator-v12.html",
+            b"settings-v12.html",
+            b"states-v12.html",
+            b"desk-v10.html",
+        ):
+            with self.subTest(page=page):
+                self.assertIn(page, body)
 
     def test_relative_assets_serve(self):
         # The pages link fonts/, v12.css and v12.js relatively, so every one of

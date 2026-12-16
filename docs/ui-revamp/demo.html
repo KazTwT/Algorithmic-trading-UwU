@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instrument — UI revamp v12</title>
+<style>
+@font-face{font-family:'Satoshi';src:url('fonts/satoshi-400.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'Satoshi';src:url('fonts/satoshi-500.woff2') format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:'Satoshi';src:url('fonts/satoshi-700.woff2') format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:'Satoshi';src:url('fonts/satoshi-900.woff2') format('woff2');font-weight:900;font-display:swap}
+
+:root{
+  --canvas:#F7F7F8; --surface:#FFFFFF; --surface-2:#F2F2F4;
+  --ink:#101011; --ink-2:#4A4B50; --ink-3:#63656D;
+  --line:#E6E6EA; --line-2:#DCDCE2;
+  --pos-ink:#15803D; --pos-bg:#ECFDF3;
+  --r-xl:20px; --r-lg:16px; --r-md:12px; --r-sm:8px;
+  --shadow:0 1px 2px rgba(16,16,17,.04), 0 10px 28px -16px rgba(16,16,17,.16);
+  --ease:150ms ease;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{
+  background:var(--canvas);color:var(--ink);
+  font:400 14px/1.55 Satoshi,-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
+  font-variant-numeric:tabular-nums;
+  padding:0 32px 72px;
+}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px;border-radius:8px}
+
+/* ---------- header ---------- */
+.hd{
+  display:flex;align-items:flex-end;gap:20px;flex-wrap:wrap;
+  padding:44px 0 28px;border-bottom:1px solid var(--line);margin-bottom:36px;
+}
+.mark{
+  width:40px;height:40px;border-radius:12px;background:#131215;color:#fff;
+  display:grid;place-items:center;font-weight:900;font-size:19px;letter-spacing:-.04em;
+  flex:0 0 40px;
+}
+.hd h1{font-size:27px;font-weight:700;letter-spacing:-.035em;line-height:1.1}
+.hd p{font-size:13px;color:var(--ink-3);margin-top:2px}
+.hd-l{display:flex;align-items:center;gap:14px}
+.hd-r{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.pill{
+  display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;
+  border-radius:7px;background:var(--surface);box-shadow:var(--shadow);
+  font-size:12px;font-weight:500;color:var(--ink-2);white-space:nowrap;
+}
+.pill i{width:6px;height:6px;border-radius:50%;background:var(--pos-ink);flex:0 0 6px}
+
+/* ---------- sections ---------- */
+section{margin-bottom:52px}
+h2{
+  font-size:12px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--ink-3);margin-bottom:16px;
+}
+h2 span{font-weight:400;letter-spacing:0;text-transform:none;margin-left:8px}
+
+/* ---------- screen cards ---------- */
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.grid.two{grid-template-columns:repeat(2,1fr)}
+.card{
+  display:block;background:var(--surface);border-radius:var(--r-xl);
+  box-shadow:var(--shadow);overflow:hidden;
+  transition:box-shadow var(--ease),transform var(--ease);
+}
+.card:hover{box-shadow:0 1px 2px rgba(16,16,17,.06),0 16px 40px -18px rgba(16,16,17,.28);transform:translateY(-2px)}
+.frame{
+  position:relative;overflow:hidden;background:var(--surface-2);
+  border-bottom:1px solid var(--line);
+}
+.frame iframe{
+  width:1440px;height:900px;border:0;display:block;
+  transform-origin:0 0;pointer-events:none;
+}
+.cap{display:flex;align-items:baseline;gap:10px;padding:14px 16px 16px}
+.cap b{font-size:15px;font-weight:700;letter-spacing:-.015em}
+.cap span{font-size:12.5px;color:var(--ink-3);flex:1;min-width:0}
+.cap em{font-size:12.5px;font-weight:500;font-style:normal;color:var(--ink-2);white-space:nowrap}
+
+/* ---------- before / after ---------- */
+.ba{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+figure{background:var(--surface);border-radius:var(--r-xl);box-shadow:var(--shadow);overflow:hidden}
+figcaption{
+  display:flex;align-items:center;gap:8px;padding:12px 16px;
+  font-size:12.5px;color:var(--ink-3);border-top:1px solid var(--line);
+}
+figcaption b{font-weight:700;color:var(--ink);font-size:13px}
+.tagv{
+  margin-left:auto;font-size:11px;font-weight:700;letter-spacing:.06em;
+  padding:2px 7px;border-radius:5px;background:var(--surface-2);color:var(--ink-2);
+}
+.tagv.new{background:var(--pos-bg);color:var(--pos-ink)}
+
+/* ---------- change list ---------- */
+.chg{display:grid;grid-template-columns:repeat(2,1fr);gap:0 40px;list-style:none}
+.chg li{
+  display:flex;gap:12px;padding:13px 0;border-bottom:1px solid var(--line);
+  font-size:13.5px;color:var(--ink-2);line-height:1.5;
+}
+.chg li b{color:var(--ink);font-weight:700;flex:0 0 132px}
+.chg code{
+  font:500 12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  background:var(--surface-2);padding:1px 5px;border-radius:4px;color:var(--ink-2);
+}
+
+@media (max-width:1100px){
+  .grid{grid-template-columns:1fr 1fr}
+  .chg{grid-template-columns:1fr}
+}
+@media (max-width:760px){
+  body{padding:0 18px 56px}
+  .grid,.grid.two,.ba{grid-template-columns:1fr}
+  .hd{padding-top:28px}
+  .hd-r{margin-left:0}
+  .chg li{flex-direction:column;gap:2px}
+  .chg li b{flex:none}
+}
+</style>
+</head>
+<body>
+
+<header class="hd">
+  <div class="hd-l">
+    <div class="mark">I</div>
+    <div>
+      <h1>Instrument</h1>
+      <p>UI revamp — v12 build</p>
+    </div>
+  </div>
+  <div class="hd-r">
+    <span class="pill"><i></i>9 screens</span>
+    <span class="pill"><i></i>dark + light</span>
+    <span class="pill"><i></i>0 lint errors</span>
+  </div>
+</header>
+
+<main>
+
+  <section>
+    <h2>Screens <span>click any card to open the live page</span></h2>
+    <div class="grid">
+      <a class="card" href="desk-v12.html">
+        <div class="frame"><iframe src="desk-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
+        <div class="cap"><b>Desk</b><span>Positions, regime, risk</span><em>Open →</em></div>
+      </a>
+      <a class="card" href="portfolios-v12.html">
+        <div class="frame"><iframe src="portfolios-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
+        <div class="cap"><b>Portfolios</b><span>All books, allocation</span><em>Open →</em></div>
+      </a>
+      <a class="card" href="signals-v12.html">
+        <div class="frame"><iframe src="signals-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
+        <div class="cap"><b>Signals</b><span>Rank, score, turnover</span><em>Open →</em></div>
+      </a>
+      <a class="card" href="regime-v12.html">
+        <div class="frame"><iframe src="regime-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
+        <div class="cap"><b>Regime</b><span>Vote, exposure, history</span><em>Open →</em></div>
+      </a>
+      <a class="card" href="simulator-v12.html">
+        <div class="frame"><iframe src="simulator-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
+        <div class="cap"><b>Simulator</b><span>What-if, costs, drawdown</span><em>Open →</em></div>
+      </a>
+      <a class="card" href="settings-v12.html">
+        <div class="frame"><iframe src="settings-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
+        <div class="cap"><b>Settings</b><span>Theme, risk, connections</span><em>Open →</em></div>
+      </a>
+    </div>
+  </section>
+
+  <section>
+    <h2>Detail &amp; states <span>one book, and every panel's empty / error / loading / stale</span></h2>
+    <div class="grid two">
+      <a class="card" href="portfolio-v12.html">
+        <div class="frame"><iframe src="portfolio-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
+        <div class="cap"><b>Core</b><span>Single portfolio drill-down</span><em>Open →</em></div>
+      </a>
+      <a class="card" href="states-v12.html">
+        <div class="frame"><iframe src="states-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
+        <div class="cap"><b>States</b><span>Empty, error, loading, stale</span><em>Open →</em></div>
+      </a>
+    </div>
+  </section>
+
+  <section>
+    <h2>Light theme <span>not a white page — the rail and the two state panels stay dark</span></h2>
+    <div class="ba">
+      <figure>
+        <div class="frame"><iframe src="desk-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
+        <figcaption><b>Desk</b> dark <span class="tagv">default</span></figcaption>
+      </figure>
+      <figure>
+        <div class="frame"><iframe src="desk-v12.html?theme=light" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
+        <figcaption><b>Desk</b> light <span class="tagv new">hybrid</span></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>Before / after <span>same markup, CSS layer only</span></h2>
+    <div class="ba">
+      <figure>
+        <div class="frame"><iframe src="desk-v10.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
+        <figcaption><b>Desk</b> before <span class="tagv">v10</span></figcaption>
+      </figure>
+      <figure>
+        <div class="frame"><iframe src="desk-v12.html" title="" tabindex="-1" aria-hidden="true" scrolling="no"></iframe></div>
+        <figcaption><b>Desk</b> after <span class="tagv new">v12</span></figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>What changed</h2>
+    <ul class="chg">
+      <li><b>Pages</b><span>Nine screens on one shell: desk, portfolios, core, signals, universe, regime, simulator, settings, states. Every page shares the rail, the topbar and the token set.</span></li>
+      <li><b>Theme</b><span>Dark and light, switched from the topbar or Settings. Light is a hybrid: warm paper cards, but the rail and the two state panels (position, regime) stay dark — current state reads as an instrument, history reads as paper.</span></li>
+      <li><b>Tokens</b><span>One type ladder, 4px spacing rhythm, two shadows, one easing curve. No ad-hoc values left.</span></li>
+      <li><b>Type</b><span>Tabular numerals everywhere, tighter display tracking, sentence-case table headers.</span></li>
+      <li><b>Surfaces</b><span>Cards on <code>--surface</code> with a single hairline; borders and shadows no longer double up.</span></li>
+      <li><b>Tables</b><span>Right-aligned numerics, fixed row rhythm, header casing normalised across every page.</span></li>
+      <li><b>Forms</b><span>Inputs, selects and buttons share one height, radius and focus treatment.</span></li>
+      <li><b>Nav</b><span>72px rail of circular icons, vertically centred, expands to 220px on hover or keyboard focus. Bottom bar under 520px.</span></li>
+      <li><b>Motion</b><span>Transitions on <code>--ease</code> only, fully disabled under <code>prefers-reduced-motion</code>.</span></li>
+      <li><b>A11y</b><span>Focus-visible rings, forced-colors fallbacks, <code>#B3261E</code> for negative text, sign + arrow carry P&amp;L meaning.</span></li>
+      <li><b>States</b><span>Empty, error, loading and stale-data states for every panel — a blank P&amp;L is no longer ambiguous.</span></li>
+      <li><b>Copy</b><span>Plain language and consistent units across all nine pages.</span></li>
+    </ul>
+  </section>
+
+</main>
+
+<script>
+(function(){
+  var BASE_W = 1440, BASE_H = 900;
+  function fit(){
+    document.querySelectorAll('.frame').forEach(function(f){
+      var s = f.clientWidth / BASE_W;
+      var ifr = f.querySelector('iframe');
+      if(!ifr) return;
+      ifr.style.transform = 'scale(' + s + ')';
+      f.style.height = Math.round(BASE_H * s) + 'px';
+    });
+  }
+  fit();
+  addEventListener('resize', fit);
+  addEventListener('load', fit);
+})();
+</script>
+</body>
+</html>

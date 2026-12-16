@@ -23,7 +23,7 @@ urlpatterns = [
     path('accounts/logout/', auth_views.LogoutView.as_view(), name='logout'),
     path(
         'ui/',
-        RedirectView.as_view(url='/ui/desk-v12.html', permanent=False),
+        RedirectView.as_view(url='/ui/demo.html', permanent=False),
     ),
     path(
         'ui/<path:path>',
