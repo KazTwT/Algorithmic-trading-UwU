@@ -96,13 +96,13 @@
       <div class="hero-top">
         <div>
           <div class="lbl">Equity · all accounts</div>
-          <div class="eq-num">$214,487.09</div>
+          <div class="eq-num">$212,823.66</div>
           <div class="eq-row">
             <span class="delta up">
               <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
-              +6.40%
+              +6.41%
             </span>
-            <span class="eq-meta"><b>+$12,904.11</b> since 13 Nov · <b>+$2,481.02</b> today</span>
+            <span class="eq-meta"><b>+$12,823.66</b> since 13 Nov · <b>+$1,542.26</b> today</span>
           </div>
         </div>
         <div class="seg" role="tablist" aria-label="Chart range">
@@ -146,30 +146,32 @@
       <div class="weight">
         <svg class="ring" viewBox="0 0 34 34" aria-hidden="true">
           <circle class="trk" cx="17" cy="17" r="14"/>
-          <circle class="val" cx="17" cy="17" r="14" stroke-dasharray="87.96 87.96"/>
+          <circle class="val" cx="17" cy="17" r="14" stroke-dasharray="43.19 87.96"/>
         </svg>
-        <div class="txt"><b>48.7%</b>of total equity · 1.00× gross</div>
+        <div class="txt"><b>49.1%</b>of total equity · 1.00× gross</div>
       </div>
 
       <button class="sell">Sell TQQQ</button>
     </section>
 
-    <!-- ===== stat strip ===== -->
+    <!-- ===== stat strip =====
+         Every figure here is the account's own record, not the backtest. The
+         backtest lives on the account page, where it is labelled as such. -->
     <section class="panel strip span12">
       <div class="stat">
         <div class="k">Annualised</div>
-        <div class="v">53.80<small>%</small></div>
-        <div class="s">9-year backtest · <b>49.90%</b> after costs</div>
+        <div class="v">74.95<small>%</small></div>
+        <div class="s">Live · 28 sessions since 13 Nov · <b>+6.41%</b> total</div>
       </div>
       <div class="stat">
         <div class="k">Max drawdown</div>
-        <div class="v neg">−25.90<small>%</small></div>
-        <div class="s">Worst on record · 2021</div>
+        <div class="v neg">−1.80<small>%</small></div>
+        <div class="s">Live · since 13 Nov · worst day <b>−1.80%</b></div>
       </div>
       <div class="stat">
         <div class="k">Gross exposure</div>
         <div class="v">1.48<small>×</small></div>
-        <div class="s">Ceiling <b>3.50×</b> · vol target <b>0.99</b></div>
+        <div class="s">Live · current · ceiling <b>3.50×</b></div>
       </div>
       <div class="stat">
         <div class="k">Open orders</div>
@@ -243,7 +245,7 @@
         <li class="fr"><span class="d">8 Dec</span><span class="e">Vol fell below the 0.20 step</span><span class="v">0.191 vol</span></li>
         <li class="fr"><span class="d">4 Dec</span><span class="e">Held Choppy</span><span class="v">3 of 5 closes</span></li>
         <li class="fr"><span class="d">28 Nov</span><span class="e">Exited Elevated</span><span class="v">1,204 QLD</span></li>
-        <li class="fr"><span class="d">13 Nov</span><span class="e">Paper window opened</span><span class="v">$98,092.65</span></li>
+        <li class="fr"><span class="d">13 Nov</span><span class="e">Paper window opened</span><span class="v">$200,000.00</span></li>
       </ul>
 
       <div class="next-up">
@@ -374,7 +376,7 @@
 <script>
 /* ---------- data ---------- */
 const SEQ = [0.42,0.52,-0.6,0.62,0.73,-1.2,0.83,0.93,1.04,-0.9,1.14,1.25,0.31,-1.8,0.52,0.62,-0.4,0.73,0.83,-1.1,0.93,0.42,-0.2,-0.7,0.52,0.62,-0.5,0.73];
-const BASE = 201582.98;
+const BASE = 200000.00;
 
 const DATES = (() => {
   const out = [], d = new Date(Date.UTC(2026,11,11));

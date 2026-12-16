@@ -71,8 +71,8 @@
   --fs-11:12px; --fs-12:13px; --fs-13:14px; --fs-14:15px;
   --fs-16:17px; --fs-20:21px; --fs-28:30px; --fs-44:46px; --fs-56:58px;
 
-  --rail:56px;
-  --rail-open:220px;
+  --rail:72px;
+  --rail-open:252px;
   --r:14px; --r-sm:9px;
   --ease:140ms cubic-bezier(.4,0,.2,1);
 }
@@ -129,7 +129,7 @@ html[data-theme="light"]{
   --lt-red-line:#FBD5D5;
   --lt-warn-soft:#FFF8EC;
 
-  --rail:72px;               /* icon rail — labels only appear on hover */
+  --rail:88px;               /* icon rail — labels only appear on hover */
 }
 html[data-theme="light"] body{color-scheme:light;font-family:Outfit,-apple-system,BlinkMacSystemFont,system-ui,sans-serif}
 
@@ -175,30 +175,30 @@ svg{display:block}
 .rail:hover,.rail:focus-within{width:var(--rail-open);box-shadow:var(--shadow-rail)}
 
 /* fixed inner width so nothing reflows while the rail animates */
-.rail-inner{width:var(--rail-open);height:100%;display:flex;flex-direction:column;padding:14px 0}
+.rail-inner{width:var(--rail-open);height:100%;display:flex;flex-direction:column;padding:16px 0}
 
-.logo-row{display:flex;align-items:center;gap:12px;height:40px;padding-left:8px}
+.logo-row{display:flex;align-items:center;gap:14px;height:48px;padding-left:12px}
 .logo{
-  width:40px;height:40px;flex:0 0 40px;border-radius:50%;background:var(--t1);color:var(--inv);
-  display:grid;place-items:center;font-size:16px;font-weight:900;letter-spacing:-.04em;
+  width:48px;height:48px;flex:0 0 48px;border-radius:50%;background:var(--t1);color:var(--inv);
+  display:grid;place-items:center;font-size:19px;font-weight:900;letter-spacing:-.04em;
 }
-.wordmark{font-size:15px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;color:var(--t1)}
+.wordmark{font-size:16px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;color:var(--t1)}
 
 /* nav sits in the vertical middle of the rail */
-.nav{margin:auto 0;display:flex;flex-direction:column;gap:6px;padding-left:8px}
+.nav{margin:auto 0;display:flex;flex-direction:column;gap:8px;padding-left:12px}
 .nav-item{
-  display:flex;align-items:center;gap:12px;height:40px;width:204px;
-  border-radius:20px;color:var(--t3);
+  display:flex;align-items:center;gap:14px;height:48px;width:228px;
+  border-radius:24px;color:var(--t3);
   transition:color 160ms cubic-bezier(.4,0,.2,1);
 }
 .ico{
-  width:40px;height:40px;flex:0 0 40px;border-radius:50%;display:grid;place-items:center;
+  width:48px;height:48px;flex:0 0 48px;border-radius:50%;display:grid;place-items:center;
   transition:background 160ms cubic-bezier(.4,0,.2,1),color 160ms cubic-bezier(.4,0,.2,1);
 }
-.ico svg{width:20px;height:20px;stroke:currentColor;stroke-width:1.8;fill:none;
+.ico svg{width:24px;height:24px;stroke:currentColor;stroke-width:1.8;fill:none;
   stroke-linecap:round;stroke-linejoin:round}
 .nav-item:hover{color:var(--t1)}
-.nav-item:focus-visible{outline-offset:-2px;border-radius:20px}
+.nav-item:focus-visible{outline-offset:-2px;border-radius:24px}
 .nav-item:hover .ico{background:var(--panel-3)}
 .nav-item.on{color:var(--t1)}
 .nav-item.on .ico{background:var(--t1);color:var(--inv)}
@@ -217,7 +217,7 @@ svg{display:block}
 .rail:hover .wordmark,.rail:focus-within .wordmark{opacity:1;transform:none;
   transition:opacity 120ms ease 80ms,transform 120ms ease 80ms}
 
-.rail-foot{padding-left:8px;display:flex;flex-direction:column;gap:6px}
+.rail-foot{padding-left:12px;display:flex;flex-direction:column;gap:8px}
 
 /* ============ shell ============ */
 .shell{margin-left:var(--rail);min-height:100vh;display:flex;flex-direction:column;padding-bottom:44px}
@@ -655,10 +655,10 @@ html[data-theme="light"] .rail{background:var(--lt-frame)}
 @media (min-width:521px){
   html[data-theme="light"] .logo-row,
   html[data-theme="light"] .nav,
-  html[data-theme="light"] .rail-foot{padding-left:16px}
+  html[data-theme="light"] .rail-foot{padding-left:20px}
 }
 html[data-theme="light"] .shell{
-  margin:0 8px 8px 80px;                /* flush to the top edge; 72px rail + 8px gap */
+  margin:0 8px 8px 96px;                /* flush to the top edge; 88px rail + 8px gap */
   background:var(--lt-sheet);border-radius:0 0 24px 24px;
   min-height:calc(100vh - 8px);padding-bottom:0;
 }
@@ -791,14 +791,14 @@ html[data-theme="light"] .statusbar{
 html[data-theme="light"] .sb{height:auto;padding:16px 28px}
 
 @media (max-width:520px){
-  html[data-theme="light"] .shell{margin:0 8px 8px;padding-bottom:100px}
+  html[data-theme="light"] .shell{margin:0 8px 8px;padding-bottom:108px}
 }
 
 /* ============ rail: account switcher ============
    An account is a whole separate book, so it belongs with the other global
    controls in the rail foot — not in the topbar, where it read as a page filter. */
 .nav-item.acct{
-  height:48px;width:204px;padding:0;border:0;background:none;font:inherit;
+  height:48px;width:228px;padding:0;border:0;background:none;font:inherit;
   text-align:left;cursor:pointer;
 }
 .nav-item.acct .acct-av{
@@ -930,15 +930,15 @@ html:not([data-dev="on"]) [data-dev-only]{display:none}
   .sb .mid{display:none}
 }
 @media (max-width:520px){
-  .rail,.rail:hover,.rail:focus-within{width:100%;height:56px;top:auto;bottom:0;
+  .rail,.rail:hover,.rail:focus-within{width:100%;height:64px;top:auto;bottom:0;
     border-right:0;border-top:1px solid var(--line);box-shadow:none}
   .rail-inner{width:100%;flex-direction:row;align-items:center;justify-content:space-around;padding:0 8px}
   .logo-row,.rail-foot{display:none}
   .nav{flex-direction:row;margin:0;gap:2px;padding-left:0}
   .nav-item{width:auto;padding:0 6px}
   .rail .txt{display:none}
-  .shell{margin-left:0;padding-bottom:100px}
-  .statusbar{left:0;bottom:56px}
+  .shell{margin-left:0;padding-bottom:108px}
+  .statusbar{left:0;bottom:64px}
   .eq-num{font-size:32px}
   .strip{grid-template-columns:1fr 1fr}
   .stat:last-child{grid-column:span 2;border-right:0}
