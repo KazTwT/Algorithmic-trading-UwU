@@ -28,6 +28,34 @@ def configured_session_mode() -> str:
     return str(getattr(settings, "TRADING_SESSION_MODE", "regular") or "regular")
 
 
+# The watchdog reports STALLED after 60s without a pulse and DEAD after 150s, so
+# every supervisor sleep has to keep pulsing.  A daemon that is merely waiting
+# for the open is healthy, and must not be reported as dead.
+_HEARTBEAT_SLEEP_CHUNK = 20.0
+
+
+def sleep_with_heartbeat(
+    seconds: float,
+    stage: str,
+    note: str = "",
+    mode: str = "rapid_fire",
+) -> None:
+    """Sleep in chunks, pulsing the watchdog so a waiting daemon stays HEALTHY."""
+
+    remaining = float(seconds)
+    while remaining > 0:
+        pulse_heartbeat(
+            source="run_autotrader",
+            mode=mode,
+            stage=stage,
+            status="HEALTHY",
+            details={"note": note} if note else None,
+        )
+        chunk = min(_HEARTBEAT_SLEEP_CHUNK, remaining)
+        time.sleep(chunk)
+        remaining -= chunk
+
+
 _KEEP_ALIVE_THREAD: Optional[threading.Thread] = None
 _KEEP_ALIVE_STOP_EVENT = threading.Event()
 _KEEP_ALIVE_LOCK = threading.Lock()
@@ -657,7 +685,11 @@ class Command(BaseCommand):
                             "[Overnight] guarded cycle failed: %s",
                             overnight_cycle_err,
                         )
-                    time.sleep(30.0)
+                    sleep_with_heartbeat(
+                        30.0,
+                        "overnight_window_sleep",
+                        "Guarded 23/5 window; sleeping 30s",
+                    )
                     continue
 
                 # 20:30-21:00 ET is a cleanup window, not a trading window.
@@ -665,7 +697,11 @@ class Command(BaseCommand):
                 if service.overnight_maintenance_due() and not is_market_open(
                     session=configured_session_mode()
                 ):
-                    time.sleep(30.0)
+                    sleep_with_heartbeat(
+                        30.0,
+                        "overnight_maintenance_sleep",
+                        "20:30-21:00 ET cleanup window; sleeping 30s",
+                    )
                     continue
 
                 # Market hours enforcement in continuous loop.  The guarded
@@ -681,7 +717,11 @@ class Command(BaseCommand):
                             "[MarketGatekeeper] US Equity session is closed. Sleeping 60s until next check..."
                         )
                     )
-                    time.sleep(60.0)
+                    sleep_with_heartbeat(
+                        60.0,
+                        "market_closed_sleep",
+                        "Market closed; sleeping 60s",
+                    )
                     continue
 
                 try:
@@ -790,7 +830,12 @@ class Command(BaseCommand):
                         "[MarketGatekeeper] US Equity Market is closed. Sleeping 60s until next check..."
                     )
                 )
-                time.sleep(60.0)
+                sleep_with_heartbeat(
+                    60.0,
+                    "market_closed_sleep",
+                    "Market closed; sleeping 60s",
+                    mode="macro_polling",
+                )
                 continue
 
             try:

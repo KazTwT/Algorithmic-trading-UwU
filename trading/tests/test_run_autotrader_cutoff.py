@@ -261,3 +261,56 @@ class RunAutotraderCutoffCommandTests(TestCase):
 
         self.assertIn("20:30 ET overnight cutoff FAILED", str(ctx.exception))
         self.assertIn("night orders may still be open", str(ctx.exception))
+
+
+class SupervisorSleepHeartbeatTests(TestCase):
+    """A daemon waiting for the open must not be reported DEAD.
+
+    The watchdog marks the daemon STALLED after 60s without a pulse and DEAD
+    after 150s.  The supervisor's market-closed branch used to sleep 60s with no
+    pulse, so a healthy daemon that was merely waiting for 09:30 ET reported
+    ``status=DEAD`` on /api/health/.
+    """
+
+    def test_chunk_is_shorter_than_the_watchdog_stale_threshold(self):
+        from trading.management.commands import run_autotrader as module
+
+        self.assertLess(module._HEARTBEAT_SLEEP_CHUNK, 60.0)
+
+    def test_sleep_pulses_often_enough_to_stay_healthy(self):
+        from trading.management.commands import run_autotrader as module
+
+        clock = {"now": 0.0}
+        pulses = []
+
+        def fake_sleep(seconds):
+            clock["now"] += seconds
+
+        def fake_pulse(**kwargs):
+            pulses.append((clock["now"], kwargs["stage"], kwargs["status"]))
+
+        with patch.object(module.time, "sleep", fake_sleep), patch.object(
+            module, "pulse_heartbeat", fake_pulse
+        ):
+            module.sleep_with_heartbeat(60.0, "market_closed_sleep", "closed")
+
+        self.assertEqual(clock["now"], 60.0)
+        self.assertGreaterEqual(len(pulses), 2)
+        self.assertEqual(pulses[0][0], 0.0)
+        gaps = [b[0] - a[0] for a, b in zip(pulses, pulses[1:])]
+        self.assertLessEqual(max(gaps), 60.0)
+        self.assertTrue(all(status == "HEALTHY" for _, _, status in pulses))
+        self.assertTrue(all(stage == "market_closed_sleep" for _, stage, _ in pulses))
+
+    def test_macro_polling_mode_is_forwarded(self):
+        from trading.management.commands import run_autotrader as module
+
+        seen = []
+
+        with patch.object(module.time, "sleep", lambda seconds: None), patch.object(
+            module, "pulse_heartbeat", lambda **kwargs: seen.append(kwargs["mode"])
+        ):
+            module.sleep_with_heartbeat(30.0, "market_closed_sleep", mode="macro_polling")
+
+        self.assertTrue(seen)
+        self.assertTrue(all(mode == "macro_polling" for mode in seen))
