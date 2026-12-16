@@ -1,0 +1,801 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Instrument — States</title>
+<style>
+@font-face{font-family:'Satoshi';src:url('fonts/satoshi-400.woff2') format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'Satoshi';src:url('fonts/satoshi-500.woff2') format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:'Satoshi';src:url('fonts/satoshi-700.woff2') format('woff2');font-weight:700;font-display:swap}
+@font-face{font-family:'Satoshi';src:url('fonts/satoshi-900.woff2') format('woff2');font-weight:900;font-display:swap}
+
+:root{
+  --bg:#08080A;
+  --panel:#101013;
+  --panel-2:#16161A;
+  --panel-3:#1D1D22;
+  --line:#232329;
+  --line-2:#2F2F37;
+
+  --t1:#F4F4F6;
+  --t2:#9C9CA8;
+  --t3:#85858F;
+
+  --pos:#2FD98A;
+  --pos-bg:rgba(47,217,138,.11);
+  --neg:#FF6B6B;
+  --neg-bg:rgba(255,107,107,.11);
+  --warn:#F5A524;
+  --warn-bg:rgba(245,165,36,.10);
+
+  --fs-11:11px; --fs-12:12px; --fs-13:13px; --fs-14:14px;
+  --fs-16:16px; --fs-20:20px; --fs-28:28px; --fs-44:44px; --fs-56:56px;
+
+  --rail:56px;
+  --rail-open:220px;
+  --r:14px; --r-sm:9px;
+  --ease:140ms cubic-bezier(.4,0,.2,1);
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:var(--bg);color:var(--t1);
+  font:400 14px/1.5 Satoshi,-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
+  font-variant-numeric:tabular-nums;
+}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+a{color:inherit;text-decoration:none}
+svg{display:block}
+:focus-visible{outline:2px solid var(--t1);outline-offset:2px;border-radius:6px}
+.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;
+  clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+/* ============ rail ============ */
+.rail{
+  position:fixed;left:0;top:0;bottom:0;width:var(--rail);z-index:40;
+  background:#0C0C0E;border-right:1px solid var(--line);overflow:hidden;
+  transition:width 200ms cubic-bezier(.4,0,.2,1),box-shadow 200ms cubic-bezier(.4,0,.2,1);
+}
+.rail:hover,.rail:focus-within{width:var(--rail-open);box-shadow:20px 0 56px rgba(0,0,0,.72)}
+.rail-inner{width:var(--rail-open);height:100%;display:flex;flex-direction:column;padding:14px 0}
+.logo-row{display:flex;align-items:center;gap:12px;height:40px;padding-left:8px}
+.logo{
+  width:40px;height:40px;flex:0 0 40px;border-radius:50%;background:var(--t1);color:#08080A;
+  display:grid;place-items:center;font-size:16px;font-weight:900;letter-spacing:-.04em;
+}
+.wordmark{font-size:15px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;color:var(--t1)}
+.nav{margin:auto 0;display:flex;flex-direction:column;gap:6px;padding-left:8px}
+.nav-item{
+  display:flex;align-items:center;gap:12px;height:40px;width:204px;
+  border-radius:20px;color:var(--t3);
+}
+.ico{
+  width:40px;height:40px;flex:0 0 40px;border-radius:50%;display:grid;place-items:center;
+  transition:background 160ms cubic-bezier(.4,0,.2,1),color 160ms cubic-bezier(.4,0,.2,1);
+}
+.ico svg{width:20px;height:20px;stroke:currentColor;stroke-width:1.8;fill:none;
+  stroke-linecap:round;stroke-linejoin:round}
+.nav-item:hover{color:var(--t1)}
+.nav-item:focus-visible{outline-offset:-2px;border-radius:20px}
+.nav-item:hover .ico{background:var(--panel-3)}
+.nav-item.on{color:var(--t1)}
+.nav-item.on .ico{background:var(--t1);color:#08080A}
+.nav-item.on:hover .ico{background:#fff;color:#08080A}
+.txt{font-size:13px;font-weight:500;white-space:nowrap;
+  opacity:0;transform:translateX(-6px);
+  transition:opacity 100ms ease,transform 100ms ease}
+.rail:hover .txt,.rail:focus-within .txt{opacity:1;transform:none;
+  transition:opacity 120ms ease 80ms,transform 120ms ease 80ms}
+.wordmark{opacity:0;transform:translateX(-6px);
+  transition:opacity 100ms ease,transform 100ms ease}
+.rail:hover .wordmark,.rail:focus-within .wordmark{opacity:1;transform:none;
+  transition:opacity 120ms ease 80ms,transform 120ms ease 80ms}
+.rail-foot{padding-left:8px;display:flex;flex-direction:column;gap:6px}
+
+/* ============ shell + topbar ============ */
+.shell{margin-left:var(--rail);min-height:100vh;display:flex;flex-direction:column;padding-bottom:44px}
+.topbar{
+  display:flex;align-items:center;gap:12px;padding:18px 28px 14px;
+  position:sticky;top:0;z-index:20;background:var(--bg);
+  border-bottom:1px solid var(--line);
+}
+.brand{display:flex;align-items:baseline;gap:10px}
+.brand h1{font-size:var(--fs-20);font-weight:700;letter-spacing:-.03em;line-height:1}
+.chip{
+  display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:6px;
+  background:var(--panel-2);border:1px solid var(--line);
+  font-size:var(--fs-11);font-weight:500;color:var(--t2);letter-spacing:.01em;
+}
+.spacer{flex:1}
+.clock{display:flex;align-items:center;gap:9px;font-size:var(--fs-13);color:var(--t2)}
+.clock .dot{width:6px;height:6px;border-radius:50%;background:var(--pos);flex:0 0 6px}
+.clock b{color:var(--t1);font-weight:500}
+.clock .sep{width:1px;height:14px;background:var(--line-2)}
+.clock .muted{color:var(--t3)}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:30px;padding:0 12px;
+  border-radius:8px;font-size:var(--fs-13);font-weight:500;
+  transition:background var(--ease),color var(--ease),border-color var(--ease)}
+.btn svg{stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.btn-ghost{background:var(--panel-2);color:var(--t1);border:1px solid var(--line)}
+.btn-ghost:hover{background:var(--panel-3);border-color:var(--line-2)}
+
+/* ============ page ============ */
+.page{width:100%;max-width:1440px;margin:0 auto;padding:24px 28px 40px}
+.hdr h1{font-size:var(--fs-28);font-weight:700;letter-spacing:-.035em;line-height:1.1}
+.lede{font-size:var(--fs-14);color:var(--t2);max-width:80ch;margin-top:10px;line-height:1.6}
+.lede b{color:var(--t1);font-weight:500}
+.legend{display:flex;flex-wrap:wrap;gap:8px 20px;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.lg{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-12);color:var(--t2)}
+.lg svg{width:13px;height:13px;stroke:currentColor;stroke-width:2;fill:none;
+  stroke-linecap:round;stroke-linejoin:round}
+.lg .k{font-size:var(--fs-11);color:var(--t3)}
+
+/* ============ sections ============ */
+.sec{margin-top:36px}
+.sec-h{display:flex;align-items:baseline;gap:10px;padding-bottom:12px;
+  border-bottom:1px solid var(--line);margin-bottom:16px}
+.sec-h h2{font-size:var(--fs-16);font-weight:700;letter-spacing:-.02em}
+.sec-h .n{font-size:var(--fs-11);font-weight:600;color:var(--t3);background:var(--panel-2);
+  border:1px solid var(--line);border-radius:5px;padding:1px 6px}
+.sec-h .k{margin-left:auto;font-size:var(--fs-11);color:var(--t3)}
+
+.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+.row-2{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+.row-3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.stack{display:flex;flex-direction:column;gap:14px}
+.cell{display:flex;flex-direction:column;gap:8px;min-width:0}
+.cell-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.cell-h .d{margin-left:auto;font-size:var(--fs-11);color:var(--t3)}
+
+/* ============ pills ============ */
+.pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:6px;
+  font-size:var(--fs-11);font-weight:600;white-space:nowrap}
+.pill svg{width:11px;height:11px;stroke:currentColor;stroke-width:2.4;fill:none;
+  stroke-linecap:round;stroke-linejoin:round}
+.pill.up{background:var(--pos-bg);color:var(--pos)}
+.pill.soft{background:var(--panel-2);color:var(--t2);border:1px solid var(--line)}
+.pill.warn{background:var(--warn-bg);color:var(--warn)}
+.pill.bad{background:var(--neg-bg);color:var(--neg)}
+.pill.ghost{background:transparent;color:var(--t3);border:1px solid var(--line-2)}
+.pill.dark{background:var(--panel-3);color:var(--t2)}
+
+/* ============ cards ============ */
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px}
+.rcard{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:16px 18px}
+
+.kpi-top{display:flex;align-items:center;gap:7px;font-size:var(--fs-11);font-weight:700;
+  letter-spacing:.09em;text-transform:uppercase;color:var(--t3);flex-wrap:nowrap;min-width:0}
+.kpi-top>span:first-of-type{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kpi-top svg{width:13px;height:13px;stroke:currentColor;stroke-width:2;fill:none;
+  stroke-linecap:round;stroke-linejoin:round}
+.kpi-top .pill{margin-left:auto;letter-spacing:0;text-transform:none}
+.kpi-val{display:flex;align-items:baseline;gap:10px;margin-top:12px;flex-wrap:wrap}
+.kpi-num{font-size:var(--fs-44);font-weight:700;letter-spacing:-.045em;line-height:1;color:var(--pos)}
+.kpi-num small{font-size:var(--fs-20);font-weight:700;letter-spacing:-.02em}
+.kpi-sub{font-size:var(--fs-12);color:var(--t3);margin-top:8px}
+.kpi-sub b{color:var(--t2);font-weight:500}
+
+.micro{display:flex;align-items:center;gap:8px;font-size:var(--fs-11);font-weight:700;
+  letter-spacing:.09em;text-transform:uppercase;color:var(--t3)}
+.micro .pill{margin-left:auto;letter-spacing:0;text-transform:none}
+.rval{margin-top:12px}
+.rnum{font-size:var(--fs-44);font-weight:700;letter-spacing:-.045em;line-height:1;color:var(--t1)}
+.rnum.neg{color:var(--neg)}
+.rnum small{font-size:var(--fs-20);font-weight:700;letter-spacing:-.02em}
+.dbar{height:5px;border-radius:3px;background:var(--panel-3);margin-top:14px;overflow:hidden}
+.dbar i{display:block;height:100%;border-radius:3px;background:var(--neg)}
+.rsub{font-size:var(--fs-12);color:var(--t3);margin-top:10px}
+.rsub b{color:var(--t2);font-weight:500}
+
+/* ============ regime ============ */
+.rg-head{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.rg-left{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.rg-meta{font-size:var(--fs-11);color:var(--t3);margin-left:auto}
+.rg-meta b{color:var(--t2);font-weight:500}
+.card-title{font-size:var(--fs-13);font-weight:700;letter-spacing:-.01em;color:var(--t1)}
+.badge{display:inline-flex;align-items:center;height:18px;padding:0 6px;border-radius:4px;
+  background:var(--panel-3);color:var(--t3);font-size:var(--fs-11);font-weight:700;letter-spacing:.02em}
+.badge.dark{background:var(--t1);color:#08080A}
+
+.states{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:16px}
+.state{display:flex;flex-direction:column;gap:6px;padding:10px;border-radius:9px;
+  background:var(--panel-2);border:1px solid var(--line);text-align:left;
+  transition:background var(--ease),border-color var(--ease)}
+.state:hover{border-color:var(--line-2)}
+.state .nm{font-size:var(--fs-12);font-weight:600;color:var(--t2)}
+.state.on{background:var(--panel-3);border-color:var(--line-2)}
+.state.on .nm{color:var(--t1)}
+.state.on .badge{background:var(--t1);color:#08080A}
+
+.track-wrap{position:relative;margin-top:26px;padding-bottom:20px}
+.track{height:6px;border-radius:3px;display:flex;overflow:hidden;background:var(--panel-3)}
+.seg2{height:100%}
+.seg2.s1{flex:0 0 33.333%;background:var(--pos)}
+.seg2.s2{flex:0 0 20%;background:var(--warn)}
+.seg2.s3{flex:1;background:var(--neg)}
+.marker{position:absolute;top:-20px;transform:translateX(-50%);font-size:var(--fs-11);
+  font-weight:700;color:var(--t1);white-space:nowrap}
+.marker::after{content:"";position:absolute;left:50%;top:100%;width:1px;height:8px;background:var(--t1)}
+.tick{position:absolute;bottom:0;transform:translateX(-50%);font-size:var(--fs-11);color:var(--t3)}
+.track-note{font-size:var(--fs-12);color:var(--t3);margin-top:14px;line-height:1.55}
+.track-note b{color:var(--t2);font-weight:500}
+
+/* ============ positions table ============ */
+.po-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.po-meta{font-size:var(--fs-11);color:var(--t3);margin-left:auto}
+.po-meta b{color:var(--t2);font-weight:500}
+.tbl-wrap{overflow-x:auto;margin:0 -18px -16px}
+table{width:100%;border-collapse:collapse}
+thead th{font-size:var(--fs-11);font-weight:700;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--t3);text-align:left;padding:8px 18px;border-top:1px solid var(--line);
+  border-bottom:1px solid var(--line);white-space:nowrap}
+thead th:not(:first-child){text-align:right}
+tbody td{padding:10px 18px;font-size:var(--fs-13);border-top:1px solid var(--line);color:var(--t2);
+  white-space:nowrap}
+tbody td[colspan]{white-space:normal;padding:0 18px 14px}
+tbody tr:first-child td{border-top:0}
+tbody td:not(:first-child){text-align:right}
+tbody td b{color:var(--t1);font-weight:500}
+.tk-cell{display:flex;align-items:center;gap:10px;min-width:0}
+.issuer{width:28px;height:28px;flex:0 0 28px;border-radius:50%;background:var(--panel-3);
+  display:grid;place-items:center;font-size:var(--fs-11);font-weight:700;color:var(--t2)}
+.tk-txt{min-width:0}
+.tk-name{font-size:var(--fs-13);font-weight:600;color:var(--t1)}
+.tk-sub{font-size:var(--fs-11);color:var(--t3);max-width:230px;overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+.pnl{font-size:var(--fs-13);font-weight:600;color:var(--pos)}
+.pnl.down{color:var(--neg)}
+.pnl .pct{display:block;font-size:var(--fs-11);font-weight:500;color:var(--t3)}
+.wbar{width:56px;height:3px;border-radius:2px;background:var(--panel-3);margin-top:5px;margin-left:auto}
+.wbar i{display:block;height:100%;border-radius:2px;background:var(--t2)}
+.act{height:26px;padding:0 9px;border-radius:6px;font-size:var(--fs-11);font-weight:600;
+  color:var(--t2);border:1px solid var(--line);
+  transition:background var(--ease),color var(--ease),border-color var(--ease)}
+.act:hover{color:var(--t1);border-color:var(--line-2);background:var(--panel-2)}
+
+/* ============ error / empty / loading ============ */
+.err{display:flex;gap:12px;padding:14px 0 2px}
+.err>svg{width:18px;height:18px;flex:0 0 18px;stroke:var(--neg);stroke-width:1.8;fill:none;
+  stroke-linecap:round;stroke-linejoin:round;margin-top:1px}
+.err-h{font-size:var(--fs-13);font-weight:600;color:var(--t1)}
+.err-p{font-size:var(--fs-12);color:var(--t3);margin-top:3px;line-height:1.55}
+.err-p b{color:var(--t2);font-weight:500}
+.err-m{font-size:var(--fs-11);color:var(--t3);margin-top:6px}
+.err .btn{margin-top:10px}
+
+.empty{display:flex;gap:12px;padding:14px 0 2px;text-align:left}
+.empty>svg{width:18px;height:18px;flex:0 0 18px;stroke:var(--t3);stroke-width:1.8;fill:none;
+  stroke-linecap:round;stroke-linejoin:round;margin-top:1px}
+.empty-h{font-size:var(--fs-13);font-weight:600;color:var(--t1)}
+.empty-p{font-size:var(--fs-12);color:var(--t3);margin-top:3px;line-height:1.55}
+.empty-p b{color:var(--t2);font-weight:500}
+.empty-m{font-size:var(--fs-11);color:var(--t3);margin-top:6px}
+.empty .btn{margin-top:10px}
+
+.load-note{display:flex;align-items:center;gap:7px;font-size:var(--fs-11);color:var(--t3);margin-top:12px}
+.load-note svg{width:12px;height:12px;stroke:currentColor;stroke-width:2;fill:none;
+  stroke-linecap:round;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ============ skeletons ============ */
+.sk{display:block;border-radius:5px;background:var(--panel-2);animation:skp 1.6s ease-in-out infinite}
+@keyframes skp{0%,100%{opacity:.5}50%{opacity:1}}
+.sk-kpi{width:170px;height:40px;border-radius:7px}
+.sk-sub{width:130px;height:11px}
+.sk-rnum{width:150px;height:40px;border-radius:7px}
+.sk-bar{width:100%;height:5px;border-radius:3px;margin-top:14px}
+.sk-note{width:70%;height:11px;display:inline-block;margin-top:10px}
+.sk-note.s{width:45%;margin-left:6px}
+.sk-l1{width:64px;height:11px}
+.sk-l2{width:96px;height:11px}
+.sk-state{height:56px;border-radius:9px}
+.sk-track{width:100%;height:6px;border-radius:3px;margin-top:26px}
+.sk-av{width:28px;height:28px;border-radius:50%;flex:0 0 28px}
+.sk-txt{display:flex;flex-direction:column;gap:5px}
+.sk-n{width:52px;height:11px;margin-left:auto}
+.sk-btn{width:64px;height:26px;border-radius:6px;margin-left:auto}
+
+/* ============ statusbar demo ============ */
+.sb-demo{display:flex;align-items:center;justify-content:space-between;gap:16px;
+  height:36px;padding:0 16px;background:var(--bg);border:1px solid var(--line);
+  border-radius:var(--r-sm);font-size:var(--fs-12);color:var(--t3)}
+.sb-demo b{font-weight:500;color:var(--t2)}
+.sb-demo .dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--warn);
+  margin:0 5px 0 2px;vertical-align:1px}
+.sb-demo .dot.live{background:var(--pos)}
+.sb-demo .dot.off{background:var(--neg)}
+
+/* ============ responsive ============ */
+@media (max-width:1180px){
+  .clock .muted{display:none}
+  .tk-sub{max-width:180px}
+}
+@media (max-width:1100px){
+  .row-2,.row-3{grid-template-columns:1fr}
+}
+@media (max-width:900px){
+  .topbar{flex-wrap:wrap;row-gap:10px}
+  .row-wide{grid-template-columns:1fr}
+  thead th:nth-child(2),tbody td:nth-child(2),
+  thead th:nth-child(6),tbody td:nth-child(6){display:none}
+  .tk-sub{max-width:150px}
+}
+@media (max-width:720px){
+  .page{padding:16px 16px 32px}
+  .topbar{padding:14px 16px 12px}
+  .brand h1{font-size:var(--fs-16)}
+  .hdr h1{font-size:var(--fs-20)}
+  .row{grid-template-columns:1fr}
+  .states{grid-template-columns:repeat(3,1fr)}
+  .tbl-wrap{margin:0 -14px -14px}
+  thead th,tbody td{padding:8px 14px}
+  .card,.rcard{padding:14px}
+  .sb-demo{padding:0 12px}
+  .sb-demo .mid{display:none}
+}
+@media (max-width:620px){
+  thead th:nth-child(3),tbody td:nth-child(3){display:none}
+  .tk-sub{max-width:110px}
+}
+@media (max-width:520px){
+  .rail,.rail:hover,.rail:focus-within{width:100%;height:56px;top:auto;bottom:0;
+    border-right:0;border-top:1px solid var(--line);box-shadow:none}
+  .rail-inner{width:100%;flex-direction:row;align-items:center;justify-content:space-around;padding:0 8px}
+  .logo-row,.rail-foot{display:none}
+  .nav{flex-direction:row;margin:0;gap:2px;padding-left:0}
+  .nav-item{width:auto;padding:0 6px}
+  .txt{display:none}
+  .shell{margin-left:0;padding-bottom:100px}
+  .states{grid-template-columns:repeat(2,1fr)}
+  .kpi-num,.rnum{font-size:var(--fs-28)}
+  .sec-h .k{display:none}
+  thead th,tbody td{padding:8px 10px}
+  .tk-sub,.wbar{display:none}
+  .act{padding:0 7px}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none;transition:none}
+}
+</style>
+</head>
+<body>
+
+<aside class="rail">
+  <div class="rail-inner">
+    <div class="logo-row">
+      <div class="logo" aria-hidden="true">I</div>
+      <span class="wordmark">Instrument</span>
+    </div>
+
+    <nav class="nav" aria-label="Primary">
+      <a class="nav-item" href="desk-v12.html" aria-label="Desk">
+        <span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg></span>
+        <span class="txt">Desk</span>
+      </a>
+      <a class="nav-item" href="#" aria-label="Positions">
+        <span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 20V10"/><path d="M9 20V4"/><path d="M15 20v-7"/><path d="M21 20V7"/></svg></span>
+        <span class="txt">Positions</span>
+      </a>
+      <a class="nav-item" href="#" aria-label="Signals">
+        <span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 15l5-5 4 4 9-9"/><path d="M16 5h5v5"/></svg></span>
+        <span class="txt">Signals</span>
+      </a>
+      <a class="nav-item" href="#" aria-label="Review">
+        <span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><rect x="3" y="4.5" width="18" height="16.5" rx="3"/><path d="M3 9.5h18"/><path d="M8 2.5v4"/><path d="M16 2.5v4"/></svg></span>
+        <span class="txt">Review</span>
+      </a>
+      <a class="nav-item" href="#" aria-label="Regime">
+        <span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 18a9 9 0 1 1 18 0"/><path d="m12 14 4.5-4.5"/><circle cx="12" cy="14" r="1.6"/></svg></span>
+        <span class="txt">Regime</span>
+      </a>
+      <a class="nav-item" href="settings-v12.html" aria-label="Settings">
+        <span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1Z"/></svg></span>
+        <span class="txt">Settings</span>
+      </a>
+    </nav>
+
+    <div class="rail-foot">
+      <a class="nav-item" href="#" aria-label="Sign out">
+        <span class="ico"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg></span>
+        <span class="txt">Sign out</span>
+      </a>
+    </div>
+  </div>
+</aside>
+
+<div class="shell">
+
+  <header class="topbar">
+    <div class="brand">
+      <h1>States</h1>
+      <span class="chip">Paper · v10.1</span>
+    </div>
+    <div class="spacer"></div>
+    <div class="clock">
+      <span class="dot"></span>
+      <span>Open <b>11:47 ET</b></span>
+      <span class="sep"></span>
+      <span class="muted">Decision <b>16:00 ET</b> · 4h 13m</span>
+    </div>
+  </header>
+
+  <main class="page">
+
+    <header class="hdr">
+      <h1>States</h1>
+      <p class="lede">Every data surface on the desk in each state it can reach: <b>normal</b>, <b>loading</b>, <b>stale</b>, <b>error</b>, <b>never synced</b>. A blank P&amp;L is indistinguishable from a flat one, so no panel ships without all five. Class names and tokens are the ones already in <b>desk-v12.html</b> — a state lifts straight into the app. No state relies on colour alone: each carries an icon and a text label.</p>
+      <div class="legend">
+        <span class="lg"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m4.5 12.5 5 5L19.5 7"/></svg>Normal <span class="k">ready</span></span>
+        <span class="lg"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 1-9 9"/></svg>Loading <span class="k">skeleton</span></span>
+        <span class="lg"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></svg>Stale <span class="k">age &gt; 2× window</span></span>
+        <span class="lg"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 8v5"/><path d="M12 16.5h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>Error <span class="k">fetch failed</span></span>
+        <span class="lg"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18"/></svg>Never synced <span class="k">first sync pending</span></span>
+      </div>
+    </header>
+
+    <!-- ===================== 1. KPI CARD ===================== -->
+    <section class="sec">
+      <div class="sec-h"><h2>KPI card</h2><span class="n">5 states</span><span class="k">.card.kpi</span></div>
+      <div class="row">
+
+        <div class="cell">
+          <div class="cell-h"><span class="pill up"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m4.5 12.5 5 5L19.5 7"/></svg>Normal</span><span class="d">as of 14:32 ET</span></div>
+          <section class="card kpi">
+            <div class="kpi-top"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/></svg>Total Return</div>
+            <div class="kpi-val"><div class="kpi-num">+6.4<small>%</small></div><span class="pill dark">+$6,289.54</span></div>
+            <div class="kpi-sub">Since <b>2026-11-13</b> · 28 sessions</div>
+          </section>
+        </div>
+
+        <div class="cell">
+          <div class="cell-h"><span class="pill soft"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 1-9 9"/></svg>Loading</span><span class="d">1.4s elapsed</span></div>
+          <section class="card kpi" aria-busy="true">
+            <div class="kpi-top"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/></svg>Total Return</div>
+            <div class="kpi-val"><span class="sk sk-kpi"></span></div>
+            <div class="kpi-sub"><span class="sk sk-sub"></span></div>
+            <div class="load-note"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 1-9 9"/></svg>Loading fills…</div>
+          </section>
+        </div>
+
+        <div class="cell">
+          <div class="cell-h"><span class="pill warn"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></svg>Stale</span><span class="d">4m 12s old</span></div>
+          <section class="card kpi">
+            <div class="kpi-top"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/></svg>Total Return<span class="pill warn"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></svg>Stale</span></div>
+            <div class="kpi-val"><div class="kpi-num">+6.4<small>%</small></div><span class="pill dark">+$6,289.54</span></div>
+            <div class="kpi-sub">As of <b>14:28 ET</b> · 4m 12s old · sync window 60s</div>
+          </section>
+        </div>
+
+        <div class="cell">
+          <div class="cell-h"><span class="pill bad"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 8v5"/><path d="M12 16.5h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>Error</span><span class="d">fetch failed</span></div>
+          <section class="card kpi">
+            <div class="kpi-top"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/></svg>Total Return<span class="pill bad"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 8v5"/><path d="M12 16.5h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>Error</span></div>
+            <div class="err-h" style="margin-top:12px">Couldn't reach Alpaca</div>
+            <p class="err-p">Last good <b>+6.4%</b> at <b>14:28 ET</b>. Retrying in 30s.</p>
+            <button class="btn btn-ghost">Retry now</button>
+          </section>
+        </div>
+
+        <div class="cell">
+          <div class="cell-h"><span class="pill ghost"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18"/></svg>Never synced</span><span class="d">first sync pending</span></div>
+          <section class="card kpi">
+            <div class="kpi-top"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8"/><path d="M17 7h4v4"/></svg>Total Return<span class="pill ghost"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18"/></svg>No data</span></div>
+            <div class="empty-h" style="margin-top:12px">No data yet</div>
+            <p class="empty-p">Total return appears after the first close. First sync <b>09:30 ET</b>, next evaluation <b>16:05 ET</b>.</p>
+            <button class="btn btn-ghost">Sync now</button>
+          </section>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ===================== 2. RISK CARD ===================== -->
+    <section class="sec">
+      <div class="sec-h"><h2>Risk card</h2><span class="n">3 states</span><span class="k">.rcard</span></div>
+      <div class="row-3">
+
+        <div class="cell">
+          <div class="cell-h"><span class="pill up"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m4.5 12.5 5 5L19.5 7"/></svg>Normal</span><span class="d">as of 14:32 ET</span></div>
+          <div class="rcard">
+            <div class="micro">Drawdown</div>
+            <div class="rval"><span class="rnum neg">−4.2<small>%</small></span></div>
+            <div class="dbar"><i style="width:16%"></i></div>
+            <div class="rsub"><b>16%</b> of the <b>−25.9%</b> worst on record.</div>
+          </div>
+        </div>
+
+        <div class="cell">
+          <div class="cell-h"><span class="pill soft"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 1-9 9"/></svg>Loading</span><span class="d">1.4s elapsed</span></div>
+          <div class="rcard" aria-busy="true">
+            <div class="micro">Drawdown</div>
+            <div class="rval"><span class="sk sk-rnum"></span></div>
+            <div class="sk sk-bar"></div>
+            <div class="rsub"><span class="sk sk-note"></span><span class="sk sk-note s"></span></div>
+            <div class="load-note"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 1-9 9"/></svg>Loading drawdown…</div>
+          </div>
+        </div>
+
+        <div class="cell">
+          <div class="cell-h"><span class="pill bad"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 8v5"/><path d="M12 16.5h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>Error</span><span class="d">fetch failed</span></div>
+          <div class="rcard">
+            <div class="micro">Drawdown<span class="pill bad"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 8v5"/><path d="M12 16.5h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>Error</span></div>
+            <div class="err-h" style="margin-top:12px">Drawdown unavailable</div>
+            <p class="err-p">Last good <b>−4.1%</b> at <b>14:28 ET</b>. The peak-to-trough series did not return.</p>
+            <button class="btn btn-ghost">Retry now</button>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ===================== 3. REGIME CARD ===================== -->
+    <section class="sec">
+      <div class="sec-h"><h2>Regime card</h2><span class="n">4 states</span><span class="k">.card.regime</span></div>
+      <div class="row-2">
+
+        <div class="cell">
+          <div class="cell-h"><span class="pill up"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m4.5 12.5 5 5L19.5 7"/></svg>Normal</span><span class="d">evaluated on close · 2026-12-11</span></div>
+          <section class="card regime">
+            <div class="rg-head">
+              <div class="rg-left">
+                <div class="card-title">Regime</div>
+                <span class="badge dark">Calm</span>
+                <span class="rg-meta"><b>3 sessions</b> · entered 2026-12-09</span>
+              </div>
+            </div>
+            <div class="states">
+              <button class="state"><div class="nm">Risk off</div><div><span class="badge">BIL</span></div></button>
+              <button class="state"><div class="nm">Dip</div><div><span class="badge">QLD</span></div></button>
+              <button class="state on"><div class="nm">Calm</div><div><span class="badge">TQQQ</span></div></button>
+              <button class="state"><div class="nm">Elevated</div><div><span class="badge">QLD</span></div></button>
+              <button class="state"><div class="nm">Choppy</div><div><span class="badge">QQQ</span></div></button>
+            </div>
+            <div class="track-wrap">
+              <div class="marker" style="left:30.7%">0.184</div>
+              <div class="track"><div class="seg2 s1"></div><div class="seg2 s2"></div><div class="seg2 s3"></div></div>
+              <div class="tick" style="left:33.333%"><span>0.20</span></div>
+              <div class="tick" style="left:53.333%"><span>0.32</span></div>
+              <div class="tick" style="left:100%"><span>0.60</span></div>
+            </div>
+            <p class="track-note">Realised 20-day vol is <b>0.184</b> — <b>0.016 below</b> the 0.20 step to Elevated. Cross it and the model moves to QLD at the next open, halving QQQ exposure.</p>
+          </section>
+        </div>
+
+        <div class="cell">
+          <div class="cell-h"><span class="pill soft"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 1-9 9"/></svg>Loading</span><span class="d">1.4s elapsed</span></div>
+          <section class="card regime" aria-busy="true">
+            <div class="rg-head">
+              <div class="rg-left">
+                <div class="card-title">Regime</div>
+                <span class="sk sk-l1"></span>
+                <span class="sk sk-l2"></span>
+              </div>
+            </div>
+            <div class="states">
+              <div class="sk sk-state"></div><div class="sk sk-state"></div><div class="sk sk-state"></div>
+              <div class="sk sk-state"></div><div class="sk sk-state"></div>
+            </div>
+            <div class="sk sk-track"></div>
+            <div class="sk sk-note"></div>
+            <div class="sk sk-note s"></div>
+            <div class="load-note"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 1-9 9"/></svg>Loading regime…</div>
+          </section>
+        </div>
+
+        <div class="cell">
+          <div class="cell-h"><span class="pill warn"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></svg>Stale</span><span class="d">1 session behind</span></div>
+          <section class="card regime">
+            <div class="rg-head">
+              <div class="rg-left">
+                <div class="card-title">Regime</div>
+                <span class="badge dark">Calm</span>
+                <span class="rg-meta"><b>3 sessions</b> · entered 2026-12-09</span>
+                <span class="pill warn"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></svg>Stale</span>
+              </div>
+            </div>
+            <div class="states">
+              <button class="state"><div class="nm">Risk off</div><div><span class="badge">BIL</span></div></button>
+              <button class="state"><div class="nm">Dip</div><div><span class="badge">QLD</span></div></button>
+              <button class="state on"><div class="nm">Calm</div><div><span class="badge">TQQQ</span></div></button>
+              <button class="state"><div class="nm">Elevated</div><div><span class="badge">QLD</span></div></button>
+              <button class="state"><div class="nm">Choppy</div><div><span class="badge">QQQ</span></div></button>
+            </div>
+            <div class="track-wrap">
+              <div class="marker" style="left:30.7%">0.184</div>
+              <div class="track"><div class="seg2 s1"></div><div class="seg2 s2"></div><div class="seg2 s3"></div></div>
+              <div class="tick" style="left:33.333%"><span>0.20</span></div>
+              <div class="tick" style="left:53.333%"><span>0.32</span></div>
+              <div class="tick" style="left:100%"><span>0.60</span></div>
+            </div>
+            <p class="track-note">Vol shown is the <b>2026-12-10</b> close, <b>0.016 below</b> the 0.20 step. The 2026-12-11 close has not been evaluated — the next run is <b>16:05 ET</b>.</p>
+          </section>
+        </div>
+
+        <div class="cell">
+          <div class="cell-h"><span class="pill bad"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 8v5"/><path d="M12 16.5h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>Error</span><span class="d">fetch failed</span></div>
+          <section class="card regime">
+            <div class="rg-head">
+              <div class="rg-left">
+                <div class="card-title">Regime</div>
+                <span class="pill bad"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 8v5"/><path d="M12 16.5h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>Error</span>
+              </div>
+            </div>
+            <div class="err">
+              <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 8v5"/><path d="M12 16.5h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+              <div>
+                <div class="err-h">Regime series didn't return</div>
+                <p class="err-p">Last good <b>Calm · 3 sessions</b> at <b>14:28 ET</b>. The 20-day vol series is missing, so the step distance can't be computed.</p>
+                <div class="err-m">Retrying in 30s · next evaluation <b>16:05 ET</b></div>
+                <button class="btn btn-ghost">Retry now</button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ===================== 4. POSITIONS TABLE ===================== -->
+    <section class="sec">
+      <div class="sec-h"><h2>Positions table</h2><span class="n">5 states</span><span class="k">.card.positions</span></div>
+      <div class="stack">
+
+        <div class="cell">
+          <div class="cell-h"><span class="pill up"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m4.5 12.5 5 5L19.5 7"/></svg>Normal</span><span class="d">1 row</span></div>
+          <section class="card positions">
+            <div class="po-head"><div class="card-title">Positions</div><div class="po-meta"><b>1</b> open · <b>100%</b> invested · next order <b>16:05 ET</b></div></div>
+            <div class="tbl-wrap">
+              <table>
+                <thead><tr><th>Ticker</th><th>Shares</th><th>Price</th><th>Value</th><th>P&amp;L</th><th>Weight</th><th><span class="sr">Action</span></th></tr></thead>
+                <tbody>
+                  <tr>
+                    <td><div class="tk-cell"><div class="issuer">TQ</div><div class="tk-txt"><div class="tk-name">TQQQ</div><div class="tk-sub">3× daily reset · ProShares</div></div></div></td>
+                    <td>1,842</td><td>$56.68</td><td>$104,382.19</td>
+                    <td><span class="pnl">+$2,110.40<span class="pct">+2.06%</span></span></td>
+                    <td>100%<div class="wbar"><i style="width:100%"></i></div></td>
+                    <td><button class="act">Sell TQQQ</button></td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <div class="cell">
+          <div class="cell-h"><span class="pill ghost"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18"/></svg>Empty</span><span class="d">0 rows · in cash</span></div>
+          <section class="card positions">
+            <div class="po-head"><div class="card-title">Positions</div><div class="po-meta"><b>0</b> open · <b>0%</b> invested · next order <b>16:05 ET</b></div></div>
+            <div class="tbl-wrap">
+              <table>
+                <thead><tr><th>Ticker</th><th>Shares</th><th>Price</th><th>Value</th><th>P&amp;L</th><th>Weight</th><th><span class="sr">Action</span></th></tr></thead>
+                <tbody>
+                  <tr><td colspan="7">
+                    <div class="empty">
+                      <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M3 10h18"/></svg>
+                      <div>
+                        <div class="empty-h">In cash</div>
+                        <p class="empty-p">A row appears when the model buys. QQQ vol is <b>0.016 below</b> the 0.20 step; crossing it buys QLD at the next open.</p>
+                        <div class="empty-m">Next evaluation <b>16:05 ET</b> · 5 closes to the trigger</div>
+                        <button class="btn btn-ghost">Run cycle</button>
+                      </div>
+                    </div>
+                  </td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <div class="cell">
+          <div class="cell-h"><span class="pill soft"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 1-9 9"/></svg>Loading</span><span class="d">skeleton rows match final heights</span></div>
+          <section class="card positions" aria-busy="true">
+            <div class="po-head"><div class="card-title">Positions</div><div class="po-meta">Loading fills…</div></div>
+            <div class="tbl-wrap">
+              <table>
+                <thead><tr><th>Ticker</th><th>Shares</th><th>Price</th><th>Value</th><th>P&amp;L</th><th>Weight</th><th><span class="sr">Action</span></th></tr></thead>
+                <tbody>
+                  <tr><td><div class="tk-cell"><span class="sk sk-av"></span><span class="sk-txt"><span class="sk sk-l1"></span><span class="sk sk-l2"></span></span></div></td><td><span class="sk sk-n"></span></td><td><span class="sk sk-n"></span></td><td><span class="sk sk-n"></span></td><td><span class="sk sk-n"></span></td><td><span class="sk sk-n"></span></td><td><span class="sk sk-btn"></span></td></tr>
+                  <tr><td><div class="tk-cell"><span class="sk sk-av"></span><span class="sk-txt"><span class="sk sk-l1"></span><span class="sk sk-l2"></span></span></div></td><td><span class="sk sk-n"></span></td><td><span class="sk sk-n"></span></td><td><span class="sk sk-n"></span></td><td><span class="sk sk-n"></span></td><td><span class="sk sk-n"></span></td><td><span class="sk sk-btn"></span></td></tr>
+                  <tr><td><div class="tk-cell"><span class="sk sk-av"></span><span class="sk-txt"><span class="sk sk-l1"></span><span class="sk sk-l2"></span></span></div></td><td><span class="sk sk-n"></span></td><td><span class="sk sk-n"></span></td><td><span class="sk sk-n"></span></td><td><span class="sk sk-n"></span></td><td><span class="sk sk-n"></span></td><td><span class="sk sk-btn"></span></td></tr>
+                  <tr><td><div class="tk-cell"><span class="sk sk-av"></span><span class="sk-txt"><span class="sk sk-l1"></span><span class="sk sk-l2"></span></span></div></td><td><span class="sk sk-n"></span></td><td><span class="sk sk-n"></span></td><td><span class="sk sk-n"></span></td><td><span class="sk sk-n"></span></td><td><span class="sk sk-n"></span></td><td><span class="sk sk-btn"></span></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <div class="cell">
+          <div class="cell-h"><span class="pill bad"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 8v5"/><path d="M12 16.5h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>Error</span><span class="d">fetch failed · last good kept</span></div>
+          <section class="card positions">
+            <div class="po-head"><div class="card-title">Positions</div><div class="po-meta">Last sync <b>14:28 ET</b></div></div>
+            <div class="tbl-wrap">
+              <table>
+                <thead><tr><th>Ticker</th><th>Shares</th><th>Price</th><th>Value</th><th>P&amp;L</th><th>Weight</th><th><span class="sr">Action</span></th></tr></thead>
+                <tbody>
+                  <tr><td colspan="7">
+                    <div class="err">
+                      <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 8v5"/><path d="M12 16.5h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+                      <div>
+                        <div class="err-h">Couldn't reach Alpaca</div>
+                        <p class="err-p">Positions last synced <b>14:28 ET</b>: <b>1</b> position, <b>$104,382.19</b> at that sync. Nothing was sold.</p>
+                        <div class="err-m">Retrying in 30s · next evaluation <b>16:05 ET</b></div>
+                        <button class="btn btn-ghost">Retry now</button>
+                      </div>
+                    </div>
+                  </td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <div class="cell">
+          <div class="cell-h"><span class="pill up"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m4.5 12.5 5 5L19.5 7"/></svg>Normal</span><span class="d">12 rows · long content, ticker and name truncate</span></div>
+          <section class="card positions">
+            <div class="po-head"><div class="card-title">Positions</div><div class="po-meta"><b>12</b> open · <b>100%</b> invested · next order <b>16:05 ET</b></div></div>
+            <div class="tbl-wrap">
+              <table>
+                <thead><tr><th>Ticker</th><th>Shares</th><th>Price</th><th>Value</th><th>P&amp;L</th><th>Weight</th><th><span class="sr">Action</span></th></tr></thead>
+                <tbody>
+                  <tr><td><div class="tk-cell"><div class="issuer">SP</div><div class="tk-txt"><div class="tk-name">SPY</div><div class="tk-sub" title="SPDR S&amp;P 500 ETF Trust — unit investment trust, 0.0945% fee">SPDR S&amp;P 500 ETF Trust — unit investment trust, 0.0945% fee</div></div></div></td><td>168</td><td>$612.44</td><td>$102,889.92</td><td><span class="pnl">+$4,182.60<span class="pct">+4.24%</span></span></td><td>42%<div class="wbar"><i style="width:42%"></i></div></td><td><button class="act">Sell SPY</button></td></tr>
+                  <tr><td><div class="tk-cell"><div class="issuer">QQ</div><div class="tk-txt"><div class="tk-name">QQQ</div><div class="tk-sub" title="Invesco QQQ Trust, Series 1 — Nasdaq-100 index tracking">Invesco QQQ Trust, Series 1 — Nasdaq-100 index tracking</div></div></div></td><td>96</td><td>$528.17</td><td>$50,704.32</td><td><span class="pnl">+$2,914.08<span class="pct">+6.10%</span></span></td><td>21%<div class="wbar"><i style="width:21%"></i></div></td><td><button class="act">Sell QQQ</button></td></tr>
+                  <tr><td><div class="tk-cell"><div class="issuer">IW</div><div class="tk-txt"><div class="tk-name">IWM</div><div class="tk-sub" title="iShares Russell 2000 ETF — small-cap blend, 0.19% fee">iShares Russell 2000 ETF — small-cap blend, 0.19% fee</div></div></div></td><td>142</td><td>$231.08</td><td>$32,813.36</td><td><span class="pnl down">−$1,204.30<span class="pct">−3.54%</span></span></td><td>13%<div class="wbar"><i style="width:13%"></i></div></td><td><button class="act">Sell IWM</button></td></tr>
+                  <tr><td><div class="tk-cell"><div class="issuer">HY</div><div class="tk-txt"><div class="tk-name">HYG</div><div class="tk-sub" title="iShares iBoxx $ High Yield Corporate Bond ETF">iShares iBoxx $ High Yield Corporate Bond ETF</div></div></div></td><td>214</td><td>$79.42</td><td>$16,995.88</td><td><span class="pnl">+$318.44<span class="pct">+1.91%</span></span></td><td>7%<div class="wbar"><i style="width:7%"></i></div></td><td><button class="act">Sell HYG</button></td></tr>
+                  <tr><td><div class="tk-cell"><div class="issuer">TQ</div><div class="tk-txt"><div class="tk-name">TQQQ</div><div class="tk-sub" title="ProShares UltraPro QQQ — 3× daily reset, 0.95% fee">ProShares UltraPro QQQ — 3× daily reset, 0.95% fee</div></div></div></td><td>88</td><td>$56.68</td><td>$4,987.84</td><td><span class="pnl">+$104.40<span class="pct">+2.14%</span></span></td><td>2%<div class="wbar"><i style="width:2%"></i></div></td><td><button class="act">Sell TQQQ</button></td></tr>
+                  <tr><td><div class="tk-cell"><div class="issuer">QL</div><div class="tk-txt"><div class="tk-name">QLD</div><div class="tk-sub" title="ProShares Ultra QQQ — 2× daily reset, 0.95% fee">ProShares Ultra QQQ — 2× daily reset, 0.95% fee</div></div></div></td><td>41</td><td>$98.24</td><td>$4,027.84</td><td><span class="pnl">+$86.10<span class="pct">+2.18%</span></span></td><td>2%<div class="wbar"><i style="width:2%"></i></div></td><td><button class="act">Sell QLD</button></td></tr>
+                  <tr><td><div class="tk-cell"><div class="issuer">BI</div><div class="tk-txt"><div class="tk-name">BIL</div><div class="tk-sub" title="SPDR Bloomberg 1-3 Month T-Bill ETF — cash sleeve">SPDR Bloomberg 1-3 Month T-Bill ETF — cash sleeve</div></div></div></td><td>36</td><td>$91.55</td><td>$3,295.80</td><td><span class="pnl">+$12.60<span class="pct">+0.38%</span></span></td><td>1%<div class="wbar"><i style="width:1%"></i></div></td><td><button class="act">Sell BIL</button></td></tr>
+                  <tr><td><div class="tk-cell"><div class="issuer">SQ</div><div class="tk-txt"><div class="tk-name">SQQQ</div><div class="tk-sub" title="ProShares UltraPro Short QQQ — 3× inverse, daily reset">ProShares UltraPro Short QQQ — 3× inverse, daily reset</div></div></div></td><td>62</td><td>$18.44</td><td>$1,143.28</td><td><span class="pnl down">−$48.36<span class="pct">−4.06%</span></span></td><td>1%<div class="wbar"><i style="width:1%"></i></div></td><td><button class="act">Sell SQQQ</button></td></tr>
+                  <tr><td><div class="tk-cell"><div class="issuer">XL</div><div class="tk-txt"><div class="tk-name">XLK</div><div class="tk-sub" title="Technology Select Sector SPDR Fund — sector sleeve">Technology Select Sector SPDR Fund — sector sleeve</div></div></div></td><td>24</td><td>$241.90</td><td>$5,805.60</td><td><span class="pnl">+$402.24<span class="pct">+7.44%</span></span></td><td>2%<div class="wbar"><i style="width:2%"></i></div></td><td><button class="act">Sell XLK</button></td></tr>
+                  <tr><td><div class="tk-cell"><div class="issuer">AR</div><div class="tk-txt"><div class="tk-name">ARKK</div><div class="tk-sub" title="ARK Innovation ETF — actively managed, 0.75% fee">ARK Innovation ETF — actively managed, 0.75% fee</div></div></div></td><td>78</td><td>$62.15</td><td>$4,847.70</td><td><span class="pnl down">−$612.90<span class="pct">−11.23%</span></span></td><td>2%<div class="wbar"><i style="width:2%"></i></div></td><td><button class="act">Sell ARKK</button></td></tr>
+                  <tr><td><div class="tk-cell"><div class="issuer">VT</div><div class="tk-txt"><div class="tk-name">VTI</div><div class="tk-sub" title="Vanguard Total Stock Market ETF — CRSP US Total Market">Vanguard Total Stock Market ETF — CRSP US Total Market</div></div></div></td><td>19</td><td>$312.66</td><td>$5,940.54</td><td><span class="pnl">+$188.10<span class="pct">+3.27%</span></span></td><td>2%<div class="wbar"><i style="width:2%"></i></div></td><td><button class="act">Sell VTI</button></td></tr>
+                  <tr><td><div class="tk-cell"><div class="issuer">EF</div><div class="tk-txt"><div class="tk-name">EFA</div><div class="tk-sub" title="iShares MSCI EAFE ETF — developed markets ex-US">iShares MSCI EAFE ETF — developed markets ex-US</div></div></div></td><td>118</td><td>$84.37</td><td>$9,955.66</td><td><span class="pnl down">−$241.80<span class="pct">−2.37%</span></span></td><td>5%<div class="wbar"><i style="width:5%"></i></div></td><td><button class="act">Sell EFA</button></td></tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ===================== 5. STATUS BAR ===================== -->
+    <section class="sec">
+      <div class="sec-h"><h2>Status bar</h2><span class="n">3 states</span><span class="k">.statusbar</span></div>
+      <div class="stack">
+
+        <div class="cell">
+          <div class="cell-h"><span class="pill up"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m4.5 12.5 5 5L19.5 7"/></svg>Live</span><span class="d">age 12s · window 60s</span></div>
+          <div class="sb-demo">
+            <div><span class="pill up"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m4.5 12.5 5 5L19.5 7"/></svg>Live</span> Last sync <b>14:32 ET</b><span class="mid"> · <b>1</b> position · gross <b>1.00×</b> · <span class="dot live"></span>paper account · v10.1</span></div>
+            <div>Next evaluation <b>16:05 ET</b></div>
+          </div>
+        </div>
+
+        <div class="cell">
+          <div class="cell-h"><span class="pill warn"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></svg>Stale</span><span class="d">age 4m 12s · window 60s</span></div>
+          <div class="sb-demo">
+            <div><span class="pill warn"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5V12l3 2"/></svg>Stale</span> Last sync <b>14:28 ET</b><span class="mid"> · <b>4m 12s</b> behind · <b>1</b> position · <span class="dot"></span>figures may have moved</span></div>
+            <div>Next evaluation <b>16:05 ET</b></div>
+          </div>
+        </div>
+
+        <div class="cell">
+          <div class="cell-h"><span class="pill bad"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 8v5"/><path d="M12 16.5h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>Disconnected</span><span class="d">no response · 20m behind</span></div>
+          <div class="sb-demo">
+            <div><span class="pill bad"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 8v5"/><path d="M12 16.5h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>Disconnected</span> Last sync <b>14:12 ET</b><span class="mid"> · <b>20m</b> behind · <span class="dot off"></span>no orders sent while offline</span></div>
+            <div><button class="btn btn-ghost">Reconnect</button></div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+  </main>
+</div>
+
+</body>
+</html>

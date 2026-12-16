@@ -62,3 +62,6 @@ saved_portfolio_snapshot.json
 .coverage
 htmlcov/
 council/reflection_prompt.txt
+
+# UI revamp screenshot output
+docs/ui-revamp/v11/
