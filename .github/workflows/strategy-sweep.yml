@@ -133,7 +133,7 @@ jobs:
           git config user.name "Strategy Sweep"
           git config user.email "sweep@localhost"
           git add results
-          git commit -m "sweep: $(date -u +%Y-%m-%dT%H:%MZ)" || echo "no changes"
+          git commit -m "strategy-sweep: refresh strategy leaderboard" || echo "no changes"
           git pull --rebase origin main || true
           git push origin HEAD:main || echo "push skipped"
 

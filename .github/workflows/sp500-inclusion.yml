@@ -54,7 +54,7 @@ jobs:
           git config user.name "Inclusion Study"
           git config user.email "incl@localhost"
           git add results
-          git commit -m "inclusion: $(date -u +%Y-%m-%dT%H:%MZ)" || echo "no changes"
+          git commit -m "sp500-inclusion: refresh inclusion results" || echo "no changes"
           git pull --rebase origin main || true
           git push origin HEAD:main || echo "push skipped"
 

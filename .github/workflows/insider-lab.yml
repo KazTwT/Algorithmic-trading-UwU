@@ -177,7 +177,7 @@ jobs:
           git config user.name "Insider Lab"
           git config user.email "lab@localhost"
           git add results
-          git commit -m "insider-lab: $(date -u +%Y-%m-%dT%H:%MZ)" || echo "no changes"
+          git commit -m "insider-lab: refresh insider leaderboard" || echo "no changes"
           git pull --rebase origin main || true
           git push origin HEAD:main || echo "push skipped"
 

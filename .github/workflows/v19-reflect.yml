@@ -57,7 +57,7 @@ jobs:
             echo "reflection unchanged"
             exit 0
           fi
-          git commit -m "v19: cross-lane reflection $(date -u +%Y-%m-%dT%H:%MZ)"
+          git commit -m "v19: cross-lane reflection results"
           for attempt in 1 2 3 4; do
             if git push origin HEAD:main; then
               exit 0

@@ -202,7 +202,7 @@ jobs:
           # Never stage workflow files: the Actions token cannot push them.
           git add -A -- . ':(exclude).github'
           if ! git diff --cached --quiet; then
-            git commit -m "v19-${{ matrix.lane }}: cycle $(date -u +%Y-%m-%dT%H:%MZ)"
+            git commit -m "v19-${{ matrix.lane }}: lane cycle results"
             pushed=0
             for attempt in 1 2 3 4; do
               if git push origin "HEAD:loop/v19-${{ matrix.lane }}"; then
