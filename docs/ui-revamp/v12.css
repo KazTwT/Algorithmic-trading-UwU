@@ -60,8 +60,8 @@
   --fs-11:11px; --fs-12:12px; --fs-13:13px; --fs-14:14px; --fs-15:15px;
   --fs-16:16px; --fs-20:18px; --fs-28:24px; --fs-44:32px; --fs-56:40px;
 
-  --rail:64px;
-  --rail-open:232px;
+  --rail:72px;
+  --rail-open:252px;
   /* radius scale — four steps, nothing in between */
   --r-xs:5px; --r-sm:7px; --r:10px; --r-lg:14px;
   --ease:140ms cubic-bezier(.4,0,.2,1);
@@ -130,7 +130,7 @@ a{color:inherit;text-decoration:none}
 svg{display:block}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:var(--r-xs)}
 
-/* ============ rail: 64px icon rail, expands to 232px on hover ============ */
+/* ============ rail: 72px icon rail, expands to 252px on hover ============ */
 .rail{
   position:fixed;left:0;top:0;bottom:0;width:var(--rail);z-index:40;
   background:var(--rail-bg);border-right:1px solid var(--line);overflow:hidden;
@@ -139,31 +139,31 @@ svg{display:block}
 .rail:hover,.rail:focus-within,.rail.open{width:var(--rail-open);box-shadow:var(--shadow-rail)}
 
 /* fixed inner width so nothing reflows while the rail animates */
-.rail-inner{width:var(--rail-open);height:100%;display:flex;flex-direction:column;padding:12px 0}
+.rail-inner{width:var(--rail-open);height:100%;display:flex;flex-direction:column;padding:16px 0}
 
-.logo-row{display:flex;align-items:center;gap:12px;height:44px;padding-left:12px}
+.logo-row{display:flex;align-items:center;gap:14px;height:48px;padding-left:12px}
 .logo{
-  width:40px;height:40px;flex:0 0 40px;border-radius:50%;background:var(--t1);color:var(--inv);
-  display:grid;place-items:center;font-size:15px;font-weight:700;letter-spacing:-.02em;
+  width:48px;height:48px;flex:0 0 48px;border-radius:50%;background:var(--t1);color:var(--inv);
+  display:grid;place-items:center;font-size:19px;font-weight:900;letter-spacing:-.04em;
 }
-.wordmark{font-size:14px;font-weight:600;letter-spacing:-.01em;white-space:nowrap;color:var(--t1)}
+.wordmark{font-size:16px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;color:var(--t1)}
 
 /* nav sits in the vertical middle of the rail */
-.nav{margin:auto 0;display:flex;flex-direction:column;gap:6px;padding-left:12px}
+.nav{margin:auto 0;display:flex;flex-direction:column;gap:8px;padding-left:12px}
 .nav-item{
-  position:relative;display:flex;align-items:center;gap:12px;height:44px;width:208px;
-  border-radius:var(--r-sm);color:var(--t3);
+  position:relative;display:flex;align-items:center;gap:14px;height:48px;width:228px;
+  border-radius:24px;color:var(--t3);
   transition:color 160ms cubic-bezier(.4,0,.2,1);
 }
 /* Circular icon buttons with a hairline ring — the ring is what makes a 40px
    glyph read as a control instead of a floating shape. */
 .ico{
-  width:40px;height:40px;flex:0 0 40px;border-radius:50%;display:grid;place-items:center;
+  width:48px;height:48px;flex:0 0 48px;border-radius:50%;display:grid;place-items:center;
   border:1px solid var(--line-2);background:transparent;
   transition:background 160ms cubic-bezier(.4,0,.2,1),color 160ms cubic-bezier(.4,0,.2,1),
     border-color 160ms cubic-bezier(.4,0,.2,1);
 }
-.ico svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.7;fill:none;
+.ico svg{width:24px;height:24px;stroke:currentColor;stroke-width:1.8;fill:none;
   stroke-linecap:round;stroke-linejoin:round}
 .nav-item:hover{color:var(--t1)}
 .nav-item:focus-visible{outline-offset:-2px;border-radius:var(--r-sm)}
@@ -188,7 +188,7 @@ svg{display:block}
 .rail:hover .wordmark,.rail:focus-within .wordmark,.rail.open .wordmark{opacity:1;transform:none;
   transition:opacity 120ms ease 80ms,transform 120ms ease 80ms}
 
-.rail-foot{padding-left:12px;display:flex;flex-direction:column;gap:6px}
+.rail-foot{padding-left:12px;display:flex;flex-direction:column;gap:8px}
 
 /* ============ shell ============ */
 .shell{margin-left:var(--rail);min-height:100vh;display:flex;flex-direction:column;padding-bottom:44px}
@@ -236,6 +236,9 @@ svg{display:block}
 .btn-danger:hover{background:var(--neg);color:var(--inv);border-color:var(--neg)}
 .btn-sm{height:26px;padding:0 9px;font-size:var(--fs-12);border-radius:var(--r-xs)}
 .btn-icon{width:32px;padding:0}
+/* A button that must POST (create, delete) still has to sit in a flex row as if
+   it were the button itself, so the form wrapper contributes no box. */
+.btn-form{display:contents}
 
 /* ============ grid ============ */
 .grid{width:100%;max-width:1440px;margin:0 auto;padding:20px 24px 8px;

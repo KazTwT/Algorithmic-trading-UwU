@@ -19,6 +19,7 @@ Layout of the module:
 from __future__ import annotations
 
 import json
+import uuid
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
 
@@ -719,6 +720,48 @@ def accounts(request):
         }
     )
     return render(request, "ui/accounts.html", shell)
+
+
+@login_required
+@require_POST
+def create_account(request):
+    """Create a paper book from the accounts page, staying inside the v12 shell.
+
+    The rail's "New account" button used to point at ``trading:create_portfolio``,
+    which renders a legacy template and drops the user out of the new UI.  This is
+    the same creation path with the same safety default: a brand-new book is never
+    handed to the background engine until the user turns auto-trading on.
+    """
+    name = (request.POST.get("name") or "").strip()
+    if not name:
+        name = f"Paper {timezone.localtime():%b %d %H:%M}"
+    if Portfolio.objects.filter(name=name).exists():
+        name = f"{name} ({uuid.uuid4().hex[:4].upper()})"
+
+    cash = _dec(request.POST.get("initial_cash") or "100000")
+    if cash <= 0:
+        cash = Decimal("100000.00")
+
+    portfolio = Portfolio.objects.create(
+        name=name,
+        description=(request.POST.get("description") or "").strip(),
+        initial_cash=cash,
+        current_cash=cash,
+        total_value=cash,
+        is_active=True,
+    )
+
+    # Same rule as the legacy view: creating a book disables auto-trading and
+    # makes the new book the target, so the engine cannot dump cash into it
+    # before the user has seen it.
+    settings_obj = SystemSettings.get_settings()
+    settings_obj.auto_trading_enabled = False
+    settings_obj.target_portfolio = portfolio
+    settings_obj.save(
+        update_fields=["auto_trading_enabled", "target_portfolio"]
+    )
+
+    return redirect("ui:accounts")
 
 
 def _shell_regime() -> dict:

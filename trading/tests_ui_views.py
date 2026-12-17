@@ -451,3 +451,57 @@ class UIViewTests(TestCase):
 
         self.assertTrue(Stock.objects.filter(ticker="AAPL").exists())
         self.assertTrue(Stock.objects.filter(ticker="GOOGL").exists())
+
+
+class UICreateAccountTests(TestCase):
+    """The rail's "New account" button must not leave the v12 shell.
+
+    It used to point at ``trading:create_portfolio``, which renders a legacy
+    template -- so the one action on the new UI dropped the user back into the
+    old one.  ``ui:create_account`` is the same creation path with a redirect
+    back to ``/ui/accounts/``.
+    """
+
+    def setUp(self):
+        self.client = Client()
+        self.client.force_login(self.operator)
+        self.settings = SystemSettings.get_settings()
+        self.settings.auto_trading_enabled = True
+        self.settings.save()
+
+    def tearDown(self):
+        from django.core.cache import cache
+
+        cache.delete("system_settings_singleton")
+
+    def test_create_redirects_back_into_the_new_ui(self):
+        response = self.client.post(
+            reverse("ui:create_account"), {"name": "Second Book"}
+        )
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.url, reverse("ui:accounts"))
+        self.assertTrue(Portfolio.objects.filter(name="Second Book").exists())
+
+    def test_create_disables_auto_trading_and_targets_the_new_book(self):
+        self.client.post(reverse("ui:create_account"), {"name": "Third Book"})
+        book = Portfolio.objects.get(name="Third Book")
+        settings_obj = SystemSettings.get_settings()
+        self.assertFalse(settings_obj.auto_trading_enabled)
+        self.assertEqual(settings_obj.target_portfolio_id, book.id)
+
+    def test_create_defaults_capital_and_dedupes_the_name(self):
+        self.client.post(reverse("ui:create_account"), {"name": "Dup"})
+        self.client.post(reverse("ui:create_account"), {"name": "Dup"})
+        self.assertEqual(Portfolio.objects.filter(name__startswith="Dup").count(), 2)
+        first = Portfolio.objects.filter(name="Dup").first()
+        self.assertEqual(first.initial_cash, Decimal("100000.00"))
+
+    def test_create_rejects_get(self):
+        self.assertEqual(
+            self.client.get(reverse("ui:create_account")).status_code, 405
+        )
+
+    def test_accounts_page_posts_to_the_new_route(self):
+        body = self.client.get(reverse("ui:accounts")).content.decode()
+        self.assertIn(reverse("ui:create_account"), body)
+        self.assertNotIn("/portfolio/create/", body)

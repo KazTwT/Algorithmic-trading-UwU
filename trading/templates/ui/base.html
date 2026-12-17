@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="csrf-token" content="{{ csrf_token }}">
 <title>{{ doc_title }}</title>
-<link rel="stylesheet" href="{% static 'ui/v12.css' %}?v=19">
+<link rel="stylesheet" href="{% static 'ui/v12.css' %}?v=20">
 </head>
 <body>
 
@@ -171,12 +171,12 @@
     </div>
     <div class="m-foot">
       <a class="btn btn-ghost" href="{% url 'ui:accounts' %}">Manage accounts</a>
-      <a class="btn btn-primary" href="{% url 'trading:create_portfolio' %}"><svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg> New account</a>
+      <form class="btn-form" method="post" action="{% url 'ui:create_account' %}">{% csrf_token %}<button type="submit" class="btn btn-primary"><svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg> New account</button></form>
     </div>
   </div>
 </div>
 
-<script src="{% static 'ui/v12.js' %}?v=19"></script>
+<script src="{% static 'ui/v12.js' %}?v=20"></script>
 <script>
 /* modals — confirm, never one click */
 (() => {

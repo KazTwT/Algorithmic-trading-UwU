@@ -19,10 +19,10 @@
             <button type="button" data-filter-value="cash">Cash {{ cash_count }}</button>
           </div>
           <div class="spacer"></div>
-          <a class="btn btn-primary" href="{% url 'trading:create_portfolio' %}">
+          <form class="btn-form" method="post" action="{% url 'ui:create_account' %}">{% csrf_token %}<button type="submit" class="btn btn-primary">
             <svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
             New account
-          </a>
+          </button></form>
         </div>
         <p class="card-sub">Each account is a separate book — its own capital, its own
           strategy, its own regime state and its own orders. They never share positions.</p>
