@@ -1,0 +1,217 @@
+{% extends "ui/base.html" %}
+{% load static %}
+
+{% block main %}
+    <!-- ===== KPI cards =====
+         One card per figure. Every number here is the account's own record, not
+         the backtest — the backtest lives on the account page, labelled as such. -->
+    <section class="panel kpi span3">
+      <div class="kpi-top"><span class="kpi-ico"><svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24"><path d="M3 15l5-5 4 4 9-9"/><path d="M16 5h5v5"/></svg></span><span class="kpi-k">Annualised</span></div>
+      <div class="kpi-v"><span class="kpi-n">{{ annualised_num }}{% if annualised_unit %}<small>{{ annualised_unit }}</small>{% endif %}</span></div>
+    </section>
+
+    <section class="panel kpi span3">
+      <div class="kpi-top"><span class="kpi-ico"><svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></span><span class="kpi-k">Max drawdown</span></div>
+      <div class="kpi-v"><span class="kpi-n{% if max_dd_neg %} neg{% endif %}">{{ max_dd_num }}{% if max_dd_unit %}<small>{{ max_dd_unit }}</small>{% endif %}</span></div>
+    </section>
+
+    <section class="panel kpi span3">
+      <div class="kpi-top"><span class="kpi-ico"><svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24"><path d="M4 19V9"/><path d="M9 19V5"/><path d="M14 19v-6"/><path d="M19 19V8"/><path d="M2 19h20"/></svg></span><span class="kpi-k">Gross exposure</span></div>
+      <div class="kpi-v"><span class="kpi-n">{{ gross }}<small>×</small></span></div>
+    </section>
+
+    <section class="panel kpi span3">
+      <div class="kpi-top"><span class="kpi-ico"><svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24"><path d="M3 12h5l2 3h4l2-3h5"/><path d="M5.5 5h13l2.5 7v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5Z"/></svg></span><span class="kpi-k">Open orders</span></div>
+      <div class="kpi-v"><span class="kpi-n">{{ open_orders_count }}</span></div>
+    </section>
+
+    <!-- ===== hero ===== -->
+    <section class="panel hero deep span8">
+      <div class="hero-top">
+        <div>
+          <div class="lbl">Equity · {{ main_portfolio.name|default:"Core" }}</div>
+          <div class="eq-num">{{ equity }}</div>
+          <div class="eq-row">
+            <span class="delta {% if equity_up %}up{% else %}down{% endif %}">
+              {% if equity_up %}<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>{% else %}<svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>{% endif %}
+              {{ equity_change_pct }}
+            </span>
+            <span class="eq-meta"><b>{{ equity_change }}</b> since {{ equity_since }} · <b>{{ equity_today }}</b> today</span>
+          </div>
+        </div>
+        <div class="seg" role="tablist" aria-label="Chart range">
+          <button role="tab" aria-selected="false">1M</button>
+          <button role="tab" aria-selected="false">3M</button>
+          <button role="tab" aria-selected="false">6M</button>
+          <button role="tab" aria-selected="false">1Y</button>
+          <button role="tab" aria-selected="true" class="on">All</button>
+        </div>
+      </div>
+
+      <div class="chart" id="chart">
+        <svg id="svg" aria-label="Equity, last {{ equity_n }} sessions" role="img"></svg>
+        <div class="tip" id="tip"><span class="t"></span><b></b></div>
+      </div>
+    </section>
+
+    <!-- ===== position ===== -->
+    <section class="panel pos span4">
+      <div class="pos-head">
+        <div class="lbl">Position</div>
+        <span class="chip">{% if position_count %}1 of {{ position_count }}{% else %}0 of 0{% endif %}</span>
+      </div>
+
+      <div class="pos-id">
+        <div class="issuer">{% if top_position %}{{ top_position.stock.ticker|slice:":2" }}{% else %}—{% endif %}</div>
+        <div>
+          <div class="tk">{% if top_position %}{{ top_position.stock.ticker }}{% else %}No position{% endif %}</div>
+          <div class="tk-sub">{% if top_position %}{{ top_sub|default:"—" }}{% else %}The book is in cash{% endif %}</div>
+        </div>
+      </div>
+
+      <div class="pos-val">{% if top_position %}{{ top_value }}{% else %}—{% endif %}</div>
+      <div class="pos-pnl">{% if top_position %}{{ top_pnl }} <span class="pct">{{ top_pnl_pct }}</span>{% else %}—{% endif %}</div>
+
+      <div class="kv">
+        <div><div class="k">Shares</div><div class="v">{{ top_shares }}</div></div>
+        <div><div class="k">Last</div><div class="v">{{ top_last }}</div></div>
+      </div>
+
+      <div class="weight">
+        <svg class="ring" viewBox="0 0 34 34" aria-hidden="true">
+          <circle class="trk" cx="17" cy="17" r="14"/>
+          <circle class="val" cx="17" cy="17" r="14" stroke-dasharray="{{ top_dash }}"/>
+        </svg>
+        <div class="txt"><b>{{ top_weight }}%</b>of account equity · {{ gross }}× gross</div>
+      </div>
+
+      <button class="sell"{% if not top_position %} disabled{% endif %}>{% if top_position %}Sell {{ top_position.stock.ticker }}{% else %}Nothing to sell{% endif %}</button>
+    </section>
+
+    <!-- ===== regime ===== -->
+    <section class="panel regime deep span7">
+      <div class="rg-head">
+        <div class="lbl">Regime</div>
+        <span class="chip">5 states · evaluated at the close</span>
+      </div>
+
+      <div class="rg-now">
+        <span class="name">{{ regime_label }}</span>
+        <span class="age">{% if regime_age_sessions %}<b>{{ regime_age_sessions }} session{{ regime_age_sessions|pluralize }}</b> · since {{ regime_age_since }}{% else %}<b>—</b> · no completed session{% endif %}</span>
+      </div>
+
+      <div class="machine">
+        {% for step in regime_steps %}<button class="node{% if step.on %} on{% endif %}"><span class="pip"><i></i></span><span class="nm">{{ step.name }}</span><span class="tk2">{{ step.ticker }}</span></button>{% endfor %}
+      </div>
+
+      <div class="gauge">
+        <div class="gauge-head">
+          <div class="now">{{ gauge_now }}<small>vol</small></div>
+          <div class="lim">step to Elevated at <b>0.20</b> · panic at <b>0.60</b></div>
+        </div>
+
+        <div class="gtrack">
+          <div class="gmark" style="left:{{ gauge_left }}">{{ gauge_now }}</div>
+          <div class="z z1"></div><div class="z z2"></div><div class="z z3"></div>
+          <div class="gtick" style="left:33.333%"><span>0.20</span></div>
+          <div class="gtick" style="left:53.333%"><span>0.32</span></div>
+          <div class="gtick" style="left:100%"><span>0.60</span></div>
+        </div>
+
+        <div class="trig">
+          <div><div class="k">QQQ vs 200-day</div><div class="v{% if sma_above %} up{% endif %}">{{ sma_distance }}</div></div>
+          <div><div class="k">Closes below 200-day</div><div class="v">{{ below_text }}</div></div>
+          <div><div class="k">Panic vol trigger</div><div class="v">0.60 vol</div></div>
+          <div><div class="k">Re-entry buffer</div><div class="v">1.25%</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== activity ===== -->
+    <section class="panel act span5">
+      <div class="rg-head">
+        <div class="lbl">Activity</div>
+        <span class="chip">{{ activity|length }} event{{ activity|length|pluralize }} · since {{ equity_since }}</span>
+      </div>
+
+      <ul class="feed">
+        {% for ev in activity %}<li class="fr{% if ev.hot %} hot{% endif %}"><span class="d">{{ ev.d }}</span><span class="e">{{ ev.e }}</span><span class="v">{{ ev.v }}</span></li>
+        {% empty %}<li class="fr"><span class="d">—</span><span class="e">No activity recorded yet</span><span class="v">—</span></li>
+        {% endfor %}
+      </ul>
+
+      <div class="next-up">
+        <span class="lbl">Next</span>
+        <span class="nx">Evaluation at the close</span>
+        <span class="nv">16:05 ET</span>
+      </div>
+    </section>
+
+    <!-- ===== open orders ===== -->
+    <section class="panel span12">
+      <div class="card-body">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Open orders</div>
+            <div class="card-sub">Queued for the next open · 09:30 ET</div>
+          </div>
+          <a class="btn btn-ghost btn-sm" href="{{ account_url }}">All orders</a>
+        </div>
+        <div class="tbl-wrap" style="margin-top:14px">
+          <table class="tbl">
+            <thead><tr>
+              <th>Symbol</th><th>Side</th><th class="num">Qty</th>
+              <th class="num">Limit</th><th class="num">Est. value</th><th>Status</th>
+              <th class="act-col">Action</th>
+            </tr></thead>
+            <tbody>
+              {% for order in order_rows %}
+              <tr>
+                <td><div class="tk-cell"><span class="issuer">{{ order.initials }}</span><div><div class="tk-n">{{ order.ticker }}</div><div class="tk-d">{{ order.name|truncatechars:28 }}</div></div></div></td>
+                <td><span class="badge {% if order.buy %}badge-pos{% else %}badge-neg{% endif %} badge-dot">{{ order.side }}</span></td>
+                <td class="num">{{ order.qty }}</td>
+                <td class="num">{{ order.limit }}</td>
+                <td class="num strong">{{ order.est_value }}</td>
+                <td><span class="badge">{{ order.status }}</span></td>
+                <td class="act-col"><button class="btn btn-ghost btn-sm" type="button"
+                        data-post="{% url 'trading:cancel_order' main_portfolio.pk order.pk %}"
+                        data-confirm="Cancel {{ order.side }} {{ order.qty }} {{ order.ticker }}?">Cancel</button></td>
+              </tr>
+              {% empty %}
+              <tr><td colspan="7">No orders are queued. The next cycle places them at the close.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+{% endblock %}
+
+{% block extra_js %}
+{{ equity_values|json_script:"eq-values" }}
+{{ equity_dates|json_script:"eq-dates" }}
+{{ equity_base|json_script:"eq-base" }}
+<script>
+/* The hero chart is drawn from the account's own equity history.  With fewer
+   than two points there is no line to draw, so the chart stays empty rather
+   than showing a synthetic curve. */
+(() => {
+  const read = id => {
+    const node = document.getElementById(id);
+    return node ? JSON.parse(node.textContent) : null;
+  };
+  const values = read('eq-values') || [];
+  const dates = (read('eq-dates') || []).map(d => new Date(d));
+  const base = read('eq-base');
+  if (values.length < 2) return;
+
+  const ec = EquityChart({
+    chart: document.getElementById('chart'),
+    svg:   document.getElementById('svg'),
+    tip:   document.getElementById('tip'),
+    values, base, dates,
+  });
+  window.__redrawChart = ec.redraw;
+})();
+</script>
+{% endblock %}

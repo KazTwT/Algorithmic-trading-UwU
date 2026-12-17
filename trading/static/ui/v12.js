@@ -1,0 +1,581 @@
+/* ============================================================================
+   Instrument v12 — shared behaviour
+   Loaded by every page. Three things only:
+     1. theme switch  (?theme= override, localStorage, redraw hook)
+     2. EquityChart   — the SVG equity/sparkline renderer
+     3. small helpers — money/percent formatting, portfolio switcher
+   No framework, no build step. Everything degrades to a static page.
+   ========================================================================== */
+
+/* ---------- 1. theme switch ------------------------------------------------
+   Demo placement is the topbar; production moves it to Settings. A ?theme=
+   override must not write back — the demo embeds both themes as iframes on one
+   origin and they would clobber each other's stored choice. */
+(function () {
+  var root = document.documentElement;
+  var btn = document.getElementById('theme');
+  var saved = null;
+  try { saved = localStorage.getItem('instrument-theme'); } catch (e) {}
+  var q = new URLSearchParams(location.search).get('theme');
+  var forced = (q === 'light' || q === 'dark');
+  if (forced) saved = q;
+  if (saved !== 'light' && saved !== 'dark') saved = 'dark';
+
+  function apply(t, persist) {
+    var light = t === 'light';
+    root.setAttribute('data-theme', t);
+    if (btn) {
+      var lbl = btn.querySelector('.theme-lbl');
+      var sun = btn.querySelector('.i-sun');
+      var moon = btn.querySelector('.i-moon');
+      if (lbl) lbl.textContent = light ? 'Dark' : 'Light';
+      if (sun) sun.style.display = light ? 'none' : '';
+      if (moon) moon.style.display = light ? '' : 'none';
+      btn.setAttribute('aria-label', light ? 'Switch to dark mode' : 'Switch to light mode');
+    }
+    if (persist !== false) { try { localStorage.setItem('instrument-theme', t); } catch (e) {} }
+    if (window.__redrawChart) window.__redrawChart();
+  }
+
+  apply(saved, !forced);
+
+  if (btn) {
+    btn.addEventListener('click', function () {
+      apply(root.getAttribute('data-theme') === 'light' ? 'dark' : 'light');
+    });
+  }
+  window.__setTheme = apply;
+})();
+
+/* ---------- 1b. developer tools --------------------------------------------
+   The Simulator is a dev tool, so it is opt-in. The markup ships with
+   data-dev="on" (the showcase default); a stored "off" hides every
+   [data-dev-only] node via CSS. The Settings switch writes the same key. */
+(function () {
+  var root = document.documentElement;
+  var off = false;
+  try { off = localStorage.getItem('instrument-dev') === '0'; } catch (e) {}
+  if (off) root.setAttribute('data-dev', 'off');
+})();
+
+/* ---------- 1c. explain like I'm 5 -----------------------------------------
+   A reading preference, not a trading one. Both copies ship in the DOM and the
+   root attribute picks one, so there is no re-render and no flash of the wrong
+   text. The Settings switch writes the same key through __setEli5. */
+(function () {
+  var root = document.documentElement;
+  var on = false;
+  try { on = localStorage.getItem('instrument-eli5') === '1'; } catch (e) {}
+  if (on) root.setAttribute('data-eli5', 'on');
+  window.__setEli5 = function (next) {
+    if (next) root.setAttribute('data-eli5', 'on');
+    else root.removeAttribute('data-eli5');
+    try { localStorage.setItem('instrument-eli5', next ? '1' : '0'); } catch (e) {}
+  };
+})();
+
+/* ---------- 2. EquityChart -------------------------------------------------
+   Draws in real pixels and redraws on resize, so the line never blurs.
+   opts = {chart, svg, tip, values:[Number], base:Number, dates:[Date],
+           pad:{t,r,b,l}, money:Boolean, ticks:Number}
+   Returns {draw, redraw}. */
+window.EquityChart = function (opts) {
+  var chart = opts.chart, svg = opts.svg, tip = opts.tip;
+  var EQ = opts.values, BASE = opts.base, DATES = opts.dates || [];
+  var PAD = opts.pad || { t: 14, r: 70, b: 26, l: 0 };
+  var MONEY = opts.money !== false;
+  var NTICK = opts.ticks || 4;
+  var NS = 'http://www.w3.org/2000/svg';
+  if (!chart || !svg || !EQ || !EQ.length) return { draw: function () {}, redraw: function () {} };
+
+  /* round tick values so the axis reads $97,500 not $96,961 */
+  function niceTicks(lo, hi, n) {
+    var raw = (hi - lo) / n;
+    if (!isFinite(raw) || raw <= 0) return [lo];
+    var mag = Math.pow(10, Math.floor(Math.log10(raw)));
+    var norm = raw / mag;
+    var step = (norm <= 1 ? 1 : norm <= 2 ? 2 : norm <= 2.5 ? 2.5 : norm <= 5 ? 5 : 10) * mag;
+    var out = [];
+    for (var v = Math.ceil(lo / step) * step; v <= hi; v += step) out.push(v);
+    return out;
+  }
+
+  function fmt(v) {
+    return MONEY
+      ? '$' + Math.round(v).toLocaleString('en-US')
+      : v.toFixed(2) + '%';
+  }
+
+  function draw() {
+    var w = chart.clientWidth, h = chart.clientHeight;
+    if (!w || !h) return;
+    svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+    svg.innerHTML = '';
+
+    var iw = w - PAD.l - PAD.r;
+    var ih = h - PAD.t - PAD.b;
+
+    var lo = Math.min.apply(null, EQ), hi = Math.max.apply(null, EQ);
+    var pad = (hi - lo) * 0.18 || 1;
+    var y0 = lo - pad, y1 = hi + pad;
+
+    var X = function (i) { return PAD.l + (i / (EQ.length - 1)) * iw; };
+    var Y = function (v) { return PAD.t + ih - ((v - y0) / (y1 - y0)) * ih; };
+
+    function el(n, a) {
+      var e = document.createElementNS(NS, n);
+      for (var k in a) e.setAttribute(k, a[k]);
+      return e;
+    }
+
+    /* horizontal guides + right-hand value labels, right-aligned inside the pad */
+    niceTicks(y0, y1, NTICK).forEach(function (v) {
+      var y = Y(v);
+      svg.appendChild(el('line', { x1: PAD.l, y1: y, x2: PAD.l + iw, y2: y, class: 'grid-l' }));
+      var t = el('text', { x: w - 10, y: y + 4, class: 'ylab', 'text-anchor': 'end' });
+      t.textContent = fmt(v);
+      svg.appendChild(t);
+    });
+
+    /* baseline = starting equity */
+    if (BASE != null) {
+      var yb = Y(BASE);
+      svg.appendChild(el('line', { x1: PAD.l, y1: yb, x2: PAD.l + iw, y2: yb, class: 'base' }));
+    }
+
+    /* area fill — read --pos from the chart itself, not the root: the hero is an
+       .ink island and resolves --pos to the bright value even in light mode */
+    var pts = EQ.map(function (v, i) { return X(i).toFixed(1) + ',' + Y(v).toFixed(1); });
+    var grad = el('linearGradient', { id: 'g', x1: 0, y1: 0, x2: 0, y2: 1 });
+    var pos = getComputedStyle(chart).getPropertyValue('--pos').trim() || '#2FD98A';
+    /* the light hero draws a white line on the dark frame — a .22 fill reads as
+       a grey wedge there, so it gets a lighter wash */
+    var fill = document.documentElement.getAttribute('data-theme') === 'light' ? 0.10 : 0.22;
+    grad.appendChild(el('stop', { offset: 0, 'stop-color': pos, 'stop-opacity': fill }));
+    grad.appendChild(el('stop', { offset: 1, 'stop-color': pos, 'stop-opacity': 0 }));
+    var defs = el('defs', {});
+    defs.appendChild(grad);
+    svg.appendChild(defs);
+
+    svg.appendChild(el('path', {
+      d: 'M' + pts.join(' L') + ' L' + X(EQ.length - 1) + ',' + (PAD.t + ih) + ' L' + PAD.l + ',' + (PAD.t + ih) + ' Z',
+      fill: 'url(#g)', stroke: 'none'
+    }));
+    svg.appendChild(el('path', { d: 'M' + pts.join(' L'), class: 'line' }));
+
+    /* month labels */
+    var seen = {};
+    DATES.forEach(function (dt, i) {
+      var m = dt.toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
+      if (seen[m]) return;
+      seen[m] = 1;
+      var x = X(i);
+      var t = el('text', { x: Math.min(x + 6, PAD.l + iw - 20), y: h - 8, class: 'xlab' });
+      t.textContent = m;
+      svg.appendChild(t);
+    });
+
+    /* crosshair + knob */
+    var cross = el('line', { class: 'cross', y1: PAD.t, y2: PAD.t + ih, x1: 0, x2: 0 });
+    var knob = el('circle', { class: 'knob', r: 4.5, cx: 0, cy: 0 });
+    svg.appendChild(cross);
+    svg.appendChild(knob);
+
+    chart._X = X; chart._Y = Y; chart._cross = cross; chart._knob = knob;
+    chart._iw = iw; chart._w = w;
+  }
+
+  draw();
+  new ResizeObserver(draw).observe(chart);
+
+  if (tip) {
+    chart.addEventListener('mousemove', function (e) {
+      var r = chart.getBoundingClientRect();
+      var px = Math.max(0, Math.min(1, (e.clientX - r.left - PAD.l) / chart._iw));
+      var i = Math.round(px * (EQ.length - 1));
+      var x = chart._X(i), y = chart._Y(EQ[i]);
+      chart._cross.setAttribute('x1', x); chart._cross.setAttribute('x2', x);
+      chart._knob.setAttribute('cx', x); chart._knob.setAttribute('cy', y);
+      tip.style.left = x + 'px';
+      var d = DATES[i];
+      if (d) tip.querySelector('.t').textContent =
+        d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+      tip.querySelector('b').textContent = MONEY
+        ? '$' + EQ[i].toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+        : EQ[i].toFixed(2) + '%';
+      chart.classList.add('hovering');
+    });
+    chart.addEventListener('mouseleave', function () { chart.classList.remove('hovering'); });
+  }
+
+  return { draw: draw, redraw: draw };
+};
+
+/* ---------- 3. helpers ---------------------------------------------------- */
+window.fmtMoney = function (v, dp) {
+  dp = dp == null ? 2 : dp;
+  return '$' + Number(v).toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
+};
+window.fmtPct = function (v, dp) {
+  dp = dp == null ? 2 : dp;
+  return (v > 0 ? '+' : '') + Number(v).toFixed(dp) + '%';
+};
+
+/* portfolio switcher — a <details> menu, so it works with zero JS.
+   This only closes it on outside click / Escape. */
+(function () {
+  document.querySelectorAll('[data-menu]').forEach(function (d) {
+    document.addEventListener('click', function (e) {
+      if (d.open && !d.contains(e.target)) d.open = false;
+    });
+    document.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' && d.open) { d.open = false; d.querySelector('summary').focus(); }
+    });
+  });
+})();
+
+/* ---------- 4. page behaviour ----------------------------------------------
+   Every handler below is opt-in via a data- attribute, so a page that ships none
+   of them costs nothing. Nothing here runs on load except the chart init. */
+(function () {
+  var meta = document.querySelector('meta[name="csrf-token"]');
+  var CSRF = meta ? meta.content : '';
+
+  /* one POST helper — JSON in, JSON out, throws on success:false */
+  function post(url, body, asJson) {
+    var headers = { 'X-CSRFToken': CSRF, 'X-Requested-With': 'XMLHttpRequest' };
+    var opts = { method: 'POST', headers: headers, credentials: 'same-origin' };
+    if (asJson) {
+      headers['Content-Type'] = 'application/json';
+      opts.body = JSON.stringify(body || {});
+    } else {
+      headers['Content-Type'] = 'application/x-www-form-urlencoded';
+      opts.body = body || '';
+    }
+    return fetch(url, opts).then(function (res) {
+      return res.text().then(function (txt) {
+        var data = null;
+        try { data = JSON.parse(txt); } catch (e) {}
+        if (!res.ok || (data && data.success === false)) {
+          throw new Error((data && (data.error || data.message)) || 'HTTP ' + res.status);
+        }
+        return data;
+      });
+    });
+  }
+
+  /* ---- 4a. equity chart ------------------------------------------------- */
+  Array.prototype.forEach.call(document.querySelectorAll('[data-chart]'), function (el) {
+    var raw = (el.getAttribute('data-values') || '').split(',');
+    var vals = [];
+    raw.forEach(function (s) { var n = parseFloat(s); if (isFinite(n)) vals.push(n); });
+    if (vals.length < 2) return;
+    var dates = (el.getAttribute('data-dates') || '').split(',').map(function (s) {
+      return s ? new Date(s + 'T00:00:00Z') : null;
+    });
+    var base = parseFloat(el.getAttribute('data-base'));
+    var chart = window.EquityChart({
+      chart: el,
+      svg: el.querySelector('svg'),
+      tip: el.querySelector('.tip'),
+      values: vals,
+      dates: dates,
+      base: isFinite(base) ? base : null
+    });
+    window.__redrawChart = chart.redraw;
+  });
+
+  /* ---- 4b. tabs --------------------------------------------------------- */
+  Array.prototype.forEach.call(document.querySelectorAll('[data-tab]'), function (btn) {
+    btn.addEventListener('click', function () {
+      var name = btn.getAttribute('data-tab');
+      Array.prototype.forEach.call(document.querySelectorAll('[data-tab]'), function (b) {
+        var on = b === btn;
+        b.classList.toggle('on', on);
+        b.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+      Array.prototype.forEach.call(document.querySelectorAll('.tabpanel'), function (p) {
+        p.classList.toggle('on', p.id === 'tab-' + name);
+      });
+    });
+  });
+
+  /* ---- 4c. table filter + search ---------------------------------------- */
+  (function () {
+    var groups = document.querySelectorAll('[data-filter-group]');
+    if (!groups.length) return;
+    var cards = Array.prototype.slice.call(document.querySelectorAll('[data-card]'));
+    if (!cards.length) return;
+    var tbody = cards[0].parentNode;
+    var thead = tbody.parentNode.querySelector('thead');
+    var cols = thead ? thead.querySelectorAll('th').length : 1;
+    var state = 'all', term = '', noMatch = null;
+
+    function apply() {
+      var shown = 0;
+      cards.forEach(function (card) {
+        var okState = state === 'all' || card.getAttribute('data-state') === state;
+        var okTerm = !term || (card.getAttribute('data-name') || '').indexOf(term) !== -1;
+        var show = okState && okTerm;
+        card.hidden = !show;
+        if (show) shown++;
+      });
+      if (!shown && !noMatch) {
+        noMatch = document.createElement('tr');
+        var td = document.createElement('td');
+        td.colSpan = cols;
+        td.className = 'tbl-empty';
+        td.textContent = 'No rows match that filter.';
+        noMatch.appendChild(td);
+        tbody.appendChild(noMatch);
+      } else if (shown && noMatch) {
+        noMatch.remove();
+        noMatch = null;
+      }
+    }
+
+    Array.prototype.forEach.call(groups, function (group) {
+      var name = group.getAttribute('data-filter-group');
+      Array.prototype.forEach.call(group.querySelectorAll('[data-filter-value]'), function (b) {
+        b.addEventListener('click', function () {
+          state = b.getAttribute('data-filter-value');
+          Array.prototype.forEach.call(group.querySelectorAll('[data-filter-value]'), function (o) {
+            o.classList.toggle('on', o === b);
+          });
+          apply();
+        });
+      });
+      var input = document.querySelector('[data-filter="' + name + '"]');
+      if (input) {
+        input.addEventListener('input', function () {
+          term = input.value.trim().toLowerCase();
+          apply();
+        });
+      }
+    });
+  })();
+
+  /* ---- 4d. POST buttons ------------------------------------------------- */
+  Array.prototype.forEach.call(document.querySelectorAll('[data-post]'), function (btn) {
+    btn.addEventListener('click', function () {
+      var ask = btn.getAttribute('data-confirm');
+      if (ask && !window.confirm(ask)) return;
+      var label = btn.innerHTML;
+      btn.disabled = true;
+      btn.textContent = 'Working…';
+      post(btn.getAttribute('data-post')).then(function () {
+        location.reload();
+      }).catch(function (err) {
+        btn.disabled = false;
+        btn.innerHTML = label;
+        window.alert(err.message);
+      });
+    });
+  });
+
+  /* ---- 4e. switches ----------------------------------------------------- */
+  Array.prototype.forEach.call(document.querySelectorAll('[data-switch]'), function (btn) {
+    btn.addEventListener('click', function () {
+      var on = btn.getAttribute('aria-checked') !== 'true';
+      btn.setAttribute('aria-checked', on ? 'true' : 'false');
+      var name = btn.getAttribute('data-switch');
+      var hidden = document.querySelector('input[type="hidden"][name="' + name + '"]');
+      if (hidden) hidden.value = on ? 'on' : '';
+      if (name === 'eli5' && window.__setEli5) window.__setEli5(on);
+      if (name === 'developer_mode') {
+        document.documentElement.setAttribute('data-dev', on ? 'on' : 'off');
+      }
+    });
+  });
+
+  /* ---- 4f. settings: section nav, search, theme ------------------------- */
+  (function () {
+    var secs = document.querySelectorAll('[data-sec]');
+    if (!secs.length) return;
+    var active = 'sec-trading';
+    var navs = document.querySelectorAll('[data-go]');
+
+    function show(id) {
+      active = id;
+      Array.prototype.forEach.call(secs, function (s) {
+        s.classList.toggle('on', s.id === id);
+        s.hidden = false;
+      });
+      Array.prototype.forEach.call(navs, function (n) {
+        n.classList.toggle('on', n.getAttribute('data-go') === id);
+      });
+    }
+
+    Array.prototype.forEach.call(navs, function (a) {
+      a.addEventListener('click', function (e) {
+        e.preventDefault();
+        show(a.getAttribute('data-go'));
+      });
+    });
+
+    var q = document.getElementById('set-q');
+    var empty = document.getElementById('set-empty');
+    if (q) {
+      q.addEventListener('input', function () {
+        var term = q.value.trim().toLowerCase();
+        var any = false;
+        Array.prototype.forEach.call(secs, function (sec) {
+          var hits = 0;
+          Array.prototype.forEach.call(sec.querySelectorAll('.row'), function (row) {
+            var match = !term || row.textContent.toLowerCase().indexOf(term) !== -1;
+            row.hidden = !match;
+            if (match) hits++;
+          });
+          if (term) {
+            sec.classList.add('on');
+            sec.hidden = hits === 0;
+          } else {
+            sec.hidden = false;
+            sec.classList.toggle('on', sec.id === active);
+          }
+          if (hits) any = true;
+        });
+        if (empty) empty.classList.toggle('on', !!term && !any);
+      });
+    }
+
+    var sel = document.getElementById('set-theme');
+    if (sel) {
+      sel.value = document.documentElement.getAttribute('data-theme') || 'dark';
+      sel.addEventListener('change', function () {
+        if (window.__setTheme) window.__setTheme(sel.value);
+      });
+    }
+  })();
+
+  /* ---- 4g. settings save ------------------------------------------------ */
+  (function () {
+    var form = document.querySelector('[data-save-settings]');
+    if (!form) return;
+    var saved = document.getElementById('set-saved');
+    var submit = document.querySelector('button[form="' + form.id + '"]');
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var main = new URLSearchParams(), rapid = new URLSearchParams();
+      Array.prototype.forEach.call(form.elements, function (el) {
+        if (!el.name || el.disabled) return;
+        if (el.type === 'checkbox' && !el.checked) return;
+        (el.getAttribute('data-split') === 'rapid' ? rapid : main).append(el.name, el.value);
+      });
+
+      var label = submit ? submit.innerHTML : '';
+      if (submit) { submit.disabled = true; submit.textContent = 'Saving…'; }
+
+      post(form.action, main.toString())
+        .then(function () {
+          /* rapid-fire is stored separately, so it is a second request */
+          if (!rapid.toString()) return null;
+          return post(form.action, rapid.toString());
+        })
+        .then(function () {
+          if (saved) saved.innerHTML = 'Saved <b>just now</b> · applies to the next cycle';
+          setTimeout(function () { location.reload(); }, 700);
+        })
+        .catch(function (err) {
+          if (submit) { submit.disabled = false; submit.innerHTML = label; }
+          window.alert('Could not save: ' + err.message);
+        });
+    });
+  })();
+
+  /* ---- 4h. simulator ---------------------------------------------------- */
+  (function () {
+    var form = document.querySelector('[data-simulate]');
+    if (!form) return;
+    var status = document.getElementById('sim-status');
+    var empty = document.getElementById('sim-empty');
+    var box = document.getElementById('sim-result');
+    var sub = document.getElementById('sim-sub');
+    var chip = document.getElementById('sim-chip');
+    var submit = form.querySelector('button[type="submit"]');
+    var chart = null;
+
+    function money(v) { return window.fmtMoney(v, 0); }
+    function pct(v) { return window.fmtPct(v, 2); }
+    function set(id, text) { var el = document.getElementById(id); if (el) el.textContent = text; }
+
+    function render(r) {
+      set('r-equity', money(r.final_equity));
+      set('r-return', pct(r.total_return_pct) + ' · ' + money(r.total_return_usd));
+      set('r-cagr', pct(r.cagr_pct));
+      set('r-alpha', 'alpha ' + pct(r.alpha_pct) + ' vs SPY');
+      set('r-sharpe', Number(r.sharpe).toFixed(2));
+      set('r-sortino', 'sortino ' + Number(r.sortino_ratio).toFixed(2));
+      set('r-dd', pct(-Math.abs(r.max_drawdown_pct)));
+      set('r-winrate', 'win rate ' + Number(r.win_rate_pct).toFixed(1) + '%');
+      if (sub) sub.textContent = r.duration_days + ' sessions · ' + r.end_date;
+      if (chip) chip.textContent = r.total_trades + ' trade' + (r.total_trades === 1 ? '' : 's');
+
+      var rows = document.getElementById('r-trades');
+      if (rows) {
+        rows.innerHTML = '';
+        (r.trade_log || []).slice(0, 60).forEach(function (t) {
+          var tr = document.createElement('tr');
+          var cells = [
+            t.exit_date, t.ticker, t.shares,
+            Number(t.buy_price).toFixed(2), Number(t.sell_price).toFixed(2),
+            money(t.pnl), pct(t.pnl_pct), t.reason
+          ];
+          cells.forEach(function (v, i) {
+            var td = document.createElement('td');
+            td.textContent = v == null ? '' : v;
+            if (i >= 2 && i <= 6) td.className = 'num';
+            if (i === 5) td.className = 'num ' + (t.pnl >= 0 ? 'up' : 'down');
+            tr.appendChild(td);
+          });
+          rows.appendChild(tr);
+        });
+        if (!rows.children.length) {
+          var tr = document.createElement('tr');
+          var td = document.createElement('td');
+          td.colSpan = 8;
+          td.className = 'tbl-empty';
+          td.textContent = 'No closed trades in this window.';
+          tr.appendChild(td);
+          rows.appendChild(tr);
+        }
+      }
+
+      var curve = r.equity_curve || [];
+      var host = document.getElementById('sim-chart');
+      if (host && curve.length > 1) {
+        chart = window.EquityChart({
+          chart: host,
+          svg: host.querySelector('svg'),
+          values: curve.map(function (p) { return Number(p.equity); }),
+          dates: curve.map(function (p) { return new Date(p.date + 'T00:00:00Z'); }),
+          base: Number(r.initial_capital)
+        });
+      }
+
+      if (empty) empty.hidden = true;
+      if (box) box.hidden = false;
+    }
+
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var label = submit ? submit.innerHTML : '';
+      if (submit) { submit.disabled = true; submit.textContent = 'Running…'; }
+      if (status) { status.hidden = false; status.textContent = 'Replaying stored bars…'; }
+
+      post(form.action, {
+        start_date: form.start_date.value,
+        duration_days: form.duration_days.value,
+        initial_capital: form.initial_capital.value
+      }, true).then(function (data) {
+        if (status) status.hidden = true;
+        render(data.result);
+      }).catch(function (err) {
+        if (status) { status.hidden = false; status.textContent = err.message; }
+      }).then(function () {
+        if (submit) { submit.disabled = false; submit.innerHTML = label; }
+      });
+    });
+  })();
+})();

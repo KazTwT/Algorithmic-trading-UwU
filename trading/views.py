@@ -277,8 +277,13 @@ def v10_how_it_works_math(request):
     return render(request, 'trading/how_it_works_v10.html')
 
 
-def dashboard(request):
-    """Render the main trading dashboard with momentum rankings, portfolio performance, and recent activity."""
+def _dashboard_context(request):
+    """Build the dashboard context.
+
+    Split out of :func:`dashboard` so the v12 UI at ``/ui/desk/`` can render the
+    same real state through a different template.  Nothing here writes to the
+    database: a plain GET must stay read-only.
+    """
     # Get latest momentum calculation date (cached for 60s)
     calculation_date = cache.get("latest_momentum_calculation_date")
     if calculation_date is None:
@@ -623,7 +628,12 @@ def dashboard(request):
         'activity_timeline': activity_timeline,
     }
     
-    return render(request, 'trading/dashboard.html', context)
+    return context
+
+
+def dashboard(request):
+    """Render the main trading dashboard with momentum rankings, portfolio performance, and recent activity."""
+    return render(request, 'trading/dashboard.html', _dashboard_context(request))
 
 
 def portfolio_detail(request, portfolio_id):
@@ -4386,11 +4396,32 @@ def api_run_simulation(request):
                 status=400,
             )
 
-        bars = V10Engine().load_bars()
+        engine = V10Engine()
+        bars = engine.load_bars()
         if not bars.get("QQQ"):
+            # Distinguish "nothing stored" from "stored but unusable": the
+            # second case is a data-quality problem and telling the operator to
+            # "load price data" sends them looking for rows that already exist.
+            stored = PriceData.objects.filter(stock__ticker="QQQ").count()
+            if not stored:
+                return JsonResponse({
+                    "success": False,
+                    "error": (
+                        "No QQQ price history stored; load price data before "
+                        "simulating."
+                    ),
+                })
+            reasons = sorted(
+                {b["reason"] for b in engine.unverified_bars if b["ticker"] == "QQQ"}
+            )
+            detail = reasons[0] if reasons else (
+                "every QQQ bar is missing a usable adjusted close"
+            )
             return JsonResponse({
                 "success": False,
-                "error": "No QQQ price history stored; load price data before simulating.",
+                "error": (
+                    f"{stored} QQQ bars are stored but none is usable: {detail}"
+                ),
             })
 
         bounds = _v10_sim_bounds()

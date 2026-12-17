@@ -1,9 +1,12 @@
-"""The v12 UI preview pages are served straight off disk at /ui/.
+"""The v12 design mockups are served straight off disk at /ui/preview/.
 
-They are standalone static mockups (own CSS/JS/fonts, no Django template
-tags), so they are mounted with ``django.views.static.serve`` instead of being
-ported into ``trading/templates``.  These tests pin the things that would break
-silently: the mount point, the showcase landing page, and the traversal guard.
+They are standalone static pages (own CSS/JS/fonts, no Django template tags),
+so they are mounted with ``django.views.static.serve`` instead of being ported
+into ``trading/templates``.  The live UI is the Django rewrite in
+``trading.ui_urls`` at ``/ui/``; these tests pin the *preview* mount only --
+the mount point, the showcase landing page, and the traversal guard.
+
+The live pages are covered by ``trading.tests_ui_views``.
 """
 
 from pathlib import Path
@@ -36,22 +39,22 @@ class UiPreviewRouteTests(SimpleTestCase):
         )
 
     def test_desk_page_serves(self):
-        response, body = _fetch("/ui/desk-v12.html")
+        response, body = _fetch("/ui/preview/desk-v12.html")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"<!DOCTYPE html>", body)
 
     def test_root_redirects_to_the_demo(self):
-        # /ui/ is the showcase page, not a bare screen: it is what a reviewer
-        # lands on, and it links out to every other page.  Call the view
-        # directly so the auth middleware does not turn this into a login
+        # /ui/preview/ is the showcase page, not a bare screen: it is what a
+        # reviewer lands on, and it links out to every other page.  Call the
+        # view directly so the auth middleware does not turn this into a login
         # redirect.
-        match = resolve("/ui/")
-        response = match.func(RequestFactory().get("/ui/"))
+        match = resolve("/ui/preview/")
+        response = match.func(RequestFactory().get("/ui/preview/"))
         self.assertEqual(response.status_code, 302)
-        self.assertEqual(response.url, "/ui/demo.html")
+        self.assertEqual(response.url, "/ui/preview/demo.html")
 
     def test_demo_page_serves_and_links_every_screen(self):
-        response, body = _fetch("/ui/demo.html")
+        response, body = _fetch("/ui/preview/demo.html")
         self.assertEqual(response.status_code, 200)
         for page in (
             b"desk-v12.html",
@@ -70,19 +73,26 @@ class UiPreviewRouteTests(SimpleTestCase):
 
     def test_relative_assets_serve(self):
         # The pages link fonts/, v12.css and v12.js relatively, so every one of
-        # them has to resolve under the same /ui/ mount.
-        for url in ("/ui/v12.css", "/ui/v12.js", "/ui/fonts/satoshi-400.woff2"):
+        # them has to resolve under the same /ui/preview/ mount.
+        for url in (
+            "/ui/preview/v12.css",
+            "/ui/preview/v12.js",
+            "/ui/preview/fonts/satoshi-400.woff2",
+        ):
             with self.subTest(url=url):
                 response, body = _fetch(url)
                 self.assertEqual(response.status_code, 200)
                 self.assertGreater(len(body), 1000)
 
     def test_traversal_is_refused(self):
-        for url in ("/ui/../settings.py", "/ui/desk-v12.html/../../settings.py"):
+        for url in (
+            "/ui/preview/../settings.py",
+            "/ui/preview/desk-v12.html/../../settings.py",
+        ):
             with self.subTest(url=url):
                 with self.assertRaises(Exception):
                     _fetch(url)
 
     def test_missing_page_404s(self):
         with self.assertRaises(Exception):
-            _fetch("/ui/does-not-exist.html")
+            _fetch("/ui/preview/does-not-exist.html")

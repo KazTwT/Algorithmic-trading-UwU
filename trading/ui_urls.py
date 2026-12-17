@@ -1,0 +1,26 @@
+"""URLs for the Instrument v12 UI, mounted at ``/ui/``.
+
+The pages are real Django views over the ORM (see ``trading.ui_views``).  The
+original static mockups stay available under ``/ui/preview/`` so the design
+showcase (``/ui/demo.html``) and the screenshot tooling keep working.
+"""
+
+from django.urls import path
+
+from . import ui_views
+
+app_name = "ui"
+
+urlpatterns = [
+    path("", ui_views.desk, name="desk"),
+    path("desk/", ui_views.desk, name="desk_direct"),
+    path("accounts/", ui_views.accounts, name="accounts"),
+    path("accounts/<int:portfolio_id>/", ui_views.account, name="account"),
+    path("signals/", ui_views.signals, name="signals"),
+    path("universe/", ui_views.universe, name="universe"),
+    path("how/", ui_views.how, name="how"),
+    path("simulator/", ui_views.simulator, name="simulator"),
+    path("settings/", ui_views.settings, name="settings"),
+    path("states/", ui_views.states, name="states"),
+    path("prefs/", ui_views.prefs, name="prefs"),
+]

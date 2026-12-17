@@ -1,0 +1,461 @@
+{% extends "ui/base.html" %}
+{% load static %}
+
+{% block main %}
+<div class="ovl" role="dialog" aria-modal="true" aria-labelledby="set-t">
+  <div class="ovl-sheet">
+    <header class="ovl-head">
+      <div class="ovl-title">
+        <h2 id="set-t">Settings</h2>
+        <div class="ovl-meta">
+          {{ settings.get_strategy_display|default:settings.strategy }} · paper ·
+          updated {{ settings.updated_at|date:"d M H:i" }} ET
+        </div>
+      </div>
+      <div class="ovl-search">
+        <svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+        <input class="input" id="set-q" type="search" placeholder="Search settings" aria-label="Search settings">
+      </div>
+      <a class="ovl-x" href="{% url 'ui:desk' %}" aria-label="Close settings">
+        <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </a>
+    </header>
+
+    <nav class="ovl-nav" aria-label="Settings sections">
+      <a class="ovl-ni on" href="#sec-trading" data-go="sec-trading"><svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 24 24"><path d="M3 15l5-5 4 4 9-9"/><path d="M16 5h5v5"/></svg><span>Trading</span></a>
+      <a class="ovl-ni" href="#sec-risk" data-go="sec-risk"><svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg><span>Risk</span></a>
+      <a class="ovl-ni" href="#sec-orders" data-go="sec-orders"><svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 24 24"><path d="M3 12h5l2 3h4l2-3h5"/><path d="M5.5 5h13l2.5 7v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5Z"/></svg><span>Orders</span></a>
+      <a class="ovl-ni" href="#sec-costs" data-go="sec-costs"><svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 24 24"><rect x="2.5" y="5.5" width="19" height="13" rx="3"/><path d="M2.5 10h19"/><path d="M6.5 14.5h3.5"/></svg><span>Costs</span></a>
+      <a class="ovl-ni" href="#sec-data" data-go="sec-data"><svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18Z"/></svg><span>Data</span></a>
+      <a class="ovl-ni" href="#sec-alerts" data-go="sec-alerts"><svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 24 24"><path d="M18 8.5a6 6 0 1 0-12 0c0 5.5-2 6.5-2 6.5h16s-2-1-2-6.5"/><path d="M10.2 19.5a2 2 0 0 0 3.6 0"/></svg><span>Alerts</span></a>
+      <a class="ovl-ni" href="#sec-access" data-go="sec-access"><svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5v-3a4 4 0 0 1 8 0v3"/></svg><span>Access</span></a>
+      <a class="ovl-ni" href="#sec-display" data-go="sec-display"><svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/></svg><span>Display</span></a>
+      <a class="ovl-ni" href="#sec-dev" data-go="sec-dev"><svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 24 24"><path d="m8 8-4 4 4 4"/><path d="m16 8 4 4-4 4"/></svg><span>Developer</span></a>
+      <div class="ovl-nav-foot">v10.1 · {{ settings.updated_at|date:"Y.m.d" }}</div>
+    </nav>
+
+    <form class="ovl-body" id="settings-form" data-save-settings
+          action="{% url 'trading:save_settings' %}" method="post">
+      {% csrf_token %}
+
+      <!-- ===== trading ===== -->
+      <section class="ovl-sec on" id="sec-trading" data-sec>
+        <h3>How this account trades</h3>
+        <p class="ovl-sub">These decide everything. A change applies to the next evaluation —
+          nothing takes effect mid-session.</p>
+        <div class="ovl-rows">
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Strategy</div>
+              <div class="row-s">V10.1 is the live engine. V11 is the multi-slot allocator and is
+                research-only — selecting it does not change how the book trades.</div>
+            </div>
+            <select class="select" name="strategy" aria-label="Strategy">
+              <option value="v10" {% if settings.strategy == 'v10' %}selected{% endif %}>V10.1 — leveraged rotation</option>
+              <option value="v11" {% if settings.strategy == 'v11' %}selected{% endif %}>V11 — multi-slot (research)</option>
+            </select>
+          </div>
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Auto-trading</div>
+              <div class="row-s">When on, the autotrader executes signals on its own schedule.
+                When off, signals queue and wait for you.</div>
+            </div>
+            <button type="button" class="switch" role="switch"
+                    aria-checked="{{ settings.auto_trading_enabled|yesno:'true,false' }}"
+                    data-switch="auto_trading_enabled" aria-label="Auto-trading"></button>
+            <input type="hidden" name="auto_trading_enabled"
+                   value="{% if settings.auto_trading_enabled %}on{% endif %}">
+          </div>
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Evaluation interval</div>
+              <div class="row-s">Minutes between cycles. Below one minute switches the engine into
+                rapid-fire mode automatically.</div>
+            </div>
+            <input class="input" type="number" min="1" max="1440" step="1"
+                   name="execution_interval_minutes" value="{{ settings.execution_interval_minutes }}"
+                   aria-label="Evaluation interval in minutes">
+          </div>
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Rapid fire</div>
+              <div class="row-s">Polls every few seconds instead of every few minutes. Saved
+                separately from the rest of this form.</div>
+            </div>
+            <button type="button" class="switch" role="switch"
+                    aria-checked="{{ settings.rapid_fire_enabled|yesno:'true,false' }}"
+                    data-switch="rapid_fire_enabled" aria-label="Rapid fire"></button>
+            <input type="hidden" name="rapid_fire_enabled" data-split="rapid"
+                   value="{% if settings.rapid_fire_enabled %}on{% endif %}">
+            <input class="input" type="number" min="2" max="3600" step="1"
+                   name="rapid_fire_interval_seconds" data-split="rapid"
+                   value="{{ settings.rapid_fire_interval_seconds }}"
+                   aria-label="Rapid fire interval in seconds">
+          </div>
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Target account</div>
+              <div class="row-s">Which book the autotrader trades. Other accounts are untouched.</div>
+            </div>
+            <select class="select" name="target_portfolio_id" aria-label="Target account">
+              {% for a in accounts %}
+              <option value="{{ a.id }}" {% if current_account and a.id == current_account.id %}selected{% endif %}>{{ a.name }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== risk ===== -->
+      <section class="ovl-sec" id="sec-risk" data-sec>
+        <h3>Risk</h3>
+        <p class="ovl-sub">Hard limits. The engine refuses an order that would breach one, so a
+          bad number here is a brake, not a suggestion.</p>
+        <div class="ovl-rows">
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Stop loss</div>
+              <div class="row-s">Exit a position after this much loss from entry.</div>
+            </div>
+            <input class="input" type="number" step="0.1" min="0" name="stop_loss_pct"
+                   value="{{ settings.stop_loss_pct }}" aria-label="Stop loss percent">
+          </div>
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Profit target</div>
+              <div class="row-s">Take the position off after this much gain.</div>
+            </div>
+            <input class="input" type="number" step="0.1" min="0" name="profit_target_pct"
+                   value="{{ settings.profit_target_pct }}" aria-label="Profit target percent">
+          </div>
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Trailing stop</div>
+              <div class="row-s">Exit after this much give-back from the peak.</div>
+            </div>
+            <input class="input" type="number" step="0.1" min="0" name="trailing_stop_pct"
+                   value="{{ settings.trailing_stop_pct }}" aria-label="Trailing stop percent">
+          </div>
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Max capital per stock</div>
+              <div class="row-s">Dollar ceiling on a single name, regardless of weight.</div>
+            </div>
+            <input class="input" type="number" step="100" min="0" name="max_capital_per_stock"
+                   value="{{ settings.max_capital_per_stock }}" aria-label="Max capital per stock">
+          </div>
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Max position weight</div>
+              <div class="row-s">Percent of the book one name may occupy.</div>
+            </div>
+            <input class="input" type="number" step="0.5" min="0" max="100"
+                   name="max_position_pct_portfolio" value="{{ settings.max_position_pct_portfolio }}"
+                   aria-label="Max position percent of portfolio">
+          </div>
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Max margin ratio</div>
+              <div class="row-s">Gross exposure ceiling as a multiple of equity.</div>
+            </div>
+            <input class="input" type="number" step="0.05" min="1" name="max_portfolio_margin_ratio"
+                   value="{{ settings.max_portfolio_margin_ratio }}" aria-label="Max margin ratio">
+          </div>
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Circuit breaker</div>
+              <div class="row-s">Halt trading after this drawdown from the peak.</div>
+            </div>
+            <input class="input" type="number" step="0.5" min="0" name="circuit_breaker_drawdown_pct"
+                   value="{{ settings.circuit_breaker_drawdown_pct }}" aria-label="Circuit breaker drawdown percent">
+          </div>
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Kill switch</div>
+              <div class="row-s">Blocks every new order immediately. Existing positions are not
+                sold — this stops the engine, it does not liquidate.</div>
+            </div>
+            <button type="button" class="switch" role="switch"
+                    aria-checked="{{ settings.kill_switch_active|yesno:'true,false' }}"
+                    data-switch="kill_switch_active" aria-label="Kill switch"></button>
+            <input type="hidden" name="kill_switch_active"
+                   value="{% if settings.kill_switch_active %}on{% endif %}">
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== orders ===== -->
+      <section class="ovl-sec" id="sec-orders" data-sec>
+        <h3>Orders</h3>
+        <p class="ovl-sub">How an order is built and when it is allowed to go out.</p>
+        <div class="ovl-rows">
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Execution mode</div>
+              <div class="row-s">Auto sends orders straight to the broker. Manual queues them for
+                approval.</div>
+            </div>
+            <select class="select" name="execution_mode" aria-label="Execution mode">
+              <option value="auto" {% if settings.execution_mode == 'auto' %}selected{% endif %}>Auto</option>
+              <option value="manual" {% if settings.execution_mode == 'manual' %}selected{% endif %}>Manual</option>
+            </select>
+          </div>
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Market hours only</div>
+              <div class="row-s">Refuse to submit outside the regular session.</div>
+            </div>
+            <button type="button" class="switch" role="switch"
+                    aria-checked="{{ settings.market_hours_only|yesno:'true,false' }}"
+                    data-switch="market_hours_only" aria-label="Market hours only"></button>
+            <input type="hidden" name="market_hours_only"
+                   value="{% if settings.market_hours_only %}on{% endif %}">
+          </div>
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Auto-unpend signals</div>
+              <div class="row-s">Releases a parked signal once its block clears, without a click.</div>
+            </div>
+            <button type="button" class="switch" role="switch"
+                    aria-checked="{{ settings.auto_unpend_signals|yesno:'true,false' }}"
+                    data-switch="auto_unpend_signals" aria-label="Auto-unpend signals"></button>
+            <input type="hidden" name="auto_unpend_signals"
+                   value="{% if settings.auto_unpend_signals %}on{% endif %}">
+          </div>
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Overnight execution</div>
+              <div class="row-s">Whether orders may be routed to the overnight session.</div>
+            </div>
+            <select class="select" name="overnight_execution_mode" aria-label="Overnight execution mode">
+              <option value="off" {% if settings.overnight_execution_mode == 'off' %}selected{% endif %}>Off</option>
+              <option value="entry_only" {% if settings.overnight_execution_mode == 'entry_only' %}selected{% endif %}>Entry only</option>
+              <option value="both" {% if settings.overnight_execution_mode == 'both' %}selected{% endif %}>Entry and exit</option>
+            </select>
+          </div>
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Overnight entry tolerance</div>
+              <div class="row-s">How far the overnight price may drift from the decision price
+                before the entry is abandoned.</div>
+            </div>
+            <input class="input" type="number" step="0.05" min="0"
+                   name="overnight_entry_tolerance_pct" value="{{ settings.overnight_entry_tolerance_pct }}"
+                   aria-label="Overnight entry tolerance percent">
+          </div>
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Overnight exit tolerance</div>
+              <div class="row-s">The same guard on the way out. Exits get a wider band because
+                getting out matters more than getting a price.</div>
+            </div>
+            <input class="input" type="number" step="0.05" min="0"
+                   name="overnight_exit_tolerance_pct" value="{{ settings.overnight_exit_tolerance_pct }}"
+                   aria-label="Overnight exit tolerance percent">
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== costs ===== -->
+      <section class="ovl-sec" id="sec-costs" data-sec>
+        <h3>Costs</h3>
+        <p class="ovl-sub">The overnight session is thin. These are the spread limits that decide
+          whether a fill is worth taking there at all.</p>
+        <div class="ovl-rows">
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Max entry spread</div>
+              <div class="row-s">Skip an overnight entry when the quoted spread is wider than this.</div>
+            </div>
+            <input class="input" type="number" step="1" min="0" name="overnight_max_spread_bps"
+                   value="{{ settings.overnight_max_spread_bps }}" aria-label="Max overnight entry spread in basis points">
+          </div>
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Max exit spread</div>
+              <div class="row-s">A wider allowance on the way out — a bad exit is worse than a
+                bad entry.</div>
+            </div>
+            <input class="input" type="number" step="1" min="0" name="overnight_exit_max_spread_bps"
+                   value="{{ settings.overnight_exit_max_spread_bps }}" aria-label="Max overnight exit spread in basis points">
+          </div>
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Slippage alert</div>
+              <div class="row-s">Raise an alert when a fill misses its reference price by more
+                than this.</div>
+            </div>
+            <input class="input" type="number" step="1" min="0" name="slippage_alert_cap_bps"
+                   value="{{ settings.slippage_alert_cap_bps }}" aria-label="Slippage alert cap in basis points">
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== data ===== -->
+      <section class="ovl-sec" id="sec-data" data-sec>
+        <h3>Data</h3>
+        <p class="ovl-sub">Read-only. The engine will not size a position on a stale price.</p>
+        <div class="ovl-rows">
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Price freshness</div>
+              <div class="row-s">A bar older than four days makes the ticker ineligible for that
+                cycle. It is skipped, never interpolated.</div>
+            </div>
+            <span class="badge">≤ 4 days</span>
+          </div>
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Signal window</div>
+              <div class="row-s">The ranking is a 60-session t-statistic. It is the only ranking
+                signal the book uses.</div>
+            </div>
+            <span class="badge">60 sessions</span>
+          </div>
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Low bandwidth mode</div>
+              <div class="row-s">Fewer refreshes and smaller payloads. Slower to react, cheaper
+                to run.</div>
+            </div>
+            <button type="button" class="switch" role="switch"
+                    aria-checked="{{ settings.low_bandwidth_mode|yesno:'true,false' }}"
+                    data-switch="low_bandwidth_mode" aria-label="Low bandwidth mode"></button>
+            <input type="hidden" name="low_bandwidth_mode"
+                   value="{% if settings.low_bandwidth_mode %}on{% endif %}">
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== alerts ===== -->
+      <section class="ovl-sec" id="sec-alerts" data-sec>
+        <h3>Alerts</h3>
+        <p class="ovl-sub">What is allowed to stop the engine without you.</p>
+        <div class="ovl-rows">
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Auto kill switch on anomaly</div>
+              <div class="row-s">Trips the kill switch when the engine sees something it cannot
+                explain — a price jump, a rejected order storm, a broken feed.</div>
+            </div>
+            <button type="button" class="switch" role="switch"
+                    aria-checked="{{ settings.auto_kill_switch_on_anomaly|yesno:'true,false' }}"
+                    data-switch="auto_kill_switch_on_anomaly" aria-label="Auto kill switch on anomaly"></button>
+            <input type="hidden" name="auto_kill_switch_on_anomaly"
+                   value="{% if settings.auto_kill_switch_on_anomaly %}on{% endif %}">
+          </div>
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Circuit breaker state</div>
+              <div class="row-s">Read-only. Reset it from the desk once the cause is understood.</div>
+            </div>
+            <span class="badge {% if settings.circuit_breaker_triggered %}badge-neg{% else %}badge-pos{% endif %} badge-dot">
+              {% if settings.circuit_breaker_triggered %}Tripped{% else %}Clear{% endif %}
+            </span>
+          </div>
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Max signals per cycle</div>
+              <div class="row-s">Caps how many proposals one evaluation may emit.</div>
+            </div>
+            <input class="input" type="number" step="1" min="5" max="50" name="max_signals"
+                   value="{{ settings.max_signals }}" aria-label="Max signals per cycle">
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== access ===== -->
+      <section class="ovl-sec" id="sec-access" data-sec>
+        <h3>Access</h3>
+        <p class="ovl-sub">Short selling is off by default. Turning it on does not create a short —
+          it only allows the engine to propose one.</p>
+        <div class="ovl-rows">
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Short selling</div>
+              <div class="row-s">Allow short proposals. Long-only is the default and the tested
+                configuration.</div>
+            </div>
+            <button type="button" class="switch" role="switch"
+                    aria-checked="{{ settings.short_selling_enabled|yesno:'true,false' }}"
+                    data-switch="short_selling_enabled" aria-label="Short selling"></button>
+            <input type="hidden" name="short_selling_enabled"
+                   value="{% if settings.short_selling_enabled %}on{% endif %}">
+          </div>
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Max short exposure</div>
+              <div class="row-s">Percent of the book that may be short at once.</div>
+            </div>
+            <input class="input" type="number" step="0.5" min="0" max="100"
+                   name="max_short_exposure_pct" value="{{ settings.max_short_exposure_pct }}"
+                   aria-label="Max short exposure percent">
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== display ===== -->
+      <section class="ovl-sec" id="sec-display" data-sec>
+        <h3>How it reads</h3>
+        <p class="ovl-sub">Reading preferences. They change nothing about how the book trades.</p>
+        <div class="ovl-rows">
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Theme</div>
+              <div class="row-s">Dark is the default. Light is a white sheet with the same layout
+                and the same numbers.</div>
+            </div>
+            <select class="select" id="set-theme" aria-label="Theme">
+              <option value="dark">Dark</option>
+              <option value="light">Light</option>
+            </select>
+          </div>
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Explain like I’m 5 <span class="badge badge-warn">Beta</span></div>
+              <div class="row-s">Rewrites the explanations on How it works in plain words. Every
+                number, threshold and setting stays exactly the same — only the wording changes.</div>
+            </div>
+            <button type="button" class="switch" role="switch"
+                    aria-checked="{{ pref_eli5|yesno:'true,false' }}"
+                    data-switch="eli5" aria-label="Explain like I am 5"></button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== developer ===== -->
+      <section class="ovl-sec" id="sec-dev" data-sec>
+        <h3>Developer</h3>
+        <p class="ovl-sub">Tools that are not part of the trading loop.</p>
+        <div class="ovl-rows">
+          <div class="row">
+            <div class="row-main">
+              <div class="row-t">Show developer tools</div>
+              <div class="row-s">Adds the Simulator to the sidebar. It replays a strategy over
+                history and never touches a real account.</div>
+            </div>
+            <button type="button" class="switch" role="switch"
+                    aria-checked="{{ settings.developer_mode|yesno:'true,false' }}"
+                    data-switch="developer_mode" aria-label="Show developer tools"></button>
+            <input type="hidden" name="developer_mode"
+                   value="{% if settings.developer_mode %}on{% endif %}">
+          </div>
+        </div>
+      </section>
+
+      <p class="ovl-empty" id="set-empty">Nothing in settings matches that search.</p>
+    </form>
+
+    <footer class="ovl-foot">
+      <span class="saved" id="set-saved">
+        Saved <b>{{ settings.updated_at|date:"H:i" }} ET</b> · applies to
+        <b>{{ account_count }}</b> account{{ account_count|pluralize }}
+      </span>
+      <span class="sp"></span>
+      <a class="btn btn-ghost" href="{% url 'ui:desk' %}">Cancel</a>
+      <button type="submit" form="settings-form" class="btn btn-primary">Save changes</button>
+    </footer>
+  </div>
+</div>
+{% endblock %}

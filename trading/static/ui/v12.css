@@ -1,0 +1,1019 @@
+/* Inter — variable, 100-900, latin subset. One face for both themes: it is the
+   only one of the two candidates with real tabular figures, which every metric
+   in this product depends on. */
+@font-face{font-family:'Inter';src:url('fonts/inter-var.woff2') format('woff2');font-weight:100 900;font-display:swap}
+
+:root{
+  /* surfaces — three tiers, never pure black */
+  --bg:#0C0D10;
+  --panel:#141519;
+  --panel-2:#1A1C21;
+  --panel-3:#22252B;
+  /* one step below --panel, for the cards that carry the model's live state.
+     Not pure black: #08090B still separates from --bg #0C0D10. */
+  --deep:#08090B;
+  --line:rgba(255,255,255,.07);
+  --line-2:rgba(255,255,255,.12);
+  --rail-bg:#0C0D10;
+
+  /* text — three steps. --t3 is the floor and it still clears 4.5:1 on
+     --panel-3, the lightest surface any of it sits on. */
+  --t1:#E4E6EA;
+  --t2:#AEB4BE;
+  --t3:#868C96;
+
+  /* the one accent. Everything interactive reads this; nothing else does. */
+  --accent:#4C7DF0;
+  --accent-bg:rgba(76,125,240,.12);
+  --accent-line:rgba(76,125,240,.26);
+  /* fills carry white text, so they are a step darker than the accent used as
+     text on a dark surface. Same hue, two lightnesses, one accent. */
+  --accent-fill:#3F6FE0;
+  --accent-ink:#FFFFFF;
+
+  /* semantic — data only, never decoration */
+  --pos:#45A65A;
+  --pos-bg:rgba(69,166,90,.12);
+  --pos-line:rgba(69,166,90,.24);
+  --pos-glow:rgba(69,166,90,.14);
+  --pos-zone:rgba(69,166,90,.30);
+  --neg:#EC6259;
+  --neg-bg:rgba(236,98,89,.12);
+  --neg-line:rgba(236,98,89,.24);
+  --neg-zone:rgba(236,98,89,.26);
+  --warn:#C08A2E;
+  --warn-bg:rgba(192,138,46,.12);
+  --warn-line:rgba(192,138,46,.24);
+  --warn-zone:rgba(192,138,46,.30);
+
+  /* inverse — text that sits on a --t1 fill */
+  --inv:#0C0D10;
+  --t1-glow:rgba(228,230,234,.10);
+  --shadow:0 8px 24px rgba(0,0,0,.5);
+  --shadow-rail:0 0 0 1px rgba(255,255,255,.06),16px 0 48px rgba(0,0,0,.55);
+  /* the scrim behind an overlay sheet, and the sheet's own lift */
+  --scrim:rgba(6,7,9,.62);
+  --shadow-ovl:0 32px 90px rgba(0,0,0,.62);
+
+  /* type scale — real jumps, not 0.5px. The top of the scale is deliberately
+     restrained: a 58px hero number reads as a consumer app, not a terminal. */
+  --fs-11:11px; --fs-12:12px; --fs-13:13px; --fs-14:14px; --fs-15:15px;
+  --fs-16:16px; --fs-20:18px; --fs-28:24px; --fs-44:32px; --fs-56:40px;
+
+  --rail:64px;
+  --rail-open:232px;
+  /* radius scale — four steps, nothing in between */
+  --r-xs:5px; --r-sm:7px; --r:10px; --r-lg:14px;
+  --ease:140ms cubic-bezier(.4,0,.2,1);
+}
+
+/* ============ light theme ============
+   A palette swap and nothing else. Every structural rule in this file is
+   theme-agnostic, so the two themes are the same layout in different colours —
+   same rail width, same card order, same radii, same type scale. If a rule here
+   changes geometry, it belongs in the base stylesheet instead. */
+html[data-theme="light"]{
+  --bg:#F7F8FA;
+  --panel:#FFFFFF;
+  --panel-2:#F4F5F7;
+  --panel-3:#E9EBEF;
+  --deep:#EDEFF3;
+  --line:#E4E6EA;
+  --line-2:#D0D4DB;
+  --rail-bg:#FFFFFF;
+
+  --t1:#111318;
+  --t2:#414751;
+  --t3:#646B76;
+
+  /* #4C7DF0 is 3.1:1 on white — the accent darkens to clear AA for text and
+     keeps the brand hue for fills. */
+  --accent:#2F62D4;
+  --accent-bg:rgba(47,98,212,.08);
+  --accent-line:rgba(47,98,212,.22);
+  --accent-fill:#2F62D4;
+  --accent-ink:#FFFFFF;
+
+  --pos:#17702F;
+  --pos-bg:rgba(23,112,47,.09);
+  --pos-line:rgba(23,112,47,.22);
+  --pos-glow:rgba(23,112,47,.14);
+  --pos-zone:rgba(23,112,47,.20);
+  --neg:#C42B2B;
+  --neg-bg:rgba(196,43,43,.07);
+  --neg-line:rgba(196,43,43,.22);
+  --neg-zone:rgba(196,43,43,.16);
+  --warn:#8F6100;
+  --warn-bg:rgba(143,97,0,.09);
+  --warn-line:rgba(143,97,0,.22);
+  --warn-zone:rgba(143,97,0,.20);
+
+  --inv:#FFFFFF;
+  --t1-glow:rgba(17,19,24,.10);
+  --shadow:0 8px 24px rgba(16,24,40,.08);
+  --shadow-rail:0 0 0 1px rgba(16,24,40,.06),16px 0 48px rgba(16,24,40,.10);
+  --scrim:rgba(23,26,33,.42);
+  --shadow-ovl:0 32px 90px rgba(16,24,40,.22);
+}
+html[data-theme="light"] body{color-scheme:light}
+
+*{box-sizing:border-box;margin:0;padding:0}
+/* the UA [hidden] rule loses to any author display: on the same element, so
+   filtered rows/cards need this to actually disappear */
+[hidden]{display:none!important}
+html,body{height:100%}
+body{
+  background:var(--bg);color:var(--t1);
+  font:400 14px/1.55 Inter,-apple-system,BlinkMacSystemFont,system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;
+  font-variant-numeric:tabular-nums;
+}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+a{color:inherit;text-decoration:none}
+svg{display:block}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:var(--r-xs)}
+
+/* ============ rail: 64px icon rail, expands to 232px on hover ============ */
+.rail{
+  position:fixed;left:0;top:0;bottom:0;width:var(--rail);z-index:40;
+  background:var(--rail-bg);border-right:1px solid var(--line);overflow:hidden;
+  transition:width 200ms cubic-bezier(.4,0,.2,1),box-shadow 200ms cubic-bezier(.4,0,.2,1);
+}
+.rail:hover,.rail:focus-within,.rail.open{width:var(--rail-open);box-shadow:var(--shadow-rail)}
+
+/* fixed inner width so nothing reflows while the rail animates */
+.rail-inner{width:var(--rail-open);height:100%;display:flex;flex-direction:column;padding:12px 0}
+
+.logo-row{display:flex;align-items:center;gap:12px;height:44px;padding-left:12px}
+.logo{
+  width:40px;height:40px;flex:0 0 40px;border-radius:50%;background:var(--t1);color:var(--inv);
+  display:grid;place-items:center;font-size:15px;font-weight:700;letter-spacing:-.02em;
+}
+.wordmark{font-size:14px;font-weight:600;letter-spacing:-.01em;white-space:nowrap;color:var(--t1)}
+
+/* nav sits in the vertical middle of the rail */
+.nav{margin:auto 0;display:flex;flex-direction:column;gap:6px;padding-left:12px}
+.nav-item{
+  position:relative;display:flex;align-items:center;gap:12px;height:44px;width:208px;
+  border-radius:var(--r-sm);color:var(--t3);
+  transition:color 160ms cubic-bezier(.4,0,.2,1);
+}
+/* Circular icon buttons with a hairline ring — the ring is what makes a 40px
+   glyph read as a control instead of a floating shape. */
+.ico{
+  width:40px;height:40px;flex:0 0 40px;border-radius:50%;display:grid;place-items:center;
+  border:1px solid var(--line-2);background:transparent;
+  transition:background 160ms cubic-bezier(.4,0,.2,1),color 160ms cubic-bezier(.4,0,.2,1),
+    border-color 160ms cubic-bezier(.4,0,.2,1);
+}
+.ico svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.7;fill:none;
+  stroke-linecap:round;stroke-linejoin:round}
+.nav-item:hover{color:var(--t1)}
+.nav-item:focus-visible{outline-offset:-2px;border-radius:var(--r-sm)}
+.nav-item:hover .ico{background:var(--panel-2);border-color:var(--line-2)}
+
+/* Active state inverts the disc: filled with the text colour, glyph in the page
+   colour. No accent fill — a saturated blue disc on every page reads as a toy. */
+.nav-item.on{color:var(--t1)}
+.nav-item.on .ico{background:var(--t1);color:var(--inv);border-color:var(--t1)}
+.nav-item.on:hover .ico{background:var(--t1);color:var(--inv);border-color:var(--t1)}
+
+/* labels: fade in after the panel has started opening, fade out first on close.
+   Scoped to .rail — .txt is also used by the position card's weight caption,
+   which must stay visible. */
+.rail .txt{font-size:13px;font-weight:500;white-space:nowrap;
+  opacity:0;transform:translateX(-6px);
+  transition:opacity 100ms ease,transform 100ms ease}
+.rail:hover .txt,.rail:focus-within .txt,.rail.open .txt{opacity:1;transform:none;
+  transition:opacity 120ms ease 80ms,transform 120ms ease 80ms}
+.wordmark{opacity:0;transform:translateX(-6px);
+  transition:opacity 100ms ease,transform 100ms ease}
+.rail:hover .wordmark,.rail:focus-within .wordmark,.rail.open .wordmark{opacity:1;transform:none;
+  transition:opacity 120ms ease 80ms,transform 120ms ease 80ms}
+
+.rail-foot{padding-left:12px;display:flex;flex-direction:column;gap:6px}
+
+/* ============ shell ============ */
+.shell{margin-left:var(--rail);min-height:100vh;display:flex;flex-direction:column;padding-bottom:44px}
+
+/* ============ top bar ============ */
+.topbar{
+  display:flex;align-items:center;gap:12px;padding:16px 24px;
+  position:sticky;top:0;z-index:20;background:var(--bg);
+  border-bottom:1px solid var(--line);
+}
+.brand{display:flex;align-items:baseline;gap:10px}
+.brand h1{font-size:var(--fs-20);font-weight:600;letter-spacing:-.02em;line-height:1}
+.chip{
+  display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 7px;border-radius:var(--r-xs);
+  background:var(--panel-2);border:1px solid var(--line);
+  font-size:var(--fs-11);font-weight:500;color:var(--t2);letter-spacing:.01em;
+}
+.spacer{flex:1}
+
+.clock{display:flex;align-items:center;gap:9px;font-size:var(--fs-12);color:var(--t2)}
+.clock .dot{width:6px;height:6px;border-radius:50%;background:var(--pos);flex:0 0 6px}
+.clock b{color:var(--t1);font-weight:500}
+.clock .sep{width:1px;height:14px;background:var(--line-2)}
+.clock .muted{color:var(--t3)}
+
+.status{
+  display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 10px;border-radius:var(--r-sm);
+  background:var(--pos-bg);color:var(--pos);font-size:var(--fs-12);font-weight:600;
+  border:1px solid var(--pos-line);
+}
+.status .pulse{width:6px;height:6px;border-radius:50%;background:var(--pos);position:relative}
+.status .pulse::after{content:"";position:absolute;inset:-3px;border-radius:50%;background:var(--pos);
+  opacity:.4;animation:pulse 2.2s ease-out infinite}
+@keyframes pulse{0%{transform:scale(.6);opacity:.5}70%{transform:scale(1.7);opacity:0}100%{opacity:0}}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:32px;padding:0 12px;
+  border-radius:var(--r-sm);font-size:var(--fs-13);font-weight:500;
+  transition:background var(--ease),color var(--ease),border-color var(--ease)}
+.btn svg{stroke:currentColor;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round}
+.btn-ghost{background:var(--panel-2);color:var(--t1);border:1px solid var(--line)}
+.btn-ghost:hover{background:var(--panel-3);border-color:var(--line-2)}
+.btn-primary{background:var(--accent-fill);color:var(--accent-ink);font-weight:600}
+.btn-primary:hover{background:var(--accent-fill);filter:brightness(1.08)}
+.btn-danger{background:var(--neg-bg);color:var(--neg);border:1px solid var(--neg-line);font-weight:600}
+.btn-danger:hover{background:var(--neg);color:var(--inv);border-color:var(--neg)}
+.btn-sm{height:26px;padding:0 9px;font-size:var(--fs-12);border-radius:var(--r-xs)}
+.btn-icon{width:32px;padding:0}
+
+/* ============ grid ============ */
+.grid{width:100%;max-width:1440px;margin:0 auto;padding:20px 24px 8px;
+  display:grid;grid-template-columns:repeat(12,1fr);gap:24px;align-items:stretch}
+.span3{grid-column:span 3}.span4{grid-column:span 4}.span5{grid-column:span 5}
+.span6{grid-column:span 6}
+.span7{grid-column:span 7}.span8{grid-column:span 8}.span12{grid-column:span 12}
+
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-lg);
+  transition:border-color var(--ease)}
+.panel:hover{border-color:var(--line-2)}
+/* a black card. Used sparingly — two per page at most, so the eye has somewhere
+   to land instead of reading every card as the same weight. */
+.panel.deep{background:var(--deep)}
+
+/* section label — the only uppercase in the page */
+/* Sentence case, not uppercase micro-caps. Uppercase labels on every card is a
+   2015 dashboard tell; the reference sets them as quiet sentence-case text. */
+.lbl{font-size:var(--fs-12);font-weight:500;letter-spacing:0;color:var(--t2)}
+/* button label — must NOT inherit .lbl's uppercase micro-label treatment */
+.theme-lbl{text-transform:none;letter-spacing:0;font-weight:500}
+
+/* ============ hero: equity + chart ============ */
+.hero{padding:24px 24px 0;display:flex;flex-direction:column;overflow:hidden;position:relative}
+.hero-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.eq-num{font-size:var(--fs-56);font-weight:600;letter-spacing:-.03em;line-height:1;
+  margin-top:8px;color:var(--t1)}
+.eq-row{display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
+.delta{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 8px;border-radius:var(--r-xs);
+  font-size:var(--fs-12);font-weight:600}
+.delta.up{background:var(--pos-bg);color:var(--pos)}
+.delta.down{background:var(--neg-bg);color:var(--neg)}
+.delta svg{width:12px;height:12px;stroke:currentColor;stroke-width:2.4;fill:none;
+  stroke-linecap:round;stroke-linejoin:round}
+.eq-meta{font-size:var(--fs-13);color:var(--t3)}
+.eq-meta b{color:var(--t2);font-weight:500}
+
+.seg{display:inline-flex;gap:2px;background:var(--panel-2);border:1px solid var(--line);
+  border-radius:var(--r-sm);padding:2px}
+.seg button{height:24px;padding:0 10px;border-radius:var(--r-xs);font-size:var(--fs-12);font-weight:600;
+  color:var(--t3);transition:background var(--ease),color var(--ease)}
+.seg button:hover{color:var(--t1)}
+.seg button.on{background:var(--panel-3);color:var(--t1)}
+
+.chart{position:relative;margin:16px -24px 0;flex:1;min-height:210px}
+/* the svg is absolutely positioned so it can never feed its own height back into
+   .chart's flex sizing — with a height attribute it grew without bound */
+.chart svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.chart .grid-l{stroke:var(--line);stroke-width:1;vector-effect:non-scaling-stroke}
+.chart .base{stroke:var(--line-2);stroke-width:1;stroke-dasharray:4 4;vector-effect:non-scaling-stroke}
+.chart .line{fill:none;stroke:var(--pos);stroke-width:2;stroke-linecap:round;stroke-linejoin:round;
+  vector-effect:non-scaling-stroke}
+.chart .cross{stroke:var(--t3);stroke-width:1;stroke-dasharray:3 3;vector-effect:non-scaling-stroke;
+  opacity:0;transition:opacity var(--ease)}
+.chart .knob{fill:var(--bg);stroke:var(--pos);stroke-width:2.5;vector-effect:non-scaling-stroke;
+  opacity:0;transition:opacity var(--ease)}
+.chart.hovering .cross,.chart.hovering .knob{opacity:1}
+.chart .ylab{font-size:var(--fs-11);fill:var(--t3)}
+.chart .xlab{font-size:var(--fs-11);fill:var(--t3)}
+.tip{position:absolute;top:8px;transform:translateX(-50%);pointer-events:none;
+  background:var(--panel-3);border:1px solid var(--line-2);color:var(--t1);
+  border-radius:var(--r-sm);padding:6px 10px;font-size:var(--fs-12);line-height:1.35;white-space:nowrap;
+  opacity:0;transition:opacity var(--ease);box-shadow:var(--shadow);z-index:5}
+.tip b{font-weight:700}
+.tip .t{color:var(--t3);font-size:var(--fs-11);display:block;margin-bottom:1px}
+.chart.hovering .tip{opacity:1}
+
+/* ============ position card ============ */
+.pos{padding:24px;display:flex;flex-direction:column}
+.pos-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.issuer{width:32px;height:32px;flex:0 0 32px;border-radius:var(--r-sm);display:grid;place-items:center;
+  font-size:var(--fs-13);font-weight:900;letter-spacing:-.02em;background:var(--t1);color:var(--inv)}
+.pos-id{display:flex;align-items:center;gap:12px;margin-top:16px}
+.tk{font-size:var(--fs-16);font-weight:600;letter-spacing:-.01em;line-height:1.2}
+.tk-sub{font-size:var(--fs-12);color:var(--t3);margin-top:2px}
+
+.pos-val{font-size:var(--fs-20);font-weight:600;letter-spacing:-.02em;line-height:1;
+  margin-top:auto;padding-top:20px}
+.pos-pnl{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:var(--fs-13);font-weight:700;
+  color:var(--pos)}
+.pos-pnl .pct{color:var(--t3);font-weight:500}
+
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:0;margin-top:16px;
+  border-top:1px solid var(--line)}
+.kv div{padding:10px 0 0}
+.kv div + div{padding-left:16px;border-left:1px solid var(--line)}
+.kv .k{font-size:var(--fs-11);color:var(--t3);letter-spacing:.01em}
+.kv .v{font-size:var(--fs-14);font-weight:600;margin-top:2px}
+
+.weight{display:flex;align-items:center;gap:10px;margin-top:16px}
+.ring{width:34px;height:34px;flex:0 0 34px;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:4}
+.ring .trk{stroke:var(--line-2)}
+.ring .val{stroke:var(--t1);stroke-linecap:round}
+.weight .txt{font-size:var(--fs-12);color:var(--t3);line-height:1.35}
+.weight .txt b{display:block;font-size:var(--fs-14);font-weight:700;color:var(--t1)}
+
+.sell{width:100%;height:34px;border-radius:var(--r-sm);margin-top:16px;
+  background:var(--neg-bg);color:var(--neg);border:1px solid var(--neg-line);
+  font-size:var(--fs-13);font-weight:700;
+  transition:background var(--ease),color var(--ease),border-color var(--ease)}
+.sell:hover{background:var(--neg);color:var(--inv);border-color:var(--neg)}
+
+/* ============ KPI cards ============
+   One card per figure, not a divided strip. The reference's whole rhythm is
+   "small quiet label, large confident number" — a strip with vertical rules
+   flattens that into a table. */
+.kpi{padding:18px 20px;display:flex;flex-direction:column;gap:14px;align-self:start}
+.kpi-top{display:flex;align-items:center;gap:9px}
+.kpi-ico{width:26px;height:26px;flex:0 0 26px;border-radius:var(--r-xs);display:grid;place-items:center;
+  border:1px solid var(--line);color:var(--t2)}
+.kpi-ico svg{width:14px;height:14px;stroke:currentColor;stroke-width:1.7;fill:none;
+  stroke-linecap:round;stroke-linejoin:round}
+.kpi-k{font-size:var(--fs-12);font-weight:500;color:var(--t2)}
+.kpi-v{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.kpi-n{font-size:var(--fs-28);font-weight:600;letter-spacing:-.03em;line-height:1}
+.kpi-n small{font-size:var(--fs-15);font-weight:500;color:var(--t3);letter-spacing:0;margin-left:1px}
+.kpi-n.neg{color:var(--neg)}
+
+/* ============ regime ============ */
+.regime{padding:24px;display:flex;flex-direction:column}
+.rg-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.rg-now{display:flex;align-items:center;gap:9px;margin-top:14px}
+.rg-now .name{font-size:var(--fs-16);font-weight:600;letter-spacing:-.01em}
+.rg-now .age{font-size:var(--fs-13);color:var(--t3)}
+.rg-now .age b{color:var(--t2);font-weight:500}
+
+/* state machine: nodes on a rail, current one lit */
+.machine{display:grid;grid-template-columns:repeat(5,1fr);gap:0;margin-top:20px;position:relative}
+.machine::before{content:"";position:absolute;left:10%;right:10%;top:9px;height:1px;background:var(--line-2)}
+.node{position:relative;display:flex;flex-direction:column;align-items:center;gap:9px;
+  padding:0 4px;text-align:center;z-index:1}
+.node .pip{width:16px;height:16px;border-radius:50%;background:var(--panel);
+  border:1px solid var(--line-2);display:grid;place-items:center;
+  transition:background var(--ease),border-color var(--ease),box-shadow var(--ease)}
+.node .pip i{width:5px;height:5px;border-radius:50%;background:var(--line-2);display:block}
+.node .nm{font-size:var(--fs-12);font-weight:600;color:var(--t3);line-height:1.2}
+.node .tk2{font-size:var(--fs-11);font-weight:700;color:var(--t3);letter-spacing:.04em}
+.node:hover .pip{border-color:var(--t3)}
+.node:hover .nm{color:var(--t2)}
+.node.on .pip{background:var(--t1);border-color:var(--t1);box-shadow:0 0 0 4px var(--t1-glow)}
+.node.on .pip i{background:var(--inv)}
+.node.on .nm{color:var(--t1);font-weight:700}
+.node.on .tk2{color:var(--t2)}
+
+/* vol gauge */
+.gauge{margin-top:22px;padding-top:20px;border-top:1px solid var(--line)}
+.gauge-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.gauge-head .now{font-size:var(--fs-16);font-weight:700;letter-spacing:-.02em}
+.gauge-head .now small{font-size:var(--fs-12);font-weight:500;color:var(--t3);margin-left:3px}
+.gauge-head .lim{font-size:var(--fs-12);color:var(--t3)}
+.gauge-head .lim b{color:var(--t2);font-weight:500}
+
+.gtrack{position:relative;height:8px;border-radius:var(--r-xs);margin-top:26px;display:flex;gap:2px}
+.gtrack .z{height:100%;border-radius:var(--r-xs)}
+.gtrack .z1{width:33.333%;background:var(--pos-zone)}
+.gtrack .z2{width:20%;background:var(--warn-zone)}
+.gtrack .z3{width:46.667%;background:var(--neg-zone)}
+.gmark{position:absolute;top:-26px;transform:translateX(-50%);background:var(--t1);color:var(--inv);
+  border-radius:var(--r-xs);padding:2px 7px;font-size:var(--fs-11);font-weight:700;white-space:nowrap}
+.gmark::after{content:"";position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);
+  width:2px;height:9px;background:var(--t1)}
+.gtick{position:absolute;top:-4px;width:1px;height:16px;background:var(--line-2)}
+.gtick span{position:absolute;top:19px;left:50%;transform:translateX(-50%);font-size:var(--fs-11);
+  color:var(--t3);white-space:nowrap}
+
+.gnote{font-size:var(--fs-13);line-height:1.55;color:var(--t2);margin-top:30px}
+.gnote b{color:var(--t1);font-weight:700}
+
+.trig{display:grid;grid-template-columns:repeat(4,1fr);gap:0;margin-top:18px;
+  border-top:1px solid var(--line);padding-top:14px}
+.trig div{padding:0}
+.trig div + div{padding-left:16px;border-left:1px solid var(--line)}
+.trig .k{font-size:var(--fs-11);color:var(--t3);letter-spacing:.01em}
+.trig .v{font-size:var(--fs-14);font-weight:600;margin-top:2px}
+.trig .v.up{color:var(--pos)}
+
+/* the vote: 11 chips, not an 11-row table. The Vol column was dropped because it
+   only repeated the state's own vol — it carried no independent information. */
+.votes{display:grid;grid-template-columns:repeat(11,1fr);gap:8px;margin-top:20px;
+  padding-top:18px;border-top:1px solid var(--line)}
+.vote{padding:9px 6px;border:1px solid var(--line);border-radius:var(--r);
+  background:var(--panel-2);text-align:center}
+.vote .vw{display:block;font-size:var(--fs-11);color:var(--t3);font-weight:600;
+  font-variant-numeric:tabular-nums}
+.vote .vs{display:block;font-size:var(--fs-12);font-weight:700;color:var(--t1);margin-top:3px}
+.vote.diff{border-color:var(--warn-zone);background:var(--warn-bg)}
+.vote.diff .vs{color:var(--warn)}
+
+/* ============ activity ============ */
+.act{padding:24px;display:flex;flex-direction:column}
+.feed{list-style:none;margin-top:16px;position:relative;flex:1;display:flex;flex-direction:column}
+.feed::before{content:"";position:absolute;left:5px;top:6px;bottom:6px;width:1px;background:var(--line)}
+.fr{display:grid;grid-template-columns:1fr auto;gap:0 12px;align-items:baseline;
+  padding:0 0 16px 22px;position:relative;flex:1;align-content:start}
+.fr:last-child{padding-bottom:0}
+.fr::before{content:"";position:absolute;left:2px;top:5px;width:7px;height:7px;border-radius:50%;
+  background:var(--panel);border:1px solid var(--line-2)}
+.fr.hot::before{background:var(--pos);border-color:var(--pos);box-shadow:0 0 0 3px var(--pos-glow)}
+.fr .d{font-size:var(--fs-11);font-weight:600;letter-spacing:0;
+  color:var(--t3);grid-column:1/-1;margin-bottom:2px}
+.fr.hot .d{color:var(--pos)}
+.fr .e{font-size:var(--fs-13);color:var(--t2)}
+.fr.hot .e{color:var(--t1);font-weight:500}
+.fr .v{font-size:var(--fs-13);font-weight:700;color:var(--t1);text-align:right;white-space:nowrap}
+
+.next-up{display:flex;align-items:center;gap:10px;margin-top:auto;padding-top:16px;
+  border-top:1px solid var(--line);font-size:var(--fs-13)}
+.next-up .nx{color:var(--t2)}
+.next-up .nv{margin-left:auto;font-weight:700;color:var(--t1)}
+
+/* ============ statusbar ============ */
+.statusbar{position:fixed;left:var(--rail);right:0;bottom:0;z-index:30;height:36px;
+  background:var(--bg);border-top:1px solid var(--line)}
+.sb{max-width:1440px;margin:0 auto;height:100%;padding:0 24px;
+  display:flex;align-items:center;justify-content:space-between;gap:16px;
+  font-size:var(--fs-12);color:var(--t3)}
+.sb b{font-weight:500;color:var(--t2)}
+.sb .dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--warn);
+  margin:0 5px 0 2px;vertical-align:1px}
+
+/* ============ page furniture ============ */
+/* card head — every panel that has a title uses this, so titles line up */
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.card-title{font-size:var(--fs-13);font-weight:700;letter-spacing:-.01em;color:var(--t1)}
+.card-sub{font-size:var(--fs-12);color:var(--t3);margin-top:3px;line-height:1.45}
+.card-body{padding:24px}
+/* a card whose content is shorter than its row: the closing note is pinned to
+   the bottom so the card reads as deliberate rather than half-filled */
+.card-body.fill{display:flex;flex-direction:column;height:100%}
+.card-body.fill .card-foot{margin-top:auto;padding-top:18px}
+.toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.toolbar .spacer{flex:1}
+
+/* ============ portfolio switcher (topbar) ============ */
+.pf-switch{position:relative}
+.pf-switch summary{list-style:none;display:flex;align-items:center;gap:9px;height:34px;
+  padding:0 10px 0 6px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--panel-2);
+  cursor:pointer;transition:background var(--ease),border-color var(--ease)}
+.pf-switch summary::-webkit-details-marker{display:none}
+.pf-switch summary:hover{background:var(--panel-3);border-color:var(--line-2)}
+.pf-switch summary:focus-visible{outline-offset:2px}
+.pf-av{width:22px;height:22px;flex:0 0 22px;border-radius:var(--r-xs);background:var(--t1);color:var(--inv);
+  display:grid;place-items:center;font-size:var(--fs-11);font-weight:700;letter-spacing:-.01em}
+.pf-nm{font-size:var(--fs-13);font-weight:600;color:var(--t1);white-space:nowrap}
+.pf-cv{width:12px;height:12px;flex:0 0 12px;stroke:var(--t3);stroke-width:2;fill:none;
+  stroke-linecap:round;stroke-linejoin:round;transition:transform var(--ease)}
+.pf-switch[open] .pf-cv{transform:rotate(180deg)}
+.pf-menu{position:absolute;top:calc(100% + 6px);left:0;width:300px;z-index:50;
+  background:var(--panel);border:1px solid var(--line-2);border-radius:var(--r);padding:6px;
+  box-shadow:var(--shadow)}
+.pf-menu .mi{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:var(--r-sm);
+  font-size:var(--fs-13);color:var(--t2);transition:background var(--ease),color var(--ease)}
+.pf-menu .mi:hover{background:var(--panel-2);color:var(--t1)}
+.pf-menu .mi.on{background:var(--panel-2);color:var(--t1);font-weight:600}
+.pf-menu .mi .mi-main{flex:1;min-width:0;display:flex;flex-direction:column}
+.pf-menu .mi .mi-n{font-size:var(--fs-13);font-weight:600;color:inherit;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.pf-menu .mi .mi-s{font-size:var(--fs-11);color:var(--t3);margin-top:1px}
+.pf-menu .mi .mi-v{font-size:var(--fs-12);font-weight:600;color:var(--t1);white-space:nowrap}
+.pf-menu .sep{height:1px;background:var(--line);margin:6px 4px}
+
+/* ============ table ============ */
+.tbl-wrap{overflow-x:auto;margin:0 -24px;padding:0 24px}
+.tbl{width:100%;border-collapse:collapse;font-size:var(--fs-13)}
+.tbl th{font-size:var(--fs-11);font-weight:700;letter-spacing:.07em;text-transform:uppercase;
+  color:var(--t3);text-align:left;padding:0 12px 10px;border-bottom:1px solid var(--line);
+  white-space:nowrap;position:sticky;top:0;background:var(--panel);z-index:1}
+.tbl th:first-child,.tbl td:first-child{padding-left:0}
+.tbl th:last-child,.tbl td:last-child{padding-right:0}
+/* the action column shrinks to its content so a lone button sits next to the
+   data it acts on instead of being flung to the card edge */
+.tbl th.act-col,.tbl td.act-col{width:1%;white-space:nowrap;padding-left:20px}
+.tbl td{padding:11px 12px;border-bottom:1px solid var(--line);color:var(--t2);vertical-align:middle}
+.tbl tbody tr:last-child td{border-bottom:0}
+.tbl tbody tr{transition:background var(--ease)}
+.tbl tbody tr:hover td{background:var(--panel-2)}
+.tbl .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.tbl .strong{color:var(--t1);font-weight:700}
+.tbl .up{color:var(--pos);font-weight:700}
+.tbl .down{color:var(--neg);font-weight:700}
+.tbl .tk-cell{display:flex;align-items:center;gap:10px}
+.tbl .tk-cell .issuer{width:28px;height:28px;flex:0 0 28px;border-radius:var(--r-sm);font-size:var(--fs-11)}
+.tbl .tk-cell .tk-n{font-size:var(--fs-13);font-weight:700;color:var(--t1);line-height:1.2}
+.tbl .tk-cell .tk-d{font-size:var(--fs-11);color:var(--t3);line-height:1.2}
+.tbl .row-act{display:flex;gap:6px;justify-content:flex-end}
+
+/* ============ badge ============ */
+.badge{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:var(--r-xs);
+  font-size:var(--fs-11);font-weight:700;letter-spacing:.02em;white-space:nowrap;
+  background:var(--panel-2);border:1px solid var(--line);color:var(--t2)}
+.badge-pos{background:var(--pos-bg);border-color:var(--pos-line);color:var(--pos)}
+.badge-neg{background:var(--neg-bg);border-color:var(--neg-line);color:var(--neg)}
+.badge-warn{background:var(--warn-bg);border-color:var(--warn-zone);color:var(--warn)}
+.badge-dot::before{content:"";width:5px;height:5px;border-radius:50%;background:currentColor;flex:0 0 5px}
+
+/* ============ tabs ============ */
+.tabs{display:flex;gap:2px;border-bottom:1px solid var(--line);margin:0 -24px;padding:0 24px;
+  overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{height:38px;padding:0 12px;font-size:var(--fs-13);font-weight:600;color:var(--t3);
+  border-bottom:2px solid transparent;margin-bottom:-1px;white-space:nowrap;
+  transition:color var(--ease),border-color var(--ease)}
+.tab:hover{color:var(--t1)}
+.tab.on{color:var(--t1);border-bottom-color:var(--t1)}
+
+/* ============ forms ============ */
+.field{display:flex;flex-direction:column;gap:6px}
+.field > label,.field > .fl{font-size:var(--fs-12);font-weight:600;color:var(--t2)}
+.field .hint{font-size:var(--fs-11);color:var(--t3);line-height:1.45}
+.input,.select{height:34px;padding:0 11px;border-radius:var(--r-sm);background:var(--panel-2);
+  border:1px solid var(--line);color:var(--t1);font-size:var(--fs-13);width:100%;
+  font-family:inherit;transition:border-color var(--ease),background var(--ease)}
+.input:hover,.select:hover{border-color:var(--line-2)}
+.input:focus,.select:focus{outline:none;border-color:var(--t2);background:var(--panel-3)}
+.input::placeholder{color:var(--t3)}
+.select{appearance:none;padding-right:30px;
+  background-image:linear-gradient(45deg,transparent 50%,currentColor 50%),linear-gradient(135deg,currentColor 50%,transparent 50%);
+  background-position:calc(100% - 15px) 15px,calc(100% - 10px) 15px;
+  background-size:5px 5px,5px 5px;background-repeat:no-repeat}
+.search{position:relative;display:flex;align-items:center}
+.search svg{position:absolute;left:10px;width:14px;height:14px;stroke:var(--t3);stroke-width:2;
+  fill:none;stroke-linecap:round;pointer-events:none}
+.search .input{padding-left:32px}
+
+/* toggle — a real button with aria-checked, so it is keyboard-operable.
+   24px tall so it clears the minimum tap target on its own. */
+.switch{position:relative;width:40px;height:24px;flex:0 0 40px;border-radius:var(--r);
+  background:var(--panel-3);border:1px solid var(--line-2);
+  transition:background var(--ease),border-color var(--ease)}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;
+  background:var(--t3);transition:transform var(--ease),background var(--ease)}
+.switch[aria-checked="true"]{background:var(--t1);border-color:var(--t1)}
+.switch[aria-checked="true"]::after{transform:translateX(16px);background:var(--inv)}
+
+/* settings row */
+.row{display:flex;align-items:center;gap:16px;padding:14px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row:first-child{padding-top:0}
+.row .row-main{flex:1;min-width:0}
+.row .row-t{font-size:var(--fs-13);font-weight:600;color:var(--t1)}
+.row .row-s{font-size:var(--fs-12);color:var(--t3);margin-top:2px;line-height:1.45}
+/* a badge sitting in a row title: shrink it to the 13px line, never let it set the height */
+.row .row-t .badge{height:17px;padding:0 6px;margin-left:7px;font-size:var(--fs-11);letter-spacing:.04em;
+  text-transform:uppercase;vertical-align:1px}
+
+/* ============ portfolio card ============ */
+.pf-card{padding:20px 24px;display:flex;flex-direction:column;gap:0;position:relative;
+  transition:border-color var(--ease)}
+.pf-card:hover{border-color:var(--line-2)}
+.pf-card.on{border-color:var(--t1)}
+.pf-card .pf-top{display:flex;align-items:center;gap:11px}
+.pf-card .pf-top .pf-av{width:32px;height:32px;flex:0 0 32px;border-radius:var(--r-sm);font-size:var(--fs-12)}
+.pf-card .pf-name{font-size:var(--fs-14);font-weight:700;color:var(--t1);letter-spacing:-.01em;line-height:1.2}
+.pf-card .pf-kind{font-size:var(--fs-11);color:var(--t3);margin-top:2px}
+.pf-card .pf-eq{font-size:var(--fs-28);font-weight:700;letter-spacing:-.035em;line-height:1;margin-top:16px}
+.pf-card .pf-d{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:var(--fs-12);font-weight:700}
+.pf-card .pf-d .pct{color:var(--t3);font-weight:500}
+.pf-card .spark{height:38px;width:100%;margin-top:14px;display:block}
+.pf-card .spark path{fill:none;stroke:var(--pos);stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+.pf-card .spark.neg path{stroke:var(--neg)}
+.pf-card .pf-foot{display:flex;align-items:center;gap:8px;margin-top:14px;padding-top:14px;
+  border-top:1px solid var(--line);font-size:var(--fs-12);color:var(--t3)}
+.pf-card .pf-foot .spacer{flex:1}
+
+/* ============ bar / meter ============ */
+.bar{height:8px;border-radius:4px;background:var(--panel-3);overflow:hidden;display:flex;gap:2px}
+.bar i{display:block;height:100%;border-radius:4px}
+.bar i.b-pos{background:var(--pos)}
+.bar i.b-warn{background:var(--warn)}
+.bar i.b-neg{background:var(--neg)}
+.bar i.b-mute{background:var(--line-2)}
+
+/* ============ empty state ============ */
+.empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;
+  padding:44px 20px;text-align:center;color:var(--t3)}
+.empty .e-ico{width:40px;height:40px;border-radius:50%;background:var(--panel-2);
+  display:grid;place-items:center;margin-bottom:2px}
+.empty .e-ico svg{width:18px;height:18px;stroke:var(--t3);stroke-width:1.8;fill:none;
+  stroke-linecap:round;stroke-linejoin:round}
+.empty .e-t{font-size:var(--fs-13);font-weight:600;color:var(--t2)}
+.empty .e-s{font-size:var(--fs-12);max-width:36ch;line-height:1.5}
+
+/* ============ modal ============ */
+.modal{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:20px;
+  background:rgba(0,0,0,.55)}
+.modal[hidden]{display:none}
+.modal .sheet{width:100%;max-width:460px;background:var(--panel);border:1px solid var(--line-2);
+  border-radius:var(--r-lg);padding:24px;box-shadow:var(--shadow)}
+.modal .sheet h2{font-size:var(--fs-16);font-weight:700;letter-spacing:-.02em}
+.modal .sheet .m-sub{font-size:var(--fs-12);color:var(--t3);margin-top:4px;line-height:1.5}
+.modal .m-body{display:flex;flex-direction:column;gap:14px;margin-top:18px}
+.modal .m-foot{display:flex;gap:8px;justify-content:flex-end;margin-top:20px}
+
+/* ============ metric list (label/value pairs, no boxes) ============ */
+.metrics{display:flex;flex-direction:column;gap:0;margin-top:4px}
+/* same list, laid out as columns — collapses 4 → 2 → 1 */
+.metrics.metrics-4{display:grid;grid-template-columns:repeat(4,1fr);gap:0 28px}
+@media (max-width:900px){.metrics.metrics-4{grid-template-columns:repeat(2,1fr)}}
+@media (max-width:520px){.metrics.metrics-4{grid-template-columns:1fr}}
+
+/* three-up prose columns */
+.cols-3{display:grid;grid-template-columns:repeat(3,1fr);gap:28px;margin-top:14px}
+@media (max-width:900px){.cols-3{grid-template-columns:1fr;gap:18px}}
+
+/* large portfolio avatar, used in a detail header */
+.pf-av-lg{width:44px;height:44px;flex:0 0 44px;border-radius:var(--r);font-size:var(--fs-14)}
+.metrics .m{display:flex;align-items:baseline;justify-content:space-between;gap:12px;
+  padding:9px 0;border-bottom:1px solid var(--line);font-size:var(--fs-13)}
+.metrics .m:last-child{border-bottom:0}
+.metrics .m .mk{color:var(--t3)}
+.metrics .m .mv{font-weight:700;color:var(--t1);white-space:nowrap}
+.metrics .m .mv.up{color:var(--pos)}
+.metrics .m .mv.down{color:var(--neg)}
+
+/* ============ rail: account menu ============
+   An account is a whole separate book, so it belongs with the other global
+   controls in the rail foot — not in the topbar, where it read as a page filter.
+   One button, one menu: switch, settings, log out. No separate rail entries. */
+.nav-item.acct{
+  height:44px;width:208px;padding:0;border:0;background:none;font:inherit;
+  text-align:left;cursor:pointer;
+}
+.nav-item.acct .acct-av{
+  background:var(--t1);color:var(--inv);border-color:var(--t1);
+  font-size:14px;font-weight:700;letter-spacing:-.01em;
+}
+.nav-item.acct:hover .acct-av{background:var(--t1);color:var(--inv);filter:brightness(1.12)}
+.acct-txt{display:flex;flex-direction:column;gap:1px;min-width:0;line-height:1.2}
+.acct-txt b{font-size:13px;font-weight:600;color:var(--t1);white-space:nowrap}
+.acct-txt small{font-size:11px;font-weight:500;color:var(--t3);white-space:nowrap}
+.acct-cv{
+  width:14px;height:14px;flex:0 0 14px;margin-left:auto;margin-right:10px;
+  stroke:var(--t3);stroke-width:2;fill:none;stroke-linecap:round;stroke-linejoin:round;
+  opacity:0;transition:opacity 100ms ease;
+}
+.rail:hover .acct-cv,.rail:focus-within .acct-cv,.rail.open .acct-cv{opacity:1;transition:opacity 120ms ease 80ms}
+
+/* the popover lives outside .rail (which clips for the width animation) and is
+   pinned to the rail's expanded edge, so it never sits under the icons */
+.acct-pop{
+  position:fixed;left:calc(var(--rail-open) + 8px);bottom:12px;width:252px;z-index:60;
+  background:var(--panel);border:1px solid var(--line-2);border-radius:var(--r);padding:6px;
+  box-shadow:var(--shadow);
+}
+.acct-pop[hidden]{display:none}
+.acct-pop-head{display:flex;align-items:center;gap:10px;padding:8px 10px 10px}
+.acct-pop-head .pf-av{width:30px;height:30px;flex:0 0 30px;border-radius:50%;font-size:var(--fs-12)}
+.acct-pop-sep{height:1px;background:var(--line);margin:4px 6px}
+.acct-mi{
+  display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border-radius:var(--r-sm);
+  font-size:var(--fs-13);color:var(--t2);text-align:left;background:none;border:0;font-family:inherit;
+  transition:background var(--ease),color var(--ease);
+}
+.acct-mi:hover{background:var(--panel-2);color:var(--t1)}
+.acct-mi svg{width:15px;height:15px;flex:0 0 15px;stroke:currentColor;stroke-width:1.7;fill:none;
+  stroke-linecap:round;stroke-linejoin:round}
+.acct-mi.danger{color:var(--neg)}
+.acct-mi.danger:hover{background:var(--neg-bg);color:var(--neg)}
+/* keep the rail open while the menu is up, so the popover stays anchored */
+.rail.open{width:var(--rail-open);box-shadow:var(--shadow-rail)}
+
+/* ============ account switcher (modal) ============ */
+.acct-list{display:flex;flex-direction:column;gap:4px;margin-top:18px}
+.acct-row{
+  display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:var(--r);
+  border:1px solid transparent;color:var(--t2);
+  transition:background var(--ease),border-color var(--ease),color var(--ease);
+}
+.acct-row:hover{background:var(--panel-2);color:var(--t1)}
+.acct-row.on{background:var(--panel-2);border-color:var(--line-2);color:var(--t1)}
+.acct-row .pf-av{width:32px;height:32px;flex:0 0 32px;border-radius:var(--r-sm);font-size:var(--fs-12)}
+.acct-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.acct-n{font-size:var(--fs-14);font-weight:600;color:inherit;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.acct-s{font-size:var(--fs-12);color:var(--t3)}
+.acct-v{font-size:var(--fs-14);font-weight:700;color:var(--t1);
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.acct-ck{width:16px;height:16px;flex:0 0 16px;display:grid;place-items:center;color:var(--pos)}
+.acct-ck svg{width:16px;height:16px;stroke:currentColor;stroke-width:2.4;fill:none;
+  stroke-linecap:round;stroke-linejoin:round}
+
+/* ============ dev tag + dev-only visibility ============ */
+.dev-tag{
+  display:inline-flex;align-items:center;height:17px;padding:0 6px;margin-left:6px;
+  border-radius:var(--r-xs);background:var(--warn-bg);border:1px solid var(--warn-zone);
+  color:var(--warn);font-size:11px;font-weight:800;font-style:normal;
+  letter-spacing:.06em;text-transform:uppercase;vertical-align:1px;
+}
+html:not([data-dev="on"]) [data-dev-only]{display:none}
+
+/* ============ why: hover/focus reason on a table cell ============ */
+.why{
+  position:relative;display:inline-flex;align-items:center;min-height:24px;cursor:help;
+}
+.why::after{
+  content:attr(data-tip);position:absolute;right:0;bottom:calc(100% + 8px);z-index:30;
+  width:250px;padding:10px 12px;border-radius:var(--r-sm);
+  background:var(--panel-3);border:1px solid var(--line-2);box-shadow:var(--shadow);
+  font-size:var(--fs-12);font-weight:500;line-height:1.45;color:var(--t2);
+  text-align:left;white-space:normal;pointer-events:none;
+  opacity:0;visibility:hidden;transform:translateY(3px);
+  transition:opacity 120ms ease,transform 120ms ease,visibility 120ms;
+}
+.why:hover::after,.why:focus-visible::after{opacity:1;visibility:visible;transform:none}
+
+/* ============ how it works: lede + numbered steps ============ */
+.lede{font-size:var(--fs-14);line-height:1.6;color:var(--t2);margin-top:10px}
+.lede b{color:var(--t1);font-weight:700}
+/* the loop: four stages left to right, prose underneath. The connector is a
+   hairline in the grid gap, so it needs no extra markup and no arrow glyph. */
+.flow{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:20px}
+.flow-s{
+  position:relative;display:flex;flex-direction:column;
+  padding:16px 16px 15px;border:1px solid var(--line);border-radius:var(--r-lg);
+  background:var(--panel-2);
+}
+.flow-s + .flow-s::before{
+  content:"";position:absolute;left:-12px;top:50%;width:12px;height:1px;
+  background:var(--line-2);
+}
+.flow-n{
+  width:22px;height:22px;border-radius:50%;display:grid;place-items:center;
+  background:var(--t1);color:var(--inv);font-size:var(--fs-11);font-weight:800;
+  font-variant-numeric:tabular-nums;
+}
+.flow-t{font-size:var(--fs-14);font-weight:700;color:var(--t1);margin-top:12px;
+  letter-spacing:-.01em}
+.flow-q{font-size:var(--fs-12);color:var(--t2);line-height:1.5;margin-top:4px;flex:1}
+.flow-v{
+  align-self:flex-start;margin-top:14px;font-size:var(--fs-12);font-weight:700;
+  color:var(--pos);background:var(--pos-bg);border:1px solid var(--pos-line);
+  border-radius:999px;padding:3px 10px;white-space:nowrap;
+}
+.flow-notes{
+  display:grid;grid-template-columns:1fr 1fr;gap:20px 32px;
+  margin-top:22px;padding-top:20px;border-top:1px solid var(--line);
+}
+.flow-notes .lbl{font-size:var(--fs-11);font-weight:800;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--t3)}
+.flow-notes p{font-size:var(--fs-13);color:var(--t2);line-height:1.6;margin-top:6px}
+.flow-notes p b{color:var(--t1);font-weight:700}
+
+/* ============ explain like I'm 5 ============
+   A reading preference, not a trading one. Both copies ship in the DOM and the
+   root attribute picks one, so there is no re-render and no flash of the wrong
+   text. Persisted as instrument-eli5; read at boot by v12.js. */
+.e5-simp{display:none}
+html[data-eli5="on"] .e5-tech{display:none}
+html[data-eli5="on"] .e5-simp{display:inline}
+
+/* the Settings row shows the same sentence both ways, so the switch demonstrates
+   itself instead of asking you to go and look at another page */
+.e5-prev{display:block;margin-top:9px;padding:8px 11px;border-left:2px solid var(--line-2);
+  color:var(--t2);font-style:italic;line-height:1.5}
+.e5-prev .e5-tech,.e5-prev .e5-simp{display:block}
+html[data-eli5="on"] .e5-prev .e5-tech{display:none}
+html:not([data-eli5="on"]) .e5-prev .e5-simp{display:none}
+
+/* ============ dev banner ============ */
+.dev-banner{background:var(--warn-bg);border-color:var(--warn-zone)}
+.dev-row{display:flex;align-items:center;gap:14px}
+.dev-row > div{flex:1;min-width:0}
+.dev-ico{
+  width:38px;height:38px;flex:0 0 38px;border-radius:50%;display:grid;place-items:center;
+  background:var(--warn-bg);border:1px solid var(--warn-zone);color:var(--warn);
+}
+.dev-ico svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.8;fill:none;
+  stroke-linecap:round;stroke-linejoin:round}
+
+/* ============ settings overlay ============
+   A sheet that floats over the dashboard rather than replacing it. The page
+   behind is inert and clipped, so the sheet owns the viewport. Geometry is
+   theme-agnostic: only --scrim and --shadow-ovl change between themes. */
+html[data-ovl="on"] body{overflow:hidden}
+.ovl{
+  position:fixed;inset:0;z-index:70;display:grid;place-items:center;
+  padding:clamp(12px,3vw,40px);background:var(--scrim);
+  -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);
+  animation:ovlScrim .16s ease-out both;
+}
+@keyframes ovlScrim{from{opacity:0}to{opacity:1}}
+.ovl-sheet{
+  width:min(1040px,100%);height:min(720px,100%);
+  display:grid;grid-template-columns:212px 1fr;grid-template-rows:auto 1fr auto;
+  background:var(--panel);border:1px solid var(--line-2);border-radius:var(--r-lg);
+  box-shadow:var(--shadow-ovl);overflow:hidden;
+  animation:ovlSheet .24s cubic-bezier(.2,.8,.3,1) both;
+}
+@keyframes ovlSheet{from{opacity:0;transform:translateY(12px) scale(.985)}to{opacity:1;transform:none}}
+.ovl-head{
+  grid-column:1/-1;display:flex;align-items:center;gap:14px;
+  padding:14px 16px 14px 20px;border-bottom:1px solid var(--line);
+}
+.ovl-title{min-width:0}
+.ovl-head h2{font-size:var(--fs-15);font-weight:700;letter-spacing:-.01em;line-height:1.2}
+.ovl-meta{font-size:var(--fs-12);color:var(--t3);margin-top:2px}
+.ovl-search{position:relative;margin-left:auto;width:min(280px,40vw)}
+.ovl-search svg{
+  position:absolute;left:10px;top:50%;transform:translateY(-50%);
+  width:14px;height:14px;stroke:var(--t3);stroke-width:1.8;fill:none;
+  stroke-linecap:round;stroke-linejoin:round;pointer-events:none;
+}
+.ovl-search .input{width:100%;padding-left:31px}
+.ovl-x{
+  width:30px;height:30px;flex:0 0 30px;border-radius:var(--r-sm);
+  display:grid;place-items:center;color:var(--t2);border:1px solid transparent;
+}
+.ovl-x:hover{background:var(--panel-2);border-color:var(--line);color:var(--t1)}
+.ovl-x svg{width:15px;height:15px;stroke:currentColor;stroke-width:1.9;fill:none;
+  stroke-linecap:round}
+.ovl-nav{
+  grid-row:2;border-right:1px solid var(--line);padding:12px 10px;
+  display:flex;flex-direction:column;gap:2px;overflow:auto;
+}
+.ovl-ni{
+  display:flex;align-items:center;gap:9px;height:34px;padding:0 10px;
+  border-radius:var(--r-sm);font-size:var(--fs-13);font-weight:500;color:var(--t2);
+}
+.ovl-ni svg{width:15px;height:15px;flex:0 0 15px;stroke:currentColor;stroke-width:1.7;
+  fill:none;stroke-linecap:round;stroke-linejoin:round;opacity:.75}
+.ovl-ni:hover{background:var(--panel-2);color:var(--t1)}
+.ovl-ni.on{background:var(--panel-3);color:var(--t1);font-weight:600}
+.ovl-ni.on svg{opacity:1}
+.ovl-nav-foot{margin-top:auto;padding:10px 10px 2px;border-top:1px solid var(--line);
+  font-size:var(--fs-11);color:var(--t3);line-height:1.4}
+.ovl-body{grid-row:2;overflow:auto;padding:20px 22px 26px}
+/* one section at a time — the nav swaps the pane, it never scrolls it */
+.ovl-sec{display:none}
+.ovl-sec.on{display:block;animation:ovlSec .18s ease-out both}
+@keyframes ovlSec{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+.ovl-sec h3{font-size:var(--fs-15);font-weight:700;color:var(--t1);letter-spacing:-.015em}
+.ovl-sub{font-size:var(--fs-12);color:var(--t3);margin-top:4px;line-height:1.45}
+.ovl-rows{margin-top:10px}
+.ovl-rows .input,.ovl-rows .select{width:112px}
+.ovl-sec[hidden],.ovl-rows .row[hidden]{display:none}
+.ovl-empty{display:none;padding:48px 0;text-align:center;
+  font-size:var(--fs-13);color:var(--t3)}
+.ovl-empty.on{display:block}
+.ovl-foot{
+  grid-column:1/-1;display:flex;align-items:center;gap:10px;
+  padding:12px 16px 12px 20px;border-top:1px solid var(--line);background:var(--panel-2);
+}
+.ovl-foot .saved{font-size:var(--fs-12);color:var(--t3)}
+.ovl-foot .saved b{color:var(--t2);font-weight:600}
+.ovl-foot .sp{flex:1}
+/* closing: the same two animations run backwards, so the sheet leaves the way it
+   arrived. The JS adds .closing, waits for the sheet to finish, then navigates. */
+.ovl.closing{animation:ovlScrimOut .16s ease-in both}
+.ovl.closing .ovl-sheet{animation:ovlSheetOut .24s cubic-bezier(.7,0,.8,.2) both}
+@keyframes ovlScrimOut{from{opacity:1}to{opacity:0}}
+@keyframes ovlSheetOut{from{opacity:1;transform:none}to{opacity:0;transform:translateY(12px) scale(.985)}}
+@media (prefers-reduced-motion:reduce){
+  .ovl,.ovl-sheet,.ovl-sec.on{animation:none}
+}
+
+/* ============ responsive ============ */
+@media (max-width:1180px){
+  .span3,.span4,.span5,.span6,.span7,.span8{grid-column:span 12}
+  /* the KPI cards are one number each — stacking them full width turns the top
+     of the page into four screens of nothing. They stay 2-up instead. */
+  .panel.kpi{grid-column:span 6}
+  .strip{grid-template-columns:repeat(3,1fr)}
+  .stat:nth-child(3){border-right:0}
+  .stat:nth-child(n+4){border-top:1px solid var(--line)}
+  .clock .muted{display:none}
+}
+@media (max-width:900px){
+  .topbar{flex-wrap:wrap;row-gap:10px}
+  .eq-num{font-size:var(--fs-44)}
+  /* the loop wraps to 2-up, so the hairline connectors would point into the
+     gutter. The numbers carry the order on their own. */
+  .flow{grid-template-columns:1fr 1fr}
+  .flow-s + .flow-s::before{display:none}
+  .votes{grid-template-columns:repeat(6,1fr)}
+}
+@media (max-width:720px){
+  /* the switcher sits at the right end of a wrapped topbar, so the menu has to
+     open leftward or it runs off a 420px viewport */
+  .pf-menu{left:auto;right:0;width:min(300px,calc(100vw - 24px))}
+  .grid{padding:12px 16px 8px;gap:12px}
+  .topbar{padding:14px 16px 12px}
+  .brand h1{font-size:var(--fs-16)}
+  .eq-num{font-size:36px}
+  .strip{grid-template-columns:repeat(2,1fr)}
+  .stat:nth-child(2n){border-right:0}
+  .stat:nth-child(3){border-right:1px solid var(--line)}
+  .stat:nth-child(n+3){border-top:1px solid var(--line)}
+  .trig{grid-template-columns:repeat(2,1fr)}
+  .flow-notes{grid-template-columns:1fr;gap:16px}
+  .machine{grid-template-columns:repeat(5,1fr)}
+  .node .nm{font-size:var(--fs-11)}
+  .clock{display:none}
+  .sb{padding:0 16px}
+  .sb .mid{display:none}
+  /* the sheet drops its section nav and keeps the search */
+  .ovl{padding:12px}
+  .ovl-sheet{grid-template-columns:1fr;height:min(760px,100%)}
+  .ovl-nav{display:none}
+  .ovl-body{padding:16px 16px 22px}
+  .ovl-search{width:min(220px,46vw)}
+}
+@media (max-width:520px){
+  .rail,.rail:hover,.rail:focus-within{width:100%;height:64px;top:auto;bottom:0;
+    border-right:0;border-top:1px solid var(--line);box-shadow:none}
+  .rail-inner{width:100%;flex-direction:row;align-items:center;justify-content:space-around;padding:0 8px}
+  .logo-row,.rail-foot{display:none}
+  .nav{flex-direction:row;margin:0;gap:2px;padding-left:0}
+  .nav-item{width:auto;padding:0 6px}
+  .rail .txt{display:none}
+  .shell{margin-left:0;padding-bottom:108px}
+  .statusbar{left:0;bottom:64px}
+  .eq-num{font-size:32px}
+  .strip{grid-template-columns:1fr 1fr}
+  .stat:last-child{grid-column:span 2;border-right:0}
+  .machine{grid-template-columns:repeat(5,1fr);gap:0}
+  .node .tk2{display:none}
+  .votes{grid-template-columns:repeat(4,1fr)}
+  /* full-bleed on a phone: a 12px gutter wastes the only screen there is */
+  .ovl{padding:0}
+  .ovl-sheet{width:100%;height:100%;border-radius:0;border:0}
+  .ovl-head{padding:12px 12px 12px 16px;gap:10px}
+  .ovl-meta{display:none}
+  .ovl-search{width:auto;flex:1;margin-left:0}
+  .ovl-foot{padding:10px 12px 10px 16px}
+  .ovl-foot .saved{display:none}
+  .ovl-foot .sp{display:none}
+  .ovl-foot .btn{flex:1;justify-content:center}
+}
+@media (prefers-reduced-motion:reduce){
+  *{animation:none;transition:none}
+}
+/* ============ v13 page furniture ============ */
+/* The Django pages need a handful of primitives the static mockups inlined.
+   Everything here is additive: no existing rule is redefined. */
+
+/* --- tab panels ---------------------------------------------------------- */
+.tabpanel{display:none;padding-top:14px}
+.tabpanel.on{display:block}
+.tab-n{display:inline-block;margin-left:6px;padding:0 5px;border-radius:var(--r-xs);
+  background:var(--panel-3);color:var(--t3);font-size:var(--fs-11);font-weight:700;
+  font-variant-numeric:tabular-nums}
+.tab.on .tab-n{background:var(--t1);color:var(--inv)}
+
+/* --- key/value list (settings-style, one pair per line) ------------------ */
+.kvlist{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.kv-row{display:flex;align-items:baseline;gap:12px;padding:9px 0;
+  border-bottom:1px solid var(--line);font-size:var(--fs-13);color:var(--t2)}
+.kv-row > span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kv-row > b{margin-left:auto;flex:0 0 auto;font-weight:600;color:var(--t1);
+  font-variant-numeric:tabular-nums}
+
+/* --- stat strip captions ------------------------------------------------- */
+.stat-k{font-size:var(--fs-11);font-weight:600;color:var(--t3);letter-spacing:.02em;
+  text-transform:uppercase}
+.stat-v{font-size:var(--fs-22);font-weight:700;color:var(--t1);margin-top:4px;
+  font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.stat-d{font-size:var(--fs-12);color:var(--t3);margin-top:3px}
+.stat-d.up{color:var(--pos)}
+.stat-d.down{color:var(--neg)}
+
+/* --- empty states -------------------------------------------------------- */
+.tbl-empty{padding:26px 0;text-align:center;color:var(--t3);font-size:var(--fs-13)}
+.chart-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:10px;min-height:210px;margin:16px -24px 0;color:var(--t3);text-align:center}
+.chart-empty svg{stroke:var(--t3);stroke-width:1.6;fill:none;stroke-linecap:round;
+  stroke-linejoin:round;opacity:.7}
+.chart-empty p{font-size:var(--fs-13);max-width:34ch;line-height:1.5}
+
+/* --- inline notes -------------------------------------------------------- */
+.note{font-size:var(--fs-12);line-height:1.55;color:var(--t3)}
+.note-warn{color:var(--warn)}
+
+/* --- small helpers ------------------------------------------------------- */
+.mute{color:var(--t3)}
+.btn-row{display:flex;align-items:center;gap:6px;justify-content:flex-end}
+.field-k{font-size:var(--fs-12);font-weight:600;color:var(--t2)}
+.field + .field{margin-top:12px}

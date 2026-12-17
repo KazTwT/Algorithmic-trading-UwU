@@ -1,0 +1,153 @@
+{% extends "ui/base.html" %}
+{% load static %}
+
+{% block main %}
+    <!-- ===== dev banner ===== -->
+    <section class="panel span12">
+      <div class="card-body">
+        <div class="toolbar">
+          <span class="badge badge-warn badge-dot">Developer tool</span>
+          <p class="card-sub" style="margin:0">Replays Strategy V10.1 over stored price history.
+            It never touches an account, never places an order and never writes a position.</p>
+          <div class="spacer"></div>
+          <span class="chip">{{ run_count }} saved run{{ run_count|pluralize }}</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== parameters ===== -->
+    <section class="panel span4">
+      <div class="card-body">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Parameters</div>
+            <div class="card-sub">One window, one run</div>
+          </div>
+        </div>
+        <form id="sim-form" data-simulate action="{% url 'trading:api_run_simulation' %}" method="post"
+              style="margin-top:14px">
+          {% csrf_token %}
+          <label class="field">
+            <span class="field-k">Start date</span>
+            <input class="input" type="date" name="start_date" required
+                   value="{{ default_start|default:'' }}">
+          </label>
+          <label class="field">
+            <span class="field-k">Sessions</span>
+            <input class="input" type="number" name="duration_days" min="1" max="3650" step="1" value="60">
+          </label>
+          <label class="field">
+            <span class="field-k">Starting capital</span>
+            <input class="input" type="number" name="initial_capital" min="1000" step="1000" value="250000">
+          </label>
+          <button type="submit" class="btn btn-primary" style="width:100%;margin-top:6px">
+            <svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><path d="m6 4 14 8-14 8z"/></svg>
+            Run simulation
+          </button>
+          <p class="note" id="sim-status" style="margin-top:10px" hidden></p>
+        </form>
+        <p class="note" style="margin-top:12px">A run reads the stored bars only. If the window
+          reaches past the last stored date it is clipped, not extrapolated.</p>
+      </div>
+    </section>
+
+    <!-- ===== result ===== -->
+    <section class="panel span8">
+      <div class="card-body">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Result</div>
+            <div class="card-sub" id="sim-sub">Run a window to see its metrics</div>
+          </div>
+          <span class="chip" id="sim-chip">—</span>
+        </div>
+
+        <div id="sim-empty">
+          <div class="chart-empty">
+            <svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 24 24"><path d="M3 17l5-6 4 4 4-7 5 5"/></svg>
+            <p>No run in this session. Pick a window and press Run simulation.</p>
+          </div>
+        </div>
+
+        <div id="sim-result" hidden>
+          <div class="strip" style="margin-top:16px">
+            <div class="stat">
+              <div class="stat-k">Final equity</div>
+              <div class="stat-v" id="r-equity">—</div>
+              <div class="stat-d" id="r-return">—</div>
+            </div>
+            <div class="stat">
+              <div class="stat-k">CAGR</div>
+              <div class="stat-v" id="r-cagr">—</div>
+              <div class="stat-d" id="r-alpha">—</div>
+            </div>
+            <div class="stat">
+              <div class="stat-k">Sharpe</div>
+              <div class="stat-v" id="r-sharpe">—</div>
+              <div class="stat-d" id="r-sortino">—</div>
+            </div>
+            <div class="stat">
+              <div class="stat-k">Max drawdown</div>
+              <div class="stat-v" id="r-dd">—</div>
+              <div class="stat-d" id="r-winrate">—</div>
+            </div>
+          </div>
+
+          <div class="chart" id="sim-chart" style="margin-top:16px">
+            <svg class="chart-svg" viewBox="0 0 720 220" preserveAspectRatio="none" aria-hidden="true"></svg>
+          </div>
+
+          <div class="tbl-wrap" style="margin-top:16px">
+            <table class="tbl">
+              <thead><tr>
+                <th>Exit</th><th>Ticker</th><th class="num">Qty</th>
+                <th class="num">Entry</th><th class="num">Exit</th>
+                <th class="num">P&amp;L</th><th class="num">%</th><th>Reason</th>
+              </tr></thead>
+              <tbody id="r-trades"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== saved runs ===== -->
+    <section class="panel span12">
+      <div class="card-body">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Saved runs</div>
+            <div class="card-sub">Every simulation is stored, newest first</div>
+          </div>
+          <span class="chip">{{ run_count }} total</span>
+        </div>
+        <div class="tbl-wrap" style="margin-top:14px">
+          <table class="tbl">
+            <thead><tr>
+              <th>Run</th><th>Window</th><th class="num">Sessions</th>
+              <th class="num">Start</th><th class="num">Final</th>
+              <th class="num">Return</th><th class="num">SPY</th>
+              <th class="num">Max DD</th><th class="num">Trades</th>
+            </tr></thead>
+            <tbody>
+              {% for r in runs %}
+              <tr>
+                <td class="strong">{{ r.name }}</td>
+                <td class="mute">{{ r.start_date|date:"d M Y" }} → {{ r.end_date|date:"d M Y" }}</td>
+                <td class="num">{{ r.duration_days }}</td>
+                <td class="num">{{ r.initial_capital|floatformat:0 }}</td>
+                <td class="num">{{ r.final_equity|floatformat:0 }}</td>
+                <td class="num {% if r.total_return_pct >= 0 %}up{% else %}down{% endif %}">{{ r.total_return_pct|floatformat:2 }}%</td>
+                <td class="num">{{ r.benchmark_return_pct|floatformat:2 }}%</td>
+                <td class="num down">{{ r.max_drawdown_pct|floatformat:2 }}%</td>
+                <td class="num">{{ r.total_trades }}</td>
+              </tr>
+              {% empty %}
+              <tr><td colspan="9" class="tbl-empty">No simulations stored yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+{% endblock %}

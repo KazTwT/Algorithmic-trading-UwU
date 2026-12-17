@@ -1,0 +1,140 @@
+{% extends "ui/base.html" %}
+{% load static %}
+
+{% block main %}
+    <!-- ===== toolbar ===== -->
+    <section class="panel span12">
+      <div class="card-body">
+        <div class="toolbar">
+          <div class="seg" role="group" aria-label="Filter signals" data-filter-group="signals">
+            <button type="button" class="on" data-filter-value="all">All {{ pending_count }}</button>
+            <button type="button" data-filter-value="buy">Buy {{ buy_count }}</button>
+            <button type="button" data-filter-value="sell">Sell {{ sell_count }}</button>
+          </div>
+          <div class="spacer"></div>
+          <button type="button" class="btn btn-ghost"
+                  data-post="{% url 'trading:recalculate_momentum' %}">
+            <svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>
+            Recalculate momentum
+          </button>
+          <button type="button" class="btn btn-primary"
+                  data-post="{% url 'trading:generate_signals' %}">
+            <svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+            Generate signals
+          </button>
+        </div>
+        <p class="card-sub">A signal is a proposal, not an order. Nothing reaches the broker
+          until it is executed — by hand here, or by the autotrader when auto-trading is on.</p>
+      </div>
+    </section>
+
+    <!-- ===== pending ===== -->
+    <section class="panel span8">
+      <div class="card-body">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Pending</div>
+            <div class="card-sub">Newest first · {{ buy_count }} buy, {{ sell_count }} sell</div>
+          </div>
+          <span class="chip">{{ pending_count }} open</span>
+        </div>
+        <div class="tbl-wrap" style="margin-top:14px">
+          <table class="tbl">
+            <thead><tr>
+              <th>Date</th><th>Ticker</th><th>Side</th>
+              <th class="num">Target</th><th>Reason</th><th></th>
+            </tr></thead>
+            <tbody>
+              {% for s in pending %}
+              <tr data-card data-name="{{ s.stock.ticker|lower }}"
+                  data-state="{% if s.signal_type == 'BUY' %}buy{% else %}sell{% endif %}">
+                <td>{{ s.signal_date|date:"d M" }}</td>
+                <td class="strong">{{ s.stock.ticker }}</td>
+                <td><span class="badge {% if s.signal_type == 'BUY' %}badge-pos{% else %}badge-neg{% endif %}">{{ s.get_signal_type_display }}</span></td>
+                <td class="num">{{ s.target_value|floatformat:0 }}</td>
+                <td class="mute">{{ s.reason|default:"—"|truncatechars:52 }}</td>
+                <td class="num">
+                  <div class="btn-row">
+                    <button type="button" class="btn btn-ghost btn-sm"
+                            data-post="{% url 'trading:execute_signal_trade' s.id %}"
+                            data-confirm="Execute this {{ s.stock.ticker }} {{ s.get_signal_type_display|lower }} now?">Execute</button>
+                    <button type="button" class="btn btn-ghost btn-sm"
+                            data-post="{% url 'trading:unpend_signal' s.id %}"
+                            data-confirm="Dismiss this {{ s.stock.ticker }} signal without trading it?">Dismiss</button>
+                  </div>
+                </td>
+              </tr>
+              {% empty %}
+              <tr><td colspan="6" class="tbl-empty">Nothing pending. Generate signals to refresh the book.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== target book ===== -->
+    <section class="panel span4">
+      <div class="card-body">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Target book</div>
+            <div class="card-sub">Top {{ ranking|slice:":4"|length }} by momentum, equal weight</div>
+          </div>
+        </div>
+        {% if ranking %}
+          <div class="bar" style="margin-top:16px" aria-hidden="true">
+            {% for row in ranking|slice:":4" %}<i class="b-pos"></i>{% endfor %}
+          </div>
+          <div class="kvlist" style="margin-top:14px">
+            {% for row in ranking|slice:":4" %}
+            <div class="kv-row">
+              <span>{{ forloop.counter }}. <b>{{ row.stock.ticker }}</b></span>
+              <b>{{ row.momentum_score|floatformat:3 }}</b>
+            </div>
+            {% endfor %}
+          </div>
+          <p class="note" style="margin-top:12px">Ranking as of {{ ranking_date|date:"d M Y" }}.
+            Each slot takes a quarter of the book; the regime filter decides how much of the
+            book is deployed at all.</p>
+        {% else %}
+          <p class="tbl-empty">No momentum ranking yet. Recalculate momentum to build one.</p>
+        {% endif %}
+      </div>
+    </section>
+
+    <!-- ===== executed ===== -->
+    <section class="panel span12">
+      <div class="card-body">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Executed</div>
+            <div class="card-sub">Signals that already became orders</div>
+          </div>
+          <span class="chip">{{ executed|length }} recent</span>
+        </div>
+        <div class="tbl-wrap" style="margin-top:14px">
+          <table class="tbl">
+            <thead><tr>
+              <th>Executed</th><th>Ticker</th><th>Side</th>
+              <th class="num">Target</th><th class="num">Qty</th><th>Reason</th>
+            </tr></thead>
+            <tbody>
+              {% for s in executed %}
+              <tr>
+                <td>{{ s.executed_at|date:"d M H:i" }}</td>
+                <td class="strong">{{ s.stock.ticker }}</td>
+                <td><span class="badge {% if s.signal_type == 'BUY' %}badge-pos{% else %}badge-neg{% endif %}">{{ s.get_signal_type_display }}</span></td>
+                <td class="num">{{ s.target_value|floatformat:0 }}</td>
+                <td class="num">{{ s.target_quantity|default:"—" }}</td>
+                <td class="mute">{{ s.reason|default:"—"|truncatechars:52 }}</td>
+              </tr>
+              {% empty %}
+              <tr><td colspan="6" class="tbl-empty">No signals have been executed yet.</td></tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+{% endblock %}

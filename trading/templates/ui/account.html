@@ -1,0 +1,228 @@
+{% extends "ui/base.html" %}
+{% load static %}
+
+{% block main %}
+    <!-- ===== book header ===== -->
+    <section class="panel span12">
+      <div class="card-body">
+        <div class="pf-top">
+          <span class="pf-av pf-av-lg">{{ portfolio.name|slice:":1"|upper }}</span>
+          <div>
+            <div class="pf-name">{{ portfolio.name }}</div>
+            <div class="pf-kind">
+              {{ portfolio.description|default:"No description" }}
+              · opened {{ portfolio.created_at|date:"d M Y" }}
+            </div>
+          </div>
+          <div class="spacer"></div>
+          <div class="btn-row">
+            <button type="button" class="btn btn-ghost"
+                    data-post="{% url 'trading:sync_portfolio' portfolio.id %}">
+              <svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>
+              Sync
+            </button>
+            <button type="button" class="btn btn-ghost"
+                    data-post="{% url 'trading:trigger_autotrade_cycle' %}">
+              <svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><path d="m6 4 14 8-14 8z"/></svg>
+              Run cycle
+            </button>
+            <button type="button" class="btn btn-danger"
+                    data-post="{% url 'trading:liquidate_all_positions' portfolio.id %}"
+                    data-confirm="Liquidate every position in {{ portfolio.name }}? This submits market sells for the whole book.">
+              Liquidate all
+            </button>
+          </div>
+        </div>
+
+        <div class="strip" style="margin-top:18px">
+          <div class="stat">
+            <div class="stat-k">Equity</div>
+            <div class="stat-v">{{ equity }}</div>
+            <div class="stat-d {% if equity_up %}up{% else %}down{% endif %}">
+              {{ equity_change_pct }} <span class="pct">{{ equity_change }} since inception</span>
+            </div>
+          </div>
+          <div class="stat">
+            <div class="stat-k">Cash</div>
+            <div class="stat-v">{{ cash }}</div>
+            <div class="stat-d">available to deploy</div>
+          </div>
+          <div class="stat">
+            <div class="stat-k">Holdings</div>
+            <div class="stat-v">{{ portfolio.total_holdings_value|floatformat:2 }}</div>
+            <div class="stat-d">{{ position_count }} position{{ position_count|pluralize }}</div>
+          </div>
+          <div class="stat">
+            <div class="stat-k">Annualised</div>
+            <div class="stat-v">{{ annualised }}</div>
+            <div class="stat-d">max drawdown {{ max_dd }}</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== equity curve ===== -->
+    <section class="panel span8">
+      <div class="card-body">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Equity</div>
+            <div class="card-sub">Daily close, since the first snapshot</div>
+          </div>
+          <span class="chip">{{ equity_values|length }} point{{ equity_values|length|pluralize }}</span>
+        </div>
+        {% if equity_empty %}
+          <div class="chart-empty">
+            <svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 24 24"><path d="M3 17l5-6 4 4 4-7 5 5"/></svg>
+            <p>No snapshots yet. The curve appears after the first daily close.</p>
+          </div>
+        {% else %}
+          <div class="chart" data-chart
+               data-values="{{ equity_values|join:',' }}"
+               data-dates="{{ equity_dates|join:',' }}"
+               data-base="{{ equity_base }}">
+            <svg class="chart-svg" aria-hidden="true"></svg>
+          </div>
+        {% endif %}
+      </div>
+    </section>
+
+    <!-- ===== health ===== -->
+    <section class="panel span4">
+      <div class="card-body">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Book health</div>
+            <div class="card-sub">Broker state and the limits it runs under</div>
+          </div>
+        </div>
+        <div class="kvlist" style="margin-top:14px">
+          <div class="kv-row"><span>Mode</span><b>{% if is_paper %}Paper{% else %}Live{% endif %}</b></div>
+          <div class="kv-row"><span>Sync status</span><b>{{ portfolio.sync_status }}</b></div>
+          <div class="kv-row"><span>Last sync</span><b>{{ portfolio.last_synced_at|date:"d M H:i"|default:"never" }}</b></div>
+          <div class="kv-row"><span>Buying power</span><b>{{ portfolio.broker_buying_power|default:"—" }}</b></div>
+          <div class="kv-row"><span>Margin debit</span><b>{{ portfolio.margin_debit|floatformat:2 }}</b></div>
+          <div class="kv-row"><span>Open orders</span><b>{{ open_orders_count }}</b></div>
+          <div class="kv-row"><span>Max margin ratio</span><b>{{ settings.max_portfolio_margin_ratio }}×</b></div>
+          <div class="kv-row"><span>Circuit breaker</span><b>{{ settings.circuit_breaker_drawdown_pct }}%</b></div>
+        </div>
+        {% if portfolio.broker_sync_error %}
+          <p class="note note-warn" style="margin-top:12px">{{ portfolio.broker_sync_error|truncatechars:180 }}</p>
+        {% endif %}
+      </div>
+    </section>
+
+    <!-- ===== tabs ===== -->
+    <section class="panel span12">
+      <div class="card-body">
+        <div class="tabs" role="tablist">
+          <button type="button" class="tab on" role="tab" data-tab="holdings">
+            Holdings <span class="tab-n">{{ position_count }}</span>
+          </button>
+          <button type="button" class="tab" role="tab" data-tab="orders">
+            Open orders <span class="tab-n">{{ open_orders_count }}</span>
+          </button>
+          <button type="button" class="tab" role="tab" data-tab="trades">
+            Fills <span class="tab-n">{{ recent_trades|length }}</span>
+          </button>
+        </div>
+
+        <!-- holdings -->
+        <div class="tabpanel on" id="tab-holdings" role="tabpanel">
+          <div class="tbl-wrap">
+            <table class="tbl">
+              <thead><tr>
+                <th>Ticker</th><th>Name</th><th class="num">Shares</th>
+                <th class="num">Avg cost</th><th class="num">Last</th>
+                <th class="num">Value</th><th class="num">P&amp;L</th><th></th>
+              </tr></thead>
+              <tbody>
+                {% for pos in positions %}
+                <tr>
+                  <td class="strong">{{ pos.stock.ticker }}</td>
+                  <td class="mute">{{ pos.stock.name|truncatechars:28 }}</td>
+                  <td class="num">{{ pos.quantity|floatformat:2 }}</td>
+                  <td class="num">{{ pos.average_cost|floatformat:2 }}</td>
+                  <td class="num">{{ pos.current_price|floatformat:2 }}</td>
+                  <td class="num">{{ pos.current_value|floatformat:2 }}</td>
+                  <td class="num {% if pos.unrealized_pnl >= 0 %}up{% else %}down{% endif %}">
+                    {{ pos.unrealized_pnl|floatformat:2 }}
+                    <span class="pct">{{ pos.unrealized_pnl_percent|floatformat:2 }}%</span>
+                  </td>
+                  <td class="num">
+                    <button type="button" class="btn btn-ghost btn-sm"
+                            data-post="{% url 'trading:liquidate_all_positions' portfolio.id %}"
+                            data-confirm="Liquidate the whole book, not just {{ pos.stock.ticker }}?">Sell</button>
+                  </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="8" class="tbl-empty">No open positions — the book is in cash.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- open orders -->
+        <div class="tabpanel" id="tab-orders" role="tabpanel">
+          <div class="tbl-wrap">
+            <table class="tbl">
+              <thead><tr>
+                <th>Placed</th><th>Ticker</th><th>Side</th><th class="num">Qty</th>
+                <th class="num">Limit</th><th class="num">Value</th><th>Status</th><th></th>
+              </tr></thead>
+              <tbody>
+                {% for order in open_orders %}
+                <tr>
+                  <td>{{ order.created_at|date:"d M H:i" }}</td>
+                  <td class="strong">{{ order.stock.ticker }}</td>
+                  <td><span class="badge {% if order.trade_type == 'BUY' %}badge-pos{% else %}badge-neg{% endif %}">{{ order.get_trade_type_display }}</span></td>
+                  <td class="num">{{ order.quantity|floatformat:2 }}</td>
+                  <td class="num">{{ order.limit_price|default:order.price|default:"mkt" }}</td>
+                  <td class="num">{{ order.order_value|floatformat:2 }}</td>
+                  <td><span class="badge badge-dot">{{ order.get_status_display }}</span></td>
+                  <td class="num">
+                    <button type="button" class="btn btn-ghost btn-sm"
+                            data-post="{% url 'trading:cancel_order' portfolio.id order.id %}"
+                            data-confirm="Cancel this {{ order.stock.ticker }} order?">Cancel</button>
+                  </td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="8" class="tbl-empty">No working orders.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- fills -->
+        <div class="tabpanel" id="tab-trades" role="tabpanel">
+          <div class="tbl-wrap">
+            <table class="tbl">
+              <thead><tr>
+                <th>Filled</th><th>Ticker</th><th>Side</th><th class="num">Qty</th>
+                <th class="num">Price</th><th class="num">Value</th>
+                <th class="num">Slip</th><th>Source</th>
+              </tr></thead>
+              <tbody>
+                {% for t in recent_trades %}
+                <tr>
+                  <td>{{ t.filled_at|default:t.created_at|date:"d M H:i" }}</td>
+                  <td class="strong">{{ t.stock.ticker }}</td>
+                  <td><span class="badge {% if t.trade_type == 'BUY' %}badge-pos{% else %}badge-neg{% endif %}">{{ t.get_trade_type_display }}</span></td>
+                  <td class="num">{{ t.quantity|floatformat:2 }}</td>
+                  <td class="num">{{ t.filled_price|default:t.price|floatformat:2 }}</td>
+                  <td class="num">{{ t.order_value|floatformat:2 }}</td>
+                  <td class="num">{{ t.slippage_bps|floatformat:1 }}bp</td>
+                  <td class="mute">{{ t.source_label }}</td>
+                </tr>
+                {% empty %}
+                <tr><td colspan="8" class="tbl-empty">No fills yet.</td></tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+{% endblock %}

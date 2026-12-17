@@ -160,6 +160,18 @@ class Command(BaseCommand):
             action="store_true",
             help="Print per-ticker session-gap vs QQQ calendar.",
         )
+        parser.add_argument(
+            "--backfill-adj",
+            action="store_true",
+            help=(
+                "Set adjusted_close = close on rows where it is NULL, then "
+                "exit. Assumes no split or distribution inside the stored "
+                "window; only correct for a synthetic or already-adjusted "
+                "series. The engine refuses a NULL adjusted close, so a "
+                "provider that omits adjclose leaves the whole series "
+                "unusable until this is run."
+            ),
+        )
 
     def handle(self, *args, **options):
         try:
@@ -171,6 +183,31 @@ class Command(BaseCommand):
         tickers = [t.upper() for t in options["tickers"]]
         created_total = 0
         updated_total = 0
+
+        if options["backfill_adj"]:
+            # Repair path: a provider that omits adjclose leaves every row
+            # unusable to the engine, which refuses a NULL adjusted close
+            # rather than build a mixed series.  Copying close into it is only
+            # right when the stored window contains no split or distribution.
+            from django.db.models import F
+
+            total = 0
+            for ticker in tickers:
+                qs = PriceData.objects.filter(
+                    stock__ticker=ticker,
+                    adjusted_close__isnull=True,
+                    close__isnull=False,
+                )
+                n = qs.update(adjusted_close=F("close"))
+                total += n
+                self.stdout.write(f"{ticker}: backfilled adjusted_close on {n} rows")
+            self.stdout.write(
+                self.style.WARNING(
+                    f"backfilled {total} rows assuming no corporate actions in "
+                    "the stored window"
+                )
+            )
+            return
 
         for ticker in tickers:
             self.stdout.write(f"Fetching {ticker} ...")

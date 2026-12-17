@@ -9,8 +9,9 @@ from trading.auth_views import ThrottledLoginView
 
 # Design previews for the v12 UI revamp.  These are standalone static pages
 # (own CSS/JS/fonts, no Django template tags), so they are served straight off
-# disk instead of being ported into trading/templates.  Mounted at /ui/ so the
-# pages' relative asset links (fonts/, v12.css, v12.js) resolve unchanged.
+# disk instead of being ported into trading/templates.  Mounted at /ui/preview/
+# so the pages' relative asset links (fonts/, v12.css, v12.js) resolve unchanged.
+# The live UI is the Django rewrite in ``trading.ui_urls``, mounted at /ui/.
 UI_PREVIEW_ROOT = settings.BASE_DIR / 'docs' / 'ui-revamp'
 
 urlpatterns = [
@@ -21,12 +22,13 @@ urlpatterns = [
         name='login',
     ),
     path('accounts/logout/', auth_views.LogoutView.as_view(), name='logout'),
+    path('ui/', include('trading.ui_urls')),
     path(
-        'ui/',
-        RedirectView.as_view(url='/ui/demo.html', permanent=False),
+        'ui/preview/',
+        RedirectView.as_view(url='/ui/preview/demo.html', permanent=False),
     ),
     path(
-        'ui/<path:path>',
+        'ui/preview/<path:path>',
         static_serve,
         {'document_root': str(UI_PREVIEW_ROOT)},
         name='ui-preview',
