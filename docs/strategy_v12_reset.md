@@ -73,41 +73,41 @@ The universe is exactly the V12 mandate:
 
 | Ticker | Role | First bar | Last bar | Rows |
 |---|---|---:|---:|---:|
-| SPY | Equity | 2010-01-04 | 2026-12-11 | 4,262 |
-| QQQ | Equity | 2010-01-04 | 2026-12-11 | 4,262 |
-| IWM | Equity | 2010-01-04 | 2026-12-11 | 4,262 |
-| EFA | Equity | 2010-01-04 | 2026-12-11 | 4,262 |
-| EEM | Equity | 2010-01-04 | 2026-12-11 | 4,262 |
-| EWJ | Equity | 2010-01-04 | 2026-12-11 | 4,262 |
-| TLT | Bond | 2010-01-04 | 2026-12-11 | 4,262 |
-| IEF | Bond | 2010-01-04 | 2026-12-11 | 4,262 |
-| SHY | Bond | 2010-01-04 | 2026-12-11 | 4,262 |
-| LQD | Bond | 2010-01-04 | 2026-12-11 | 4,262 |
-| HYG | Bond | 2010-01-04 | 2026-12-11 | 4,262 |
-| TIP | Bond | 2010-01-04 | 2026-12-11 | 4,262 |
-| GLD | Commodity | 2010-01-04 | 2026-12-11 | 4,262 |
-| SLV | Commodity | 2010-01-04 | 2026-12-11 | 4,262 |
-| DBC | Commodity | 2010-01-04 | 2026-12-11 | 4,262 |
-| USO | Commodity | 2010-01-04 | 2026-12-11 | 4,262 |
-| XLE | Sector | 2010-01-04 | 2026-12-11 | 4,262 |
-| XLF | Sector | 2010-01-04 | 2026-12-11 | 4,262 |
-| XLK | Sector | 2010-01-04 | 2026-12-11 | 4,262 |
-| XLV | Sector | 2010-01-04 | 2026-12-11 | 4,262 |
-| XLI | Sector | 2010-01-04 | 2026-12-11 | 4,262 |
-| XLP | Sector | 2010-01-04 | 2026-12-11 | 4,262 |
-| XLU | Sector | 2010-01-04 | 2026-12-11 | 4,262 |
-| XLB | Sector | 2010-01-04 | 2026-12-11 | 4,262 |
-| XLRE | Sector | 2015-10-08 | 2026-12-11 | 2,811 |
-| XLY | Sector | 2010-01-04 | 2026-12-11 | 4,262 |
-| XLC | Sector | 2018-06-19 | 2026-12-11 | 2,133 |
+| SPY | Equity | 2010-01-04 | 2026-12-16 | 4,265 |
+| QQQ | Equity | 2010-01-04 | 2026-12-16 | 4,265 |
+| IWM | Equity | 2010-01-04 | 2026-12-16 | 4,265 |
+| EFA | Equity | 2010-01-04 | 2026-12-16 | 4,265 |
+| EEM | Equity | 2010-01-04 | 2026-12-16 | 4,265 |
+| EWJ | Equity | 2010-01-04 | 2026-12-16 | 4,265 |
+| TLT | Bond | 2010-01-04 | 2026-12-16 | 4,265 |
+| IEF | Bond | 2010-01-04 | 2026-12-16 | 4,265 |
+| SHY | Bond | 2010-01-04 | 2026-12-16 | 4,265 |
+| LQD | Bond | 2010-01-04 | 2026-12-16 | 4,265 |
+| HYG | Bond | 2010-01-04 | 2026-12-16 | 4,265 |
+| TIP | Bond | 2010-01-04 | 2026-12-16 | 4,265 |
+| GLD | Commodity | 2010-01-04 | 2026-12-16 | 4,265 |
+| SLV | Commodity | 2010-01-04 | 2026-12-16 | 4,265 |
+| DBC | Commodity | 2010-01-04 | 2026-12-16 | 4,265 |
+| USO | Commodity | 2010-01-04 | 2026-12-16 | 4,265 |
+| XLE | Sector | 2010-01-04 | 2026-12-16 | 4,265 |
+| XLF | Sector | 2010-01-04 | 2026-12-16 | 4,265 |
+| XLK | Sector | 2010-01-04 | 2026-12-16 | 4,265 |
+| XLV | Sector | 2010-01-04 | 2026-12-16 | 4,265 |
+| XLI | Sector | 2010-01-04 | 2026-12-16 | 4,265 |
+| XLP | Sector | 2010-01-04 | 2026-12-16 | 4,265 |
+| XLU | Sector | 2010-01-04 | 2026-12-16 | 4,265 |
+| XLB | Sector | 2010-01-04 | 2026-12-16 | 4,265 |
+| XLRE | Sector | 2015-10-08 | 2026-12-16 | 2,814 |
+| XLY | Sector | 2010-01-04 | 2026-12-16 | 4,265 |
+| XLC | Sector | 2018-06-19 | 2026-12-16 | 2,136 |
 | BTC-USD | Crypto | 2014-09-17 | 2026-12-06 | 4,463 |
 | ETH-USD | Crypto | 2017-11-09 | 2026-12-06 | 3,314 |
-| BIL | Cash proxy | 2010-01-04 | 2026-12-11 | 4,262 |
-| SGOV | Cash proxy | 2020-06-01 | 2026-12-11 | 1,643 |
+| BIL | Cash proxy | 2010-01-04 | 2026-12-16 | 4,265 |
+| SGOV | Cash proxy | 2020-06-01 | 2026-12-16 | 1,646 |
 
-The snapshot on disk runs through **2026-12-11**; the simulation stops at the
+The snapshot on disk runs through **2026-12-16**; the simulation stops at the
 last complete week, **2026-12-04**, so every report below is measured through
-that date (4,004 backtest sessions from 2011-01-03, after the 2010 warm-up).
+that date (4,005 backtest sessions from 2011-01-03, after the 2010 warm-up).
 
 All prices are split/dividend adjusted; the loader applies the
 adjusted-close factor to open, high and low. A name is present only from its
@@ -116,9 +116,9 @@ inception or carries a series past its final observation. There are no
 delisted names in this snapshot.
 
 **Clock and crypto alignment.** The simulation clock is the US equity session
-calendar taken from SPY (4,004 sessions from the 2011-01-03 backtest start
-through the 2026-12-04 simulation end; the refreshed file holds 4,262 SPY bars
-through 2026-12-11). Crypto is sampled on those same
+calendar taken from SPY (4,005 sessions from the 2011-01-03 backtest start
+through the 2026-12-04 simulation end; the refreshed file holds 4,265 SPY bars
+through 2026-12-16). Crypto is sampled on those same
 sessions: a crypto position is marked and traded at the crypto bar whose date
 is the US session date. Weekend and US-holiday crypto bars are deliberately
 not inserted into the equity clock. This avoids fabricating an equity bar on a
