@@ -1397,3 +1397,61 @@ no further mechanism can be tested honestly without free continuous VIX futures
 or option prices that are not in this repository. No V10.1 setting, execution
 path, order, test, credential or `main` checkout was touched. Deterministic
 seeds only. No commit or push was made.
+
+---
+
+## 29. Round-21 fresh Yahoo re-fetch, tape re-read and gate re-run
+
+No construction, weight, stress row, table or test was changed this turn. The
+binding signal was re-fetched live from Yahoo with shell `curl` on **2026-12-17**
+and the crash tape was re-read from the pinned CSV with a fresh parser.
+
+**1. Term-structure signal, fresh Yahoo chart-API fetch (2026-12-17).** The
+`^VIX` and `^VIX3M` closes for 2018-02-01 -> 2018-02-07 were pulled separately
+from any prior snapshot:
+
+| Session | ^VIX | ^VIX3M | Signal at close |
+|---|---:|---:|---|
+| 2018-02-01 | 13.47 | 14.72 | contango (hold) |
+| 2018-02-02 | **17.31** | **17.03** | **inverted (exit next open)** |
+| 2018-02-05 | 37.32 | 28.13 | inverted |
+| 2018-02-06 | 29.98 | 23.75 | inverted |
+| 2018-02-07 | 27.73 | 23.03 | inverted |
+
+This reproduces §2.1/§15/§18/§24/§28 exactly. The specified rule therefore
+formed the exit at the 2018-02-02 close and sold at the 2018-02-05 open.
+
+**2. SVXY tape, fresh read of `data/yahoo_vol/SVXY.csv`.**
+
+| Session | SVXY open | SVXY close |
+|---|---:|---:|
+| 2018-02-01 | 234.26 | 243.34 |
+| 2018-02-02 | 236.00 | 211.20 |
+| 2018-02-05 | 200.00 | 143.64 |
+| 2018-02-06 | 23.40 | 24.48 |
+
+Recomputed moves: executed open gap **-5.3030%**, first-day close **-31.9886%**,
+two-day close **-88.4091%**, two-day open **-88.9205%**. These reproduce §2.1,
+§6 and §15–§28 to four decimals, so the forced stale-signal failure in §6 stands.
+The pinned snapshot now extends to **2026-12-17** (SVXY close 51.29 on
+2026-12-16 and 52.84 on 2026-12-17); the tables keep the OOS window truncated at
+**2026-12-04** for comparability and no number was silently rebased.
+
+**3. Guarded gate, run from the worktree root on branch `loop/v16-vol`.**
+
+| Check | Command | Result |
+|---|---|---|
+| Django system check | `python tools/loop/offline_test_guard.py . check` | **PASS** (0 issues, exit 0) |
+| Migration drift | `python tools/loop/offline_test_guard.py . migrations` | **PASS** (no changes, exit 0) |
+| Trading + portfolio suite | `python tools/loop/offline_test_guard.py . test` | **PASS** (1,182 tests, OK, exit 0) |
+
+**Final verdict (unchanged).** The 40% CAGR / 25% MaxDD gate is **closed**. The
+best honest construction is the 29/52/19 V10.1 + trend + SV-high+hedge blend at
+**24.26% CAGR / 24.95% MaxDD** (23.62% / 24.26% in the stress harness), 15.74
+points short of 40%. The one-session-delayed book is paper-eligible on execution
+robustness at 25.28% MaxDD, but the forced 2018-02-05/06 stale-signal case is a
+**-30.70% two-session loss** (spliced MaxDD 30.70%), so the blend is not
+promoted. The SPY put-spread carry remains **UNREJECTED - still not a
+candidate** with a negative MC 5th-percentile CAGR. No V10.1 setting, execution
+path, order, test, credential or `main` checkout was touched. Deterministic
+seeds only. No commit or push was made.
