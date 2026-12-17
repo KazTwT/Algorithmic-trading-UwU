@@ -841,7 +841,9 @@ data**; no promotion is claimed.
 ## 14. Verification of the committed result
 
 This section records the guarded-gate and spot-check run for the committed
-artifact. It changes no test, no weight and no signal.
+artifact. It changes no test, no weight and no signal. The three gate commands
+were re-run on the current `loop/v17-wrap` worktree on **2026-12-17** and
+passed unchanged (check clean, migrations clean, 1,182 tests OK).
 
 **Gate (offline process guard, this worktree):**
 
