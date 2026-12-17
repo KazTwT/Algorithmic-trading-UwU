@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Instrument — Settings</title>
-<link rel="stylesheet" href="v12.css">
+<link rel="stylesheet" href="v12.css?v=17">
 </head>
 <body>
 
-<aside class="rail ink">
+<aside class="rail">
   <div class="rail-inner">
     <div class="logo-row">
       <div class="logo" aria-hidden="true">I</div>
@@ -16,13 +16,9 @@
     </div>
 
     <nav class="nav" aria-label="Primary">
-      <a class="nav-item" href="desk-v12.html" aria-label="Desk">
+      <a class="nav-item" href="desk-v12.html" aria-label="Overview">
         <span class="ico"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg></span>
-        <span class="txt">Desk</span>
-      </a>
-      <a class="nav-item" href="accounts-v12.html" aria-label="Accounts">
-        <span class="ico"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><rect x="2.5" y="5.5" width="19" height="13" rx="3"/><path d="M2.5 10h19"/><path d="M6.5 14.5h3.5"/></svg></span>
-        <span class="txt">Accounts</span>
+        <span class="txt">Overview</span>
       </a>
       <a class="nav-item" href="signals-v12.html" aria-label="Signals">
         <span class="ico"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><path d="M3 15l5-5 4 4 9-9"/><path d="M16 5h5v5"/></svg></span>
@@ -43,23 +39,37 @@
     </nav>
 
     <div class="rail-foot">
-      <button class="nav-item acct" id="acct" type="button" aria-haspopup="dialog"
-              aria-label="Switch account, current: Core">
+      <button class="nav-item acct" id="acct" type="button"
+              aria-haspopup="menu" aria-expanded="false" aria-controls="acct-pop"
+              aria-label="Account menu, current: Core">
         <span class="ico acct-av">C</span>
         <span class="txt acct-txt"><b>Core</b><small>V10.1 · Calm</small></span>
         <svg class="acct-cv" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
       </button>
-      <a class="nav-item on" href="settings-v12.html" aria-label="Settings">
-        <span class="ico"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1Z"/></svg></span>
-        <span class="txt">Settings</span>
-      </a>
-      <a class="nav-item" href="#" aria-label="Sign out">
-        <span class="ico"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg></span>
-        <span class="txt">Sign out</span>
-      </a>
     </div>
   </div>
 </aside>
+
+<div class="acct-pop" id="acct-pop" role="menu" aria-labelledby="acct" hidden>
+  <div class="acct-pop-head">
+    <span class="pf-av">C</span>
+    <div>
+      <div class="acct-n">Core</div>
+      <div class="acct-s">V10.1 · Calm</div>
+    </div>
+  </div>
+  <div class="acct-pop-sep"></div>
+  <button class="acct-mi" id="acct-switch" type="button" role="menuitem">
+    <svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 24 24"><rect x="2.5" y="5.5" width="19" height="13" rx="3"/><path d="M2.5 10h19"/><path d="M6.5 14.5h3.5"/></svg> Switch account
+  </button>
+  <a class="acct-mi" href="settings-v12.html" role="menuitem">
+    <svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1Z"/></svg> Settings
+  </a>
+  <div class="acct-pop-sep"></div>
+  <a class="acct-mi danger" href="#" role="menuitem">
+    <svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg> Log out
+  </a>
+</div>
 
 <div class="shell">
 
@@ -90,277 +100,506 @@
     </button>
   </header>
 
-  <main class="grid">
+  <main class="grid" aria-hidden="true" inert>
+    <!-- ===== KPI cards =====
+         One card per figure. Every number here is the account's own record, not
+         the backtest — the backtest lives on the account page, labelled as such. -->
+    <section class="panel kpi span3">
+      <div class="kpi-top"><span class="kpi-ico"><svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24"><path d="M3 15l5-5 4 4 9-9"/><path d="M16 5h5v5"/></svg></span><span class="kpi-k">Annualised</span></div>
+      <div class="kpi-v"><span class="kpi-n">74.95<small>%</small></span></div>
+    </section>
+
+    <section class="panel kpi span3">
+      <div class="kpi-top"><span class="kpi-ico"><svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg></span><span class="kpi-k">Max drawdown</span></div>
+      <div class="kpi-v"><span class="kpi-n neg">−1.80<small>%</small></span></div>
+    </section>
+
+    <section class="panel kpi span3">
+      <div class="kpi-top"><span class="kpi-ico"><svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24"><path d="M4 19V9"/><path d="M9 19V5"/><path d="M14 19v-6"/><path d="M19 19V8"/><path d="M2 19h20"/></svg></span><span class="kpi-k">Gross exposure</span></div>
+      <div class="kpi-v"><span class="kpi-n">1.00<small>×</small></span></div>
+    </section>
+
+    <section class="panel kpi span3">
+      <div class="kpi-top"><span class="kpi-ico"><svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24"><path d="M3 12h5l2 3h4l2-3h5"/><path d="M5.5 5h13l2.5 7v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5Z"/></svg></span><span class="kpi-k">Open orders</span></div>
+      <div class="kpi-v"><span class="kpi-n">2</span></div>
+    </section>
+
+    <!-- ===== hero ===== -->
+    <section class="panel hero deep span8">
+      <div class="hero-top">
+        <div>
+          <div class="lbl">Equity · Core</div>
+          <div class="eq-num">$104,382.19</div>
+          <div class="eq-row">
+            <span class="delta up">
+              <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+              +6.40%
+            </span>
+            <span class="eq-meta"><b>+$6,289.54</b> since 13 Nov · <b>+$1,542.26</b> today</span>
+          </div>
+        </div>
+        <div class="seg" role="tablist" aria-label="Chart range">
+          <button role="tab" aria-selected="false">1M</button>
+          <button role="tab" aria-selected="false">3M</button>
+          <button role="tab" aria-selected="false">6M</button>
+          <button role="tab" aria-selected="false">1Y</button>
+          <button role="tab" aria-selected="true" class="on">All</button>
+        </div>
+      </div>
+
+      <div class="chart" id="chart">
+        <svg id="svg" aria-label="Equity, last 28 sessions" role="img"></svg>
+        <div class="tip" id="tip"><span class="t"></span><b></b></div>
+      </div>
+    </section>
+
+    <!-- ===== position ===== -->
+    <section class="panel pos span4">
+      <div class="pos-head">
+        <div class="lbl">Position</div>
+        <span class="chip">1 of 1</span>
+      </div>
+
+      <div class="pos-id">
+        <div class="issuer">TQ</div>
+        <div>
+          <div class="tk">TQQQ</div>
+          <div class="tk-sub">3× daily reset · ProShares</div>
+        </div>
+      </div>
+
+      <div class="pos-val">$104,382.19</div>
+      <div class="pos-pnl">+$2,110.40 <span class="pct">+2.06%</span></div>
+
+      <div class="kv">
+        <div><div class="k">Shares</div><div class="v">1,842</div></div>
+        <div><div class="k">Last</div><div class="v">$56.68</div></div>
+      </div>
+
+      <div class="weight">
+        <svg class="ring" viewBox="0 0 34 34" aria-hidden="true">
+          <circle class="trk" cx="17" cy="17" r="14"/>
+          <circle class="val" cx="17" cy="17" r="14" stroke-dasharray="43.19 87.96"/>
+        </svg>
+        <div class="txt"><b>100.0%</b>of account equity · 1.00× gross</div>
+      </div>
+
+      <button class="sell">Sell TQQQ</button>
+    </section>
+
+    <!-- ===== regime ===== -->
+    <section class="panel regime deep span7">
+      <div class="rg-head">
+        <div class="lbl">Regime</div>
+        <span class="chip">5 states · evaluated at the close</span>
+      </div>
+
+      <div class="rg-now">
+        <span class="name">Calm</span>
+        <span class="age"><b>3 sessions</b> · since 9 Dec</span>
+      </div>
+
+      <div class="machine">
+        <button class="node"><span class="pip"><i></i></span><span class="nm">Risk off</span><span class="tk2">BIL</span></button>
+        <button class="node"><span class="pip"><i></i></span><span class="nm">Dip</span><span class="tk2">QLD</span></button>
+        <button class="node on"><span class="pip"><i></i></span><span class="nm">Calm</span><span class="tk2">TQQQ</span></button>
+        <button class="node"><span class="pip"><i></i></span><span class="nm">Elevated</span><span class="tk2">QLD</span></button>
+        <button class="node"><span class="pip"><i></i></span><span class="nm">Choppy</span><span class="tk2">QQQ</span></button>
+      </div>
+
+      <div class="gauge">
+        <div class="gauge-head">
+          <div class="now">0.184<small>vol</small></div>
+          <div class="lim">step to Elevated at <b>0.20</b> · panic at <b>0.60</b></div>
+        </div>
+
+        <div class="gtrack">
+          <div class="gmark" style="left:30.7%">0.184</div>
+          <div class="z z1"></div><div class="z z2"></div><div class="z z3"></div>
+          <div class="gtick" style="left:33.333%"><span>0.20</span></div>
+          <div class="gtick" style="left:53.333%"><span>0.32</span></div>
+          <div class="gtick" style="left:100%"><span>0.60</span></div>
+        </div>
+
+        <div class="trig">
+          <div><div class="k">QQQ vs 200-day</div><div class="v up">+4.20%</div></div>
+          <div><div class="k">Closes below 200-day</div><div class="v">0 of 5</div></div>
+          <div><div class="k">Panic vol trigger</div><div class="v">0.60 vol</div></div>
+          <div><div class="k">Re-entry buffer</div><div class="v">1.25%</div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== activity ===== -->
+    <section class="panel act span5">
+      <div class="rg-head">
+        <div class="lbl">Activity</div>
+        <span class="chip">5 events · since 13 Nov</span>
+      </div>
+
+      <ul class="feed">
+        <li class="fr hot"><span class="d">9 Dec</span><span class="e">Entered Calm</span><span class="v">1,842 TQQQ</span></li>
+        <li class="fr"><span class="d">8 Dec</span><span class="e">Vol fell below the 0.20 step</span><span class="v">0.191 vol</span></li>
+        <li class="fr"><span class="d">4 Dec</span><span class="e">Held Choppy</span><span class="v">3 of 5 closes</span></li>
+        <li class="fr"><span class="d">28 Nov</span><span class="e">Exited Elevated</span><span class="v">1,204 QLD</span></li>
+        <li class="fr"><span class="d">13 Nov</span><span class="e">Paper window opened</span><span class="v">$200,000.00</span></li>
+      </ul>
+
+      <div class="next-up">
+        <span class="lbl">Next</span>
+        <span class="nx">Evaluation at the close</span>
+        <span class="nv">16:05 ET</span>
+      </div>
+    </section>
+
+    <!-- ===== open orders ===== -->
     <section class="panel span12">
       <div class="card-body">
-        <div class="card-title">How this account trades</div>
-        <p class="lede">Four things decide everything. Change one and the next
-          evaluation uses it — nothing takes effect mid-session.</p>
-        <div style="margin-top:16px">
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">When it decides</div>
-              <div class="row-s">The model reads the closing prices at this time and queues orders for the next open. Nothing trades before then.</div>
-            </div>
-            <input class="input" style="width:110px" type="time" value="16:05" aria-label="Decision time">
+        <div class="card-head">
+          <div>
+            <div class="card-title">Open orders</div>
+            <div class="card-sub">Queued for the next open · 09:30 ET</div>
           </div>
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">How it reads the trend</div>
-              <div class="row-s">Eleven moving averages, 20 to 250 sessions long, each vote up or down. The majority wins. This is part of the strategy, not a dial.</div>
-            </div>
-            <span class="badge">11-window vote</span>
-          </div>
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">How far back above the line before it buys again</div>
-              <div class="row-s">After a Risk off exit it waits for this much clearance above the 200-day. A bigger buffer means fewer whipsaws and a later re-entry.</div>
-            </div>
-            <input class="input" style="width:110px" type="number" step="0.05" value="1.25" aria-label="Re-entry buffer, percent">
-          </div>
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">What it holds in each state</div>
-              <div class="row-s">Calm holds TQQQ, Elevated and Dip hold QLD, Choppy holds QQQ, Risk off holds BIL. Fixed by the strategy.</div>
-            </div>
-            <span class="badge">5 states</span>
-          </div>
+          <a class="btn btn-ghost btn-sm" href="account-v12.html">All orders</a>
         </div>
-      </div>
-    </section>
-
-    <section class="panel span7">
-      <div class="card-body">
-        <div class="card-title">Money at risk</div>
-        <div class="card-sub">The two numbers that decide how big the book gets</div>
-        <div style="margin-top:16px">
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">Most it can borrow</div>
-              <div class="row-s">The hard cap. 3.50× means it may hold $3.50 of stock for every $1 of equity. Lower is safer and slower.</div>
-            </div>
-            <select class="select" style="width:110px" aria-label="Leverage ceiling"><option>2.00×</option><option>3.00×</option><option selected>3.50×</option><option>4.00×</option></select>
-          </div>
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">How jumpy it is allowed to be</div>
-              <div class="row-s">Sizing aims for this much daily swing. Higher means bigger positions and bigger drops. 0.99 is the tested value.</div>
-            </div>
-            <input class="input" style="width:110px" type="number" step="0.01" value="0.99" aria-label="Volatility target">
-          </div>
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">Stop trading at this drawdown</div>
-              <div class="row-s">Equity falling this far from its peak halts the account until you resume it. Off by default.</div>
-            </div>
-            <select class="select" style="width:110px" aria-label="Drawdown stop"><option selected>Off</option><option>−20%</option><option>−30%</option></select>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="panel span5">
-      <div class="card-body">
-        <div class="card-title">Orders</div>
-        <div class="card-sub">How a decision becomes a fill</div>
-        <div style="margin-top:16px">
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">How orders are sent</div>
-              <div class="row-s">Limit orders fill at your price or better, or not at all. Market orders always fill but can slip.</div>
-            </div>
-            <select class="select" style="width:110px" aria-label="Order type"><option selected>Limit</option><option>Market</option></select>
-          </div>
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">Worst fill it will accept</div>
-              <div class="row-s">In basis points. A fill worse than this is rejected and re-queued once.</div>
-            </div>
-            <input class="input" style="width:110px" type="number" step="1" value="10" aria-label="Slippage guard, basis points">
-          </div>
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">Try again if the broker says no</div>
-              <div class="row-s">Re-queue once before giving up and alerting you.</div>
-            </div>
-            <button class="switch" role="switch" aria-checked="true" aria-label="Retry on reject"></button>
-          </div>
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">Keep working a partial fill</div>
-              <div class="row-s">Chase the remainder instead of leaving the order half done.</div>
-            </div>
-            <button class="switch" role="switch" aria-checked="true" aria-label="Trade partial fills"></button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="panel span7">
-      <div class="card-body">
-        <div class="card-title">What it costs</div>
-        <div class="card-sub">Paper account — no live credentials are stored</div>
-        <div style="margin-top:16px">
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">Broker connection</div>
-              <div class="row-s">Alpaca paper · connected 14:32 ET</div>
-            </div>
-            <span class="badge badge-pos badge-dot">Connected</span>
-          </div>
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">Account</div>
-              <div class="row-s">PA3K•••••7Q · $214,487.09</div>
-            </div>
-            <button class="btn btn-ghost btn-sm">Reconnect</button>
-          </div>
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">Interest on borrowed money</div>
-              <div class="row-s">Charged on negative cash. 2.5% is the paper assumption; real margin is usually fed funds + 1.5%, which costs about 2pp of return.</div>
-            </div>
-            <input class="input" style="width:110px" type="number" step="0.1" value="2.5" aria-label="Financing rate, percent">
-          </div>
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">What one trade costs</div>
-              <div class="row-s">Weighted half-spread in basis points, measured across the universe. 3.47bp is the average.</div>
-            </div>
-            <input class="input" style="width:110px" type="number" step="0.01" value="3.47" aria-label="Round-trip cost, basis points">
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="panel span5">
-      <div class="card-body">
-        <div class="card-title">Data</div>
-        <div class="card-sub">Where the prices come from</div>
-        <div style="margin-top:16px">
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">Provider</div>
-              <div class="row-s">Daily bars, split and dividend adjusted</div>
-            </div>
-            <span class="badge">Polygon</span>
-          </div>
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">Last sync</div>
-              <div class="row-s">637 symbols · 0 gaps</div>
-            </div>
-            <span class="badge badge-pos badge-dot">14:32 ET</span>
-          </div>
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">Pull bars before every decision</div>
-              <div class="row-s">Otherwise it trades on yesterday's close.</div>
-            </div>
-            <button class="switch" role="switch" aria-checked="true" aria-label="Auto-sync"></button>
-          </div>
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">Refuse a stale bar</div>
-              <div class="row-s">Skip the session rather than trade on a bar older than one session.</div>
-            </div>
-            <button class="switch" role="switch" aria-checked="true" aria-label="Stale-bar guard"></button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="panel span7">
-      <div class="card-body">
-        <div class="card-title">Alerts</div>
-        <div class="card-sub">Sent to you, never to the broker</div>
-        <div style="margin-top:16px">
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">The state changed</div>
-              <div class="row-s">Any move between the five states, with the trigger that caused it.</div>
-            </div>
-            <button class="switch" role="switch" aria-checked="true" aria-label="Regime change alerts"></button>
-          </div>
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">Drawdown breach</div>
-              <div class="row-s">Equity falls more than 15% from its peak.</div>
-            </div>
-            <button class="switch" role="switch" aria-checked="true" aria-label="Drawdown breach alerts"></button>
-          </div>
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">An order was rejected</div>
-              <div class="row-s">The broker refuses or only partly fills.</div>
-            </div>
-            <button class="switch" role="switch" aria-checked="true" aria-label="Order rejected alerts"></button>
-          </div>
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">One message after the close</div>
-              <div class="row-s">A short daily summary instead of live alerts.</div>
-            </div>
-            <button class="switch" role="switch" aria-checked="false" aria-label="Daily summary alerts"></button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="panel span5">
-      <div class="card-body">
-        <div class="card-title">Access</div>
-        <div class="card-sub">This is a single-operator instance</div>
-        <div style="margin-top:16px">
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">Two-factor sign-in</div>
-              <div class="row-s">Required on every sign-in</div>
-            </div>
-            <span class="badge badge-pos badge-dot">On</span>
-          </div>
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">Sign out after inactivity</div>
-              <div class="row-s">Never keeps the session open until you sign out yourself.</div>
-            </div>
-            <select class="select" style="width:110px" aria-label="Session timeout"><option>30 min</option><option>1 hour</option><option>4 hours</option><option>24 hours</option><option selected>Never</option></select>
-          </div>
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">Stop everything</div>
-              <div class="row-s">The Halt button in the top bar. It stops evaluation at the close and sells nothing.</div>
-            </div>
-            <span class="badge">Topbar</span>
-          </div>
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">Sign out of every device</div>
-              <div class="row-s">Revoke every active session at once.</div>
-            </div>
-            <button class="btn btn-danger btn-sm">Revoke</button>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="panel span12">
-      <div class="card-body">
-        <div class="card-title">Developer</div>
-        <div class="card-sub">Tools that are not part of the trading loop</div>
-        <div style="margin-top:16px">
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">Show developer tools</div>
-              <div class="row-s">Adds the Simulator to the sidebar. It replays a strategy over history and never touches a real account.</div>
-            </div>
-            <button class="switch" id="dev-switch" role="switch" aria-checked="false" aria-label="Show developer tools"></button>
-          </div>
+        <div class="tbl-wrap" style="margin-top:14px">
+          <table class="tbl">
+            <thead><tr>
+              <th>Symbol</th><th>Side</th><th class="num">Qty</th>
+              <th class="num">Limit</th><th class="num">Est. value</th><th>Status</th>
+              <th class="act-col">Action</th>
+            </tr></thead>
+            <tbody>
+              <tr>
+                <td><div class="tk-cell"><span class="issuer">TQ</span><div><div class="tk-n">TQQQ</div><div class="tk-d">3× QQQ · ProShares</div></div></div></td>
+                <td><span class="badge badge-pos badge-dot">Buy</span></td>
+                <td class="num">412</td>
+                <td class="num">$56.68</td>
+                <td class="num strong">$23,352.16</td>
+                <td><span class="badge">Queued</span></td>
+                <td class="act-col"><button class="btn btn-ghost btn-sm">Cancel</button></td>
+              </tr>
+              <tr>
+                <td><div class="tk-cell"><span class="issuer">QL</span><div><div class="tk-n">QLD</div><div class="tk-d">2× QQQ · ProShares</div></div></div></td>
+                <td><span class="badge badge-neg badge-dot">Sell</span></td>
+                <td class="num">180</td>
+                <td class="num">$104.20</td>
+                <td class="num strong">$18,756.00</td>
+                <td><span class="badge">Queued</span></td>
+                <td class="act-col"><button class="btn btn-ghost btn-sm">Cancel</button></td>
+              </tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </section>
 
   </main>
+<div class="ovl" role="dialog" aria-modal="true" aria-labelledby="set-t">
+  <div class="ovl-sheet">
+    <header class="ovl-head">
+      <div class="ovl-title">
+        <h2 id="set-t">Settings</h2>
+        <div class="ovl-meta">Core · V10.1 · paper</div>
+      </div>
+      <div class="ovl-search">
+        <svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg>
+        <input class="input" id="set-q" type="search" placeholder="Search settings" aria-label="Search settings">
+      </div>
+      <a class="ovl-x" href="desk-v12.html" aria-label="Close settings">
+        <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </a>
+    </header>
+
+    <nav class="ovl-nav" aria-label="Settings sections">
+        <a class="ovl-ni on" href="#sec-trading" data-go="sec-trading"><svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 24 24"><path d="M3 15l5-5 4 4 9-9"/><path d="M16 5h5v5"/></svg><span>Trading</span></a>
+        <a class="ovl-ni" href="#sec-risk" data-go="sec-risk"><svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg><span>Risk</span></a>
+        <a class="ovl-ni" href="#sec-orders" data-go="sec-orders"><svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 24 24"><path d="M3 12h5l2 3h4l2-3h5"/><path d="M5.5 5h13l2.5 7v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5Z"/></svg><span>Orders</span></a>
+        <a class="ovl-ni" href="#sec-costs" data-go="sec-costs"><svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 24 24"><rect x="2.5" y="5.5" width="19" height="13" rx="3"/><path d="M2.5 10h19"/><path d="M6.5 14.5h3.5"/></svg><span>Costs</span></a>
+        <a class="ovl-ni" href="#sec-data" data-go="sec-data"><svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a15 15 0 0 1 0 18a15 15 0 0 1 0-18Z"/></svg><span>Data</span></a>
+        <a class="ovl-ni" href="#sec-alerts" data-go="sec-alerts"><svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 24 24"><path d="M18 8.5a6 6 0 1 0-12 0c0 5.5-2 6.5-2 6.5h16s-2-1-2-6.5"/><path d="M10.2 19.5a2 2 0 0 0 3.6 0"/></svg><span>Alerts</span></a>
+        <a class="ovl-ni" href="#sec-access" data-go="sec-access"><svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5v-3a4 4 0 0 1 8 0v3"/></svg><span>Access</span></a>
+        <a class="ovl-ni" href="#sec-display" data-go="sec-display"><svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/></svg><span>Display</span></a>
+        <a class="ovl-ni" href="#sec-dev" data-go="sec-dev"><svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 24 24"><path d="m8 8-4 4 4 4"/><path d="m16 8 4 4-4 4"/></svg><span>Developer</span></a>
+      <div class="ovl-nav-foot">v10.1 · build 2026.12.11</div>
+    </nav>
+
+    <div class="ovl-body">
+        <section class="ovl-sec on" id="sec-trading" data-sec>
+          <h3>How this account trades</h3>
+          <p class="ovl-sub">Four things decide everything. Change one and the next evaluation uses it — nothing takes effect mid-session.</p>
+          <div class="ovl-rows">
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">When it decides</div>
+                <div class="row-s">The model reads the closing prices at this time and queues orders for the next open. Nothing trades before then.</div>
+              </div>
+              <input class="input" type="time" value="16:05" aria-label="Decision time">
+            </div>
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">How it reads the trend</div>
+                <div class="row-s">Eleven moving averages, 20 to 250 sessions long, each vote up or down. The majority wins. This is part of the strategy, not a dial.</div>
+              </div>
+              <span class="badge">11-window vote</span>
+            </div>
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">How far back above the line before it buys again</div>
+                <div class="row-s">After a Risk off exit it waits for this much clearance above the 200-day. A bigger buffer means fewer whipsaws and a later re-entry.</div>
+              </div>
+              <input class="input" type="number" step="0.05" value="1.25" aria-label="Re-entry buffer, percent">
+            </div>
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">What it holds in each state</div>
+                <div class="row-s">Calm holds TQQQ, Elevated and Dip hold QLD, Choppy holds QQQ, Risk off holds BIL. Fixed by the strategy.</div>
+              </div>
+              <span class="badge">5 states</span>
+            </div>
+          </div>
+        </section>
+        <section class="ovl-sec" id="sec-risk" data-sec>
+          <h3>Money at risk</h3>
+          <p class="ovl-sub">The two numbers that decide how big the book gets, and the one that stops it.</p>
+          <div class="ovl-rows">
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">Most it can borrow</div>
+                <div class="row-s">The hard cap. 3.50× means it may hold $3.50 of stock for every $1 of equity. Lower is safer and slower.</div>
+              </div>
+              <select class="select" aria-label="Leverage ceiling"><option>2.00×</option><option>3.00×</option><option selected>3.50×</option><option>4.00×</option></select>
+            </div>
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">How jumpy it is allowed to be</div>
+                <div class="row-s">Sizing aims for this much daily swing. Higher means bigger positions and bigger drops. 0.99 is the tested value.</div>
+              </div>
+              <input class="input" type="number" step="0.01" value="0.99" aria-label="Volatility target">
+            </div>
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">Stop trading at this drawdown</div>
+                <div class="row-s">Equity falling this far from its peak halts the account until you resume it. Off by default.</div>
+              </div>
+              <select class="select" aria-label="Drawdown stop"><option selected>Off</option><option>−20%</option><option>−30%</option></select>
+            </div>
+          </div>
+        </section>
+        <section class="ovl-sec" id="sec-orders" data-sec>
+          <h3>Orders</h3>
+          <p class="ovl-sub">How a decision becomes a fill.</p>
+          <div class="ovl-rows">
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">How orders are sent</div>
+                <div class="row-s">Limit orders fill at your price or better, or not at all. Market orders always fill but can slip.</div>
+              </div>
+              <select class="select" aria-label="Order type"><option selected>Limit</option><option>Market</option></select>
+            </div>
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">Worst fill it will accept</div>
+                <div class="row-s">In basis points. A fill worse than this is rejected and re-queued once.</div>
+              </div>
+              <input class="input" type="number" step="1" value="10" aria-label="Slippage guard, basis points">
+            </div>
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">Try again if the broker says no</div>
+                <div class="row-s">Re-queue once before giving up and alerting you.</div>
+              </div>
+              <button class="switch" role="switch" aria-checked="true" aria-label="Retry on reject"></button>
+            </div>
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">Keep working a partial fill</div>
+                <div class="row-s">Chase the remainder instead of leaving the order half done.</div>
+              </div>
+              <button class="switch" role="switch" aria-checked="true" aria-label="Trade partial fills"></button>
+            </div>
+          </div>
+        </section>
+        <section class="ovl-sec" id="sec-costs" data-sec>
+          <h3>What it costs</h3>
+          <p class="ovl-sub">Paper account — no live credentials are stored.</p>
+          <div class="ovl-rows">
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">Broker connection</div>
+                <div class="row-s">Alpaca paper · connected 14:32 ET</div>
+              </div>
+              <span class="badge badge-pos badge-dot">Connected</span>
+            </div>
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">Account</div>
+                <div class="row-s">PA3K•••••7Q · $214,487.09</div>
+              </div>
+              <button class="btn btn-ghost btn-sm">Reconnect</button>
+            </div>
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">Interest on borrowed money</div>
+                <div class="row-s">Charged on negative cash. 2.5% is the paper assumption; real margin is usually fed funds + 1.5%, which costs about 2pp of return.</div>
+              </div>
+              <input class="input" type="number" step="0.1" value="2.5" aria-label="Financing rate, percent">
+            </div>
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">What one trade costs</div>
+                <div class="row-s">Weighted half-spread in basis points, measured across the universe. 3.47bp is the average.</div>
+              </div>
+              <input class="input" type="number" step="0.01" value="3.47" aria-label="Round-trip cost, basis points">
+            </div>
+          </div>
+        </section>
+        <section class="ovl-sec" id="sec-data" data-sec>
+          <h3>Data</h3>
+          <p class="ovl-sub">Where the prices come from.</p>
+          <div class="ovl-rows">
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">Provider</div>
+                <div class="row-s">Daily bars, split and dividend adjusted</div>
+              </div>
+              <span class="badge">Polygon</span>
+            </div>
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">Last sync</div>
+                <div class="row-s">637 symbols · 0 gaps</div>
+              </div>
+              <span class="badge badge-pos badge-dot">14:32 ET</span>
+            </div>
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">Pull bars before every decision</div>
+                <div class="row-s">Otherwise it trades on yesterday's close.</div>
+              </div>
+              <button class="switch" role="switch" aria-checked="true" aria-label="Auto-sync"></button>
+            </div>
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">Refuse a stale bar</div>
+                <div class="row-s">Skip the session rather than trade on a bar older than one session.</div>
+              </div>
+              <button class="switch" role="switch" aria-checked="true" aria-label="Stale-bar guard"></button>
+            </div>
+          </div>
+        </section>
+        <section class="ovl-sec" id="sec-alerts" data-sec>
+          <h3>Alerts</h3>
+          <p class="ovl-sub">Sent to you, never to the broker.</p>
+          <div class="ovl-rows">
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">The state changed</div>
+                <div class="row-s">Any move between the five states, with the trigger that caused it.</div>
+              </div>
+              <button class="switch" role="switch" aria-checked="true" aria-label="Regime change alerts"></button>
+            </div>
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">Drawdown breach</div>
+                <div class="row-s">Equity falls more than 15% from its peak.</div>
+              </div>
+              <button class="switch" role="switch" aria-checked="true" aria-label="Drawdown breach alerts"></button>
+            </div>
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">An order was rejected</div>
+                <div class="row-s">The broker refuses or only partly fills.</div>
+              </div>
+              <button class="switch" role="switch" aria-checked="true" aria-label="Order rejected alerts"></button>
+            </div>
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">One message after the close</div>
+                <div class="row-s">A short daily summary instead of live alerts.</div>
+              </div>
+              <button class="switch" role="switch" aria-checked="false" aria-label="Daily summary alerts"></button>
+            </div>
+          </div>
+        </section>
+        <section class="ovl-sec" id="sec-access" data-sec>
+          <h3>Access</h3>
+          <p class="ovl-sub">This is a single-operator instance.</p>
+          <div class="ovl-rows">
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">Two-factor sign-in</div>
+                <div class="row-s">Required on every sign-in</div>
+              </div>
+              <span class="badge badge-pos badge-dot">On</span>
+            </div>
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">Sign out after inactivity</div>
+                <div class="row-s">Never keeps the session open until you sign out yourself.</div>
+              </div>
+              <select class="select" aria-label="Session timeout"><option>30 min</option><option>1 hour</option><option>4 hours</option><option>24 hours</option><option selected>Never</option></select>
+            </div>
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">Stop everything</div>
+                <div class="row-s">The Halt button in the top bar. It stops evaluation at the close and sells nothing.</div>
+              </div>
+              <span class="badge">Topbar</span>
+            </div>
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">Sign out of every device</div>
+                <div class="row-s">Revoke every active session at once.</div>
+              </div>
+              <button class="btn btn-danger btn-sm">Revoke</button>
+            </div>
+          </div>
+        </section>
+        <section class="ovl-sec" id="sec-display" data-sec>
+          <h3>How it reads</h3>
+          <p class="ovl-sub">Reading preferences. They change nothing about how the book trades.</p>
+          <div class="ovl-rows">
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">Theme</div>
+                <div class="row-s">Dark is the default. Light is a white sheet with the same layout and the same numbers.</div>
+              </div>
+              <select class="select" id="set-theme" aria-label="Theme"><option value="dark" selected>Dark</option><option value="light">Light</option></select>
+            </div>
+          </div>
+        </section>
+        <section class="ovl-sec" id="sec-dev" data-sec>
+          <h3>Developer</h3>
+          <p class="ovl-sub">Tools that are not part of the trading loop.</p>
+          <div class="ovl-rows">
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">Show developer tools</div>
+                <div class="row-s">Adds the Simulator to the sidebar. It replays a strategy over history and never touches a real account.</div>
+              </div>
+              <button class="switch" id="dev-switch" role="switch" aria-checked="false" aria-label="Show developer tools"></button>
+            </div>
+            <div class="row">
+              <div class="row-main">
+                <div class="row-t">Explain like I’m 5 <span class="badge badge-warn">Beta</span></div>
+                <div class="row-s">Rewrites the explanations on How it works in plain words. Every number, threshold and setting stays exactly the same — only the wording changes. Still in early development, so some wording may change.<span class="e5-prev"><span class="e5-tech">Eleven moving averages each vote up or down; the majority wins.</span><span class="e5-simp">Eleven ways of measuring the market each give an answer; the most common one wins.</span></span></div>
+              </div>
+              <button class="switch" id="eli5-switch" role="switch" aria-checked="false" aria-label="Explain like I am 5"></button>
+            </div>
+          </div>
+        </section>
+      <p class="ovl-empty" id="set-empty">Nothing in settings matches that search.</p>
+    </div>
+
+    <footer class="ovl-foot">
+      <span class="saved">Saved <b>14:32 ET</b> · applies to <b>3</b> accounts</span>
+      <span class="sp"></span>
+      <a class="btn btn-ghost" href="desk-v12.html">Cancel</a>
+      <a class="btn btn-primary" href="desk-v12.html">Save changes</a>
+    </footer>
+  </div>
+</div>
 
   <footer class="statusbar">
     <div class="sb">
@@ -414,7 +653,7 @@
   </div>
 </div>
 
-<script src="v12.js"></script>
+<script src="v12.js?v=17"></script>
 <script>
 /* modals — confirm, never one click */
 (() => {
@@ -432,12 +671,76 @@
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && !m.hidden) shut(); });
   };
   wire('halt-modal', 'halt');
-  wire('acct-modal', 'acct');
+})();
+
+/* account menu — one button in the rail foot, three destinations.
+   The rail is forced open while the menu is up so the popover stays anchored. */
+(() => {
+  const btn = document.getElementById('acct');
+  const pop = document.getElementById('acct-pop');
+  const rail = document.querySelector('.rail');
+  if (!btn || !pop || !rail) return;
+  const shut = () => {
+    pop.hidden = true;
+    rail.classList.remove('open');
+    btn.setAttribute('aria-expanded', 'false');
+  };
+  btn.addEventListener('click', e => {
+    e.stopPropagation();
+    const open = pop.hidden;
+    pop.hidden = !open;
+    rail.classList.toggle('open', open);
+    btn.setAttribute('aria-expanded', String(open));
+    if (open) pop.querySelector('.acct-mi').focus();
+  });
+  document.addEventListener('click', e => {
+    if (!pop.hidden && !pop.contains(e.target) && !btn.contains(e.target)) shut();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !pop.hidden) shut(); });
+
+  /* Switch account hands off to the existing account modal */
+  const sw = document.getElementById('acct-switch');
+  const modal = document.getElementById('acct-modal');
+  if (sw && modal) sw.addEventListener('click', () => {
+    shut();
+    modal.hidden = false;
+    (modal.querySelector('[data-close]') || modal.querySelector('a,button')).focus();
+  });
 })();
 </script>
 <script>
-/* switches — real buttons, so Space and Enter work for free */
-document.querySelectorAll('.switch:not(#dev-switch)').forEach(s => {
+/* ---------- data ---------- */
+const SEQ = [0.42,0.52,-0.6,0.62,0.73,-1.2,0.83,0.93,1.04,-0.9,1.14,1.25,0.31,-1.8,0.52,0.62,-0.4,0.73,0.83,-1.1,0.93,0.42,-0.2,-0.7,0.52,0.62,-0.5,0.73];
+const BASE = 200000.00;
+
+const DATES = (() => {
+  const out = [], d = new Date(Date.UTC(2026,11,11));
+  while (out.length < 28) {
+    const w = d.getUTCDay();
+    if (w !== 0 && w !== 6) out.unshift(new Date(d));
+    d.setUTCDate(d.getUTCDate() - 1);
+  }
+  return out;
+})();
+
+const EQ = [BASE];
+SEQ.forEach(s => EQ.push(EQ[EQ.length-1] * (1 + s/100)));
+
+const ec = EquityChart({
+  chart: document.getElementById('chart'),
+  svg:   document.getElementById('svg'),
+  tip:   document.getElementById('tip'),
+  values: EQ, base: BASE, dates: DATES,
+});
+window.__redrawChart = ec.redraw;
+</script>
+<script>
+/* the sheet owns the viewport: the dashboard behind it must not scroll */
+document.documentElement.setAttribute('data-ovl', 'on');
+
+/* switches — real buttons, so Space and Enter work for free. The two that
+   persist their own state are excluded: they own their click handler. */
+document.querySelectorAll('.switch:not(#dev-switch):not(#eli5-switch)').forEach(s => {
   s.addEventListener('click', () => {
     s.setAttribute('aria-checked', s.getAttribute('aria-checked') === 'true' ? 'false' : 'true');
   });
@@ -454,6 +757,95 @@ document.querySelectorAll('.switch:not(#dev-switch)').forEach(s => {
     dev.setAttribute('aria-checked', next ? 'true' : 'false');
     try { localStorage.setItem('instrument-dev', next ? '1' : '0'); } catch (e) {}
     document.documentElement.dataset.dev = next ? 'on' : 'off';
+  });
+})();
+
+/* display — theme and the plain-language switch. Both go through the shared
+   helpers in v12.js, so the dashboard behind the sheet changes immediately and
+   the choice survives a reload. */
+(() => {
+  const th = document.getElementById('set-theme');
+  if (th) {
+    th.value = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+    th.addEventListener('change', () => { if (window.__setTheme) window.__setTheme(th.value); });
+  }
+  const e5 = document.getElementById('eli5-switch');
+  if (!e5) return;
+  e5.setAttribute('aria-checked',
+    document.documentElement.getAttribute('data-eli5') === 'on' ? 'true' : 'false');
+  e5.addEventListener('click', () => {
+    const next = e5.getAttribute('aria-checked') !== 'true';
+    e5.setAttribute('aria-checked', next ? 'true' : 'false');
+    if (window.__setEli5) window.__setEli5(next);
+  });
+})();
+
+/* section nav + search — the nav swaps the pane, it never scrolls it. A search
+   temporarily shows every section that has a hit; clearing it returns to the
+   section you were on. */
+(() => {
+  const pane = document.querySelector('.ovl-body');
+  const q = document.getElementById('set-q');
+  const none = document.getElementById('set-empty');
+  const links = [...document.querySelectorAll('.ovl-ni')];
+  if (!pane || !links.length) return;
+  const secs = links.map(a => document.getElementById(a.dataset.go)).filter(Boolean);
+  let cur = links[0].dataset.go;
+
+  const paint = () => {
+    const t = q ? q.value.trim().toLowerCase() : '';
+    let shown = 0;
+    secs.forEach(s => {
+      let n = 0;
+      s.querySelectorAll('.row').forEach(r => {
+        const hit = !t || r.textContent.toLowerCase().includes(t);
+        r.hidden = !hit;
+        if (hit) n++;
+      });
+      s.classList.toggle('on', t ? n > 0 : s.id === cur);
+      if (n) shown++;
+    });
+    links.forEach(a => a.classList.toggle('on', a.dataset.go === cur));
+    if (none) none.classList.toggle('on', shown === 0);
+  };
+
+  links.forEach(a => a.addEventListener('click', e => {
+    e.preventDefault();
+    cur = a.dataset.go;
+    if (q && q.value) q.value = '';
+    pane.scrollTop = 0;
+    paint();
+  }));
+
+  if (q) q.addEventListener('input', paint);
+  paint();
+})();
+
+/* close — Save, Cancel and the X all leave the sheet the way it arrived.
+   The reverse animation runs first, then the navigation happens, so the page
+   behind never flashes in mid-fade. Reduced motion skips straight through. */
+(() => {
+  const ovl = document.querySelector('.ovl');
+  if (!ovl) return;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  let leaving = false;
+  const leave = href => {
+    if (leaving) return;
+    leaving = true;
+    if (calm.matches) { location.href = href; return; }
+    ovl.classList.add('closing');
+    const sheet = ovl.querySelector('.ovl-sheet');
+    let done = false;
+    const go = () => { if (done) return; done = true; location.href = href; };
+    if (sheet) sheet.addEventListener('animationend', go, { once: true });
+    setTimeout(go, 400);   /* belt and braces if the animation never fires */
+  };
+  ovl.querySelectorAll('.ovl-foot a[href], .ovl-x[href]').forEach(a => {
+    a.addEventListener('click', e => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+      e.preventDefault();
+      leave(a.getAttribute('href'));
+    });
   });
 })();
 </script>

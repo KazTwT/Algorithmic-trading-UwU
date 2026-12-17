@@ -40,11 +40,13 @@ I = {
     "up": '<path d="M12 19V5"/><path d="m5 12 7-7 7 7"/>',
     "down": '<path d="M12 5v14"/><path d="m19 12-7 7-7-7"/>',
     "inbox": '<path d="M3 12h5l2 3h4l2-3h5"/><path d="M5.5 5h13l2.5 7v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5Z"/>',
+    "bell": '<path d="M18 8.5a6 6 0 1 0-12 0c0 5.5-2 6.5-2 6.5h16s-2-1-2-6.5"/><path d="M10.2 19.5a2 2 0 0 0 3.6 0"/>',
+    "lock": '<rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8 10.5v-3a4 4 0 0 1 8 0v3"/>',
+    "display": '<circle cx="12" cy="12" r="3"/><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"/>',
 }
 
 NAV = [
-    ("desk", "Desk", "desk-v12.html", False),
-    ("accounts", "Accounts", "accounts-v12.html", False),
+    ("desk", "Overview", "desk-v12.html", False),
     ("signals", "Signals", "signals-v12.html", False),
     ("universe", "Universe", "universe-v12.html", False),
     ("how", "How it works", "how-v12.html", False),
@@ -81,7 +83,7 @@ def rail(active, current="Core"):
             f'        <span class="txt">{label}{tag}</span>\n'
             f'      </a>')
     set_on = " on" if active == "settings" else ""
-    return f'''<aside class="rail ink">
+    return f'''<aside class="rail">
   <div class="rail-inner">
     <div class="logo-row">
       <div class="logo" aria-hidden="true">I</div>
@@ -93,23 +95,37 @@ def rail(active, current="Core"):
     </nav>
 
     <div class="rail-foot">
-      <button class="nav-item acct" id="acct" type="button" aria-haspopup="dialog"
-              aria-label="Switch account, current: {current}">
+      <button class="nav-item acct" id="acct" type="button"
+              aria-haspopup="menu" aria-expanded="false" aria-controls="acct-pop"
+              aria-label="Account menu, current: {current}">
         <span class="ico acct-av">{current[0]}</span>
         <span class="txt acct-txt"><b>{current}</b><small>{sub}</small></span>
         <svg class="acct-cv" aria-hidden="true" focusable="false" viewBox="0 0 24 24">{I["chev"]}</svg>
       </button>
-      <a class="nav-item{set_on}" href="settings-v12.html" aria-label="Settings">
-        <span class="ico">{svg("settings")}</span>
-        <span class="txt">Settings</span>
-      </a>
-      <a class="nav-item" href="#" aria-label="Sign out">
-        <span class="ico">{svg("out")}</span>
-        <span class="txt">Sign out</span>
-      </a>
     </div>
   </div>
-</aside>'''
+</aside>
+
+<div class="acct-pop" id="acct-pop" role="menu" aria-labelledby="acct" hidden>
+  <div class="acct-pop-head">
+    <span class="pf-av">{current[0]}</span>
+    <div>
+      <div class="acct-n">{current}</div>
+      <div class="acct-s">{sub}</div>
+    </div>
+  </div>
+  <div class="acct-pop-sep"></div>
+  <button class="acct-mi" id="acct-switch" type="button" role="menuitem">
+    {svg("accounts", 15)} Switch account
+  </button>
+  <a class="acct-mi" href="settings-v12.html" role="menuitem">
+    {svg("settings", 15)} Settings
+  </a>
+  <div class="acct-pop-sep"></div>
+  <a class="acct-mi danger" href="#" role="menuitem">
+    {svg("out", 15)} Log out
+  </a>
+</div>'''
 
 
 def acct_modal(current="Core"):
@@ -193,7 +209,7 @@ HALT_MODAL = '''<div class="modal" id="halt-modal" role="dialog" aria-modal="tru
   </div>
 </div>'''
 
-COMMON_JS = '''<script src="v12.js"></script>
+COMMON_JS = '''<script src="v12.js?v=17"></script>
 <script>
 /* modals — confirm, never one click */
 (() => {
@@ -211,20 +227,54 @@ COMMON_JS = '''<script src="v12.js"></script>
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && !m.hidden) shut(); });
   };
   wire('halt-modal', 'halt');
-  wire('acct-modal', 'acct');
+})();
+
+/* account menu — one button in the rail foot, three destinations.
+   The rail is forced open while the menu is up so the popover stays anchored. */
+(() => {
+  const btn = document.getElementById('acct');
+  const pop = document.getElementById('acct-pop');
+  const rail = document.querySelector('.rail');
+  if (!btn || !pop || !rail) return;
+  const shut = () => {
+    pop.hidden = true;
+    rail.classList.remove('open');
+    btn.setAttribute('aria-expanded', 'false');
+  };
+  btn.addEventListener('click', e => {
+    e.stopPropagation();
+    const open = pop.hidden;
+    pop.hidden = !open;
+    rail.classList.toggle('open', open);
+    btn.setAttribute('aria-expanded', String(open));
+    if (open) pop.querySelector('.acct-mi').focus();
+  });
+  document.addEventListener('click', e => {
+    if (!pop.hidden && !pop.contains(e.target) && !btn.contains(e.target)) shut();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !pop.hidden) shut(); });
+
+  /* Switch account hands off to the existing account modal */
+  const sw = document.getElementById('acct-switch');
+  const modal = document.getElementById('acct-modal');
+  if (sw && modal) sw.addEventListener('click', () => {
+    shut();
+    modal.hidden = false;
+    (modal.querySelector('[data-close]') || modal.querySelector('a,button')).focus();
+  });
 })();
 </script>'''
 
 
 def page(name, title, active, body, script="", current="Core", chip="Paper · v10.1",
-         actions="", sb_left="", sb_right="", clock=True):
+         actions="", sb_left="", sb_right="", clock=True, overlay="", main_attrs=""):
     return f'''<!DOCTYPE html>
 <html lang="en" data-dev="on">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Instrument — {title}</title>
-<link rel="stylesheet" href="v12.css">
+<link rel="stylesheet" href="v12.css?v=17">
 </head>
 <body>
 
@@ -234,9 +284,10 @@ def page(name, title, active, body, script="", current="Core", chip="Paper · v1
 
 {topbar(title, chip, actions, clock)}
 
-  <main class="grid">
+  <main class="grid"{main_attrs}>
 {body}
   </main>
+{overlay}
 
 {statusbar(sb_left, sb_right)}
 </div>
@@ -276,19 +327,42 @@ def tk_cell(tk, desc):
 
 
 # ---------------------------------------------------------------- pages
-def p_desk():
-    body = '''    <!-- ===== hero ===== -->
-    <section class="panel hero span8">
+def desk_body():
+    return '''    <!-- ===== KPI cards =====
+         One card per figure. Every number here is the account's own record, not
+         the backtest — the backtest lives on the account page, labelled as such. -->
+    <section class="panel kpi span3">
+      <div class="kpi-top"><span class="kpi-ico">''' + svg("signals", 14) + '''</span><span class="kpi-k">Annualised</span></div>
+      <div class="kpi-v"><span class="kpi-n">74.95<small>%</small></span></div>
+    </section>
+
+    <section class="panel kpi span3">
+      <div class="kpi-top"><span class="kpi-ico">''' + svg("down", 14) + '''</span><span class="kpi-k">Max drawdown</span></div>
+      <div class="kpi-v"><span class="kpi-n neg">−1.80<small>%</small></span></div>
+    </section>
+
+    <section class="panel kpi span3">
+      <div class="kpi-top"><span class="kpi-ico">''' + svg("simulator", 14) + '''</span><span class="kpi-k">Gross exposure</span></div>
+      <div class="kpi-v"><span class="kpi-n">1.00<small>×</small></span></div>
+    </section>
+
+    <section class="panel kpi span3">
+      <div class="kpi-top"><span class="kpi-ico">''' + svg("inbox", 14) + '''</span><span class="kpi-k">Open orders</span></div>
+      <div class="kpi-v"><span class="kpi-n">2</span></div>
+    </section>
+
+    <!-- ===== hero ===== -->
+    <section class="panel hero deep span8">
       <div class="hero-top">
         <div>
-          <div class="lbl">Equity · all accounts</div>
-          <div class="eq-num">$212,823.66</div>
+          <div class="lbl">Equity · Core</div>
+          <div class="eq-num">$104,382.19</div>
           <div class="eq-row">
             <span class="delta up">
               <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
-              +6.41%
+              +6.40%
             </span>
-            <span class="eq-meta"><b>+$12,823.66</b> since 13 Nov · <b>+$1,542.26</b> today</span>
+            <span class="eq-meta"><b>+$6,289.54</b> since 13 Nov · <b>+$1,542.26</b> today</span>
           </div>
         </div>
         <div class="seg" role="tablist" aria-label="Chart range">
@@ -306,11 +380,11 @@ def p_desk():
       </div>
     </section>
 
-    <!-- ===== largest position ===== -->
-    <section class="panel pos ink span4">
+    <!-- ===== position ===== -->
+    <section class="panel pos span4">
       <div class="pos-head">
-        <div class="lbl">Largest position</div>
-        <span class="chip">Core</span>
+        <div class="lbl">Position</div>
+        <span class="chip">1 of 1</span>
       </div>
 
       <div class="pos-id">
@@ -334,45 +408,14 @@ def p_desk():
           <circle class="trk" cx="17" cy="17" r="14"/>
           <circle class="val" cx="17" cy="17" r="14" stroke-dasharray="43.19 87.96"/>
         </svg>
-        <div class="txt"><b>49.1%</b>of total equity · 1.00× gross</div>
+        <div class="txt"><b>100.0%</b>of account equity · 1.00× gross</div>
       </div>
 
       <button class="sell">Sell TQQQ</button>
     </section>
 
-    <!-- ===== stat strip =====
-         Every figure here is the account's own record, not the backtest. The
-         backtest lives on the account page, where it is labelled as such. -->
-    <section class="panel strip span12">
-      <div class="stat">
-        <div class="k">Annualised</div>
-        <div class="v">74.95<small>%</small></div>
-        <div class="s">Live · 28 sessions since 13 Nov · <b>+6.41%</b> total</div>
-      </div>
-      <div class="stat">
-        <div class="k">Max drawdown</div>
-        <div class="v neg">−1.80<small>%</small></div>
-        <div class="s">Live · since 13 Nov · worst day <b>−1.80%</b></div>
-      </div>
-      <div class="stat">
-        <div class="k">Gross exposure</div>
-        <div class="v">1.48<small>×</small></div>
-        <div class="s">Live · current · ceiling <b>3.50×</b></div>
-      </div>
-      <div class="stat">
-        <div class="k">Open orders</div>
-        <div class="v">2</div>
-        <div class="s"><b>1</b> buy · <b>1</b> sell · next open</div>
-      </div>
-      <div class="stat">
-        <div class="k">Sessions</div>
-        <div class="v">28</div>
-        <div class="s"><b>19 up</b> / 9 down · worst <b>−1.8%</b></div>
-      </div>
-    </section>
-
     <!-- ===== regime ===== -->
-    <section class="panel regime ink span7">
+    <section class="panel regime deep span7">
       <div class="rg-head">
         <div class="lbl">Regime</div>
         <span class="chip">5 states · evaluated at the close</span>
@@ -404,11 +447,6 @@ def p_desk():
           <div class="gtick" style="left:53.333%"><span>0.32</span></div>
           <div class="gtick" style="left:100%"><span>0.60</span></div>
         </div>
-
-        <p class="gnote">
-          Realised 20-day vol is <b>0.184</b> — <b>0.016 under</b> the 0.20 step to Elevated.
-          Crossing 0.20 moves the model to QLD at the next open, halving QQQ exposure.
-        </p>
 
         <div class="trig">
           <div><div class="k">QQQ vs 200-day</div><div class="v up">+4.20%</div></div>
@@ -454,29 +492,28 @@ def p_desk():
         <div class="tbl-wrap" style="margin-top:14px">
           <table class="tbl">
             <thead><tr>
-              <th>Symbol</th><th>Account</th><th>Side</th><th class="num">Qty</th>
-              <th class="num">Limit</th><th class="num">Est. value</th><th>Status</th><th></th>
+              <th>Symbol</th><th>Side</th><th class="num">Qty</th>
+              <th class="num">Limit</th><th class="num">Est. value</th><th>Status</th>
+              <th class="act-col">Action</th>
             </tr></thead>
             <tbody>
               <tr>
                 <td>''' + tk_cell("TQQQ", "3× QQQ · ProShares") + '''</td>
-                <td>Core</td>
                 <td><span class="badge badge-pos badge-dot">Buy</span></td>
                 <td class="num">412</td>
                 <td class="num">$56.68</td>
                 <td class="num strong">$23,352.16</td>
                 <td><span class="badge">Queued</span></td>
-                <td><div class="row-act"><button class="btn btn-ghost btn-sm">Cancel</button></div></td>
+                <td class="act-col"><button class="btn btn-ghost btn-sm">Cancel</button></td>
               </tr>
               <tr>
                 <td>''' + tk_cell("QLD", "2× QQQ · ProShares") + '''</td>
-                <td>Hedge</td>
                 <td><span class="badge badge-neg badge-dot">Sell</span></td>
                 <td class="num">180</td>
                 <td class="num">$104.20</td>
                 <td class="num strong">$18,756.00</td>
                 <td><span class="badge">Queued</span></td>
-                <td><div class="row-act"><button class="btn btn-ghost btn-sm">Cancel</button></div></td>
+                <td class="act-col"><button class="btn btn-ghost btn-sm">Cancel</button></td>
               </tr>
             </tbody>
           </table>
@@ -484,7 +521,10 @@ def p_desk():
       </div>
     </section>
 '''
-    script = '''<script>
+
+
+def desk_script():
+    return '''<script>
 /* ---------- data ---------- */
 const SEQ = [0.42,0.52,-0.6,0.62,0.73,-1.2,0.83,0.93,1.04,-0.9,1.14,1.25,0.31,-1.8,0.52,0.62,-0.4,0.73,0.83,-1.1,0.93,0.42,-0.2,-0.7,0.52,0.62,-0.5,0.73];
 const BASE = 200000.00;
@@ -511,8 +551,11 @@ const ec = EquityChart({
 window.__redrawChart = ec.redraw;
 </script>
 '''
-    return page("desk", "Desk", "desk", body, script,
-                sb_left='Last sync <b>14:32 ET</b><span class="mid"> · <b>3</b> accounts · <b>5</b> positions · gross <b>1.48×</b> · <span class="dot"></span>paper · v10.1</span>',
+
+
+def p_desk():
+    return page("desk", "Overview", "desk", desk_body(), desk_script(),
+                sb_left='Last sync <b>14:32 ET</b><span class="mid"> · <b>1</b> position · gross <b>1.00×</b> · <span class="dot"></span>paper · v10.1</span>',
                 sb_right='Next evaluation <b>16:05 ET</b>')
 
 
@@ -971,8 +1014,9 @@ def p_universe():
     </section>
 
     <section class="panel span4">
-      <div class="card-body">
+      <div class="card-body fill">
         <div class="card-title">By sleeve</div>
+        <div class="card-sub">12 symbols across 8 sleeves</div>
         <div class="metrics" style="margin-top:12px">
           <div class="m"><span class="mk">Nasdaq</span><span class="mv">2</span></div>
           <div class="m"><span class="mk">Broad</span><span class="mv">2</span></div>
@@ -983,21 +1027,34 @@ def p_universe():
           <div class="m"><span class="mk">Cash</span><span class="mv">1</span></div>
           <div class="m"><span class="mk">Vol</span><span class="mv">1</span></div>
         </div>
+        <p class="card-sub card-foot">The sleeve is a label, not a choice — the model
+          ranks symbols inside the eligible set and never picks a sleeve.</p>
       </div>
     </section>
 
     <section class="panel span8">
-      <div class="card-body">
+      <div class="card-body fill">
         <div class="card-title">Eligibility rules</div>
-        <div class="metrics" style="margin-top:12px">
-          <div class="m"><span class="mk">Minimum average daily volume</span><span class="mv">$25M</span></div>
-          <div class="m"><span class="mk">Maximum half-spread</span><span class="mv">10 bp</span></div>
-          <div class="m"><span class="mk">Minimum history</span><span class="mv">252 sessions</span></div>
-          <div class="m"><span class="mk">Excluded this run</span><span class="mv down">UVXY · 9.4 bp spread</span></div>
+        <div class="card-sub">Checked before ranking, never after</div>
+        <div class="tbl-wrap" style="margin-top:14px">
+          <table class="tbl">
+            <thead><tr><th>Rule</th><th class="num">Threshold</th><th>Why it exists</th></tr></thead>
+            <tbody>
+              <tr><td class="strong">Average daily volume</td><td class="num">$25M</td>
+                <td>Below this the book cannot leave a position without moving the price.</td></tr>
+              <tr><td class="strong">Half-spread</td><td class="num">8 bp</td>
+                <td>The largest single cost at retail size — 1.60%/yr at $100k.</td></tr>
+              <tr><td class="strong">History</td><td class="num">252 sessions</td>
+                <td>A 60-day t-stat needs a year of bars behind it to mean anything.</td></tr>
+              <tr><td class="strong">Tradable sleeve</td><td class="num">8 sleeves</td>
+                <td>Leveraged equity, rates and cash only — no single stocks.</td></tr>
+              <tr><td class="strong">Excluded this run</td><td class="num down">UVXY · 9.4 bp</td>
+                <td>Over the 8 bp half-spread line. The only symbol that fails.</td></tr>
+            </tbody>
+          </table>
         </div>
-        <p class="card-sub" style="margin-top:14px">Eligibility is checked before ranking,
-          not after. A symbol that fails any rule never reaches the t-stat sort, so it
-          cannot be picked by accident.</p>
+        <p class="card-sub card-foot">A symbol that fails any rule never reaches the
+          t-stat sort, so it cannot be picked by accident.</p>
       </div>
     </section>
 '''
@@ -1008,10 +1065,16 @@ def p_universe():
 
 
 def regime_panels():
-    """The state machine, the vote and the transition log.
+    """The state machine, the gauge and the vote.
 
     Regime does not deserve its own destination — it is one mechanism inside the
     book, so it lives on the Desk (current state) and here (how it decides).
+
+    The vote used to be an 11-row table in a span5 card beside a span7 machine
+    card, which left ~170px of void under the shorter one. It is now a chip strip
+    inside the machine card: same evidence, a fifth of the height, and no pair of
+    unequal cards to balance. The Vol column went with it — it only repeated the
+    state's own vol, so it carried no independent information.
     """
     votes = [
         ("20-day", "Calm", True), ("30-day", "Calm", True), ("50-day", "Calm", True),
@@ -1019,14 +1082,11 @@ def regime_panels():
         ("120-day", "Calm", True), ("150-day", "Elevated", False), ("180-day", "Calm", True),
         ("200-day", "Calm", True), ("250-day", "Calm", True),
     ]
-    vrows = "".join(f'''              <tr>
-                <td class="strong">{w}</td>
-                <td>{s}</td>
-                <td class="num">{'0.184' if s == 'Calm' else ('0.212' if s == 'Choppy' else '0.224')}</td>
-                <td>{'<span class="badge badge-pos badge-dot">Agrees</span>' if a else '<span class="badge badge-warn badge-dot">Differs</span>'}</td>
-              </tr>''' for w, s, a in votes)
+    vchips = "".join(f'''          <div class="vote{' diff' if not a else ''}">
+            <span class="vw">{w}</span><span class="vs">{s}</span>
+          </div>''' for w, s, a in votes)
 
-    body = f'''    <section class="panel regime ink span7">
+    body = f'''    <section class="panel regime span12">
       <div class="rg-head">
         <div class="lbl">Current state</div>
         <span class="chip">11-window vote · 9 of 11 agree</span>
@@ -1071,24 +1131,9 @@ def regime_panels():
           <div><div class="k">Re-entry buffer</div><div class="v">1.25%</div></div>
         </div>
       </div>
-    </section>
 
-    <section class="panel span5">
-      <div class="card-body">
-        <div class="card-head">
-          <div>
-            <div class="card-title">The vote</div>
-            <div class="card-sub">Each window votes independently; the majority wins</div>
-          </div>
-        </div>
-        <div class="tbl-wrap" style="margin-top:14px">
-          <table class="tbl">
-            <thead><tr><th>Window</th><th>State</th><th class="num">Vol</th><th>Vote</th></tr></thead>
-            <tbody>
-{vrows}
-            </tbody>
-          </table>
-        </div>
+      <div class="votes">
+{vchips}
       </div>
     </section>
 
@@ -1128,33 +1173,54 @@ def regime_panels():
 
 
 def p_how():
+    """The explainer.
+
+    The four steps used to be a prose list with a live-value chip on each row,
+    sitting under a metrics card that repeated the same four values. They are now
+    a left-to-right pipeline with the prose underneath, so the mechanism is
+    visible before it is read, and the duplication is gone.
+
+    Every explanation ships twice — technical and plain — and the Display setting
+    picks one. The numbers are identical in both; only the wording changes.
+    """
     steps = [
-        ("1", "Decide", "Is the market calm, choppy or falling?",
+        ("1", "Decide", "Is the market calm, choppy or falling?", "Calm",
          "Eleven moving averages — 20 to 250 sessions long — each vote up or down. "
          "The majority wins, so no single window can flip the book. Right now "
-         "<b>9 of 11</b> say <b>Calm</b>.", "Calm"),
-        ("2", "Size", "How much to hold.",
+         "<b>9 of 11</b> say <b>Calm</b>.",
+         "Eleven different ways of measuring the market each give an answer, and "
+         "whichever answer comes up most wins. Right now <b>9 of 11</b> say "
+         "<b>Calm</b>."),
+        ("2", "Size", "How much to hold.", "1.48×",
          "Realised 20-day volatility sets the size against a <b>0.99</b> target, "
          "capped at <b>3.50×</b>. Vol is <b>0.184</b> today, so the book runs at "
-         "<b>1.48×</b> — a bit under half the ceiling.", "1.48×"),
-        ("3", "Order", "What to buy or sell.",
+         "<b>1.48×</b> — a bit under half the ceiling.",
+         "It decides how much to buy. When the market is jumpy it buys less, so a "
+         "bad day costs less. Today it holds <b>1.48×</b> what it owns."),
+        ("3", "Order", "What to buy or sell.", "TQQQ",
          "The state picks the instrument: Calm holds <b>TQQQ</b>, Elevated and Dip "
          "hold <b>QLD</b>, Choppy holds <b>QQQ</b>, Risk off holds <b>BIL</b>. "
-         "Today that is <b>1,842 TQQQ</b>.", "TQQQ"),
-        ("4", "Fill", "When it actually happens.",
+         "Today that is <b>1,842 TQQQ</b>.",
+         "It picks what to buy. Calm means the 3× Nasdaq fund, a rough market means "
+         "the 1× one, a falling market means cash. Today it holds <b>1,842 TQQQ</b>."),
+        ("4", "Fill", "When it actually happens.", "16:05 ET",
          "The decision is made at <b>16:05 ET</b> on the close and filled at the next "
          "open with limit orders. Nothing trades intraday, so the model never reacts "
-         "to noise.", "16:05 ET"),
+         "to noise.",
+         "It buys after the market closes, at the next morning's price. It never "
+         "trades during the day, so it cannot panic."),
     ]
-    srows = "".join(f'''        <div class="step">
-          <span class="step-n">{n}</span>
-          <div>
-            <div class="step-t">{t}</div>
-            <div class="step-q">{q}</div>
-            <p class="step-p">{p}</p>
-          </div>
-          <span class="step-v">{v}</span>
-        </div>''' for n, t, q, p, v in steps)
+    flow = "".join(f'''          <div class="flow-s">
+            <span class="flow-n">{n}</span>
+            <div class="flow-t">{t}</div>
+            <div class="flow-q">{q}</div>
+            <span class="flow-v">{v}</span>
+          </div>''' for n, t, q, v, _tech, _simp in steps)
+
+    notes = "".join(f'''          <div>
+            <div class="lbl">{n} \u00b7 {t}</div>
+            <p><span class="e5-tech">{tech}</span><span class="e5-simp">{simp}</span></p>
+          </div>''' for n, t, _q, _v, tech, simp in steps)
 
     ladder = [
         ("A", "Backtest", "53.77%", "1.486", "−25.83%", "The 9-year replay, no frictions"),
@@ -1168,28 +1234,24 @@ def p_how():
                 <td class="num down">{dd}</td><td>{note}</td>
               </tr>''' for k, nm, c, sh, dd, note in ladder)
 
+    lede_tech = ("Core is holding <b>1,842 TQQQ</b> — about <b>48.7%</b> of its equity. "
+                 "The model reads the market as <b>Calm</b> and is running at <b>1.48×</b> "
+                 "gross. It will look again at <b>16:05 ET</b> and fill anything it "
+                 "decides at the next open.")
+    lede_simp = ("Core owns <b>1,842 shares of TQQQ</b>, about <b>48.7%</b> of its money. "
+                 "It thinks the market is <b>calm</b>, so it borrows a little to hold "
+                 "more. It checks again at <b>16:05 ET</b> and buys the next morning if "
+                 "it changes its mind.")
+
     body = f'''    <section class="panel span12">
       <div class="card-body">
-        <div class="card-title">What this account is doing right now</div>
-        <p class="lede">Core is holding <b>1,842 TQQQ</b> — about <b>48.7%</b> of its
-          equity. The model reads the market as <b>Calm</b> and is running at
-          <b>1.48×</b> gross. It will look again at <b>16:05 ET</b> and fill anything it
-          decides at the next open.</p>
-        <div class="metrics metrics-4" style="margin-top:18px">
-          <div class="m"><span class="mk">State</span><span class="mv">Calm · 3 sessions</span></div>
-          <div class="m"><span class="mk">Holding</span><span class="mv">TQQQ · 1,842</span></div>
-          <div class="m"><span class="mk">Gross</span><span class="mv">1.48× of 3.50×</span></div>
-          <div class="m"><span class="mk">Next decision</span><span class="mv">16:05 ET</span></div>
+        <div class="card-title">The loop, once a day</div>
+        <p class="lede"><span class="e5-tech">{lede_tech}</span><span class="e5-simp">{lede_simp}</span></p>
+        <div class="flow">
+{flow}
         </div>
-      </div>
-    </section>
-
-    <section class="panel span12">
-      <div class="card-body">
-        <div class="card-title">The four steps, in order</div>
-        <div class="card-sub">Every session runs the same four steps. Nothing else touches the book.</div>
-        <div class="steps">
-{srows}
+        <div class="flow-notes">
+{notes}
         </div>
       </div>
     </section>
@@ -1222,35 +1284,9 @@ def p_how():
           limit. Comfortable to about <b>$10M</b>, strained at <b>$25–50M</b>.</p>
       </div>
     </section>
-
-    <section class="panel span12">
-      <div class="card-body">
-        <div class="card-title">What would make it change</div>
-        <div class="cols-3">
-          <div>
-            <div class="lbl">Volatility</div>
-            <p class="card-sub" style="margin-top:6px">20-day vol crossing <b>0.20</b>
-              steps the book down to QLD. Crossing <b>0.60</b> is the panic trigger and
-              sends it to cash.</p>
-          </div>
-          <div>
-            <div class="lbl">Trend</div>
-            <p class="card-sub" style="margin-top:6px">Five consecutive closes below the
-              200-day moves it to Risk off. It needs <b>1.25%</b> back above the 200-day
-              before it re-enters.</p>
-          </div>
-          <div>
-            <div class="lbl">You</div>
-            <p class="card-sub" style="margin-top:6px">The Halt button stops every
-              account at the close without selling anything. Nothing else overrides the
-              model — there is no manual trade path.</p>
-          </div>
-        </div>
-      </div>
-    </section>
 '''
     return page("how", "How it works", "how", body,
-                chip="V10.1 · plain language",
+                chip="V10.1 · the mechanism",
                 sb_left='State <b>Calm</b> · vol <b>0.184</b> · gross <b>1.48×</b> · vote <b>9 of 11</b>',
                 sb_right='Next evaluation <b>16:05 ET</b>')
 
@@ -1427,130 +1463,170 @@ window.__redrawChart = ec.redraw;
                 sb_right='Completed in <b>4.2s</b>')
 
 
+SET_NAV = [
+    ("trading", "Trading", "signals"),
+    ("risk", "Risk", "down"),
+    ("orders", "Orders", "inbox"),
+    ("costs", "Costs", "accounts"),
+    ("data", "Data", "universe"),
+    ("alerts", "Alerts", "bell"),
+    ("access", "Access", "lock"),
+    ("display", "Display", "display"),
+    ("dev", "Developer", "dev"),
+]
+
+
 def p_settings():
+    """Settings is an overlay over the dashboard, not a page of its own.
+
+    The dashboard is rendered behind it and marked inert, so the sheet reads as
+    a panel floating over live data rather than a separate screen. It carries its
+    own section nav and a search that filters rows in place.
+    """
     def row(title, sub, control):
-        return f'''          <div class="row">
-            <div class="row-main">
-              <div class="row-t">{title}</div>
-              <div class="row-s">{sub}</div>
-            </div>
-            {control}
-          </div>'''
+        return f'''            <div class="row">
+              <div class="row-main">
+                <div class="row-t">{title}</div>
+                <div class="row-s">{sub}</div>
+              </div>
+              {control}
+            </div>'''
 
     def sw(on, label):
         return (f'<button class="switch" role="switch" aria-checked="{"true" if on else "false"}" '
                 f'aria-label="{label}"></button>')
 
-    body = f'''    <section class="panel span12">
-      <div class="card-body">
-        <div class="card-title">How this account trades</div>
-        <p class="lede">Four things decide everything. Change one and the next
-          evaluation uses it — nothing takes effect mid-session.</p>
-        <div style="margin-top:16px">
-{row("When it decides", "The model reads the closing prices at this time and queues orders for the next open. Nothing trades before then.", '<input class="input" style="width:110px" type="time" value="16:05" aria-label="Decision time">')}
-{row("How it reads the trend", "Eleven moving averages, 20 to 250 sessions long, each vote up or down. The majority wins. This is part of the strategy, not a dial.", '<span class="badge">11-window vote</span>')}
-{row("How far back above the line before it buys again", "After a Risk off exit it waits for this much clearance above the 200-day. A bigger buffer means fewer whipsaws and a later re-entry.", '<input class="input" style="width:110px" type="number" step="0.05" value="1.25" aria-label="Re-entry buffer, percent">')}
-{row("What it holds in each state", "Calm holds TQQQ, Elevated and Dip hold QLD, Choppy holds QQQ, Risk off holds BIL. Fixed by the strategy.", '<span class="badge">5 states</span>')}
-        </div>
-      </div>
-    </section>
+    def sec(sid, title, sub, rows):
+        return f'''        <section class="ovl-sec{" on" if sid == SET_NAV[0][0] else ""}" id="sec-{sid}" data-sec>
+          <h3>{title}</h3>
+          <p class="ovl-sub">{sub}</p>
+          <div class="ovl-rows">
+{rows}
+          </div>
+        </section>'''
 
-    <section class="panel span7">
-      <div class="card-body">
-        <div class="card-title">Money at risk</div>
-        <div class="card-sub">The two numbers that decide how big the book gets</div>
-        <div style="margin-top:16px">
-{row("Most it can borrow", "The hard cap. 3.50× means it may hold $3.50 of stock for every $1 of equity. Lower is safer and slower.", '<select class="select" style="width:110px" aria-label="Leverage ceiling"><option>2.00×</option><option>3.00×</option><option selected>3.50×</option><option>4.00×</option></select>')}
-{row("How jumpy it is allowed to be", "Sizing aims for this much daily swing. Higher means bigger positions and bigger drops. 0.99 is the tested value.", '<input class="input" style="width:110px" type="number" step="0.01" value="0.99" aria-label="Volatility target">')}
-{row("Stop trading at this drawdown", "Equity falling this far from its peak halts the account until you resume it. Off by default.", '<select class="select" style="width:110px" aria-label="Drawdown stop"><option selected>Off</option><option>−20%</option><option>−30%</option></select>')}
-        </div>
-      </div>
-    </section>
+    nav = "\n".join(
+        f'        <a class="ovl-ni{" on" if i == 0 else ""}" href="#sec-{sid}" data-go="sec-{sid}">'
+        f'{svg(ico, 15)}<span>{label}</span></a>'
+        for i, (sid, label, ico) in enumerate(SET_NAV))
 
-    <section class="panel span5">
-      <div class="card-body">
-        <div class="card-title">Orders</div>
-        <div class="card-sub">How a decision becomes a fill</div>
-        <div style="margin-top:16px">
-{row("How orders are sent", "Limit orders fill at your price or better, or not at all. Market orders always fill but can slip.", '<select class="select" style="width:110px" aria-label="Order type"><option selected>Limit</option><option>Market</option></select>')}
-{row("Worst fill it will accept", "In basis points. A fill worse than this is rejected and re-queued once.", '<input class="input" style="width:110px" type="number" step="1" value="10" aria-label="Slippage guard, basis points">')}
-{row("Try again if the broker says no", "Re-queue once before giving up and alerting you.", sw(True, "Retry on reject"))}
-{row("Keep working a partial fill", "Chase the remainder instead of leaving the order half done.", sw(True, "Trade partial fills"))}
-        </div>
-      </div>
-    </section>
+    sections = "\n".join([
+        sec("trading", "How this account trades",
+            "Four things decide everything. Change one and the next evaluation uses it \u2014 nothing takes effect mid-session.",
+            "\n".join([
+                row("When it decides", "The model reads the closing prices at this time and queues orders for the next open. Nothing trades before then.", '<input class="input" type="time" value="16:05" aria-label="Decision time">'),
+                row("How it reads the trend", "Eleven moving averages, 20 to 250 sessions long, each vote up or down. The majority wins. This is part of the strategy, not a dial.", '<span class="badge">11-window vote</span>'),
+                row("How far back above the line before it buys again", "After a Risk off exit it waits for this much clearance above the 200-day. A bigger buffer means fewer whipsaws and a later re-entry.", '<input class="input" type="number" step="0.05" value="1.25" aria-label="Re-entry buffer, percent">'),
+                row("What it holds in each state", "Calm holds TQQQ, Elevated and Dip hold QLD, Choppy holds QQQ, Risk off holds BIL. Fixed by the strategy.", '<span class="badge">5 states</span>'),
+            ])),
+        sec("risk", "Money at risk",
+            "The two numbers that decide how big the book gets, and the one that stops it.",
+            "\n".join([
+                row("Most it can borrow", "The hard cap. 3.50\u00d7 means it may hold $3.50 of stock for every $1 of equity. Lower is safer and slower.", '<select class="select" aria-label="Leverage ceiling"><option>2.00\u00d7</option><option>3.00\u00d7</option><option selected>3.50\u00d7</option><option>4.00\u00d7</option></select>'),
+                row("How jumpy it is allowed to be", "Sizing aims for this much daily swing. Higher means bigger positions and bigger drops. 0.99 is the tested value.", '<input class="input" type="number" step="0.01" value="0.99" aria-label="Volatility target">'),
+                row("Stop trading at this drawdown", "Equity falling this far from its peak halts the account until you resume it. Off by default.", '<select class="select" aria-label="Drawdown stop"><option selected>Off</option><option>\u221220%</option><option>\u221230%</option></select>'),
+            ])),
+        sec("orders", "Orders",
+            "How a decision becomes a fill.",
+            "\n".join([
+                row("How orders are sent", "Limit orders fill at your price or better, or not at all. Market orders always fill but can slip.", '<select class="select" aria-label="Order type"><option selected>Limit</option><option>Market</option></select>'),
+                row("Worst fill it will accept", "In basis points. A fill worse than this is rejected and re-queued once.", '<input class="input" type="number" step="1" value="10" aria-label="Slippage guard, basis points">'),
+                row("Try again if the broker says no", "Re-queue once before giving up and alerting you.", sw(True, "Retry on reject")),
+                row("Keep working a partial fill", "Chase the remainder instead of leaving the order half done.", sw(True, "Trade partial fills")),
+            ])),
+        sec("costs", "What it costs",
+            "Paper account \u2014 no live credentials are stored.",
+            "\n".join([
+                row("Broker connection", "Alpaca paper \u00b7 connected 14:32 ET", '<span class="badge badge-pos badge-dot">Connected</span>'),
+                row("Account", "PA3K\u2022\u2022\u2022\u2022\u20227Q \u00b7 $214,487.09", '<button class="btn btn-ghost btn-sm">Reconnect</button>'),
+                row("Interest on borrowed money", "Charged on negative cash. 2.5% is the paper assumption; real margin is usually fed funds + 1.5%, which costs about 2pp of return.", '<input class="input" type="number" step="0.1" value="2.5" aria-label="Financing rate, percent">'),
+                row("What one trade costs", "Weighted half-spread in basis points, measured across the universe. 3.47bp is the average.", '<input class="input" type="number" step="0.01" value="3.47" aria-label="Round-trip cost, basis points">'),
+            ])),
+        sec("data", "Data",
+            "Where the prices come from.",
+            "\n".join([
+                row("Provider", "Daily bars, split and dividend adjusted", '<span class="badge">Polygon</span>'),
+                row("Last sync", "637 symbols \u00b7 0 gaps", '<span class="badge badge-pos badge-dot">14:32 ET</span>'),
+                row("Pull bars before every decision", "Otherwise it trades on yesterday's close.", sw(True, "Auto-sync")),
+                row("Refuse a stale bar", "Skip the session rather than trade on a bar older than one session.", sw(True, "Stale-bar guard")),
+            ])),
+        sec("alerts", "Alerts",
+            "Sent to you, never to the broker.",
+            "\n".join([
+                row("The state changed", "Any move between the five states, with the trigger that caused it.", sw(True, "Regime change alerts")),
+                row("Drawdown breach", "Equity falls more than 15% from its peak.", sw(True, "Drawdown breach alerts")),
+                row("An order was rejected", "The broker refuses or only partly fills.", sw(True, "Order rejected alerts")),
+                row("One message after the close", "A short daily summary instead of live alerts.", sw(False, "Daily summary alerts")),
+            ])),
+        sec("access", "Access",
+            "This is a single-operator instance.",
+            "\n".join([
+                row("Two-factor sign-in", "Required on every sign-in", '<span class="badge badge-pos badge-dot">On</span>'),
+                row("Sign out after inactivity", "Never keeps the session open until you sign out yourself.", '<select class="select" aria-label="Session timeout"><option>30 min</option><option>1 hour</option><option>4 hours</option><option>24 hours</option><option selected>Never</option></select>'),
+                row("Stop everything", "The Halt button in the top bar. It stops evaluation at the close and sells nothing.", '<span class="badge">Topbar</span>'),
+                row("Sign out of every device", "Revoke every active session at once.", '<button class="btn btn-danger btn-sm">Revoke</button>'),
+            ])),
+        sec("display", "How it reads",
+            "Reading preferences. They change nothing about how the book trades.",
+            row("Theme", "Dark is the default. Light is a white sheet with the same layout and the same numbers.", '<select class="select" id="set-theme" aria-label="Theme"><option value="dark" selected>Dark</option><option value="light">Light</option></select>')),
+        sec("dev", "Developer",
+            "Tools that are not part of the trading loop.",
+            "\n".join([
+                row("Show developer tools", "Adds the Simulator to the sidebar. It replays a strategy over history and never touches a real account.", '<button class="switch" id="dev-switch" role="switch" aria-checked="false" aria-label="Show developer tools"></button>'),
+                row("Explain like I\u2019m 5 <span class=\"badge badge-warn\">Beta</span>", "Rewrites the explanations on How it works in plain words. Every number, threshold and setting stays exactly the same \u2014 only the wording changes. Still in early development, so some wording may change."
+                    "<span class=\"e5-prev\"><span class=\"e5-tech\">Eleven moving averages each vote up or down; the majority wins.</span>"
+                    "<span class=\"e5-simp\">Eleven ways of measuring the market each give an answer; the most common one wins.</span></span>", '<button class="switch" id="eli5-switch" role="switch" aria-checked="false" aria-label="Explain like I am 5"></button>'),
+            ])),
+    ])
 
-    <section class="panel span7">
-      <div class="card-body">
-        <div class="card-title">What it costs</div>
-        <div class="card-sub">Paper account — no live credentials are stored</div>
-        <div style="margin-top:16px">
-{row("Broker connection", "Alpaca paper · connected 14:32 ET", '<span class="badge badge-pos badge-dot">Connected</span>')}
-{row("Account", "PA3K•••••7Q · $214,487.09", '<button class="btn btn-ghost btn-sm">Reconnect</button>')}
-{row("Interest on borrowed money", "Charged on negative cash. 2.5% is the paper assumption; real margin is usually fed funds + 1.5%, which costs about 2pp of return.", '<input class="input" style="width:110px" type="number" step="0.1" value="2.5" aria-label="Financing rate, percent">')}
-{row("What one trade costs", "Weighted half-spread in basis points, measured across the universe. 3.47bp is the average.", '<input class="input" style="width:110px" type="number" step="0.01" value="3.47" aria-label="Round-trip cost, basis points">')}
-        </div>
+    sheet = f'''<div class="ovl" role="dialog" aria-modal="true" aria-labelledby="set-t">
+  <div class="ovl-sheet">
+    <header class="ovl-head">
+      <div class="ovl-title">
+        <h2 id="set-t">Settings</h2>
+        <div class="ovl-meta">Core \u00b7 V10.1 \u00b7 paper</div>
       </div>
-    </section>
+      <div class="ovl-search">
+        {svg("search", 14)}
+        <input class="input" id="set-q" type="search" placeholder="Search settings" aria-label="Search settings">
+      </div>
+      <a class="ovl-x" href="desk-v12.html" aria-label="Close settings">
+        <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </a>
+    </header>
 
-    <section class="panel span5">
-      <div class="card-body">
-        <div class="card-title">Data</div>
-        <div class="card-sub">Where the prices come from</div>
-        <div style="margin-top:16px">
-{row("Provider", "Daily bars, split and dividend adjusted", '<span class="badge">Polygon</span>')}
-{row("Last sync", "637 symbols · 0 gaps", '<span class="badge badge-pos badge-dot">14:32 ET</span>')}
-{row("Pull bars before every decision", "Otherwise it trades on yesterday's close.", sw(True, "Auto-sync"))}
-{row("Refuse a stale bar", "Skip the session rather than trade on a bar older than one session.", sw(True, "Stale-bar guard"))}
-        </div>
-      </div>
-    </section>
+    <nav class="ovl-nav" aria-label="Settings sections">
+{nav}
+      <div class="ovl-nav-foot">v10.1 \u00b7 build 2026.12.11</div>
+    </nav>
 
-    <section class="panel span7">
-      <div class="card-body">
-        <div class="card-title">Alerts</div>
-        <div class="card-sub">Sent to you, never to the broker</div>
-        <div style="margin-top:16px">
-{row("The state changed", "Any move between the five states, with the trigger that caused it.", sw(True, "Regime change alerts"))}
-{row("Drawdown breach", "Equity falls more than 15% from its peak.", sw(True, "Drawdown breach alerts"))}
-{row("An order was rejected", "The broker refuses or only partly fills.", sw(True, "Order rejected alerts"))}
-{row("One message after the close", "A short daily summary instead of live alerts.", sw(False, "Daily summary alerts"))}
-        </div>
-      </div>
-    </section>
+    <div class="ovl-body">
+{sections}
+      <p class="ovl-empty" id="set-empty">Nothing in settings matches that search.</p>
+    </div>
 
-    <section class="panel span5">
-      <div class="card-body">
-        <div class="card-title">Access</div>
-        <div class="card-sub">This is a single-operator instance</div>
-        <div style="margin-top:16px">
-{row("Two-factor sign-in", "Required on every sign-in", '<span class="badge badge-pos badge-dot">On</span>')}
-{row("Sign out after inactivity", "Never keeps the session open until you sign out yourself.", '<select class="select" style="width:110px" aria-label="Session timeout"><option>30 min</option><option>1 hour</option><option>4 hours</option><option>24 hours</option><option selected>Never</option></select>')}
-{row("Stop everything", "The Halt button in the top bar. It stops evaluation at the close and sells nothing.", '<span class="badge">Topbar</span>')}
-{row("Sign out of every device", "Revoke every active session at once.", '<button class="btn btn-danger btn-sm">Revoke</button>')}
-        </div>
-      </div>
-    </section>
+    <footer class="ovl-foot">
+      <span class="saved">Saved <b>14:32 ET</b> \u00b7 applies to <b>3</b> accounts</span>
+      <span class="sp"></span>
+      <a class="btn btn-ghost" href="desk-v12.html">Cancel</a>
+      <a class="btn btn-primary" href="desk-v12.html">Save changes</a>
+    </footer>
+  </div>
+</div>'''
 
-    <section class="panel span12">
-      <div class="card-body">
-        <div class="card-title">Developer</div>
-        <div class="card-sub">Tools that are not part of the trading loop</div>
-        <div style="margin-top:16px">
-{row("Show developer tools", "Adds the Simulator to the sidebar. It replays a strategy over history and never touches a real account.", '<button class="switch" id="dev-switch" role="switch" aria-checked="false" aria-label="Show developer tools"></button>')}
-        </div>
-      </div>
-    </section>
-'''
     script = '''<script>
-/* switches — real buttons, so Space and Enter work for free */
-document.querySelectorAll('.switch:not(#dev-switch)').forEach(s => {
+/* the sheet owns the viewport: the dashboard behind it must not scroll */
+document.documentElement.setAttribute('data-ovl', 'on');
+
+/* switches \u2014 real buttons, so Space and Enter work for free. The two that
+   persist their own state are excluded: they own their click handler. */
+document.querySelectorAll('.switch:not(#dev-switch):not(#eli5-switch)').forEach(s => {
   s.addEventListener('click', () => {
     s.setAttribute('aria-checked', s.getAttribute('aria-checked') === 'true' ? 'false' : 'true');
   });
 });
 
-/* developer tools — persisted, and the rail reacts immediately */
+/* developer tools \u2014 persisted, and the rail reacts immediately */
 (() => {
   const dev = document.getElementById('dev-switch');
   if (!dev) return;
@@ -1563,13 +1639,103 @@ document.querySelectorAll('.switch:not(#dev-switch)').forEach(s => {
     document.documentElement.dataset.dev = next ? 'on' : 'off';
   });
 })();
+
+/* display \u2014 theme and the plain-language switch. Both go through the shared
+   helpers in v12.js, so the dashboard behind the sheet changes immediately and
+   the choice survives a reload. */
+(() => {
+  const th = document.getElementById('set-theme');
+  if (th) {
+    th.value = document.documentElement.getAttribute('data-theme') === 'light' ? 'light' : 'dark';
+    th.addEventListener('change', () => { if (window.__setTheme) window.__setTheme(th.value); });
+  }
+  const e5 = document.getElementById('eli5-switch');
+  if (!e5) return;
+  e5.setAttribute('aria-checked',
+    document.documentElement.getAttribute('data-eli5') === 'on' ? 'true' : 'false');
+  e5.addEventListener('click', () => {
+    const next = e5.getAttribute('aria-checked') !== 'true';
+    e5.setAttribute('aria-checked', next ? 'true' : 'false');
+    if (window.__setEli5) window.__setEli5(next);
+  });
+})();
+
+/* section nav + search \u2014 the nav swaps the pane, it never scrolls it. A search
+   temporarily shows every section that has a hit; clearing it returns to the
+   section you were on. */
+(() => {
+  const pane = document.querySelector('.ovl-body');
+  const q = document.getElementById('set-q');
+  const none = document.getElementById('set-empty');
+  const links = [...document.querySelectorAll('.ovl-ni')];
+  if (!pane || !links.length) return;
+  const secs = links.map(a => document.getElementById(a.dataset.go)).filter(Boolean);
+  let cur = links[0].dataset.go;
+
+  const paint = () => {
+    const t = q ? q.value.trim().toLowerCase() : '';
+    let shown = 0;
+    secs.forEach(s => {
+      let n = 0;
+      s.querySelectorAll('.row').forEach(r => {
+        const hit = !t || r.textContent.toLowerCase().includes(t);
+        r.hidden = !hit;
+        if (hit) n++;
+      });
+      s.classList.toggle('on', t ? n > 0 : s.id === cur);
+      if (n) shown++;
+    });
+    links.forEach(a => a.classList.toggle('on', a.dataset.go === cur));
+    if (none) none.classList.toggle('on', shown === 0);
+  };
+
+  links.forEach(a => a.addEventListener('click', e => {
+    e.preventDefault();
+    cur = a.dataset.go;
+    if (q && q.value) q.value = '';
+    pane.scrollTop = 0;
+    paint();
+  }));
+
+  if (q) q.addEventListener('input', paint);
+  paint();
+})();
+
+/* close \u2014 Save, Cancel and the X all leave the sheet the way it arrived.
+   The reverse animation runs first, then the navigation happens, so the page
+   behind never flashes in mid-fade. Reduced motion skips straight through. */
+(() => {
+  const ovl = document.querySelector('.ovl');
+  if (!ovl) return;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  let leaving = false;
+  const leave = href => {
+    if (leaving) return;
+    leaving = true;
+    if (calm.matches) { location.href = href; return; }
+    ovl.classList.add('closing');
+    const sheet = ovl.querySelector('.ovl-sheet');
+    let done = false;
+    const go = () => { if (done) return; done = true; location.href = href; };
+    if (sheet) sheet.addEventListener('animationend', go, { once: true });
+    setTimeout(go, 400);   /* belt and braces if the animation never fires */
+  };
+  ovl.querySelectorAll('.ovl-foot a[href], .ovl-x[href]').forEach(a => {
+    a.addEventListener('click', e => {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+      e.preventDefault();
+      leave(a.getAttribute('href'));
+    });
+  });
+})();
 </script>
 '''
-    return page("settings", "Settings", "settings", body, script,
-                chip="paper · single operator",
-                sb_left='Settings saved <b>14:32 ET</b> · <b>3</b> accounts affected',
-                sb_right='v10.1 · build 2026.12.11')
 
+    return page("settings", "Settings", "settings", desk_body(), desk_script() + script,
+                chip="paper \u00b7 single operator",
+                sb_left='Settings saved <b>14:32 ET</b> \u00b7 <b>3</b> accounts affected',
+                sb_right='v10.1 \u00b7 build 2026.12.11',
+                overlay=sheet, main_attrs=' aria-hidden="true" inert')
 
 PAGES = {
     "desk": p_desk,

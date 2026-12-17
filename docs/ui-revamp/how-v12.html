@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Instrument — How it works</title>
-<link rel="stylesheet" href="v12.css">
+<link rel="stylesheet" href="v12.css?v=17">
 </head>
 <body>
 
-<aside class="rail ink">
+<aside class="rail">
   <div class="rail-inner">
     <div class="logo-row">
       <div class="logo" aria-hidden="true">I</div>
@@ -16,13 +16,9 @@
     </div>
 
     <nav class="nav" aria-label="Primary">
-      <a class="nav-item" href="desk-v12.html" aria-label="Desk">
+      <a class="nav-item" href="desk-v12.html" aria-label="Overview">
         <span class="ico"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><rect x="3" y="3" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="2"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="2"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"/></svg></span>
-        <span class="txt">Desk</span>
-      </a>
-      <a class="nav-item" href="accounts-v12.html" aria-label="Accounts">
-        <span class="ico"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><rect x="2.5" y="5.5" width="19" height="13" rx="3"/><path d="M2.5 10h19"/><path d="M6.5 14.5h3.5"/></svg></span>
-        <span class="txt">Accounts</span>
+        <span class="txt">Overview</span>
       </a>
       <a class="nav-item" href="signals-v12.html" aria-label="Signals">
         <span class="ico"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><path d="M3 15l5-5 4 4 9-9"/><path d="M16 5h5v5"/></svg></span>
@@ -43,30 +39,44 @@
     </nav>
 
     <div class="rail-foot">
-      <button class="nav-item acct" id="acct" type="button" aria-haspopup="dialog"
-              aria-label="Switch account, current: Core">
+      <button class="nav-item acct" id="acct" type="button"
+              aria-haspopup="menu" aria-expanded="false" aria-controls="acct-pop"
+              aria-label="Account menu, current: Core">
         <span class="ico acct-av">C</span>
         <span class="txt acct-txt"><b>Core</b><small>V10.1 · Calm</small></span>
         <svg class="acct-cv" aria-hidden="true" focusable="false" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
       </button>
-      <a class="nav-item" href="settings-v12.html" aria-label="Settings">
-        <span class="ico"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1Z"/></svg></span>
-        <span class="txt">Settings</span>
-      </a>
-      <a class="nav-item" href="#" aria-label="Sign out">
-        <span class="ico"><svg aria-hidden="true" focusable="false" width="20" height="20" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg></span>
-        <span class="txt">Sign out</span>
-      </a>
     </div>
   </div>
 </aside>
+
+<div class="acct-pop" id="acct-pop" role="menu" aria-labelledby="acct" hidden>
+  <div class="acct-pop-head">
+    <span class="pf-av">C</span>
+    <div>
+      <div class="acct-n">Core</div>
+      <div class="acct-s">V10.1 · Calm</div>
+    </div>
+  </div>
+  <div class="acct-pop-sep"></div>
+  <button class="acct-mi" id="acct-switch" type="button" role="menuitem">
+    <svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 24 24"><rect x="2.5" y="5.5" width="19" height="13" rx="3"/><path d="M2.5 10h19"/><path d="M6.5 14.5h3.5"/></svg> Switch account
+  </button>
+  <a class="acct-mi" href="settings-v12.html" role="menuitem">
+    <svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.55V21a2 2 0 1 1-4 0v-.09A1.7 1.7 0 0 0 8.9 19.4a1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.55-1H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.6 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34H9a1.7 1.7 0 0 0 1-1.55V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1 1.55 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87V9a1.7 1.7 0 0 0 1.55 1H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1Z"/></svg> Settings
+  </a>
+  <div class="acct-pop-sep"></div>
+  <a class="acct-mi danger" href="#" role="menuitem">
+    <svg aria-hidden="true" focusable="false" width="15" height="15" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg> Log out
+  </a>
+</div>
 
 <div class="shell">
 
   <header class="topbar">
     <div class="brand">
       <h1>How it works</h1>
-      <span class="chip">V10.1 · plain language</span>
+      <span class="chip">V10.1 · the mechanism</span>
     </div>
     <div class="spacer"></div>
 
@@ -93,63 +103,50 @@
   <main class="grid">
     <section class="panel span12">
       <div class="card-body">
-        <div class="card-title">What this account is doing right now</div>
-        <p class="lede">Core is holding <b>1,842 TQQQ</b> — about <b>48.7%</b> of its
-          equity. The model reads the market as <b>Calm</b> and is running at
-          <b>1.48×</b> gross. It will look again at <b>16:05 ET</b> and fill anything it
-          decides at the next open.</p>
-        <div class="metrics metrics-4" style="margin-top:18px">
-          <div class="m"><span class="mk">State</span><span class="mv">Calm · 3 sessions</span></div>
-          <div class="m"><span class="mk">Holding</span><span class="mv">TQQQ · 1,842</span></div>
-          <div class="m"><span class="mk">Gross</span><span class="mv">1.48× of 3.50×</span></div>
-          <div class="m"><span class="mk">Next decision</span><span class="mv">16:05 ET</span></div>
+        <div class="card-title">The loop, once a day</div>
+        <p class="lede"><span class="e5-tech">Core is holding <b>1,842 TQQQ</b> — about <b>48.7%</b> of its equity. The model reads the market as <b>Calm</b> and is running at <b>1.48×</b> gross. It will look again at <b>16:05 ET</b> and fill anything it decides at the next open.</span><span class="e5-simp">Core owns <b>1,842 shares of TQQQ</b>, about <b>48.7%</b> of its money. It thinks the market is <b>calm</b>, so it borrows a little to hold more. It checks again at <b>16:05 ET</b> and buys the next morning if it changes its mind.</span></p>
+        <div class="flow">
+          <div class="flow-s">
+            <span class="flow-n">1</span>
+            <div class="flow-t">Decide</div>
+            <div class="flow-q">Is the market calm, choppy or falling?</div>
+            <span class="flow-v">Calm</span>
+          </div>          <div class="flow-s">
+            <span class="flow-n">2</span>
+            <div class="flow-t">Size</div>
+            <div class="flow-q">How much to hold.</div>
+            <span class="flow-v">1.48×</span>
+          </div>          <div class="flow-s">
+            <span class="flow-n">3</span>
+            <div class="flow-t">Order</div>
+            <div class="flow-q">What to buy or sell.</div>
+            <span class="flow-v">TQQQ</span>
+          </div>          <div class="flow-s">
+            <span class="flow-n">4</span>
+            <div class="flow-t">Fill</div>
+            <div class="flow-q">When it actually happens.</div>
+            <span class="flow-v">16:05 ET</span>
+          </div>
+        </div>
+        <div class="flow-notes">
+          <div>
+            <div class="lbl">1 · Decide</div>
+            <p><span class="e5-tech">Eleven moving averages — 20 to 250 sessions long — each vote up or down. The majority wins, so no single window can flip the book. Right now <b>9 of 11</b> say <b>Calm</b>.</span><span class="e5-simp">Eleven different ways of measuring the market each give an answer, and whichever answer comes up most wins. Right now <b>9 of 11</b> say <b>Calm</b>.</span></p>
+          </div>          <div>
+            <div class="lbl">2 · Size</div>
+            <p><span class="e5-tech">Realised 20-day volatility sets the size against a <b>0.99</b> target, capped at <b>3.50×</b>. Vol is <b>0.184</b> today, so the book runs at <b>1.48×</b> — a bit under half the ceiling.</span><span class="e5-simp">It decides how much to buy. When the market is jumpy it buys less, so a bad day costs less. Today it holds <b>1.48×</b> what it owns.</span></p>
+          </div>          <div>
+            <div class="lbl">3 · Order</div>
+            <p><span class="e5-tech">The state picks the instrument: Calm holds <b>TQQQ</b>, Elevated and Dip hold <b>QLD</b>, Choppy holds <b>QQQ</b>, Risk off holds <b>BIL</b>. Today that is <b>1,842 TQQQ</b>.</span><span class="e5-simp">It picks what to buy. Calm means the 3× Nasdaq fund, a rough market means the 1× one, a falling market means cash. Today it holds <b>1,842 TQQQ</b>.</span></p>
+          </div>          <div>
+            <div class="lbl">4 · Fill</div>
+            <p><span class="e5-tech">The decision is made at <b>16:05 ET</b> on the close and filled at the next open with limit orders. Nothing trades intraday, so the model never reacts to noise.</span><span class="e5-simp">It buys after the market closes, at the next morning's price. It never trades during the day, so it cannot panic.</span></p>
+          </div>
         </div>
       </div>
     </section>
 
-    <section class="panel span12">
-      <div class="card-body">
-        <div class="card-title">The four steps, in order</div>
-        <div class="card-sub">Every session runs the same four steps. Nothing else touches the book.</div>
-        <div class="steps">
-        <div class="step">
-          <span class="step-n">1</span>
-          <div>
-            <div class="step-t">Decide</div>
-            <div class="step-q">Is the market calm, choppy or falling?</div>
-            <p class="step-p">Eleven moving averages — 20 to 250 sessions long — each vote up or down. The majority wins, so no single window can flip the book. Right now <b>9 of 11</b> say <b>Calm</b>.</p>
-          </div>
-          <span class="step-v">Calm</span>
-        </div>        <div class="step">
-          <span class="step-n">2</span>
-          <div>
-            <div class="step-t">Size</div>
-            <div class="step-q">How much to hold.</div>
-            <p class="step-p">Realised 20-day volatility sets the size against a <b>0.99</b> target, capped at <b>3.50×</b>. Vol is <b>0.184</b> today, so the book runs at <b>1.48×</b> — a bit under half the ceiling.</p>
-          </div>
-          <span class="step-v">1.48×</span>
-        </div>        <div class="step">
-          <span class="step-n">3</span>
-          <div>
-            <div class="step-t">Order</div>
-            <div class="step-q">What to buy or sell.</div>
-            <p class="step-p">The state picks the instrument: Calm holds <b>TQQQ</b>, Elevated and Dip hold <b>QLD</b>, Choppy holds <b>QQQ</b>, Risk off holds <b>BIL</b>. Today that is <b>1,842 TQQQ</b>.</p>
-          </div>
-          <span class="step-v">TQQQ</span>
-        </div>        <div class="step">
-          <span class="step-n">4</span>
-          <div>
-            <div class="step-t">Fill</div>
-            <div class="step-q">When it actually happens.</div>
-            <p class="step-p">The decision is made at <b>16:05 ET</b> on the close and filled at the next open with limit orders. Nothing trades intraday, so the model never reacts to noise.</p>
-          </div>
-          <span class="step-v">16:05 ET</span>
-        </div>
-        </div>
-      </div>
-    </section>
-
-    <section class="panel regime ink span7">
+    <section class="panel regime span12">
       <div class="rg-head">
         <div class="lbl">Current state</div>
         <span class="chip">11-window vote · 9 of 11 agree</span>
@@ -194,79 +191,31 @@
           <div><div class="k">Re-entry buffer</div><div class="v">1.25%</div></div>
         </div>
       </div>
-    </section>
 
-    <section class="panel span5">
-      <div class="card-body">
-        <div class="card-head">
-          <div>
-            <div class="card-title">The vote</div>
-            <div class="card-sub">Each window votes independently; the majority wins</div>
+      <div class="votes">
+          <div class="vote">
+            <span class="vw">20-day</span><span class="vs">Calm</span>
+          </div>          <div class="vote">
+            <span class="vw">30-day</span><span class="vs">Calm</span>
+          </div>          <div class="vote">
+            <span class="vw">50-day</span><span class="vs">Calm</span>
+          </div>          <div class="vote">
+            <span class="vw">65-day</span><span class="vs">Calm</span>
+          </div>          <div class="vote diff">
+            <span class="vw">80-day</span><span class="vs">Choppy</span>
+          </div>          <div class="vote">
+            <span class="vw">100-day</span><span class="vs">Calm</span>
+          </div>          <div class="vote">
+            <span class="vw">120-day</span><span class="vs">Calm</span>
+          </div>          <div class="vote diff">
+            <span class="vw">150-day</span><span class="vs">Elevated</span>
+          </div>          <div class="vote">
+            <span class="vw">180-day</span><span class="vs">Calm</span>
+          </div>          <div class="vote">
+            <span class="vw">200-day</span><span class="vs">Calm</span>
+          </div>          <div class="vote">
+            <span class="vw">250-day</span><span class="vs">Calm</span>
           </div>
-        </div>
-        <div class="tbl-wrap" style="margin-top:14px">
-          <table class="tbl">
-            <thead><tr><th>Window</th><th>State</th><th class="num">Vol</th><th>Vote</th></tr></thead>
-            <tbody>
-              <tr>
-                <td class="strong">20-day</td>
-                <td>Calm</td>
-                <td class="num">0.184</td>
-                <td><span class="badge badge-pos badge-dot">Agrees</span></td>
-              </tr>              <tr>
-                <td class="strong">30-day</td>
-                <td>Calm</td>
-                <td class="num">0.184</td>
-                <td><span class="badge badge-pos badge-dot">Agrees</span></td>
-              </tr>              <tr>
-                <td class="strong">50-day</td>
-                <td>Calm</td>
-                <td class="num">0.184</td>
-                <td><span class="badge badge-pos badge-dot">Agrees</span></td>
-              </tr>              <tr>
-                <td class="strong">65-day</td>
-                <td>Calm</td>
-                <td class="num">0.184</td>
-                <td><span class="badge badge-pos badge-dot">Agrees</span></td>
-              </tr>              <tr>
-                <td class="strong">80-day</td>
-                <td>Choppy</td>
-                <td class="num">0.212</td>
-                <td><span class="badge badge-warn badge-dot">Differs</span></td>
-              </tr>              <tr>
-                <td class="strong">100-day</td>
-                <td>Calm</td>
-                <td class="num">0.184</td>
-                <td><span class="badge badge-pos badge-dot">Agrees</span></td>
-              </tr>              <tr>
-                <td class="strong">120-day</td>
-                <td>Calm</td>
-                <td class="num">0.184</td>
-                <td><span class="badge badge-pos badge-dot">Agrees</span></td>
-              </tr>              <tr>
-                <td class="strong">150-day</td>
-                <td>Elevated</td>
-                <td class="num">0.224</td>
-                <td><span class="badge badge-warn badge-dot">Differs</span></td>
-              </tr>              <tr>
-                <td class="strong">180-day</td>
-                <td>Calm</td>
-                <td class="num">0.184</td>
-                <td><span class="badge badge-pos badge-dot">Agrees</span></td>
-              </tr>              <tr>
-                <td class="strong">200-day</td>
-                <td>Calm</td>
-                <td class="num">0.184</td>
-                <td><span class="badge badge-pos badge-dot">Agrees</span></td>
-              </tr>              <tr>
-                <td class="strong">250-day</td>
-                <td>Calm</td>
-                <td class="num">0.184</td>
-                <td><span class="badge badge-pos badge-dot">Agrees</span></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
       </div>
     </section>
 
@@ -346,33 +295,8 @@
       </div>
     </section>
 
-    <section class="panel span12">
-      <div class="card-body">
-        <div class="card-title">What would make it change</div>
-        <div class="cols-3">
-          <div>
-            <div class="lbl">Volatility</div>
-            <p class="card-sub" style="margin-top:6px">20-day vol crossing <b>0.20</b>
-              steps the book down to QLD. Crossing <b>0.60</b> is the panic trigger and
-              sends it to cash.</p>
-          </div>
-          <div>
-            <div class="lbl">Trend</div>
-            <p class="card-sub" style="margin-top:6px">Five consecutive closes below the
-              200-day moves it to Risk off. It needs <b>1.25%</b> back above the 200-day
-              before it re-enters.</p>
-          </div>
-          <div>
-            <div class="lbl">You</div>
-            <p class="card-sub" style="margin-top:6px">The Halt button stops every
-              account at the close without selling anything. Nothing else overrides the
-              model — there is no manual trade path.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
   </main>
+
 
   <footer class="statusbar">
     <div class="sb">
@@ -426,7 +350,7 @@
   </div>
 </div>
 
-<script src="v12.js"></script>
+<script src="v12.js?v=17"></script>
 <script>
 /* modals — confirm, never one click */
 (() => {
@@ -444,7 +368,41 @@
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && !m.hidden) shut(); });
   };
   wire('halt-modal', 'halt');
-  wire('acct-modal', 'acct');
+})();
+
+/* account menu — one button in the rail foot, three destinations.
+   The rail is forced open while the menu is up so the popover stays anchored. */
+(() => {
+  const btn = document.getElementById('acct');
+  const pop = document.getElementById('acct-pop');
+  const rail = document.querySelector('.rail');
+  if (!btn || !pop || !rail) return;
+  const shut = () => {
+    pop.hidden = true;
+    rail.classList.remove('open');
+    btn.setAttribute('aria-expanded', 'false');
+  };
+  btn.addEventListener('click', e => {
+    e.stopPropagation();
+    const open = pop.hidden;
+    pop.hidden = !open;
+    rail.classList.toggle('open', open);
+    btn.setAttribute('aria-expanded', String(open));
+    if (open) pop.querySelector('.acct-mi').focus();
+  });
+  document.addEventListener('click', e => {
+    if (!pop.hidden && !pop.contains(e.target) && !btn.contains(e.target)) shut();
+  });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !pop.hidden) shut(); });
+
+  /* Switch account hands off to the existing account modal */
+  const sw = document.getElementById('acct-switch');
+  const modal = document.getElementById('acct-modal');
+  if (sw && modal) sw.addEventListener('click', () => {
+    shut();
+    modal.hidden = false;
+    (modal.querySelector('[data-close]') || modal.querySelector('a,button')).focus();
+  });
 })();
 </script>
 </body>

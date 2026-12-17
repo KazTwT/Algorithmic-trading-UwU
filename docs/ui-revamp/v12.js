@@ -58,6 +58,22 @@
   if (off) root.setAttribute('data-dev', 'off');
 })();
 
+/* ---------- 1c. explain like I'm 5 -----------------------------------------
+   A reading preference, not a trading one. Both copies ship in the DOM and the
+   root attribute picks one, so there is no re-render and no flash of the wrong
+   text. The Settings switch writes the same key through __setEli5. */
+(function () {
+  var root = document.documentElement;
+  var on = false;
+  try { on = localStorage.getItem('instrument-eli5') === '1'; } catch (e) {}
+  if (on) root.setAttribute('data-eli5', 'on');
+  window.__setEli5 = function (next) {
+    if (next) root.setAttribute('data-eli5', 'on');
+    else root.removeAttribute('data-eli5');
+    try { localStorage.setItem('instrument-eli5', next ? '1' : '0'); } catch (e) {}
+  };
+})();
+
 /* ---------- 2. EquityChart -------------------------------------------------
    Draws in real pixels and redraws on resize, so the line never blurs.
    opts = {chart, svg, tip, values:[Number], base:Number, dates:[Date],
@@ -94,8 +110,6 @@ window.EquityChart = function (opts) {
     var w = chart.clientWidth, h = chart.clientHeight;
     if (!w || !h) return;
     svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
-    svg.setAttribute('width', w);
-    svg.setAttribute('height', h);
     svg.innerHTML = '';
 
     var iw = w - PAD.l - PAD.r;
