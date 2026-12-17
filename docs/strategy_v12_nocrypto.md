@@ -182,13 +182,13 @@ pre-specified SMA200 rule.
 
 | Book | CAGR | Sharpe | MaxDD | Vol | Worst month |
 |---|---:|---:|---:|---:|---:|
-| A cross-asset trend | 4.27% | 0.657 | −8.05% | 4.42% | −2.63% |
-| B commodities trend | 4.46% | 0.314 | −40.35% | 11.70% | −13.32% |
-| C credit risk parity | 3.16% | 0.331 | −19.93% | 5.76% | −5.78% |
-| D cross-asset dual momentum | 7.24% | 0.462 | −22.97% | 14.40% | −9.34% |
-| E equity trend (existing) | **12.21%** | **0.791** | −22.59% | 14.08% | −9.67% |
-| A+B+D ensemble | 4.94% | 0.550 | −10.40% | 6.68% | −5.81% |
-| E+B cross-asset blend | 7.46% | 0.645 | −16.56% | 9.77% | −9.70% |
+| A cross-asset trend | 4.25% | 0.653 | −8.05% | 4.42% | −2.63% |
+| B commodities trend | 4.49% | 0.316 | −40.35% | 11.69% | −13.32% |
+| C credit risk parity | 3.16% | 0.330 | −19.93% | 5.76% | −5.78% |
+| D cross-asset dual momentum | 7.23% | 0.461 | −23.90% | 14.40% | −9.34% |
+| E equity trend (existing) | **12.19%** | **0.789** | −22.59% | 14.09% | −9.67% |
+| A+B+D ensemble | 4.94% | 0.549 | −10.40% | 6.68% | −5.81% |
+| E+B cross-asset blend | 7.46% | 0.644 | −16.56% | 9.77% | −9.70% |
 
 The full run is the honest long-horizon picture: commodities and credit were a
 drag for most of 2010–2018, so the cross-asset blend's full-run CAGR (7.46%) is
