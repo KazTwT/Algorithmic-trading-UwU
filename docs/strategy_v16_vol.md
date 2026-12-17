@@ -1348,3 +1348,52 @@ the blend is not promoted. The SPY put-spread carry remains **UNREJECTED -
 still not a candidate** with a negative MC 5th-percentile CAGR. No V10.1
 setting, execution path, order, test, credential or `main` checkout was touched.
 Deterministic seeds only. No commit or push was made.
+
+---
+
+## 28. Round-20 final gate verification and tape re-read
+
+No construction, weight, stress row, table or test was changed this turn. The
+artifact was re-checked against the deliverable, the binding tape was re-read
+from the pinned CSV with a fresh parser, and the guarded gate was re-run from the
+worktree root on branch `loop/v16-vol` (2026-12-17).
+
+**1. 2018-02-05/06 tape, fresh read of `data/yahoo_vol/SVXY.csv`.**
+
+| Session | SVXY open | SVXY close |
+|---|---:|---:|
+| 2018-02-01 | 234.26 | 243.34 |
+| 2018-02-02 | 236.00 | 211.20 |
+| 2018-02-05 | 200.00 | 143.64 |
+| 2018-02-06 | 23.40 | 24.48 |
+
+Recomputed moves: executed open gap **-5.3030%**, first-day close **-31.9886%**,
+two-day close **-88.4091%**, two-day open **-88.9205%**. These reproduce §2.1,
+§6 and §15–§27 to four decimals. The pinned snapshot now extends to 2026-12-16;
+the tables keep the OOS window truncated at **2026-12-04** for comparability and
+no number was silently rebased onto the newer bars.
+
+**2. SVXY buy-and-hold, OOS 2019-01-02 -> 2026-12-04, split-adjusted close to
+close.** Fresh independent build: **12.38% CAGR / -62.19% MaxDD** over 1,993
+sessions, matching §2.2/§17/§25/§26 to rounding.
+
+**3. Guarded gate, run from the worktree root on branch `loop/v16-vol`.**
+
+| Check | Command | Result |
+|---|---|---|
+| Django system check | `python tools/loop/offline_test_guard.py . check` | **PASS** (0 issues, exit 0) |
+| Migration drift | `python tools/loop/offline_test_guard.py . migrations` | **PASS** (no changes, exit 0) |
+| Trading + portfolio suite | `python tools/loop/offline_test_guard.py . test` | **PASS** (1,182 tests, OK, exit 0) |
+
+**Final verdict (unchanged).** The 40% CAGR / 25% MaxDD gate is **closed**. The
+best honest construction is the 29/52/19 V10.1 + trend + SV-high+hedge blend at
+**24.26% CAGR / 24.95% MaxDD** (23.62% / 24.26% in the stress harness), 15.74
+points short of 40%. The one-session-delayed book is paper-eligible on execution
+robustness at 25.28% MaxDD, but the forced 2018-02-05/06 stale-signal case is a
+**-30.70% two-session loss** (spliced MaxDD 30.70%), so the blend is not
+promoted. The SPY put-spread carry remains **UNREJECTED - still not a
+candidate** with a negative MC 5th-percentile CAGR. The deliverable is complete;
+no further mechanism can be tested honestly without free continuous VIX futures
+or option prices that are not in this repository. No V10.1 setting, execution
+path, order, test, credential or `main` checkout was touched. Deterministic
+seeds only. No commit or push was made.
