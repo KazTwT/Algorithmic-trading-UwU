@@ -1,6 +1,6 @@
 # T-V11SPRINT - systematic ETF-family audit
 
-**Status:** research only. Date: 2026-12-06, re-verified 2026-12-10, 2026-12-11, 2026-12-13, 2026-12-14, 2026-12-15 and 2026-12-16. Branch: `loop/v11-sprint`.
+**Status:** research only. Date: 2026-12-06, re-verified 2026-12-10, 2026-12-11, 2026-12-13, 2026-12-14, 2026-12-15, 2026-12-16 and 2026-12-17. Branch: `loop/v11-sprint`.
 No commits, pushes, orders or credentials were touched. V10.1, the execution
 path, broker adapters, settings and live risk limits are unchanged. The new
 work is one research runner plus this report.
@@ -518,7 +518,7 @@ matrix, and the ensemble leverage frontier.
 
 On 2026-12-06 in this worktree the guarded gate passed. It was re-verified on
 2026-12-08, 2026-12-09, 2026-12-10, 2026-12-11, 2026-12-13, 2026-12-14 and again
-on 2026-12-15 and again on 2026-12-16: `manage.py check`,
+on 2026-12-15, again on 2026-12-16 and again on 2026-12-17: `manage.py check`,
 `makemigrations --check --dry-run --noinput`, and the full `trading portfolio`
 test run (1182 tests, OK). Two identical runner
 invocations produced byte-identical JSON (SHA-256
