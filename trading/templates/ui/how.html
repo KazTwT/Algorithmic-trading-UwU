@@ -6,43 +6,33 @@
     <section class="panel span12">
       <div class="card-body">
         <div class="card-title">The loop, once a day</div>
-        <p class="lede"><span class="e5-tech">Core is holding <b>1,842 TQQQ</b> — about <b>48.7%</b> of its equity. The model reads the market as <b>Calm</b> and is running at <b>1.48×</b> gross. It will look again at <b>16:05 ET</b> and fill anything it decides at the next open.</span><span class="e5-simp">Core owns <b>1,842 shares of TQQQ</b>, about <b>48.7%</b> of its money. It thinks the market is <b>calm</b>, so it borrows a little to hold more. It checks again at <b>16:05 ET</b> and buys the next morning if it changes its mind.</span></p>
+        <p class="lede"><span class="e5-tech">{% if top %}{{ portfolio_name }} is holding <b>{{ top_qty }} {{ top_ticker }}</b> — about <b>{{ top_weight_text }}</b> of its equity.{% else %}{{ portfolio_name }} holds no positions.{% endif %} The model reads the market as <b>{{ regime_name }}</b>{% if gross_text %} and is running at <b>{{ gross_text }}</b> gross{% endif %}. It will look again at <b>{{ next_eval }}</b> and fill anything it decides at the next open.</span><span class="e5-simp">{% if top %}{{ portfolio_name }} owns <b>{{ top_qty }} shares of {{ top_ticker }}</b>, about <b>{{ top_weight_text }}</b> of its money.{% else %}{{ portfolio_name }} owns nothing right now.{% endif %} It thinks the market is <b>{{ regime_name|lower }}</b>, so it holds the fund that matches. It checks again at <b>{{ next_eval }}</b> and buys the next morning if it changes its mind.</span></p>
         <div class="flow">
+          {% for step in flow %}
           <div class="flow-s">
-            <span class="flow-n">1</span>
-            <div class="flow-t">Decide</div>
-            <div class="flow-q">Is the market calm, choppy or falling?</div>
-            <span class="flow-v">Calm</span>
-          </div>          <div class="flow-s">
-            <span class="flow-n">2</span>
-            <div class="flow-t">Size</div>
-            <div class="flow-q">How much to hold.</div>
-            <span class="flow-v">1.48×</span>
-          </div>          <div class="flow-s">
-            <span class="flow-n">3</span>
-            <div class="flow-t">Order</div>
-            <div class="flow-q">What to buy or sell.</div>
-            <span class="flow-v">TQQQ</span>
-          </div>          <div class="flow-s">
-            <span class="flow-n">4</span>
-            <div class="flow-t">Fill</div>
-            <div class="flow-q">When it actually happens.</div>
-            <span class="flow-v">16:05 ET</span>
+            <span class="flow-n">{{ step.n }}</span>
+            <div class="flow-t">{{ step.title }}</div>
+            <div class="flow-q">{{ step.question }}</div>
+            <span class="flow-v">{{ step.value }}</span>
           </div>
+          {% endfor %}
         </div>
         <div class="flow-notes">
           <div>
-            <div class="lbl">1 · Decide</div>
-            <p><span class="e5-tech">Eleven moving averages — 20 to 250 sessions long — each vote up or down. The majority wins, so no single window can flip the book. Right now <b>9 of 11</b> say <b>Calm</b>.</span><span class="e5-simp">Eleven different ways of measuring the market each give an answer, and whichever answer comes up most wins. Right now <b>9 of 11</b> say <b>Calm</b>.</span></p>
-          </div>          <div>
-            <div class="lbl">2 · Size</div>
-            <p><span class="e5-tech">Realised 20-day volatility sets the size against a <b>0.99</b> target, capped at <b>3.50×</b>. Vol is <b>0.184</b> today, so the book runs at <b>1.48×</b> — a bit under half the ceiling.</span><span class="e5-simp">It decides how much to buy. When the market is jumpy it buys less, so a bad day costs less. Today it holds <b>1.48×</b> what it owns.</span></p>
-          </div>          <div>
-            <div class="lbl">3 · Order</div>
-            <p><span class="e5-tech">The state picks the instrument: Calm holds <b>TQQQ</b>, Elevated and Dip hold <b>QLD</b>, Choppy holds <b>QQQ</b>, Risk off holds <b>BIL</b>. Today that is <b>1,842 TQQQ</b>.</span><span class="e5-simp">It picks what to buy. Calm means the 3× Nasdaq fund, a rough market means the 1× one, a falling market means cash. Today it holds <b>1,842 TQQQ</b>.</span></p>
-          </div>          <div>
+            <div class="lbl">1 · Read</div>
+            <p><span class="e5-tech">One snapshot per session, taken from the close: the QQQ price, its <b>50</b>- and <b>200</b>-session averages, and realised <b>20</b>-day volatility. Nothing intraday is read, so the model cannot react to noise.</span><span class="e5-simp">Once a day it looks at the price, two long-run averages and how jumpy the market has been. It never watches during the day.</span></p>
+          </div>
+          <div>
+            <div class="lbl">2 · Decide</div>
+            <p><span class="e5-tech">Three risk-off gates are checked first: 20-day vol at or above <b>{{ panic_edge|floatformat:2 }}</b>, the 50-day below the 200-day, or <b>{{ confirm }}</b> consecutive closes below the 200-day. If none fire, the vol ladder picks the rung. Today: <b>{{ regime_name }}</b>.</span><span class="e5-simp">It asks three questions: has the market got wild, has the short average fallen under the long one, or has the price stayed below the long average for {{ confirm }} days? If any is yes it goes to cash. Otherwise it picks a rung. Today: <b>{{ regime_name|lower }}</b>.</span></p>
+          </div>
+          <div>
+            <div class="lbl">3 · Target</div>
+            <p><span class="e5-tech">The rung picks one fund at <b>100%</b> of equity — Calm holds <b>TQQQ</b>, Elevated holds <b>QLD</b>, Choppy holds <b>QQQ</b>, Risk off holds <b>BIL</b>. The fund's own leverage sets the exposure; there is no separate size multiplier. Today that is <b>{{ top_qty|default:"—" }} {{ top_ticker|default:"—" }}</b>.</span><span class="e5-simp">Each rung means one fund, all of the money. Calm is the 3× Nasdaq fund, a rough market is the 2× one, a falling market is the 1× one, and risk off is cash. Today it holds <b>{{ top_qty|default:"—" }} {{ top_ticker|default:"—" }}</b>.</span></p>
+          </div>
+          <div>
             <div class="lbl">4 · Fill</div>
-            <p><span class="e5-tech">The decision is made at <b>16:05 ET</b> on the close and filled at the next open with limit orders. Nothing trades intraday, so the model never reacts to noise.</span><span class="e5-simp">It buys after the market closes, at the next morning's price. It never trades during the day, so it cannot panic.</span></p>
+            <p><span class="e5-tech">The decision is made at <b>{{ next_eval }}</b> on the close and filled at the next open with limit orders. Nothing trades intraday, so the model never reacts to noise.</span><span class="e5-simp">It buys after the market closes, at the next morning's price. It never trades during the day, so it cannot panic.</span></p>
           </div>
         </div>
       </div>
@@ -51,73 +41,63 @@
     <section class="panel regime span12">
       <div class="rg-head">
         <div class="lbl">Current state</div>
-        <span class="chip">11-window vote · 9 of 11 agree</span>
+        <span class="chip">{{ regime_name }}{% if vol20 is not None %} · vol {{ gauge_now }}{% endif %}</span>
       </div>
 
       <div class="rg-now">
-        <span class="name">Calm</span>
-        <span class="age"><b>3 sessions</b> · since 9 Dec</span>
+        <span class="name">{{ regime_name }}</span>
+        <span class="age">{% if age_sessions %}<b>{{ age_sessions }} session{{ age_sessions|pluralize }}</b> · since {{ age_since_text }}{% else %}no replay available{% endif %}</span>
       </div>
 
       <div class="machine">
-        <button class="node"><span class="pip"><i></i></span><span class="nm">Risk off</span><span class="tk2">BIL</span></button>
-        <button class="node"><span class="pip"><i></i></span><span class="nm">Dip</span><span class="tk2">QLD</span></button>
-        <button class="node on"><span class="pip"><i></i></span><span class="nm">Calm</span><span class="tk2">TQQQ</span></button>
-        <button class="node"><span class="pip"><i></i></span><span class="nm">Elevated</span><span class="tk2">QLD</span></button>
-        <button class="node"><span class="pip"><i></i></span><span class="nm">Choppy</span><span class="tk2">QQQ</span></button>
+        {% for node in nodes %}
+        <button class="node{% if node.on %} on{% endif %}"><span class="pip"><i></i></span><span class="nm">{{ node.name }}</span><span class="tk2">{{ node.ticker }}</span></button>
+        {% endfor %}
       </div>
 
       <div class="gauge">
         <div class="gauge-head">
-          <div class="now">0.184<small>vol</small></div>
-          <div class="lim">step to Elevated at <b>0.20</b> · panic at <b>0.60</b></div>
+          <div class="now">{{ gauge_now }}<small>vol</small></div>
+          <div class="lim">step to Elevated at <b>{{ calm_edge|floatformat:2 }}</b> · panic at <b>{{ panic_edge|floatformat:2 }}</b></div>
         </div>
 
         <div class="gtrack">
-          <div class="gmark" style="left:30.7%">0.184</div>
+          {% if vol20 is not None %}<div class="gmark" style="left:{{ gauge_left }}">{{ gauge_now }}</div>{% endif %}
           <div class="z z1"></div><div class="z z2"></div><div class="z z3"></div>
-          <div class="gtick" style="left:33.333%"><span>0.20</span></div>
-          <div class="gtick" style="left:53.333%"><span>0.32</span></div>
-          <div class="gtick" style="left:100%"><span>0.60</span></div>
+          {% for tick in ticks %}
+          <div class="gtick" style="left:{{ tick.left }}"><span>{{ tick.label }}</span></div>
+          {% endfor %}
         </div>
 
         <p class="gnote">
-          Realised 20-day vol is <b>0.184</b> — <b>0.016 under</b> the 0.20 step to Elevated.
-          Crossing 0.20 moves the model to QLD at the next open, halving QQQ exposure.
+          {% if vol20 is not None and calm_edge is not None %}
+            {% if vol20 <= calm_edge %}
+              Realised 20-day vol is <b>{{ gauge_now }}</b> — <b>{{ calm_edge|floatformat:3 }}</b> is the step to Elevated, so the book stays on the Calm rung.
+            {% elif high_edge is not None and vol20 <= high_edge %}
+              Realised 20-day vol is <b>{{ gauge_now }}</b> — above the <b>{{ calm_edge|floatformat:2 }}</b> Calm step, below the <b>{{ high_edge|floatformat:2 }}</b> Choppy step, so the book is on Elevated.
+            {% else %}
+              Realised 20-day vol is <b>{{ gauge_now }}</b> — above the <b>{{ high_edge|floatformat:2 }}</b> Choppy step, so the book is on Choppy.
+            {% endif %}
+            Crossing a step moves the target at the next open.
+          {% else %}
+            No replay available, so the gauge has nothing to plot.
+          {% endif %}
         </p>
 
         <div class="trig">
-          <div><div class="k">QQQ vs 200-day</div><div class="v up">+4.20%</div></div>
-          <div><div class="k">Closes below 200-day</div><div class="v">0 of 5</div></div>
-          <div><div class="k">Panic vol trigger</div><div class="v">0.60 vol</div></div>
-          <div><div class="k">Re-entry buffer</div><div class="v">1.25%</div></div>
+          <div><div class="k">QQQ vs 200-day</div><div class="v{% if sma_distance is not None and sma_distance >= 0 %} up{% endif %}">{{ distance_text }}</div></div>
+          <div><div class="k">Closes below 200-day</div><div class="v">{{ below_text }}</div></div>
+          <div><div class="k">Panic vol trigger</div><div class="v">{{ panic_edge|floatformat:2 }} vol</div></div>
+          <div><div class="k">Re-entry buffer</div><div class="v">{{ reentry|floatformat:2 }}%</div></div>
         </div>
       </div>
 
-      <div class="votes">
-          <div class="vote">
-            <span class="vw">20-day</span><span class="vs">Calm</span>
-          </div>          <div class="vote">
-            <span class="vw">30-day</span><span class="vs">Calm</span>
-          </div>          <div class="vote">
-            <span class="vw">50-day</span><span class="vs">Calm</span>
-          </div>          <div class="vote">
-            <span class="vw">65-day</span><span class="vs">Calm</span>
-          </div>          <div class="vote diff">
-            <span class="vw">80-day</span><span class="vs">Choppy</span>
-          </div>          <div class="vote">
-            <span class="vw">100-day</span><span class="vs">Calm</span>
-          </div>          <div class="vote">
-            <span class="vw">120-day</span><span class="vs">Calm</span>
-          </div>          <div class="vote diff">
-            <span class="vw">150-day</span><span class="vs">Elevated</span>
-          </div>          <div class="vote">
-            <span class="vw">180-day</span><span class="vs">Calm</span>
-          </div>          <div class="vote">
-            <span class="vw">200-day</span><span class="vs">Calm</span>
-          </div>          <div class="vote">
-            <span class="vw">250-day</span><span class="vs">Calm</span>
-          </div>
+      <div class="bands">
+        {% for band in bands %}
+        <div class="band{% if band.on %} on{% endif %}">
+          <span class="bw">{{ band.name }}</span><span class="br">{{ band.range }}</span>
+        </div>
+        {% endfor %}
       </div>
     </section>
 
@@ -126,9 +106,9 @@
         <div class="card-head">
           <div>
             <div class="card-title">Transition log</div>
-            <div class="card-sub">Every state change since the paper window opened</div>
+            <div class="card-sub">Every state change in the engine's own replay, newest first</div>
           </div>
-          <span class="chip">5 transitions</span>
+          <span class="chip">{{ transition_total }} transition{{ transition_total|pluralize }}</span>
         </div>
         <div class="tbl-wrap" style="margin-top:14px">
           <table class="tbl">
@@ -137,16 +117,18 @@
               <th class="num">Held</th><th>Trigger</th>
             </tr></thead>
             <tbody>
-              <tr><td>9 Dec</td><td>Choppy</td><td class="strong">Calm</td><td class="num">0.191</td>
-                <td class="num">3 sessions</td><td>Vol fell below the 0.20 step</td></tr>
-              <tr><td>4 Dec</td><td>Elevated</td><td class="strong">Choppy</td><td class="num">0.238</td>
-                <td class="num">5 sessions</td><td>Vote flipped 6–5</td></tr>
-              <tr><td>28 Nov</td><td>Calm</td><td class="strong">Elevated</td><td class="num">0.204</td>
-                <td class="num">6 sessions</td><td>Vol crossed 0.20</td></tr>
-              <tr><td>19 Nov</td><td>Dip</td><td class="strong">Calm</td><td class="num">0.176</td>
-                <td class="num">9 sessions</td><td>Reclaimed the 200-day by 1.4%</td></tr>
-              <tr><td>13 Nov</td><td>—</td><td class="strong">Dip</td><td class="num">0.221</td>
-                <td class="num">6 sessions</td><td>Paper window opened below the 200-day</td></tr>
+              {% for row in transitions %}
+              <tr>
+                <td>{{ row.date|date:"j M" }}</td>
+                <td>{% if row.from %}{{ row.from|title }}{% else %}—{% endif %}</td>
+                <td class="strong">{{ row.to|title }}</td>
+                <td class="num">{% if row.vol is not None %}{{ row.vol|floatformat:3 }}{% else %}—{% endif %}</td>
+                <td class="num">{% if row.held %}{{ row.held }} session{{ row.held|pluralize }}{% else %}—{% endif %}</td>
+                <td>{{ row.trigger }}</td>
+              </tr>
+              {% empty %}
+              <tr><td colspan="6">No replay available — the transition log needs stored price history.</td></tr>
+              {% endfor %}
             </tbody>
           </table>
         </div>
@@ -158,9 +140,9 @@
         <div class="card-head">
           <div>
             <div class="card-title">What it costs, honestly</div>
-            <div class="card-sub">The same book at four friction levels — the headline is row A</div>
+            <div class="card-sub">The <b>V8 research book</b> at four friction levels — the headline is row A. V10.1 is a single leveraged ETF, so its costs are the fund's expense ratio plus one spread, not this ladder.</div>
           </div>
-          <span class="chip">9 years · 2,260 sessions</span>
+          <span class="chip">9 years · {{ replay_sessions }} sessions</span>
         </div>
         <div class="tbl-wrap" style="margin-top:14px">
           <table class="tbl">
@@ -169,23 +151,13 @@
               <th class="num">Max DD</th><th>What changes</th>
             </tr></thead>
             <tbody>
+              {% for row in friction %}
               <tr>
-                <td class="strong">A</td><td>Backtest</td>
-                <td class="num strong">53.77%</td><td class="num">1.486</td>
-                <td class="num down">−25.83%</td><td>The 9-year replay, no frictions</td>
-              </tr>              <tr>
-                <td class="strong">B</td><td>Realistic · $100k–1M</td>
-                <td class="num strong">49.92%</td><td class="num">1.408</td>
-                <td class="num down">−25.86%</td><td>Financing and spread at retail size</td>
-              </tr>              <tr>
-                <td class="strong">C</td><td>Realistic · $10M</td>
-                <td class="num strong">45.33%</td><td class="num">1.312</td>
-                <td class="num down">−26.03%</td><td>Same book, institutional spread</td>
-              </tr>              <tr>
-                <td class="strong">D</td><td>Stressed · $25–50M</td>
-                <td class="num strong">34.82%</td><td class="num">1.081</td>
-                <td class="num down">−29.12%</td><td>Capacity starts to bite</td>
+                <td class="strong">{{ row.key }}</td><td>{{ row.name }}</td>
+                <td class="num strong">{{ row.cagr|floatformat:2 }}%</td><td class="num">{{ row.sharpe|floatformat:3 }}</td>
+                <td class="num down">−{{ row.maxdd|floatformat:2|cut:"-" }}%</td><td>{{ row.note }}</td>
               </tr>
+              {% endfor %}
             </tbody>
           </table>
         </div>
@@ -193,9 +165,9 @@
           assumption. A flat 2.5% is generous; charging fed funds + 1.5% costs
           <b>2.03pp</b> of CAGR on its own. Spread costs <b>1.60%/yr</b> at $100k and
           <b>13.97%/yr</b> at $100M, which is why capacity — not return — is the real
-          limit. Comfortable to about <b>$10M</b>, strained at <b>$25–50M</b>.</p>
+          limit. Comfortable to about <b>$10M</b>, strained at <b>$25–50M</b>. The
+          plan needs <b>{{ plan_bar|floatformat:2 }}%</b> a year; every row clears it.</p>
       </div>
     </section>
 
-  
 {% endblock %}

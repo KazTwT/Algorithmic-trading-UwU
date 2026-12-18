@@ -1,0 +1,122 @@
+"""The /how/ page renders the mechanism from live state, not from literals.
+
+Two things this page must never do:
+
+1. Invent a number.  The regime, the vol, the trend distance, the transition log
+   and the friction ladder all come from the engine's own replay or from the
+   published audit table in ``trading.services.v8_friction``.
+2. Present the V8 research book's friction ladder as V10.1's performance.  They
+   are different strategies; the page has to say so.
+
+The friction values are pinned here so a silent drift in ``v8_friction`` fails
+the suite instead of quietly changing what the page claims.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from django.conf import settings
+from django.urls import reverse
+
+from trading.services import v8_friction
+from trading.tests.support import AuthenticatedTestCase
+
+
+class HowPageTests(AuthenticatedTestCase):
+    def _how(self):
+        response = self.client.get(reverse("ui:how"))
+        self.assertEqual(response.status_code, 200)
+        return response
+
+    def test_page_renders(self):
+        response = self._how()
+        html = response.content.decode("utf-8")
+        self.assertIn("How it works", html)
+        # The four steps of the loop are the spine of the page.
+        for step in ("Read", "Decide", "Target", "Fill"):
+            self.assertIn(step, html)
+
+    # -- the friction ladder is the published audit table --------------------
+
+    def test_friction_ladder_matches_the_service(self):
+        html = self._how().content.decode("utf-8")
+        for row in v8_friction.FRICTION_SCENARIOS:
+            with self.subTest(scenario=row["key"]):
+                self.assertIn(f"{row['cagr']:.2f}%", html)
+                self.assertIn(f"{row['sharpe']:.3f}", html)
+                self.assertIn(f"\u2212{abs(row['maxdd']):.2f}%", html)
+
+    def test_friction_ladder_is_labelled_as_the_v8_book(self):
+        html = self._how().content.decode("utf-8")
+        self.assertIn("V8 research book", html)
+        # The disclaimer is the point: V10.1 is one leveraged ETF, so this
+        # ladder is not its cost structure.
+        self.assertIn("V10.1 is a single leveraged ETF", html)
+
+    def test_friction_ladder_matches_the_audit_json_when_present(self):
+        """``results/`` is gitignored, so this is a local-only cross-check."""
+        path = Path(settings.BASE_DIR) / "results" / "audit_haircut.json"
+        if not path.exists():
+            self.skipTest("results/audit_haircut.json is not on this host")
+        audit = json.loads(path.read_text(encoding="utf-8"))
+
+        self.assertAlmostEqual(
+            v8_friction.PLAN_REQUIRED_CAGR_PCT,
+            audit["plan_required_cagr_pct"],
+            places=2,
+        )
+        self.assertAlmostEqual(
+            v8_friction.TURNOVER_X_NAV, audit["turnover_x_nav"], places=4
+        )
+        by_key = {row["key"]: row for row in v8_friction.FRICTION_SCENARIOS}
+        for name, scenario in audit["scenarios"].items():
+            key = name.split()[0]
+            with self.subTest(scenario=key):
+                row = by_key[key]
+                self.assertAlmostEqual(row["cagr"], scenario["cagr"], places=2)
+                self.assertAlmostEqual(row["sharpe"], scenario["sharpe"], places=3)
+                self.assertAlmostEqual(row["maxdd"], scenario["maxdd"], places=2)
+                self.assertAlmostEqual(row["survival"], scenario["surv"], places=1)
+                self.assertAlmostEqual(
+                    row["financing_pct"], scenario["rate_pct"], places=2
+                )
+                self.assertAlmostEqual(row["spread_bp"], scenario["bp_side"], places=1)
+
+    # -- the vol ladder ------------------------------------------------------
+
+    def test_vol_ladder_renders_four_bands_with_one_lit(self):
+        html = self._how().content.decode("utf-8")
+        # ``class="bands"`` is the grid container, so match the chip exactly.
+        bands = re.findall(r'class="band(?: on)?"', html)
+        self.assertEqual(len(bands), 4)
+        # With no QQQ history the status is DATA_PENDING, which is not a rung,
+        # so nothing is lit.  More than one lit would mean the status matched
+        # two bands, which is a bug in the ladder construction.
+        self.assertLessEqual(bands.count('class="band on"'), 1)
+        self.assertEqual(bands.count('class="band on"'), 0)
+
+    def test_vol_ladder_edges_come_from_the_engine_config(self):
+        html = self._how().content.decode("utf-8")
+        # The band labels are the config thresholds, formatted to 2dp.
+        self.assertIn("Calm", html)
+        self.assertIn("Elevated", html)
+        self.assertIn("Choppy", html)
+        self.assertIn("Risk off", html)
+
+    # -- the transition log --------------------------------------------------
+
+    def test_transition_log_section_is_present(self):
+        html = self._how().content.decode("utf-8")
+        self.assertIn("transition", html.lower())
+
+    # -- no invented state ---------------------------------------------------
+
+    def test_empty_database_shows_the_pending_state_not_a_balance(self):
+        """No portfolio, no history: the page must say so, not invent numbers."""
+        html = self._how().content.decode("utf-8")
+        self.assertIn("Data pending", html)
+        # The retired legacy BULL fallback must never come back.
+        self.assertNotIn("BULL", html)

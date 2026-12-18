@@ -1324,7 +1324,7 @@
                 <h6 class="modal-title fw-bold text-dark mb-0"><i class="bi bi-pencil me-2"></i>Rename Portfolio</h6>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
-            <form id="renameForm" method="post" action="/portfolio/{{ portfolio.id |escapejs }}/rename/" onsubmit="submitRename(event)">
+            <form id="renameForm" method="post" action="{% url 'trading:rename_portfolio' portfolio.id %}" onsubmit="submitRename(event)">
                 {% csrf_token %}
                 <div class="modal-body p-4">
                     <input type="hidden" id="renamePortfolioId" name="portfolio_id" value="{{ portfolio.id }}">

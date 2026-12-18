@@ -58,7 +58,7 @@ class V10ProvenanceExposureTests(AuthenticatedTestCase):
         self.assertEqual(provenance["TQQQ"]["session_kind"], "overnight")
 
     def test_dashboard_and_health_expose_provenance(self):
-        response = self.client.get("/")
+        response = self.client.get("/legacy/")
         self.assertEqual(response.status_code, 200)
         dashboard = response.context["v10_price_provenance"]
         self.assertTrue(dashboard["QQQ"]["verified"])

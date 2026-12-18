@@ -3,23 +3,30 @@ from . import views
 
 app_name = 'trading'
 
+# The pre-v12 pages live under /legacy/ so the Instrument v12 UI can own the
+# site root (see ``trading.ui_urls``).  Every POST/API endpoint stays at the
+# root: the v12 templates post to them too, so they are shared infrastructure
+# rather than part of either UI.
 urlpatterns = [
-    path('', views.dashboard, name='dashboard'),
-    path('dashboard/', views.dashboard, name='dashboard_direct'),
-    path('portfolio/', views.dashboard, name='portfolio_direct'),
-    path('home/', views.dashboard, name='home'),
-    path('personal-portfolio/', views.home_portfolio, name='personal_portfolio'),
-    path('how-it-works/', views.v10_how_it_works_math, name='how_it_works'),
-    path('how-it-works/math/', views.v10_how_it_works_math, name='how_it_works_math'),
-    path('desk/', views.dashboard, name='dashboard_alt'),
-    path('portfolio/<int:portfolio_id>/', views.portfolio_detail, name='portfolio_detail'),
-    path('portfolio/<int:portfolio_id>/delete/', views.delete_portfolio, name='delete_portfolio'),
-    path('portfolio/<int:portfolio_id>/rename/', views.rename_portfolio, name='rename_portfolio'),
-    path('portfolios/', views.portfolio_list, name='portfolio_list'),
-    path('portfolios/create/', views.create_portfolio, name='create_portfolio'),
-    path('momentum/', views.momentum_scores, name='momentum_scores'),
-    path('signals/', views.trading_signals, name='trading_signals'),
-    
+    path('legacy/', views.dashboard, name='dashboard'),
+    path('legacy/dashboard/', views.dashboard, name='dashboard_direct'),
+    path('legacy/portfolio/', views.dashboard, name='portfolio_direct'),
+    path('legacy/home/', views.dashboard, name='home'),
+    path('legacy/personal-portfolio/', views.home_portfolio, name='personal_portfolio'),
+    path('legacy/how-it-works/', views.v10_how_it_works_math, name='how_it_works'),
+    path('legacy/how-it-works/math/', views.v10_how_it_works_math, name='how_it_works_math'),
+    path('legacy/desk/', views.dashboard, name='dashboard_alt'),
+    path('legacy/portfolio/<int:portfolio_id>/', views.portfolio_detail, name='portfolio_detail'),
+    path('legacy/portfolio/<int:portfolio_id>/delete/', views.delete_portfolio, name='delete_portfolio'),
+    path('legacy/portfolio/<int:portfolio_id>/rename/', views.rename_portfolio, name='rename_portfolio'),
+    path('legacy/portfolios/', views.portfolio_list, name='portfolio_list'),
+    path('legacy/portfolios/create/', views.create_portfolio, name='create_portfolio'),
+    path('legacy/momentum/', views.momentum_scores, name='momentum_scores'),
+    path('legacy/signals/', views.trading_signals, name='trading_signals'),
+    path('legacy/universe/', views.universe_view, name='universe'),
+    path('legacy/settings/', views.settings_view, name='settings'),
+    path('legacy/test/', views.simulator_view, name='test_simulator'),
+    path('legacy/simulator/', views.simulator_view, name='simulator'),
     # SnapTrade integration
     path('snaptrade/auth/', views.initiate_snaptrade_auth, name='snaptrade_auth'),
     path('snaptrade/callback/', views.snaptrade_callback, name='snaptrade_callback'),
@@ -39,7 +46,6 @@ urlpatterns = [
     path('momentum/recalculate/', views.recalculate_momentum, name='recalculate_momentum'),
     
     # Universe Management
-    path('universe/', views.universe_view, name='universe'),
     path('universe/add/', views.add_custom_stock, name='add_custom_stock'),
     path('universe/discover/', views.discover_market_momentum, name='discover_market_momentum'),
     path('universe/<str:ticker>/toggle/', views.toggle_stock_status, name='toggle_stock_status'),
@@ -58,7 +64,6 @@ urlpatterns = [
     path('api/market-regime/', views.api_market_regime, name='api_market_regime'),
 
     # Settings & Automation Engine
-    path('settings/', views.settings_view, name='settings'),
     path('settings/save/', views.save_settings, name='save_settings'),
     path('settings/trigger-cycle/', views.trigger_autotrade_cycle, name='trigger_autotrade_cycle'),
     path('api/autotrade/cycle/', views.trigger_autotrade_cycle, name='api_trigger_autotrade_cycle'),
@@ -69,8 +74,6 @@ urlpatterns = [
     path('api/kill-switch/reset/', views.api_toggle_kill_switch, name='api_reset_kill_switch'),
 
     # Time Machine / Testing Simulator
-    path('test/', views.simulator_view, name='test_simulator'),
-    path('simulator/', views.simulator_view, name='simulator'),
     path('api/simulator/random-date/', views.api_random_simulation_date, name='api_random_simulation_date'),
     path('api/simulator/run/', views.api_run_simulation, name='api_run_simulation'),
 

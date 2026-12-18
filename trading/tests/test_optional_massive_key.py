@@ -64,6 +64,6 @@ class DashboardWithoutMassiveKeyTests(AuthenticatedTestCase):
 
     @override_settings(MASSIVE_API_KEY="")
     def test_dashboard_renders_without_the_optional_key(self):
-        response = self.client.get("/")
+        response = self.client.get("/legacy/")
 
         self.assertEqual(response.status_code, 200)

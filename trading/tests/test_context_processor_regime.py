@@ -43,17 +43,28 @@ class RegimePageContextTests(AuthenticatedTestCase):
         )
 
     def test_regime_pages_still_supply_their_own_v10_payload(self):
+        # The v12 pages carry the payload as ``regime``; the pre-v12 pages under
+        # /legacy/ carry it as ``market_regime_data``.  No QQQ history is
+        # seeded, so every page must show the honest V10 pending state, not the
+        # removed legacy BULL fallback.
         for path in ("/", "/signals/", "/settings/"):
             with self.subTest(path=path):
                 response = self.client.get(path)
 
                 self.assertEqual(response.status_code, 200)
-                payload = response.context["market_regime_data"]
-                # No QQQ history seeded: every page must show the honest V10
-                # pending state, not the removed legacy BULL fallback.
+                payload = response.context["regime"]
                 self.assertEqual(payload["label"], "Data pending")
                 self.assertEqual(payload["status"], "DATA_PENDING")
 
-        signals = self.client.get("/signals/")
+        for path in ("/legacy/", "/legacy/signals/", "/legacy/settings/"):
+            with self.subTest(path=path):
+                response = self.client.get(path)
+
+                self.assertEqual(response.status_code, 200)
+                payload = response.context["market_regime_data"]
+                self.assertEqual(payload["label"], "Data pending")
+                self.assertEqual(payload["status"], "DATA_PENDING")
+
+        signals = self.client.get("/legacy/signals/")
         self.assertIn("market_regime", signals.context)
         self.assertEqual(signals.context["market_regime"], "Data pending")

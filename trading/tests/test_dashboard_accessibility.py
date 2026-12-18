@@ -30,7 +30,7 @@ class DashboardAccessibilityTests(TestCase):
         self.assertIn('aria-label="Primary navigation"', html)
         self.assertRegex(
             html,
-            r'<a href="/"[^>]*class="nav-item active"[^>]*aria-current="page"',
+            r'<a href="/legacy/"[^>]*class="nav-item active"[^>]*aria-current="page"',
         )
         # Inactive entries are explicit ("false"), never left ambiguous.
         self.assertIn('aria-current="false"', html)
@@ -42,13 +42,13 @@ class DashboardAccessibilityTests(TestCase):
 
         self.assertRegex(
             html,
-            r'<a href="/settings/"[^>]*class="nav-item active"'
+            r'<a href="/legacy/settings/"[^>]*class="nav-item active"'
             r'[^>]*aria-current="page"',
         )
         # The dashboard link must no longer claim to be the current page.
         self.assertRegex(
             html,
-            r'<a href="/"[^>]*aria-current="false"',
+            r'<a href="/legacy/"[^>]*aria-current="false"',
         )
 
     def test_icon_only_notification_controls_have_names_and_live_regions(self):

@@ -1,4 +1,4 @@
-"""Django-backed views for the Instrument v12 UI, mounted at ``/ui/``.
+"""Django-backed views for the Instrument v12 UI, mounted at the site root.
 
 Every page here renders real ORM state.  There is no mock data anywhere in this
 module: an empty database renders an empty state, never an invented balance.
@@ -19,6 +19,7 @@ Layout of the module:
 from __future__ import annotations
 
 import json
+import math
 import uuid
 from datetime import timedelta
 from decimal import Decimal, InvalidOperation
@@ -79,6 +80,15 @@ def _dec(value, default="0") -> Decimal:
         return Decimal(str(value))
     except (InvalidOperation, TypeError, ValueError):
         return Decimal(default)
+
+
+def _num(value):
+    """A finite float, or ``None`` when the value is missing or unusable."""
+    try:
+        out = float(value)
+    except (TypeError, ValueError):
+        return None
+    return out if math.isfinite(out) else None
 
 
 def money(value, dp: int = 2) -> str:
@@ -260,7 +270,7 @@ def _shell(request, *, page: str, title: str, chip: str, statusbar_left: str, st
 
 
 # ---------------------------------------------------------------------------
-# /ui/prefs/ — the theme / ELI5 / developer switches, persisted server-side
+# /prefs/ — the theme / ELI5 / developer switches, persisted server-side
 # ---------------------------------------------------------------------------
 
 PREF_KEYS = ("theme", "eli5", "dev")
@@ -301,7 +311,7 @@ def prefs(request):
 
 
 # ---------------------------------------------------------------------------
-# /ui/desk/ — the overview
+# /desk/ — the overview
 # ---------------------------------------------------------------------------
 
 
@@ -389,13 +399,14 @@ REGIME_LADDER = (
 GAUGE_MAX_VOL = 0.60
 
 
-def _regime_age():
-    """How long the current rung has held, from the engine's own replay.
+def _v10_replay():
+    """Replay the V10 state machine over stored history.
 
-    Replays the V10 state machine over stored history and counts the trailing
-    run of identical rungs, so the age can never disagree with the decision the
-    execution host acts on.  Returns ``(sessions, since_date, below_count)``;
-    every element is ``None`` when there is no history to replay.
+    Returns ``(decision, rungs, config)`` where ``rungs`` is one
+    ``(date, regime, vol20, notes)`` tuple per session, or ``(None, [], {})``
+    when there is no history to replay.  This is the same replay the execution
+    host acts on, so nothing derived from it can disagree with the live
+    decision.
     """
     try:
         from trading.services.engine_v10 import REGIME_TICKER, V10Engine, V10Feed
@@ -404,7 +415,7 @@ def _regime_age():
         engine = V10Engine()
         bars = engine.load_bars()
         if not bars.get(REGIME_TICKER):
-            return None, None, None
+            return None, [], {}
         feed = V10Feed(bars, engine.config)
         state = V10State()
         rungs = []
@@ -412,21 +423,88 @@ def _regime_age():
         for day in feed.regime_series.dates:
             decision = generate_v10_decision(feed.frame(day), state, engine.config)
             state = decision.state
-            rungs.append((day, decision.regime))
+            rungs.append(
+                (day, decision.regime, decision.qqq_vol20, decision.notes)
+            )
     except Exception:
-        return None, None, None
+        return None, [], {}
+    return decision, rungs, dict(engine.config)
+
+
+def _regime_age(replay=None):
+    """How long the current rung has held, from the engine's own replay.
+
+    Counts the trailing run of identical rungs, so the age can never disagree
+    with the decision the execution host acts on.  Returns
+    ``(sessions, since_date, below_count)``; every element is ``None`` when
+    there is no history to replay.  Pass ``replay`` to reuse a
+    ``_v10_replay()`` result instead of replaying a second time.
+    """
+    decision, rungs, _config = replay if replay is not None else _v10_replay()
     if not rungs or decision is None:
         return None, None, None
 
     current = rungs[-1][1]
     sessions = 0
     since = rungs[-1][0]
-    for day, rung in reversed(rungs):
+    for day, rung, _vol, _notes in reversed(rungs):
         if rung != current:
             break
         sessions += 1
         since = day
     return sessions, since, getattr(decision.state, "below_count", None)
+
+
+#: Why the state machine moved, keyed on the ``notes`` the decision carries.
+TRIGGER_TEXT = {
+    "panic_vol": "20-day vol crossed the 0.60 panic line",
+    "dual_sma": "SMA50 fell below SMA200",
+    "below_slow": "5 consecutive closes below the 200-day",
+    "dip": "RSI dip entry",
+    "defensive": "defensive sleeve above its own 200-day",
+    "below_fast": "close fell below the 50-day",
+    "reentry": "post-exit cooldown",
+    "reentry_confirm": "re-entry confirmation not met",
+    "not_ready": "not enough history",
+}
+
+
+def _trigger_text(notes, vol20):
+    """The human reason for a rung change, from the decision's own notes."""
+    for note in notes or ():
+        if note in TRIGGER_TEXT:
+            return TRIGGER_TEXT[note]
+    if vol20 is None:
+        return "vol ladder step"
+    return f"20-day vol {vol20:.3f} stepped the ladder"
+
+
+def _transition_rows(rungs, limit: int = 8):
+    """Every rung change in the replay, newest first.
+
+    ``held`` is how many sessions the *previous* rung survived; it is ``None``
+    for the opening row, which is where the replay starts rather than a change.
+    """
+    rows = []
+    previous = None
+    last_change = 0
+    for index, (day, rung, vol20, notes) in enumerate(rungs):
+        if previous is not None and rung == previous:
+            continue
+        rows.append(
+            {
+                "date": day,
+                "from": previous,
+                "to": rung,
+                "vol": vol20,
+                "held": (index - last_change) if previous is not None else None,
+                "trigger": _trigger_text(notes, vol20),
+            }
+        )
+        previous = rung
+        last_change = index
+    rows.reverse()
+    return rows[:limit]
 
 
 @login_required
@@ -658,7 +736,7 @@ def _is_paper(portfolio) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# /ui/accounts/ and /ui/accounts/<id>/
+# /accounts/ and /accounts/<id>/
 # ---------------------------------------------------------------------------
 
 
@@ -861,7 +939,7 @@ def account(request, portfolio_id: int):
 
 
 # ---------------------------------------------------------------------------
-# /ui/signals/
+# /signals/
 # ---------------------------------------------------------------------------
 
 
@@ -918,7 +996,7 @@ def signals(request):
 
 
 # ---------------------------------------------------------------------------
-# /ui/universe/
+# /universe/
 # ---------------------------------------------------------------------------
 
 
@@ -980,26 +1058,230 @@ def universe(request):
 
 
 # ---------------------------------------------------------------------------
-# /ui/how/ — the mechanism, no data
+# /how/ — the mechanism, rendered from the live replay
 # ---------------------------------------------------------------------------
+
+#: The vol ladder, in the order the state machine walks it.  ``(status, lo, hi)``
+#: where ``hi is None`` means "and above".  The thresholds come from the config
+#: at request time; this only fixes the order and the labels.
+VOL_BANDS = (
+    ("CALM", "Calm", "vol_calm"),
+    ("ELEVATED", "Elevated", "vol_high"),
+    ("CHOPPY", "Choppy", "panic_vol"),
+    ("RISK_OFF", "Risk off", None),
+)
 
 
 @login_required
 def how(request):
-    settings_obj = SystemSettings.get_settings()
+    """The mechanism, rendered from the same replay the execution host acts on.
+
+    Nothing on this page is a literal: the regime, the vol, the trend distance,
+    the transition log and the friction ladder all come from the engine's own
+    replay or from the published audit table in ``services/v8_friction.py``.
+    """
+    from trading.services import v8_friction
+    from trading.views import _dashboard_context
+
+    ctx = _dashboard_context(request)
+    main_portfolio = ctx["main_portfolio"]
+    settings_obj = ctx["system_settings"]
+    display_regime = ctx["market_regime_data"]
+
+    replay = _v10_replay()
+    decision, rungs, config = replay
+    age_sessions, age_since, below_count = _regime_age(replay)
+
+    # --- the live decision, with the cached display regime as the fallback ----
+    status = (display_regime.get("status") or "DATA_PENDING").upper()
+    if decision is not None and decision.regime:
+        status = str(decision.regime).upper()
+    regime_name = REGIME_LABELS.get(status, "Data pending")
+
+    vol20 = _num(decision.qqq_vol20) if decision is not None else None
+    if vol20 is None:
+        vol20 = _num(display_regime.get("qqq_vol20"))
+    close = _num(decision.qqq_close) if decision is not None else None
+    if close is None:
+        close = _num(display_regime.get("qqq_close"))
+    slow = _num(decision.qqq_sma_slow) if decision is not None else None
+    if slow is None:
+        slow = _num(display_regime.get("qqq_sma200"))
+
+    sma_distance = None
+    if close is not None and slow:
+        sma_distance = (close / slow - 1.0) * 100.0
+
+    # --- the book ------------------------------------------------------------
+    equity = _dec(main_portfolio.total_value) if main_portfolio else Decimal("0")
+    positions = ctx["active_positions"]
+    gross = Decimal("0")
+    if equity:
+        gross = ctx["total_positions_val"] / equity
+    top = positions[0] if positions else None
+    top_weight = None
+    if top is not None and equity:
+        top_weight = Decimal(str(top.current_value)) / equity * 100
+
+    portfolio_name = (getattr(main_portfolio, "name", "") or "Core").strip()
+    next_eval = shell_decision_time()
+    top_qty = qty(top.quantity) if top is not None else None
+    top_ticker = top.stock.ticker if top is not None else None
+    top_weight_text = f"{top_weight:.1f}%" if top_weight is not None else None
+    gross_text = f"{gross:.2f}\u00d7" if equity else None
+    age_since_text = (
+        f"{age_since.day} {age_since.strftime('%b')}"
+        if age_since is not None
+        else None
+    )
+
+    # --- the four steps of the loop -----------------------------------------
+    as_of = getattr(decision, "as_of", None) if decision is not None else None
+    as_of_text = (
+        f"{as_of.day} {as_of.strftime('%b')}" if as_of is not None else "\u2014"
+    )
+    target_ticker = "\u2014"
+    if decision is not None and decision.targets:
+        target_ticker = decision.targets[0].ticker
+
+    flow = [
+        {
+            "n": 1,
+            "title": "Read",
+            "question": "The close, the two averages and 20-day vol.",
+            "value": as_of_text,
+        },
+        {
+            "n": 2,
+            "title": "Decide",
+            "question": "Is the market calm, choppy or falling?",
+            "value": regime_name,
+        },
+        {
+            "n": 3,
+            "title": "Target",
+            "question": "Which fund, and how much of equity.",
+            "value": target_ticker,
+        },
+        {
+            "n": 4,
+            "title": "Fill",
+            "question": "When it actually happens.",
+            "value": next_eval,
+        },
+    ]
+
+    # --- the vol ladder, current rung lit -----------------------------------
+    bands = []
+    previous = 0.0
+    for band_status, band_name, key in VOL_BANDS:
+        if key is None:
+            label = f"\u2265 {previous:.2f}"
+        else:
+            edge = _num(config.get(key))
+            label = f"\u2264 {edge:.2f}" if edge is not None else "\u2014"
+            previous = edge if edge is not None else previous
+        bands.append(
+            {
+                "name": band_name,
+                "range": label,
+                "on": band_status == status,
+            }
+        )
+
+    # --- the gauge -----------------------------------------------------------
+    gauge_now = f"{vol20:.3f}" if vol20 is not None else "\u2014"
+    gauge_left = (
+        f"{min(max(vol20 / GAUGE_MAX_VOL * 100.0, 0.0), 100.0):.1f}%"
+        if vol20 is not None
+        else "0%"
+    )
+    calm_edge = _num(config.get("vol_calm"))
+    high_edge = _num(config.get("vol_high"))
+    panic_edge = _num(config.get("panic_vol"))
+    confirm = config.get("confirm_sessions")
+    reentry = _num(config.get("reentry_buffer"))
+
+    def _tick(edge):
+        if edge is None:
+            return None
+        return {
+            "left": f"{min(max(edge / GAUGE_MAX_VOL * 100.0, 0.0), 100.0):.1f}%",
+            "label": f"{edge:.2f}",
+        }
+
+    ticks = [t for t in (_tick(calm_edge), _tick(high_edge), _tick(panic_edge)) if t]
+
+    below_text = (
+        f"{below_count} of {confirm}"
+        if below_count is not None and confirm is not None
+        else "\u2014"
+    )
+    distance_text = (
+        f"{sma_distance:+.2f}%" if sma_distance is not None else "\u2014"
+    )
+
+    # --- the transition log --------------------------------------------------
+    all_transitions = _transition_rows(rungs, limit=10_000)
+
     shell = _shell(
         request,
         page="how",
         title="How it works",
-        chip=f"{_strategy_label(settings_obj.strategy)} · the mechanism",
-        statusbar_left=f"{_strategy_label(settings_obj.strategy)} · 5-state regime ladder",
-        statusbar_right="Evaluated at the close",
+        chip=f"{_strategy_label(settings_obj.strategy)} \u00b7 the mechanism",
+        statusbar_left=(
+            f"{_strategy_label(settings_obj.strategy)} \u00b7 "
+            f"<b>{regime_name}</b> \u00b7 {len(positions)} "
+            f"position{'s' if len(positions) != 1 else ''}"
+        ),
+        statusbar_right=f"Next evaluation <b>{next_eval}</b>",
+    )
+    shell.update(
+        {
+            "portfolio_name": portfolio_name,
+            "top": top,
+            "top_qty": top_qty,
+            "top_ticker": top_ticker,
+            "top_weight_text": top_weight_text,
+            "gross": gross,
+            "gross_text": gross_text,
+            "next_eval": next_eval,
+            "flow": flow,
+            "regime_name": regime_name,
+            "regime_status": status,
+            "age_sessions": age_sessions,
+            "age_since": age_since,
+            "age_since_text": age_since_text,
+            "nodes": [
+                {"name": name, "ticker": ticker, "on": node_status == status}
+                for node_status, name, ticker in REGIME_LADDER
+            ],
+            "bands": bands,
+            "gauge_now": gauge_now,
+            "gauge_left": gauge_left,
+            "ticks": ticks,
+            "vol20": vol20,
+            "calm_edge": calm_edge,
+            "high_edge": high_edge,
+            "panic_edge": panic_edge,
+            "confirm": confirm,
+            "reentry": reentry,
+            "below_text": below_text,
+            "distance_text": distance_text,
+            "sma_distance": sma_distance,
+            "transitions": all_transitions[:8],
+            "transition_total": len(all_transitions),
+            "friction": v8_friction.FRICTION_SCENARIOS,
+            "plan_bar": v8_friction.PLAN_REQUIRED_CAGR_PCT,
+            "replay_sessions": v8_friction.REPLAY_SESSIONS,
+            "turnover": v8_friction.TURNOVER_X_NAV,
+        }
     )
     return render(request, "ui/how.html", shell)
 
 
 # ---------------------------------------------------------------------------
-# /ui/simulator/
+# /simulator/
 # ---------------------------------------------------------------------------
 
 
@@ -1025,7 +1307,7 @@ def simulator(request):
 
 
 # ---------------------------------------------------------------------------
-# /ui/settings/
+# /settings/
 # ---------------------------------------------------------------------------
 
 
@@ -1048,7 +1330,7 @@ def settings(request):
 
 
 # ---------------------------------------------------------------------------
-# /ui/states/ — the design-system gallery, no data
+# /states/ — the design-system gallery, no data
 # ---------------------------------------------------------------------------
 
 

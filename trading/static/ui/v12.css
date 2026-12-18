@@ -420,17 +420,18 @@ svg{display:block}
 .trig .v{font-size:var(--fs-14);font-weight:600;margin-top:2px}
 .trig .v.up{color:var(--pos)}
 
-/* the vote: 11 chips, not an 11-row table. The Vol column was dropped because it
-   only repeated the state's own vol — it carried no independent information. */
-.votes{display:grid;grid-template-columns:repeat(11,1fr);gap:8px;margin-top:20px;
+/* the vol ladder: four chips, the live rung lit.  This replaced the 11-window
+   vote, which was a V8 concept — V10 has no per-window votes at all. */
+.bands{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:20px;
   padding-top:18px;border-top:1px solid var(--line)}
-.vote{padding:9px 6px;border:1px solid var(--line);border-radius:var(--r);
+.band{padding:9px 6px;border:1px solid var(--line);border-radius:var(--r);
   background:var(--panel-2);text-align:center}
-.vote .vw{display:block;font-size:var(--fs-11);color:var(--t3);font-weight:600;
+.band .bw{display:block;font-size:var(--fs-11);color:var(--t3);font-weight:600}
+.band .br{display:block;font-size:var(--fs-12);font-weight:700;color:var(--t1);margin-top:3px;
   font-variant-numeric:tabular-nums}
-.vote .vs{display:block;font-size:var(--fs-12);font-weight:700;color:var(--t1);margin-top:3px}
-.vote.diff{border-color:var(--warn-zone);background:var(--warn-bg)}
-.vote.diff .vs{color:var(--warn)}
+.band.on{border-color:var(--pos-line);background:var(--pos-bg)}
+.band.on .bw{color:var(--pos)}
+.band.on .br{color:var(--pos)}
 
 /* ============ activity ============ */
 .act{padding:24px;display:flex;flex-direction:column}
@@ -917,7 +918,7 @@ html[data-ovl="on"] body{overflow:hidden}
      gutter. The numbers carry the order on their own. */
   .flow{grid-template-columns:1fr 1fr}
   .flow-s + .flow-s::before{display:none}
-  .votes{grid-template-columns:repeat(6,1fr)}
+  .bands{grid-template-columns:repeat(2,1fr)}
 }
 @media (max-width:720px){
   /* the switcher sits at the right end of a wrapped topbar, so the menu has to
@@ -960,7 +961,7 @@ html[data-ovl="on"] body{overflow:hidden}
   .stat:last-child{grid-column:span 2;border-right:0}
   .machine{grid-template-columns:repeat(5,1fr);gap:0}
   .node .tk2{display:none}
-  .votes{grid-template-columns:repeat(4,1fr)}
+  .bands{grid-template-columns:repeat(2,1fr)}
   /* full-bleed on a phone: a 12px gutter wastes the only screen there is */
   .ovl{padding:0}
   .ovl-sheet{width:100%;height:100%;border-radius:0;border:0}

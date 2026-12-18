@@ -30,12 +30,12 @@ class UIViewTests(TestCase):
 
     def test_personal_portfolio_url_resolves_200(self):
         """Verifies /personal-portfolio/ returns HTTP 200 and resolves to home_portfolio view."""
-        response = self.client.get("/personal-portfolio/")
+        response = self.client.get("/legacy/personal-portfolio/")
         self.assertEqual(response.status_code, 200)
 
     def test_dashboard_renders_authentic_empty_state_without_fake_stocks(self):
         """When positions is empty, dashboard renders clean empty state and no fake holdings table."""
-        response = self.client.get("/")
+        response = self.client.get("/legacy/")
         self.assertEqual(response.status_code, 200)
         content = response.content.decode("utf-8")
 
@@ -47,7 +47,7 @@ class UIViewTests(TestCase):
 
     def test_accessible_toast_container_present(self):
         """Verifies base template contains accessible toast notification container with aria attributes."""
-        response = self.client.get("/")
+        response = self.client.get("/legacy/")
         self.assertEqual(response.status_code, 200)
         content = response.content.decode("utf-8")
 
@@ -73,7 +73,7 @@ class UIViewTests(TestCase):
             unrealized_pnl=Decimal("150.00"),
             unrealized_pnl_percent=Decimal("4.17"),
         )
-        response = self.client.get("/")
+        response = self.client.get("/legacy/")
         self.assertEqual(response.status_code, 200)
         content = response.content.decode("utf-8")
         self.assertIn("TSLA", content)
@@ -81,7 +81,7 @@ class UIViewTests(TestCase):
 
     def test_dashboard_does_not_invent_a_win_rate_without_closed_trades(self):
         """A missing realised win rate must render as missing, not as a fake 68.5%."""
-        response = self.client.get("/")
+        response = self.client.get("/legacy/")
         self.assertEqual(response.status_code, 200)
         self.assertIsNone(response.context["win_rate"])
         self.assertNotIn("68.5%", response.content.decode("utf-8"))
@@ -91,7 +91,7 @@ class UIViewTests(TestCase):
         from django.core.cache import cache
 
         cache.clear()
-        response = self.client.get("/")
+        response = self.client.get("/legacy/")
         self.assertEqual(response.status_code, 200)
         content = response.content.decode("utf-8")
         self.assertIn("No active signals.", content)

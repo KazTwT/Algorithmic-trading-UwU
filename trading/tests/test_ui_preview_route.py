@@ -3,7 +3,7 @@
 They are standalone static pages (own CSS/JS/fonts, no Django template tags),
 so they are mounted with ``django.views.static.serve`` instead of being ported
 into ``trading/templates``.  The live UI is the Django rewrite in
-``trading.ui_urls`` at ``/ui/``; these tests pin the *preview* mount only --
+``trading.ui_urls`` at the site root; these tests pin the *preview* mount only --
 the mount point, the showcase landing page, and the traversal guard.
 
 The live pages are covered by ``trading.tests_ui_views``.

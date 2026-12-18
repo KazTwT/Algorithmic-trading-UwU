@@ -24,7 +24,7 @@ class V10DashboardLabelTests(TestCase):
         )
 
     def test_never_synced_portfolio_does_not_claim_just_now(self):
-        response = self.client.get("/")
+        response = self.client.get(reverse("trading:dashboard"))
         self.assertEqual(response.status_code, 200)
         content = response.content.decode("utf-8")
         self.assertIn("Never synced", content)
@@ -71,7 +71,7 @@ class V10DashboardLabelTests(TestCase):
         )
 
         with CaptureQueriesContext(connection) as queries:
-            response = self.client.get("/")
+            response = self.client.get(reverse("trading:dashboard"))
 
         self.assertEqual(response.status_code, 200)
         grid = response.context["activity_grid"]
@@ -179,7 +179,7 @@ class V10DashboardLabelTests(TestCase):
             last_synced_at=synced_at
         )
 
-        response = self.client.get("/")
+        response = self.client.get(reverse("trading:dashboard"))
         self.assertEqual(response.status_code, 200)
         content = response.content.decode("utf-8")
         expected_date = to_eastern_time(synced_at).strftime("%Y-%m-%d")
@@ -402,7 +402,7 @@ class V10SignalsRegressionTests(TestCase):
             self.assertIsNone(getattr(signal, "computed_stop_price", None))
 
     def test_dashboard_header_wraps_on_mobile(self):
-        response = self.client.get("/")
+        response = self.client.get(reverse("trading:dashboard"))
         self.assertEqual(response.status_code, 200)
         content = response.content.decode("utf-8")
         self.assertIn("flex-wrap: wrap", content)

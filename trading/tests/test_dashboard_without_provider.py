@@ -30,5 +30,5 @@ class DashboardWithoutProviderTests(TestCase):
             "trading.services.momentum_calculator.get_momentum_calculator",
             side_effect=ValueError("Massive API key is required"),
         ):
-            response = self.client.get("/")
+            response = self.client.get("/legacy/")
         self.assertEqual(response.status_code, 200)

@@ -252,7 +252,7 @@ class AutomationLogRedactionTests(AuthenticatedTestCase):
         self.assertNotIn("abc123", api_body)
         self.assertIn("***", api_body)
 
-        dashboard = self.client.get("/")
+        dashboard = self.client.get("/legacy/")
         self.assertEqual(dashboard.status_code, 200)
         self.assertNotIn("abc123", dashboard.content.decode("utf-8"))
 
@@ -313,6 +313,6 @@ class OrderRouterBrokerErrorActivityTests(AuthenticatedTestCase):
         self.assertNotIn("hunter2", api_body)
         self.assertIn("***", api_body)
 
-        dashboard = self.client.get("/")
+        dashboard = self.client.get("/legacy/")
         self.assertEqual(dashboard.status_code, 200)
         self.assertNotIn("hunter2", dashboard.content.decode("utf-8"))

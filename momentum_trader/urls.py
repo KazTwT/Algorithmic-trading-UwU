@@ -11,7 +11,7 @@ from trading.auth_views import ThrottledLoginView
 # (own CSS/JS/fonts, no Django template tags), so they are served straight off
 # disk instead of being ported into trading/templates.  Mounted at /ui/preview/
 # so the pages' relative asset links (fonts/, v12.css, v12.js) resolve unchanged.
-# The live UI is the Django rewrite in ``trading.ui_urls``, mounted at /ui/.
+# The live UI is the Django rewrite in ``trading.ui_urls``, mounted at the root.
 UI_PREVIEW_ROOT = settings.BASE_DIR / 'docs' / 'ui-revamp'
 
 urlpatterns = [
@@ -22,7 +22,13 @@ urlpatterns = [
         name='login',
     ),
     path('accounts/logout/', auth_views.LogoutView.as_view(), name='logout'),
-    path('ui/', include('trading.ui_urls')),
+    # The Instrument v12 UI owns the site root.  It is included first so its
+    # pages win over the pre-v12 routes in ``trading.urls`` (which now live
+    # under /legacy/).  The /ui/ mount is kept so old bookmarks still resolve;
+    # it gets its own namespace because two mounts of one urlconf would
+    # otherwise collide on ``ui`` (urls.W005).
+    path('', include('trading.ui_urls')),
+    path('ui/', include(('trading.ui_urls', 'ui'), namespace='ui_alias')),
     path(
         'ui/preview/',
         RedirectView.as_view(url='/ui/preview/demo.html', permanent=False),

@@ -1,8 +1,9 @@
-"""URLs for the Instrument v12 UI, mounted at ``/ui/``.
+"""URLs for the Instrument v12 UI, mounted at the site root.
 
 The pages are real Django views over the ORM (see ``trading.ui_views``).  The
-original static mockups stay available under ``/ui/preview/`` so the design
-showcase (``/ui/demo.html``) and the screenshot tooling keep working.
+pre-v12 pages live under ``/legacy/`` (``trading.urls``) and the original static
+mockups stay available under ``/ui/preview/`` so the design showcase
+(``/ui/preview/demo.html``) and the screenshot tooling keep working.
 """
 
 from django.urls import path
