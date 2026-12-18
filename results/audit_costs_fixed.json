@@ -1,0 +1,84 @@
+{
+  "turnover_x_nav": 34.5663,
+  "k_bp": 100.0,
+  "tiers_bp": {
+    ">=500M": 2.0,
+    ">=100M": 4.0,
+    ">=0M": 12.0
+  },
+  "weighted_half_spread_bp": 3.475,
+  "backtest_bp_per_side": 2.5,
+  "backtest_cost_pct_yr": 0.8642,
+  "by_nav": {
+    "$0.10M": {
+      "spread_pct_yr": 1.201,
+      "impact_pct_yr": 0.404,
+      "total_pct_yr": 1.605,
+      "avg_bp_per_side": 4.64,
+      "drag_vs_backtest_pp": 0.741,
+      "median_participation_pct": 0.017,
+      "p95_participation_pct": 0.04,
+      "frac_legs_over_5pct_adv": 0.0
+    },
+    "$1.00M": {
+      "spread_pct_yr": 1.201,
+      "impact_pct_yr": 1.277,
+      "total_pct_yr": 2.478,
+      "avg_bp_per_side": 7.17,
+      "drag_vs_backtest_pp": 1.614,
+      "median_participation_pct": 0.166,
+      "p95_participation_pct": 0.37,
+      "frac_legs_over_5pct_adv": 0.0
+    },
+    "$10.00M": {
+      "spread_pct_yr": 1.201,
+      "impact_pct_yr": 4.038,
+      "total_pct_yr": 5.239,
+      "avg_bp_per_side": 15.16,
+      "drag_vs_backtest_pp": 4.375,
+      "median_participation_pct": 1.656,
+      "p95_participation_pct": 3.71,
+      "frac_legs_over_5pct_adv": 0.0152
+    },
+    "$25.00M": {
+      "spread_pct_yr": 1.201,
+      "impact_pct_yr": 6.384,
+      "total_pct_yr": 7.585,
+      "avg_bp_per_side": 21.94,
+      "drag_vs_backtest_pp": 6.721,
+      "median_participation_pct": 4.139,
+      "p95_participation_pct": 9.27,
+      "frac_legs_over_5pct_adv": 0.3604
+    },
+    "$50.00M": {
+      "spread_pct_yr": 1.201,
+      "impact_pct_yr": 9.029,
+      "total_pct_yr": 10.23,
+      "avg_bp_per_side": 29.6,
+      "drag_vs_backtest_pp": 9.366,
+      "median_participation_pct": 8.278,
+      "p95_participation_pct": 18.54,
+      "frac_legs_over_5pct_adv": 0.7005
+    },
+    "$100.00M": {
+      "spread_pct_yr": 1.201,
+      "impact_pct_yr": 12.769,
+      "total_pct_yr": 13.97,
+      "avg_bp_per_side": 40.41,
+      "drag_vs_backtest_pp": 13.106,
+      "median_participation_pct": 16.557,
+      "p95_participation_pct": 37.09,
+      "frac_legs_over_5pct_adv": 0.868
+    },
+    "$250.00M": {
+      "spread_pct_yr": 1.201,
+      "impact_pct_yr": 20.189,
+      "total_pct_yr": 21.39,
+      "avg_bp_per_side": 61.88,
+      "drag_vs_backtest_pp": 20.526,
+      "median_participation_pct": 41.392,
+      "p95_participation_pct": 92.72,
+      "frac_legs_over_5pct_adv": 0.9543
+    }
+  }
+}

@@ -1,0 +1,597 @@
+{
+  "method": "realized daily returns replayed forward from the start date; frictions overlaid exactly as in audit_haircut.py",
+  "table_a": {
+    "A backtest as reported": {
+      "rows": [
+        {
+          "year": 2026,
+          "start": 100000.0,
+          "ret_pct": 52.52,
+          "end": 152522.0,
+          "dd_pct": -15.73
+        },
+        {
+          "year": 2027,
+          "start": 152522.0,
+          "ret_pct": -4.06,
+          "end": 146334.0,
+          "dd_pct": -15.12
+        },
+        {
+          "year": 2028,
+          "start": 146334.0,
+          "ret_pct": 67.75,
+          "end": 245481.0,
+          "dd_pct": -12.81
+        },
+        {
+          "year": 2029,
+          "start": 245481.0,
+          "ret_pct": 107.82,
+          "end": 510159.0,
+          "dd_pct": -21.55
+        },
+        {
+          "year": 2030,
+          "start": 510159.0,
+          "ret_pct": 5.46,
+          "end": 538008.0,
+          "dd_pct": -25.83
+        },
+        {
+          "year": 2031,
+          "start": 538008.0,
+          "ret_pct": 15.74,
+          "end": 622691.0,
+          "dd_pct": -20.09
+        },
+        {
+          "year": 2032,
+          "start": 622691.0,
+          "ret_pct": 89.06,
+          "end": 1177265.0,
+          "dd_pct": -24.46
+        },
+        {
+          "year": 2033,
+          "start": 1177265.0,
+          "ret_pct": 46.52,
+          "end": 1724941.0,
+          "dd_pct": -15.08
+        },
+        {
+          "year": 2034,
+          "start": 1724941.0,
+          "ret_pct": 174.9,
+          "end": 4741899.0,
+          "dd_pct": -20.73
+        }
+      ],
+      "final": 4741899.0,
+      "multiple": 47.42,
+      "cagr": 53.77,
+      "cagr_cal": 56.15,
+      "maxdd": -25.83,
+      "start": "2026-01-02",
+      "end": "2034-08-31"
+    },
+    "B realistic retail $100k-1M": {
+      "rows": [
+        {
+          "year": 2026,
+          "start": 100000.0,
+          "ret_pct": 50.84,
+          "end": 150839.0,
+          "dd_pct": -15.75
+        },
+        {
+          "year": 2027,
+          "start": 150839.0,
+          "ret_pct": -5.27,
+          "end": 142895.0,
+          "dd_pct": -15.66
+        },
+        {
+          "year": 2028,
+          "start": 142895.0,
+          "ret_pct": 63.85,
+          "end": 234134.0,
+          "dd_pct": -12.96
+        },
+        {
+          "year": 2029,
+          "start": 234134.0,
+          "ret_pct": 106.51,
+          "end": 483521.0,
+          "dd_pct": -21.55
+        },
+        {
+          "year": 2030,
+          "start": 483521.0,
+          "ret_pct": 4.34,
+          "end": 504521.0,
+          "dd_pct": -25.86
+        },
+        {
+          "year": 2031,
+          "start": 504521.0,
+          "ret_pct": 12.9,
+          "end": 569580.0,
+          "dd_pct": -20.51
+        },
+        {
+          "year": 2032,
+          "start": 569580.0,
+          "ret_pct": 78.92,
+          "end": 1019099.0,
+          "dd_pct": -25.58
+        },
+        {
+          "year": 2033,
+          "start": 1019099.0,
+          "ret_pct": 39.62,
+          "end": 1422822.0,
+          "dd_pct": -15.26
+        },
+        {
+          "year": 2034,
+          "start": 1422822.0,
+          "ret_pct": 165.46,
+          "end": 3777047.0,
+          "dd_pct": -21.8
+        }
+      ],
+      "final": 3777047.0,
+      "multiple": 37.77,
+      "cagr": 49.92,
+      "cagr_cal": 52.1,
+      "maxdd": -25.86,
+      "start": "2026-01-02",
+      "end": "2034-08-31"
+    },
+    "C realistic $10M": {
+      "rows": [
+        {
+          "year": 2026,
+          "start": 100000.0,
+          "ret_pct": 46.08,
+          "end": 146080.0,
+          "dd_pct": -15.91
+        },
+        {
+          "year": 2027,
+          "start": 146080.0,
+          "ret_pct": -8.27,
+          "end": 133998.0,
+          "dd_pct": -17.01
+        },
+        {
+          "year": 2028,
+          "start": 133998.0,
+          "ret_pct": 58.68,
+          "end": 212633.0,
+          "dd_pct": -13.41
+        },
+        {
+          "year": 2029,
+          "start": 212633.0,
+          "ret_pct": 99.98,
+          "end": 425228.0,
+          "dd_pct": -21.63
+        },
+        {
+          "year": 2030,
+          "start": 425228.0,
+          "ret_pct": 1.03,
+          "end": 429627.0,
+          "dd_pct": -26.03
+        },
+        {
+          "year": 2031,
+          "start": 429627.0,
+          "ret_pct": 9.32,
+          "end": 469653.0,
+          "dd_pct": -22.14
+        },
+        {
+          "year": 2032,
+          "start": 469653.0,
+          "ret_pct": 73.24,
+          "end": 813613.0,
+          "dd_pct": -25.88
+        },
+        {
+          "year": 2033,
+          "start": 813613.0,
+          "ret_pct": 35.21,
+          "end": 1100085.0,
+          "dd_pct": -15.36
+        },
+        {
+          "year": 2034,
+          "start": 1100085.0,
+          "ret_pct": 159.85,
+          "end": 2858556.0,
+          "dd_pct": -23.01
+        }
+      ],
+      "final": 2858556.0,
+      "multiple": 28.59,
+      "cagr": 45.33,
+      "cagr_cal": 47.28,
+      "maxdd": -26.03,
+      "start": "2026-01-02",
+      "end": "2034-08-31"
+    },
+    "D stressed $25-50M": {
+      "rows": [
+        {
+          "year": 2026,
+          "start": 100000.0,
+          "ret_pct": 34.42,
+          "end": 134418.0,
+          "dd_pct": -16.43
+        },
+        {
+          "year": 2027,
+          "start": 134418.0,
+          "ret_pct": -14.23,
+          "end": 115289.0,
+          "dd_pct": -19.77
+        },
+        {
+          "year": 2028,
+          "start": 115289.0,
+          "ret_pct": 46.2,
+          "end": 168548.0,
+          "dd_pct": -15.27
+        },
+        {
+          "year": 2029,
+          "start": 168548.0,
+          "ret_pct": 85.14,
+          "end": 312054.0,
+          "dd_pct": -21.85
+        },
+        {
+          "year": 2030,
+          "start": 312054.0,
+          "ret_pct": -5.79,
+          "end": 293973.0,
+          "dd_pct": -26.44
+        },
+        {
+          "year": 2031,
+          "start": 293973.0,
+          "ret_pct": 1.42,
+          "end": 298137.0,
+          "dd_pct": -29.12
+        },
+        {
+          "year": 2032,
+          "start": 298137.0,
+          "ret_pct": 59.54,
+          "end": 475658.0,
+          "dd_pct": -26.85
+        },
+        {
+          "year": 2033,
+          "start": 475658.0,
+          "ret_pct": 24.79,
+          "end": 593559.0,
+          "dd_pct": -16.76
+        },
+        {
+          "year": 2034,
+          "start": 593559.0,
+          "ret_pct": 145.56,
+          "end": 1457547.0,
+          "dd_pct": -25.76
+        }
+      ],
+      "final": 1457547.0,
+      "multiple": 14.58,
+      "cagr": 34.82,
+      "cagr_cal": 36.26,
+      "maxdd": -29.12,
+      "start": "2026-01-02",
+      "end": "2034-08-31"
+    }
+  },
+  "table_b": {
+    "A backtest as reported": {
+      "withdrawals": [
+        {
+          "date": "2030-09-01",
+          "session": "2030-09-02",
+          "before": 433760.0,
+          "paid": 50000.0,
+          "after": 383760.0
+        },
+        {
+          "date": "2031-05-01",
+          "session": "2031-05-01",
+          "before": 458757.0,
+          "paid": 50000.0,
+          "after": 408757.0
+        },
+        {
+          "date": "2031-09-01",
+          "session": "2031-09-01",
+          "before": 521345.0,
+          "paid": 50000.0,
+          "after": 471345.0
+        },
+        {
+          "date": "2032-05-01",
+          "session": "2032-05-03",
+          "before": 444160.0,
+          "paid": 50000.0,
+          "after": 394160.0
+        },
+        {
+          "date": "2032-09-01",
+          "session": "2032-09-01",
+          "before": 363316.0,
+          "paid": 50000.0,
+          "after": 313316.0
+        },
+        {
+          "date": "2033-05-01",
+          "session": "2033-05-02",
+          "before": 455465.0,
+          "paid": 50000.0,
+          "after": 405465.0
+        },
+        {
+          "date": "2033-09-01",
+          "session": "2033-09-01",
+          "before": 458013.0,
+          "paid": 50000.0,
+          "after": 408013.0
+        },
+        {
+          "date": "2034-05-01",
+          "session": "2034-05-01",
+          "before": 475744.0,
+          "paid": 50000.0,
+          "after": 425744.0
+        }
+      ],
+      "final": 1835523.0,
+      "funded": 8,
+      "required_cagr": 29.62,
+      "sixmonth_funded": 8,
+      "sixmonth_final": 1693114.0
+    },
+    "B realistic retail $100k-1M": {
+      "withdrawals": [
+        {
+          "date": "2030-09-01",
+          "session": "2030-09-02",
+          "before": 412708.0,
+          "paid": 50000.0,
+          "after": 362708.0
+        },
+        {
+          "date": "2031-05-01",
+          "session": "2031-05-01",
+          "before": 430941.0,
+          "paid": 50000.0,
+          "after": 380941.0
+        },
+        {
+          "date": "2031-09-01",
+          "session": "2031-09-01",
+          "before": 484181.0,
+          "paid": 50000.0,
+          "after": 434181.0
+        },
+        {
+          "date": "2032-05-01",
+          "session": "2032-05-03",
+          "before": 406519.0,
+          "paid": 50000.0,
+          "after": 356519.0
+        },
+        {
+          "date": "2032-09-01",
+          "session": "2032-09-01",
+          "before": 327148.0,
+          "paid": 50000.0,
+          "after": 277148.0
+        },
+        {
+          "date": "2033-05-01",
+          "session": "2033-05-02",
+          "before": 391258.0,
+          "paid": 50000.0,
+          "after": 341258.0
+        },
+        {
+          "date": "2033-09-01",
+          "session": "2033-09-01",
+          "before": 382796.0,
+          "paid": 50000.0,
+          "after": 332796.0
+        },
+        {
+          "date": "2034-05-01",
+          "session": "2034-05-01",
+          "before": 370892.0,
+          "paid": 50000.0,
+          "after": 320892.0
+        }
+      ],
+      "final": 1282569.0,
+      "funded": 8,
+      "required_cagr": 29.62,
+      "sixmonth_funded": 8,
+      "sixmonth_final": 1165450.0
+    },
+    "C realistic $10M": {
+      "withdrawals": [
+        {
+          "date": "2030-09-01",
+          "session": "2030-09-02",
+          "before": 368636.0,
+          "paid": 50000.0,
+          "after": 318636.0
+        },
+        {
+          "date": "2031-05-01",
+          "session": "2031-05-01",
+          "before": 370584.0,
+          "paid": 50000.0,
+          "after": 320584.0
+        },
+        {
+          "date": "2031-09-01",
+          "session": "2031-09-01",
+          "before": 403126.0,
+          "paid": 50000.0,
+          "after": 353126.0
+        },
+        {
+          "date": "2032-05-01",
+          "session": "2032-05-03",
+          "before": 323558.0,
+          "paid": 50000.0,
+          "after": 273558.0
+        },
+        {
+          "date": "2032-09-01",
+          "session": "2032-09-01",
+          "before": 248336.0,
+          "paid": 50000.0,
+          "after": 198336.0
+        },
+        {
+          "date": "2033-05-01",
+          "session": "2033-05-02",
+          "before": 274091.0,
+          "paid": 50000.0,
+          "after": 224091.0
+        },
+        {
+          "date": "2033-09-01",
+          "session": "2033-09-01",
+          "before": 248654.0,
+          "paid": 50000.0,
+          "after": 198654.0
+        },
+        {
+          "date": "2034-05-01",
+          "session": "2034-05-01",
+          "before": 216744.0,
+          "paid": 50000.0,
+          "after": 166744.0
+        }
+      ],
+      "final": 635304.0,
+      "funded": 8,
+      "required_cagr": 29.62,
+      "sixmonth_funded": 8,
+      "sixmonth_final": 535259.0
+    },
+    "D stressed $25-50M": {
+      "withdrawals": [
+        {
+          "date": "2030-09-01",
+          "session": "2030-09-02",
+          "before": 280389.0,
+          "paid": 50000.0,
+          "after": 230389.0
+        },
+        {
+          "date": "2031-05-01",
+          "session": "2031-05-01",
+          "before": 255428.0,
+          "paid": 50000.0,
+          "after": 205428.0
+        },
+        {
+          "date": "2031-09-01",
+          "session": "2031-09-01",
+          "before": 252354.0,
+          "paid": 50000.0,
+          "after": 202354.0
+        },
+        {
+          "date": "2032-05-01",
+          "session": "2032-05-03",
+          "before": 176650.0,
+          "paid": 50000.0,
+          "after": 126650.0
+        },
+        {
+          "date": "2032-09-01",
+          "session": "2032-09-01",
+          "before": 112382.0,
+          "paid": 50000.0,
+          "after": 62382.0
+        },
+        {
+          "date": "2033-05-01",
+          "session": "2033-05-02",
+          "before": 81704.0,
+          "paid": 50000.0,
+          "after": 31704.0
+        },
+        {
+          "date": "2033-09-01",
+          "session": "2033-09-01",
+          "before": 34360.0,
+          "paid": 34360.0,
+          "after": 0.0
+        },
+        {
+          "date": "2034-05-01",
+          "session": "2034-05-01",
+          "before": 0.0,
+          "paid": 0.0,
+          "after": 0.0
+        }
+      ],
+      "final": 0.0,
+      "funded": 6,
+      "required_cagr": 29.62,
+      "sixmonth_funded": 6,
+      "sixmonth_final": 0.0
+    }
+  },
+  "scenarios": {
+    "A backtest as reported": {
+      "rate_pct": 2.5,
+      "bp_side": 2.5,
+      "surv_haircut_pp": 0.0,
+      "surv_pct": 89.3,
+      "med": 1387537.0,
+      "p10": 0.0
+    },
+    "B realistic retail $100k-1M": {
+      "rate_pct": 3.88,
+      "bp_side": 6.0,
+      "surv_haircut_pp": 0.0,
+      "surv_pct": 84.9,
+      "med": 1007203.0,
+      "p10": 0.0
+    },
+    "C realistic $10M": {
+      "rate_pct": 3.88,
+      "bp_side": 15.0,
+      "surv_haircut_pp": 0.0,
+      "surv_pct": 78.0,
+      "med": 647262.0,
+      "p10": 0.0
+    },
+    "D stressed $25-50M": {
+      "rate_pct": 5.38,
+      "bp_side": 25.0,
+      "surv_haircut_pp": 3.0,
+      "surv_pct": 56.7,
+      "med": 98245.0,
+      "p10": 0.0
+    }
+  }
+}

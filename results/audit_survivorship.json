@@ -1,0 +1,935 @@
+{
+  "audit": "survivorship bias of the top4 / 3.50x headline",
+  "generated_by": [
+    "tmp/audit_surv_coverage.py",
+    "tmp/audit_surv_stress.py",
+    "tmp/audit_surv_stress2.py",
+    "tmp/audit_surv_stress3.py",
+    "tmp/audit_surv_stress4.py",
+    "tmp/audit_surv_stress5.py"
+  ],
+  "verdict": {
+    "headline_cagr_reported": 53.6491,
+    "headline_sharpe_reported": 1.4073,
+    "survivorship_inflation_pp_point_estimate": 0.0,
+    "survivorship_inflation_pp_range": [
+      -6.85,
+      2.77
+    ],
+    "honest_cagr_pct": 53.65,
+    "honest_cagr_range_pct": [
+      50.88,
+      60.5
+    ],
+    "one_line": "Survivorship inflates CAGR by roughly 0 pp. The honest figure is about 54%, essentially the reported 53.65%. The effect is smaller than the +-4 pp noise you get from deleting 98 names at random, and the point estimate runs the other way: the panel is missing acquisition targets a momentum book would have held into the buyout premium.",
+    "why": [
+      "The strategy only ever holds names in the top ~6% of trailing 60-day return (mean percentile 0.942; 0.0% of 7,755 picks were below the 20th percentile). The dropped-and-delisted names the panel is missing were, by construction, falling. They were never candidates.",
+      "The proposed reverse test is a verified no-op: deleting the worst 5/10/20% of the eligible universe by trailing 60-day return changes the top-4 on 0 of 2,261 rebalances and leaves CAGR identical to 4 decimals.",
+      "Deleting the 98 removed-in-window names that ARE in the panel LOWERS CAGR by 3.83 pp (53.65 -> 49.82). The names the panel is missing are the same kind of name, so adding them back would raise the backtest, not lower it.",
+      "The 8 of those 98 that actually delisted (price ends at removal) are worth 2.00 pp on their own. They are acquisition targets (AET, AGN, ALXN, ATVI, BCR, ANDV) - exactly the names a momentum book holds into the buyout premium and a survivor-only panel cannot see."
+    ]
+  },
+  "part1_coverage": {
+    "definition": "numerator = index members on that date whose price file exists in data/stage_a and has a finite positive close that session; denominator = every ticker in data/refs/membership.csv whose [start,end) interval contains that date, including tickers with no price file",
+    "at_rebalance_dates": {
+      "n": 452,
+      "cov_bar": {
+        "min": 0.8103,
+        "p10": 0.8379,
+        "median": 0.9129,
+        "mean": 0.9073,
+        "p90": 0.9682,
+        "max": 0.9801
+      },
+      "cov_file": {
+        "min": 0.83,
+        "p10": 0.8518,
+        "median": 0.9149,
+        "mean": 0.9128,
+        "p90": 0.9682,
+        "max": 0.9801
+      },
+      "members": {
+        "min": 503,
+        "median": 505.0,
+        "max": 506
+      },
+      "missing_names": {
+        "min": 10,
+        "median": 44.0,
+        "max": 96
+      }
+    },
+    "every_session": {
+      "n": 2261,
+      "cov_bar": {
+        "min": 0.8103,
+        "p10": 0.8379,
+        "median": 0.9129,
+        "mean": 0.9075,
+        "p90": 0.9682,
+        "max": 0.9801
+      },
+      "cov_file": {
+        "min": 0.83,
+        "p10": 0.8518,
+        "median": 0.9149,
+        "mean": 0.9129,
+        "p90": 0.9682,
+        "max": 0.9801
+      }
+    },
+    "by_year": {
+      "2017": {
+        "rebalances": 51,
+        "members_mean": 505.9,
+        "with_bar_mean": 418.6,
+        "cov_bar_mean": 0.8273,
+        "cov_bar_min": 0.8103,
+        "cov_bar_max": 0.8379
+      },
+      "2018": {
+        "rebalances": 50,
+        "members_mean": 505.7,
+        "with_bar_mean": 428.0,
+        "cov_bar_mean": 0.8464,
+        "cov_bar_min": 0.8379,
+        "cov_bar_max": 0.8594
+      },
+      "2019": {
+        "rebalances": 50,
+        "members_mean": 505.0,
+        "with_bar_mean": 440.0,
+        "cov_bar_mean": 0.8712,
+        "cov_bar_min": 0.8594,
+        "cov_bar_max": 0.8851
+      },
+      "2020": {
+        "rebalances": 51,
+        "members_mean": 505.0,
+        "with_bar_mean": 452.6,
+        "cov_bar_mean": 0.8963,
+        "cov_bar_min": 0.8851,
+        "cov_bar_max": 0.905
+      },
+      "2021": {
+        "rebalances": 50,
+        "members_mean": 505.0,
+        "with_bar_mean": 460.5,
+        "cov_bar_mean": 0.912,
+        "cov_bar_min": 0.9069,
+        "cov_bar_max": 0.9168
+      },
+      "2022": {
+        "rebalances": 50,
+        "members_mean": 503.7,
+        "with_bar_mean": 469.8,
+        "cov_bar_mean": 0.9327,
+        "cov_bar_min": 0.9168,
+        "cov_bar_max": 0.9463
+      },
+      "2023": {
+        "rebalances": 50,
+        "members_mean": 503.0,
+        "with_bar_mean": 478.1,
+        "cov_bar_mean": 0.9505,
+        "cov_bar_min": 0.9463,
+        "cov_bar_max": 0.9543
+      },
+      "2024": {
+        "rebalances": 51,
+        "members_mean": 503.0,
+        "with_bar_mean": 482.6,
+        "cov_bar_mean": 0.9595,
+        "cov_bar_min": 0.9543,
+        "cov_bar_max": 0.9682
+      },
+      "2025": {
+        "rebalances": 49,
+        "members_mean": 503.0,
+        "with_bar_mean": 488.9,
+        "cov_bar_mean": 0.972,
+        "cov_bar_min": 0.9682,
+        "cov_bar_max": 0.9801
+      }
+    }
+  },
+  "part2_holdings": {
+    "rebalances": 452,
+    "plan_rows": 1808,
+    "distinct_names_ever_held": 197,
+    "names_removed_inside_window": 10,
+    "names_removed_after_window": 2,
+    "names_still_in_index": 185,
+    "slots_held_in_later_removed": 78,
+    "frac_slots_held_in_later_removed": 0.0431,
+    "weight_days_total": 3636.261,
+    "weight_days_in_later_removed": 151.187,
+    "frac_weight_days_later_removed": 0.0416,
+    "weight_days_in_removed_inside_window": 139.372,
+    "frac_weight_days_removed_inside_window": 0.0383,
+    "rebalance_days_with_a_later_removed_name": 64,
+    "frac_rebalance_days_with_a_later_removed_name": 0.1416,
+    "per_name": [
+      {
+        "ticker": "ILMN",
+        "status": "removed_inside_window",
+        "end_date": "2024-06-24",
+        "rebalances": 12,
+        "weight_days": 32.433,
+        "first": "2020-05-28",
+        "last": "2021-03-01"
+      },
+      {
+        "ticker": "AGN",
+        "status": "removed_inside_window",
+        "end_date": "2020-05-12",
+        "rebalances": 11,
+        "weight_days": 31.156,
+        "first": "2019-11-12",
+        "last": "2020-01-27"
+      },
+      {
+        "ticker": "AET",
+        "status": "removed_inside_window",
+        "end_date": "2018-11-29",
+        "rebalances": 8,
+        "weight_days": 17.934,
+        "first": "2017-07-03",
+        "last": "2017-08-22"
+      },
+      {
+        "ticker": "MKTX",
+        "status": "removed_inside_window",
+        "end_date": "2025-09-22",
+        "rebalances": 7,
+        "weight_days": 16.977,
+        "first": "2019-07-22",
+        "last": "2020-06-25"
+      },
+      {
+        "ticker": "KSS",
+        "status": "removed_inside_window",
+        "end_date": "2020-09-21",
+        "rebalances": 9,
+        "weight_days": 10.686,
+        "first": "2018-02-06",
+        "last": "2018-04-05"
+      },
+      {
+        "ticker": "ANDV",
+        "status": "removed_inside_window",
+        "end_date": "2018-10-01",
+        "rebalances": 5,
+        "weight_days": 10.536,
+        "first": "2017-08-01",
+        "last": "2017-08-29"
+      },
+      {
+        "ticker": "PAYC",
+        "status": "removed_after_window",
+        "end_date": "2026-03-23",
+        "rebalances": 5,
+        "weight_days": 9.827,
+        "first": "2021-10-01",
+        "last": "2021-10-29"
+      },
+      {
+        "ticker": "ENPH",
+        "status": "removed_inside_window",
+        "end_date": "2025-09-22",
+        "rebalances": 8,
+        "weight_days": 8.914,
+        "first": "2022-07-20",
+        "last": "2022-09-22"
+      },
+      {
+        "ticker": "ALXN",
+        "status": "removed_inside_window",
+        "end_date": "2021-07-21",
+        "rebalances": 4,
+        "weight_days": 8.315,
+        "first": "2017-08-22",
+        "last": "2017-09-13"
+      },
+      {
+        "ticker": "MOH",
+        "status": "removed_after_window",
+        "end_date": "2026-03-23",
+        "rebalances": 7,
+        "weight_days": 1.989,
+        "first": "2022-09-08",
+        "last": "2022-10-20"
+      },
+      {
+        "ticker": "CPRI",
+        "status": "removed_inside_window",
+        "end_date": "2020-05-12",
+        "rebalances": 1,
+        "weight_days": 1.303,
+        "first": "2018-02-06",
+        "last": "2018-02-06"
+      },
+      {
+        "ticker": "VFC",
+        "status": "removed_inside_window",
+        "end_date": "2024-04-01",
+        "rebalances": 1,
+        "weight_days": 1.119,
+        "first": "2018-02-13",
+        "last": "2018-02-13"
+      }
+    ]
+  },
+  "panel_survivorship": {
+    "membership_rows": 1262,
+    "membership_unique_tickers": 1209,
+    "rows_with_end_date": 759,
+    "end_dates_inside_window": 206,
+    "tickers_in_window": 702,
+    "tickers_in_window_with_price_file": 591,
+    "pct_in_window_with_price_file": 84.19,
+    "tickers_removed_inside_window": 206,
+    "tickers_removed_inside_window_with_price_file": 105,
+    "pct_removed_inside_window_with_price_file": 50.97,
+    "tickers_current": 487,
+    "tickers_current_with_price_file": 482,
+    "pct_current_with_price_file": 98.97,
+    "tickers_removed_all_time": 737,
+    "tickers_removed_all_time_with_price_file": 158,
+    "pct_removed_all_time_with_price_file": 21.44,
+    "missing_tickers_in_window": [
+      "ADS",
+      "ANSS",
+      "APC",
+      "BBBY",
+      "CBS",
+      "CDAY",
+      "CELG",
+      "CERN",
+      "CHK",
+      "CMA",
+      "COG",
+      "COL",
+      "CSRA",
+      "CTL",
+      "CTLT",
+      "CTRA",
+      "CTXS",
+      "CXO",
+      "DAY",
+      "DFS",
+      "DISCA",
+      "DISCK",
+      "DISH",
+      "DNB",
+      "DRE",
+      "DWDP",
+      "EA",
+      "ENDP",
+      "EQR",
+      "ESRX",
+      "ETFC",
+      "EVHC",
+      "FB",
+      "FBHS",
+      "FI",
+      "FL",
+      "FLIR",
+      "FRC",
+      "FTR",
+      "GGP",
+      "GPS",
+      "HAR",
+      "HBI",
+      "HCP",
+      "HES",
+      "HFC",
+      "HOLX",
+      "HRS",
+      "IPG",
+      "JNPR",
+      "JWN",
+      "K",
+      "KORS",
+      "KSU",
+      "KVUE",
+      "LEG",
+      "LLL",
+      "LLTC",
+      "LVLT",
+      "MJN",
+      "MNK",
+      "MON",
+      "MRO",
+      "MXIM",
+      "MYL",
+      "NBL",
+      "NFX",
+      "NLOK",
+      "NLSN",
+      "OGN",
+      "PBCT",
+      "PDCO",
+      "PEAK",
+      "PSKY",
+      "PX",
+      "PXD",
+      "Q",
+      "QRVO",
+      "RAI",
+      "RHT",
+      "RTN",
+      "SCG",
+      "SEE",
+      "SIVB",
+      "SNI",
+      "SOLS",
+      "SPLS",
+      "SRCL",
+      "STJ",
+      "SWN",
+      "SYMC",
+      "TECH",
+      "TGNA",
+      "TIF",
+      "TSS",
+      "TWTR",
+      "TWX",
+      "UTX",
+      "VAR",
+      "VIAB",
+      "VIAC",
+      "WBA",
+      "WBD",
+      "WCG",
+      "WFM",
+      "WLTW",
+      "WRK",
+      "WYND",
+      "XEC",
+      "XL",
+      "XLNX"
+    ]
+  },
+  "part3_reverse_stress": {
+    "validation": {
+      "rows_ref": 1808,
+      "rows_new": 1808,
+      "same_keys": true,
+      "max_abs_weight_diff": 0.0,
+      "reproduces_published_plans": true
+    },
+    "trailing_60d_drop": [
+      {
+        "name": "trail_5",
+        "cagr": 53.6491,
+        "sharpe": 1.4073,
+        "maxdd": -28.2443,
+        "vol": 34.8165,
+        "surv": 86.5,
+        "gross": 1.609,
+        "avg_lev": 1.5984,
+        "rebalances": 452,
+        "turnover": 0.6962,
+        "h1_cagr": 45.263,
+        "h2_cagr": 62.5192,
+        "secs": 11.9,
+        "plan_rows": 1808,
+        "d_cagr_pp": 0.0,
+        "d_sharpe": 0.0,
+        "d_maxdd_pp": 0.0,
+        "pick_overlap_vs_base": 1.0
+      },
+      {
+        "name": "trail_10",
+        "cagr": 53.6491,
+        "sharpe": 1.4073,
+        "maxdd": -28.2443,
+        "vol": 34.8165,
+        "surv": 86.5,
+        "gross": 1.609,
+        "avg_lev": 1.5984,
+        "rebalances": 452,
+        "turnover": 0.6962,
+        "h1_cagr": 45.263,
+        "h2_cagr": 62.5192,
+        "secs": 10.4,
+        "plan_rows": 1808,
+        "d_cagr_pp": 0.0,
+        "d_sharpe": 0.0,
+        "d_maxdd_pp": 0.0,
+        "pick_overlap_vs_base": 1.0
+      },
+      {
+        "name": "trail_20",
+        "cagr": 53.6491,
+        "sharpe": 1.4073,
+        "maxdd": -28.2443,
+        "vol": 34.8165,
+        "surv": 86.5,
+        "gross": 1.609,
+        "avg_lev": 1.5984,
+        "rebalances": 452,
+        "turnover": 0.6962,
+        "h1_cagr": 45.263,
+        "h2_cagr": 62.5192,
+        "secs": 12.1,
+        "plan_rows": 1808,
+        "d_cagr_pp": 0.0,
+        "d_sharpe": 0.0,
+        "d_maxdd_pp": 0.0,
+        "pick_overlap_vs_base": 1.0
+      }
+    ],
+    "forward_60d_drop_lookahead": [
+      {
+        "name": "fwd_5",
+        "cagr": 69.7014,
+        "sharpe": 1.7222,
+        "maxdd": -26.3588,
+        "vol": 34.0876,
+        "surv": 97.0,
+        "gross": 1.641,
+        "avg_lev": 1.6293,
+        "rebalances": 452,
+        "turnover": 0.7236,
+        "h1_cagr": 69.3415,
+        "h2_cagr": 70.0621,
+        "secs": 11.8,
+        "plan_rows": 1808,
+        "d_cagr_pp": 16.0523,
+        "d_sharpe": 0.3149,
+        "d_maxdd_pp": 1.8855,
+        "pick_overlap_vs_base": 0.8435
+      },
+      {
+        "name": "fwd_10",
+        "cagr": 77.6275,
+        "sharpe": 1.8465,
+        "maxdd": -28.3787,
+        "vol": 34.3062,
+        "surv": 97.6,
+        "gross": 1.6037,
+        "avg_lev": 1.5932,
+        "rebalances": 452,
+        "turnover": 0.7278,
+        "h1_cagr": 66.1012,
+        "h2_cagr": 89.9536,
+        "secs": 9.8,
+        "plan_rows": 1808,
+        "d_cagr_pp": 23.9784,
+        "d_sharpe": 0.4392,
+        "d_maxdd_pp": -0.1344,
+        "pick_overlap_vs_base": 0.7577
+      },
+      {
+        "name": "fwd_20",
+        "cagr": 93.3541,
+        "sharpe": 2.0834,
+        "maxdd": -20.6981,
+        "vol": 34.5076,
+        "surv": 99.9,
+        "gross": 1.5821,
+        "avg_lev": 1.5707,
+        "rebalances": 452,
+        "turnover": 0.7206,
+        "h1_cagr": 85.5355,
+        "h2_cagr": 101.5022,
+        "secs": 10.2,
+        "plan_rows": 1808,
+        "d_cagr_pp": 39.705,
+        "d_sharpe": 0.6761,
+        "d_maxdd_pp": 7.5462,
+        "pick_overlap_vs_base": 0.6305
+      }
+    ],
+    "instrumentation": [
+      {
+        "x": 5,
+        "rebalances": 2261,
+        "elig_mean": 221.3,
+        "dropped_mean": 11.1,
+        "dropped_pct_of_elig": 5.0,
+        "rebalances_with_changed_picks": 0,
+        "picks_that_were_dropped": 0
+      },
+      {
+        "x": 10,
+        "rebalances": 2261,
+        "elig_mean": 221.3,
+        "dropped_mean": 22.1,
+        "dropped_pct_of_elig": 10.0,
+        "rebalances_with_changed_picks": 0,
+        "picks_that_were_dropped": 0
+      },
+      {
+        "x": 20,
+        "rebalances": 2261,
+        "elig_mean": 221.3,
+        "dropped_mean": 44.3,
+        "dropped_pct_of_elig": 20.01,
+        "rebalances_with_changed_picks": 0,
+        "picks_that_were_dropped": 0
+      }
+    ],
+    "pick_trailing60_percentile": {
+      "n_picks": 7755,
+      "mean_trailing60_percentile": 0.942,
+      "p10": 0.8615,
+      "p25": 0.921,
+      "median": 0.9617,
+      "frac_picks_below_20th_pctile": 0.0,
+      "frac_picks_below_50th_pctile": 0.0001
+    }
+  },
+  "part4_controls": {
+    "universe_variants": [
+      {
+        "name": "base",
+        "cagr": 53.6491,
+        "sharpe": 1.4073,
+        "maxdd": -28.2443,
+        "vol": 34.8165,
+        "surv": 86.5,
+        "gross": 1.609,
+        "rebalances": 452,
+        "turnover": 0.6962,
+        "h1_cagr": 45.263,
+        "h2_cagr": 62.5192,
+        "secs": 6.9
+      },
+      {
+        "name": "no_removed",
+        "cagr": 49.8193,
+        "sharpe": 1.331,
+        "maxdd": -31.1659,
+        "vol": 34.9524,
+        "surv": 78.7,
+        "gross": 1.6411,
+        "rebalances": 452,
+        "turnover": 0.7214,
+        "h1_cagr": 50.6297,
+        "h2_cagr": 49.0133,
+        "secs": 10.7
+      }
+    ],
+    "random_deletion_control": {
+      "n_deleted": 98,
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "cagr_mean": 46.3295,
+      "cagr_std": 4.1411,
+      "cagr_min": 41.4521,
+      "cagr_max": 51.2784,
+      "sharpe_mean": 1.2946,
+      "sharpe_std": 0.0769,
+      "base_cagr": 53.6491,
+      "no_removed_cagr": 49.8193,
+      "no_removed_z": 0.843
+    },
+    "leave_one_out": [
+      {
+        "name": "base",
+        "cagr": 53.6491,
+        "sharpe": 1.4073,
+        "maxdd": -28.2443,
+        "vol": 34.8165,
+        "surv": 86.5,
+        "gross": 1.609,
+        "rebalances": 452,
+        "turnover": 0.6962,
+        "h1_cagr": 45.263,
+        "h2_cagr": 62.5192,
+        "secs": 8.9
+      },
+      {
+        "name": "no_removed",
+        "cagr": 49.8193,
+        "sharpe": 1.331,
+        "maxdd": -31.1659,
+        "vol": 34.9524,
+        "surv": 78.7,
+        "gross": 1.6411,
+        "rebalances": 452,
+        "turnover": 0.7214,
+        "h1_cagr": 50.6297,
+        "h2_cagr": 49.0133,
+        "secs": 8.9
+      },
+      {
+        "name": "no_removed_ex_ENPH",
+        "cagr": 49.6966,
+        "sharpe": 1.3302,
+        "maxdd": -31.1659,
+        "vol": 34.8967,
+        "surv": 79.5,
+        "gross": 1.624,
+        "rebalances": 452,
+        "turnover": 0.7143,
+        "h1_cagr": 48.7852,
+        "h2_cagr": 50.6135,
+        "secs": 8.2
+      },
+      {
+        "name": "no_ENPH_only",
+        "cagr": 52.585,
+        "sharpe": 1.3881,
+        "maxdd": -28.2443,
+        "vol": 34.7879,
+        "surv": 85.4,
+        "gross": 1.6128,
+        "rebalances": 452,
+        "turnover": 0.6999,
+        "h1_cagr": 45.263,
+        "h2_cagr": 60.276,
+        "secs": 8.5
+      },
+      {
+        "name": "no_delisted8",
+        "cagr": 51.6458,
+        "sharpe": 1.3735,
+        "maxdd": -28.2443,
+        "vol": 34.6805,
+        "surv": 84.2,
+        "gross": 1.6073,
+        "rebalances": 452,
+        "turnover": 0.6958,
+        "h1_cagr": 41.3515,
+        "h2_cagr": 62.6897,
+        "secs": 9.3
+      },
+      {
+        "name": "no_reshuffled90",
+        "cagr": 49.5037,
+        "sharpe": 1.3264,
+        "maxdd": -31.1659,
+        "vol": 34.9014,
+        "surv": 78.6,
+        "gross": 1.6366,
+        "rebalances": 452,
+        "turnover": 0.7213,
+        "h1_cagr": 49.9958,
+        "h2_cagr": 49.0133,
+        "secs": 8.6
+      }
+    ],
+    "uncapped_2p5x": [
+      {
+        "name": "base",
+        "cagr": 47.3894,
+        "sharpe": 1.1114,
+        "maxdd": -46.1071
+      },
+      {
+        "name": "no_removed",
+        "cagr": 44.4162,
+        "sharpe": 1.0762,
+        "maxdd": -48.3769
+      }
+    ],
+    "linearity_grid": [
+      {
+        "k": 0,
+        "cagr": 53.6491,
+        "sharpe": 1.4073,
+        "seeds": 1,
+        "cagr_std": 0.0
+      },
+      {
+        "k": 25,
+        "cagr": 54.9459,
+        "cagr_std": 2.0343,
+        "sharpe": 1.4301,
+        "seeds": 3
+      },
+      {
+        "k": 49,
+        "cagr": 51.988,
+        "cagr_std": 4.2402,
+        "sharpe": 1.3743,
+        "seeds": 3
+      },
+      {
+        "k": 74,
+        "cagr": 49.2339,
+        "cagr_std": 1.0941,
+        "sharpe": 1.3236,
+        "seeds": 3
+      },
+      {
+        "k": 98,
+        "cagr": 49.8193,
+        "cagr_std": 0.0,
+        "sharpe": 1.331,
+        "seeds": 1
+      }
+    ],
+    "linearity_fit": {
+      "slope_pp_per_name_removed": -0.05455,
+      "intercept_cagr_at_k0": 54.611,
+      "n_removed_visible": 98,
+      "n_removed_missing": 108,
+      "extrapolated_cagr_with_all_206_present": 60.5022,
+      "implied_bias_pp": 6.8531
+    },
+    "paired_removed_vs_survivor": {
+      "rebalances_with_both": 64,
+      "mean_removed_hret": 0.00452,
+      "mean_survivor_hret_same_windows": 0.00754,
+      "mean_diff": -0.00302,
+      "median_diff": -0.00424,
+      "frac_windows_removed_worse": 0.5625,
+      "t_stat": -0.446
+    },
+    "attribution": {
+      "note": "sum(weight x holding-period return) over every plan slot; approximates the portfolio's gross return contribution",
+      "total_contrib": 4.3037,
+      "contrib_from_later_removed": 0.0912,
+      "contrib_from_removed_inside_window": 0.0919,
+      "contrib_from_survivors": 4.2125,
+      "share_of_contrib_from_later_removed": 0.0212,
+      "share_of_slots_from_later_removed": 0.0431,
+      "mean_contrib_per_slot_removed": 0.00117,
+      "mean_contrib_per_slot_survivor": 0.00243,
+      "mean_holding_return_removed": 0.00197,
+      "mean_holding_return_survivor": 0.00436
+    },
+    "removed_name_rank_stats": {
+      "rebalances": 2261,
+      "mean_eligible": 221.3,
+      "mean_removed_in_eligible": 9.16,
+      "pct_of_eligible_that_are_removed": 4.14,
+      "rebalances_with_a_removed_name_in_top4": 460,
+      "frac_rebalances_with_a_removed_name_in_top4": 0.2034,
+      "top4_slots_taken_by_removed_names": 489,
+      "frac_top4_slots_taken_by_removed_names": 0.0541
+    }
+  },
+  "per_name_removed": [
+    {
+      "ticker": "ENPH",
+      "end_date": "2025-09-22",
+      "removed_later": true,
+      "slots": 8,
+      "weight_days": 1.783,
+      "contrib": 0.0546,
+      "mean_holding_return": 0.04747
+    },
+    {
+      "ticker": "AGN",
+      "end_date": "2020-05-12",
+      "removed_later": true,
+      "slots": 11,
+      "weight_days": 6.231,
+      "contrib": 0.0284,
+      "mean_holding_return": 0.00324
+    },
+    {
+      "ticker": "AET",
+      "end_date": "2018-11-29",
+      "removed_later": true,
+      "slots": 8,
+      "weight_days": 3.587,
+      "contrib": 0.0141,
+      "mean_holding_return": 0.0037
+    },
+    {
+      "ticker": "ALXN",
+      "end_date": "2021-07-21",
+      "removed_later": true,
+      "slots": 4,
+      "weight_days": 1.663,
+      "contrib": 0.0136,
+      "mean_holding_return": 0.00877
+    },
+    {
+      "ticker": "ILMN",
+      "end_date": "2024-06-24",
+      "removed_later": true,
+      "slots": 12,
+      "weight_days": 6.487,
+      "contrib": 0.0126,
+      "mean_holding_return": -0.00355
+    },
+    {
+      "ticker": "MKTX",
+      "end_date": "2025-09-22",
+      "removed_later": true,
+      "slots": 7,
+      "weight_days": 3.395,
+      "contrib": 0.0086,
+      "mean_holding_return": -0.00567
+    },
+    {
+      "ticker": "PAYC",
+      "end_date": "2026-03-23",
+      "removed_later": true,
+      "slots": 5,
+      "weight_days": 1.965,
+      "contrib": 0.0051,
+      "mean_holding_return": 0.00041
+    },
+    {
+      "ticker": "KSS",
+      "end_date": "2020-09-21",
+      "removed_later": true,
+      "slots": 9,
+      "weight_days": 2.137,
+      "contrib": 0.002,
+      "mean_holding_return": 0.00211
+    },
+    {
+      "ticker": "MOH",
+      "end_date": "2026-03-23",
+      "removed_later": true,
+      "slots": 7,
+      "weight_days": 0.398,
+      "contrib": -0.0058,
+      "mean_holding_return": -0.00014
+    },
+    {
+      "ticker": "ANDV",
+      "end_date": "2018-10-01",
+      "removed_later": true,
+      "slots": 5,
+      "weight_days": 2.107,
+      "contrib": -0.0091,
+      "mean_holding_return": -0.00171
+    },
+    {
+      "ticker": "CPRI",
+      "end_date": "2020-05-12",
+      "removed_later": true,
+      "slots": 1,
+      "weight_days": 0.261,
+      "contrib": -0.0122,
+      "mean_holding_return": -0.04676
+    },
+    {
+      "ticker": "VFC",
+      "end_date": "2024-04-01",
+      "removed_later": true,
+      "slots": 1,
+      "weight_days": 0.224,
+      "contrib": -0.0207,
+      "mean_holding_return": -0.09268
+    }
+  ],
+  "could_not_measure": [
+    "The actual returns of the 101 removed-in-window names with no price file. They are gone; every estimate of what they would have earned is an extrapolation from the 98 removed names that do have prices.",
+    "Whether the missing names are worse than the visible removed names. The visible ones are 90/98 index reshuffles that kept trading; the missing ones are all delistings (acquisitions and bankruptcies). That asymmetry is the single biggest source of uncertainty and it cuts BOTH ways: acquisitions pay a premium (helps the strategy), bankruptcies go to zero (hurts it).",
+    "The cross-sectional z-score distortion. comp is computed on the survivor-tilted cross-section and is held fixed in every stress variant. Recomputing it on a corrected universe would move the ranking, but only second-order: z-scoring is a monotone transform per date, so it cannot change the rank of a name within a signal, only the relative weight of the six signals.",
+    "Any point-in-time market-cap or liquidity data for the missing names, so I cannot tell whether they would even have passed the $5m median dollar-volume screen."
+  ],
+  "caveats": [
+    "The 18.1% figure in the brief is the ALL-TIME removed rate (158/737 = 21.44% with a price file). Restricted to names removed inside 2017-2025 it is 51.0% (105/206). Both are in panel_survivorship.",
+    "The headline is fragile to universe composition in general: deleting 98 names at random moves CAGR by -7.3 +- 4.1 pp (5 seeds, range 41.5-51.3%). Any survivorship effect of a few pp is inside that noise band.",
+    "The forward-60d-return filter (+16.1 / +24.0 / +39.7 pp) is NOT a survivorship bound. It is the value of perfect clairvoyance about the next 60 days applied at every rebalance, which is a far stronger intervention than dropping names that get removed from the index."
+  ]
+}

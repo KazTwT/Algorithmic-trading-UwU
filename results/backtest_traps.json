@@ -1,0 +1,245 @@
+{
+  "strategy": "V8",
+  "headline": {
+    "cagr": 53.8,
+    "sharpe": 1.486,
+    "maxdd": -25.85,
+    "vol": 32.52
+  },
+  "traps": {
+    "1_overfitting": {
+      "verdict": "PARTIALLY CLOSED - flat in-sample, but parameter re-selection does not generalise",
+      "evidence": {
+        "in_sample_sweep_rows": 33,
+        "in_sample_sweep_distinct_candidates": 23,
+        "in_sample_sweep_accepted": [],
+        "walkforward_folds": 5,
+        "walkforward_grid": 81,
+        "walkforward_cagr": 23.91,
+        "published_cagr": 76.13,
+        "walkforward_sharpe": 0.5388,
+        "published_sharpe": 1.2598,
+        "chosen_configs": [
+          {
+            "signal_window": 40,
+            "rebal": 7,
+            "top_n": 5,
+            "target_vol": 1.25
+          },
+          {
+            "signal_window": 40,
+            "rebal": 7,
+            "top_n": 5,
+            "target_vol": 1.25
+          },
+          {
+            "signal_window": 40,
+            "rebal": 7,
+            "top_n": 3,
+            "target_vol": 1.25
+          },
+          {
+            "signal_window": 40,
+            "rebal": 7,
+            "top_n": 3,
+            "target_vol": 1.25
+          },
+          {
+            "signal_window": 60,
+            "rebal": 7,
+            "top_n": 4,
+            "target_vol": 0.99
+          }
+        ],
+        "distinct_chosen_configs": 3,
+        "folds_chosen_beats_published": 1,
+        "published_rank_in_design": [
+          27,
+          17,
+          16,
+          13,
+          9
+        ],
+        "design_sharpe_gap_chosen_minus_published": [
+          0.4977,
+          0.3312,
+          0.2459,
+          0.144,
+          0.027
+        ]
+      },
+      "note": "The 23-candidate in-sample sweep accepts nothing. The 81-config walk-forward does NOT recover the published configuration: the design-window argmax is a different config in every fold (3 distinct configs), it beats the published config in-sample (design Sharpe +0.03 to +0.50) and loses out-of-sample in 4 of 5 folds (mean test Sharpe 0.539 vs 1.260; 5y CAGR 23.91% vs 76.13%). The published config is never the design-window argmax (rank 9-27 of 81). The fragile axis is the signal window: the walk-forward picks 40 in 4/5 folds while the full sample prefers 60 (40d 0.893 vs 60d 1.486). Verdict: the parameter surface is noise-dominated; the headline's specific parameter values are not reproducible by causal selection."
+    },
+    "2_look_ahead": {
+      "verdict": "CLOSED - NONE",
+      "evidence": {
+        "selection_signal_lookahead": "NONE",
+        "fill_convention_lookahead": "NONE",
+        "headline_is_reproducible_causally": true,
+        "signal_shift_cagr": {
+          "0": 53.8,
+          "1": 47.51,
+          "2": 42.2,
+          "5": 61.84
+        },
+        "same_bar_corr_level": 0.998792,
+        "next_bar_corr_level": 0.998962
+      },
+      "note": "100% of plan name-slots reproduce from data <= the decision bar; 452/452 rebalances exact. Shifting the signal 1/2/5 sessions gives 47.5/42.2/61.8% vs 53.8% at 0 - non-monotone, so there is no one-day information leak. The engine fills next-bar (causal)."
+    },
+    "3_survivorship": {
+      "verdict": "PRESENT - measured, direction is conservative",
+      "evidence": {
+        "membership_intervals": 1262,
+        "pct_in_window_with_price_file": 84.19,
+        "pct_removed_inside_window_with_price_file": 50.97,
+        "pct_current_with_price_file": 98.97,
+        "missing_tickers_in_window": 111,
+        "implied_bias_pp": 6.8531,
+        "extrapolated_cagr_with_all_present": 60.5022,
+        "random_deletion_cagr_mean": 46.3295,
+        "random_deletion_cagr_std": 4.1411,
+        "no_removed_z": 0.843,
+        "paired_t_stat": -0.446
+      },
+      "note": "Only 52.4% of membership intervals have a price file; 51.0% of names removed inside 2017-2025 do. That is a real gap. But the measured effect is -6.85pp (the panel UNDERSTATES), it is indistinguishable from deleting 98 random names (-7.3 +- 4.1pp, z=0.84), and the paired test is insignificant (t=-0.45). The classic survivorship trap inflates CAGR; this one does not."
+    },
+    "4_zero_friction": {
+      "verdict": "CLOSED - priced, headline is the optimistic rung",
+      "evidence": {
+        "A_as_reported": 53.77,
+        "B_retail_100k_1m": 49.92,
+        "C_10m": 45.33,
+        "D_stressed_25_50m": 34.82,
+        "plan_required_cagr_pct": 29.62,
+        "turnover_x_nav": 34.5663
+      },
+      "note": "The 53.80% headline assumes 2.5% financing and 2.5bp/side. The honest ladder is A 53.77 / B 49.92 / C 45.33 / D 34.82. All four clear the 29.62% plan bar. Quote the ladder, not the headline."
+    },
+    "5_regime_dependence": {
+      "verdict": "CLOSED - tested, but the sample is one bull market",
+      "evidence": {
+        "regime_on": {
+          "name": "regime ON (headline)",
+          "cagr": 53.8,
+          "sharpe": 1.486,
+          "maxdd": -25.85,
+          "gross": 1.485,
+          "h1": 1.494,
+          "h2": 1.511
+        },
+        "regime_off": {
+          "name": "regime OFF (always full)",
+          "cagr": 49.97,
+          "sharpe": 1.074,
+          "maxdd": -71.01,
+          "gross": 1.99,
+          "h1": 1.176,
+          "h2": 0.982
+        },
+        "regime_half": {
+          "name": "regime half (0.5 flat)",
+          "cagr": 26.61,
+          "sharpe": 1.112,
+          "maxdd": -44.72,
+          "gross": 0.995,
+          "h1": 1.24,
+          "h2": 1.006
+        },
+        "calendar_years": [
+          {
+            "year": 2017,
+            "ret": 50.86,
+            "sharpe": 1.58,
+            "maxdd": -15.74,
+            "vol": 28.9,
+            "sessions": 250,
+            "share_of_log_return": 10.65
+          },
+          {
+            "year": 2018,
+            "ret": -2.22,
+            "sharpe": -0.042,
+            "maxdd": -15.12,
+            "vol": 17.43,
+            "sessions": 251,
+            "share_of_log_return": -0.58
+          },
+          {
+            "year": 2019,
+            "ret": 55.57,
+            "sharpe": 1.862,
+            "maxdd": -12.81,
+            "vol": 25.51,
+            "sessions": 252,
+            "share_of_log_return": 11.45
+          },
+          {
+            "year": 2020,
+            "ret": 95.74,
+            "sharpe": 1.99,
+            "maxdd": -21.58,
+            "vol": 37.1,
+            "sessions": 253,
+            "share_of_log_return": 17.4
+          },
+          {
+            "year": 2021,
+            "ret": 26.09,
+            "sharpe": 1.079,
+            "maxdd": -25.85,
+            "vol": 24.2,
+            "sessions": 252,
+            "share_of_log_return": 6.01
+          },
+          {
+            "year": 2022,
+            "ret": 2.51,
+            "sharpe": 0.222,
+            "maxdd": -15.01,
+            "vol": 24.52,
+            "sessions": 251,
+            "share_of_log_return": 0.64
+          },
+          {
+            "year": 2023,
+            "ret": 55.4,
+            "sharpe": 1.394,
+            "maxdd": -18.28,
+            "vol": 36.75,
+            "sessions": 250,
+            "share_of_log_return": 11.42
+          },
+          {
+            "year": 2024,
+            "ret": 92.41,
+            "sharpe": 1.681,
+            "maxdd": -15.09,
+            "vol": 44.81,
+            "sessions": 252,
+            "share_of_log_return": 16.95
+          },
+          {
+            "year": 2025,
+            "ret": 173.65,
+            "sharpe": 2.61,
+            "maxdd": -20.72,
+            "vol": 42.45,
+            "sessions": 249,
+            "share_of_log_return": 26.07
+          }
+        ]
+      },
+      "note": "Regime OFF is 49.97% CAGR / 1.074 Sharpe / -71.01% maxDD vs 53.80 / 1.486 / -25.85 with it on. Calendar years 2017-2025: one negative year (2018 -2.22%), 2022 +2.51% while SPY fell -18.18%. Caveat: the panel has no 2000-2002 or 2008, so the bear-market behaviour is untested out of sample."
+    }
+  },
+  "sources": [
+    "results/audit_lookahead.json",
+    "results/audit_survivorship.json",
+    "results/audit_haircut.json",
+    "results/audit_sweep.json",
+    "results/audit_regime.json",
+    "results/audit_decomp.json",
+    "results/walkforward_v8_full.json"
+  ]
+}

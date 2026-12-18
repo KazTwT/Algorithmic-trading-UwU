@@ -1,0 +1,407 @@
+{
+  "headline": {
+    "cagr": 53.8043,
+    "sharpe": 1.4859,
+    "maxdd": -25.846,
+    "vol": 32.5166,
+    "n": 2260,
+    "start": "2017-01-04",
+    "end": "2025-12-30",
+    "avg_gross": 1.485,
+    "n_rebalances": 452
+  },
+  "calendar_years": [
+    {
+      "year": 2017,
+      "ret": 50.86,
+      "sharpe": 1.58,
+      "maxdd": -15.74,
+      "vol": 28.9,
+      "sessions": 250,
+      "share_of_log_return": 10.65
+    },
+    {
+      "year": 2018,
+      "ret": -2.22,
+      "sharpe": -0.042,
+      "maxdd": -15.12,
+      "vol": 17.43,
+      "sessions": 251,
+      "share_of_log_return": -0.58
+    },
+    {
+      "year": 2019,
+      "ret": 55.57,
+      "sharpe": 1.862,
+      "maxdd": -12.81,
+      "vol": 25.51,
+      "sessions": 252,
+      "share_of_log_return": 11.45
+    },
+    {
+      "year": 2020,
+      "ret": 95.74,
+      "sharpe": 1.99,
+      "maxdd": -21.58,
+      "vol": 37.1,
+      "sessions": 253,
+      "share_of_log_return": 17.4
+    },
+    {
+      "year": 2021,
+      "ret": 26.09,
+      "sharpe": 1.079,
+      "maxdd": -25.85,
+      "vol": 24.2,
+      "sessions": 252,
+      "share_of_log_return": 6.01
+    },
+    {
+      "year": 2022,
+      "ret": 2.51,
+      "sharpe": 0.222,
+      "maxdd": -15.01,
+      "vol": 24.52,
+      "sessions": 251,
+      "share_of_log_return": 0.64
+    },
+    {
+      "year": 2023,
+      "ret": 55.4,
+      "sharpe": 1.394,
+      "maxdd": -18.28,
+      "vol": 36.75,
+      "sessions": 250,
+      "share_of_log_return": 11.42
+    },
+    {
+      "year": 2024,
+      "ret": 92.41,
+      "sharpe": 1.681,
+      "maxdd": -15.09,
+      "vol": 44.81,
+      "sessions": 252,
+      "share_of_log_return": 16.95
+    },
+    {
+      "year": 2025,
+      "ret": 173.65,
+      "sharpe": 2.61,
+      "maxdd": -20.72,
+      "vol": 42.45,
+      "sessions": 249,
+      "share_of_log_return": 26.07
+    }
+  ],
+  "total_log_return": 3.8609,
+  "total_multiple": 47.5096,
+  "best_days": [
+    {
+      "date": "2025-07-23",
+      "ret": 16.82
+    },
+    {
+      "date": "2024-11-06",
+      "ret": 16.48
+    },
+    {
+      "date": "2024-02-14",
+      "ret": 16.09
+    },
+    {
+      "date": "2025-09-04",
+      "ret": 11.22
+    },
+    {
+      "date": "2025-09-15",
+      "ret": 11.04
+    },
+    {
+      "date": "2023-02-07",
+      "ret": 10.54
+    },
+    {
+      "date": "2023-05-25",
+      "ret": 10.01
+    },
+    {
+      "date": "2020-07-06",
+      "ret": 9.3
+    },
+    {
+      "date": "2025-05-15",
+      "ret": 8.95
+    },
+    {
+      "date": "2022-04-08",
+      "ret": 8.82
+    }
+  ],
+  "worst_days": [
+    {
+      "date": "2017-01-17",
+      "ret": -12.78
+    },
+    {
+      "date": "2023-12-14",
+      "ret": -10.94
+    },
+    {
+      "date": "2020-09-03",
+      "ret": -8.6
+    },
+    {
+      "date": "2023-12-22",
+      "ret": -8.58
+    },
+    {
+      "date": "2025-07-29",
+      "ret": -8.22
+    },
+    {
+      "date": "2024-01-23",
+      "ret": -7.93
+    },
+    {
+      "date": "2021-09-28",
+      "ret": -7.44
+    },
+    {
+      "date": "2024-12-09",
+      "ret": -7.44
+    },
+    {
+      "date": "2020-06-11",
+      "ret": -7.31
+    },
+    {
+      "date": "2020-07-23",
+      "ret": -7.22
+    }
+  ],
+  "day_concentration": {
+    "top10_share_of_log_return": 29.09,
+    "bottom10_share_of_log_return": -23.47,
+    "n_positive": 1165,
+    "n_negative": 987,
+    "best_day": 16.82,
+    "worst_day": -12.78
+  },
+  "per_name": {
+    "method": "log contribution: sum over windows of w_i * log(C_ib/C_ia); additive to total log return",
+    "n_names": 197,
+    "windows": 452,
+    "sum_of_contributions": 3.797,
+    "portfolio_total_log_return": 3.8609,
+    "friction_and_cash_drag": 0.0639,
+    "attribution_gap": -0.0639,
+    "top20": [
+      {
+        "ticker": "STX",
+        "contrib": 0.3076,
+        "share": 8.1
+      },
+      {
+        "ticker": "GE",
+        "contrib": 0.2545,
+        "share": 6.7
+      },
+      {
+        "ticker": "AAPL",
+        "contrib": 0.2357,
+        "share": 6.21
+      },
+      {
+        "ticker": "APH",
+        "contrib": 0.2346,
+        "share": 6.18
+      },
+      {
+        "ticker": "WDC",
+        "contrib": 0.2233,
+        "share": 5.88
+      },
+      {
+        "ticker": "NVDA",
+        "contrib": 0.2171,
+        "share": 5.72
+      },
+      {
+        "ticker": "UBER",
+        "contrib": 0.1708,
+        "share": 4.5
+      },
+      {
+        "ticker": "UAL",
+        "contrib": 0.1695,
+        "share": 4.47
+      },
+      {
+        "ticker": "CMG",
+        "contrib": 0.1564,
+        "share": 4.12
+      },
+      {
+        "ticker": "GEV",
+        "contrib": 0.151,
+        "share": 3.98
+      },
+      {
+        "ticker": "KEYS",
+        "contrib": 0.1427,
+        "share": 3.76
+      },
+      {
+        "ticker": "WELL",
+        "contrib": 0.1395,
+        "share": 3.67
+      },
+      {
+        "ticker": "TSCO",
+        "contrib": 0.1385,
+        "share": 3.65
+      },
+      {
+        "ticker": "BMY",
+        "contrib": 0.1361,
+        "share": 3.58
+      },
+      {
+        "ticker": "LYV",
+        "contrib": 0.1361,
+        "share": 3.58
+      },
+      {
+        "ticker": "ALL",
+        "contrib": 0.1072,
+        "share": 2.82
+      },
+      {
+        "ticker": "PM",
+        "contrib": 0.106,
+        "share": 2.79
+      },
+      {
+        "ticker": "ABBV",
+        "contrib": 0.1,
+        "share": 2.63
+      },
+      {
+        "ticker": "LOW",
+        "contrib": 0.0979,
+        "share": 2.58
+      },
+      {
+        "ticker": "FDX",
+        "contrib": 0.0914,
+        "share": 2.41
+      }
+    ],
+    "bottom10": [
+      {
+        "ticker": "GDDY",
+        "contrib": -0.0396,
+        "share": -1.04
+      },
+      {
+        "ticker": "DAL",
+        "contrib": -0.0412,
+        "share": -1.09
+      },
+      {
+        "ticker": "NEE",
+        "contrib": -0.0421,
+        "share": -1.11
+      },
+      {
+        "ticker": "MRK",
+        "contrib": -0.0473,
+        "share": -1.25
+      },
+      {
+        "ticker": "FICO",
+        "contrib": -0.0543,
+        "share": -1.43
+      },
+      {
+        "ticker": "A",
+        "contrib": -0.0569,
+        "share": -1.5
+      },
+      {
+        "ticker": "SLB",
+        "contrib": -0.0768,
+        "share": -2.02
+      },
+      {
+        "ticker": "LDOS",
+        "contrib": -0.0866,
+        "share": -2.28
+      },
+      {
+        "ticker": "NKE",
+        "contrib": -0.099,
+        "share": -2.61
+      },
+      {
+        "ticker": "BA",
+        "contrib": -0.2066,
+        "share": -5.44
+      }
+    ],
+    "top5_share": 33.07,
+    "top10_share": 55.84,
+    "n_negative": 86,
+    "n_positive": 102
+  },
+  "beta_alpha": {
+    "beta": 0.5734,
+    "alpha_ann_pct": 39.35,
+    "t_alpha": 3.831,
+    "r2": 0.1062,
+    "strat": {
+      "cagr": 53.8,
+      "sharpe": 1.4859,
+      "vol": 32.52,
+      "maxdd": -25.85
+    },
+    "spy": {
+      "cagr": 15.01,
+      "sharpe": 0.8491,
+      "vol": 18.49,
+      "maxdd": -33.72
+    },
+    "spy_vol_matched": {
+      "k": 1.7588,
+      "cagr": 24.96,
+      "sharpe": 0.8491,
+      "vol": 32.52,
+      "maxdd": -53.47
+    }
+  },
+  "decomposition": {
+    "strategy_cagr": 53.8,
+    "spy_cagr": 15.01,
+    "beta_component_pp": 8.61,
+    "alpha_component_pp": 39.35,
+    "compounding_residual_pp": 5.85,
+    "beta_share_of_cagr_pct": 16.0,
+    "alpha_share_of_cagr_pct": 73.13,
+    "r2_note": "SPY explains 10.6% of the strategy's daily variance",
+    "realised_avg_gross": 1.485,
+    "leverage_note": "3.50x is a cap, not the operating leverage: realised average gross is 1.485x because the regime vote and vol target cut it",
+    "vol_matched_edge_pp": 28.84,
+    "vol_matched_dd_edge_pp": 27.62
+  },
+  "closure": {
+    "years_compound_to": 47.5062,
+    "headline_multiple": 47.5096,
+    "years_vs_headline_abs_diff": 0.003386,
+    "per_name_plus_drag": 3.860932,
+    "total_log_return": 3.860932,
+    "per_name_vs_total_abs_diff": 0.0,
+    "drag_share_of_log_return_pct": 1.66,
+    "closes": true,
+    "tolerance_note": "1e-2 on a 47.5x multiple = the 2dp rounding of the year returns"
+  }
+}

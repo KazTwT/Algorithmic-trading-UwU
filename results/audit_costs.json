@@ -1,0 +1,713 @@
+{
+  "meta": {
+    "plans_file": "results/headline_top4_plans.csv",
+    "n_rebalances": 452,
+    "rebalances_per_year": 50.41007633587786,
+    "years": 8.966,
+    "start": "2017-01-03",
+    "end": "2025-12-22",
+    "unique_names_held": 197,
+    "holding_episodes": 1712,
+    "reported": {
+      "cagr_pct": 53.8,
+      "sharpe": 1.486,
+      "maxdd_pct": -25.85,
+      "bp_per_side": 2.5
+    },
+    "avg_gross_leverage": 1.6089652350326291,
+    "max_gross_leverage": 3.5,
+    "avg_weight_per_name": 0.4247968961651568
+  },
+  "turnover": {
+    "sum_abs_dw_per_rebalance_mean": 0.6857023976658123,
+    "annual_notional_traded_x_nav": 34.56631021002808,
+    "annual_one_way_x_nav": 17.28315510501404,
+    "note": "sum|dw| counts both buys and sells; the brief's '33x one-way' is really 33x of total notional, i.e. ~17x bought + ~17x sold.",
+    "implied_backtest_cost_pct_per_year": 0.8641577552507019
+  },
+  "adv_distribution_usd": {
+    "note": "median daily dollar volume (close*volume) over each holding window",
+    "per_holding_episode": {
+      "p5": 113928566.30201341,
+      "p25": 182562416.33615494,
+      "p50": 318684352.7269366,
+      "p75": 670580052.2064209,
+      "p95": 3278432688.598046,
+      "mean": 1008873272.1743156,
+      "min": 56094932.60383606,
+      "max": 42034150490.5725
+    },
+    "per_unique_name": {
+      "p5": 120559214.33534895,
+      "p25": 168800235.97574234,
+      "p50": 263190678.07216644,
+      "p75": 557962796.7006083,
+      "p95": 1889879452.103148,
+      "mean": 770545815.4445479,
+      "min": 72415654.910799,
+      "max": 27995065021.152
+    },
+    "bucket_counts_episodes": {
+      "mid(100-500M)": 1075,
+      "large(>=500M)": 598,
+      "small(<100M)": 39
+    },
+    "bucket_counts_names": {
+      "mid(100-500M)": 134,
+      "large(>=500M)": 52,
+      "small(<100M)": 2
+    },
+    "spread_assumptions_bp": {
+      "large_ge_500M": 5.0,
+      "mid_100_500M": 15.0,
+      "small_lt_100M": 30.0
+    },
+    "impact_model": {
+      "form": "impact_bp = k * sqrt(notional / ADV)",
+      "k_bp": 20.0
+    }
+  },
+  "cost_by_account_size": {
+    "$0.1M": {
+      "nav": 100000.0,
+      "annual_cost_pct_nav": 4.1268759225935145,
+      "annual_cost_dollars": 4126.8759225935155,
+      "spread_component_pct": 4.051167072668821,
+      "impact_component_pct": 0.07570884992469501,
+      "avg_cost_bp_per_side": 12.06284920504146,
+      "net_cagr_pct": 47.45286483105116,
+      "cagr_drag_pts": 6.347135168948839,
+      "median_participation_pct": 0.00201257282891177,
+      "p95_participation_pct": 0.026624481817246182,
+      "max_participation_pct": 0.10127232890403345,
+      "n_legs_over_5pct_adv": 0,
+      "n_legs_over_10pct_adv": 0,
+      "n_legs_over_100pct_adv": 0,
+      "pct_legs_over_5pct_adv": 0.0
+    },
+    "$1M": {
+      "nav": 1000000.0,
+      "annual_cost_pct_nav": 4.290579477462725,
+      "annual_cost_dollars": 42905.79477462725,
+      "spread_component_pct": 4.051167072668821,
+      "impact_component_pct": 0.23941240479390347,
+      "avg_cost_bp_per_side": 12.541354334285929,
+      "net_cagr_pct": 47.20108876366231,
+      "cagr_drag_pts": 6.598911236337685,
+      "median_participation_pct": 0.0201257282891177,
+      "p95_participation_pct": 0.2662448181724618,
+      "max_participation_pct": 1.0127232890403344,
+      "n_legs_over_5pct_adv": 0,
+      "n_legs_over_10pct_adv": 0,
+      "n_legs_over_100pct_adv": 0,
+      "pct_legs_over_5pct_adv": 0.0
+    },
+    "$10M": {
+      "nav": 10000000.0,
+      "annual_cost_pct_nav": 4.808255571915771,
+      "annual_cost_dollars": 480825.5571915771,
+      "spread_component_pct": 4.051167072668821,
+      "impact_component_pct": 0.7570884992469498,
+      "avg_cost_bp_per_side": 14.054520414771693,
+      "net_cagr_pct": 46.40490293039352,
+      "cagr_drag_pts": 7.395097069606479,
+      "median_participation_pct": 0.20125728289117703,
+      "p95_participation_pct": 2.6624481817246184,
+      "max_participation_pct": 10.127232890403345,
+      "n_legs_over_5pct_adv": 19,
+      "n_legs_over_10pct_adv": 2,
+      "n_legs_over_100pct_adv": 0,
+      "pct_legs_over_5pct_adv": 1.014957264957265
+    },
+    "$25M": {
+      "nav": 25000000.0,
+      "annual_cost_pct_nav": 5.2482290966383385,
+      "annual_cost_dollars": 1312057.2741595847,
+      "spread_component_pct": 4.051167072668821,
+      "impact_component_pct": 1.197062023969517,
+      "avg_cost_bp_per_side": 15.34056205558835,
+      "net_cagr_pct": 45.728223649370214,
+      "cagr_drag_pts": 8.071776350629783,
+      "median_participation_pct": 0.5031432072279426,
+      "p95_participation_pct": 6.656120454311545,
+      "max_participation_pct": 25.318082226008364,
+      "n_legs_over_5pct_adv": 153,
+      "n_legs_over_10pct_adv": 43,
+      "n_legs_over_100pct_adv": 0,
+      "pct_legs_over_5pct_adv": 8.173076923076923
+    },
+    "$50M": {
+      "nav": 50000000.0,
+      "annual_cost_pct_nav": 5.744068421968299,
+      "annual_cost_dollars": 2872034.2109841495,
+      "spread_component_pct": 4.051167072668821,
+      "impact_component_pct": 1.6929013492994787,
+      "avg_cost_bp_per_side": 16.789899308167033,
+      "net_cagr_pct": 44.965622767012746,
+      "cagr_drag_pts": 8.83437723298725,
+      "median_participation_pct": 1.0062864144558852,
+      "p95_participation_pct": 13.31224090862309,
+      "max_participation_pct": 50.63616445201673,
+      "n_legs_over_5pct_adv": 325,
+      "n_legs_over_10pct_adv": 153,
+      "n_legs_over_100pct_adv": 0,
+      "pct_legs_over_5pct_adv": 17.36111111111111
+    },
+    "$100M": {
+      "nav": 100000000.0,
+      "annual_cost_pct_nav": 6.445291120607856,
+      "annual_cost_dollars": 6445291.120607856,
+      "spread_component_pct": 4.051167072668821,
+      "impact_component_pct": 2.394124047939034,
+      "avg_cost_bp_per_side": 18.839571707216372,
+      "net_cagr_pct": 43.88714225650509,
+      "cagr_drag_pts": 9.912857743494904,
+      "median_participation_pct": 2.0125728289117704,
+      "p95_participation_pct": 26.62448181724618,
+      "max_participation_pct": 101.27232890403346,
+      "n_legs_over_5pct_adv": 576,
+      "n_legs_over_10pct_adv": 325,
+      "n_legs_over_100pct_adv": 2,
+      "pct_legs_over_5pct_adv": 30.76923076923077
+    },
+    "$250M": {
+      "nav": 250000000.0,
+      "annual_cost_pct_nav": 7.836609568903569,
+      "annual_cost_dollars": 19591523.922258925,
+      "spread_component_pct": 4.051167072668822,
+      "impact_component_pct": 3.78544249623475,
+      "avg_cost_bp_per_side": 22.90639245801717,
+      "net_cagr_pct": 41.74729448302627,
+      "cagr_drag_pts": 12.052705516973724,
+      "median_participation_pct": 5.031432072279425,
+      "p95_participation_pct": 66.56120454311545,
+      "max_participation_pct": 253.18082226008363,
+      "n_legs_over_5pct_adv": 941,
+      "n_legs_over_10pct_adv": 655,
+      "n_legs_over_100pct_adv": 43,
+      "pct_legs_over_5pct_adv": 50.26709401709402
+    }
+  },
+  "net_performance_by_account_size": {
+    "$0.1M": {
+      "sharpe": 1.2847247127711943,
+      "cagr": 47.38928578046979,
+      "maxdd": -29.539392659819775,
+      "vol": 34.926155615084866
+    },
+    "$1M": {
+      "sharpe": 1.279819325921769,
+      "cagr": 47.14540024828617,
+      "maxdd": -29.593916327914727,
+      "vol": 34.93213729679452
+    },
+    "$10M": {
+      "sharpe": 1.2643058133722023,
+      "cagr": 46.376622855786295,
+      "maxdd": -29.766099707793046,
+      "vol": 34.95139492617659
+    },
+    "$25M": {
+      "sharpe": 1.2511196990430673,
+      "cagr": 45.72616267733955,
+      "maxdd": -29.912157495264047,
+      "vol": 34.968169907730044
+    },
+    "$50M": {
+      "sharpe": 1.2362585801111385,
+      "cagr": 44.99631739016048,
+      "maxdd": -30.07645198732837,
+      "vol": 34.98752339808195
+    },
+    "$100M": {
+      "sharpe": 1.2152417214687454,
+      "cagr": 43.9699349338909,
+      "maxdd": -30.323795616303418,
+      "vol": 35.01570322420025
+    },
+    "$250M": {
+      "sharpe": 1.1735477758113977,
+      "cagr": 41.953335769384026,
+      "maxdd": -30.898841598243397,
+      "vol": 35.074416203293694
+    }
+  },
+  "k_sensitivity": {
+    "k=10bp": {
+      "annual_cost_pct_nav": {
+        "$0.1M": 4.089021497631168,
+        "$1M": 4.170873275065773,
+        "$10M": 4.429711322292295,
+        "$25M": 4.649698084653579,
+        "$50M": 4.89761774731856,
+        "$100M": 5.2482290966383385,
+        "$250M": 5.943888320786195
+      },
+      "net_cagr_pct": {
+        "$0.1M": 47.51108493664324,
+        "$1M": 47.38519690294882,
+        "$10M": 46.98710398631442,
+        "$25M": 46.64876434580278,
+        "$50M": 46.26746390462404,
+        "$100M": 45.728223649370214,
+        "$250M": 44.658299762630804
+      },
+      "breakeven_nav_net_cagr_0": 66758663849.9639,
+      "breakeven_nav_net_cagr_10": 41640922824.89045
+    },
+    "k=20bp": {
+      "annual_cost_pct_nav": {
+        "$0.1M": 4.1268759225935145,
+        "$1M": 4.290579477462725,
+        "$10M": 4.808255571915771,
+        "$25M": 5.2482290966383385,
+        "$50M": 5.744068421968299,
+        "$100M": 6.445291120607856,
+        "$250M": 7.836609568903569
+      },
+      "net_cagr_pct": {
+        "$0.1M": 47.45286483105116,
+        "$1M": 47.20108876366231,
+        "$10M": 46.40490293039352,
+        "$25M": 45.728223649370214,
+        "$50M": 44.965622767012746,
+        "$100M": 43.88714225650509,
+        "$250M": 41.74729448302627
+      },
+      "breakeven_nav_net_cagr_0": 16689665962.490974,
+      "breakeven_nav_net_cagr_10": 10410230706.222612
+    },
+    "k=30bp": {
+      "annual_cost_pct_nav": {
+        "$0.1M": 4.164730347555863,
+        "$1M": 4.410285679859676,
+        "$10M": 5.186799821539245,
+        "$25M": 5.846760108623097,
+        "$50M": 6.5905190966180385,
+        "$100M": 7.642353144577371,
+        "$250M": 9.729330817020946
+      },
+      "net_cagr_pct": {
+        "$0.1M": 47.39464472545907,
+        "$1M": 47.016980624375805,
+        "$10M": 45.822701874472614,
+        "$25M": 44.80768295293767,
+        "$50M": 43.663781629401434,
+        "$100M": 42.04606086363998,
+        "$250M": 38.83628920342177
+      },
+      "breakeven_nav_net_cagr_0": 7417629316.662653,
+      "breakeven_nav_net_cagr_10": 4626769202.765607
+    },
+    "k=50bp": {
+      "annual_cost_pct_nav": {
+        "$0.1M": 4.2404391974805575,
+        "$1M": 4.649698084653579,
+        "$10M": 5.943888320786195,
+        "$25M": 7.043822132592613,
+        "$50M": 8.283420445917516,
+        "$100M": 10.036477192516406,
+        "$250M": 13.514773313255695
+      },
+      "net_cagr_pct": {
+        "$0.1M": 47.27820451427487,
+        "$1M": 46.64876434580278,
+        "$10M": 44.658299762630804,
+        "$25M": 42.96660156007255,
+        "$50M": 41.060099354178845,
+        "$100M": 38.36389807790977,
+        "$250M": 33.014278644212716
+      },
+      "breakeven_nav_net_cagr_0": 2670346553.998555,
+      "breakeven_nav_net_cagr_10": 1665636912.9956176
+    },
+    "k=100bp": {
+      "annual_cost_pct_nav": {
+        "$0.1M": 4.429711322292295,
+        "$1M": 5.2482290966383385,
+        "$10M": 7.836609568903569,
+        "$25M": 10.036477192516406,
+        "$50M": 12.515673819166212,
+        "$100M": 16.021787312363994,
+        "$250M": 22.978379553842565
+      },
+      "net_cagr_pct": {
+        "$0.1M": 46.98710398631442,
+        "$1M": 45.728223649370214,
+        "$10M": 41.74729448302627,
+        "$25M": 38.36389807790977,
+        "$50M": 34.55089366612236,
+        "$100M": 29.158491113584173,
+        "$250M": 18.45925224619012
+      },
+      "breakeven_nav_net_cagr_0": 667586638.4996388,
+      "breakeven_nav_net_cagr_10": 416409228.2489044
+    },
+    "k=200bp": {
+      "annual_cost_pct_nav": {
+        "$0.1M": 4.808255571915771,
+        "$1M": 6.4452911206078545,
+        "$10M": 11.62205206513832,
+        "$25M": 16.021787312363994,
+        "$50M": 20.980180565663602,
+        "$100M": 27.992407552059163,
+        "$250M": 41.90559203501631
+      },
+      "net_cagr_pct": {
+        "$0.1M": 46.40490293039352,
+        "$1M": 43.88714225650509,
+        "$10M": 35.92528392381724,
+        "$25M": 29.158491113584173,
+        "$50M": 21.53248229000937,
+        "$100M": 10.747677184932991,
+        "$250M": -10.650800549855099
+      },
+      "breakeven_nav_net_cagr_0": 166896659.6249097,
+      "breakeven_nav_net_cagr_10": 104102307.0622261
+    }
+  },
+  "spread_sensitivity": {
+    "all_5bp": {
+      "annual_cost_pct_nav": {
+        "$0.1M": 1.7862814735419903,
+        "$1M": 1.949985028411199,
+        "$10M": 2.4676611228642455,
+        "$25M": 2.907634647586813,
+        "$50M": 3.4034739729167733,
+        "$100M": 4.10469667155633,
+        "$250M": 5.496015119852045
+      },
+      "net_cagr_pct": {
+        "$0.1M": 51.05269909369239,
+        "$1M": 50.800923026303565,
+        "$10M": 50.00473719303476,
+        "$25M": 49.32805791201147,
+        "$50M": 48.56545702965398,
+        "$100M": 47.48697651914635,
+        "$250M": 45.34712874566753
+      },
+      "breakeven_nav_net_cagr_0": 19311244167.64168
+    },
+    "all_15bp": {
+      "annual_cost_pct_nav": {
+        "$0.1M": 5.207426720776581,
+        "$1M": 5.37113027564579,
+        "$10M": 5.888806370098837,
+        "$25M": 6.3287798948214045,
+        "$50M": 6.824619220151365,
+        "$100M": 7.5258419187909205,
+        "$250M": 8.917160367086636
+      },
+      "net_cagr_pct": {
+        "$0.1M": 45.7909777034456,
+        "$1M": 45.53920163605676,
+        "$10M": 44.74301580278799,
+        "$25M": 44.06633652176466,
+        "$50M": 43.30373563940719,
+        "$100M": 42.22525512889954,
+        "$250M": 40.08540735542072
+      },
+      "breakeven_nav_net_cagr_0": 15543891775.473877
+    },
+    "all_30bp": {
+      "annual_cost_pct_nav": {
+        "$0.1M": 10.339144591628468,
+        "$1M": 10.502848146497676,
+        "$10M": 11.02052424095072,
+        "$25M": 11.460497765673287,
+        "$50M": 11.956337091003249,
+        "$100M": 12.657559789642809,
+        "$250M": 14.048878237938522
+      },
+      "net_cagr_pct": {
+        "$0.1M": 37.8983956180754,
+        "$1M": 37.64661955068655,
+        "$10M": 36.850433717417765,
+        "$25M": 36.173754436394475,
+        "$50M": 35.411153554036964,
+        "$100M": 34.33267304352936,
+        "$250M": 32.19282527005054
+      },
+      "breakeven_nav_net_cagr_0": 10658602590.517704
+    }
+  },
+  "capacity_thresholds": {
+    "leg_size_distribution": {
+      "p10": 0.007233609553020538,
+      "p25": 0.027745370159106997,
+      "p50": 0.07954545454545459,
+      "p75": 0.21559353917710378,
+      "p90": 0.4463986547808127,
+      "p95": 0.706593834131206,
+      "p99": 0.875,
+      "mean": 0.16386520596320991,
+      "max": 0.875,
+      "n_legs": 1872
+    },
+    "nav_at_breach": {
+      "5pct_of_adv": {
+        "5pct_of_legs": 18735479.577680316,
+        "25pct_of_legs": 75387848.93406606,
+        "50pct_of_legs": 248360200.26391822,
+        "75pct_of_legs": 855132983.8803884
+      },
+      "10pct_of_adv": {
+        "5pct_of_legs": 37470959.15536063,
+        "25pct_of_legs": 150775697.8681321,
+        "50pct_of_legs": 496720400.52783644,
+        "75pct_of_legs": 1710265967.7607768
+      },
+      "25pct_of_adv": {
+        "5pct_of_legs": 93677397.8884016,
+        "25pct_of_legs": 376939244.6703303,
+        "50pct_of_legs": 1241801001.3195908,
+        "75pct_of_legs": 4275664919.4019423
+      }
+    }
+  },
+  "realistic_scenario_k100": {
+    "note": "k=100bp: impact of trading 100% of one day's ADV. Empirically defensible (0.5-1.0 x 2% daily vol). The brief's k=10-30bp is 3-10x too optimistic.",
+    "cost_by_account_size": {
+      "$0.1M": {
+        "nav": 100000.0,
+        "annual_cost_pct_nav": 4.429711322292295,
+        "annual_cost_dollars": 4429.711322292296,
+        "spread_component_pct": 4.051167072668821,
+        "impact_component_pct": 0.37854424962347505,
+        "avg_cost_bp_per_side": 12.948036409366011,
+        "net_cagr_pct": 46.98710398631442,
+        "cagr_drag_pts": 6.812896013685574,
+        "median_participation_pct": 0.00201257282891177,
+        "p95_participation_pct": 0.026624481817246182,
+        "max_participation_pct": 0.10127232890403345,
+        "n_legs_over_5pct_adv": 0,
+        "n_legs_over_10pct_adv": 0,
+        "n_legs_over_100pct_adv": 0,
+        "pct_legs_over_5pct_adv": 0.0
+      },
+      "$1M": {
+        "nav": 1000000.0,
+        "annual_cost_pct_nav": 5.2482290966383385,
+        "annual_cost_dollars": 52482.29096638338,
+        "spread_component_pct": 4.051167072668821,
+        "impact_component_pct": 1.1970620239695173,
+        "avg_cost_bp_per_side": 15.340562055588347,
+        "net_cagr_pct": 45.728223649370214,
+        "cagr_drag_pts": 8.071776350629783,
+        "median_participation_pct": 0.0201257282891177,
+        "p95_participation_pct": 0.2662448181724618,
+        "max_participation_pct": 1.0127232890403344,
+        "n_legs_over_5pct_adv": 0,
+        "n_legs_over_10pct_adv": 0,
+        "n_legs_over_100pct_adv": 0,
+        "pct_legs_over_5pct_adv": 0.0
+      },
+      "$10M": {
+        "nav": 10000000.0,
+        "annual_cost_pct_nav": 7.836609568903569,
+        "annual_cost_dollars": 783660.9568903568,
+        "spread_component_pct": 4.051167072668821,
+        "impact_component_pct": 3.78544249623475,
+        "avg_cost_bp_per_side": 22.90639245801716,
+        "net_cagr_pct": 41.74729448302627,
+        "cagr_drag_pts": 12.052705516973724,
+        "median_participation_pct": 0.20125728289117703,
+        "p95_participation_pct": 2.6624481817246184,
+        "max_participation_pct": 10.127232890403345,
+        "n_legs_over_5pct_adv": 19,
+        "n_legs_over_10pct_adv": 2,
+        "n_legs_over_100pct_adv": 0,
+        "pct_legs_over_5pct_adv": 1.014957264957265
+      },
+      "$25M": {
+        "nav": 25000000.0,
+        "annual_cost_pct_nav": 10.036477192516406,
+        "annual_cost_dollars": 2509119.2981291013,
+        "spread_component_pct": 4.051167072668821,
+        "impact_component_pct": 5.985310119847586,
+        "avg_cost_bp_per_side": 29.336600662100437,
+        "net_cagr_pct": 38.36389807790977,
+        "cagr_drag_pts": 15.43610192209023,
+        "median_participation_pct": 0.5031432072279426,
+        "p95_participation_pct": 6.656120454311545,
+        "max_participation_pct": 25.318082226008364,
+        "n_legs_over_5pct_adv": 153,
+        "n_legs_over_10pct_adv": 43,
+        "n_legs_over_100pct_adv": 0,
+        "pct_legs_over_5pct_adv": 8.173076923076923
+      },
+      "$50M": {
+        "nav": 50000000.0,
+        "annual_cost_pct_nav": 12.515673819166212,
+        "annual_cost_dollars": 6257836.909583106,
+        "spread_component_pct": 4.051167072668821,
+        "impact_component_pct": 8.464506746497392,
+        "avg_cost_bp_per_side": 36.58328692499387,
+        "net_cagr_pct": 34.55089366612236,
+        "cagr_drag_pts": 19.249106333877634,
+        "median_participation_pct": 1.0062864144558852,
+        "p95_participation_pct": 13.31224090862309,
+        "max_participation_pct": 50.63616445201673,
+        "n_legs_over_5pct_adv": 325,
+        "n_legs_over_10pct_adv": 153,
+        "n_legs_over_100pct_adv": 0,
+        "pct_legs_over_5pct_adv": 17.36111111111111
+      },
+      "$100M": {
+        "nav": 100000000.0,
+        "annual_cost_pct_nav": 16.021787312363994,
+        "annual_cost_dollars": 16021787.312363995,
+        "spread_component_pct": 4.051167072668821,
+        "impact_component_pct": 11.970620239695172,
+        "avg_cost_bp_per_side": 46.83164892024056,
+        "net_cagr_pct": 29.158491113584173,
+        "cagr_drag_pts": 24.641508886415824,
+        "median_participation_pct": 2.0125728289117704,
+        "p95_participation_pct": 26.62448181724618,
+        "max_participation_pct": 101.27232890403346,
+        "n_legs_over_5pct_adv": 576,
+        "n_legs_over_10pct_adv": 325,
+        "n_legs_over_100pct_adv": 2,
+        "pct_legs_over_5pct_adv": 30.76923076923077
+      },
+      "$250M": {
+        "nav": 250000000.0,
+        "annual_cost_pct_nav": 22.978379553842565,
+        "annual_cost_dollars": 57445948.88460642,
+        "spread_component_pct": 4.051167072668822,
+        "impact_component_pct": 18.927212481173747,
+        "avg_cost_bp_per_side": 67.16575267424454,
+        "net_cagr_pct": 18.45925224619012,
+        "cagr_drag_pts": 35.34074775380988,
+        "median_participation_pct": 5.031432072279425,
+        "p95_participation_pct": 66.56120454311545,
+        "max_participation_pct": 253.18082226008363,
+        "n_legs_over_5pct_adv": 941,
+        "n_legs_over_10pct_adv": 655,
+        "n_legs_over_100pct_adv": 43,
+        "pct_legs_over_5pct_adv": 50.26709401709402
+      }
+    },
+    "net_performance": {
+      "$0.1M": {
+        "sharpe": 1.2756500605676822,
+        "cagr": 46.93841538167438,
+        "maxdd": -29.6402279039204,
+        "vol": 34.93726199034652
+      },
+      "$1M": {
+        "sharpe": 1.2511196990430673,
+        "cagr": 45.72616267733955,
+        "maxdd": -29.912157495264047,
+        "vol": 34.968169907730044
+      },
+      "$10M": {
+        "sharpe": 1.1735477758113977,
+        "cagr": 41.953335769384026,
+        "maxdd": -30.898841598243397,
+        "vol": 35.074416203293694
+      },
+      "$25M": {
+        "sharpe": 1.1076698462691372,
+        "cagr": 38.81808874353207,
+        "maxdd": -31.799428560742506,
+        "vol": 35.174808952827824
+      },
+      "$50M": {
+        "sharpe": 1.0335537692460017,
+        "cagr": 35.3616065553289,
+        "maxdd": -32.8018008107891,
+        "vol": 35.298960967749466
+      },
+      "$100M": {
+        "sharpe": 0.9291077745698668,
+        "cagr": 30.609184449268945,
+        "maxdd": -34.19692615887707,
+        "vol": 35.49422617676522
+      },
+      "$250M": {
+        "sharpe": 0.7238895562682163,
+        "cagr": 21.633322080999374,
+        "maxdd": -36.88876851545096,
+        "vol": 35.94852220349711
+      }
+    },
+    "breakeven_nav_net_cagr_0": 667586638.4996388,
+    "breakeven_nav_net_cagr_10": 416409228.2489044
+  },
+  "breakeven": {
+    "nav_net_cagr_0": 16689665962.490974,
+    "nav_net_cagr_10": 10410230706.222612,
+    "nav_net_cagr_25": 3756906649.380584,
+    "nav_net_sharpe_1_0": 1604186419.7181265,
+    "nav_net_sharpe_1_0_k100": 64167456.78872507
+  },
+  "five_pct_of_adv_test": {
+    "definition": "position notional / median ADV > 5%",
+    "threshold_adv_usd": 20000000.0,
+    "one_million_position": {
+      "episodes_over_5pct": 0,
+      "pct_of_episodes": 0.0,
+      "unique_names": 0,
+      "names": [],
+      "detail": []
+    },
+    "one_million_account": {
+      "note": "position = weight * $1M NAV (max ~$875k at 3.5x/4 names)",
+      "episodes_over_5pct": 0,
+      "pct_of_episodes": 0.0
+    },
+    "breach_by_account_size": {
+      "$1M": {
+        "episodes_over_5pct_adv": 0,
+        "pct_of_episodes": 0.0,
+        "median_participation_pct": 0.10370551611177325
+      },
+      "$10M": {
+        "episodes_over_5pct_adv": 82,
+        "pct_of_episodes": 4.789719626168224,
+        "median_participation_pct": 1.0370551611177325
+      },
+      "$50M": {
+        "episodes_over_5pct_adv": 879,
+        "pct_of_episodes": 51.34345794392523,
+        "median_participation_pct": 5.185275805588663
+      },
+      "$100M": {
+        "episodes_over_5pct_adv": 1233,
+        "pct_of_episodes": 72.02102803738318,
+        "median_participation_pct": 10.370551611177326
+      },
+      "$250M": {
+        "episodes_over_5pct_adv": 1461,
+        "pct_of_episodes": 85.33878504672897,
+        "median_participation_pct": 25.926379027943312
+      },
+      "$500M": {
+        "episodes_over_5pct_adv": 1552,
+        "pct_of_episodes": 90.65420560747664,
+        "median_participation_pct": 51.852758055886625
+      },
+      "$1000M": {
+        "episodes_over_5pct_adv": 1620,
+        "pct_of_episodes": 94.62616822429906,
+        "median_participation_pct": 103.70551611177325
+      }
+    }
+  },
+  "flagged_out_of_scope": {
+    "leverage_financing_is_free_in_the_backtest": {
+      "finding": "tools/loop/v8_trend.py run(): cash only accrues the bill rate when cash > 0. When gross > 1 cash is negative and NO financing is charged. Leverage is free in this backtest.",
+      "avg_gross_leverage": 1.6089652350326291,
+      "avg_borrowed_x_nav": 0.7918564506434593,
+      "pct_of_time_levered": 67.47787610619469,
+      "cost_at_5pct_financing_pct_nav_per_year": 3.959282253217297,
+      "cost_at_peak_leverage_pct_nav_per_year": 12.5,
+      "note": "The repo's own other scripts assume 5% financing. This is a separate ~4%/yr of NAV hole on top of the trading-cost hole."
+    },
+    "universe_filter": {
+      "MIN_DOLLAR_VOL": 5000000.0,
+      "note": "only $5M/day, but momentum ranking self-selects liquid names"
+    }
+  }
+}

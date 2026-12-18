@@ -1,0 +1,87 @@
+{
+  "signal_shift": {
+    "0": {
+      "cagr": 53.8,
+      "sharpe": 1.486,
+      "maxdd": -25.85,
+      "h1_sharpe": 1.494,
+      "h2_sharpe": 1.511,
+      "gross": 1.485,
+      "rebalances": 452
+    },
+    "1": {
+      "cagr": 47.51,
+      "sharpe": 1.334,
+      "maxdd": -44.22,
+      "h1_sharpe": 1.706,
+      "h2_sharpe": 1.07,
+      "gross": 1.422,
+      "rebalances": 452
+    },
+    "2": {
+      "cagr": 42.2,
+      "sharpe": 1.212,
+      "maxdd": -42.09,
+      "h1_sharpe": 1.446,
+      "h2_sharpe": 1.057,
+      "gross": 1.49,
+      "rebalances": 452
+    },
+    "5": {
+      "cagr": 61.84,
+      "sharpe": 1.567,
+      "maxdd": -35.83,
+      "h1_sharpe": 1.569,
+      "h2_sharpe": 1.606,
+      "gross": 1.494,
+      "rebalances": 452
+    }
+  },
+  "fill_convention": {
+    "n": 451,
+    "same_bar_corr_level": 0.998792,
+    "next_bar_corr_level": 0.998962,
+    "same_bar_corr_daily": 0.51059,
+    "next_bar_corr_daily": 0.438255,
+    "same_bar_final": 45.0348,
+    "next_bar_final": 59.8209,
+    "engine_final": 47.7227,
+    "same_bar_mae": 0.2917,
+    "next_bar_mae": 1.3425
+  },
+  "coverage": {
+    "membership_intervals": 1262,
+    "with_price_file": 661,
+    "without_price_file": 601,
+    "pct_covered": 0.5238,
+    "panel_tickers": 620,
+    "panel_tickers_dead_before_2025H2": 18,
+    "example_missing": [
+      "AAMRQ",
+      "ABI",
+      "ABKFQ",
+      "ABS",
+      "ACKH",
+      "ACS",
+      "ADS",
+      "AFS.A",
+      "AHM",
+      "ANDW",
+      "ANSS",
+      "ANV",
+      "APC",
+      "APCC",
+      "AS",
+      "ASC",
+      "ASH",
+      "ASN",
+      "ASND",
+      "ASO",
+      "AT",
+      "ATGE",
+      "ATI",
+      "AV",
+      "AVP"
+    ]
+  }
+}

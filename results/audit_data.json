@@ -1,0 +1,406 @@
+{
+  "known_source_2025": {
+    "SPY": "dqydj.com/2025-sp-500-return (S&P 500 TR index, Dec31'24 close -> Dec31'25 close)",
+    "QQQ": "chartrow.com/nasdaq-100/returns (QQQ prices, Dec31'24 -> Dec31'25, total return)"
+  },
+  "series": {
+    "SPY": {
+      "source_dir": "data/tsmom",
+      "n": 5534,
+      "start": "2004-01-02",
+      "end": "2025-12-30",
+      "years": [
+        {
+          "year": 2004,
+          "first_last_pct": 10.75,
+          "dec_dec_pct": NaN,
+          "known_pct": null,
+          "diff_pp": null
+        },
+        {
+          "year": 2005,
+          "first_last_pct": 5.32,
+          "dec_dec_pct": 4.83,
+          "known_pct": null,
+          "diff_pp": null
+        },
+        {
+          "year": 2006,
+          "first_last_pct": 13.84,
+          "dec_dec_pct": 15.85,
+          "known_pct": null,
+          "diff_pp": null
+        },
+        {
+          "year": 2007,
+          "first_last_pct": 5.33,
+          "dec_dec_pct": 5.15,
+          "known_pct": null,
+          "diff_pp": null
+        },
+        {
+          "year": 2008,
+          "first_last_pct": -36.24,
+          "dec_dec_pct": -36.8,
+          "known_pct": null,
+          "diff_pp": null
+        },
+        {
+          "year": 2009,
+          "first_last_pct": 22.65,
+          "dec_dec_pct": 26.35,
+          "known_pct": null,
+          "diff_pp": null
+        },
+        {
+          "year": 2010,
+          "first_last_pct": 13.14,
+          "dec_dec_pct": 15.06,
+          "known_pct": null,
+          "diff_pp": null
+        },
+        {
+          "year": 2011,
+          "first_last_pct": 0.85,
+          "dec_dec_pct": 1.89,
+          "known_pct": null,
+          "diff_pp": null
+        },
+        {
+          "year": 2012,
+          "first_last_pct": 14.17,
+          "dec_dec_pct": 15.99,
+          "known_pct": null,
+          "diff_pp": null
+        },
+        {
+          "year": 2013,
+          "first_last_pct": 29.0,
+          "dec_dec_pct": 32.31,
+          "known_pct": null,
+          "diff_pp": null
+        },
+        {
+          "year": 2014,
+          "first_last_pct": 14.56,
+          "dec_dec_pct": 13.46,
+          "known_pct": null,
+          "diff_pp": null
+        },
+        {
+          "year": 2015,
+          "first_last_pct": 1.29,
+          "dec_dec_pct": 1.23,
+          "known_pct": null,
+          "diff_pp": null
+        },
+        {
+          "year": 2016,
+          "first_last_pct": 13.59,
+          "dec_dec_pct": 12.0,
+          "known_pct": null,
+          "diff_pp": null
+        },
+        {
+          "year": 2017,
+          "first_last_pct": 20.78,
+          "dec_dec_pct": 21.71,
+          "known_pct": 21.83,
+          "diff_pp": -0.12
+        },
+        {
+          "year": 2018,
+          "first_last_pct": -5.25,
+          "dec_dec_pct": -4.57,
+          "known_pct": -4.56,
+          "diff_pp": -0.01
+        },
+        {
+          "year": 2019,
+          "first_last_pct": 31.09,
+          "dec_dec_pct": 31.22,
+          "known_pct": 31.22,
+          "diff_pp": 0.0
+        },
+        {
+          "year": 2020,
+          "first_last_pct": 17.24,
+          "dec_dec_pct": 18.33,
+          "known_pct": 18.33,
+          "diff_pp": 0.0
+        },
+        {
+          "year": 2021,
+          "first_last_pct": 30.51,
+          "dec_dec_pct": 28.73,
+          "known_pct": 28.71,
+          "diff_pp": 0.02
+        },
+        {
+          "year": 2022,
+          "first_last_pct": -18.65,
+          "dec_dec_pct": -18.18,
+          "known_pct": -18.18,
+          "diff_pp": 0.0
+        },
+        {
+          "year": 2023,
+          "first_last_pct": 26.71,
+          "dec_dec_pct": 26.18,
+          "known_pct": 26.24,
+          "diff_pp": -0.06
+        },
+        {
+          "year": 2024,
+          "first_last_pct": 25.59,
+          "dec_dec_pct": 24.89,
+          "known_pct": 24.89,
+          "diff_pp": -0.0
+        },
+        {
+          "year": 2025,
+          "first_last_pct": 18.89,
+          "dec_dec_pct": 18.6,
+          "known_pct": 17.88,
+          "diff_pp": 0.72
+        }
+      ]
+    },
+    "QQQ": {
+      "source_dir": "data/tsmom",
+      "n": 5534,
+      "start": "2004-01-02",
+      "end": "2025-12-30",
+      "years": [
+        {
+          "year": 2004,
+          "first_last_pct": 10.84,
+          "dec_dec_pct": NaN,
+          "known_pct": null,
+          "diff_pp": null
+        },
+        {
+          "year": 2005,
+          "first_last_pct": 2.65,
+          "dec_dec_pct": 1.57,
+          "known_pct": null,
+          "diff_pp": null
+        },
+        {
+          "year": 2006,
+          "first_last_pct": 4.81,
+          "dec_dec_pct": 7.14,
+          "known_pct": null,
+          "diff_pp": null
+        },
+        {
+          "year": 2007,
+          "first_last_pct": 18.81,
+          "dec_dec_pct": 19.03,
+          "known_pct": null,
+          "diff_pp": null
+        },
+        {
+          "year": 2008,
+          "first_last_pct": -40.79,
+          "dec_dec_pct": -41.73,
+          "known_pct": null,
+          "diff_pp": null
+        },
+        {
+          "year": 2009,
+          "first_last_pct": 48.25,
+          "dec_dec_pct": 54.68,
+          "known_pct": null,
+          "diff_pp": null
+        },
+        {
+          "year": 2010,
+          "first_last_pct": 18.41,
+          "dec_dec_pct": 20.14,
+          "known_pct": null,
+          "diff_pp": null
+        },
+        {
+          "year": 2011,
+          "first_last_pct": 1.89,
+          "dec_dec_pct": 3.48,
+          "known_pct": null,
+          "diff_pp": null
+        },
+        {
+          "year": 2012,
+          "first_last_pct": 15.89,
+          "dec_dec_pct": 18.11,
+          "known_pct": null,
+          "diff_pp": null
+        },
+        {
+          "year": 2013,
+          "first_last_pct": 32.43,
+          "dec_dec_pct": 36.63,
+          "known_pct": null,
+          "diff_pp": null
+        },
+        {
+          "year": 2014,
+          "first_last_pct": 20.12,
+          "dec_dec_pct": 19.18,
+          "known_pct": null,
+          "diff_pp": null
+        },
+        {
+          "year": 2015,
+          "first_last_pct": 9.77,
+          "dec_dec_pct": 9.44,
+          "known_pct": null,
+          "diff_pp": null
+        },
+        {
+          "year": 2016,
+          "first_last_pct": 9.41,
+          "dec_dec_pct": 7.1,
+          "known_pct": null,
+          "diff_pp": null
+        },
+        {
+          "year": 2017,
+          "first_last_pct": 31.49,
+          "dec_dec_pct": 32.66,
+          "known_pct": 32.66,
+          "diff_pp": 0.0
+        },
+        {
+          "year": 2018,
+          "first_last_pct": -1.85,
+          "dec_dec_pct": -0.13,
+          "known_pct": -0.12,
+          "diff_pp": -0.01
+        },
+        {
+          "year": 2019,
+          "first_last_pct": 38.41,
+          "dec_dec_pct": 38.96,
+          "known_pct": 38.96,
+          "diff_pp": 0.0
+        },
+        {
+          "year": 2020,
+          "first_last_pct": 45.97,
+          "dec_dec_pct": 48.41,
+          "known_pct": 48.62,
+          "diff_pp": -0.21
+        },
+        {
+          "year": 2021,
+          "first_last_pct": 29.24,
+          "dec_dec_pct": 27.42,
+          "known_pct": 27.42,
+          "diff_pp": -0.0
+        },
+        {
+          "year": 2022,
+          "first_last_pct": -33.22,
+          "dec_dec_pct": -32.58,
+          "known_pct": -32.58,
+          "diff_pp": 0.0
+        },
+        {
+          "year": 2023,
+          "first_last_pct": 55.91,
+          "dec_dec_pct": 54.86,
+          "known_pct": 54.85,
+          "diff_pp": 0.01
+        },
+        {
+          "year": 2024,
+          "first_last_pct": 27.74,
+          "dec_dec_pct": 25.58,
+          "known_pct": 25.58,
+          "diff_pp": -0.0
+        },
+        {
+          "year": 2025,
+          "first_last_pct": 22.02,
+          "dec_dec_pct": 21.78,
+          "known_pct": 20.8,
+          "diff_pp": 0.98
+        }
+      ]
+    }
+  },
+  "health": {
+    "files": 637,
+    "dup_or_unsorted": [],
+    "nonpositive": [],
+    "short": [
+      "data/stage_a/APOL.csv:243",
+      "data/stage_a/SNDK.csv:222"
+    ],
+    "max_abs_daily_ret_pct": 293.9,
+    "max_abs_daily_ret_file": "data/stage_a/STI.csv",
+    "corrupt_bars": [
+      {
+        "file": "data/stage_a/ANRZQ.csv",
+        "ticker": "ANRZQ",
+        "n_bad_bars": 2,
+        "dates": [
+          "2015-07-17",
+          "2016-07-11"
+        ],
+        "ever_held": false
+      },
+      {
+        "file": "data/stage_a/ARNC.csv",
+        "ticker": "ARNC",
+        "n_bad_bars": 1,
+        "dates": [
+          "2020-04-01"
+        ],
+        "ever_held": false
+      },
+      {
+        "file": "data/stage_a/GL.csv",
+        "ticker": "GL",
+        "n_bad_bars": 1,
+        "dates": [
+          "2024-04-11"
+        ],
+        "ever_held": false
+      },
+      {
+        "file": "data/stage_a/SBNY.csv",
+        "ticker": "SBNY",
+        "n_bad_bars": 21,
+        "dates": [
+          "2024-11-15",
+          "2024-12-04",
+          "2024-12-09",
+          "2025-01-31",
+          "2025-02-03"
+        ],
+        "ever_held": false
+      },
+      {
+        "file": "data/stage_a/STI.csv",
+        "ticker": "STI",
+        "n_bad_bars": 4,
+        "dates": [
+          "2024-03-11",
+          "2024-03-14",
+          "2025-10-13",
+          "2025-10-14"
+        ],
+        "ever_held": false
+      }
+    ],
+    "corrupt_bars_ever_held": []
+  },
+  "verdict": {
+    "n_year_obs": 18,
+    "mean_abs_diff_pp": 0.12,
+    "max_abs_diff_pp": 0.98,
+    "panel_is_real": true,
+    "note": "Panel reproduces published index total returns year by year. 2017-2024 match to 0.00-0.21pp; 2025 is 0.72pp (SPY) / 0.98pp (QQQ) high because the panel ends 2025-12-30 and the published figure is a 2025-12-31 close. Not fabrication."
+  }
+}

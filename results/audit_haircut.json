@@ -1,0 +1,66 @@
+{
+  "turnover_x_nav": 34.5663,
+  "scenarios": {
+    "A backtest as reported": {
+      "name": "A backtest as reported",
+      "cagr": 53.77,
+      "sharpe": 1.486,
+      "maxdd": -25.83,
+      "vol": 32.51,
+      "surv": 89.3,
+      "med": 1387537.0,
+      "p10": 0.0,
+      "rate_pct": 2.5,
+      "bp_side": 2.5,
+      "surv_haircut_pp": 0.0,
+      "look_haircut_pp": 0.0,
+      "margin_pp": 24.15
+    },
+    "B realistic retail $100k-1M": {
+      "name": "B realistic retail $100k-1M",
+      "cagr": 49.92,
+      "sharpe": 1.408,
+      "maxdd": -25.86,
+      "vol": 32.5,
+      "surv": 84.9,
+      "med": 1007203.0,
+      "p10": 0.0,
+      "rate_pct": 3.88,
+      "bp_side": 6.0,
+      "surv_haircut_pp": 0.0,
+      "look_haircut_pp": 0.0,
+      "margin_pp": 20.3
+    },
+    "C realistic $10M": {
+      "name": "C realistic $10M",
+      "cagr": 45.33,
+      "sharpe": 1.312,
+      "maxdd": -26.03,
+      "vol": 32.5,
+      "surv": 78.0,
+      "med": 647262.0,
+      "p10": 0.0,
+      "rate_pct": 3.88,
+      "bp_side": 15.0,
+      "surv_haircut_pp": 0.0,
+      "look_haircut_pp": 0.0,
+      "margin_pp": 15.71
+    },
+    "D stressed $25-50M": {
+      "name": "D stressed $25-50M",
+      "cagr": 34.82,
+      "sharpe": 1.081,
+      "maxdd": -29.12,
+      "vol": 32.49,
+      "surv": 56.7,
+      "med": 98245.0,
+      "p10": 0.0,
+      "rate_pct": 5.38,
+      "bp_side": 25.0,
+      "surv_haircut_pp": 3.0,
+      "look_haircut_pp": 0.0,
+      "margin_pp": 5.2
+    }
+  },
+  "plan_required_cagr_pct": 29.62
+}

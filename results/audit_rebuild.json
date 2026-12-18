@@ -1,0 +1,318 @@
+{
+  "claim": {
+    "cagr": 53.8,
+    "sharpe": 1.486,
+    "maxdd": -25.85,
+    "vol": 32.52,
+    "final_100k": 4750961,
+    "start": "2017-01-04",
+    "end": "2025-12-30"
+  },
+  "stages": {
+    "stage1_base_2.50x": {
+      "metrics": {
+        "cagr": 0.47389385940602624,
+        "sharpe": 1.1114023100479093,
+        "maxdd": -0.4610706286617242,
+        "vol": 0.4330500778860369,
+        "n": 2260,
+        "start": "2017-01-04",
+        "end": "2025-12-30",
+        "final_100k": 3242259.3528129226
+      },
+      "info": {
+        "rebalances": 452,
+        "avg_gross": 1.9880240343075646,
+        "turnover_per_rebal": 0.8159938144797516,
+        "avg_lev": 1.9804713269037826,
+        "peak_lev": 2.866582207360459,
+        "peak_fill_name": 0.6907645554820249,
+        "over_cap_fills": 95
+      },
+      "series_match": {
+        "bars": 2260,
+        "max_abs_return_diff": 0.0,
+        "bars_over_1e12": 0,
+        "corr": 1.0
+      },
+      "delta_vs_engine": {
+        "cagr_pp": 0.0,
+        "sharpe": 0.0,
+        "maxdd_pp": 0.0,
+        "vol_pp": 0.0
+      }
+    },
+    "stage2_caps_2.50x": {
+      "metrics": {
+        "cagr": 0.38546181849979333,
+        "sharpe": 1.4950658528389569,
+        "maxdd": -0.18644101075270836,
+        "vol": 0.23682615894969164,
+        "n": 2260,
+        "start": "2017-01-04",
+        "end": "2025-12-30",
+        "final_100k": 1861469.779078581
+      },
+      "info": {
+        "rebalances": 452,
+        "avg_gross": 1.0752508791748783,
+        "turnover_per_rebal": 0.4674236644993791,
+        "avg_lev": 1.0702990832273174,
+        "peak_lev": 2.6502970984226204,
+        "peak_fill_name": 0.6525188717406268,
+        "over_cap_fills": 18
+      },
+      "series_match": {
+        "bars": 2260,
+        "max_abs_return_diff": 0.0,
+        "bars_over_1e12": 0,
+        "corr": 0.9999999999999999
+      },
+      "delta_vs_engine": {
+        "cagr_pp": 0.0,
+        "sharpe": 0.0,
+        "maxdd_pp": 0.0,
+        "vol_pp": 0.0
+      }
+    },
+    "stage3_final_3.50x": {
+      "metrics": {
+        "cagr": 0.5380432831227908,
+        "sharpe": 1.4859341127221917,
+        "maxdd": -0.2584604973658625,
+        "vol": 0.32516602114889004,
+        "n": 2260,
+        "start": "2017-01-04",
+        "end": "2025-12-30",
+        "final_100k": 4750961.455058284
+      },
+      "info": {
+        "rebalances": 452,
+        "avg_gross": 1.485034757641395,
+        "turnover_per_rebal": 0.6519873146604866,
+        "avg_lev": 1.4744912086229045,
+        "peak_lev": 3.865719875024668,
+        "peak_fill_name": 0.9269868991536502,
+        "over_cap_fills": 18
+      },
+      "series_match": {
+        "bars": 2260,
+        "max_abs_return_diff": 0.0,
+        "bars_over_1e12": 0,
+        "corr": 0.9999999999999998
+      },
+      "delta_vs_engine": {
+        "cagr_pp": 0.0,
+        "sharpe": 0.0,
+        "maxdd_pp": 0.0,
+        "vol_pp": 0.0
+      }
+    }
+  },
+  "cap_paths": {
+    "SPY": {
+      "cap": 0.95,
+      "binds_frac": 0.6789,
+      "beta_median": 1.7205
+    },
+    "QQQ": {
+      "cap": 1.25,
+      "binds_frac": 0.1729,
+      "beta_median": -0.2491
+    },
+    "HYG": {
+      "cap": 0.75,
+      "binds_frac": 0.0787,
+      "beta_median": -0.4007
+    },
+    "IWM": {
+      "cap": 0.5,
+      "binds_frac": 0.2136,
+      "beta_median": -0.112
+    }
+  },
+  "diagnostics": {
+    "binary_regime_0.5": {
+      "metrics": {
+        "cagr": 0.5597866391107975,
+        "sharpe": 1.3546898449464557,
+        "maxdd": -0.47940434574613866,
+        "vol": 0.3816195394668737,
+        "n": 2260,
+        "start": "2017-01-04",
+        "end": "2025-12-30",
+        "final_100k": 5388373.72149349
+      },
+      "info": {
+        "rebalances": 452,
+        "avg_gross": 1.7622088706212822,
+        "turnover_per_rebal": 0.6897886324477971,
+        "avg_lev": 1.7511456714073,
+        "peak_lev": 3.8721801766315775,
+        "peak_fill_name": 1.0416658699547674,
+        "over_cap_fills": 32
+      }
+    },
+    "no_caps_3.50x": {
+      "metrics": {
+        "cagr": 0.6218217434234357,
+        "sharpe": 1.1071853511113696,
+        "maxdd": -0.5912240518900527,
+        "vol": 0.5964711077781799,
+        "n": 2260,
+        "start": "2017-01-04",
+        "end": "2025-12-30",
+        "final_100k": 7644715.045940563
+      },
+      "info": {
+        "rebalances": 452,
+        "avg_gross": 2.755271216615723,
+        "turnover_per_rebal": 1.165183060081967,
+        "avg_lev": 2.7420962815228718,
+        "peak_lev": 4.451335278722796,
+        "peak_fill_name": 0.9635658822879518,
+        "over_cap_fills": 93
+      }
+    }
+  },
+  "engine_reference": {
+    "stage1_base_2.50x": {
+      "cagr": 0.47389385940602624,
+      "sharpe": 1.1114023100479093,
+      "maxdd": -0.4610706286617242,
+      "vol": 0.4330500778860369,
+      "n": 2260,
+      "start": "2017-01-04",
+      "end": "2025-12-30",
+      "final_100k": 3242259.3528129226
+    },
+    "stage2_caps_2.50x": {
+      "cagr": 0.38546181849979333,
+      "sharpe": 1.4950658528389569,
+      "maxdd": -0.18644101075270836,
+      "vol": 0.23682615894969164,
+      "n": 2260,
+      "start": "2017-01-04",
+      "end": "2025-12-30",
+      "final_100k": 1861469.779078581
+    },
+    "stage3_final_3.50x": {
+      "cagr": 0.5380432831227908,
+      "sharpe": 1.4859341127221917,
+      "maxdd": -0.2584604973658625,
+      "vol": 0.32516602114889004,
+      "n": 2260,
+      "start": "2017-01-04",
+      "end": "2025-12-30",
+      "final_100k": 4750961.455058284
+    }
+  },
+  "rule_liveness": {
+    "lag=0 same-bar fill": {
+      "cagr": 43.02,
+      "sharpe": 1.26,
+      "maxdd": -29.17,
+      "vol": 32.6,
+      "d_cagr_pp": -10.78
+    },
+    "no financing": {
+      "cagr": 56.51,
+      "sharpe": 1.54,
+      "maxdd": -25.72,
+      "vol": 32.52,
+      "d_cagr_pp": 2.71
+    },
+    "no trading cost": {
+      "cagr": 55.07,
+      "sharpe": 1.511,
+      "maxdd": -25.76,
+      "vol": 32.53,
+      "d_cagr_pp": 1.27
+    },
+    "no vol target": {
+      "cagr": 54.9,
+      "sharpe": 1.481,
+      "maxdd": -25.85,
+      "vol": 33.29,
+      "d_cagr_pp": 1.1
+    },
+    "no dollar-vol floor": {
+      "cagr": 41.23,
+      "sharpe": 1.201,
+      "maxdd": -30.77,
+      "vol": 33.35,
+      "d_cagr_pp": -12.57
+    },
+    "no rank buffer": {
+      "cagr": 24.17,
+      "sharpe": 0.826,
+      "maxdd": -48.75,
+      "vol": 32.64,
+      "d_cagr_pp": -29.63
+    },
+    "top_n=1": {
+      "cagr": 45.03,
+      "sharpe": 1.081,
+      "maxdd": -48.36,
+      "vol": 42.55,
+      "d_cagr_pp": -8.78
+    },
+    "regime forced on": {
+      "cagr": 49.97,
+      "sharpe": 1.074,
+      "maxdd": -71.01,
+      "vol": 48.73,
+      "d_cagr_pp": -3.84
+    },
+    "no membership screen": {
+      "cagr": 67.01,
+      "sharpe": 1.529,
+      "maxdd": -43.16,
+      "vol": 38.35,
+      "d_cagr_pp": 13.2
+    },
+    "caps off": {
+      "cagr": 62.18,
+      "sharpe": 1.107,
+      "maxdd": -59.12,
+      "vol": 59.65,
+      "d_cagr_pp": 8.38
+    }
+  },
+  "universe_coverage": {
+    "member_days": 1140392,
+    "member_days_no_price": 106261,
+    "pct_uncovered": 9.32,
+    "tickers_with_gap": 135,
+    "note": "the membership screen can only RESTRICT the panel; a member with no price file cannot be selected. 9.3% of member-days are untradeable, and the missing names are mostly later-acquired ones, so the panel is a survivor panel. Not fixable from the data on disk."
+  },
+  "verdict": {
+    "rebuild_cagr": 53.8,
+    "rebuild_sharpe": 1.486,
+    "rebuild_maxdd": -25.85,
+    "rebuild_vol": 32.52,
+    "claim_cagr": 53.8,
+    "claim_sharpe": 1.486,
+    "claim_maxdd": -25.85,
+    "claim_vol": 32.52,
+    "cagr_gap_pp": 0.0,
+    "sharpe_gap": -0.0,
+    "maxdd_gap_pp": 0.0,
+    "vol_gap_pp": -0.0,
+    "reproduces_within_1pp": true,
+    "matches_engine": {
+      "cagr_pp": 0.0,
+      "sharpe": 0.0,
+      "maxdd_pp": 0.0,
+      "vol_pp": 0.0
+    },
+    "caveats": {
+      "peak_lev": 3.8657,
+      "over_cap_fills": 18,
+      "peak_fill_name": 0.927,
+      "note": "decision-time gross is capped at 3.50x and the name cap at 0.875, but fills drift: peak holdings leverage 3.87x and peak single name 0.927 on 18 fills. The book is not hard-capped.",
+      "reference_etfs": "SPY/QQQ/HYG/IWM exist only in data/tsmom/, not data/stage_a/; read from there as raw CSV.",
+      "regime_rule": "the engine uses the continuous 11-window SMA vote as gross directly (0..1), not a 0.5 binary switch; the binary reading gives 55.98% / 1.355 / -47.94%."
+    }
+  }
+}
