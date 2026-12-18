@@ -1641,3 +1641,69 @@ promoted. The SPY put-spread carry remains **UNREJECTED - still not a
 candidate** with a negative MC 5th-percentile CAGR. No V10.1 setting, execution
 path, order, test, credential or `main` checkout was touched. Deterministic
 seeds only. No commit or push was made.
+
+---
+
+## 33. Round-25 independent CBOE signal source and gate re-run
+
+No construction, weight, stress row, table or test was changed this turn. The
+binding 2018 term-structure signal was checked against a second, independent
+official source instead of Yahoo: the CBOE daily-index history files for `VIX`,
+`VIX3M` and `VVIX`, fetched with shell `curl` on 2026-12-18. (Yahoo's chart API
+returned `Edge: Too Many Requests` this turn, so no Yahoo refetch is claimed.)
+The CBOE files extend through 2026-12-17; the tables below keep the OOS window
+truncated at 2026-12-04 for comparability, as in §17-§32.
+
+**1. Term structure, CBOE closes, 2018 crash window.**
+
+| Session | ^VIX | ^VIX3M | Signal at close |
+|---|---:|---:|---|
+| 2018-02-01 | 13.47 | 14.72 | contango (hold) |
+| 2018-02-02 | **17.31** | **17.03** | **inverted (exit next open)** |
+| 2018-02-05 | 37.32 | 28.13 | inverted |
+| 2018-02-06 | 29.98 | 23.75 | inverted |
+| 2018-02-07 | 27.73 | 23.03 | inverted |
+
+The CBOE closes reproduce §2.1/§15/§18/§24/§29/§32 to the cent. The 2018-02-02
+inversion is therefore source-independent: the specified rule formed the exit at
+that close and sold at the 2018-02-05 open.
+
+**2. Crash tape, fresh read of `data/yahoo_vol/SVXY.csv`.**
+
+| Session | SVXY open | SVXY close |
+|---|---:|---:|
+| 2018-02-01 | 234.26 | 243.34 |
+| 2018-02-02 | 236.00 | 211.20 |
+| 2018-02-05 | 200.00 | 143.64 |
+| 2018-02-06 | 23.40 | 24.48 |
+
+Recomputed moves: executed open gap **-5.3030%**, first-day close
+**-31.9886%**, two-day close **-88.4091%**, two-day open **-88.9205%**. The
+largest open-to-open SVXY move in the snapshot remains the **-88.30%**
+2018-02-06 print used as the §6 3-sigma stress input. These are unchanged.
+
+**3. SVXY buy-and-hold control, OOS 2019-01-02 -> 2026-12-04.** A fresh stdlib
+build over 1,993 sessions gives **12.4041% CAGR / 0.5052 Sharpe / -62.1851%
+MaxDD**, matching §2.2/§17/§25/§28/§32 to rounding. The surviving short-vol
+asset still has a -62% drawdown; the controlled sleeve's ~21% DD is bought with
+a sub-1.2% CAGR, which is the structural reason the blend cannot reach 40%.
+
+**4. Guarded gate, run from the worktree root on branch `loop/v16-vol`
+(2026-12-18).**
+
+| Check | Command | Result |
+|---|---|---|
+| Django system check | `python tools/loop/offline_test_guard.py . check` | **PASS** (0 issues, exit 0) |
+| Migration drift | `python tools/loop/offline_test_guard.py . migrations` | **PASS** (no changes, exit 0) |
+| Trading + portfolio suite | `python tools/loop/offline_test_guard.py . test` | **PASS** (1,182 tests, OK, exit 0) |
+
+**Final verdict (unchanged).** The 40% CAGR / 25% MaxDD gate is **closed**. The
+best honest construction is the 29/52/19 V10.1 + trend + SV-high+hedge blend at
+**24.26% CAGR / 24.95% MaxDD** (23.62% / 24.26% in the stress harness), 15.74
+points short of 40%. The one-session-delayed book is paper-eligible on execution
+robustness at 25.28% MaxDD, but the forced 2018-02-05/06 stale-signal case is a
+**-30.70% two-session loss** (spliced MaxDD 30.70%), so the blend is not
+promoted. The SPY put-spread carry remains **UNREJECTED - still not a
+candidate** with a negative MC 5th-percentile CAGR. No V10.1 setting, execution
+path, order, test, credential or `main` checkout was touched. Deterministic
+seeds only. No commit or push was made.
