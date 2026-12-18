@@ -1,0 +1,90 @@
+{
+  "base_top6": {
+    "cagr": 52.93,
+    "sharpe": 1.2,
+    "maxdd": -38.69,
+    "surv": 78.4,
+    "gross": 2.121,
+    "secs": 4.2
+  },
+  "top8": {
+    "cagr": 46.03,
+    "sharpe": 1.121,
+    "maxdd": -42.8,
+    "surv": 71.0,
+    "gross": 2.143,
+    "secs": 4.3
+  },
+  "top10": {
+    "cagr": 34.47,
+    "sharpe": 0.936,
+    "maxdd": -42.0,
+    "surv": 54.4,
+    "gross": 2.15,
+    "secs": 4.8
+  },
+  "top12": {
+    "cagr": 33.45,
+    "sharpe": 0.939,
+    "maxdd": -45.1,
+    "surv": 54.0,
+    "gross": 2.151,
+    "secs": 5.3
+  },
+  "maxname_0.65": {
+    "cagr": 48.99,
+    "sharpe": 1.184,
+    "maxdd": -40.32,
+    "surv": 75.3,
+    "gross": 2.011,
+    "secs": 4.2
+  },
+  "maxname_0.50": {
+    "cagr": 42.83,
+    "sharpe": 1.163,
+    "maxdd": -38.03,
+    "surv": 69.7,
+    "gross": 1.823,
+    "secs": 4.0
+  },
+  "top10_5.50x": {
+    "cagr": 36.05,
+    "sharpe": 0.931,
+    "maxdd": -44.78,
+    "surv": 57.8,
+    "gross": 2.309,
+    "secs": 4.4
+  },
+  "top12_5.50x": {
+    "cagr": 34.94,
+    "sharpe": 0.933,
+    "maxdd": -48.92,
+    "surv": 57.3,
+    "gross": 2.312,
+    "secs": 5.3
+  },
+  "crowd_q0.8_x0.70": {
+    "cagr": 58.2,
+    "sharpe": 1.314,
+    "maxdd": -36.33,
+    "surv": 84.9,
+    "gross": 2.041,
+    "secs": 6.0
+  },
+  "crowd_q0.8_x0.50": {
+    "cagr": 61.44,
+    "sharpe": 1.383,
+    "maxdd": -34.93,
+    "surv": 88.1,
+    "gross": 1.987,
+    "secs": 4.5
+  },
+  "crowd_q0.9_x0.50": {
+    "cagr": 54.21,
+    "sharpe": 1.242,
+    "maxdd": -38.32,
+    "surv": 80.3,
+    "gross": 2.056,
+    "secs": 4.3
+  }
+}

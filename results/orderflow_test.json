@@ -1,0 +1,52 @@
+{
+  "n_joined": 2952,
+  "persistence": {
+    "n": 2928,
+    "pearson": 0.0179,
+    "spearman": 0.0209
+  },
+  "close_imb_to_on": {
+    "n": 2952,
+    "top_bps": 3.38,
+    "bottom_bps": 2.43,
+    "spread_bps": 0.96,
+    "t": 0.21,
+    "monotonic": false
+  },
+  "pre_imb_to_on": {
+    "n": 2952,
+    "top_bps": 0.68,
+    "bottom_bps": -1.54,
+    "spread_bps": 2.22,
+    "t": 0.5,
+    "monotonic": false
+  },
+  "top_decile": {
+    "sessions": 123,
+    "gross_bps": 3.38,
+    "t": 0.92,
+    "hit_rate": 0.496
+  },
+  "scenarios": {
+    "zero": {
+      "net_bps": 3.38,
+      "pretax_cagr": 8.9,
+      "after_tax_cagr": 6.41
+    },
+    "retail 1.5bps": {
+      "net_bps": 1.88,
+      "pretax_cagr": 4.86,
+      "after_tax_cagr": 3.5
+    },
+    "spec NYSE 5.18": {
+      "net_bps": -1.8,
+      "pretax_cagr": -4.43,
+      "after_tax_cagr": -3.19
+    },
+    "spec Nasdaq 14.31": {
+      "net_bps": -10.93,
+      "pretax_cagr": -24.08,
+      "after_tax_cagr": -17.34
+    }
+  }
+}

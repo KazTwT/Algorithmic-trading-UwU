@@ -1,0 +1,32 @@
+﻿=== A. old way (warmup in beta path) ===
+cagr   51.06  sh 1.175  dd  -38.69  n=2260
+
+=== B. clean way (trading-window beta) ===
+cagr   52.93  sh 1.200  dd  -38.69  n=2260  gross 2.121
+h1 1.429 / 61.30%   h2 1.021 / 44.99%
+
+=== C. causality, aligned ===
+spy_beta  tested  15 days  max diff 0.000e+00
+f_res     tested  14 days  max diff 0.000e+00
+f_hyg     tested  14 days  max diff 0.000e+00
+
+=== D. survival on the clean series ===
+1000 paths (default seed):  78.4%  median $1,112,759
+3000 paths seed 0:  82.2%  median $1,350,507
+3000 paths seed 1:  82.0%  median $1,456,311
+3000 paths seed 2:  81.1%  median $1,404,485
+3000 paths seed 7:  81.1%  median $1,301,737
+
+=== E. leave-one-year-out, clean ===
+drop 2017: cagr   50.18  sh 1.146  dd  -38.69
+drop 2018: cagr   62.39  sh 1.305  dd  -38.69
+drop 2019: cagr   49.11  sh 1.139  dd  -38.69
+drop 2020: cagr   45.81  sh 1.094  dd  -38.69
+drop 2021: cagr   56.22  sh 1.246  dd  -38.45
+drop 2022: cagr   62.17  sh 1.307  dd  -38.45
+drop 2023: cagr   52.80  sh 1.200  dd  -40.67
+drop 2024: cagr   56.36  sh 1.297  dd  -38.69
+drop 2025: cagr   42.59  sh 1.061  dd  -38.69
+LOO range: 42.59 .. 62.39
+
+wrote K:\Student\Documents\Algorithmic-trading-in-python\results\verify_headline2.json

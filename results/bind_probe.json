@@ -1,0 +1,33 @@
+{
+  "cap6": {
+    "calls": 452,
+    "truncated": 0,
+    "dropped": 0,
+    "mean_size": 6.0
+  },
+  "cap5": {
+    "calls": 452,
+    "truncated": 0,
+    "dropped": 0,
+    "mean_size": 6.0
+  },
+  "cap4": {
+    "calls": 452,
+    "truncated": 0,
+    "dropped": 0,
+    "mean_size": 6.0
+  },
+  "cap3": {
+    "calls": 452,
+    "truncated": 0,
+    "dropped": 0,
+    "mean_size": 6.0
+  },
+  "cap2": {
+    "calls": 452,
+    "truncated": 0,
+    "dropped": 0,
+    "mean_size": 6.0
+  },
+  "secs": 29.4
+}

@@ -1,0 +1,430 @@
+{
+ "panel": {
+  "rows": 5534,
+  "cols": 17,
+  "start": "2004-01-02",
+  "end": "2025-12-30"
+ },
+ "runs": [
+  {
+   "full": {
+    "label": "lev1.0_tv0.1_full",
+    "start": "2004-01-02",
+    "end": "2025-12-30",
+    "years": 21.99,
+    "cagr": 0.0425,
+    "max_dd": -0.2947,
+    "vol": 0.088,
+    "sharpe": 0.52,
+    "terminal_x": 2.5
+   },
+   "dev": {
+    "label": "lev1.0_tv0.1_dev",
+    "start": "2004-01-02",
+    "end": "2017-12-29",
+    "years": 13.99,
+    "cagr": 0.0379,
+    "max_dd": -0.2508,
+    "vol": 0.0679,
+    "sharpe": 0.58,
+    "terminal_x": 1.68
+   },
+   "holdout": {
+    "label": "lev1.0_tv0.1_holdout",
+    "start": "2018-01-02",
+    "end": "2025-12-30",
+    "years": 7.99,
+    "cagr": 0.0506,
+    "max_dd": -0.2947,
+    "vol": 0.1151,
+    "sharpe": 0.49,
+    "terminal_x": 1.48
+   }
+  },
+  {
+   "full": {
+    "label": "lev1.0_tv0.15_full",
+    "start": "2004-01-02",
+    "end": "2025-12-30",
+    "years": 21.99,
+    "cagr": 0.0425,
+    "max_dd": -0.2947,
+    "vol": 0.0881,
+    "sharpe": 0.52,
+    "terminal_x": 2.5
+   },
+   "dev": {
+    "label": "lev1.0_tv0.15_dev",
+    "start": "2004-01-02",
+    "end": "2017-12-29",
+    "years": 13.99,
+    "cagr": 0.0379,
+    "max_dd": -0.2508,
+    "vol": 0.0679,
+    "sharpe": 0.58,
+    "terminal_x": 1.68
+   },
+   "holdout": {
+    "label": "lev1.0_tv0.15_holdout",
+    "start": "2018-01-02",
+    "end": "2025-12-30",
+    "years": 7.99,
+    "cagr": 0.0508,
+    "max_dd": -0.2947,
+    "vol": 0.1152,
+    "sharpe": 0.49,
+    "terminal_x": 1.49
+   }
+  },
+  {
+   "full": {
+    "label": "lev1.0_tv0.2_full",
+    "start": "2004-01-02",
+    "end": "2025-12-30",
+    "years": 21.99,
+    "cagr": 0.0425,
+    "max_dd": -0.2947,
+    "vol": 0.0881,
+    "sharpe": 0.52,
+    "terminal_x": 2.5
+   },
+   "dev": {
+    "label": "lev1.0_tv0.2_dev",
+    "start": "2004-01-02",
+    "end": "2017-12-29",
+    "years": 13.99,
+    "cagr": 0.0379,
+    "max_dd": -0.2508,
+    "vol": 0.0679,
+    "sharpe": 0.58,
+    "terminal_x": 1.68
+   },
+   "holdout": {
+    "label": "lev1.0_tv0.2_holdout",
+    "start": "2018-01-02",
+    "end": "2025-12-30",
+    "years": 7.99,
+    "cagr": 0.0508,
+    "max_dd": -0.2947,
+    "vol": 0.1152,
+    "sharpe": 0.49,
+    "terminal_x": 1.49
+   }
+  },
+  {
+   "full": {
+    "label": "lev2.0_tv0.1_full",
+    "start": "2004-01-02",
+    "end": "2025-12-30",
+    "years": 21.99,
+    "cagr": 0.0788,
+    "max_dd": -0.4482,
+    "vol": 0.1487,
+    "sharpe": 0.59,
+    "terminal_x": 5.31
+   },
+   "dev": {
+    "label": "lev2.0_tv0.1_dev",
+    "start": "2004-01-02",
+    "end": "2017-12-29",
+    "years": 13.99,
+    "cagr": 0.0694,
+    "max_dd": -0.4482,
+    "vol": 0.1329,
+    "sharpe": 0.57,
+    "terminal_x": 2.56
+   },
+   "holdout": {
+    "label": "lev2.0_tv0.1_holdout",
+    "start": "2018-01-02",
+    "end": "2025-12-30",
+    "years": 7.99,
+    "cagr": 0.0957,
+    "max_dd": -0.3915,
+    "vol": 0.173,
+    "sharpe": 0.62,
+    "terminal_x": 2.08
+   }
+  },
+  {
+   "full": {
+    "label": "lev2.0_tv0.15_full",
+    "start": "2004-01-02",
+    "end": "2025-12-30",
+    "years": 21.99,
+    "cagr": 0.0791,
+    "max_dd": -0.5046,
+    "vol": 0.1717,
+    "sharpe": 0.53,
+    "terminal_x": 5.34
+   },
+   "dev": {
+    "label": "lev2.0_tv0.15_dev",
+    "start": "2004-01-02",
+    "end": "2017-12-29",
+    "years": 13.99,
+    "cagr": 0.0723,
+    "max_dd": -0.4526,
+    "vol": 0.1358,
+    "sharpe": 0.58,
+    "terminal_x": 2.65
+   },
+   "holdout": {
+    "label": "lev2.0_tv0.15_holdout",
+    "start": "2018-01-02",
+    "end": "2025-12-30",
+    "years": 7.99,
+    "cagr": 0.0914,
+    "max_dd": -0.5046,
+    "vol": 0.221,
+    "sharpe": 0.51,
+    "terminal_x": 2.01
+   }
+  },
+  {
+   "full": {
+    "label": "lev2.0_tv0.2_full",
+    "start": "2004-01-02",
+    "end": "2025-12-30",
+    "years": 21.99,
+    "cagr": 0.0784,
+    "max_dd": -0.5235,
+    "vol": 0.1761,
+    "sharpe": 0.52,
+    "terminal_x": 5.25
+   },
+   "dev": {
+    "label": "lev2.0_tv0.2_dev",
+    "start": "2004-01-02",
+    "end": "2017-12-29",
+    "years": 13.99,
+    "cagr": 0.0723,
+    "max_dd": -0.4526,
+    "vol": 0.1358,
+    "sharpe": 0.58,
+    "terminal_x": 2.65
+   },
+   "holdout": {
+    "label": "lev2.0_tv0.2_holdout",
+    "start": "2018-01-02",
+    "end": "2025-12-30",
+    "years": 7.99,
+    "cagr": 0.0892,
+    "max_dd": -0.5235,
+    "vol": 0.2303,
+    "sharpe": 0.49,
+    "terminal_x": 1.98
+   }
+  },
+  {
+   "full": {
+    "label": "lev3.0_tv0.1_full",
+    "start": "2004-01-02",
+    "end": "2025-12-30",
+    "years": 21.99,
+    "cagr": 0.101,
+    "max_dd": -0.4645,
+    "vol": 0.1694,
+    "sharpe": 0.65,
+    "terminal_x": 8.31
+   },
+   "dev": {
+    "label": "lev3.0_tv0.1_dev",
+    "start": "2004-01-02",
+    "end": "2017-12-29",
+    "years": 13.99,
+    "cagr": 0.0915,
+    "max_dd": -0.4645,
+    "vol": 0.1481,
+    "sharpe": 0.67,
+    "terminal_x": 3.4
+   },
+   "holdout": {
+    "label": "lev3.0_tv0.1_holdout",
+    "start": "2018-01-02",
+    "end": "2025-12-30",
+    "years": 7.99,
+    "cagr": 0.1181,
+    "max_dd": -0.4199,
+    "vol": 0.2014,
+    "sharpe": 0.66,
+    "terminal_x": 2.44
+   }
+  },
+  {
+   "full": {
+    "label": "lev3.0_tv0.15_full",
+    "start": "2004-01-02",
+    "end": "2025-12-30",
+    "years": 21.99,
+    "cagr": 0.1113,
+    "max_dd": -0.6053,
+    "vol": 0.2231,
+    "sharpe": 0.59,
+    "terminal_x": 10.19
+   },
+   "dev": {
+    "label": "lev3.0_tv0.15_dev",
+    "start": "2004-01-02",
+    "end": "2017-12-29",
+    "years": 13.99,
+    "cagr": 0.0986,
+    "max_dd": -0.6053,
+    "vol": 0.1994,
+    "sharpe": 0.57,
+    "terminal_x": 3.73
+   },
+   "holdout": {
+    "label": "lev3.0_tv0.15_holdout",
+    "start": "2018-01-02",
+    "end": "2025-12-30",
+    "years": 7.99,
+    "cagr": 0.1341,
+    "max_dd": -0.5386,
+    "vol": 0.2595,
+    "sharpe": 0.62,
+    "terminal_x": 2.73
+   }
+  },
+  {
+   "full": {
+    "label": "lev3.0_tv0.2_full",
+    "start": "2004-01-02",
+    "end": "2025-12-30",
+    "years": 21.99,
+    "cagr": 0.1116,
+    "max_dd": -0.6387,
+    "vol": 0.2482,
+    "sharpe": 0.55,
+    "terminal_x": 10.24
+   },
+   "dev": {
+    "label": "lev3.0_tv0.2_dev",
+    "start": "2004-01-02",
+    "end": "2017-12-29",
+    "years": 13.99,
+    "cagr": 0.1027,
+    "max_dd": -0.6108,
+    "vol": 0.2037,
+    "sharpe": 0.58,
+    "terminal_x": 3.93
+   },
+   "holdout": {
+    "label": "lev3.0_tv0.2_holdout",
+    "start": "2018-01-02",
+    "end": "2025-12-30",
+    "years": 7.99,
+    "cagr": 0.1274,
+    "max_dd": -0.6387,
+    "vol": 0.3112,
+    "sharpe": 0.54,
+    "terminal_x": 2.61
+   }
+  },
+  {
+   "full": {
+    "label": "lev4.0_tv0.1_full",
+    "start": "2004-01-02",
+    "end": "2025-12-30",
+    "years": 21.99,
+    "cagr": 0.1118,
+    "max_dd": -0.4645,
+    "vol": 0.1837,
+    "sharpe": 0.67,
+    "terminal_x": 10.29
+   },
+   "dev": {
+    "label": "lev4.0_tv0.1_dev",
+    "start": "2004-01-02",
+    "end": "2017-12-29",
+    "years": 13.99,
+    "cagr": 0.1033,
+    "max_dd": -0.4645,
+    "vol": 0.1547,
+    "sharpe": 0.71,
+    "terminal_x": 3.96
+   },
+   "holdout": {
+    "label": "lev4.0_tv0.1_holdout",
+    "start": "2018-01-02",
+    "end": "2025-12-30",
+    "years": 7.99,
+    "cagr": 0.1271,
+    "max_dd": -0.4368,
+    "vol": 0.2256,
+    "sharpe": 0.65,
+    "terminal_x": 2.6
+   }
+  },
+  {
+   "full": {
+    "label": "lev4.0_tv0.15_full",
+    "start": "2004-01-02",
+    "end": "2025-12-30",
+    "years": 21.99,
+    "cagr": 0.1336,
+    "max_dd": -0.6237,
+    "vol": 0.2458,
+    "sharpe": 0.63,
+    "terminal_x": 15.77
+   },
+   "dev": {
+    "label": "lev4.0_tv0.15_dev",
+    "start": "2004-01-02",
+    "end": "2017-12-29",
+    "years": 13.99,
+    "cagr": 0.1209,
+    "max_dd": -0.6237,
+    "vol": 0.2176,
+    "sharpe": 0.63,
+    "terminal_x": 4.94
+   },
+   "holdout": {
+    "label": "lev4.0_tv0.15_holdout",
+    "start": "2018-01-02",
+    "end": "2025-12-30",
+    "years": 7.99,
+    "cagr": 0.1563,
+    "max_dd": -0.5607,
+    "vol": 0.2887,
+    "sharpe": 0.65,
+    "terminal_x": 3.19
+   }
+  },
+  {
+   "full": {
+    "label": "lev4.0_tv0.2_full",
+    "start": "2004-01-02",
+    "end": "2025-12-30",
+    "years": 21.99,
+    "cagr": 0.1384,
+    "max_dd": -0.7247,
+    "vol": 0.2974,
+    "sharpe": 0.59,
+    "terminal_x": 17.32
+   },
+   "dev": {
+    "label": "lev4.0_tv0.2_dev",
+    "start": "2004-01-02",
+    "end": "2017-12-29",
+    "years": 13.99,
+    "cagr": 0.1237,
+    "max_dd": -0.7247,
+    "vol": 0.2659,
+    "sharpe": 0.57,
+    "terminal_x": 5.11
+   },
+   "holdout": {
+    "label": "lev4.0_tv0.2_holdout",
+    "start": "2018-01-02",
+    "end": "2025-12-30",
+    "years": 7.99,
+    "cagr": 0.165,
+    "max_dd": -0.6568,
+    "vol": 0.346,
+    "sharpe": 0.62,
+    "terminal_x": 3.39
+   }
+  }
+ ]
+}

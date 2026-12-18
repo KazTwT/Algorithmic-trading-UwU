@@ -1,0 +1,126 @@
+[
+  {
+    "name": "2.50x uncapped fin0%",
+    "cagr": 51.25,
+    "sharpe": 1.233,
+    "maxdd": -39.15,
+    "surv": 79.7,
+    "med": 1094769,
+    "p10": 0,
+    "gross": 1.987,
+    "secs": 3.5
+  },
+  {
+    "name": "2.50x uncapped fin5%",
+    "cagr": 43.3,
+    "sharpe": 1.098,
+    "maxdd": -39.45,
+    "surv": 70.0,
+    "med": 468008,
+    "p10": 0,
+    "gross": 1.987,
+    "secs": 4.6
+  },
+  {
+    "name": "look70 Bcap1.25 lev3.50 fin0%",
+    "cagr": 52.61,
+    "sharpe": 1.304,
+    "maxdd": -31.72,
+    "surv": 84.3,
+    "med": 1192443,
+    "p10": 0,
+    "gross": 1.912,
+    "secs": 9.2
+  },
+  {
+    "name": "look70 Bcap1.25 lev3.50 fin3%",
+    "cagr": 48.11,
+    "sharpe": 1.224,
+    "maxdd": -33.05,
+    "surv": 79.1,
+    "med": 819723,
+    "p10": 0,
+    "gross": 1.912,
+    "secs": 4.5
+  },
+  {
+    "name": "look70 Bcap1.25 lev3.50 fin5%",
+    "cagr": 45.17,
+    "sharpe": 1.171,
+    "maxdd": -33.93,
+    "surv": 75.4,
+    "med": 607280,
+    "p10": 0,
+    "gross": 1.912,
+    "secs": 4.7
+  },
+  {
+    "name": "look70 Bcap1.25 lev3.50 fin6%",
+    "cagr": 43.73,
+    "sharpe": 1.145,
+    "maxdd": -34.37,
+    "surv": 72.8,
+    "med": 512823,
+    "p10": 0,
+    "gross": 1.912,
+    "secs": 4.6
+  },
+  {
+    "name": "look85 Bcap1.25 lev3.50 fin0%",
+    "cagr": 55.93,
+    "sharpe": 1.328,
+    "maxdd": -32.16,
+    "surv": 86.0,
+    "med": 1557277,
+    "p10": 0,
+    "gross": 1.96,
+    "secs": 5.1
+  },
+  {
+    "name": "look85 Bcap1.25 lev3.50 fin3%",
+    "cagr": 51.12,
+    "sharpe": 1.248,
+    "maxdd": -33.34,
+    "surv": 81.2,
+    "med": 1066633,
+    "p10": 0,
+    "gross": 1.96,
+    "secs": 4.8
+  },
+  {
+    "name": "look85 Bcap1.25 lev3.50 fin5%",
+    "cagr": 47.99,
+    "sharpe": 1.194,
+    "maxdd": -34.17,
+    "surv": 77.3,
+    "med": 793945,
+    "p10": 0,
+    "gross": 1.96,
+    "secs": 4.5
+  },
+  {
+    "name": "look85 Bcap1.25 lev3.50 fin6%",
+    "cagr": 46.44,
+    "sharpe": 1.167,
+    "maxdd": -34.58,
+    "surv": 74.7,
+    "med": 671295,
+    "p10": 0,
+    "gross": 1.96,
+    "secs": 4.6
+  },
+  {
+    "name": "look70 fin5% halves",
+    "h1_cagr": 55.0,
+    "h1_sharpe": 1.399,
+    "h2_cagr": 35.97,
+    "h2_sharpe": 0.968
+  },
+  {
+    "name": "look85 fin5% halves",
+    "h1_cagr": 56.0,
+    "h1_sharpe": 1.386,
+    "h2_cagr": 40.38,
+    "h2_sharpe": 1.025
+  }
+]

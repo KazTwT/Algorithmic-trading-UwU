@@ -1,0 +1,225 @@
+{
+  "streams": {
+    "A_v8": {
+      "label": "A_v8",
+      "cagr": 0.12904365275964658,
+      "vol": 0.1589941776582484,
+      "sharpe": 0.7273309999928764,
+      "max_dd": -0.1631920273551727,
+      "n": 2262
+    },
+    "B_longonly": {
+      "label": "B_longonly",
+      "cagr": 0.15971798857119812,
+      "vol": 0.21422860186750742,
+      "sharpe": 0.7126310287002581,
+      "max_dd": -0.320720650078397,
+      "n": 2262
+    },
+    "C_longshort": {
+      "label": "C_longshort",
+      "cagr": 0.047905573759007725,
+      "vol": 0.11420567025516011,
+      "sharpe": 0.3050087930910994,
+      "max_dd": -0.11480324389125884,
+      "n": 2262
+    }
+  },
+  "corr": {
+    "A": {
+      "A": 1.0,
+      "B": 0.7803,
+      "C": 0.5638
+    },
+    "B": {
+      "A": 0.7803,
+      "B": 1.0,
+      "C": 0.705
+    },
+    "C": {
+      "A": 0.5638,
+      "B": 0.705,
+      "C": 1.0
+    }
+  },
+  "beta": {
+    "A": 0.5236050681444878,
+    "B": 0.9612479711917503,
+    "C": 0.2985862204809972
+  },
+  "blend_AB": {
+    "label": "blend_AB",
+    "cagr": 0.13540606013541767,
+    "vol": 0.16558731761548143,
+    "sharpe": 0.738613248552629,
+    "max_dd": -0.20095045714827475,
+    "n": 2262
+  },
+  "blend_AC": {
+    "label": "blend_AC",
+    "cagr": 0.09757576408853907,
+    "vol": 0.13926917055625085,
+    "sharpe": 0.6058656949937549,
+    "max_dd": -0.13734853244042466,
+    "n": 2262
+  },
+  "blend_BC": {
+    "label": "blend_BC",
+    "cagr": 0.0929084884120932,
+    "vol": 0.15010003031795047,
+    "sharpe": 0.5438178535191496,
+    "max_dd": -0.19775310339246577,
+    "n": 2262
+  },
+  "blend_ABC": {
+    "label": "blend_ABC",
+    "cagr": 0.11520586696524471,
+    "vol": 0.15477693643612667,
+    "sharpe": 0.6627715296231766,
+    "max_dd": -0.17467520323980423,
+    "n": 2262
+  },
+  "best_grid": {
+    "label": "grid",
+    "cagr": 0.13931434858066183,
+    "vol": 0.16362382526871025,
+    "sharpe": 0.7666886598034008,
+    "max_dd": -0.1866225499928552,
+    "n": 2262
+  },
+  "best_weights": [
+    0.8,
+    0.2,
+    -0.0
+  ],
+  "picks_B": {
+    "2017": [
+      "tsmom_12_1",
+      "overnight_60",
+      "idio_mom",
+      "xsmom_6_1",
+      "dd_from_6m"
+    ],
+    "2018": [
+      "tsmom_12_1",
+      "overnight_60",
+      "xsmom_6_1",
+      "idio_mom",
+      "near_52w_high"
+    ],
+    "2019": [
+      "tsmom_12_1",
+      "overnight_60",
+      "idio_mom",
+      "xsmom_6_1",
+      "lowvol_60"
+    ],
+    "2020": [
+      "tsmom_12_1",
+      "overnight_60",
+      "lowvol_60",
+      "str_1m",
+      "idio_mom"
+    ],
+    "2021": [
+      "overnight_60",
+      "tsmom_12_1",
+      "idio_mom",
+      "xsmom_6_1",
+      "str_1m"
+    ],
+    "2022": [
+      "overnight_60",
+      "accel",
+      "idio_mom",
+      "tsmom_12_1",
+      "xsmom_6_1"
+    ],
+    "2023": [
+      "tsmom_12_1",
+      "overnight_60",
+      "str_1m",
+      "idio_mom",
+      "xsmom_6_1"
+    ],
+    "2024": [
+      "overnight_60",
+      "tsmom_12_1",
+      "accel",
+      "idio_mom",
+      "xsmom_6_1"
+    ],
+    "2025": [
+      "overnight_60",
+      "tsmom_12_1",
+      "accel",
+      "idio_mom",
+      "str_1m"
+    ]
+  },
+  "picks_C": {
+    "2017": [
+      "tsmom_12_1",
+      "idio_mom",
+      "overnight_60",
+      "xsmom_6_1",
+      "near_52w_high"
+    ],
+    "2018": [
+      "tsmom_12_1",
+      "overnight_60",
+      "xsmom_6_1",
+      "idio_mom",
+      "str_1m"
+    ],
+    "2019": [
+      "tsmom_12_1",
+      "overnight_60",
+      "xsmom_6_1",
+      "idio_mom",
+      "str_1m"
+    ],
+    "2020": [
+      "tsmom_12_1",
+      "overnight_60",
+      "str_1m",
+      "xsmom_6_1",
+      "idio_mom"
+    ],
+    "2021": [
+      "overnight_60",
+      "tsmom_12_1",
+      "idio_mom",
+      "str_1m",
+      "xsmom_6_1"
+    ],
+    "2022": [
+      "overnight_60",
+      "tsmom_12_1",
+      "idio_mom",
+      "str_1m",
+      "accel"
+    ],
+    "2023": [
+      "tsmom_12_1",
+      "overnight_60",
+      "str_1m",
+      "idio_mom",
+      "xsmom_6_1"
+    ],
+    "2024": [
+      "overnight_60",
+      "tsmom_12_1",
+      "idio_mom",
+      "str_1m",
+      "xsmom_6_1"
+    ],
+    "2025": [
+      "overnight_60",
+      "tsmom_12_1",
+      "str_1m",
+      "idio_mom",
+      "xsmom_6_1"
+    ]
+  }
+}

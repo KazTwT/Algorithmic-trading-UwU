@@ -1,0 +1,5 @@
+﻿len(r)=2260  nans=0  len(rr)=2260
+first index 2017-01-04  last 2025-12-30
+stats(r)          cagr=56.0798 sharpe=1.3278 dd=-36.4658
+stats(r.dropna()) cagr=56.0798 sharpe=1.3278 dd=-36.4658
+gross=1.9569

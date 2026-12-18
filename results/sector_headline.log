@@ -1,0 +1,15 @@
+﻿building annual label sets
+cap6 2.50x unc         cagr   35.93 sh  0.958 dd  -43.71 surv  55.7 gross 1.989 | h1  1.088 h2  0.833 (3.4s)
+cap6 headline          cagr   52.96 sh    1.2 dd   -38.7 surv  78.4 gross 2.122 | h1  1.429 h2  1.021 (4.1s)
+cap5 2.50x unc         cagr    35.2 sh  0.945 dd  -43.71 surv  54.9 gross 1.989 | h1   1.06 h2  0.833 (3.9s)
+cap5 headline          cagr   52.14 sh  1.186 dd   -38.7 surv  77.1 gross 2.115 | h1  1.397 h2  1.021 (3.4s)
+cap4 2.50x unc         cagr    37.7 sh  0.988 dd   -43.8 surv  58.9 gross 1.989 | h1  1.059 h2   0.92 (3.3s)
+cap4 headline          cagr   54.28 sh   1.23 dd  -38.99 surv  79.2 gross 2.102 | h1  1.411 h2  1.095 (3.4s)
+cap3 2.50x unc         cagr   40.32 sh  1.043 dd   -43.6 surv  64.3 gross 1.989 | h1  1.252 h2  0.846 (3.3s)
+cap3 headline          cagr   55.45 sh  1.263 dd  -37.74 surv  83.3 gross 2.115 | h1  1.614 h2  0.985 (3.4s)
+cap2 2.50x unc         cagr   31.75 sh  0.902 dd  -40.24 surv  49.4 gross 1.987 | h1  1.126 h2  0.681 (3.5s)
+cap2 headline          cagr   42.97 sh  1.093 dd  -34.36 surv  71.2 gross 2.061 | h1  1.498 h2  0.757 (3.4s)
+cap1 2.50x unc         cagr   27.49 sh  0.848 dd  -43.65 surv  40.1 gross 1.967 | h1  1.321 h2  0.421 (3.4s)
+cap1 headline          cagr   30.85 sh  0.904 dd  -43.42 surv  47.2 gross 2.125 | h1  1.546 h2  0.328 (3.5s)
+
+wrote results\sector_headline.json

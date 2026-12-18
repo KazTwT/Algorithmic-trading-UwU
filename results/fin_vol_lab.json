@@ -1,0 +1,25 @@
+{
+  "config": "triple_10_30_60 @ 2.00x, capped_select 2, MIN_DOLLAR_VOL 1e8, ABMD off",
+  "n_boot": 1000,
+  "financing_sweep": {
+    "0.00": {"cagr": 0.4079, "sharpe": 1.226, "max_dd": -0.3220, "survival": 0.708, "avg_gross": 1.593},
+    "0.02": {"cagr": 0.3883, "sharpe": 1.183, "max_dd": -0.3228, "survival": 0.667, "avg_gross": 1.593},
+    "0.04": {"cagr": 0.3690, "sharpe": 1.139, "max_dd": -0.3236, "survival": 0.623, "avg_gross": 1.593},
+    "0.05": {"cagr": 0.3594, "sharpe": 1.117, "max_dd": -0.3240, "survival": 0.607, "avg_gross": 1.593},
+    "0.06": {"cagr": 0.3499, "sharpe": 1.095, "max_dd": -0.3244, "survival": 0.583, "avg_gross": 1.593}
+  },
+  "vol_target_sweep": {
+    "0.99": {"cagr": 0.4079, "sharpe": 1.226, "max_dd": -0.3220, "survival": 0.708, "avg_gross": 1.593, "peak_lev": 2.183},
+    "0.45": {"cagr": 0.3883, "sharpe": 1.213, "max_dd": -0.3220, "survival": 0.668, "avg_gross": 1.554, "peak_lev": 2.183},
+    "0.35": {"cagr": 0.3503, "sharpe": 1.199, "max_dd": -0.2973, "survival": 0.597, "avg_gross": 1.460, "peak_lev": 2.095},
+    "0.30": {"cagr": 0.3231, "sharpe": 1.198, "max_dd": -0.2724, "survival": 0.539, "avg_gross": 1.371, "peak_lev": 2.095},
+    "0.25": {"cagr": 0.2916, "sharpe": 1.205, "max_dd": -0.2606, "survival": 0.447, "avg_gross": 1.250, "peak_lev": 2.095}
+  },
+  "conclusions": [
+    "Financing is material: 5%/yr on the borrowed ~1x costs 4.85pp CAGR, 0.109 Sharpe, 10.1pp survival. Drawdown is essentially unchanged.",
+    "The 35% CAGR bar survives 5% financing (35.94%) but breaks at 6% (34.99%).",
+    "The 29.70% plan bar survives comfortably at 5% financing (survival 60.7%).",
+    "Real vol targeting is not an improvement: it cuts drawdown but costs more CAGR than it saves, and Sharpe is flat-to-worse. Keep target_vol=0.99 (pure leverage).",
+    "Honest headline at 5% financing: 35.94% CAGR / 1.117 Sharpe / -32.40% maxDD / 60.7% survival."
+  ]
+}

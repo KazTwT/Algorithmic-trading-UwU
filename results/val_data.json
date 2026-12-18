@@ -1,0 +1,2623 @@
+{
+  "panel": {
+    "files": 620,
+    "sessions": 2766,
+    "first": "2015-01-02",
+    "last": "2025-12-31",
+    "sessions_in_sample_window": 2261
+  },
+  "fact1_membership": {
+    "rows": 1262,
+    "unique_tickers": 1209,
+    "rows_with_end_date": 759,
+    "rows_open_ended": 503,
+    "end_dates_inside_sample_window": 206,
+    "end_dates_inside_window_unique_tickers": 206,
+    "end_dates_before_window": 536,
+    "end_dates_after_window": 17,
+    "tickers_with_multiple_intervals": 52,
+    "sample_window": [
+      "2017-01-03",
+      "2025-12-30"
+    ],
+    "first_start_date": "1996-01-02",
+    "last_end_date": "2026-08-18"
+  },
+  "fact2_survivorship": {
+    "available": true,
+    "source": "results/headline_top4_plans.csv",
+    "rebalances": 452,
+    "rebalances_with_nonzero_book": 428,
+    "rebalances_fully_in_cash": 24,
+    "rows": 1712,
+    "distinct_names_ever_held": 188,
+    "names_with_end_date": 12,
+    "names_with_end_date_inside_window": 10,
+    "names_still_in_index": 176,
+    "names_not_in_membership": [],
+    "removed_names": {
+      "AET": "2018-11-29",
+      "AGN": "2020-05-12",
+      "ALXN": "2021-07-21",
+      "ANDV": "2018-10-01",
+      "CPRI": "2020-05-12",
+      "ENPH": "2025-09-22",
+      "ILMN": "2024-06-24",
+      "KSS": "2020-09-21",
+      "MKTX": "2025-09-22",
+      "MOH": "2026-03-23",
+      "PAYC": "2026-03-23",
+      "VFC": "2024-04-01"
+    },
+    "weight_days_total": 727.2523,
+    "weight_days_in_removed_names": 30.2375,
+    "weight_days_in_removed_names_inside_window": 27.8744,
+    "frac_weight_days_removed": 0.041578,
+    "frac_weight_days_removed_inside_window": 0.038328,
+    "rebalance_days_with_a_removed_name": 60,
+    "frac_rebalance_days_with_a_removed_name": 0.140187,
+    "panel_tickers": 620,
+    "panel_tickers_that_left_the_index": 118,
+    "panel_removed_tickers": [
+      "AABA",
+      "AAL",
+      "AAP",
+      "ABMD",
+      "ABX",
+      "ACAS",
+      "ACV",
+      "ADCT",
+      "ADT",
+      "AET",
+      "AGC",
+      "AGN",
+      "AIT",
+      "AIV",
+      "AKS",
+      "AL",
+      "ALK",
+      "ALTR",
+      "ALXN",
+      "AM",
+      "AMCC",
+      "AMG",
+      "AMH",
+      "AMTM",
+      "AN",
+      "ANDV",
+      "ANF",
+      "ANRZQ",
+      "APOL",
+      "AR",
+      "ARC",
+      "ARG",
+      "ARNC",
+      "ATVI",
+      "AVB",
+      "AYI",
+      "BBT",
+      "BBWI",
+      "BCR",
+      "BHF",
+      "BHGE",
+      "BIO",
+      "BWA",
+      "CA",
+      "CAG",
+      "CE",
+      "COTY",
+      "CPB",
+      "CPRI",
+      "CZR",
+      "DXC",
+      "EMN",
+      "ENPH",
+      "EPAM",
+      "ETSY",
+      "FLR",
+      "FLS",
+      "FMC",
+      "FTI",
+      "GT",
+      "HOG",
+      "HP",
+      "HRB",
+      "ILMN",
+      "INFO",
+      "IPGP",
+      "JEF",
+      "KMX",
+      "KSS",
+      "LB",
+      "LKQ",
+      "LNC",
+      "LUMN",
+      "LW",
+      "M",
+      "MAC",
+      "MAT",
+      "MHK",
+      "MKTX",
+      "MOH",
+      "MTCH",
+      "MUR",
+      "NAVI",
+      "NKTR",
+      "NOV",
+      "NWL",
+      "PARA",
+      "PAYC",
+      "PBI",
+      "PENN",
+      "POOL",
+      "PRGO",
+      "PVH",
+      "R",
+      "RHI",
+      "RIG",
+      "RRC",
+      "SBNY",
+      "SE",
+      "SEDG",
+      "SIG",
+      "SLG",
+      "STI",
+      "TDC",
+      "TFX",
+      "TRIP",
+      "UA",
+      "UAA",
+      "UNM",
+      "URBN",
+      "VFC",
+      "VNO",
+      "VNT",
+      "WHR",
+      "WU",
+      "XRAY",
+      "XRX",
+      "ZION"
+    ],
+    "panel_survivorship": {
+      "tickers_still_in_index": 503,
+      "tickers_still_in_index_with_price_file": 496,
+      "pct_still_in_with_price_file": 98.61,
+      "tickers_removed_from_index": 706,
+      "tickers_removed_with_price_file": 128,
+      "pct_removed_with_price_file": 18.13,
+      "tickers_removed_inside_window": 199,
+      "tickers_removed_inside_window_with_price_file": 98,
+      "pct_removed_inside_window_with_price_file": 49.25
+    },
+    "per_name": [
+      {
+        "ticker": "GE",
+        "weight_days": 20.0605,
+        "rebalances": 38,
+        "first": "2020-12-15",
+        "last": "2024-05-24",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "AAPL",
+        "weight_days": 19.9882,
+        "rebalances": 33,
+        "first": "2017-02-08",
+        "last": "2023-05-05",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "PM",
+        "weight_days": 19.9875,
+        "rebalances": 29,
+        "first": "2017-03-02",
+        "last": "2025-06-25",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "BA",
+        "weight_days": 14.1871,
+        "rebalances": 22,
+        "first": "2017-08-29",
+        "last": "2024-01-02",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "ALL",
+        "weight_days": 14.1164,
+        "rebalances": 19,
+        "first": "2017-03-02",
+        "last": "2024-01-24",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "EBAY",
+        "weight_days": 13.4614,
+        "rebalances": 16,
+        "first": "2019-02-20",
+        "last": "2020-08-21",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "WELL",
+        "weight_days": 13.3825,
+        "rebalances": 21,
+        "first": "2019-01-22",
+        "last": "2024-10-24",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "ABBV",
+        "weight_days": 12.6102,
+        "rebalances": 33,
+        "first": "2019-11-05",
+        "last": "2025-03-28",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "APH",
+        "weight_days": 12.4591,
+        "rebalances": 23,
+        "first": "2025-06-10",
+        "last": "2025-11-14",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "STX",
+        "weight_days": 11.2113,
+        "rebalances": 29,
+        "first": "2018-03-28",
+        "last": "2025-11-14",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "WST",
+        "weight_days": 10.9402,
+        "rebalances": 24,
+        "first": "2021-06-23",
+        "last": "2023-05-12",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "DLTR",
+        "weight_days": 10.4158,
+        "rebalances": 23,
+        "first": "2017-10-11",
+        "last": "2021-12-20",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "KEYS",
+        "weight_days": 9.7045,
+        "rebalances": 12,
+        "first": "2019-01-29",
+        "last": "2019-04-17",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "CMG",
+        "weight_days": 9.5685,
+        "rebalances": 12,
+        "first": "2019-03-20",
+        "last": "2020-07-31",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "NVDA",
+        "weight_days": 9.3516,
+        "rebalances": 23,
+        "first": "2021-11-05",
+        "last": "2023-07-26",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "ADP",
+        "weight_days": 9.2748,
+        "rebalances": 15,
+        "first": "2017-01-03",
+        "last": "2024-11-07",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "BMY",
+        "weight_days": 9.1578,
+        "rebalances": 18,
+        "first": "2019-10-15",
+        "last": "2022-07-06",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "TSCO",
+        "weight_days": 9.1097,
+        "rebalances": 12,
+        "first": "2020-06-11",
+        "last": "2020-08-28",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "LMT",
+        "weight_days": 9.0935,
+        "rebalances": 20,
+        "first": "2019-06-28",
+        "last": "2024-10-17",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "WDC",
+        "weight_days": 8.9704,
+        "rebalances": 25,
+        "first": "2019-09-10",
+        "last": "2025-12-22",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "LYV",
+        "weight_days": 8.5337,
+        "rebalances": 15,
+        "first": "2024-10-31",
+        "last": "2025-02-13",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "GS",
+        "weight_days": 8.4256,
+        "rebalances": 13,
+        "first": "2017-01-03",
+        "last": "2021-03-29",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "LOW",
+        "weight_days": 8.3975,
+        "rebalances": 19,
+        "first": "2020-07-17",
+        "last": "2022-01-11",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "UAL",
+        "weight_days": 8.1411,
+        "rebalances": 14,
+        "first": "2024-10-31",
+        "last": "2025-02-06",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "BNY",
+        "weight_days": 7.9544,
+        "rebalances": 11,
+        "first": "2019-01-22",
+        "last": "2024-02-22",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "CPAY",
+        "weight_days": 7.8575,
+        "rebalances": 10,
+        "first": "2019-03-13",
+        "last": "2019-05-16",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "LLY",
+        "weight_days": 7.4408,
+        "rebalances": 33,
+        "first": "2018-07-30",
+        "last": "2025-12-22",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "PGR",
+        "weight_days": 7.2279,
+        "rebalances": 14,
+        "first": "2023-11-02",
+        "last": "2024-05-03",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "WYNN",
+        "weight_days": 6.9244,
+        "rebalances": 11,
+        "first": "2023-01-18",
+        "last": "2023-03-30",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "CAT",
+        "weight_days": 6.9222,
+        "rebalances": 20,
+        "first": "2017-09-20",
+        "last": "2022-12-23",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "TRGP",
+        "weight_days": 6.8547,
+        "rebalances": 19,
+        "first": "2023-08-30",
+        "last": "2024-07-17",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "VRSN",
+        "weight_days": 6.6714,
+        "rebalances": 14,
+        "first": "2025-02-21",
+        "last": "2025-06-17",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "MCD",
+        "weight_days": 6.6361,
+        "rebalances": 15,
+        "first": "2017-04-21",
+        "last": "2020-10-26",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "GEV",
+        "weight_days": 6.5853,
+        "rebalances": 8,
+        "first": "2025-06-25",
+        "last": "2025-08-14",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "ILMN",
+        "weight_days": 6.4865,
+        "rebalances": 12,
+        "first": "2020-05-28",
+        "last": "2021-03-01",
+        "status": "removed",
+        "end_date": "2024-06-24"
+      },
+      {
+        "ticker": "JPM",
+        "weight_days": 6.4336,
+        "rebalances": 10,
+        "first": "2024-01-31",
+        "last": "2024-04-05",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "ADBE",
+        "weight_days": 6.4114,
+        "rebalances": 16,
+        "first": "2017-03-30",
+        "last": "2023-09-07",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "AON",
+        "weight_days": 6.3801,
+        "rebalances": 15,
+        "first": "2017-06-19",
+        "last": "2021-10-29",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "BKNG",
+        "weight_days": 6.3419,
+        "rebalances": 9,
+        "first": "2024-10-31",
+        "last": "2024-12-30",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "DE",
+        "weight_days": 6.2999,
+        "rebalances": 19,
+        "first": "2018-01-08",
+        "last": "2020-12-01",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "AGN",
+        "weight_days": 6.2312,
+        "rebalances": 11,
+        "first": "2019-11-12",
+        "last": "2020-01-27",
+        "status": "removed",
+        "end_date": "2020-05-12"
+      },
+      {
+        "ticker": "MO",
+        "weight_days": 6.1967,
+        "rebalances": 8,
+        "first": "2017-02-08",
+        "last": "2021-04-13",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "PHM",
+        "weight_days": 6.1601,
+        "rebalances": 20,
+        "first": "2017-11-30",
+        "last": "2023-08-02",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "TPR",
+        "weight_days": 5.8379,
+        "rebalances": 15,
+        "first": "2020-12-15",
+        "last": "2025-03-07",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "PSA",
+        "weight_days": 5.6621,
+        "rebalances": 18,
+        "first": "2018-07-09",
+        "last": "2021-08-19",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "APD",
+        "weight_days": 5.5189,
+        "rebalances": 12,
+        "first": "2019-04-17",
+        "last": "2019-07-08",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "DHI",
+        "weight_days": 5.443,
+        "rebalances": 13,
+        "first": "2017-11-01",
+        "last": "2024-01-17",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "CTVA",
+        "weight_days": 5.3829,
+        "rebalances": 12,
+        "first": "2020-11-02",
+        "last": "2021-01-22",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "HSY",
+        "weight_days": 5.3739,
+        "rebalances": 20,
+        "first": "2019-05-23",
+        "last": "2019-10-08",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "T",
+        "weight_days": 5.3592,
+        "rebalances": 11,
+        "first": "2019-09-10",
+        "last": "2022-07-06",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "PEG",
+        "weight_days": 5.2951,
+        "rebalances": 11,
+        "first": "2024-05-17",
+        "last": "2024-07-31",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "IRM",
+        "weight_days": 5.2239,
+        "rebalances": 8,
+        "first": "2024-08-07",
+        "last": "2024-09-26",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "MRK",
+        "weight_days": 5.1851,
+        "rebalances": 15,
+        "first": "2018-08-20",
+        "last": "2024-03-07",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "GILD",
+        "weight_days": 5.1594,
+        "rebalances": 21,
+        "first": "2017-09-06",
+        "last": "2025-03-28",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "FDX",
+        "weight_days": 5.158,
+        "rebalances": 14,
+        "first": "2020-09-04",
+        "last": "2020-12-08",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "MOS",
+        "weight_days": 4.8353,
+        "rebalances": 6,
+        "first": "2025-06-03",
+        "last": "2025-07-10",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "DVN",
+        "weight_days": 4.2252,
+        "rebalances": 13,
+        "first": "2021-10-08",
+        "last": "2024-05-10",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "KEY",
+        "weight_days": 4.2159,
+        "rebalances": 5,
+        "first": "2017-01-03",
+        "last": "2017-02-01",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "CFG",
+        "weight_days": 4.2159,
+        "rebalances": 5,
+        "first": "2017-01-03",
+        "last": "2017-02-01",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "MSCI",
+        "weight_days": 4.181,
+        "rebalances": 9,
+        "first": "2019-04-25",
+        "last": "2019-06-21",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "HPQ",
+        "weight_days": 4.1681,
+        "rebalances": 13,
+        "first": "2021-02-05",
+        "last": "2021-05-04",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "PG",
+        "weight_days": 4.108,
+        "rebalances": 12,
+        "first": "2019-01-07",
+        "last": "2023-01-10",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "NRG",
+        "weight_days": 4.0568,
+        "rebalances": 8,
+        "first": "2018-05-10",
+        "last": "2024-01-17",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "DAL",
+        "weight_days": 4.0218,
+        "rebalances": 5,
+        "first": "2024-11-14",
+        "last": "2024-12-13",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "HIG",
+        "weight_days": 3.9999,
+        "rebalances": 8,
+        "first": "2024-02-29",
+        "last": "2024-04-19",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "CNP",
+        "weight_days": 3.9773,
+        "rebalances": 6,
+        "first": "2025-04-28",
+        "last": "2025-06-03",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "LEN",
+        "weight_days": 3.8336,
+        "rebalances": 6,
+        "first": "2019-10-08",
+        "last": "2019-11-12",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "AMD",
+        "weight_days": 3.708,
+        "rebalances": 13,
+        "first": "2018-07-30",
+        "last": "2018-10-23",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "PFE",
+        "weight_days": 3.708,
+        "rebalances": 13,
+        "first": "2018-07-30",
+        "last": "2018-10-23",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "LRCX",
+        "weight_days": 3.6983,
+        "rebalances": 8,
+        "first": "2020-12-08",
+        "last": "2021-01-29",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "RMD",
+        "weight_days": 3.692,
+        "rebalances": 9,
+        "first": "2021-07-29",
+        "last": "2021-09-24",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "AMT",
+        "weight_days": 3.6526,
+        "rebalances": 11,
+        "first": "2017-05-05",
+        "last": "2021-06-16",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "WEC",
+        "weight_days": 3.5982,
+        "rebalances": 6,
+        "first": "2019-08-26",
+        "last": "2024-10-24",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "JCI",
+        "weight_days": 3.5923,
+        "rebalances": 8,
+        "first": "2021-03-08",
+        "last": "2025-07-24",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "AET",
+        "weight_days": 3.5868,
+        "rebalances": 8,
+        "first": "2017-07-03",
+        "last": "2017-08-22",
+        "status": "removed",
+        "end_date": "2018-11-29"
+      },
+      {
+        "ticker": "CDNS",
+        "weight_days": 3.5621,
+        "rebalances": 5,
+        "first": "2019-04-17",
+        "last": "2019-05-16",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "CBOE",
+        "weight_days": 3.4925,
+        "rebalances": 6,
+        "first": "2023-11-02",
+        "last": "2023-12-08",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "MTB",
+        "weight_days": 3.4205,
+        "rebalances": 4,
+        "first": "2017-02-01",
+        "last": "2017-02-23",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "MDT",
+        "weight_days": 3.4171,
+        "rebalances": 13,
+        "first": "2019-07-15",
+        "last": "2019-10-08",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "UBER",
+        "weight_days": 3.3969,
+        "rebalances": 4,
+        "first": "2024-01-24",
+        "last": "2024-02-14",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "MKTX",
+        "weight_days": 3.3954,
+        "rebalances": 7,
+        "first": "2019-07-22",
+        "last": "2020-06-25",
+        "status": "removed",
+        "end_date": "2025-09-22"
+      },
+      {
+        "ticker": "OXY",
+        "weight_days": 3.3777,
+        "rebalances": 10,
+        "first": "2018-06-08",
+        "last": "2022-04-14",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "COST",
+        "weight_days": 3.3509,
+        "rebalances": 10,
+        "first": "2018-09-04",
+        "last": "2024-07-17",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "WAT",
+        "weight_days": 3.3317,
+        "rebalances": 9,
+        "first": "2021-07-15",
+        "last": "2021-09-10",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "LVS",
+        "weight_days": 3.1818,
+        "rebalances": 5,
+        "first": "2023-02-08",
+        "last": "2023-03-09",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "CAH",
+        "weight_days": 3.1485,
+        "rebalances": 13,
+        "first": "2022-09-08",
+        "last": "2023-07-19",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "WTW",
+        "weight_days": 3.1229,
+        "rebalances": 5,
+        "first": "2023-11-09",
+        "last": "2023-12-08",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "GDDY",
+        "weight_days": 2.9731,
+        "rebalances": 8,
+        "first": "2024-12-20",
+        "last": "2025-02-13",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "MAS",
+        "weight_days": 2.9616,
+        "rebalances": 4,
+        "first": "2020-08-07",
+        "last": "2020-08-28",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "MPC",
+        "weight_days": 2.8371,
+        "rebalances": 20,
+        "first": "2018-01-23",
+        "last": "2023-11-02",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "AMZN",
+        "weight_days": 2.7397,
+        "rebalances": 12,
+        "first": "2018-01-30",
+        "last": "2018-04-19",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "DD",
+        "weight_days": 2.7045,
+        "rebalances": 4,
+        "first": "2023-01-10",
+        "last": "2023-02-01",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "NFLX",
+        "weight_days": 2.6007,
+        "rebalances": 17,
+        "first": "2018-03-14",
+        "last": "2020-05-20",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "PCG",
+        "weight_days": 2.5734,
+        "rebalances": 9,
+        "first": "2022-10-06",
+        "last": "2022-12-02",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "LYB",
+        "weight_days": 2.5614,
+        "rebalances": 6,
+        "first": "2017-09-20",
+        "last": "2017-10-25",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "CBRE",
+        "weight_days": 2.5455,
+        "rebalances": 3,
+        "first": "2025-08-21",
+        "last": "2025-09-05",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "MA",
+        "weight_days": 2.5219,
+        "rebalances": 3,
+        "first": "2024-01-31",
+        "last": "2024-02-14",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "QCOM",
+        "weight_days": 2.5103,
+        "rebalances": 3,
+        "first": "2023-12-15",
+        "last": "2024-01-02",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "NUE",
+        "weight_days": 2.5067,
+        "rebalances": 9,
+        "first": "2021-04-20",
+        "last": "2021-06-16",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "CVX",
+        "weight_days": 2.4269,
+        "rebalances": 5,
+        "first": "2022-03-17",
+        "last": "2022-04-14",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "ADM",
+        "weight_days": 2.4269,
+        "rebalances": 5,
+        "first": "2022-03-17",
+        "last": "2022-04-14",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "SLB",
+        "weight_days": 2.3348,
+        "rebalances": 6,
+        "first": "2022-10-27",
+        "last": "2022-12-02",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "NEE",
+        "weight_days": 2.2587,
+        "rebalances": 7,
+        "first": "2020-02-18",
+        "last": "2024-06-25",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "MPWR",
+        "weight_days": 2.2582,
+        "rebalances": 5,
+        "first": "2021-09-17",
+        "last": "2021-10-15",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "A",
+        "weight_days": 2.2053,
+        "rebalances": 5,
+        "first": "2021-08-26",
+        "last": "2021-09-24",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "KSS",
+        "weight_days": 2.1371,
+        "rebalances": 9,
+        "first": "2018-02-06",
+        "last": "2018-04-05",
+        "status": "removed",
+        "end_date": "2020-09-21"
+      },
+      {
+        "ticker": "ANDV",
+        "weight_days": 2.1072,
+        "rebalances": 5,
+        "first": "2017-08-01",
+        "last": "2017-08-29",
+        "status": "removed",
+        "end_date": "2018-10-01"
+      },
+      {
+        "ticker": "REGN",
+        "weight_days": 2.0826,
+        "rebalances": 10,
+        "first": "2020-03-31",
+        "last": "2020-06-04",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "CLX",
+        "weight_days": 2.0826,
+        "rebalances": 10,
+        "first": "2020-03-31",
+        "last": "2020-06-04",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "SHW",
+        "weight_days": 2.0621,
+        "rebalances": 3,
+        "first": "2019-10-15",
+        "last": "2019-10-29",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "PAYC",
+        "weight_days": 1.9654,
+        "rebalances": 5,
+        "first": "2021-10-01",
+        "last": "2021-10-29",
+        "status": "removed",
+        "end_date": "2026-03-23"
+      },
+      {
+        "ticker": "PSX",
+        "weight_days": 1.945,
+        "rebalances": 14,
+        "first": "2018-05-17",
+        "last": "2023-10-26",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "KO",
+        "weight_days": 1.9227,
+        "rebalances": 5,
+        "first": "2017-06-05",
+        "last": "2018-11-28",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "TSLA",
+        "weight_days": 1.885,
+        "rebalances": 7,
+        "first": "2021-10-22",
+        "last": "2021-12-06",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "GM",
+        "weight_days": 1.8455,
+        "rebalances": 5,
+        "first": "2017-10-25",
+        "last": "2017-11-22",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "VLO",
+        "weight_days": 1.8265,
+        "rebalances": 11,
+        "first": "2018-05-03",
+        "last": "2022-06-06",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "CTSH",
+        "weight_days": 1.7962,
+        "rebalances": 4,
+        "first": "2017-07-25",
+        "last": "2017-08-15",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "VICI",
+        "weight_days": 1.7828,
+        "rebalances": 6,
+        "first": "2022-07-20",
+        "last": "2022-08-24",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "ENPH",
+        "weight_days": 1.7828,
+        "rebalances": 6,
+        "first": "2022-07-20",
+        "last": "2022-08-24",
+        "status": "removed",
+        "end_date": "2025-09-22"
+      },
+      {
+        "ticker": "SO",
+        "weight_days": 1.7684,
+        "rebalances": 4,
+        "first": "2020-11-16",
+        "last": "2020-12-08",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "LDOS",
+        "weight_days": 1.75,
+        "rebalances": 2,
+        "first": "2025-05-19",
+        "last": "2025-05-27",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "TDG",
+        "weight_days": 1.7485,
+        "rebalances": 7,
+        "first": "2020-01-17",
+        "last": "2023-03-16",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "GD",
+        "weight_days": 1.7359,
+        "rebalances": 6,
+        "first": "2021-04-06",
+        "last": "2021-05-11",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "COP",
+        "weight_days": 1.7111,
+        "rebalances": 9,
+        "first": "2018-06-08",
+        "last": "2022-11-17",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "VST",
+        "weight_days": 1.6828,
+        "rebalances": 4,
+        "first": "2024-05-10",
+        "last": "2024-06-03",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "DPZ",
+        "weight_days": 1.672,
+        "rebalances": 5,
+        "first": "2021-06-23",
+        "last": "2021-07-22",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "ALXN",
+        "weight_days": 1.6629,
+        "rebalances": 4,
+        "first": "2017-08-22",
+        "last": "2017-09-13",
+        "status": "removed",
+        "end_date": "2021-07-21"
+      },
+      {
+        "ticker": "GLW",
+        "weight_days": 1.6579,
+        "rebalances": 10,
+        "first": "2025-09-12",
+        "last": "2025-11-14",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "YUM",
+        "weight_days": 1.6507,
+        "rebalances": 8,
+        "first": "2018-09-25",
+        "last": "2018-11-13",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "XOM",
+        "weight_days": 1.532,
+        "rebalances": 5,
+        "first": "2021-03-08",
+        "last": "2021-04-06",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "ED",
+        "weight_days": 1.4318,
+        "rebalances": 4,
+        "first": "2025-04-11",
+        "last": "2025-05-12",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "MMM",
+        "weight_days": 1.414,
+        "rebalances": 3,
+        "first": "2017-07-03",
+        "last": "2017-07-18",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "ORLY",
+        "weight_days": 1.414,
+        "rebalances": 6,
+        "first": "2021-05-11",
+        "last": "2022-12-16",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "ICE",
+        "weight_days": 1.4064,
+        "rebalances": 9,
+        "first": "2019-06-21",
+        "last": "2019-08-19",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "WM",
+        "weight_days": 1.3914,
+        "rebalances": 5,
+        "first": "2021-05-18",
+        "last": "2021-06-16",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "SNPS",
+        "weight_days": 1.3859,
+        "rebalances": 4,
+        "first": "2022-08-03",
+        "last": "2022-08-24",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "RF",
+        "weight_days": 1.3032,
+        "rebalances": 5,
+        "first": "2018-02-21",
+        "last": "2018-03-21",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "UNH",
+        "weight_days": 1.2864,
+        "rebalances": 3,
+        "first": "2017-08-29",
+        "last": "2017-09-13",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "TSN",
+        "weight_days": 1.2788,
+        "rebalances": 4,
+        "first": "2019-05-23",
+        "last": "2019-06-14",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "NDAQ",
+        "weight_days": 1.259,
+        "rebalances": 4,
+        "first": "2022-08-10",
+        "last": "2022-09-08",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "ODFL",
+        "weight_days": 1.208,
+        "rebalances": 6,
+        "first": "2021-11-05",
+        "last": "2021-12-13",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "RCL",
+        "weight_days": 1.1633,
+        "rebalances": 7,
+        "first": "2023-07-12",
+        "last": "2023-08-23",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "FFIV",
+        "weight_days": 1.1418,
+        "rebalances": 3,
+        "first": "2021-01-29",
+        "last": "2021-02-12",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "ALGN",
+        "weight_days": 1.1305,
+        "rebalances": 5,
+        "first": "2018-07-16",
+        "last": "2018-08-13",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "VRTX",
+        "weight_days": 1.0425,
+        "rebalances": 2,
+        "first": "2024-07-24",
+        "last": "2024-07-31",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "IQV",
+        "weight_days": 0.9665,
+        "rebalances": 3,
+        "first": "2021-06-23",
+        "last": "2021-07-08",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "GIS",
+        "weight_days": 0.9312,
+        "rebalances": 2,
+        "first": "2023-05-12",
+        "last": "2023-05-19",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "AMGN",
+        "weight_days": 0.9205,
+        "rebalances": 6,
+        "first": "2022-12-09",
+        "last": "2023-10-26",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "RTX",
+        "weight_days": 0.9079,
+        "rebalances": 2,
+        "first": "2024-06-10",
+        "last": "2024-06-17",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "CCI",
+        "weight_days": 0.8826,
+        "rebalances": 3,
+        "first": "2021-06-02",
+        "last": "2021-06-16",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "FICO",
+        "weight_days": 0.875,
+        "rebalances": 1,
+        "first": "2024-01-24",
+        "last": "2024-01-24",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "MNST",
+        "weight_days": 0.842,
+        "rebalances": 5,
+        "first": "2022-06-28",
+        "last": "2022-08-03",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "NKE",
+        "weight_days": 0.8398,
+        "rebalances": 1,
+        "first": "2023-12-15",
+        "last": "2023-12-15",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "PNC",
+        "weight_days": 0.8038,
+        "rebalances": 3,
+        "first": "2018-02-21",
+        "last": "2018-03-07",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "TMUS",
+        "weight_days": 0.7955,
+        "rebalances": 1,
+        "first": "2024-10-24",
+        "last": "2024-10-24",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "GOOGL",
+        "weight_days": 0.793,
+        "rebalances": 2,
+        "first": "2023-06-05",
+        "last": "2023-06-12",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "MCK",
+        "weight_days": 0.7919,
+        "rebalances": 8,
+        "first": "2022-01-11",
+        "last": "2022-03-03",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "CME",
+        "weight_days": 0.7529,
+        "rebalances": 7,
+        "first": "2018-10-30",
+        "last": "2023-10-26",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "FOXA",
+        "weight_days": 0.7452,
+        "rebalances": 3,
+        "first": "2025-02-21",
+        "last": "2025-03-07",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "PYPL",
+        "weight_days": 0.7103,
+        "rebalances": 2,
+        "first": "2021-02-12",
+        "last": "2021-02-22",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "CHD",
+        "weight_days": 0.6944,
+        "rebalances": 6,
+        "first": "2019-01-07",
+        "last": "2022-02-02",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "FTNT",
+        "weight_days": 0.6887,
+        "rebalances": 2,
+        "first": "2021-02-22",
+        "last": "2021-03-01",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "SYY",
+        "weight_days": 0.6747,
+        "rebalances": 3,
+        "first": "2018-07-09",
+        "last": "2018-07-23",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "MCO",
+        "weight_days": 0.6642,
+        "rebalances": 5,
+        "first": "2020-02-03",
+        "last": "2020-03-03",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "BALL",
+        "weight_days": 0.6471,
+        "rebalances": 5,
+        "first": "2018-11-06",
+        "last": "2019-09-03",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "SBUX",
+        "weight_days": 0.6429,
+        "rebalances": 4,
+        "first": "2018-10-30",
+        "last": "2018-11-28",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "MKC",
+        "weight_days": 0.6419,
+        "rebalances": 3,
+        "first": "2018-11-28",
+        "last": "2022-02-16",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "CARR",
+        "weight_days": 0.6152,
+        "rebalances": 6,
+        "first": "2023-08-02",
+        "last": "2023-09-07",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "RL",
+        "weight_days": 0.5771,
+        "rebalances": 2,
+        "first": "2025-02-21",
+        "last": "2025-02-28",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "ELV",
+        "weight_days": 0.5088,
+        "rebalances": 2,
+        "first": "2021-05-18",
+        "last": "2021-05-25",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "BLK",
+        "weight_days": 0.5087,
+        "rebalances": 2,
+        "first": "2018-01-23",
+        "last": "2018-01-30",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "VMC",
+        "weight_days": 0.4835,
+        "rebalances": 4,
+        "first": "2023-07-26",
+        "last": "2023-08-16",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "EL",
+        "weight_days": 0.4599,
+        "rebalances": 3,
+        "first": "2018-04-12",
+        "last": "2018-04-26",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "PLD",
+        "weight_days": 0.423,
+        "rebalances": 4,
+        "first": "2021-12-13",
+        "last": "2022-01-04",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "MOH",
+        "weight_days": 0.3977,
+        "rebalances": 4,
+        "first": "2022-09-08",
+        "last": "2022-10-20",
+        "status": "removed",
+        "end_date": "2026-03-23"
+      },
+      {
+        "ticker": "WMT",
+        "weight_days": 0.3926,
+        "rebalances": 1,
+        "first": "2025-02-13",
+        "last": "2025-02-13",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "EXC",
+        "weight_days": 0.3581,
+        "rebalances": 4,
+        "first": "2025-03-14",
+        "last": "2025-04-11",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "PPL",
+        "weight_days": 0.3182,
+        "rebalances": 2,
+        "first": "2022-05-27",
+        "last": "2022-06-06",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "CPRI",
+        "weight_days": 0.2607,
+        "rebalances": 1,
+        "first": "2018-02-06",
+        "last": "2018-02-06",
+        "status": "removed",
+        "end_date": "2020-05-12"
+      },
+      {
+        "ticker": "FANG",
+        "weight_days": 0.2563,
+        "rebalances": 3,
+        "first": "2023-09-14",
+        "last": "2023-09-28",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "NEM",
+        "weight_days": 0.2544,
+        "rebalances": 2,
+        "first": "2020-02-25",
+        "last": "2020-03-03",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "VFC",
+        "weight_days": 0.2238,
+        "rebalances": 1,
+        "first": "2018-02-13",
+        "last": "2018-02-13",
+        "status": "removed",
+        "end_date": "2024-04-01"
+      },
+      {
+        "ticker": "GOOG",
+        "weight_days": 0.1474,
+        "rebalances": 5,
+        "first": "2025-11-21",
+        "last": "2025-12-22",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "COR",
+        "weight_days": 0.1388,
+        "rebalances": 3,
+        "first": "2025-04-11",
+        "last": "2025-12-01",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "ZTS",
+        "weight_days": 0.1117,
+        "rebalances": 1,
+        "first": "2021-12-28",
+        "last": "2021-12-28",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "AIG",
+        "weight_days": 0.0795,
+        "rebalances": 1,
+        "first": "2022-12-23",
+        "last": "2022-12-23",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "AMAT",
+        "weight_days": 0.0539,
+        "rebalances": 2,
+        "first": "2025-12-08",
+        "last": "2025-12-15",
+        "status": "still_in",
+        "end_date": ""
+      },
+      {
+        "ticker": "JKHY",
+        "weight_days": 0.0342,
+        "rebalances": 1,
+        "first": "2025-12-22",
+        "last": "2025-12-22",
+        "status": "still_in",
+        "end_date": ""
+      }
+    ]
+  },
+  "fact3_coverage": {
+    "full_panel": {
+      "membership_intervals_with_sessions": 763,
+      "membership_sessions_total": 1394398,
+      "membership_sessions_missing_close": 222540,
+      "coverage_pct": 84.0404,
+      "intervals_fully_covered": 247,
+      "intervals_below_90pct": 187,
+      "unique_tickers_with_no_price_file": 160
+    },
+    "sample_window": {
+      "membership_sessions_total": 1140392,
+      "membership_sessions_missing_close": 105615,
+      "coverage_pct": 90.7387,
+      "intervals_fully_covered": 583,
+      "intervals_with_sessions": 709
+    },
+    "worst_intervals": [
+      {
+        "ticker": "EA",
+        "price_symbol": "EA",
+        "sessions": 2766,
+        "missing": 2766,
+        "has_price_file": false,
+        "coverage": 0.0
+      },
+      {
+        "ticker": "EQR",
+        "price_symbol": "EQR",
+        "sessions": 2766,
+        "missing": 2766,
+        "has_price_file": false,
+        "coverage": 0.0
+      },
+      {
+        "ticker": "K",
+        "price_symbol": "K",
+        "sessions": 2752,
+        "missing": 2752,
+        "has_price_file": false,
+        "coverage": 0.0
+      },
+      {
+        "ticker": "IPG",
+        "price_symbol": "IPG",
+        "sessions": 2743,
+        "missing": 2743,
+        "has_price_file": false,
+        "coverage": 0.0
+      },
+      {
+        "ticker": "WBA",
+        "price_symbol": "WBA",
+        "sessions": 2679,
+        "missing": 2679,
+        "has_price_file": false,
+        "coverage": 0.0
+      },
+      {
+        "ticker": "HES",
+        "price_symbol": "HES",
+        "sessions": 2653,
+        "missing": 2653,
+        "has_price_file": false,
+        "coverage": 0.0
+      },
+      {
+        "ticker": "JNPR",
+        "price_symbol": "JNPR",
+        "sessions": 2643,
+        "missing": 2643,
+        "has_price_file": false,
+        "coverage": 0.0
+      },
+      {
+        "ticker": "DFS",
+        "price_symbol": "DFS",
+        "sessions": 2609,
+        "missing": 2609,
+        "has_price_file": false,
+        "coverage": 0.0
+      },
+      {
+        "ticker": "MRO",
+        "price_symbol": "MRO",
+        "sessions": 2492,
+        "missing": 2492,
+        "has_price_file": false,
+        "coverage": 0.0
+      },
+      {
+        "ticker": "HOLX",
+        "price_symbol": "HOLX",
+        "sessions": 2455,
+        "missing": 2455,
+        "has_price_file": false,
+        "coverage": 0.0
+      },
+      {
+        "ticker": "QRVO",
+        "price_symbol": "QRVO",
+        "sessions": 2399,
+        "missing": 2399,
+        "has_price_file": false,
+        "coverage": 0.0
+      },
+      {
+        "ticker": "CMA",
+        "price_symbol": "CMA",
+        "sessions": 2383,
+        "missing": 2383,
+        "has_price_file": false,
+        "coverage": 0.0
+      },
+      {
+        "ticker": "PXD",
+        "price_symbol": "PXD",
+        "sessions": 2352,
+        "missing": 2352,
+        "has_price_file": false,
+        "coverage": 0.0
+      },
+      {
+        "ticker": "WRK",
+        "price_symbol": "WRK",
+        "sessions": 2267,
+        "missing": 2267,
+        "has_price_file": false,
+        "coverage": 0.0
+      },
+      {
+        "ticker": "SEE",
+        "price_symbol": "SEE",
+        "sessions": 2255,
+        "missing": 2255,
+        "has_price_file": false,
+        "coverage": 0.0
+      }
+    ],
+    "held": {
+      "full_panel": {
+        "held_names": 188,
+        "held_membership_sessions": 448973,
+        "held_membership_sessions_missing": 26381,
+        "held_coverage_pct": 94.1241,
+        "held_names_with_any_gap": 128,
+        "held_gaps": [
+          {
+            "ticker": "FOXA",
+            "price_symbol": "FOXA",
+            "sessions": 2766,
+            "missing": 1053,
+            "has_price_file": true
+          },
+          {
+            "ticker": "A",
+            "price_symbol": "A",
+            "sessions": 2766,
+            "missing": 253,
+            "has_price_file": true
+          },
+          {
+            "ticker": "ADM",
+            "price_symbol": "ADM",
+            "sessions": 2766,
+            "missing": 253,
+            "has_price_file": true
+          },
+          {
+            "ticker": "ABBV",
+            "price_symbol": "ABBV",
+            "sessions": 2766,
+            "missing": 253,
+            "has_price_file": true
+          },
+          {
+            "ticker": "AMT",
+            "price_symbol": "AMT",
+            "sessions": 2766,
+            "missing": 253,
+            "has_price_file": true
+          },
+          {
+            "ticker": "ALL",
+            "price_symbol": "ALL",
+            "sessions": 2766,
+            "missing": 253,
+            "has_price_file": true
+          },
+          {
+            "ticker": "AON",
+            "price_symbol": "AON",
+            "sessions": 2766,
+            "missing": 253,
+            "has_price_file": true
+          },
+          {
+            "ticker": "AIG",
+            "price_symbol": "AIG",
+            "sessions": 2766,
+            "missing": 253,
+            "has_price_file": true
+          },
+          {
+            "ticker": "CAH",
+            "price_symbol": "CAH",
+            "sessions": 2766,
+            "missing": 253,
+            "has_price_file": true
+          },
+          {
+            "ticker": "APH",
+            "price_symbol": "APH",
+            "sessions": 2766,
+            "missing": 253,
+            "has_price_file": true
+          },
+          {
+            "ticker": "BA",
+            "price_symbol": "BA",
+            "sessions": 2766,
+            "missing": 253,
+            "has_price_file": true
+          },
+          {
+            "ticker": "BLK",
+            "price_symbol": "BLK",
+            "sessions": 2766,
+            "missing": 253,
+            "has_price_file": true
+          },
+          {
+            "ticker": "BMY",
+            "price_symbol": "BMY",
+            "sessions": 2766,
+            "missing": 253,
+            "has_price_file": true
+          },
+          {
+            "ticker": "CCI",
+            "price_symbol": "CCI",
+            "sessions": 2766,
+            "missing": 253,
+            "has_price_file": true
+          },
+          {
+            "ticker": "CBRE",
+            "price_symbol": "CBRE",
+            "sessions": 2766,
+            "missing": 253,
+            "has_price_file": true
+          },
+          {
+            "ticker": "APD",
+            "price_symbol": "APD",
+            "sessions": 2766,
+            "missing": 253,
+            "has_price_file": true
+          },
+          {
+            "ticker": "DE",
+            "price_symbol": "DE",
+            "sessions": 2766,
+            "missing": 253,
+            "has_price_file": true
+          },
+          {
+            "ticker": "DAL",
+            "price_symbol": "DAL",
+            "sessions": 2766,
+            "missing": 253,
+            "has_price_file": true
+          },
+          {
+            "ticker": "CVX",
+            "price_symbol": "CVX",
+            "sessions": 2766,
+            "missing": 253,
+            "has_price_file": true
+          },
+          {
+            "ticker": "CLX",
+            "price_symbol": "CLX",
+            "sessions": 2766,
+            "missing": 253,
+            "has_price_file": true
+          }
+        ]
+      },
+      "sample_window": {
+        "held_names": 188,
+        "held_membership_sessions": 376365,
+        "held_membership_sessions_missing": 550,
+        "held_coverage_pct": 99.8539,
+        "held_names_with_any_gap": 2,
+        "held_gaps": [
+          {
+            "ticker": "FOXA",
+            "price_symbol": "FOXA",
+            "sessions": 2261,
+            "missing": 549,
+            "has_price_file": true
+          },
+          {
+            "ticker": "AGN",
+            "price_symbol": "AGN",
+            "sessions": 844,
+            "missing": 1,
+            "has_price_file": true
+          }
+        ]
+      },
+      "on_holding_dates": {
+        "held_positions": 1712,
+        "held_positions_missing_close": 0,
+        "coverage_pct": 100.0,
+        "gaps": []
+      }
+    }
+  },
+  "fact4_integrity": {
+    "files": 620,
+    "total_rows": 1532962,
+    "a_files_with_duplicate_dates": 0,
+    "a_duplicate_date_rows": 0,
+    "b_files_with_nonpos_close": 0,
+    "b_nonpos_close_rows": 0,
+    "b_files_with_nan_close": 0,
+    "b_nan_close_rows": 0,
+    "c_files_with_move_gt_60pct": 12,
+    "c_move_gt_60pct_count": 22,
+    "d_files_with_zero_vol_run_gt20": 5,
+    "d_zero_vol_days_total": 3894,
+    "d_longest_zero_vol_run": 728,
+    "worst_10_by_defects": [
+      {
+        "ticker": "STI",
+        "rows": 921,
+        "first": "2022-05-02",
+        "last": "2025-12-31",
+        "dup_dates": 0,
+        "nan_close": 0,
+        "nonpos_close": 0,
+        "big_moves": 6,
+        "big_move_dates": [
+          "2024-03-11",
+          "2024-06-18",
+          "2024-12-27",
+          "2025-05-08",
+          "2025-09-03"
+        ],
+        "zero_vol_days": 188,
+        "longest_zero_vol_run": 21,
+        "zero_vol_run_gt20": true,
+        "max_abs_move": 2.939,
+        "defects": 7
+      },
+      {
+        "ticker": "PARA",
+        "rows": 1227,
+        "first": "2021-02-12",
+        "last": "2025-12-31",
+        "dup_dates": 0,
+        "nan_close": 0,
+        "nonpos_close": 0,
+        "big_moves": 3,
+        "big_move_dates": [
+          "2024-09-20",
+          "2024-09-24",
+          "2024-10-09"
+        ],
+        "zero_vol_days": 892,
+        "longest_zero_vol_run": 728,
+        "zero_vol_run_gt20": true,
+        "max_abs_move": 0.9757,
+        "defects": 4
+      },
+      {
+        "ticker": "NKTR",
+        "rows": 2766,
+        "first": "2015-01-02",
+        "last": "2025-12-31",
+        "dup_dates": 0,
+        "nan_close": 0,
+        "nonpos_close": 0,
+        "big_moves": 3,
+        "big_move_dates": [
+          "2022-03-14",
+          "2023-08-07",
+          "2025-06-24"
+        ],
+        "zero_vol_days": 0,
+        "longest_zero_vol_run": 0,
+        "zero_vol_run_gt20": false,
+        "max_abs_move": 1.5629,
+        "defects": 3
+      },
+      {
+        "ticker": "ADCT",
+        "rows": 1414,
+        "first": "2020-05-15",
+        "last": "2025-12-30",
+        "dup_dates": 0,
+        "nan_close": 0,
+        "nonpos_close": 0,
+        "big_moves": 2,
+        "big_move_dates": [
+          "2023-12-13",
+          "2024-12-06"
+        ],
+        "zero_vol_days": 0,
+        "longest_zero_vol_run": 0,
+        "zero_vol_run_gt20": false,
+        "max_abs_move": 0.6311,
+        "defects": 2
+      },
+      {
+        "ticker": "BLDR",
+        "rows": 2766,
+        "first": "2015-01-02",
+        "last": "2025-12-31",
+        "dup_dates": 0,
+        "nan_close": 0,
+        "nonpos_close": 0,
+        "big_moves": 1,
+        "big_move_dates": [
+          "2015-04-13"
+        ],
+        "zero_vol_days": 0,
+        "longest_zero_vol_run": 0,
+        "zero_vol_run_gt20": false,
+        "max_abs_move": 0.6768,
+        "defects": 1
+      },
+      {
+        "ticker": "DHR",
+        "rows": 2513,
+        "first": "2016-01-04",
+        "last": "2025-12-30",
+        "dup_dates": 0,
+        "nan_close": 0,
+        "nonpos_close": 0,
+        "big_moves": 1,
+        "big_move_dates": [
+          "2016-07-05"
+        ],
+        "zero_vol_days": 0,
+        "longest_zero_vol_run": 0,
+        "zero_vol_run_gt20": false,
+        "max_abs_move": 0.6122,
+        "defects": 1
+      },
+      {
+        "ticker": "ECHO",
+        "rows": 2766,
+        "first": "2015-01-02",
+        "last": "2025-12-31",
+        "dup_dates": 0,
+        "nan_close": 0,
+        "nonpos_close": 0,
+        "big_moves": 1,
+        "big_move_dates": [
+          "2025-08-26"
+        ],
+        "zero_vol_days": 0,
+        "longest_zero_vol_run": 0,
+        "zero_vol_run_gt20": false,
+        "max_abs_move": 0.7025,
+        "defects": 1
+      },
+      {
+        "ticker": "FLR",
+        "rows": 2766,
+        "first": "2015-01-02",
+        "last": "2025-12-31",
+        "dup_dates": 0,
+        "nan_close": 0,
+        "nonpos_close": 0,
+        "big_moves": 1,
+        "big_move_dates": [
+          "2020-03-19"
+        ],
+        "zero_vol_days": 0,
+        "longest_zero_vol_run": 0,
+        "zero_vol_run_gt20": false,
+        "max_abs_move": 0.7618,
+        "defects": 1
+      },
+      {
+        "ticker": "LUMN",
+        "rows": 2766,
+        "first": "2015-01-02",
+        "last": "2025-12-31",
+        "dup_dates": 0,
+        "nan_close": 0,
+        "nonpos_close": 0,
+        "big_moves": 1,
+        "big_move_dates": [
+          "2024-08-06"
+        ],
+        "zero_vol_days": 0,
+        "longest_zero_vol_run": 0,
+        "zero_vol_run_gt20": false,
+        "max_abs_move": 0.9305,
+        "defects": 1
+      },
+      {
+        "ticker": "PBI",
+        "rows": 2766,
+        "first": "2015-01-02",
+        "last": "2025-12-31",
+        "dup_dates": 0,
+        "nan_close": 0,
+        "nonpos_close": 0,
+        "big_moves": 1,
+        "big_move_dates": [
+          "2021-01-26"
+        ],
+        "zero_vol_days": 0,
+        "longest_zero_vol_run": 0,
+        "zero_vol_run_gt20": false,
+        "max_abs_move": 0.8101,
+        "defects": 1
+      }
+    ],
+    "worst_10_by_missing_sessions": [
+      {
+        "ticker": "PARA",
+        "rows": 1227,
+        "first": "2021-02-12",
+        "last": "2025-12-31",
+        "dup_dates": 0,
+        "nan_close": 0,
+        "nonpos_close": 0,
+        "big_moves": 3,
+        "big_move_dates": [
+          "2024-09-20",
+          "2024-09-24",
+          "2024-10-09"
+        ],
+        "zero_vol_days": 892,
+        "longest_zero_vol_run": 728,
+        "zero_vol_run_gt20": true,
+        "max_abs_move": 0.9757,
+        "defects": 4
+      },
+      {
+        "ticker": "AMCR",
+        "rows": 2513,
+        "first": "2016-01-04",
+        "last": "2025-12-30",
+        "dup_dates": 0,
+        "nan_close": 0,
+        "nonpos_close": 0,
+        "big_moves": 0,
+        "big_move_dates": [],
+        "zero_vol_days": 669,
+        "longest_zero_vol_run": 54,
+        "zero_vol_run_gt20": true,
+        "max_abs_move": 0.2034,
+        "defects": 1
+      },
+      {
+        "ticker": "SW",
+        "rows": 2513,
+        "first": "2016-01-04",
+        "last": "2025-12-30",
+        "dup_dates": 0,
+        "nan_close": 0,
+        "nonpos_close": 0,
+        "big_moves": 0,
+        "big_move_dates": [],
+        "zero_vol_days": 1172,
+        "longest_zero_vol_run": 34,
+        "zero_vol_run_gt20": true,
+        "max_abs_move": 0.2593,
+        "defects": 1
+      },
+      {
+        "ticker": "HWM",
+        "rows": 2303,
+        "first": "2016-11-01",
+        "last": "2025-12-30",
+        "dup_dates": 0,
+        "nan_close": 0,
+        "nonpos_close": 0,
+        "big_moves": 0,
+        "big_move_dates": [],
+        "zero_vol_days": 35,
+        "longest_zero_vol_run": 28,
+        "zero_vol_run_gt20": true,
+        "max_abs_move": 0.2636,
+        "defects": 1
+      },
+      {
+        "ticker": "STI",
+        "rows": 921,
+        "first": "2022-05-02",
+        "last": "2025-12-31",
+        "dup_dates": 0,
+        "nan_close": 0,
+        "nonpos_close": 0,
+        "big_moves": 6,
+        "big_move_dates": [
+          "2024-03-11",
+          "2024-06-18",
+          "2024-12-27",
+          "2025-05-08",
+          "2025-09-03"
+        ],
+        "zero_vol_days": 188,
+        "longest_zero_vol_run": 21,
+        "zero_vol_run_gt20": true,
+        "max_abs_move": 2.939,
+        "defects": 7
+      },
+      {
+        "ticker": "FERG",
+        "rows": 2513,
+        "first": "2016-01-04",
+        "last": "2025-12-30",
+        "dup_dates": 0,
+        "nan_close": 0,
+        "nonpos_close": 0,
+        "big_moves": 0,
+        "big_move_dates": [],
+        "zero_vol_days": 838,
+        "longest_zero_vol_run": 18,
+        "zero_vol_run_gt20": false,
+        "max_abs_move": 0.3241,
+        "defects": 0
+      },
+      {
+        "ticker": "ACAS",
+        "rows": 511,
+        "first": "2015-01-02",
+        "last": "2017-01-11",
+        "dup_dates": 0,
+        "nan_close": 0,
+        "nonpos_close": 0,
+        "big_moves": 0,
+        "big_move_dates": [],
+        "zero_vol_days": 6,
+        "longest_zero_vol_run": 6,
+        "zero_vol_run_gt20": false,
+        "max_abs_move": 0.095,
+        "defects": 0
+      },
+      {
+        "ticker": "AMCC",
+        "rows": 527,
+        "first": "2015-01-02",
+        "last": "2017-02-03",
+        "dup_dates": 0,
+        "nan_close": 0,
+        "nonpos_close": 0,
+        "big_moves": 0,
+        "big_move_dates": [],
+        "zero_vol_days": 6,
+        "longest_zero_vol_run": 6,
+        "zero_vol_run_gt20": false,
+        "max_abs_move": 0.1785,
+        "defects": 0
+      },
+      {
+        "ticker": "APOL",
+        "rows": 243,
+        "first": "2016-01-04",
+        "last": "2017-02-09",
+        "dup_dates": 0,
+        "nan_close": 0,
+        "nonpos_close": 0,
+        "big_moves": 0,
+        "big_move_dates": [],
+        "zero_vol_days": 6,
+        "longest_zero_vol_run": 6,
+        "zero_vol_run_gt20": false,
+        "max_abs_move": 0.2403,
+        "defects": 0
+      },
+      {
+        "ticker": "ARG",
+        "rows": 355,
+        "first": "2015-01-02",
+        "last": "2016-05-31",
+        "dup_dates": 0,
+        "nan_close": 0,
+        "nonpos_close": 0,
+        "big_moves": 0,
+        "big_move_dates": [],
+        "zero_vol_days": 6,
+        "longest_zero_vol_run": 6,
+        "zero_vol_run_gt20": false,
+        "max_abs_move": 0.2936,
+        "defects": 0
+      }
+    ],
+    "big_move_tickers_ever_held": [
+      "PCG"
+    ],
+    "big_move_tickers_never_held": [
+      "ADCT",
+      "BLDR",
+      "DHR",
+      "ECHO",
+      "FLR",
+      "LUMN",
+      "NKTR",
+      "PARA",
+      "PBI",
+      "RKT",
+      "STI"
+    ]
+  },
+  "fact5_adjustment": {
+    "AAPL": {
+      "split_date": "2020-08-31",
+      "expected_ratio_if_raw": 4.0,
+      "prev_session": "2020-08-28",
+      "prev_close": 120.863831,
+      "next_session": "2020-08-31",
+      "next_close": 124.962601,
+      "ratio_prev_over_next": 0.9672,
+      "verdict": "split-adjusted"
+    },
+    "NVDA": {
+      "split_date": "2024-06-10",
+      "expected_ratio_if_raw": 10.0,
+      "prev_session": "2024-06-07",
+      "prev_close": 120.351936,
+      "next_session": "2024-06-10",
+      "next_close": 121.249924,
+      "ratio_prev_over_next": 0.992594,
+      "verdict": "split-adjusted"
+    }
+  }
+}

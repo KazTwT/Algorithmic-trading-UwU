@@ -1,0 +1,43 @@
+﻿--- 1. determinism, NaN-aware --------------------------------
+  build A {'cagr': 55.45, 'sharpe': 1.263, 'maxdd': -37.74, 'gross': 2.115}
+  build B {'cagr': 55.45, 'sharpe': 1.263, 'maxdd': -37.74, 'gross': 2.115}
+  len 2260 vs 2260  index equal True
+  NaN counts 0 / 0
+  max abs diff 0.000e+00  days differing 0
+  allclose(equal_nan) True
+
+--- 2. is cap6 a no-op? -------------------------------------
+  cap6       {'cagr': 52.96, 'sharpe': 1.2, 'maxdd': -38.7, 'gross': 2.122}
+  cap4       {'cagr': 54.28, 'sharpe': 1.23, 'maxdd': -38.99, 'gross': 2.102}
+  cap3       {'cagr': 55.45, 'sharpe': 1.263, 'maxdd': -37.74, 'gross': 2.115}
+  uncapped   {'cagr': 52.96, 'sharpe': 1.2, 'maxdd': -38.7, 'gross': 2.122}
+
+--- 3. how often does the cap bind? -------------------------
+python : Traceback (most recent call last):
+At line:4 char:56
++ ... -in-python; python tools\loop\honest_audit2.py *> results\honest_audi ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Traceback (most recent call last)::String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  File "K:\Student\Documents\Algorithmic-trading-in-python\tools\loop\honest_audit2.py", line 154, in <module>
+    main()
+    ~~~~^^
+  File "K:\Student\Documents\Algorithmic-trading-in-python\tools\loop\honest_audit2.py", line 140, in main
+    build2(lev=LEV, sel=probe, fin_spread=FIN)
+    ~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "K:\Student\Documents\Algorithmic-trading-in-python\tools\loop\lookahead_lab.py", line 56, in build2
+    eq, info = EH.engine(*a, top_n=EF.TOP_N, max_name=mn,
+               ~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                         target_vol=0.99, regime_series=G,
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                         weight_fn=weight_fn, cashflow=cashflow, expo2=expo2,
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+                         fin_spread=fin_spread)
+                         ^^^^^^^^^^^^^^^^^^^^^^
+  File "K:\Student\Documents\Algorithmic-trading-in-python\tools\loop\edge_hunt.py", line 106, in engine
+    picks = V8.select_names(C, V, member, comp, sma200, dvol, atrp, pos, j, top_n)
+  File "K:\Student\Documents\Algorithmic-trading-in-python\tools\loop\honest_audit2.py", line 131, in probe
+    & (atrp.iloc[j] > 0) & (V_.iloc[j] > 0))
+                            ^^
+NameError: name 'V_' is not defined. Did you mean: 'C_'?

@@ -1,0 +1,80 @@
+[
+  {
+    "name": "roll s0 cap2 +Bcap",
+    "cagr": 34.28,
+    "sharpe": 0.953,
+    "maxdd": -39.94,
+    "surv": 55.6,
+    "gross": 2.005,
+    "h1_sharpe": 1.13,
+    "h2_sharpe": 0.795,
+    "h1_cagr": 41.55,
+    "h2_cagr": 27.38,
+    "secs": 5.4
+  },
+  {
+    "name": "roll s0 cap4 +Bcap",
+    "cagr": 38.05,
+    "sharpe": 1.01,
+    "maxdd": -43.42,
+    "surv": 59.0,
+    "gross": 1.982,
+    "h1_sharpe": 1.159,
+    "h2_sharpe": 0.884,
+    "h1_cagr": 43.25,
+    "h2_cagr": 33.04,
+    "secs": 5.1
+  },
+  {
+    "name": "roll s1 cap2 +Bcap",
+    "cagr": 27.06,
+    "sharpe": 0.823,
+    "maxdd": -46.59,
+    "surv": 38.6,
+    "gross": 2.046,
+    "h1_sharpe": 0.962,
+    "h2_sharpe": 0.704,
+    "h1_cagr": 31.88,
+    "h2_cagr": 22.42,
+    "secs": 5.1
+  },
+  {
+    "name": "roll s1 cap4 +Bcap",
+    "cagr": 39.11,
+    "sharpe": 1.03,
+    "maxdd": -43.35,
+    "surv": 60.7,
+    "gross": 1.985,
+    "h1_sharpe": 1.125,
+    "h2_sharpe": 0.951,
+    "h1_cagr": 41.5,
+    "h2_cagr": 36.76,
+    "secs": 5.2
+  },
+  {
+    "name": "roll s2 cap2 +Bcap",
+    "cagr": 43.38,
+    "sharpe": 1.121,
+    "maxdd": -35.51,
+    "surv": 68.4,
+    "gross": 1.991,
+    "h1_sharpe": 1.191,
+    "h2_sharpe": 1.064,
+    "h1_cagr": 44.07,
+    "h2_cagr": 42.7,
+    "secs": 5.9
+  },
+  {
+    "name": "roll s2 cap4 +Bcap",
+    "cagr": 36.34,
+    "sharpe": 0.978,
+    "maxdd": -43.42,
+    "surv": 55.9,
+    "gross": 1.984,
+    "h1_sharpe": 1.158,
+    "h2_sharpe": 0.826,
+    "h1_cagr": 43.22,
+    "h2_cagr": 29.78,
+    "secs": 5.6
+  }
+]

@@ -1,0 +1,43 @@
+{
+ "standalone": {
+  "cagr": 0.0095,
+  "sharpe": 0.1798,
+  "max_dd": -0.1313,
+  "vol": 0.0642
+ },
+ "v8": {
+  "cagr": 0.2647,
+  "sharpe": 0.8649,
+  "max_dd": -0.3608,
+  "vol": 0.3381
+ },
+ "corr": -0.0155,
+ "blends": {
+  "1.00v8+0.25val": {
+   "cagr": 0.2637,
+   "sharpe": 0.8622,
+   "max_dd": -0.3707,
+   "vol": 0.3383
+  },
+  "0.90v8+0.35val": {
+   "cagr": 0.2421,
+   "sharpe": 0.8647,
+   "max_dd": -0.3447,
+   "vol": 0.3048
+  },
+  "0.80v8+0.45val": {
+   "cagr": 0.2194,
+   "sharpe": 0.8671,
+   "max_dd": -0.3179,
+   "vol": 0.2716
+  }
+ },
+ "rebalances": 108,
+ "avg_names": 413.2,
+ "avg_turnover": 0.1944,
+ "gates": {
+  "corr_ok": false,
+  "standalone_ok": false,
+  "blend_beats_v8": true
+ }
+}

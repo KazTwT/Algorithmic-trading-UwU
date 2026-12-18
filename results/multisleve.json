@@ -1,0 +1,126 @@
+{
+  "panel": [
+    5534,
+    17
+  ],
+  "sleeves": {
+    "tsmom": {
+      "cagr": 0.0818,
+      "vol": 0.1059,
+      "sharpe": 0.797,
+      "max_dd": -0.2249,
+      "after_tax_cagr": 0.0589,
+      "terminal_x": 5.63
+    },
+    "xsmom": {
+      "cagr": -0.0023,
+      "vol": 0.1088,
+      "sharpe": 0.033,
+      "max_dd": -0.4369,
+      "after_tax_cagr": -0.0017,
+      "terminal_x": 0.95
+    },
+    "str": {
+      "cagr": -0.0531,
+      "vol": 0.113,
+      "sharpe": -0.427,
+      "max_dd": -0.7719,
+      "after_tax_cagr": -0.0382,
+      "terminal_x": 0.3
+    },
+    "value": {
+      "cagr": -0.0007,
+      "vol": 0.0962,
+      "sharpe": 0.041,
+      "max_dd": -0.4308,
+      "after_tax_cagr": -0.0005,
+      "terminal_x": 0.99
+    }
+  },
+  "combo": {
+    "equal_weight": {
+      "cagr": 0.0097,
+      "vol": 0.0498,
+      "sharpe": 0.219,
+      "max_dd": -0.1926,
+      "after_tax_cagr": 0.007,
+      "terminal_x": 1.24
+    },
+    "ladder": {
+      "tv0.1": {
+        "cagr": 0.0022,
+        "vol": 0.1116,
+        "sharpe": 0.076,
+        "max_dd": -0.5518,
+        "after_tax_cagr": 0.0016,
+        "terminal_x": 1.05
+      },
+      "tv0.15": {
+        "cagr": -0.0015,
+        "vol": 0.1674,
+        "sharpe": 0.076,
+        "max_dd": -0.7083,
+        "after_tax_cagr": -0.001,
+        "terminal_x": 0.97
+      },
+      "tv0.2": {
+        "cagr": -0.0082,
+        "vol": 0.222,
+        "sharpe": 0.075,
+        "max_dd": -0.8138,
+        "after_tax_cagr": -0.0059,
+        "terminal_x": 0.83
+      },
+      "tv0.25": {
+        "cagr": -0.0156,
+        "vol": 0.2739,
+        "sharpe": 0.081,
+        "max_dd": -0.8828,
+        "after_tax_cagr": -0.0113,
+        "terminal_x": 0.71
+      },
+      "tv0.3": {
+        "cagr": -0.0224,
+        "vol": 0.3249,
+        "sharpe": 0.094,
+        "max_dd": -0.9224,
+        "after_tax_cagr": -0.0161,
+        "terminal_x": 0.61
+      },
+      "tv0.35": {
+        "cagr": -0.0307,
+        "vol": 0.3724,
+        "sharpe": 0.104,
+        "max_dd": -0.946,
+        "after_tax_cagr": -0.0221,
+        "terminal_x": 0.5
+      }
+    }
+  },
+  "corr": {
+    "tsmom": {
+      "tsmom": 1.0,
+      "xsmom": 0.526,
+      "str": -0.103,
+      "value": -0.239
+    },
+    "xsmom": {
+      "tsmom": 0.526,
+      "xsmom": 1.0,
+      "str": -0.271,
+      "value": -0.3
+    },
+    "str": {
+      "tsmom": -0.103,
+      "xsmom": -0.271,
+      "str": 1.0,
+      "value": 0.127
+    },
+    "value": {
+      "tsmom": -0.239,
+      "xsmom": -0.3,
+      "str": 0.127,
+      "value": 1.0
+    }
+  }
+}

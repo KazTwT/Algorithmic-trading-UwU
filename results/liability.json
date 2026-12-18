@@ -1,0 +1,95 @@
+{
+ "policies": [
+  {
+   "policy": "base",
+   "survival": 0.362,
+   "median_final": 0.0,
+   "p10_final": 0.0,
+   "avg_w": 0.8296774193548387
+  },
+  {
+   "policy": "glide_6",
+   "survival": 0.318,
+   "median_final": 0.0,
+   "p10_final": 0.0,
+   "avg_w": 0.733967797047289
+  },
+  {
+   "policy": "glide_12",
+   "survival": 0.272,
+   "median_final": 0.0,
+   "p10_final": 0.0,
+   "avg_w": 0.6556134414115505
+  },
+  {
+   "policy": "glide_18",
+   "survival": 0.228,
+   "median_final": 0.0,
+   "p10_final": 0.0,
+   "avg_w": 0.585512954828187
+  },
+  {
+   "policy": "glide_24",
+   "survival": 0.1855,
+   "median_final": 0.0,
+   "p10_final": 0.0,
+   "avg_w": 0.5182380487499582
+  },
+  {
+   "policy": "glide_36",
+   "survival": 0.1045,
+   "median_final": 0.0,
+   "p10_final": 0.0,
+   "avg_w": 0.3835547094086295
+  },
+  {
+   "policy": "bucket_1",
+   "survival": 0.0745,
+   "median_final": 0.0,
+   "p10_final": 0.0,
+   "avg_w": 0.3839991065800801
+  },
+  {
+   "policy": "bucket_2",
+   "survival": 0.0,
+   "median_final": 0.0,
+   "p10_final": 0.0,
+   "avg_w": 0.0
+  }
+ ],
+ "sweep": [
+  {
+   "payment": 25000,
+   "base": 0.8005,
+   "glide_24": 0.7025
+  },
+  {
+   "payment": 30000,
+   "base": 0.696,
+   "glide_24": 0.569
+  },
+  {
+   "payment": 35000,
+   "base": 0.5995,
+   "glide_24": 0.4335
+  },
+  {
+   "payment": 40000,
+   "base": 0.5075,
+   "glide_24": 0.328
+  },
+  {
+   "payment": 45000,
+   "base": 0.429,
+   "glide_24": 0.2455
+  },
+  {
+   "payment": 50000,
+   "base": 0.362,
+   "glide_24": 0.1855
+  }
+ ],
+ "breakeven_cagr": 0.2969947726239014,
+ "n_boot": 2000,
+ "growth_yrs": 3.75
+}

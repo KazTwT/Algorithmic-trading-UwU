@@ -1,0 +1,7 @@
+AUTO_LAB 2026-12-14 12:01:36  (62.4s, local only, 0 tokens)
+incumbent cap6 base  OOS sh 1.319 cagr 74.32 dd -38.46
+tested 8  adopted 3
+ADOPTED iwm0.50  OOS sh 1.468 cagr 84.57 dd -29.61
+ADOPTED iwm0.75  OOS sh 1.405 cagr 80.6 dd -29.79
+ADOPTED cap4  OOS sh 1.412 cagr 81.91 dd -38.5
+ACTION: review adoptions

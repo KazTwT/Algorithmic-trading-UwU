@@ -1,0 +1,41 @@
+﻿--- 1. label availability ------------------------------------
+  2017: RET-labels yes   PX-labels yes
+  2018: RET-labels yes   PX-labels yes
+  2019: RET-labels yes   PX-labels yes
+  2020: RET-labels yes   PX-labels yes
+  2021: RET-labels yes   PX-labels yes
+  2022: RET-labels yes   PX-labels yes
+  2023: RET-labels yes   PX-labels yes
+  2024: RET-labels yes   PX-labels yes
+  2025: RET-labels yes   PX-labels yes
+  years with NO RET labels: []
+
+--- 2. causal rebuild (PX labels, no forward fallback) -------
+  cap6 causal                cagr   52.96 sh    1.2 dd   -38.7 gross 2.122 | h1  1.429 h2  1.021
+  cap4 causal                cagr   54.28 sh   1.23 dd  -38.99 gross 2.102 | h1  1.411 h2  1.095
+  cap3 causal                cagr   55.45 sh  1.263 dd  -37.74 gross 2.115 | h1  1.614 h2  0.985
+
+--- 3. nested split (published halves) -----------------------
+  best cap on h1 = cap3 -> h2 sharpe 0.985 (cap6 1.021)
+  best cap on h2 = cap4 -> h1 sharpe 1.411 (cap6 1.429)
+
+--- 4. determinism -------------------------------------------
+  two builds identical: False
+
+--- 5. label permutation null (10 shuffles) ------------------
+  shuffle  1: cap3  57.97 cap4  53.91 cap6  52.96  gap3-6  +5.01
+  shuffle  2: cap3  48.51 cap4  53.24 cap6  52.96  gap3-6  -4.45
+  shuffle  3: cap3  52.41 cap4  52.96 cap6  52.96  gap3-6  -0.55
+  shuffle  4: cap3  53.33 cap4  53.32 cap6  52.96  gap3-6  +0.37
+  shuffle  5: cap3  51.51 cap4  52.82 cap6  52.96  gap3-6  -1.45
+  shuffle  6: cap3  51.00 cap4  52.96 cap6  52.96  gap3-6  -1.96
+  shuffle  7: cap3  49.70 cap4  53.01 cap6  52.96  gap3-6  -3.26
+  shuffle  8: cap3  48.98 cap4  52.96 cap6  52.96  gap3-6  -3.98
+  shuffle  9: cap3  53.38 cap4  52.96 cap6  52.96  gap3-6  +0.42
+  shuffle 10: cap3  52.08 cap4  52.96 cap6  52.96  gap3-6  -0.88
+
+  real cap3-cap6 gap +2.49pp
+  null gap3-6 mean -1.07 sd 2.59 p(gap >= real) = 0.10
+  null best-of-3 mean +0.61 p(best >= real) = 0.10
+
+wrote results\honest_audit.json  (166.9s)

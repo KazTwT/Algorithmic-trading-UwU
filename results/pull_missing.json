@@ -1,0 +1,86 @@
+{
+  "pulled": 156,
+  "failed": [
+    {
+      "ticker": "AES",
+      "error": "no timestamps"
+    },
+    {
+      "ticker": "AVB",
+      "error": "AVB: HTTPError HTTP Error 400: Bad Request"
+    },
+    {
+      "ticker": "BK",
+      "error": "BK: HTTPError HTTP Error 400: Bad Request"
+    },
+    {
+      "ticker": "CTRA",
+      "error": "CTRA: HTTPError HTTP Error 400: Bad Request"
+    },
+    {
+      "ticker": "DAY",
+      "error": "DAY: HTTPError HTTP Error 404: Not Found"
+    },
+    {
+      "ticker": "EA",
+      "error": "EA: HTTPError HTTP Error 400: Bad Request"
+    },
+    {
+      "ticker": "EQR",
+      "error": "EQR: HTTPError HTTP Error 400: Bad Request"
+    },
+    {
+      "ticker": "FDXF",
+      "error": "FDXF: HTTPError HTTP Error 400: Bad Request"
+    },
+    {
+      "ticker": "HOLX",
+      "error": "HOLX: HTTPError HTTP Error 404: Not Found"
+    },
+    {
+      "ticker": "HONA",
+      "error": "HONA: HTTPError HTTP Error 400: Bad Request"
+    },
+    {
+      "ticker": "K",
+      "error": "no timestamps"
+    },
+    {
+      "ticker": "KVUE",
+      "error": "KVUE: HTTPError HTTP Error 400: Bad Request"
+    },
+    {
+      "ticker": "MMC",
+      "error": "MMC: HTTPError HTTP Error 404: Not Found"
+    },
+    {
+      "ticker": "PSKY",
+      "error": "PSKY: HTTPError HTTP Error 400: Bad Request"
+    },
+    {
+      "ticker": "Q",
+      "error": "only 46 rows"
+    },
+    {
+      "ticker": "SATS",
+      "error": "SATS: HTTPError HTTP Error 400: Bad Request"
+    },
+    {
+      "ticker": "SNDK",
+      "error": "only 222 rows"
+    },
+    {
+      "ticker": "SOLS",
+      "error": "only 51 rows"
+    },
+    {
+      "ticker": "TECH",
+      "error": "no timestamps"
+    },
+    {
+      "ticker": "WBD",
+      "error": "WBD: HTTPError HTTP Error 400: Bad Request"
+    }
+  ],
+  "total": 176
+}

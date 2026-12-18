@@ -1,0 +1,145 @@
+[
+  {
+    "name": "2.50x uncapped",
+    "cagr": 51.25,
+    "sharpe": 1.233,
+    "maxdd": -39.15,
+    "surv": 79.7,
+    "med": 1094769,
+    "p10": 0,
+    "gross": 1.987,
+    "secs": 5.6
+  },
+  {
+    "name": "look60 Bcap1.25 lev3.00",
+    "cagr": 43.67,
+    "sharpe": 1.294,
+    "maxdd": -26.97,
+    "surv": 77.3,
+    "med": 530808,
+    "p10": 0,
+    "gross": 1.618,
+    "secs": 5.6
+  },
+  {
+    "name": "look60 Bcap1.50 lev3.00",
+    "cagr": 49.04,
+    "sharpe": 1.299,
+    "maxdd": -30.47,
+    "surv": 81.9,
+    "med": 911012,
+    "p10": 0,
+    "gross": 1.816,
+    "secs": 5.7
+  },
+  {
+    "name": "look60 Bcap1.25 lev3.50",
+    "cagr": 50.68,
+    "sharpe": 1.292,
+    "maxdd": -30.86,
+    "surv": 82.9,
+    "med": 1023055,
+    "p10": 0,
+    "gross": 1.879,
+    "secs": 5.7
+  },
+  {
+    "name": "look60 Bcap1.50 lev3.50",
+    "cagr": 56.92,
+    "sharpe": 1.297,
+    "maxdd": -35.24,
+    "surv": 86.3,
+    "med": 1671526,
+    "p10": 0,
+    "gross": 2.11,
+    "secs": 5.6
+  },
+  {
+    "name": "look60 Bcap1.75 lev3.50",
+    "cagr": 63.3,
+    "sharpe": 1.313,
+    "maxdd": -38.83,
+    "surv": 88.7,
+    "med": 2534967,
+    "p10": 0,
+    "gross": 2.31,
+    "secs": 5.9
+  },
+  {
+    "name": "look60 Bcap1.25 lev4.00",
+    "cagr": 57.17,
+    "sharpe": 1.287,
+    "maxdd": -34.91,
+    "surv": 86.3,
+    "med": 1680750,
+    "p10": 0,
+    "gross": 2.134,
+    "secs": 6.3
+  },
+  {
+    "name": "look60 Bcap1.50 lev4.00",
+    "cagr": 64.22,
+    "sharpe": 1.292,
+    "maxdd": -39.9,
+    "surv": 88.7,
+    "med": 2693672,
+    "p10": 0,
+    "gross": 2.397,
+    "secs": 5.5
+  },
+  {
+    "name": "look60 Bcap1.75 lev4.00",
+    "cagr": 71.5,
+    "sharpe": 1.309,
+    "maxdd": -43.47,
+    "surv": 90.7,
+    "med": 4075284,
+    "p10": 43533,
+    "gross": 2.624,
+    "secs": 5.6
+  },
+  {
+    "name": "look75 Bcap1.75 lev3.00",
+    "cagr": 57.38,
+    "sharpe": 1.339,
+    "maxdd": -35.03,
+    "surv": 87.0,
+    "med": 1699114,
+    "p10": 0,
+    "gross": 2.022,
+    "secs": 5.5
+  },
+  {
+    "name": "look60 Btgt1.5 lev3.00",
+    "cagr": 50.71,
+    "sharpe": 1.256,
+    "maxdd": -38.3,
+    "surv": 82.4,
+    "med": 1026005,
+    "p10": 0,
+    "gross": 1.946,
+    "secs": 5.6
+  },
+  {
+    "name": "look60 Btgt2.0 lev3.00",
+    "cagr": 61.34,
+    "sharpe": 1.297,
+    "maxdd": -44.68,
+    "surv": 87.9,
+    "med": 2245489,
+    "p10": 0,
+    "gross": 2.283,
+    "secs": 5.5
+  },
+  {
+    "name": "look60 Btgt1.5 lev4.00",
+    "cagr": 66.06,
+    "sharpe": 1.252,
+    "maxdd": -49.31,
+    "surv": 87.0,
+    "med": 2906352,
+    "p10": 0,
+    "gross": 2.577,
+    "secs": 5.7
+  }
+]

@@ -1,0 +1,123 @@
+[
+  {
+    "name": "baseline rb40 rebal5 floor1e8",
+    "cagr": 53.65,
+    "sharpe": 1.407,
+    "maxdd": -28.24,
+    "gross": 1.609,
+    "turn": 0.696,
+    "h1_sharpe": 1.361,
+    "h2_sharpe": 1.459,
+    "secs": 2.7
+  },
+  {
+    "name": "RANK_BUFFER 4",
+    "cagr": 21.78,
+    "sharpe": 0.734,
+    "maxdd": -54.02,
+    "gross": 1.668,
+    "turn": 1.756,
+    "h1_sharpe": 1.253,
+    "h2_sharpe": 0.322,
+    "secs": 2.8
+  },
+  {
+    "name": "RANK_BUFFER 10",
+    "cagr": 34.26,
+    "sharpe": 1.016,
+    "maxdd": -40.83,
+    "gross": 1.665,
+    "turn": 1.141,
+    "h1_sharpe": 1.488,
+    "h2_sharpe": 0.651,
+    "secs": 2.9
+  },
+  {
+    "name": "RANK_BUFFER 20",
+    "cagr": 42.24,
+    "sharpe": 1.166,
+    "maxdd": -40.85,
+    "gross": 1.659,
+    "turn": 0.906,
+    "h1_sharpe": 1.592,
+    "h2_sharpe": 0.862,
+    "secs": 2.3
+  },
+  {
+    "name": "RANK_BUFFER 60",
+    "cagr": 38.05,
+    "sharpe": 1.124,
+    "maxdd": -29.03,
+    "gross": 1.589,
+    "turn": 0.65,
+    "h1_sharpe": 1.175,
+    "h2_sharpe": 1.089,
+    "secs": 2.0
+  },
+  {
+    "name": "RANK_BUFFER 100",
+    "cagr": 39.45,
+    "sharpe": 1.157,
+    "maxdd": -26.78,
+    "gross": 1.585,
+    "turn": 0.576,
+    "h1_sharpe": 1.114,
+    "h2_sharpe": 1.199,
+    "secs": 2.0
+  },
+  {
+    "name": "REBAL 3",
+    "cagr": 37.14,
+    "sharpe": 1.092,
+    "maxdd": -36.51,
+    "gross": 1.608,
+    "turn": 0.516,
+    "h1_sharpe": 1.177,
+    "h2_sharpe": 1.03,
+    "secs": 4.2
+  },
+  {
+    "name": "REBAL 10",
+    "cagr": 49.61,
+    "sharpe": 1.339,
+    "maxdd": -33.89,
+    "gross": 1.559,
+    "turn": 1.089,
+    "h1_sharpe": 1.543,
+    "h2_sharpe": 1.169,
+    "secs": 1.2
+  },
+  {
+    "name": "REBAL 20",
+    "cagr": 36.21,
+    "sharpe": 1.066,
+    "maxdd": -46.32,
+    "gross": 1.545,
+    "turn": 1.735,
+    "h1_sharpe": 0.862,
+    "h2_sharpe": 1.279,
+    "secs": 0.8
+  },
+  {
+    "name": "FLOOR 5e+07",
+    "cagr": 44.38,
+    "sharpe": 1.231,
+    "maxdd": -30.82,
+    "gross": 1.593,
+    "turn": 0.739,
+    "h1_sharpe": 1.332,
+    "h2_sharpe": 1.159,
+    "secs": 2.0
+  },
+  {
+    "name": "FLOOR 2e+08",
+    "cagr": 45.5,
+    "sharpe": 1.276,
+    "maxdd": -37.03,
+    "gross": 1.429,
+    "turn": 0.587,
+    "h1_sharpe": 1.599,
+    "h2_sharpe": 1.032,
+    "secs": 2.0
+  }
+]

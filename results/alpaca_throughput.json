@@ -1,0 +1,58 @@
+[
+  {
+    "symbol": "AAPL",
+    "day": "2024-06-03",
+    "window": "13:30:00Z-20:00:00Z",
+    "trades": 681775,
+    "odd_lot_trades": 513847,
+    "odd_lot_share": 0.7537,
+    "odd_lot_shares": 7230092,
+    "odd_buy_shares": 1101262,
+    "odd_sell_shares": 1204824,
+    "odd_imbalance": -0.0449,
+    "requests": 69,
+    "seconds": 287.2
+  },
+  {
+    "symbol": "AAPL",
+    "day": "2024-06-03",
+    "window": "19:00:00Z-20:00:00Z",
+    "trades": 76338,
+    "odd_lot_trades": 47927,
+    "odd_lot_share": 0.6278,
+    "odd_lot_shares": 1043985,
+    "odd_buy_shares": 162517,
+    "odd_sell_shares": 158742,
+    "odd_imbalance": 0.0118,
+    "requests": 8,
+    "seconds": 30.6
+  },
+  {
+    "symbol": "AAPL",
+    "day": "2024-06-03",
+    "window": "11:00:00Z-13:28:00Z",
+    "trades": 9708,
+    "odd_lot_trades": 8742,
+    "odd_lot_share": 0.9005,
+    "odd_lot_shares": 137128,
+    "odd_buy_shares": 34320,
+    "odd_sell_shares": 34241,
+    "odd_imbalance": 0.0012,
+    "requests": 1,
+    "seconds": 6.4
+  },
+  {
+    "symbol": "NVR",
+    "day": "2024-06-03",
+    "window": "13:30:00Z-20:00:00Z",
+    "trades": 5234,
+    "odd_lot_trades": 5232,
+    "odd_lot_share": 0.9996,
+    "odd_lot_shares": 14256,
+    "odd_buy_shares": 5230,
+    "odd_sell_shares": 5465,
+    "odd_imbalance": -0.022,
+    "requests": 1,
+    "seconds": 2.2
+  }
+]

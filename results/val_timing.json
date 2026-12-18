@@ -1,0 +1,66 @@
+[
+  {
+    "name": "A baseline",
+    "cagr": 53.65,
+    "sharpe": 1.407,
+    "maxdd": -28.24,
+    "gross": 1.609,
+    "delta_cagr_pp": null
+  },
+  {
+    "name": "B next_close",
+    "cagr": 53.69,
+    "sharpe": 1.41,
+    "maxdd": -28.56,
+    "gross": 1.608,
+    "delta_cagr_pp": 0.04
+  },
+  {
+    "name": "C lag2",
+    "cagr": 41.72,
+    "sharpe": 1.142,
+    "maxdd": -39.04,
+    "gross": 1.558,
+    "delta_cagr_pp": -11.93
+  },
+  {
+    "name": "D lag5",
+    "cagr": 39.43,
+    "sharpe": 1.132,
+    "maxdd": -37.92,
+    "gross": 1.556,
+    "delta_cagr_pp": -14.22
+  },
+  {
+    "name": "E cost 10bp",
+    "cagr": 49.68,
+    "sharpe": 1.333,
+    "maxdd": -28.97,
+    "gross": 1.609,
+    "delta_cagr_pp": -3.97
+  },
+  {
+    "name": "E cost 20bp",
+    "cagr": 44.53,
+    "sharpe": 1.233,
+    "maxdd": -30.38,
+    "gross": 1.608,
+    "delta_cagr_pp": -9.12
+  },
+  {
+    "name": "F fin 0.0%",
+    "cagr": 56.67,
+    "sharpe": 1.463,
+    "maxdd": -27.85,
+    "gross": 1.61,
+    "delta_cagr_pp": 3.02
+  },
+  {
+    "name": "F fin 5.0%",
+    "cagr": 50.69,
+    "sharpe": 1.352,
+    "maxdd": -28.63,
+    "gross": 1.608,
+    "delta_cagr_pp": -2.96
+  }
+]

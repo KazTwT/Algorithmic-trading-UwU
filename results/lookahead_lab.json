@@ -1,0 +1,54 @@
+[
+  {
+    "name": "full 2.50x uncapped",
+    "cagr": 43.3,
+    "sharpe": 1.098,
+    "maxdd": -39.45,
+    "surv": 70.0,
+    "gross": 1.987,
+    "h1_sharpe": 1.257,
+    "h2_sharpe": 0.946,
+    "h1_cagr": 51.47,
+    "h2_cagr": 35.57,
+    "secs": 5.6
+  },
+  {
+    "name": "full labels + Bcap1.25",
+    "cagr": 47.96,
+    "sharpe": 1.194,
+    "maxdd": -34.17,
+    "surv": 77.3,
+    "gross": 1.958,
+    "h1_sharpe": 1.385,
+    "h2_sharpe": 1.025,
+    "h1_cagr": 55.95,
+    "h2_cagr": 40.37,
+    "secs": 5.6
+  },
+  {
+    "name": "hist + Bcap1.25",
+    "cagr": 32.94,
+    "sharpe": 0.936,
+    "maxdd": -36.47,
+    "surv": 52.4,
+    "gross": 1.974,
+    "h1_sharpe": 1.213,
+    "h2_sharpe": 0.683,
+    "h1_cagr": 45.7,
+    "h2_cagr": 21.29,
+    "secs": 5.8
+  },
+  {
+    "name": "hist_u + Bcap1.25",
+    "cagr": 32.94,
+    "sharpe": 0.936,
+    "maxdd": -36.47,
+    "surv": 52.4,
+    "gross": 1.974,
+    "h1_sharpe": 1.213,
+    "h2_sharpe": 0.683,
+    "h1_cagr": 45.7,
+    "h2_cagr": 21.29,
+    "secs": 8.4
+  }
+]

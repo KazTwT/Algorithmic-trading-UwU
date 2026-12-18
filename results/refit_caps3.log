@@ -1,0 +1,5 @@
+﻿P1 B0.900 F1.200 T0.750: cagr  51.26  sh 1.202  dd  -37.49  gross 2.038  h1 1.433/59.48  h2 1.020/43.46  surv  80.6%  med $1,132,138
+P2 B0.900 F1.250 T0.750: cagr  51.47  sh 1.202  dd  -37.78  gross 2.048  h1 1.435/60.04  h2 1.017/43.35  surv  80.7%  med $1,134,568
+P3 B0.950 F1.250 T0.750: cagr  52.93  sh 1.200  dd  -38.69  gross 2.121  h1 1.429/61.30  h2 1.021/44.99  surv  81.1%  med $1,281,882
+
+wrote K:\Student\Documents\Algorithmic-trading-in-python\tools\loop\..\..\results\refit_caps3.json  (30.6s)

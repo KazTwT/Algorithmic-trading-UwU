@@ -1,0 +1,77 @@
+{
+  "start": "2017-01-03",
+  "end": "2025-12-30",
+  "long_only": {
+    "label": "long-only top6",
+    "cagr": 0.18455,
+    "vol": 0.32629,
+    "sharpe": 0.6831,
+    "max_dd": -0.42241,
+    "n": 2261
+  },
+  "ls_mom_6": {
+    "label": "LS momentum top/bottom 6",
+    "cagr": -0.09443,
+    "vol": 0.44898,
+    "sharpe": 0.0088,
+    "max_dd": -0.85908,
+    "n": 2261,
+    "turnover": 0.507
+  },
+  "corr_ls_vs_lo": 0.504,
+  "ls_mom_10": {
+    "label": "LS momentum top/bottom 10",
+    "cagr": -0.07161,
+    "vol": 0.39468,
+    "sharpe": 0.014,
+    "max_dd": -0.8084,
+    "n": 2261,
+    "turnover": 0.4684
+  },
+  "ls_mom_20": {
+    "label": "LS momentum top/bottom 20",
+    "cagr": -0.06245,
+    "vol": 0.33145,
+    "sharpe": -0.0259,
+    "max_dd": -0.74471,
+    "n": 2261,
+    "turnover": 0.4298
+  },
+  "ls_rev_5": {
+    "label": "LS reversal 5d",
+    "cagr": -0.07576,
+    "vol": 0.31783,
+    "sharpe": -0.0899,
+    "max_dd": -0.71127,
+    "n": 2261,
+    "turnover": 1.8901
+  },
+  "ls_rev_21": {
+    "label": "LS reversal 21d",
+    "cagr": -0.01673,
+    "vol": 0.35458,
+    "sharpe": 0.1279,
+    "max_dd": -0.63149,
+    "n": 2261,
+    "turnover": 1.0583
+  },
+  "corr_rev_vs_mom": 0.0723,
+  "ls_rev_63": {
+    "label": "LS reversal 63d",
+    "cagr": 0.1181,
+    "vol": 0.38752,
+    "sharpe": 0.4792,
+    "max_dd": -0.54585,
+    "n": 2261,
+    "turnover": 0.6746
+  },
+  "ls_blend": {
+    "label": "LS momentum - 21d reversal",
+    "cagr": -0.08753,
+    "vol": 0.3362,
+    "sharpe": -0.103,
+    "max_dd": -0.7369,
+    "n": 2261,
+    "turnover": 0.9223
+  }
+}

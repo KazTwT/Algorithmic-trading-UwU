@@ -1,0 +1,76 @@
+{
+ "vols": {
+  "vol32": {
+   "target_vol": 0.32,
+   "cagr": 0.1551,
+   "sharpe": 0.6366,
+   "max_dd": -0.3671,
+   "vol": 0.2954,
+   "avg_gross": 1.0129,
+   "survival": 0.1197,
+   "median_final": 0.0,
+   "p10_final": 0.0
+  },
+  "vol36": {
+   "target_vol": 0.36,
+   "cagr": 0.1544,
+   "sharpe": 0.6159,
+   "max_dd": -0.3846,
+   "vol": 0.3132,
+   "avg_gross": 1.0595,
+   "survival": 0.135,
+   "median_final": 0.0,
+   "p10_final": 0.0
+  },
+  "vol40": {
+   "target_vol": 0.4,
+   "cagr": 0.1584,
+   "sharpe": 0.614,
+   "max_dd": -0.3846,
+   "vol": 0.3273,
+   "avg_gross": 1.0946,
+   "survival": 0.1533,
+   "median_final": 0.0,
+   "p10_final": 0.0
+  },
+  "vol44": {
+   "target_vol": 0.44,
+   "cagr": 0.1578,
+   "sharpe": 0.6045,
+   "max_dd": -0.3888,
+   "vol": 0.337,
+   "avg_gross": 1.1154,
+   "survival": 0.159,
+   "median_final": 0.0,
+   "p10_final": 0.0
+  },
+  "vol50": {
+   "target_vol": 0.5,
+   "cagr": 0.1619,
+   "sharpe": 0.6098,
+   "max_dd": -0.3956,
+   "vol": 0.3434,
+   "avg_gross": 1.1294,
+   "survival": 0.1683,
+   "median_final": 0.0,
+   "p10_final": 0.0
+  }
+ },
+ "note": "regime ON (SPY=data\\tsmom\\SPY.csv), rf=0%, no financing",
+ "published_regime_off": {
+  "cagr": 0.188,
+  "sharpe": 0.6921,
+  "max_dd": -0.4037,
+  "vol": 0.3265,
+  "survival": 0.2143,
+  "median_final": 0.0
+ },
+ "verdict": {
+  "best_survival": "vol50",
+  "survival": 0.1683,
+  "cagr": 0.1619,
+  "sharpe": 0.6098,
+  "max_dd": -0.3956,
+  "vs_published_survival": -0.046
+ }
+}

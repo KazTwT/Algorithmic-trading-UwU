@@ -1,0 +1,26 @@
+﻿--- coverage audit ---
+  member_days_required: 1140392
+  tradable: 1034131
+  coverage: 0.9068
+  missing_total: 106261
+  missing_no_price_column: 99414
+  missing_gap_inside_window: 6201
+  missing_zero_volume: 646
+  n_interval_rows: 709
+  n_tickers: 702
+  n_tickers_no_column: 111
+  tickers_fully_covered: 567
+  tickers_over_50pct_missing: 119
+  corr_missfrac_vs_log_dollar_vol: -0.414
+  median_dv_fully_covered: 185702403.75571656
+  median_dv_over_50pct_missing: 3532411.7688221624
+  worst: [('CERN', 1.0), ('HAR', 1.0), ('EA', 1.0), ('UTX', 1.0), ('CHK', 1.0), ('CXO', 1.0)]
+
+--- headline reference + coverage-filtered variants ---
+cap6 2.50x unc             cagr   35.93 sh  0.958 dd  -43.71 surv  55.7 gross 1.989 (3.4s)
+headline (cap6)            cagr   52.96 sh    1.2 dd   -38.7 surv  78.4 gross 2.122 (3.4s)
+  bias: {'n_rebalances': 452, 'mean_trailing_coverage_picked': 1.0, 'mean_trailing_coverage_universe': 0.9989, 'gap': 0.0011}
+headline cov>=0.95         cagr   52.99 sh    1.2 dd   -38.7 surv  78.4 gross 2.122 (3.5s)
+headline cov>=0.99         cagr   52.99 sh    1.2 dd   -38.7 surv  78.4 gross 2.122 (3.5s)
+
+wrote results\coverage_lab.json

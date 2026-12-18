@@ -1,0 +1,35 @@
+﻿base built (21.5s)
+corr(HYG resid beta, IWM resid beta) = -0.039  n=2176
+  BASE (3 factors)       cagr  55.42  sh 1.263  dd  -37.73  gross 2.113  h1 1.614  h2 0.985
+  cap 0.20  cagr  49.12  sh 1.277  dd  -36.47  gross 1.734  h1 1.651  h2 1.006
+  cap 0.25  cagr  51.59  sh 1.301  dd  -36.47  gross 1.793  h1 1.670  h2 1.042
+  cap 0.30  cagr  53.46  sh 1.319  dd  -36.47  gross 1.839  h1 1.686  h2 1.065
+  cap 0.35  cagr  54.66  sh 1.327  dd  -36.47  gross 1.876  h1 1.696  h2 1.074
+  cap 0.40  cagr  55.33  sh 1.330  dd  -36.47  gross 1.906  h1 1.697  h2 1.076
+  cap 0.45  cagr  55.79  sh 1.330  dd  -36.47  gross 1.933  h1 1.694  h2 1.074
+  cap 0.50  cagr  56.08  sh 1.328  dd  -36.47  gross 1.957  h1 1.687  h2 1.073
+  cap 0.55  cagr  56.15  sh 1.323  dd  -36.47  gross 1.977  h1 1.680  h2 1.067
+  cap 0.60  cagr  56.35  sh 1.321  dd  -36.47  gross 1.995  h1 1.681  h2 1.059
+  cap 0.70  cagr  56.63  sh 1.316  dd  -36.47  gross 2.026  h1 1.675  h2 1.049
+  cap 0.80  cagr  56.82  sh 1.309  dd  -36.47  gross 2.051  h1 1.663  h2 1.043
+
+[winner] cap4 0.40  cagr 55.33  sh 1.330  dd -36.47  gross 1.906
+[flatness] caps within 0.01 Sharpe of winner: [0.35, 0.4, 0.45, 0.5, 0.55, 0.6]
+
+[LOO]
+  drop 2017  cagr  53.12  sh 1.279  dd  -36.47
+  drop 2018  cagr  64.60  sh 1.435  dd  -36.47
+  drop 2019  cagr  50.02  sh 1.228  dd  -36.47
+  drop 2020  cagr  48.49  sh 1.234  dd  -36.47
+  drop 2021  cagr  59.59  sh 1.381  dd  -29.78
+  drop 2022  cagr  64.78  sh 1.455  dd  -36.47
+  drop 2023  cagr  53.35  sh 1.316  dd  -39.41
+  drop 2024  cagr  58.43  sh 1.429  dd  -36.47
+  drop 2025  cagr  46.70  sh 1.212  dd  -36.47
+  7/9 above 50%
+
+[bootstrap] median 55.39  p10 35.37  p90 79.04  P(>=50) 0.630
+[plan] full    surv  86.8%  median $1,349,310  p10 $0
+[plan] no2025  surv  76.9%  median $747,233  p10 $0
+
+wrote K:\Student\Documents\Algorithmic-trading-in-python\tools\loop\..\..\results\factor4_lab2.json  (49.0s)

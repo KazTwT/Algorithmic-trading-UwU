@@ -1,0 +1,22 @@
+﻿=== window diagnostic ===
+r_u      n=2260  2017-01-04 .. 2025-12-30
+SPY_RET  n=2765  2015-01-02 .. 2025-12-30
+r        n=2260  2017-01-04 .. 2025-12-30
+r_u NaN  0   r NaN 0
+index equal r_u vs SPY_RET: False
+stats: {'cagr': 0.5293015666613103, 'sharpe': 1.1998041917759426, 'max_dd': -0.3869222156036437}
+
+=== causality (aligned) ===
+checkpoints: 11  first=90 last=2090
+spy_beta  max |truncated - full| = 0.000e+00 over 11/11 days
+f_res     max |truncated - full| = 0.000e+00 over 10/11 days
+f_hyg     max |truncated - full| = 0.000e+00 over 10/11 days
+
+=== cap binding ===
+spy_beta  n=2260  min=0.267 mean=0.720  max=1.000  frac<1=0.538
+f_res     n=2260  min=0.398 mean=0.934  max=1.000  frac<1=0.184
+f_hyg     n=2260  min=0.270 mean=0.980  max=1.000  frac<1=0.049
+
+=== window sensitivity ===
+start 2017-01-03: n=2260  cagr 52.9302  sharpe 1.1998  dd -38.6922
+start 2017-01-04: n=2260  cagr 52.9302  sharpe 1.1998  dd -38.6922

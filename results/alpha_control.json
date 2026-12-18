@@ -1,0 +1,102 @@
+{
+  "start": "2017-01-03",
+  "end": "2025-12-30",
+  "universe_ew": {
+    "label": "universe_ew",
+    "cagr": 0.12776,
+    "vol": 0.1927,
+    "sharpe": 0.7209,
+    "max_dd": -0.39733,
+    "n": 2261
+  },
+  "mom_top6": {
+    "label": "mom_top6",
+    "cagr": 0.18455,
+    "vol": 0.32629,
+    "sharpe": 0.6831,
+    "max_dd": -0.42241,
+    "n": 2261
+  },
+  "mom_top20": {
+    "label": "mom_top20",
+    "cagr": 0.14005,
+    "vol": 0.24686,
+    "sharpe": 0.6552,
+    "max_dd": -0.36776,
+    "n": 2261
+  },
+  "mom_bottom6": {
+    "label": "mom_bottom6",
+    "cagr": 0.1416,
+    "vol": 0.40047,
+    "sharpe": 0.5289,
+    "max_dd": -0.61905,
+    "n": 2261
+  },
+  "mom_bottom20": {
+    "label": "mom_bottom20",
+    "cagr": 0.11676,
+    "vol": 0.33007,
+    "sharpe": 0.4989,
+    "max_dd": -0.55445,
+    "n": 2261
+  },
+  "mom_lowbeta": {
+    "label": "mom_lowbeta",
+    "cagr": 0.08877,
+    "vol": 0.22085,
+    "sharpe": 0.4964,
+    "max_dd": -0.38929,
+    "n": 2261
+  },
+  "mom_highbeta": {
+    "label": "mom_highbeta",
+    "cagr": 0.16638,
+    "vol": 0.38149,
+    "sharpe": 0.5951,
+    "max_dd": -0.4383,
+    "n": 2261
+  },
+  "spy_bh": {
+    "label": "SPY buy-and-hold",
+    "cagr": 0.15167,
+    "vol": 0.18483,
+    "sharpe": 0.8569,
+    "max_dd": -0.33717,
+    "n": 2261
+  },
+  "mom_top6_excess": {
+    "label": "mom_top6 minus universe EW",
+    "cagr": 0.05029,
+    "vol": 0.2638,
+    "sharpe": 0.3183,
+    "max_dd": -0.38156,
+    "n": 2261
+  },
+  "mom_top20_excess": {
+    "label": "mom_top20 minus universe EW",
+    "cagr": 0.00687,
+    "vol": 0.1784,
+    "sharpe": 0.128,
+    "max_dd": -0.3524,
+    "n": 2261
+  },
+  "mom_lowbeta_excess": {
+    "label": "mom_lowbeta minus universe EW",
+    "cagr": -0.04631,
+    "vol": 0.18979,
+    "sharpe": -0.1543,
+    "max_dd": -0.55732,
+    "n": 2261
+  },
+  "mom_highbeta_excess": {
+    "label": "mom_highbeta minus universe EW",
+    "cagr": 0.0523,
+    "vol": 0.2721,
+    "sharpe": 0.3238,
+    "max_dd": -0.44762,
+    "n": 2261
+  },
+  "corr_top6_vs_univ": 0.5885,
+  "beta_top6": 0.997
+}

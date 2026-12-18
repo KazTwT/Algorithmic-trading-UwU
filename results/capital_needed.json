@@ -1,0 +1,128 @@
+[
+ {
+  "capital": 100000,
+  "lev": 1.0,
+  "survival": 0.27,
+  "ruin": 0.0,
+  "median_final": 0.0
+ },
+ {
+  "capital": 100000,
+  "lev": 1.4,
+  "survival": 0.422,
+  "ruin": 0.0,
+  "median_final": 0.0
+ },
+ {
+  "capital": 100000,
+  "lev": 1.6,
+  "survival": 0.466,
+  "ruin": 0.0055,
+  "median_final": 0.0
+ },
+ {
+  "capital": 150000,
+  "lev": 1.0,
+  "survival": 0.5425,
+  "ruin": 0.0,
+  "median_final": 59002.16647101875
+ },
+ {
+  "capital": 150000,
+  "lev": 1.4,
+  "survival": 0.6175,
+  "ruin": 0.0,
+  "median_final": 276802.99422697537
+ },
+ {
+  "capital": 150000,
+  "lev": 1.6,
+  "survival": 0.6285,
+  "ruin": 0.0055,
+  "median_final": 368809.28633399436
+ },
+ {
+  "capital": 200000,
+  "lev": 1.0,
+  "survival": 0.7305,
+  "ruin": 0.0,
+  "median_final": 373659.0136887878
+ },
+ {
+  "capital": 200000,
+  "lev": 1.4,
+  "survival": 0.7475,
+  "ruin": 0.0,
+  "median_final": 750204.0897328529
+ },
+ {
+  "capital": 200000,
+  "lev": 1.6,
+  "survival": 0.738,
+  "ruin": 0.0055,
+  "median_final": 928078.3833599042
+ },
+ {
+  "capital": 250000,
+  "lev": 1.0,
+  "survival": 0.838,
+  "ruin": 0.0,
+  "median_final": 702040.6008238788
+ },
+ {
+  "capital": 250000,
+  "lev": 1.4,
+  "survival": 0.826,
+  "ruin": 0.0,
+  "median_final": 1246549.4820086076
+ },
+ {
+  "capital": 250000,
+  "lev": 1.6,
+  "survival": 0.8125,
+  "ruin": 0.006,
+  "median_final": 1475176.7333338745
+ },
+ {
+  "capital": 300000,
+  "lev": 1.0,
+  "survival": 0.9065,
+  "ruin": 0.0,
+  "median_final": 1064232.500801208
+ },
+ {
+  "capital": 300000,
+  "lev": 1.4,
+  "survival": 0.8755,
+  "ruin": 0.0,
+  "median_final": 1758116.584573384
+ },
+ {
+  "capital": 300000,
+  "lev": 1.6,
+  "survival": 0.853,
+  "ruin": 0.006,
+  "median_final": 2064096.9357169466
+ },
+ {
+  "capital": 400000,
+  "lev": 1.0,
+  "survival": 0.968,
+  "ruin": 0.0,
+  "median_final": 1769029.3816098077
+ },
+ {
+  "capital": 400000,
+  "lev": 1.4,
+  "survival": 0.9375,
+  "ruin": 0.0,
+  "median_final": 2846057.181498777
+ },
+ {
+  "capital": 400000,
+  "lev": 1.6,
+  "survival": 0.9145,
+  "ruin": 0.0065,
+  "median_final": 3290287.558280237
+ }
+]

@@ -1,0 +1,48 @@
+﻿loaded 2260 returns 2017-01-04 .. 2025-12-30
+base  55.45% CAGR / 1.263 Sharpe / -37.74% maxDD
+
+per-year (share = %% of total log return)
+  year   n   CAGR     Sharpe    maxDD    logret   share
+  2017  250    75.90%   1.858   -18.44%    56.03%    14.2%
+  2018  251    -2.87%   0.028   -19.82%    -2.90%    -0.7%
+  2019  252   113.16%   2.062   -17.05%    75.69%    19.1%
+  2020  253   122.01%   1.985   -20.37%    80.07%    20.2%
+  2021  252    43.97%   1.092   -36.48%    36.44%     9.2%
+  2022  251    -2.85%   0.046   -20.23%    -2.88%    -0.7%
+  2023  250    73.56%   1.444   -19.09%    54.70%    13.8%
+  2024  252    20.13%   0.602   -23.66%    18.34%     4.6%
+  2025  249   125.01%   1.834   -37.74%    80.13%    20.3%
+
+leave-one-year-out (sorted worst first)
+  drop 2025 ->   48.49% CAGR   1.178 Sharpe   -36.48% DD  (-6.96pp)
+  drop 2020 ->   48.62% CAGR   1.163 Sharpe   -37.74% DD  (-6.83pp)
+  drop 2019 ->   49.41% CAGR   1.165 Sharpe   -37.74% DD  (-6.04pp)
+  drop 2017 ->   53.07% CAGR   1.208 Sharpe   -37.74% DD  (-2.37pp)
+  drop 2023 ->   53.33% CAGR   1.238 Sharpe   -39.20% DD  (-2.12pp)
+  drop 2021 ->   56.95% CAGR   1.283 Sharpe   -37.74% DD  (+1.50pp)
+  drop 2024 ->   60.56% CAGR   1.384 Sharpe   -37.74% DD  (+5.11pp)
+  drop 2022 ->   64.85% CAGR   1.374 Sharpe   -37.74% DD  (+9.40pp)
+  drop 2018 ->   64.85% CAGR   1.370 Sharpe   -37.74% DD  (+9.41pp)
+
+neutralise one year to the mean of the others
+  2025 -> mean year    49.83% CAGR   1.249 Sharpe   -36.48% DD  (-5.61pp)
+  2020 -> mean year    50.04% CAGR   1.235 Sharpe   -37.74% DD  (-5.41pp)
+  2019 -> mean year    50.87% CAGR   1.236 Sharpe   -37.74% DD  (-4.58pp)
+  2017 -> mean year    54.62% CAGR   1.281 Sharpe   -37.74% DD  (-0.83pp)
+  2023 -> mean year    54.78% CAGR   1.313 Sharpe   -37.74% DD  (-0.67pp)
+  2021 -> mean year    58.48% CAGR   1.362 Sharpe   -37.74% DD  (+3.03pp)
+  2024 -> mean year    61.99% CAGR   1.468 Sharpe   -37.74% DD  (+6.54pp)
+  2022 -> mean year    66.55% CAGR   1.457 Sharpe   -37.74% DD  (+11.10pp)
+  2018 -> mean year    66.57% CAGR   1.453 Sharpe   -37.74% DD  (+11.12pp)
+
+scale 2025 down to the median other-year CAGR (58.77%): k=0.7056
+  ->   51.41% CAGR   1.236 Sharpe   -36.48% DD  (-4.04pp)
+
+year-block bootstrap (2000 draws, whole years resampled)
+  median 55.45%  p10 36.00%  p90 78.42%  min 6.41%  max 114.08%
+  P(CAGR >= 50%) = 0.637
+  plan full         survival  85.6%  median final $1,827,201  p10 $0
+  plan no2025       survival  79.4%  median final $1,023,407  p10 $0
+  plan 2025_scaled  survival  83.6%  median final $1,390,420  p10 $0
+
+wrote results\conc_cap3.json

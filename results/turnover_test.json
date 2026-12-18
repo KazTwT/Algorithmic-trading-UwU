@@ -1,0 +1,472 @@
+{
+  "panel": [
+    2766,
+    354
+  ],
+  "start": "2017-01-03",
+  "cost_rt_bps": 5.0,
+  "config": {
+    "top_n": 6,
+    "max_name": 0.20833333333333334,
+    "target_vol": 0.32,
+    "lag": 1,
+    "rebal": 5,
+    "buffer_k": 40,
+    "comp": "mom12_mom6_tstat",
+    "universe": "screened",
+    "regime": false,
+    "cash_yield": false
+  },
+  "sections": {
+    "baseline": {
+      "label": "baseline",
+      "cagr": 0.31821598549000285,
+      "sharpe": 1.0352373437530318,
+      "max_dd": -0.3402447367692324,
+      "vol": 0.31539429454961454,
+      "ann_turnover": 7.89665290438529,
+      "cost_bps_yr": 19.741632260963232,
+      "turnover_per_rebal": 0.15647209844177726,
+      "avg_gross": 1.1417783175537501,
+      "avg_positions": 6.0,
+      "swaps_per_rebal": 0.30242825607064017,
+      "rebalances": 453,
+      "cagr_gross": 0.3208084979784387,
+      "sharpe_gross": 1.0415390087389922,
+      "cost_drag_bps_yr_realised": 25.925124884358386
+    },
+    "buffer": [
+      {
+        "label": "buffer_K6",
+        "cagr": 0.21178593216686958,
+        "sharpe": 0.7679785805172784,
+        "max_dd": -0.3542494363401534,
+        "vol": 0.31515082226458,
+        "ann_turnover": 29.301297405143753,
+        "cost_bps_yr": 73.25324351285941,
+        "turnover_per_rebal": 0.5806049154703666,
+        "avg_gross": 1.143820132054019,
+        "avg_positions": 6.0,
+        "swaps_per_rebal": 1.4150110375275937,
+        "rebalances": 453,
+        "cagr_gross": 0.22067268653199612,
+        "sharpe_gross": 0.7912808509611257,
+        "cost_drag_bps_yr_realised": 88.86754365126536,
+        "K": 6
+      },
+      {
+        "label": "buffer_K7",
+        "cagr": 0.21134960821175297,
+        "sharpe": 0.772714559332869,
+        "max_dd": -0.358265025068469,
+        "vol": 0.31111893919831773,
+        "ann_turnover": 23.338590415838315,
+        "cost_bps_yr": 58.346476039595885,
+        "turnover_per_rebal": 0.46245393602286583,
+        "avg_gross": 1.1416541080850504,
+        "avg_positions": 6.0,
+        "swaps_per_rebal": 1.1037527593818985,
+        "rebalances": 453,
+        "cagr_gross": 0.21843494146526465,
+        "sharpe_gross": 0.7915525478189993,
+        "cost_drag_bps_yr_realised": 70.85333253511683,
+        "K": 7
+      },
+      {
+        "label": "buffer_K8",
+        "cagr": 0.1939470672735335,
+        "sharpe": 0.7236147160501569,
+        "max_dd": -0.36309278386652954,
+        "vol": 0.3130845576232425,
+        "ann_turnover": 19.808429724573855,
+        "cost_bps_yr": 49.52107431143458,
+        "turnover_per_rebal": 0.39250383717882603,
+        "avg_gross": 1.1405844537163286,
+        "avg_positions": 6.0,
+        "swaps_per_rebal": 0.9205298013245033,
+        "rebalances": 453,
+        "cagr_gross": 0.19986453648387248,
+        "sharpe_gross": 0.7394730710606245,
+        "cost_drag_bps_yr_realised": 59.17469210338977,
+        "K": 8
+      },
+      {
+        "label": "buffer_K10",
+        "cagr": 0.21110767941408048,
+        "sharpe": 0.7715745160983437,
+        "max_dd": -0.3463187785654116,
+        "vol": 0.3115226379943139,
+        "ann_turnover": 15.998133161398451,
+        "cost_bps_yr": 39.99533290349613,
+        "turnover_per_rebal": 0.31700284883040136,
+        "avg_gross": 1.1447451290942428,
+        "avg_positions": 6.0,
+        "swaps_per_rebal": 0.7262693156732892,
+        "rebalances": 453,
+        "cagr_gross": 0.2159615699566424,
+        "sharpe_gross": 0.7844636902865998,
+        "cost_drag_bps_yr_realised": 48.53890542561912,
+        "K": 10
+      },
+      {
+        "label": "buffer_K12",
+        "cagr": 0.22239739968823846,
+        "sharpe": 0.7935435742469851,
+        "max_dd": -0.41548471491671224,
+        "vol": 0.3169277379720223,
+        "ann_turnover": 14.396840821598708,
+        "cost_bps_yr": 35.99210205399677,
+        "turnover_per_rebal": 0.28527325710831036,
+        "avg_gross": 1.1453031282574113,
+        "avg_positions": 6.0,
+        "swaps_per_rebal": 0.6357615894039735,
+        "rebalances": 453,
+        "cagr_gross": 0.22681280518582692,
+        "sharpe_gross": 0.8049780297987279,
+        "cost_drag_bps_yr_realised": 44.154054975884534,
+        "K": 12
+      },
+      {
+        "label": "buffer_K20",
+        "cagr": 0.248263967841458,
+        "sharpe": 0.8674227415295739,
+        "max_dd": -0.3463210529495745,
+        "vol": 0.31237613448240487,
+        "ann_turnover": 10.985838246463455,
+        "cost_bps_yr": 27.464595616158675,
+        "turnover_per_rebal": 0.217684275145418,
+        "avg_gross": 1.1533674212761336,
+        "avg_positions": 6.0,
+        "swaps_per_rebal": 0.45695364238410596,
+        "rebalances": 453,
+        "cagr_gross": 0.25168672428287353,
+        "sharpe_gross": 0.8762503734617477,
+        "cost_drag_bps_yr_realised": 34.227564414155424,
+        "K": 20
+      },
+      {
+        "label": "buffer_K40",
+        "cagr": 0.31821598549000285,
+        "sharpe": 1.0352373437530318,
+        "max_dd": -0.3402447367692324,
+        "vol": 0.31539429454961454,
+        "ann_turnover": 7.89665290438529,
+        "cost_bps_yr": 19.741632260963232,
+        "turnover_per_rebal": 0.15647209844177726,
+        "avg_gross": 1.1417783175537501,
+        "avg_positions": 6.0,
+        "swaps_per_rebal": 0.30242825607064017,
+        "rebalances": 453,
+        "cagr_gross": 0.3208084979784387,
+        "sharpe_gross": 1.0415390087389922,
+        "cost_drag_bps_yr_realised": 25.925124884358386,
+        "K": 40
+      }
+    ],
+    "hysteresis": [
+      {
+        "label": "hyst_h00",
+        "cagr": 0.21178593216686958,
+        "sharpe": 0.7679785805172784,
+        "max_dd": -0.3542494363401534,
+        "vol": 0.31515082226458,
+        "ann_turnover": 29.301297405143753,
+        "cost_bps_yr": 73.25324351285941,
+        "turnover_per_rebal": 0.5806049154703666,
+        "avg_gross": 1.143820132054019,
+        "avg_positions": 6.0,
+        "swaps_per_rebal": 1.4150110375275937,
+        "rebalances": 453,
+        "cagr_gross": 0.22067268653199612,
+        "sharpe_gross": 0.7912808509611257,
+        "cost_drag_bps_yr_realised": 88.86754365126536,
+        "h": 0.0
+      },
+      {
+        "label": "hyst_h05",
+        "cagr": 0.19582555427186787,
+        "sharpe": 0.7277868805455439,
+        "max_dd": -0.3582675231667457,
+        "vol": 0.3136539054965631,
+        "ann_turnover": 24.899429613983973,
+        "cost_bps_yr": 62.24857403495997,
+        "turnover_per_rebal": 0.4933819491470597,
+        "avg_gross": 1.1453067845875085,
+        "avg_positions": 6.0,
+        "swaps_per_rebal": 1.1788079470198676,
+        "rebalances": 453,
+        "cagr_gross": 0.20327900523364284,
+        "sharpe_gross": 0.7476917026296893,
+        "cost_drag_bps_yr_realised": 74.53450961774965,
+        "h": 0.05
+      },
+      {
+        "label": "hyst_h10",
+        "cagr": 0.19675205796044581,
+        "sharpe": 0.7313500088537502,
+        "max_dd": -0.36309278386652954,
+        "vol": 0.3128278220031311,
+        "ann_turnover": 21.76266312410519,
+        "cost_bps_yr": 54.406657810262985,
+        "turnover_per_rebal": 0.431226952474911,
+        "avg_gross": 1.1440784692111143,
+        "avg_positions": 6.0,
+        "swaps_per_rebal": 1.0220750551876379,
+        "rebalances": 453,
+        "cagr_gross": 0.20327398443022515,
+        "sharpe_gross": 0.7488034635166179,
+        "cost_drag_bps_yr_realised": 65.21926469779338,
+        "h": 0.1
+      },
+      {
+        "label": "hyst_h20",
+        "cagr": 0.21080582397411285,
+        "sharpe": 0.7684888581827295,
+        "max_dd": -0.3463187785654116,
+        "vol": 0.31300067094284856,
+        "ann_turnover": 17.57599975010566,
+        "cost_bps_yr": 43.939999375264115,
+        "turnover_per_rebal": 0.34826825952853113,
+        "avg_gross": 1.1408097376963988,
+        "avg_positions": 6.0,
+        "swaps_per_rebal": 0.8035320088300221,
+        "rebalances": 453,
+        "cagr_gross": 0.2161347702745946,
+        "sharpe_gross": 0.7825816142566887,
+        "cost_drag_bps_yr_realised": 53.28946300481752,
+        "h": 0.2
+      }
+    ],
+    "frequency": [
+      {
+        "label": "weekly_buffer_on",
+        "cagr": 0.31821598549000285,
+        "sharpe": 1.0352373437530318,
+        "max_dd": -0.3402447367692324,
+        "vol": 0.31539429454961454,
+        "ann_turnover": 7.89665290438529,
+        "cost_bps_yr": 19.741632260963232,
+        "turnover_per_rebal": 0.15647209844177726,
+        "avg_gross": 1.1417783175537501,
+        "avg_positions": 6.0,
+        "swaps_per_rebal": 0.30242825607064017,
+        "rebalances": 453,
+        "cagr_gross": 0.3208084979784387,
+        "sharpe_gross": 1.0415390087389922,
+        "cost_drag_bps_yr_realised": 25.925124884358386,
+        "rebal_days": 5,
+        "buffer": "buffer_on"
+      },
+      {
+        "label": "weekly_buffer_off",
+        "cagr": 0.21178593216686958,
+        "sharpe": 0.7679785805172784,
+        "max_dd": -0.3542494363401534,
+        "vol": 0.31515082226458,
+        "ann_turnover": 29.301297405143753,
+        "cost_bps_yr": 73.25324351285941,
+        "turnover_per_rebal": 0.5806049154703666,
+        "avg_gross": 1.143820132054019,
+        "avg_positions": 6.0,
+        "swaps_per_rebal": 1.4150110375275937,
+        "rebalances": 453,
+        "cagr_gross": 0.22067268653199612,
+        "sharpe_gross": 0.7912808509611257,
+        "cost_drag_bps_yr_realised": 88.86754365126536,
+        "rebal_days": 5,
+        "buffer": "buffer_off"
+      },
+      {
+        "label": "biweekly_buffer_on",
+        "cagr": 0.2485039998179519,
+        "sharpe": 0.8439400343452153,
+        "max_dd": -0.5169301350003712,
+        "vol": 0.3278443811159592,
+        "ann_turnover": 7.002039346989435,
+        "cost_bps_yr": 17.50509836747358,
+        "turnover_per_rebal": 0.27810459690423694,
+        "avg_gross": 1.1407143148597356,
+        "avg_positions": 6.0,
+        "swaps_per_rebal": 0.584070796460177,
+        "rebalances": 226,
+        "cagr_gross": 0.2506667065955883,
+        "sharpe_gross": 0.8492858847654973,
+        "cost_drag_bps_yr_realised": 21.62706777636414,
+        "rebal_days": 10,
+        "buffer": "buffer_on"
+      },
+      {
+        "label": "biweekly_buffer_off",
+        "cagr": 0.17104659254335908,
+        "sharpe": 0.6535550061836753,
+        "max_dd": -0.4314469394000193,
+        "vol": 0.32121425572636914,
+        "ann_turnover": 19.92926976261421,
+        "cost_bps_yr": 49.823174406535564,
+        "turnover_per_rebal": 0.7915439001796838,
+        "avg_gross": 1.1400905478659655,
+        "avg_positions": 6.0,
+        "swaps_per_rebal": 1.9469026548672566,
+        "rebalances": 226,
+        "cagr_gross": 0.17687038531683252,
+        "sharpe_gross": 0.6690812624915168,
+        "cost_drag_bps_yr_realised": 58.23792773473446,
+        "rebal_days": 10,
+        "buffer": "buffer_off"
+      },
+      {
+        "label": "monthly_buffer_on",
+        "cagr": 0.23829375422846533,
+        "sharpe": 0.8175343627890846,
+        "max_dd": -0.4083906153664355,
+        "vol": 0.32765537127203964,
+        "ann_turnover": 6.233433265538373,
+        "cost_bps_yr": 15.583583163845939,
+        "turnover_per_rebal": 0.5180785584453189,
+        "avg_gross": 1.1321922507749282,
+        "avg_positions": 6.0,
+        "swaps_per_rebal": 1.1759259259259258,
+        "rebalances": 108,
+        "cagr_gross": 0.24020060160619483,
+        "sharpe_gross": 0.8223141080381161,
+        "cost_drag_bps_yr_realised": 19.068473777295036,
+        "rebal_days": 21,
+        "buffer": "buffer_on"
+      },
+      {
+        "label": "monthly_buffer_off",
+        "cagr": 0.16914752505860853,
+        "sharpe": 0.6474164510149043,
+        "max_dd": -0.3643997382004571,
+        "vol": 0.32142577209520806,
+        "ann_turnover": 12.875565093003416,
+        "cost_bps_yr": 32.188912732508555,
+        "turnover_per_rebal": 1.0701252292906278,
+        "avg_gross": 1.15181438098445,
+        "avg_positions": 6.0,
+        "swaps_per_rebal": 2.6481481481481484,
+        "rebalances": 108,
+        "cagr_gross": 0.17286689704112157,
+        "sharpe_gross": 0.6574002503572911,
+        "cost_drag_bps_yr_realised": 37.19371982513042,
+        "rebal_days": 21,
+        "buffer": "buffer_off"
+      }
+    ],
+    "cost_sensitivity": [
+      {
+        "cost_rt_bps": 0.0,
+        "best": {
+          "sharpe": 1.0415390087389922,
+          "cagr": 0.3208084979784387,
+          "max_dd": -0.3400049065997275
+        },
+        "alt": {
+          "sharpe": 0.7912808509611257,
+          "cagr": 0.22067268653199612,
+          "max_dd": -0.3536002152688714,
+          "ann_turnover": 29.298712281235453
+        },
+        "baseline": {
+          "sharpe": 1.0415390087389922,
+          "cagr": 0.3208084979784387,
+          "max_dd": -0.3400049065997275,
+          "ann_turnover": 7.8964862010387415
+        },
+        "sharpe_edge": 0.0,
+        "alt_sharpe_edge": -0.25025815777786653
+      },
+      {
+        "cost_rt_bps": 5.0,
+        "best": {
+          "sharpe": 1.0352373437530318,
+          "cagr": 0.31821598549000285,
+          "max_dd": -0.3402447367692324
+        },
+        "alt": {
+          "sharpe": 0.7679785805172784,
+          "cagr": 0.21178593216686958,
+          "max_dd": -0.3542494363401534,
+          "ann_turnover": 29.301297405143753
+        },
+        "baseline": {
+          "sharpe": 1.0352373437530318,
+          "cagr": 0.31821598549000285,
+          "max_dd": -0.3402447367692324,
+          "ann_turnover": 7.89665290438529
+        },
+        "sharpe_edge": 0.0,
+        "alt_sharpe_edge": -0.26725876323575337
+      },
+      {
+        "cost_rt_bps": 10.0,
+        "best": {
+          "sharpe": 1.0289342625761384,
+          "cagr": 0.31562813733587713,
+          "max_dd": -0.3404845950084947
+        },
+        "alt": {
+          "sharpe": 0.7446733519385058,
+          "cagr": 0.2029606298697988,
+          "max_dd": -0.3548983947878581,
+          "ann_turnover": 29.303895944296716
+        },
+        "baseline": {
+          "sharpe": 1.0289342625761384,
+          "cagr": 0.31562813733587713,
+          "max_dd": -0.3404845950084947,
+          "ann_turnover": 7.8968264299209885
+        },
+        "sharpe_edge": 0.0,
+        "alt_sharpe_edge": -0.2842609106376326
+      },
+      {
+        "cost_rt_bps": 20.0,
+        "best": {
+          "sharpe": 1.016323974444906,
+          "cagr": 0.31046638334444876,
+          "max_dd": -0.3409643957728776
+        },
+        "alt": {
+          "sharpe": 0.6980570243195667,
+          "cagr": 0.18549261530964678,
+          "max_dd": -0.35619552375238894,
+          "ann_turnover": 29.309227111381475
+        },
+        "baseline": {
+          "sharpe": 1.016323974444906,
+          "cagr": 0.31046638334444876,
+          "max_dd": -0.3409643957728776,
+          "ann_turnover": 7.897188452530069
+        },
+        "sharpe_edge": 0.0,
+        "alt_sharpe_edge": -0.31826695012533923
+      },
+      {
+        "cost_rt_bps": 40.0,
+        "best": {
+          "sharpe": 0.9910877869844931,
+          "cagr": 0.3001983035003257,
+          "max_dd": -0.34192433498210506
+        },
+        "alt": {
+          "sharpe": 0.6048240482464459,
+          "cagr": 0.15127557019829663,
+          "max_dd": -0.35878662953686713,
+          "ann_turnover": 29.320093100782213
+        },
+        "baseline": {
+          "sharpe": 0.9910877869844931,
+          "cagr": 0.3001983035003257,
+          "max_dd": -0.34192433498210506,
+          "ann_turnover": 7.897968250077111
+        },
+        "sharpe_edge": 0.0,
+        "alt_sharpe_edge": -0.3862637387380472
+      }
+    ]
+  },
+  "self_check_max_equity_diff": 0.0,
+  "best_variant": "buffer_K40",
+  "best_alternative": "buffer_K6"
+}

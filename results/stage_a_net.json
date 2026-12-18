@@ -1,0 +1,113 @@
+{
+  "baseline_bps": 4.42,
+  "runs": [
+    {
+      "label": "r_intra @ NYSE 5.18bps",
+      "signal": "r_intra",
+      "cost_bps": 5.18,
+      "days": 2493,
+      "gross_bps_per_session": 5.67,
+      "net_bps_per_session": 0.49,
+      "after_tax_cagr_pct": 0.79,
+      "ann_vol_pct": 15.05,
+      "sharpe": 0.083,
+      "max_drawdown_pct": 0.0
+    },
+    {
+      "label": "r_intra @ flat 8.0bps",
+      "signal": "r_intra",
+      "cost_bps": 8.0,
+      "days": 2493,
+      "gross_bps_per_session": 5.67,
+      "net_bps_per_session": -2.33,
+      "after_tax_cagr_pct": -3.63,
+      "ann_vol_pct": 15.05,
+      "sharpe": -0.389,
+      "max_drawdown_pct": -30.59
+    },
+    {
+      "label": "r_intra @ Nasdaq 14.31bps",
+      "signal": "r_intra",
+      "cost_bps": 14.31,
+      "days": 2493,
+      "gross_bps_per_session": 5.67,
+      "net_bps_per_session": -8.64,
+      "after_tax_cagr_pct": -12.81,
+      "ann_vol_pct": 15.05,
+      "sharpe": -1.446,
+      "max_drawdown_pct": -74.23
+    },
+    {
+      "label": "clv @ NYSE 5.18bps",
+      "signal": "clv",
+      "cost_bps": 5.18,
+      "days": 2493,
+      "gross_bps_per_session": 2.41,
+      "net_bps_per_session": -2.77,
+      "after_tax_cagr_pct": -4.3,
+      "ann_vol_pct": 12.11,
+      "sharpe": -0.576,
+      "max_drawdown_pct": -35.24
+    },
+    {
+      "label": "clv @ flat 8.0bps",
+      "signal": "clv",
+      "cost_bps": 8.0,
+      "days": 2493,
+      "gross_bps_per_session": 2.41,
+      "net_bps_per_session": -5.59,
+      "after_tax_cagr_pct": -8.49,
+      "ann_vol_pct": 12.11,
+      "sharpe": -1.163,
+      "max_drawdown_pct": -58.41
+    },
+    {
+      "label": "clv @ Nasdaq 14.31bps",
+      "signal": "clv",
+      "cost_bps": 14.31,
+      "days": 2493,
+      "gross_bps_per_session": 2.41,
+      "net_bps_per_session": -11.9,
+      "after_tax_cagr_pct": -17.22,
+      "ann_vol_pct": 12.11,
+      "sharpe": -2.476,
+      "max_drawdown_pct": -84.56
+    },
+    {
+      "label": "vr @ NYSE 5.18bps",
+      "signal": "vr",
+      "cost_bps": 5.18,
+      "days": 2493,
+      "gross_bps_per_session": 6.49,
+      "net_bps_per_session": 1.31,
+      "after_tax_cagr_pct": 2.1,
+      "ann_vol_pct": 14.2,
+      "sharpe": 0.232,
+      "max_drawdown_pct": 0.0
+    },
+    {
+      "label": "vr @ flat 8.0bps",
+      "signal": "vr",
+      "cost_bps": 8.0,
+      "days": 2493,
+      "gross_bps_per_session": 6.49,
+      "net_bps_per_session": -1.51,
+      "after_tax_cagr_pct": -2.37,
+      "ann_vol_pct": 14.2,
+      "sharpe": -0.269,
+      "max_drawdown_pct": -21.15
+    },
+    {
+      "label": "vr @ Nasdaq 14.31bps",
+      "signal": "vr",
+      "cost_bps": 14.31,
+      "days": 2493,
+      "gross_bps_per_session": 6.49,
+      "net_bps_per_session": -7.82,
+      "after_tax_cagr_pct": -11.68,
+      "ann_vol_pct": 14.2,
+      "sharpe": -1.388,
+      "max_drawdown_pct": -70.73
+    }
+  ]
+}

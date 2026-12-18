@@ -1,0 +1,117 @@
+{
+ "ts": "2026-12-14 12:01:36",
+ "incumbent": {
+  "name": "cap6 base",
+  "cagr": 52.96,
+  "sharpe": 1.2,
+  "maxdd": -38.7,
+  "oos_cagr": 74.32,
+  "oos_sharpe": 1.319,
+  "oos_maxdd": -38.46,
+  "gross": 2.122
+ },
+ "rows": [
+  {
+   "cagr": 54.55,
+   "sharpe": 1.272,
+   "maxdd": -38.7,
+   "oos_cagr": 84.57,
+   "oos_sharpe": 1.468,
+   "oos_maxdd": -29.61,
+   "gross": 1.975,
+   "name": "iwm0.50",
+   "adopted": true,
+   "reason": "holdout Sharpe +0.149, CAGR +10.25pp, DD +8.85pp"
+  },
+  {
+   "cagr": 54.61,
+   "sharpe": 1.248,
+   "maxdd": -38.7,
+   "oos_cagr": 80.6,
+   "oos_sharpe": 1.405,
+   "oos_maxdd": -29.79,
+   "gross": 2.057,
+   "name": "iwm0.75",
+   "adopted": true,
+   "reason": "holdout Sharpe +0.086, CAGR +6.28pp, DD +8.67pp"
+  },
+  {
+   "cagr": 54.55,
+   "sharpe": 1.236,
+   "maxdd": -38.5,
+   "oos_cagr": 81.91,
+   "oos_sharpe": 1.412,
+   "oos_maxdd": -38.5,
+   "gross": 2.103,
+   "name": "cap4",
+   "adopted": true,
+   "reason": "holdout Sharpe +0.093, CAGR +7.59pp, DD -0.04pp"
+  },
+  {
+   "cagr": 52.14,
+   "sharpe": 1.186,
+   "maxdd": -38.7,
+   "oos_cagr": 74.32,
+   "oos_sharpe": 1.319,
+   "oos_maxdd": -38.46,
+   "gross": 2.115,
+   "name": "cap5",
+   "adopted": false,
+   "reason": "holdout Sharpe +0.000 < 0.05"
+  },
+  {
+   "cagr": 49.59,
+   "sharpe": 1.205,
+   "maxdd": -36.06,
+   "oos_cagr": 69.53,
+   "oos_sharpe": 1.327,
+   "oos_maxdd": -35.16,
+   "gross": 1.955,
+   "name": "lev4.50",
+   "adopted": false,
+   "reason": "holdout Sharpe +0.008 < 0.05"
+  },
+  {
+   "cagr": 56.34,
+   "sharpe": 1.206,
+   "maxdd": -41.64,
+   "oos_cagr": 78.75,
+   "oos_sharpe": 1.32,
+   "oos_maxdd": -41.64,
+   "gross": 2.263,
+   "name": "lev5.50",
+   "adopted": false,
+   "reason": "holdout Sharpe +0.001 < 0.05"
+  },
+  {
+   "cagr": 51.49,
+   "sharpe": 1.202,
+   "maxdd": -37.78,
+   "oos_cagr": 71.54,
+   "oos_sharpe": 1.317,
+   "oos_maxdd": -37.16,
+   "gross": 2.049,
+   "name": "bcap0.90",
+   "adopted": false,
+   "reason": "holdout Sharpe +-0.002 < 0.05"
+  },
+  {
+   "cagr": 54.53,
+   "sharpe": 1.201,
+   "maxdd": -40.21,
+   "oos_cagr": 76.93,
+   "oos_sharpe": 1.32,
+   "oos_maxdd": -39.75,
+   "gross": 2.193,
+   "name": "bcap1.00",
+   "adopted": false,
+   "reason": "holdout Sharpe +0.001 < 0.05"
+  }
+ ],
+ "adopted": [
+  "iwm0.50",
+  "iwm0.75",
+  "cap4"
+ ],
+ "secs": 62.4
+}

@@ -1,0 +1,62 @@
+﻿
+raw base8 (1.0x, no caps, no fin)
+  full  cagr  16.21  sh 1.008  dd  -18.71  gross 0.797
+  h1    cagr  18.35  sh 1.136  mean  18.13  vol  15.96
+  h2    cagr  14.10  sh 0.884  mean  14.54  vol  16.45
+  decay +0.252   split 2021-07-01
+  yearly:
+    2017  n 250  cagr   26.70  sh  2.369  dd   -4.10  mean  24.19  vol  10.21
+    2018  n 251  cagr   -4.81  sh -0.206  dd  -16.24  mean  -3.49  vol  16.93
+    2019  n 252  cagr   22.09  sh  1.808  dd   -7.98  mean  20.62  vol  11.40
+    2020  n 253  cagr   28.16  sh  1.470  dd  -11.33  mean  26.43  vol  17.98
+    2021  n 252  cagr   23.97  sh  1.084  dd  -11.48  mean  23.93  vol  22.07
+    2022  n 251  cagr   -9.53  sh -1.123  dd  -10.65  mean  -9.64  vol   8.59
+    2023  n 250  cagr   18.39  sh  1.157  dd   -7.28  mean  18.11  vol  15.65
+    2024  n 252  cagr    9.16  sh  0.638  dd   -8.63  mean   9.98  vol  15.64
+    2025  n 249  cagr   41.40  sh  1.706  dd  -17.32  mean  37.00  vol  21.68
+  rolling 252d Sharpe at year end:
+    2018:-0.25  2019:1.81  2020:1.43  2021:1.08  2022:-1.11  2023:1.16  2024:0.64  2025:1.58
+
+5.0x uncapped, no fin
+  full  cagr  65.92  sh 1.049  dd  -71.16  gross 3.785
+  h1    cagr  86.79  sh 1.214  mean  91.23  vol  75.16
+  h2    cagr  47.38  sh 0.887  mean  68.30  vol  76.98
+  decay +0.326   split 2021-07-01
+  yearly:
+    2017  n 250  cagr  188.59  sh  2.367  dd  -19.80  mean 118.94  vol  50.25
+    2018  n 251  cagr  -33.55  sh -0.064  dd  -61.66  mean  -5.31  vol  83.44
+    2019  n 252  cagr  142.51  sh  1.846  dd  -35.46  mean 105.07  vol  56.90
+    2020  n 253  cagr  142.78  sh  1.486  dd  -49.30  mean 124.04  vol  83.48
+    2021  n 252  cagr   91.84  sh  1.152  dd  -53.16  mean 119.46  vol 103.67
+    2022  n 251  cagr  -44.60  sh -1.262  dd  -46.23  mean -50.80  vol  40.27
+    2023  n 250  cagr   95.05  sh  1.273  dd  -33.62  mean  93.57  vol  73.49
+    2024  n 252  cagr   31.16  sh  0.732  dd  -39.26  mean  56.96  vol  77.81
+    2025  n 249  cagr  211.57  sh  1.687  dd  -67.67  mean 156.26  vol  92.63
+  rolling 252d Sharpe at year end:
+    2018:-0.10  2019:1.85  2020:1.44  2021:1.15  2022:-1.25  2023:1.27  2024:0.73  2025:1.54
+
+headline 5.0x capped, fin 2.5%
+  full  cagr  52.93  sh 1.200  dd  -38.69  gross 2.121
+  h1    cagr  61.30  sh 1.429  mean  55.41  vol  38.78
+  h2    cagr  44.99  sh 1.021  mean  48.13  vol  47.13
+  decay +0.408   split 2021-07-01
+  yearly:
+    2017  n 250  cagr   76.98  sh  1.713  dd  -19.92  mean  64.33  vol  37.54
+    2018  n 251  cagr   -5.39  sh -0.090  dd  -19.21  mean  -2.29  vol  25.46
+    2019  n 252  cagr   87.13  sh  1.690  dd  -28.08  mean  71.85  vol  42.53
+    2020  n 253  cagr  123.21  sh  1.997  dd  -20.37  mean  90.60  vol  45.37
+    2021  n 252  cagr   29.06  sh  0.820  dd  -36.47  mean  34.60  vol  42.22
+    2022  n 251  cagr   -4.36  sh -0.011  dd  -21.34  mean  -0.32  vol  29.01
+    2023  n 250  cagr   54.01  sh  1.198  dd  -18.61  mean  52.99  vol  44.21
+    2024  n 252  cagr   28.16  sh  0.710  dd  -23.65  mean  41.12  vol  57.95
+    2025  n 249  cagr  169.23  sh  2.102  dd  -38.45  mean 113.32  vol  53.91
+  rolling 252d Sharpe at year end:
+    2018:-0.14  2019:1.69  2020:1.96  2021:0.82  2022:-0.01  2023:1.20  2024:0.71  2025:1.94
+
+headline drop 2022: h1 1.430  h2 1.232  decay +0.198
+
+headline drop 2020: h1 1.123  h2 1.083  decay +0.040
+
+headline drop 2025: h1 1.457  h2 0.723  decay +0.734
+
+wrote K:\Student\Documents\Algorithmic-trading-in-python\tools\loop\..\..\results\decay_lab.json  (26.4s)

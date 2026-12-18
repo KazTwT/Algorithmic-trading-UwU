@@ -1,0 +1,64 @@
+{
+  "v7_full": {
+    "label": "V7 full (broad universe)",
+    "cagr": 0.101,
+    "cagr_after_tax": 0.0727,
+    "vol": 0.1284,
+    "sharpe": 0.814,
+    "max_dd": -0.2471,
+    "years": 10.97,
+    "final_x": 2.874,
+    "turnover_per_rebal": 0.41598551509349563,
+    "avg_positions": 18.822355289421157,
+    "rebalances": 501
+  },
+  "v7_no_regime": {
+    "label": "V7 no regime filter",
+    "cagr": 0.0983,
+    "cagr_after_tax": 0.0708,
+    "vol": 0.1416,
+    "sharpe": 0.734,
+    "max_dd": -0.2931,
+    "years": 10.97,
+    "final_x": 2.797,
+    "turnover_per_rebal": 0.4350841735348375,
+    "avg_positions": 18.822355289421157,
+    "rebalances": 501
+  },
+  "v7_no_chandelier": {
+    "label": "V7 no chandelier exit",
+    "cagr": 0.1327,
+    "cagr_after_tax": 0.0955,
+    "vol": 0.1325,
+    "sharpe": 1.007,
+    "max_dd": -0.2193,
+    "years": 10.97,
+    "final_x": 3.924,
+    "turnover_per_rebal": 0.35428210237666136,
+    "avg_positions": 18.96414342629482,
+    "rebalances": 502
+  },
+  "v6_universe": {
+    "label": "V6 universe (15 mega-cap tech)",
+    "cagr": 0.0793,
+    "cagr_after_tax": 0.0571,
+    "vol": 0.0767,
+    "sharpe": 1.033,
+    "max_dd": -0.165,
+    "years": 10.97,
+    "final_x": 2.31,
+    "turnover_per_rebal": 0.09679079952368749,
+    "avg_positions": 6.7818930041152266,
+    "rebalances": 486
+  },
+  "spy_bh": {
+    "label": "SPY buy & hold",
+    "cagr": 0.1354,
+    "cagr_after_tax": 0.0975,
+    "vol": 0.1779,
+    "sharpe": 0.803,
+    "max_dd": -0.3372,
+    "years": 10.97,
+    "final_x": 4.027
+  }
+}

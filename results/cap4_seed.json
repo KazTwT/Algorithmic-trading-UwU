@@ -1,0 +1,50 @@
+[
+ {
+  "cagr": 52.45,
+  "sharpe": 1.197,
+  "maxdd": -38.7,
+  "gross": 2.113,
+  "seed": 3,
+  "cap": 4
+ },
+ {
+  "cagr": 52.96,
+  "sharpe": 1.2,
+  "maxdd": -38.7,
+  "gross": 2.122,
+  "seed": 3,
+  "cap": 6
+ },
+ {
+  "cagr": 51.99,
+  "sharpe": 1.191,
+  "maxdd": -41.0,
+  "gross": 2.119,
+  "seed": 4,
+  "cap": 4
+ },
+ {
+  "cagr": 52.96,
+  "sharpe": 1.2,
+  "maxdd": -38.7,
+  "gross": 2.122,
+  "seed": 4,
+  "cap": 6
+ },
+ {
+  "cagr": 51.12,
+  "sharpe": 1.183,
+  "maxdd": -36.72,
+  "gross": 2.117,
+  "seed": 5,
+  "cap": 4
+ },
+ {
+  "cagr": 52.96,
+  "sharpe": 1.2,
+  "maxdd": -38.7,
+  "gross": 2.122,
+  "seed": 5,
+  "cap": 6
+ }
+]

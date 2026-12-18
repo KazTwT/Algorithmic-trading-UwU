@@ -1,0 +1,90 @@
+[
+  {
+    "name": "2.50x uncapped",
+    "cagr": 51.25,
+    "sharpe": 1.233,
+    "maxdd": -39.15,
+    "surv": 79.7,
+    "med": 1094769,
+    "p10": 0,
+    "gross": 1.987,
+    "secs": 6.6
+  },
+  {
+    "name": "look65 Bcap1.75 lev3.00",
+    "cagr": 55.78,
+    "sharpe": 1.327,
+    "maxdd": -33.89,
+    "surv": 86.6,
+    "med": 1527345,
+    "p10": 0,
+    "gross": 1.999,
+    "secs": 5.3
+  },
+  {
+    "name": "look70 Bcap1.75 lev3.00",
+    "cagr": 56.61,
+    "sharpe": 1.334,
+    "maxdd": -33.23,
+    "surv": 87.0,
+    "med": 1611934,
+    "p10": 0,
+    "gross": 2.01,
+    "secs": 4.4
+  },
+  {
+    "name": "look75 Bcap1.75 lev3.00",
+    "cagr": 57.38,
+    "sharpe": 1.339,
+    "maxdd": -35.03,
+    "surv": 87.0,
+    "med": 1699114,
+    "p10": 0,
+    "gross": 2.022,
+    "secs": 5.6
+  },
+  {
+    "name": "look80 Bcap1.75 lev3.00",
+    "cagr": 57.89,
+    "sharpe": 1.341,
+    "maxdd": -35.09,
+    "surv": 87.3,
+    "med": 1774039,
+    "p10": 0,
+    "gross": 2.034,
+    "secs": 6.1
+  },
+  {
+    "name": "look85 Bcap1.75 lev3.00",
+    "cagr": 58.31,
+    "sharpe": 1.344,
+    "maxdd": -35.9,
+    "surv": 87.8,
+    "med": 1857215,
+    "p10": 0,
+    "gross": 2.046,
+    "secs": 6.2
+  },
+  {
+    "name": "look75 Bcap1.50 lev3.50",
+    "cagr": 60.04,
+    "sharpe": 1.318,
+    "maxdd": -35.78,
+    "surv": 88.0,
+    "med": 2064381,
+    "p10": 0,
+    "gross": 2.151,
+    "secs": 6.2
+  },
+  {
+    "name": "look75 Bcap2.00 lev3.00",
+    "cagr": 61.4,
+    "sharpe": 1.34,
+    "maxdd": -38.68,
+    "surv": 88.3,
+    "med": 2268695,
+    "p10": 0,
+    "gross": 2.161,
+    "secs": 6.0
+  }
+]

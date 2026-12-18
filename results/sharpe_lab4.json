@@ -1,0 +1,112 @@
+[
+  {
+    "name": "2.50x uncapped",
+    "cagr": 51.25,
+    "sharpe": 1.233,
+    "maxdd": -39.15,
+    "surv": 79.7,
+    "med": 1094769,
+    "p10": 0,
+    "gross": 1.987,
+    "secs": 5.8
+  },
+  {
+    "name": "look60 Bcap2.0 lev2.50",
+    "cagr": 48.92,
+    "sharpe": 1.32,
+    "maxdd": -31.84,
+    "surv": 81.7,
+    "med": 909541,
+    "p10": 0,
+    "gross": 1.779,
+    "secs": 5.8
+  },
+  {
+    "name": "look60 Bcap2.0 lev3.00",
+    "cagr": 58.72,
+    "sharpe": 1.319,
+    "maxdd": -37.37,
+    "surv": 86.8,
+    "med": 1952806,
+    "p10": 0,
+    "gross": 2.128,
+    "secs": 5.7
+  },
+  {
+    "name": "look60 Bcap2.0 lev3.50",
+    "cagr": 68.21,
+    "sharpe": 1.318,
+    "maxdd": -42.64,
+    "surv": 90.3,
+    "med": 3476029,
+    "p10": 6530,
+    "gross": 2.473,
+    "secs": 5.6
+  },
+  {
+    "name": "look60 Bcap2.0 lev4.00",
+    "cagr": 77.05,
+    "sharpe": 1.315,
+    "maxdd": -47.65,
+    "surv": 91.4,
+    "med": 5507011,
+    "p10": 114301,
+    "gross": 2.811,
+    "secs": 5.9
+  },
+  {
+    "name": "look90 Bcap2.0 lev3.00",
+    "cagr": 61.84,
+    "sharpe": 1.329,
+    "maxdd": -40.31,
+    "surv": 88.2,
+    "med": 2377041,
+    "p10": 0,
+    "gross": 2.188,
+    "secs": 5.6
+  },
+  {
+    "name": "look120 Bcap2.0 lev3.00",
+    "cagr": 59.93,
+    "sharpe": 1.273,
+    "maxdd": -44.84,
+    "surv": 85.7,
+    "med": 2082275,
+    "p10": 0,
+    "gross": 2.224,
+    "secs": 5.5
+  },
+  {
+    "name": "look60 Bcap1.75 lev3.00",
+    "cagr": 54.49,
+    "sharpe": 1.315,
+    "maxdd": -33.96,
+    "surv": 85.8,
+    "med": 1410913,
+    "p10": 0,
+    "gross": 1.987,
+    "secs": 5.8
+  },
+  {
+    "name": "look60 Bcap2.25 lev3.00",
+    "cagr": 60.42,
+    "sharpe": 1.3,
+    "maxdd": -40.88,
+    "surv": 86.5,
+    "med": 2177137,
+    "p10": 0,
+    "gross": 2.226,
+    "secs": 6.5
+  },
+  {
+    "name": "look60 Bcap2.50 lev3.00",
+    "cagr": 60.9,
+    "sharpe": 1.275,
+    "maxdd": -44.33,
+    "surv": 85.1,
+    "med": 2200622,
+    "p10": 0,
+    "gross": 2.288,
+    "secs": 4.6
+  }
+]

@@ -1,0 +1,92 @@
+{
+  "ladder": [
+    {
+      "name": "top4 3.50x",
+      "topn": 4,
+      "cagr": 53.65,
+      "sharpe": 1.407,
+      "maxdd": -28.24,
+      "surv": 86.5,
+      "gross": 1.609,
+      "h1_sharpe": 1.361,
+      "h2_sharpe": 1.459,
+      "secs": 3.4
+    },
+    {
+      "name": "top5 3.50x",
+      "topn": 5,
+      "cagr": 43.69,
+      "sharpe": 1.249,
+      "maxdd": -32.14,
+      "surv": 71.8,
+      "gross": 1.587,
+      "h1_sharpe": 1.424,
+      "h2_sharpe": 1.121,
+      "secs": 3.5
+    },
+    {
+      "name": "top6 3.50x",
+      "topn": 6,
+      "cagr": 40.46,
+      "sharpe": 1.214,
+      "maxdd": -28.7,
+      "surv": 67.1,
+      "gross": 1.56,
+      "h1_sharpe": 1.43,
+      "h2_sharpe": 1.042,
+      "secs": 4.2
+    },
+    {
+      "name": "top8 3.50x",
+      "topn": 8,
+      "cagr": 34.31,
+      "sharpe": 1.114,
+      "maxdd": -32.78,
+      "surv": 56.1,
+      "gross": 1.579,
+      "h1_sharpe": 1.37,
+      "h2_sharpe": 0.901,
+      "secs": 3.9
+    }
+  ],
+  "name_risk": {
+    "top4": {
+      "rebalances": 451,
+      "n_names_mean": 4.0,
+      "n_names_min": 4,
+      "max_weight_mean": 0.4031,
+      "max_weight_max": 0.875,
+      "gross_mean": 1.6122,
+      "worst_contrib": -0.0933,
+      "worst_contrib_date": "2023-12-15",
+      "worst_name_ret": -0.3145,
+      "worst_name_ret_date": "2018-10-23",
+      "p1_contrib": -0.0733,
+      "p5_contrib": -0.04,
+      "p50_contrib": -0.0061,
+      "worst_port": -0.17,
+      "worst_port_date": "2021-09-24",
+      "frac_rebal_name_over_35": 0.541,
+      "frac_rebal_name_over_45": 0.364
+    },
+    "top6": {
+      "rebalances": 451,
+      "n_names_mean": 6.0,
+      "n_names_min": 6,
+      "max_weight_mean": 0.2605,
+      "max_weight_max": 0.5833,
+      "gross_mean": 1.5632,
+      "worst_contrib": -0.0679,
+      "worst_contrib_date": "2019-09-24",
+      "worst_name_ret": -0.3145,
+      "worst_name_ret_date": "2018-10-23",
+      "p1_contrib": -0.0525,
+      "p5_contrib": -0.0301,
+      "p50_contrib": -0.0053,
+      "worst_port": -0.1798,
+      "worst_port_date": "2021-09-24",
+      "frac_rebal_name_over_35": 0.29,
+      "frac_rebal_name_over_45": 0.197
+    }
+  }
+}

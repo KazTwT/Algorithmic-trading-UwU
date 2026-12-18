@@ -1,0 +1,77 @@
+{
+ "runs": [
+  {
+   "regime": "single200",
+   "target_vol": 0.5,
+   "cagr": 0.3173,
+   "sharpe": 1.0453,
+   "max_dd": -0.2692,
+   "vol": 0.31,
+   "avg_gross": 1.1344,
+   "survival": 0.567,
+   "median_final": 72273.0,
+   "p10_final": 0.0
+  },
+  {
+   "regime": "single150",
+   "target_vol": 0.5,
+   "cagr": 0.3426,
+   "sharpe": 1.1116,
+   "max_dd": -0.2885,
+   "vol": 0.3081,
+   "avg_gross": 1.133,
+   "survival": 0.6697,
+   "median_final": 203947.0,
+   "p10_final": 0.0
+  },
+  {
+   "regime": "ens8_all",
+   "target_vol": 0.5,
+   "cagr": 0.3299,
+   "sharpe": 1.0795,
+   "max_dd": -0.2904,
+   "vol": 0.3086,
+   "avg_gross": 1.1333,
+   "survival": 0.63,
+   "median_final": 144102.0,
+   "p10_final": 0.0
+  },
+  {
+   "regime": "single200",
+   "target_vol": 0.32,
+   "cagr": 0.2878,
+   "sharpe": 1.035,
+   "max_dd": -0.2351,
+   "vol": 0.2835,
+   "avg_gross": 1.0591,
+   "survival": 0.4557,
+   "median_final": 0.0,
+   "p10_final": 0.0
+  },
+  {
+   "regime": "single150",
+   "target_vol": 0.32,
+   "cagr": 0.3115,
+   "sharpe": 1.1054,
+   "max_dd": -0.2444,
+   "vol": 0.2814,
+   "avg_gross": 1.0569,
+   "survival": 0.5663,
+   "median_final": 54993.0,
+   "p10_final": 0.0
+  },
+  {
+   "regime": "ens8_all",
+   "target_vol": 0.32,
+   "cagr": 0.2994,
+   "sharpe": 1.0716,
+   "max_dd": -0.2452,
+   "vol": 0.2818,
+   "avg_gross": 1.0573,
+   "survival": 0.513,
+   "median_final": 14728.0,
+   "p10_final": 0.0
+  }
+ ],
+ "note": "regime ON, rf=0%, no financing, seed 11, 3000 paths"
+}

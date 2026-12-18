@@ -1,0 +1,74 @@
+[
+ {
+  "cagr": 44.01,
+  "sharpe": 1.115,
+  "maxdd": -37.33,
+  "gross": 2.083,
+  "seed": 0,
+  "cap": 2
+ },
+ {
+  "cagr": 61.17,
+  "sharpe": 1.325,
+  "maxdd": -37.97,
+  "gross": 2.146,
+  "seed": 0,
+  "cap": 3
+ },
+ {
+  "cagr": 54.55,
+  "sharpe": 1.236,
+  "maxdd": -38.5,
+  "gross": 2.103,
+  "seed": 0,
+  "cap": 4
+ },
+ {
+  "cagr": 38.56,
+  "sharpe": 0.992,
+  "maxdd": -42.35,
+  "gross": 2.234,
+  "seed": 1,
+  "cap": 2
+ },
+ {
+  "cagr": 45.2,
+  "sharpe": 1.103,
+  "maxdd": -42.74,
+  "gross": 2.156,
+  "seed": 1,
+  "cap": 3
+ },
+ {
+  "cagr": 52.34,
+  "sharpe": 1.197,
+  "maxdd": -44.99,
+  "gross": 2.105,
+  "seed": 1,
+  "cap": 4
+ },
+ {
+  "cagr": 29.89,
+  "sharpe": 0.838,
+  "maxdd": -42.63,
+  "gross": 2.176,
+  "seed": 2,
+  "cap": 2
+ },
+ {
+  "cagr": 51.47,
+  "sharpe": 1.191,
+  "maxdd": -41.11,
+  "gross": 2.135,
+  "seed": 2,
+  "cap": 3
+ },
+ {
+  "cagr": 53.71,
+  "sharpe": 1.22,
+  "maxdd": -38.7,
+  "gross": 2.108,
+  "seed": 2,
+  "cap": 4
+ }
+]

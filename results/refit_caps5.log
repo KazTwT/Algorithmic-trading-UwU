@@ -1,0 +1,39 @@
+﻿base built (20.5s)
+
+[ref] published caps
+  HEADLINE                   B0.950 F1.250 T0.750  cagr  55.42  sh 1.263  dd  -37.73  gross 2.113
+
+[A] BCAP sweep (F1.25 T0.75)
+  B0.85                      B0.850 F1.250 T0.750  cagr  52.23  sh 1.267  dd  -35.17  gross 1.967
+  B0.90                      B0.900 F1.250 T0.750  cagr  53.92  sh 1.266  dd  -36.45  gross 2.041
+  B0.95                      B0.950 F1.250 T0.750  cagr  55.42  sh 1.263  dd  -37.73  gross 2.113
+  B1.00                      B1.000 F1.250 T0.750  cagr  57.00  sh 1.261  dd  -38.99  gross 2.185
+  B1.05                      B1.050 F1.250 T0.750  cagr  58.56  sh 1.260  dd  -40.24  gross 2.256
+
+[B] FCAP sweep (B0.950 T0.75)
+  F1.15                      B0.950 F1.150 T0.750  cagr  55.11  sh 1.264  dd  -37.73  gross 2.092
+  F1.20                      B0.950 F1.200 T0.750  cagr  55.27  sh 1.263  dd  -37.73  gross 2.103
+  F1.25                      B0.950 F1.250 T0.750  cagr  55.42  sh 1.263  dd  -37.73  gross 2.113
+  F1.30                      B0.950 F1.300 T0.750  cagr  55.52  sh 1.261  dd  -37.73  gross 2.124
+  F1.35                      B0.950 F1.350 T0.750  cagr  55.54  sh 1.259  dd  -37.73  gross 2.133
+
+[C] HCAP sweep (B0.950 F1.350)
+  T0.60                      B0.950 F1.350 T0.600  cagr  55.97  sh 1.270  dd  -37.73  gross 2.109
+  T0.65                      B0.950 F1.350 T0.650  cagr  55.81  sh 1.266  dd  -37.73  gross 2.118
+  T0.70                      B0.950 F1.350 T0.700  cagr  55.64  sh 1.262  dd  -37.73  gross 2.126
+  T0.75                      B0.950 F1.350 T0.750  cagr  55.54  sh 1.259  dd  -37.73  gross 2.133
+  T0.80                      B0.950 F1.350 T0.800  cagr  55.50  sh 1.258  dd  -37.73  gross 2.138
+  T0.85                      B0.950 F1.350 T0.850  cagr  55.41  sh 1.256  dd  -37.73  gross 2.142
+
+[D] local grid around B0.950 F1.350 T0.600
+  BEST                       B0.950 F1.375 T0.575  cagr  56.04  sh 1.271  dd  -37.73  gross 2.108
+
+[E] finalists
+  B0.950 F1.375 T0.575  cagr  56.04  sh 1.271  dd  -37.73  gross 2.108  h1 1.646/73.21  h2 0.971/40.57  surv  85.2%  med $1,630,022  LOO 48.96-65.77 (6/9)
+  B0.950 F1.350 T0.575  cagr  56.03  sh 1.272  dd  -37.73  gross 2.103  h1 1.647/73.10  h2 0.973/40.64  surv  85.2%  med $1,635,908  LOO 48.99-65.71 (6/9)
+  B0.950 F1.325 T0.575  cagr  56.01  sh 1.273  dd  -37.73  gross 2.099  h1 1.649/72.98  h2 0.974/40.71  surv  85.3%  med $1,633,954  LOO 49.01-65.64 (6/9)
+  B0.950 F1.250 T0.750  cagr  55.42  sh 1.263  dd  -37.73  gross 2.113  h1 1.614/70.75  h2 0.985/41.47  surv  84.6%  med $1,532,064  LOO 48.47-64.82 (6/9)
+
+[F] surface: n=40  cagr 52.23-58.56 (sd 0.98)  dd -40.24..-35.17  feasible 29/40
+
+wrote K:\Student\Documents\Algorithmic-trading-in-python\tools\loop\..\..\results\refit_caps5.json  (105.7s)

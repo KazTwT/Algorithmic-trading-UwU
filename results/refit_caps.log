@@ -1,0 +1,72 @@
+﻿building 2.50x uncapped book ...
+  r_u n=2260  2017-01-04..2025-12-30  eq_u n=2765  2015-01-02..2025-12-30
+
+--- alignment diagnostic -------------------------------------
+  A: len= 2765  first=2015-01-02  engine days covered 2260/2260 (100.0%)
+     aligned to C.index: YES
+  B: len= 2765  first=2015-01-02  engine days covered 2260/2260 (100.0%)
+     aligned to C.index: YES
+  C: len= 2765  first=2015-01-02  engine days covered 2260/2260 (100.0%)
+     aligned to C.index: YES
+
+--- headline config on each path -----------------------------
+  A: cagr  51.06  sharpe 1.175  dd  -38.69  gross 2.066
+  B: cagr  52.93  sharpe 1.200  dd  -38.69  gross 2.121
+  C: cagr  52.93  sharpe 1.200  dd  -38.69  gross 2.121
+
+--- stage 1: one-dimensional sweeps on path C ----------------
+  B0.850 F1.250 T0.750  cagr  50.10  sh 1.206  dd  -36.91  gross 1.974
+  B0.900 F1.250 T0.750  cagr  51.47  sh 1.202  dd  -37.78  gross 2.048
+  B0.950 F1.250 T0.750  cagr  52.93  sh 1.200  dd  -38.69  gross 2.121
+  B1.000 F1.250 T0.750  cagr  54.50  sh 1.201  dd  -40.20  gross 2.192
+  B1.050 F1.250 T0.750  cagr  55.67  sh 1.197  dd  -41.73  gross 2.259
+  B0.950 F1.100 T0.750  cagr  52.20  sh 1.196  dd  -38.45  gross 2.089
+  B0.950 F1.200 T0.750  cagr  52.73  sh 1.199  dd  -38.45  gross 2.111
+  B0.950 F1.300 T0.750  cagr  53.03  sh 1.199  dd  -39.02  gross 2.131
+  B0.950 F1.400 T0.750  cagr  52.96  sh 1.193  dd  -39.68  gross 2.149
+  B0.950 F1.250 T0.600  cagr  52.94  sh 1.204  dd  -39.20  gross 2.101
+  B0.950 F1.250 T0.700  cagr  52.98  sh 1.202  dd  -38.78  gross 2.116
+  B0.950 F1.250 T0.800  cagr  52.91  sh 1.199  dd  -38.73  gross 2.126
+  B0.950 F1.250 T0.900  cagr  52.82  sh 1.196  dd  -38.82  gross 2.132
+
+stage 1 best: B1.050 F1.250 T0.750  cagr 55.67  dd -41.73
+
+--- stage 2: coordinate descent ------------------------------
+  B1.025 F1.250 T0.750  cagr  55.14  sh 1.199  dd  -40.96  gross 2.226
+  B1.075 F1.250 T0.750  cagr  56.22  sh 1.196  dd  -42.50  gross 2.291
+  B1.100 F1.250 T0.750  cagr  56.72  sh 1.195  dd  -43.27  gross 2.323
+  round 1: moved to B1.100 F1.250 T0.750
+  B1.100 F1.150 T0.750  cagr  56.24  sh 1.193  dd  -42.64  gross 2.299
+  B1.100 F1.200 T0.750  cagr  56.50  sh 1.194  dd  -42.94  gross 2.311
+  B1.100 F1.300 T0.750  cagr  56.82  sh 1.194  dd  -43.63  gross 2.333
+  B1.100 F1.350 T0.750  cagr  56.83  sh 1.191  dd  -43.99  gross 2.344
+  round 1: moved to B1.100 F1.350 T0.750
+  B1.100 F1.350 T0.650  cagr  56.94  sh 1.196  dd  -44.30  gross 2.330
+  B1.100 F1.350 T0.700  cagr  56.90  sh 1.194  dd  -44.08  gross 2.337
+  B1.100 F1.350 T0.800  cagr  56.80  sh 1.190  dd  -44.04  gross 2.349
+  B1.100 F1.350 T0.850  cagr  56.75  sh 1.188  dd  -44.08  gross 2.353
+  round 1: moved to B1.100 F1.350 T0.650
+  B1.050 F1.350 T0.650  cagr  55.88  sh 1.198  dd  -42.73  gross 2.266
+  B1.075 F1.350 T0.650  cagr  56.43  sh 1.197  dd  -43.52  gross 2.298
+  B1.125 F1.350 T0.650  cagr  57.43  sh 1.194  dd  -45.09  gross 2.361
+  B1.150 F1.350 T0.650  cagr  57.94  sh 1.193  dd  -45.86  gross 2.391
+  round 2: moved to B1.150 F1.350 T0.650
+  B1.150 F1.250 T0.650  cagr  57.81  sh 1.196  dd  -45.12  gross 2.369
+  B1.150 F1.300 T0.650  cagr  57.92  sh 1.195  dd  -45.49  gross 2.381
+  B1.150 F1.400 T0.650  cagr  57.85  sh 1.189  dd  -46.22  gross 2.401
+  B1.150 F1.450 T0.650  cagr  57.73  sh 1.186  dd  -46.60  gross 2.411
+  round 2: moved to B1.150 F1.450 T0.650
+  B1.150 F1.450 T0.550  cagr  57.62  sh 1.188  dd  -46.91  gross 2.390
+  B1.150 F1.450 T0.600  cagr  57.71  sh 1.187  dd  -46.82  gross 2.402
+  B1.150 F1.450 T0.700  cagr  57.68  sh 1.184  dd  -46.38  gross 2.420
+  B1.150 F1.450 T0.750  cagr  57.59  sh 1.181  dd  -46.29  gross 2.426
+  round 2: moved to B1.150 F1.450 T0.550
+
+REFIT: B1.150 F1.450 T0.550  cagr 57.62  sharpe 1.188  dd -46.91  gross 2.390
+
+--- survival (1000 paths) ------------------------------------
+  B1.150 F1.450 T0.550  cagr  57.62  dd  -46.91  surv  82.8%  median $1,768,188
+  B1.150 F1.450 T0.600  cagr  57.71  dd  -46.82  surv  82.8%  median $1,755,175
+  B1.150 F1.450 T0.650  cagr  57.73  dd  -46.60  surv  82.9%  median $1,759,075
+
+wrote K:\Student\Documents\Algorithmic-trading-in-python\tools\loop\..\..\results\refit_caps.json  (116.2s)

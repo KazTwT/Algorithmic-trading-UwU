@@ -1,0 +1,101 @@
+{
+  "unconditional": {
+    "sessions": 2512,
+    "bps_per_session": 4.41,
+    "ann_return_pct": 11.74,
+    "ann_vol_pct": 12.06,
+    "sharpe": 0.974,
+    "max_dd_pct": -31.97
+  },
+  "top100": {
+    "sessions": 2512,
+    "bps_per_session": 4.5,
+    "ann_return_pct": 12.01,
+    "ann_vol_pct": 12.57,
+    "sharpe": 0.955,
+    "max_dd_pct": -32.09
+  },
+  "cost_sensitivity": {
+    "0.0bps": {
+      "sessions": 2512,
+      "bps_per_session": 4.5,
+      "ann_return_pct": 12.01,
+      "ann_vol_pct": 12.57,
+      "sharpe": 0.955,
+      "max_dd_pct": -32.09
+    },
+    "1.0bps": {
+      "sessions": 2512,
+      "bps_per_session": 3.5,
+      "ann_return_pct": 9.22,
+      "ann_vol_pct": 12.57,
+      "sharpe": 0.733,
+      "max_dd_pct": -32.26
+    },
+    "1.5bps": {
+      "sessions": 2512,
+      "bps_per_session": 3.0,
+      "ann_return_pct": 7.85,
+      "ann_vol_pct": 12.57,
+      "sharpe": 0.625,
+      "max_dd_pct": -32.35
+    },
+    "2.0bps": {
+      "sessions": 2512,
+      "bps_per_session": 2.5,
+      "ann_return_pct": 6.5,
+      "ann_vol_pct": 12.57,
+      "sharpe": 0.517,
+      "max_dd_pct": -32.5
+    },
+    "3.0bps": {
+      "sessions": 2512,
+      "bps_per_session": 1.5,
+      "ann_return_pct": 3.86,
+      "ann_vol_pct": 12.57,
+      "sharpe": 0.307,
+      "max_dd_pct": -32.86
+    },
+    "5.18bps": {
+      "sessions": 2512,
+      "bps_per_session": -0.68,
+      "ann_return_pct": -1.7,
+      "ann_vol_pct": 12.57,
+      "sharpe": -0.135,
+      "max_dd_pct": -37.22
+    }
+  },
+  "leverage": {
+    "1.0bps": {
+      "unlevered_return_pct": 9.22,
+      "unlevered_dd_pct": -32.26,
+      "lev_for_30pct": 4.52,
+      "dd_at_30pct": -145.8,
+      "vol_at_30pct": 56.8,
+      "lev_for_40pct": 6.03,
+      "dd_at_40pct": -194.4,
+      "vol_at_40pct": 75.7
+    },
+    "1.5bps": {
+      "unlevered_return_pct": 7.85,
+      "unlevered_dd_pct": -32.35,
+      "lev_for_30pct": 5.31,
+      "dd_at_30pct": -171.7,
+      "vol_at_30pct": 66.7,
+      "lev_for_40pct": 7.08,
+      "dd_at_40pct": -228.9,
+      "vol_at_40pct": 89.0
+    },
+    "2.0bps": {
+      "unlevered_return_pct": 6.5,
+      "unlevered_dd_pct": -32.5,
+      "lev_for_30pct": 6.41,
+      "dd_at_30pct": -208.3,
+      "vol_at_30pct": 80.6,
+      "lev_for_40pct": 8.55,
+      "dd_at_40pct": -277.8,
+      "vol_at_40pct": 107.4
+    }
+  },
+  "tax_rate": 0.28
+}

@@ -1,0 +1,4 @@
+﻿cap3 headline  55.45% CAGR / 1.263 Sharpe / -37.74% maxDD / 83.3% surv / gross 2.115
+  h1 1.614 / 70.79%   h2 0.985 / 41.48%
+  plan median final $1,317,727  p10 $0
+wrote results\cap3_returns.csv (2260 rows, 24.3s)

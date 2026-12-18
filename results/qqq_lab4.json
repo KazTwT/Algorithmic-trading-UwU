@@ -1,0 +1,83 @@
+{
+  "headline": {
+    "name": "cap6 + SPY1.25 x Fcap1.25",
+    "cagr": 40.58,
+    "sharpe": 1.093,
+    "maxdd": -36.9,
+    "surv": 64.7,
+    "gross": 1.847,
+    "h1_sharpe": 1.263,
+    "h2_sharpe": 0.955,
+    "h1_cagr": 45.58,
+    "h2_cagr": 35.75,
+    "secs": 5.1
+  },
+  "loo": [
+    {
+      "year": 2015,
+      "cagr": 35.84,
+      "sharpe": 1.037,
+      "maxdd": -36.9
+    },
+    {
+      "year": 2016,
+      "cagr": 35.85,
+      "sharpe": 1.037,
+      "maxdd": -36.9
+    },
+    {
+      "year": 2017,
+      "cagr": 30.28,
+      "sharpe": 0.937,
+      "maxdd": -36.9
+    },
+    {
+      "year": 2018,
+      "cagr": 36.72,
+      "sharpe": 1.072,
+      "maxdd": -36.9
+    },
+    {
+      "year": 2019,
+      "cagr": 29.08,
+      "sharpe": 0.924,
+      "maxdd": -36.9
+    },
+    {
+      "year": 2020,
+      "cagr": 27.5,
+      "sharpe": 0.895,
+      "maxdd": -36.9
+    },
+    {
+      "year": 2021,
+      "cagr": 32.87,
+      "sharpe": 1.025,
+      "maxdd": -34.16
+    },
+    {
+      "year": 2022,
+      "cagr": 36.56,
+      "sharpe": 1.068,
+      "maxdd": -34.41
+    },
+    {
+      "year": 2023,
+      "cagr": 30.4,
+      "sharpe": 0.965,
+      "maxdd": -39.68
+    },
+    {
+      "year": 2024,
+      "cagr": 33.83,
+      "sharpe": 1.068,
+      "maxdd": -36.9
+    },
+    {
+      "year": 2025,
+      "cagr": 24.93,
+      "sharpe": 0.841,
+      "maxdd": -36.9
+    }
+  ]
+}

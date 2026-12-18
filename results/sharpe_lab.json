@@ -1,0 +1,421 @@
+{
+  "signals": {},
+  "long_only": {
+    "tsmom_12_1": {
+      "label": "tsmom_12_1|long_only",
+      "cagr": 0.136490155602075,
+      "vol": 0.23608561493749777,
+      "sharpe": 0.5914193984449365,
+      "max_dd": -0.3758548122977299,
+      "n": 2765
+    },
+    "xsmom_6_1": {
+      "label": "xsmom_6_1|long_only",
+      "cagr": 0.15377692828041112,
+      "vol": 0.2256721187542688,
+      "sharpe": 0.6748767993947378,
+      "max_dd": -0.33367300302771663,
+      "n": 2765
+    },
+    "str_1m": {
+      "label": "str_1m|long_only",
+      "cagr": 0.1617121284872869,
+      "vol": 0.2086369347202243,
+      "sharpe": 0.7449168069596593,
+      "max_dd": -0.3629065555261587,
+      "n": 2765
+    },
+    "lowvol_60": {
+      "label": "lowvol_60|long_only",
+      "cagr": 0.07609028757149128,
+      "vol": 0.1402876510676764,
+      "sharpe": 0.4793680007559139,
+      "max_dd": -0.32714472293277685,
+      "n": 2765
+    },
+    "vol_trend": {
+      "label": "vol_trend|long_only",
+      "cagr": 0.07382731783291718,
+      "vol": 0.16415304484919216,
+      "sharpe": 0.4178330604396929,
+      "max_dd": -0.33223588171041163,
+      "n": 2765
+    },
+    "near_52w_high": {
+      "label": "near_52w_high|long_only",
+      "cagr": 0.045571544295463395,
+      "vol": 0.1508025837822691,
+      "sharpe": 0.26458743125632284,
+      "max_dd": -0.33237689551812233,
+      "n": 2765
+    },
+    "accel": {
+      "label": "accel|long_only",
+      "cagr": 0.09206040494539791,
+      "vol": 0.17885532291046363,
+      "sharpe": 0.49209997005096173,
+      "max_dd": -0.3784199027917615,
+      "n": 2765
+    },
+    "overnight_60": {
+      "label": "overnight_60|long_only",
+      "cagr": 0.15706113413037204,
+      "vol": 0.25272703015148823,
+      "sharpe": 0.6394019488358558,
+      "max_dd": -0.3799040356895619,
+      "n": 2765
+    },
+    "idio_mom": {
+      "label": "idio_mom|long_only",
+      "cagr": 0.13136905245672836,
+      "vol": 0.21214174721495327,
+      "sharpe": 0.6118801011993334,
+      "max_dd": -0.3411050772366364,
+      "n": 2765
+    },
+    "low_skew": {
+      "label": "low_skew|long_only",
+      "cagr": 0.10272599629317813,
+      "vol": 0.16472789294335746,
+      "sharpe": 0.5778033919252576,
+      "max_dd": -0.3176693605195765,
+      "n": 2765
+    },
+    "dd_from_6m": {
+      "label": "dd_from_6m|long_only",
+      "cagr": 0.044162153538145565,
+      "vol": 0.14999561769144443,
+      "sharpe": 0.2562021630280916,
+      "max_dd": -0.3435705037765837,
+      "n": 2765
+    },
+    "dv_trend": {
+      "label": "dv_trend|long_only",
+      "cagr": 0.08006636133223455,
+      "vol": 0.16519896778051238,
+      "sharpe": 0.45118853160967676,
+      "max_dd": -0.33017378071148074,
+      "n": 2765
+    }
+  },
+  "long_short": {
+    "tsmom_12_1": {
+      "label": "tsmom_12_1|long_short",
+      "cagr": 0.01826524786423689,
+      "vol": 0.11272584690791883,
+      "sharpe": 0.07411105329095628,
+      "max_dd": -0.24813020353344173,
+      "n": 2765
+    },
+    "xsmom_6_1": {
+      "label": "xsmom_6_1|long_short",
+      "cagr": 0.024747504884796934,
+      "vol": 0.10262596320852688,
+      "sharpe": 0.1324098269675012,
+      "max_dd": -0.1973175047064547,
+      "n": 2765
+    },
+    "str_1m": {
+      "label": "str_1m|long_short",
+      "cagr": 0.03447828127617525,
+      "vol": 0.09883946953855988,
+      "sharpe": 0.22966019820579675,
+      "max_dd": -0.20006208958362592,
+      "n": 2765
+    },
+    "lowvol_60": {
+      "label": "lowvol_60|long_short",
+      "cagr": -0.06030699017615859,
+      "vol": 0.1107891657350531,
+      "sharpe": -0.6484308343759067,
+      "max_dd": -0.5169019198162154,
+      "n": 2765
+    },
+    "vol_trend": {
+      "label": "vol_trend|long_short",
+      "cagr": -0.0243746409565353,
+      "vol": 0.057376700606060434,
+      "sharpe": -0.6799919632130269,
+      "max_dd": -0.26221486032385777,
+      "n": 2765
+    },
+    "near_52w_high": {
+      "label": "near_52w_high|long_short",
+      "cagr": -0.05838715922403459,
+      "vol": 0.09847942203518631,
+      "sharpe": -0.7228907270978863,
+      "max_dd": -0.5671247888020972,
+      "n": 2765
+    },
+    "accel": {
+      "label": "accel|long_short",
+      "cagr": -0.022834654300975532,
+      "vol": 0.09102006687200281,
+      "sharpe": -0.38279795563595875,
+      "max_dd": -0.28504217406093113,
+      "n": 2765
+    },
+    "overnight_60": {
+      "label": "overnight_60|long_short",
+      "cagr": 0.0426341039994258,
+      "vol": 0.11373534740881197,
+      "sharpe": 0.2817270165325083,
+      "max_dd": -0.19933649577362234,
+      "n": 2765
+    },
+    "idio_mom": {
+      "label": "idio_mom|long_short",
+      "cagr": 0.03011003440518678,
+      "vol": 0.09531346088671182,
+      "sharpe": 0.1906744036282493,
+      "max_dd": -0.21195695162779948,
+      "n": 2765
+    },
+    "low_skew": {
+      "label": "low_skew|long_short",
+      "cagr": 0.005512065907697705,
+      "vol": 0.05671440485014711,
+      "sharpe": -0.15710373745820058,
+      "max_dd": -0.14030747822688616,
+      "n": 2765
+    },
+    "dd_from_6m": {
+      "label": "dd_from_6m|long_short",
+      "cagr": -0.053449364307229574,
+      "vol": 0.10437913196262845,
+      "sharpe": -0.6261743024762579,
+      "max_dd": -0.5289207292645819,
+      "n": 2765
+    },
+    "dv_trend": {
+      "label": "dv_trend|long_short",
+      "cagr": -0.024961486229498564,
+      "vol": 0.06044087243926478,
+      "sharpe": -0.6523436239476562,
+      "max_dd": -0.272935857850519,
+      "n": 2765
+    }
+  },
+  "corr": {
+    "tsmom_12_1": {
+      "tsmom_12_1": 1.0,
+      "xsmom_6_1": 0.89,
+      "str_1m": 0.829,
+      "lowvol_60": 0.547,
+      "vol_trend": 0.75,
+      "near_52w_high": 0.695,
+      "accel": 0.622,
+      "overnight_60": 0.825,
+      "idio_mom": 0.87,
+      "low_skew": 0.771,
+      "dd_from_6m": 0.651,
+      "dv_trend": 0.73
+    },
+    "xsmom_6_1": {
+      "tsmom_12_1": 0.89,
+      "xsmom_6_1": 1.0,
+      "str_1m": 0.828,
+      "lowvol_60": 0.562,
+      "vol_trend": 0.788,
+      "near_52w_high": 0.7,
+      "accel": 0.622,
+      "overnight_60": 0.866,
+      "idio_mom": 0.912,
+      "low_skew": 0.762,
+      "dd_from_6m": 0.674,
+      "dv_trend": 0.776
+    },
+    "str_1m": {
+      "tsmom_12_1": 0.829,
+      "xsmom_6_1": 0.828,
+      "str_1m": 1.0,
+      "lowvol_60": 0.611,
+      "vol_trend": 0.761,
+      "near_52w_high": 0.611,
+      "accel": 0.672,
+      "overnight_60": 0.754,
+      "idio_mom": 0.717,
+      "low_skew": 0.811,
+      "dd_from_6m": 0.606,
+      "dv_trend": 0.709
+    },
+    "lowvol_60": {
+      "tsmom_12_1": 0.547,
+      "xsmom_6_1": 0.562,
+      "str_1m": 0.611,
+      "lowvol_60": 1.0,
+      "vol_trend": 0.717,
+      "near_52w_high": 0.732,
+      "accel": 0.683,
+      "overnight_60": 0.461,
+      "idio_mom": 0.529,
+      "low_skew": 0.735,
+      "dd_from_6m": 0.735,
+      "dv_trend": 0.694
+    },
+    "vol_trend": {
+      "tsmom_12_1": 0.75,
+      "xsmom_6_1": 0.788,
+      "str_1m": 0.761,
+      "lowvol_60": 0.717,
+      "vol_trend": 1.0,
+      "near_52w_high": 0.78,
+      "accel": 0.786,
+      "overnight_60": 0.797,
+      "idio_mom": 0.746,
+      "low_skew": 0.792,
+      "dd_from_6m": 0.775,
+      "dv_trend": 0.971
+    },
+    "near_52w_high": {
+      "tsmom_12_1": 0.695,
+      "xsmom_6_1": 0.7,
+      "str_1m": 0.611,
+      "lowvol_60": 0.732,
+      "vol_trend": 0.78,
+      "near_52w_high": 1.0,
+      "accel": 0.742,
+      "overnight_60": 0.683,
+      "idio_mom": 0.731,
+      "low_skew": 0.749,
+      "dd_from_6m": 0.944,
+      "dv_trend": 0.799
+    },
+    "accel": {
+      "tsmom_12_1": 0.622,
+      "xsmom_6_1": 0.622,
+      "str_1m": 0.672,
+      "lowvol_60": 0.683,
+      "vol_trend": 0.786,
+      "near_52w_high": 0.742,
+      "accel": 1.0,
+      "overnight_60": 0.736,
+      "idio_mom": 0.588,
+      "low_skew": 0.736,
+      "dd_from_6m": 0.772,
+      "dv_trend": 0.786
+    },
+    "overnight_60": {
+      "tsmom_12_1": 0.825,
+      "xsmom_6_1": 0.866,
+      "str_1m": 0.754,
+      "lowvol_60": 0.461,
+      "vol_trend": 0.797,
+      "near_52w_high": 0.683,
+      "accel": 0.736,
+      "overnight_60": 1.0,
+      "idio_mom": 0.826,
+      "low_skew": 0.687,
+      "dd_from_6m": 0.678,
+      "dv_trend": 0.809
+    },
+    "idio_mom": {
+      "tsmom_12_1": 0.87,
+      "xsmom_6_1": 0.912,
+      "str_1m": 0.717,
+      "lowvol_60": 0.529,
+      "vol_trend": 0.746,
+      "near_52w_high": 0.731,
+      "accel": 0.588,
+      "overnight_60": 0.826,
+      "idio_mom": 1.0,
+      "low_skew": 0.728,
+      "dd_from_6m": 0.691,
+      "dv_trend": 0.754
+    },
+    "low_skew": {
+      "tsmom_12_1": 0.771,
+      "xsmom_6_1": 0.762,
+      "str_1m": 0.811,
+      "lowvol_60": 0.735,
+      "vol_trend": 0.792,
+      "near_52w_high": 0.749,
+      "accel": 0.736,
+      "overnight_60": 0.687,
+      "idio_mom": 0.728,
+      "low_skew": 1.0,
+      "dd_from_6m": 0.738,
+      "dv_trend": 0.761
+    },
+    "dd_from_6m": {
+      "tsmom_12_1": 0.651,
+      "xsmom_6_1": 0.674,
+      "str_1m": 0.606,
+      "lowvol_60": 0.735,
+      "vol_trend": 0.775,
+      "near_52w_high": 0.944,
+      "accel": 0.772,
+      "overnight_60": 0.678,
+      "idio_mom": 0.691,
+      "low_skew": 0.738,
+      "dd_from_6m": 1.0,
+      "dv_trend": 0.791
+    },
+    "dv_trend": {
+      "tsmom_12_1": 0.73,
+      "xsmom_6_1": 0.776,
+      "str_1m": 0.709,
+      "lowvol_60": 0.694,
+      "vol_trend": 0.971,
+      "near_52w_high": 0.799,
+      "accel": 0.786,
+      "overnight_60": 0.809,
+      "idio_mom": 0.754,
+      "low_skew": 0.761,
+      "dd_from_6m": 0.791,
+      "dv_trend": 1.0
+    }
+  },
+  "kept": [
+    "tsmom_12_1",
+    "xsmom_6_1",
+    "str_1m",
+    "lowvol_60",
+    "vol_trend",
+    "near_52w_high",
+    "accel",
+    "overnight_60",
+    "idio_mom",
+    "low_skew",
+    "dd_from_6m",
+    "dv_trend"
+  ],
+  "combo": {
+    "label": "max_sharpe_combo",
+    "cagr": 0.0702989913375347,
+    "vol": 0.07758316469776558,
+    "sharpe": 0.7072440841633861,
+    "max_dd": -0.13172318612846778,
+    "n": 2765
+  },
+  "combo_weights": {
+    "tsmom_12_1": 0.007,
+    "xsmom_6_1": 0.0739,
+    "str_1m": 0.1415,
+    "lowvol_60": 0.1644,
+    "vol_trend": -0.0843,
+    "near_52w_high": -0.1197,
+    "accel": 0.0663,
+    "overnight_60": 0.0741,
+    "idio_mom": 0.078,
+    "low_skew": 0.0731,
+    "dd_from_6m": -0.1166,
+    "dv_trend": -0.001
+  },
+  "equal_weight": {
+    "label": "equal_weight_combo",
+    "cagr": 0.10907576597114055,
+    "vol": 0.16431391789048877,
+    "sharpe": 0.613988200980246,
+    "max_dd": -0.3005562196224696,
+    "n": 2765
+  },
+  "spy": {
+    "label": "SPY",
+    "cagr": 0.1354294211463345,
+    "vol": 0.17982795254788714,
+    "sharpe": 0.7064670656963775,
+    "max_dd": -0.33717260555535145,
+    "n": 2764
+  }
+}

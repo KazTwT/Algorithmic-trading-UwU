@@ -1,0 +1,112 @@
+[
+  {
+    "name": "2.50x uncapped mn0.4167",
+    "cagr": 51.25,
+    "sharpe": 1.233,
+    "maxdd": -39.15,
+    "surv": 79.7,
+    "med": 1094769,
+    "p10": 0,
+    "gross": 1.987,
+    "secs": 5.7
+  },
+  {
+    "name": "2.50x Bcap2.0 mn0.4167",
+    "cagr": 44.85,
+    "sharpe": 1.285,
+    "maxdd": -33.82,
+    "surv": 78.5,
+    "med": 651233,
+    "p10": 0,
+    "gross": 1.68,
+    "secs": 5.9
+  },
+  {
+    "name": "2.50x Bcap2.0 mn0.50",
+    "cagr": 44.85,
+    "sharpe": 1.285,
+    "maxdd": -33.82,
+    "surv": 78.5,
+    "med": 651233,
+    "p10": 0,
+    "gross": 1.68,
+    "secs": 5.9
+  },
+  {
+    "name": "2.50x Bcap2.0 mn0.60",
+    "cagr": 44.85,
+    "sharpe": 1.285,
+    "maxdd": -33.82,
+    "surv": 78.5,
+    "med": 651233,
+    "p10": 0,
+    "gross": 1.68,
+    "secs": 6.2
+  },
+  {
+    "name": "2.50x Bcap2.0 mn0.75",
+    "cagr": 44.85,
+    "sharpe": 1.285,
+    "maxdd": -33.82,
+    "surv": 78.5,
+    "med": 651233,
+    "p10": 0,
+    "gross": 1.68,
+    "secs": 5.7
+  },
+  {
+    "name": "2.50x uncapped mn0.50",
+    "cagr": 51.25,
+    "sharpe": 1.233,
+    "maxdd": -39.15,
+    "surv": 79.7,
+    "med": 1094769,
+    "p10": 0,
+    "gross": 1.987,
+    "secs": 4.9
+  },
+  {
+    "name": "2.50x Bcap1.75 mn0.50",
+    "cagr": 42.41,
+    "sharpe": 1.293,
+    "maxdd": -33.37,
+    "surv": 76.3,
+    "med": 506132,
+    "p10": 0,
+    "gross": 1.577,
+    "secs": 5.2
+  },
+  {
+    "name": "2.50x Bcap2.25 mn0.50",
+    "cagr": 46.81,
+    "sharpe": 1.28,
+    "maxdd": -33.9,
+    "surv": 79.3,
+    "med": 758864,
+    "p10": 0,
+    "gross": 1.761,
+    "secs": 6.1
+  },
+  {
+    "name": "2.50x Bcap2.0 mn0.50 look30",
+    "cagr": 45.4,
+    "sharpe": 1.288,
+    "maxdd": -30.74,
+    "surv": 78.7,
+    "med": 637567,
+    "p10": 0,
+    "gross": 1.722,
+    "secs": 6.2
+  },
+  {
+    "name": "2.50x Bcap2.0 mn0.50 look60",
+    "cagr": 48.92,
+    "sharpe": 1.32,
+    "maxdd": -31.84,
+    "surv": 81.7,
+    "med": 909541,
+    "p10": 0,
+    "gross": 1.779,
+    "secs": 5.7
+  }
+]

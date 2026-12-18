@@ -1,0 +1,114 @@
+{
+  "audit": {
+    "member_days_required": 1140392,
+    "tradable": 1034131,
+    "coverage": 0.9068,
+    "missing_total": 106261,
+    "missing_no_price_column": 99414,
+    "missing_gap_inside_window": 6201,
+    "missing_zero_volume": 646,
+    "n_interval_rows": 709,
+    "n_tickers": 702,
+    "n_tickers_no_column": 111,
+    "tickers_fully_covered": 567,
+    "tickers_over_50pct_missing": 119,
+    "worst": [
+      {
+        "ticker": "CERN",
+        "required": 1367,
+        "tradable": 0,
+        "miss_frac": 1.0
+      },
+      {
+        "ticker": "HAR",
+        "required": 47,
+        "tradable": 0,
+        "miss_frac": 1.0
+      },
+      {
+        "ticker": "EA",
+        "required": 2261,
+        "tradable": 0,
+        "miss_frac": 1.0
+      },
+      {
+        "ticker": "UTX",
+        "required": 818,
+        "tradable": 0,
+        "miss_frac": 1.0
+      },
+      {
+        "ticker": "CHK",
+        "required": 303,
+        "tradable": 0,
+        "miss_frac": 1.0
+      },
+      {
+        "ticker": "CXO",
+        "required": 1019,
+        "tradable": 0,
+        "miss_frac": 1.0
+      },
+      {
+        "ticker": "EVHC",
+        "required": 447,
+        "tradable": 0,
+        "miss_frac": 1.0
+      },
+      {
+        "ticker": "VAR",
+        "required": 1080,
+        "tradable": 0,
+        "miss_frac": 1.0
+      },
+      {
+        "ticker": "INFO",
+        "required": 1195,
+        "tradable": 0,
+        "miss_frac": 1.0
+      },
+      {
+        "ticker": "FL",
+        "required": 654,
+        "tradable": 0,
+        "miss_frac": 1.0
+      }
+    ],
+    "corr_missfrac_vs_log_dollar_vol": -0.414,
+    "median_dv_fully_covered": 185702403.75571656,
+    "median_dv_over_50pct_missing": 3532411.7688221624
+  },
+  "headline": {
+    "name": "headline (cap6)",
+    "cagr": 52.96,
+    "sharpe": 1.2,
+    "maxdd": -38.7,
+    "surv": 78.4,
+    "gross": 2.122,
+    "secs": 3.4
+  },
+  "bias": {
+    "n_rebalances": 452,
+    "mean_trailing_coverage_picked": 1.0,
+    "mean_trailing_coverage_universe": 0.9989,
+    "gap": 0.0011
+  },
+  "cov_0.95": {
+    "name": "headline cov>=0.95",
+    "cagr": 52.99,
+    "sharpe": 1.2,
+    "maxdd": -38.7,
+    "surv": 78.4,
+    "gross": 2.122,
+    "secs": 3.5
+  },
+  "cov_0.99": {
+    "name": "headline cov>=0.99",
+    "cagr": 52.99,
+    "sharpe": 1.2,
+    "maxdd": -38.7,
+    "surv": 78.4,
+    "gross": 2.122,
+    "secs": 3.5
+  }
+}

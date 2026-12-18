@@ -1,0 +1,586 @@
+{
+ "pulled": [
+  "AYI",
+  "BBT",
+  "BBWI",
+  "BHF",
+  "BIO",
+  "BWA",
+  "CE",
+  "COTY",
+  "CPRI",
+  "CZR",
+  "DXC",
+  "EMN",
+  "ENPH",
+  "ETSY",
+  "FLR",
+  "FLS",
+  "FMC",
+  "FTI",
+  "GT",
+  "HOG",
+  "HP",
+  "HRB",
+  "ILMN",
+  "INFO",
+  "IPGP",
+  "JEF",
+  "KMX",
+  "KSS",
+  "LB",
+  "LNC",
+  "LUMN",
+  "M",
+  "MAC",
+  "MAT",
+  "MKTX",
+  "MUR",
+  "NAVI",
+  "NKTR",
+  "NOV",
+  "NWL",
+  "PARA",
+  "PBI",
+  "PENN",
+  "PRGO",
+  "PVH",
+  "R",
+  "RHI",
+  "RIG",
+  "RRC",
+  "SBNY",
+  "SE",
+  "SEDG",
+  "SIG",
+  "SLG",
+  "SNDK",
+  "STI",
+  "TDC",
+  "TFX",
+  "TRIP",
+  "UA",
+  "UAA",
+  "UNM",
+  "URBN",
+  "VFC",
+  "VNO",
+  "VNT",
+  "WHR",
+  "WU",
+  "XRAY",
+  "XRX",
+  "ZION"
+ ],
+ "failed": [
+  {
+   "ticker": "ABC",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "ADS",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "ANSS",
+   "error": "HTTP 400"
+  },
+  {
+   "ticker": "ANTM",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "APC",
+   "error": "HTTP 400"
+  },
+  {
+   "ticker": "ARNC",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "ATVI",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "AVB",
+   "error": "HTTP 400"
+  },
+  {
+   "ticker": "BBBY",
+   "error": "HTTP 400"
+  },
+  {
+   "ticker": "BCR",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "BHGE",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "BK",
+   "error": "HTTP 400"
+  },
+  {
+   "ticker": "BLL",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "CA",
+   "error": "HTTP 400"
+  },
+  {
+   "ticker": "CBS",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "CDAY",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "CELG",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "CERN",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "CHK",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "CMA",
+   "error": "HTTP 400"
+  },
+  {
+   "ticker": "COG",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "COL",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "CSRA",
+   "error": "HTTP 400"
+  },
+  {
+   "ticker": "CTL",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "CTLT",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "CTRA",
+   "error": "HTTP 400"
+  },
+  {
+   "ticker": "CTXS",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "CXO",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "DAY",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "DFS",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "DISCA",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "DISCK",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "DISH",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "DNB",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "DRE",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "DWDP",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "EA",
+   "error": "HTTP 400"
+  },
+  {
+   "ticker": "ENDP",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "EQR",
+   "error": "HTTP 400"
+  },
+  {
+   "ticker": "ESRX",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "ETFC",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "EVHC",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "FB",
+   "error": "only 131 rows"
+  },
+  {
+   "ticker": "FBHS",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "FI",
+   "error": "HTTP 400"
+  },
+  {
+   "ticker": "FL",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "FLIR",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "FLT",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "FRC",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "FTR",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "GGP",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "GPS",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "HAR",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "HBI",
+   "error": "no timestamps"
+  },
+  {
+   "ticker": "HCP",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "HES",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "HFC",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "HOLX",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "HRS",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "IPG",
+   "error": "no timestamps"
+  },
+  {
+   "ticker": "JEC",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "JNPR",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "JWN",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "K",
+   "error": "no timestamps"
+  },
+  {
+   "ticker": "KORS",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "KSU",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "KVUE",
+   "error": "HTTP 400"
+  },
+  {
+   "ticker": "LEG",
+   "error": "HTTP 400"
+  },
+  {
+   "ticker": "LLL",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "LLTC",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "LVLT",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "MJN",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "MMC",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "MNK",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "MON",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "MRO",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "MXIM",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "MYL",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "NBL",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "NFX",
+   "error": "HTTP 400"
+  },
+  {
+   "ticker": "NLOK",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "NLSN",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "OGN",
+   "error": "no timestamps"
+  },
+  {
+   "ticker": "PBCT",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "PDCO",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "PEAK",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "PKI",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "PSKY",
+   "error": "HTTP 400"
+  },
+  {
+   "ticker": "PX",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "PXD",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "Q",
+   "error": "only 46 rows"
+  },
+  {
+   "ticker": "QRVO",
+   "error": "HTTP 400"
+  },
+  {
+   "ticker": "RAI",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "RE",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "RHT",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "RTN",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "SCG",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "SEE",
+   "error": "HTTP 400"
+  },
+  {
+   "ticker": "SIVB",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "SNI",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "SOLS",
+   "error": "only 51 rows"
+  },
+  {
+   "ticker": "SPLS",
+   "error": "HTTP 400"
+  },
+  {
+   "ticker": "SRCL",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "STJ",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "SWN",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "SYMC",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "TECH",
+   "error": "no timestamps"
+  },
+  {
+   "ticker": "TGNA",
+   "error": "HTTP 400"
+  },
+  {
+   "ticker": "TIF",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "TMK",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "TSS",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "TWTR",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "TWX",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "UTX",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "VAR",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "VIAB",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "VIAC",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "WBA",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "WBD",
+   "error": "HTTP 400"
+  },
+  {
+   "ticker": "WCG",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "WFM",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "WLTW",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "WRK",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "WYND",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "XEC",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "XL",
+   "error": "HTTP 404"
+  },
+  {
+   "ticker": "XLNX",
+   "error": "HTTP 404"
+  }
+ ],
+ "total": 198
+}
