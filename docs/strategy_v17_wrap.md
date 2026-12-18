@@ -842,8 +842,10 @@ data**; no promotion is claimed.
 
 This section records the guarded-gate and spot-check run for the committed
 artifact. It changes no test, no weight and no signal. The three gate commands
-were re-run on the current `loop/v17-wrap` worktree on **2026-12-17** and
-passed unchanged (check clean, migrations clean, 1,182 tests OK).
+were re-run on the current `loop/v17-wrap` worktree on **2026-12-18** and
+passed unchanged (check clean, migrations clean, 1,182 tests OK). The same
+three commands passed on 2026-12-17; the 2026-12-18 run is the confirmation for
+the final artifact.
 
 **Gate (offline process guard, this worktree):**
 
