@@ -1558,3 +1558,86 @@ promoted. The SPY put-spread carry remains **UNREJECTED - still not a
 candidate** with a negative MC 5th-percentile CAGR. No V10.1 setting, execution
 path, order, test, credential or `main` checkout was touched. Deterministic
 seeds only. No commit or push was made.
+
+---
+
+## 32. Round-24 live re-fetch, independent sleeve rebuild and gate re-run
+
+No construction, weight, stress row, table or test was changed this turn. Two
+independent checks were run from scratch: the VIX term structure was re-fetched
+live from Yahoo with shell `curl` on **2026-12-18**, and the short-vol sleeve plus
+SVXY buy-and-hold were rebuilt by a fresh stdlib parser that does not import the
+project loader or reuse any prior harness state.
+
+**1. Term-structure signal, fresh full-history Yahoo fetch (2026-12-18).**
+`^VIX` and `^VIX3M` were fetched for 2011-01-01 -> 2026-12-18 and the 2018 window
+reads:
+
+| Session | ^VIX | ^VIX3M | Signal at close |
+|---|---:|---:|---|
+| 2018-02-01 | 13.47 | 14.72 | contango (hold) |
+| 2018-02-02 | **17.31** | **17.03** | **inverted (exit next open)** |
+| 2018-02-05 | 37.32 | 28.13 | inverted |
+| 2018-02-06 | 29.98 | 23.75 | inverted |
+| 2018-02-07 | 27.73 | 23.03 | inverted |
+
+This reproduces §2.1/§15/§18/§24/§29 exactly. The latest fetched closes are
+2026-12-18: `^VIX` **19.14**, `^VIX3M` **21.35** (contango), so a live run would
+be long the sleeve if the SVXY trend filter also passes.
+
+**2. Crash tape and the independent sleeve rebuild.** The pinned CSV fields are
+the swapped `...,close,volume,adjclose` shape; the parser reads the sixth field as
+volume and the seventh as adjusted close. Gap-aware accounting uses the old
+target `w[N-2]` across the `close[N-1] -> open[N]` gap and the new target
+`w[N-1]` from `open[N] -> close[N]` (signal at `N-1` close, fill at `N` open).
+The 2018 tape reads:
+
+| Session | SVXY open | SVXY close | weight at close |
+|---|---:|---:|---:|
+| 2018-02-01 | 234.26 | 243.34 | 0.2970 |
+| 2018-02-02 | 236.00 | 211.20 | 0.0000 (inverted) |
+| 2018-02-05 | 200.00 | 143.64 | 0.0000 |
+| 2018-02-06 | 23.40 | 24.48 | 0.0000 |
+
+Recomputed moves: executed open gap **-5.3030%**, first-day close **-31.9886%**,
+two-day close **-88.4091%**, two-day open **-88.9205%**. The largest open-to-open
+move in the whole snapshot is still the **-88.30%** 2018-02-06 print used as the
+§6 stress input. The sleeve's 2018-02-05 P&L is **-1.5752%** (the 0.2970 weight
+pays the -5.3030% gap), then zero on 2018-02-06.
+
+| Independent row (OOS 2019-01-02 -> 2026-12-04) | CAGR | Sharpe | MaxDD | Worst/DD date |
+|---|---:|---:|---:|---|
+| SVXY buy & hold (1993 sessions) | 12.3778% | 0.5053 | -62.1851% | 2020-03-18 |
+| SV-12.5 gap-aware | **0.5487%** | 0.1058 | **-20.9353%** | 2026-04-21 |
+| SV-12.5 close-to-close control | 0.9050% | 0.1382 | -21.1339% | 2022-09-20 |
+
+Both SV-12.5 variants land inside the previously documented 0.41-1.11% rebuild
+band and reproduce the ~21% drawdown; the 2018 run is unchanged. The sleeve is
+still a sub-1.2%-CAGR, ~21%-DD engine, so it cannot close the 15.74-point gap to
+40%.
+
+**3. Data freshness.** The pinned `data/yahoo_vol` and `data/yahoo` snapshots now
+extend through **2026-12-18** (SVXY close 54.02, SPY close 720.19). As in
+§17-§31, the tables keep the OOS window truncated at **2026-12-04** for
+comparability with earlier rounds; no number was silently rebased onto the newer
+bars. Extending the window by ten sessions cannot close a 15.74-point CAGR gap.
+
+**4. Guarded gate, run from the worktree root on branch `loop/v16-vol`
+(2026-12-18).**
+
+| Check | Command | Result |
+|---|---|---|
+| Django system check | `python tools/loop/offline_test_guard.py . check` | **PASS** (0 issues, exit 0) |
+| Migration drift | `python tools/loop/offline_test_guard.py . migrations` | **PASS** (no changes, exit 0) |
+| Trading + portfolio suite | `python tools/loop/offline_test_guard.py . test` | **PASS** (1,182 tests, OK, exit 0) |
+
+**Final verdict (unchanged).** The 40% CAGR / 25% MaxDD gate is **closed**. The
+best honest construction is the 29/52/19 V10.1 + trend + SV-high+hedge blend at
+**24.26% CAGR / 24.95% MaxDD** (23.62% / 24.26% in the stress harness), 15.74
+points short of 40%. The one-session-delayed book is paper-eligible on execution
+robustness at 25.28% MaxDD, but the forced 2018-02-05/06 stale-signal case is a
+**-30.70% two-session loss** (spliced MaxDD 30.70%), so the blend is not
+promoted. The SPY put-spread carry remains **UNREJECTED - still not a
+candidate** with a negative MC 5th-percentile CAGR. No V10.1 setting, execution
+path, order, test, credential or `main` checkout was touched. Deterministic
+seeds only. No commit or push was made.
