@@ -266,7 +266,7 @@ COMMON_JS = '''<script src="v12.js?v=18"></script>
 </script>'''
 
 
-def page(name, title, active, body, script="", current="Core", chip="Paper · v10.1",
+def page(name, title, active, body, script="", current="Core", chip="Paper · V10.1",
          actions="", sb_left="", sb_right="", clock=True, overlay="", main_attrs=""):
     return f'''<!DOCTYPE html>
 <html lang="en" data-dev="on">
@@ -391,7 +391,7 @@ def desk_body():
         <div class="issuer">TQ</div>
         <div>
           <div class="tk">TQQQ</div>
-          <div class="tk-sub">3× daily reset · ProShares</div>
+          <div class="tk-sub">ProShares UltraPro QQQ</div>
         </div>
       </div>
 
@@ -555,7 +555,7 @@ window.__redrawChart = ec.redraw;
 
 def p_desk():
     return page("desk", "Overview", "desk", desk_body(), desk_script(),
-                sb_left='Last sync <b>14:32 ET</b><span class="mid"> · <b>1</b> position · gross <b>1.00×</b> · <span class="dot"></span>paper · v10.1</span>',
+                sb_left='<b>1</b> position · gross <b>1.00×</b> · paper · V10.1',
                 sb_right='Next evaluation <b>16:05 ET</b>')
 
 
