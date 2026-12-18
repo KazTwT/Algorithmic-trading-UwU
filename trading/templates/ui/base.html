@@ -198,8 +198,35 @@
     </div>
     <div class="m-foot">
       <a class="btn btn-ghost" href="{% url 'ui:accounts' %}">Manage accounts</a>
-      <form class="btn-form" method="post" action="{% url 'ui:create_account' %}">{% csrf_token %}<button type="submit" class="btn btn-primary"><svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg> New account</button></form>
+      <button type="button" class="btn btn-primary" data-open="new-acct-modal"><svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg> New account</button>
     </div>
+  </div>
+</div>
+
+<div class="modal" id="new-acct-modal" role="dialog" aria-modal="true" aria-labelledby="new-acct-t" hidden>
+  <div class="sheet">
+    <h2 id="new-acct-t">Add an account</h2>
+    <p class="m-sub">Connect a brokerage through SnapTrade, or start a paper book with
+      simulated capital. A paper book never touches a broker.</p>
+    <div class="m-body">
+      <form method="post" action="{% url 'trading:snaptrade_auth' %}" id="broker-form">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-primary" style="width:100%">
+          <svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><path d="M9 6h9a2 2 0 0 1 2 2v9"/><path d="M15 18H6a2 2 0 0 1-2-2V7"/></svg>
+          Connect a broker
+        </button>
+      </form>
+      <form method="post" action="{% url 'ui:create_account' %}">
+        {% csrf_token %}
+        <input type="hidden" name="kind" value="paper">
+        <button type="submit" class="btn btn-ghost" style="width:100%">
+          <svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+          New paper book
+        </button>
+      </form>
+      <p class="m-sub" id="broker-err" role="alert" hidden></p>
+    </div>
+    <div class="m-foot"><button type="button" class="btn btn-ghost" data-close>Cancel</button></div>
   </div>
 </div>
 
@@ -221,6 +248,51 @@
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && !m.hidden) shut(); });
   };
   wire('halt-modal', 'halt');
+
+  /* Any [data-open] button reveals the modal it names, closing whatever was up. */
+  document.addEventListener('click', e => {
+    const opener = e.target.closest('[data-open]');
+    if (!opener) return;
+    const target = document.getElementById(opener.dataset.open);
+    if (!target) return;
+    document.querySelectorAll('.modal:not([hidden])').forEach(m => { m.hidden = true; });
+    target.hidden = false;
+    (target.querySelector('[data-close]') || target.querySelector('a,button')).focus();
+  });
+
+  /* One close handler for every modal, including the ones pages add. */
+  document.addEventListener('click', e => {
+    if (!e.target.closest('[data-close]')) return;
+    const m = e.target.closest('.modal');
+    if (m) m.hidden = true;
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape') return;
+    document.querySelectorAll('.modal:not([hidden])').forEach(m => { m.hidden = true; });
+  });
+
+  /* SnapTrade returns a JSON auth URL, so the broker form cannot be a plain POST. */
+  const bf = document.getElementById('broker-form');
+  if (bf) bf.addEventListener('submit', async e => {
+    e.preventDefault();
+    const btn = bf.querySelector('button[type="submit"]');
+    const err = document.getElementById('broker-err');
+    btn.disabled = true;
+    if (err) err.hidden = true;
+    try {
+      const res = await fetch(bf.action, {
+        method: 'POST',
+        body: new FormData(bf),
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      });
+      const data = await res.json();
+      if (data.success && data.auth_url) { window.location.href = data.auth_url; return; }
+      throw new Error(data.error || 'Could not start the brokerage connection.');
+    } catch (ex) {
+      if (err) { err.textContent = ex.message; err.hidden = false; }
+      btn.disabled = false;
+    }
+  });
 })();
 
 /* account menu — one button in the rail foot, three destinations.

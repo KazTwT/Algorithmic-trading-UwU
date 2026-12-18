@@ -19,13 +19,16 @@
             <button type="button" data-filter-value="cash">Cash {{ cash_count }}</button>
           </div>
           <div class="spacer"></div>
-          <form class="btn-form" method="post" action="{% url 'ui:create_account' %}">{% csrf_token %}<button type="submit" class="btn btn-primary">
+          <button type="button" class="btn btn-primary" data-open="new-acct-modal">
             <svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
             New account
-          </button></form>
+          </button>
         </div>
         <p class="card-sub">Each account is a separate book — its own capital, its own
           strategy, its own regime state and its own orders. They never share positions.</p>
+        {% if flash_error %}
+        <p class="card-sub" role="alert" style="color:var(--neg);margin-top:10px">{{ flash_error }}</p>
+        {% endif %}
       </div>
     </section>
 
@@ -63,6 +66,9 @@
           <span>{{ r.positions }} position{{ r.positions|pluralize }}</span><span>·</span>
           <span>{{ r.gross }}× gross</span>
           <span class="spacer"></span>
+          <button type="button" class="btn btn-ghost btn-sm" data-del
+                  data-id="{{ r.id }}" data-name="{{ r.name }}"
+                  aria-label="Delete {{ r.name }}">Delete</button>
           <a class="btn btn-ghost btn-sm" href="{% url 'ui:account' r.id %}">Open</a>
         </div>
       </section>
@@ -73,6 +79,45 @@
         </div>
       </section>
     {% endfor %}
+
+    <!-- ===== delete confirm =====
+         One modal for every card: the button carries the id, the form action is
+         filled in on open. Deleting revokes the broker link first, so a failed
+         revoke leaves the book in place. -->
+    <div class="modal" id="del-modal" role="dialog" aria-modal="true" aria-labelledby="del-t" hidden>
+      <div class="sheet">
+        <h2 id="del-t">Delete this account?</h2>
+        <p class="m-sub" id="del-sub">The book is deactivated and its broker link
+          revoked. Positions are not sold — close them at the broker first if it
+          still holds them.</p>
+        <form method="post" id="del-form" data-action-template="{% url 'ui:delete_account' 0 %}">
+          {% csrf_token %}
+          <div class="m-foot">
+            <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+            <button type="submit" class="btn btn-danger">Delete account</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <script>
+    (() => {
+      const modal = document.getElementById('del-modal');
+      const form = document.getElementById('del-form');
+      const sub = document.getElementById('del-sub');
+      if (!modal || !form) return;
+      document.addEventListener('click', e => {
+        const btn = e.target.closest('[data-del]');
+        if (!btn) return;
+        form.action = form.dataset.actionTemplate.replace('/0/', `/${btn.dataset.id}/`);
+        sub.textContent = `“${btn.dataset.name}” is deactivated and its broker link ` +
+          'revoked. Positions are not sold — close them at the broker first if it ' +
+          'still holds them.';
+        modal.hidden = false;
+        (modal.querySelector('[data-close]') || modal.querySelector('button')).focus();
+      });
+    })();
+    </script>
 
     <!-- ===== run history ===== -->
     <section class="panel span12">

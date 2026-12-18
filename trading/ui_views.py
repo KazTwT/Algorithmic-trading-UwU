@@ -28,6 +28,7 @@ from django.contrib.auth.decorators import login_required
 from django.db.models import Count, Max, Sum
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
@@ -208,7 +209,8 @@ def _account_rows(settings_obj, regime: dict, current_id=None) -> list[dict]:
     strategy = _strategy_label(settings_obj.strategy)
     regime_label = _regime_label(regime.get("status"))
     rows = []
-    for pf in Portfolio.objects.all().order_by("-is_active", "name"):
+    # Active books only — a soft-deleted book must vanish from the switcher too.
+    for pf in Portfolio.objects.filter(is_active=True).order_by("name"):
         rows.append(
             {
                 "id": pf.id,
@@ -745,7 +747,9 @@ def accounts(request):
     """Every book, side by side, plus the recent cycle history."""
     settings_obj = SystemSettings.get_settings()
     rows = []
-    for pf in Portfolio.objects.all().order_by("-is_active", "name"):
+    # Active books only: a deleted book is soft-deleted, so listing every row
+    # would leave the card on screen and make the delete look like a no-op.
+    for pf in Portfolio.objects.filter(is_active=True).order_by("name"):
         positions = pf.positions.filter(quantity__gt=0)
         pos_count = positions.count()
         pos_value = positions.aggregate(total=Sum("current_value"))["total"] or Decimal("0")
@@ -779,7 +783,7 @@ def accounts(request):
         request,
         page="accounts",
         title="Accounts",
-        chip=f"{'Paper' if all(_is_paper(p) for p in Portfolio.objects.all()) else 'Mixed'} · {_strategy_label(settings_obj.strategy)}",
+        chip=f"{'Paper' if all(_is_paper(p) for p in Portfolio.objects.filter(is_active=True)) else 'Mixed'} · {_strategy_label(settings_obj.strategy)}",
         statusbar_left=(
             f"<b>{len(rows)}</b> account{'s' if len(rows) != 1 else ''} · "
             f"<b>{sum(r['positions'] for r in rows)}</b> positions"
@@ -795,6 +799,13 @@ def accounts(request):
             "running_count": sum(1 for r in rows if r["is_active"]),
             "cash_count": sum(1 for r in rows if r["positions"] == 0),
             "runs": runs,
+            "flash_error": (
+                "That account was not deleted: the brokerage authorization could "
+                "not be revoked. Retry, or revoke the connection in SnapTrade "
+                "first."
+                if request.GET.get("err") == "revoke"
+                else ""
+            ),
         }
     )
     return render(request, "ui/accounts.html", shell)
@@ -839,6 +850,25 @@ def create_account(request):
         update_fields=["auto_trading_enabled", "target_portfolio"]
     )
 
+    return redirect("ui:accounts")
+
+
+@login_required
+@require_POST
+def delete_account(request, portfolio_id):
+    """Remove a book from the accounts page.
+
+    The brokerage link is revoked before anything local is touched: a failed
+    revoke aborts the delete rather than hiding a live connection behind a
+    deleted row.  The card disappearing is the success signal; a failure comes
+    back as ``?err=revoke`` so the page can say why.
+    """
+    from trading.services.portfolio_cleanup import delete_book
+
+    portfolio = get_object_or_404(Portfolio, id=portfolio_id)
+    ok, _error = delete_book(portfolio)
+    if not ok:
+        return redirect(f"{reverse('ui:accounts')}?err=revoke")
     return redirect("ui:accounts")
 
 
