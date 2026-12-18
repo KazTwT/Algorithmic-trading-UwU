@@ -209,7 +209,7 @@ HALT_MODAL = '''<div class="modal" id="halt-modal" role="dialog" aria-modal="tru
   </div>
 </div>'''
 
-COMMON_JS = '''<script src="v12.js?v=17"></script>
+COMMON_JS = '''<script src="v12.js?v=18"></script>
 <script>
 /* modals — confirm, never one click */
 (() => {
@@ -274,7 +274,7 @@ def page(name, title, active, body, script="", current="Core", chip="Paper · v1
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Instrument — {title}</title>
-<link rel="stylesheet" href="v12.css?v=17">
+<link rel="stylesheet" href="v12.css?v=18">
 </head>
 <body>
 
@@ -406,7 +406,7 @@ def desk_body():
       <div class="weight">
         <svg class="ring" viewBox="0 0 34 34" aria-hidden="true">
           <circle class="trk" cx="17" cy="17" r="14"/>
-          <circle class="val" cx="17" cy="17" r="14" stroke-dasharray="43.19 87.96"/>
+          <circle class="val" cx="17" cy="17" r="14" stroke-dasharray="87.96 87.96"/>
         </svg>
         <div class="txt"><b>100.0%</b>of account equity · 1.00× gross</div>
       </div>
