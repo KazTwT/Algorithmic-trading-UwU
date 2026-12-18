@@ -1,4 +1,4 @@
-{% load static %}<!DOCTYPE html>
+{% load static ui_assets %}<!DOCTYPE html>
 <html lang="en"
       data-theme="{{ pref_theme }}"
       data-eli5="{% if pref_eli5 %}on{% endif %}"
@@ -8,7 +8,34 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="csrf-token" content="{{ csrf_token }}">
 <title>{{ doc_title }}</title>
-<link rel="stylesheet" href="{% static 'ui/v12.css' %}?v=20">
+<script>
+/* First paint must already be the right theme.
+
+   The server renders the session copy into <html data-theme>, but localStorage
+   is the store the switch writes, and the two can disagree (second tab, cleared
+   session, a browser that never posted /ui/prefs/).  v12.js used to reconcile
+   them at the end of <body>, so the page painted dark and then flipped — the
+   sub-second flash.  This runs before the stylesheet resolves, so there is no
+   frame in the wrong theme.
+
+   A ?theme= override is honoured but never persisted: the demo embeds both
+   themes as iframes on one origin and they would clobber each other. */
+(function () {
+  var r = document.documentElement;
+  var t = null;
+  try { t = new URLSearchParams(location.search).get('theme'); } catch (e) {}
+  if (t !== 'light' && t !== 'dark') {
+    t = null;
+    try { t = localStorage.getItem('instrument-theme'); } catch (e) {}
+  }
+  if (t === 'light' || t === 'dark') r.setAttribute('data-theme', t);
+  try {
+    if (localStorage.getItem('instrument-dev') === '0') r.setAttribute('data-dev', 'off');
+    if (localStorage.getItem('instrument-eli5') === '1') r.setAttribute('data-eli5', 'on');
+  } catch (e) {}
+})();
+</script>
+<link rel="stylesheet" href="{% asset 'ui/v12.css' %}">
 </head>
 <body>
 
@@ -176,7 +203,7 @@
   </div>
 </div>
 
-<script src="{% static 'ui/v12.js' %}?v=20"></script>
+<script src="{% asset 'ui/v12.js' %}"></script>
 <script>
 /* modals — confirm, never one click */
 (() => {

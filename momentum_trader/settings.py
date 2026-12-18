@@ -372,6 +372,24 @@ try:
     # WhiteNoise only looks in STATIC_ROOT, and a deployment that has not run
     # collectstatic renders every page with no stylesheet.
     WHITENOISE_USE_FINDERS = True
+
+    # WhiteNoise's default max-age is 60s, so every page switch re-validated the
+    # stylesheet and the script.  The filenames are unhashed, so the browser's
+    # cache key is the ?v= token the templates append — and WhiteNoise never
+    # sees it, because immutable_file_test is handed the path only.  Declaring
+    # /static/ui/ immutable is therefore safe *provided* the token changes
+    # whenever the file does; ``trading.templatetags.ui_assets`` derives it from
+    # the file's bytes, so it cannot go stale.  Immutable files get
+    # ``max-age=315360000, immutable``; everything else keeps the 60s default.
+    #
+    # The callback receives (absolute filesystem path, canonical URL), so match
+    # on the URL — the path separator differs by platform.
+    _UI_ASSET_URL_PREFIX = STATIC_URL.rstrip("/") + "/ui/"
+
+    def _ui_assets_are_immutable(path, url):
+        return url.startswith(_UI_ASSET_URL_PREFIX)
+
+    WHITENOISE_IMMUTABLE_FILE_TEST = _ui_assets_are_immutable
 except ImportError:
     pass
 
