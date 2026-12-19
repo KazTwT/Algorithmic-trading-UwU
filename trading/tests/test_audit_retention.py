@@ -604,14 +604,23 @@ class AuditLockHealthTests(TestCase):
         audit_module.reset_audit_lock_degraded_count()
 
     def test_health_exposes_the_degraded_counter(self):
-        with FileLock._counter_lock:
-            FileLock.degraded_acquisitions = 3
+        directory = Path(
+            self.enterContext(tempfile.TemporaryDirectory(prefix="audit-lock-"))
+        )
+        logger = TradeAuditLogger(log_file=directory / "audit.jsonl")
+
+        with (
+            patch.object(FileLock, "_acquire", side_effect=OSError("busy")),
+            patch.object(audit_module.time, "sleep", return_value=None),
+            self.assertLogs("trading.services.audit_logger", level="WARNING"),
+        ):
+            logger.log_event("ORDER_CREATED", trade=None, data={"trade_id": 1})
 
         from trading.services.watchdog import check_system_health
 
         health = check_system_health()
 
-        self.assertEqual(health["audit_lock_degraded"], 3)
+        self.assertEqual(health["audit_lock_degraded"], 1)
 
 
 class DeployPersistenceWiringTests(SimpleTestCase):

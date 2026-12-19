@@ -32,9 +32,12 @@ from django.db.models.signals import post_save
 from django.dispatch import receiver
 from django.utils import timezone
 
+from trading.services import process_counters
 from trading.services.redaction import redact_secrets, redact_secrets_in_obj
 
 logger = logging.getLogger(__name__)
+
+AUDIT_LOCK_COUNTER = "audit_lock_degraded"
 
 # Default audit log paths
 DEFAULT_LOG_DIR = Path(getattr(settings, "AUDIT_LOG_DIR", Path(settings.BASE_DIR) / "logs"))
@@ -120,6 +123,11 @@ class FileLock:
         self.degraded = True
         with FileLock._counter_lock:
             FileLock.degraded_acquisitions += 1
+            # Mirror the count so the web worker's /healthz sees a degraded
+            # lock taken by the autotrader daemon (#320).
+            process_counters.set_counter(
+                AUDIT_LOCK_COUNTER, FileLock.degraded_acquisitions
+            )
         logger.warning(
             "[AuditLogger] Audit lock not acquired after %s attempts; "
             "continuing WITHOUT cross-process exclusion; the hash chain may "
@@ -154,7 +162,8 @@ def get_audit_lock_degraded_count() -> int:
     """Number of audit writes that proceeded without cross-process exclusion."""
 
     with FileLock._counter_lock:
-        return FileLock.degraded_acquisitions
+        local = FileLock.degraded_acquisitions
+    return process_counters.get_counter(AUDIT_LOCK_COUNTER, local)
 
 
 def reset_audit_lock_degraded_count() -> None:
@@ -162,6 +171,7 @@ def reset_audit_lock_degraded_count() -> None:
 
     with FileLock._counter_lock:
         FileLock.degraded_acquisitions = 0
+    process_counters.set_counter(AUDIT_LOCK_COUNTER, 0)
 
 
 class TradeAuditLogger:

@@ -43,6 +43,7 @@ staticfiles/
 .agignore
 .vscode/
 .autotrader_heartbeat*
+.health_counter*
 .codegraph/
 logs/
 data/
