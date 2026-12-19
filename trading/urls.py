@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.urls import path
 from . import views
 
@@ -7,7 +8,12 @@ app_name = 'trading'
 # site root (see ``trading.ui_urls``).  Every POST/API endpoint stays at the
 # root: the v12 templates post to them too, so they are shared infrastructure
 # rather than part of either UI.
-urlpatterns = [
+#
+# The legacy pages are a dead end.  Nothing in the v12 UI links to them and
+# the last flow that landed on one (the SnapTrade callback) now redirects into
+# the v12 UI, so the whole /legacy/ tree is only mounted while
+# ``LEGACY_UI_ENABLED`` is on (the test suite).  In production it 404s.
+_legacy_urlpatterns = [
     path('legacy/', views.dashboard, name='dashboard'),
     path('legacy/dashboard/', views.dashboard, name='dashboard_direct'),
     path('legacy/portfolio/', views.dashboard, name='portfolio_direct'),
@@ -27,6 +33,9 @@ urlpatterns = [
     path('legacy/settings/', views.settings_view, name='settings'),
     path('legacy/test/', views.simulator_view, name='test_simulator'),
     path('legacy/simulator/', views.simulator_view, name='simulator'),
+]
+
+urlpatterns = [
     # SnapTrade integration
     path('snaptrade/auth/', views.initiate_snaptrade_auth, name='snaptrade_auth'),
     path('snaptrade/callback/', views.snaptrade_callback, name='snaptrade_callback'),
@@ -83,4 +92,7 @@ urlpatterns = [
     path('api/health/', views.health_check, name='api_health'),
     path('api/watchdog/status/', views.api_watchdog_status, name='api_watchdog_status'),
 ]
+
+if getattr(settings, 'LEGACY_UI_ENABLED', False):
+    urlpatterns += _legacy_urlpatterns
 

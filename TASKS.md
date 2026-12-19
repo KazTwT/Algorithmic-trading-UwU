@@ -4,7 +4,7 @@ Ordered by priority. Each item is done only when verified.
 
 ## P0 — now
 
-- [ ] 1. Kill every legacy-v10 UI fallback (snaptrade_success.html + any reachable trading/templates/trading/ page)
+- [x] 1. Kill every legacy-v10 UI fallback (snaptrade_success.html + any reachable trading/templates/trading/ page) — `LEGACY_UI_ENABLED = TESTING` gates all 19 `/legacy/...` routes; `snaptrade_success.html` deleted; callback now redirects to `ui:accounts` / `ui:account` with flash codes; `test_legacy_ui_gate.py` added. 1238 tests green.
 - [ ] 2. Finish half-built v13 pages; polish UI/UX
 - [ ] 3. Set DATABASE_URL on Render (dashboard) and redeploy — the app is down until then (blocked on Kaz)
 

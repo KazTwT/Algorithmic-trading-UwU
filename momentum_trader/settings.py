@@ -259,6 +259,11 @@ else:
 # leaving those guards inert.
 TESTING = "test" in sys.argv
 
+# The pre-v12 pages under /legacy/ are a dead end: nothing in the v12 UI links
+# to them and the SnapTrade callback now lands in the v12 UI.  They stay
+# mounted for the test suite only, so production cannot fall back to them.
+LEGACY_UI_ENABLED = TESTING
+
 if TESTING:
     import atexit
     import tempfile

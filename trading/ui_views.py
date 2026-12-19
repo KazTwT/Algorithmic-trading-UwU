@@ -742,6 +742,28 @@ def _is_paper(portfolio) -> bool:
 # /accounts/ and /accounts/<id>/
 # ---------------------------------------------------------------------------
 
+# ``?err=<code>`` is how a redirect back into the v12 UI carries a failure
+# message (the v12 templates do not render Django messages).  The SnapTrade
+# callback uses the three ``broker_*`` codes.
+_FLASH_ERRORS = {
+    "revoke": (
+        "That account was not deleted: the brokerage authorization could not "
+        "be revoked. Retry, or revoke the connection in SnapTrade first."
+    ),
+    "broker_state": (
+        "The brokerage connection expired before it completed. Start the "
+        "connection again."
+    ),
+    "broker_no_accounts": (
+        "No accounts were found in that brokerage authorization. Reconnect "
+        "and grant account access."
+    ),
+    "broker_error": (
+        "The brokerage connection failed. The details were written to the "
+        "server log."
+    ),
+}
+
 
 @login_required
 def accounts(request):
@@ -800,13 +822,7 @@ def accounts(request):
             "running_count": sum(1 for r in rows if r["is_active"]),
             "cash_count": sum(1 for r in rows if r["positions"] == 0),
             "runs": runs,
-            "flash_error": (
-                "That account was not deleted: the brokerage authorization could "
-                "not be revoked. Retry, or revoke the connection in SnapTrade "
-                "first."
-                if request.GET.get("err") == "revoke"
-                else ""
-            ),
+            "flash_error": _FLASH_ERRORS.get(request.GET.get("err"), ""),
         }
     )
     return render(request, "ui/accounts.html", shell)
@@ -964,6 +980,12 @@ def account(request, portfolio_id: int):
             "open_orders_count": len(open_orders),
             "recent_trades": recent_trades,
             "is_paper": _is_paper(portfolio),
+            "flash_ok": (
+                "Brokerage connected. This book is now the target portfolio; "
+                "auto-trading stays off until you turn it on."
+                if request.GET.get("connected") == "1"
+                else ""
+            ),
         }
     )
     return render(request, "ui/account.html", shell)

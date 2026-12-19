@@ -136,8 +136,13 @@ class SnapTradeOAuthStateTests(TestCase):
 
         response = self._callback(f"?state={state}")
 
-        self.assertEqual(response.status_code, 200)
         portfolio = Portfolio.objects.get(snaptrade_user_id="legit-user")
+        # The callback lands in the Instrument v12 UI, never a legacy template.
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            response["Location"],
+            f"/accounts/{portfolio.id}/?connected=1",
+        )
         self.assertEqual(portfolio.snaptrade_user_secret, "legit-user-secret")
         self.settings.refresh_from_db()
         self.assertEqual(self.settings.target_portfolio_id, portfolio.id)

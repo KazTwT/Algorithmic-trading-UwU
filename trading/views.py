@@ -1321,7 +1321,15 @@ def initiate_snaptrade_auth(request):
 
 
 def snaptrade_callback(request):
-    """Handle SnapTrade OAuth callback with resilient state resolution and instant position sync"""
+    """Handle SnapTrade OAuth callback with resilient state resolution and instant position sync
+
+    Every exit lands in the Instrument v12 UI: the new book's account page on
+    success, the accounts page with an ``?err=`` code on failure.  The old
+    pre-v12 success page is gone from the flow.
+    """
+    def _fail(code):
+        return redirect(f"{reverse('ui:accounts')}?err={code}")
+
     try:
         from snaptrade_client import SnapTrade, SnapTradeAuth
 
@@ -1342,7 +1350,7 @@ def snaptrade_callback(request):
                 "bound to this session."
             )
             messages.error(request, 'Brokerage authentication session expired. Please attempt connection again.')
-            return redirect('trading:create_portfolio')
+            return _fail('broker_state')
 
         user_id = session.get('snaptrade_user_id')
         user_secret = session.get('snaptrade_user_secret')
@@ -1356,7 +1364,7 @@ def snaptrade_callback(request):
                 "SnapTrade callback missing credentials after state validation."
             )
             messages.error(request, 'Brokerage authentication session expired. Please attempt connection again.')
-            return redirect('trading:create_portfolio')
+            return _fail('broker_state')
             
         if not portfolio_data:
             portfolio_data = {
@@ -1386,7 +1394,7 @@ def snaptrade_callback(request):
         if not accounts_data or len(accounts_data) == 0:
             logger.warning(f"No accounts found for SnapTrade user {user_id}")
             messages.error(request, 'No accounts found in your brokerage authorization. Please reconnect with account access granted.')
-            return redirect('trading:create_portfolio')
+            return _fail('broker_no_accounts')
             
         # Use first active account
         account = accounts_data[0]
@@ -1474,18 +1482,16 @@ def snaptrade_callback(request):
         request.session.pop('portfolio_creation_data', None)
         
         brokerage_name = (portfolio_data.get('selected_brokerage') or 'Brokerage').title()
-        context = {
-            'portfolio': portfolio,
-            'brokerage_name': brokerage_name,
-            'total_cash': total_cash,
-            'total_equity': total_equity
-        }
-        return render(request, 'trading/snaptrade_success.html', context)
+        logger.info(
+            "SnapTrade connection complete: portfolio %s (%s, cash %.2f, equity %.2f)",
+            portfolio.id, brokerage_name, total_cash, total_equity,
+        )
+        return redirect(f"{reverse('ui:account', args=[portfolio.id])}?connected=1")
         
     except Exception as e:
         logger.exception("SnapTrade callback handling error")
         messages.error(request, "Error completing brokerage connection. The details were written to the server log.")
-        return redirect('trading:create_portfolio')
+        return _fail('broker_error')
 
 
 def execute_trade(request, portfolio_id):
