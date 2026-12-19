@@ -149,6 +149,8 @@ except ImportError:
 
 LOGIN_URL = "/accounts/login/"
 LOGIN_REDIRECT_URL = "/"
+# Django's LogoutView renders the bare admin logged_out.html when this is unset.
+LOGOUT_REDIRECT_URL = "/accounts/login/"
 
 ROOT_URLCONF = "momentum_trader.urls"
 
