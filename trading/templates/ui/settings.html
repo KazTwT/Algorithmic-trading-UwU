@@ -94,17 +94,6 @@
                    value="{{ settings.rapid_fire_interval_seconds }}"
                    aria-label="Rapid fire interval in seconds">
           </div>
-          <div class="row">
-            <div class="row-main">
-              <div class="row-t">Target account</div>
-              <div class="row-s">Which book the autotrader trades. Other accounts are untouched.</div>
-            </div>
-            <select class="select" name="target_portfolio_id" aria-label="Target account">
-              {% for a in accounts %}
-              <option value="{{ a.id }}" {% if current_account and a.id == current_account.id %}selected{% endif %}>{{ a.name }}</option>
-              {% endfor %}
-            </select>
-          </div>
         </div>
       </section>
 

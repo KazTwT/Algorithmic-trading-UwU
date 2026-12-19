@@ -191,13 +191,16 @@
       its own orders. Switching changes what every page shows.</p>
     <div class="acct-list">
       {% for a in accounts %}
-      <a class="acct-row{% if a.is_current %} on{% endif %}" href="{% url 'ui:account' a.id %}"
-         {% if a.is_current %}aria-current="true"{% endif %}>
-        <span class="pf-av">{{ a.initial }}</span>
-        <span class="acct-main"><span class="acct-n">{{ a.name }}</span><span class="acct-s">{{ a.subtitle }}</span></span>
-        <span class="acct-v">{{ a.value }}</span>
-        <span class="acct-ck">{% if a.is_current %}<svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24"><path d="m4.5 12.5 5 5L19.5 6.5"/></svg>{% endif %}</span>
-      </a>
+      <form class="acct-form" method="post" action="{% url 'ui:switch_account' a.id %}">
+        {% csrf_token %}
+        <button class="acct-row{% if a.is_current %} on{% endif %}" type="submit"
+                {% if a.is_current %}aria-current="true"{% endif %}>
+          <span class="pf-av">{{ a.initial }}</span>
+          <span class="acct-main"><span class="acct-n">{{ a.name }}</span><span class="acct-s">{{ a.subtitle }}</span></span>
+          <span class="acct-v">{{ a.value }}</span>
+          <span class="acct-ck">{% if a.is_current %}<svg aria-hidden="true" focusable="false" width="14" height="14" viewBox="0 0 24 24"><path d="m4.5 12.5 5 5L19.5 6.5"/></svg>{% endif %}</span>
+        </button>
+      </form>
       {% empty %}
       <p class="m-sub">No accounts yet. Create one from the accounts page.</p>
       {% endfor %}

@@ -16,6 +16,13 @@
           </div>
           <div class="spacer"></div>
           <div class="btn-row">
+            {% if current_account.id != portfolio.id %}
+            <form class="btn-form" method="post" action="{% url 'ui:switch_account' portfolio.id %}">
+              {% csrf_token %}
+              <button type="submit" class="btn btn-primary">Switch to this account</button>
+            </form>
+            {% endif %}
+            <button type="button" class="btn btn-ghost" data-open="rename-modal">Rename</button>
             <button type="button" class="btn btn-ghost"
                     data-post="{% url 'trading:sync_portfolio' portfolio.id %}">
               <svg aria-hidden="true" focusable="false" width="13" height="13" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/></svg>
@@ -49,13 +56,13 @@
           </div>
           <div class="stat">
             <div class="stat-k">Holdings</div>
-            <div class="stat-v">{{ portfolio.total_holdings_value|floatformat:2 }}</div>
+            <div class="stat-v">${{ portfolio.total_holdings_value|floatformat:2 }}</div>
             <div class="stat-d">{{ position_count }} position{{ position_count|pluralize }}</div>
           </div>
           <div class="stat">
             <div class="stat-k">Annualised</div>
             <div class="stat-v">{{ annualised }}</div>
-            <div class="stat-d">max drawdown {{ max_dd }}</div>
+            <div class="stat-d">{% if perf_ok %}max drawdown {{ max_dd }}{% else %}needs two daily closes{% endif %}</div>
           </div>
         </div>
       </div>
@@ -241,4 +248,25 @@
         </div>
       </div>
     </section>
+
+    <!-- ===== rename ===== -->
+    <div class="modal" id="rename-modal" role="dialog" aria-modal="true" aria-labelledby="rename-t" hidden>
+      <div class="sheet">
+        <h2 id="rename-t">Rename this account</h2>
+        <p class="m-sub">Only the label changes — the book, its positions and its
+          history stay exactly as they are.</p>
+        <form method="post" action="{% url 'ui:rename_account' portfolio.id %}">
+          {% csrf_token %}
+          <div class="m-body">
+            <label class="m-sub" for="rename-name">Account name</label>
+            <input class="input" id="rename-name" name="name" type="text"
+                   value="{{ portfolio.name }}" maxlength="120" required>
+          </div>
+          <div class="m-foot">
+            <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+            <button type="submit" class="btn btn-primary">Save name</button>
+          </div>
+        </form>
+      </div>
+    </div>
 {% endblock %}

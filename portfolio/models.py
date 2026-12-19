@@ -5,6 +5,7 @@ from datetime import timedelta
 from decimal import Decimal, ROUND_HALF_UP
 from typing import Any, Dict, List, Optional, Tuple
 
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
@@ -36,6 +37,15 @@ class Portfolio(models.Model):
     last_sync_attempt_ok = models.BooleanField(null=True, blank=True)
     last_sync_attempt_error = models.TextField(blank=True, default="")
     is_active = models.BooleanField(default=True)
+    # The operator who owns this book.  Null = a legacy book created before
+    # owners existed; it stays visible to every operator so nothing vanishes.
+    owner = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="portfolios",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 

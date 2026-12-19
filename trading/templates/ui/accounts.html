@@ -34,7 +34,7 @@
 
     <!-- ===== one card per book ===== -->
     {% for r in rows %}
-      <section class="panel pf-card{% if r.is_active %} on{% endif %} span4"
+      <section class="panel pf-card{% if r.is_current %} on{% endif %} span4"
                data-card data-name="{{ r.name|lower }}"
                data-state="{% if r.positions %}running{% else %}cash{% endif %}">
         <div class="pf-top">
@@ -44,6 +44,8 @@
             <div class="pf-kind">{{ r.subtitle }}</div>
           </div>
           <div class="spacer"></div>
+          {% if r.is_current %}<span class="badge badge-pos">Current</span>{% endif %}
+          <span class="badge">{{ r.env }}</span>
           {% if r.positions %}
           <span class="badge badge-pos badge-dot">Running</span>
           {% else %}
@@ -66,6 +68,11 @@
           <span>{{ r.positions }} position{{ r.positions|pluralize }}</span><span>·</span>
           <span>{{ r.gross }}× gross</span>
           <span class="spacer"></span>
+          <form class="btn-form" method="post" action="{% url 'ui:switch_account' r.id %}">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-ghost btn-sm"
+                    aria-label="Switch to {{ r.name }}">Switch</button>
+          </form>
           <button type="button" class="btn btn-ghost btn-sm" data-del
                   data-id="{{ r.id }}" data-name="{{ r.name }}"
                   aria-label="Delete {{ r.name }}">Delete</button>

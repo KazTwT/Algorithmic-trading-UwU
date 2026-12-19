@@ -49,6 +49,14 @@ from trading.models import (
     SystemSettings,
     TradingSignal,
 )
+from trading.services.active_account import (
+    SESSION_KEY as ACTIVE_ACCOUNT_SESSION_KEY,
+    clear_active_account,
+    get_active_account,
+    owned_portfolios,
+    require_owned,
+    set_active_account,
+)
 
 # ---------------------------------------------------------------------------
 # formatting helpers
@@ -205,19 +213,23 @@ def _heartbeat_status(settings_obj) -> dict:
     return {"label": "Model running", "tone": "ok"}
 
 
-def _account_rows(settings_obj, regime: dict, current_id=None) -> list[dict]:
-    """Every portfolio as the rail popover / accounts page needs it."""
-    strategy = _strategy_label(settings_obj.strategy)
-    regime_label = _regime_label(regime.get("status"))
+def _account_rows(portfolios, settings_obj, regime: dict, current_id=None) -> list[dict]:
+    """Every owned portfolio as the rail popover / accounts page needs it.
+
+    The switcher shows the three things that identify a book: its name, its
+    environment (paper / live) and its cash balance.
+    """
     rows = []
-    # Active books only — a soft-deleted book must vanish from the switcher too.
-    for pf in Portfolio.objects.filter(is_active=True).order_by("name"):
+    for pf in portfolios:
+        paper = _is_paper(pf)
         rows.append(
             {
                 "id": pf.id,
                 "name": pf.name,
                 "initial": initials(pf.name),
-                "subtitle": f"{strategy} · {regime_label}",
+                "env": "Paper" if paper else "Live",
+                "cash": money(pf.current_cash),
+                "subtitle": f"{'Paper' if paper else 'Live'} · {money(pf.current_cash)} cash",
                 "value": money_compact(pf.total_value),
                 "is_current": pf.id == current_id,
                 "is_active": pf.is_active,
@@ -236,9 +248,8 @@ def _shell(request, *, page: str, title: str, chip: str, statusbar_left: str, st
     except Exception:  # a missing market-data key must not 500 the chrome
         regime = {"status": "DATA_PENDING", "label": "Data pending"}
 
-    current = settings_obj.target_portfolio
-    if current is None:
-        current = Portfolio.objects.filter(is_active=True).order_by("id").first()
+    current = get_active_account(request)
+    visible = list(owned_portfolios(request.user).order_by("name"))
 
     prefs = request.session.get("ui_prefs") or {}
     return {
@@ -246,18 +257,20 @@ def _shell(request, *, page: str, title: str, chip: str, statusbar_left: str, st
         "page_title": title,
         "chip": chip,
         "doc_title": f"Instrument — {title}",
-        "accounts": _account_rows(settings_obj, regime, current.id if current else None),
+        "accounts": _account_rows(visible, settings_obj, regime, current.id if current else None),
         "current_account": (
             {
                 "id": current.id,
                 "name": current.name,
                 "initial": initials(current.name),
-                "subtitle": f"{_strategy_label(settings_obj.strategy)} · {_regime_label(regime.get('status'))}",
+                "env": "Paper" if _is_paper(current) else "Live",
+                "cash": money(current.current_cash),
+                "subtitle": f"{'Paper' if _is_paper(current) else 'Live'} · {money(current.current_cash)} cash",
             }
             if current
             else None
         ),
-        "account_count": Portfolio.objects.count(),
+        "account_count": len(visible),
         "status": _heartbeat_status(settings_obj),
         "clock": _market_clock(),
         "regime": regime,
@@ -521,7 +534,7 @@ def desk(request):
     """Overview: equity, the open position, the regime ladder, activity."""
     from trading.views import _dashboard_context
 
-    ctx = _dashboard_context(request)
+    ctx = _dashboard_context(request, portfolio=get_active_account(request))
     main_portfolio = ctx["main_portfolio"]
     settings_obj = ctx["system_settings"]
     regime = ctx["market_regime_data"]
@@ -775,10 +788,12 @@ _FLASH_ERRORS = {
 def accounts(request):
     """Every book, side by side, plus the recent cycle history."""
     settings_obj = SystemSettings.get_settings()
+    current = get_active_account(request)
+    visible = list(owned_portfolios(request.user).order_by("name"))
     rows = []
     # Active books only: a deleted book is soft-deleted, so listing every row
     # would leave the card on screen and make the delete look like a no-op.
-    for pf in Portfolio.objects.filter(is_active=True).order_by("name"):
+    for pf in visible:
         positions = pf.positions.filter(quantity__gt=0)
         pos_count = positions.count()
         pos_value = positions.aggregate(total=Sum("current_value"))["total"] or Decimal("0")
@@ -792,6 +807,8 @@ def accounts(request):
                 "name": pf.name,
                 "initial": initials(pf.name),
                 "subtitle": f"{_strategy_label(settings_obj.strategy)} · {_regime_label((_shell_regime() or {}).get('status'))}",
+                "env": "Paper" if _is_paper(pf) else "Live",
+                "cash": money(pf.current_cash),
                 "equity": money(equity),
                 "change": money(change),
                 "change_pct": pct((change / initial * 100) if initial else Decimal("0")),
@@ -799,6 +816,7 @@ def accounts(request):
                 "positions": pos_count,
                 "gross": f"{(pos_value / equity):.2f}" if equity else "0.00",
                 "is_active": pf.is_active,
+                "is_current": current is not None and pf.id == current.id,
                 "spark": _spark_path(values),
             }
         )
@@ -812,7 +830,7 @@ def accounts(request):
         request,
         page="accounts",
         title="Accounts",
-        chip=f"{'Paper' if all(_is_paper(p) for p in Portfolio.objects.filter(is_active=True)) else 'Mixed'} · {_strategy_label(settings_obj.strategy)}",
+        chip=f"{'Paper' if all(_is_paper(p) for p in visible) else 'Mixed'} · {_strategy_label(settings_obj.strategy)}",
         statusbar_left=(
             f"<b>{len(rows)}</b> account{'s' if len(rows) != 1 else ''} · "
             f"<b>{sum(r['positions'] for r in rows)}</b> positions"
@@ -861,6 +879,7 @@ def create_account(request):
         current_cash=cash,
         total_value=cash,
         is_active=True,
+        owner=request.user,
     )
 
     # Same rule as the legacy view: creating a book disables auto-trading and
@@ -868,12 +887,39 @@ def create_account(request):
     # before the user has seen it.
     settings_obj = SystemSettings.get_settings()
     settings_obj.auto_trading_enabled = False
-    settings_obj.target_portfolio = portfolio
-    settings_obj.save(
-        update_fields=["auto_trading_enabled", "target_portfolio"]
-    )
+    settings_obj.save(update_fields=["auto_trading_enabled"])
+    set_active_account(request, portfolio)
 
     return redirect("ui:accounts")
+
+
+@login_required
+@require_POST
+def switch_account(request, portfolio_id):
+    """Make ``portfolio`` the active account and land on the desk.
+
+    Switching is the only thing that retargets the engine: the session pointer
+    and ``SystemSettings.target_portfolio`` move together, and the dashboard
+    caches are dropped so the next render is the new book's numbers.
+    """
+    portfolio = require_owned(request, portfolio_id)
+    set_active_account(request, portfolio)
+    return redirect("ui:desk")
+
+
+@login_required
+@require_POST
+def rename_account(request, portfolio_id):
+    """Rename a book in place.  The name is the only thing that changes."""
+    portfolio = require_owned(request, portfolio_id)
+    name = (request.POST.get("name") or "").strip()
+    if not name:
+        return redirect("ui:account", portfolio_id=portfolio.id)
+    if Portfolio.objects.filter(name=name).exclude(pk=portfolio.pk).exists():
+        name = f"{name} ({uuid.uuid4().hex[:4].upper()})"
+    portfolio.name = name
+    portfolio.save(update_fields=["name"])
+    return redirect("ui:account", portfolio_id=portfolio.id)
 
 
 @login_required
@@ -888,10 +934,12 @@ def delete_account(request, portfolio_id):
     """
     from trading.services.portfolio_cleanup import delete_book
 
-    portfolio = get_object_or_404(Portfolio, id=portfolio_id)
+    portfolio = require_owned(request, portfolio_id)
     ok, _error = delete_book(portfolio)
     if not ok:
         return redirect(f"{reverse('ui:accounts')}?err=revoke")
+    if request.session.get(ACTIVE_ACCOUNT_SESSION_KEY) == portfolio.pk:
+        clear_active_account(request)
     return redirect("ui:accounts")
 
 
@@ -922,7 +970,7 @@ def _spark_path(values, width: int = 200, height: int = 38) -> str:
 @login_required
 def account(request, portfolio_id: int):
     """One book in detail: equity, holdings, orders, fills."""
-    portfolio = get_object_or_404(Portfolio, id=portfolio_id)
+    portfolio = require_owned(request, portfolio_id)
     settings_obj = SystemSettings.get_settings()
 
     positions = list(portfolio.positions.exclude(quantity=0).select_related("stock"))

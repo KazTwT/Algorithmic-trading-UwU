@@ -706,9 +706,11 @@ svg{display:block}
 
 /* ============ account switcher (modal) ============ */
 .acct-list{display:flex;flex-direction:column;gap:4px;margin-top:18px}
+.acct-form{margin:0}
 .acct-row{
   display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:var(--r);
-  border:1px solid transparent;color:var(--t2);
+  border:1px solid transparent;color:var(--t2);width:100%;background:none;font-family:inherit;
+  text-align:left;cursor:pointer;
   transition:background var(--ease),border-color var(--ease),color var(--ease);
 }
 .acct-row:hover{background:var(--panel-2);color:var(--t1)}

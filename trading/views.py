@@ -277,12 +277,17 @@ def v10_how_it_works_math(request):
     return render(request, 'trading/how_it_works_v10.html')
 
 
-def _dashboard_context(request):
+def _dashboard_context(request, portfolio=None):
     """Build the dashboard context.
 
     Split out of :func:`dashboard` so the v12 UI at ``/ui/desk/`` can render the
     same real state through a different template.  Nothing here writes to the
     database: a plain GET must stay read-only.
+
+    ``portfolio`` is the account the caller has already resolved (the v12
+    active account).  When it is given and still active it wins over the
+    ``target_portfolio`` setting; the legacy dashboard passes nothing and keeps
+    the old resolution order.
     """
     # Get latest momentum calculation date (cached for 60s)
     calculation_date = cache.get("latest_momentum_calculation_date")
@@ -334,10 +339,12 @@ def _dashboard_context(request):
         connected_ports = [p for p in portfolios if _is_broker_connected(p)]
     except Exception:
         connected_ports = [p for p in portfolios if p.snaptrade_account_id and p.snaptrade_user_id]
-    # Prefer the configured execution target for display, but never rewrite the
-    # setting from a GET.
+    # Prefer the caller's account (the v12 active account), then the configured
+    # execution target for display, but never rewrite the setting from a GET.
     preferred_portfolio = SystemSettings.get_settings().target_portfolio
-    if preferred_portfolio is not None and preferred_portfolio in portfolios:
+    if portfolio is not None and portfolio in portfolios:
+        main_portfolio = portfolio
+    elif preferred_portfolio is not None and preferred_portfolio in portfolios:
         main_portfolio = preferred_portfolio
     else:
         main_portfolio = connected_ports[0] if connected_ports else (portfolios[0] if portfolios else None)

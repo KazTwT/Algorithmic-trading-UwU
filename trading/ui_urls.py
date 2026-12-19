@@ -19,6 +19,16 @@ urlpatterns = [
     path("accounts/create/", ui_views.create_account, name="create_account"),
     path("accounts/<int:portfolio_id>/", ui_views.account, name="account"),
     path(
+        "accounts/<int:portfolio_id>/switch/",
+        ui_views.switch_account,
+        name="switch_account",
+    ),
+    path(
+        "accounts/<int:portfolio_id>/rename/",
+        ui_views.rename_account,
+        name="rename_account",
+    ),
+    path(
         "accounts/<int:portfolio_id>/delete/",
         ui_views.delete_account,
         name="delete_account",
