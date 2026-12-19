@@ -522,6 +522,98 @@ def get_market_regime_service() -> MarketRegimeService:
     return _DEFAULT_SERVICE
 
 
+def _v8_display_regime(calculation_date: Optional[date] = None) -> Dict[str, Any]:
+    """Regime shown in the UI when V8 is the selected engine.
+
+    V8's regime is an 11-window SPY vote in [0, 1] that scales gross, not a
+    binary ladder.  Report the vote, the resulting gross and the target book
+    from the same engine the execution host uses.
+    """
+    from trading.services.market_calendar import expected_decision_session
+
+    expected = expected_decision_session()
+    stats = PriceData.objects.filter(
+        stock__ticker__in=("SPY", "QQQ", "HYG", "IWM")
+    ).aggregate(rows=Count("id"), max_id=Max("id"), last=Max("date"))
+    cache_key = (
+        f"display_regime_v8:{calculation_date}:{expected}:"
+        f"{stats['rows']}:{stats['max_id']}:{stats['last']}"
+    )
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return dict(cached)
+
+    latest = None
+    try:
+        from trading.services.engine_v8 import V8Engine
+
+        engine = V8Engine()
+        panel = engine.load_panel()
+        latest = panel.dates[-1].date() if len(panel.dates) else None
+        selection = engine.selection(panel)
+        error = engine.last_error
+    except Exception as exc:
+        selection = None
+        error = str(exc)
+
+    if selection is None:
+        pending_payload = {
+            "label": "Data pending",
+            "status": "DATA_PENDING",
+            "description": (
+                "Waiting for the V8 price panel before the next rebalance. "
+                f"Expected completed session: {expected}."
+                + (f" {error}." if error else "")
+            ),
+            "data_stale": True,
+            "expected_session": str(expected),
+            "long_entry_allowed": False,
+            "target": "Awaiting a completed session",
+            "as_of": None,
+            "rhi_category": "Pending",
+            "rhi_badge_css": "bg-secondary-subtle text-secondary border border-secondary-subtle",
+        }
+        cache.set(cache_key, pending_payload, 60)
+        return pending_payload
+
+    risk_on = selection.regime >= 0.5
+    holding = ", ".join(
+        f"{ticker} {selection.weights[ticker]:.0%}" for ticker in selection.picks
+    )
+    data_stale = latest != expected
+    description = (
+        f"V8 regime vote {selection.regime:.0%} (11-window SPY SMA vote). "
+        f"Target: {holding} at {selection.gross_weight:.2f}x gross."
+    )
+    if data_stale:
+        description += (
+            f" Data stale: latest session {latest}; expected {expected}. "
+            "The execution host will not trade until the missing session is ingested."
+        )
+    payload = {
+        "label": (
+            f"Risk on - {selection.gross_weight:.2f}x gross"
+            if risk_on
+            else f"Risk off - {selection.gross_weight:.2f}x gross"
+        ),
+        "status": "RISK_ON" if risk_on else "RISK_OFF",
+        "description": description,
+        "data_stale": data_stale,
+        "expected_session": str(expected),
+        "long_entry_allowed": selection.gross_weight > 0 and not data_stale,
+        "target": holding,
+        "as_of": str(latest) if latest else None,
+        "rhi_category": "Bull" if risk_on else "Defensive",
+        "rhi_badge_css": (
+            "bg-success-subtle text-success border border-success-subtle"
+            if risk_on
+            else "bg-danger-subtle text-danger border border-danger-subtle"
+        ),
+    }
+    cache.set(cache_key, payload, 60)
+    return payload
+
+
 def get_display_regime(
     calculation_date: Optional[date] = None, strategy: str = "v10"
 ) -> Dict[str, Any]:
@@ -535,6 +627,9 @@ def get_display_regime(
     neutral "Data pending" state rather than borrowing the legacy SPY macro
     payload (which would render a fabricated green "Bull Trend" badge).
     """
+    if str(strategy or "").strip().lower() == "v8":
+        return _v8_display_regime(calculation_date)
+
     from trading.services.market_calendar import expected_decision_session
 
     expected = expected_decision_session()

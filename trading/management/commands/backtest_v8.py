@@ -30,6 +30,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from trading.services.strategy_v8 import (
     DEFAULT_V8_CONFIG,
+    PRICE_ALIASES,
     V8Config,
     V8Panel,
     replay,
@@ -45,18 +46,7 @@ CLAIM = {
     "final_100k": 4_750_961,
 }
 
-PRICE_ALIASES = {
-    "ABC": "COR",
-    "ANTM": "ELV",
-    "BK": "BNY",
-    "BLL": "BALL",
-    "FLT": "CPAY",
-    "JEC": "J",
-    "MMC": "MRSH",
-    "PKI": "RVTY",
-    "RE": "EG",
-    "TMK": "GL",
-}
+PRICE_ALIASES = PRICE_ALIASES  # re-exported from strategy_v8
 
 
 def _root() -> str:

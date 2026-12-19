@@ -524,6 +524,7 @@ class Trade(models.Model):
     SOURCE_CHOICES = [
         ("manual", "Manual order"),
         ("v10", "V10.1 automated"),
+        ("v8", "V8 automated"),
         ("multi_slot", "Multi-slot automated"),
         ("risk", "Risk exit"),
     ]

@@ -35,6 +35,24 @@ ANOMALY_NEGATIVE_EQUITY = "ANOMALY_NEGATIVE_EQUITY"
 INVALID_ORDER_PARAMS = "INVALID_ORDER_PARAMS"
 
 
+def _v8_limits(strategy_context: Optional[str]) -> Optional[Tuple[Decimal, Decimal]]:
+    """(gross ceiling, per-name weight) when the caller is the V8 engine.
+
+    V8 is a leveraged 4-name book: the engine itself caps gross at 3.50x and
+    each name at ``gross_ceiling / top_n`` (0.875x equity).  The generic 1.0x
+    margin ceiling and 30% concentration rule would reject every audited
+    target, so the gate defers to the engine's own caps -- but only when the
+    caller says it is V8.  Manual orders pass no context and stay capped.
+    """
+    if str(strategy_context or "").strip().lower() != "v8":
+        return None
+    from trading.services.strategy_v8 import V8Config
+
+    cfg = V8Config()
+    ceiling = Decimal(str(cfg.gross_ceiling))
+    return ceiling, ceiling / Decimal(cfg.top_n)
+
+
 class RiskViolationError(Exception):
     """Exception raised when an order violates one or more risk guardrails."""
 
@@ -806,6 +824,9 @@ class RiskGuardrailService:
                 # V10.1 is a 1.0x cash strategy; never let a stale settings row
                 # re-enable margin.
                 margin_ceiling = min(margin_ceiling, Decimal("1.00"))
+            v8_limits = _v8_limits(strategy_context)
+            if v8_limits is not None:
+                margin_ceiling = max(margin_ceiling, v8_limits[0])
             available_cash = portfolio.current_cash
             committed_cash = sum(
                 (t.order_value or (t.quantity * (t.limit_price or t.price or Decimal("0"))))
@@ -862,6 +883,15 @@ class RiskGuardrailService:
                     max_capital_per_stock, portfolio.total_value or Decimal("0.00")
                 )
 
+            v8_limits = _v8_limits(strategy_context)
+            if v8_limits is not None:
+                # V8's own per-name cap is gross_ceiling / top_n of equity.
+                max_position_pct = max(max_position_pct, v8_limits[1] * Decimal("100"))
+                max_capital_per_stock = max(
+                    max_capital_per_stock,
+                    (portfolio.total_value or Decimal("0.00")) * v8_limits[1],
+                )
+
             existing_pos = portfolio.positions.filter(stock=stock, quantity__gt=0).first()
             existing_pos_val = existing_pos.current_value if existing_pos else Decimal("0.00")
             projected_pos_val = existing_pos_val + order_val
@@ -904,6 +934,9 @@ class RiskGuardrailService:
             max_margin_ratio = getattr(sys_settings, "max_portfolio_margin_ratio", Decimal("1.00"))
             if str(getattr(sys_settings, "strategy", "v10")).lower() == "v10":
                 max_margin_ratio = min(max_margin_ratio, Decimal("1.00"))
+            v8_limits = _v8_limits(strategy_context)
+            if v8_limits is not None:
+                max_margin_ratio = max(max_margin_ratio, v8_limits[0])
             open_positions_val = sum(
                 p.current_value for p in portfolio.positions.filter(quantity__gt=0)
             )

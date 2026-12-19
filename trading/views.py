@@ -3719,7 +3719,7 @@ def save_settings(request):
             # Only the two known engines are written; anything else is ignored
             # rather than persisted into the settings row.
             chosen_strat = str(request.POST.get("strategy", "v10")).strip().lower()
-            if chosen_strat in ("v10", "v11"):
+            if chosen_strat in ("v10", "v8"):
                 s.strategy = chosen_strat
         # Strategy V10.1 is the only live strategy.  The multi-slot allocator
         # is research-only, so every settings write repairs a crafted/legacy

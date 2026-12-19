@@ -46,6 +46,11 @@ import pandas as pd
 #: regime window is the binding constraint; 260 is the audit's warmup.
 WARMUP = 260
 
+#: The backtest's first decision session.  The rebalance grid is anchored here
+#: (``(i - i0 - 1) % rebal == 0``), so a replay that starts later has to recover
+#: the same phase or it trades on the wrong sessions.
+REBAL_ANCHOR = "2017-01-03"
+
 #: The 11 SMA windows whose votes form the regime multiplier.
 REGIME_WINDOWS: Tuple[int, ...] = (10, 30, 60, 100, 125, 150, 175, 200, 225, 250, 300)
 
@@ -60,6 +65,22 @@ CAPS: Tuple[Tuple[str, float], ...] = (
 
 #: Tickers the engine must be able to price to compute the caps and the regime.
 REFERENCE_TICKERS: Tuple[str, ...] = ("SPY", "QQQ", "HYG", "IWM")
+
+#: Index-membership tickers whose stored price series is filed under a different
+#: symbol (renames and ticker changes).  The survivorship mask is keyed on the
+#: index's own ticker, so it has to be translated to the panel's column name.
+PRICE_ALIASES: Dict[str, str] = {
+    "ABC": "COR",
+    "ANTM": "ELV",
+    "BK": "BNY",
+    "BLL": "BALL",
+    "FLT": "CPAY",
+    "JEC": "J",
+    "MMC": "MRSH",
+    "PKI": "RVTY",
+    "RE": "EG",
+    "TMK": "GL",
+}
 
 #: Names whose stored series is not a tradable price series, so a signal
 #: computed on them is fiction.  ``ABMD`` is the only one: its tail is a stale
@@ -395,6 +416,12 @@ class V8Replay:
     equity: pd.Series
     plans: Dict[pd.Timestamp, Dict[str, float]]
     info: Dict[str, Any]
+    #: The combined cap multiplier per session (``np.prod`` of the four cap
+    #: paths), aligned to the panel index.  ``None`` when ``apply_caps=False``.
+    #: The live engine reads the decision bar's multiplier from here rather
+    #: than recomputing it: the caps are derived from the *pass-1* replay
+    #: (uncapped, at ``cap_reference_ceiling``), not from the capped book.
+    cap_scale: Optional[pd.Series] = None
 
     def returns(self) -> pd.Series:
         return self.equity.pct_change(fill_method=None).iloc[1:]
@@ -460,8 +487,10 @@ def replay(
         book_ret = first.sample_returns(start)
         paths = cap_paths(book_ret, references, dates, config)
         cap_arr = np.prod(np.vstack(paths), axis=0)
+        cap_series: Optional[pd.Series] = pd.Series(cap_arr, index=dates)
     else:
         cap_arr = np.ones(n, dtype=float)
+        cap_series = None
 
     positions: Dict[str, float] = {}
     cash = 1.0
@@ -558,7 +587,7 @@ def replay(
         "universe": len(cols),
         "sessions": n,
     }
-    return V8Replay(equity=eq, plans=plans, info=info)
+    return V8Replay(equity=eq, plans=plans, info=info, cap_scale=cap_series)
 
 
 # -------------------------------------------------------------------- metrics
@@ -586,8 +615,10 @@ __all__ = [
     "CAPS",
     "DEFAULT_V8_CONFIG",
     "EXCLUDED_TICKERS",
+    "PRICE_ALIASES",
     "REFERENCE_TICKERS",
     "REGIME_WINDOWS",
+    "REBAL_ANCHOR",
     "V8Config",
     "V8Panel",
     "V8Replay",

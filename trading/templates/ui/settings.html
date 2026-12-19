@@ -47,12 +47,13 @@
           <div class="row">
             <div class="row-main">
               <div class="row-t">Strategy</div>
-              <div class="row-s">V10.1 is the live engine. V11 is the multi-slot allocator and is
-                research-only — selecting it does not change how the book trades.</div>
+              <div class="row-s">V10.1 is the leveraged ETF rotation. V8 is the cross-sectional
+                momentum book (4 names, up to 3.5x gross). The selected engine owns the book;
+                the other stays idle.</div>
             </div>
             <select class="select" name="strategy" aria-label="Strategy">
               <option value="v10" {% if settings.strategy == 'v10' %}selected{% endif %}>V10.1 — leveraged rotation</option>
-              <option value="v11" {% if settings.strategy == 'v11' %}selected{% endif %}>V11 — multi-slot (research)</option>
+              <option value="v8" {% if settings.strategy == 'v8' %}selected{% endif %}>V8 — cross-sectional momentum</option>
             </select>
           </div>
           <div class="row">

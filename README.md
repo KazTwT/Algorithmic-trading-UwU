@@ -164,6 +164,8 @@ only when missing and never resets an existing password (set
 | `run_autotrader` | Long-lived daemon: cycles, pending-order evaluation, risk and overnight maintenance. |
 | `seed_v10_history` | Fetch/repair the four V10 ETFs' adjusted RTH daily history. |
 | `run_v10_paper_cycle` | Dry-run the V10.1 plan and share deltas; never submits an order. |
+| `backtest_v8` | Replay Strategy V8 over the staged CSV panel and compare to the published headline. |
+| `seed_v8_universe` | Load the V8 universe (stage_a panel, four reference series, survivorship mask) into `trading_pricedata` / `trading_indexmembership`. |
 | `execution_quality_report` | Print realized slippage versus the decision reference. |
 | `overnight_preflight` | Read-only broker/quote-feed/window/RTH-close check before enabling 23/5. |
 | `market_calendar` | Read-only trading-day, holiday, session-window and adjacent-session diagnostic. |

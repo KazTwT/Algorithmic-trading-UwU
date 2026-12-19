@@ -119,6 +119,28 @@ class PriceData(models.Model):
         unique_together = ("stock", "date")
 
 
+class IndexMembership(models.Model):
+    """One index-membership window for a ticker (the V8 survivorship mask).
+
+    ``data/refs/membership.csv`` says which names were in the index between
+    ``start_date`` and ``end_date``.  The V8 backtest masks the cross-section
+    with it so a name that was not yet listed (or had already been removed)
+    cannot be picked.  The live engine reads the same mask out of this table so
+    the wired-in replay is the one the published headline was measured on.
+    """
+
+    ticker = models.CharField(max_length=16, db_index=True)
+    start_date = models.DateField()
+    end_date = models.DateField(null=True, blank=True)
+
+    class Meta:
+        db_table = "trading_indexmembership"
+        unique_together = ("ticker", "start_date")
+
+    def __str__(self):
+        return f"{self.ticker} {self.start_date}..{self.end_date or 'open'}"
+
+
 class MomentumScore(models.Model):
     stock = models.ForeignKey(
         Stock, on_delete=models.CASCADE, related_name="momentum_scores"
@@ -256,11 +278,11 @@ class RebalanceEvent(models.Model):
 
 class SystemSettings(models.Model):
     """Global system configuration for quant trading, position sizing, auto-execution, and risk rules."""
-    # Two selectable engines.  V10.1 is executed by the in-app daemon; V11 is
-    # executed by the 09:25 ET cloud paper cycle.  Only one runs at a time.
+    # Two selectable engines, both executed by the in-app daemon.  Only one
+    # runs at a time; the other stays idle.
     STRATEGY_CHOICES = [
         ("v10", "Strategy V10.1 (Leveraged ETF Rotation)"),
-        ("v11", "Strategy V11 (Breadth + Downside Envelope)"),
+        ("v8", "Strategy V8 (Cross-Sectional Momentum)"),
     ]
 
     EXECUTION_MODE_CHOICES = [
@@ -316,7 +338,7 @@ class SystemSettings(models.Model):
     )
     strategy = models.CharField(
         max_length=50, choices=STRATEGY_CHOICES, default="v10",
-        help_text="Active engine: 'v10' (in-app daemon) or 'v11' (09:25 ET cloud paper cycle)."
+        help_text="Active engine: 'v10' (leveraged ETF rotation) or 'v8' (cross-sectional momentum)."
     )
     developer_mode = models.BooleanField(
         default=False,

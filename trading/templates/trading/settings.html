@@ -459,7 +459,7 @@
     <form id="settingsForm" method="post" action="{% url 'trading:save_settings' %}" onsubmit="handleSettingsSubmit(event)">
         {% csrf_token %}
 
-        <!-- Strategy Selection: V10.1 (daemon) or V11 (cloud paper cycle) -->
+        <!-- Strategy Selection: V10.1 (leveraged-ETF rotation) or V8 (cross-sectional momentum) -->
         <input type="hidden" name="strategy" id="strategy" value="{{ settings.strategy|default:'v10' }}">
         <input type="hidden" id="developer_mode_field" name="developer_mode" value="{% if settings.developer_mode %}true{% else %}false{% endif %}">
         <input type="hidden" id="rapid_fire_enabled_field" name="rapid_fire_enabled" value="{% if settings.rapid_fire_enabled %}true{% else %}false{% endif %}">
@@ -474,7 +474,7 @@
                 <div class="d-flex justify-content-between align-items-center mb-3 flex-wrap gap-2">
                     <div>
                         <h5 class="fw-bold text-dark mb-1">Quantitative Strategy Engine Selection</h5>
-                        <p class="text-secondary small mb-0">Pick the engine to run. V10.1 trades only inside the app daemon; V11 trades only in the 09:25 ET cloud paper cycle. The other engine stays idle.</p>
+                        <p class="text-secondary small mb-0">Pick the engine to run. Both run inside the app daemon; the selected engine owns the book and the other stays idle.</p>
                     </div>
                     <span class="badge bg-primary-subtle text-primary border border-primary-subtle font-mono" style="font-size: 11px;">
                         <i class="bi bi-cpu-fill me-1"></i>CORE QUANT ENGINE
@@ -509,30 +509,30 @@
                         </div>
                     </div>
 
-                    <!-- Strategy V11 - cloud paper cycle -->
-                    <div class="strategy-card-option {% if settings.strategy == 'v11' %}active{% endif %}" id="strategyCardV11" onclick="selectStrategy('v11')" role="button" tabindex="0">
+                    <!-- Strategy V8 - cross-sectional momentum -->
+                    <div class="strategy-card-option {% if settings.strategy == 'v8' %}active{% endif %}" id="strategyCardV8" onclick="selectStrategy('v8')" role="button" tabindex="0">
                         <div>
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <span class="badge bg-dark text-white font-mono px-2 py-1" style="font-size: 10.5px;">
-                                    <i class="bi bi-cloud-arrow-up me-1"></i>CLOUD PAPER
+                                    <i class="bi bi-graph-up-arrow me-1"></i>CROSS-SECTIONAL
                                 </span>
-                                <div class="strategy-check-indicator" id="checkV11">
+                                <div class="strategy-check-indicator" id="checkV8">
                                     <i class="bi bi-check-lg" style="font-size: 13px;"></i>
                                 </div>
                             </div>
                             <h6 class="fw-bold text-dark mb-1 font-mono d-flex align-items-center gap-2">
-                                Strategy V11
-                                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size: 10px;">Breadth + Downside Envelope</span>
+                                Strategy V8
+                                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle" style="font-size: 10px;">Cross-Sectional Momentum</span>
                             </h6>
                             <div class="text-secondary small mb-3" style="font-size: 12px; line-height: 1.55;">
-                                Ranks 17 US ETFs on trend, momentum and quality, sizes them by inverse volatility behind a 12% per-name and 25% per-sector cap, and de-risks to 75% gross when SPY is below its 200-day SMA. Decides on the close, fills at the next open, cash only.
+                                Ranks the US equity cross-section on a 60-session t-stat, holds the top 4 names, and scales gross exposure with an 11-window SPY regime vote, a 0.99 volatility target and four beta caps behind a 3.50x ceiling. Decides on the close, fills at the next open.
                             </div>
                         </div>
                         <div class="d-flex flex-wrap gap-1 mt-2">
-                            <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">17 ETFs</span>
-                            <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">Trend + Momentum</span>
-                            <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">Sector Caps</span>
-                            <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">75% Brake</span>
+                            <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">Top 4</span>
+                            <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">60d t-stat</span>
+                            <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">Vol Target</span>
+                            <span class="badge bg-light text-secondary border font-mono" style="font-size: 10px;">3.50x Ceiling</span>
                         </div>
                     </div>
                 </div>
@@ -543,10 +543,10 @@
                     <div>
                         <h5 class="fw-bold text-dark mb-1">Portfolio Construction</h5>
                         <p class="text-secondary small mb-0">
-                            The engine selected above decides the book. V10.1 holds one of QQQ/TQQQ/QLD/BIL from the session-N close; V11 holds up to 15 of 17 US ETFs, ranked on trend, momentum and quality and sized by inverse volatility. Only the selected engine trades; the other stays idle.
+                            The engine selected above decides the book. V10.1 holds one of QQQ/TQQQ/QLD/BIL from the session-N close; V8 holds the top 4 US equities ranked on a 60-session t-stat, sized by the regime vote, volatility target and beta caps. Only the selected engine trades; the other stays idle.
                         </p>
                     </div>
-                    <span class="badge bg-primary font-mono">{% if settings.strategy == 'v11' %}V11 SELECTED{% else %}V10.1 SELECTED{% endif %}</span>
+                    <span class="badge bg-primary font-mono">{% if settings.strategy == 'v8' %}V8 SELECTED{% else %}V10.1 SELECTED{% endif %}</span>
                 </div>
                 <div class="settings-param-row">
                     <div>
@@ -1264,8 +1264,8 @@ async function clearAuditLogs() {
 function selectStrategy(strat) {
     const input = document.getElementById('strategy');
     if (input) input.value = strat;
-    const cards = { v10: 'strategyCardV10', v11: 'strategyCardV11' };
-    const checks = { v10: 'checkV10', v11: 'checkV11' };
+    const cards = { v10: 'strategyCardV10', v8: 'strategyCardV8' };
+    const checks = { v10: 'checkV10', v8: 'checkV8' };
     for (const key of Object.keys(cards)) {
         const card = document.getElementById(cards[key]);
         const check = document.getElementById(checks[key]);

@@ -26,8 +26,9 @@ decision session or a target that cannot buy one share all produce
 
 from __future__ import annotations
 
+import hashlib
 import logging
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
 from typing import Any, Dict, List, Mapping, Optional, Tuple
 
@@ -36,11 +37,13 @@ import pandas as pd
 from django.core.cache import cache
 from django.db.models import Count, Max, Min, Q, Sum
 
-from trading.models import PriceData, Stock
+from trading.models import IndexMembership, PriceData, Stock
 from trading.services.market_calendar import expected_decision_session, is_trading_day
 from trading.services.overnight_policy import rth_close_problem
 from trading.services.strategy_v8 import (
     DEFAULT_V8_CONFIG,
+    PRICE_ALIASES,
+    REBAL_ANCHOR,
     REFERENCE_TICKERS,
     V8Config,
     V8Panel,
@@ -63,10 +66,12 @@ CAP_TICKERS: Tuple[str, ...] = REFERENCE_TICKERS
 #: Fraction of equity that may be committed before leverage is applied.
 CASH_CUSHION = Decimal("0.997")
 FALLBACK_CAPITAL = Decimal("250000.00")
-#: Sessions of panel the live engine replays.  The 300-session regime window
-#: plus the 260-session warmup plus the 85-session beta lookback is 345; 420
-#: leaves margin without replaying nine years on every cycle.
-LIVE_LOOKBACK_SESSIONS = 420
+#: The live engine replays the *whole* stored panel, not a window.  The four
+#: beta caps are a rolling 85-session beta of the book's own return series, and
+#: that series only exists after a pass over the panel: a 420-session window
+#: starts the book from cash and lands on a different cap path (measured: 26/40
+#: decision dates matched the backtest, max |diff| 0.36).  The replay is cached
+#: by data fingerprint, so the cost is paid once per new bar, not per cycle.
 #: Below this many eligible names the cross-section is not a cross-section.
 MIN_UNIVERSE = 40
 #: Sizing only needs the newest usable RTH close.
@@ -130,10 +135,6 @@ class V8Engine:
 
         return self.decision_date or expected_decision_session()
 
-    def _window_start(self, cutoff: date) -> date:
-        # 420 sessions is ~600 calendar days; pad for holidays.
-        return cutoff - timedelta(days=int(LIVE_LOOKBACK_SESSIONS * 1.55) + 30)
-
     # -- panel -------------------------------------------------------------
 
     def load_panel(self) -> V8Panel:
@@ -144,12 +145,27 @@ class V8Engine:
         factor) so a window that straddles a split is not marked at two
         different scales.  A row that cannot prove an RTH close, or that has no
         positive adjusted close, is dropped -- never substituted.
+
+        The whole stored history is read, not a window: the beta caps are built
+        from the book's own return series, which only exists after a pass over
+        the panel.  The result is cached by data fingerprint, so the load is
+        paid once per new bar.
+
+        The four reference tickers are excluded: they live in the same table
+        but the backtest's panel (``data/stage_a``) does not contain them, and
+        leaving them in changes the cross-section -- measured on the CSV panel,
+        333 of 452 plans differ and QQQ is picked.
         """
 
         cutoff = self._decision_cutoff()
-        start = self._window_start(cutoff)
+        key = self._cache_key("v8_panel", self._data_key())
+        cached = cache.get(key)
+        if cached is not None:
+            self.universe_size = int(cached.close.shape[1])
+            return cached
         rows = (
-            PriceData.objects.filter(date__lte=cutoff, date__gte=start)
+            PriceData.objects.filter(date__lte=cutoff)
+            .exclude(stock__ticker__in=CAP_TICKERS)
             .values_list(
                 "stock__ticker",
                 "date",
@@ -194,15 +210,57 @@ class V8Engine:
             )
 
         close = pd.DataFrame(closes).sort_index()
+        # ``closes`` is keyed by ``datetime.date``, which pandas turns into an
+        # object index.  Everything downstream (``load_references`` reindexing,
+        # ``_rebalance_start``'s searchsorted, ``replay``'s ``np.datetime64``
+        # lookup) assumes a DatetimeIndex, so convert once here.
+        close.index = pd.DatetimeIndex(pd.to_datetime(close.index))
         index = close.index
+
+        def _aligned(values: Dict[str, Dict[date, float]]) -> pd.DataFrame:
+            frame = pd.DataFrame(values).sort_index()
+            frame.index = pd.DatetimeIndex(pd.to_datetime(frame.index))
+            return frame.reindex(index)
+
         panel = V8Panel(
             close=close,
-            high=pd.DataFrame(highs).reindex(index),
-            low=pd.DataFrame(lows).reindex(index),
-            volume=pd.DataFrame(vols).reindex(index),
+            high=_aligned(highs),
+            low=_aligned(lows),
+            volume=_aligned(vols),
         )
+        panel.member = self.load_membership(index, close.columns)
         self.universe_size = int(close.shape[1])
+        cache.set(key, panel, REPLAY_CACHE_SECONDS)
         return panel
+
+    def load_membership(
+        self, index: pd.Index, columns: pd.Index
+    ) -> Optional[pd.DataFrame]:
+        """The survivorship mask, or ``None`` when the table is empty.
+
+        Mirrors ``backtest_v8.load_membership`` exactly: a name is a member from
+        its ``start_date`` up to (not including) its ``end_date``, and an index
+        ticker that was renamed is translated to the panel's column name.
+        """
+
+        rows = list(
+            IndexMembership.objects.values_list("ticker", "start_date", "end_date")
+        )
+        if not rows:
+            return None
+        out = pd.DataFrame(False, index=index, columns=columns)
+        for ticker, start, end in rows:
+            a = index.searchsorted(pd.Timestamp(start))
+            b = len(index) if end is None else index.searchsorted(pd.Timestamp(end))
+            if a >= b:
+                continue
+            symbol = ticker
+            if symbol not in columns:
+                symbol = PRICE_ALIASES.get(symbol, symbol.replace(".", "-"))
+            if symbol in out.columns:
+                col = out.columns.get_loc(symbol)
+                out.iloc[a:b, col] = True
+        return out
 
     def load_references(self, index: pd.Index) -> Dict[str, pd.Series]:
         """The four cap/regime reference series, aligned to ``index``."""
@@ -226,9 +284,48 @@ class V8Engine:
             out[ticker] = pd.Series(values).reindex(index)
         return out
 
+    def _spy_calendar(self) -> pd.DatetimeIndex:
+        """Every SPY session up to the cutoff -- the backtest's session calendar.
+
+        ``load_references`` reindexes SPY to the panel's dates, which drops the
+        sessions before the panel starts.  The rebalance grid is anchored at
+        ``REBAL_ANCHOR`` on the full calendar, so the phase has to be measured
+        against the SPY series' own dates.
+        """
+
+        days = (
+            PriceData.objects.filter(
+                stock__ticker="SPY",
+                date__lte=self._decision_cutoff(),
+                adjusted_close__gt=0,
+            )
+            .order_by("date")
+            .values_list("date", flat=True)
+        )
+        return pd.DatetimeIndex(pd.to_datetime(list(days)))
+
     # -- replay ------------------------------------------------------------
 
-    def _fingerprint(self, panel: V8Panel) -> str:
+    def _cache_key(self, prefix: str, *parts: str) -> str:
+        """A short, memcached-safe cache key for a long fingerprint.
+
+        The data fingerprint carries the whole config dict and the aggregate
+        sums, so the raw string runs past memcached's 250-byte key limit and
+        contains spaces.  Hashing keeps the key fixed-length and safe on any
+        backend; the fingerprint itself is unchanged.
+        """
+
+        digest = hashlib.sha1("|".join(parts).encode("utf-8")).hexdigest()
+        return f"{prefix}:{digest}"
+
+    def _data_key(self) -> str:
+        """Cheap fingerprint of the stored panel, without loading it.
+
+        The full universe is ~1.7M rows, so the panel is cached by this key:
+        the aggregate query is a few hundred milliseconds, the load is tens of
+        seconds.  Any insert or edit changes a count or a sum.
+        """
+
         cutoff = self._decision_cutoff()
         stats = PriceData.objects.filter(date__lte=cutoff).aggregate(
             rows=Count("id"),
@@ -238,11 +335,15 @@ class V8Engine:
             close_sum=Sum("close"),
             adjusted_sum=Sum("adjusted_close"),
             volume_sum=Sum("volume"),
+            # Provenance is part of the fingerprint too: a bar corrected from
+            # ``overnight`` to ``rth`` changes no price, so without these two
+            # the cached panel would keep the dropped row for up to 12 hours.
+            rth_rows=Count("id", filter=Q(session_kind="rth")),
+            minute_sum=Sum("close_minute_et"),
         )
         return "|".join(
             [
                 str(cutoff),
-                str(panel.close.shape),
                 str(stats["rows"]),
                 str(stats["max_id"]),
                 str(stats["last"]),
@@ -250,9 +351,48 @@ class V8Engine:
                 str(stats["close_sum"]),
                 str(stats["adjusted_sum"]),
                 str(stats["volume_sum"]),
+                str(stats["rth_rows"]),
+                str(stats["minute_sum"]),
+                str(self._membership_key()),
                 str(self.config.as_dict()),
             ]
         )
+
+    @staticmethod
+    def _membership_key() -> str:
+        """Fingerprint of the survivorship mask, so a mask edit busts the cache."""
+
+        agg = IndexMembership.objects.aggregate(
+            rows=Count("id"), max_id=Max("id"), last=Max("end_date")
+        )
+        return f"{agg['rows']}/{agg['max_id']}/{agg['last']}"
+
+    def _rebalance_start(
+        self, panel: V8Panel, calendar: pd.DatetimeIndex
+    ) -> Optional[str]:
+        """The ``start`` date that puts the replay on the backtest's grid.
+
+        The backtest anchors its rebalance grid at ``REBAL_ANCHOR`` (2017-01-03):
+        ``(i - i0 - 1) % rebal == 0``.  A panel that covers the anchor uses it
+        directly.  A shorter panel starts after the anchor, so the phase is
+        recovered from the SPY calendar -- the full session calendar, not the
+        panel's own dates -- and the replay is handed the date that lands on
+        the same sessions.
+        """
+
+        anchor = pd.Timestamp(REBAL_ANCHOR)
+        if panel.dates[0] <= anchor:
+            return REBAL_ANCHOR
+        if len(calendar) == 0 or calendar[0] > anchor:
+            # The calendar does not reach the anchor, so the phase is
+            # unknowable: anchor the grid at the panel start.
+            return str(panel.dates[0].date())
+        i0 = int(np.searchsorted(calendar.values, np.datetime64(anchor)))
+        pos = int(calendar.get_indexer([panel.dates[0]])[0])
+        if pos < 0:
+            return None
+        off = (i0 - pos) % self.config.rebal
+        return str(panel.dates[off].date())
 
     def replay(self, panel: Optional[V8Panel] = None) -> Optional[V8Replay]:
         """Replay the book over the stored panel, cached by data fingerprint.
@@ -277,13 +417,26 @@ class V8Engine:
             )
             return None
 
-        key = "v8_replay:" + self._fingerprint(panel)
+        start = self._rebalance_start(panel, self._spy_calendar())
+        if start is None:
+            self.last_error = (
+                "cannot place the V8 rebalance grid: the panel starts "
+                f"{panel.dates[0].date()}, which is not on the SPY calendar"
+            )
+            return None
+
+        key = self._cache_key(
+            "v8_replay",
+            self._data_key(),
+            str(panel.close.shape),
+            start,
+        )
         cached = cache.get(key)
         if cached is not None:
             self.last_replay = cached
             return cached
         try:
-            result = replay(panel, references, self.config, strict=False)
+            result = replay(panel, references, self.config, start=start, strict=False)
         except Exception as exc:  # pragma: no cover - defensive
             logger.warning("[V8Engine] replay failed: %s", exc)
             self.last_error = f"V8 replay failed: {exc}"
@@ -330,13 +483,18 @@ class V8Engine:
         regime = sma_votes(references["SPY"], self.config.windows).fillna(0.0).clip(0.0, 1.0)
         j = len(panel.dates) - 1
 
-        # The cap multiplier for the decision bar comes from the replay's own
-        # return series, exactly as the backtest derives it.
-        book_ret = result.returns()
-        from trading.services.strategy_v8 import cap_paths
-
-        paths = cap_paths(book_ret, references, panel.dates, self.config)
-        cap_scale = float(np.prod([p[j] for p in paths]))
+        # The cap multiplier for the decision bar is the one the replay itself
+        # used.  It is derived from the *pass-1* replay (uncapped, at
+        # ``cap_reference_ceiling``), not from the capped book: recomputing it
+        # from ``result.sample_returns(start)`` gives a different beta path
+        # (measured on a 322x40 panel: 0.940 vs 1.000 at the decision bar, max
+        # |diff| 0.18 over the panel).
+        if result.cap_scale is None:
+            self.last_error = "V8 replay did not record a cap path"
+            return None
+        cap_scale = float(result.cap_scale.iloc[j])
+        if not np.isfinite(cap_scale):
+            cap_scale = 1.0
 
         held = []
         if self.portfolio is not None:
@@ -492,7 +650,12 @@ class V8Engine:
             for position in self.portfolio.positions.exclude(quantity=0).select_related("stock"):
                 existing_by_ticker.setdefault(position.stock.ticker.upper(), position.stock)
 
-        budget = equity * CASH_CUSHION
+        # V8 is a leveraged book: the target weights sum to the gross the
+        # regime vote, the vol target and the beta caps allow (up to 3.50x).
+        # The budget is therefore equity * cushion * gross, not equity alone --
+        # a 1x budget would silently truncate every leveraged target to cash.
+        gross = Decimal(str(selection.gross_weight))
+        budget = equity * CASH_CUSHION * gross
         allocations: Dict[Stock, int] = {}
         sized: List[Dict[str, Any]] = []
         missing: List[str] = []
@@ -512,7 +675,7 @@ class V8Engine:
             if price_day != expected:
                 stale.append(f"{ticker} ({price_day:%Y-%m-%d})")
                 continue
-            notional = min(budget, equity * Decimal(str(weight)))
+            notional = min(budget, equity * CASH_CUSHION * Decimal(str(weight)))
             quantity = int(notional / price)
             if quantity <= 0:
                 unaffordable.append(ticker)
@@ -595,7 +758,6 @@ __all__ = [
     "CAP_TICKERS",
     "CASH_CUSHION",
     "FALLBACK_CAPITAL",
-    "LIVE_LOOKBACK_SESSIONS",
     "MIN_UNIVERSE",
     "REGIME_TICKER",
     "STRATEGY_KEY",

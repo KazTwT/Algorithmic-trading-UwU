@@ -476,11 +476,16 @@ class AutoTraderService:
                     strategy_context=strategy_context,
                     decision_references=decision_references,
                 )
-                # V10.1 is the only live strategy.  A context-less manual
-                # rebalance is therefore a V10-cycle order; the retired
-                # multi-slot allocator must never tag or drive live trades.
+                # V10.1 and V8 are the two live engines; a context-less manual
+                # rebalance is a V10-cycle order, and the retired multi-slot
+                # allocator must never tag or drive live trades.
                 context_key = str(strategy_context or "").strip().lower()
-                auto_source = "multi_slot" if context_key == "multi_slot" else "v10"
+                if context_key == "multi_slot":
+                    auto_source = "multi_slot"
+                elif context_key == "v8":
+                    auto_source = "v8"
+                else:
+                    auto_source = "v10"
                 for trade in list(res.get("sells", [])) + list(res.get("buys", [])):
                     if getattr(trade, "source", "manual") == "manual":
                         trade.source = auto_source
@@ -1680,27 +1685,11 @@ class AutoTraderService:
                 "total_executed": 0,
             }
 
-        # Strategy Dispatch: V10.1 runs in the in-app daemon.  When V11 is
-        # selected the daemon must stay idle: V11 is executed by the 09:25 ET
-        # cloud paper cycle against the same broker account, and two engines
-        # must never fight over one book.
+        # Strategy Dispatch: both engines run in the in-app daemon; only one
+        # is selected at a time and the other stays idle.
         selected_strategy = str(getattr(self.settings, "strategy", "v10")).strip().lower()
-        if selected_strategy == "v11":
-            msg = (
-                "Strategy V11 is selected. The in-app daemon is idle; V11 runs "
-                "in the 09:25 ET cloud paper cycle."
-            )
-            AutomationLog.objects.create(action="CYCLE_SKIPPED", status="INFO", details=msg)
-            return {
-                "success": True,
-                "message": msg,
-                "reason": msg,
-                "strategy": "v11",
-                "regime": "CLOUD",
-                "bought": [],
-                "sold": [],
-                "total_executed": 0,
-            }
+        if selected_strategy == "v8":
+            return self._run_v8_cycle(unpended_count)
 
         from trading.services.engine_v10 import STRATEGY_KEY, V10Engine
         from trading.services.multi_slot import is_multi_slot_enabled
@@ -1815,6 +1804,55 @@ class AutoTraderService:
         if overnight_config.enabled and self.overnight_window().entry_open:
             return self._execute_guarded_overnight(plan, engine)
 
+        return self._execute_plan(plan, engine, strategy_label, unpended_count)
+
+    def _run_v8_cycle(self, unpended_count: int = 0) -> Dict:
+        """Run one V8 (cross-sectional momentum) cycle.
+
+        V8 is a leveraged 4-name book: the engine owns the gross ceiling and
+        the per-name caps, and the risk gate defers to them when the context
+        is ``v8``.  There is no overnight book and no V10 history backfill.
+        """
+        from trading.services.engine_v8 import STRATEGY_KEY, V8Engine
+
+        engine = V8Engine(portfolio=self.portfolio, settings=self.settings)
+        plan = engine.plan()
+        strategy_label = "V8"
+        self.settings.last_autotrade_at = timezone.now()
+        self.settings.save(update_fields=["last_autotrade_at"])
+
+        if not plan["ready"]:
+            msg = plan["message"]
+            logger.warning("[AutoTrader] %s cycle skipped: %s", strategy_label, msg)
+            AutomationLog.objects.create(
+                action="CYCLE_RUN",
+                status="ERROR",
+                details=(
+                    f"[AutoTrader Cycle] Mode: {self.settings.execution_mode.upper()} | "
+                    f"Strategy: {strategy_label} | {msg}"
+                ),
+                signals_count=0,
+                trades_count=0,
+                total_value=self.portfolio.total_value,
+            )
+            return {
+                "success": False,
+                "message": msg,
+                "error": msg,
+                "strategy": plan.get("strategy", STRATEGY_KEY),
+                "regime": plan["regime"],
+            }
+
+        return self._execute_plan(plan, engine, strategy_label, unpended_count)
+
+    def _execute_plan(
+        self,
+        plan: Dict,
+        engine: Any,
+        strategy_label: str,
+        unpended_count: int = 0,
+    ) -> Dict:
+        """Shared execution tail: rebalance to a ready plan and log the cycle."""
         logger.info(
             "[AutoTrader] %s target=%s equity=$%s cash=$%s buying_power=$%s mode=%s",
             strategy_label,
@@ -1846,7 +1884,7 @@ class AutoTraderService:
         executed = (
             self.rebalance(
                 plan["allocations"],
-                strategy_context=plan.get("strategy", STRATEGY_KEY),
+                strategy_context=plan.get("strategy", "v10"),
                 decision_references=decision_references,
             )
             if plan["allocations"]
@@ -1887,7 +1925,7 @@ class AutoTraderService:
             "message": message,
             "portfolio": self.portfolio.name,
             "mode": self.settings.execution_mode,
-            "strategy": plan.get("strategy", STRATEGY_KEY),
+            "strategy": plan.get("strategy", "v10"),
             "regime": plan["regime"],
             "holding": plan["holdings"],
             "targets": plan["targets"],

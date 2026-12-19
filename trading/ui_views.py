@@ -66,6 +66,7 @@ REGIME_LABELS = {
     "ELEVATED": "Elevated",
     "CHOPPY": "Choppy",
     "RISK_OFF": "Risk off",
+    "RISK_ON": "Risk on",
     "DIP": "Dip",
     "DATA_PENDING": "Data pending",
 }
