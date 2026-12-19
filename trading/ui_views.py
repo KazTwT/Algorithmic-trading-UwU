@@ -819,7 +819,7 @@ def accounts(request):
         {
             "rows": rows,
             "row_count": len(rows),
-            "running_count": sum(1 for r in rows if r["is_active"]),
+            "running_count": sum(1 for r in rows if r["positions"]),
             "cash_count": sum(1 for r in rows if r["positions"] == 0),
             "runs": runs,
             "flash_error": _FLASH_ERRORS.get(request.GET.get("err"), ""),

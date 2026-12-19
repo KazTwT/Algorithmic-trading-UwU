@@ -138,6 +138,36 @@ class AccountLifecycleTests(TestCase):
         response = self.client.post(reverse("ui:delete_account", args=[999999]))
         self.assertEqual(response.status_code, 404)
 
+    # ---- filter counts ----------------------------------------------
+
+    def test_filter_counts_match_the_cards(self):
+        """The Running/Cash chips must count the cards the filter actually shows.
+
+        The template used ``holding_count`` (never supplied) so the Running chip
+        rendered with no number, and the view counted ``is_active`` (always true
+        for a listed book) instead of books that hold a position.
+        """
+        from trading.models import Stock
+        from portfolio.models import Position
+
+        running = self._book(name="Running Book")
+        self._book(name="Cash Book")
+        stock = Stock.objects.create(
+            ticker="AAPL", name="Apple", latest_close_price=Decimal("200.00")
+        )
+        Position.objects.create(
+            portfolio=running,
+            stock=stock,
+            quantity=1,
+            average_cost=Decimal("200.00"),
+            current_price=Decimal("200.00"),
+            current_value=Decimal("200.00"),
+        )
+        body = self.client.get(reverse("ui:accounts")).content.decode()
+        self.assertIn("All 2", body)
+        self.assertIn("Running 1", body)
+        self.assertIn("Cash 1", body)
+
     # ---- create still works -----------------------------------------
 
     def test_create_paper_book_still_works(self):
