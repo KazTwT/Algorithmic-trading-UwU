@@ -11,7 +11,7 @@ Layout of the module:
 * ``_shell()``      — the chrome every page shares (rail, topbar, statusbar).
 * ``_money/_pct``   — the formatters the templates use.
 * one view per page — ``desk``, ``accounts``, ``account``, ``signals``,
-  ``universe``, ``how``, ``simulator``, ``settings``, ``states``.
+  ``universe``, ``how``, ``simulator``, ``settings``.
 * ``prefs``         — persists the theme / ELI5 / developer switches in the
   session so the server can render the right attributes on first paint.
 """
@@ -1386,21 +1386,3 @@ def settings(request):
     )
     shell.update({"settings": settings_obj})
     return render(request, "ui/settings.html", shell)
-
-
-# ---------------------------------------------------------------------------
-# /states/ — the design-system gallery, no data
-# ---------------------------------------------------------------------------
-
-
-@login_required
-def states(request):
-    shell = _shell(
-        request,
-        page="states",
-        title="States",
-        chip="design system",
-        statusbar_left="Component states · dark and light",
-        statusbar_right="Reference page",
-    )
-    return render(request, "ui/states.html", shell)

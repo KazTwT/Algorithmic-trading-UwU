@@ -28,6 +28,5 @@ urlpatterns = [
     path("how/", ui_views.how, name="how"),
     path("simulator/", ui_views.simulator, name="simulator"),
     path("settings/", ui_views.settings, name="settings"),
-    path("states/", ui_views.states, name="states"),
     path("prefs/", ui_views.prefs, name="prefs"),
 ]
