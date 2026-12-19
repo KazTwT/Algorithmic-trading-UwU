@@ -169,6 +169,9 @@ BUY QQQ : decision_reference_price=None submit_reference_price=None
 
 `SystemSettings.slippage_alert_cap_bps` defaults to **25 bps** and is validated
 by `resolve_alert_cap_bps()`; a missing or non-positive value falls back to 25.
+It is editable in Settings → Execution → Slippage alert; `save_settings` clamps
+the posted value to 1–1000 bps and keeps the stored value when the input is
+empty, malformed or non-positive.
 
 When the primary `slippage_bps` is strictly greater than the cap:
 

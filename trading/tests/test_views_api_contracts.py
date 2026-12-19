@@ -333,3 +333,33 @@ class SettingsInputValidationTests(TestCase):
         )
         self.assertEqual(settings_obj.overnight_max_spread_bps, 1000)
         self.assertEqual(settings_obj.overnight_exit_max_spread_bps, 450)
+
+    def test_slippage_alert_cap_persists_and_clamps(self):
+        """The settings form posts slippage_alert_cap_bps; it must be saved.
+
+        The field was rendered and posted but save_settings never read it, so
+        every edit was silently discarded and the cap stayed at its default.
+        """
+        response = self.client.post(
+            reverse("trading:save_settings"),
+            {"slippage_alert_cap_bps": "40", "format": "json"},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(SystemSettings.get_settings().slippage_alert_cap_bps, 40)
+
+        # Out-of-range clamps to the ceiling; malformed, empty and non-positive
+        # values keep the last good value instead of resetting the cap.
+        self.client.post(
+            reverse("trading:save_settings"),
+            {"slippage_alert_cap_bps": "99999", "format": "json"},
+        )
+        self.assertEqual(SystemSettings.get_settings().slippage_alert_cap_bps, 1000)
+
+        for bad in ("not-a-number", "0", "-5", ""):
+            self.client.post(
+                reverse("trading:save_settings"),
+                {"slippage_alert_cap_bps": bad, "format": "json"},
+            )
+            self.assertEqual(
+                SystemSettings.get_settings().slippage_alert_cap_bps, 1000, bad
+            )

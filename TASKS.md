@@ -14,8 +14,8 @@ Ordered by priority. Each item is done only when verified.
 - [ ] 5. Fix SnapTrade callback inventing a $100,000 cash balance when the broker balance fetch fails (issue 321)
 - [ ] 6. Fix healthz: degrade when the V10.1 decision history is missing/stale/unverified (issue 322)
 - [ ] 7. Fix health probe reading in-process settlement/cancel/audit-lock counters (issue 320)
-- [ ] 8. Fix accounts.html `holding_count` vs `running_count` mismatch (Running filter count renders empty)
-- [ ] 9. Fix dark-mode `.weight .txt` invisible (light mode fixed only)
+- [x] 8. Fix accounts.html `holding_count` vs `running_count` mismatch (Running filter count renders empty) — template now reads `running_count`, view counts rows with positions (matching the card `data-state`), `test_filter_counts_match_the_cards` added. 12/12 in `test_ui_account_lifecycle`.
+- [x] 9. Fix dark-mode `.weight .txt` invisible (light mode fixed only) — already fixed in `e3e492c`: `.txt` rules are scoped to `.rail` (v12.css:185-188, 956) and `.weight .txt` has its own colour (340-341). No change needed.
 
 ## P2 — live strategy
 

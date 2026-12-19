@@ -3873,7 +3873,7 @@ def save_settings(request):
                 return current
             return min(value, maximum)
 
-        def _overnight_bps(field: str, current, maximum: int):
+        def _positive_bps(field: str, current, maximum: int):
             raw = request.POST.get(field)
             if raw is None or str(raw).strip() == "":
                 return current
@@ -3898,14 +3898,20 @@ def save_settings(request):
                 Decimal("10.00"),
             )
         if "overnight_max_spread_bps" in request.POST:
-            s.overnight_max_spread_bps = _overnight_bps(
+            s.overnight_max_spread_bps = _positive_bps(
                 "overnight_max_spread_bps", s.overnight_max_spread_bps, 1000
             )
         if "overnight_exit_max_spread_bps" in request.POST:
-            s.overnight_exit_max_spread_bps = _overnight_bps(
+            s.overnight_exit_max_spread_bps = _positive_bps(
                 "overnight_exit_max_spread_bps",
                 s.overnight_exit_max_spread_bps,
                 2000,
+            )
+        if "slippage_alert_cap_bps" in request.POST:
+            # The settings form has always posted this field; without a handler
+            # the value was silently discarded and the cap stayed at its default.
+            s.slippage_alert_cap_bps = _positive_bps(
+                "slippage_alert_cap_bps", s.slippage_alert_cap_bps, 1000
             )
 
         if is_full_form:
